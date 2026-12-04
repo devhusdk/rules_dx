@@ -7,7 +7,7 @@ use dx_process::capture::RunError;
 
 pub const GITHUB_OIDC_ISSUER: &str = "https://token.actions.githubusercontent.com";
 
-const SIGN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
+const SIGN_TIMEOUT: core::time::Duration = core::time::Duration::from_secs(300);
 
 #[derive(Debug)]
 pub enum CosignError {
@@ -95,20 +95,30 @@ impl fmt::Display for CosignError {
     }
 }
 
-impl std::error::Error for CosignError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for CosignError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Run { source, .. } => Some(source),
-            Self::Hash { source, .. } | Self::WriteDockerConfig { source, .. } => Some(source),
+            Self::Run { source, argv: _ } => Some(source),
+            Self::Hash { source, path: _ } | Self::WriteDockerConfig { source, path: _ } => {
+                Some(source)
+            }
             Self::CreateDir(source) => Some(source),
             Self::NoIdentity
             | Self::EmptyArgv
-            | Self::Digest { .. }
-            | Self::Version { .. }
-            | Self::SignFailed { .. }
-            | Self::VerifyFailed { .. }
-            | Self::ImageStepFailed { .. }
-            | Self::NoFileName { .. } => None,
+            | Self::Digest {
+                path: _,
+                actual: _,
+                want: _,
+            }
+            | Self::Version { want: _, got: _ }
+            | Self::SignFailed { argv: _, asset: _ }
+            | Self::VerifyFailed { argv: _, asset: _ }
+            | Self::ImageStepFailed {
+                argv: _,
+                reference: _,
+                stderr: _,
+            }
+            | Self::NoFileName { path: _ } => None,
         }
     }
 }
@@ -128,11 +138,12 @@ pub enum SignMode {
 }
 
 impl SignMode {
-    pub fn parse(text: &str) -> Option<SignMode> {
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
         match text {
-            "auto" => Some(SignMode::Auto),
-            "off" => Some(SignMode::Off),
-            "required" => Some(SignMode::Required),
+            "auto" => Some(Self::Auto),
+            "off" => Some(Self::Off),
+            "required" => Some(Self::Required),
             _ => None,
         }
     }
@@ -148,13 +159,13 @@ impl SignIdentity {
     #[must_use]
     pub fn describe(&self) -> String {
         match self {
-            SignIdentity::Oidc { repository } if repository.is_empty() => {
+            Self::Oidc { repository } if repository.is_empty() => {
                 format!("keyless OIDC (issuer {GITHUB_OIDC_ISSUER})")
             }
-            SignIdentity::Oidc { repository } => {
+            Self::Oidc { repository } => {
                 format!("keyless OIDC (issuer {GITHUB_OIDC_ISSUER}, repository {repository})")
             }
-            SignIdentity::Key => "key from COSIGN_KEY".to_owned(),
+            Self::Key => "key from COSIGN_KEY".to_owned(),
         }
     }
 }
@@ -568,7 +579,7 @@ pub fn write_docker_config(
         Ok(file) => file,
         Err(source) => return Err(CosignError::WriteDockerConfig { path, source }),
     };
-    std::io::Write::write_all(&mut file, body.to_string().as_bytes())
+    io::Write::write_all(&mut file, body.to_string().as_bytes())
         .map_err(|source| CosignError::WriteDockerConfig { path, source })
 }
 

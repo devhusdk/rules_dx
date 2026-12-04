@@ -179,7 +179,7 @@ pub(crate) fn scrubbed_command(
     cmd
 }
 
-pub(crate) const PUBLISH_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(15);
+pub(crate) const PUBLISH_TIMEOUT: core::time::Duration = core::time::Duration::from_mins(15);
 
 pub(crate) fn run_publish(
     cmd: &mut std::process::Command,
@@ -254,6 +254,7 @@ fn redacted_streams(out: &dx_process::capture::Captured, secret: &str) -> (Strin
     )
 }
 
+#[must_use]
 pub fn deploy_build_mode() -> String {
     std::env::var("DX_BUILD_MODE").unwrap_or_else(|_| "<unset>".to_owned())
 }
@@ -300,10 +301,12 @@ pub struct DeployRun {
 }
 
 impl DeployRun {
+    #[must_use]
     pub fn new(tool: &'static str, outdir: PathBuf) -> Self {
         Self { tool, outdir }
     }
 
+    #[must_use]
     pub fn start(tool: &'static str, pinned: &str, argv: &[String]) -> Option<Self> {
         if argv.len() > 2 {
             eprintln!("{tool}: this deploy target takes at most an output directory; {pinned}");
@@ -317,14 +320,17 @@ impl DeployRun {
         Some(Self::new(tool, outdir))
     }
 
+    #[must_use]
     pub fn tool(&self) -> &'static str {
         self.tool
     }
 
+    #[must_use]
     pub fn outdir(&self) -> &Path {
         &self.outdir
     }
 
+    #[must_use]
     pub fn resolve(&self, rloc: &str) -> Option<PathBuf> {
         match resolve_runfile(rloc) {
             Ok(path) => Some(path),
@@ -335,6 +341,7 @@ impl DeployRun {
         }
     }
 
+    #[must_use]
     pub fn resolve_anchored(&self, rloc: &str, anchor: &str) -> Option<PathBuf> {
         match resolve_runfile_anchored(rloc, anchor) {
             Ok(path) => Some(path),
@@ -414,7 +421,7 @@ mod tests {
         let text = "a\nb\nc\nd";
         assert_eq!(tail_lines(text.lines(), 2), vec!["c", "d"]);
         assert_eq!(tail_lines(text.lines(), 9), vec!["a", "b", "c", "d"]);
-        assert!(tail_lines("".lines(), 3).is_empty());
+        assert_eq!(tail_lines("".lines(), 3), [] as [std::string::String; 0]);
     }
 
     #[test]
@@ -676,7 +683,7 @@ mod size_budget_tests {
         let scratch = scratch_dir();
         let big = scratch.path().join("big.bin");
         std::fs::write(&big, vec![0u8; 2_000_000]).expect("big");
-        let error = check_files_size_budget(std::slice::from_ref(&big), 1_000_000)
+        let error = check_files_size_budget(core::slice::from_ref(&big), 1_000_000)
             .expect_err("over budget");
         assert!(error.contains("2000000 bytes"), "{error}");
         assert!(error.contains("1000000 bytes"), "{error}");

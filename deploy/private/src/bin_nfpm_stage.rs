@@ -1,9 +1,9 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 // LCOV_EXCL_START - reason: thin wrapper, issue: 1055
-use std::io::{self, Write};
+use core::time::Duration;
+use std::io::{self, Write as _};
 use std::path::Path;
-use std::time::Duration;
 
 const NFPM_TIMEOUT: Duration = Duration::from_mins(15);
 

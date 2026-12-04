@@ -10,7 +10,7 @@ fn main() {
         eprintln!("{SUBCOMMAND}: the first argument must be {SUBCOMMAND}");
         std::process::exit(EXIT_USAGE);
     }
-    let named: Vec<String> = std::iter::once(SUBCOMMAND.to_owned())
+    let named: Vec<String> = core::iter::once(SUBCOMMAND.to_owned())
         .chain(args.map(|arg| arg.to_string_lossy().into_owned()))
         .collect();
     std::process::exit(dx_symbols::entry::split(&named));

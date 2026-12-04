@@ -1,11 +1,11 @@
 use crate::api_compat::{ApiCheckMode, Baseline, Outcome, conclude};
-use crate::archive::*;
+use crate::archive::basename;
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, env_or_empty, exit_text, placeholder_refusal,
     run_publish, scrubbed_command,
 };
 use crate::signing::{CosignPin, SignMode, bundle_name, plan_identity, sign_assets};
-use crate::stage::*;
+use crate::stage::copy_verified;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process::capture::RunError;
 use std::fmt;
@@ -24,7 +24,7 @@ pub enum GithubError {
     GhFailed(String),
     AssetSize {
         name: String,
-        source: std::num::ParseIntError,
+        source: core::num::ParseIntError,
     },
     UnexpectedGhOutput(String),
     NoRelease,
@@ -52,12 +52,12 @@ impl fmt::Display for GithubError {
     }
 }
 
-impl std::error::Error for GithubError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for GithubError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::CrateVersion(source) => Some(source),
             Self::Git(source) | Self::Gh(source) => Some(source),
-            Self::AssetSize { source, .. } => Some(source),
+            Self::AssetSize { source, name: _ } => Some(source),
             Self::Notes(source) => Some(source),
             Self::Unresolved(_)
             | Self::NoFileName(_)
@@ -78,11 +78,12 @@ pub enum Notes {
 }
 
 impl Notes {
-    pub fn from_config(mode: &str, rloc: &str, diff: &[String]) -> Notes {
+    #[must_use]
+    pub fn from_config(mode: &str, rloc: &str, diff: &[String]) -> Self {
         match mode {
-            "commits" => Notes::Commits(diff.to_vec()),
-            "file" => Notes::File(rloc.to_owned()),
-            _ => Notes::None,
+            "commits" => Self::Commits(diff.to_vec()),
+            "file" => Self::File(rloc.to_owned()),
+            _ => Self::None,
         }
     }
 }
@@ -103,7 +104,7 @@ pub struct Attestation {
 struct AttachedCrate {
     name: String,
     version: String,
-    files: Vec<std::path::PathBuf>,
+    files: Vec<PathBuf>,
 }
 
 fn attached_crate_lines(crates: &[AttachedCrate]) -> Vec<String> {
@@ -120,7 +121,7 @@ fn attached_crate_lines(crates: &[AttachedCrate]) -> Vec<String> {
 
 fn attached_crates(
     attestations: &[Attestation],
-    resolve: &dyn Fn(&str) -> Option<std::path::PathBuf>,
+    resolve: &dyn Fn(&str) -> Option<PathBuf>,
 ) -> Result<Vec<AttachedCrate>, GithubError> {
     let mut crates = Vec::new();
     for attestation in attestations
@@ -145,7 +146,7 @@ fn attached_crates(
 
 fn attested_names(
     attestations: &[Attestation],
-    resolve: &dyn Fn(&str) -> Option<std::path::PathBuf>,
+    resolve: &dyn Fn(&str) -> Option<PathBuf>,
 ) -> Result<Vec<String>, GithubError> {
     let mut names = Vec::new();
     for attestation in attestations {
@@ -180,6 +181,7 @@ fn attested_names(
 
 const SIGNER_WORKFLOW: &str = "devhusdk/rules_dx/.github/workflows/reusable-release.yml";
 
+#[must_use]
 pub fn attestation_section(repo: &str, names: &[String]) -> String {
     let mut text = String::from("## Attestations\n\n```sh\n");
     for name in names {
@@ -212,6 +214,7 @@ pub struct ReleaseBody<'a> {
     pub gh_rloc: &'a str,
 }
 
+#[must_use]
 pub fn github_release_command(tag: &str, asset_bases: &[String]) -> String {
     release_command(tag, asset_bases, false)
 }
@@ -233,7 +236,7 @@ fn git_output(
     workspace: Option<&std::ffi::OsString>,
     args: &[&str],
 ) -> Result<String, GithubError> {
-    let dir = workspace.map_or_else(|| std::path::PathBuf::from("."), std::path::PathBuf::from);
+    let dir = workspace.map_or_else(|| PathBuf::from("."), PathBuf::from);
     let out = dx_process::capture::run_checked(
         dx_process::capture::git(&dir).args(args),
         dx_process::capture::DEFAULT_TIMEOUT,
@@ -325,7 +328,7 @@ fn diff_section(paths: &[String], previous: Option<&str>, diff: &str) -> String 
     section
 }
 
-fn github_asset_bases(srcs: &[&std::path::PathBuf]) -> io::Result<Vec<String>> {
+fn github_asset_bases(srcs: &[&PathBuf]) -> io::Result<Vec<String>> {
     let mut seen: std::collections::HashMap<String, &Path> = std::collections::HashMap::new();
     let mut bases = Vec::new();
     for src in srcs {
@@ -346,7 +349,7 @@ fn github_asset_bases(srcs: &[&std::path::PathBuf]) -> io::Result<Vec<String>> {
     Ok(bases)
 }
 
-fn github_asset_lines(sorted: &[&std::path::PathBuf], bases: &[String]) -> io::Result<Vec<String>> {
+fn github_asset_lines(sorted: &[&PathBuf], bases: &[String]) -> io::Result<Vec<String>> {
     let mut lines = Vec::new();
     for (src, base) in sorted.iter().zip(bases) {
         lines.push(format!(
@@ -358,22 +361,22 @@ fn github_asset_lines(sorted: &[&std::path::PathBuf], bases: &[String]) -> io::R
 }
 
 pub fn github_build_staging(
-    asset_srcs: &[std::path::PathBuf],
+    asset_srcs: &[PathBuf],
     outdir: &Path,
     deploy_name: &str,
     tag: &str,
-) -> io::Result<std::path::PathBuf> {
+) -> io::Result<PathBuf> {
     github_build_staging_with_notes(asset_srcs, outdir, deploy_name, tag, None)
 }
 
 pub fn github_build_staging_with_notes(
-    asset_srcs: &[std::path::PathBuf],
+    asset_srcs: &[PathBuf],
     outdir: &Path,
     deploy_name: &str,
     tag: &str,
     notes: Option<&str>,
-) -> io::Result<std::path::PathBuf> {
-    let mut sorted: Vec<&std::path::PathBuf> = asset_srcs.iter().collect();
+) -> io::Result<PathBuf> {
+    let mut sorted: Vec<&PathBuf> = asset_srcs.iter().collect();
     sorted.sort();
     let bases = github_asset_bases(&sorted)?;
     let staging = outdir.join(format!("{deploy_name}-release"));
@@ -476,7 +479,7 @@ fn previous_release_lines(gh: Option<&Path>, bases: &[String]) -> Vec<String> {
     lines
 }
 
-fn sbom_lines(sorted: &[&std::path::PathBuf], bases: &[String]) -> Vec<String> {
+fn sbom_lines(sorted: &[&PathBuf], bases: &[String]) -> Vec<String> {
     let mut lines = Vec::new();
     for (src, base) in sorted.iter().zip(bases) {
         if !base.ends_with(".spdx.json") {
@@ -491,10 +494,12 @@ fn sbom_lines(sorted: &[&std::path::PathBuf], bases: &[String]) -> Vec<String> {
     lines
 }
 
+#[must_use]
 pub fn github_main(asset_rlocs: &[String], deploy_name: &str, tag: &str, argv: &[String]) -> i32 {
     github_main_with_notes(asset_rlocs, deploy_name, tag, &Notes::None, argv)
 }
 
+#[must_use]
 pub fn github_main_with_notes(
     asset_rlocs: &[String],
     deploy_name: &str,
@@ -580,7 +585,7 @@ pub fn github_main_checked(
             return 1;
         }
     };
-    let mut sorted: Vec<&std::path::PathBuf> = assets.iter().collect();
+    let mut sorted: Vec<&PathBuf> = assets.iter().collect();
     sorted.sort();
     let bases = match github_asset_bases(&sorted) {
         Ok(bases) => bases,
@@ -671,7 +676,7 @@ pub fn github_main_checked(
     if mode != ApiCheckMode::Off {
         let root = workspace
             .clone()
-            .map_or_else(|| std::path::PathBuf::from("."), std::path::PathBuf::from);
+            .map_or_else(|| PathBuf::from("."), PathBuf::from);
         let outcomes = if go_api.apidiff_rloc.is_empty() || go_api.go_rloc.is_empty() {
             Ok(vec![Outcome::Skipped(
                 "apidiff or go is not available".to_owned(),
@@ -745,7 +750,7 @@ pub fn github_main_checked(
                 }
             }
         }
-        let mut sorted: Vec<&std::path::PathBuf> = assets.iter().collect();
+        let mut sorted: Vec<&PathBuf> = assets.iter().collect();
         sorted.sort();
         let bases = match github_asset_bases(&sorted) {
             Ok(bases) => bases,
@@ -910,7 +915,7 @@ mod tests {
         let outdir = scratch.path().join("out");
         std::fs::create_dir_all(&outdir).expect("outdir");
         let staging = github_build_staging(
-            std::slice::from_ref(&asset),
+            core::slice::from_ref(&asset),
             &outdir,
             "github_demo",
             "v0.0.0-dryrun",
@@ -1393,7 +1398,7 @@ mod attestation_tests {
         let attestations = vec![
             Attestation {
                 registry: "crates".to_owned(),
-                rlocs: vec![manifest.clone(), "crate/src/lib.rs".to_owned()],
+                rlocs: vec![manifest, "crate/src/lib.rs".to_owned()],
                 crate_name: "demo".to_owned(),
                 version: String::new(),
                 attach: true,
@@ -1484,19 +1489,15 @@ mod attestation_tests {
             "{error:?}"
         );
         assert_eq!(error.to_string(), "cannot resolve pkg/a.jar");
-        let error = attested_names(&[attestation("npm")], &|rloc| {
-            Some(std::path::PathBuf::from(rloc))
-        })
-        .expect_err("unknown registry");
+        let error = attested_names(&[attestation("npm")], &|rloc| Some(PathBuf::from(rloc)))
+            .expect_err("unknown registry");
         assert!(
             matches!(&error, GithubError::UnknownRegistry(registry) if registry == "npm"),
             "{error:?}"
         );
         assert_eq!(error.to_string(), "unknown attestation registry 'npm'");
-        let names = attested_names(&[attestation("maven")], &|rloc| {
-            Some(std::path::PathBuf::from(rloc))
-        })
-        .expect("maven names");
+        let names = attested_names(&[attestation("maven")], &|rloc| Some(PathBuf::from(rloc)))
+            .expect("maven names");
         assert_eq!(names, ["a.jar"]);
     }
 }

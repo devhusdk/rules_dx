@@ -8,7 +8,7 @@ use super::{NoticeError, OpRecord, OpState, SbomError, notice_verify_files, sbom
 
 pub const REPORT_SCHEMA: &str = "publish-dry-run/v3";
 
-pub const SIGNING_TRUST_ROOT: &str = super::SIGNING_TRUST_ROOT;
+pub(crate) const SIGNING_TRUST_ROOT: &str = super::SIGNING_TRUST_ROOT;
 
 pub struct PublishDryRunInputs {
     pub matrix: PathBuf,
@@ -99,16 +99,16 @@ impl fmt::Display for PublishError {
     }
 }
 
-impl std::error::Error for PublishError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for PublishError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Read { source, .. } => Some(source),
+            Self::Read { source, what: _ } => Some(source),
             Self::SpdxJson(source) => Some(source),
             Self::Matrix(source) => Some(source),
             Self::Sbom(source) => Some(source),
             Self::Notice(source) => Some(source),
             Self::Render(source) => Some(source),
-            Self::Missing { .. }
+            Self::Missing { what: _, needle: _ }
             | Self::SpdxNoDigest
             | Self::SpdxEmptyDigest
             | Self::NoBcrLog
@@ -829,7 +829,7 @@ mod tests {
                 error,
                 PublishError::Missing {
                     what: "release artifacts list",
-                    ..
+                    needle: _
                 }
             ),
             "got {error:?}"
@@ -850,7 +850,7 @@ mod tests {
                 error,
                 PublishError::Missing {
                     what: "BCR dry-run log",
-                    ..
+                    needle: _
                 }
             ),
             "got {error:?}"
@@ -907,7 +907,7 @@ mod tests {
                 error,
                 PublishError::Missing {
                     what: "draft dry-run log",
-                    ..
+                    needle: _
                 }
             ),
             "got {error:?}"
@@ -935,7 +935,7 @@ mod tests {
                 error,
                 PublishError::Missing {
                     needle: "publishing nothing",
-                    ..
+                    what: _
                 }
             ),
             "got {error:?}"
@@ -962,7 +962,7 @@ mod tests {
                 error,
                 PublishError::Missing {
                     what: "signing dry-run log",
-                    ..
+                    needle: _
                 }
             ),
             "got {error:?}"
@@ -986,10 +986,10 @@ mod tests {
             error,
             PublishError::Read {
                 what: "release matrix",
-                ..
+                source: _
             }
         ));
-        assert!(std::error::Error::source(&error).is_some());
+        assert!(core::error::Error::source(&error).is_some());
     }
 
     #[test]

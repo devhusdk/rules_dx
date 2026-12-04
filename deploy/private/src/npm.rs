@@ -2,12 +2,15 @@ use crate::api_compat::{
     ApiCheckError, ApiCheckMode, Baseline, Outcome, conclude, fetch, fetch_to, highest_below,
     previous_git_tag, workspace_dir,
 };
-use crate::archive::*;
+use crate::archive::{LISTING_LIMITS, archive_extract, basename, tar_archive};
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
     print_redacted, run_publish, scrubbed_command,
 };
-use crate::stage::*;
+use crate::stage::{
+    package_relative_paths, plain_token_refusal, render_json, resolve_runfile, tempfile_stage_dir,
+    write_secure_file,
+};
 use dx_ecosystems::Ecosystem;
 use dx_process::capture::RunError;
 use std::fmt;
@@ -55,8 +58,8 @@ impl fmt::Display for NpmError {
     }
 }
 
-impl std::error::Error for NpmError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for NpmError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::TempDir(source)
             | Self::Extract(source)
@@ -67,7 +70,7 @@ impl std::error::Error for NpmError {
             Self::ManifestJson(source) => Some(source),
             Self::ApiExtractorRun(source) => Some(source),
             Self::ApiCheck(source) => Some(source),
-            Self::ApiExtractorFailed { .. } | Self::NoReport => None,
+            Self::ApiExtractorFailed { exit: _, stdout: _ } | Self::NoReport => None,
         }
     }
 }
@@ -154,6 +157,7 @@ pub fn npm_create_pack(
     Ok(digest)
 }
 
+#[must_use]
 pub fn npm_access_error(package: &str, access: &str) -> Option<String> {
     let scoped = package.starts_with('@');
     if scoped
@@ -194,6 +198,7 @@ fn npm_registry_host(registry: &str) -> &str {
         .unwrap_or("")
 }
 
+#[must_use]
 pub fn npm_provenance_error(access: &str, registry: &str, provenance: &str) -> Option<String> {
     match provenance {
         "required" if access != "public" => Some(format!(
@@ -211,6 +216,7 @@ pub fn npm_provenance_error(access: &str, registry: &str, provenance: &str) -> O
     }
 }
 
+#[must_use]
 pub fn npm_provenance_unavailable(provenance: &str) -> Option<String> {
     if provenance != "required" {
         return None;
@@ -226,6 +232,7 @@ pub fn npm_provenance_unavailable(provenance: &str) -> Option<String> {
     )
 }
 
+#[must_use]
 pub fn npm_publish_args(
     tarball: &Path,
     tag: &str,
@@ -257,7 +264,7 @@ pub fn npm_tar_members(tgz_path: &Path) -> io::Result<Vec<String>> {
     dx_archive::visit(
         file,
         dx_archive::Format::TarGz,
-        crate::archive::LISTING_LIMITS,
+        LISTING_LIMITS,
         |name, _, _| {
             members.push(name.to_owned());
             Ok(())
@@ -266,6 +273,7 @@ pub fn npm_tar_members(tgz_path: &Path) -> io::Result<Vec<String>> {
     Ok(members)
 }
 
+#[must_use]
 pub fn npm_npmrc_line(host: &str, token: &str) -> String {
     format!("//{host}/:_authToken={token}\n")
 }
@@ -316,7 +324,7 @@ pub fn npm_verify_pack(
         provenance,
         sha256: expected,
         files,
-        ..
+        tarball: _,
     } = parse_npm_feed(&body)?;
     let actual = dx_digest::sha256_file_hex(tgz_path)?;
     if !dx_digest::verify(&expected, &actual) {
@@ -445,6 +453,7 @@ const NPM_CHILD_ENV_EXTRA: &[&str] = &[
     "GITLAB_",
 ];
 
+#[must_use]
 pub fn npm_run_publish(
     node: &Path,
     npm_cli: &Path,
@@ -678,6 +687,7 @@ fn npm_api_diff(
     Ok((version, Outcome::Compared { previous, changes }))
 }
 
+#[must_use]
 pub fn npm_deploy_main(argv: &[String], feed_rloc: &str, tarball_rloc: &str) -> i32 {
     let off = NpmApiSettings {
         api_compat: "off",
@@ -917,7 +927,10 @@ mod tests {
         )));
         let previous = highest_below(published.iter().map(|(v, _)| v.as_str()), "2.0.0");
         assert_eq!(previous.as_deref(), Some("1.0.0"));
-        assert!(npm_published("not json").is_empty());
+        assert_eq!(
+            npm_published("not json"),
+            [] as [(std::string::String, std::string::String); 0]
+        );
     }
 
     #[test]
@@ -944,7 +957,7 @@ mod tests {
             "required",
             &tgz,
             &feed,
-            std::slice::from_ref(&src),
+            core::slice::from_ref(&src),
         )
         .expect("pack");
         assert_eq!(digest, dx_digest::sha256_file_hex(&tgz).expect("hex"));
@@ -999,7 +1012,7 @@ mod tests {
             "required",
             &good,
             &scratch.path().join("good.feed.json"),
-            std::slice::from_ref(&src),
+            core::slice::from_ref(&src),
         )
         .expect("pack");
         assert_eq!(npm_tar_members(&good).expect("members").len(), 1);
@@ -1135,7 +1148,7 @@ mod tests {
         ])
         .expect_err("dup");
         assert!(error.to_string().contains("path collision"), "{error}");
-        let error = npm_package_paths(&[manifest.clone(), root.join("src"), root.join("src/a.js")])
+        let error = npm_package_paths(&[manifest, root.join("src"), root.join("src/a.js")])
             .expect_err("file+dir");
         assert!(
             error.to_string().contains("both a file and a directory"),
@@ -1256,7 +1269,7 @@ mod tests {
             "pack".into(),
             "--dry-run".into(),
             "--json".into(),
-            pkg.clone().into(),
+            pkg.into(),
         ]);
         assert!(packed.status.success(), "{packed:?}");
         let mut args = npm_publish_args(
@@ -1596,7 +1609,7 @@ mod tests {
             "required",
             &tgz,
             &feed,
-            std::slice::from_ref(&src),
+            core::slice::from_ref(&src),
         )
         .expect("pack");
         let (name, tag, registry, _, _) = npm_verify_pack(&tgz, &feed).expect("verify");
@@ -1652,7 +1665,7 @@ mod tests {
         assert_eq!(npm_pack_main(&argv), 0);
         assert!(tgz.is_file());
         assert!(feed.is_file());
-        let mut missing_src = argv.clone();
+        let mut missing_src = argv;
         missing_src.pop();
         missing_src.push(
             scratch

@@ -369,14 +369,20 @@ pub enum DeployConfig {
     Octopus(OctopusConfig),
 }
 
-pub fn load_deploy_config<T: DeserializeOwned>() -> Result<T, String> {
+pub fn load_deploy_config<T>() -> Result<T, String>
+where
+    T: DeserializeOwned,
+{
     load_deploy_config_from(std::env::var_os(DEPLOY_CONFIG_ENV), &crate::resolve_runfile)
 }
 
-pub fn load_deploy_config_from<T: DeserializeOwned>(
+pub fn load_deploy_config_from<T>(
     raw: Option<OsString>,
     resolve: &dyn Fn(&str) -> io::Result<PathBuf>,
-) -> Result<T, String> {
+) -> Result<T, String>
+where
+    T: DeserializeOwned,
+{
     let Some(raw) = raw.filter(|value| !value.is_empty()) else {
         return Err(format!(
             "{DEPLOY_CONFIG_ENV} not set: run with bazel run or dx deploy"
@@ -401,6 +407,7 @@ pub fn load_deploy_config_from<T: DeserializeOwned>(
         .map_err(|error| format!("invalid deploy config {}: {error}", path.display()))
 }
 
+#[must_use]
 pub fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
     match config {
         DeployConfig::Archive(archive) => crate::archive_main(
@@ -672,6 +679,7 @@ pub fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
     }
 }
 
+#[must_use]
 pub fn deploy_tool_main(argv: &[String]) -> i32 {
     match load_deploy_config::<DeployConfig>() {
         Ok(config) => run_deploy_config(&config, argv),

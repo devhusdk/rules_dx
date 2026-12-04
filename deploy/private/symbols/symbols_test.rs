@@ -2,7 +2,7 @@ use dx_testing::env_file;
 use std::path::{Path, PathBuf};
 
 fn run_dx(subcommand: &str, args: &[&str]) -> dx_testing::Run {
-    let argv: Vec<&str> = std::iter::once(subcommand)
+    let argv: Vec<&str> = core::iter::once(subcommand)
         .chain(args.iter().copied())
         .collect();
     dx_testing::run(&env_file("DX"), &argv, &[]).unwrap()
@@ -105,17 +105,17 @@ fn manifest_matches_the_binary() {
 fn split_without_build_id_writes_nothing() {
     let scratch = dx_test_scratch::scratch("symbols-nobuildid").unwrap();
     let tmp = scratch.path();
-    let out = |n: &str| tmp.join(n).to_str().unwrap().to_string();
+    let out = |n: &str| tmp.join(n).to_str().unwrap().to_owned();
     let args = [
-        "--objcopy".to_string(),
-        env_file("DX_LLVM_OBJCOPY").to_str().unwrap().to_string(),
-        "--in".to_string(),
-        env_file("DX_NO_BUILD_ID").to_str().unwrap().to_string(),
-        "--stripped".to_string(),
+        "--objcopy".to_owned(),
+        env_file("DX_LLVM_OBJCOPY").to_str().unwrap().to_owned(),
+        "--in".to_owned(),
+        env_file("DX_NO_BUILD_ID").to_str().unwrap().to_owned(),
+        "--stripped".to_owned(),
         out("stripped"),
-        "--debug".to_string(),
+        "--debug".to_owned(),
         out("debug"),
-        "--manifest".to_string(),
+        "--manifest".to_owned(),
         out("manifest"),
     ];
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -132,7 +132,7 @@ fn split_missing_input_fails() {
     let scratch = dx_test_scratch::scratch("symbols-missing").unwrap();
     let tmp = scratch.path();
     let missing = tmp.join("missing");
-    let out = |n: &str| tmp.join(n).to_str().unwrap().to_string();
+    let out = |n: &str| tmp.join(n).to_str().unwrap().to_owned();
     let objcopy = env_file("DX_LLVM_OBJCOPY");
     let args = [
         "--objcopy",
@@ -164,7 +164,7 @@ fn check_pair_rejects_bad_pairs() {
         .to_string();
     assert!(err.contains("build-id mismatch"), "{err}");
     assert!(dx_symbols::check_pair(&stripped, &debug[..64]).is_err());
-    let mut patched = debug.clone();
+    let mut patched = debug;
     patched[18] = 0x3e ^ 0x28;
     patched[19] = 0;
     assert!(dx_symbols::check_pair(&stripped, &patched).is_err());

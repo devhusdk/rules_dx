@@ -15,7 +15,10 @@ fn lock_entries_read_each_ecosystem() {
     let entries = lock_entries("go", go).expect("go");
     assert_eq!(entries[0].set, "go");
     let err = lock_entries("cargo", "").expect_err("cargo is not a lock kind");
-    assert!(matches!(err, SbomError::LockKind { .. }), "got {err:?}");
+    assert!(
+        matches!(err, SbomError::LockKind { kind: _ }),
+        "got {err:?}"
+    );
     assert_eq!(
         err.to_string(),
         "unknown lock kind 'cargo': want npm, go, maven or pip"
@@ -36,7 +39,7 @@ fn scratch_dir() -> tempfile::TempDir {
     tempfile::TempDir::new().expect("scratch")
 }
 
-fn write_artifact(dir: &Path, name: &str, data: &[u8]) -> std::path::PathBuf {
+fn write_artifact(dir: &Path, name: &str, data: &[u8]) -> PathBuf {
     let path = dir.join(name);
     std::fs::write(&path, data).expect("write artifact");
     path
@@ -45,7 +48,10 @@ fn write_artifact(dir: &Path, name: &str, data: &[u8]) -> std::path::PathBuf {
 #[test]
 fn basename_rejects_missing_name() {
     let err = basename(Path::new("/")).expect_err("root has no basename");
-    assert!(matches!(err, SbomError::Basename { .. }), "got {err:?}");
+    assert!(
+        matches!(err, SbomError::Basename { path: _ }),
+        "got {err:?}"
+    );
     assert_eq!(err.to_string(), "path / has no UTF-8 basename");
     assert_eq!(
         basename(Path::new("/tmp/artifact.bin")).expect("base"),
@@ -234,14 +240,14 @@ fn render_escapes_non_ascii_like_python() {
 
 #[test]
 fn bcr_render_errors_keep_their_source() {
-    let tuple_keys = std::collections::BTreeMap::from([((1_u8, 2_u8), "pair")]);
+    let tuple_keys = std::collections::BTreeMap::from([((1u8, 2u8), "pair")]);
     let error = BcrError::Render(
         pretty_json(&tuple_keys).expect_err("tuple keys are not JSON object keys"),
     );
     let text = error.to_string();
     assert!(text.starts_with("cannot render JSON: "), "{text}");
     assert!(text.contains("key must be a string"), "{text}");
-    assert!(std::error::Error::source(&error).is_some());
+    assert!(core::error::Error::source(&error).is_some());
 }
 
 #[test]
@@ -274,18 +280,27 @@ fn write_helpers_round_trip_digests() {
     assert!(matches!(err, BcrError::Io(_)), "got {err:?}");
     let err = write_spdx(&scratch.path().join("missing"), &spdx_out, "dx", "s")
         .expect_err("missing artifact");
-    assert!(matches!(err, SbomError::Hash { .. }), "got {err:?}");
+    assert!(
+        matches!(err, SbomError::Hash { path: _, source: _ }),
+        "got {err:?}"
+    );
     assert!(err.to_string().starts_with("cannot hash "), "got {err}");
     let err =
         write_provenance(&scratch.path().join("missing"), &prov_out, "b").expect_err("bad builder");
-    assert!(matches!(err, SbomError::Builder { .. }), "got {err:?}");
+    assert!(
+        matches!(err, SbomError::Builder { builder: _ }),
+        "got {err:?}"
+    );
     let err = write_provenance(
         &scratch.path().join("missing"),
         &prov_out,
         PROVENANCE_BUILDER_RELEASE,
     )
     .expect_err("missing artifact");
-    assert!(matches!(err, SbomError::Hash { .. }), "got {err:?}");
+    assert!(
+        matches!(err, SbomError::Hash { path: _, source: _ }),
+        "got {err:?}"
+    );
 }
 
 #[test]
@@ -302,7 +317,10 @@ fn bcr_dry_run_matches_shell() {
     let ok = bcr_run("rules_dx", "0.0.0", &[], true).expect("dry");
     assert!(ok.contains("would submit, submitting nothing"));
     let err = bcr_run("other", "0.0.0", &[], true).expect_err("other");
-    assert!(matches!(err, BcrError::InvalidModule { .. }), "got {err:?}");
+    assert!(
+        matches!(err, BcrError::InvalidModule { module: _ }),
+        "got {err:?}"
+    );
     for version in ["0.0.0", "1.2.3"] {
         let err =
             bcr_run("rules_dx", version, &["/x/y.json".to_owned()], false).expect_err(version);
@@ -316,7 +334,7 @@ fn bcr_run_rejects_other_names() {
     for module in ["rules_dxx", "rules_dx_", "rules_dx_rust", "other"] {
         let err = bcr_run(module, "0.0.0", &[], true).expect_err(module);
         assert!(
-            matches!(err, BcrError::InvalidModule { .. }),
+            matches!(err, BcrError::InvalidModule { module: _ }),
             "{module}: {err:?}"
         );
         assert!(
@@ -460,20 +478,18 @@ const OTHER: &str = "b948904f2f0f479b8f8197694b30184b0d2ed1c1";
 #[test]
 fn release_run_needs_a_valid_candidate_before_reading_git() {
     let error = release_run("v1.2.3", None, "1", false, git_unread).expect_err("no commit");
-    assert!(matches!(error, TagError::NoCommit { .. }));
+    assert!(matches!(error, TagError::NoCommit { tag: _ }));
     assert!(
         error.to_string().contains("needs the candidate commit"),
         "{error}"
     );
     let error = release_run("1.2.3", Some(SHA), "1", false, git_unread).expect_err("no v prefix");
-    assert!(matches!(error, TagError::NotVPrefixed { .. }));
+    assert!(matches!(error, TagError::NotVPrefixed { tag: _ }));
     assert!(error.to_string().contains("must be v<SemVer>"), "{error}");
     let error = release_run("v1.2", Some(SHA), "1", false, git_unread).expect_err("bad version");
     assert!(matches!(
         error,
-        TagError::Candidate(candidate::CandidateError::Bcr(
-            BcrError::InvalidVersion { .. }
-        ))
+        TagError::Candidate(CandidateError::Bcr(BcrError::InvalidVersion { version: _ }))
     ));
     assert!(
         error
@@ -487,7 +503,7 @@ fn release_run_needs_a_valid_candidate_before_reading_git() {
     let error = release_run("v1.2.3", Some(&upper), "1", false, git_unread).expect_err("upper");
     assert!(matches!(
         error,
-        TagError::Candidate(candidate::CandidateError::InvalidCommit { .. })
+        TagError::Candidate(CandidateError::InvalidCommit { commit: _ })
     ));
     assert!(error.to_string().contains("invalid commit"), "{error}");
 }
@@ -522,7 +538,7 @@ fn release_run_rejects_a_local_tag_pointing_elsewhere() {
     );
 }
 
-fn git_unread() -> Result<GitState, candidate::CandidateError> {
+fn git_unread() -> Result<GitState, CandidateError> {
     panic!("git state read before the dry-run, approval, or placeholder gate")
 }
 
@@ -532,11 +548,7 @@ fn release_reads_git_after_the_gates() {
     drop(release_run("v1.2.3", Some(SHA), "1", false, git_unread));
 }
 
-fn git_ok(
-    tree_dirty: bool,
-    head: &str,
-    tag: Option<&str>,
-) -> Result<GitState, candidate::CandidateError> {
+fn git_ok(tree_dirty: bool, head: &str, tag: Option<&str>) -> Result<GitState, CandidateError> {
     Ok(GitState {
         tree_dirty,
         head: head.to_owned(),
@@ -547,11 +559,9 @@ fn git_ok(
 #[test]
 fn release_git_error_blocks_live_release() {
     assert_eq!(
-        release_live_records("v1.2.3", Some(SHA), "1", || Err(
-            candidate::CandidateError::BadHead {
-                head: "x".to_owned()
-            }
-        ))
+        release_live_records("v1.2.3", Some(SHA), "1", || Err(CandidateError::BadHead {
+            head: "x".to_owned()
+        }))
         .expect("records"),
         vec![OpRecord::new(
             "tag-local",
@@ -599,7 +609,10 @@ fn bcr_integrity_comes_from_the_archive_sha256() {
     );
     assert!(matches!(
         bcr_integrity_of_digest(""),
-        Err(BcrError::InvalidDigest { .. })
+        Err(BcrError::InvalidDigest {
+            digest: _,
+            source: _
+        })
     ));
     assert!(bcr_integrity_of_digest("xyz").is_err());
     assert!(bcr_integrity_of_digest(&"0".repeat(63)).is_err());
@@ -631,7 +644,7 @@ fn candidate_metadata_rejects_shape_versions_and_foreign_modules() {
     let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
     assert!(matches!(
         render_bcr_source_for_digest("other", "1.2.3", digest),
-        Err(BcrError::InvalidModule { .. })
+        Err(BcrError::InvalidModule { module: _ })
     ));
     assert!(matches!(
         render_bcr_source_for_digest("rules_dx", "0.0.0", digest),
@@ -651,7 +664,14 @@ fn candidate_source_rejects_a_swapped_archive_digest() {
     let text = render_bcr_source_for_digest("rules_dx", "1.2.3-rc1", digest).expect("candidate");
     let zeros = "0".repeat(64);
     let error = bcr_candidate_error(&text, "rules_dx", "1.2.3-rc1", &zeros).expect_err("swapped");
-    assert!(matches!(error, BcrError::IntegrityMismatch { .. }));
+    assert!(matches!(
+        error,
+        BcrError::IntegrityMismatch {
+            digest: _,
+            want: _,
+            have: _
+        }
+    ));
     let error = error.to_string();
     assert!(error.contains("integrity mismatch"), "got {error}");
     assert!(error.contains("immutable version artifacts"), "got {error}");
@@ -662,7 +682,10 @@ fn candidate_source_rejects_wrong_prefix_and_url() {
     let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
     let text = render_bcr_source_for_digest("rules_dx", "1.2.3-rc1", digest).expect("candidate");
     let error = bcr_candidate_error(&text, "rules_dx", "1.2.4", digest).expect_err("wrong version");
-    assert!(matches!(error, BcrError::StripPrefixMismatch { .. }));
+    assert!(matches!(
+        error,
+        BcrError::StripPrefixMismatch { want: _, have: _ }
+    ));
     assert!(
         error.to_string().contains("strip_prefix mismatch"),
         "got {error}"
@@ -678,7 +701,7 @@ fn candidate_source_rejects_wrong_prefix_and_url() {
     let tampered = text.replace("v1.2.3-rc1/rules_dx-1.2.3-rc1", "v9.9.9/rules_dx-9.9.9");
     let error =
         bcr_candidate_error(&tampered, "rules_dx", "1.2.3-rc1", digest).expect_err("tampered");
-    assert!(matches!(error, BcrError::UrlMismatch { .. }));
+    assert!(matches!(error, BcrError::UrlMismatch { want: _, have: _ }));
     assert!(error.to_string().contains("url mismatch"), "got {error}");
 }
 
@@ -704,7 +727,13 @@ fn interrupted_candidate_publication_fails_closed() {
     );
     let error =
         bcr_candidate_error(&text, "rules_dx", "1.2.3-rc1", "not-hex").expect_err("bad digest");
-    assert!(matches!(error, BcrError::InvalidDigest { .. }));
+    assert!(matches!(
+        error,
+        BcrError::InvalidDigest {
+            digest: _,
+            source: _
+        }
+    ));
     assert!(
         error.to_string().contains("invalid sha256 digest"),
         "got {error}"
@@ -730,14 +759,14 @@ fn write_candidate_source_round_trips_the_archive() {
     let err = write_bcr_source_for_archive(&dst, "1.2.3-rc1", &missing).expect_err("missing");
     assert!(
         matches!(&err, BcrError::Hash { path, source }
-            if path == &missing && source.kind() == std::io::ErrorKind::NotFound),
+            if path == &missing && source.kind() == io::ErrorKind::NotFound),
         "got {err:?}"
     );
     assert!(err.to_string().starts_with("cannot hash "), "got {err}");
     let err = write_bcr_source_for_archive(&src.join("out.source.json"), "1.2.3-rc1", &src)
         .expect_err("parent is a file");
     assert!(
-        matches!(err, BcrError::Io(PathIoError::Write { .. })),
+        matches!(err, BcrError::Io(PathIoError::Write { path: _, source: _ })),
         "got {err:?}"
     );
     assert!(err.to_string().starts_with("cannot write "), "got {err}");
@@ -753,7 +782,14 @@ fn remote_tag_error_fails_closed_without_network_or_tag() {
     );
     let error = release_remote_error(&candidate, Err(ls_remote_failed("fatal: unable to access")))
         .expect_err("no network");
-    assert!(matches!(error, TagError::RemoteUnreadable { .. }));
+    assert!(matches!(
+        error,
+        TagError::RemoteUnreadable {
+            tag: _,
+            remote: _,
+            source: _
+        }
+    ));
     let error = error.to_string();
     assert!(
         error.contains("cannot verify remote tag v1.2.3"),
@@ -770,8 +806,8 @@ fn remote_tag_error_fails_closed_without_network_or_tag() {
     assert!(matches!(
         error,
         TagError::RemoteTag {
-            source: candidate::CandidateError::NoRemoteTag { .. },
-            ..
+            source: CandidateError::NoRemoteTag { tag: _ },
+            remote: _
         }
     ));
     let error = error.to_string();
@@ -784,7 +820,15 @@ fn remote_tag_error_rejects_a_tag_pointing_elsewhere() {
     let candidate = candidate::Candidate::new("1.2.3", SHA).expect("candidate");
     let output = format!("{OTHER}\trefs/tags/v1.2.3\n");
     let error = release_remote_error(&candidate, Ok(output)).expect_err("elsewhere");
-    assert!(matches!(error, TagError::RemoteMismatch { .. }));
+    assert!(matches!(
+        error,
+        TagError::RemoteMismatch {
+            tag: _,
+            sha: _,
+            commit: _,
+            remote: _
+        }
+    ));
     assert_eq!(
         error.to_string(),
         format!(
@@ -796,8 +840,8 @@ fn remote_tag_error_rejects_a_tag_pointing_elsewhere() {
     assert!(error.to_string().contains("malformed"), "got {error}");
 }
 
-fn ls_remote_failed(detail: &str) -> candidate::GitError {
-    candidate::GitError::Exit {
+fn ls_remote_failed(detail: &str) -> GitError {
+    GitError::Exit {
         command: "git ls-remote".to_owned(),
         detail: detail.to_owned(),
     }
@@ -805,7 +849,7 @@ fn ls_remote_failed(detail: &str) -> candidate::GitError {
 
 #[test]
 fn release_errors_keep_their_sources() {
-    use std::error::Error as _;
+    use core::error::Error as _;
     let error =
         TagError::Candidate(candidate::Candidate::new("0.0.0", SHA).expect_err("unpublishable"));
     assert_eq!(
@@ -827,12 +871,17 @@ fn release_errors_keep_their_sources() {
     let git = error
         .source()
         .and_then(|source| source.source())
-        .and_then(|source| source.downcast_ref::<candidate::GitError>());
-    assert!(matches!(git, Some(candidate::GitError::Exit { .. })));
+        .and_then(|source| source.downcast_ref::<GitError>());
+    assert!(matches!(
+        git,
+        Some(GitError::Exit {
+            command: _,
+            detail: _
+        })
+    ));
     let error = ReleaseError::Io {
         tool: "source_archive",
-        source: dx_atomic_fs::path_io::read(std::path::Path::new("/nonexistent/pins.bzl"))
-            .expect_err("missing"),
+        source: path_io::read(Path::new("/nonexistent/pins.bzl")).expect_err("missing"),
     };
     assert!(
         error
@@ -845,20 +894,20 @@ fn release_errors_keep_their_sources() {
 
 #[test]
 fn release_error_passes_ledger_and_publish_messages_through() {
-    use std::error::Error as _;
+    use core::error::Error as _;
 
     let error = ReleaseError::from(LedgerError::GhFailed {
         stderr: "gh: release not found".to_owned(),
     });
     assert!(matches!(
         error,
-        ReleaseError::Ledger(LedgerError::GhFailed { .. })
+        ReleaseError::Ledger(LedgerError::GhFailed { stderr: _ })
     ));
     assert_eq!(error.to_string(), "gh: release not found");
     let ledger = error
         .source()
         .and_then(|source| source.downcast_ref::<LedgerError>());
-    assert!(matches!(ledger, Some(LedgerError::GhFailed { .. })));
+    assert!(matches!(ledger, Some(LedgerError::GhFailed { stderr: _ })));
     let error = ReleaseError::from(PublishError::NoBcrLog);
     assert!(matches!(
         error,
@@ -1052,7 +1101,10 @@ fn replaced_digest(
 fn provenance_builder_allowlist_rejects_forgeries() {
     assert!(provenance_builder_error(PROVENANCE_BUILDER_RELEASE).is_ok());
     let err = provenance_builder_error(FORGED_BUILDER_ID).expect_err("forged");
-    assert!(matches!(err, SbomError::Builder { .. }), "got {err:?}");
+    assert!(
+        matches!(err, SbomError::Builder { builder: _ }),
+        "got {err:?}"
+    );
     assert_eq!(
         err.to_string(),
         format!(
@@ -1133,7 +1185,7 @@ fn fixture_manifest() -> String {
     )
 }
 
-fn notice_fixture(dir: &Path) -> (std::path::PathBuf, Vec<std::path::PathBuf>) {
+fn notice_fixture(dir: &Path) -> (PathBuf, Vec<PathBuf>) {
     let manifest = dir.join("inventory.txt");
     std::fs::write(&manifest, fixture_manifest()).expect("manifest");
     let a = dir.join("demo-lib-a.txt");
@@ -1163,7 +1215,7 @@ fn notice_render_is_deterministic_over_input_order() {
     let (manifest, texts) = notice_fixture(scratch.path());
     let manifest_text = std::fs::read_to_string(&manifest).expect("read");
     let first = join_notice_entries(&manifest_text, &texts).expect("join");
-    let mut rev = texts.clone();
+    let mut rev = texts;
     rev.reverse();
     let second = join_notice_entries(&manifest_text, &rev).expect("join rev");
     assert_eq!(
@@ -1208,7 +1260,7 @@ fn notice_missing_text_fails_actionable() {
     let out = scratch.path().join("out.NOTICE");
     let err = write_notice(&manifest, &out, "//demo:root", &[], None).expect_err("missing");
     assert!(
-        matches!(err, NoticeError::Text(NoticeTextError::NoText { .. })),
+        matches!(err, NoticeError::Text(NoticeTextError::NoText { entry: _ })),
         "got {err:?}"
     );
     assert_eq!(
@@ -1325,14 +1377,17 @@ fn sbom_verify_rejects_broken_bindings() {
 #[test]
 fn notice_text_map_fails_actionable() {
     let scratch = scratch_dir();
-    let err = read_texts(&[std::path::PathBuf::from("/")]).expect_err("root has no basename");
-    assert!(matches!(err, NoticeError::TextName { .. }), "got {err:?}");
+    let err = read_texts(&[PathBuf::from("/")]).expect_err("root has no basename");
+    assert!(
+        matches!(err, NoticeError::TextName { path: _ }),
+        "got {err:?}"
+    );
     assert_eq!(
         err.to_string(),
         "notice: text input / has no UTF-8 basename"
     );
     let missing = scratch.path().join("missing.txt");
-    let err = read_texts(std::slice::from_ref(&missing)).expect_err("missing words");
+    let err = read_texts(core::slice::from_ref(&missing)).expect_err("missing words");
     assert!(matches!(err, NoticeError::Read(_)), "got {err:?}");
     assert!(
         err.to_string()
@@ -1341,8 +1396,11 @@ fn notice_text_map_fails_actionable() {
     );
     let empty_words = scratch.path().join("empty.txt");
     std::fs::write(&empty_words, "  \n").expect("empty words");
-    let err = read_texts(std::slice::from_ref(&empty_words)).expect_err("empty words");
-    assert!(matches!(err, NoticeError::EmptyText { .. }), "got {err:?}");
+    let err = read_texts(core::slice::from_ref(&empty_words)).expect_err("empty words");
+    assert!(
+        matches!(err, NoticeError::EmptyText { path: _ }),
+        "got {err:?}"
+    );
     assert_eq!(
         err.to_string(),
         format!(
@@ -1368,7 +1426,10 @@ fn notice_text_map_fails_actionable() {
         &[other_words],
     )
     .expect_err("no matching input");
-    assert!(matches!(err, NoticeError::NoMatch { .. }), "got {err:?}");
+    assert!(
+        matches!(err, NoticeError::NoMatch { entry: _ }),
+        "got {err:?}"
+    );
     assert_eq!(
         err.to_string(),
         "notice: missing-notice-text: demo-lib-a@1.0.0 (MIT) names text 'demo-lib-a.txt' with no matching input file (matched by whole path-component suffix)"
@@ -1405,7 +1466,10 @@ fn notice_text_map_fails_actionable() {
             inputs,
         )
         .expect_err("bare basename is ambiguous");
-        assert!(matches!(err, NoticeError::Ambiguous { .. }), "got {err:?}");
+        assert!(
+            matches!(err, NoticeError::Ambiguous { entry: _, paths: _ }),
+            "got {err:?}"
+        );
         let err = err.to_string();
         assert!(err.contains("ambiguous-notice-text"), "got {err}");
         let want = format!(
@@ -1421,10 +1485,10 @@ fn notice_text_map_fails_actionable() {
 #[test]
 fn notice_text_suffix_match_is_component_wise() {
     let scratch = scratch_dir();
-    let inputs: Vec<(std::path::PathBuf, ())> = ["x/a/LICENSE", "x/ba/LICENSE", "y/NOTLICENSE"]
+    let inputs: Vec<(PathBuf, ())> = ["x/a/LICENSE", "x/ba/LICENSE", "y/NOTLICENSE"]
         .iter()
-        .map(|path| (std::path::PathBuf::from(path), ()))
-        .chain(std::iter::once((
+        .map(|path| (PathBuf::from(path), ()))
+        .chain(core::iter::once((
             scratch.path().join("abs").join("COPYING"),
             (),
         )))
@@ -1518,7 +1582,7 @@ fn notice_verify_rejects_repeated_header() {
     assert_eq!(notice_header_count(&repeated, header), 2);
     let err = verify_notice_text(&repeated, &entries).expect_err("repeated header");
     assert!(
-        matches!(err, NoticeTextError::RepeatedHeader { .. }),
+        matches!(err, NoticeTextError::RepeatedHeader { header: _ }),
         "got {err:?}"
     );
     assert!(
@@ -1546,7 +1610,7 @@ fn notice_same_package_two_sets_renders_two_headers() {
         notice_text_sha256("Cargo words for shared.\n")
     );
     let entries = parse_notice_manifest(&manifest_text).expect("parse");
-    let joined = join_notice_entries(&manifest_text, &[npm.clone(), cargo.clone()]).expect("join");
+    let joined = join_notice_entries(&manifest_text, &[npm, cargo]).expect("join");
     let text = render_notice("//demo:root", &joined);
     assert_eq!(verify_notice_text(&text, &entries), Ok(2));
     let headers: Vec<String> = entries.iter().map(notice_entry_header).collect();
@@ -1669,7 +1733,7 @@ fn verify_notice_text_binds_bodies_and_rejects_extras() {
     let headers_only = "NOTICE for //demo:root\n=== demo-lib-a 1.0.0 (MIT) [cargo] ===\n=== demo-lib-b 2.3.4 (Apache-2.0) [npm] ===\n";
     let err = verify_notice_text(headers_only, &entries).expect_err("headers only");
     assert!(
-        matches!(err, NoticeTextError::EmptyBody { .. }),
+        matches!(err, NoticeTextError::EmptyBody { entry: _ }),
         "got {err:?}"
     );
     assert_eq!(
@@ -1683,7 +1747,7 @@ fn verify_notice_text_binds_bodies_and_rejects_extras() {
     );
     let err = verify_notice_text(&changed, &entries).expect_err("one word");
     assert!(
-        matches!(err, NoticeTextError::BodyDigest { .. }),
+        matches!(err, NoticeTextError::BodyDigest { entry: _, got: _ }),
         "got {err:?}"
     );
     let err = err.to_string();
@@ -1696,7 +1760,7 @@ fn verify_notice_text_binds_bodies_and_rejects_extras() {
     let extra = format!("{text}=== other 1.0.0 (MIT) [cargo] ===\nSneaky.\n");
     let err = verify_notice_text(&extra, &entries).expect_err("extra section");
     assert!(
-        matches!(err, NoticeTextError::BodyDigest { .. }),
+        matches!(err, NoticeTextError::BodyDigest { entry: _, got: _ }),
         "got {err:?}"
     );
     assert!(
@@ -1762,7 +1826,7 @@ fn notice_verify_rejects_unbound_bundles() {
     std::fs::write(&manifest, "demo-lib-a|cargo|1.0.0|MIT||\n").expect("manifest");
     let err = notice_verify_files(&notice, &manifest, &[]).expect_err("no words");
     assert!(
-        matches!(err, NoticeError::Text(NoticeTextError::NoText { .. })),
+        matches!(err, NoticeError::Text(NoticeTextError::NoText { entry: _ })),
         "got {err:?}"
     );
     assert!(
@@ -1779,19 +1843,22 @@ fn notice_verify_rejects_unbound_bundles() {
     )
     .expect("manifest");
     let err = notice_verify_files(&notice, &manifest, &[]).expect_err("no matching input");
-    assert!(matches!(err, NoticeError::NoMatch { .. }), "got {err:?}");
+    assert!(
+        matches!(err, NoticeError::NoMatch { entry: _ }),
+        "got {err:?}"
+    );
     assert!(
         err.to_string().contains("no matching input file"),
         "got {err}"
     );
     let words = scratch.path().join("demo-lib-a.txt");
     std::fs::write(&words, bound_words).expect("words");
-    let err = notice_verify_files(&notice, &manifest, std::slice::from_ref(&words))
+    let err = notice_verify_files(&notice, &manifest, core::slice::from_ref(&words))
         .expect_err("no header");
     assert!(
         matches!(
             err,
-            NoticeError::Text(NoticeTextError::MissingHeader { .. })
+            NoticeError::Text(NoticeTextError::MissingHeader { header: _ })
         ),
         "got {err:?}"
     );
@@ -1806,7 +1873,10 @@ fn notice_verify_rejects_unbound_bundles() {
     .expect("notice header only");
     let err = notice_verify_files(&notice, &manifest, &[words]).expect_err("no words bound");
     assert!(
-        matches!(err, NoticeError::Text(NoticeTextError::BodyDigest { .. })),
+        matches!(
+            err,
+            NoticeError::Text(NoticeTextError::BodyDigest { entry: _, got: _ })
+        ),
         "got {err:?}"
     );
     assert!(
@@ -1816,7 +1886,7 @@ fn notice_verify_rejects_unbound_bundles() {
 }
 
 #[cfg(unix)]
-fn write_fake_cosign(dir: &Path, body: &str) -> std::path::PathBuf {
+fn write_fake_cosign(dir: &Path, body: &str) -> PathBuf {
     std::fs::create_dir_all(dir).expect("bin dir");
     let script = dir.join("cosign");
     dx_testing::executable_script(&script, body);
@@ -1958,7 +2028,7 @@ fn signing_outdir_error_keeps_source() {
         err.to_string().starts_with("signing: cannot create "),
         "got {err}"
     );
-    assert!(std::error::Error::source(&err).is_some());
+    assert!(core::error::Error::source(&err).is_some());
     scratch.close().expect("cleanup");
 }
 

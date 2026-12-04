@@ -48,7 +48,7 @@ pub enum OpamError {
 
 impl OpamError {
     fn already_exists(&self) -> bool {
-        matches!(self, Self::Status { status: 422, body, .. } if body.contains("already exists"))
+        matches!(self, Self::Status { status: 422, body, method: _, path: _ } if body.contains("already exists"))
     }
 }
 
@@ -77,20 +77,32 @@ impl fmt::Display for OpamError {
     }
 }
 
-impl std::error::Error for OpamError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for OpamError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Client(source) => Some(source),
-            Self::PackageMismatch { .. }
-            | Self::VersionMismatch { .. }
-            | Self::Transport { .. }
-            | Self::Status { .. }
-            | Self::NoField { .. }
-            | Self::ForkNotReady { .. } => None,
+            Self::PackageMismatch {
+                declared: _,
+                expected: _,
+            }
+            | Self::VersionMismatch {
+                declared: _,
+                expected: _,
+            }
+            | Self::Transport { message: _ }
+            | Self::Status {
+                method: _,
+                path: _,
+                status: _,
+                body: _,
+            }
+            | Self::NoField { pointer: _ }
+            | Self::ForkNotReady { fork: _ } => None,
         }
     }
 }
 
+#[must_use]
 pub fn opam_read_identity(text: &str) -> (Option<String>, Option<String>) {
     let field = |key: &str| {
         text.lines().find_map(|line| {
@@ -119,10 +131,12 @@ pub fn opam_check_identity(text: &str, package: &str, version: &str) -> Result<(
     Ok(())
 }
 
+#[must_use]
 pub fn opam_repository_path(package: &str, version: &str) -> String {
     format!("packages/{package}/{package}.{version}/opam")
 }
 
+#[must_use]
 pub fn opam_branch_name(package: &str, version: &str) -> String {
     let mut branch = String::new();
     for ch in format!("{package}.{version}").chars() {
@@ -257,7 +271,7 @@ fn opam_live_pull_request(
             ready = true;
             break;
         }
-        std::thread::sleep(std::time::Duration::from_secs(2));
+        std::thread::sleep(core::time::Duration::from_secs(2));
     }
     if !ready {
         return Err(OpamError::ForkNotReady { fork });
@@ -295,7 +309,12 @@ fn opam_live_pull_request(
         None,
     ) {
         Ok((_, value)) => Some(text_field(&value, "/sha")?),
-        Err(OpamError::Status { status: 404, .. }) => None,
+        Err(OpamError::Status {
+            status: 404,
+            method: _,
+            path: _,
+            body: _,
+        }) => None,
         Err(error) => return Err(error),
     };
     let mut put = serde_json::json!({
@@ -420,13 +439,25 @@ mod tests {
         );
         assert!(opam_check_identity(text, "demo", "1.0.0").is_ok());
         let name = opam_check_identity(text, "other", "1.0.0").expect_err("name");
-        assert!(matches!(name, OpamError::PackageMismatch { .. }));
+        assert!(matches!(
+            name,
+            OpamError::PackageMismatch {
+                declared: _,
+                expected: _
+            }
+        ));
         assert_eq!(
             name.to_string(),
             "package mismatch: opam file declares demo, BUILD declares other"
         );
         let version = opam_check_identity(text, "demo", "2.0.0").expect_err("version");
-        assert!(matches!(version, OpamError::VersionMismatch { .. }));
+        assert!(matches!(
+            version,
+            OpamError::VersionMismatch {
+                declared: _,
+                expected: _
+            }
+        ));
         assert_eq!(
             version.to_string(),
             "version mismatch: opam file declares 1.0.0, BUILD declares 2.0.0"

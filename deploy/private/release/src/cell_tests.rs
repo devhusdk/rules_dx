@@ -1,5 +1,5 @@
 use super::*;
-use std::cell::RefCell;
+use core::cell::RefCell;
 
 fn put(image: &mut Vec<u8>, at: usize, bytes: &[u8]) {
     if image.len() < at + bytes.len() {
@@ -180,7 +180,7 @@ struct FakeRunner {
 
 impl FakeRunner {
     fn new() -> Self {
-        FakeRunner {
+        Self {
             version: "dx 1.2.3\n".to_owned(),
             fail: Vec::new(),
             fail_stdout: "",
@@ -613,7 +613,7 @@ fn qualify_compares_the_symbols_rebuild() {
     let rebuild = dir.join("rebuild").join("dx-pdb.zip");
     std::fs::write(&archive, b"pdb").expect("archive");
     std::fs::write(&rebuild, b"pdb").expect("rebuild");
-    let mut inputs = fixture.inputs.clone();
+    let mut inputs = fixture.inputs;
     inputs.symbols = Some(Symbols {
         archive,
         rebuild: rebuild.clone(),
@@ -634,7 +634,7 @@ fn qualify_rejects_format_name_digest_and_rebuild_mismatches() {
     assert_failed(&record, "format", "archive is zip, want tar.gz");
     let renamed = fixture.inputs.archive.with_file_name("renamed.zip");
     std::fs::copy(&fixture.inputs.archive, &renamed).expect("copy");
-    let mut inputs = fixture.inputs.clone();
+    let mut inputs = fixture.inputs;
     inputs.archive = renamed;
     let record = qualify(&inputs, &FakeRunner::new());
     assert_failed(&record, "format", "archive is named renamed.zip");
@@ -731,7 +731,7 @@ fn qualify_marks_a_missing_consumer_skipped_and_not_ok() {
     let fixture = synthetic("tar.gz", |_| {});
     let inputs = QualifyInputs {
         consumer: None,
-        ..fixture.inputs.clone()
+        ..fixture.inputs
     };
     let record = qualify(&inputs, &FakeRunner::new());
     assert_eq!(
@@ -749,7 +749,7 @@ pub(crate) fn matrix_json(cells: &[Cell]) -> String {
 fn parse_matrix_reads_cells_and_rejects_bad_ones() {
     let cell = synthetic_cell("tar.gz");
     assert_eq!(
-        parse_matrix(&matrix_json(std::slice::from_ref(&cell))).expect("matrix"),
+        parse_matrix(&matrix_json(core::slice::from_ref(&cell))).expect("matrix"),
         vec![cell.clone()]
     );
     let error = |cells: Vec<Cell>| {
@@ -1040,7 +1040,7 @@ fn qualify_main_and_verify_main_run_from_flags() {
     let matrix = release.dir.path().join("matrix.json");
     std::fs::write(
         &matrix,
-        matrix_json(std::slice::from_ref(&fixture.inputs.cell)),
+        matrix_json(core::slice::from_ref(&fixture.inputs.cell)),
     )
     .expect("matrix");
     let out = release.dir.path().join("record.json");
@@ -1521,7 +1521,7 @@ fn rename_with_retry_moves_and_gives_up() {
     let dir = tempfile::TempDir::new().expect("tempdir");
     let from = dir.path().join("from");
     let to = dir.path().join("to");
-    let none = std::time::Duration::ZERO;
+    let none = core::time::Duration::ZERO;
     assert!(rename_with_retry(&from, &to, 3, none).is_err());
     std::fs::create_dir_all(&from).expect("mkdir");
     rename_with_retry(&from, &to, 3, none).expect("rename");
@@ -1570,16 +1570,16 @@ fn clip_cuts_on_char_boundaries() {
     let head = format!("{}é{}", "x".repeat(2999), "y".repeat(3000));
     let clipped = clip(&head);
     assert!(clipped.starts_with(&"x".repeat(2999)), "{clipped}");
-    assert!(!clipped.contains('é'), "{clipped}");
+    assert!(!clipped.contains('\u{e9}'), "{clipped}");
     let tail = format!("{}é{}", "x".repeat(3000), "y".repeat(999));
     let clipped = clip(&tail);
     assert!(clipped.ends_with(&"y".repeat(999)), "{clipped}");
-    assert!(!clipped.contains('é'), "{clipped}");
+    assert!(!clipped.contains('\u{e9}'), "{clipped}");
 }
 
 #[test]
 fn cell_errors_keep_their_sources() {
-    use std::error::Error as _;
+    use core::error::Error as _;
     let json = parse_matrix("{").expect_err("json");
     assert!(matches!(json, CellError::MatrixJson(_)), "{json:?}");
     assert!(json.source().is_some());
@@ -1588,7 +1588,7 @@ fn cell_errors_keep_their_sources() {
     let missing = dir.path().join("missing.json");
     let read = read_matrix(&missing.to_string_lossy()).expect_err("no matrix");
     assert!(
-        matches!(&read, CellError::Io(PathIoError::Read { source, .. })
+        matches!(&read, CellError::Io(PathIoError::Read { source, path: _ })
             if source.kind() == std::io::ErrorKind::NotFound),
         "{read:?}"
     );
@@ -1611,7 +1611,7 @@ fn cell_errors_keep_their_sources() {
         panic!("{stage:?}");
     };
     assert!(
-        matches!(inner.as_ref(), CellError::Copy { source, .. }
+        matches!(inner.as_ref(), CellError::Copy { source, from: _ }
             if source.kind() == std::io::ErrorKind::NotFound),
         "{inner:?}"
     );
@@ -1622,7 +1622,7 @@ fn cell_errors_keep_their_sources() {
     let command =
         ran(&runner, Path::new("dx"), &["--version"], Path::new(".")).expect_err("command fails");
     assert!(
-        matches!(&command, CellError::Command { command, .. } if command == "dx --version"),
+        matches!(&command, CellError::Command { command, stderr: _, stdout: _ } if command == "dx --version"),
         "{command:?}"
     );
 
@@ -1632,7 +1632,10 @@ fn cell_errors_keep_their_sources() {
         .map_err(CellError::from)
         .expect_err("parent is a file");
     assert!(
-        matches!(write, CellError::Io(PathIoError::Write { .. })),
+        matches!(
+            write,
+            CellError::Io(PathIoError::Write { path: _, source: _ })
+        ),
         "{write:?}"
     );
     assert!(write.to_string().starts_with("cannot write"), "{write}");

@@ -3,7 +3,7 @@ use crate::run::{
     DeployRun, IdentityMismatch, OwnerGate, check_package_version, deploy_build_mode, env_or_empty,
     pages_redact, placeholder_refusal,
 };
-use crate::stage::*;
+use crate::stage::copy_verified;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use std::fmt;
 use std::io;
@@ -105,20 +105,37 @@ impl fmt::Display for CpanError {
     }
 }
 
-impl std::error::Error for CpanError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for CpanError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Open { source, .. } | Self::InvalidDist { source, .. } => Some(source),
+            Self::Open { source, path: _ }
+            | Self::InvalidDist {
+                source,
+                file_name: _,
+            } => Some(source),
             Self::Read(source) => Some(source),
-            Self::NotTarGz { .. }
-            | Self::BadFileName { .. }
-            | Self::NoMeta { .. }
-            | Self::PackageMismatch { .. }
-            | Self::VersionMismatch { .. }
-            | Self::NoFileName { .. }
-            | Self::Transport { .. }
-            | Self::Rejected { .. }
-            | Self::Status { .. } => None,
+            Self::NotTarGz { file_name: _ }
+            | Self::BadFileName { file_name: _ }
+            | Self::NoMeta {
+                file_name: _,
+                stem: _,
+            }
+            | Self::PackageMismatch {
+                actual: _,
+                expected: _,
+            }
+            | Self::VersionMismatch {
+                actual: _,
+                expected: _,
+            }
+            | Self::NoFileName { path: _ }
+            | Self::Transport { url: _, message: _ }
+            | Self::Rejected { status: _ }
+            | Self::Status {
+                url: _,
+                status: _,
+                body: _,
+            } => None,
         }
     }
 }
@@ -360,7 +377,16 @@ mod tests {
         let dist = dir.path().join("Demo-Dist-1.2.0.tar.gz");
         std::fs::write(&dist, raw_tar_gz("../META.json", b"{}")).expect("write dist");
         let error = cpan_read_identity(&dist).expect_err("dot dot");
-        assert!(matches!(error, CpanError::InvalidDist { .. }), "{error}");
+        assert!(
+            matches!(
+                error,
+                CpanError::InvalidDist {
+                    file_name: _,
+                    source: _
+                }
+            ),
+            "{error}"
+        );
         let error = error.to_string();
         assert!(error.contains("is not a valid dist"), "{error}");
         assert!(error.contains("'..'"), "{error}");
@@ -379,13 +405,25 @@ mod tests {
         assert!(cpan_check_identity(&identity, "Demo-Dist", "1.2.0").is_ok());
         assert!(cpan_check_identity(&identity, "", "").is_ok());
         let version = cpan_check_identity(&identity, "", "1.2.1").expect_err("version");
-        assert!(matches!(version, CpanError::VersionMismatch { .. }));
+        assert!(matches!(
+            version,
+            CpanError::VersionMismatch {
+                actual: _,
+                expected: _
+            }
+        ));
         assert_eq!(
             version.to_string(),
             "version mismatch: dist is 1.2.0, BUILD declares 1.2.1"
         );
         let package = cpan_check_identity(&identity, "Other", "").expect_err("package");
-        assert!(matches!(package, CpanError::PackageMismatch { .. }));
+        assert!(matches!(
+            package,
+            CpanError::PackageMismatch {
+                actual: _,
+                expected: _
+            }
+        ));
         assert_eq!(
             package.to_string(),
             "package mismatch: dist is Demo-Dist, BUILD declares Other"
@@ -400,25 +438,31 @@ mod tests {
         let plain = dir.path().join("Demo.zip");
         std::fs::write(&plain, b"x").expect("write");
         let suffix = cpan_read_identity(&plain).expect_err("suffix");
-        assert!(matches!(suffix, CpanError::NotTarGz { .. }));
+        assert!(matches!(suffix, CpanError::NotTarGz { file_name: _ }));
         assert_eq!(suffix.to_string(), "Demo.zip is not a .tar.gz dist");
         let unversioned = write_dist(dir.path(), "Demo.tar.gz", "Demo/META.json");
         let name = cpan_read_identity(&unversioned).expect_err("name");
-        assert!(matches!(name, CpanError::BadFileName { .. }));
+        assert!(matches!(name, CpanError::BadFileName { file_name: _ }));
         assert_eq!(
             name.to_string(),
             "Demo.tar.gz is not named <Dist>-<version>.tar.gz"
         );
         let missing = write_dist(dir.path(), "Demo-1.0.tar.gz", "Demo-1.0/Makefile.PL");
         let meta = cpan_read_identity(&missing).expect_err("missing");
-        assert!(matches!(meta, CpanError::NoMeta { .. }));
+        assert!(matches!(
+            meta,
+            CpanError::NoMeta {
+                file_name: _,
+                stem: _
+            }
+        ));
         assert_eq!(
             meta.to_string(),
             "Demo-1.0.tar.gz has no Demo-1.0/META.json or Demo-1.0/META.yml"
         );
         let absent = dir.path().join("Absent-1.0.tar.gz");
         let open = cpan_read_identity(&absent).expect_err("absent");
-        assert!(matches!(&open, CpanError::Open { path, .. } if path == &absent));
+        assert!(matches!(&open, CpanError::Open { path, source: _ } if path == &absent));
         assert!(open.to_string().starts_with("cannot open "), "{open}");
     }
 
@@ -537,7 +581,7 @@ mod tests {
             assert!(text.contains(part), "missing {part:?}");
         }
         let bytes = std::fs::read(&dist).expect("dist bytes");
-        assert!(seen.windows(bytes.len()).any(|window| window == &bytes[..]));
+        assert!(seen.windows(bytes.len()).any(|window| window == &*bytes));
     }
 
     #[test]
@@ -556,7 +600,14 @@ mod tests {
             &format!("boom {FAKE_PAUSE_TOKEN}\n"),
         );
         let failed = upload_to(&url, &dist).expect_err("500");
-        assert!(matches!(failed, CpanError::Status { status: 500, .. }));
+        assert!(matches!(
+            failed,
+            CpanError::Status {
+                status: 500,
+                url: _,
+                body: _
+            }
+        ));
         assert_eq!(
             failed.to_string(),
             format!("cpan_deploy: upload to {url} failed with HTTP 500: boom [redacted]")

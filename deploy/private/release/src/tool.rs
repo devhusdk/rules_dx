@@ -114,11 +114,40 @@ enum Invocation {
 impl Invocation {
     fn dst(&self) -> &Path {
         match self {
-            Self::Spdx { dst, .. }
-            | Self::Provenance { dst, .. }
-            | Self::BcrSource { dst, .. }
-            | Self::Notice { dst, .. }
-            | Self::Inventory { dst, .. } => dst,
+            Self::Spdx {
+                dst,
+                src: _,
+                package: _,
+                supplier: _,
+                inventory: _,
+                runtimes: _,
+                locks: _,
+            }
+            | Self::Provenance {
+                dst,
+                src: _,
+                builder: _,
+            }
+            | Self::BcrSource {
+                dst,
+                module: _,
+                version: _,
+            }
+            | Self::Notice {
+                dst,
+                manifest: _,
+                root: _,
+                texts: _,
+                runtimes: _,
+            }
+            | Self::Inventory {
+                dst,
+                shipped: _,
+                lock: _,
+                licenses: _,
+                texts: _,
+                runtimes: _,
+            } => dst,
         }
     }
 }
@@ -266,11 +295,40 @@ fn usage_for(error: &ParseError) -> i32 {
 
 fn kind_name(invocation: &Invocation) -> &'static str {
     match invocation {
-        Invocation::Spdx { .. } => "spdx",
-        Invocation::Provenance { .. } => "provenance",
-        Invocation::BcrSource { .. } => "bcr-source",
-        Invocation::Notice { .. } => "notice",
-        Invocation::Inventory { .. } => "inventory",
+        Invocation::Spdx {
+            src: _,
+            dst: _,
+            package: _,
+            supplier: _,
+            inventory: _,
+            runtimes: _,
+            locks: _,
+        } => "spdx",
+        Invocation::Provenance {
+            src: _,
+            dst: _,
+            builder: _,
+        } => "provenance",
+        Invocation::BcrSource {
+            dst: _,
+            module: _,
+            version: _,
+        } => "bcr-source",
+        Invocation::Notice {
+            manifest: _,
+            dst: _,
+            root: _,
+            texts: _,
+            runtimes: _,
+        } => "notice",
+        Invocation::Inventory {
+            shipped: _,
+            lock: _,
+            licenses: _,
+            dst: _,
+            texts: _,
+            runtimes: _,
+        } => "inventory",
     }
 }
 
@@ -295,8 +353,8 @@ impl fmt::Display for ToolError {
     }
 }
 
-impl std::error::Error for ToolError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for ToolError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Bcr(source) => Some(source),
             Self::TextList(source) => Some(source),
@@ -522,7 +580,13 @@ mod tests {
     fn spdx_collects_lock_flags() {
         let go_manifest = Ecosystem::Go.manifest_name();
         let Ok(Invocation::Spdx {
-            inventory, locks, ..
+            inventory,
+            locks,
+            src: _,
+            dst: _,
+            package: _,
+            supplier: _,
+            runtimes: _,
         }) = parse(&argv_of(&[
             PROG,
             "spdx",
@@ -597,7 +661,13 @@ mod tests {
                 runtimes: None,
             })
         );
-        let Ok(Invocation::Notice { texts, .. }) = parse(&argv_of(&[
+        let Ok(Invocation::Notice {
+            texts,
+            manifest: _,
+            dst: _,
+            root: _,
+            runtimes: _,
+        }) = parse(&argv_of(&[
             PROG,
             "notice",
             "manifest",
@@ -605,7 +675,8 @@ mod tests {
             "//demo:root",
             "a.txt",
             "b.txt",
-        ])) else {
+        ]))
+        else {
             panic!("multi-text notice argv parses");
         };
         assert_eq!(texts, vec![PathBuf::from("a.txt"), PathBuf::from("b.txt")]);
@@ -816,7 +887,10 @@ mod tests {
         assert!(
             matches!(
                 error,
-                ToolError::Bcr(crate::BcrError::Io(PathIoError::Write { .. }))
+                ToolError::Bcr(crate::BcrError::Io(PathIoError::Write {
+                    path: _,
+                    source: _
+                }))
             ),
             "got {error:?}"
         );

@@ -59,7 +59,7 @@ impl fmt::Display for DeployError {
             Self::SigningArgs => f.write_str(
                 "signing: this deploy target takes at most an output directory; artifacts are pinned at analysis time",
             ),
-            Self::Runfile { prefix, rloc, .. } => {
+            Self::Runfile { prefix, rloc, source: _ } => {
                 write!(f, "{prefix}: runfile not found for '{rloc}'")
             }
             Self::Bcr(source) => source.fmt(f),
@@ -68,10 +68,14 @@ impl fmt::Display for DeployError {
     }
 }
 
-impl std::error::Error for DeployError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for DeployError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Runfile { source, .. } => Some(source),
+            Self::Runfile {
+                source,
+                prefix: _,
+                rloc: _,
+            } => Some(source),
             Self::Bcr(source) => Some(source),
             Self::Signing(source) => Some(source),
             Self::BcrArgs | Self::SigningArgs => None,
@@ -126,7 +130,7 @@ pub fn signing_deploy(
     let assets = resolve_all("signing", &config.asset_rlocs, resolve)?;
     let cosign = resolve_all(
         "signing",
-        std::slice::from_ref(&config.cosign_rloc),
+        core::slice::from_ref(&config.cosign_rloc),
         resolve,
     )?
     .remove(0);
@@ -201,7 +205,7 @@ mod tests {
     }
 
     fn missing(rloc: &str) -> io::Result<PathBuf> {
-        Err(io::Error::new(io::ErrorKind::NotFound, rloc.to_string()))
+        Err(io::Error::new(io::ErrorKind::NotFound, rloc.to_owned()))
     }
 
     fn argv(n: usize) -> Vec<String> {
@@ -229,7 +233,7 @@ mod tests {
             serde_json::from_str::<ReleaseDeployConfig>(BCR),
             Ok(ReleaseDeployConfig::Bcr(_))
         ));
-        assert_eq!(signing_cfg().asset_rlocs, vec!["w/bin".to_string()]);
+        assert_eq!(signing_cfg().asset_rlocs, vec!["w/bin".to_owned()]);
     }
 
     #[test]
@@ -275,8 +279,15 @@ mod tests {
     fn unresolved_rlocs_are_named() {
         let error = bcr_deploy(&bcr_cfg("1.0.0"), &argv(1), true, &missing).unwrap_err();
         assert_eq!(error.to_string(), "bcr: runfile not found for 'w/a.json'");
-        assert!(matches!(error, DeployError::Runfile { prefix: "bcr", .. }));
-        assert!(std::error::Error::source(&error).is_some());
+        assert!(matches!(
+            error,
+            DeployError::Runfile {
+                prefix: "bcr",
+                rloc: _,
+                source: _
+            }
+        ));
+        assert!(core::error::Error::source(&error).is_some());
         let only_cosign = |rloc: &str| {
             if rloc == "c/cosign" {
                 missing(rloc)
@@ -293,7 +304,8 @@ mod tests {
             error,
             DeployError::Runfile {
                 prefix: "signing",
-                ..
+                rloc: _,
+                source: _
             }
         ));
     }
@@ -313,7 +325,7 @@ mod tests {
             "{error:?}"
         );
         assert!(error.to_string().contains("cannot hash cosign"), "{error}");
-        assert!(std::error::Error::source(&error).is_some());
+        assert!(core::error::Error::source(&error).is_some());
     }
 
     #[test]
@@ -337,7 +349,7 @@ mod tests {
                 matches!(error, DeployError::Bcr(BcrError::SubmittedByWorkflow)),
                 "{error:?}"
             );
-            assert!(std::error::Error::source(&error).is_some());
+            assert!(core::error::Error::source(&error).is_some());
         }
     }
 

@@ -6,7 +6,9 @@ use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
     placeholder_refusal, resolve_version, run_publish, scrubbed_command,
 };
-use crate::stage::*;
+use crate::stage::{
+    StageError, package_relative_paths, render_json, stage_mapped, tempfile_stage_dir,
+};
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_ecosystems::Ecosystem;
 use dx_process::capture::RunError;
@@ -123,8 +125,8 @@ impl fmt::Display for CratesError {
     }
 }
 
-impl std::error::Error for CratesError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for CratesError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Paths(source) | Self::TempDir(source) => Some(source),
             Self::Stage(source) => Some(source),
@@ -133,15 +135,36 @@ impl std::error::Error for CratesError {
             Self::BaselineExport(source) | Self::ApiCheck(source) | Self::Fetch(source) => {
                 Some(source)
             }
-            Self::InvalidCrate { source, .. } => Some(source),
+            Self::InvalidCrate {
+                source,
+                file_name: _,
+            } => Some(source),
             Self::NoManifest
             | Self::StagedNoManifest
-            | Self::NameMismatch { .. }
+            | Self::NameMismatch {
+                found: _,
+                target: _,
+            }
             | Self::Refused(_)
-            | Self::CargoFailed { .. }
-            | Self::NotPublished { .. }
-            | Self::ChecksumMismatch { .. }
-            | Self::ForeignMember { .. } => None,
+            | Self::CargoFailed {
+                command: _,
+                status: _,
+                lines: _,
+            }
+            | Self::NotPublished {
+                name: _,
+                version: _,
+            }
+            | Self::ChecksumMismatch {
+                file_name: _,
+                expected: _,
+                got: _,
+            }
+            | Self::ForeignMember {
+                file_name: _,
+                member: _,
+                reason: _,
+            } => None,
         }
     }
 }
@@ -704,6 +727,7 @@ fn crates_api_report(
     conclude("crates_deploy", mode, version, outcome).map_err(CratesError::ApiCheck)
 }
 
+#[must_use]
 pub fn crates_main(
     crate_rlocs: &[String],
     crate_name: &str,
@@ -817,14 +841,13 @@ pub fn crates_main_checked(
             if live {
                 return Ok(());
             }
-            match &toolchain {
-                Some((cargo, env)) => crates_package_check(cargo, env, &mapped),
-                None => {
-                    println!(
-                        "crates_deploy: no pinned cargo toolchain; skipped cargo package --list check"
-                    );
-                    Ok(())
-                }
+            if let Some((cargo, env)) = &toolchain {
+                crates_package_check(cargo, env, &mapped)
+            } else {
+                println!(
+                    "crates_deploy: no pinned cargo toolchain; skipped cargo package --list check"
+                );
+                Ok(())
             }
         });
     if let Err(message) = checked {
@@ -957,7 +980,7 @@ mod tests {
         std::fs::write(&source, b"pub fn hello() -> &str { \"hello\" }\n").expect("write src");
         let outdir = scratch.path().join("out");
         std::fs::create_dir_all(&outdir).expect("outdir");
-        let files = vec![manifest.clone(), source.clone()];
+        let files = vec![manifest, source];
         let house = crates_build_vendor(&files, &outdir, "crates_demo", "0.0.0").expect("vendor");
         let checksum = std::fs::read_to_string(
             house
@@ -1029,7 +1052,7 @@ mod tests {
     fn crates_version_reports_an_unreadable_manifest() {
         let scratch = scratch_dir();
         let manifest = scratch.path().join(format!("pkg/{}", manifest_name()));
-        let error = crates_version(std::slice::from_ref(&manifest), "crates_demo", "")
+        let error = crates_version(core::slice::from_ref(&manifest), "crates_demo", "")
             .expect_err("unreadable");
         assert!(matches!(&error, CratesError::Io(source) if source.path() == manifest));
         assert!(
@@ -1145,7 +1168,7 @@ mod tests {
         assert!(crates_package_paths(&[manifest.clone(), file, nested]).is_ok());
         let file = root.join("src");
         let child = root.join("src/lib.rs");
-        let error = crates_package_paths(&[manifest.clone(), file, child]).expect_err("file+dir");
+        let error = crates_package_paths(&[manifest, file, child]).expect_err("file+dir");
         assert!(
             error.to_string().contains("both a file and a directory"),
             "{error}"
@@ -1198,7 +1221,8 @@ mod tests {
             error,
             CratesError::CargoFailed {
                 command: "cargo publish",
-                ..
+                status: _,
+                lines: _
             }
         ));
         assert!(!format!("{error:?}").contains("s3cret"));
@@ -1231,7 +1255,8 @@ mod tests {
             error,
             CratesError::CargoFailed {
                 command: "cargo package --list",
-                ..
+                status: _,
+                lines: _
             }
         ));
         let message = error.to_string();
@@ -1272,7 +1297,7 @@ mod tests {
                     .and_then(|name| name.to_str())
                     .is_some_and(|name| name.starts_with("libstd-") && name.ends_with(".rlib"))
             })
-            .and_then(|file| file.parent().map(std::path::Path::to_path_buf))
+            .and_then(|file| file.parent().map(Path::to_path_buf))
             .expect("the hermetic standard library");
         let scratch = scratch_dir();
         let files = nested_crate(&scratch.path().join("in/pkg"));
@@ -1422,7 +1447,7 @@ mod tests {
             dirs.extend(std::env::split_paths(&old));
         }
         let path = std::env::join_paths(dirs).expect("PATH");
-        let path = path.to_str().expect("PATH is UTF-8").to_string();
+        let path = path.to_str().expect("PATH is UTF-8").to_owned();
         let scratch = scratch_dir();
         let repo = scratch.path().join("repo");
         let manifest = "[package]\nname = \"pkg\"\nversion = \"1.2.0\"\nedition = \"2021\"\n";
@@ -1571,7 +1596,14 @@ mod tests {
         let dest = scratch.path().join("out");
         let error = fetch_demo(&registry, &files, &dest).expect_err("mismatch");
         assert!(
-            matches!(error, CratesError::ChecksumMismatch { .. }),
+            matches!(
+                error,
+                CratesError::ChecksumMismatch {
+                    file_name: _,
+                    expected: _,
+                    got: _
+                }
+            ),
             "{error}"
         );
         assert!(!dest.join("crates_demo-0.0.0.crate").exists());
@@ -1586,7 +1618,16 @@ mod tests {
         let registry = crates_registry(body, "0.0.1", None);
         let error =
             fetch_demo(&registry, &files, &scratch.path().join("out")).expect_err("missing");
-        assert!(matches!(error, CratesError::NotPublished { .. }), "{error}");
+        assert!(
+            matches!(
+                error,
+                CratesError::NotPublished {
+                    name: _,
+                    version: _
+                }
+            ),
+            "{error}"
+        );
         assert!(error.to_string().contains("crates_demo 0.0.0"), "{error}");
     }
 
@@ -1599,7 +1640,12 @@ mod tests {
         members.push(("build.rs", "fn main() {}\n"));
         let registry = crates_registry(published_crate(&members), "0.0.0", None);
         let error = fetch_demo(&registry, &files, &scratch.path().join("out")).expect_err("extra");
-        let CratesError::ForeignMember { member, reason, .. } = &error else {
+        let CratesError::ForeignMember {
+            member,
+            reason,
+            file_name: _,
+        } = &error
+        else {
             panic!("{error}");
         };
         assert_eq!(member, "crates_demo-0.0.0/build.rs");
@@ -1615,7 +1661,12 @@ mod tests {
         let registry = crates_registry(published_crate(&pinned_members(&changed)), "0.0.0", None);
         let error =
             fetch_demo(&registry, &files, &scratch.path().join("out")).expect_err("changed");
-        let CratesError::ForeignMember { member, reason, .. } = &error else {
+        let CratesError::ForeignMember {
+            member,
+            reason,
+            file_name: _,
+        } = &error
+        else {
             panic!("{error}");
         };
         assert_eq!(member, "crates_demo-0.0.0/Cargo.toml.orig");

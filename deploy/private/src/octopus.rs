@@ -1,10 +1,10 @@
-use crate::archive::*;
+use crate::archive::basename;
 use crate::http::query_escape;
 use crate::run::{
     DeployRun, OwnerGate, deploy_build_mode, env_or_empty, pages_redact, placeholder_refusal,
     resolve_version,
 };
-use crate::stage::*;
+use crate::stage::copy_verified;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use serde_json::{Value, json};
 use std::fmt;
@@ -29,6 +29,7 @@ const DEPLOY_ROUTE: &str = "deployments/create/untenanted/v1";
 const SPACE_ID_PLACEHOLDER: &str = "{spaceId}";
 const REPLY_LIMIT: u64 = 1 << 20;
 
+#[must_use]
 pub fn octopus_api_url(server: &str, route: &str) -> String {
     format!("{}/api/{route}", server.trim_end_matches('/'))
 }
@@ -37,6 +38,7 @@ fn octopus_space_url(server: &str, space_segment: &str, route: &str) -> String {
     octopus_api_url(server, &format!("{space_segment}/{route}"))
 }
 
+#[must_use]
 pub fn octopus_release_body(spec: &OctopusDrop<'_>, space_id: &str) -> Value {
     json!({
         "spaceId": space_id,
@@ -47,6 +49,7 @@ pub fn octopus_release_body(spec: &OctopusDrop<'_>, space_id: &str) -> Value {
     })
 }
 
+#[must_use]
 pub fn octopus_deploy_body(spec: &OctopusDrop<'_>, space_id: &str) -> Option<Value> {
     (!spec.deploy_to.is_empty()).then(|| {
         json!({
@@ -93,6 +96,7 @@ pub struct OctopusLaunch<'a> {
     pub url_default: &'a str,
 }
 
+#[must_use]
 pub fn octopus_archive_version(package: &str, filename: &str) -> Option<String> {
     let rest = filename.strip_prefix(package)?.strip_prefix('.')?;
     let version = rest.strip_suffix(".tar.gz")?;
@@ -103,7 +107,7 @@ pub fn octopus_build_drop(
     package_src: &Path,
     outdir: &Path,
     spec: &OctopusDrop<'_>,
-) -> io::Result<std::path::PathBuf> {
+) -> io::Result<PathBuf> {
     let src_str = package_src.to_string_lossy();
     if !src_str.ends_with(".tar.gz") {
         return Err(io::Error::new(
@@ -208,15 +212,25 @@ pub enum OctopusError {
 }
 
 impl OctopusError {
+    #[must_use]
     pub fn step(&self) -> OctopusStep {
         match self {
-            Self::NoFileName { .. } | Self::Read(_) => OctopusStep::Push,
-            Self::BadSpaces { .. } | Self::NoSpace { .. } | Self::NoDefaultSpace => {
-                OctopusStep::Space
+            Self::NoFileName { path: _ } | Self::Read(_) => OctopusStep::Push,
+            Self::BadSpaces { url: _, message: _ }
+            | Self::NoSpace { space: _ }
+            | Self::NoDefaultSpace => OctopusStep::Space,
+            Self::Transport {
+                step,
+                url: _,
+                message: _,
             }
-            Self::Transport { step, .. }
-            | Self::Rejected { step, .. }
-            | Self::Status { step, .. } => *step,
+            | Self::Rejected { step, status: _ }
+            | Self::Status {
+                step,
+                url: _,
+                status: _,
+                detail: _,
+            } => *step,
         }
     }
 }
@@ -262,16 +276,25 @@ impl fmt::Display for OctopusError {
     }
 }
 
-impl std::error::Error for OctopusError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for OctopusError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(source) => Some(source),
-            Self::NoFileName { .. }
-            | Self::Transport { .. }
-            | Self::Rejected { .. }
-            | Self::Status { .. }
-            | Self::BadSpaces { .. }
-            | Self::NoSpace { .. }
+            Self::NoFileName { path: _ }
+            | Self::Transport {
+                step: _,
+                url: _,
+                message: _,
+            }
+            | Self::Rejected { step: _, status: _ }
+            | Self::Status {
+                step: _,
+                url: _,
+                status: _,
+                detail: _,
+            }
+            | Self::BadSpaces { url: _, message: _ }
+            | Self::NoSpace { space: _ }
             | Self::NoDefaultSpace => None,
         }
     }
@@ -1079,11 +1102,22 @@ mod tests {
         assert!(matches!(error, OctopusError::NoDefaultSpace), "{error}");
         let garbled = FakeOctopus::start(&[("GET /api/spaces/all", 200, "<html>")]);
         let error = publish(&garbled, &package, &[], "").expect_err("garbled");
-        assert!(matches!(error, OctopusError::BadSpaces { .. }), "{error}");
+        assert!(
+            matches!(error, OctopusError::BadSpaces { url: _, message: _ }),
+            "{error}"
+        );
         let redirect = FakeOctopus::start(&[("GET /api/spaces/all", 302, "")]);
         let error = publish(&redirect, &package, &[], "").expect_err("redirect");
         assert!(
-            matches!(error, OctopusError::Status { status: 302, .. }),
+            matches!(
+                error,
+                OctopusError::Status {
+                    status: 302,
+                    step: _,
+                    url: _,
+                    detail: _
+                }
+            ),
             "{error}"
         );
     }

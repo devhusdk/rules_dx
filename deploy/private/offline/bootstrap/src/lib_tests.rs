@@ -39,11 +39,11 @@ fn every_host_maps_to_the_launcher_its_bundle_carries() {
 fn a_manifest_line_splits_into_a_digest_and_a_name() {
     assert_eq!(
         manifest_entry("abc123  cargo.json"),
-        Some(("abc123".to_string(), "cargo.json".to_string()))
+        Some(("abc123".to_owned(), "cargo.json".to_owned()))
     );
     assert_eq!(
         manifest_entry("  abc123   cargo.json  "),
-        Some(("abc123".to_string(), "cargo.json".to_string()))
+        Some(("abc123".to_owned(), "cargo.json".to_owned()))
     );
 }
 
@@ -59,7 +59,7 @@ fn blank_and_comment_manifest_lines_name_nothing() {
 fn a_manifest_without_a_name_still_reports_the_digest() {
     assert_eq!(
         manifest_entry("abc123"),
-        Some(("abc123".to_string(), String::new()))
+        Some(("abc123".to_owned(), String::new()))
     );
 }
 
@@ -89,8 +89,8 @@ fn a_missing_bundle_is_refused_before_anything_else() {
     let options = Options {
         bundle: None,
         advisory: None,
-        install_dir: "/tmp/install".to_string(),
-        workspace: "/tmp/workspace".to_string(),
+        install_dir: "/tmp/install".to_owned(),
+        workspace: "/tmp/workspace".to_owned(),
     };
     assert_eq!(
         refused(&options, "linux", "x86_64"),
@@ -109,10 +109,10 @@ fn a_missing_bundle_is_refused_before_anything_else() {
 #[test]
 fn a_bundle_dir_that_is_absent_is_refused() {
     let options = Options {
-        bundle: Some("/nonexistent/offline/bundle".to_string()),
+        bundle: Some("/nonexistent/offline/bundle".to_owned()),
         advisory: None,
-        install_dir: "/tmp/install".to_string(),
-        workspace: "/tmp/workspace".to_string(),
+        install_dir: "/tmp/install".to_owned(),
+        workspace: "/tmp/workspace".to_owned(),
     };
     assert_eq!(
         refused(&options, "linux", "x86_64"),
@@ -154,7 +154,7 @@ fn an_unsupported_host_is_refused() {
     );
     assert!(matches!(
         refusal(&options, "plan9", "risc-v"),
-        BootstrapError::UnsupportedHost { .. }
+        BootstrapError::UnsupportedHost { os: _, arch: _ }
     ));
 }
 
@@ -189,7 +189,7 @@ fn a_non_utf8_launcher_is_installed_byte_for_byte() {
     assert_eq!(installed, bytes);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let mode = std::fs::metadata(root.path().join("bin").join("bazel"))
             .expect("metadata")
             .permissions()
@@ -204,12 +204,22 @@ fn a_launcher_that_cannot_be_copied_is_reported() {
     std::fs::create_dir_all(root.path().join("bin").join("bazel")).expect("blocking dir");
     let error = refusal(&options, "linux", "x86_64");
     assert!(error.to_string().starts_with("cannot copy "), "{error}");
-    assert!(matches!(error, BootstrapError::Copy { .. }), "{error:?}");
-    assert!(std::error::Error::source(&error).is_some());
+    assert!(
+        matches!(
+            error,
+            BootstrapError::Copy {
+                from: _,
+                to: _,
+                source: _
+            }
+        ),
+        "{error:?}"
+    );
+    assert!(core::error::Error::source(&error).is_some());
 }
 
 fn args(list: &[&str]) -> Vec<String> {
-    list.iter().map(|arg| (*arg).to_string()).collect()
+    list.iter().map(|arg| (*arg).to_owned()).collect()
 }
 
 #[test]
@@ -243,10 +253,10 @@ fn flags_parse_into_bootstrap_options() {
     assert_eq!(
         parsed.expect("options"),
         Command::Bootstrap(Options {
-            bundle: Some("b".to_string()),
-            advisory: Some("a".to_string()),
-            install_dir: "i".to_string(),
-            workspace: "w".to_string(),
+            bundle: Some("b".to_owned()),
+            advisory: Some("a".to_owned()),
+            install_dir: "i".to_owned(),
+            workspace: "w".to_owned(),
         })
     );
 }
@@ -310,7 +320,7 @@ fn an_old_staging_file_from_an_interrupted_install_is_removed() {
     std::fs::create_dir_all(&bin).expect("bin dir");
     let stale = bin.join(".bazel.abc.tmp");
     std::fs::write(&stale, b"partial").expect("stale file");
-    let long_ago = std::time::SystemTime::now() - std::time::Duration::from_hours(2);
+    let long_ago = std::time::SystemTime::now() - core::time::Duration::from_hours(2);
     std::fs::File::options()
         .write(true)
         .open(&stale)
@@ -366,7 +376,7 @@ fn a_fetched_advisory_day_is_copied_whole_into_the_workspace() {
 #[test]
 #[cfg(unix)]
 fn read_only_advisory_data_copies_twice() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let (root, mut options) = bundle_with_launcher("dx-bootstrap-read-only-", b"launcher");
     let fetched = fetched_day(root.path(), "2026-01-01");
     let asset = host_launcher("linux", "x86_64").expect("launcher");
@@ -407,7 +417,7 @@ fn advisory_data_that_is_not_a_fetched_day_is_refused_before_install() {
         format!("advisory dir must be a .dx/local/advisory/YYYY-MM-DD day: {raw}")
     );
     assert!(!root.path().join("bin").exists());
-    options.advisory = Some("/nonexistent/advisory/2026-01-01".to_string());
+    options.advisory = Some("/nonexistent/advisory/2026-01-01".to_owned());
     assert_eq!(
         refused(&options, "linux", "x86_64"),
         "advisory dir does not exist: /nonexistent/advisory/2026-01-01"

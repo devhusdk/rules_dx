@@ -92,7 +92,7 @@ pub enum BcrError {
 impl fmt::Display for BcrError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidDigest { digest, .. } => write!(
+            Self::InvalidDigest { digest, source: _ } => write!(
                 f,
                 "bcr: invalid sha256 digest {digest:?}: want 64 lowercase hex chars"
             ),
@@ -132,21 +132,25 @@ impl fmt::Display for BcrError {
     }
 }
 
-impl std::error::Error for BcrError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for BcrError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::InvalidDigest { source, .. } => Some(source),
+            Self::InvalidDigest { source, digest: _ } => Some(source),
             Self::SourceNotJson(source) => Some(source),
             Self::Render(source) => Some(source),
-            Self::Hash { source, .. } => Some(source),
+            Self::Hash { source, path: _ } => Some(source),
             Self::Io(source) => Some(source),
             Self::UnpublishableVersion
             | Self::SubmittedByWorkflow
-            | Self::InvalidVersion { .. }
-            | Self::InvalidModule { .. }
-            | Self::IntegrityMismatch { .. }
-            | Self::StripPrefixMismatch { .. }
-            | Self::UrlMismatch { .. } => None,
+            | Self::InvalidVersion { version: _ }
+            | Self::InvalidModule { module: _ }
+            | Self::IntegrityMismatch {
+                digest: _,
+                want: _,
+                have: _,
+            }
+            | Self::StripPrefixMismatch { want: _, have: _ }
+            | Self::UrlMismatch { want: _, have: _ } => None,
         }
     }
 }
@@ -219,16 +223,25 @@ impl fmt::Display for TagError {
     }
 }
 
-impl std::error::Error for TagError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for TagError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Candidate(source) | Self::RemoteTag { source, .. } => Some(source),
-            Self::RemoteUnreadable { source, .. } => Some(source),
+            Self::Candidate(source) | Self::RemoteTag { source, remote: _ } => Some(source),
+            Self::RemoteUnreadable {
+                source,
+                tag: _,
+                remote: _,
+            } => Some(source),
             Self::NotApproved
             | Self::PlaceholderTag
-            | Self::NotVPrefixed { .. }
-            | Self::NoCommit { .. }
-            | Self::RemoteMismatch { .. } => None,
+            | Self::NotVPrefixed { tag: _ }
+            | Self::NoCommit { tag: _ }
+            | Self::RemoteMismatch {
+                tag: _,
+                sha: _,
+                commit: _,
+                remote: _,
+            } => None,
         }
     }
 }
@@ -276,16 +289,18 @@ impl fmt::Display for ReleaseError {
     }
 }
 
-impl std::error::Error for ReleaseError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for ReleaseError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Candidate(source) => Some(source),
             Self::Cell(source) => Some(source),
             Self::Tag(source) => Some(source),
             Self::Ledger(source) => Some(source),
             Self::Publish(source) => Some(source),
-            Self::Io { source, .. } => Some(source),
-            Self::NoWorkspace { .. } | Self::MissingFlag { .. } | Self::BadApprove => None,
+            Self::Io { source, tool: _ } => Some(source),
+            Self::NoWorkspace { tool: _ } | Self::MissingFlag { name: _ } | Self::BadApprove => {
+                None
+            }
         }
     }
 }
@@ -363,18 +378,20 @@ impl fmt::Display for SbomError {
     }
 }
 
-impl std::error::Error for SbomError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for SbomError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Render(source) => Some(source),
-            Self::Hash { source, .. } => Some(source),
+            Self::Hash { source, path: _ } => Some(source),
             Self::Lock(source) | Self::Manifest(source) => Some(source),
             Self::Runtimes(source) => Some(source),
             Self::SpdxJson(source) | Self::ProvenanceJson(source) => Some(source),
             Self::Spdx(source) => Some(source),
             Self::Provenance(source) => Some(source),
             Self::Io(source) => Some(source),
-            Self::Basename { .. } | Self::LockKind { .. } | Self::Builder { .. } => None,
+            Self::Basename { path: _ }
+            | Self::LockKind { kind: _ }
+            | Self::Builder { builder: _ } => None,
         }
     }
 }
@@ -401,12 +418,12 @@ fn sha256_of(path: &Path) -> Result<String, SbomError> {
     })
 }
 
-pub(crate) fn pretty_json<T: serde::Serialize + ?Sized>(
-    value: &T,
-) -> Result<String, dx_fingerprint::FingerprintError> {
-    serde_json::to_value(value)
-        .map_err(dx_fingerprint::FingerprintError::from)
-        .and_then(|value| dx_fingerprint::to_json_ascii_pretty(&value))
+pub(crate) fn pretty_json<T>(value: &T) -> Result<String, FingerprintError>
+where
+    T: serde::Serialize + ?Sized,
+{
+    let value = serde_json::to_value(value).map_err(dx_fingerprint::FingerprintError::from)?;
+    dx_fingerprint::to_json_ascii_pretty(&value)
 }
 
 #[must_use]
@@ -415,12 +432,12 @@ pub fn bin_usage(prog: &str, usage: &str) -> i32 {
     1
 }
 
-pub fn bin_cannot_write(prog: &str, target: &Path, error: impl std::fmt::Display) -> i32 {
+pub fn bin_cannot_write(prog: &str, target: &Path, error: impl core::fmt::Display) -> i32 {
     eprintln!("{prog}: cannot write {}: {error}", target.display());
     1
 }
 
-pub fn bin_error(diagnostic: impl std::fmt::Display) -> i32 {
+pub fn bin_error(diagnostic: impl core::fmt::Display) -> i32 {
     eprintln!("{diagnostic}");
     1
 }
@@ -1010,13 +1027,13 @@ pub enum SigningError {
     NoAssets,
     NoIdentity,
     Pin(CosignError),
-    Outdir(dx_atomic_fs::path_io::PathIoError),
+    Outdir(PathIoError),
     Cosign(CosignError),
     Sign(String),
 }
 
-impl std::fmt::Display for SigningError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for SigningError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::NoAssets => f.write_str("signing: need at least one artifact"),
             Self::NoIdentity => f.write_str(
@@ -1029,8 +1046,8 @@ impl std::fmt::Display for SigningError {
     }
 }
 
-impl std::error::Error for SigningError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for SigningError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Outdir(source) => Some(source),
             Self::Pin(source) | Self::Cosign(source) => Some(source),
@@ -1080,7 +1097,7 @@ fn signing_live(
     outdir: &Path,
 ) -> Result<String, SigningError> {
     check_pin(pin).map_err(SigningError::Pin)?;
-    dx_atomic_fs::path_io::create_dir_all(outdir).map_err(SigningError::Outdir)?;
+    path_io::create_dir_all(outdir).map_err(SigningError::Outdir)?;
     let records = signing_sign_assets(identity, issuer, assets, pin, outdir);
     if let Some(bad) = records
         .iter()
@@ -1348,7 +1365,8 @@ pub fn notice_entry_body<'a>(
         }
         offset += line.len();
     }
-    start.and_then(|begin| notice_text.get(begin..))
+    let begin = start?;
+    notice_text.get(begin..)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1409,7 +1427,7 @@ impl fmt::Display for NoticeTextError {
     }
 }
 
-impl std::error::Error for NoticeTextError {}
+impl core::error::Error for NoticeTextError {}
 
 pub fn verify_notice_text(
     notice_text: &str,
@@ -1576,19 +1594,19 @@ impl fmt::Display for NoticeError {
     }
 }
 
-impl std::error::Error for NoticeError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for NoticeError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(source) | Self::Io(source) => Some(source),
             Self::Manifest(source) => Some(source),
             Self::Text(source) => Some(source),
             Self::Runtimes(source) => Some(source),
-            Self::TextName { .. }
-            | Self::EmptyText { .. }
+            Self::TextName { path: _ }
+            | Self::EmptyText { path: _ }
             | Self::NoEntries
-            | Self::NoMatch { .. }
-            | Self::Ambiguous { .. }
-            | Self::Digest { .. }
+            | Self::NoMatch { entry: _ }
+            | Self::Ambiguous { entry: _, paths: _ }
+            | Self::Digest { entry: _, got: _ }
             | Self::NoRoot => None,
         }
     }
@@ -1626,8 +1644,8 @@ fn read_texts(text_files: &[PathBuf]) -> Result<Vec<(PathBuf, String)>, NoticeEr
 
 pub fn notice_text_matches<'a, T>(
     text_path: &str,
-    inputs: &'a [(std::path::PathBuf, T)],
-) -> Vec<&'a (std::path::PathBuf, T)> {
+    inputs: &'a [(PathBuf, T)],
+) -> Vec<&'a (PathBuf, T)> {
     let wanted = Path::new(text_path);
     let mut found: Vec<_> = inputs
         .iter()

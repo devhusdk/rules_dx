@@ -69,14 +69,14 @@ impl fmt::Display for HelmError {
     }
 }
 
-impl std::error::Error for HelmError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for HelmError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Stage { source } | Self::ReadChart { source } => Some(source),
-            Self::BadName { .. }
+            Self::BadName { name: _ }
             | Self::NoVersion
-            | Self::OutsideChart { .. }
-            | Self::Unresolved { .. } => None,
+            | Self::OutsideChart { path: _ }
+            | Self::Unresolved { rloc: _ } => None,
         }
     }
 }
@@ -324,6 +324,7 @@ fn helm_main_with(
     i32::from(!pushed)
 }
 
+#[must_use]
 pub fn helm_main(launch: &HelmLaunch<'_>, argv: &[String]) -> i32 {
     let Some(run) = DeployRun::start(
         "helm_chart_deploy",

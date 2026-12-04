@@ -33,7 +33,7 @@ impl fmt::Display for ModuleError {
     }
 }
 
-impl std::error::Error for ModuleError {}
+impl core::error::Error for ModuleError {}
 
 type Call = Vec<(String, String)>;
 
@@ -116,7 +116,10 @@ mod tests {
     #[test]
     fn the_module_version_must_match_the_tag() {
         let error = module_version_error(&core("1.2.2"), "1.2.3").expect_err("core");
-        assert!(matches!(error, ModuleError::VersionMismatch { .. }));
+        assert!(matches!(
+            error,
+            ModuleError::VersionMismatch { have: _, want: _ }
+        ));
         let error = error.to_string();
         assert!(error.contains("MODULE.bazel module() version"), "{error}");
         assert!(error.ends_with("land the version bump first"), "{error}");

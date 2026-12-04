@@ -2,7 +2,9 @@ use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
     placeholder_refusal, resolve_version, run_publish, scrubbed_command,
 };
-use crate::stage::*;
+use crate::stage::{
+    StageError, copy_verified, package_relative_paths, stage_mapped, tempfile_stage_dir,
+};
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process::capture::RunError;
 use std::collections::BTreeSet;
@@ -74,18 +76,28 @@ impl fmt::Display for RubygemsError {
     }
 }
 
-impl std::error::Error for RubygemsError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for RubygemsError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Paths(source) | Self::TempDir(source) | Self::Copy(source) => Some(source),
             Self::Stage(source) => Some(source),
             Self::Io(source) => Some(source),
             Self::Run(source) => Some(source),
-            Self::NameMismatch { .. }
+            Self::NameMismatch {
+                found: _,
+                target: _,
+            }
             | Self::Refused(_)
-            | Self::NoDataArchive { .. }
-            | Self::FileListMismatch { .. }
-            | Self::GemFailed { .. } => None,
+            | Self::NoDataArchive { gem: _ }
+            | Self::FileListMismatch {
+                missing: _,
+                extra: _,
+            }
+            | Self::GemFailed {
+                step: _,
+                status: _,
+                lines: _,
+            } => None,
         }
     }
 }
@@ -412,7 +424,13 @@ mod tests {
         );
         let wrong = gemspec_version(GEMSPEC, "other", "").expect_err("name refused");
         assert!(
-            matches!(wrong, RubygemsError::NameMismatch { .. }),
+            matches!(
+                wrong,
+                RubygemsError::NameMismatch {
+                    found: _,
+                    target: _
+                }
+            ),
             "{wrong:?}"
         );
         assert!(
@@ -495,7 +513,7 @@ mod tests {
         std::fs::write(&gem, outer.finish_tar().expect("tar")).expect("gem");
         let error = gem_file_list(&gem).expect_err("no data archive");
         assert!(
-            matches!(error, RubygemsError::NoDataArchive { .. }),
+            matches!(error, RubygemsError::NoDataArchive { gem: _ }),
             "{error:?}"
         );
         assert!(error.to_string().contains("has no data.tar.gz"), "{error}");
@@ -536,7 +554,7 @@ mod tests {
 
     #[cfg(unix)]
     fn write_script(path: &Path, text: &str) {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let _spawn = dx_testing::spawning();
         std::fs::write(path, text).expect("write script");
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
@@ -544,7 +562,7 @@ mod tests {
 
     #[cfg(unix)]
     fn emit_file(path: &Path) -> String {
-        use std::fmt::Write as _;
+        use core::fmt::Write as _;
         let mut escaped = String::new();
         for byte in std::fs::read(path).expect("read gem") {
             write!(escaped, "\\{byte:03o}").expect("format");
@@ -589,7 +607,13 @@ mod tests {
             rubygems_build_checked(&bad, &mapped, &scratch.path().join("s2"), "demo", "1.2.3")
                 .expect_err("file list refused");
         assert!(
-            matches!(error, RubygemsError::FileListMismatch { .. }),
+            matches!(
+                error,
+                RubygemsError::FileListMismatch {
+                    missing: _,
+                    extra: _
+                }
+            ),
             "{error:?}"
         );
         assert!(
@@ -603,7 +627,14 @@ mod tests {
         );
         let error = gem_push(&push, &gem, "s3cret").expect_err("push fails");
         assert!(
-            matches!(error, RubygemsError::GemFailed { .. }),
+            matches!(
+                error,
+                RubygemsError::GemFailed {
+                    step: _,
+                    status: _,
+                    lines: _
+                }
+            ),
             "{error:?}"
         );
         let message = error.to_string();

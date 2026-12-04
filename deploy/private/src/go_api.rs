@@ -64,15 +64,19 @@ impl fmt::Display for GoApiError {
     }
 }
 
-impl std::error::Error for GoApiError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for GoApiError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Apidiff { source } | Self::Git { source } => Some(source),
-            Self::Work { source } | Self::Extract { source, .. } => Some(source),
+            Self::Work { source } | Self::Extract { source, url: _ } => Some(source),
             Self::ApiCheck { source } => Some(source),
-            Self::ApidiffFailed { .. } | Self::NoModuleLine { .. } | Self::ProxyMissing { .. } => {
-                None
+            Self::ApidiffFailed {
+                dir: _,
+                exit: _,
+                output: _,
             }
+            | Self::NoModuleLine { module: _ }
+            | Self::ProxyMissing { url: _ } => None,
         }
     }
 }
@@ -345,7 +349,10 @@ mod tests {
             incompatible_changes(text),
             vec!["Gone: removed", "Other: changed"]
         );
-        assert!(incompatible_changes("Compatible changes:\n- New: added\n").is_empty());
+        assert_eq!(
+            incompatible_changes("Compatible changes:\n- New: added\n"),
+            [] as [std::string::String; 0]
+        );
     }
 
     #[test]
@@ -382,7 +389,7 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn git_fixture(scratch: &Path) -> std::path::PathBuf {
+    fn git_fixture(scratch: &Path) -> PathBuf {
         let repo = scratch.join("repo");
         std::fs::create_dir_all(&repo).expect("repo dir");
         write_crate_file(
@@ -490,7 +497,7 @@ mod tests {
                 )
                 .expect("apidiff ran");
                 assert!(
-                    matches!(&outcomes[..], [Outcome::Compared { previous, changes }] if previous == "v1.2.0" && changes.len() == 1),
+                    matches!(&*outcomes, [Outcome::Compared { previous, changes }] if previous == "v1.2.0" && changes.len() == 1),
                     "{outcomes:?}"
                 );
             },

@@ -6,7 +6,9 @@ use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
     placeholder_refusal, resolve_version, run_publish, scrubbed_command,
 };
-use crate::stage::*;
+use crate::stage::{
+    StageError, package_relative_paths, stage_mapped, tempfile_stage_dir, which_on_path,
+};
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_ecosystems::Ecosystem;
 use dx_process::capture::RunError;
@@ -123,8 +125,8 @@ impl fmt::Display for PubError {
     }
 }
 
-impl std::error::Error for PubError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for PubError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Stage(source) => Some(source),
             Self::Io(source) => Some(source),
@@ -133,13 +135,20 @@ impl std::error::Error for PubError {
             Self::BaselineExport(source) | Self::ApiCheck(source) => Some(source),
             Self::JoinPaths(source) => Some(source),
             Self::Refused(_)
-            | Self::NameMismatch { .. }
+            | Self::NameMismatch {
+                found: _,
+                target: _,
+            }
             | Self::NoChangelog
-            | Self::NoChangelogHeading { .. }
-            | Self::ToolFailed { .. }
-            | Self::ToolNotFound { .. }
-            | Self::InvalidBaseline { .. }
-            | Self::BadFlutterDart { .. }
+            | Self::NoChangelogHeading { version: _ }
+            | Self::ToolFailed {
+                step: _,
+                status: _,
+                lines: _,
+            }
+            | Self::ToolNotFound { tool: _ }
+            | Self::InvalidBaseline { baseline: _ }
+            | Self::BadFlutterDart { path: _ }
             | Self::FlutterUnsupported => None,
         }
     }
@@ -153,7 +162,10 @@ fn pubspec_field(text: &str, key: &str) -> Option<String> {
         let value = rest.split(" #").next().unwrap_or("").trim();
         let unquoted = ['"', '\'']
             .iter()
-            .find_map(|q| value.strip_prefix(*q).and_then(|v| v.strip_suffix(*q)))
+            .find_map(|q| {
+                let v = value.strip_prefix(*q)?;
+                v.strip_suffix(*q)
+            })
             .unwrap_or(value);
         return (!unquoted.is_empty()).then(|| unquoted.to_owned());
     }
@@ -394,7 +406,7 @@ fn pub_api_check(
 
 #[cfg(unix)]
 fn flutter_sdk_tree(flutter_dart: &Path, work: &Path) -> Result<std::path::PathBuf, PubError> {
-    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
     let fail = PubError::FlutterSdk;
     let sdk = flutter_dart
         .parent()
@@ -520,6 +532,7 @@ fn pub_api_compare(
     })
 }
 
+#[must_use]
 pub fn pub_main(
     package_rlocs: &[String],
     package_name: &str,
@@ -619,9 +632,8 @@ pub fn pub_main_checked(
                 "the Dart SDK or dart_apitool is not available".to_owned(),
             )),
         };
-        outcome.and_then(|outcome| {
-            conclude("pub_deploy", mode, version, outcome).map_err(PubError::ApiCheck)
-        })
+        let outcome = outcome?;
+        conclude("pub_deploy", mode, version, outcome).map_err(PubError::ApiCheck)
     };
     let live = OwnerGate::requested(env_or_empty);
     let secrets = if live {
@@ -1089,7 +1101,8 @@ mod tests {
             error,
             PubError::ToolFailed {
                 step: "pub publish --dry-run",
-                ..
+                status: _,
+                lines: _
             }
         ));
         assert!(
@@ -1108,7 +1121,8 @@ mod tests {
             error,
             PubError::ToolFailed {
                 step: "pub token add",
-                ..
+                status: _,
+                lines: _
             }
         ));
         let message = error.to_string();

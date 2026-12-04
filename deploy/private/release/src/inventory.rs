@@ -205,26 +205,74 @@ impl fmt::Display for InventoryError {
     }
 }
 
-impl std::error::Error for InventoryError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for InventoryError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Json(source) | Self::LockJson(source) => Some(source),
-            Self::Read { source, .. } | Self::Io(source) => Some(source),
+            Self::Read {
+                source,
+                name: _,
+                version: _,
+            }
+            | Self::Io(source) => Some(source),
             Self::Policy(source) => Some(source),
             Self::Manifest(source) => Some(source),
             Self::Runtimes(source) => Some(source),
-            Self::Schema { .. }
-            | Self::Duplicate { .. }
-            | Self::TextName { .. }
-            | Self::EmptyText { .. }
-            | Self::TextTwice { .. }
-            | Self::NoManifestLicense { .. }
+            Self::Schema { found: _ }
+            | Self::Duplicate {
+                name: _,
+                version: _,
+                first: _,
+                second: _,
+            }
+            | Self::TextName {
+                name: _,
+                version: _,
+                path: _,
+            }
+            | Self::EmptyText {
+                name: _,
+                version: _,
+                text: _,
+            }
+            | Self::TextTwice {
+                name: _,
+                version: _,
+                text: _,
+            }
+            | Self::NoManifestLicense {
+                name: _,
+                version: _,
+                label: _,
+            }
             | Self::NoCratesTable
-            | Self::NoLicense { .. }
-            | Self::MissingNotice { .. }
-            | Self::InventoryTextMissing { .. }
-            | Self::InventoryTextDigest { .. }
-            | Self::InventoryLicense { .. } => None,
+            | Self::NoLicense {
+                name: _,
+                version: _,
+            }
+            | Self::MissingNotice {
+                name: _,
+                version: _,
+                license: _,
+            }
+            | Self::InventoryTextMissing {
+                name: _,
+                version: _,
+                url: _,
+            }
+            | Self::InventoryTextDigest {
+                name: _,
+                version: _,
+                url: _,
+                want: _,
+                got: _,
+            }
+            | Self::InventoryLicense {
+                name: _,
+                version: _,
+                license: _,
+                inventory: _,
+            } => None,
         }
     }
 }
@@ -605,7 +653,10 @@ mod tests {
 
         let wrong = r#"{"schema":"shipped-inventory/v0","crates":[]}"#;
         let error = parse_shipped(wrong).expect_err("schema");
-        assert!(matches!(error, InventoryError::Schema { .. }), "{error:?}");
+        assert!(
+            matches!(error, InventoryError::Schema { found: _ }),
+            "{error:?}"
+        );
         assert_eq!(
             error.to_string(),
             "inventory: schema \"shipped-inventory/v0\", want \"shipped-inventory/v1\""
@@ -622,7 +673,15 @@ mod tests {
             {"crate":"a","version":"1","label":"@y//:a"}]}"#;
         let error = parse_shipped(twice).expect_err("twice");
         assert!(
-            matches!(error, InventoryError::Duplicate { .. }),
+            matches!(
+                error,
+                InventoryError::Duplicate {
+                    name: _,
+                    version: _,
+                    first: _,
+                    second: _
+                }
+            ),
             "{error:?}"
         );
         assert_eq!(
@@ -871,7 +930,14 @@ mod tests {
         krate.manifest = Some(text(dir.path(), &format!("c/{manifest}"), "[package]\n"));
         let error = join(&[krate.clone()], LOCK, "", &BTreeMap::new()).expect_err("no license");
         assert!(
-            matches!(error, InventoryError::NoManifestLicense { .. }),
+            matches!(
+                error,
+                InventoryError::NoManifestLicense {
+                    name: _,
+                    version: _,
+                    label: _
+                }
+            ),
             "{error:?}"
         );
         assert_eq!(
@@ -883,7 +949,17 @@ mod tests {
         );
         krate.manifest = Some(dir.path().join("absent").join(manifest));
         let error = join(&[krate], LOCK, "", &BTreeMap::new()).expect_err("unreadable");
-        assert!(matches!(error, InventoryError::Read { .. }), "{error:?}");
+        assert!(
+            matches!(
+                error,
+                InventoryError::Read {
+                    name: _,
+                    version: _,
+                    source: _
+                }
+            ),
+            "{error:?}"
+        );
         assert!(
             error
                 .to_string()
@@ -995,7 +1071,14 @@ expires = "2099-01-01"
 
         let error = join(&[beta()], LOCK, &policy, &BTreeMap::new()).expect_err("not fetched");
         assert!(
-            matches!(error, InventoryError::InventoryTextMissing { .. }),
+            matches!(
+                error,
+                InventoryError::InventoryTextMissing {
+                    name: _,
+                    version: _,
+                    url: _
+                }
+            ),
             "{error:?}"
         );
         assert_eq!(
@@ -1014,14 +1097,31 @@ expires = "2099-01-01"
             .collect();
         let error = join(&[beta()], LOCK, &policy, &tampered).expect_err("wrong sha256");
         assert!(
-            matches!(error, InventoryError::InventoryTextDigest { .. }),
+            matches!(
+                error,
+                InventoryError::InventoryTextDigest {
+                    name: _,
+                    version: _,
+                    url: _,
+                    want: _,
+                    got: _
+                }
+            ),
             "{error:?}"
         );
 
         let other = policy.replace("license = \"MIT\"", "license = \"Apache-2.0\"");
         let error = join(&[beta()], LOCK, &other, &texts).expect_err("license mismatch");
         assert!(
-            matches!(error, InventoryError::InventoryLicense { .. }),
+            matches!(
+                error,
+                InventoryError::InventoryLicense {
+                    name: _,
+                    version: _,
+                    license: _,
+                    inventory: _
+                }
+            ),
             "{error:?}"
         );
         assert_eq!(
@@ -1038,14 +1138,28 @@ expires = "2099-01-01"
         )
         .expect_err("blank");
         assert!(
-            matches!(error, InventoryError::EmptyText { .. }),
+            matches!(
+                error,
+                InventoryError::EmptyText {
+                    name: _,
+                    version: _,
+                    text: _
+                }
+            ),
             "{error:?}"
         );
 
         let other = policy.replace("=2.0.0", "=9.9.9");
         let error = join(&[beta()], LOCK, &other, &texts).expect_err("other version");
         assert!(
-            matches!(error, InventoryError::MissingNotice { .. }),
+            matches!(
+                error,
+                InventoryError::MissingNotice {
+                    name: _,
+                    version: _,
+                    license: _
+                }
+            ),
             "{error:?}"
         );
 
@@ -1112,7 +1226,14 @@ expires = "2099-01-01"
         let error = write_inventory(&shipped_json, &lock, &licenses, &out, dir.path(), None)
             .expect_err("not in lock");
         assert!(
-            matches!(error, InventoryError::NoManifestLicense { .. }),
+            matches!(
+                error,
+                InventoryError::NoManifestLicense {
+                    name: _,
+                    version: _,
+                    label: _
+                }
+            ),
             "{error:?}"
         );
     }

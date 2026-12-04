@@ -170,11 +170,16 @@ impl fmt::Display for ApiCheckError {
     }
 }
 
-impl std::error::Error for ApiCheckError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for ApiCheckError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Breaking { .. } => None,
-            Self::Client { source } | Self::Query { source, .. } => Some(source),
+            Self::Breaking {
+                rule: _,
+                reason: _,
+                previous: _,
+                next: _,
+            } => None,
+            Self::Client { source } | Self::Query { source, url: _ } => Some(source),
             Self::Git { source } => Some(source),
             Self::Export { source } => Some(source),
         }
@@ -281,7 +286,8 @@ pub fn fetch_with(
     match client.bytes(url, &[], limit) {
         Ok(body) => Ok(Some(body)),
         Err(dx_http::Error::Status {
-            code: 404 | 410, ..
+            code: 404 | 410,
+            url: _,
         }) => Ok(None),
         Err(source) => Err(ApiCheckError::Query {
             url: url.to_owned(),
@@ -304,7 +310,8 @@ pub fn fetch_to_with(
     match client.download_to(url, &[], dest, limit) {
         Ok(_) => Ok(true),
         Err(dx_http::Error::Status {
-            code: 404 | 410, ..
+            code: 404 | 410,
+            url: _,
         }) => Ok(false),
         Err(source) => Err(ApiCheckError::Query {
             url: url.to_owned(),
@@ -478,7 +485,15 @@ mod tests {
             "1.3.0",
             compared("1.2.0", &["gone"]),
         );
-        assert!(matches!(refused, Err(ApiCheckError::Breaking { .. })));
+        assert!(matches!(
+            refused,
+            Err(ApiCheckError::Breaking {
+                rule: _,
+                reason: _,
+                previous: _,
+                next: _
+            })
+        ));
         let message = refused.expect_err("refused").to_string();
         assert!(
             message.contains("1 breaking API change(s)") && message.contains("(1.2.0 -> 1.3.0)"),
@@ -636,7 +651,10 @@ mod tests {
             Ecosystem::Cargo.manifest_name(),
         )
         .expect_err("dest under a file");
-        assert!(matches!(error, ApiCheckError::Export { .. }), "{error:?}");
+        assert!(
+            matches!(error, ApiCheckError::Export { source: _ }),
+            "{error:?}"
+        );
         assert!(error.to_string().starts_with("cannot create "), "{error}");
         dx_atomic_fs::discard_dir(&root);
     }

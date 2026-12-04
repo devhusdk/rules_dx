@@ -1,4 +1,4 @@
-use crate::archive::*;
+use crate::archive::{OciCompression, oci_compression, zstd_multi_frame_reader};
 use crate::oci_scan::{OciChecks, ScanMode, run_trivy, scan_and_report};
 use crate::registry;
 use crate::run::{
@@ -10,7 +10,7 @@ use crate::signing::{
 };
 use dx_atomic_fs::path_io::{self, PathIoError};
 use std::fmt;
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Write as _};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
@@ -47,12 +47,12 @@ impl fmt::Display for OciError {
     }
 }
 
-impl std::error::Error for OciError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for OciError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Layout(source) | Self::DockerConfigDir(source) => Some(source),
             Self::Read(source) => Some(source),
-            Self::Parse { source, .. } => Some(source),
+            Self::Parse { source, path: _ } => Some(source),
             Self::Push(source) => Some(source),
             Self::Sign(source) => Some(source),
             Self::NoManifestDigest | Self::NoConfigDigest => None,
@@ -98,7 +98,7 @@ pub fn oci_build_layout(
     repository: &str,
     tag: &str,
     platform: &str,
-) -> io::Result<std::path::PathBuf> {
+) -> io::Result<PathBuf> {
     let (os, architecture) = oci_check_source(image_tar_src, platform)?;
     if registry.is_empty() || registry.contains("://") {
         return Err(io::Error::new(
@@ -239,7 +239,7 @@ fn oci_stage_layout(
     std::fs::write(staging.join("index.json"), index_body.as_bytes())?;
     std::fs::write(
         staging.join("oci-layout"),
-        "{\"imageLayoutVersion\":\"1.0.0\"}\n".as_bytes(),
+        b"{\"imageLayoutVersion\":\"1.0.0\"}\n",
     )?;
     Ok(())
 }
@@ -265,7 +265,7 @@ fn oci_invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
 }
 
-fn oci_malformed(error: impl std::fmt::Display) -> io::Error {
+fn oci_malformed(error: impl core::fmt::Display) -> io::Error {
     oci_invalid(format!("malformed image archive: {error}"))
 }
 
@@ -350,7 +350,7 @@ impl<'a> OciSource<'a> {
     }
 }
 
-fn oci_dir_member(root: &Path, name: &str) -> Option<std::path::PathBuf> {
+fn oci_dir_member(root: &Path, name: &str) -> Option<PathBuf> {
     let mut path = root.to_path_buf();
     for segment in name.split('/') {
         if segment.contains('\\') || segment.contains(':') {
@@ -675,13 +675,12 @@ fn oci_docker_plan(manifest: &[u8], links: &OciLinks) -> io::Result<OciPlan> {
         return Err(oci_invalid("malformed manifest.json: missing Layers"));
     }
     let member = |path: &str| {
-        oci_member_path("", path)
-            .ok_or_else(|| {
-                oci_invalid(format!(
-                    "malformed manifest.json: path '{path}' escapes the archive"
-                ))
-            })
-            .and_then(|name| oci_resolve(links, &name))
+        let name = oci_member_path("", path).ok_or_else(|| {
+            oci_invalid(format!(
+                "malformed manifest.json: path '{path}' escapes the archive"
+            ))
+        })?;
+        oci_resolve(links, &name)
     };
     let config = member(config_name)?;
     let layers = layer_names

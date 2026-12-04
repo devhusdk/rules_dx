@@ -2,12 +2,12 @@ use crate::api_compat::{
     ApiCheckError, ApiCheckMode, Baseline, Outcome, changes_or_failure, conclude, fetch_to_with,
     fetch_with, highest_below, previous_git_tag, workspace_dir,
 };
-use crate::archive::*;
+use crate::archive::basename;
 use crate::run::{
     DOTNET_CHILD_ENV_EXTRA, DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode,
     env_or_empty, exit_text, print_redacted, run_publish, scrubbed_command,
 };
-use crate::stage::*;
+use crate::stage::{copy_verified, tempfile_stage_dir};
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process::capture::RunError;
 use std::fmt;
@@ -22,7 +22,7 @@ pub enum NugetError {
     },
     VersionPartTooLarge {
         text: String,
-        source: std::num::ParseIntError,
+        source: core::num::ParseIntError,
     },
     NuspecXml(quick_xml::Error),
     NuspecText(quick_xml::encoding::EncodingError),
@@ -57,7 +57,7 @@ pub enum NugetError {
     },
     InNuspec {
         name: String,
-        source: Box<NugetError>,
+        source: Box<Self>,
     },
     InvalidId {
         name: String,
@@ -139,32 +139,38 @@ impl fmt::Display for NugetError {
     }
 }
 
-impl std::error::Error for NugetError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for NugetError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::VersionPartTooLarge { source, .. } => Some(source),
+            Self::VersionPartTooLarge { source, text: _ } => Some(source),
             Self::NuspecXml(source) => Some(source),
             Self::NuspecText(source) => Some(source),
-            Self::Open { source, .. }
-            | Self::NotZip { source, .. }
-            | Self::ReadNuspec { source, .. } => Some(source),
+            Self::Open { source, path: _ }
+            | Self::NotZip { source, path: _ }
+            | Self::ReadNuspec { source, name: _ } => Some(source),
             Self::TempDir(source) => Some(source),
-            Self::NuspecUtf8 { source, .. } => Some(source),
-            Self::InNuspec { source, .. } => Some(source.as_ref()),
+            Self::NuspecUtf8 { source, name: _ } => Some(source),
+            Self::InNuspec { source, name: _ } => Some(source.as_ref()),
             Self::ApiCheckHome(source) => Some(source),
             Self::ApiCheckRun(source) => Some(source),
             Self::ApiCheck(source) => Some(source),
-            Self::InvalidVersion { .. }
+            Self::InvalidVersion { text: _, reason: _ }
             | Self::NuspecEntity
             | Self::NuspecMissing(_)
             | Self::NuspecEmpty(_)
             | Self::NuspecDuplicate(_)
             | Self::NoNuspec(_)
-            | Self::ManyNuspecs { .. }
-            | Self::NuspecGone { .. }
-            | Self::InvalidId { .. }
-            | Self::IdMismatch { .. }
-            | Self::VersionMismatch { .. }
+            | Self::ManyNuspecs { path: _, names: _ }
+            | Self::NuspecGone { name: _, path: _ }
+            | Self::InvalidId { name: _, id: _ }
+            | Self::IdMismatch {
+                packaged: _,
+                declared: _,
+            }
+            | Self::VersionMismatch {
+                packaged: _,
+                declared: _,
+            }
             | Self::InvalidBaseline(_) => None,
         }
     }
@@ -379,11 +385,7 @@ pub fn nuget_check_identity(
     Ok(())
 }
 
-pub fn nuget_build_feed(
-    nupkg_src: &Path,
-    outdir: &Path,
-    feed_name: &str,
-) -> io::Result<std::path::PathBuf> {
+pub fn nuget_build_feed(nupkg_src: &Path, outdir: &Path, feed_name: &str) -> io::Result<PathBuf> {
     let feed = outdir.join(format!("{feed_name}-feed"));
     std::fs::create_dir_all(&feed)?;
     let base = basename(nupkg_src)?;
@@ -426,10 +428,12 @@ fn nuget_parse_version(output: &str) -> Option<(u32, u32)> {
     })
 }
 
+#[must_use]
 pub fn nuget_reads_api_key_env(version_output: &str) -> bool {
     nuget_parse_version(version_output).is_some_and(|version| version >= NUGET_ENV_KEY_MIN)
 }
 
+#[must_use]
 pub fn nuget_live_push(
     dotnet: &Path,
     nupkg: &Path,
@@ -643,6 +647,7 @@ fn nuget_api_check(
     })
 }
 
+#[must_use]
 pub fn nuget_main(
     nupkg_rloc: &str,
     target_name: &str,
@@ -822,9 +827,9 @@ API breaking changes found. If those are intentional, the APICompat suppression 
             apicompat_changes(wrapped),
             vec!["CP0002: Member 'A.B()' exists on [Baseline] a.dll but not on a.dll".to_owned()]
         );
-        assert!(
-            apicompat_changes("APICompat ran successfully without finding any breaking changes.\n")
-                .is_empty()
+        assert_eq!(
+            apicompat_changes("APICompat ran successfully without finding any breaking changes.\n"),
+            [] as [std::string::String; 0]
         );
     }
 
@@ -949,7 +954,13 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         assert!(nuget_check_identity(&identity, "", "").is_ok());
         let id_error = nuget_check_identity(&identity, "Other", "").expect_err("id");
         assert!(
-            matches!(id_error, NugetError::IdMismatch { .. }),
+            matches!(
+                id_error,
+                NugetError::IdMismatch {
+                    packaged: _,
+                    declared: _
+                }
+            ),
             "{id_error:?}"
         );
         assert_eq!(
@@ -958,7 +969,13 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         );
         let version_error = nuget_check_identity(&identity, "", "2.0.0").expect_err("version");
         assert!(
-            matches!(version_error, NugetError::VersionMismatch { .. }),
+            matches!(
+                version_error,
+                NugetError::VersionMismatch {
+                    packaged: _,
+                    declared: _
+                }
+            ),
             "{version_error:?}"
         );
         assert!(
@@ -1128,7 +1145,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
     }
 
     #[cfg(unix)]
-    fn fake_dotnet(dir: &Path, nuget_version: &str, exit: i32) -> std::path::PathBuf {
+    fn fake_dotnet(dir: &Path, nuget_version: &str, exit: i32) -> PathBuf {
         let path = dir.join("dotnet");
         let d = dir.display();
         let script = format!(

@@ -2,12 +2,12 @@ use crate::api_compat::{
     ApiCheckError, ApiCheckMode, Baseline, Outcome, changes_or_failure, conclude, fetch, fetch_to,
     highest_below, previous_git_tag, workspace_dir,
 };
-use crate::archive::*;
+use crate::archive::{archive_extract, basename};
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
     run_publish, scrubbed_command,
 };
-use crate::stage::*;
+use crate::stage::{copy_verified, tempfile_stage_dir};
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process::capture::RunError;
 use std::fmt;
@@ -225,16 +225,24 @@ impl fmt::Display for PypiError {
     }
 }
 
-impl std::error::Error for PypiError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for PypiError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Basename(source)
-            | Self::OpenWheel { source, .. }
-            | Self::NotZip { source, .. }
-            | Self::ReadMember { source, .. }
-            | Self::Copy { source, .. }
+            | Self::OpenWheel { source, name: _ }
+            | Self::NotZip { source, name: _ }
+            | Self::ReadMember {
+                source,
+                member: _,
+                name: _,
+            }
+            | Self::Copy { source, path: _ }
             | Self::TempDir(source) => Some(source),
-            Self::MemberUtf8 { source, .. } => Some(source),
+            Self::MemberUtf8 {
+                source,
+                member: _,
+                name: _,
+            } => Some(source),
             Self::Wheelhouse(source) => Some(source),
             Self::HttpClient(source) | Self::IdentityRequest(source) | Self::Exchange(source) => {
                 Some(source)
@@ -246,18 +254,33 @@ impl std::error::Error for PypiError {
             | Self::UnsupportedArtifact(_)
             | Self::InvalidIdentity(_)
             | Self::NoRecord(_)
-            | Self::MissingMember { .. }
-            | Self::NativeInNoneAny { .. }
-            | Self::BuildOnlyFile { .. }
-            | Self::TagNotListed { .. }
+            | Self::MissingMember { member: _, name: _ }
+            | Self::NativeInNoneAny { name: _, path: _ }
+            | Self::BuildOnlyFile { name: _, path: _ }
+            | Self::TagNotListed { name: _, tag: _ }
             | Self::PurelibWithPlatform(_)
-            | Self::WrongPlatform { .. }
-            | Self::WrongAbi { .. }
+            | Self::WrongPlatform {
+                name: _,
+                platforms: _,
+                path: _,
+            }
+            | Self::WrongAbi {
+                name: _,
+                abi: _,
+                path: _,
+                built: _,
+            }
             | Self::PairMismatch(_)
             | Self::NoTrustedPublishing(_)
             | Self::IdentityNoValue
-            | Self::CrossRepo { .. }
-            | Self::ExchangeRefused { .. }
+            | Self::CrossRepo {
+                workflow_ref: _,
+                repository: _,
+            }
+            | Self::ExchangeRefused {
+                status: _,
+                detail: _,
+            }
             | Self::MissingCredentials
             | Self::SignFailed(_)
             | Self::NoAttestation(_)
@@ -686,7 +709,7 @@ fn pypi_credentials(
     }
 }
 
-fn pypi_sign(signer: &Path, files: &[std::path::PathBuf]) -> Result<Vec<PathBuf>, PypiError> {
+fn pypi_sign(signer: &Path, files: &[PathBuf]) -> Result<Vec<PathBuf>, PypiError> {
     let mut cmd = scrubbed_command(signer, &[PUBLISH_CHILD_ENV_KEEP, PYPI_OIDC_ENV], &[]);
     cmd.arg("sign").args(files);
     let out = run_publish(&mut cmd).map_err(PypiError::SignRun)?;
@@ -694,12 +717,12 @@ fn pypi_sign(signer: &Path, files: &[std::path::PathBuf]) -> Result<Vec<PathBuf>
         eprint!("{}", pypi_scrub(&out.stderr, ""));
         return Err(PypiError::SignFailed(exit_text(&out)));
     }
-    let attestations: Vec<std::path::PathBuf> = files
+    let attestations: Vec<PathBuf> = files
         .iter()
         .map(|file| {
             let mut name = file.as_os_str().to_owned();
             name.push(".publish.attestation");
-            std::path::PathBuf::from(name)
+            PathBuf::from(name)
         })
         .collect();
     match attestations.iter().find(|path| !path.is_file()) {
@@ -760,7 +783,7 @@ fn pypi_upload_staged(
     version: &str,
 ) -> i32 {
     let mut files = Vec::new();
-    for src in std::iter::once(wheel).chain(sdist) {
+    for src in core::iter::once(wheel).chain(sdist) {
         let copied = basename(src).and_then(|base| {
             std::fs::create_dir_all(stage)?;
             let dest = stage.join(base);
@@ -977,6 +1000,7 @@ fn pypi_api_check(
     outcome
 }
 
+#[must_use]
 pub fn pypi_main(
     wheel_rloc: &str,
     sdist_rloc: &str,
@@ -1055,9 +1079,8 @@ pub fn pypi_main_checked(
             return 1;
         }
         let credentials = pypi_credentials(pypi_auth(env_or_empty), || {
-            crate::http::client()
-                .map_err(PypiError::HttpClient)
-                .and_then(|client| pypi_mint_token(&client, registry_url, env_or_empty))
+            let client = crate::http::client().map_err(PypiError::HttpClient)?;
+            pypi_mint_token(&client, registry_url, env_or_empty)
         });
         let (token, attest) = match credentials {
             Ok(credentials) => credentials,
@@ -1408,19 +1431,19 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn fake_tool(dir: &Path, name: &str, body: &str) -> std::path::PathBuf {
+    fn fake_tool(dir: &Path, name: &str, body: &str) -> PathBuf {
         let path = dir.join(name);
         dx_testing::executable_script(&path, &format!("#!/bin/sh\n{body}\n"));
         path
     }
 
     #[cfg(unix)]
-    fn fake_twine(dir: &Path, body: &str) -> std::path::PathBuf {
+    fn fake_twine(dir: &Path, body: &str) -> PathBuf {
         fake_tool(dir, "twine", body)
     }
 
     #[cfg(unix)]
-    fn upload_fixture(dir: &Path, sdist_name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    fn upload_fixture(dir: &Path, sdist_name: &str) -> (PathBuf, PathBuf) {
         let wheel = dir.join("pkg-1.0-py3-none-any.whl");
         std::fs::write(&wheel, wheel_bytes(&[])).expect("wheel");
         let sdist = dir.join(sdist_name);

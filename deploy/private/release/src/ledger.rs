@@ -70,12 +70,12 @@ impl fmt::Display for LedgerError {
     }
 }
 
-impl std::error::Error for LedgerError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for LedgerError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::ReleaseJson(source) => Some(source),
             Self::GhRun(source) => Some(source),
-            Self::GhFailed { .. } => None,
+            Self::GhFailed { stderr: _ } => None,
         }
     }
 }
@@ -264,7 +264,7 @@ pub fn sync_assets(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
+    use core::cell::RefCell;
 
     const A: &str = "aa";
     const B: &str = "bb";

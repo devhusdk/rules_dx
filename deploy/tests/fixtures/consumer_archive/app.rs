@@ -7,9 +7,9 @@ use std::path::PathBuf;
 
 // SAFETY: the declarations match the C signatures of the consumer greet library.
 unsafe extern "C" {
-    fn consumer_greet_create(name: *const std::os::raw::c_char) -> *mut std::ffi::c_void;
-    fn consumer_greet_message(state: *const std::ffi::c_void) -> *const std::os::raw::c_char;
-    fn consumer_greet_destroy(state: *mut std::ffi::c_void);
+    fn consumer_greet_create(name: *const std::os::raw::c_char) -> *mut core::ffi::c_void;
+    fn consumer_greet_message(state: *const core::ffi::c_void) -> *const std::os::raw::c_char;
+    fn consumer_greet_destroy(state: *mut core::ffi::c_void);
 }
 
 fn banner_path() -> Result<PathBuf, String> {
@@ -50,11 +50,13 @@ fn run() -> i32 {
     // SAFETY: state is the non-null handle from create.
     let message = unsafe { consumer_greet_message(state) };
     // SAFETY: message is the valid NUL-terminated C string the library returns for state.
-    let message = unsafe { std::ffi::CStr::from_ptr(message) }
+    let message = unsafe { core::ffi::CStr::from_ptr(message) }
         .to_string_lossy()
         .into_owned();
     // SAFETY: state came from create and is destroyed once, after the last use.
-    unsafe { consumer_greet_destroy(state) };
+    unsafe {
+        consumer_greet_destroy(state);
+    }
     for line in text.lines() {
         println!("consumer_app resource: {line}");
     }

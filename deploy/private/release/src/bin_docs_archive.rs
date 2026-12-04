@@ -138,7 +138,7 @@ mod tests {
 
     #[test]
     fn doc_files_split_on_whitespace() {
-        assert!(doc_files_of(None).is_empty());
+        assert_eq!(doc_files_of(None), [] as [std::path::PathBuf; 0]);
         assert_eq!(
             doc_files_of(Some(OsString::from("a/x.binaryproto b/y.binaryproto"))),
             [

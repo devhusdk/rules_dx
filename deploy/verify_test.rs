@@ -739,7 +739,7 @@ fn probe(python: &Path, code: &str) -> String {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    String::from_utf8_lossy(&output.stdout).trim().to_string()
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
 
 fn no_compilers(command: &mut std::process::Command) -> Option<dx_test_scratch::TempDir> {

@@ -2,7 +2,9 @@ use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
     placeholder_refusal, print_redacted, resolve_version, run_publish, scrubbed_command,
 };
-use crate::stage::*;
+use crate::stage::{
+    StageError, copy_verified, package_relative_paths, stage_mapped, tempfile_stage_dir,
+};
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process::capture::RunError;
 use std::fmt;
@@ -49,17 +51,20 @@ impl fmt::Display for ConanError {
     }
 }
 
-impl std::error::Error for ConanError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for ConanError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Paths(source) | Self::TempDir(source) | Self::Export(source) => Some(source),
             Self::Stage(source) => Some(source),
             Self::Io(source) => Some(source),
             Self::Run(source) => Some(source),
-            Self::NameMismatch { .. }
+            Self::NameMismatch {
+                declared: _,
+                target: _,
+            }
             | Self::NoVersion
             | Self::Refused(_)
-            | Self::ConanFailed { .. }
+            | Self::ConanFailed { step: _, status: _ }
             | Self::NoConan => None,
         }
     }
@@ -166,6 +171,7 @@ fn conan_publish(
     Ok(())
 }
 
+#[must_use]
 pub fn conan_main(spec: &ConanLaunch<'_>, argv: &[String]) -> i32 {
     let Some(run) = DeployRun::start(
         "conan_deploy",
@@ -273,7 +279,13 @@ mod tests {
         );
         let error = recipe_version(RECIPE, "other", "").expect_err("name");
         assert!(
-            matches!(error, ConanError::NameMismatch { .. }),
+            matches!(
+                error,
+                ConanError::NameMismatch {
+                    declared: _,
+                    target: _
+                }
+            ),
             "{error:?}"
         );
         assert!(

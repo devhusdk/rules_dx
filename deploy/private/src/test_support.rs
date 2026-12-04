@@ -429,7 +429,9 @@ fn fake_route(state: &mut FakeState, call: &FakeCall<'_>) -> (u16, Vec<(String, 
         method,
         path,
         ref authorization,
-        ..
+        content_type: _,
+        body: _,
+        body_digest: _,
     } = *call;
     let none = Vec::new;
     if let Some((_, _, status)) = state

@@ -230,17 +230,17 @@ mod tests {
         let gates = [
             &PYPI_GATE,
             &NUGET_GATE,
-            &conan::CONAN_GATE,
-            &cpan::CPAN_GATE,
-            &hackage::HACKAGE_GATE,
-            &luarocks::LUAROCKS_GATE,
-            &opam::OPAM_GATE,
-            &packagist::PACKAGIST_GATE,
+            &CONAN_GATE,
+            &CPAN_GATE,
+            &HACKAGE_GATE,
+            &LUAROCKS_GATE,
+            &OPAM_GATE,
+            &PACKAGIST_GATE,
             &CRATES_GATE,
             &HEX_GATE,
             &RUBYGEMS_GATE,
             &GITHUB_GATE,
-            &maven::MAVEN_GATE,
+            &MAVEN_GATE,
             &OCI_GATE,
             &OCTOPUS_GATE,
             &NPM_GATE,
@@ -640,11 +640,11 @@ mod tests {
 
     fn stage_runfiles_inputs(root: &Path) {
         std::fs::create_dir_all(root).expect("runfiles");
-        let maven_pom = crate::maven::tests::central_pom("com.example", "maven_demo", "1.0.0");
+        let maven_pom = maven::tests::central_pom("com.example", "maven_demo", "1.0.0");
         let wheel =
             zip_archive(&[("pypi_demo-0.0.0.dist-info/RECORD", &b""[..], 0o644)]).expect("wheel");
         for (name, body) in [
-            ("pypi_demo-0.0.0-py3-none-any.whl", &wheel[..]),
+            ("pypi_demo-0.0.0-py3-none-any.whl", (&*wheel)),
             ("pypi_demo-0.0.0.tar.gz", &b"sdist"[..]),
             ("maven_demo-0.0.0.jar", &b"jar"[..]),
             ("maven_demo-0.0.0.pom", maven_pom.as_bytes()),
@@ -896,8 +896,7 @@ mod tests {
             let asset = lines[4..]
                 .iter()
                 .find(|arg| arg.ends_with("release_demo.tar.gz"))
-                .map(Path::new)
-                .unwrap_or_else(|| panic!("no asset argument: {logged}"));
+                .map_or_else(|| panic!("no asset argument: {logged}"), Path::new);
             assert!(asset.is_absolute(), "{logged}");
             assert_eq!(
                 std::fs::canonicalize(asset).expect("canonical asset"),

@@ -2,7 +2,9 @@ use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
     placeholder_refusal, resolve_version, run_publish, scrubbed_command,
 };
-use crate::stage::*;
+use crate::stage::{
+    StageError, package_relative_paths, stage_mapped, tempfile_stage_dir, which_on_path,
+};
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_ecosystems::Ecosystem;
 use dx_process::capture::RunError;
@@ -56,17 +58,21 @@ impl fmt::Display for HexError {
     }
 }
 
-impl std::error::Error for HexError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for HexError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Paths(source) | Self::TempDir(source) => Some(source),
             Self::Stage(source) => Some(source),
             Self::Io(source) => Some(source),
             Self::Run(source) => Some(source),
-            Self::UnknownTool { .. }
+            Self::UnknownTool { tool: _ }
             | Self::NoAppSrc
             | Self::Refused(_)
-            | Self::ToolFailed { .. } => None,
+            | Self::ToolFailed {
+                command: _,
+                status: _,
+                lines: _,
+            } => None,
         }
     }
 }
@@ -430,7 +436,17 @@ mod tests {
         );
         let error = hex_run(&fake, &["hex.publish", "--yes"], scratch.path(), "s3cret")
             .expect_err("publish fails");
-        assert!(matches!(error, HexError::ToolFailed { .. }), "{error:?}");
+        assert!(
+            matches!(
+                error,
+                HexError::ToolFailed {
+                    command: _,
+                    status: _,
+                    lines: _
+                }
+            ),
+            "{error:?}"
+        );
         let message = error.to_string();
         assert!(
             message.contains("hex.publish --yes failed with"),

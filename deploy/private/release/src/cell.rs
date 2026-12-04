@@ -79,7 +79,7 @@ struct Matrix {
 #[derive(Debug)]
 pub enum CellError {
     Io(PathIoError),
-    Stage(Box<CellError>),
+    Stage(Box<Self>),
     InsideCheckout {
         dir: PathBuf,
         checkout: PathBuf,
@@ -213,31 +213,41 @@ impl fmt::Display for CellError {
     }
 }
 
-impl std::error::Error for CellError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for CellError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Io(source) | Self::InitWroteNoModule(source) => Some(source),
             Self::Stage(source) => Some(source.as_ref()),
-            Self::Clear { source, .. } | Self::Copy { source, .. } => Some(source),
-            Self::MatrixJson(source) | Self::RecordJson { source, .. } => Some(source),
+            Self::Clear { source, path: _ } | Self::Copy { source, from: _ } => Some(source),
+            Self::MatrixJson(source) | Self::RecordJson { source, path: _ } => Some(source),
             Self::Render(source) => Some(source),
-            Self::InsideCheckout { .. }
-            | Self::Command { .. }
-            | Self::MatrixSchema { .. }
+            Self::InsideCheckout {
+                dir: _,
+                checkout: _,
+            }
+            | Self::Command {
+                command: _,
+                stderr: _,
+                stdout: _,
+            }
+            | Self::MatrixSchema { schema: _ }
             | Self::MatrixEmpty
-            | Self::MatrixDuplicate { .. }
-            | Self::MatrixCell { .. }
-            | Self::RecordSchema { .. }
-            | Self::SnippetRulesDx { .. }
+            | Self::MatrixDuplicate { cell: _ }
+            | Self::MatrixCell { cell: _, reason: _ }
+            | Self::RecordSchema { path: _, schema: _ }
+            | Self::SnippetRulesDx { snippet: _ }
             | Self::SnippetOverride
-            | Self::UnknownArgument { .. }
-            | Self::NeedsValue { .. }
-            | Self::GivenTwice { .. }
-            | Self::MissingFlag { .. }
-            | Self::FlagRequires { .. }
-            | Self::UnknownCell { .. }
-            | Self::EmptyLicenseId { .. }
-            | Self::NoVersionLine { .. } => None,
+            | Self::UnknownArgument { flag: _ }
+            | Self::NeedsValue { flag: _ }
+            | Self::GivenTwice { flag: _ }
+            | Self::MissingFlag { name: _ }
+            | Self::FlagRequires {
+                flag: _,
+                requires: _,
+            }
+            | Self::UnknownCell { name: _ }
+            | Self::EmptyLicenseId { list: _ }
+            | Self::NoVersionLine { stdout: _ } => None,
         }
     }
 }
@@ -290,7 +300,7 @@ fn cell_error(cell: &Cell) -> Option<String> {
         return Some("name and arch must be non-empty".to_owned());
     }
     let mut members: BTreeSet<&str> = ["LICENSE", "NOTICE", "IDENTITY.txt"].into_iter().collect();
-    for member in std::iter::once(&cell.exe).chain(&cell.runtime) {
+    for member in core::iter::once(&cell.exe).chain(&cell.runtime) {
         if member.contains('/') {
             return Some(format!("member {member:?} must be a top-level name"));
         }
@@ -903,13 +913,13 @@ fn installed_checks(
 }
 
 const RENAME_ATTEMPTS: u32 = 8;
-const RENAME_BACKOFF: std::time::Duration = std::time::Duration::from_millis(100);
+const RENAME_BACKOFF: core::time::Duration = core::time::Duration::from_millis(100);
 
 fn rename_with_retry(
     from: &Path,
     to: &Path,
     attempts: u32,
-    first_backoff: std::time::Duration,
+    first_backoff: core::time::Duration,
 ) -> std::io::Result<()> {
     let mut backoff = first_backoff;
     let mut attempt = 1;
@@ -1219,7 +1229,7 @@ pub fn verify_each(
         outcome.record = Some(record);
     }
     for outcome in cells.iter_mut().filter(|outcome| outcome.record.is_none()) {
-        outcome.reasons.push("no record".to_string());
+        outcome.reasons.push("no record".to_owned());
     }
     Verification { cells, stray }
 }

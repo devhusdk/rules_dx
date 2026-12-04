@@ -58,6 +58,7 @@ pub const SYSTEM_IMPORTS: [(&str, &[&str]); 3] = [
     ),
 ];
 
+#[must_use]
 pub fn import_allowed(os: &str, needed: &str, runtime: &[String]) -> bool {
     let fold = |text: &str| {
         if os == "windows" {
@@ -350,9 +351,15 @@ mod tests {
             strings(&["VCRUNTIME140.dll"])
         );
         let shipped = strings(&["app.exe", "vcruntime140.dll", "msvcp140.dll"]);
-        assert!(missing_imports(&app, &shipped, &[]).unwrap().is_empty());
+        assert_eq!(
+            missing_imports(&app, &shipped, &[]).unwrap(),
+            [] as [std::string::String; 0]
+        );
         let ucrt = pe_importing("api-ms-win-crt-runtime-l1-1-0.dll");
-        assert!(missing_imports(&ucrt, &[], &[]).unwrap().is_empty());
+        assert_eq!(
+            missing_imports(&ucrt, &[], &[]).unwrap(),
+            [] as [std::string::String; 0]
+        );
     }
 
     #[test]
@@ -380,10 +387,9 @@ mod tests {
 
     #[test]
     fn missing_imports_skips_non_images() {
-        assert!(
-            missing_imports(b"not a library", &[], &[])
-                .unwrap()
-                .is_empty()
+        assert_eq!(
+            missing_imports(b"not a library", &[], &[]).unwrap(),
+            [] as [std::string::String; 0]
         );
     }
 }

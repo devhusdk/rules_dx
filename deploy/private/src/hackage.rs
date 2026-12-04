@@ -4,9 +4,9 @@ use crate::run::{
     deploy_build_mode, env_or_empty, exit_text, pages_redact, placeholder_refusal, print_redacted,
     run_publish, scrubbed_command,
 };
-use crate::stage::*;
+use crate::stage::{PrivateConfigDir, copy_verified, plain_token_refusal, which_on_path};
 use std::fmt;
-use std::io::{self, Read};
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 
 pub(crate) const HACKAGE_GATE: OwnerGate = OwnerGate {
@@ -103,18 +103,36 @@ impl fmt::Display for HackageError {
     }
 }
 
-impl std::error::Error for HackageError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for HackageError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Open { source, .. }
-            | Self::ReadCabal { source, .. }
-            | Self::InvalidSdist { source, .. } => Some(source),
-            Self::NotTarGz { .. }
-            | Self::BadFileName { .. }
-            | Self::CabalMismatch { .. }
-            | Self::NoCabal { .. }
-            | Self::PackageMismatch { .. }
-            | Self::VersionMismatch { .. } => None,
+            Self::Open { source, path: _ }
+            | Self::ReadCabal { source, member: _ }
+            | Self::InvalidSdist {
+                source,
+                file_name: _,
+            } => Some(source),
+            Self::NotTarGz { file_name: _ }
+            | Self::BadFileName { file_name: _ }
+            | Self::CabalMismatch {
+                member: _,
+                name: _,
+                declared: _,
+                package: _,
+                version: _,
+            }
+            | Self::NoCabal {
+                file_name: _,
+                member: _,
+            }
+            | Self::PackageMismatch {
+                actual: _,
+                expected: _,
+            }
+            | Self::VersionMismatch {
+                actual: _,
+                expected: _,
+            } => None,
         }
     }
 }
@@ -220,7 +238,7 @@ fn hackage_upload_command(cabal: &Path, sdist: &Path, config: &Path) -> std::pro
     cmd
 }
 
-fn write_cabal_config(dir: &PrivateConfigDir, token: &str) -> io::Result<std::path::PathBuf> {
+fn write_cabal_config(dir: &PrivateConfigDir, token: &str) -> io::Result<PathBuf> {
     dir.write(
         "config",
         &format!(
@@ -337,7 +355,7 @@ pub fn hackage_main(
     report_staged(staged, package, version)
 }
 
-fn report_staged(staged: io::Result<std::path::PathBuf>, package: &str, version: &str) -> i32 {
+fn report_staged(staged: io::Result<PathBuf>, package: &str, version: &str) -> i32 {
     match staged {
         Ok(dest) => {
             println!(
@@ -422,7 +440,7 @@ mod tests {
         assert!(!shown.contains(token));
     }
 
-    fn write_sdist(dir: &Path, file_name: &str, entry: &str, cabal: &str) -> std::path::PathBuf {
+    fn write_sdist(dir: &Path, file_name: &str, entry: &str, cabal: &str) -> PathBuf {
         let mut tar = dx_archive::TarWriter::new();
         tar.add_file(entry, cabal.as_bytes(), 0o644)
             .expect("append");

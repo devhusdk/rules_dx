@@ -1,5 +1,5 @@
 use crate::run::{DeployRun, deploy_build_mode};
-use crate::stage::*;
+use crate::stage::resolve_runfile;
 use std::io::{self, BufRead, Read, Write};
 use std::path::Path;
 
@@ -30,6 +30,7 @@ pub(crate) fn basename(path: &Path) -> io::Result<String> {
         })
 }
 
+#[must_use]
 pub fn member_name_error(name: &str) -> Option<String> {
     name_error(name, false)
 }
@@ -365,7 +366,7 @@ pub fn archive_image(
                     })?
             }
             OciCompression::Zstd => {
-                let invalid = |error: &dyn std::fmt::Display| {
+                let invalid = |error: &dyn core::fmt::Display| {
                     io::Error::new(
                         io::ErrorKind::InvalidInput,
                         format!(
@@ -459,6 +460,7 @@ pub fn archive_stage_release(
     Ok((app_name, tarball_dest, checksum_dest))
 }
 
+#[must_use]
 pub fn archive_main(
     app_rloc: &str,
     tarball_rloc: &str,
@@ -515,7 +517,10 @@ pub(crate) fn oci_compression(head: &[u8]) -> OciCompression {
     }
 }
 
-pub(crate) fn zstd_multi_frame_reader<R: BufRead>(source: R) -> impl Read {
+pub(crate) fn zstd_multi_frame_reader<R>(source: R) -> impl Read
+where
+    R: BufRead,
+{
     ZstdFrames {
         source,
         decoder: ruzstd::decoding::FrameDecoder::new(),
@@ -531,7 +536,7 @@ struct ZstdFrames<R> {
     frames: usize,
 }
 
-fn zstd_invalid(error: impl std::fmt::Display) -> io::Error {
+fn zstd_invalid(error: impl core::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, error.to_string())
 }
 
@@ -566,7 +571,7 @@ impl<R: BufRead> Read for ZstdFrames<R> {
                 }
                 Err(FrameDecoderError::ReadFrameHeaderError(ReadFrameHeaderError::SkipFrame {
                     length,
-                    ..
+                    magic_number: _,
                 })) => {
                     let skipped = io::copy(
                         &mut (&mut self.source).take(u64::from(length)),
@@ -602,7 +607,7 @@ mod tests {
             &gz[0..10],
             &[0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff]
         );
-        let mut gunzip = flate2::read::GzDecoder::new(&gz[..]);
+        let mut gunzip = flate2::read::GzDecoder::new((&*gz));
         let mut tar = Vec::new();
         gunzip.read_to_end(&mut tar).expect("decode");
         assert_eq!(tar.len(), RECORDSIZE);
@@ -625,7 +630,7 @@ mod tests {
         archive_file(&plain, &plain_out).expect("archive plain");
         for path in [&exe_out, &plain_out] {
             let gz = std::fs::read(path).expect("read gz");
-            let mut decoder = flate2::read::GzDecoder::new(&gz[..]);
+            let mut decoder = flate2::read::GzDecoder::new((&*gz));
             let mut tar = Vec::new();
             use std::io::Read as _;
             decoder.read_to_end(&mut tar).expect("decode");
@@ -639,7 +644,7 @@ mod tests {
             let link_out = scratch.path().join("link.tar.gz");
             archive_file(&link, &link_out).expect("archive link");
             let gz = std::fs::read(&link_out).expect("read link gz");
-            let mut decoder = flate2::read::GzDecoder::new(&gz[..]);
+            let mut decoder = flate2::read::GzDecoder::new((&*gz));
             let mut tar = Vec::new();
             use std::io::Read as _;
             decoder.read_to_end(&mut tar).expect("decode link");
@@ -1056,7 +1061,7 @@ mod tests {
         assert_eq!(&bytes[..4], b"PK\x03\x04");
         let mut seen = Vec::new();
         dx_archive::visit_entries(
-            std::io::Cursor::new(bytes),
+            io::Cursor::new(bytes),
             dx_archive::Format::Zip,
             dx_archive::Limits::default(),
             |entry, body| {

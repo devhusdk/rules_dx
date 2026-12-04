@@ -34,13 +34,13 @@ pub struct VerifyArgs {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArgsError(pub String);
 
-impl std::fmt::Display for ArgsError {
+impl core::fmt::Display for ArgsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.0)
     }
 }
 
-impl std::error::Error for ArgsError {}
+impl core::error::Error for ArgsError {}
 
 #[derive(Debug)]
 pub enum InstallError {
@@ -106,7 +106,7 @@ impl fmt::Display for InstallError {
             Self::SignatureFailed { subject } => {
                 write!(f, "{subject} verification failed (fail closed before install)")
             }
-            Self::Unreadable { input, path, .. } => write!(f, "{input} not readable: {path}"),
+            Self::Unreadable { input, path, source: _ } => write!(f, "{input} not readable: {path}"),
             Self::NoticeEmpty(path) => write!(f, "notice is empty: {path}"),
             Self::NoticeManifest(error) => error.fmt(f),
             Self::Notice(source) => source.fmt(f),
@@ -114,18 +114,25 @@ impl fmt::Display for InstallError {
     }
 }
 
-impl std::error::Error for InstallError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for InstallError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Unreadable { source, .. } => Some(source),
-            Self::InputNotFound { .. }
+            Self::Unreadable {
+                source,
+                input: _,
+                path: _,
+            } => Some(source),
+            Self::InputNotFound { input: _, path: _ }
             | Self::BundleEmpty(_)
             | Self::CosignFailed
             | Self::OwnerRequired
             | Self::AttestationFailed
-            | Self::NoVerifier { .. }
-            | Self::CosignUnavailable { .. }
-            | Self::SignatureFailed { .. }
+            | Self::NoVerifier { cosign: _, gh: _ }
+            | Self::CosignUnavailable {
+                subject: _,
+                cosign: _,
+            }
+            | Self::SignatureFailed { subject: _ }
             | Self::NoticeEmpty(_)
             | Self::NoticeManifest(_) => None,
             Self::Notice(source) => Some(source),
@@ -308,7 +315,7 @@ pub trait Verifier {
 
 pub struct SystemVerifier;
 
-const SPAWN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+const SPAWN_TIMEOUT: core::time::Duration = core::time::Duration::from_secs(120);
 
 fn spawn_success(argv: &[String]) -> bool {
     let Some((binary, rest)) = argv.split_first() else {
@@ -879,7 +886,10 @@ mod tests {
         let mut fake = valid_fake();
         fake.absent = vec!["cosign", "gh"];
         let err = verify(&args, &fake).expect_err("no verifier");
-        assert!(matches!(err, InstallError::NoVerifier { .. }), "{err:?}");
+        assert!(
+            matches!(err, InstallError::NoVerifier { cosign: _, gh: _ }),
+            "{err:?}"
+        );
         assert!(err.to_string().contains("no verifier available"));
     }
 
@@ -1271,7 +1281,7 @@ mod tests {
         assert!(
             matches!(
                 err,
-                InstallError::Notice(dx_release_tools::NoticeTextError::NoText { .. })
+                InstallError::Notice(dx_release_tools::NoticeTextError::NoText { entry: _ })
             ),
             "got {err:?}"
         );
@@ -1311,7 +1321,9 @@ mod tests {
         assert!(
             matches!(
                 err,
-                InstallError::Notice(dx_release_tools::NoticeTextError::MissingHeader { .. })
+                InstallError::Notice(dx_release_tools::NoticeTextError::MissingHeader {
+                    header: _
+                })
             ),
             "got {err:?}"
         );
@@ -1343,12 +1355,13 @@ mod tests {
                 err,
                 InstallError::Unreadable {
                     input: "notice",
-                    ..
+                    path: _,
+                    source: _
                 }
             ),
             "{err:?}"
         );
-        assert!(std::error::Error::source(&err).is_some());
+        assert!(core::error::Error::source(&err).is_some());
         assert!(err.to_string().contains("notice not readable"), "got {err}");
     }
 
@@ -1403,18 +1416,26 @@ mod tests {
             let raw = raw.to_string_lossy().into_owned();
             let (mode, sentinel) = raw.split_once(':').expect("mode:path");
             // SAFETY: the process is single-threaded here or the env lock is held.
-            unsafe { std::env::set_var("DX_VERIFY_COSIGN", "pinned-cosign") };
+            unsafe {
+                std::env::set_var("DX_VERIFY_COSIGN", "pinned-cosign");
+            }
             // SAFETY: the process is single-threaded here or the env lock is held.
-            unsafe { std::env::set_var("DX_VERIFY_GH", "pinned-gh") };
+            unsafe {
+                std::env::set_var("DX_VERIFY_GH", "pinned-gh");
+            }
             let verifier = SystemVerifier;
             assert_eq!(verifier.cosign_bin(), "pinned-cosign");
             assert_eq!(verifier.gh_bin(), "pinned-gh");
             assert!(mode != "panic", "intentional child failure");
             std::fs::write(sentinel, b"ok").expect("sentinel");
             // SAFETY: the process is single-threaded here or the env lock is held.
-            unsafe { std::env::remove_var("DX_VERIFY_COSIGN") };
+            unsafe {
+                std::env::remove_var("DX_VERIFY_COSIGN");
+            }
             // SAFETY: the process is single-threaded here or the env lock is held.
-            unsafe { std::env::remove_var("DX_VERIFY_GH") };
+            unsafe {
+                std::env::remove_var("DX_VERIFY_GH");
+            }
             return;
         }
         let verifier = SystemVerifier;

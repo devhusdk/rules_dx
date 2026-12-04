@@ -1,7 +1,7 @@
+use core::num::ParseIntError;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io::{self, BufRead};
-use std::num::ParseIntError;
 use std::path::{Path, PathBuf};
 use std::string::FromUtf8Error;
 
@@ -109,17 +109,20 @@ impl fmt::Display for GitError {
         match self {
             Self::Run { command, source } => write!(f, "{command} failed: {source}"),
             Self::Exit { command, detail } => write!(f, "{command} failed: {detail}"),
-            Self::NotUtf8 { command, .. } => write!(f, "{command} printed non-UTF-8 output"),
+            Self::NotUtf8 { command, source: _ } => write!(f, "{command} printed non-UTF-8 output"),
         }
     }
 }
 
-impl std::error::Error for GitError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for GitError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Run { source, .. } => Some(source),
-            Self::NotUtf8 { source, .. } => Some(source),
-            Self::Exit { .. } => None,
+            Self::Run { source, command: _ } => Some(source),
+            Self::NotUtf8 { source, command: _ } => Some(source),
+            Self::Exit {
+                command: _,
+                detail: _,
+            } => None,
         }
     }
 }
@@ -333,7 +336,7 @@ impl fmt::Display for CandidateError {
             Self::BlobMissing { commit, path } => {
                 write!(f, "candidate: git cat-file: {commit}:{path} is missing")
             }
-            Self::BadSize { header, .. } => {
+            Self::BadSize { header, source: _ } => {
                 write!(f, "candidate: git cat-file bad size line {header:?}")
             }
             Self::BadHeader { header, path } => {
@@ -409,7 +412,9 @@ impl fmt::Display for CandidateError {
             Self::MemberRead { member, source } => {
                 write!(f, "candidate: cannot read {member}: {source}")
             }
-            Self::MemberNotUtf8 { member, .. } => write!(f, "candidate: {member} is not UTF-8"),
+            Self::MemberNotUtf8 { member, source: _ } => {
+                write!(f, "candidate: {member} is not UTF-8")
+            }
             Self::NotHttps { url } => write!(f, "candidate: url {url} is not https"),
             Self::MirrorDigest { path, have, want } => write!(
                 f,
@@ -436,57 +441,79 @@ impl fmt::Display for CandidateError {
     }
 }
 
-impl std::error::Error for CandidateError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for CandidateError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Io(source) => Some(source),
             Self::Git(source) | Self::GitState(source) => Some(source),
-            Self::CommitMissing { source, .. } => Some(source.as_ref()),
-            Self::Hash { source, .. }
-            | Self::ShortRead { source, .. }
-            | Self::MemberRead { source, .. }
+            Self::CommitMissing {
+                source,
+                commit: _,
+                repo: _,
+            } => Some(source.as_ref()),
+            Self::Hash { source, path: _ }
+            | Self::ShortRead { source, path: _ }
+            | Self::MemberRead { source, member: _ }
             | Self::ScratchDir(source)
             | Self::BatchRead(source) => Some(source),
-            Self::BadSize { source, .. } => Some(source),
-            Self::SourceJsonNotUtf8(source) | Self::MemberNotUtf8 { source, .. } => Some(source),
+            Self::BadSize { source, header: _ } => Some(source),
+            Self::SourceJsonNotUtf8(source) | Self::MemberNotUtf8 { source, member: _ } => {
+                Some(source)
+            }
             Self::Bcr(source) | Self::SourceJsonWrite(source) => Some(source),
             Self::Module(source) => Some(source),
             Self::Render(source) => Some(source),
-            Self::InvalidCommit { .. }
-            | Self::CommitResolves { .. }
-            | Self::MalformedTreeRecord { .. }
-            | Self::NotRegularFile { .. }
-            | Self::NewlineInPath { .. }
-            | Self::EmptyTree { .. }
-            | Self::CommittedGenerated { .. }
-            | Self::ConsumerNotWired { .. }
-            | Self::BlobMissing { .. }
-            | Self::BadHeader { .. }
-            | Self::SizeMismatch { .. }
-            | Self::NoOverride { .. }
-            | Self::OutsidePrefix { .. }
-            | Self::ExtraMember { .. }
-            | Self::MemberMode { .. }
-            | Self::MemberDiffers { .. }
-            | Self::DroppedMember { .. }
-            | Self::Immutable { .. }
-            | Self::OutputDirRelative { .. }
+            Self::InvalidCommit { commit: _ }
+            | Self::CommitResolves {
+                commit: _,
+                resolved: _,
+                repo: _,
+            }
+            | Self::MalformedTreeRecord { record: _ }
+            | Self::NotRegularFile {
+                path: _,
+                kind: _,
+                mode: _,
+            }
+            | Self::NewlineInPath { path: _ }
+            | Self::EmptyTree { commit: _ }
+            | Self::CommittedGenerated { path: _ }
+            | Self::ConsumerNotWired { detail: _ }
+            | Self::BlobMissing { commit: _, path: _ }
+            | Self::BadHeader { header: _, path: _ }
+            | Self::SizeMismatch { path: _ }
+            | Self::NoOverride { path: _ }
+            | Self::OutsidePrefix { name: _, prefix: _ }
+            | Self::ExtraMember { name: _ }
+            | Self::MemberMode {
+                name: _,
+                mode: _,
+                want: _,
+            }
+            | Self::MemberDiffers { name: _, commit: _ }
+            | Self::DroppedMember { name: _ }
+            | Self::Immutable { path: _ }
+            | Self::OutputDirRelative { path: _ }
             | Self::IntegrityDiffers
-            | Self::ModuleCalls { .. }
+            | Self::ModuleCalls { count: _ }
             | Self::ModuleNotClosed
-            | Self::ModuleName { .. }
-            | Self::VersionFields { .. }
+            | Self::ModuleName { named: _, want: _ }
+            | Self::VersionFields { count: _ }
             | Self::VersionOutOfRange
-            | Self::RegistryDirRelative { .. }
-            | Self::MemberMissing { .. }
-            | Self::NotHttps { .. }
-            | Self::MirrorDigest { .. }
-            | Self::MalformedLsRemote { .. }
-            | Self::AmbiguousLsRemote { .. }
-            | Self::NoRemoteTag { .. }
-            | Self::MalformedForEachRef { .. }
-            | Self::AmbiguousForEachRef { .. }
-            | Self::BadHead { .. } => None,
+            | Self::RegistryDirRelative { path: _ }
+            | Self::MemberMissing { member: _ }
+            | Self::NotHttps { url: _ }
+            | Self::MirrorDigest {
+                path: _,
+                have: _,
+                want: _,
+            }
+            | Self::MalformedLsRemote { line: _ }
+            | Self::AmbiguousLsRemote { reference: _ }
+            | Self::NoRemoteTag { tag: _ }
+            | Self::MalformedForEachRef { line: _ }
+            | Self::AmbiguousForEachRef { reference: _ }
+            | Self::BadHead { head: _ } => None,
         }
     }
 }
@@ -1516,7 +1543,7 @@ mod tests {
         }
         for bad in ["a948904", "", &SHA.to_uppercase(), &format!("{SHA}00")] {
             let error = Candidate::new("1.2.3", bad).expect_err("bad commit");
-            assert!(matches!(error, CandidateError::InvalidCommit { .. }));
+            assert!(matches!(error, CandidateError::InvalidCommit { commit: _ }));
             let error = error.to_string();
             assert!(error.contains("invalid commit"), "{bad:?}: {error}");
         }
@@ -1547,7 +1574,10 @@ mod tests {
     fn candidate_module_file_rejects_foreign_and_ambiguous_modules() {
         let foreign = MODULE.replacen("\"rules_dx\"", "\"other\"", 1);
         let error = candidate_module_file(&foreign, "1.2.3").expect_err("foreign");
-        assert!(matches!(error, CandidateError::ModuleName { .. }));
+        assert!(matches!(
+            error,
+            CandidateError::ModuleName { named: _, want: _ }
+        ));
         assert_eq!(
             error.to_string(),
             "candidate: MODULE.bazel module() name is [\"other\"], want [\"rules_dx\"]"
@@ -1597,7 +1627,10 @@ mod tests {
             format!("{SHA}\trefs/tags/v1.2.3 extra\n"),
         ] {
             let error = remote_tag_commit(&bad, "v1.2.3").expect_err("malformed");
-            assert!(matches!(error, CandidateError::MalformedLsRemote { .. }));
+            assert!(matches!(
+                error,
+                CandidateError::MalformedLsRemote { line: _ }
+            ));
             let error = error.to_string();
             assert!(
                 error.contains("malformed git ls-remote line"),
@@ -1610,7 +1643,10 @@ mod tests {
     fn remote_tag_commit_rejects_duplicate_and_conflicting_lines() {
         let duplicate = format!("{SHA}\trefs/tags/v1.2.3\n{SHA}\trefs/tags/v1.2.3\n");
         let error = remote_tag_commit(&duplicate, "v1.2.3").expect_err("duplicate");
-        assert!(matches!(error, CandidateError::AmbiguousLsRemote { .. }));
+        assert!(matches!(
+            error,
+            CandidateError::AmbiguousLsRemote { reference: _ }
+        ));
         assert!(error.to_string().contains("ambiguous"));
         let conflicting =
             format!("{SHA}\trefs/tags/v1.2.3^{{}}\n{PEELED}\trefs/tags/v1.2.3^{{}}\n");
@@ -1625,7 +1661,7 @@ mod tests {
     #[test]
     fn remote_tag_commit_rejects_empty_output() {
         let error = remote_tag_commit("", "v1.2.3").expect_err("no tag");
-        assert!(matches!(error, CandidateError::NoRemoteTag { .. }));
+        assert!(matches!(error, CandidateError::NoRemoteTag { tag: _ }));
         assert_eq!(error.to_string(), "release: remote has no tag v1.2.3");
     }
 
@@ -1647,11 +1683,17 @@ mod tests {
         );
         let twice = format!("refs/tags/v1.2.3 {SHA} \nrefs/tags/v1.2.3 {PEELED} \n");
         let error = local_tag_commit(&twice, "v1.2.3").expect_err("twice");
-        assert!(matches!(error, CandidateError::AmbiguousForEachRef { .. }));
+        assert!(matches!(
+            error,
+            CandidateError::AmbiguousForEachRef { reference: _ }
+        ));
         assert!(error.to_string().contains("ambiguous"));
-        for bad in ["v1.2.3\n".to_owned(), "refs/tags/v1.2.3 xyz \n".to_string()] {
+        for bad in ["v1.2.3\n".to_owned(), "refs/tags/v1.2.3 xyz \n".to_owned()] {
             let error = local_tag_commit(&bad, "v1.2.3").expect_err("malformed");
-            assert!(matches!(error, CandidateError::MalformedForEachRef { .. }));
+            assert!(matches!(
+                error,
+                CandidateError::MalformedForEachRef { line: _ }
+            ));
             assert!(error.to_string().contains("malformed"));
         }
     }
@@ -1690,7 +1732,10 @@ mod tests {
         .expect_err("first");
         assert!(matches!(
             error,
-            CandidateError::GitState(GitError::Exit { .. })
+            CandidateError::GitState(GitError::Exit {
+                command: _,
+                detail: _
+            })
         ));
         assert_eq!(
             error.to_string(),
@@ -1714,7 +1759,7 @@ mod tests {
             "v1.2.3",
         )
         .expect_err("bad head");
-        assert!(matches!(error, CandidateError::BadHead { .. }));
+        assert!(matches!(error, CandidateError::BadHead { head: _ }));
         assert!(error.to_string().contains("HEAD is"));
     }
 
@@ -1728,7 +1773,13 @@ mod tests {
         };
         let failed = captured(Some(1), Vec::new(), b"fatal: not a git repository\n");
         let error = git_output_of(&["status", "--porcelain"], Ok(failed)).expect_err("failed");
-        assert!(matches!(error, GitError::Exit { .. }));
+        assert!(matches!(
+            error,
+            GitError::Exit {
+                command: _,
+                detail: _
+            }
+        ));
         assert_eq!(
             error.to_string(),
             "git status --porcelain failed: fatal: not a git repository"
@@ -1743,13 +1794,25 @@ mod tests {
             source: io::Error::new(io::ErrorKind::NotFound, "no git"),
         };
         let error = git_output_of(&["tag"], Err(spawn)).expect_err("spawn failure");
-        assert!(matches!(error, GitError::Run { .. }));
+        assert!(matches!(
+            error,
+            GitError::Run {
+                command: _,
+                source: _
+            }
+        ));
         assert!(error.to_string().starts_with("git tag failed: "));
         let binary = captured(Some(0), vec![0xff], b"");
         let error = git_output_of(&["status"], Ok(binary)).expect_err("binary");
-        assert!(matches!(error, GitError::NotUtf8 { .. }));
+        assert!(matches!(
+            error,
+            GitError::NotUtf8 {
+                command: _,
+                source: _
+            }
+        ));
         assert!(
-            std::error::Error::source(&error).is_some_and(|source| source.is::<FromUtf8Error>())
+            core::error::Error::source(&error).is_some_and(|source| source.is::<FromUtf8Error>())
         );
         assert_eq!(error.to_string(), "git status printed non-UTF-8 output");
     }
@@ -1762,19 +1825,34 @@ mod tests {
             vec![b"hi".to_vec()]
         );
         let error = read_batch(&b"a.txt missing\n"[..], SHA, &entries).expect_err("missing");
-        assert!(matches!(error, CandidateError::BlobMissing { .. }));
+        assert!(matches!(
+            error,
+            CandidateError::BlobMissing { commit: _, path: _ }
+        ));
         assert!(error.to_string().contains("is missing"));
         let error = read_batch(&b"0123 blob 5\nhi\n"[..], SHA, &entries).expect_err("short");
-        assert!(matches!(error, CandidateError::ShortRead { .. }));
+        assert!(matches!(
+            error,
+            CandidateError::ShortRead { path: _, source: _ }
+        ));
         assert!(error.to_string().contains("short read"));
         let error = read_batch(&b"0123 blob 1\nhi\n"[..], SHA, &entries).expect_err("size");
-        assert!(matches!(error, CandidateError::SizeMismatch { .. }));
+        assert!(matches!(error, CandidateError::SizeMismatch { path: _ }));
         assert!(error.to_string().contains("size mismatch"));
         let error = read_batch(&b"0123 tree 1\nh\n"[..], SHA, &entries).expect_err("tree");
-        assert!(matches!(error, CandidateError::BadHeader { .. }));
+        assert!(matches!(
+            error,
+            CandidateError::BadHeader { header: _, path: _ }
+        ));
         assert!(error.to_string().contains("bad header"));
         let error = read_batch(&b"0123 blob x\nh\n"[..], SHA, &entries).expect_err("size");
-        assert!(matches!(error, CandidateError::BadSize { .. }));
+        assert!(matches!(
+            error,
+            CandidateError::BadSize {
+                header: _,
+                source: _
+            }
+        ));
         assert!(error.to_string().contains("bad size"));
     }
 
@@ -1783,7 +1861,7 @@ mod tests {
         let entries = vec![("a.txt".to_owned(), 0o644)];
         let error = read_batch(&b"0123 blob x\nh\n"[..], SHA, &entries).expect_err("size");
         assert!(
-            std::error::Error::source(&error).is_some_and(|source| source.is::<ParseIntError>())
+            core::error::Error::source(&error).is_some_and(|source| source.is::<ParseIntError>())
         );
         let dir = tempfile::tempdir().expect("tempdir");
         let candidate = Candidate::new("1.2.3", SHA).expect("candidate");
@@ -1795,7 +1873,7 @@ mod tests {
                 if path == &missing && source.kind() == io::ErrorKind::NotFound),
             "{error}"
         );
-        assert!(std::error::Error::source(&error).is_some_and(|source| source.is::<io::Error>()));
+        assert!(core::error::Error::source(&error).is_some_and(|source| source.is::<io::Error>()));
         assert!(error.to_string().starts_with("candidate: cannot hash "));
         let error = write_bcr_source_for_archive(&dir.path().join("out.json"), "1.2.3", &missing)
             .map_err(CandidateError::SourceJsonWrite)
@@ -1803,7 +1881,7 @@ mod tests {
         assert!(
             matches!(
                 &error,
-                CandidateError::SourceJsonWrite(BcrError::Hash { .. })
+                CandidateError::SourceJsonWrite(BcrError::Hash { path: _, source: _ })
             ),
             "{error}"
         );
@@ -1812,6 +1890,6 @@ mod tests {
                 .to_string()
                 .starts_with("candidate: cannot write source.json: cannot hash ")
         );
-        assert!(std::error::Error::source(&error).is_some_and(|source| source.is::<BcrError>()));
+        assert!(core::error::Error::source(&error).is_some_and(|source| source.is::<BcrError>()));
     }
 }

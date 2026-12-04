@@ -50,12 +50,16 @@ impl fmt::Display for PackagistError {
     }
 }
 
-impl std::error::Error for PackagistError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for PackagistError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(source) => Some(source),
-            Self::Json { source, .. } => Some(source),
-            Self::NoName { .. } | Self::Mismatch { .. } => None,
+            Self::Json { source, path: _ } => Some(source),
+            Self::NoName { path: _ }
+            | Self::Mismatch {
+                actual: _,
+                expected: _,
+            } => None,
         }
     }
 }
@@ -119,7 +123,7 @@ fn packagist_live_update(package: &str, repository_url: &str, username: &str, to
             }
         }
         Err(error) => {
-            let error = error.to_string().replace(token, "***");
+            let error = error.clone().replace(token, "***");
             eprintln!("packagist_deploy: update of {package} failed: {error}");
             1
         }

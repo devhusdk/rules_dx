@@ -186,7 +186,7 @@ fn installs_the_host_launcher_from_the_bundle() {
     );
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let mode = std::fs::metadata(&installed[0])
             .expect("launcher metadata")
             .permissions()
@@ -309,7 +309,7 @@ fn help_prints_usage_once_and_exits_zero() {
 
 #[test]
 fn the_demo_offline_bundle_bootstraps() {
-    let manifest = dx_testing::env_file("DX_OFFLINE_DEMO");
+    let manifest = env_file("DX_OFFLINE_DEMO");
     let built = manifest
         .parent()
         .and_then(Path::parent)

@@ -1,13 +1,14 @@
 use std::fmt;
-use std::io::{self, Write};
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
+#[must_use]
 pub fn bin_usage(prog: &str, usage: &str) -> i32 {
     eprintln!("usage: {prog} {usage}");
     1
 }
 
-pub fn bin_cannot(prog: &str, action: &str, target: &Path, error: impl std::fmt::Display) -> i32 {
+pub fn bin_cannot(prog: &str, action: &str, target: &Path, error: impl core::fmt::Display) -> i32 {
     eprintln!("{prog}: cannot {action} {}: {error}", target.display());
     1
 }
@@ -40,8 +41,8 @@ impl fmt::Display for StageError {
     }
 }
 
-impl std::error::Error for StageError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for StageError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         Some(&self.source)
     }
 }
@@ -73,7 +74,7 @@ pub fn stage_regular_files(stage: &Path, srcs: &[String]) -> io::Result<()> {
     Ok(())
 }
 
-pub fn resolve_runfile(rloc: &str) -> io::Result<std::path::PathBuf> {
+pub fn resolve_runfile(rloc: &str) -> io::Result<PathBuf> {
     if rloc.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -95,7 +96,7 @@ pub fn resolve_runfile(rloc: &str) -> io::Result<std::path::PathBuf> {
     }
 }
 
-pub fn resolve_runfile_anchored(rloc: &str, anchor: &str) -> io::Result<std::path::PathBuf> {
+pub fn resolve_runfile_anchored(rloc: &str, anchor: &str) -> io::Result<PathBuf> {
     let error = match resolve_runfile(rloc) {
         Ok(path) => return Ok(path),
         Err(error) if rloc.is_empty() => return Err(error),
@@ -111,39 +112,35 @@ pub fn resolve_runfile_anchored(rloc: &str, anchor: &str) -> io::Result<std::pat
     }
 }
 
-pub fn deploy_outdir(argv: &[String]) -> std::path::PathBuf {
+pub fn deploy_outdir(argv: &[String]) -> PathBuf {
     if let Some(first) = argv.get(1) {
         return absolute_from_invocation(Path::new(first));
     }
     std::env::var("BUILD_WORKSPACE_DIRECTORY").map_or_else(
-        |_| std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")),
-        std::path::PathBuf::from,
+        |_| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+        PathBuf::from,
     )
 }
 
-fn absolute_from_invocation(path: &Path) -> std::path::PathBuf {
+fn absolute_from_invocation(path: &Path) -> PathBuf {
     if path.is_absolute() {
         return path.to_path_buf();
     }
     let base = std::env::var_os("BUILD_WORKING_DIRECTORY")
         .filter(|dir| !dir.is_empty())
-        .map(std::path::PathBuf::from)
+        .map(PathBuf::from)
         .or_else(|| std::env::current_dir().ok())
-        .unwrap_or_else(|| std::path::PathBuf::from("."));
+        .unwrap_or_else(|| PathBuf::from("."));
     base.join(path)
 }
 
-pub(crate) fn render_json(value: &serde_json::Value) -> std::io::Result<String> {
+pub(crate) fn render_json(value: &serde_json::Value) -> io::Result<String> {
     let mut text = serde_json::to_string_pretty(value)?;
     text.push('\n');
     Ok(text)
 }
 
-pub fn write_secure_file(
-    directory: &Path,
-    name: &str,
-    content: &str,
-) -> io::Result<std::path::PathBuf> {
+pub fn write_secure_file(directory: &Path, name: &str, content: &str) -> io::Result<PathBuf> {
     let path = directory.join(name);
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -158,15 +155,15 @@ pub fn write_secure_file(
 }
 
 pub(crate) fn package_relative_paths(
-    crate_files: &[std::path::PathBuf],
+    crate_files: &[PathBuf],
     manifest_name: &str,
     label: &str,
-) -> io::Result<Vec<(std::path::PathBuf, String)>> {
+) -> io::Result<Vec<(PathBuf, String)>> {
     let bad = |message: String| io::Error::new(io::ErrorKind::InvalidInput, message);
     if crate_files.is_empty() {
         return Err(bad(format!("{label}: need at least one source file")));
     }
-    let mut manifests: Vec<&std::path::PathBuf> = crate_files
+    let mut manifests: Vec<&PathBuf> = crate_files
         .iter()
         .filter(|src| src.file_name().and_then(|name| name.to_str()) == Some(manifest_name))
         .collect();
@@ -186,7 +183,7 @@ pub(crate) fn package_relative_paths(
         )));
     }
     let root = first.parent().unwrap_or_else(|| Path::new(""));
-    let mut mapped: Vec<(std::path::PathBuf, String)> = Vec::new();
+    let mut mapped: Vec<(PathBuf, String)> = Vec::new();
     for src in crate_files {
         let rel = src.strip_prefix(root).map_err(|error| {
             bad(format!(
@@ -239,7 +236,7 @@ pub(crate) fn package_relative_paths(
     Ok(mapped)
 }
 
-pub fn tempfile_stage_dir(prefix: &str) -> io::Result<std::path::PathBuf> {
+pub fn tempfile_stage_dir(prefix: &str) -> io::Result<PathBuf> {
     let mut builder = tempfile::Builder::new();
     builder.prefix(prefix);
     #[cfg(unix)]
@@ -251,7 +248,7 @@ pub fn tempfile_stage_dir(prefix: &str) -> io::Result<std::path::PathBuf> {
 }
 
 pub(crate) struct PrivateConfigDir {
-    path: std::path::PathBuf,
+    path: PathBuf,
 }
 
 impl PrivateConfigDir {
@@ -266,7 +263,7 @@ impl PrivateConfigDir {
         &self.path
     }
 
-    pub(crate) fn write(&self, name: &str, content: &str) -> io::Result<std::path::PathBuf> {
+    pub(crate) fn write(&self, name: &str, content: &str) -> io::Result<PathBuf> {
         write_secure_file(&self.path, name, content)
     }
 }
@@ -284,7 +281,7 @@ pub(crate) fn plain_token_refusal(tool: &str, token: &str, forbidden: &[char]) -
     .then(|| format!("{tool}: the registry token holds characters a config file cannot carry"))
 }
 
-pub(crate) fn which_on_path(tool: &str) -> Option<std::path::PathBuf> {
+pub(crate) fn which_on_path(tool: &str) -> Option<PathBuf> {
     let path = std::env::var("PATH").unwrap_or_default();
     #[cfg(windows)]
     let sep = ';';
@@ -294,7 +291,7 @@ pub(crate) fn which_on_path(tool: &str) -> Option<std::path::PathBuf> {
         if dir.is_empty() {
             continue;
         }
-        let candidate = std::path::Path::new(dir).join(tool);
+        let candidate = Path::new(dir).join(tool);
         if candidate.is_file() {
             return Some(candidate);
         }

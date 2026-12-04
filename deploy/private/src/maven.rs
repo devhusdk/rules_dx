@@ -3,7 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use pgp::composed::{
-    ArmorOptions, Deserializable, DetachedSignature, SignedPublicKey, SignedSecretKey,
+    ArmorOptions, Deserializable as _, DetachedSignature, SignedPublicKey, SignedSecretKey,
 };
 use pgp::crypto::hash::HashAlgorithm;
 use pgp::types::Password;
@@ -23,7 +23,7 @@ use dx_process::capture::RunError;
 
 #[derive(Debug)]
 pub enum MavenError {
-    PomUtf8(std::str::Utf8Error),
+    PomUtf8(core::str::Utf8Error),
     PomXml(quick_xml::Error),
     PomText(quick_xml::Error),
     PomEntity(String),
@@ -77,10 +77,14 @@ impl MavenError {
             | Self::PassphraseWithoutKey
             | Self::Unsigned
             | Self::HttpClient(_)
-            | Self::Upload { .. }
+            | Self::Upload { url: _, source: _ }
             | Self::NoDeploymentId(_)
             | Self::BadCredentials
-            | Self::UploadFailed { .. }
+            | Self::UploadFailed {
+                url: _,
+                status: _,
+                text: _,
+            }
             | Self::TempDir(_)
             | Self::Japicmp(_) => format!("maven_deploy: {self}"),
         }
@@ -136,8 +140,8 @@ impl fmt::Display for MavenError {
     }
 }
 
-impl std::error::Error for MavenError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for MavenError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::PomUtf8(source) => Some(source),
             Self::PomXml(source) | Self::PomText(source) => Some(source),
@@ -146,7 +150,7 @@ impl std::error::Error for MavenError {
             | Self::Passphrase(source)
             | Self::PublicKey(source)
             | Self::Signature(source) => Some(source),
-            Self::HttpClient(source) | Self::Upload { source, .. } => Some(source),
+            Self::HttpClient(source) | Self::Upload { source, url: _ } => Some(source),
             Self::TempDir(source) => Some(source),
             Self::Japicmp(source) => Some(source),
             Self::ApiCheck(source) => Some(source),
@@ -161,7 +165,11 @@ impl std::error::Error for MavenError {
             | Self::Unsigned
             | Self::NoDeploymentId(_)
             | Self::BadCredentials
-            | Self::UploadFailed { .. } => None,
+            | Self::UploadFailed {
+                url: _,
+                status: _,
+                text: _,
+            } => None,
         }
     }
 }
@@ -172,6 +180,7 @@ fn report(error: &MavenError) {
 
 const MAVEN_CHECKSUMS: [&str; 4] = ["md5", "sha1", "sha256", "sha512"];
 
+#[must_use]
 pub fn maven_group_path(group: &str) -> String {
     group.replace('.', "/")
 }
@@ -214,6 +223,7 @@ pub struct MavenFiles<'a> {
     pub classified: &'a [(&'a str, &'a Path)],
 }
 
+#[must_use]
 pub fn maven_central_completeness_error(classified: &[&str]) -> Option<String> {
     let missing: Vec<&str> = MAVEN_CENTRAL_CLASSIFIERS
         .into_iter()
@@ -296,6 +306,7 @@ fn maven_reject_symlinks(
     )
 }
 
+#[must_use]
 pub fn maven_checksums(bytes: &[u8]) -> [(&'static str, String); 4] {
     use sha1::Digest as _;
     [
@@ -351,7 +362,7 @@ pub fn maven_build_file_repo(
             continue;
         }
         let base = format!("{artifact}-{version}-{known}.jar");
-        for name in std::iter::once(base.clone()).chain(
+        for name in core::iter::once(base.clone()).chain(
             MAVEN_CHECKSUMS
                 .into_iter()
                 .chain(["asc"])
@@ -397,7 +408,7 @@ pub fn maven_build_file_repo(
 
 fn maven_pom_fields(pom: &[u8]) -> Result<std::collections::HashMap<String, String>, MavenError> {
     use quick_xml::events::Event;
-    let xml = std::str::from_utf8(pom).map_err(MavenError::PomUtf8)?;
+    let xml = core::str::from_utf8(pom).map_err(MavenError::PomUtf8)?;
     let mut reader = quick_xml::Reader::from_str(xml);
     let mut stack: Vec<String> = Vec::new();
     let mut fields = std::collections::HashMap::new();
@@ -464,6 +475,7 @@ fn maven_pom_fields(pom: &[u8]) -> Result<std::collections::HashMap<String, Stri
     }
 }
 
+#[must_use]
 pub fn maven_pom_metadata_error(
     pom: &[u8],
     group: &str,
@@ -589,10 +601,10 @@ pub fn maven_sign_detached(signer: &MavenSigner, path: &Path) -> io::Result<Path
     let empty = Password::empty();
     let signature = match &signer.key {
         MavenSigningKey::Primary(key) => {
-            DetachedSignature::sign_binary_data(rng, key, &empty, HashAlgorithm::Sha256, &data[..])
+            DetachedSignature::sign_binary_data(rng, key, &empty, HashAlgorithm::Sha256, &*data)
         }
         MavenSigningKey::Subkey(key) => {
-            DetachedSignature::sign_binary_data(rng, key, &empty, HashAlgorithm::Sha256, &data[..])
+            DetachedSignature::sign_binary_data(rng, key, &empty, HashAlgorithm::Sha256, &*data)
         }
     }
     .map_err(fail)?;
@@ -1217,7 +1229,7 @@ pub(crate) mod tests {
         let asc =
             std::fs::read_to_string(dx_testing::env_file("MAVEN_GNUPG_SIGNATURE")).expect("asc");
         maven_verify_detached(&public, &payload, &asc).expect("gnupg signature verifies");
-        let mut flipped = payload.clone();
+        let mut flipped = payload;
         flipped[0] ^= 1;
         assert!(matches!(
             maven_verify_detached(&public, &flipped, &asc),
@@ -1563,7 +1575,7 @@ pub(crate) mod tests {
             })
             .expect("multipart content type");
         assert!(text.contains(&format!("--{boundary}\r\nContent-Disposition: form-data; name=\"bundle\"; filename=\"bundle.zip\"\r\nContent-Type: application/octet-stream\r\n\r\n")));
-        assert!(seen.windows(zip.len()).any(|window| window == &zip[..]));
+        assert!(seen.windows(zip.len()).any(|window| window == &*zip));
         assert!(text.ends_with(&format!("\r\n--{boundary}--\r\n")));
     }
 
@@ -1956,7 +1968,7 @@ pub(crate) mod tests {
         }
         let first = maven_bundle_zip(&house).expect("zip");
         assert_eq!(first, maven_bundle_zip(&house).expect("zip again"));
-        let names = dx_archive::zip_names(std::io::Cursor::new(first)).expect("names");
+        let names = dx_archive::zip_names(io::Cursor::new(first)).expect("names");
         for want in [
             "demo-1-sources.jar",
             "demo-1-javadoc.jar.asc",

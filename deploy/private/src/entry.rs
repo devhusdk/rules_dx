@@ -7,7 +7,7 @@ pub fn archiver(argv: &[String]) -> i32 {
     {
         return match std::fs::read_to_string(path) {
             Ok(text) => {
-                let expanded: Vec<String> = std::iter::once(name.clone())
+                let expanded: Vec<String> = core::iter::once(name.clone())
                     .chain(text.lines().map(str::to_owned))
                     .collect();
                 archive_with_args(&expanded)
@@ -130,6 +130,7 @@ fn archive_with_args(argv: &[String]) -> i32 {
 }
 
 // LCOV_EXCL_START - reason: argv parsing, issue: 1055
+#[must_use]
 pub fn hasher(argv: &[String]) -> i32 {
     let [_, src, dst] = argv else {
         return crate::bin_usage("hasher", "<src> <out>");

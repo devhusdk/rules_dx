@@ -126,12 +126,7 @@ fn oci_tar(path: &Path, files: &[(&str, &[u8])], links: &[(&str, &str)]) {
     std::fs::write(path, tar.finish().expect("tar")).expect("write archive");
 }
 
-fn oci_save(
-    dir: &Path,
-    name: &str,
-    layers: &[Vec<u8>],
-    platform: &str,
-) -> (std::path::PathBuf, String) {
+fn oci_save(dir: &Path, name: &str, layers: &[Vec<u8>], platform: &str) -> (PathBuf, String) {
     let mut paths = Vec::new();
     for (index, bytes) in layers.iter().enumerate() {
         let path = dir.join(format!("{name}-layer-{index}"));
@@ -614,7 +609,7 @@ fn oci_archive_image_id_rejects_unsupported_oci_layout_directories() {
         b"gone",
     )]);
     let mut deep: Vec<(String, Vec<u8>)> = Vec::new();
-    let mut top = image.clone();
+    let mut top = image;
     for _ in 0..=OCI_INDEX_DEPTH {
         let body = oci_index_body(&[top]);
         top = oci_descriptor("application/vnd.oci.image.index.v1+json", &body);
@@ -1196,7 +1191,7 @@ fn oci_layout_diff_id_is_the_uncompressed_digest() {
         let (image, _) = oci_save(
             scratch.path(),
             name,
-            std::slice::from_ref(bytes),
+            core::slice::from_ref(bytes),
             "linux/amd64",
         );
         let outdir = scratch.path().join(name.replace('.', "_"));
@@ -1235,12 +1230,12 @@ fn oci_layout_rejects_malformed_gzip_layers() {
     let scratch = scratch_dir();
     let gz = oci_test_layer(true);
     let truncated = gz[..gz.len() - 12].to_vec();
-    let mut corrupt = gz.clone();
+    let mut corrupt = gz;
     let mid = corrupt.len() / 2;
     corrupt[mid] ^= 0xff;
     let tar = oci_test_layer(false);
     let config = oci_config("amd64", &[&tar]);
-    let mut cases: Vec<(String, std::path::PathBuf)> = Vec::new();
+    let mut cases: Vec<(String, PathBuf)> = Vec::new();
     for (name, bytes) in [
         ("not_gzip", b"not gzip at all".to_vec()),
         ("truncated", truncated),
@@ -1264,7 +1259,7 @@ fn oci_layout_rejects_malformed_gzip_layers() {
     let (valid, _) = oci_save(
         scratch.path(),
         "valid.tar",
-        std::slice::from_ref(&tar),
+        core::slice::from_ref(&tar),
         "linux/amd64",
     );
     let outer = dx_archive::gzip(&std::fs::read(&valid).expect("read valid")).expect("gzip");
@@ -1326,7 +1321,7 @@ fn oci_paths_reject_invalid_zstd() {
     let (valid, _) = oci_save(
         scratch.path(),
         "valid.tar",
-        std::slice::from_ref(&tar),
+        core::slice::from_ref(&tar),
         "linux/amd64",
     );
     let mut outer = ZSTD_MAGIC.to_vec();
@@ -2154,15 +2149,15 @@ fn oci_sign_plan_lines_name_the_two_cosign_commands() {
 #[cfg(unix)]
 struct SignedPush {
     code: i32,
-    outdir: std::path::PathBuf,
+    outdir: PathBuf,
     docker_config: String,
     log: String,
-    sbom: std::path::PathBuf,
+    sbom: PathBuf,
     digest: String,
 }
 
 #[cfg(unix)]
-fn oci_signed_push(scratch: &std::path::Path, sign_exit: u8) -> SignedPush {
+fn oci_signed_push(scratch: &Path, sign_exit: u8) -> SignedPush {
     let (image, _) = oci_save(
         scratch,
         "image.tar.gz",
@@ -2242,7 +2237,7 @@ fn oci_signed_push(scratch: &std::path::Path, sign_exit: u8) -> SignedPush {
 #[cfg(unix)]
 fn assert_login_cleaned_up(push: &SignedPush) {
     assert!(!push.docker_config.is_empty(), "cosign ran with a login");
-    let docker_config = std::path::Path::new(&push.docker_config);
+    let docker_config = Path::new(&push.docker_config);
     assert!(
         !docker_config.starts_with(&push.outdir),
         "{} is inside outdir",
@@ -2264,7 +2259,7 @@ fn assert_login_cleaned_up(push: &SignedPush) {
 }
 
 #[cfg(unix)]
-fn walk_files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+fn walk_files(dir: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     for entry in std::fs::read_dir(dir).expect("read dir") {
         let path = entry.expect("dir entry").path();

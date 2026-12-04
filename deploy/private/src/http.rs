@@ -1,4 +1,4 @@
-use std::time::Duration;
+use core::time::Duration;
 
 use base64::Engine as _;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
@@ -17,6 +17,7 @@ pub fn client() -> Result<dx_http::Client, dx_http::Error> {
 }
 
 #[cfg(test)]
+#[must_use]
 pub fn test_client() -> dx_http::Client {
     let settings = dx_http::Settings {
         attempts: 1,
@@ -25,10 +26,12 @@ pub fn test_client() -> dx_http::Client {
     dx_http::Client::with_env(settings, |_| None).expect("http client")
 }
 
+#[must_use]
 pub fn multipart_single_file(field: &str, filename: &str, bytes: &[u8]) -> (String, Vec<u8>) {
     multipart_form(&[], field, filename, bytes)
 }
 
+#[must_use]
 pub fn multipart_form(
     fields: &[(&str, &str)],
     file_field: &str,
@@ -67,11 +70,13 @@ pub fn multipart_form(
     (format!("multipart/form-data; boundary={boundary}"), body)
 }
 
+#[must_use]
 pub fn bearer_basic(user: &str, pass: &str) -> String {
     let token = base64::engine::general_purpose::STANDARD.encode(format!("{user}:{pass}"));
     format!("Bearer {token}")
 }
 
+#[must_use]
 pub fn basic_auth(user: &str, pass: &str) -> String {
     let token = base64::engine::general_purpose::STANDARD.encode(format!("{user}:{pass}"));
     format!("Basic {token}")
@@ -83,6 +88,7 @@ const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'_')
     .remove(b'~');
 
+#[must_use]
 pub fn query_escape(value: &str) -> String {
     utf8_percent_encode(value, UNRESERVED).to_string()
 }
@@ -109,7 +115,7 @@ mod tests {
         let tail = format!("\r\n--{boundary}--\r\n");
         assert!(body.starts_with(head.as_bytes()));
         assert!(body.ends_with(tail.as_bytes()));
-        assert_eq!(&body[head.len()..body.len() - tail.len()], &payload[..]);
+        assert_eq!(&body[head.len()..body.len() - tail.len()], &*payload);
     }
 
     #[test]

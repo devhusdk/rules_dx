@@ -101,17 +101,20 @@ impl fmt::Display for RuntimesError {
     }
 }
 
-impl std::error::Error for RuntimesError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for RuntimesError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Hash { source, .. } => Some(source),
+            Self::Hash { source, path: _ } => Some(source),
             Self::Notice(source) | Self::Io(source) => Some(source),
             Self::Json(source) => Some(source),
-            Self::BuildOnly { .. }
-            | Self::NoNotice { .. }
-            | Self::Redistribution { .. }
-            | Self::FileName { .. }
-            | Self::Schema { .. } => None,
+            Self::BuildOnly { name: _ }
+            | Self::NoNotice { name: _ }
+            | Self::Redistribution {
+                name: _,
+                redistribution: _,
+            }
+            | Self::FileName { path: _ }
+            | Self::Schema { found: _ } => None,
         }
     }
 }
@@ -260,7 +263,7 @@ mod tests {
     fn hashes_are_the_hashes_of_the_shipped_bytes() {
         let dir = tempfile::tempdir().expect("dir");
         let shipped = runtime(dir.path(), "vc", "app_local", true);
-        let records = build(std::slice::from_ref(&shipped)).expect("builds");
+        let records = build(core::slice::from_ref(&shipped)).expect("builds");
         let bytes = std::fs::read(&shipped.files[0]).expect("read");
         assert_eq!(records[0].files[0].name, "vc.so");
         assert_eq!(records[0].files[0].sha256, dx_digest::sha256_hex(&bytes));
@@ -276,7 +279,7 @@ mod tests {
         let build_only = runtime(dir.path(), "sdk", "build_only", false);
         let error = build(&[build_only]).expect_err("build_only");
         assert!(
-            matches!(error, RuntimesError::BuildOnly { .. }),
+            matches!(error, RuntimesError::BuildOnly { name: _ }),
             "{error:?}"
         );
         assert_eq!(
@@ -285,7 +288,10 @@ mod tests {
         );
         let no_notice = runtime(dir.path(), "vc", "app_local", false);
         let error = build(&[no_notice]).expect_err("no notice");
-        assert!(matches!(error, RuntimesError::NoNotice { .. }), "{error:?}");
+        assert!(
+            matches!(error, RuntimesError::NoNotice { name: _ }),
+            "{error:?}"
+        );
         assert_eq!(
             error.to_string(),
             "inventory: app_local runtime vc has no notice"
@@ -302,14 +308,17 @@ mod tests {
 
     #[test]
     fn bad_record_documents_keep_their_source() {
-        use std::error::Error as _;
+        use core::error::Error as _;
         let error = parse_records("not json").expect_err("json");
         assert!(matches!(error, RuntimesError::Json(_)), "{error:?}");
         assert!(error.to_string().starts_with("runtimes: "), "{error}");
         assert!(error.source().is_some());
         let error = parse_records(r#"{"schema":"runtime-inventory/v0","runtimes":[]}"#)
             .expect_err("schema");
-        assert!(matches!(error, RuntimesError::Schema { .. }), "{error:?}");
+        assert!(
+            matches!(error, RuntimesError::Schema { found: _ }),
+            "{error:?}"
+        );
         assert_eq!(
             error.to_string(),
             "runtimes: schema \"runtime-inventory/v0\", want \"runtime-inventory/v1\""

@@ -257,7 +257,7 @@ fn a_github_launcher_stages_an_external_input_without_publishing() {
     let bin = root.join("bin");
     fake_gh(&bin, &marker);
     let out = root.join("out");
-    let path = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(
+    let path = std::env::join_paths(core::iter::once(bin).chain(std::env::split_paths(
         &std::env::var_os("PATH").unwrap_or_default(),
     )))
     .expect("PATH");

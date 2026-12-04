@@ -1,4 +1,4 @@
-use crate::archive::*;
+use crate::archive::basename;
 use crate::config::GithubConfig;
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, env_or_empty, exit_text, pages_redact,
@@ -43,6 +43,7 @@ pub struct FormulaAsset {
     pub sha256: String,
 }
 
+#[must_use]
 pub fn homebrew_asset_platform(base: &str) -> Option<(&'static str, &'static str)> {
     let lower = base.to_ascii_lowercase();
     let single = Path::new(&lower)
@@ -69,6 +70,7 @@ pub fn homebrew_asset_platform(base: &str) -> Option<(&'static str, &'static str
     Some((os, arch))
 }
 
+#[must_use]
 pub fn homebrew_class_name(formula: &str) -> String {
     let mut out = String::new();
     let mut upper = true;
@@ -101,6 +103,7 @@ fn ruby_escape(value: &str) -> String {
     out
 }
 
+#[must_use]
 pub fn homebrew_render_formula(
     launch: &HomebrewLaunch<'_>,
     tag: &str,
@@ -205,6 +208,7 @@ fn homebrew_formula_path(launch: &HomebrewLaunch<'_>) -> String {
     )
 }
 
+#[must_use]
 pub fn homebrew_api_command(launch: &HomebrewLaunch<'_>) -> String {
     format!(
         "gh api -X PUT {} -f message=... -f content=<base64 formula>",

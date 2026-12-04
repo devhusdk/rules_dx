@@ -11,7 +11,7 @@ use dx_error::DxError;
 use dx_process::capture::RunError;
 
 #[derive(Debug)]
-pub enum ScanError {
+pub(crate) enum ScanError {
     Audit(DxError),
     Run { binary: PathBuf, source: RunError },
     TrivyFailed { stderr: String },
@@ -31,13 +31,13 @@ impl fmt::Display for ScanError {
     }
 }
 
-impl std::error::Error for ScanError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for ScanError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Audit(source) => Some(source),
-            Self::Run { source, .. } => Some(source),
+            Self::Run { source, binary: _ } => Some(source),
             Self::Policy(source) => Some(source),
-            Self::TrivyFailed { .. } => None,
+            Self::TrivyFailed { stderr: _ } => None,
         }
     }
 }
@@ -51,6 +51,7 @@ pub enum ScanMode {
 }
 
 impl ScanMode {
+    #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         match text {
             "off" => Some(Self::Off),
@@ -80,7 +81,7 @@ impl Default for OciChecks {
     }
 }
 
-pub fn apply_exceptions(
+pub(crate) fn apply_exceptions(
     findings: Vec<ImageFinding>,
     label: &str,
     security_toml: Option<&str>,
@@ -99,7 +100,7 @@ pub fn apply_exceptions(
         .collect())
 }
 
-pub fn summary(findings: &[ImageFinding], floor: &str) -> Vec<String> {
+pub(crate) fn summary(findings: &[ImageFinding], floor: &str) -> Vec<String> {
     let mut lines = vec![format!(
         "image scan: {} vulnerabilities at or above {floor}",
         findings.len()
@@ -118,7 +119,7 @@ pub fn summary(findings: &[ImageFinding], floor: &str) -> Vec<String> {
     lines
 }
 
-pub fn today() -> String {
+pub(crate) fn today() -> String {
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs());
@@ -143,7 +144,7 @@ fn civil_date(days: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-pub fn scan_layout(
+pub(crate) fn scan_layout(
     layout: &Path,
     floor: &str,
     label: &str,
@@ -165,7 +166,7 @@ pub fn scan_layout(
 
 const TRIVY_CHILD_ENV_EXTRA: &[&str] = &["XDG_CACHE_HOME", "TRIVY_"];
 
-pub fn run_trivy(args: &[OsString]) -> Result<String, ScanError> {
+pub(crate) fn run_trivy(args: &[OsString]) -> Result<String, ScanError> {
     let binary = std::env::var_os("DX_TRIVY").unwrap_or_else(|| "trivy".into());
     let mut cmd = scrubbed_command(
         Path::new(&binary),
@@ -184,7 +185,7 @@ pub fn run_trivy(args: &[OsString]) -> Result<String, ScanError> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-pub fn scan_and_report(
+pub(crate) fn scan_and_report(
     layout: &Path,
     checks: &OciChecks,
     run: impl Fn(&[OsString]) -> Result<String, ScanError>,
@@ -349,7 +350,10 @@ mod tests {
             "{}\n[[exception]]\nadvisory = \"CVE-2023-0286\"\npackage = \"libssl1.1\"\nset = \"oci\"\nversions = \"1.1.1n-0+deb11u3\"\nreason = \"base image\"\nexpires = \"2999-01-01\"\n",
             exception("CVE-2022-3602", "libssl1.1", "2999-01-01")
         );
-        assert!(scan_recorded(Some(&toml)).is_empty());
+        assert_eq!(
+            scan_recorded(Some(&toml)),
+            [] as [dx_audit::image_scan::ImageFinding; 0]
+        );
     }
 
     #[cfg(unix)]

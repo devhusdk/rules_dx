@@ -819,7 +819,10 @@ fn registry_source_rejects_wrong_version_prefix_and_integrity() {
     let source = std::fs::read_to_string(registry.join("modules/rules_dx/1.2.3-rc1/source.json"))
         .expect("source");
     let error = bcr_candidate_error(&source, "rules_dx", "1.2.4", &digest).expect_err("version");
-    assert!(matches!(error, BcrError::StripPrefixMismatch { .. }));
+    assert!(matches!(
+        error,
+        BcrError::StripPrefixMismatch { want: _, have: _ }
+    ));
     assert!(
         error.to_string().contains("strip_prefix mismatch"),
         "{error}"
@@ -832,7 +835,14 @@ fn registry_source_rejects_wrong_version_prefix_and_integrity() {
     );
     let error =
         bcr_candidate_error(&source, "rules_dx", VERSION, &"0".repeat(64)).expect_err("integrity");
-    assert!(matches!(error, BcrError::IntegrityMismatch { .. }));
+    assert!(matches!(
+        error,
+        BcrError::IntegrityMismatch {
+            digest: _,
+            want: _,
+            have: _
+        }
+    ));
     assert!(error.to_string().contains("integrity mismatch"), "{error}");
     assert!(matches!(
         Candidate::new("0.0.0", &fixture.head),
@@ -912,7 +922,15 @@ fn tag_moved_to_another_commit_points_elsewhere() {
     let candidate = Candidate::new(VERSION, &newer).expect("candidate");
     let output = fixture.ls_remote(&fixture.canonical).expect("ls-remote");
     let error = release_remote_error(&candidate, Ok(output)).expect_err("elsewhere");
-    assert!(matches!(error, TagError::RemoteMismatch { .. }));
+    assert!(matches!(
+        error,
+        TagError::RemoteMismatch {
+            tag: _,
+            sha: _,
+            commit: _,
+            remote: _
+        }
+    ));
     assert_eq!(
         error.to_string(),
         format!(
@@ -972,8 +990,8 @@ fn remote_tag_only_in_the_foreign_remote_fails() {
     assert!(matches!(
         error,
         TagError::RemoteTag {
-            source: CandidateError::NoRemoteTag { .. },
-            ..
+            source: CandidateError::NoRemoteTag { tag: _ },
+            remote: _
         }
     ));
     assert_eq!(
@@ -996,8 +1014,12 @@ fn remote_nonexistent_path_surfaces_the_git_error() {
     assert!(matches!(
         error,
         TagError::RemoteUnreadable {
-            source: GitError::Exit { .. },
-            ..
+            source: GitError::Exit {
+                command: _,
+                detail: _
+            },
+            tag: _,
+            remote: _
         }
     ));
     let error = error.to_string();

@@ -1,5 +1,9 @@
 use super::super::{Command, OperationMode};
 use super::parse_with;
+use crate::args::ArgsError;
+use core::num::NonZeroUsize;
+use core::time::Duration;
+use dx_adopt::defaults::BuildSlots;
 use dx_adopt::defaults::ENV_DEFAULTS;
 use dx_output::{ColorMode, OutputMode, Threshold};
 use dx_testing::cli::strings;
@@ -226,11 +230,11 @@ fn ci_ignores_preference_env_but_keeps_flags() {
     assert_eq!(got.output, OutputMode::Json);
 }
 
-fn slots(n: usize) -> dx_adopt::defaults::BuildSlots {
-    dx_adopt::defaults::BuildSlots::Count(std::num::NonZeroUsize::new(n).expect("n"))
+fn slots(n: usize) -> BuildSlots {
+    BuildSlots::Count(NonZeroUsize::new(n).expect("n"))
 }
 
-fn resolved_slots(words: &[&str], env: &[(&str, &str)]) -> Option<dx_adopt::defaults::BuildSlots> {
+fn resolved_slots(words: &[&str], env: &[(&str, &str)]) -> Option<BuildSlots> {
     parse_with(&strings(words), &env_of(env))
         .expect("parse")
         .build_slots
@@ -250,7 +254,7 @@ fn build_slots_flag_beats_env() {
     );
     assert_eq!(
         resolved_slots(&["build", "--build-slots", "off"], &env),
-        Some(dx_adopt::defaults::BuildSlots::Off)
+        Some(BuildSlots::Off)
     );
 }
 
@@ -319,7 +323,7 @@ fn build_slots_flag_is_accepted_on_every_command() {
     );
     assert_eq!(
         resolved_slots(&["status", "--build-slots=off"], &[]),
-        Some(dx_adopt::defaults::BuildSlots::Off)
+        Some(BuildSlots::Off)
     );
     assert_eq!(
         resolved_slots(&["lint", "--build-slots", "3", "//..."], &[]),
@@ -332,7 +336,7 @@ fn build_slots_wait_reads_flag_then_env_and_rejects_bad_values() {
     let wait = |words: &[&str], env: &[(&str, &str)]| {
         parse_with(&strings(words), &env_of(env)).map(|invocation| invocation.build_slots_wait)
     };
-    let secs = |n| Some(std::time::Duration::from_secs(n));
+    let secs = |n| Some(Duration::from_secs(n));
     assert_eq!(wait(&["build"], &[]).expect("ok"), None);
     assert_eq!(
         wait(&["build"], &[("DX_BUILD_SLOTS_WAIT", "2m")]).expect("ok"),
@@ -348,7 +352,7 @@ fn build_slots_wait_reads_flag_then_env_and_rejects_bad_values() {
     );
     assert_eq!(
         wait(&["build", "--build-slots-wait", "soon"], &[]),
-        Err(crate::args::ArgsError::BadBuildSlotsWait {
+        Err(ArgsError::BadBuildSlotsWait {
             origin: "--build-slots-wait",
             value: "soon".to_owned()
         })

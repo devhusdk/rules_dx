@@ -68,7 +68,7 @@ fn affected_conflicts_with_here() {
 fn the_grammar_accepts_affected_exactly_for_the_affected_owners() {
     use crate::args::command::owners::AFFECTED_OWNERS;
     use crate::args::grammar::accepts_long;
-    use clap::ValueEnum;
+    use clap::ValueEnum as _;
     for command in Command::value_variants() {
         assert_eq!(
             accepts_long(*command, "affected"),

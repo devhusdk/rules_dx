@@ -1,11 +1,8 @@
 use super::{Candidate, Fetch, Findings, LookupError};
 use dx_module_bazel::ModuleFile;
 
-/// Set.
 pub const SET: &str = "containers";
 
-/// Finds declared versions that have a newer release.
-#[inline]
 pub fn outdated(module: &ModuleFile, only: &[String], fetch: &dyn Fetch) -> Findings {
     let mut found = Findings::default();
     for call in module.calls_named("oci.pull") {
@@ -67,6 +64,10 @@ mod tests {
     struct Digests;
 
     impl Fetch for Digests {
+        fn get(&self, _url: &str) -> Result<String, DxError> {
+            Err(DxError::failure("unused"))
+        }
+
         fn digest(&self, url: &str) -> Result<String, DxError> {
             match url {
                 "https://gcr.io/v2/distroless/static-debian12/manifests/latest" => {
@@ -75,14 +76,6 @@ mod tests {
                 "https://gcr.io/v2/distroless/cc-debian12/manifests/latest" => Ok(OLD.to_owned()),
                 _ => Err(DxError::failure("HTTP 404")),
             }
-        }
-
-        fn download_sha256(&self, _url: &str) -> Result<String, DxError> {
-            Err(DxError::failure("unused"))
-        }
-
-        fn get(&self, _url: &str) -> Result<String, DxError> {
-            Err(DxError::failure("unused"))
         }
     }
 

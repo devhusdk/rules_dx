@@ -2,7 +2,6 @@ use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
 use semver::{Version, VersionReq};
-use serde_json::Value;
 use std::collections::BTreeMap;
 use toml_edit::{DocumentMut, Item, Table};
 
@@ -139,7 +138,7 @@ fn requirement(entry: &Item) -> Option<String> {
 }
 
 pub fn index_path(name: &str) -> Result<String, DxError> {
-    let valid = |ch: char| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_';
+    let valid = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
     if name.is_empty() || !name.chars().all(valid) {
         return Err(DxError::failure(format!("invalid crate name {name:?}")));
     }
@@ -172,7 +171,7 @@ pub fn index_entries(body: &str) -> Result<Vec<IndexEntry>, DxError> {
     let mut out = Vec::new();
     for line in body.lines().filter(|line| !line.trim().is_empty()) {
         let entry: serde_json::Value =
-            serde_json::from_str(line).map_err(|error| DxError::failure(error.to_string()))?;
+            serde_json::from_str(line).map_err(|e| DxError::failure(e.to_string()))?;
         let Some(version) = entry.get("vers").and_then(serde_json::Value::as_str) else {
             continue;
         };
@@ -180,11 +179,11 @@ pub fn index_entries(body: &str) -> Result<Vec<IndexEntry>, DxError> {
             version: version.to_owned(),
             yanked: entry
                 .get("yanked")
-                .and_then(Value::as_bool)
+                .and_then(serde_json::Value::as_bool)
                 .unwrap_or(false),
             published: entry
                 .get("pubtime")
-                .and_then(Value::as_str)
+                .and_then(serde_json::Value::as_str)
                 .map(str::to_owned),
         });
     }
@@ -211,7 +210,7 @@ fn newest(body: &str, prereleases: bool) -> Result<Release, DxError> {
         if !prereleases && !version.pre.is_empty() {
             continue;
         }
-        if best.as_ref().is_none_or(|second| version > second.version) {
+        if best.as_ref().is_none_or(|b| version > b.version) {
             best = Some(Release {
                 version,
                 published: entry.published,
@@ -229,7 +228,7 @@ mod tests {
     fn yanked_versions_lists_only_the_yanked_lines() {
         let body = "{\"vers\":\"1.0.0\",\"yanked\":true}\n{\"vers\":\"1.1.0\",\"yanked\":false}\n\n{\"vers\":\"2.0.0\",\"yanked\":true}\n";
         assert_eq!(yanked_versions(body).unwrap(), vec!["1.0.0", "2.0.0"]);
-        drop(yanked_versions("not json").expect_err("expected an error"));
+        assert!(yanked_versions("not json").is_err());
     }
 
     const MANIFEST: &str = r#"
@@ -299,7 +298,7 @@ wsdep = "1.0"
         let names: Vec<_> = found
             .candidates
             .iter()
-            .map(|cand| cand.package.as_str())
+            .map(|c| c.package.as_str())
             .collect();
         assert!(!names.contains(&"anyhow"));
         assert!(!names.contains(&"serde"));
@@ -309,7 +308,7 @@ wsdep = "1.0"
     #[test]
     fn a_stable_version_outside_the_range_is_listed_with_its_publish_time() {
         let found = run(&[]);
-        let old = found.candidates.iter().find(|cand| cand.package == "old");
+        let old = found.candidates.iter().find(|c| c.package == "old");
         assert_eq!(
             old,
             Some(&Candidate {
@@ -323,14 +322,14 @@ wsdep = "1.0"
                 tags: None,
             })
         );
-        assert!(found.candidates.iter().any(|cand| cand.package == "wsdep"));
+        assert!(found.candidates.iter().any(|c| c.package == "wsdep"));
     }
 
     #[test]
     fn a_failed_metadata_fetch_leaves_the_repository_empty() {
         let found = run(&[]);
-        let wsdep = found.candidates.iter().find(|cand| cand.package == "wsdep");
-        assert_eq!(wsdep.map(|cand| cand.repo.clone()), Some(None));
+        let wsdep = found.candidates.iter().find(|c| c.package == "wsdep");
+        assert_eq!(wsdep.map(|c| c.repo.clone()), Some(None));
     }
 
     #[test]
@@ -339,8 +338,8 @@ wsdep = "1.0"
         let all: Vec<_> = found
             .candidates
             .iter()
-            .map(|cand| cand.package.as_str())
-            .chain(found.errors.iter().map(|error| error.package.as_str()))
+            .map(|c| c.package.as_str())
+            .chain(found.errors.iter().map(|e| e.package.as_str()))
             .collect();
         for skipped in ["local", "renamed", "real", "shared"] {
             assert!(!all.contains(&skipped), "{skipped}");
@@ -358,7 +357,7 @@ wsdep = "1.0"
     fn the_package_filter_limits_lookups() {
         let found = run(&["old".to_owned()]);
         assert_eq!(found.candidates.len(), 1);
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
     }
 
     #[test]

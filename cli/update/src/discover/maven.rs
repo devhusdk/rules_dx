@@ -92,7 +92,7 @@ fn is_release(version: &str) -> bool {
             || (token.starts_with('m')
                 && token
                     .strip_prefix('m')
-                    .is_some_and(|tail| tail.starts_with(|ch: char| ch.is_ascii_digit())))
+                    .is_some_and(|tail| tail.starts_with(|c: char| c.is_ascii_digit())))
     })
 }
 
@@ -105,11 +105,7 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
     versions
         .split("<version>")
         .skip(1)
-        .filter_map(|chunk| {
-            chunk
-                .split_once("</version>")
-                .map(|(value, _)| value.trim())
-        })
+        .filter_map(|chunk| chunk.split_once("</version>").map(|(v, _)| v.trim()))
         .filter(|version| !version.is_empty() && (prereleases || is_release(version)))
         .max_by_key(|version| ComparableVersion::new(version))
         .map(str::to_owned)
@@ -119,14 +115,13 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
 
     const MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(artifacts = [\"junit:junit:4.12\", \"org.apache.commons:commons-lang3:3.12.0\", \"com.x:fresh:1.0\", \"com.x:gone:1.0\", \"bad:coordinate\", \"g:a:jar:sources:1.0\"])\n";
 
     fn metadata(versions: &[&str]) -> String {
         let list: String = versions
             .iter()
-            .map(|value| format!("<version>{value}</version>"))
+            .map(|v| format!("<version>{v}</version>"))
             .collect();
         format!(
             "<metadata><versioning><latest>zzz</latest><versions>{list}</versions></versioning></metadata>"
@@ -189,10 +184,7 @@ mod tests {
     fn the_newest_release_is_listed() {
         let found = run(&[]);
         assert_eq!(
-            found
-                .candidates
-                .iter()
-                .find(|cand| cand.package == "junit:junit"),
+            found.candidates.iter().find(|c| c.package == "junit:junit"),
             Some(&Candidate {
                 set: "maven".into(),
                 package: "junit:junit".into(),
@@ -207,33 +199,23 @@ mod tests {
         let lang = found
             .candidates
             .iter()
-            .find(|cand| cand.package.contains("lang3"));
-        assert_eq!(lang.map(|cand| cand.latest.as_str()), Some("3.13.0"));
+            .find(|c| c.package.contains("lang3"));
+        assert_eq!(lang.map(|c| c.latest.as_str()), Some("3.13.0"));
     }
 
     #[test]
     fn prereleases_and_current_artifacts_are_not_listed() {
         let found = run(&[]);
-        assert!(
-            !found
-                .candidates
-                .iter()
-                .any(|cand| cand.package == "com.x:fresh")
-        );
+        assert!(!found.candidates.iter().any(|c| c.package == "com.x:fresh"));
     }
 
     #[test]
     fn short_coordinates_are_skipped_and_long_ones_use_the_last_part() {
         let found = run(&[]);
-        assert!(
-            !found
-                .candidates
-                .iter()
-                .any(|cand| cand.package.contains("bad"))
-        );
-        let long = found.candidates.iter().find(|cand| cand.package == "g:a");
-        assert_eq!(long.map(|cand| cand.current.as_str()), Some("1.0"));
-        assert_eq!(long.map(|cand| cand.latest.as_str()), Some("2.0"));
+        assert!(!found.candidates.iter().any(|c| c.package.contains("bad")));
+        let long = found.candidates.iter().find(|c| c.package == "g:a");
+        assert_eq!(long.map(|c| c.current.as_str()), Some("1.0"));
+        assert_eq!(long.map(|c| c.latest.as_str()), Some("2.0"));
     }
 
     #[test]
@@ -247,14 +229,14 @@ mod tests {
     fn the_package_filter_limits_lookups() {
         let found = run(&["junit:junit".to_owned()]);
         assert_eq!(found.candidates.len(), 1);
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
     }
 
     #[test]
     fn the_group_becomes_a_path() {
         let module = ModuleFile::parse(MODULE).expect("parse");
-        let seen = RefCell::new(Vec::new());
-        drop(outdated(
+        let seen = std::cell::RefCell::new(Vec::new());
+        outdated(
             "maven",
             &module,
             &BTreeMap::new(),
@@ -265,7 +247,7 @@ mod tests {
                 seen.borrow_mut().push(url.to_owned());
                 Err(DxError::failure("HTTP 404"))
             },
-        ));
+        );
         assert_eq!(
             seen.into_inner(),
             ["https://m/org/apache/commons/commons-lang3/maven-metadata.xml"]
@@ -307,12 +289,7 @@ mod tests {
             DEFAULT_BASE,
             &repo,
         );
-        assert!(
-            !found
-                .candidates
-                .iter()
-                .any(|cand| cand.package == "junit:junit")
-        );
+        assert!(!found.candidates.iter().any(|c| c.package == "junit:junit"));
         assert_eq!(
             found.overridden,
             [Overridden {
@@ -322,7 +299,7 @@ mod tests {
                 resolved: "4.13.2".into(),
             }]
         );
-        let long = found.candidates.iter().find(|cand| cand.package == "g:a");
-        assert_eq!(long.map(|cand| cand.current.as_str()), Some("1.0"));
+        let long = found.candidates.iter().find(|c| c.package == "g:a");
+        assert_eq!(long.map(|c| c.current.as_str()), Some("1.0"));
     }
 }

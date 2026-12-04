@@ -1,7 +1,6 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, release_cmp, wanted};
-use serde_json::Value;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
@@ -81,7 +80,7 @@ fn locked_versions(locks: &[String]) -> BTreeMap<String, String> {
         for key in ["packages", "packages-dev"] {
             for entry in json
                 .get(key)
-                .and_then(|value| value.as_array())
+                .and_then(|v| v.as_array())
                 .into_iter()
                 .flatten()
             {
@@ -90,7 +89,7 @@ fn locked_versions(locks: &[String]) -> BTreeMap<String, String> {
                 {
                     let version = version.strip_prefix('v').unwrap_or(version);
                     if !version.starts_with("dev-") && !version.ends_with("-dev") {
-                        drop(out.insert(name.to_owned(), version.to_owned()));
+                        out.insert(name.to_owned(), version.to_owned());
                     }
                 }
             }
@@ -110,11 +109,11 @@ type Release = (String, Option<String>, bool, Option<String>);
 
 fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError> {
     let json: serde_json::Value =
-        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
+        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
     let entries = json
         .get("packages")
         .and_then(|packages| packages.get(name))
-        .and_then(Value::as_array)
+        .and_then(serde_json::Value::as_array)
         .ok_or_else(|| DxError::failure("package not found"))?;
     entries
         .iter()
@@ -131,16 +130,19 @@ fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError>
             let repo = entry
                 .get("source")
                 .and_then(|source| source.get("url"))
-                .and_then(Value::as_str)
+                .and_then(serde_json::Value::as_str)
                 .and_then(github_repo);
             Some((
                 version.to_owned(),
-                entry.get("time").and_then(Value::as_str).map(str::to_owned),
+                entry
+                    .get("time")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned),
                 prerelease,
                 repo,
             ))
         })
-        .max_by(|first, second| release_cmp(&first.0, &second.0))
+        .max_by(|a, b| release_cmp(&a.0, &b.0))
         .ok_or_else(|| DxError::failure("no stable version"))
 }
 
@@ -210,7 +212,7 @@ mod tests {
         let names: Vec<_> = found
             .candidates
             .iter()
-            .map(|cand| cand.package.as_str())
+            .map(|c| c.package.as_str())
             .collect();
         assert_eq!(names, ["psr/log"]);
     }

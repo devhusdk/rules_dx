@@ -1,5 +1,4 @@
 use super::sets::UpdateSet;
-use std::cmp::Ordering;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum WidenVersion {
@@ -57,7 +56,7 @@ pub fn is_stable(version: &semver::Version) -> bool {
 }
 
 #[must_use]
-pub fn compare(left: &semver::Version, right: &semver::Version) -> Ordering {
+pub fn compare(left: &semver::Version, right: &semver::Version) -> std::cmp::Ordering {
     left.cmp(right)
 }
 
@@ -88,10 +87,10 @@ pub fn parse(set: UpdateSet, text: &str) -> Result<WidenVersion, VersionError> {
 
 fn parse_release(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
     let text = text.strip_prefix('v').unwrap_or(text);
-    let valid = text.starts_with(|ch: char| ch.is_ascii_digit())
+    let valid = text.starts_with(|c: char| c.is_ascii_digit())
         && text
             .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_' | '+'));
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'));
     if valid {
         Ok(WidenVersion::Release(text.to_owned()))
     } else {
@@ -105,7 +104,7 @@ fn parse_release(set: &'static str, text: &str) -> Result<WidenVersion, VersionE
 fn parse_digest(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
     let valid = text
         .strip_prefix("sha256:")
-        .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|second| second.is_ascii_hexdigit()));
+        .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()));
     if valid {
         Ok(WidenVersion::Digest(text.to_ascii_lowercase()))
     } else {
@@ -141,7 +140,7 @@ fn parse_gem(set: &'static str, text: &str) -> Result<WidenVersion, VersionError
     let candidate = text.strip_prefix('=').unwrap_or(text).trim();
     let valid = candidate
         .split('.')
-        .all(|part| !part.is_empty() && part.chars().all(|ch| ch.is_ascii_digit()));
+        .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
     if valid {
         Ok(WidenVersion::Gem(candidate.to_owned()))
     } else {
@@ -153,10 +152,10 @@ fn parse_gem(set: &'static str, text: &str) -> Result<WidenVersion, VersionError
 }
 
 fn parse_opam(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
-    let valid = text.starts_with(|ch: char| ch.is_ascii_digit())
+    let valid = text.starts_with(|c: char| c.is_ascii_digit())
         && text
             .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '+' | '-' | '~' | '_'));
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-' | '~' | '_'));
     if valid {
         Ok(WidenVersion::Opam(text.to_owned()))
     } else {
@@ -168,7 +167,7 @@ fn parse_opam(set: &'static str, text: &str) -> Result<WidenVersion, VersionErro
 }
 
 fn parse_cpan(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
-    let digits = |part: &str| !part.is_empty() && part.chars().all(|ch| ch.is_ascii_digit());
+    let digits = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit());
     let valid = match text.strip_prefix('v') {
         Some(dotted) => {
             let parts: Vec<&str> = dotted.split('.').collect();
@@ -222,7 +221,6 @@ fn is_commit_sha(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cmp::Ordering;
 
     #[test]
     fn semver_sets_require_exact_stable_shapes() {
@@ -241,11 +239,11 @@ mod tests {
             assert!(matches!(parse(set, ""), Err(VersionError::Empty)));
             assert!(matches!(
                 parse(set, "not-a-version!!!"),
-                Err(VersionError::InvalidSemver { set: _, version: _ })
+                Err(VersionError::InvalidSemver { .. })
             ));
             assert!(matches!(
                 parse(set, "1.2"),
-                Err(VersionError::InvalidSemver { set: _, version: _ })
+                Err(VersionError::InvalidSemver { .. })
             ));
         }
     }
@@ -258,7 +256,7 @@ mod tests {
                 assert!(!is_stable(&version));
                 assert_eq!(
                     compare(&version, &"1.2.3".parse().expect("stable")),
-                    Ordering::Less
+                    std::cmp::Ordering::Less
                 );
             }
             WidenVersion::GitTag(_)
@@ -297,11 +295,11 @@ mod tests {
         ));
         assert!(matches!(
             parse(UpdateSet::GithubActions, "bad tag"),
-            Err(VersionError::InvalidGit { set: _, version: _ })
+            Err(VersionError::InvalidGit { .. })
         ));
         assert!(matches!(
             parse(UpdateSet::GithubActions, "owner/repo"),
-            Err(VersionError::InvalidGit { set: _, version: _ })
+            Err(VersionError::InvalidGit { .. })
         ));
     }
 
@@ -340,9 +338,9 @@ mod tests {
     fn ordering_delegates_to_upstream_semver() {
         let low: semver::Version = "1.2.3".parse().expect("low");
         let high: semver::Version = "1.10.0".parse().expect("high");
-        assert_eq!(compare(&low, &high), Ordering::Less);
-        assert_eq!(compare(&high, &low), Ordering::Greater);
-        assert_eq!(compare(&low, &low), Ordering::Equal);
+        assert_eq!(compare(&low, &high), std::cmp::Ordering::Less);
+        assert_eq!(compare(&high, &low), std::cmp::Ordering::Greater);
+        assert_eq!(compare(&low, &low), std::cmp::Ordering::Equal);
     }
 
     #[test]

@@ -3,7 +3,6 @@ use dx_error::DxError;
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
 use dx_ecosystems::pep503_name;
 use pep440_rs::{Version, VersionSpecifiers};
-use serde_json::Value;
 use std::collections::BTreeMap;
 use std::str::FromStr;
 use toml_edit::{DocumentMut, Item};
@@ -26,12 +25,9 @@ pub fn outdated(
         };
         let mut entries = Vec::new();
         let project = doc.get("project").and_then(Item::as_table_like);
-        collect(
-            project.and_then(|path| path.get("dependencies")),
-            &mut entries,
-        );
+        collect(project.and_then(|p| p.get("dependencies")), &mut entries);
         for table in [
-            project.and_then(|path| path.get("optional-dependencies")),
+            project.and_then(|p| p.get("optional-dependencies")),
             doc.get("dependency-groups"),
         ] {
             if let Some(table) = table.and_then(Item::as_table_like) {
@@ -99,22 +95,19 @@ pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String
 
 fn collect(item: Option<&Item>, into: &mut Vec<String>) {
     if let Some(list) = item.and_then(Item::as_array) {
-        into.extend(
-            list.iter()
-                .filter_map(|value| value.as_str().map(str::to_owned)),
-        );
+        into.extend(list.iter().filter_map(|v| v.as_str().map(str::to_owned)));
     }
 }
 
 fn split(requirement: &str) -> Option<(String, String)> {
     let requirement = requirement.split(';').next()?.trim();
     let name_end = requirement
-        .find(|ch: char| !(ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.')))
+        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
         .unwrap_or(requirement.len());
     let (name, mut rest) = requirement.split_at(name_end);
     rest = rest.trim_start();
     if rest.starts_with('[') {
-        rest = rest.get(rest.find(']')?.saturating_add(1)..)?.trim_start();
+        rest = rest.get(rest.find(']')? + 1..)?.trim_start();
     }
     if rest.starts_with('@') {
         return None;
@@ -138,16 +131,16 @@ fn repo(body: &str) -> Option<String> {
             .unwrap_or(usize::MAX)
     });
     keys.into_iter()
-        .filter_map(|key| urls.get(key).and_then(Value::as_str))
+        .filter_map(|key| urls.get(key).and_then(serde_json::Value::as_str))
         .find_map(super::github_repo)
 }
 
 pub fn yanked_releases(body: &str) -> Result<Vec<String>, DxError> {
     let doc: serde_json::Value =
-        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
+        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
     let releases = doc
         .get("releases")
-        .and_then(Value::as_object)
+        .and_then(serde_json::Value::as_object)
         .ok_or_else(|| DxError::failure("no releases"))?;
     Ok(releases
         .iter()
@@ -160,15 +153,17 @@ pub fn yanked_releases(body: &str) -> Result<Vec<String>, DxError> {
 }
 
 fn is_yanked(file: &serde_json::Value) -> bool {
-    file.get("yanked").and_then(Value::as_bool).unwrap_or(false)
+    file.get("yanked")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
 }
 
 fn newest(body: &str, prereleases: bool) -> Result<(Version, Option<String>), DxError> {
     let doc: serde_json::Value =
-        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
+        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
     let releases = doc
         .get("releases")
-        .and_then(Value::as_object)
+        .and_then(serde_json::Value::as_object)
         .ok_or_else(|| DxError::failure("no releases"))?;
     let yanked = yanked_releases(body)?;
     let mut best: Option<(Version, Option<String>)> = None;
@@ -211,8 +206,8 @@ mod tests {
     fn a_release_is_yanked_when_every_file_is() {
         let body = r#"{"releases":{"1.0":[{"yanked":true},{"yanked":true}],"1.1":[{"yanked":true},{"yanked":false}],"1.2":[],"1.3":[{"yanked":false}]}}"#;
         assert_eq!(yanked_releases(body).unwrap(), vec!["1.0"]);
-        drop(yanked_releases("not json").expect_err("expected an error"));
-        drop(yanked_releases("{}").expect_err("expected an error"));
+        assert!(yanked_releases("not json").is_err());
+        assert!(yanked_releases("{}").is_err());
     }
 
     const MANIFEST: &str = r#"
@@ -289,7 +284,7 @@ test = ["grouped<3", { include-group = "dev" }]
         assert!(found.candidates[0].prerelease);
         assert_eq!(
             run(&["pre".to_owned()]).candidates,
-            Vec::<crate::discover::Candidate>::new()
+            [] as [crate::discover::Candidate; 0]
         );
     }
 
@@ -304,7 +299,7 @@ test = ["grouped<3", { include-group = "dev" }]
         found
             .candidates
             .iter()
-            .map(|cand| cand.package.as_str())
+            .map(|c| c.package.as_str())
             .collect()
     }
 
@@ -337,7 +332,7 @@ test = ["grouped<3", { include-group = "dev" }]
         let found = run(&[]);
         let all: Vec<_> = names(&found)
             .into_iter()
-            .chain(found.errors.iter().map(|error| error.package.as_str()))
+            .chain(found.errors.iter().map(|e| e.package.as_str()))
             .collect();
         for skipped in ["direct", "bare", "dev"] {
             assert!(!all.contains(&skipped), "{skipped}");
@@ -355,7 +350,7 @@ test = ["grouped<3", { include-group = "dev" }]
     fn the_package_filter_limits_lookups() {
         let found = run(&["old-pkg".to_owned()]);
         assert_eq!(found.candidates.len(), 1);
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
     }
 
     #[test]

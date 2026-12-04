@@ -2,7 +2,6 @@ use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
 use nodejs_semver::{Range, Version};
-use serde_json::Value;
 use std::collections::BTreeMap;
 
 pub const DEFAULT_BASE: &str = "https://registry.npmjs.org";
@@ -35,7 +34,7 @@ pub fn outdated(
             continue;
         };
         for key in DEP_KEYS {
-            let Some(table) = doc.get(key).and_then(Value::as_object) else {
+            let Some(table) = doc.get(key).and_then(serde_json::Value::as_object) else {
                 continue;
             };
             for (name, spec) in table {
@@ -114,10 +113,10 @@ fn skipped(spec: &str) -> bool {
 fn repo(body: &str) -> Option<String> {
     let doc: serde_json::Value = serde_json::from_str(body).ok()?;
     let field = doc.get("repository");
-    let text = field.and_then(Value::as_str).or_else(|| {
+    let text = field.and_then(serde_json::Value::as_str).or_else(|| {
         field
-            .and_then(|file| file.get("url"))
-            .and_then(Value::as_str)
+            .and_then(|f| f.get("url"))
+            .and_then(serde_json::Value::as_str)
     })?;
     super::github_repo(text)
 }
@@ -126,20 +125,20 @@ type Latest = Option<(Version, Option<String>)>;
 
 fn latest(body: &str, prereleases: bool) -> Result<Latest, DxError> {
     let doc: serde_json::Value =
-        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
+        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
     if prereleases {
         let newest = doc
             .get("versions")
-            .and_then(Value::as_object)
+            .and_then(serde_json::Value::as_object)
             .into_iter()
             .flatten()
             .filter_map(|(key, _)| Some((Version::parse(key).ok()?, key)))
-            .max_by(|first, second| first.0.cmp(&second.0));
+            .max_by(|a, b| a.0.cmp(&b.0));
         if let Some((version, key)) = newest {
             let published = doc
                 .get("time")
                 .and_then(|time| time.get(key.as_str()))
-                .and_then(Value::as_str)
+                .and_then(serde_json::Value::as_str)
                 .map(str::to_owned);
             return Ok(Some((version, published)));
         }
@@ -147,16 +146,16 @@ fn latest(body: &str, prereleases: bool) -> Result<Latest, DxError> {
     let tag = doc
         .get("dist-tags")
         .and_then(|tags| tags.get("latest"))
-        .and_then(Value::as_str)
+        .and_then(serde_json::Value::as_str)
         .ok_or_else(|| DxError::failure("no latest tag"))?;
-    let version = Version::parse(tag).map_err(|error| DxError::failure(error.to_string()))?;
+    let version = Version::parse(tag).map_err(|e| DxError::failure(e.to_string()))?;
     if version.is_prerelease() {
         return Ok(None);
     }
     let published = doc
         .get("time")
         .and_then(|time| time.get(tag))
-        .and_then(Value::as_str)
+        .and_then(serde_json::Value::as_str)
         .map(str::to_owned);
     Ok(Some((version, published)))
 }
@@ -224,7 +223,7 @@ mod tests {
         found
             .candidates
             .iter()
-            .map(|cand| cand.package.as_str())
+            .map(|c| c.package.as_str())
             .collect()
     }
 
@@ -271,7 +270,7 @@ mod tests {
         let found = run(&[]);
         let all: Vec<_> = names(&found)
             .into_iter()
-            .chain(found.errors.iter().map(|error| error.package.as_str()))
+            .chain(found.errors.iter().map(|e| e.package.as_str()))
             .collect();
         for skipped in ["local", "file", "repo", "tarball", "alias"] {
             assert!(!all.contains(&skipped), "{skipped}");
@@ -300,7 +299,7 @@ mod tests {
         let errors: Vec<_> = found
             .errors
             .iter()
-            .map(|error| (error.package.as_str(), error.reason.as_str()))
+            .map(|e| (e.package.as_str(), e.reason.as_str()))
             .collect();
         assert!(errors.contains(&("broken", "HTTP 404")));
         assert!(errors.contains(&("bad", "invalid range not a range!!")));
@@ -310,6 +309,6 @@ mod tests {
     fn the_package_filter_limits_lookups() {
         let found = run(&["old".to_owned()]);
         assert_eq!(found.candidates.len(), 1);
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
     }
 }

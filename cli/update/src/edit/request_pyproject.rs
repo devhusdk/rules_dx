@@ -15,7 +15,7 @@ fn widen_requirement(
 ) -> Result<Option<String>, EditError> {
     let trimmed = requirement.trim_start();
     let name_end = trimmed
-        .find(|ch: char| !(ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.')))
+        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
         .unwrap_or(trimmed.len());
     let (name, rest) = trimmed.split_at(name_end);
     if pep503_name(name) != pep503_name(package) {
@@ -31,7 +31,7 @@ fn widen_requirement(
                 .find(']')
                 .ok_or_else(|| unsupported(format!("unterminated extras in {requirement:?}")))?;
             let (extras, after_extras) = after_name
-                .split_at_checked(close.saturating_add(2))
+                .split_at_checked(close + 2)
                 .ok_or_else(|| unsupported(format!("unterminated extras in {requirement:?}")))?;
             (extras, after_extras.trim_start())
         }
@@ -42,15 +42,16 @@ fn widen_requirement(
             "{package:?} requirement is a direct reference or parenthesized"
         )));
     }
-    let (_, marker) = after_extras
-        .find(';')
-        .map_or((after_extras, ""), |at| after_extras.split_at(at));
-    let suffix = if marker.is_empty() {
+    let (_, marker) = match after_extras.find(';') {
+        Some(at) => after_extras.split_at(at),
+        None => (after_extras, ""),
+    };
+    let marker = if marker.is_empty() {
         String::new()
     } else {
         format!(" {}", marker.trim_end())
     };
-    Ok(Some(format!("{lead}{name}{extras}>={version}{suffix}")))
+    Ok(Some(format!("{lead}{name}{extras}>={version}{marker}")))
 }
 
 fn scan_array(
@@ -73,15 +74,15 @@ fn scan_array(
 
 type ArrayEdit = (Vec<String>, Vec<(usize, String)>);
 
-pub(in crate) fn plan_pyproject_toml(
+pub(crate) fn plan_pyproject_toml(
     content: &str,
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Semver(ref parsed) = *version else {
+    let WidenVersion::Semver(version) = version else {
         return Err(unsupported("expected exact semver"));
     };
-    let exact = parsed.to_string();
+    let version = version.to_string();
     let mut doc: DocumentMut = content
         .parse()
         .map_err(|error| unsupported(format!("manifest is not valid TOML: {error}")))?;
@@ -110,12 +111,12 @@ pub(in crate) fn plan_pyproject_toml(
     for path in paths {
         let mut item = Some(doc.as_item());
         for key in &path {
-            item = item.and_then(|node| node.get(key.as_str()));
+            item = item.and_then(|item| item.get(key.as_str()));
         }
         let Some(array) = item.and_then(Item::as_array) else {
             continue;
         };
-        let found = scan_array(array, package, &exact, &mut hits)?;
+        let found = scan_array(array, package, &version, &mut hits)?;
         if !found.is_empty() {
             edits.push((path, found));
         }
@@ -160,10 +161,8 @@ mod tests {
     use super::*;
 
     fn widen(content: &str, package: &str, version: &str) -> Result<String, EditError> {
-        let parsed = version
-            .parse()
-            .map_err(|_| unsupported("version is not semver"))?;
-        plan_pyproject_toml(content, package, &WidenVersion::Semver(parsed))
+        let version = WidenVersion::Semver(version.parse().expect("semver"));
+        plan_pyproject_toml(content, package, &version)
     }
 
     const PYPROJECT: &str = r#"[project]
@@ -199,27 +198,20 @@ lint = ["ruff>=0.1"]
     fn widens_optional_and_group_requirements() {
         let out = widen(PYPROJECT, "pytest", "8.1.0").expect("widen");
         assert!(out.contains(r#"dev = ["pytest>=8.1.0"]"#), "{out}");
-        let lint_out = widen(PYPROJECT, "ruff", "0.2.0").expect("widen");
-        assert!(lint_out.contains(r#"lint = ["ruff>=0.2.0"]"#), "{lint_out}");
+        let out = widen(PYPROJECT, "ruff", "0.2.0").expect("widen");
+        assert!(out.contains(r#"lint = ["ruff>=0.2.0"]"#), "{out}");
     }
 
     #[test]
     fn missing_and_ambiguous_requirements_fail() {
         assert!(matches!(
             widen(PYPROJECT, "absent", "1.0.0"),
-            Err(EditError::NotFound {
-                manifest: _,
-                package: _
-            })
+            Err(EditError::NotFound { .. })
         ));
         let twice = "[project]\ndependencies = [\"a>=1\"]\n[dependency-groups]\ng = [\"a>=2\"]\n";
         assert!(matches!(
             widen(twice, "a", "3.0.0"),
-            Err(EditError::Ambiguous {
-                count: 2,
-                manifest: _,
-                package: _
-            })
+            Err(EditError::Ambiguous { count: 2, .. })
         ));
     }
 
@@ -228,10 +220,7 @@ lint = ["ruff>=0.1"]
         let text = "[project]\ndependencies = [\"a @ https://example.com/a.whl\"]\n";
         assert!(matches!(
             widen(text, "a", "1.0.0"),
-            Err(EditError::UnsupportedManifest {
-                manifest: _,
-                reason: _
-            })
+            Err(EditError::UnsupportedManifest { .. })
         ));
     }
 }

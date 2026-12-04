@@ -3,6 +3,7 @@ use quality_adapter::parsers::{self, FileFinding};
 
 use super::check::ToolDef;
 use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
+use std::fs;
 
 const UNRESTORED_HINT: &str =
     " (declare the module with bicep.registry_module in MODULE.bazel and add it to deps)";
@@ -37,7 +38,7 @@ impl RealBackend {
             for (workspace, absolute) in &staged.pairs {
                 let invocation = commands::bicep_format_check(&tool.binary, absolute);
                 let out = self.run(tool_id, tool, &invocation, scratch)?;
-                let input = std::fs::read(absolute)
+                let input = fs::read(absolute)
                     .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
                 let file = absolute.to_string_lossy();
                 findings.extend(parsed(

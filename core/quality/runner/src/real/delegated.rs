@@ -1,9 +1,10 @@
-use quality_adapter::parsers::{self, FileFinding, jvm_unused_deps, rust_unused_deps};
-
-use quality_result::proto::{BuildDep, Diagnostic, Severity};
-
 use super::check::ToolDef;
 use super::{PathBuf, RealBackend, RealTool, RunnerError, execution, parsed, reanchor};
+use core::str;
+use quality_adapter::parsers::{self, FileFinding, jvm_unused_deps, rust_unused_deps};
+use quality_result::proto::{BuildDep, Diagnostic, Severity};
+use std::fs;
+use std::path::Path;
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -152,14 +153,24 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
 ];
 
+type JvmInputs = Option<(&'static str, Vec<u8>, Vec<u8>)>;
+
 type LogParser = fn(&[u8], Option<i32>, &[&str]) -> Result<Vec<FileFinding>, parsers::ParseError>;
 
+type ScalacInputs = Option<(Vec<u8>, Vec<u8>)>;
+
+#[derive(Clone, Copy)]
+enum ReplayParser {
+    ByDriver { gnu: LogParser, msvc: LogParser },
+    One(LogParser),
+}
+
 struct DotnetLog {
-    what: &'static str,
     aspect: &'static str,
     compiler: &'static str,
     exit_prefix: &'static str,
     parse: LogParser,
+    what: &'static str,
 }
 
 impl DotnetLog {
@@ -172,203 +183,6 @@ impl DotnetLog {
             parse,
         }
     }
-}
-
-#[derive(Clone, Copy)]
-enum ReplayParser {
-    One(LogParser),
-    ByDriver { gnu: LogParser, msvc: LogParser },
-}
-
-pub(super) fn build_dep_diagnostics(
-    tool_id: &str,
-    tool: &RealTool,
-) -> Result<Vec<Diagnostic>, RunnerError> {
-    let (rule_id, unused) = match tool_id {
-        "clippy" | "rustc" => (rust_unused_deps::RULE_ID, rust_unused(tool_id, tool)?),
-        "javac" | "kotlinc" => (jvm_unused_deps::RULE_ID, jvm_unused(tool_id, tool)?),
-        "scalac" => (jvm_unused_deps::RULE_ID, scalac_unused(tool_id, tool)?),
-        "roslyn" => (
-            parsers::UNUSED_REFERENCE_RULE,
-            csharp_unused(tool_id, tool)?,
-        ),
-        _ => return Ok(Vec::new()),
-    };
-    let mut found: Vec<Diagnostic> = unused
-        .into_iter()
-        .map(|item| Diagnostic {
-            severity: Severity::Warning as i32,
-            message: item.message(),
-            tool_id: tool_id.to_owned(),
-            rule_id: rule_id.to_owned(),
-            build_dep: Some(BuildDep {
-                package: item.package,
-                target: item.target,
-                dependency: item.dependency,
-                ..Default::default()
-            }),
-            ..Default::default()
-        })
-        .collect();
-    if matches!(tool_id, "javac" | "kotlinc" | "scalac") {
-        for item in jvm_missing(tool_id, tool)? {
-            found.push(Diagnostic {
-                severity: Severity::Warning as i32,
-                message: item.message(),
-                tool_id: tool_id.to_owned(),
-                rule_id: "missing_deps".to_owned(),
-                build_dep: Some(BuildDep {
-                    package: item.package,
-                    target: item.target,
-                    missing: true,
-                    label: item.label,
-                    ..Default::default()
-                }),
-                ..Default::default()
-            });
-        }
-    }
-    Ok(found)
-}
-
-fn rust_unused(
-    tool_id: &str,
-    tool: &RealTool,
-) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
-    let mut stream = Vec::new();
-    for path in &tool.upstream_diagnostics {
-        stream.extend(
-            std::fs::read(path)
-                .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?,
-        );
-        stream.push(b'\n');
-    }
-    parsed(
-        tool_id,
-        rust_unused_deps::parse_unused_dependencies(&stream),
-    )
-}
-
-fn jvm_unused(
-    tool_id: &str,
-    tool: &RealTool,
-) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
-    let Some((name, map, jdeps)) = jvm_inputs(tool_id, tool)? else {
-        return Ok(Vec::new());
-    };
-    parsed(
-        tool_id,
-        jvm_unused_deps::parse_unused_dependencies(name, &map, &jdeps),
-    )
-}
-
-fn jvm_missing(
-    tool_id: &str,
-    tool: &RealTool,
-) -> Result<Vec<jvm_unused_deps::MissingDependency>, RunnerError> {
-    if tool_id == "scalac" {
-        let Some((map, log)) = scalac_inputs(tool_id, tool)? else {
-            return Ok(Vec::new());
-        };
-        return parsed(
-            tool_id,
-            jvm_unused_deps::parse_scalac_missing_dependencies(&map, &log),
-        );
-    }
-    let Some((name, map, jdeps)) = jvm_inputs(tool_id, tool)? else {
-        return Ok(Vec::new());
-    };
-    parsed(
-        tool_id,
-        jvm_unused_deps::parse_missing_dependencies(name, &map, &jdeps),
-    )
-}
-
-type JvmInputs = Option<(&'static str, Vec<u8>, Vec<u8>)>;
-
-fn jvm_inputs(tool_id: &str, tool: &RealTool) -> Result<JvmInputs, RunnerError> {
-    let name = if tool_id == "javac" {
-        "javac"
-    } else {
-        "kotlinc"
-    };
-    let find = |suffix: &str| {
-        tool.upstream_diagnostics
-            .iter()
-            .find(|path| path.to_string_lossy().ends_with(suffix))
-    };
-    let (Some(map), Some(jdeps)) = (find(".unused_deps.jsonl"), find(".jdeps")) else {
-        return Ok(None);
-    };
-    let read = |path: &PathBuf| {
-        std::fs::read(path)
-            .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
-    };
-    Ok(Some((name, read(map)?, read(jdeps)?)))
-}
-
-fn scalac_unused(
-    tool_id: &str,
-    tool: &RealTool,
-) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
-    let Some((map, log)) = scalac_inputs(tool_id, tool)? else {
-        return Ok(Vec::new());
-    };
-    parsed(
-        tool_id,
-        jvm_unused_deps::parse_scalac_unused_dependencies(&map, &log),
-    )
-}
-
-type ScalacInputs = Option<(Vec<u8>, Vec<u8>)>;
-
-fn scalac_inputs(tool_id: &str, tool: &RealTool) -> Result<ScalacInputs, RunnerError> {
-    let Some(map) = tool
-        .upstream_diagnostics
-        .iter()
-        .find(|path| path.to_string_lossy().ends_with(".unused_deps.jsonl"))
-    else {
-        return Ok(None);
-    };
-    let Some(log) = tool
-        .upstream_diagnostics
-        .iter()
-        .find(|path| !path.to_string_lossy().ends_with(".unused_deps.jsonl"))
-    else {
-        return Ok(None);
-    };
-    let read = |path: &PathBuf| {
-        std::fs::read(path)
-            .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
-    };
-    Ok(Some((read(map)?, read(log)?)))
-}
-
-fn csharp_unused(
-    tool_id: &str,
-    tool: &RealTool,
-) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
-    let mut common: Option<Vec<rust_unused_deps::UnusedDependency>> = None;
-    for path in &tool.upstream_diagnostics {
-        let Some(tfm) = path.file_stem().and_then(|stem| stem.to_str()) else {
-            continue;
-        };
-        let key = format!("dx-roslyn/{tfm}/deps.json");
-        let Some((_, map)) = tool.tool_files.iter().find(|(rel, _)| *rel == key) else {
-            continue;
-        };
-        let sarif = std::fs::read(path)
-            .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-        let unused = parsed(tool_id, parsers::parse_unused_references(&sarif, map))?;
-        common = Some(match common {
-            None => unused,
-            Some(kept) => kept
-                .into_iter()
-                .filter(|item| unused.contains(item))
-                .collect(),
-        });
-    }
-    Ok(common.unwrap_or_default())
 }
 
 impl RealBackend {
@@ -388,7 +202,7 @@ impl RealBackend {
             .collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             findings.extend(parsed(
                 tool_id,
@@ -418,7 +232,7 @@ impl RealBackend {
             .collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             findings.extend(parsed(
                 tool_id,
@@ -540,7 +354,7 @@ impl RealBackend {
         }
         let mut pivots = Vec::with_capacity(tool.upstream_diagnostics.len());
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             let tfm = path
                 .file_stem()
@@ -559,7 +373,7 @@ impl RealBackend {
                 .tool_files
                 .iter()
                 .find(|(rel, _)| *rel == key)
-                .and_then(|(_, bytes)| std::str::from_utf8(bytes).ok())
+                .and_then(|(_, bytes)| core::str::from_utf8(bytes).ok())
                 .and_then(|text| text.trim().parse::<i32>().ok())
                 .ok_or_else(|| {
                     execution(
@@ -622,7 +436,7 @@ impl RealBackend {
                 ),
             ));
         };
-        let bytes = std::fs::read(path)
+        let bytes = fs::read(path)
             .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
         let mut findings = parsed(
             tool_id,
@@ -657,7 +471,7 @@ impl RealBackend {
                 ),
             ));
         };
-        let bytes = std::fs::read(path)
+        let bytes = fs::read(path)
             .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
         let mut findings = parsed(
             tool_id,
@@ -700,7 +514,7 @@ impl RealBackend {
             .iter()
             .filter(|(rel, _)| rel.starts_with("dx-tsc/exit/"))
             .filter_map(|(_, bytes)| {
-                std::str::from_utf8(bytes)
+                core::str::from_utf8(bytes)
                     .ok()
                     .and_then(|text| text.trim().parse::<i32>().ok())
             })
@@ -719,7 +533,7 @@ impl RealBackend {
         let mut bytes = Vec::new();
         for path in &tool.upstream_diagnostics {
             bytes.extend(
-                std::fs::read(path)
+                fs::read(path)
                     .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?,
             );
         }
@@ -747,7 +561,7 @@ impl RealBackend {
             .collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             findings.extend(parsed(
                 tool_id,
@@ -778,7 +592,7 @@ impl RealBackend {
             .collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             findings.extend(parsed(
                 tool_id,
@@ -808,7 +622,7 @@ impl RealBackend {
             .collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             findings.extend(parsed(
                 tool_id,
@@ -881,7 +695,7 @@ impl RealBackend {
         }
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             let stem = path
                 .file_stem()
@@ -897,7 +711,7 @@ impl RealBackend {
                 .tool_files
                 .iter()
                 .find(|(rel, _)| *rel == key)
-                .and_then(|(_, bytes)| std::str::from_utf8(bytes).ok())
+                .and_then(|(_, bytes)| core::str::from_utf8(bytes).ok())
                 .and_then(|text| text.trim().parse::<i32>().ok())
                 .ok_or_else(|| {
                     execution(
@@ -915,7 +729,7 @@ impl RealBackend {
                         .tool_files
                         .iter()
                         .find(|(rel, _)| *rel == key)
-                        .and_then(|(_, bytes)| std::str::from_utf8(bytes).ok())
+                        .and_then(|(_, bytes)| core::str::from_utf8(bytes).ok())
                         .map(str::trim);
                     match driver {
                         Some("gnu" | "unknown") => gnu,
@@ -993,7 +807,7 @@ impl RealBackend {
             .collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             let report = if is_unit_report(&bytes) {
                 parsers::parse_go_analysis("staticcheck", &bytes, Some(0), &workspaces)
@@ -1025,16 +839,12 @@ impl RealBackend {
             .collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             let report = match tool_id {
-                "rubocop" => parsers::parse_rubocop(
-                    &bytes,
-                    &[],
-                    Some(0),
-                    &workspaces,
-                    std::path::Path::new(""),
-                ),
+                "rubocop" => {
+                    parsers::parse_rubocop(&bytes, &[], Some(0), &workspaces, Path::new(""))
+                }
                 "yamllint" => parsers::parse_yamllint(&bytes, Some(0), &workspaces),
                 "shellcheck" => parsers::parse_shellcheck(&bytes, Some(0), &workspaces),
                 "checkmake" => parsers::parse_checkmake(&bytes, &[], Some(0), &workspaces, None),
@@ -1073,6 +883,147 @@ impl RealBackend {
     }
 }
 
+pub(super) fn build_dep_diagnostics(
+    tool_id: &str,
+    tool: &RealTool,
+) -> Result<Vec<Diagnostic>, RunnerError> {
+    let (rule_id, unused) = match tool_id {
+        "clippy" | "rustc" => (rust_unused_deps::RULE_ID, rust_unused(tool_id, tool)?),
+        "javac" | "kotlinc" => (jvm_unused_deps::RULE_ID, jvm_unused(tool_id, tool)?),
+        "scalac" => (jvm_unused_deps::RULE_ID, scalac_unused(tool_id, tool)?),
+        "roslyn" => (
+            parsers::UNUSED_REFERENCE_RULE,
+            csharp_unused(tool_id, tool)?,
+        ),
+        _ => return Ok(Vec::new()),
+    };
+    let mut found: Vec<Diagnostic> = unused
+        .into_iter()
+        .map(|item| Diagnostic {
+            severity: i32::from(Severity::Warning),
+            message: item.message(),
+            tool_id: tool_id.to_owned(),
+            rule_id: rule_id.to_owned(),
+            build_dep: Some(BuildDep {
+                package: item.package,
+                target: item.target,
+                dependency: item.dependency,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .collect();
+    if matches!(tool_id, "javac" | "kotlinc" | "scalac") {
+        for item in jvm_missing(tool_id, tool)? {
+            found.push(Diagnostic {
+                severity: i32::from(Severity::Warning),
+                message: item.message(),
+                tool_id: tool_id.to_owned(),
+                rule_id: "missing_deps".to_owned(),
+                build_dep: Some(BuildDep {
+                    package: item.package,
+                    target: item.target,
+                    missing: true,
+                    label: item.label,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            });
+        }
+    }
+    Ok(found)
+}
+
+fn csharp_unused(
+    tool_id: &str,
+    tool: &RealTool,
+) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
+    let mut common: Option<Vec<rust_unused_deps::UnusedDependency>> = None;
+    for path in &tool.upstream_diagnostics {
+        let Some(tfm) = path.file_stem().and_then(|stem| stem.to_str()) else {
+            continue;
+        };
+        let key = format!("dx-roslyn/{tfm}/deps.json");
+        let Some((_, map)) = tool.tool_files.iter().find(|(rel, _)| *rel == key) else {
+            continue;
+        };
+        let sarif = fs::read(path)
+            .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
+        let unused = parsed(tool_id, parsers::parse_unused_references(&sarif, map))?;
+        common = Some(match common {
+            None => unused,
+            Some(kept) => kept
+                .into_iter()
+                .filter(|item| unused.contains(item))
+                .collect(),
+        });
+    }
+    Ok(common.unwrap_or_default())
+}
+
+fn is_unit_report(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(bytes).is_ok_and(|value| {
+        value
+            .as_object()
+            .is_some_and(|map| !map.contains_key("code"))
+    })
+}
+
+fn jvm_inputs(tool_id: &str, tool: &RealTool) -> Result<JvmInputs, RunnerError> {
+    let name = if tool_id == "javac" {
+        "javac"
+    } else {
+        "kotlinc"
+    };
+    let find = |suffix: &str| {
+        tool.upstream_diagnostics
+            .iter()
+            .find(|path| path.to_string_lossy().ends_with(suffix))
+    };
+    let (Some(map), Some(jdeps)) = (find(".unused_deps.jsonl"), find(".jdeps")) else {
+        return Ok(None);
+    };
+    let read = |path: &PathBuf| {
+        fs::read(path).map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
+    };
+    Ok(Some((name, read(map)?, read(jdeps)?)))
+}
+
+fn jvm_missing(
+    tool_id: &str,
+    tool: &RealTool,
+) -> Result<Vec<jvm_unused_deps::MissingDependency>, RunnerError> {
+    if tool_id == "scalac" {
+        let Some((map, log)) = scalac_inputs(tool_id, tool)? else {
+            return Ok(Vec::new());
+        };
+        return parsed(
+            tool_id,
+            jvm_unused_deps::parse_scalac_missing_dependencies(&map, &log),
+        );
+    }
+    let Some((name, map, jdeps)) = jvm_inputs(tool_id, tool)? else {
+        return Ok(Vec::new());
+    };
+    parsed(
+        tool_id,
+        jvm_unused_deps::parse_missing_dependencies(name, &map, &jdeps),
+    )
+}
+
+fn jvm_unused(
+    tool_id: &str,
+    tool: &RealTool,
+) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
+    let Some((name, map, jdeps)) = jvm_inputs(tool_id, tool)? else {
+        return Ok(Vec::new());
+    };
+    parsed(
+        tool_id,
+        jvm_unused_deps::parse_unused_dependencies(name, &map, &jdeps),
+    )
+}
+
 pub(super) fn merge_pivot_findings(pivots: Vec<(String, Vec<FileFinding>)>) -> Vec<FileFinding> {
     let total = pivots.len();
     let mut merged: Vec<(FileFinding, Vec<String>)> = Vec::new();
@@ -1100,6 +1051,24 @@ pub(super) fn merge_pivot_findings(pivots: Vec<(String, Vec<FileFinding>)>) -> V
         .collect()
 }
 
+fn rust_unused(
+    tool_id: &str,
+    tool: &RealTool,
+) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
+    let mut stream = Vec::new();
+    for path in &tool.upstream_diagnostics {
+        stream.extend(
+            fs::read(path)
+                .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?,
+        );
+        stream.push(b'\n');
+    }
+    parsed(
+        tool_id,
+        rust_unused_deps::parse_unused_dependencies(&stream),
+    )
+}
+
 fn same_finding(left: &FileFinding, right: &FileFinding) -> bool {
     left.file == right.file
         && left.finding.start == right.finding.start
@@ -1107,10 +1076,36 @@ fn same_finding(left: &FileFinding, right: &FileFinding) -> bool {
         && left.finding.message == right.finding.message
 }
 
-fn is_unit_report(bytes: &[u8]) -> bool {
-    serde_json::from_slice::<serde_json::Value>(bytes).is_ok_and(|value| {
-        value
-            .as_object()
-            .is_some_and(|map| !map.contains_key("code"))
-    })
+fn scalac_inputs(tool_id: &str, tool: &RealTool) -> Result<ScalacInputs, RunnerError> {
+    let Some(map) = tool
+        .upstream_diagnostics
+        .iter()
+        .find(|path| path.to_string_lossy().ends_with(".unused_deps.jsonl"))
+    else {
+        return Ok(None);
+    };
+    let Some(log) = tool
+        .upstream_diagnostics
+        .iter()
+        .find(|path| !path.to_string_lossy().ends_with(".unused_deps.jsonl"))
+    else {
+        return Ok(None);
+    };
+    let read = |path: &PathBuf| {
+        fs::read(path).map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
+    };
+    Ok(Some((read(map)?, read(log)?)))
+}
+
+fn scalac_unused(
+    tool_id: &str,
+    tool: &RealTool,
+) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
+    let Some((map, log)) = scalac_inputs(tool_id, tool)? else {
+        return Ok(Vec::new());
+    };
+    parsed(
+        tool_id,
+        jvm_unused_deps::parse_scalac_unused_dependencies(&map, &log),
+    )
 }

@@ -1,26 +1,16 @@
-use std::path::{Path, PathBuf};
-
-use quality_adapter::parsers::FileFinding;
-use quality_adapter::{commands, parsers};
-
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, StagedScratch,
     TERRAFORM_EMPTY_MIRROR_REL, TERRAFORM_PLUGIN_DIRS_ENV, ZANUDA_SHIPPED, config_lines,
     dependency_failure, execution, parsed, spawn_argv,
 };
-
-pub(super) struct CheckCall<'a> {
-    pub tool_id: &'a str,
-    pub tool: &'a RealTool,
-    pub capability: &'a str,
-    pub staged: &'a StagedScratch,
-    pub config: Option<&'a Path>,
-}
-
-pub(super) struct ToolDef {
-    pub id: &'static str,
-    pub run: fn(&RealBackend, &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError>,
-}
+use alloc::collections::BTreeMap;
+use alloc::collections::BTreeSet;
+use quality_adapter::parsers::FileFinding;
+use quality_adapter::{commands, parsers};
+use std::env;
+use std::fs;
+use std::path::MAIN_SEPARATOR;
+use std::path::{Path, PathBuf};
 
 pub(super) const TOOL_DEFS: &[&ToolDef] = &[
     &super::bicep::TOOL,
@@ -34,19 +24,19 @@ pub(super) const TOOL_DEFS: &[&ToolDef] = &[
     &super::weeder::TOOL,
 ];
 
-pub(super) fn all_tool_defs() -> impl Iterator<Item = &'static ToolDef> {
-    TOOL_DEFS
-        .iter()
-        .copied()
-        .chain(super::config_tools::TOOLS.iter())
-        .chain(super::delegated::TOOLS.iter())
-        .chain(super::native::TOOLS.iter())
-        .chain(super::python::TOOLS.iter())
-        .chain(super::jvm::TOOLS.iter())
-        .chain(super::schema::TOOLS.iter())
-        .chain(super::scripting::TOOLS.iter())
-        .chain(super::single_run::TOOLS.iter())
-        .chain(super::web::TOOLS.iter())
+pub(super) type DirGroups = alloc::collections::BTreeMap<String, Vec<(String, String, String)>>;
+
+pub(super) struct CheckCall<'a> {
+    pub capability: &'a str,
+    pub config: Option<&'a Path>,
+    pub staged: &'a StagedScratch,
+    pub tool: &'a RealTool,
+    pub tool_id: &'a str,
+}
+
+pub(super) struct ToolDef {
+    pub id: &'static str,
+    pub run: fn(&RealBackend, &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError>,
 }
 
 impl RealBackend {
@@ -118,11 +108,11 @@ impl RealBackend {
             return Ok(Vec::new());
         }
         let dir = scratch.root().join("dx-zanuda");
-        std::fs::create_dir_all(&dir)
+        fs::create_dir_all(&dir)
             .map_err(|err| execution(tool_id, format!("create {}: {err}", dir.display())))?;
         let list = dir.join("list.tsv");
         let report = dir.join("out.jsonl");
-        std::fs::write(&list, format!("{}\n", lines.join("\n")))
+        fs::write(&list, format!("{}\n", lines.join("\n")))
             .map_err(|err| execution(tool_id, format!("write {}: {err}", list.display())))?;
         let invocation = commands::zanuda_check(&tool.binary, &list, &report, &disabled);
         let out = self.run(tool_id, tool, &invocation, scratch)?;
@@ -133,12 +123,12 @@ impl RealBackend {
                 format!(
                     "exit {}: {}",
                     out.code
-                        .map_or_else(|| "by signal".to_owned(), |c| c.to_string()),
+                        .map_or_else(|| "by signal".to_owned(), |ch| ch.to_string()),
                     tail.trim()
                 ),
             ));
         }
-        let bytes = std::fs::read(&report)
+        let bytes = fs::read(&report)
             .map_err(|err| execution(tool_id, format!("read {}: {err}", report.display())))?;
         let names: Vec<String> = pairs
             .iter()
@@ -167,8 +157,8 @@ impl RealBackend {
                 }
             })
             .collect();
-        let mut groups: std::collections::BTreeSet<(String, String, String)> =
-            std::collections::BTreeSet::new();
+        let mut groups: alloc::collections::BTreeSet<(String, String, String)> =
+            alloc::collections::BTreeSet::new();
         for (ws, absolute) in &staged.pairs {
             if ws.starts_with("cue.mod/") || ws.contains("/cue.mod/") {
                 continue;
@@ -182,10 +172,10 @@ impl RealBackend {
                 .max_by_key(|root| root.len())
                 .cloned()
                 .unwrap_or_else(|| dir.clone());
-            let text = std::fs::read_to_string(absolute)
+            let text = fs::read_to_string(absolute)
                 .map_err(|err| execution(tool_id, format!("read {ws}: {err}")))?;
             let package = cue_package_clause(&text);
-            groups.insert((root, dir, package));
+            let _unused = groups.insert((root, dir, package));
         }
         let owned: Vec<String> = staged
             .pairs
@@ -270,7 +260,7 @@ impl RealBackend {
         let mut findings: Vec<FileFinding> = Vec::new();
         let mut reported = Vec::new();
         for (ws, absolute) in &staged.pairs {
-            let text = std::fs::read_to_string(absolute)
+            let text = fs::read_to_string(absolute)
                 .map_err(|err| execution(tool_id, format!("read {ws}: {err}")))?;
             let load_only = text
                 .lines()
@@ -309,8 +299,8 @@ impl RealBackend {
         staged: &StagedScratch,
     ) -> Result<Vec<FileFinding>, RunnerError> {
         let scratch = &staged.scratch;
-        let cwd = std::env::current_dir()
-            .map_err(|err| execution(tool_id, format!("current dir: {err}")))?;
+        let cwd =
+            env::current_dir().map_err(|err| execution(tool_id, format!("current dir: {err}")))?;
         let mut mirrors: Vec<PathBuf> = tool
             .extra_env
             .iter()
@@ -321,7 +311,7 @@ impl RealBackend {
             .collect();
         if mirrors.is_empty() {
             let empty = scratch.root().join(TERRAFORM_EMPTY_MIRROR_REL);
-            std::fs::create_dir_all(&empty)
+            fs::create_dir_all(&empty)
                 .map_err(|err| execution(tool_id, format!("empty mirror: {err}")))?;
             mirrors.push(empty);
         }
@@ -468,70 +458,32 @@ impl RealBackend {
     }
 }
 
-pub(super) fn without_scratch_url(message: &str, root: &Path) -> String {
-    let root = root.to_string_lossy().replace('\\', "/");
-    let root = root.trim_start_matches('/');
-    message.replace(&format!("file:///{root}/"), "")
+pub(super) fn all_tool_defs() -> impl Iterator<Item = &'static ToolDef> {
+    TOOL_DEFS
+        .iter()
+        .copied()
+        .chain(super::config_tools::TOOLS.iter())
+        .chain(super::delegated::TOOLS.iter())
+        .chain(super::native::TOOLS.iter())
+        .chain(super::python::TOOLS.iter())
+        .chain(super::jvm::TOOLS.iter())
+        .chain(super::schema::TOOLS.iter())
+        .chain(super::scripting::TOOLS.iter())
+        .chain(super::single_run::TOOLS.iter())
+        .chain(super::web::TOOLS.iter())
 }
 
-pub(super) fn without_scratch_root(message: &str, root: &Path) -> String {
-    let native = format!("{}{}", root.display(), std::path::MAIN_SEPARATOR);
-    let forward = native.replace('\\', "/");
-    message.replace(&native, "").replace(&forward, "")
+fn cue_package_clause(text: &str) -> String {
+    text.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !line.starts_with("//") && !line.starts_with('@'))
+        .and_then(|line| line.strip_prefix("package "))
+        .map(|rest| {
+            let rest = rest.split("//").next().unwrap_or(rest);
+            rest.trim().to_owned()
+        })
+        .unwrap_or_default()
 }
-
-pub(super) fn in_file(err: RunnerError, name: &str) -> RunnerError {
-    match err {
-        RunnerError::ToolExecution { tool_id, detail } => RunnerError::ToolExecution {
-            tool_id,
-            detail: format!("{name}: {detail}"),
-        },
-        RunnerError::ToolOutput { tool_id, detail } => RunnerError::ToolOutput {
-            tool_id,
-            detail: format!("{name}: {detail}"),
-        },
-        other @ (RunnerError::EmptyProducer
-        | RunnerError::UnknownCapability { .. }
-        | RunnerError::EmptyStages
-        | RunnerError::EmptyToolId { .. }
-        | RunnerError::UnknownTool { .. }
-        | RunnerError::EmptyClassIds { .. }
-        | RunnerError::EmptyStageSources { .. }
-        | RunnerError::DuplicateFile { .. }
-        | RunnerError::InvalidUtf8 { .. }
-        | RunnerError::MissingFile { .. }
-        | RunnerError::UnplaceableFinding { .. }) => other,
-    }
-}
-
-fn in_batch(err: RunnerError, index: usize, total: usize) -> RunnerError {
-    if total <= 1 {
-        return err;
-    }
-    match err {
-        RunnerError::ToolExecution { tool_id, detail } => RunnerError::ToolExecution {
-            tool_id,
-            detail: format!("batch {index}/{total}: {detail}"),
-        },
-        RunnerError::ToolOutput { tool_id, detail } => RunnerError::ToolOutput {
-            tool_id,
-            detail: format!("batch {index}/{total}: {detail}"),
-        },
-        other @ (RunnerError::EmptyProducer
-        | RunnerError::UnknownCapability { .. }
-        | RunnerError::EmptyStages
-        | RunnerError::EmptyToolId { .. }
-        | RunnerError::UnknownTool { .. }
-        | RunnerError::EmptyClassIds { .. }
-        | RunnerError::EmptyStageSources { .. }
-        | RunnerError::DuplicateFile { .. }
-        | RunnerError::InvalidUtf8 { .. }
-        | RunnerError::MissingFile { .. }
-        | RunnerError::UnplaceableFinding { .. }) => other,
-    }
-}
-
-pub(super) type DirGroups = std::collections::BTreeMap<String, Vec<(String, String, String)>>;
 
 pub(super) fn group_by_parent(root: &Path, pairs: &[(String, PathBuf)]) -> DirGroups {
     let mut groups = DirGroups::new();
@@ -562,28 +514,80 @@ pub(super) fn group_by_parent(root: &Path, pairs: &[(String, PathBuf)]) -> DirGr
     groups
 }
 
-fn cue_package_clause(text: &str) -> String {
-    text.lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty() && !line.starts_with("//") && !line.starts_with('@'))
-        .and_then(|line| line.strip_prefix("package "))
-        .map(|rest| {
-            let rest = rest.split("//").next().unwrap_or(rest);
-            rest.trim().to_owned()
-        })
-        .unwrap_or_default()
+fn in_batch(err: RunnerError, index: usize, total: usize) -> RunnerError {
+    if total <= 1 {
+        return err;
+    }
+    match err {
+        RunnerError::ToolExecution { tool_id, detail } => RunnerError::ToolExecution {
+            tool_id,
+            detail: format!("batch {index}/{total}: {detail}"),
+        },
+        RunnerError::ToolOutput { tool_id, detail } => RunnerError::ToolOutput {
+            tool_id,
+            detail: format!("batch {index}/{total}: {detail}"),
+        },
+        other @ (RunnerError::EmptyProducer
+        | RunnerError::UnknownCapability { .. }
+        | RunnerError::EmptyStages
+        | RunnerError::EmptyToolId { .. }
+        | RunnerError::UnknownTool { .. }
+        | RunnerError::EmptyClassIds { .. }
+        | RunnerError::EmptyStageSources { .. }
+        | RunnerError::DuplicateFile { .. }
+        | RunnerError::InvalidUtf8 { .. }
+        | RunnerError::MissingFile { .. }
+        | RunnerError::UnplaceableFinding { .. }) => other,
+    }
+}
+
+pub(super) fn in_file(err: RunnerError, name: &str) -> RunnerError {
+    match err {
+        RunnerError::ToolExecution { tool_id, detail } => RunnerError::ToolExecution {
+            tool_id,
+            detail: format!("{name}: {detail}"),
+        },
+        RunnerError::ToolOutput { tool_id, detail } => RunnerError::ToolOutput {
+            tool_id,
+            detail: format!("{name}: {detail}"),
+        },
+        other @ (RunnerError::EmptyProducer
+        | RunnerError::UnknownCapability { .. }
+        | RunnerError::EmptyStages
+        | RunnerError::EmptyToolId { .. }
+        | RunnerError::UnknownTool { .. }
+        | RunnerError::EmptyClassIds { .. }
+        | RunnerError::EmptyStageSources { .. }
+        | RunnerError::DuplicateFile { .. }
+        | RunnerError::InvalidUtf8 { .. }
+        | RunnerError::MissingFile { .. }
+        | RunnerError::UnplaceableFinding { .. }) => other,
+    }
 }
 
 pub(super) fn real_launcher(path: &Path) -> PathBuf {
-    match std::fs::canonicalize(path) {
+    match fs::canonicalize(path) {
         Ok(real) => dx_path::without_verbatim(&real),
         Err(_) => path.to_path_buf(),
     }
 }
 
+pub(super) fn without_scratch_root(message: &str, root: &Path) -> String {
+    let native = format!("{}{}", root.display(), MAIN_SEPARATOR);
+    let forward = native.replace('\\', "/");
+    message.replace(&native, "").replace(&forward, "")
+}
+
+pub(super) fn without_scratch_url(message: &str, root: &Path) -> String {
+    let root = root.to_string_lossy().replace('\\', "/");
+    let root = root.trim_start_matches('/');
+    message.replace(&format!("file:///{root}/"), "")
+}
+
 #[cfg(test)]
 mod cue_package_clause_tests {
     use super::cue_package_clause;
+    use std::path::MAIN_SEPARATOR;
 
     #[test]
     fn clause_ignores_comments_and_attributes() {
@@ -609,7 +613,7 @@ mod scratch_root_tests {
         } else {
             "/s/dx-scratch-a"
         };
-        let sep = std::path::MAIN_SEPARATOR;
+        let sep = MAIN_SEPARATOR;
         let message = format!("originally at: {root}{sep}m{sep}a.fbs:2");
         assert_eq!(
             without_scratch_root(&message, Path::new(root)),

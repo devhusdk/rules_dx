@@ -1,33 +1,12 @@
-use std::collections::BTreeMap;
-use std::path::Path;
-
+use super::check::ToolDef;
+use super::{RealBackend, RealTool, RunnerError, StagedPair, StagedScratch, execution, parsed};
+use alloc::collections::BTreeMap;
 use quality_adapter::api_spec_preflight::{self, Problem};
 use quality_adapter::launch::ResolvedTool;
 use quality_adapter::parsers::FileFinding;
 use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity, commands, parsers};
-
-use super::check::ToolDef;
-use super::{RealBackend, RealTool, RunnerError, StagedPair, StagedScratch, execution, parsed};
-
-fn preflight_finding(root: &Path, problem: Problem) -> FileFinding {
-    FileFinding {
-        file: root.to_string_lossy().into_owned(),
-        finding: Finding {
-            tool_id: "redocly".to_owned(),
-            rule_id: problem.rule.to_owned(),
-            message: problem.message,
-            severity: ToolSeverity::Error,
-            start: TextPosition {
-                line: problem.line,
-                column: problem.column,
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
-    }
-}
+use std::fs;
+use std::path::Path;
 
 pub(super) const TOOL: ToolDef = ToolDef {
     id: "redocly",
@@ -46,7 +25,7 @@ impl RealBackend {
         let Some(cfg) = config else {
             return Err(execution(tool_id, "redocly has no config".to_owned()));
         };
-        let cfg_text = std::fs::read_to_string(cfg)
+        let cfg_text = fs::read_to_string(cfg)
             .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
         api_spec_preflight::check_config(&cfg_text).map_err(|err| execution(tool_id, err))?;
         let every: Vec<&StagedPair> = staged
@@ -57,9 +36,9 @@ impl RealBackend {
             .collect();
         let mut docs = BTreeMap::new();
         for (workspace, absolute) in &every {
-            let bytes = std::fs::read(absolute)
+            let bytes = fs::read(absolute)
                 .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
-            docs.insert(
+            let _unused = docs.insert(
                 workspace.clone(),
                 String::from_utf8_lossy(&bytes).into_owned(),
             );
@@ -108,5 +87,25 @@ impl RealBackend {
             )?);
         }
         Ok(findings)
+    }
+}
+
+fn preflight_finding(root: &Path, problem: Problem) -> FileFinding {
+    FileFinding {
+        file: root.to_string_lossy().into_owned(),
+        finding: Finding {
+            tool_id: "redocly".to_owned(),
+            rule_id: problem.rule.to_owned(),
+            message: problem.message,
+            severity: ToolSeverity::Error,
+            start: TextPosition {
+                line: problem.line,
+                column: problem.column,
+            },
+            end: None,
+            suggestions: Vec::new(),
+            encoding: ColumnEncoding::Scalars,
+            related: Vec::new(),
+        },
     }
 }

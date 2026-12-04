@@ -2,6 +2,8 @@ use quality_adapter::{commands, parsers};
 
 use super::check::ToolDef;
 use super::{Path, PathBuf, RealBackend, RunnerError, execution, parsed, reanchor};
+use alloc::collections::BTreeSet;
+use std::fs;
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -63,7 +65,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
             {
-                RealBackend::read_notebooks_any(tool_id, pairs)?;
+                let _unused = RealBackend::read_notebooks_any(tool_id, pairs)?;
                 backend.check_files(
                     tool_id,
                     tool,
@@ -112,7 +114,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     let mut script_path = absolute.clone().into_os_string();
                     script_path.push(".py");
                     let script_path = PathBuf::from(script_path);
-                    std::fs::write(&script_path, &script.source).map_err(|err| {
+                    fs::write(&script_path, &script.source).map_err(|err| {
                         execution(tool_id, format!("{workspace}: write cell script: {err}"))
                     })?;
                     checked_pairs.push((format!("{workspace}.py"), script_path));
@@ -147,7 +149,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     tool_id,
                     parsers::parse_ty(&out.stdout, out.code, &workspaces),
                 )?;
-                let checked: std::collections::BTreeSet<&str> = checked_pairs
+                let checked: alloc::collections::BTreeSet<&str> = checked_pairs
                     .iter()
                     .map(|(workspace, _)| workspace.as_str())
                     .collect();
@@ -249,7 +251,7 @@ impl RealBackend {
             if absolute.extension().and_then(|ext| ext.to_str()) != Some("ipynb") {
                 continue;
             }
-            let bytes = std::fs::read(absolute)
+            let bytes = fs::read(absolute)
                 .map_err(|err| execution(tool_id, format!("{workspace}: read notebook: {err}")))?;
             let text = String::from_utf8(bytes).map_err(|err| {
                 execution(
@@ -257,7 +259,8 @@ impl RealBackend {
                     format!("{workspace}: notebook is not UTF-8: {err}"),
                 )
             })?;
-            validate(&text).map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?;
+            let _unused =
+                validate(&text).map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?;
             notebooks.push((absolute.to_string_lossy().into_owned(), text));
         }
         Ok(notebooks)

@@ -1,33 +1,13 @@
-use std::path::{Path, PathBuf};
-
+use super::check::ToolDef;
+use super::{RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, parsed};
+use core::slice;
 use quality_adapter::kubernetes_preflight::{self, Document, Problem};
 use quality_adapter::parsers::{FileFinding, KubeconformTarget};
 use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity, commands, parsers};
-
-use super::check::ToolDef;
-use super::{RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, parsed};
+use std::fs;
+use std::path::{Path, PathBuf};
 
 const DOCS_REL: &str = "dx-kubeconform/docs";
-
-pub(super) fn preflight_finding(file: &Path, problem: Problem) -> FileFinding {
-    FileFinding {
-        file: file.to_string_lossy().into_owned(),
-        finding: Finding {
-            tool_id: "kubeconform".to_owned(),
-            rule_id: problem.rule.to_owned(),
-            message: problem.message,
-            severity: ToolSeverity::Error,
-            start: TextPosition {
-                line: problem.line,
-                column: problem.column,
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
-    }
-}
 
 pub(super) const TOOL: ToolDef = ToolDef {
     id: "kubeconform",
@@ -49,7 +29,7 @@ impl RealBackend {
         let mut findings = Vec::new();
         let mut owned: Vec<(String, String, Vec<Document>)> = Vec::new();
         for (workspace, absolute) in &staged.pairs {
-            let bytes = std::fs::read(absolute)
+            let bytes = fs::read(absolute)
                 .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
             let checked = kubernetes_preflight::check_file(workspace, &bytes);
             if !delegated {
@@ -76,7 +56,7 @@ impl RealBackend {
                 })
                 .collect();
             for path in &tool.upstream_diagnostics {
-                let bytes = std::fs::read(path)
+                let bytes = fs::read(path)
                     .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
                 let code = i32::from(failing_upstream(&bytes));
                 findings.extend(parsed(
@@ -102,20 +82,20 @@ impl RealBackend {
         owned: &[(String, String, Vec<Document>)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
         let tool = kubeconform;
-        let config_bytes = std::fs::read(config_path)
+        let config_bytes = fs::read(config_path)
             .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
         let config = commands::kubeconform_config(config_path, &config_bytes)
             .map_err(|err| execution(tool_id, err))?;
         let docs_dir = scratch
             .resolve(Path::new(DOCS_REL))
             .map_err(|err| execution(tool_id, format!("scratch docs: {err}")))?;
-        std::fs::create_dir_all(&docs_dir)
+        fs::create_dir_all(&docs_dir)
             .map_err(|err| execution(tool_id, format!("scratch docs: {err}")))?;
         let mut written: Vec<(String, usize, usize)> = Vec::new();
         for (index, (_, _, documents)) in owned.iter().enumerate() {
             for (at, document) in documents.iter().enumerate() {
                 let path: PathBuf = docs_dir.join(format!("{}.yaml", written.len()));
-                std::fs::write(&path, &document.text)
+                fs::write(&path, &document.text)
                     .map_err(|err| execution(tool_id, format!("write document: {err}")))?;
                 written.push((path.to_string_lossy().into_owned(), index, at));
             }
@@ -131,7 +111,7 @@ impl RealBackend {
                 Some(KubeconformTarget {
                     reported,
                     file: absolute,
-                    documents: std::slice::from_ref(document),
+                    documents: core::slice::from_ref(document),
                 })
             })
             .collect();
@@ -152,4 +132,24 @@ impl RealBackend {
 fn failing_upstream(bytes: &[u8]) -> bool {
     let text = String::from_utf8_lossy(bytes);
     text.contains("\"statusInvalid\"") || text.contains("\"statusError\"")
+}
+
+pub(super) fn preflight_finding(file: &Path, problem: Problem) -> FileFinding {
+    FileFinding {
+        file: file.to_string_lossy().into_owned(),
+        finding: Finding {
+            tool_id: "kubeconform".to_owned(),
+            rule_id: problem.rule.to_owned(),
+            message: problem.message,
+            severity: ToolSeverity::Error,
+            start: TextPosition {
+                line: problem.line,
+                column: problem.column,
+            },
+            end: None,
+            suggestions: Vec::new(),
+            encoding: ColumnEncoding::Scalars,
+            related: Vec::new(),
+        },
+    }
 }

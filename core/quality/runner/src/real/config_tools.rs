@@ -1,14 +1,27 @@
-use quality_adapter::parsers::FileFinding;
-use quality_adapter::{
-    ColumnEncoding, Finding, TextPosition, ToolSeverity, commands, parsers, regal_preflight,
-    terraform_preflight,
-};
-
 use super::check::{ToolDef, group_by_parent, without_scratch_url};
 use super::{
     DEADNIX_SHIPPED, Path, PathBuf, RealBackend, RealTool, RunnerError, config_lines,
     dependency_failure, execution, parsed, reanchor, staging, yamlfmt_document_start,
 };
+use quality_adapter::parsers::FileFinding;
+use quality_adapter::{
+    ColumnEncoding, Finding, TextPosition, ToolSeverity, commands, parsers, regal_preflight,
+    terraform_preflight,
+};
+use std::env;
+use std::fs;
+use std::fs::File;
+use std::io::BufWriter;
+use std::io::Error;
+use std::io::ErrorKind;
+use std::io::Result;
+
+const ARM_DIR_REL: &str = "dx-bicep-arm";
+
+const DOCKER_ARCHIVE_REL: &str = "dx-oci-image.tar";
+
+/// Trivy reads `--input` as `path:tag`, so a Windows drive letter breaks an absolute path; the scan runs from the scratch root with this relative one.
+const OCI_LAYOUT_DIR_REL: &str = "dx-oci-layout";
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -43,10 +56,10 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let Some(config) = config else {
                 return Err(execution(tool_id, "regal needs a config path".to_owned()));
             };
-            let text = std::fs::read_to_string(config)
+            let text = fs::read_to_string(config)
                 .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
             regal_preflight::check_config(&text).map_err(|err| execution(tool_id, err))?;
-            std::fs::create_dir_all(scratch.root().join(".regal"))
+            fs::create_dir_all(scratch.root().join(".regal"))
                 .map_err(|err| execution(tool_id, format!("stage .regal: {err}")))?;
             let relative: Vec<&Path> = pairs
                 .iter()
@@ -86,7 +99,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 for (workspace, absolute) in pairs {
                     let invocation = commands::opa_fmt_check(&tool.binary, absolute);
                     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                    let input = std::fs::read(absolute)
+                    let input = fs::read(absolute)
                         .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
                     let file = absolute.to_string_lossy();
                     findings.extend(parsed(
@@ -113,7 +126,10 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     tool_id,
                     parsers::parse_opa_check(&out.stdout, &out.stderr, out.code, &known),
                 )?;
-                let reported: Vec<String> = findings.iter().map(|f| f.file.clone()).collect();
+                let reported: Vec<String> = findings
+                    .iter()
+                    .map(|item_value| item_value.file.clone())
+                    .collect();
                 findings.retain(|found| strs.contains(&found.file.as_str()));
                 if findings.is_empty() && !reported.is_empty() {
                     return Err(dependency_failure(
@@ -333,7 +349,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     "trivy_image_config needs the image layout path".to_owned(),
                 ));
             };
-            let source = std::env::current_dir()
+            let source = env::current_dir()
                 .map_err(|err| execution(tool_id, format!("working directory: {err}")))?
                 .join(layout);
             let layout = scratch.root().join(OCI_LAYOUT_DIR_REL);
@@ -377,7 +393,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             if configs.is_empty() {
                 return Ok(Vec::new());
             }
-            let cwd = std::env::current_dir()
+            let cwd = env::current_dir()
                 .map_err(|err| execution(tool_id, format!("working directory: {err}")))?;
             let source = cwd.join(layout);
             let archive = scratch.root().join(DOCKER_ARCHIVE_REL);
@@ -657,6 +673,31 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
 ];
 
+const TRIVY_DEFAULT_SEVERITIES: &str = include_str!("../../../configs/trivy_config/config.txt");
+
+const ZIZMOR_DEFAULT_PERSONA: &str = include_str!("../../../configs/zizmor/config.txt");
+
+fn copy_layout(from: &Path, to: &Path) -> Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if fs::metadata(entry.path())?.is_dir() {
+            copy_layout(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
+fn digest_of<'a>(value: &'a serde_json::Value, what: &str) -> Result<&'a str> {
+    value
+        .get("digest")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| invalid(format!("{what} has no digest")))
+}
+
 fn helm_chart_root(tool: &RealTool) -> Option<String> {
     let (_, bytes) = tool
         .tool_files
@@ -664,6 +705,155 @@ fn helm_chart_root(tool: &RealTool) -> Option<String> {
         .find(|(rel, _)| rel == "dx-helm/context.json")?;
     let doc: serde_json::Value = serde_json::from_slice(bytes).ok()?;
     Some(doc.get("chart_root")?.as_str()?.to_owned())
+}
+
+fn invalid(detail: String) -> Error {
+    Error::new(ErrorKind::InvalidData, detail)
+}
+
+fn layout_blob(layout: &Path, digest: &str) -> Result<(String, PathBuf)> {
+    let hex = digest
+        .strip_prefix("sha256:")
+        .filter(|hex| !hex.is_empty() && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .ok_or_else(|| invalid(format!("unsupported digest {digest:?}")))?;
+    Ok((
+        format!("blobs/sha256/{hex}"),
+        layout.join("blobs").join("sha256").join(hex),
+    ))
+}
+
+fn layout_to_docker_archive(layout: &Path, archive: &Path) -> Result<()> {
+    let read_json = |path: &Path| -> Result<serde_json::Value> {
+        serde_json::from_slice(&fs::read(path)?)
+            .map_err(|err| invalid(format!("{}: {err}", path.display())))
+    };
+    let mut document = read_json(&layout.join("index.json"))?;
+    let manifest = loop {
+        let Some(next) = document
+            .get("manifests")
+            .and_then(serde_json::Value::as_array)
+        else {
+            break document;
+        };
+        let first = next
+            .first()
+            .ok_or_else(|| invalid("index lists no manifest".to_owned()))?;
+        let (_, path) = layout_blob(layout, digest_of(first, "index entry")?)?;
+        document = read_json(&path)?;
+    };
+    let config = manifest
+        .get("config")
+        .ok_or_else(|| invalid("manifest has no config".to_owned()))?;
+    let layers = manifest
+        .get("layers")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| invalid("manifest has no layers".to_owned()))?;
+    let config_member = layout_blob(layout, digest_of(config, "config")?)?;
+    let config_name = config_member.0.clone();
+    let mut members = vec![config_member];
+    for layer in layers {
+        let member = layout_blob(layout, digest_of(layer, "layer")?)?;
+        if !members.iter().any(|(name, _)| *name == member.0) {
+            members.push(member);
+        }
+    }
+    let listing = serde_json::json!([{
+        "Config": config_name,
+        "RepoTags": [],
+        "Layers": layers
+            .iter()
+            .map(|layer| digest_of(layer, "layer").and_then(|digest| layout_blob(layout, digest)))
+            .map(|member| member.map(|(name, _)| name))
+            .collect::<Result<Vec<_>>>()?,
+    }])
+    .to_string();
+    let mut out = dx_archive::TarStream::new(BufWriter::new(File::create(archive)?));
+    out.add_file_from(
+        "manifest.json",
+        listing.len() as u64,
+        &mut listing.as_bytes(),
+        0o644,
+    )?;
+    for (name, path) in &members {
+        let size = fs::metadata(path)?.len();
+        out.add_file_from(name, size, &mut File::open(path)?, 0o644)?;
+    }
+    let _unused = out.finish()?;
+    Ok(())
+}
+
+fn module_source_finding(
+    tool_id: &str,
+    name: &str,
+    problem: terraform_preflight::Problem,
+) -> FileFinding {
+    FileFinding {
+        file: name.to_owned(),
+        finding: Finding {
+            tool_id: tool_id.to_owned(),
+            rule_id: terraform_preflight::RULE_MODULE_SOURCE.to_owned(),
+            message: problem.message,
+            severity: ToolSeverity::Error,
+            start: TextPosition {
+                line: problem.line,
+                column: problem.column,
+            },
+            end: None,
+            suggestions: Vec::new(),
+            encoding: ColumnEncoding::Scalars,
+            related: Vec::new(),
+        },
+    }
+}
+
+fn scan_bicep(
+    backend: &RealBackend,
+    call: &super::check::CheckCall<'_>,
+    cache: &Path,
+    severities: &[&str],
+    bicep: &Path,
+) -> Result<Vec<parsers::FileFinding>, RunnerError> {
+    let tool_id = call.tool_id;
+    let scratch = &call.staged.scratch;
+    let arm_dir = scratch.root().join(ARM_DIR_REL);
+    fs::create_dir_all(&arm_dir).map_err(|err| execution(tool_id, format!("arm dir: {err}")))?;
+    let mut built: Vec<(String, &Path)> = Vec::new();
+    for (index, (workspace, absolute)) in call.staged.pairs.iter().enumerate() {
+        let invocation = commands::bicep_build_stdout(bicep, absolute);
+        let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
+        if out.code != Some(0) && parsers::bicep_build_compile_error(&out.stderr) {
+            continue;
+        }
+        if out.code != Some(0) {
+            return Err(execution(
+                tool_id,
+                format!(
+                    "bicep build {workspace} failed: {}",
+                    String::from_utf8_lossy(&out.stderr).trim()
+                ),
+            ));
+        }
+        let name = format!("{index}.json");
+        fs::write(arm_dir.join(&name), &out.stdout)
+            .map_err(|err| execution(tool_id, format!("write {name}: {err}")))?;
+        built.push((name, absolute.as_path()));
+    }
+    if built.is_empty() {
+        return Ok(Vec::new());
+    }
+    let names: Vec<&str> = built.iter().map(|(name, _)| name.as_str()).collect();
+    let invocation = commands::trivy_config_check(&call.tool.binary, &arm_dir, cache, severities);
+    let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
+    let report = parsers::parse_trivy_config(&out.stdout, &out.stderr, out.code, &names);
+    let mut findings = parsed(tool_id, report)?;
+    for found in &mut findings {
+        if let Some((_, absolute)) = built.iter().find(|(name, _)| *name == found.file) {
+            found.file = absolute.to_string_lossy().into_owned();
+        }
+        found.finding.start = TextPosition { line: 1, column: 1 };
+        found.finding.end = None;
+    }
+    Ok(findings)
 }
 
 fn scan_chart(
@@ -706,20 +896,6 @@ fn scan_chart(
     Ok(findings)
 }
 
-fn terraform_module_problem(
-    tool_id: &str,
-    root: &Path,
-    name: &str,
-) -> Result<Option<FileFinding>, RunnerError> {
-    let path = Path::new(name);
-    if !terraform_preflight::is_terraform(path) {
-        return Ok(None);
-    }
-    let problem =
-        terraform_preflight::check_file(root, path).map_err(|err| execution(tool_id, err))?;
-    Ok(problem.map(|problem| module_source_finding(tool_id, name, problem)))
-}
-
 pub(super) fn terraform_init_problems(
     tool_id: &str,
     root: &Path,
@@ -756,184 +932,16 @@ pub(super) fn terraform_init_problems(
     Ok(findings)
 }
 
-fn module_source_finding(
+fn terraform_module_problem(
     tool_id: &str,
+    root: &Path,
     name: &str,
-    problem: terraform_preflight::Problem,
-) -> FileFinding {
-    FileFinding {
-        file: name.to_owned(),
-        finding: Finding {
-            tool_id: tool_id.to_owned(),
-            rule_id: terraform_preflight::RULE_MODULE_SOURCE.to_owned(),
-            message: problem.message,
-            severity: ToolSeverity::Error,
-            start: TextPosition {
-                line: problem.line,
-                column: problem.column,
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
+) -> Result<Option<FileFinding>, RunnerError> {
+    let path = Path::new(name);
+    if !terraform_preflight::is_terraform(path) {
+        return Ok(None);
     }
-}
-
-const TRIVY_DEFAULT_SEVERITIES: &str = include_str!("../../../configs/trivy_config/config.txt");
-const ZIZMOR_DEFAULT_PERSONA: &str = include_str!("../../../configs/zizmor/config.txt");
-
-const ARM_DIR_REL: &str = "dx-bicep-arm";
-
-const DOCKER_ARCHIVE_REL: &str = "dx-oci-image.tar";
-
-fn invalid(detail: String) -> std::io::Error {
-    std::io::Error::new(std::io::ErrorKind::InvalidData, detail)
-}
-
-fn layout_blob(layout: &Path, digest: &str) -> std::io::Result<(String, PathBuf)> {
-    let hex = digest
-        .strip_prefix("sha256:")
-        .filter(|hex| !hex.is_empty() && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        .ok_or_else(|| invalid(format!("unsupported digest {digest:?}")))?;
-    Ok((
-        format!("blobs/sha256/{hex}"),
-        layout.join("blobs").join("sha256").join(hex),
-    ))
-}
-
-fn digest_of<'a>(value: &'a serde_json::Value, what: &str) -> std::io::Result<&'a str> {
-    value
-        .get("digest")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| invalid(format!("{what} has no digest")))
-}
-
-fn layout_to_docker_archive(layout: &Path, archive: &Path) -> std::io::Result<()> {
-    let read_json = |path: &Path| -> std::io::Result<serde_json::Value> {
-        serde_json::from_slice(&std::fs::read(path)?)
-            .map_err(|err| invalid(format!("{}: {err}", path.display())))
-    };
-    let mut document = read_json(&layout.join("index.json"))?;
-    let manifest = loop {
-        let Some(next) = document
-            .get("manifests")
-            .and_then(serde_json::Value::as_array)
-        else {
-            break document;
-        };
-        let first = next
-            .first()
-            .ok_or_else(|| invalid("index lists no manifest".to_owned()))?;
-        let (_, path) = layout_blob(layout, digest_of(first, "index entry")?)?;
-        document = read_json(&path)?;
-    };
-    let config = manifest
-        .get("config")
-        .ok_or_else(|| invalid("manifest has no config".to_owned()))?;
-    let layers = manifest
-        .get("layers")
-        .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| invalid("manifest has no layers".to_owned()))?;
-    let config_member = layout_blob(layout, digest_of(config, "config")?)?;
-    let config_name = config_member.0.clone();
-    let mut members = vec![config_member];
-    for layer in layers {
-        let member = layout_blob(layout, digest_of(layer, "layer")?)?;
-        if !members.iter().any(|(name, _)| *name == member.0) {
-            members.push(member);
-        }
-    }
-    let listing = serde_json::json!([{
-        "Config": config_name,
-        "RepoTags": [],
-        "Layers": layers
-            .iter()
-            .map(|layer| digest_of(layer, "layer").and_then(|digest| layout_blob(layout, digest)))
-            .map(|member| member.map(|(name, _)| name))
-            .collect::<std::io::Result<Vec<_>>>()?,
-    }])
-    .to_string();
-    let mut out =
-        dx_archive::TarStream::new(std::io::BufWriter::new(std::fs::File::create(archive)?));
-    out.add_file_from(
-        "manifest.json",
-        listing.len() as u64,
-        &mut listing.as_bytes(),
-        0o644,
-    )?;
-    for (name, path) in &members {
-        let size = std::fs::metadata(path)?.len();
-        out.add_file_from(name, size, &mut std::fs::File::open(path)?, 0o644)?;
-    }
-    out.finish()?;
-    Ok(())
-}
-
-/// Trivy reads `--input` as `path:tag`, so a Windows drive letter breaks an absolute path; the scan runs from the scratch root with this relative one.
-const OCI_LAYOUT_DIR_REL: &str = "dx-oci-layout";
-
-fn copy_layout(from: &Path, to: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for entry in std::fs::read_dir(from)? {
-        let entry = entry?;
-        let target = to.join(entry.file_name());
-        if std::fs::metadata(entry.path())?.is_dir() {
-            copy_layout(&entry.path(), &target)?;
-        } else {
-            std::fs::copy(entry.path(), &target)?;
-        }
-    }
-    Ok(())
-}
-
-fn scan_bicep(
-    backend: &RealBackend,
-    call: &super::check::CheckCall<'_>,
-    cache: &Path,
-    severities: &[&str],
-    bicep: &Path,
-) -> Result<Vec<parsers::FileFinding>, RunnerError> {
-    let tool_id = call.tool_id;
-    let scratch = &call.staged.scratch;
-    let arm_dir = scratch.root().join(ARM_DIR_REL);
-    std::fs::create_dir_all(&arm_dir)
-        .map_err(|err| execution(tool_id, format!("arm dir: {err}")))?;
-    let mut built: Vec<(String, &Path)> = Vec::new();
-    for (index, (workspace, absolute)) in call.staged.pairs.iter().enumerate() {
-        let invocation = commands::bicep_build_stdout(bicep, absolute);
-        let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
-        if out.code != Some(0) && parsers::bicep_build_compile_error(&out.stderr) {
-            continue;
-        }
-        if out.code != Some(0) {
-            return Err(execution(
-                tool_id,
-                format!(
-                    "bicep build {workspace} failed: {}",
-                    String::from_utf8_lossy(&out.stderr).trim()
-                ),
-            ));
-        }
-        let name = format!("{index}.json");
-        std::fs::write(arm_dir.join(&name), &out.stdout)
-            .map_err(|err| execution(tool_id, format!("write {name}: {err}")))?;
-        built.push((name, absolute.as_path()));
-    }
-    if built.is_empty() {
-        return Ok(Vec::new());
-    }
-    let names: Vec<&str> = built.iter().map(|(name, _)| name.as_str()).collect();
-    let invocation = commands::trivy_config_check(&call.tool.binary, &arm_dir, cache, severities);
-    let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
-    let report = parsers::parse_trivy_config(&out.stdout, &out.stderr, out.code, &names);
-    let mut findings = parsed(tool_id, report)?;
-    for found in &mut findings {
-        if let Some((_, absolute)) = built.iter().find(|(name, _)| *name == found.file) {
-            found.file = absolute.to_string_lossy().into_owned();
-        }
-        found.finding.start = TextPosition { line: 1, column: 1 };
-        found.finding.end = None;
-    }
-    Ok(findings)
+    let problem =
+        terraform_preflight::check_file(root, path).map_err(|err| execution(tool_id, err))?;
+    Ok(problem.map(|problem| module_source_finding(tool_id, name, problem)))
 }

@@ -1,31 +1,7 @@
-use quality_adapter::parsers;
-
 use super::check::{CheckCall, ToolDef};
 use super::{Invocation, Path, RealBackend, RunnerError, commands, execution, parsed};
-
-pub(super) fn paths<'a>(call: &'a CheckCall<'a>) -> (Vec<&'a Path>, Vec<String>) {
-    let refs = call
-        .staged
-        .pairs
-        .iter()
-        .map(|(_, absolute)| absolute.as_path())
-        .collect();
-    let names = call
-        .staged
-        .pairs
-        .iter()
-        .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
-        .collect();
-    (refs, names)
-}
-
-fn run(
-    backend: &RealBackend,
-    call: &CheckCall<'_>,
-    invocation: &Invocation,
-) -> Result<quality_adapter::exec::ChildOutput, RunnerError> {
-    backend.run(call.tool_id, call.tool, invocation, &call.staged.scratch)
-}
+use quality_adapter::exec::ChildOutput;
+use quality_adapter::parsers;
 
 /// Tools that check every file in one process and parse its output.
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -141,3 +117,27 @@ pub(super) const TOOLS: &[ToolDef] = &[
         },
     },
 ];
+
+pub(super) fn paths<'a>(call: &'a CheckCall<'a>) -> (Vec<&'a Path>, Vec<String>) {
+    let refs = call
+        .staged
+        .pairs
+        .iter()
+        .map(|(_, absolute)| absolute.as_path())
+        .collect();
+    let names = call
+        .staged
+        .pairs
+        .iter()
+        .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+        .collect();
+    (refs, names)
+}
+
+fn run(
+    backend: &RealBackend,
+    call: &CheckCall<'_>,
+    invocation: &Invocation,
+) -> Result<ChildOutput, RunnerError> {
+    backend.run(call.tool_id, call.tool, invocation, &call.staged.scratch)
+}

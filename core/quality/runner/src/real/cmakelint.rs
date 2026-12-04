@@ -1,38 +1,15 @@
-use std::path::Path;
-
-use quality_adapter::parsers::FileFinding;
-use quality_adapter::{commands, parsers};
-
 use super::check::ToolDef;
 use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
-
-const DEFAULT_CONFIG_REL: &str = "dx-cmakelint-default/.cmakelintrc";
-const DEFAULT_CONFIG_BYTES: &[u8] = include_bytes!("../../../configs/cmakelint/config.cmakelintrc");
+use quality_adapter::parsers::FileFinding;
+use quality_adapter::{commands, parsers};
+use std::fs;
+use std::path::Path;
 
 const CONFIG_KEYS: &[&str] = &["filter=", "spaces=", "linelength="];
 
-fn check_config(text: &str) -> Result<(), String> {
-    for (index, raw) in text.lines().enumerate() {
-        let line = raw.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if line == "quiet" {
-            return Err(format!(
-                "cmakelint config line {}: `quiet` is not supported because it drops the summary dx checks",
-                index + 1
-            ));
-        }
-        if !CONFIG_KEYS.iter().any(|key| line.starts_with(key)) {
-            return Err(format!(
-                "cmakelint config line {}: {line:?} is not one of {}; cmakelint would silently ignore it",
-                index + 1,
-                CONFIG_KEYS.join(", ")
-            ));
-        }
-    }
-    Ok(())
-}
+const DEFAULT_CONFIG_BYTES: &[u8] = include_bytes!("../../../configs/cmakelint/config.cmakelintrc");
+
+const DEFAULT_CONFIG_REL: &str = "dx-cmakelint-default/.cmakelintrc";
 
 pub(super) const TOOL: ToolDef = ToolDef {
     id: "cmakelint",
@@ -58,7 +35,7 @@ impl RealBackend {
         }
         let scratch = &staged.scratch;
         let config_path = if let Some(path) = config {
-            let text = std::fs::read_to_string(path)
+            let text = fs::read_to_string(path)
                 .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
             check_config(&text).map_err(|err| execution(tool_id, err))?;
             path.to_path_buf()
@@ -67,10 +44,10 @@ impl RealBackend {
                 .resolve(Path::new(DEFAULT_CONFIG_REL))
                 .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
             if let Some(parent) = default.parent() {
-                std::fs::create_dir_all(parent)
+                fs::create_dir_all(parent)
                     .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
             }
-            std::fs::write(&default, DEFAULT_CONFIG_BYTES)
+            fs::write(&default, DEFAULT_CONFIG_BYTES)
                 .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
             default
         };
@@ -91,6 +68,29 @@ impl RealBackend {
             parsers::parse_cmakelint(&out.stdout, &out.stderr, out.code, &strs),
         )
     }
+}
+
+fn check_config(text: &str) -> Result<(), String> {
+    for (index, raw) in text.lines().enumerate() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line == "quiet" {
+            return Err(format!(
+                "cmakelint config line {}: `quiet` is not supported because it drops the summary dx checks",
+                index + 1
+            ));
+        }
+        if !CONFIG_KEYS.iter().any(|key| line.starts_with(key)) {
+            return Err(format!(
+                "cmakelint config line {}: {line:?} is not one of {}; cmakelint would silently ignore it",
+                index + 1,
+                CONFIG_KEYS.join(", ")
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

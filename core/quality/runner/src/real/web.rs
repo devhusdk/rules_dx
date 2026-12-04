@@ -6,6 +6,8 @@ use super::check::ToolDef;
 use super::{
     Path, PathBuf, RealBackend, TOMBI_REPORT_REL, execution, missing_base, parsed, reanchor,
 };
+use core::slice;
+use std::fs;
 
 const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
     include_str!("../../../configs/markdown_check/config.txt");
@@ -29,7 +31,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .map(|(workspace, absolute)| (workspace.as_str(), absolute.as_path()))
                 .collect();
             let kinds = match call.config {
-                Some(path) => std::fs::read_to_string(path)
+                Some(path) => fs::read_to_string(path)
                     .map_err(|err| execution(tool_id, format!("read {}: {err}", path.display())))?,
                 None => MARKDOWN_CHECK_DEFAULT_KINDS.to_owned(),
             };
@@ -97,7 +99,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 for (name, path) in strs.iter().zip(refs.iter()) {
                     let single = commands::taplo_format(
                         &tool.binary,
-                        std::slice::from_ref(path),
+                        core::slice::from_ref(path),
                         config,
                         true,
                     );
@@ -135,7 +137,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let report = scratch.root().join(TOMBI_REPORT_REL);
             if let Some(dir) = report.parent() {
-                std::fs::create_dir_all(dir).map_err(|err| {
+                fs::create_dir_all(dir).map_err(|err| {
                     execution(tool_id, format!("create {}: {err}", dir.display()))
                 })?;
             }
@@ -146,7 +148,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 commands::tombi_lint(&tool.binary, &refs, &report, &cwd_rel)
             };
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            let body = std::fs::read(&report).map_err(|err| {
+            let body = fs::read(&report).map_err(|err| {
                 execution(
                     tool_id,
                     format!(
@@ -289,7 +291,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             };
             let mut owned: Vec<(PathBuf, &PathBuf)> = Vec::with_capacity(pairs.len());
             for (workspace, absolute) in pairs {
-                let real = std::fs::canonicalize(absolute)
+                let real = fs::canonicalize(absolute)
                     .map_err(|err| execution(tool_id, format!("resolve {workspace}: {err}")))?;
                 owned.push((dx_path::without_verbatim(&real), absolute));
             }
@@ -435,7 +437,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 &workspaces,
                 |workspace| {
                     let (_, absolute) = pairs.iter().find(|(known, _)| known == workspace)?;
-                    std::fs::read_to_string(absolute).ok()
+                    fs::read_to_string(absolute).ok()
                 },
             );
             let mut findings = parsed(tool_id, report)?;

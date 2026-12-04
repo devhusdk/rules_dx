@@ -169,10 +169,10 @@ fn identity(event: &BuildFailureEvent) -> String {
     let items: Vec<String> = event
         .diagnostics
         .iter()
-        .map(|d| {
+        .map(|digit| {
             format!(
                 "{}|{:?}|{}|{:?}|{:?}|{:?}",
-                d.severity, d.code, d.message, d.path, d.line, d.column
+                digit.severity, digit.code, digit.message, digit.path, digit.line, digit.column
             )
         })
         .collect();

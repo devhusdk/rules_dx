@@ -354,16 +354,20 @@ fn parse_rendered(text: &str) -> Vec<ActionDiagnostic> {
         let trimmed = line.trim_start();
         if let Some(message) = trimmed
             .strip_prefix("= note: ")
-            .map(|m| ("note", m))
-            .or_else(|| trimmed.strip_prefix("= help: ").map(|m| ("help", m)))
+            .map(|module| ("note", module))
+            .or_else(|| {
+                trimmed
+                    .strip_prefix("= help: ")
+                    .map(|module| ("help", module))
+            })
         {
             push_related(last, rendered_related(message.0, first_line(message.1)));
             continue;
         }
         if let Some(message) = line
             .strip_prefix("note: ")
-            .map(|m| ("note", m))
-            .or_else(|| line.strip_prefix("help: ").map(|m| ("help", m)))
+            .map(|module| ("note", module))
+            .or_else(|| line.strip_prefix("help: ").map(|module| ("help", module)))
         {
             if push_related(last, rendered_related(message.0, first_line(message.1))) {
                 pending = Some(last.related.len() - 1);
@@ -388,7 +392,7 @@ fn parse_rendered(text: &str) -> Vec<ActionDiagnostic> {
             item.line = source_line;
             push_related(last, item);
         }
-        connector = !content.is_empty() && content.chars().all(|c| c == '|' || c == ' ');
+        connector = !content.is_empty() && content.chars().all(|ch| ch == '|' || ch == ' ');
     }
     prune_summaries(found)
 }
@@ -578,7 +582,14 @@ error: could not compile `app` (lib) due to 1 previous error
         let first: Vec<_> = found[0]
             .related
             .iter()
-            .map(|r| (r.role, r.message.as_str(), r.file.as_deref(), r.line))
+            .map(|right| {
+                (
+                    right.role,
+                    right.message.as_str(),
+                    right.file.as_deref(),
+                    right.line,
+                )
+            })
             .collect();
         assert_eq!(
             first,

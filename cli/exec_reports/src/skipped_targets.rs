@@ -150,7 +150,7 @@ fn group_with(
     labels.sort();
     labels.dedup();
     let languages = known_languages(json);
-    let constraints: Vec<&str> = languages.iter().map(|(c, _, _)| c.as_str()).collect();
+    let constraints: Vec<&str> = languages.iter().map(|(cand, _, _)| cand.as_str()).collect();
     let explained = if labels.is_empty() || constraints.is_empty() {
         Vec::new()
     } else {
@@ -446,7 +446,7 @@ mod tests {
 
     fn cached_in(root: &Path) -> impl Fn(&[&str], &[String]) -> Option<GraphCache> + '_ {
         move |constraints, labels| {
-            let mut argv: Vec<String> = constraints.iter().map(|c| (*c).to_owned()).collect();
+            let mut argv: Vec<String> = constraints.iter().map(|cand| (*cand).to_owned()).collect();
             argv.extend_from_slice(labels);
             Some(GraphCache::new(root, SKIPPED_TARGETS, &argv))
         }

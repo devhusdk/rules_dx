@@ -3,7 +3,7 @@ use quality_adapter::{buf_preflight, parsers};
 use super::check::{ToolDef, without_scratch_root};
 use super::{Path, PathBuf, RealBackend, RunnerError, commands, execution, parsed};
 
-pub(super) const TOOLS: &[ToolDef] = &[
+pub(in super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "buf",
         run: |backend, call| {

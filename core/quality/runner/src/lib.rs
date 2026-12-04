@@ -7,6 +7,8 @@
     )
 )]
 
+extern crate alloc;
+
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use dx_digest::{DIGEST_LEN, blake3 as digest};
@@ -18,7 +20,7 @@ use quality_result::{
 };
 
 pub mod entry;
-pub mod real;
+mod real;
 pub mod request;
 
 #[must_use]
@@ -94,9 +96,9 @@ fn state_digest(files: &BTreeMap<String, String>) -> [u8; 32] {
     digest(&canonical)
 }
 
-pub(crate) type Texts = BTreeMap<String, String>;
+pub(in crate) type Texts = BTreeMap<String, String>;
 
-pub(crate) fn full_selection(stages: &[StageSpec]) -> Vec<BTreeSet<String>> {
+pub(in crate) fn full_selection(stages: &[StageSpec]) -> Vec<BTreeSet<String>> {
     stages
         .iter()
         .map(|stage| stage.source_paths.iter().cloned().collect())
@@ -395,4 +397,4 @@ mod lib_gates;
 mod lib_pipeline;
 #[cfg(test)]
 #[path = "lib_synthetic.rs"]
-pub(crate) mod synthetic;
+pub(in crate) mod synthetic;

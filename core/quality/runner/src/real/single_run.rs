@@ -3,7 +3,7 @@ use quality_adapter::parsers;
 use super::check::{CheckCall, ToolDef};
 use super::{Invocation, Path, RealBackend, RunnerError, commands, execution, parsed};
 
-pub(super) fn paths<'a>(call: &'a CheckCall<'a>) -> (Vec<&'a Path>, Vec<String>) {
+pub(in super) fn paths<'a>(call: &'a CheckCall<'a>) -> (Vec<&'a Path>, Vec<String>) {
     let refs = call
         .staged
         .pairs
@@ -28,7 +28,7 @@ fn run(
 }
 
 /// Tools that check every file in one process and parse its output.
-pub(super) const TOOLS: &[ToolDef] = &[
+pub(in super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "hlint",
         run: |backend, call| {

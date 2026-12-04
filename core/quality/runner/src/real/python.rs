@@ -3,7 +3,7 @@ use quality_adapter::{commands, parsers};
 use super::check::ToolDef;
 use super::{Path, PathBuf, RealBackend, RunnerError, execution, parsed, reanchor};
 
-pub(super) const TOOLS: &[ToolDef] = &[
+pub(in super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "ruff",
         run: |backend, call| {
@@ -225,14 +225,14 @@ pub(super) const TOOLS: &[ToolDef] = &[
 ];
 
 impl RealBackend {
-    pub(super) fn read_notebooks(
+    pub(in super) fn read_notebooks(
         tool_id: &str,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<(String, String)>, RunnerError> {
         Self::read_notebooks_with(tool_id, pairs, quality_notebook::preflight)
     }
 
-    pub(super) fn read_notebooks_any(
+    pub(in super) fn read_notebooks_any(
         tool_id: &str,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<(String, String)>, RunnerError> {

@@ -9,7 +9,7 @@ use super::{
     missing_base, parent_rel, write_all,
 };
 
-pub(super) const BASE_TOOLS: &[&str] = &[
+pub(in super) const BASE_TOOLS: &[&str] = &[
     "bicep",
     "biome",
     "checkmake",
@@ -47,7 +47,7 @@ const FANTOMAS_EDITORCONFIG: &[u8] = b"root = true\n\n[*.{fs,fsi,fsx}]\nend_of_l
 
 const FSHARPLINT_CONTEXT_REL: &str = "dx-fsharplint/context.json";
 
-pub(super) struct FsharplintInputs {
+pub(in super) struct FsharplintInputs {
     pub compile: Vec<PathBuf>,
     pub refs: Vec<PathBuf>,
     pub defines: Vec<String>,
@@ -139,7 +139,7 @@ fn user_ships_selene_std<'a>(
 }
 
 impl RealBackend {
-    pub(super) fn mirror_tool_files(
+    pub(in super) fn mirror_tool_files(
         tool_id: &str,
         tool: &RealTool,
         staged: &[MirrorFile],
@@ -200,7 +200,7 @@ impl RealBackend {
         mirrors
     }
 
-    pub(super) fn stage_scratch(
+    pub(in super) fn stage_scratch(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -260,7 +260,7 @@ impl RealBackend {
         clippy::unused_self,
         reason = "same receiver shape as the sibling tool methods"
     )]
-    pub(super) fn config_abs(
+    pub(in super) fn config_abs(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -297,7 +297,7 @@ impl RealBackend {
             .transpose()
     }
 
-    pub(super) fn scalafix_classpath(
+    pub(in super) fn scalafix_classpath(
         tool_id: &str,
         tool: &RealTool,
         scratch: &Scratch,
@@ -322,7 +322,7 @@ impl RealBackend {
         Ok(classpath)
     }
 
-    pub(super) fn fsharplint_context(
+    pub(in super) fn fsharplint_context(
         tool_id: &str,
         tool: &RealTool,
         scratch: &Scratch,
@@ -381,7 +381,7 @@ impl RealBackend {
         })
     }
 
-    pub(super) fn rustfmt_edition(tool: &RealTool) -> Result<&str, RunnerError> {
+    pub(in super) fn rustfmt_edition(tool: &RealTool) -> Result<&str, RunnerError> {
         const TOOL_ID: &str = "rustfmt";
         tool.edition.as_deref().ok_or_else(|| {
             execution(
@@ -391,7 +391,7 @@ impl RealBackend {
         })
     }
 
-    pub(super) fn gofumpt_lang(tool: &RealTool) -> Result<&str, RunnerError> {
+    pub(in super) fn gofumpt_lang(tool: &RealTool) -> Result<&str, RunnerError> {
         const TOOL_ID: &str = "gofumpt";
         tool.edition.as_deref().ok_or_else(|| {
             execution(
@@ -401,7 +401,7 @@ impl RealBackend {
         })
     }
 
-    pub(super) fn latexindent_cruft(
+    pub(in super) fn latexindent_cruft(
         tool_id: &str,
         scratch: &Scratch,
     ) -> Result<PathBuf, RunnerError> {
@@ -411,7 +411,7 @@ impl RealBackend {
         Ok(dir)
     }
 
-    pub(super) fn biome_config_dir(
+    pub(in super) fn biome_config_dir(
         tool: &RealTool,
         scratch: &Scratch,
     ) -> Result<PathBuf, RunnerError> {
@@ -433,7 +433,7 @@ impl RealBackend {
         Ok(dir)
     }
 
-    pub(super) fn cwd_rel(tool_id: &str, config_rel: Option<&str>) -> String {
+    pub(in super) fn cwd_rel(tool_id: &str, config_rel: Option<&str>) -> String {
         match tool_id {
             "biome" | "buildifier" | "vale" | "staticcheck" | "tombi" => {
                 config_rel.map(parent_rel).unwrap_or_default()
@@ -447,7 +447,7 @@ impl RealBackend {
     }
 }
 
-pub(super) fn ansible_collections_roots<'a>(
+pub(in super) fn ansible_collections_roots<'a>(
     rels: impl IntoIterator<Item = &'a str>,
 ) -> Result<Vec<String>, String> {
     let mut owners: BTreeMap<(String, String), String> = BTreeMap::new();
@@ -484,7 +484,7 @@ pub(super) fn ansible_collections_roots<'a>(
     Ok(roots.into_iter().collect())
 }
 
-pub(super) fn qml_import_roots(
+pub(in super) fn qml_import_roots(
     tool_id: &str,
     context: &[StagedPair],
 ) -> Result<Vec<PathBuf>, RunnerError> {
@@ -522,7 +522,7 @@ pub(super) fn qml_import_roots(
     Ok(roots)
 }
 
-pub(super) fn place_qmllint_settings(
+pub(in super) fn place_qmllint_settings(
     tool_id: &str,
     config: &Path,
     sources: &[StagedPair],

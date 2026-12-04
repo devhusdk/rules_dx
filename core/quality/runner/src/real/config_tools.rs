@@ -10,7 +10,7 @@ use super::{
     dependency_failure, execution, parsed, reanchor, staging, yamlfmt_document_start,
 };
 
-pub(super) const TOOLS: &[ToolDef] = &[
+pub(in super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "cue",
         run: |backend, call| {
@@ -720,7 +720,7 @@ fn terraform_module_problem(
     Ok(problem.map(|problem| module_source_finding(tool_id, name, problem)))
 }
 
-pub(super) fn terraform_init_problems(
+pub(in super) fn terraform_init_problems(
     tool_id: &str,
     root: &Path,
     dir: &Path,

@@ -10,7 +10,7 @@ use super::{
 };
 
 #[cfg(test)]
-pub(super) fn placeholders(
+pub(in super) fn placeholders(
     path: &str,
     known: &BTreeSet<String>,
     extensions: &[&str],
@@ -340,7 +340,7 @@ fn fix_spec(tool_id: &str, format: bool) -> Option<&'static FixSpec> {
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum Route {
+pub(in super) enum Route {
     Keep,
     Spec {
         format: bool,
@@ -356,7 +356,7 @@ pub(super) enum Route {
     Rewrite(fn(&Path, &[&Path]) -> Invocation),
 }
 
-pub(super) enum Outcome {
+pub(in super) enum Outcome {
     Fixed,
     Kept,
     Failed(RunnerError),
@@ -651,7 +651,7 @@ fn text_of(current: &BTreeMap<String, String>, path: &String) -> Result<String, 
         .ok_or(RunnerError::MissingFile { path: path.clone() })
 }
 
-pub(super) struct FixSession<'a> {
+pub(in super) struct FixSession<'a> {
     backend: &'a RealBackend,
     capability: &'a str,
     known: &'a BTreeSet<String>,
@@ -659,7 +659,7 @@ pub(super) struct FixSession<'a> {
 }
 
 impl<'a> FixSession<'a> {
-    pub(super) fn new(
+    pub(in super) fn new(
         backend: &'a RealBackend,
         capability: &'a str,
         known: &'a BTreeSet<String>,
@@ -672,7 +672,7 @@ impl<'a> FixSession<'a> {
         }
     }
 
-    pub(super) fn fix(
+    pub(in super) fn fix(
         &mut self,
         index: usize,
         stage: &StageSpec,
@@ -780,7 +780,7 @@ impl<'a> FixSession<'a> {
         })
     }
 
-    pub(super) fn close(self) -> Result<(), RunnerError> {
+    pub(in super) fn close(self) -> Result<(), RunnerError> {
         let mut first = Ok(());
         for (_, session) in self.scratches {
             let closed = cleaned(&session.tool_id, session.scratch, ());
@@ -827,7 +827,7 @@ impl RealBackend {
         })
     }
 
-    pub(super) fn settle(
+    pub(in super) fn settle(
         tool_id: &str,
         path: &str,
         before: &str,
@@ -860,7 +860,7 @@ impl RealBackend {
             .map_err(|err| execution(tool_id, format!("{path}: {err}")))
     }
 
-    pub(super) fn reread_fixed(tool_id: &str, absolute: &Path) -> Result<String, RunnerError> {
+    pub(in super) fn reread_fixed(tool_id: &str, absolute: &Path) -> Result<String, RunnerError> {
         let fixed = std::fs::read(absolute)
             .map_err(|err| execution(tool_id, format!("re-read fixed file: {err}")))?;
         String::from_utf8(fixed).map_err(|err| RunnerError::ToolOutput {

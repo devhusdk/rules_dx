@@ -16,7 +16,7 @@ int main(int argc, char ** /*argv*/) {
   try {
     const std::array<float, kLength> input = {1, 2, 3, 4};
     std::array<float, kLength> output = {1, 1, 1, 1};
-    dx_rdc_axpy_cpu(kLength, kScale, input.data(), output.data());
+    dx_rdc_axpy_cpu(kLength, input.data(), output.data(), kScale);
     if (argc > kNeverArgc) {
       dx_exec_add_launch(0, nullptr, nullptr);
     }

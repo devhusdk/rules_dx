@@ -497,7 +497,7 @@ pub fn content_hash(json: &Value) -> String {
     let text = serde_json::to_string(&Value::Object(content)).unwrap_or_default();
     let digest = Md5::digest(text.replace('/', "\\/").as_bytes());
     digest.iter().fold(String::new(), |mut hex, byte| {
-        drop(write!(hex, "{byte:02x}"));
+        write!(hex, "{byte:02x}").unwrap_or_default();
         hex
     })
 }

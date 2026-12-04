@@ -399,9 +399,9 @@ mod tests {
         }
         let mut pins = String::from("PINS = {\n");
         for (tool, by_key) in by_tool {
-            drop(writeln!(pins, "    \"{tool}\": {{"));
+            writeln!(pins, "    \"{tool}\": {{").unwrap_or_default();
             for (key, hash) in by_key {
-                drop(writeln!(pins, "        \"{key}\": \"{hash}\","));
+                writeln!(pins, "        \"{key}\": \"{hash}\",").unwrap_or_default();
             }
             pins.push_str("    },\n");
         }

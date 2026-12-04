@@ -3,60 +3,86 @@
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::Path;
 
+/// Cyclonedx.
 pub mod cyclonedx;
 
-pub fn spdx_package_count(path: &std::path::Path) -> Option<usize> {
-    let bytes = std::fs::read(path).ok()?;
+/// Spdx package count.
+#[inline]
+pub fn spdx_package_count(path: &Path) -> Option<usize> {
+    let bytes = fs::read(path).ok()?;
     let doc = serde_json::from_slice::<serde_json::Value>(&bytes).ok()?;
     doc.get("packages")?.as_array().map(Vec::len)
 }
 
+/// SPDX VERSION.
 pub const SPDX_VERSION: &str = "SPDX-2.3";
 
+/// DATA LICENSE.
 pub const DATA_LICENSE: &str = "CC0-1.0";
 
+/// DOCUMENT ID.
 pub const DOCUMENT_ID: &str = "SPDXRef-DOCUMENT";
 
+/// SHA256.
 pub const SHA256: &str = "SHA256";
 
+/// NOASSERTION.
 pub const NOASSERTION: &str = "NOASSERTION";
 
+/// NONE.
 pub const NONE: &str = "NONE";
 
+/// DESCRIBES.
 pub const DESCRIBES: &str = "DESCRIBES";
 
+/// CONTAINS.
 pub const CONTAINS: &str = "CONTAINS";
 
+/// CREATED.
 pub const CREATED: &str = "1970-01-01T00:00:00Z";
 
+/// SpdxChecksum.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxChecksum {
+    /// Algorithm.
     pub algorithm: String,
+    /// Value.
     #[serde(rename = "checksumValue")]
     pub value: String,
 }
 
+/// SpdxExternalRef.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxExternalRef {
+    /// Category.
     #[serde(rename = "referenceCategory")]
     pub category: String,
+    /// Ref type.
     #[serde(rename = "referenceType")]
     pub ref_type: String,
+    /// Locator.
     #[serde(rename = "referenceLocator")]
     pub locator: String,
 }
 
+/// SpdxFile.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxFile {
+    /// Id.
     #[serde(rename = "SPDXID", default, skip_serializing_if = "String::is_empty")]
     pub id: String,
+    /// Name.
     #[serde(rename = "fileName", default)]
     pub name: String,
+    /// Checksums.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checksums: Vec<SpdxChecksum>,
 }
 
+/// SpdxRelationship.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxRelationship {
     #[serde(
@@ -64,31 +90,40 @@ pub struct SpdxRelationship {
         default,
         skip_serializing_if = "String::is_empty"
     )]
+    /// From.
     pub from: String,
     #[serde(
         rename = "relationshipType",
         default,
         skip_serializing_if = "String::is_empty"
     )]
+    /// Rel type.
     pub rel_type: String,
     #[serde(
         rename = "relatedSpdxElement",
         default,
         skip_serializing_if = "String::is_empty"
     )]
+    /// To.
     pub to: String,
 }
 
+/// SpdxCreationInfo.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxCreationInfo {
+    /// Created.
     pub created: String,
+    /// Creators.
     pub creators: Vec<String>,
 }
 
+/// SpdxPackage.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxPackage {
+    /// Id.
     #[serde(rename = "SPDXID", default, skip_serializing_if = "String::is_empty")]
     pub id: String,
+    /// Name.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
     #[serde(
@@ -96,27 +131,33 @@ pub struct SpdxPackage {
         rename = "versionInfo",
         skip_serializing_if = "String::is_empty"
     )]
+    /// Version.
     pub version: String,
     #[serde(
         default,
         rename = "licenseConcluded",
         skip_serializing_if = "String::is_empty"
     )]
+    /// License concluded.
     pub license_concluded: String,
     #[serde(
         default,
         rename = "licenseDeclared",
         skip_serializing_if = "String::is_empty"
     )]
+    /// License declared.
     pub license_declared: String,
     #[serde(
         default,
         rename = "copyrightText",
         skip_serializing_if = "String::is_empty"
     )]
+    /// Copyright.
     pub copyright: String,
+    /// Supplier.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub supplier: String,
+    /// Comment.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub comment: String,
     #[serde(
@@ -124,13 +165,16 @@ pub struct SpdxPackage {
         rename = "downloadLocation",
         skip_serializing_if = "String::is_empty"
     )]
+    /// Download location.
     pub download_location: String,
     #[serde(
         default,
         rename = "filesAnalyzed",
         skip_serializing_if = "Option::is_none"
     )]
+    /// Files analyzed.
     pub files_analyzed: Option<bool>,
+    /// Checksums.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checksums: Vec<SpdxChecksum>,
     #[serde(
@@ -138,17 +182,23 @@ pub struct SpdxPackage {
         rename = "externalRefs",
         skip_serializing_if = "Vec::is_empty"
     )]
+    /// External refs.
     pub external_refs: Vec<SpdxExternalRef>,
 }
 
+/// SpdxDocument.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxDocument {
+    /// Version.
     #[serde(rename = "spdxVersion")]
     pub version: String,
+    /// Data license.
     #[serde(rename = "dataLicense")]
     pub data_license: String,
+    /// Id.
     #[serde(rename = "SPDXID", default, skip_serializing_if = "String::is_empty")]
     pub id: String,
+    /// Name.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
     #[serde(
@@ -156,25 +206,33 @@ pub struct SpdxDocument {
         rename = "documentNamespace",
         skip_serializing_if = "String::is_empty"
     )]
+    /// Namespace.
     pub namespace: String,
     #[serde(
         default,
         rename = "creationInfo",
         skip_serializing_if = "Option::is_none"
     )]
+    /// Creation info.
     pub creation_info: Option<SpdxCreationInfo>,
+    /// Files.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<SpdxFile>,
+    /// Packages.
     #[serde(default)]
     pub packages: Vec<SpdxPackage>,
+    /// Relationships.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub relationships: Vec<SpdxRelationship>,
 }
 
+/// Document.
 pub type Document = SpdxDocument;
 
 impl SpdxDocument {
+    /// New.
     #[must_use]
+    #[inline]
     pub fn new(name: &str, namespace: &str, creators: &[&str]) -> Self {
         Self {
             version: SPDX_VERSION.to_owned(),
@@ -194,7 +252,9 @@ impl SpdxDocument {
     }
 }
 
+/// Describes.
 #[must_use]
+#[inline]
 pub fn describes(id: &str) -> SpdxRelationship {
     SpdxRelationship {
         from: DOCUMENT_ID.to_owned(),
@@ -203,7 +263,9 @@ pub fn describes(id: &str) -> SpdxRelationship {
     }
 }
 
+/// Contains.
 #[must_use]
+#[inline]
 pub fn contains(from: &str, to: &str) -> SpdxRelationship {
     SpdxRelationship {
         from: from.to_owned(),
@@ -212,7 +274,9 @@ pub fn contains(from: &str, to: &str) -> SpdxRelationship {
     }
 }
 
+/// Sha256 of.
 #[must_use]
+#[inline]
 pub fn sha256_of(checksums: &[SpdxChecksum]) -> Option<&str> {
     checksums
         .iter()
@@ -240,17 +304,23 @@ fn purl_parts(locator: &str) -> Option<(&str, Option<&str>)> {
     Some((name, version.filter(|version| !version.is_empty())))
 }
 
+/// Purl name.
 #[must_use]
+#[inline]
 pub fn purl_name(locator: &str) -> Option<&str> {
     purl_parts(locator).map(|(name, _)| name)
 }
 
+/// Purl version.
 #[must_use]
+#[inline]
 pub fn purl_version(locator: &str) -> Option<&str> {
     purl_parts(locator)?.1
 }
 
+/// License error.
 #[must_use]
+#[inline]
 pub fn license_error(field: &str, value: &str) -> Option<String> {
     if value.is_empty() || value == NOASSERTION || value == NONE {
         return None;
@@ -260,7 +330,9 @@ pub fn license_error(field: &str, value: &str) -> Option<String> {
         .map(|_| format!("sbom SPDX {field} '{value}' is not an SPDX license expression"))
 }
 
+/// Is element id.
 #[must_use]
+#[inline]
 pub fn is_element_id(id: &str) -> bool {
     id.strip_prefix("SPDXRef-").is_some_and(|rest| {
         !rest.is_empty()
@@ -270,7 +342,9 @@ pub fn is_element_id(id: &str) -> bool {
     })
 }
 
+/// Reference errors.
 #[must_use]
+#[inline]
 pub fn reference_errors(document: &SpdxDocument) -> Vec<String> {
     let mut errors = Vec::new();
     if document.id != DOCUMENT_ID {

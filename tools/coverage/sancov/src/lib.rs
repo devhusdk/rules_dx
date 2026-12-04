@@ -4,6 +4,7 @@
     reason = "runs the test and the pinned llvm tools, which exit on their own"
 )]
 
+use dx_error::stdio;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
@@ -105,7 +106,7 @@ fn run(args: &[OsString]) -> Result<u8, String> {
     let sources: Vec<&str> = list.lines().filter(|line| !line.is_empty()).collect();
     let lcov = dx_lcov::keep_sources(&lcov, &sources);
     if lcov.is_empty() && !sources.is_empty() {
-        dx_error::stdio::eprint_line(format_args!(
+        stdio::eprint_line(format_args!(
             "dx: no sancov line maps to a listed source of {}",
             test.display()
         ));
@@ -116,12 +117,14 @@ fn run(args: &[OsString]) -> Result<u8, String> {
     Ok(code)
 }
 
+/// Main.
+#[inline]
 pub fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     match run(&args) {
         Ok(code) => ExitCode::from(code),
         Err(error) => {
-            dx_error::stdio::eprint_line(format_args!("dx: {error}"));
+            stdio::eprint_line(format_args!("dx: {error}"));
             ExitCode::FAILURE
         }
     }

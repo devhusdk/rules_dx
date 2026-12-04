@@ -19,12 +19,15 @@ use dx_output::{FinishedCounts, OutputMode, command_finished, command_started, o
 use dx_plan::args::Invocation;
 use dx_plan::plan::{Consumer, DOCS_SITE_OUTPUT_GROUP, bep_path, plan_docs};
 use dx_plan::resolve::resolve;
+use std::env::consts;
+use std::io;
 use std::path::{Path, PathBuf};
 
 const DOCS_DEFAULT_PORT: u16 = 8000;
 
 const DOCS_DEFAULT_HOST: &str = "127.0.0.1";
 
+/// CODE SERVE FAILED.
 pub const CODE_SERVE_FAILED: &str = "serve_failed";
 
 fn preview_url(host: &str, port: u16) -> String {
@@ -43,15 +46,27 @@ fn opener_argv_for(os: &str, url: &str) -> Vec<String> {
 }
 
 fn opener_argv(url: &str) -> Vec<String> {
-    opener_argv_for(std::env::consts::OS, url)
+    opener_argv_for(consts::OS, url)
 }
 
+/// PreviewServer.
 pub trait PreviewServer {
-    fn bind(&self, host: &str, port: u16, root: &Path) -> std::io::Result<Box<dyn RunningPreview>>;
+    /// Bind.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    fn bind(&self, host: &str, port: u16, root: &Path) -> io::Result<Box<dyn RunningPreview>>;
 }
 
+/// RunningPreview.
 pub trait RunningPreview {
-    fn run(self: Box<Self>) -> std::io::Result<()>;
+    /// Run.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    fn run(self: Box<Self>) -> io::Result<()>;
 }
 
 struct StdPreview;
@@ -59,14 +74,14 @@ struct StdPreview;
 struct StdRunning(dx_docs_serve::Site);
 
 impl PreviewServer for StdPreview {
-    fn bind(&self, host: &str, port: u16, root: &Path) -> std::io::Result<Box<dyn RunningPreview>> {
+    fn bind(&self, host: &str, port: u16, root: &Path) -> io::Result<Box<dyn RunningPreview>> {
         let site = dx_docs_serve::Site::bind(host, port, root.to_path_buf(), "")?;
         Ok(Box::new(StdRunning(site)))
     }
 }
 
 impl RunningPreview for StdRunning {
-    fn run(self: Box<Self>) -> std::io::Result<()> {
+    fn run(self: Box<Self>) -> io::Result<()> {
         self.0.serve_until(&|| dx_process::interrupted().is_some())
     }
 }
@@ -111,6 +126,8 @@ fn serve_tree(
     Ok(dir.clone())
 }
 
+/// Execute docs.
+#[inline]
 pub fn execute_docs(invocation: &Invocation, env: Env<'_>) -> i32 {
     execute_docs_with(invocation, env, &StdPreview)
 }
@@ -124,6 +141,8 @@ struct DocsPlan {
 
 type BuiltSites = Result<Vec<PathBuf>, dx_error::DxError>;
 
+/// Execute docs with.
+#[inline]
 pub fn execute_docs_with(
     invocation: &Invocation,
     mut env: Env<'_>,

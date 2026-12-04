@@ -1,3 +1,8 @@
+use quality_adapter::parsers::avro::{avdl_imports, parse_avro};
+use quality_adapter::parsers::buf::{parse_buf_format, parse_buf_lint};
+use quality_adapter::parsers::capnp::parse_capnp;
+use quality_adapter::parsers::flatc::parse_flatc;
+use quality_adapter::parsers::thrift::parse_thrift;
 use quality_adapter::{buf_preflight, parsers};
 
 use super::check::{ToolDef, without_scratch_root};
@@ -38,13 +43,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     })?;
                     let found = parsed(
                         call.tool_id,
-                        parsers::parse_buf_format(
-                            &out.stdout,
-                            &out.stderr,
-                            out.code,
-                            &input,
-                            workspace,
-                        ),
+                        parse_buf_format(&out.stdout, &out.stderr, out.code, &input, workspace),
                     )?;
                     for mut item in found {
                         item.file = absolute.to_string_lossy().into_owned();
@@ -98,7 +97,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
                 let mut found = parsed(
                     call.tool_id,
-                    parsers::parse_buf_lint(
+                    parse_buf_lint(
                         if typecheck { &out.stderr } else { &out.stdout },
                         out.code,
                         &names,
@@ -121,7 +120,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                         backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
                     found.extend(parsed(
                         call.tool_id,
-                        parsers::parse_buf_lint(&out.stdout, out.code, &names, &context),
+                        parse_buf_lint(&out.stdout, out.code, &names, &context),
                     )?);
                 }
                 let mut owned = Vec::with_capacity(found.len());
@@ -167,7 +166,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 }
                 let found = parsed(
                     call.tool_id,
-                    parsers::parse_capnp(&out.stderr, out.code, &[workspace.as_str()]),
+                    parse_capnp(&out.stderr, out.code, &[workspace.as_str()]),
                 )?;
                 let scratch_prefix = format!("{}{}", root.display(), std::path::MAIN_SEPARATOR);
                 for mut item in found {
@@ -215,7 +214,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let name = file.to_string_lossy().into_owned();
                 let report = parsed(
                     call.tool_id,
-                    parsers::parse_flatc(&out.stdout, &out.stderr, out.code, &[name.as_str()]),
+                    parse_flatc(&out.stdout, &out.stderr, out.code, &[name.as_str()]),
                 )?;
                 declared_input_escape(call.tool_id, workspace, &root, &report.dependencies)?;
                 for mut item in report.findings {
@@ -269,7 +268,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let name = file.to_string_lossy().into_owned();
                 let report = parsed(
                     call.tool_id,
-                    parsers::parse_thrift(&out.stdout, &out.stderr, out.code, &[name.as_str()]),
+                    parse_thrift(&out.stdout, &out.stderr, out.code, &[name.as_str()]),
                 )?;
                 declared_input_escape(call.tool_id, workspace, &root, &report.dependencies)?;
                 let scratch_prefix = format!("{}{}", root.display(), std::path::MAIN_SEPARATOR);
@@ -330,7 +329,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let name = file.to_string_lossy().into_owned();
                 let found = parsed(
                     call.tool_id,
-                    parsers::parse_avro(&out.stdout, &out.stderr, out.code, &[name.as_str()]),
+                    parse_avro(&out.stdout, &out.stderr, out.code, &[name.as_str()]),
                 )?;
                 let scratch_prefix = format!("{}{}", root.display(), std::path::MAIN_SEPARATOR);
                 for mut item in found {
@@ -384,7 +383,7 @@ fn declared_input_escape(
 
 fn avdl_imports_outside(source: &str, file: &Path, root: &Path) -> Vec<String> {
     let dir = file.parent().unwrap_or(root);
-    parsers::avdl_imports(source)
+    avdl_imports(source)
         .into_iter()
         .map(|import| lexical_normal(&dir.join(import)))
         .filter(|path| !path.starts_with(root))

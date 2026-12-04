@@ -1,4 +1,7 @@
+use documentation_ir::proto::Symbol;
+/// Use.
 use documentation_ir::{decode_shard, validate_shard};
+use std::fs;
 
 const MARKERS: [&str; 3] = [
     "DX_SENTINEL_TSCONFIG",
@@ -7,7 +10,7 @@ const MARKERS: [&str; 3] = [
 ];
 
 fn read(var: &str) -> String {
-    std::fs::read_to_string(dx_testing::env_file(var)).expect("read the TypeDoc JSON")
+    fs::read_to_string(dx_testing::env_file(var)).expect("read the TypeDoc JSON")
 }
 
 #[test]
@@ -40,9 +43,9 @@ fn the_rule_ignores_consumer_output_options() {
 
 #[test]
 fn the_hostile_shard_is_valid() {
-    let bytes = std::fs::read(dx_testing::env_file("DX_HOSTILE_SHARD")).expect("read the shard");
+    let bytes = fs::read(dx_testing::env_file("DX_HOSTILE_SHARD")).expect("read the shard");
     let shard = decode_shard(&bytes).expect("the shard decodes");
     validate_shard(&shard).expect("validate_shard passes");
     assert_eq!(shard.package, "hostile");
-    assert_ne!(shard.symbols, [] as [documentation_ir::proto::Symbol; 0]);
+    assert_ne!(shard.symbols, [] as [Symbol; 0]);
 }

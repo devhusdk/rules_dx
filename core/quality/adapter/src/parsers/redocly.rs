@@ -1,6 +1,8 @@
+//! Parser for redocly output.
+
 use std::path::{Component, Path, PathBuf};
 
-use super::{FileFinding, ParseError, check_output_size, code_name, point};
+use super::common::{FileFinding, ParseError, check_output_size, code_name, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "redocly";
@@ -30,7 +32,7 @@ fn lexical(path: &Path) -> Option<String> {
     Some(dx_path::posix(&clean))
 }
 
-fn staged_file<'a>(cwd: &Path, staged: &[&'a str], reference: &str) -> Option<&'a str> {
+fn staged_file<'input>(cwd: &Path, staged: &[&'input str], reference: &str) -> Option<&'input str> {
     let named = Path::new(reference);
     let absolute = if named.is_absolute() || dx_path::drive_rooted(reference) {
         named.to_path_buf()
@@ -125,6 +127,12 @@ fn problem_finding(
     })
 }
 
+/// Parses redocly.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_redocly(
     stdout: &[u8],
     code: Option<i32>,
@@ -212,7 +220,7 @@ mod tests {
 
     #[test]
     fn redocly_clean_report_is_empty() {
-        let actual = parse(&report(0, 0, ""), Some(0)).expect("clean");
+        let actual = parse(&report(0, 0, ""), Some(0_i32)).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
@@ -225,7 +233,7 @@ mod tests {
             9,
             7,
         );
-        let findings = parse(&report(1, 0, &body), Some(1)).expect("parsed");
+        let findings = parse(&report(1, 0, &body), Some(1_i32)).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, ROOT);
         assert_eq!(findings[0].finding.rule_id, "operation-operationId-unique");
@@ -237,7 +245,7 @@ mod tests {
     #[test]
     fn redocly_fragment_findings_land_on_the_root() {
         let body = problem("struct", "error", "api/schemas/pet.yaml", 4, 11);
-        let findings = parse(&report(1, 0, &body), Some(1)).expect("parsed");
+        let findings = parse(&report(1, 0, &body), Some(1_i32)).expect("parsed");
         assert_eq!(findings[0].file, ROOT);
         assert_eq!(findings[0].finding.start.line, 1);
         assert_eq!(
@@ -249,9 +257,12 @@ mod tests {
     #[test]
     fn redocly_accepts_absolute_and_windows_spellings() {
         let body = problem("struct", "warn", "/s/api/./openapi.yaml", 2, 1);
-        assert_eq!(parse(&report(0, 1, &body), Some(0)).expect("abs").len(), 1);
+        assert_eq!(
+            parse(&report(0, 1, &body), Some(0_i32)).expect("abs").len(),
+            1
+        );
         let body = problem("struct", "warn", "api\\\\schemas\\\\pet.yaml", 2, 1);
-        let findings = parse(&report(0, 1, &body), Some(0)).expect("windows");
+        let findings = parse(&report(0, 1, &body), Some(0_i32)).expect("windows");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
         assert!(
             findings[0]
@@ -265,22 +276,22 @@ mod tests {
     fn redocly_unstaged_files_fail() {
         let body = problem("struct", "error", "api/elsewhere.yaml", 1, 1);
         assert!(matches!(
-            parse(&report(1, 0, &body), Some(1)),
+            parse(&report(1, 0, &body), Some(1_i32)),
             Err(ParseError::UnknownFile { .. })
         ));
         let body = problem("struct", "error", "../../etc/passwd", 1, 1);
-        assert!(parse(&report(1, 0, &body), Some(1)).is_err());
+        assert!(parse(&report(1, 0, &body), Some(1_i32)).err().is_some());
     }
 
     #[test]
     fn redocly_truncated_reports_fail() {
         let body = problem("struct", "error", "api/openapi.yaml", 1, 1);
         assert!(matches!(
-            parse(&report(3, 0, &body), Some(1)),
+            parse(&report(3, 0, &body), Some(1_i32)),
             Err(ParseError::Incomplete { .. })
         ));
         assert!(matches!(
-            parse(&report(1, 2, &body), Some(1)),
+            parse(&report(1, 2, &body), Some(1_i32)),
             Err(ParseError::Incomplete { .. })
         ));
     }
@@ -288,31 +299,44 @@ mod tests {
     #[test]
     fn redocly_exit_codes_must_match_the_report() {
         let body = problem("struct", "error", "api/openapi.yaml", 1, 1);
-        assert!(parse(&report(1, 0, &body), Some(0)).is_err());
-        assert!(parse(&report(0, 0, ""), Some(1)).is_err());
-        assert!(parse(&report(0, 0, ""), Some(2)).is_err());
-        assert!(parse(&report(0, 0, ""), None).is_err());
+        assert!(parse(&report(1, 0, &body), Some(0_i32)).err().is_some());
+        assert!(parse(&report(0, 0, ""), Some(1_i32)).err().is_some());
+        assert!(parse(&report(0, 0, ""), Some(2_i32)).err().is_some());
+        assert!(parse(&report(0, 0, ""), None).err().is_some());
         let warn = problem("struct", "warn", "api/openapi.yaml", 1, 1);
-        assert_eq!(parse(&report(0, 1, &warn), Some(0)).expect("warn").len(), 1);
+        assert_eq!(
+            parse(&report(0, 1, &warn), Some(0_i32))
+                .expect("warn")
+                .len(),
+            1
+        );
     }
 
     #[test]
     fn redocly_rejects_empty_and_foreign_output() {
-        assert!(parse(b"", Some(1)).is_err());
-        assert!(parse(b"  \n", Some(0)).is_err());
-        assert!(parse(b"Failed to parse API description", Some(1)).is_err());
-        assert!(parse(br#"{"problems":[]}"#, Some(0)).is_err());
-        assert!(parse(br#"{"totals":{"errors":0,"warnings":0}}"#, Some(0)).is_err());
+        assert!(parse(b"", Some(1_i32)).err().is_some());
+        assert!(parse(b"  \n", Some(0_i32)).err().is_some());
+        assert!(
+            parse(b"Failed to parse API description", Some(1_i32))
+                .err()
+                .is_some()
+        );
+        assert!(parse(br#"{"problems":[]}"#, Some(0_i32)).err().is_some());
+        assert!(
+            parse(br#"{"totals":{"errors":0,"warnings":0}}"#, Some(0_i32))
+                .err()
+                .is_some()
+        );
         let body = problem("struct", "fatal", "api/openapi.yaml", 1, 1);
-        assert!(parse(&report(1, 0, &body), Some(1)).is_err());
-        assert!(parse(&[0xff], Some(0)).is_err());
+        assert!(parse(&report(1, 0, &body), Some(1_i32)).err().is_some());
+        assert!(parse(&[0xff], Some(0_i32)).err().is_some());
     }
 
     #[test]
     fn redocly_problems_without_a_location_land_on_line_one() {
         let body =
             r#"{"ruleId":"info-contact","severity":"warn","message":"no contact","location":[]}"#;
-        let findings = parse(&report(0, 1, body), Some(0)).expect("parsed");
+        let findings = parse(&report(0, 1, body), Some(0_i32)).expect("parsed");
         assert_eq!(findings[0].finding.start.line, 1);
     }
 }

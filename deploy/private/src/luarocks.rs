@@ -1,7 +1,8 @@
 use crate::archive::basename;
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
-    pages_redact, placeholder_refusal, print_redacted, run_publish, scrubbed_command,
+    DeployRun, IdentityMismatch, OwnerGate, PUBLISH_CHILD_ENV_KEEP, check_package_version,
+    deploy_build_mode, env_or_empty, exit_text, pages_redact, placeholder_refusal, print_redacted,
+    run_publish, scrubbed_command,
 };
 use crate::stage::*;
 use dx_atomic_fs::path_io::{self, PathIoError};
@@ -140,24 +141,29 @@ pub fn luarocks_check_identity(
     expected_package: &str,
     expected_version: &str,
 ) -> Result<(), LuarocksError> {
-    if !expected_package.is_empty() && actual.0 != expected_package {
-        return Err(LuarocksError::PackageMismatch {
-            actual: actual.0.clone(),
-            expected: expected_package.to_owned(),
-        });
+    check_package_version(
+        actual,
+        expected_package,
+        expected_version,
+        |actual, expected| {
+            let upstream = actual.rsplit_once('-').map_or(actual, |(v, _)| v);
+            actual == expected || upstream == expected
+        },
+    )
+    .map_err(Into::into)
+}
+
+impl From<IdentityMismatch> for LuarocksError {
+    fn from(mismatch: IdentityMismatch) -> Self {
+        match mismatch {
+            IdentityMismatch::Package { actual, expected } => {
+                Self::PackageMismatch { actual, expected }
+            }
+            IdentityMismatch::Version { actual, expected } => {
+                Self::VersionMismatch { actual, expected }
+            }
+        }
     }
-    let upstream = actual
-        .1
-        .rsplit_once('-')
-        .map_or(actual.1.as_str(), |(v, _)| v);
-    if !expected_version.is_empty() && actual.1 != expected_version && upstream != expected_version
-    {
-        return Err(LuarocksError::VersionMismatch {
-            actual: actual.1.clone(),
-            expected: expected_version.to_owned(),
-        });
-    }
-    Ok(())
 }
 
 fn luarocks_upload_command(

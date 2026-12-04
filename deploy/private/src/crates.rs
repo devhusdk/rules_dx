@@ -326,12 +326,7 @@ fn cargo_failure_lines(stderr: &[u8], token: &str) -> Vec<String> {
     } else {
         text.replace(token, "[redacted]")
     };
-    let lines: Vec<&str> = text.lines().collect();
-    lines
-        .iter()
-        .skip(lines.len().saturating_sub(CARGO_FAILURE_LINES))
-        .map(|line| (*line).to_owned())
-        .collect()
+    crate::run::tail_lines(text.lines(), CARGO_FAILURE_LINES)
 }
 
 fn manifest_identity(text: &str) -> (Option<String>, Option<String>) {

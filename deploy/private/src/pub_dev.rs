@@ -222,16 +222,10 @@ fn tool_name(flutter: bool) -> &'static str {
 
 fn tool_failed(step: &'static str, status: String, out: &[u8], token: &str) -> PubError {
     let text = crate::run::pages_redact(&String::from_utf8_lossy(out), token);
-    let lines: Vec<&str> = text.lines().collect();
-    let lines = lines
-        .iter()
-        .skip(lines.len().saturating_sub(PUB_FAILURE_LINES))
-        .map(|line| (*line).to_owned())
-        .collect();
     PubError::ToolFailed {
         step,
         status,
-        lines,
+        lines: crate::run::tail_lines(text.lines(), PUB_FAILURE_LINES),
     }
 }
 

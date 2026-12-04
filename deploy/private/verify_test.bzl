@@ -31,3 +31,22 @@ deploy_verify_test = rule(
         "mode": attr.string(mandatory = True, doc = "The DX_VERIFY_MODE case to run."),
     },
 )
+
+def deploy_demo_verify_test(name, demo, want, harness = ":helm_demo_verify"):
+    """Runs the shared demo verify mode on a deploy target and its config, expecting want in the output."""
+    deploy_verify_test(
+        name = name,
+        size = "small",
+        data = [":" + demo, ":" + demo + "_config"],
+        env = {
+            "DX_DEMO_CONFIG": "$(rootpath :" + demo + "_config)",
+            "DX_DEMO_PROG": "$(rootpath :" + demo + ")",
+            "DX_DEMO_WANT": want,
+        },
+        harness = harness,
+        mode = "demo",
+        tags = [
+            "block-network",
+            "no-coverage",
+        ],
+    )

@@ -1,6 +1,7 @@
 use crate::archive::basename;
 use crate::run::{
-    DeployRun, OwnerGate, deploy_build_mode, env_or_empty, pages_redact, placeholder_refusal,
+    DeployRun, IdentityMismatch, OwnerGate, check_package_version, deploy_build_mode, env_or_empty,
+    pages_redact, placeholder_refusal,
 };
 use crate::stage::*;
 use dx_atomic_fs::path_io::{self, PathIoError};
@@ -171,19 +172,26 @@ pub fn cpan_check_identity(
     expected_package: &str,
     expected_version: &str,
 ) -> Result<(), CpanError> {
-    if !expected_package.is_empty() && actual.0 != expected_package {
-        return Err(CpanError::PackageMismatch {
-            actual: actual.0.clone(),
-            expected: expected_package.to_owned(),
-        });
+    check_package_version(
+        actual,
+        expected_package,
+        expected_version,
+        |actual, expected| actual == expected,
+    )
+    .map_err(Into::into)
+}
+
+impl From<IdentityMismatch> for CpanError {
+    fn from(mismatch: IdentityMismatch) -> Self {
+        match mismatch {
+            IdentityMismatch::Package { actual, expected } => {
+                Self::PackageMismatch { actual, expected }
+            }
+            IdentityMismatch::Version { actual, expected } => {
+                Self::VersionMismatch { actual, expected }
+            }
+        }
     }
-    if !expected_version.is_empty() && actual.1 != expected_version {
-        return Err(CpanError::VersionMismatch {
-            actual: actual.1.clone(),
-            expected: expected_version.to_owned(),
-        });
-    }
-    Ok(())
 }
 
 fn cpan_live_upload(

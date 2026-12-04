@@ -206,6 +206,41 @@ pub(crate) fn pages_redact(text: &str, token: &str) -> String {
     }
 }
 
+pub(crate) fn tail_lines<'a>(lines: impl Iterator<Item = &'a str>, keep: usize) -> Vec<String> {
+    let lines: Vec<&str> = lines.collect();
+    lines
+        .iter()
+        .skip(lines.len().saturating_sub(keep))
+        .map(|line| (*line).to_owned())
+        .collect()
+}
+
+pub(crate) enum IdentityMismatch {
+    Package { actual: String, expected: String },
+    Version { actual: String, expected: String },
+}
+
+pub(crate) fn check_package_version(
+    actual: &(String, String),
+    expected_package: &str,
+    expected_version: &str,
+    version_matches: impl Fn(&str, &str) -> bool,
+) -> Result<(), IdentityMismatch> {
+    if !expected_package.is_empty() && actual.0 != expected_package {
+        return Err(IdentityMismatch::Package {
+            actual: actual.0.clone(),
+            expected: expected_package.to_owned(),
+        });
+    }
+    if !expected_version.is_empty() && !version_matches(&actual.1, expected_version) {
+        return Err(IdentityMismatch::Version {
+            actual: actual.1.clone(),
+            expected: expected_version.to_owned(),
+        });
+    }
+    Ok(())
+}
+
 pub(crate) fn print_redacted(out: &dx_process::capture::Captured, secret: &str) {
     let (stdout, stderr) = redacted_streams(out, secret);
     print!("{stdout}");
@@ -373,6 +408,31 @@ mod tests {
             resolve_version("t", "f", None, "").expect_err("missing"),
             "t: f declares no plain version"
         );
+    }
+
+    #[test]
+    fn tail_lines_keeps_the_last_lines_in_order() {
+        let text = "a\nb\nc\nd";
+        assert_eq!(tail_lines(text.lines(), 2), vec!["c", "d"]);
+        assert_eq!(tail_lines(text.lines(), 9), vec!["a", "b", "c", "d"]);
+        assert!(tail_lines("".lines(), 3).is_empty());
+    }
+
+    #[test]
+    fn package_version_check_orders_package_before_version() {
+        let actual = ("pkg".to_owned(), "1.0".to_owned());
+        let same = |a: &str, e: &str| a == e;
+        assert!(check_package_version(&actual, "", "", same).is_ok());
+        assert!(check_package_version(&actual, "pkg", "1.0", same).is_ok());
+        assert!(matches!(
+            check_package_version(&actual, "other", "2.0", same),
+            Err(IdentityMismatch::Package { actual, expected }) if actual == "pkg" && expected == "other"
+        ));
+        assert!(matches!(
+            check_package_version(&actual, "pkg", "2.0", same),
+            Err(IdentityMismatch::Version { actual, expected }) if actual == "1.0" && expected == "2.0"
+        ));
+        assert!(check_package_version(&actual, "pkg", "x", |_, _| true).is_ok());
     }
 
     #[test]

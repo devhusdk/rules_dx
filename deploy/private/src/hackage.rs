@@ -1,7 +1,8 @@
 use crate::archive::basename;
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
-    pages_redact, placeholder_refusal, print_redacted, run_publish, scrubbed_command,
+    DeployRun, IdentityMismatch, OwnerGate, PUBLISH_CHILD_ENV_KEEP, check_package_version,
+    deploy_build_mode, env_or_empty, exit_text, pages_redact, placeholder_refusal, print_redacted,
+    run_publish, scrubbed_command,
 };
 use crate::stage::*;
 use std::fmt;
@@ -186,19 +187,26 @@ pub fn hackage_check_identity(
     expected_package: &str,
     expected_version: &str,
 ) -> Result<(), HackageError> {
-    if !expected_package.is_empty() && actual.0 != expected_package {
-        return Err(HackageError::PackageMismatch {
-            actual: actual.0.clone(),
-            expected: expected_package.to_owned(),
-        });
+    check_package_version(
+        actual,
+        expected_package,
+        expected_version,
+        |actual, expected| actual == expected,
+    )
+    .map_err(Into::into)
+}
+
+impl From<IdentityMismatch> for HackageError {
+    fn from(mismatch: IdentityMismatch) -> Self {
+        match mismatch {
+            IdentityMismatch::Package { actual, expected } => {
+                Self::PackageMismatch { actual, expected }
+            }
+            IdentityMismatch::Version { actual, expected } => {
+                Self::VersionMismatch { actual, expected }
+            }
+        }
     }
-    if !expected_version.is_empty() && actual.1 != expected_version {
-        return Err(HackageError::VersionMismatch {
-            actual: actual.1.clone(),
-            expected: expected_version.to_owned(),
-        });
-    }
-    Ok(())
 }
 
 fn hackage_upload_command(cabal: &Path, sdist: &Path, config: &Path) -> std::process::Command {

@@ -1,4 +1,3 @@
-/// Item.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 mod cc;
@@ -10,8 +9,8 @@ mod python;
 mod rust_analyzer;
 mod typescript;
 
-use dx_error::DxError;
 use alloc::collections::BTreeMap;
+use dx_error::DxError;
 use std::path::{Path, PathBuf};
 
 pub use link::link;

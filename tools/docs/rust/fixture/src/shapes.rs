@@ -1,5 +1,5 @@
-use std::f64::consts;
 //! Plane shapes measured in meters.
+use std::f64::consts;
 
 /// A circle with a radius in meters.
 pub struct Circle {

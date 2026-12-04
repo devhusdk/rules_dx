@@ -3,8 +3,8 @@
 //! Usage: lang_projections <kind>=<path>... -- <lang.json>...
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
 use core::fmt::Write as _;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -1464,8 +1464,7 @@ fn render(
             let src = named
                 .get("all_languages_src")
                 .ok_or("all_languages.bzl needs all_languages_src=<path>")?;
-            let current =
-                fs::read_to_string(src).map_err(|e| format!("{}: {e}", src.display()))?;
+            let current = fs::read_to_string(src).map_err(|e| format!("{}: {e}", src.display()))?;
             all_languages_bzl(manifests, core, &current)
         }
         "conformance_quality.bzl" => conformance_quality_bzl(manifests),

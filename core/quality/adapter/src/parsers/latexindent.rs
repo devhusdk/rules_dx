@@ -124,7 +124,15 @@ mod tests {
 
     #[test]
     fn latexindent_checks_exactly_one_file() {
-        assert!(parse_latexindent(b"", b"", Some(0_i32), &[]).err().is_some());
-        assert!(parse_latexindent(b"", b"", Some(0_i32), &["a.tex", "b.tex"]).err().is_some());
+        assert!(
+            parse_latexindent(b"", b"", Some(0_i32), &[])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_latexindent(b"", b"", Some(0_i32), &["a.tex", "b.tex"])
+                .err()
+                .is_some()
+        );
     }
 }

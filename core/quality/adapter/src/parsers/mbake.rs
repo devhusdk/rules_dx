@@ -47,7 +47,11 @@ pub fn parse_mbake(
         ));
     }
 
-    let want = if dirty.is_empty() { Some(0_i32) } else { Some(1_i32) };
+    let want = if dirty.is_empty() {
+        Some(0_i32)
+    } else {
+        Some(1_i32)
+    };
     if code != want {
         return Err(ParseError::shape(
             TOOL,
@@ -111,17 +115,45 @@ mod tests {
     #[test]
     fn anything_else_is_an_error() {
         let missing = format!("{DIRTY}Error: File not found: /w/x.mk\n");
-        assert!(parse_mbake(missing.as_bytes(), b"", Some(2_i32), &FILES).err().is_some());
-        assert!(parse_mbake(missing.as_bytes(), b"", Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_mbake(missing.as_bytes(), b"", Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_mbake(missing.as_bytes(), b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let config =
             b"Error: Configuration file not found at /w/.bake.toml.\nHint: Run bake init\n";
-        assert!(parse_mbake(config, b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_mbake(b"", config, Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_mbake(config, b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_mbake(b"", config, Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_mbake(b"", b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_mbake(DIRTY.as_bytes(), b"", Some(0_i32), &FILES).err().is_some());
-        assert!(parse_mbake(DIRTY.as_bytes(), b"", Some(2_i32), &FILES).err().is_some());
+        assert!(
+            parse_mbake(DIRTY.as_bytes(), b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_mbake(DIRTY.as_bytes(), b"", Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_mbake(b"", b"", None, &FILES).err().is_some());
-        assert!(parse_mbake(b"Would reformat: /w/other.mk\n", b"", Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_mbake(b"Would reformat: /w/other.mk\n", b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(
             parse_mbake(
                 b"Traceback (most recent call last):\n",
@@ -129,9 +161,18 @@ mod tests {
                 Some(1_i32),
                 &FILES
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
-        assert!(parse_mbake(b"/w/other.mk:1: Warning: x\n", b"", Some(0_i32), &FILES).err().is_some());
-        assert!(parse_mbake(&[0xff], b"", Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_mbake(b"/w/other.mk:1: Warning: x\n", b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_mbake(&[0xff], b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

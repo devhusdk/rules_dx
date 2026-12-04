@@ -1,10 +1,9 @@
-/// Item.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::ffi::OsString;
+use std::fs;
 use std::io::Write;
 use std::path::Path;
-use std::fs;
 use std::str;
 
 /// USAGE.
@@ -52,8 +51,7 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<i32, String> {
         return Err(USAGE.to_owned());
     }
     let read = |path: &OsString| {
-        fs::read(Path::new(path))
-            .map_err(|error| format!("{}: {error}", path.to_string_lossy()))
+        fs::read(Path::new(path)).map_err(|error| format!("{}: {error}", path.to_string_lossy()))
     };
     let text = unified(
         &old.to_string_lossy(),
@@ -90,10 +88,10 @@ pub fn run_process(args: &[OsString]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
     use std::env;
     use std::fs;
     use std::iter;
+    use std::path::PathBuf;
 
     fn text(old: &str, new: &str) -> String {
         String::from_utf8(unified("a", "b", old.as_bytes(), new.as_bytes())).expect("utf-8")

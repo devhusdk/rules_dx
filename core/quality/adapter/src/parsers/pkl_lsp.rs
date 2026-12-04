@@ -128,19 +128,55 @@ mod tests {
     #[test]
     fn pkl_lsp_fails_closed() {
         assert!(parse_pkl_lsp(b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_pkl_lsp(DIRTY.as_bytes(), Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_pkl_lsp(DIRTY.as_bytes(), Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_pkl_lsp(b"", Some(2_i32), &FILES).err().is_some());
-        assert!(parse_pkl_lsp(DIRTY.as_bytes(), Some(2_i32), &FILES).err().is_some());
+        assert!(
+            parse_pkl_lsp(DIRTY.as_bytes(), Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_pkl_lsp(b"", None, &FILES).err().is_some());
-        assert!(parse_pkl_lsp(&DIRTY.as_bytes()[..40], Some(1_i32), &FILES).err().is_some());
-        assert!(parse_pkl_lsp(b"lsp_check: boom", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_pkl_lsp(&[0xff, 0xfe], Some(1_i32), &FILES).err().is_some());
-        assert!(parse_pkl_lsp(DIRTY.as_bytes(), Some(1_i32), &["/s/other.pkl"]).err().is_some());
+        assert!(
+            parse_pkl_lsp(&DIRTY.as_bytes()[..40], Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_pkl_lsp(b"lsp_check: boom", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_pkl_lsp(&[0xff, 0xfe], Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_pkl_lsp(DIRTY.as_bytes(), Some(1_i32), &["/s/other.pkl"])
+                .err()
+                .is_some()
+        );
         let zero = DIRTY.replace("\"col\":5", "\"col\":0");
-        assert!(parse_pkl_lsp(zero.as_bytes(), Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_pkl_lsp(zero.as_bytes(), Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let odd = DIRTY.replace("\"severity\":2", "\"severity\":9");
-        assert!(parse_pkl_lsp(odd.as_bytes(), Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_pkl_lsp(odd.as_bytes(), Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let extra = DIRTY.replace('}', ",\"x\":1}");
-        assert!(parse_pkl_lsp(extra.as_bytes(), Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_pkl_lsp(extra.as_bytes(), Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

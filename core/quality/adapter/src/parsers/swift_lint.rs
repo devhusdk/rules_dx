@@ -118,24 +118,57 @@ mod tests {
     #[test]
     fn swift_lint_fails_closed_on_anything_it_does_not_know() {
         let ok = b"/s/a.swift:1:1: error: [Spacing] add 1 space\n";
-        assert!(parse_swift_lint(b"", ok, Some(0_i32), &FILES).err().is_some());
-        assert!(parse_swift_lint(b"", b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_swift_lint(b"", b"", Some(2_i32), &FILES).err().is_some());
+        assert!(
+            parse_swift_lint(b"", ok, Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_swift_lint(b"", b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_swift_lint(b"", b"", Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_swift_lint(b"", b"", None, &FILES).err().is_some());
-        assert!(parse_swift_lint(b"junk", b"", Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_swift_lint(b"junk", b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let other = b"/s/c.swift:1:1: error: [Spacing] add 1 space\n";
-        assert!(parse_swift_lint(b"", other, Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_swift_lint(b"", other, Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let zero = b"/s/a.swift:0:1: error: [Spacing] add 1 space\n";
-        assert!(parse_swift_lint(b"", zero, Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_swift_lint(b"", zero, Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let warn = b"/s/a.swift:1:1: warning: [Spacing] add 1 space\n";
-        assert!(parse_swift_lint(b"", warn, Some(1_i32), &FILES).err().is_some());
-        assert!(parse_swift_lint(b"", &[0xff], Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_swift_lint(b"", warn, Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_swift_lint(b"", &[0xff], Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn swift_lint_names_an_unchecked_drive_path_in_full() {
         let line = b"C:/s/c.swift:1:1: error: [Spacing] add 1 space\n";
-        let err = parse_swift_lint(b"", line, Some(1_i32), &["C:/s/a.swift"]).expect_err("unchecked");
+        let err =
+            parse_swift_lint(b"", line, Some(1_i32), &["C:/s/a.swift"]).expect_err("unchecked");
         assert!(
             matches!(&err, ParseError::UnknownFile { path, .. } if path == "C:/s/c.swift"),
             "{err:?}"

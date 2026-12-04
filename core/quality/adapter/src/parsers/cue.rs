@@ -231,13 +231,37 @@ mod tests {
 
     #[test]
     fn cue_never_reports_a_process_failure_as_clean() {
-        assert!(parse_cue(b"", b"", Some(1_i32), &files(), scratch()).err().is_some());
-        assert!(parse_cue(b"", b"", Some(2_i32), &files(), scratch()).err().is_some());
-        assert!(parse_cue(b"", b"", None, &files(), scratch()).err().is_some());
-        assert!(parse_cue(DIRTY.as_bytes(), b"", Some(0_i32), &files(), scratch()).err().is_some());
+        assert!(
+            parse_cue(b"", b"", Some(1_i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cue(b"", b"", Some(2_i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cue(b"", b"", None, &files(), scratch())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cue(DIRTY.as_bytes(), b"", Some(0_i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
         let missing = "stat /tmp/dx-scratch/gone.cue: no such file or directory\n";
-        assert!(parse_cue(b"", missing.as_bytes(), Some(1_i32), &files(), scratch()).err().is_some());
-        assert!(parse_cue(&[0xff], b"", Some(0_i32), &files(), scratch()).err().is_some());
+        assert!(
+            parse_cue(b"", missing.as_bytes(), Some(1_i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cue(&[0xff], b"", Some(0_i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -273,8 +297,16 @@ mod tests {
         let ok = parse_cue_vet(b"", b"", Some(0_i32), &owned, &vet_files(), scratch());
         let actual = ok.expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
-        assert!(parse_cue_vet(b"", b"x\n", Some(0_i32), &owned, &vet_files(), scratch()).err().is_some());
-        assert!(parse_cue_vet(b"", b"", Some(1_i32), &owned, &vet_files(), scratch()).err().is_some());
+        assert!(
+            parse_cue_vet(b"", b"x\n", Some(0_i32), &owned, &vet_files(), scratch())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cue_vet(b"", b"", Some(1_i32), &owned, &vet_files(), scratch())
+                .err()
+                .is_some()
+        );
         assert!(
             parse_cue_vet(
                 b"",
@@ -284,10 +316,19 @@ mod tests {
                 &vet_files(),
                 scratch()
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
-        assert!(parse_cue_vet(b"", VET.as_bytes(), None, &owned, &vet_files(), scratch()).err().is_some());
-        assert!(parse_cue_vet(b"", b"boom\n", Some(1_i32), &owned, &vet_files(), scratch()).err().is_some());
+        assert!(
+            parse_cue_vet(b"", VET.as_bytes(), None, &owned, &vet_files(), scratch())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cue_vet(b"", b"boom\n", Some(1_i32), &owned, &vet_files(), scratch())
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -353,7 +394,8 @@ mod tests {
                 &vet_files(),
                 scratch()
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
     }
 }

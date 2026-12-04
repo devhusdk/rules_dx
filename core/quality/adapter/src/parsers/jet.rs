@@ -131,15 +131,28 @@ mod tests {
     #[test]
     fn jet_malformed_reports_fail_the_run() {
         assert!(parse_jet(b"not json", &[]).err().is_some());
-        assert!(parse_jet(br#"{"v":2,"kind":"k","message":"m","frames":[]}"#, &[]).err().is_some());
-        assert!(parse_jet(br#"{"v":1,"message":"m","frames":[]}"#, &[]).err().is_some());
-        assert!(parse_jet(br#"{"v":1,"kind":"k","message":"m"}"#, &[]).err().is_some());
+        assert!(
+            parse_jet(br#"{"v":2,"kind":"k","message":"m","frames":[]}"#, &[])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_jet(br#"{"v":1,"message":"m","frames":[]}"#, &[])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_jet(br#"{"v":1,"kind":"k","message":"m"}"#, &[])
+                .err()
+                .is_some()
+        );
         assert!(
             parse_jet(
                 br#"{"v":1,"kind":"k","message":"m","frames":[{"file":"/s/a.jl"}]}"#,
                 &["/s/a.jl"]
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
     }
 }

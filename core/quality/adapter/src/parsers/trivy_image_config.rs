@@ -173,8 +173,16 @@ mod tests {
     fn unknown_severities_and_exits_are_errors() {
         assert!(parse(&DIRTY.replace("HIGH", "SEVERE")).err().is_some());
         assert!(
-            parse_trivy_image_config(b"", b"boom", Some(1_i32), "/out/image", "image", "BUILD.bazel")
-                .err().is_some()
+            parse_trivy_image_config(
+                b"",
+                b"boom",
+                Some(1_i32),
+                "/out/image",
+                "image",
+                "BUILD.bazel"
+            )
+            .err()
+            .is_some()
         );
         assert!(parse("not json").err().is_some());
     }

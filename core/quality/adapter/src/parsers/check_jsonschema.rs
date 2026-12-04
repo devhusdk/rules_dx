@@ -370,11 +370,19 @@ mod tests {
                 .to_string()
                 .contains("boom")
         );
-        assert!(parse_check_jsonschema(CLEAN.as_bytes(), b"", None, &targets(A)).err().is_some());
+        assert!(
+            parse_check_jsonschema(CLEAN.as_bytes(), b"", None, &targets(A))
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn non_utf8_output_is_rejected() {
-        assert!(parse_check_jsonschema(&[0xff, 0xfe], b"", Some(0_i32), &targets(A)).err().is_some());
+        assert!(
+            parse_check_jsonschema(&[0xff, 0xfe], b"", Some(0_i32), &targets(A))
+                .err()
+                .is_some()
+        );
     }
 }

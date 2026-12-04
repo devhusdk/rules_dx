@@ -123,8 +123,8 @@ mod tests {
 
     #[test]
     fn reports_analyzer_diagnostics() {
-        let findings =
-            parse_go_analysis("govet", DIRTY.as_bytes(), Some(0_i32), &["go/a.go"]).expect("parsed");
+        let findings = parse_go_analysis("govet", DIRTY.as_bytes(), Some(0_i32), &["go/a.go"])
+            .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "go/a.go");
         assert_eq!(findings[0].finding.rule_id, "printf");
@@ -138,23 +138,47 @@ mod tests {
         assert!(actual.is_empty(), "{actual:?}");
         let actual = parse_go_analysis("govet", br#"{"p":{}}"#, Some(0_i32), &[]).unwrap();
         assert!(actual.is_empty(), "{actual:?}");
-        assert!(parse_go_analysis("govet", b"", Some(1_i32), &[]).err().is_some());
+        assert!(
+            parse_go_analysis("govet", b"", Some(1_i32), &[])
+                .err()
+                .is_some()
+        );
         assert!(parse_go_analysis("govet", b"", None, &[]).err().is_some());
     }
 
     #[test]
     fn analyzer_error_is_never_clean() {
         let out = br#"{"p":{"printf":{"error":"typecheck failed"}}}"#;
-        assert!(parse_go_analysis("govet", out, Some(0_i32), &[]).err().is_some());
+        assert!(
+            parse_go_analysis("govet", out, Some(0_i32), &[])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn rejects_unknown_files_bad_positions_and_bad_json() {
-        assert!(parse_go_analysis("govet", DIRTY.as_bytes(), Some(0_i32), &["other.go"]).err().is_some());
+        assert!(
+            parse_go_analysis("govet", DIRTY.as_bytes(), Some(0_i32), &["other.go"])
+                .err()
+                .is_some()
+        );
         let bad = br#"{"p":{"x":[{"posn":"nope","message":"m"}]}}"#;
-        assert!(parse_go_analysis("govet", bad, Some(0_i32), &["nope"]).err().is_some());
-        assert!(parse_go_analysis("govet", b"{", Some(0_i32), &[]).err().is_some());
-        assert!(parse_go_analysis("govet", &[0xff], Some(0_i32), &[]).err().is_some());
+        assert!(
+            parse_go_analysis("govet", bad, Some(0_i32), &["nope"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_go_analysis("govet", b"{", Some(0_i32), &[])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_go_analysis("govet", &[0xff], Some(0_i32), &[])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -187,9 +211,17 @@ mod tests {
     fn gotype_clean_and_context_failures() {
         let actual = parse_gotype("gotype", br#"{"p":{}}"#, Some(0_i32), &[]).unwrap();
         assert!(actual.is_empty(), "{actual:?}");
-        assert!(parse_gotype("gotype", b"", Some(1_i32), &[]).err().is_some());
+        assert!(
+            parse_gotype("gotype", b"", Some(1_i32), &[])
+                .err()
+                .is_some()
+        );
         let err = br#"{"p":{"typecheck":{"error":"missing export data"}}}"#;
-        assert!(parse_gotype("gotype", err, Some(0_i32), &[]).err().is_some());
+        assert!(
+            parse_gotype("gotype", err, Some(0_i32), &[])
+                .err()
+                .is_some()
+        );
         let drive = br#"{"p":{"typecheck":[{"posn":"C:\\t\\a.go:3:1","message":"m"}]}}"#;
         assert_eq!(
             parse_gotype("gotype", drive, Some(0_i32), &["C:\\t\\a.go"])

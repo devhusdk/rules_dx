@@ -164,12 +164,32 @@ mod tests {
 
     #[test]
     fn zizmor_failures_are_errors() {
-        assert!(parse_zizmor(b"", b"boom", Some(1_i32), &[FILE]).err().is_some());
-        assert!(parse_zizmor(b"[]", b"", Some(2_i32), &[FILE]).err().is_some());
-        assert!(parse_zizmor(b"[]", b"", Some(11_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_zizmor(b"", b"boom", Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zizmor(b"[]", b"", Some(2_i32), &[FILE])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zizmor(b"[]", b"", Some(11_i32), &[FILE])
+                .err()
+                .is_some()
+        );
         assert!(parse_zizmor(b"", b"", Some(0_i32), &[FILE]).err().is_some());
-        assert!(parse_zizmor(b"{}", b"", Some(0_i32), &[FILE]).err().is_some());
-        assert!(parse_zizmor(DIRTY.as_bytes(), b"", None, &[FILE]).err().is_some());
+        assert!(
+            parse_zizmor(b"{}", b"", Some(0_i32), &[FILE])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zizmor(DIRTY.as_bytes(), b"", None, &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

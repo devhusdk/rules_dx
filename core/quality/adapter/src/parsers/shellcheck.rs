@@ -62,14 +62,27 @@ mod tests {
     const DIRTY: &str = "run.sh:3:1: warning: Double quote to prevent globbing [SC2086]\n";
     #[test]
     fn shellcheck_reports_gcc_lines() {
-        let findings = parse_shellcheck(DIRTY.as_bytes(), Some(1_i32), &["run.sh"]).expect("parsed");
+        let findings =
+            parse_shellcheck(DIRTY.as_bytes(), Some(1_i32), &["run.sh"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "SC2086");
         let clean = parse_shellcheck(b"", Some(0_i32), &["run.sh"]).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_shellcheck(b"", Some(1_i32), &["run.sh"]).err().is_some());
-        assert!(parse_shellcheck(DIRTY.as_bytes(), Some(1_i32), &["other.sh"]).err().is_some());
-        assert!(parse_shellcheck(&[0xff], Some(1_i32), &["x"]).err().is_some());
+        assert!(
+            parse_shellcheck(b"", Some(1_i32), &["run.sh"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_shellcheck(DIRTY.as_bytes(), Some(1_i32), &["other.sh"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_shellcheck(&[0xff], Some(1_i32), &["x"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

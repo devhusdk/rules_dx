@@ -191,8 +191,16 @@ mod tests {
             parse(&info, 1).expect("parsed")[0].finding.severity,
             ToolSeverity::Info
         );
-        assert!(parse(&SYNTAX.replace("\"Error\"", "\"Ignore\""), 1).err().is_some());
-        assert!(parse(&SYNTAX.replace("\"Error\"", "\"Fatal\""), 1).err().is_some());
+        assert!(
+            parse(&SYNTAX.replace("\"Error\"", "\"Ignore\""), 1)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse(&SYNTAX.replace("\"Error\"", "\"Fatal\""), 1)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -205,16 +213,29 @@ mod tests {
         assert!(parse_hlint(b"[]", b"", None, &FILES).err().is_some());
         assert!(parse("", 1).err().is_some());
         assert!(parse("Couldn't find file: x.hs", 1).err().is_some());
-        assert!(parse_hlint(&[0xff, 0xfe], b"", Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_hlint(&[0xff, 0xfe], b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(matches!(SYNTAX.get(..60), Some(cut) if parse(cut, 1).is_err()));
-        assert!(parse_hlint(SYNTAX.as_bytes(), b"", Some(1_i32), &["/s/other.hs"]).err().is_some());
-        assert!(parse(&SYNTAX.replace("\"startLine\":3", "\"startLine\":0"), 1).err().is_some());
+        assert!(
+            parse_hlint(SYNTAX.as_bytes(), b"", Some(1_i32), &["/s/other.hs"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse(&SYNTAX.replace("\"startLine\":3", "\"startLine\":0"), 1)
+                .err()
+                .is_some()
+        );
         assert!(
             parse(
                 &SYNTAX.replace("\"startColumn\":11", "\"startColumn\":0"),
                 1
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
     }
 
@@ -237,6 +258,10 @@ mod tests {
     fn hlint_accepts_either_separator_on_windows() {
         let files = ["C:\\s\\haskell\\B.hs"];
         let report = SYNTAX.replace("/s/haskell/B.hs", "C:/s/haskell/B.hs");
-        assert!(parse_hlint(report.as_bytes(), b"", Some(1), &files).ok().is_some());
+        assert!(
+            parse_hlint(report.as_bytes(), b"", Some(1), &files)
+                .ok()
+                .is_some()
+        );
     }
 }

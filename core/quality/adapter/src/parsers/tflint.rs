@@ -240,10 +240,18 @@ mod tests {
         assert!(parse_tflint(ok, Some(3_i32), FILES).err().is_some());
         assert!(parse_tflint(ok, None, FILES).err().is_some());
         assert!(parse_tflint(b"", Some(0_i32), FILES).err().is_some());
-        assert!(parse_tflint(b"not json", Some(0_i32), FILES).err().is_some());
+        assert!(
+            parse_tflint(b"not json", Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_tflint(b"[]", Some(0_i32), FILES).err().is_some());
         assert!(parse_tflint(&[0xff], Some(0_i32), FILES).err().is_some());
-        assert!(parse_tflint(br#"{"issues":[]}"#, Some(0_i32), FILES).err().is_some());
+        assert!(
+            parse_tflint(br#"{"issues":[]}"#, Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

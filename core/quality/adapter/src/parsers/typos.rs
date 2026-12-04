@@ -136,13 +136,37 @@ mod tests {
         assert!(parse_typos(b"", Some(2_i32), &["a.txt"]).err().is_some());
         assert!(parse_typos(b"", Some(64_i32), &["a.txt"]).err().is_some());
         assert!(parse_typos(b"", None, &["a.txt"]).err().is_some());
-        assert!(parse_typos(DIRTY.as_bytes(), Some(0_i32), &["a.txt"]).err().is_some());
-        assert!(parse_typos(DIRTY.as_bytes(), Some(2_i32), &["b.txt"]).err().is_some());
-        assert!(parse_typos(b"{<error", Some(2_i32), &["a.txt"]).err().is_some());
-        assert!(parse_typos(b"{\"type\":\"other\"}\n", Some(2_i32), &["a.txt"]).err().is_some());
-        assert!(parse_typos(&[0xff], Some(2_i32), &["a.txt"]).err().is_some());
+        assert!(
+            parse_typos(DIRTY.as_bytes(), Some(0_i32), &["a.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_typos(DIRTY.as_bytes(), Some(2_i32), &["b.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_typos(b"{<error", Some(2_i32), &["a.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_typos(b"{\"type\":\"other\"}\n", Some(2_i32), &["a.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_typos(&[0xff], Some(2_i32), &["a.txt"])
+                .err()
+                .is_some()
+        );
         let zero = DIRTY.replace("\"line_num\":2", "\"line_num\":0");
-        assert!(parse_typos(zero.as_bytes(), Some(2_i32), &["a.txt"]).err().is_some());
+        assert!(
+            parse_typos(zero.as_bytes(), Some(2_i32), &["a.txt"])
+                .err()
+                .is_some()
+        );
     }
 
     const NAME_TYPO: &str = concat!(
@@ -167,8 +191,8 @@ mod tests {
     #[test]
     fn typos_file_name_typo_does_not_drop_others() {
         let both = format!("{NAME_TYPO}{DIRTY}");
-        let found =
-            parse_typos(both.as_bytes(), Some(2_i32), &["a.txt", "docs/recieve.md"]).expect("parsed");
+        let found = parse_typos(both.as_bytes(), Some(2_i32), &["a.txt", "docs/recieve.md"])
+            .expect("parsed");
         assert_eq!(found.len(), 2);
     }
 }

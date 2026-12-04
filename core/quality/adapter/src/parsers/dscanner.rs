@@ -161,11 +161,31 @@ mod tests {
     fn dscanner_fails_closed_on_anything_outside_the_format() {
         assert!(run(b"boom\n", 1).err().is_some());
         assert!(run(b"dx\t/s/a.d\t1\n", 1).err().is_some());
-        assert!(run(b"dx\t/s/c.d\t1\t1\t1\t2\twarn\tn\tm\n", 1).err().is_some());
-        assert!(run(b"dx\t/s/a.d\t0\t1\t1\t2\twarn\tn\tm\n", 1).err().is_some());
-        assert!(run(b"dx\t/s/a.d\tx\t1\t1\t2\twarn\tn\tm\n", 1).err().is_some());
-        assert!(run(b"dx\t/s/a.d\t1\t1\t1\t2\tinfo\tn\tm\n", 1).err().is_some());
-        assert!(run(b"dx\t/s/a.d\t1\t1\t1\t2\twarn\t\tm\n", 1).err().is_some());
+        assert!(
+            run(b"dx\t/s/c.d\t1\t1\t1\t2\twarn\tn\tm\n", 1)
+                .err()
+                .is_some()
+        );
+        assert!(
+            run(b"dx\t/s/a.d\t0\t1\t1\t2\twarn\tn\tm\n", 1)
+                .err()
+                .is_some()
+        );
+        assert!(
+            run(b"dx\t/s/a.d\tx\t1\t1\t2\twarn\tn\tm\n", 1)
+                .err()
+                .is_some()
+        );
+        assert!(
+            run(b"dx\t/s/a.d\t1\t1\t1\t2\tinfo\tn\tm\n", 1)
+                .err()
+                .is_some()
+        );
+        assert!(
+            run(b"dx\t/s/a.d\t1\t1\t1\t2\twarn\t\tm\n", 1)
+                .err()
+                .is_some()
+        );
         assert!(run(b"WARN\n\xff\n", 1).err().is_some());
     }
 }

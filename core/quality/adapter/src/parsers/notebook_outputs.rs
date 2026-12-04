@@ -118,13 +118,37 @@ mod tests {
     #[test]
     fn fails_closed() {
         let files = ["/w/a.ipynb"];
-        assert!(parse_notebook_outputs(DIRTY.as_bytes(), Some(0_i32), &files).err().is_some());
-        assert!(parse_notebook_outputs(b"", Some(1_i32), &files).err().is_some());
-        assert!(parse_notebook_outputs(b"not json\n", Some(1_i32), &files).err().is_some());
-        assert!(parse_notebook_outputs(DIRTY.as_bytes(), Some(2_i32), &files).err().is_some());
+        assert!(
+            parse_notebook_outputs(DIRTY.as_bytes(), Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_notebook_outputs(b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_notebook_outputs(b"not json\n", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_notebook_outputs(DIRTY.as_bytes(), Some(2_i32), &files)
+                .err()
+                .is_some()
+        );
         assert!(parse_notebook_outputs(b"", None, &files).err().is_some());
-        assert!(parse_notebook_outputs(DIRTY.as_bytes(), Some(1_i32), &["/w/b.ipynb"]).err().is_some());
+        assert!(
+            parse_notebook_outputs(DIRTY.as_bytes(), Some(1_i32), &["/w/b.ipynb"])
+                .err()
+                .is_some()
+        );
         let bad = DIRTY.replace("cell-outputs", "other");
-        assert!(parse_notebook_outputs(bad.as_bytes(), Some(1_i32), &files).err().is_some());
+        assert!(
+            parse_notebook_outputs(bad.as_bytes(), Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
     }
 }

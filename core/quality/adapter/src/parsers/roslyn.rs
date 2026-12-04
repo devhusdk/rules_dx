@@ -426,7 +426,11 @@ mod tests {
         )
         .expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_exit_zero(SINGLE.as_bytes(), &["other.cs"]).err().is_some());
+        assert!(
+            parse_exit_zero(SINGLE.as_bytes(), &["other.cs"])
+                .err()
+                .is_some()
+        );
         assert!(parse_exit_zero(b"not json", &["x"]).err().is_some());
         assert!(parse_exit_zero(&[0xff], &["x"]).err().is_some());
         let no_rule = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"","locations":[]}]}]}"#;
@@ -486,12 +490,20 @@ mod tests {
         let error = parse_exit_zero(crashed.as_bytes(), &["a.cs"]).expect_err("incomplete");
         assert!(error.to_string().contains("AD0001"), "{error}");
         let broken = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CS5001","level":"error","message":{"text":"no entry point"}}]}]}"#;
-        assert!(parse_exit_zero(broken.as_bytes(), &["a.cs"]).err().is_some());
+        assert!(
+            parse_exit_zero(broken.as_bytes(), &["a.cs"])
+                .err()
+                .is_some()
+        );
         let load = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CS8034","level":"warning","message":{"text":"Unable to load analyzer"}}]}]}"#;
         let error = parse_exit_zero(load.as_bytes(), &["a.cs"]).expect_err("incomplete");
         assert!(error.to_string().contains("CS8034"), "{error}");
         let raised = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CA1016","level":"warning","message":{"text":"Mark assemblies"}}]}]}"#;
-        assert!(parse_exit_zero(raised.as_bytes(), &["a.cs"]).err().is_some());
+        assert!(
+            parse_exit_zero(raised.as_bytes(), &["a.cs"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -636,9 +648,17 @@ mod tests {
         let empty = csc("");
         let error = parse_roslyn(empty.as_bytes(), Some(1_i32), &["a.cs"]).expect_err("incomplete");
         assert!(matches!(error, ParseError::Incomplete { .. }), "{error}");
-        assert!(parse_roslyn(empty.as_bytes(), None, &["a.cs"]).err().is_some());
+        assert!(
+            parse_roslyn(empty.as_bytes(), None, &["a.cs"])
+                .err()
+                .is_some()
+        );
         let warning = located("[]");
-        assert!(parse_roslyn(warning.as_bytes(), Some(1_i32), &[SAMPLE]).err().is_some());
+        assert!(
+            parse_roslyn(warning.as_bytes(), Some(1_i32), &[SAMPLE])
+                .err()
+                .is_some()
+        );
         let compile_error = csc(
             r#"{"ruleId":"CS0103","level":"error","message":{"text":"The name 'x' does not exist"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"a.cs"},"region":{"startLine":3,"startColumn":5}}}]}"#,
         );
@@ -740,7 +760,15 @@ mod tests {
     #[test]
     fn reference_trimmer_rejects_a_malformed_dependency_map() {
         let log = trimmer(&[]);
-        assert!(parse_unused_references(log.as_bytes(), b"{").err().is_some());
-        assert!(parse_unused_references(b"not json", DEPS.as_bytes()).err().is_some());
+        assert!(
+            parse_unused_references(log.as_bytes(), b"{")
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_unused_references(b"not json", DEPS.as_bytes())
+                .err()
+                .is_some()
+        );
     }
 }

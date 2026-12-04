@@ -127,7 +127,8 @@ mod tests {
 
     #[test]
     fn sorbet_reports_owned_headers_sorted_and_skips_context() {
-        let found = parse_sorbet(ERRORS.as_bytes(), Some(100_i32), &["/s/lib/a.rb"]).expect("parsed");
+        let found =
+            parse_sorbet(ERRORS.as_bytes(), Some(100_i32), &["/s/lib/a.rb"]).expect("parsed");
         let seen: Vec<_> = found
             .iter()
             .map(|f| {
@@ -168,8 +169,8 @@ mod tests {
         let actual =
             parse_sorbet(b"No errors! Great job.\n", Some(0_i32), &["/s/a.rb"]).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
-        let actual =
-            parse_sorbet(ERRORS.as_bytes(), Some(100_i32), &["/s/other.rb"]).expect("dependency only");
+        let actual = parse_sorbet(ERRORS.as_bytes(), Some(100_i32), &["/s/other.rb"])
+            .expect("dependency only");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
@@ -178,14 +179,19 @@ mod tests {
         assert!(parse_sorbet(b"", Some(100_i32), &[]).err().is_some());
         assert!(parse_sorbet(b"boom\n", Some(1_i32), &[]).err().is_some());
         assert!(parse_sorbet(b"boom\n", None, &[]).err().is_some());
-        assert!(parse_sorbet(b"Errors: 1\n", Some(100_i32), &["/s/a.rb"]).err().is_some());
+        assert!(
+            parse_sorbet(b"Errors: 1\n", Some(100_i32), &["/s/a.rb"])
+                .err()
+                .is_some()
+        );
         assert!(
             parse_sorbet(
                 b"nonexist.rb: File Not Found https://srb.help/1004\nErrors: 1\n",
                 Some(100_i32),
                 &["nonexist.rb"]
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
         assert!(
             parse_sorbet(
@@ -193,9 +199,14 @@ mod tests {
                 Some(100_i32),
                 &["/s/a.rb"]
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
-        assert!(parse_sorbet(b"/s/a.rb:1: m\nErrors: x\n", Some(100_i32), &["/s/a.rb"]).err().is_some());
+        assert!(
+            parse_sorbet(b"/s/a.rb:1: m\nErrors: x\n", Some(100_i32), &["/s/a.rb"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

@@ -28,7 +28,11 @@ mod tests {
         let clean = parse_modfmt(b"", Some(0_i32), &["app.mod"]).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
         assert!(parse_modfmt(b"", Some(1_i32), &["app.mod"]).err().is_some());
-        assert!(parse_modfmt(DIRTY.as_bytes(), Some(1_i32), &["other.mod"]).err().is_some());
+        assert!(
+            parse_modfmt(DIRTY.as_bytes(), Some(1_i32), &["other.mod"])
+                .err()
+                .is_some()
+        );
         assert!(parse_modfmt(&[0xff], Some(0_i32), &["x"]).err().is_some());
     }
 }

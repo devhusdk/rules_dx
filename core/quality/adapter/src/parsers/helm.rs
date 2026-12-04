@@ -318,11 +318,27 @@ mod tests {
 
     #[test]
     fn helm_lint_fails_closed_on_disagreeing_exit() {
-        assert!(parse_helm_lint(b"[ERROR] Chart.yaml: x\n", Some(0_i32), "c", FILES).err().is_some());
-        assert!(parse_helm_lint(b"", Some(1_i32), "c", FILES).err().is_some());
-        assert!(parse_helm_lint(b"", Some(2_i32), "c", FILES).err().is_some());
+        assert!(
+            parse_helm_lint(b"[ERROR] Chart.yaml: x\n", Some(0_i32), "c", FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_helm_lint(b"", Some(1_i32), "c", FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_helm_lint(b"", Some(2_i32), "c", FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_helm_lint(b"", None, "c", FILES).err().is_some());
-        assert!(parse_helm_lint(b"weird\n", Some(0_i32), "c", FILES).err().is_some());
+        assert!(
+            parse_helm_lint(b"weird\n", Some(0_i32), "c", FILES)
+                .err()
+                .is_some()
+        );
         let actual = parse_helm_lint(b"", Some(0_i32), "c", FILES).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
@@ -357,9 +373,17 @@ mod tests {
     #[test]
     fn helm_template_error_fails_closed() {
         assert!(parse_helm_template_error(b"", "c", FILES).err().is_some());
-        assert!(parse_helm_template_error(b"Error: no such thing\n", "c", FILES).err().is_some());
+        assert!(
+            parse_helm_template_error(b"Error: no such thing\n", "c", FILES)
+                .err()
+                .is_some()
+        );
         let other = b"Error: execution error at (demo/templates/gone.yaml:1:6): boom\n";
-        assert!(parse_helm_template_error(other, "c", &["c/templates/a.yaml"]).err().is_some());
+        assert!(
+            parse_helm_template_error(other, "c", &["c/templates/a.yaml"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

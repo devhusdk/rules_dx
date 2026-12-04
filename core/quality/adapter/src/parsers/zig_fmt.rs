@@ -49,30 +49,50 @@ mod tests {
         let actual = parse_zig_fmt(b"", b"", Some(0_i32), &files).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
         assert!(parse_zig_fmt(b"", b"", Some(1_i32), &files).err().is_some());
-        assert!(parse_zig_fmt(b"other.zig\n", b"", Some(1_i32), &files).err().is_some());
-        assert!(parse_zig_fmt(&[0xff], b"", Some(0_i32), &files).err().is_some());
+        assert!(
+            parse_zig_fmt(b"other.zig\n", b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zig_fmt(&[0xff], b"", Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn zig_fmt_reports_syntax_errors_at_their_location() {
         let files = ["src/bad.zig", "src/dirty.zig"];
-        let findings =
-            parse_zig_fmt(DIRTY.as_bytes(), BROKEN.as_bytes(), Some(1_i32), &files).expect("parsed");
+        let findings = parse_zig_fmt(DIRTY.as_bytes(), BROKEN.as_bytes(), Some(1_i32), &files)
+            .expect("parsed");
         assert_eq!(findings.len(), 2);
         let error = &findings[1];
         assert_eq!(error.file, "src/bad.zig");
         assert_eq!(error.finding.severity, ToolSeverity::Error);
         assert_eq!(error.finding.rule_id, "syntax");
         assert_eq!(error.finding.message, "expected expression, found ';'");
-        assert!(parse_zig_fmt(b"", BROKEN.as_bytes(), Some(0_i32), &files).err().is_some());
-        assert!(parse_zig_fmt(b"", BROKEN.as_bytes(), Some(1_i32), &["src/other.zig"]).err().is_some());
-        assert!(parse_zig_fmt(b"", &[0xff], Some(1_i32), &files).err().is_some());
+        assert!(
+            parse_zig_fmt(b"", BROKEN.as_bytes(), Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zig_fmt(b"", BROKEN.as_bytes(), Some(1_i32), &["src/other.zig"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zig_fmt(b"", &[0xff], Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn zig_fmt_columns_are_utf8_bytes() {
-        let findings =
-            parse_zig_fmt(b"", b"a.zig:1:31: error: bad\n", Some(1_i32), &["a.zig"]).expect("parsed");
+        let findings = parse_zig_fmt(b"", b"a.zig:1:31: error: bad\n", Some(1_i32), &["a.zig"])
+            .expect("parsed");
         assert_eq!(findings[0].finding.encoding, crate::ColumnEncoding::Utf8);
     }
 

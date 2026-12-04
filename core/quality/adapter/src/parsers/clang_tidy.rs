@@ -182,11 +182,25 @@ mod tests {
             .expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
         assert!(
-            parse_clang_tidy(b"", Some(1_i32), &["cc/tests/fixtures/clang_tidy/Sample.c"]).err().is_some()
+            parse_clang_tidy(b"", Some(1_i32), &["cc/tests/fixtures/clang_tidy/Sample.c"])
+                .err()
+                .is_some()
         );
-        assert!(parse_clang_tidy(DIRTY.as_bytes(), Some(1_i32), &["other.c"]).err().is_some());
-        assert!(parse_clang_tidy(b"nope\n", Some(1_i32), &["x"]).err().is_some());
-        assert!(parse_clang_tidy(&[0xff], Some(1_i32), &["x"]).err().is_some());
+        assert!(
+            parse_clang_tidy(DIRTY.as_bytes(), Some(1_i32), &["other.c"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_clang_tidy(b"nope\n", Some(1_i32), &["x"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_clang_tidy(&[0xff], Some(1_i32), &["x"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -205,7 +219,11 @@ mod tests {
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "a.c");
         let compile = "bazel-out/k8-fastbuild/bin/app/qrc_res.cpp:14:14: error: use of undeclared identifier 'x' [clang-diagnostic-error]\n";
-        assert!(parse_clang_tidy(compile.as_bytes(), Some(1_i32), &["a.c"]).err().is_some());
+        assert!(
+            parse_clang_tidy(compile.as_bytes(), Some(1_i32), &["a.c"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -239,7 +257,11 @@ mod tests {
             assert_eq!(findings[0].file, file);
         }
         let other = "/x/notquality/a.c:3:1: warning: w [readability-else-after-return]\n";
-        assert!(parse_clang_tidy(other.as_bytes(), Some(1_i32), &[file]).err().is_some());
+        assert!(
+            parse_clang_tidy(other.as_bytes(), Some(1_i32), &[file])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -273,7 +295,9 @@ mod tests {
             "warning: [clang-diagnostic-unknown-argument]\n",
         ] {
             assert!(
-                parse_clang_tidy(unplaced.as_bytes(), Some(0_i32), &[file]).err().is_some(),
+                parse_clang_tidy(unplaced.as_bytes(), Some(0_i32), &[file])
+                    .err()
+                    .is_some(),
                 "{unplaced}"
             );
         }
@@ -326,8 +350,16 @@ mod tests {
             panic!("an error in an unchecked header fails as incomplete");
         };
         assert!(detail.contains("'stdarg.h' file not found"), "{detail}");
-        assert!(parse_clang_tidy(b"Error while processing x.c.\n", Some(0_i32), &files).err().is_some());
-        assert!(parse_clang_tidy(b"nope\n1 warning generated.\n", Some(0_i32), &files).err().is_some());
+        assert!(
+            parse_clang_tidy(b"Error while processing x.c.\n", Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_clang_tidy(b"nope\n1 warning generated.\n", Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

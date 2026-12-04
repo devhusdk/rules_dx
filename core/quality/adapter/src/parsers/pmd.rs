@@ -24,7 +24,8 @@ mod tests {
 
     #[test]
     fn pmd_reports_sarif_ranges() {
-        let findings = parse_pmd(SARIF.as_bytes(), Some(1_i32), &["/s/Dirty.java"]).expect("parsed");
+        let findings =
+            parse_pmd(SARIF.as_bytes(), Some(1_i32), &["/s/Dirty.java"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "UnusedLocalVariable");
         let end = findings[0].finding.end.expect("extent");
@@ -33,6 +34,10 @@ mod tests {
             r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"PMD"}},"results":[]}]}"#;
         let clean = parse_pmd(clean.as_bytes(), Some(0_i32), &["/s/Dirty.java"]).expect("clean");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_pmd(b"not json", Some(1_i32), &["/s/Dirty.java"]).err().is_some());
+        assert!(
+            parse_pmd(b"not json", Some(1_i32), &["/s/Dirty.java"])
+                .err()
+                .is_some()
+        );
     }
 }

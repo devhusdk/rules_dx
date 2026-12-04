@@ -253,19 +253,48 @@ mod tests {
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
         let clean = parse_buf_lint(b"", Some(0_i32), &["proto/hello.proto"], &[]).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_buf_lint(LINT.as_bytes(), Some(0_i32), &["proto/hello.proto"], &[]).err().is_some());
-        assert!(parse_buf_lint(b"", Some(1_i32), &["proto/hello.proto"], &[]).err().is_some());
-        assert!(parse_buf_lint(LINT.as_bytes(), Some(1_i32), &["proto/hello.proto"], &[]).err().is_some());
-        assert!(parse_buf_lint(LINT.as_bytes(), Some(100_i32), &["other.proto"], &[]).err().is_some());
-        assert!(parse_buf_lint(b"not json\n", Some(100_i32), &["proto/hello.proto"], &[]).err().is_some());
-        assert!(parse_buf_lint(&[0xff], Some(100_i32), &["x"], &[]).err().is_some());
+        assert!(
+            parse_buf_lint(LINT.as_bytes(), Some(0_i32), &["proto/hello.proto"], &[])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_buf_lint(b"", Some(1_i32), &["proto/hello.proto"], &[])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_buf_lint(LINT.as_bytes(), Some(1_i32), &["proto/hello.proto"], &[])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_buf_lint(LINT.as_bytes(), Some(100_i32), &["other.proto"], &[])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_buf_lint(b"not json\n", Some(100_i32), &["proto/hello.proto"], &[])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_buf_lint(&[0xff], Some(100_i32), &["x"], &[])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn buf_breaking_records_parse_like_lint() {
         let record = "{\"path\": \"proto/hello.proto\", \"start_line\": 6, \"start_column\": 1, \"end_line\": 6, \"end_column\": 2, \"type\": \"FIELD_NO_DELETE\", \"message\": \"Previously present field \\\"2\\\" with name \\\"name\\\" on message \\\"Hello\\\" was deleted.\"}\n";
-        let findings = parse_buf_lint(record.as_bytes(), Some(100_i32), &["proto/hello.proto"], &[])
-            .expect("parsed");
+        let findings = parse_buf_lint(
+            record.as_bytes(),
+            Some(100_i32),
+            &["proto/hello.proto"],
+            &[],
+        )
+        .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "FIELD_NO_DELETE");
         assert!(findings[0].finding.message.contains("was deleted"));
@@ -301,8 +330,8 @@ mod tests {
                 parse_buf_lint(BROKEN.as_bytes(), code, &files, &context).expect_err("wrong exit");
             assert!(!matches!(err, ParseError::Incomplete { .. }), "{err}");
         }
-        let err =
-            parse_buf_lint(BROKEN.as_bytes(), Some(100_i32), &files, &[]).expect_err("unknown file");
+        let err = parse_buf_lint(BROKEN.as_bytes(), Some(100_i32), &files, &[])
+            .expect_err("unknown file");
         assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
         let linted = parse_buf_lint(
             BROKEN.as_bytes(),
@@ -317,15 +346,24 @@ mod tests {
     #[test]
     fn buf_format_reports_a_file_whose_formatted_output_differs() {
         let formatted = b"syntax = \"proto3\";\n";
-        let findings =
-            parse_buf_format(formatted, b"", Some(0_i32), b"syntax=\"proto3\";\n", "a.proto")
-                .expect("parsed");
+        let findings = parse_buf_format(
+            formatted,
+            b"",
+            Some(0_i32),
+            b"syntax=\"proto3\";\n",
+            "a.proto",
+        )
+        .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.message, "file is not formatted");
         let clean =
             parse_buf_format(formatted, b"", Some(0_i32), formatted, "a.proto").expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_buf_format(formatted, b"", Some(1_i32), formatted, "a.proto").err().is_some());
+        assert!(
+            parse_buf_format(formatted, b"", Some(1_i32), formatted, "a.proto")
+                .err()
+                .is_some()
+        );
         let failed = parse_buf_format(
             b"",
             b"a.proto:5:1:missing name",
@@ -338,7 +376,15 @@ mod tests {
             failed.to_string().contains("a.proto:5:1:missing name"),
             "{failed}"
         );
-        assert!(parse_buf_format(formatted, b"", None, formatted, "a.proto").err().is_some());
-        assert!(parse_buf_format(&[0xff], b"", Some(0_i32), b"", "a.proto").err().is_some());
+        assert!(
+            parse_buf_format(formatted, b"", None, formatted, "a.proto")
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_buf_format(&[0xff], b"", Some(0_i32), b"", "a.proto")
+                .err()
+                .is_some()
+        );
     }
 }

@@ -80,7 +80,11 @@ pub fn parse_docstrfmt(
             "summary count does not match the files named".to_owned(),
         ));
     }
-    let want = if dirty.is_empty() { Some(0_i32) } else { Some(1_i32) };
+    let want = if dirty.is_empty() {
+        Some(0_i32)
+    } else {
+        Some(1_i32)
+    };
     if code != want {
         return Err(ParseError::shape(
             TOOL,
@@ -125,23 +129,71 @@ mod tests {
 
     #[test]
     fn anything_else_is_an_error() {
-        assert!(parse_docstrfmt(b"", b"", Some(0_i32), &FILES).err().is_some());
-        assert!(parse_docstrfmt(b"", b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_docstrfmt(b"", CLEAN.as_bytes(), Some(1_i32), &FILES).err().is_some());
-        assert!(parse_docstrfmt(b"", CLEAN.as_bytes(), None, &FILES).err().is_some());
-        assert!(parse_docstrfmt(b"", DIRTY.as_bytes(), Some(0_i32), &FILES).err().is_some());
-        assert!(parse_docstrfmt(CLEAN.as_bytes(), b"", Some(0_i32), &FILES[..2]).err().is_some());
+        assert!(
+            parse_docstrfmt(b"", b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_docstrfmt(b"", b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_docstrfmt(b"", CLEAN.as_bytes(), Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_docstrfmt(b"", CLEAN.as_bytes(), None, &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_docstrfmt(b"", DIRTY.as_bytes(), Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_docstrfmt(CLEAN.as_bytes(), b"", Some(0_i32), &FILES[..2])
+                .err()
+                .is_some()
+        );
         let none = "0 files was checked.\nDone! \u{1f389}\n";
-        assert!(parse_docstrfmt(b"", none.as_bytes(), Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_docstrfmt(b"", none.as_bytes(), Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let unknown = "File '/w/other.rst' could be reformatted.\n1 out of 3 files could be reformatted.\nDone! \u{1f389}\n";
-        assert!(parse_docstrfmt(b"", unknown.as_bytes(), Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_docstrfmt(b"", unknown.as_bytes(), Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let failed = "Error: Invalid value for '-p'\n";
-        assert!(parse_docstrfmt(b"", failed.as_bytes(), Some(2_i32), &FILES).err().is_some());
+        assert!(
+            parse_docstrfmt(b"", failed.as_bytes(), Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let crashed =
             "SyntaxError: invalid syntax:\n3 files was checked.\nDone, but 1 error occurred\n";
-        assert!(parse_docstrfmt(b"", crashed.as_bytes(), Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_docstrfmt(b"", crashed.as_bytes(), Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let miscount = "File '/w/a.rst' could be reformatted.\n2 out of 3 files could be reformatted.\nDone! \u{1f389}\n";
-        assert!(parse_docstrfmt(b"", miscount.as_bytes(), Some(1_i32), &FILES).err().is_some());
-        assert!(parse_docstrfmt(&[0xff], b"", Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_docstrfmt(b"", miscount.as_bytes(), Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_docstrfmt(&[0xff], b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

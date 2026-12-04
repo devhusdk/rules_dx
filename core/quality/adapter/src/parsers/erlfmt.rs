@@ -121,20 +121,37 @@ mod tests {
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
         let actual = parse_erlfmt(b"", CLEAN.as_bytes(), Some(0_i32), &files).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
-        assert!(parse_erlfmt(b"", CLEAN.as_bytes(), Some(1_i32), &files).err().is_some());
-        assert!(parse_erlfmt(b"", DIRTY.as_bytes(), Some(0_i32), &files).err().is_some());
+        assert!(
+            parse_erlfmt(b"", CLEAN.as_bytes(), Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_erlfmt(b"", DIRTY.as_bytes(), Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
         assert!(matches!(
             parse_erlfmt(b"", b"[warn] other.erl\n", Some(1_i32), &files),
             Err(ParseError::UnknownFile { path, .. }) if path == "other.erl"
         ));
-        assert!(parse_erlfmt(b"-module(x).\n", CLEAN.as_bytes(), Some(0_i32), &files).err().is_some());
-        assert!(parse_erlfmt(b"", &[0xff], Some(0_i32), &files).err().is_some());
+        assert!(
+            parse_erlfmt(b"-module(x).\n", CLEAN.as_bytes(), Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_erlfmt(b"", &[0xff], Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn erlfmt_reports_a_skipped_form_even_when_the_exit_is_clean() {
         let files = ["src/bad.erl"];
-        let findings = parse_erlfmt(b"", SKIPPED_FORM.as_bytes(), Some(0_i32), &files).expect("parsed");
+        let findings =
+            parse_erlfmt(b"", SKIPPED_FORM.as_bytes(), Some(0_i32), &files).expect("parsed");
         assert_eq!(findings.len(), 1);
         let error = &findings[0].finding;
         assert_eq!(findings[0].file, "src/bad.erl");
@@ -170,10 +187,30 @@ mod tests {
         let findings = parse_erlfmt(b"", lined.as_bytes(), Some(4_i32), &files).expect("parsed");
         assert_eq!(findings[0].finding.start.line, 7);
         assert_eq!(findings[0].finding.message, "bad attribute");
-        assert!(parse_erlfmt(b"", b"Checking formatting...\n", Some(4_i32), &files).err().is_some());
-        assert!(parse_erlfmt(b"", FATAL.as_bytes(), Some(2_i32), &files).err().is_some());
-        assert!(parse_erlfmt(b"", b"erlfmt Internal Error\n", Some(127_i32), &files).err().is_some());
-        assert!(parse_erlfmt(b"", FATAL.as_bytes(), None, &files).err().is_some());
-        assert!(parse_erlfmt(b"", FATAL.as_bytes(), Some(4_i32), &["src/other.erl"]).err().is_some());
+        assert!(
+            parse_erlfmt(b"", b"Checking formatting...\n", Some(4_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_erlfmt(b"", FATAL.as_bytes(), Some(2_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_erlfmt(b"", b"erlfmt Internal Error\n", Some(127_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_erlfmt(b"", FATAL.as_bytes(), None, &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_erlfmt(b"", FATAL.as_bytes(), Some(4_i32), &["src/other.erl"])
+                .err()
+                .is_some()
+        );
     }
 }

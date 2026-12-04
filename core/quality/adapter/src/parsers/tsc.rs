@@ -13,7 +13,10 @@ fn malformed(tool: &'static str, line: &str) -> ParseError {
     ParseError::shape(tool, format!("malformed diagnostic: {line:?}"))
 }
 
-fn diagnostic<'input>(tool: &'static str, line: &'input str) -> Result<Diagnostic<'input>, ParseError> {
+fn diagnostic<'input>(
+    tool: &'static str,
+    line: &'input str,
+) -> Result<Diagnostic<'input>, ParseError> {
     let (head, tail) = line
         .split_once("): ")
         .ok_or_else(|| missing(tool, "diagnostic location", line))?;
@@ -200,7 +203,11 @@ mod tests {
 
     #[test]
     fn a_failure_with_no_owned_diagnostic_is_an_error() {
-        assert!(parse_tsc(REAL.as_bytes(), Some(2_i32), &["other.ts"]).err().is_some());
+        assert!(
+            parse_tsc(REAL.as_bytes(), Some(2_i32), &["other.ts"])
+                .err()
+                .is_some()
+        );
         assert!(parse_tsc(b"", Some(2_i32), &FILES).err().is_some());
         assert!(parse_tsc(b"", None, &FILES).err().is_some());
         let actual = parse_tsc(b"", Some(0_i32), &FILES).expect("clean");
@@ -222,7 +229,9 @@ mod tests {
             "sub/a.ts(1,1): error TS1234: \n",
         ] {
             assert!(
-                parse_tsc(bad.as_bytes(), Some(2_i32), &FILES).err().is_some(),
+                parse_tsc(bad.as_bytes(), Some(2_i32), &FILES)
+                    .err()
+                    .is_some(),
                 "{bad:?}"
             );
         }
@@ -232,7 +241,8 @@ mod tests {
     #[test]
     fn splitting_survives_parens_and_separators_in_text() {
         let line = "sub/weird(name).ts(1,2): error TS1234: unexpected token \"): \" here\n";
-        let found = parse_tsc(line.as_bytes(), Some(2_i32), &["sub/weird(name).ts"]).expect("parsed");
+        let found =
+            parse_tsc(line.as_bytes(), Some(2_i32), &["sub/weird(name).ts"]).expect("parsed");
         assert_eq!(found[0].file, "sub/weird(name).ts");
         assert_eq!(found[0].finding.message, "unexpected token \"): \" here");
     }
@@ -300,7 +310,8 @@ mod tests {
     #[test]
     fn the_found_summary_is_ignored_and_the_tool_id_is_a_parameter() {
         let text = format!("{REAL}Found 4 errors in 2 files.\n");
-        let found = parse_tsc_format("vue_tsc", text.as_bytes(), Some(2_i32), &FILES).expect("parsed");
+        let found =
+            parse_tsc_format("vue_tsc", text.as_bytes(), Some(2_i32), &FILES).expect("parsed");
         assert_eq!(found.len(), 4);
         assert_eq!(found[0].finding.tool_id, "vue_tsc");
     }

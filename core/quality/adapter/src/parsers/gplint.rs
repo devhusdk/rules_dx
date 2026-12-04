@@ -180,18 +180,44 @@ mod tests {
         assert!(parse_gplint(b"", Some(0_i32), FILES).err().is_some());
         assert!(parse_gplint(b"", Some(1_i32), FILES).err().is_some());
         assert!(parse_gplint(b"{}", Some(0_i32), FILES).err().is_some());
-        assert!(parse_gplint(b"not json", Some(1_i32), FILES).err().is_some());
+        assert!(
+            parse_gplint(b"not json", Some(1_i32), FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_gplint(&[0xff], Some(0_i32), FILES).err().is_some());
         assert!(parse_gplint(b"[]", Some(0_i32), FILES).err().is_some());
         assert!(
-            parse_gplint(CLEAN.as_bytes(), Some(0_i32), &["/s/a.feature", "/s/b.feature"]).err().is_some()
+            parse_gplint(
+                CLEAN.as_bytes(),
+                Some(0_i32),
+                &["/s/a.feature", "/s/b.feature"]
+            )
+            .err()
+            .is_some()
         );
-        assert!(parse_gplint(DIRTY.as_bytes(), Some(1_i32), &["/s/other.feature"]).err().is_some());
+        assert!(
+            parse_gplint(DIRTY.as_bytes(), Some(1_i32), &["/s/other.feature"])
+                .err()
+                .is_some()
+        );
         let twice =
             r#"[{"filePath":"/s/a.feature","errors":[]},{"filePath":"/s/a.feature","errors":[]}]"#;
-        assert!(parse_gplint(twice.as_bytes(), Some(0_i32), FILES).err().is_some());
-        assert!(parse_gplint(CLEAN.as_bytes(), Some(1_i32), FILES).err().is_some());
-        assert!(parse_gplint(DIRTY.as_bytes(), Some(0_i32), FILES).err().is_some());
+        assert!(
+            parse_gplint(twice.as_bytes(), Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_gplint(CLEAN.as_bytes(), Some(1_i32), FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_gplint(DIRTY.as_bytes(), Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

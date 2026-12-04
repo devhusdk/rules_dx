@@ -123,8 +123,20 @@ mod tests {
         assert!(parse("", 1).err().is_some());
         assert!(parse_weeder(b"", b"", None, &FILES).err().is_some());
         assert!(parse("not a weed\n", WEEDS_EXIT).err().is_some());
-        assert!(parse("u: /s/src/Lib.hs:0:1: x\n", WEEDS_EXIT).err().is_some());
-        assert!(parse("u: /s/src/Other.hs:7:1: x\n", WEEDS_EXIT).err().is_some());
-        assert!(parse_weeder(&[0xff, 0xfe], b"", Some(WEEDS_EXIT), &FILES).err().is_some());
+        assert!(
+            parse("u: /s/src/Lib.hs:0:1: x\n", WEEDS_EXIT)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse("u: /s/src/Other.hs:7:1: x\n", WEEDS_EXIT)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_weeder(&[0xff, 0xfe], b"", Some(WEEDS_EXIT), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

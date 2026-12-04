@@ -62,7 +62,10 @@ const BICEP_SYNTAX_CODES: &[&str] = &[
 /// Bicep syntax error.
 #[must_use]
 #[inline]
-pub fn bicep_syntax_error<'input>(findings: &'input [FileFinding], file: &str) -> Option<&'input FileFinding> {
+pub fn bicep_syntax_error<'input>(
+    findings: &'input [FileFinding],
+    file: &str,
+) -> Option<&'input FileFinding> {
     findings.iter().find(|found| {
         found.file == file
             && found.finding.severity == ToolSeverity::Error
@@ -159,7 +162,11 @@ mod tests {
     fn format_syntax_error_on_stderr_is_an_error() {
         let src = b"param name string =\n";
         let err = b"/a.bicep(1,20) : Error BCP009: Expected a literal value.\n";
-        assert!(parse_bicep_format(src, err, Some(0_i32), src, FILE).err().is_some());
+        assert!(
+            parse_bicep_format(src, err, Some(0_i32), src, FILE)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -242,21 +249,37 @@ mod tests {
 
     #[test]
     fn nonzero_exit_with_no_results_is_an_error() {
-        assert!(parse_bicep_lint(&sarif(""), Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_bicep_lint(&sarif(""), Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
         assert!(parse_bicep_lint(&sarif(""), None, &[FILE]).err().is_some());
     }
 
     #[test]
     fn malformed_output_is_an_error() {
         assert!(parse_bicep_lint(b"", Some(0_i32), &[FILE]).err().is_some());
-        assert!(parse_bicep_lint(b"Unhandled exception", Some(1_i32), &[FILE]).err().is_some());
-        assert!(parse_bicep_lint(b"{\"runs\":", Some(0_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_bicep_lint(b"Unhandled exception", Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_bicep_lint(b"{\"runs\":", Some(0_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn result_in_an_unknown_file_is_an_error() {
         let results = result("BCP033", "error", "/elsewhere/b.bicep", 1, 1);
-        assert!(parse_bicep_lint(&sarif(&results), Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_bicep_lint(&sarif(&results), Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -273,7 +296,8 @@ mod tests {
         let source = b"param x string\n";
         let actual = parse_bicep_format(source, b"", Some(0_i32), source, FILE).unwrap();
         assert!(actual.is_empty(), "{actual:?}");
-        let found = parse_bicep_format(source, b"", Some(0_i32), b"param   x string\n", FILE).unwrap();
+        let found =
+            parse_bicep_format(source, b"", Some(0_i32), b"param   x string\n", FILE).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.start.line, 1);
         let found = parse_bicep_format(b"a\nb\n", b"", Some(0_i32), b"a\nb  \n", FILE).unwrap();
@@ -282,9 +306,21 @@ mod tests {
 
     #[test]
     fn format_failures_are_errors() {
-        assert!(parse_bicep_format(b"", b"", Some(0_i32), b"param x string\n", FILE).err().is_some());
-        assert!(parse_bicep_format(b"param x string\n", b"", Some(1_i32), b"", FILE).err().is_some());
-        assert!(parse_bicep_format(b"param x string\n", b"", None, b"", FILE).err().is_some());
+        assert!(
+            parse_bicep_format(b"", b"", Some(0_i32), b"param x string\n", FILE)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_bicep_format(b"param x string\n", b"", Some(1_i32), b"", FILE)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_bicep_format(b"param x string\n", b"", None, b"", FILE)
+                .err()
+                .is_some()
+        );
         let actual = parse_bicep_format(b"", b"", Some(0_i32), b"", FILE).unwrap();
         assert!(actual.is_empty(), "{actual:?}");
     }

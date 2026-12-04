@@ -214,32 +214,49 @@ mod tests {
             let found = parse(&text, 1).expect("parsed");
             assert_eq!(found[0].file, FILE, "{path}");
         }
-        assert!(parse("/work/xfs/a.fs(1,1): error FS0001: boom\n", 1).err().is_some());
+        assert!(
+            parse("/work/xfs/a.fs(1,1): error FS0001: boom\n", 1)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn a_warning_in_another_file_is_dropped_but_an_error_there_fails() {
         let warning = "other/b.fs(1,1): warning FS0025: x\nfs/a.fs(2,1): error FS0001: y\n";
         assert_eq!(parse(warning, 1).expect("parsed").len(), 1);
-        assert!(parse("other/b.fs(1,1): error FS0001: x\n", 1).err().is_some());
+        assert!(
+            parse("other/b.fs(1,1): error FS0001: x\n", 1)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn an_unlocated_error_is_an_error() {
-        assert!(parse("error FS0225: Source file 'x.fs' could not be found\n", 1).err().is_some());
+        assert!(
+            parse("error FS0225: Source file 'x.fs' could not be found\n", 1)
+                .err()
+                .is_some()
+        );
         assert!(
             parse(
                 "fs/a.fs(1,1): error FS0001: y\nerror FS0084: assembly missing\n",
                 1
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
     }
 
     #[test]
     fn a_failing_exit_without_a_kept_error_is_an_error() {
         assert!(parse("", 1).err().is_some());
-        assert!(parse("fs/a.fs(1,1): warning FS0025: x\n", 1).err().is_some());
+        assert!(
+            parse("fs/a.fs(1,1): warning FS0025: x\n", 1)
+                .err()
+                .is_some()
+        );
         assert!(parse_fsc(b"", None, &[FILE]).err().is_some());
         assert!(parse_fsc(&[0xff], Some(1_i32), &[FILE]).err().is_some());
     }

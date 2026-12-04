@@ -1,4 +1,3 @@
-/// Item.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
@@ -8,10 +7,10 @@ use core::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use documentation_ir::proto::Param;
 use documentation_ir::proto::{DocIr, Symbol, SymbolKind};
 use documentation_ir::{decode_shard, validate_shard};
 use shard_test_support::{extension, find, line_of, shard};
-use documentation_ir::proto::Param;
 use std::fs;
 
 const PREFIX: &str = "ruby:geometry:";
@@ -600,8 +599,7 @@ fn extract(json: &Path, out: &Path) -> (i32, String) {
 fn the_converter_rejects_a_new_format_and_truncated_json() {
     let dir_tmp = dx_test_scratch::scratch("ruby-extract").unwrap();
     let dir = dir_tmp.path().to_path_buf();
-    let json =
-        fs::read_to_string(dx_testing::env_file("DX_FIXTURE_JSON")).expect("driver json");
+    let json = fs::read_to_string(dx_testing::env_file("DX_FIXTURE_JSON")).expect("driver json");
     assert!(json.contains("\"format\": 1,"));
     let out = dir.join("shard.ir.pb");
     for (name, text, needle) in [

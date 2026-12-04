@@ -3,12 +3,12 @@ use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(in super) enum Disposition {
+pub(super) enum Disposition {
     Report(ToolSeverity),
     Skip,
 }
 
-pub(in super) struct Dialect {
+pub(super) struct Dialect {
     pub tool: &'static str,
     pub encoding: ColumnEncoding,
     pub severity: fn(&str) -> Option<Disposition>,
@@ -60,7 +60,7 @@ fn header(line: &str) -> Option<Header<'_>> {
     None
 }
 
-pub(in super) fn read(
+pub(super) fn read(
     dialect: &Dialect,
     output: &[u8],
     code: Option<i32>,
@@ -237,6 +237,10 @@ mod tests {
         assert!(read(&DIALECT, b"", None, &[FILE]).err().is_some());
         assert!(run("src/a.c:1:1: warning: odd\n", 1).err().is_some());
         assert!(run("src/a.c:1:1: error: \n", 1).err().is_some());
-        assert!(read(&DIALECT, &[0xff], Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            read(&DIALECT, &[0xff], Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 }

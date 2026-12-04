@@ -172,7 +172,9 @@ mod tests {
             "/s/b.hs:(2,x): error:\n  x\n",
         ] {
             assert!(
-                parse_ormolu(b"", broken.as_bytes(), Some(3_i32), &FILES).err().is_some(),
+                parse_ormolu(b"", broken.as_bytes(), Some(3_i32), &FILES)
+                    .err()
+                    .is_some(),
                 "{broken}"
             );
         }
@@ -180,14 +182,42 @@ mod tests {
 
     #[test]
     fn ormolu_never_reports_a_failure_as_clean() {
-        assert!(parse_ormolu(b"", b"", Some(100_i32), &FILES).err().is_some());
+        assert!(
+            parse_ormolu(b"", b"", Some(100_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_ormolu(b"", b"", Some(3_i32), &FILES).err().is_some());
-        assert!(parse_ormolu(b"", b"", Some(102_i32), &FILES).err().is_some());
+        assert!(
+            parse_ormolu(b"", b"", Some(102_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_ormolu(b"", b"", None, &FILES).err().is_some());
-        assert!(parse_ormolu(b"", b"boom\n", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_ormolu(b"", b"warning\n", Some(0_i32), &FILES).err().is_some());
-        assert!(parse_ormolu(b"x\n", b"", Some(0_i32), &FILES).err().is_some());
-        assert!(parse_ormolu(b"", b"/s/other.hs\n@@\n", Some(100_i32), &FILES).err().is_some());
-        assert!(parse_ormolu(b"", &[0xff], Some(100_i32), &FILES).err().is_some());
+        assert!(
+            parse_ormolu(b"", b"boom\n", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_ormolu(b"", b"warning\n", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_ormolu(b"x\n", b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_ormolu(b"", b"/s/other.hs\n@@\n", Some(100_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_ormolu(b"", &[0xff], Some(100_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

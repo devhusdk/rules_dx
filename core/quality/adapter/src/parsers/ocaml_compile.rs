@@ -236,14 +236,34 @@ mod tests {
 
     #[test]
     fn failures_are_errors() {
-        assert!(parse_ocaml_compile(b"", Some(2_i32), &FILES).err().is_some());
+        assert!(
+            parse_ocaml_compile(b"", Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_ocaml_compile(b"", None, &FILES).err().is_some());
-        assert!(parse_ocaml_compile(b"Error: Unbound module X\n", Some(2_i32), &FILES).err().is_some());
+        assert!(
+            parse_ocaml_compile(b"Error: Unbound module X\n", Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let warn = "File \"ocaml/a.ml\", line 1, characters 4-5:\nWarning 26 [unused-var]: unused variable x.\n";
-        assert!(parse_ocaml_compile(warn.as_bytes(), Some(2_i32), &FILES).err().is_some());
+        assert!(
+            parse_ocaml_compile(warn.as_bytes(), Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let err = "File \"ocaml/a.ml\", line 1, characters 0-1:\nError: bad\n";
-        assert!(parse_ocaml_compile(err.as_bytes(), Some(0_i32), &FILES).err().is_some());
-        assert!(parse_ocaml_compile(&[0xff], Some(2_i32), &FILES).err().is_some());
+        assert!(
+            parse_ocaml_compile(err.as_bytes(), Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_ocaml_compile(&[0xff], Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

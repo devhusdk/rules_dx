@@ -73,15 +73,28 @@ mod tests {
     #[test]
     fn julia_format_reports_listed_files() {
         let files = ["src/dirty.jl", "src/clean.jl"];
-        let findings = parse_julia_format(DIRTY.as_bytes(), b"", Some(1_i32), &files).expect("parsed");
+        let findings =
+            parse_julia_format(DIRTY.as_bytes(), b"", Some(1_i32), &files).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "src/dirty.jl");
         assert_eq!(findings[0].finding.message, "file is not formatted");
         let actual = parse_julia_format(b"", b"", Some(0_i32), &files).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
-        assert!(parse_julia_format(b"", b"", Some(1_i32), &files).err().is_some());
-        assert!(parse_julia_format(b"other.jl\n", b"", Some(1_i32), &files).err().is_some());
-        assert!(parse_julia_format(&[0xff], b"", Some(0_i32), &files).err().is_some());
+        assert!(
+            parse_julia_format(b"", b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_julia_format(b"other.jl\n", b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_julia_format(&[0xff], b"", Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -95,9 +108,21 @@ mod tests {
         assert_eq!(error.finding.severity, ToolSeverity::Error);
         assert_eq!(error.finding.rule_id, "syntax");
         assert_eq!(error.finding.message, "premature end of input");
-        assert!(parse_julia_format(b"", BROKEN.as_bytes(), Some(0_i32), &files).err().is_some());
-        assert!(parse_julia_format(b"", BROKEN.as_bytes(), Some(1_i32), &["src/other.jl"]).err().is_some());
-        assert!(parse_julia_format(b"", &[0xff], Some(1_i32), &files).err().is_some());
+        assert!(
+            parse_julia_format(b"", BROKEN.as_bytes(), Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_julia_format(b"", BROKEN.as_bytes(), Some(1_i32), &["src/other.jl"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_julia_format(b"", &[0xff], Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

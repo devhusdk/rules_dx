@@ -1,7 +1,6 @@
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 use std::env;
 use std::process;
-/// Item.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 const SUBCOMMAND: &str = "csharp_lock";
 const EXIT_USAGE: i32 = 2;

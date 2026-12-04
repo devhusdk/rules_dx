@@ -3,13 +3,13 @@ use unicode_properties::{GeneralCategory, UnicodeGeneralCategory};
 
 use super::check::{CheckOutcome, FindingKind, push_finding};
 
-pub(in crate) struct Heading {
+pub(crate) struct Heading {
     pub(crate) level: usize,
     pub(crate) line: u32,
     pub(crate) top_level: bool,
 }
 
-pub(in crate) fn check_headings(headings: &[Heading], outcome: &mut CheckOutcome) {
+pub(crate) fn check_headings(headings: &[Heading], outcome: &mut CheckOutcome) {
     if headings.is_empty() {
         return;
     }
@@ -53,7 +53,7 @@ pub(in crate) fn check_headings(headings: &[Heading], outcome: &mut CheckOutcome
     }
 }
 
-pub(in crate) fn headings(text: &str, starts: &[usize]) -> Vec<Heading> {
+pub(crate) fn headings(text: &str, starts: &[usize]) -> Vec<Heading> {
     let mut out = Vec::new();
     let mut depth = 0usize;
     let mut open: Option<(usize, u32, bool, String)> = None;
@@ -104,7 +104,7 @@ pub(in crate) fn headings(text: &str, starts: &[usize]) -> Vec<Heading> {
     out
 }
 
-pub(in crate) fn line_starts(text: &str) -> Vec<usize> {
+pub(crate) fn line_starts(text: &str) -> Vec<usize> {
     let mut starts = vec![0];
     for (index, byte) in text.bytes().enumerate() {
         if byte == b'\n' {
@@ -114,17 +114,17 @@ pub(in crate) fn line_starts(text: &str) -> Vec<usize> {
     starts
 }
 
-pub(in crate) fn line_of(starts: &[usize], offset: usize) -> u32 {
+pub(crate) fn line_of(starts: &[usize], offset: usize) -> u32 {
     u32::try_from(starts.partition_point(|start| *start <= offset)).unwrap_or(u32::MAX)
 }
 
-pub(in crate) struct CodeRegion {
+pub(crate) struct CodeRegion {
     pub(crate) start_line: u32,
     pub(crate) fence_info: Option<String>,
     pub(crate) unclosed: bool,
 }
 
-pub(in crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {
+pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {
     type Open = (u32, Option<String>, Option<(char, usize)>, usize, usize);
     let mut regions = Vec::new();
     let mut open: Option<Open> = None;

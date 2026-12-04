@@ -201,7 +201,11 @@ mod tests {
         assert!(parse("", Some(1_i32)).err().is_some());
         assert!(parse("", None).err().is_some());
         assert!(parse("", Some(2_i32)).err().is_some());
-        assert!(parse("Exception in thread \"main\" a.B: x\n", Some(0_i32)).err().is_some());
+        assert!(
+            parse("Exception in thread \"main\" a.B: x\n", Some(0_i32))
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

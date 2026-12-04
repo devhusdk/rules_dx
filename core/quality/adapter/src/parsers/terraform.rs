@@ -106,15 +106,23 @@ mod tests {
 
     #[test]
     fn terraform_reports_paths_relative_to_its_working_directory() {
-        let findings =
-            parse_terraform(DIRTY.as_bytes(), b"", Some(3_i32), &files(), scratch()).expect("parsed");
+        let findings = parse_terraform(DIRTY.as_bytes(), b"", Some(3_i32), &files(), scratch())
+            .expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "/tmp/dx-scratch/sub/main.tf");
         assert_eq!(findings[1].file, "/tmp/dx-scratch/sub/Other.tf");
         let clean = parse_terraform(b"", b"", Some(0_i32), &files(), scratch()).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_terraform(b"", b"", Some(3_i32), &files(), scratch()).err().is_some());
-        assert!(parse_terraform(&[0xff], b"", Some(0_i32), &["x"], scratch()).err().is_some());
+        assert!(
+            parse_terraform(b"", b"", Some(3_i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_terraform(&[0xff], b"", Some(0_i32), &["x"], scratch())
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -122,8 +130,14 @@ mod tests {
         let err = parse_terraform(b"sub/elsewhere.tf\n", b"", Some(3_i32), &files(), scratch())
             .expect_err("unchecked file fails");
         assert!(matches!(err, ParseError::UnknownFile { .. }));
-        let err = parse_terraform(b"/elsewhere/main.tf\n", b"", Some(3_i32), &files(), scratch())
-            .expect_err("unchecked file fails");
+        let err = parse_terraform(
+            b"/elsewhere/main.tf\n",
+            b"",
+            Some(3_i32),
+            &files(),
+            scratch(),
+        )
+        .expect_err("unchecked file fails");
         assert!(matches!(err, ParseError::UnknownFile { .. }));
         let err = parse_terraform(
             b"../scratch/sub/main.tf\n",
@@ -153,8 +167,8 @@ mod tests {
 
     #[test]
     fn terraform_syntax_errors_become_located_errors() {
-        let findings =
-            parse_terraform(b"", BROKEN.as_bytes(), Some(2_i32), &files(), scratch()).expect("parsed");
+        let findings = parse_terraform(b"", BROKEN.as_bytes(), Some(2_i32), &files(), scratch())
+            .expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "/tmp/dx-scratch/sub/main.tf");
         assert_eq!(findings[0].finding.message, "Invalid expression");
@@ -167,22 +181,35 @@ mod tests {
     #[test]
     fn terraform_block_labels_naming_a_line_do_not_move_the_location() {
         let stderr = b"Error: Invalid expression\n\n  on sub/main.tf line 2, in resource \"a\" \"my line 5\":\n   2:   a = \n\n";
-        let findings = parse_terraform(b"", stderr, Some(2_i32), &files(), scratch()).expect("parsed");
+        let findings =
+            parse_terraform(b"", stderr, Some(2_i32), &files(), scratch()).expect("parsed");
         assert_eq!(findings[0].file, "/tmp/dx-scratch/sub/main.tf");
         assert_eq!(findings[0].finding.start.line, 2);
     }
 
     #[test]
     fn terraform_exit_two_without_a_located_error_is_a_shape_failure() {
-        assert!(parse_terraform(b"", b"", Some(2_i32), &files(), scratch()).err().is_some());
+        assert!(
+            parse_terraform(b"", b"", Some(2_i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
         let unlocated = b"\nError: No file or directory at x.tf\n\n";
-        assert!(parse_terraform(b"", unlocated, Some(2_i32), &files(), scratch()).err().is_some());
+        assert!(
+            parse_terraform(b"", unlocated, Some(2_i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn terraform_exit_codes_are_pinned() {
         for code in [Some(1_i32), Some(4_i32), None] {
-            assert!(parse_terraform(DIRTY.as_bytes(), b"", code, &files(), scratch()).err().is_some());
+            assert!(
+                parse_terraform(DIRTY.as_bytes(), b"", code, &files(), scratch())
+                    .err()
+                    .is_some()
+            );
         }
     }
 }

@@ -87,7 +87,7 @@ pub fn check_markdown(text: &str) -> CheckOutcome {
     outcome
 }
 
-pub(in crate) fn push_finding(
+pub(crate) fn push_finding(
     outcome: &mut CheckOutcome,
     line: u32,
     kind: FindingKind,
@@ -101,7 +101,7 @@ pub(in crate) fn push_finding(
 }
 
 #[derive(Serialize)]
-pub(in crate) struct FindingLine<'a> {
+pub(crate) struct FindingLine<'a> {
     pub(crate) path: &'a str,
     pub(crate) line: u32,
     pub(crate) kind: &'static str,
@@ -229,10 +229,8 @@ fn parse_error(error: &clap::Error, args: &[String]) -> Vec<String> {
 }
 
 fn parse_args(args: &[String]) -> Result<Cli, Vec<String>> {
-    Cli::try_parse_from(
-        iter::once("quality_markdown").chain(args.iter().map(|arg| arg as &str)),
-    )
-    .map_err(|error| parse_error(&error, args))
+    Cli::try_parse_from(iter::once("quality_markdown").chain(args.iter().map(|arg| arg as &str)))
+        .map_err(|error| parse_error(&error, args))
 }
 
 fn parse_mapping(flag: &'static str, raw: &str) -> Result<Mapping, String> {

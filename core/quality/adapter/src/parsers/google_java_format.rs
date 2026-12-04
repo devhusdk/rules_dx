@@ -35,8 +35,20 @@ mod tests {
         assert_eq!(findings[0].finding.message, "file is not formatted");
         let clean = parse_google_java_format(b"", Some(0_i32), &["/s/Dirty.java"]).expect("clean");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_google_java_format(b"", Some(1_i32), &["/s/Dirty.java"]).err().is_some());
-        assert!(parse_google_java_format(b"/s/other.java\n", Some(1_i32), &["/s/Dirty.java"]).err().is_some());
-        assert!(parse_google_java_format(&[0xff], Some(1_i32), &["/s/Dirty.java"]).err().is_some());
+        assert!(
+            parse_google_java_format(b"", Some(1_i32), &["/s/Dirty.java"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_google_java_format(b"/s/other.java\n", Some(1_i32), &["/s/Dirty.java"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_google_java_format(&[0xff], Some(1_i32), &["/s/Dirty.java"])
+                .err()
+                .is_some()
+        );
     }
 }

@@ -59,12 +59,7 @@ pub fn plan_prune(inputs: PruneInputs<'_>) -> PrunePlan {
     if let Some(current) = inputs.current_hex {
         retained.push(current);
     }
-    retained.extend(
-        inputs
-            .active_setup_hexes
-            .iter()
-            .map(String::as_str),
-    );
+    retained.extend(inputs.active_setup_hexes.iter().map(String::as_str));
     retained.sort_unstable();
     retained.dedup();
 

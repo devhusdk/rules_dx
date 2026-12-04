@@ -7,12 +7,12 @@ use core::fmt::Write as _;
 use std::fs;
 
 use documentation_ir::proto::{DocIr, Relations, SourceRef, Symbol, SymbolKind, Visibility};
+use documentation_ir::tool;
 use rustdoc_types::{
     Crate, FORMAT_VERSION, GenericArg, GenericArgs, GenericBound, GenericParamDef,
     GenericParamDefKind, Generics, Id, Item, ItemEnum, MacroKind, Path, StructKind, Term,
     TraitBoundModifier, Type, VariantKind, WherePredicate,
 };
-use documentation_ir::tool;
 use std::collections::btree_map::Entry;
 
 /// The inputs of one conversion.

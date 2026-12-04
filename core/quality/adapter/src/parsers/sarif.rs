@@ -142,7 +142,7 @@ fn percent_decoded(path: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-pub(in super) fn file_url_path(url: &Url) -> Result<String, dx_path::UriError> {
+pub(super) fn file_url_path(url: &Url) -> Result<String, dx_path::UriError> {
     match url.host_str() {
         None | Some("") if url.query().is_none() && url.fragment().is_none() => {
             let path = percent_decoded(url.path());
@@ -327,7 +327,7 @@ pub fn parse_sarif(
     sarif_findings(tool, &log, code, files, absent)
 }
 
-pub(in super) fn read_sarif(tool: &'static str, stdout: &[u8]) -> Result<Sarif, ParseError> {
+pub(super) fn read_sarif(tool: &'static str, stdout: &[u8]) -> Result<Sarif, ParseError> {
     check_output_size(tool, stdout)?;
     serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
         tool,
@@ -335,7 +335,7 @@ pub(in super) fn read_sarif(tool: &'static str, stdout: &[u8]) -> Result<Sarif, 
     })
 }
 
-pub(in super) fn suppressed<'input>(
+pub(super) fn suppressed<'input>(
     statuses: impl IntoIterator<Item = Option<&'input serde_json::Value>>,
 ) -> bool {
     let mut any = false;
@@ -387,7 +387,7 @@ fn related_locations(
     out
 }
 
-pub(in super) fn sarif_findings(
+pub(super) fn sarif_findings(
     tool: &'static str,
     log: &Sarif,
     code: Option<i32>,
@@ -534,7 +534,8 @@ mod tests {
                 &["/s/a.java"],
                 ColumnEncoding::Utf16
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
         assert!(
             parse_sarif(
@@ -544,7 +545,8 @@ mod tests {
                 &["/s/a.java"],
                 ColumnEncoding::Utf16
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
     }
 
@@ -558,15 +560,15 @@ mod tests {
     fn sarif_skips_suppressed_results() {
         let files = ["/s/a.java"];
         let accepted = log(&suppressed_result("R", r#"[{"kind":"inSource"}]"#));
-        let findings =
-            parse_sarif(TOOL, &accepted, Some(0_i32), &files, ColumnEncoding::Utf16).expect("parsed");
+        let findings = parse_sarif(TOOL, &accepted, Some(0_i32), &files, ColumnEncoding::Utf16)
+            .expect("parsed");
         assert!(findings.is_empty(), "{findings:?}");
 
         let nowhere = log(
             r#"{"ruleId":"R","message":{"text":"m"},"suppressions":[{"kind":"external","status":"accepted"}]}"#,
         );
-        let findings =
-            parse_sarif(TOOL, &nowhere, Some(0_i32), &files, ColumnEncoding::Utf16).expect("parsed");
+        let findings = parse_sarif(TOOL, &nowhere, Some(0_i32), &files, ColumnEncoding::Utf16)
+            .expect("parsed");
         assert!(findings.is_empty(), "{findings:?}");
 
         for open in [
@@ -606,7 +608,9 @@ mod tests {
 
     #[test]
     fn sarif_resolves_many_files_and_results() {
-        let names: Vec<String> = (0_u32..2000_u32).map(|n| format!("/s/d{n}/F{n}.java")).collect();
+        let names: Vec<String> = (0_u32..2000_u32)
+            .map(|n| format!("/s/d{n}/F{n}.java"))
+            .collect();
         let files: Vec<&str> = names.iter().map(String::as_str).collect();
         let results: Vec<String> = (0_u32..2000_u32)
             .map(|n| {
@@ -645,7 +649,11 @@ mod tests {
         assert!(err.to_string().contains("example.Dependency"), "{err}");
 
         let bare = with_invocation(r#"{"executionSuccessful":false}"#, "");
-        assert!(parse_sarif(TOOL, &bare, Some(0_i32), &files, ColumnEncoding::Utf16).err().is_some());
+        assert!(
+            parse_sarif(TOOL, &bare, Some(0_i32), &files, ColumnEncoding::Utf16)
+                .err()
+                .is_some()
+        );
 
         let mixed = with_invocation(r#"{"executionSuccessful":false}"#, FINDING);
         assert!(matches!(
@@ -662,7 +670,11 @@ mod tests {
         assert!(err.to_string().contains("boom"), "{err}");
 
         let second = br#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"t"}},"results":[]},{"tool":{"driver":{"name":"t"}},"results":[],"invocations":[{"executionSuccessful":true},{"executionSuccessful":false}]}]}"#;
-        assert!(parse_sarif(TOOL, second, Some(0_i32), &files, ColumnEncoding::Utf16).err().is_some());
+        assert!(
+            parse_sarif(TOOL, second, Some(0_i32), &files, ColumnEncoding::Utf16)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -672,7 +684,8 @@ mod tests {
             r#"{"executionSuccessful":true,"toolExecutionNotifications":[{"level":"warning","message":{"text":"w"}},{"level":"note","message":{"text":"n"}}]}"#,
             "",
         );
-        let actual = parse_sarif(TOOL, &ok, Some(0_i32), &files, ColumnEncoding::Utf16).expect("clean");
+        let actual =
+            parse_sarif(TOOL, &ok, Some(0_i32), &files, ColumnEncoding::Utf16).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
         let found = with_invocation(r#"{"executionSuccessful":true}"#, FINDING);
         assert_eq!(
@@ -750,8 +763,14 @@ mod tests {
         assert_eq!(findings[0].file, relative);
         let literal = format!("/scratch{sep}src{sep}my%20file.cs");
         let both = [literal.as_str(), relative.as_str()];
-        let findings = parse_sarif(TOOL, &relative_uri, Some(1_i32), &both, ColumnEncoding::Utf16)
-            .expect("both spellings");
+        let findings = parse_sarif(
+            TOOL,
+            &relative_uri,
+            Some(1_i32),
+            &both,
+            ColumnEncoding::Utf16,
+        )
+        .expect("both spellings");
         assert_eq!(
             findings[0].file, relative,
             "the encoded URI names the decoded file, not the literal-percent one"
@@ -770,26 +789,46 @@ mod tests {
         assert_eq!(findings[0].file, relative);
         let only_literal = [literal.as_str()];
         assert!(
-            parse_sarif(TOOL, &single, Some(1_i32), &only_literal, ColumnEncoding::Utf16).err().is_some(),
+            parse_sarif(
+                TOOL,
+                &single,
+                Some(1_i32),
+                &only_literal,
+                ColumnEncoding::Utf16
+            )
+            .err()
+            .is_some(),
             "a literal-percent file is not the decoded name"
         );
         let local = log(
             r#"{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file://localhost/scratch/src/my%20file.cs"},"region":{"startLine":3}}}]}"#,
         );
-        let findings =
-            parse_sarif(TOOL, &local, Some(1_i32), &both, ColumnEncoding::Utf16).expect("localhost");
+        let findings = parse_sarif(TOOL, &local, Some(1_i32), &both, ColumnEncoding::Utf16)
+            .expect("localhost");
         assert_eq!(findings[0].file, relative);
         let foreign = log(
             r#"{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"https://x/a.cs"},"region":{"startLine":3}}}]}"#,
         );
-        assert!(parse_sarif(TOOL, &foreign, Some(1_i32), &both, ColumnEncoding::Utf16).err().is_some());
+        assert!(
+            parse_sarif(TOOL, &foreign, Some(1_i32), &both, ColumnEncoding::Utf16)
+                .err()
+                .is_some()
+        );
         let ambiguous = log(
             r#"{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"my%20file.cs"},"region":{"startLine":3}}}]}"#,
         );
         let other = format!("/other{sep}src{sep}my file.cs");
         let checked = [relative.as_str(), other.as_str()];
         assert!(
-            parse_sarif(TOOL, &ambiguous, Some(1_i32), &checked, ColumnEncoding::Utf16).err().is_some(),
+            parse_sarif(
+                TOOL,
+                &ambiguous,
+                Some(1_i32),
+                &checked,
+                ColumnEncoding::Utf16
+            )
+            .err()
+            .is_some(),
             "an ambiguous suffix names no one file"
         );
     }
@@ -812,19 +851,39 @@ mod tests {
         );
         let sibling = format!("/proj{sep}za:b{sep}c.cs");
         assert!(
-            parse_sarif(TOOL, &stdout, Some(1_i32), &[&sibling], ColumnEncoding::Utf16).err().is_some(),
+            parse_sarif(
+                TOOL,
+                &stdout,
+                Some(1_i32),
+                &[&sibling],
+                ColumnEncoding::Utf16
+            )
+            .err()
+            .is_some(),
             "the colon belongs to the name, so za:b/c.cs is a different file"
         );
         let checked = format!("/proj{sep}a:b{sep}c.cs");
-        let findings = parse_sarif(TOOL, &stdout, Some(1_i32), &[&checked], ColumnEncoding::Utf16)
-            .expect("drive relative uri");
+        let findings = parse_sarif(
+            TOOL,
+            &stdout,
+            Some(1_i32),
+            &[&checked],
+            ColumnEncoding::Utf16,
+        )
+        .expect("drive relative uri");
         assert_eq!(findings[0].file, checked);
         let notes = log(
             r#"{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"C:notes/notes.md"},"region":{"startLine":1}}}]}"#,
         );
         let notes_file = format!("/proj{sep}C:notes{sep}notes.md");
-        let findings = parse_sarif(TOOL, &notes, Some(1_i32), &[&notes_file], ColumnEncoding::Utf16)
-            .expect("drive relative");
+        let findings = parse_sarif(
+            TOOL,
+            &notes,
+            Some(1_i32),
+            &[&notes_file],
+            ColumnEncoding::Utf16,
+        )
+        .expect("drive relative");
         assert_eq!(findings[0].file, notes_file);
     }
 
@@ -849,7 +908,8 @@ mod tests {
                 &["/tmp/x/Dirty.kt"],
                 ColumnEncoding::Utf16
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
     }
 
@@ -878,8 +938,14 @@ mod tests {
         let note = log(
             r#"{"ruleId":"R","level":"note","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/s/a.java"},"region":{"startLine":1,"startColumn":1}}}]}"#,
         );
-        let findings =
-            parse_sarif(TOOL, &note, Some(1_i32), &["/s/a.java"], ColumnEncoding::Utf16).expect("note");
+        let findings = parse_sarif(
+            TOOL,
+            &note,
+            Some(1_i32),
+            &["/s/a.java"],
+            ColumnEncoding::Utf16,
+        )
+        .expect("note");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Info);
         let bad_level = log(
             r#"{"ruleId":"R","level":"fatal","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/s/a.java"},"region":{"startLine":1,"startColumn":1}}}]}"#,
@@ -892,7 +958,8 @@ mod tests {
                 &["/s/a.java"],
                 ColumnEncoding::Utf16
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
         let unknown = log(
             r#"{"ruleId":"R","level":"warning","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/s/other.java"},"region":{"startLine":1,"startColumn":1}}}]}"#,
@@ -905,7 +972,8 @@ mod tests {
                 &["/s/a.java"],
                 ColumnEncoding::Utf16
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
     }
 
@@ -922,7 +990,8 @@ mod tests {
                 &["/s/a.java"],
                 ColumnEncoding::Utf16
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
         let no_loc = log(r#"{"ruleId":"R","message":{"text":"m"},"locations":[]}"#);
         assert!(
@@ -933,7 +1002,8 @@ mod tests {
                 &["/s/a.java"],
                 ColumnEncoding::Utf16
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
         let bad_line = log(
             r#"{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/s/a.java"},"region":{"startLine":0,"startColumn":1}}}]}"#,
@@ -946,7 +1016,8 @@ mod tests {
                 &["/s/a.java"],
                 ColumnEncoding::Utf16
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
         for region in [
             r#"{"startLine":3,"endLine":2}"#,
@@ -958,7 +1029,15 @@ mod tests {
                 r#"{{"ruleId":"R","message":{{"text":"m"}},"locations":[{{"physicalLocation":{{"artifactLocation":{{"uri":"/s/a.java"}},"region":{region}}}}}]}}"#
             ));
             assert!(
-                parse_sarif(TOOL, &bad, Some(1_i32), &["/s/a.java"], ColumnEncoding::Utf16).err().is_some(),
+                parse_sarif(
+                    TOOL,
+                    &bad,
+                    Some(1_i32),
+                    &["/s/a.java"],
+                    ColumnEncoding::Utf16
+                )
+                .err()
+                .is_some(),
                 "{region}"
             );
         }
@@ -998,9 +1077,17 @@ mod tests {
         let last = one_region(r#"{"startLine":2,"endLine":3}"#);
         let placed = crate::place_finding(&last, "a.java", "a\nb\nc").expect("no final newline");
         assert_eq!((placed.start_byte, placed.end_byte), (Some(2), Some(5)));
-        assert!(crate::place_finding(&multiline, "a.java", "a\nb\nc\n").err().is_some());
+        assert!(
+            crate::place_finding(&multiline, "a.java", "a\nb\nc\n")
+                .err()
+                .is_some()
+        );
         let inverted = one_region(r#"{"startLine":3,"startColumn":5,"endColumn":2}"#);
-        assert!(crate::place_finding(&inverted, "a.java", "ab\ncd\nefghij\n").err().is_some());
+        assert!(
+            crate::place_finding(&inverted, "a.java", "ab\ncd\nefghij\n")
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -1023,7 +1110,11 @@ mod tests {
                 encoding("\"columnKind\":\"unicodeCodePoints\",", absent),
                 Ok(ColumnEncoding::Scalars)
             );
-            assert!(encoding("\"columnKind\":\"bytes\",", absent).err().is_some());
+            assert!(
+                encoding("\"columnKind\":\"bytes\",", absent)
+                    .err()
+                    .is_some()
+            );
         }
     }
 
@@ -1034,8 +1125,14 @@ mod tests {
             format!("{{\"version\":\"2.1.0\",\"runs\":[{{\"tool\":{{\"driver\":{{\"name\":\"t\"}}}},{kind}\"results\":[{{\"ruleId\":\"R\",\"message\":{{\"text\":\"m\"}},\"locations\":[{{\"physicalLocation\":{{\"artifactLocation\":{{\"uri\":\"/s/a.java\"}},\"region\":{{\"startLine\":1,\"startColumn\":{column}}}}}}}]}}]}}]}}").into_bytes()
         };
         let place = |kind: &str, column: u64, absent: ColumnEncoding| {
-            let found =
-                parse_sarif(TOOL, &result(kind, column), Some(1_i32), &["/s/a.java"], absent).ok()?;
+            let found = parse_sarif(
+                TOOL,
+                &result(kind, column),
+                Some(1_i32),
+                &["/s/a.java"],
+                absent,
+            )
+            .ok()?;
             let placed = crate::place_finding(&found[0].finding, "a.java", source).ok()?;
             placed.start_byte
         };

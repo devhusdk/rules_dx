@@ -206,11 +206,23 @@ mod tests {
     #[test]
     fn typstyle_rejects_unknown_exit_junk_and_ansi() {
         assert!(parse("", "", 3).err().is_some());
-        assert!(parse_typstyle(b"", b"", None, &FILES, Path::new("/s")).err().is_some());
+        assert!(
+            parse_typstyle(b"", b"", None, &FILES, Path::new("/s"))
+                .err()
+                .is_some()
+        );
         assert!(parse("junk\n", "", 0).err().is_some());
         assert!(parse("", "something odd\n", 0).err().is_some());
-        assert!(parse("\u{1b}[1mWould reformat: typst/a.typ\u{1b}[0m\n", "", 1).err().is_some());
-        assert!(parse("Would reformat: typst/a.typ\n", "", 0).err().is_some());
+        assert!(
+            parse("\u{1b}[1mWould reformat: typst/a.typ\u{1b}[0m\n", "", 1)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse("Would reformat: typst/a.typ\n", "", 0)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -223,7 +235,8 @@ mod tests {
                 "warn: Failed to parse other.typ. The source is erroneous.\n",
                 0
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
     }
 }

@@ -187,8 +187,13 @@ mod tests {
             .iter()
             .all(|f| f.finding.rule_id == "syntax" && f.finding.severity == ToolSeverity::Error));
         let both = format!("{DIRTY}\n{SYNTAX}\n");
-        let findings = parse_deadnix(both.as_bytes(), b"", Some(1_i32), &["dirty.nix", "syntax.nix"])
-            .expect("parsed");
+        let findings = parse_deadnix(
+            both.as_bytes(),
+            b"",
+            Some(1_i32),
+            &["dirty.nix", "syntax.nix"],
+        )
+        .expect("parsed");
         assert_eq!(findings.len(), 3);
     }
 
@@ -202,16 +207,48 @@ mod tests {
 
     #[test]
     fn deadnix_rejects_malformed_output_and_exit_codes() {
-        assert!(parse_deadnix(b"{\"file\":", b"", Some(1_i32), &["a.nix"]).err().is_some());
-        assert!(parse_deadnix(b"a.nix: unused\n", b"", Some(1_i32), &["a.nix"]).err().is_some());
-        assert!(parse_deadnix(b"", b"", Some(1_i32), &["a.nix"]).err().is_some());
-        assert!(parse_deadnix(DIRTY.as_bytes(), b"", Some(2_i32), &["dirty.nix"]).err().is_some());
-        assert!(parse_deadnix(DIRTY.as_bytes(), b"", None, &["dirty.nix"]).err().is_some());
-        assert!(parse_deadnix(SYNTAX.as_bytes(), b"", Some(1_i32), &["syntax.nix"]).err().is_some());
-        assert!(parse_deadnix(&[0xff], b"", Some(0_i32), &["a.nix"]).err().is_some());
+        assert!(
+            parse_deadnix(b"{\"file\":", b"", Some(1_i32), &["a.nix"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_deadnix(b"a.nix: unused\n", b"", Some(1_i32), &["a.nix"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_deadnix(b"", b"", Some(1_i32), &["a.nix"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_deadnix(DIRTY.as_bytes(), b"", Some(2_i32), &["dirty.nix"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_deadnix(DIRTY.as_bytes(), b"", None, &["dirty.nix"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_deadnix(SYNTAX.as_bytes(), b"", Some(1_i32), &["syntax.nix"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_deadnix(&[0xff], b"", Some(0_i32), &["a.nix"])
+                .err()
+                .is_some()
+        );
         let no_column =
             r#"{"file":"dirty.nix","results":[{"line":4,"message":"Unused let binding: a"}]}"#;
-        assert!(parse_deadnix(no_column.as_bytes(), b"", Some(1_i32), &["dirty.nix"]).err().is_some());
+        assert!(
+            parse_deadnix(no_column.as_bytes(), b"", Some(1_i32), &["dirty.nix"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

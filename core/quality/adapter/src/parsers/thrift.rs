@@ -380,18 +380,30 @@ Program: /s/pkg/a.thrift\n"
     fn unreadable_stdout_is_a_shape_error() {
         let mut out = clean();
         out.extend_from_slice(b"something new\n");
-        assert!(parse_thrift(&out, b"", Some(0_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_thrift(&out, b"", Some(0_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn stray_stderr_with_exit_zero_is_a_shape_error() {
-        assert!(parse_thrift(&clean(), b"surprise\n", Some(0_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_thrift(&clean(), b"surprise\n", Some(0_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn error_with_exit_zero_is_a_shape_error() {
         let err = b"[ERROR:/s/pkg/a.thrift:1] (last token was 'x')\nboom\n";
-        assert!(parse_thrift(&clean(), err, Some(0_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_thrift(&clean(), err, Some(0_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

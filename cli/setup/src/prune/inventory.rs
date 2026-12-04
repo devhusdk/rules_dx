@@ -296,9 +296,7 @@ mod tests {
         let (hex, _, _) = pair_env_gen('1', '2');
         let foreign = scratch.path().join("foreign").join(&hex);
         fs::create_dir_all(&foreign).expect("foreign record");
-        let current = state::local_dir(&workspace)
-            .join("setups")
-            .join("current");
+        let current = state::local_dir(&workspace).join("setups").join("current");
         dx_test_scratch::remove_directory_link(&current).expect("remove pointer");
         symlink_dir(&foreign, &current);
         assert!(matches!(

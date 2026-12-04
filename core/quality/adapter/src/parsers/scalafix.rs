@@ -448,9 +448,14 @@ mod tests {
                 "--- /s/app/V.scala\n+++ <expected fix>\n@@ -1 +1 @@\n-a\n",
                 32
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
-        assert!(parse_scalafix(&[0xff], b"", Some(0_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_scalafix(&[0xff], b"", Some(0_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

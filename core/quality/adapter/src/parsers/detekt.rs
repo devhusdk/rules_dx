@@ -203,11 +203,35 @@ mod tests {
 
     #[test]
     fn detekt_rejects_failed_runs_and_unknown_files() {
-        assert!(parse_detekt(CLEAN.as_bytes(), Some(2_i32), &["src/A.kt"]).err().is_some());
-        assert!(parse_detekt(CLEAN.as_bytes(), Some(3_i32), &["src/A.kt"]).err().is_some());
-        assert!(parse_detekt(CLEAN.as_bytes(), None, &["src/A.kt"]).err().is_some());
-        assert!(parse_detekt(DIRTY.as_bytes(), Some(2_i32), &["other/B.kt"]).err().is_some());
-        assert!(parse_detekt(b"not xml", Some(0_i32), &["src/A.kt"]).err().is_some());
-        assert!(parse_detekt(b"<checkstyle><file ", Some(0_i32), &["x"]).err().is_some());
+        assert!(
+            parse_detekt(CLEAN.as_bytes(), Some(2_i32), &["src/A.kt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_detekt(CLEAN.as_bytes(), Some(3_i32), &["src/A.kt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_detekt(CLEAN.as_bytes(), None, &["src/A.kt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_detekt(DIRTY.as_bytes(), Some(2_i32), &["other/B.kt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_detekt(b"not xml", Some(0_i32), &["src/A.kt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_detekt(b"<checkstyle><file ", Some(0_i32), &["x"])
+                .err()
+                .is_some()
+        );
     }
 }

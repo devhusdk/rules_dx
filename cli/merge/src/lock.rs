@@ -1,7 +1,7 @@
-use std::path::Path;
 use dx_error::stdio;
 use std::collections::BTreeMap;
 use std::fs;
+use std::path::Path;
 
 const UNIT_DEPTH: usize = 3;
 const REFRESH: &str = "tools/dx check --apply";
@@ -110,8 +110,7 @@ fn find<'a>(all: &Members<'a>, key: &str) -> Option<&'a str> {
 
 fn key_order<'a>(ours: &Members<'a>, theirs: &Members<'a>) -> Vec<&'a str> {
     let shared = |key: &str| find(ours, key).is_some() && find(theirs, key).is_some();
-    let mut gaps: BTreeMap<Option<&str>, Vec<&'a str>> =
-        BTreeMap::new();
+    let mut gaps: BTreeMap<Option<&str>, Vec<&'a str>> = BTreeMap::new();
     for side in [ours, theirs] {
         let mut anchor: Option<&str> = None;
         for (key, _) in side {

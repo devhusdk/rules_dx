@@ -1,16 +1,15 @@
-/// Item.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use alloc::collections::BTreeMap;
 use std::io::Cursor;
 
 use base64::Engine as _;
+use base64::engine::general_purpose;
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver,
     Scratch, Spec,
 };
 use serde_json::Value;
-use base64::engine::general_purpose;
 use std::fmt::Display;
 use std::fs;
 use std::path::PathBuf;

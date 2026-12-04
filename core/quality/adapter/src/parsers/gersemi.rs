@@ -137,7 +137,10 @@ fn located(rest: &str) -> (TextPosition, &str, bool) {
     (TextPosition { line: 1, column: 1 }, rest.trim(), false)
 }
 
-fn diff_files<'input>(diff: &str, files: &[&'input str]) -> Result<Vec<(&'input str, u64)>, ParseError> {
+fn diff_files<'input>(
+    diff: &str,
+    files: &[&'input str],
+) -> Result<Vec<(&'input str, u64)>, ParseError> {
     let mut found: Vec<(&'input str, u64)> = Vec::new();
     let mut lines = diff.lines().peekable();
     while let Some(line) = lines.next() {
@@ -304,25 +307,77 @@ mod tests {
     #[test]
     fn anything_else_is_an_error() {
         let missing = b"[Errno 2] No such file or directory: '/w/.gersemirc'\n";
-        assert!(parse_gersemi(b"", missing, Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_gersemi(b"", missing, Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let key = b"/w/.gersemirc: these options are not supported: bogus\n";
         assert!(parse_gersemi(b"", key, Some(0_i32), &FILES).err().is_some());
         let path = b"Source path doesn't exist: /w/x.cmake\n";
-        assert!(parse_gersemi(b"", path, Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_gersemi(b"", path, Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_gersemi(b"", b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_gersemi(b"", b"", Some(123_i32), &FILES).err().is_some());
+        assert!(
+            parse_gersemi(b"", b"", Some(123_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_gersemi(b"", b"", None, &FILES).err().is_some());
-        assert!(parse_gersemi(DIRTY.as_bytes(), DIRTY_ERR.as_bytes(), Some(0_i32), &FILES).err().is_some());
-        assert!(parse_gersemi(b"", BROKEN.as_bytes(), Some(1_i32), &FILES).err().is_some());
-        assert!(parse_gersemi(b"", BROKEN.as_bytes(), Some(0_i32), &FILES).err().is_some());
-        assert!(parse_gersemi(DIRTY.as_bytes(), b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_gersemi(b"", DIRTY_ERR.as_bytes(), Some(1_i32), &FILES).err().is_some());
-        assert!(parse_gersemi(b"garbage\n", b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_gersemi(b"--- /w/b.cmake\n", b"", Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_gersemi(DIRTY.as_bytes(), DIRTY_ERR.as_bytes(), Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_gersemi(b"", BROKEN.as_bytes(), Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_gersemi(b"", BROKEN.as_bytes(), Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_gersemi(DIRTY.as_bytes(), b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_gersemi(b"", DIRTY_ERR.as_bytes(), Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_gersemi(b"garbage\n", b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_gersemi(b"--- /w/b.cmake\n", b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let stranger = DIRTY.replace("/w/b.cmake", "/w/other.cmake");
         let stderr = DIRTY_ERR.replace("/w/b.cmake", "/w/other.cmake");
-        assert!(parse_gersemi(stranger.as_bytes(), stderr.as_bytes(), Some(1_i32), &FILES).err().is_some());
-        assert!(parse_gersemi(&[0xff], b"", Some(0_i32), &FILES).err().is_some());
-        assert!(parse_gersemi(b"", b"Warning: something else\n", Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_gersemi(stranger.as_bytes(), stderr.as_bytes(), Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_gersemi(&[0xff], b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_gersemi(b"", b"Warning: something else\n", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

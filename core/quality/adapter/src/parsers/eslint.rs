@@ -183,7 +183,11 @@ mod tests {
         let clean =
             parse_eslint(ESLINT_CLEAN.as_bytes(), Some(0_i32), &["/s/clean.js"]).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_eslint(ESLINT_CLEAN.as_bytes(), Some(1_i32), &["/s/clean.js"]).err().is_some());
+        assert!(
+            parse_eslint(ESLINT_CLEAN.as_bytes(), Some(1_i32), &["/s/clean.js"])
+                .err()
+                .is_some()
+        );
         let fatal_null = r#"[{"filePath":"/s/broken.js","messages":[{"ruleId":null,"fatal":true,"severity":2,"message":"Parsing error: Unexpected token","line":2,"column":1}],"errorCount":1}]"#;
         let findings =
             parse_eslint(fatal_null.as_bytes(), Some(1_i32), &["/s/broken.js"]).expect("parsed");
@@ -192,29 +196,54 @@ mod tests {
         let err = parse_eslint(ignored.as_bytes(), Some(0_i32), &["/s/a.js"]).expect_err("ignored");
         assert!(err.to_string().contains("ignored file"));
         let unmatched = r#"[{"filePath":"/s/App.vue","messages":[{"ruleId":null,"fatal":false,"severity":1,"message":"File ignored because no matching configuration was supplied."}],"warningCount":1}]"#;
-        let err =
-            parse_eslint(unmatched.as_bytes(), Some(0_i32), &["/s/App.vue"]).expect_err("unmatched");
+        let err = parse_eslint(unmatched.as_bytes(), Some(0_i32), &["/s/App.vue"])
+            .expect_err("unmatched");
         assert!(err.to_string().contains("ignored file"));
         let bad_sev = ESLINT_DIRTY.replace("\"severity\":2", "\"severity\":3");
-        assert!(parse_eslint(bad_sev.as_bytes(), Some(1_i32), &["/s/dirty.js"]).err().is_some());
+        assert!(
+            parse_eslint(bad_sev.as_bytes(), Some(1_i32), &["/s/dirty.js"])
+                .err()
+                .is_some()
+        );
         let warning = ESLINT_DIRTY.replace("\"severity\":2", "\"severity\":1");
-        let findings = parse_eslint(warning.as_bytes(), Some(1_i32), &["/s/dirty.js"]).expect("parsed");
+        let findings =
+            parse_eslint(warning.as_bytes(), Some(1_i32), &["/s/dirty.js"]).expect("parsed");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
         let empty_message = ESLINT_DIRTY.replace(
             "\"message\":\"'unusedVar' is assigned a value but never used.\"",
             "\"message\":\"\"",
         );
-        assert!(parse_eslint(empty_message.as_bytes(), Some(1_i32), &["/s/dirty.js"]).err().is_some());
+        assert!(
+            parse_eslint(empty_message.as_bytes(), Some(1_i32), &["/s/dirty.js"])
+                .err()
+                .is_some()
+        );
         let bad_pos = ESLINT_DIRTY.replace("\"line\":1,\"column\":7", "\"line\":0,\"column\":7");
-        assert!(parse_eslint(bad_pos.as_bytes(), Some(1_i32), &["/s/dirty.js"]).err().is_some());
+        assert!(
+            parse_eslint(bad_pos.as_bytes(), Some(1_i32), &["/s/dirty.js"])
+                .err()
+                .is_some()
+        );
         let bad_end = ESLINT_DIRTY.replace(
             "\"endLine\":1,\"endColumn\":16",
             "\"endLine\":0,\"endColumn\":16",
         );
-        assert!(parse_eslint(bad_end.as_bytes(), Some(1_i32), &["/s/dirty.js"]).err().is_some());
+        assert!(
+            parse_eslint(bad_end.as_bytes(), Some(1_i32), &["/s/dirty.js"])
+                .err()
+                .is_some()
+        );
         let partial_end = ESLINT_DIRTY.replace(",\"endColumn\":16", "");
-        assert!(parse_eslint(partial_end.as_bytes(), Some(1_i32), &["/s/dirty.js"]).err().is_some());
-        assert!(parse_eslint(b"not json", Some(1_i32), &["/s/dirty.js"]).err().is_some());
+        assert!(
+            parse_eslint(partial_end.as_bytes(), Some(1_i32), &["/s/dirty.js"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_eslint(b"not json", Some(1_i32), &["/s/dirty.js"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -238,7 +267,8 @@ mod tests {
     #[test]
     fn graphql_eslint_reports_clean_and_dirty_files() {
         let files = ["/s/api/query.graphql"];
-        let clean = parse_graphql_eslint(GRAPHQL_CLEAN.as_bytes(), Some(0_i32), &files).expect("clean");
+        let clean =
+            parse_graphql_eslint(GRAPHQL_CLEAN.as_bytes(), Some(0_i32), &files).expect("clean");
         assert!(clean.is_empty(), "{clean:?}");
         let findings =
             parse_graphql_eslint(GRAPHQL_DIRTY.as_bytes(), Some(1_i32), &files).expect("dirty");
@@ -276,13 +306,33 @@ mod tests {
             err.to_string()
                 .contains("no result for /s/api/other.graphql")
         );
-        assert!(parse_graphql_eslint(b"not json", Some(1_i32), &files[..1]).err().is_some());
-        assert!(parse_graphql_eslint(b"", Some(2_i32), &files[..1]).err().is_some());
-        assert!(parse_graphql_eslint(GRAPHQL_CLEAN.as_bytes(), Some(1_i32), &files[..1]).err().is_some());
+        assert!(
+            parse_graphql_eslint(b"not json", Some(1_i32), &files[..1])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_graphql_eslint(b"", Some(2_i32), &files[..1])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_graphql_eslint(GRAPHQL_CLEAN.as_bytes(), Some(1_i32), &files[..1])
+                .err()
+                .is_some()
+        );
         let ignored = r#"[{"filePath":"/s/api/query.graphql","messages":[{"ruleId":null,"fatal":false,"severity":1,"message":"File ignored because no matching configuration was supplied.","line":1,"column":1}],"warningCount":1}]"#;
-        assert!(parse_graphql_eslint(ignored.as_bytes(), Some(0_i32), &files[..1]).err().is_some());
+        assert!(
+            parse_graphql_eslint(ignored.as_bytes(), Some(0_i32), &files[..1])
+                .err()
+                .is_some()
+        );
         let stranger = GRAPHQL_DIRTY.replace("/s/api/query.graphql", "/s/elsewhere.graphql");
-        assert!(parse_graphql_eslint(stranger.as_bytes(), Some(1_i32), &files[..1]).err().is_some());
+        assert!(
+            parse_graphql_eslint(stranger.as_bytes(), Some(1_i32), &files[..1])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

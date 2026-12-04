@@ -137,7 +137,10 @@ fn syntax_errors(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, Parse
     Ok(out)
 }
 
-fn split_path<'input>(text: &'input str, files: &[&'input str]) -> Option<(&'input str, &'input str)> {
+fn split_path<'input>(
+    text: &'input str,
+    files: &[&'input str],
+) -> Option<(&'input str, &'input str)> {
     let (spelled, message) = text.split_once(": ")?;
     let tail = {
         let mut rest = spelled;
@@ -177,7 +180,8 @@ mod tests {
     #[test]
     fn dart_format_reports_changed_files() {
         let files = &FILES[..2];
-        let findings = parse_dart_format(DIRTY.as_bytes(), b"", Some(1_i32), files).expect("parsed");
+        let findings =
+            parse_dart_format(DIRTY.as_bytes(), b"", Some(1_i32), files).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "/s/dirty.dart");
         assert_eq!(findings[0].finding.message, "file is not formatted");
@@ -212,7 +216,11 @@ mod tests {
     #[test]
     fn dart_format_fails_closed_when_exit_and_output_disagree() {
         let files = &FILES[..2];
-        assert!(parse_dart_format(DIRTY.as_bytes(), b"", Some(0_i32), files).err().is_some());
+        assert!(
+            parse_dart_format(DIRTY.as_bytes(), b"", Some(0_i32), files)
+                .err()
+                .is_some()
+        );
         assert!(
             parse_dart_format(
                 b"Formatted 2 files (0 changed) in 0 seconds.\n",
@@ -220,12 +228,29 @@ mod tests {
                 Some(1_i32),
                 files
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
-        assert!(parse_dart_format(b"", b"", Some(0_i32), files).err().is_some());
-        assert!(parse_dart_format(b"", b"", Some(1_i32), files).err().is_some());
-        assert!(parse_dart_format(DIRTY.as_bytes(), b"", Some(2_i32), files).err().is_some());
-        assert!(parse_dart_format(DIRTY.as_bytes(), b"", None, files).err().is_some());
+        assert!(
+            parse_dart_format(b"", b"", Some(0_i32), files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_dart_format(b"", b"", Some(1_i32), files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_dart_format(DIRTY.as_bytes(), b"", Some(2_i32), files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_dart_format(DIRTY.as_bytes(), b"", None, files)
+                .err()
+                .is_some()
+        );
         assert!(
             parse_dart_format(
                 b"Changed /s/other.dart\nFormatted 2 files (1 changed) in 0 seconds.\n",
@@ -233,7 +258,8 @@ mod tests {
                 Some(1_i32),
                 files
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
         assert!(
             parse_dart_format(
@@ -242,10 +268,19 @@ mod tests {
                 Some(1_i32),
                 files
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
-        assert!(parse_dart_format(&[0xff], b"", Some(0_i32), files).err().is_some());
-        assert!(parse_dart_format(CLEAN.as_bytes(), &[0xff], Some(0_i32), files).err().is_some());
+        assert!(
+            parse_dart_format(&[0xff], b"", Some(0_i32), files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_dart_format(CLEAN.as_bytes(), &[0xff], Some(0_i32), files)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -272,7 +307,8 @@ mod tests {
                 Some(0_i32),
                 &FILES[..2]
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
         assert!(
             parse_dart_format(
@@ -281,7 +317,8 @@ mod tests {
                 Some(0_i32),
                 &FILES[..2]
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
         let actual = parse_dart_format(CLEAN.as_bytes(), b"", Some(0_i32), &FILES).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
@@ -290,9 +327,16 @@ mod tests {
     #[test]
     fn dart_format_reports_syntax_errors_at_their_location() {
         let files = &FILES[1..];
-        let overcounted =
-            parse_dart_format(PARSE_SUMMARY.as_bytes(), BROKEN.as_bytes(), Some(65_i32), files);
-        assert!(overcounted.err().is_some(), "an unreached file must not pass");
+        let overcounted = parse_dart_format(
+            PARSE_SUMMARY.as_bytes(),
+            BROKEN.as_bytes(),
+            Some(65_i32),
+            files,
+        );
+        assert!(
+            overcounted.err().is_some(),
+            "an unreached file must not pass"
+        );
         let findings = parse_dart_format(
             b"Formatted 1 file (0 changed) in 0.00 seconds.\n",
             BROKEN.as_bytes(),
@@ -313,9 +357,21 @@ mod tests {
     fn dart_format_never_passes_a_parse_failure_without_a_location() {
         let summary = b"Formatted no files in 0.00 seconds.\n";
         let files = ["/s/bad.dart"];
-        assert!(parse_dart_format(summary, b"", Some(65_i32), &files).err().is_some());
-        assert!(parse_dart_format(summary, PARSE_FAILURE.as_bytes(), Some(65_i32), &files).err().is_some());
-        assert!(parse_dart_format(summary, BROKEN.as_bytes(), Some(0_i32), &files).err().is_some());
+        assert!(
+            parse_dart_format(summary, b"", Some(65_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_dart_format(summary, PARSE_FAILURE.as_bytes(), Some(65_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_dart_format(summary, BROKEN.as_bytes(), Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
         assert!(
             parse_dart_format(
                 summary,
@@ -323,7 +379,8 @@ mod tests {
                 Some(65_i32),
                 &files
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
     }
 }

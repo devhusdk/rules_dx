@@ -1,9 +1,8 @@
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 use std::env;
 use std::ffi::OsStr;
 use std::path::Path;
 use std::process;
-/// Item.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 const SUBCOMMAND: &str = "appimage_packer";
 const EXIT_USAGE: i32 = 2;
@@ -12,9 +11,7 @@ const EXIT_USAGE: i32 = 2;
 fn main() {
     let mut args = env::args_os();
     let argv0 = args.next().unwrap_or_default();
-    if Path::new(&argv0).file_stem()
-        == Some(OsStr::new(appimage_packer::FILE_COMMAND))
-    {
+    if Path::new(&argv0).file_stem() == Some(OsStr::new(appimage_packer::FILE_COMMAND)) {
         process::exit(i32::from(appimage_packer::refuse_file()));
     }
     if args.next().is_none_or(|arg| arg != SUBCOMMAND) {

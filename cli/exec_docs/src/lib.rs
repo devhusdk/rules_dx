@@ -1,4 +1,3 @@
-/// Item.
 #![deny(
     clippy::indexing_slicing,
     clippy::let_underscore_must_use,
@@ -20,9 +19,9 @@ use dx_output::{FinishedCounts, OutputMode, command_finished, command_started, o
 use dx_plan::args::Invocation;
 use dx_plan::plan::{Consumer, DOCS_SITE_OUTPUT_GROUP, bep_path, plan_docs};
 use dx_plan::resolve::resolve;
-use std::path::{Path, PathBuf};
 use std::env::consts;
 use std::io::Result;
+use std::path::{Path, PathBuf};
 
 const DOCS_DEFAULT_PORT: u16 = 8000;
 

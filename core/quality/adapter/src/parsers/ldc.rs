@@ -70,7 +70,11 @@ mod tests {
     #[test]
     fn ldc_unlocated_error_with_warning_fails_closed() {
         let text = "Error: no location\nd/a.d:1:1: Warning: w\n";
-        assert!(parse_ldc(text.as_bytes(), Some(1_i32), &["d/a.d"]).err().is_some());
+        assert!(
+            parse_ldc(text.as_bytes(), Some(1_i32), &["d/a.d"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -79,7 +83,11 @@ mod tests {
         assert!(actual.is_empty(), "{actual:?}");
         assert!(parse_ldc(b"", Some(1_i32), &[FILE]).err().is_some());
         assert!(parse_ldc(b"", None, &[FILE]).err().is_some());
-        assert!(parse_ldc(b"Error: no location\n", Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_ldc(b"Error: no location\n", Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
         let dep = "d/b.d:1:1: Error: broken dependency\n";
         assert!(matches!(
             parse_ldc(dep.as_bytes(), Some(1_i32), &[FILE]),

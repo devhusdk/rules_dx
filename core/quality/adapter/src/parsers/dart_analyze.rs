@@ -247,7 +247,11 @@ mod tests {
         let unknown_type = [diag(FILES[0], "NEW", "INFO")];
         assert!(run(&unknown_type, 0, DartAnalyzeView::Lint).err().is_some());
         let unknown_severity = [diag(FILES[0], "LINT", "FATAL")];
-        assert!(run(&unknown_severity, 0, DartAnalyzeView::Lint).err().is_some());
+        assert!(
+            run(&unknown_severity, 0, DartAnalyzeView::Lint)
+                .err()
+                .is_some()
+        );
         assert!(
             parse_dart_analyze(
                 b"nope",
@@ -257,7 +261,8 @@ mod tests {
                 OPTIONS,
                 DartAnalyzeView::Lint
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
         let bad_version = br#"{"version":2,"diagnostics":[]}"#;
         assert!(
@@ -269,7 +274,8 @@ mod tests {
                 OPTIONS,
                 DartAnalyzeView::Lint
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
     }
 }

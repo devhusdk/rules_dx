@@ -1,4 +1,3 @@
-/// Item.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
@@ -484,9 +483,7 @@ exit "${PROBE_EXIT:-0}"
     }
 
     fn set_executable(path: &Path) {
-        let mut permissions = fs::metadata(path)
-            .expect("probe metadata")
-            .permissions();
+        let mut permissions = fs::metadata(path).expect("probe metadata").permissions();
         PermissionsExt::set_mode(&mut permissions, 0o755);
         fs::set_permissions(path, permissions).expect("probe executable");
     }

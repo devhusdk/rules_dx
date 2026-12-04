@@ -190,15 +190,35 @@ mod tests {
     #[test]
     fn chktex_rejects_malformed_lines() {
         assert!(run("junk\n", "", Some(2_i32)).err().is_some());
-        assert!(run("/other.tex:1:1:0:Warning:1:m\n", "", Some(2_i32)).err().is_some());
-        assert!(run("/s/doc/a.tex:1:1:0:Fatal:1:m\n", "", Some(2_i32)).err().is_some());
-        assert!(run("/s/doc/a.tex:0:1:0:Warning:1:m\n", "", Some(2_i32)).err().is_some());
-        assert!(run("/s/doc/a.tex:1:1:0:Warning::m\n", "", Some(2_i32)).err().is_some());
+        assert!(
+            run("/other.tex:1:1:0:Warning:1:m\n", "", Some(2_i32))
+                .err()
+                .is_some()
+        );
+        assert!(
+            run("/s/doc/a.tex:1:1:0:Fatal:1:m\n", "", Some(2_i32))
+                .err()
+                .is_some()
+        );
+        assert!(
+            run("/s/doc/a.tex:0:1:0:Warning:1:m\n", "", Some(2_i32))
+                .err()
+                .is_some()
+        );
+        assert!(
+            run("/s/doc/a.tex:1:1:0:Warning::m\n", "", Some(2_i32))
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn chktex_checks_exactly_one_file() {
         assert!(parse_chktex(b"", b"", Some(0_i32), &[]).err().is_some());
-        assert!(parse_chktex(b"", b"", Some(0_i32), &["a.tex", "b.tex"]).err().is_some());
+        assert!(
+            parse_chktex(b"", b"", Some(0_i32), &["a.tex", "b.tex"])
+                .err()
+                .is_some()
+        );
     }
 }

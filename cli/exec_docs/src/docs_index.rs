@@ -1,12 +1,12 @@
 use dx_exec_core::common::collect_output_account;
 use dx_plan::plan::{DOCS_SHARD_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP};
-use std::path::{Path, PathBuf};
 use dx_plan::resolve::QueryRunner;
 use std::collections::BTreeMap;
 use std::fmt::Display;
 use std::fs;
+use std::path::{Path, PathBuf};
 
-pub(in crate) const CODE_INDEX_FAILED: &str = "docs_index_failed";
+pub(crate) const CODE_INDEX_FAILED: &str = "docs_index_failed";
 
 const INDEX_DIR: &str = ".dx/local/docs";
 
@@ -20,7 +20,7 @@ fn failed(detail: String) -> dx_error::DxError {
     dx_error::DxError::failure(detail)
 }
 
-pub(in crate) fn built_shards(
+pub(crate) fn built_shards(
     bep: &Path,
     workspace: &Path,
 ) -> Result<Vec<PathBuf>, dx_error::DxError> {
@@ -46,7 +46,7 @@ fn tool_path(workspace: &Path, execution_root: Option<&Path>, path: &str) -> Pat
 }
 
 #[expect(clippy::disallowed_methods, reason = "info takes no build settings")]
-pub(in crate) fn execution_root(
+pub(crate) fn execution_root(
     query_runner: &dyn QueryRunner,
     workspace: &Path,
     startup: &[String],
@@ -109,14 +109,11 @@ fn site_build_options(mdbook: &Path, work: &Path, out: &Path) -> dx_site_build::
     }
 }
 
-fn refused<E: Display>(
-    tool: &str,
-    result: Result<(), E>,
-) -> Result<(), dx_error::DxError> {
+fn refused<E: Display>(tool: &str, result: Result<(), E>) -> Result<(), dx_error::DxError> {
     result.map_err(|refusal| failed(format!("{tool}: {refusal}")))
 }
 
-pub(in crate) fn build_index(
+pub(crate) fn build_index(
     bep: &Path,
     workspace: &Path,
     execution_root: Option<&Path>,

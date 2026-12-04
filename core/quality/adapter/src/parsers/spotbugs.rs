@@ -130,13 +130,18 @@ mod tests {
         assert_eq!(findings[0].finding.rule_id, "NP_NULL_ON_SOME_PATH");
         let clean =
             r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[]}]}"#;
-        let clean = parse_spotbugs(clean.as_bytes(), Some(0_i32), &["/s/Dirty.java"]).expect("clean");
+        let clean =
+            parse_spotbugs(clean.as_bytes(), Some(0_i32), &["/s/Dirty.java"]).expect("clean");
         assert!(clean.is_empty(), "{clean:?}");
         let missing = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[],"invocations":[{"executionSuccessful":false,"toolConfigurationNotifications":[{"level":"error","message":{"text":"Classes needed for analysis were missing: [example.Dependency]"}}]}]}]}"#;
         let err = parse_spotbugs(missing.as_bytes(), Some(0_i32), &["/s/Dirty.java"])
             .expect_err("incomplete");
         assert!(err.to_string().contains("example.Dependency"), "{err}");
-        assert!(parse_spotbugs(b"not json", Some(1_i32), &["/s/Dirty.java"]).err().is_some());
+        assert!(
+            parse_spotbugs(b"not json", Some(1_i32), &["/s/Dirty.java"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -160,8 +165,9 @@ mod tests {
             "bench/jmh_generated/Sum_jmhType_B1.java",
             "bazel-out/k8/bin/G.java",
         ] {
-            let findings = parse_spotbugs(sarif_at(uri).as_bytes(), Some(1_i32), &["/s/Dirty.java"])
-                .expect("parsed");
+            let findings =
+                parse_spotbugs(sarif_at(uri).as_bytes(), Some(1_i32), &["/s/Dirty.java"])
+                    .expect("parsed");
             assert!(findings.is_empty(), "{uri}: {findings:?}");
         }
     }
@@ -189,8 +195,8 @@ mod tests {
 
     #[test]
     fn a_package_relative_uri_resolves_to_the_checked_file_outside_the_package_dir() {
-        let findings =
-            parse_spotbugs(PACKAGED.as_bytes(), Some(1_i32), &["/s/tests/Dirty.java"]).expect("parsed");
+        let findings = parse_spotbugs(PACKAGED.as_bytes(), Some(1_i32), &["/s/tests/Dirty.java"])
+            .expect("parsed");
         assert_eq!(findings[0].file, "/s/tests/Dirty.java");
         let packaged = parse_spotbugs(
             PACKAGED.as_bytes(),

@@ -229,13 +229,25 @@ mod tests {
     #[test]
     fn checkmake_fails_closed_on_odd_output() {
         assert!(run(b"", &stderr(""), Some(1_i32)).err().is_some());
-        assert!(run(DIRTY.as_bytes(), &stderr(""), Some(2_i32)).err().is_some());
+        assert!(
+            run(DIRTY.as_bytes(), &stderr(""), Some(2_i32))
+                .err()
+                .is_some()
+        );
         assert!(run(DIRTY.as_bytes(), &stderr(""), None).err().is_some());
-        assert!(run(b"Makefile:1 minphony", &stderr(""), Some(1_i32)).err().is_some());
+        assert!(
+            run(b"Makefile:1 minphony", &stderr(""), Some(1_i32))
+                .err()
+                .is_some()
+        );
         assert!(run(b"not json", &stderr(""), Some(0_i32)).err().is_some());
         assert!(run(b"[]", &stderr(""), Some(1_i32)).err().is_some());
         assert!(run(&[0xff], &stderr(""), Some(0_i32)).err().is_some());
-        assert!(run(br#"{"rule":"x"}"#, &stderr(""), Some(1_i32)).err().is_some());
+        assert!(
+            run(br#"{"rule":"x"}"#, &stderr(""), Some(1_i32))
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

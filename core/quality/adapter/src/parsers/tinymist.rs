@@ -154,8 +154,16 @@ mod tests {
         assert!(parse("/s/a.typ:1:1: error: bad\n", 0).err().is_some());
         assert!(parse("", 2).err().is_some());
         assert!(parse_tinymist(b"", b"", None, &FILES).err().is_some());
-        assert!(parse("error: file not found (searched at /s/b.typ)\n", 1).err().is_some());
+        assert!(
+            parse("error: file not found (searched at /s/b.typ)\n", 1)
+                .err()
+                .is_some()
+        );
         assert!(parse("/s/a.typ:0:0: error: bad\n", 1).err().is_some());
-        assert!(parse("\u{1b}[31m/s/a.typ:1:1: error: bad\n", 1).err().is_some());
+        assert!(
+            parse("\u{1b}[31m/s/a.typ:1:1: error: bad\n", 1)
+                .err()
+                .is_some()
+        );
     }
 }

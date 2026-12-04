@@ -136,22 +136,44 @@ mod tests {
     #[test]
     fn lychee_reads_the_older_fail_map() {
         let old = DIRTY.replace("error_map", "fail_map");
-        let found = parse_lychee(old.as_bytes(), b"", Some(2_i32), &["/s/README.md"]).expect("parsed");
+        let found =
+            parse_lychee(old.as_bytes(), b"", Some(2_i32), &["/s/README.md"]).expect("parsed");
         assert_eq!(found.len(), 2);
     }
 
     #[test]
     fn lychee_runtime_errors_are_not_findings() {
-        let err = parse_lychee(b"", b"Error: Cannot parse inputs\n", Some(1_i32), &["/s/a.md"])
-            .expect_err("exit 1");
+        let err = parse_lychee(
+            b"",
+            b"Error: Cannot parse inputs\n",
+            Some(1_i32),
+            &["/s/a.md"],
+        )
+        .expect_err("exit 1");
         assert!(err.to_string().contains("Cannot parse inputs"));
-        assert!(parse_lychee(b"not json", b"", Some(0_i32), &["/s/a.md"]).err().is_some());
-        assert!(parse_lychee(b"{}", b"", Some(0_i32), &["/s/a.md"]).err().is_some());
+        assert!(
+            parse_lychee(b"not json", b"", Some(0_i32), &["/s/a.md"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_lychee(b"{}", b"", Some(0_i32), &["/s/a.md"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn lychee_exit_two_without_findings_and_unknown_files_are_errors() {
-        assert!(parse_lychee(CLEAN.as_bytes(), b"", Some(2_i32), &["/s/README.md"]).err().is_some());
-        assert!(parse_lychee(DIRTY.as_bytes(), b"", Some(2_i32), &["/s/other.md"]).err().is_some());
+        assert!(
+            parse_lychee(CLEAN.as_bytes(), b"", Some(2_i32), &["/s/README.md"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_lychee(DIRTY.as_bytes(), b"", Some(2_i32), &["/s/other.md"])
+                .err()
+                .is_some()
+        );
     }
 }

@@ -205,8 +205,8 @@ mod tests {
 
     #[test]
     fn dependency_error_blocks_checked_file() {
-        let found =
-            parse_capnp(b"dep/b.capnp:2:1-4: error: boom\n", Some(1_i32), &[FILE]).expect("finding");
+        let found = parse_capnp(b"dep/b.capnp:2:1-4: error: boom\n", Some(1_i32), &[FILE])
+            .expect("finding");
         assert_eq!(found.len(), 1);
     }
 
@@ -285,18 +285,40 @@ stack: 1 2 3\n";
         assert!(parse_capnp(b"", Some(1_i32), &[FILE]).err().is_some());
         assert!(parse_capnp(b"", None, &[FILE]).err().is_some());
         assert!(parse_capnp(b"", Some(2_i32), &[FILE]).err().is_some());
-        assert!(parse_capnp(b"garbage\n", Some(0_i32), &[FILE]).err().is_some());
-        assert!(parse_capnp(b"garbage\n", Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_capnp(b"garbage\n", Some(0_i32), &[FILE])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_capnp(b"garbage\n", Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
         let err = b"pkg/a.capnp:1:2: error: m\n";
         assert!(parse_capnp(err, Some(0_i32), &[FILE]).err().is_some());
         let other = b"pkg/other.capnp:1:2: error: m\n";
         assert_eq!(
-            parse_capnp(other, Some(1_i32), &[FILE]).expect("blocked").len(),
+            parse_capnp(other, Some(1_i32), &[FILE])
+                .expect("blocked")
+                .len(),
             1
         );
-        assert!(parse_capnp(b"\xff\xfe\n", Some(0_i32), &[FILE]).err().is_some());
-        assert!(parse_capnp(b"pkg/a.capnp: error: m\n", Some(1_i32), &[FILE]).err().is_some());
-        assert!(parse_capnp(b"pkg/a.capnp:x: error: m\n", Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_capnp(b"\xff\xfe\n", Some(0_i32), &[FILE])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_capnp(b"pkg/a.capnp: error: m\n", Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_capnp(b"pkg/a.capnp:x: error: m\n", Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -314,7 +336,8 @@ stack: 1 2 3\n";
 
     #[test]
     fn multi_line_error_in_import_blocks_checked_file() {
-        let found = parse_capnp(b"dep/b.capnp:3: error: x\n", Some(1_i32), &[FILE]).expect("finding");
+        let found =
+            parse_capnp(b"dep/b.capnp:3: error: x\n", Some(1_i32), &[FILE]).expect("finding");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, FILE);
         assert!(found[0].finding.message.contains("dep/b.capnp:3:1: x"));

@@ -115,8 +115,16 @@ mod tests {
         assert_eq!(findings[1].finding.rule_id, "FL0034");
         let clean = parse_fsharplint(b"", Some(0_i32), &["/s/Sample.fs"]).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_fsharplint(LINT.as_bytes(), Some(1_i32), &["/s/Sample.fs"]).err().is_some());
-        assert!(parse_fsharplint(LINT.as_bytes(), Some(0_i32), &["/s/other.fs"]).err().is_some());
+        assert!(
+            parse_fsharplint(LINT.as_bytes(), Some(1_i32), &["/s/Sample.fs"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_fsharplint(LINT.as_bytes(), Some(0_i32), &["/s/other.fs"])
+                .err()
+                .is_some()
+        );
         let syntax = "{\"path\": \"/s/Sample.fs\", \"severity\": \"error\", \"rule\": \"FS0010\", \"message\": \"Unexpected symbol\", \"startLine\": 2, \"startColumn\": 9, \"endLine\": 2, \"endColumn\": 10}\n";
         let found =
             parse_fsharplint(syntax.as_bytes(), Some(0_i32), &["/s/Sample.fs"]).expect("parsed");
@@ -124,8 +132,20 @@ mod tests {
         assert_eq!(found[0].finding.rule_id, "FS0010");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
         let odd = syntax.replace("error", "fatal");
-        assert!(parse_fsharplint(odd.as_bytes(), Some(0_i32), &["/s/Sample.fs"]).err().is_some());
-        assert!(parse_fsharplint(b"not json\n", Some(0_i32), &["/s/Sample.fs"]).err().is_some());
-        assert!(parse_fsharplint(&[0xff], Some(0_i32), &["/s/Sample.fs"]).err().is_some());
+        assert!(
+            parse_fsharplint(odd.as_bytes(), Some(0_i32), &["/s/Sample.fs"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_fsharplint(b"not json\n", Some(0_i32), &["/s/Sample.fs"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_fsharplint(&[0xff], Some(0_i32), &["/s/Sample.fs"])
+                .err()
+                .is_some()
+        );
     }
 }

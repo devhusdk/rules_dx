@@ -3,10 +3,9 @@ use crate::prune::apply::apply_plan;
 use crate::prune::fixtures::*;
 use crate::prune::inventory::collect_inventory;
 use crate::{GenerationId, setup_hex};
-use dx_atomic_fs::lease::GenerationUse;
-use std::time::Instant;
 use dx_atomic_fs::commit;
 use dx_atomic_fs::commit::ManagedRoot;
+use dx_atomic_fs::lease::GenerationUse;
 use dx_path::state;
 use std::os::unix::fs;
 use std::sync::Arc;
@@ -14,6 +13,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::thread;
+use std::time::Instant;
 
 const WAIT: Duration = Duration::from_secs(10);
 const SENTINEL: &str = "sentinel";
@@ -43,9 +43,7 @@ fn select(workspace: &Path, pair: &SetupPair) {
 }
 
 fn generation_dir(workspace: &Path, kind: GenerationUse, hex: &str) -> PathBuf {
-    state::local_dir(workspace)
-        .join(kind.dir_name())
-        .join(hex)
+    state::local_dir(workspace).join(kind.dir_name()).join(hex)
 }
 
 fn exclusive_free(workspace: &Path, kind: GenerationUse, hex: &str) -> bool {
@@ -135,17 +133,12 @@ fn hold_current_waits_for_commit_lock_then_reads_new_current() {
     let first = setup_pair('1', '2');
     let second = setup_pair('3', '4');
     select(&workspace, &second);
-    let current = state::local_dir(&workspace)
-        .join("setups")
-        .join("current");
+    let current = state::local_dir(&workspace).join("setups").join("current");
     let second_target = fs::read_link(&current).expect("read current");
     select(&workspace, &first);
     let dx_dir = state::local_dir(&workspace);
-    let lock = commit::acquire_commit_lock(
-        &ManagedRoot::new(dx_dir),
-        WAIT,
-    )
-    .expect("hold the commit lock");
+    let lock =
+        commit::acquire_commit_lock(&ManagedRoot::new(dx_dir), WAIT).expect("hold the commit lock");
     let reader_workspace = workspace.clone();
     let (started, starts) = mpsc::channel();
     let reader = thread::spawn(move || {
@@ -307,17 +300,16 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
         (GenerationUse::Environment, last.environment.as_str()),
         (GenerationUse::Generated, last.generated.as_str()),
     ] {
-        let names: Vec<String> =
-            fs::read_dir(state::local_dir(&workspace).join(kind.dir_name()))
-                .expect("list generations")
-                .map(|entry| {
-                    entry
-                        .expect("entry")
-                        .file_name()
-                        .to_string_lossy()
-                        .into_owned()
-                })
-                .collect();
+        let names: Vec<String> = fs::read_dir(state::local_dir(&workspace).join(kind.dir_name()))
+            .expect("list generations")
+            .map(|entry| {
+                entry
+                    .expect("entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
         assert_eq!(
             names,
             vec![keep.to_owned()],

@@ -255,7 +255,10 @@ mod tests {
     #[test]
     fn redocly_accepts_absolute_and_windows_spellings() {
         let body = problem("struct", "warn", "/s/api/./openapi.yaml", 2, 1);
-        assert_eq!(parse(&report(0, 1, &body), Some(0_i32)).expect("abs").len(), 1);
+        assert_eq!(
+            parse(&report(0, 1, &body), Some(0_i32)).expect("abs").len(),
+            1
+        );
         let body = problem("struct", "warn", "api\\\\schemas\\\\pet.yaml", 2, 1);
         let findings = parse(&report(0, 1, &body), Some(0_i32)).expect("windows");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
@@ -299,16 +302,29 @@ mod tests {
         assert!(parse(&report(0, 0, ""), Some(2_i32)).err().is_some());
         assert!(parse(&report(0, 0, ""), None).err().is_some());
         let warn = problem("struct", "warn", "api/openapi.yaml", 1, 1);
-        assert_eq!(parse(&report(0, 1, &warn), Some(0_i32)).expect("warn").len(), 1);
+        assert_eq!(
+            parse(&report(0, 1, &warn), Some(0_i32))
+                .expect("warn")
+                .len(),
+            1
+        );
     }
 
     #[test]
     fn redocly_rejects_empty_and_foreign_output() {
         assert!(parse(b"", Some(1_i32)).err().is_some());
         assert!(parse(b"  \n", Some(0_i32)).err().is_some());
-        assert!(parse(b"Failed to parse API description", Some(1_i32)).err().is_some());
+        assert!(
+            parse(b"Failed to parse API description", Some(1_i32))
+                .err()
+                .is_some()
+        );
         assert!(parse(br#"{"problems":[]}"#, Some(0_i32)).err().is_some());
-        assert!(parse(br#"{"totals":{"errors":0,"warnings":0}}"#, Some(0_i32)).err().is_some());
+        assert!(
+            parse(br#"{"totals":{"errors":0,"warnings":0}}"#, Some(0_i32))
+                .err()
+                .is_some()
+        );
         let body = problem("struct", "fatal", "api/openapi.yaml", 1, 1);
         assert!(parse(&report(1, 0, &body), Some(1_i32)).err().is_some());
         assert!(parse(&[0xff], Some(0_i32)).err().is_some());

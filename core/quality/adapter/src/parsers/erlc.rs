@@ -120,7 +120,8 @@ mod tests {
         let found = parse_erlc(text.as_bytes(), Some(0_i32), &[FILE, "src/b.erl"]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, FILE);
-        let twice = parse_erlc(text.as_bytes(), Some(0_i32), &["x/a.erl", "y/a.erl"]).expect("parsed");
+        let twice =
+            parse_erlc(text.as_bytes(), Some(0_i32), &["x/a.erl", "y/a.erl"]).expect("parsed");
         assert!(twice.is_empty(), "{twice:?}");
     }
 
@@ -138,7 +139,11 @@ mod tests {
         let actual = parse_erlc(warning.as_bytes(), Some(0_i32), &[FILE]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
         let error = "include/b.hrl:1:1: syntax error before: '.'\n";
-        assert!(parse_erlc(error.as_bytes(), Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_erlc(error.as_bytes(), Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -147,7 +152,11 @@ mod tests {
         assert!(actual.is_empty(), "{actual:?}");
         assert!(parse_erlc(b"", Some(1_i32), &[FILE]).err().is_some());
         assert!(parse_erlc(b"", None, &[FILE]).err().is_some());
-        assert!(parse_erlc(b"compile failed\n", Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_erlc(b"compile failed\n", Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
         assert!(parse_erlc(&[0xff], Some(1_i32), &[FILE]).err().is_some());
     }
 }

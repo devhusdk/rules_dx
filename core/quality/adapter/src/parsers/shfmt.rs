@@ -25,7 +25,11 @@ mod tests {
         let clean = parse_shfmt(b"", Some(0_i32), &["run.sh"]).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
         assert!(parse_shfmt(b"", Some(1_i32), &["run.sh"]).err().is_some());
-        assert!(parse_shfmt(DIRTY.as_bytes(), Some(0_i32), &["other.sh"]).err().is_some());
+        assert!(
+            parse_shfmt(DIRTY.as_bytes(), Some(0_i32), &["other.sh"])
+                .err()
+                .is_some()
+        );
         assert!(parse_shfmt(&[0xff], Some(0_i32), &["x"]).err().is_some());
     }
 }

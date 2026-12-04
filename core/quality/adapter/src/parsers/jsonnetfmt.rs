@@ -104,8 +104,8 @@ mod tests {
 
     #[test]
     fn jsonnetfmt_reports_listed_files() {
-        let findings =
-            parse_jsonnetfmt(b"/s/jsonnet/Sample.jsonnet\n", b"", Some(2_i32), &FILES).expect("parsed");
+        let findings = parse_jsonnetfmt(b"/s/jsonnet/Sample.jsonnet\n", b"", Some(2_i32), &FILES)
+            .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "/s/jsonnet/Sample.jsonnet");
         assert_eq!(findings[0].finding.message, "file is not formatted");
@@ -173,13 +173,41 @@ mod tests {
 
     #[test]
     fn jsonnetfmt_never_reads_unexplained_output_as_clean() {
-        assert!(parse_jsonnetfmt(b"", b"", Some(2_i32), &FILES).err().is_some());
-        assert!(parse_jsonnetfmt(b"", b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_jsonnetfmt(b"", b"boom\n", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_jsonnetfmt(b"", b"x\n", Some(0_i32), &FILES).err().is_some());
-        assert!(parse_jsonnetfmt(b"/o/other.jsonnet\n", b"", Some(2_i32), &FILES).err().is_some());
-        assert!(parse_jsonnetfmt(&[0xff], b"", Some(0_i32), &FILES).err().is_some());
-        assert!(parse_jsonnetfmt(b"", b"", Some(3_i32), &FILES).err().is_some());
+        assert!(
+            parse_jsonnetfmt(b"", b"", Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_jsonnetfmt(b"", b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_jsonnetfmt(b"", b"boom\n", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_jsonnetfmt(b"", b"x\n", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_jsonnetfmt(b"/o/other.jsonnet\n", b"", Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_jsonnetfmt(&[0xff], b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_jsonnetfmt(b"", b"", Some(3_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

@@ -95,9 +95,17 @@ mod tests {
     #[test]
     fn xml_check_fails_closed() {
         let good = "{\"path\":\"/s/xml/a.xml\",\"line\":1,\"column\":1,\"rule\":\"syntax\",\"message\":\"m\"}";
-        assert!(parse_xml_check(good.as_bytes(), Some(0_i32), &FILES).ok().is_some());
+        assert!(
+            parse_xml_check(good.as_bytes(), Some(0_i32), &FILES)
+                .ok()
+                .is_some()
+        );
         for code in [None, Some(1_i32), Some(2_i32)] {
-            assert!(parse_xml_check(good.as_bytes(), code, &FILES).err().is_some());
+            assert!(
+                parse_xml_check(good.as_bytes(), code, &FILES)
+                    .err()
+                    .is_some()
+            );
             assert!(parse_xml_check(b"", code, &FILES).err().is_some());
         }
         for line in [
@@ -111,10 +119,16 @@ mod tests {
             "{\"path\":\"/s/xml/a.xml\",\"line\":1,\"column\":1,\"rule\":\"syntax\",\"message\":\"m\",\"x\":1}",
         ] {
             assert!(
-                parse_xml_check(line.as_bytes(), Some(0_i32), &FILES).err().is_some(),
+                parse_xml_check(line.as_bytes(), Some(0_i32), &FILES)
+                    .err()
+                    .is_some(),
                 "{line}"
             );
         }
-        assert!(parse_xml_check(&[0xff, 0xfe], Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_xml_check(&[0xff, 0xfe], Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

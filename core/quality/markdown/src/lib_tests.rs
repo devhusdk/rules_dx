@@ -332,10 +332,7 @@ fn cli_unreadable_file_fails_closed() {
     let (code, out, err) = run_harness(&files, &["--source", "page.md=/exec/page.md"]);
     assert_eq!(code, 2);
     assert!(out.is_empty());
-    assert_eq!(
-        err,
-        vec!["cannot read page.md: missing fixture".to_owned()]
-    );
+    assert_eq!(err, vec!["cannot read page.md: missing fixture".to_owned()]);
 }
 
 #[test]

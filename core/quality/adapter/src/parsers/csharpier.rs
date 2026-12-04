@@ -114,8 +114,16 @@ mod tests {
         let clean = parse_csharpier(b"", Some(0_i32), &[FILE]).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
         assert!(parse_csharpier(b"", Some(1_i32), &[FILE]).err().is_some());
-        assert!(parse_csharpier(DIRTY.as_bytes(), Some(1_i32), &["/s/Other.cs"]).err().is_some());
-        assert!(parse_csharpier(&[0xff], Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_csharpier(DIRTY.as_bytes(), Some(1_i32), &["/s/Other.cs"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_csharpier(&[0xff], Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -132,8 +140,8 @@ mod tests {
     #[test]
     fn csharpier_keeps_a_syntax_error_file_without_detail_lines() {
         let stderr = "Error /s/Sample.cs - Was not formatted due to syntax errors.\nError /s/Other.cs - Was not formatted.\n";
-        let findings =
-            parse_csharpier(stderr.as_bytes(), Some(1_i32), &[FILE, "/s/Other.cs"]).expect("parsed");
+        let findings = parse_csharpier(stderr.as_bytes(), Some(1_i32), &[FILE, "/s/Other.cs"])
+            .expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, FILE);
         assert_eq!(findings[0].finding.rule_id, "syntax");
@@ -146,7 +154,11 @@ mod tests {
     #[test]
     fn csharpier_rejects_stray_output_beside_findings() {
         let stderr = "Error /s/Sample.cs - Was not formatted.\nBoom\n";
-        assert!(parse_csharpier(stderr.as_bytes(), Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_csharpier(stderr.as_bytes(), Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -162,14 +174,19 @@ mod tests {
 
     #[test]
     fn csharpier_rejects_an_unknown_error_line() {
-        assert!(parse_csharpier(b"Error /s/Sample.cs - Boom.\n", Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_csharpier(b"Error /s/Sample.cs - Boom.\n", Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
         assert!(
             parse_csharpier(
                 b"There was no file or directory found at x\n",
                 Some(1_i32),
                 &[FILE]
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
     }
 }

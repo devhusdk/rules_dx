@@ -8,11 +8,11 @@ use crate::prune::records::{SetupRecordView, validate_record};
 use dx_atomic_fs::lease::GenerationUse;
 use dx_path::state;
 
-pub(in crate) fn digest(tag: char) -> String {
+pub(crate) fn digest(tag: char) -> String {
     tag.to_string().repeat(64)
 }
 
-pub(in crate) fn pair_env_gen(env: char, gen_id: char) -> (String, String, String) {
+pub(crate) fn pair_env_gen(env: char, gen_id: char) -> (String, String, String) {
     let environment = GenerationId::new(&digest(env)).expect("env digest");
     let generated = GenerationId::new(&digest(gen_id)).expect("gen digest");
     let pair = SetupPair {
@@ -22,30 +22,30 @@ pub(in crate) fn pair_env_gen(env: char, gen_id: char) -> (String, String, Strin
     (crate::setup_hex(&pair), digest(env), digest(gen_id))
 }
 
-pub(in crate) fn record(env: char, gen_id: char) -> SetupRecordView {
+pub(crate) fn record(env: char, gen_id: char) -> SetupRecordView {
     let (hex, environment_hex, generated_hex) = pair_env_gen(env, gen_id);
     validate_record(&hex, &environment_hex, &generated_hex).expect("valid record")
 }
 
-pub(in crate) fn generation(kind: GenerationUse, tag: char) -> GenerationView {
+pub(crate) fn generation(kind: GenerationUse, tag: char) -> GenerationView {
     GenerationView {
         kind,
         hex: digest(tag),
     }
 }
 
-pub(in crate) fn setup_pair(env: char, gen_id: char) -> SetupPair {
+pub(crate) fn setup_pair(env: char, gen_id: char) -> SetupPair {
     SetupPair {
         environment: GenerationId::new(&digest(env)).expect("env digest"),
         generated: GenerationId::new(&digest(gen_id)).expect("gen digest"),
     }
 }
 
-pub(in crate) fn workspace_of(root: &Path) -> PathBuf {
+pub(crate) fn workspace_of(root: &Path) -> PathBuf {
     root.join("ws")
 }
 
-pub(in crate) fn two_record_workspace(root: &Path) -> (PathBuf, String, String) {
+pub(crate) fn two_record_workspace(root: &Path) -> (PathBuf, String, String) {
     let workspace = workspace_of(root);
     let stale = setup_pair('3', '4');
     let current = setup_pair('1', '2');
@@ -72,6 +72,6 @@ pub(crate) fn stage_symlink(target: &Path, link: &Path) {
 }
 
 #[cfg(not(windows))]
-pub(in crate) fn stage_symlink(target: &Path, link: &Path) {
+pub(crate) fn stage_symlink(target: &Path, link: &Path) {
     std::os::unix::fs::symlink(target, link).expect("stage test link");
 }

@@ -87,9 +87,14 @@ mod tests {
 
     #[test]
     fn scalafmt_parse_error_exit_is_never_clean() {
-        let err = parse_scalafmt(b"", b"", Some(2_i32), &files(), scratch()).expect_err("parse error");
+        let err =
+            parse_scalafmt(b"", b"", Some(2_i32), &files(), scratch()).expect_err("parse error");
         assert!(err.to_string().contains("exit 2"));
-        assert!(parse_scalafmt(b"app/Dirty.scala\n", b"", Some(3_i32), &files(), scratch()).err().is_some());
+        assert!(
+            parse_scalafmt(b"app/Dirty.scala\n", b"", Some(3_i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -116,16 +121,50 @@ mod tests {
 
     #[test]
     fn scalafmt_config_and_missing_file_exits_are_errors() {
-        assert!(parse_scalafmt(b"", b"", Some(16_i32), &files(), scratch()).err().is_some());
-        assert!(parse_scalafmt(b"", b"", Some(8_i32), &files(), scratch()).err().is_some());
-        assert!(parse_scalafmt(b"", b"", None, &files(), scratch()).err().is_some());
+        assert!(
+            parse_scalafmt(b"", b"", Some(16_i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_scalafmt(b"", b"", Some(8_i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_scalafmt(b"", b"", None, &files(), scratch())
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn scalafmt_rejects_inconsistent_output() {
-        assert!(parse_scalafmt(b"", b"", Some(1_i32), &files(), scratch()).err().is_some());
-        assert!(parse_scalafmt(b"app/Dirty.scala\n", b"", Some(0_i32), &files(), scratch()).err().is_some());
-        assert!(parse_scalafmt(b"app/Unknown.scala\n", b"", Some(1_i32), &files(), scratch()).err().is_some());
-        assert!(parse_scalafmt(&[0xff], b"", Some(1_i32), &files(), scratch()).err().is_some());
+        assert!(
+            parse_scalafmt(b"", b"", Some(1_i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_scalafmt(b"app/Dirty.scala\n", b"", Some(0_i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_scalafmt(
+                b"app/Unknown.scala\n",
+                b"",
+                Some(1_i32),
+                &files(),
+                scratch()
+            )
+            .err()
+            .is_some()
+        );
+        assert!(
+            parse_scalafmt(&[0xff], b"", Some(1_i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
     }
 }

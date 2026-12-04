@@ -45,7 +45,7 @@ pub fn parse_zig_ast_check(
     }
 }
 
-pub(in super) fn zig_errors(
+pub(super) fn zig_errors(
     tool: &'static str,
     stderr: &[u8],
     files: &[&str],
@@ -131,14 +131,38 @@ mod tests {
     #[test]
     fn failures_are_errors() {
         let io = b"error: unable to open file 'x' for ast-check: FileNotFound\n";
-        assert!(parse_zig_ast_check(b"", io, Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_zig_ast_check(b"", io, Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let diag = b"lib/a.zig:1:1: error: bad\n";
-        assert!(parse_zig_ast_check(b"", diag, Some(0_i32), &FILES).err().is_some());
-        assert!(parse_zig_ast_check(b"", b"", Some(2_i32), &FILES).err().is_some());
+        assert!(
+            parse_zig_ast_check(b"", diag, Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zig_ast_check(b"", b"", Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_zig_ast_check(b"", b"", None, &FILES).err().is_some());
         let other = b"lib/b.zig:1:1: error: bad\n";
-        assert!(parse_zig_ast_check(b"", other, Some(1_i32), &FILES).err().is_some());
-        assert!(parse_zig_ast_check(b"", &[0xff], Some(1_i32), &FILES).err().is_some());
-        assert!(parse_zig_ast_check(b"junk", b"", Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_zig_ast_check(b"", other, Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zig_ast_check(b"", &[0xff], Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zig_ast_check(b"junk", b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

@@ -127,9 +127,21 @@ mod tests {
         assert_eq!(findings.len(), 1);
         let clean = parse_keep_sorted(b"", Some(0_i32), &["notes.txt"]).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_keep_sorted(b"", Some(1_i32), &["notes.txt"]).err().is_some());
-        assert!(parse_keep_sorted(DIRTY.as_bytes(), Some(1_i32), &["other.txt"]).err().is_some());
-        assert!(parse_keep_sorted(&[0xff], Some(1_i32), &["x"]).err().is_some());
+        assert!(
+            parse_keep_sorted(b"", Some(1_i32), &["notes.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_keep_sorted(DIRTY.as_bytes(), Some(1_i32), &["other.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_keep_sorted(&[0xff], Some(1_i32), &["x"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -144,19 +156,44 @@ mod tests {
         assert_eq!(findings[0].finding.start.column, 1);
         let clean = parse_keep_sorted_lint(b"", Some(0_i32), &["notes.txt"]).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_keep_sorted_lint(b"", Some(1_i32), &["notes.txt"]).err().is_some());
-        assert!(parse_keep_sorted_lint(b"{<error", Some(1_i32), &["notes.txt"]).err().is_some());
-        assert!(parse_keep_sorted_lint(DIRECT_DIRTY.as_bytes(), Some(1_i32), &["other.txt"]).err().is_some());
-        assert!(parse_keep_sorted_lint(&[0xff], Some(1_i32), &["x"]).err().is_some());
-        assert!(parse_keep_sorted_lint(DIRTY.as_bytes(), Some(1_i32), &["notes.txt"]).err().is_some());
-        assert!(parse_keep_sorted(DIRECT_DIRTY.as_bytes(), Some(1_i32), &["notes.txt"]).err().is_some());
+        assert!(
+            parse_keep_sorted_lint(b"", Some(1_i32), &["notes.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_keep_sorted_lint(b"{<error", Some(1_i32), &["notes.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_keep_sorted_lint(DIRECT_DIRTY.as_bytes(), Some(1_i32), &["other.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_keep_sorted_lint(&[0xff], Some(1_i32), &["x"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_keep_sorted_lint(DIRTY.as_bytes(), Some(1_i32), &["notes.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_keep_sorted(DIRECT_DIRTY.as_bytes(), Some(1_i32), &["notes.txt"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn keep_sorted_reads_drive_rooted_paths() {
         let file = "C:\\tmp\\a.txt";
-        let findings = parse_keep_sorted("C:\\tmp\\a.txt:3: msg\n".as_bytes(), Some(1_i32), &[file])
-            .expect("parsed");
+        let findings =
+            parse_keep_sorted("C:\\tmp\\a.txt:3: msg\n".as_bytes(), Some(1_i32), &[file])
+                .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, file);
         assert_eq!(findings[0].finding.start.line, 3);

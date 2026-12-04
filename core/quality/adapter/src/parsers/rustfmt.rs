@@ -161,16 +161,35 @@ mod tests {
 
         let actual = parse_rustfmt(b"", b"", Some(0_i32), &["/s/clean.rs"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
-        assert!(parse_rustfmt(b"", b"", Some(1_i32), &["/s/clean.rs"]).err().is_some());
         assert!(
-            parse_rustfmt(b"Diff in /s/other.rs:1:\n", b"", Some(1_i32), &["/s/clean.rs"]).err().is_some()
+            parse_rustfmt(b"", b"", Some(1_i32), &["/s/clean.rs"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_rustfmt(
+                b"Diff in /s/other.rs:1:\n",
+                b"",
+                Some(1_i32),
+                &["/s/clean.rs"]
+            )
+            .err()
+            .is_some()
         );
     }
 
     #[test]
     fn rustfmt_rejects_bytes_headers_and_locations() {
-        assert!(parse_rustfmt(b"\xff", b"", Some(1_i32), &["/s/x.rs"]).err().is_some());
-        assert!(parse_rustfmt(b"", b"\xff", Some(1_i32), &["/s/x.rs"]).err().is_some());
+        assert!(
+            parse_rustfmt(b"\xff", b"", Some(1_i32), &["/s/x.rs"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_rustfmt(b"", b"\xff", Some(1_i32), &["/s/x.rs"])
+                .err()
+                .is_some()
+        );
         for header in [
             "Diff in nocolon",
             "Diff in /s/x.rs:1:extra",
@@ -178,7 +197,9 @@ mod tests {
             "Diff in :0:",
         ] {
             assert!(
-                parse_rustfmt(header.as_bytes(), b"", Some(1_i32), &["/s/x.rs"]).err().is_some(),
+                parse_rustfmt(header.as_bytes(), b"", Some(1_i32), &["/s/x.rs"])
+                    .err()
+                    .is_some(),
                 "header: {header}"
             );
         }
@@ -192,7 +213,8 @@ mod tests {
                 Some(1_i32),
                 &["/s/x.rs"]
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
     }
 
@@ -229,7 +251,8 @@ mod tests {
                 Some(1_i32),
                 &files
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
     }
 }

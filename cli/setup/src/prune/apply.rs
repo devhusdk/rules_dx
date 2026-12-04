@@ -1,7 +1,7 @@
+use core::time::Duration;
 use std::fs;
 use std::io;
 use std::path::Path;
-use core::time::Duration;
 
 use crate::{GenerationId, SETUPS_DIR_NAME, read_current_pair};
 use dx_atomic_fs::commit::{LockError, ManagedRoot, acquire_commit_lock};
@@ -12,7 +12,7 @@ use crate::prune::inventory::collect_inventory;
 use crate::prune::planning::{GenerationView, PrunePlan};
 use dx_path::state;
 
-pub(in crate) fn map_lock_error(error: LockError) -> PruneError {
+pub(crate) fn map_lock_error(error: LockError) -> PruneError {
     match error {
         LockError::Busy { path, holder } => PruneError::Busy { path, holder },
         LockError::LockFailed { path, reason } => PruneError::LockFailed { path, reason },
@@ -170,10 +170,10 @@ mod tests {
     use crate::prune::fixtures::*;
     use crate::prune::inventory::collect_inventory;
     use crate::prune::planning::{PruneInputs, plan_prune};
-    use std::path::PathBuf;
     use dx_path::state;
     use std::env;
     use std::fs;
+    use std::path::PathBuf;
     use std::process;
     use std::process::Command;
 
@@ -218,9 +218,7 @@ mod tests {
         let root = scratch.path().to_path_buf();
         let workspace = workspace_of(&root);
         crate::commit_pair(&workspace, &setup_pair('1', '2')).expect("commit");
-        let current = state::local_dir(&workspace)
-            .join("setups")
-            .join("current");
+        let current = state::local_dir(&workspace).join("setups").join("current");
         dx_test_scratch::remove_directory_link(&current).expect("remove pointer");
         fs::write(&current, "not a symlink").expect("file pointer");
         assert!(matches!(

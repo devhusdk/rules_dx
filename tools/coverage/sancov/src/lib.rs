@@ -1,16 +1,15 @@
-/// Item.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs the test and the pinned llvm tools, which exit on their own"
 )]
 
+use dx_error::stdio;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
-use dx_error::stdio;
 
 fn resolve(runfiles: &runfiles::Runfiles, var: &str) -> Result<PathBuf, String> {
     let key = env::var(var).map_err(|e| format!("{var}: {e}"))?;

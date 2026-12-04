@@ -279,14 +279,31 @@ mod tests {
         assert!(parse_pkl(b"", b"", Some(1_i32), &FILES).err().is_some());
         assert!(parse_pkl(b"", b"", Some(2_i32), &FILES).err().is_some());
         assert!(parse_pkl(b"", b"", None, &FILES).err().is_some());
-        assert!(parse_pkl(b"/s/main.pkl\n", b"", Some(0_i32), &FILES).err().is_some());
-        assert!(parse_pkl(b"", b"warning\n", Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_pkl(b"/s/main.pkl\n", b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_pkl(b"", b"warning\n", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_pkl(&[0xff], b"", Some(0_i32), &FILES).err().is_some());
         let crash = b"An unexpected error has occurred. Would you mind filing a bug report?\n\njava.lang.IndexOutOfBoundsException\n";
         assert!(parse_pkl(b"", crash, Some(1_i32), &FILES).err().is_some());
         let io = b"IO error while reading `/s/gone.pkl`: /s/gone.pkl\nAn error occurred during formatting.\n";
         assert!(parse_pkl(b"", io, Some(1_i32), &FILES).err().is_some());
-        assert!(parse_pkl(b"", b"Could not format `/s/bad.pkl`: x\n", Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_pkl(
+                b"",
+                b"Could not format `/s/bad.pkl`: x\n",
+                Some(1_i32),
+                &FILES
+            )
+            .err()
+            .is_some()
+        );
     }
 
     #[test]
@@ -382,19 +399,51 @@ mod tests {
     fn eval_never_reports_an_unexpected_shape_as_clean() {
         let header = "\u{2013}\u{2013} Pkl Error \u{2013}\u{2013}\n";
         let no_frame = format!("{header}Refusing to load module `https://x/y.pkl`.\n");
-        assert!(parse_pkl_eval(b"", no_frame.as_bytes(), Some(1_i32), &KNOWN).err().is_some());
-        assert!(parse_pkl_eval(b"", b"", Some(1_i32), &KNOWN).err().is_some());
-        assert!(parse_pkl_eval(b"", b"warning\n", Some(0_i32), &KNOWN).err().is_some());
-        assert!(parse_pkl_eval(b"", b"", Some(2_i32), &KNOWN).err().is_some());
+        assert!(
+            parse_pkl_eval(b"", no_frame.as_bytes(), Some(1_i32), &KNOWN)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_pkl_eval(b"", b"", Some(1_i32), &KNOWN)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_pkl_eval(b"", b"warning\n", Some(0_i32), &KNOWN)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_pkl_eval(b"", b"", Some(2_i32), &KNOWN)
+                .err()
+                .is_some()
+        );
         assert!(parse_pkl_eval(b"", b"", None, &KNOWN).err().is_some());
-        assert!(parse_pkl_eval(&[0xff], b"", Some(0_i32), &KNOWN).err().is_some());
+        assert!(
+            parse_pkl_eval(&[0xff], b"", Some(0_i32), &KNOWN)
+                .err()
+                .is_some()
+        );
         let ok = block("Oops.", "1 | x", "    ^", OWNED);
         let twice = format!("{ok}{ok}");
-        assert!(parse_pkl_eval(b"", twice.as_bytes(), Some(1_i32), &KNOWN).err().is_some());
+        assert!(
+            parse_pkl_eval(b"", twice.as_bytes(), Some(1_i32), &KNOWN)
+                .err()
+                .is_some()
+        );
         let junk = format!("crash\n{ok}");
-        assert!(parse_pkl_eval(b"", junk.as_bytes(), Some(1_i32), &KNOWN).err().is_some());
+        assert!(
+            parse_pkl_eval(b"", junk.as_bytes(), Some(1_i32), &KNOWN)
+                .err()
+                .is_some()
+        );
         let stdlib = format!("{header}Oops.\n{FRAMES}");
-        assert!(parse_pkl_eval(b"", stdlib.as_bytes(), Some(1_i32), &KNOWN).err().is_some());
+        assert!(
+            parse_pkl_eval(b"", stdlib.as_bytes(), Some(1_i32), &KNOWN)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

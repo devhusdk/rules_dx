@@ -1,4 +1,3 @@
-/// Item.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
@@ -7,14 +6,13 @@
 use std::path::Path;
 use std::process::Command;
 
-use documentation_ir::{decode_shard, validate_shard};
 use documentation_ir::proto::DocIr;
 use documentation_ir::proto::Symbol;
+use documentation_ir::{decode_shard, validate_shard};
 use std::fs;
 
 fn fixture() -> DocIr {
-    let bytes =
-        fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("read the fixture shard");
+    let bytes = fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("read the fixture shard");
     decode_shard(&bytes).expect("the fixture shard decodes")
 }
 

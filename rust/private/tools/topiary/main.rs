@@ -1,12 +1,11 @@
-/// Item.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::path::Path;
 use std::process::ExitCode;
 
-use topiary_core::{Language, Operation, TopiaryQuery, formatter_str};
 use std::env;
 use std::fs;
+use topiary_core::{Language, Operation, TopiaryQuery, formatter_str};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Lang {

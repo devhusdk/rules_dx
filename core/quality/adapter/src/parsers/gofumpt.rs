@@ -31,8 +31,8 @@ mod tests {
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "go/tests/fixtures/gofumpt/Sample.go");
         assert_eq!(findings[0].finding.message, "file is not formatted");
-        let clean =
-            parse_gofumpt(b"", Some(0_i32), &["go/tests/fixtures/gofumpt/Sample.go"]).expect("parsed");
+        let clean = parse_gofumpt(b"", Some(0_i32), &["go/tests/fixtures/gofumpt/Sample.go"])
+            .expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
         assert!(
             parse_gofumpt(
@@ -40,9 +40,14 @@ mod tests {
                 Some(0_i32),
                 &["go/tests/fixtures/gofumpt/Sample.go"]
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
-        assert!(parse_gofumpt(DIRTY.as_bytes(), Some(1_i32), &["other.go"]).err().is_some());
+        assert!(
+            parse_gofumpt(DIRTY.as_bytes(), Some(1_i32), &["other.go"])
+                .err()
+                .is_some()
+        );
         assert!(parse_gofumpt(&[0xff], Some(1_i32), &["x"]).err().is_some());
     }
 
@@ -51,6 +56,10 @@ mod tests {
         let files = ["go/tests/fixtures/gofumpt/Sample.go"];
         assert!(parse_gofumpt(b"", Some(2_i32), &files).err().is_some());
         assert!(parse_gofumpt(b"", Some(1_i32), &files).err().is_some());
-        assert!(parse_gofumpt(DIRTY.as_bytes(), Some(2_i32), &files).err().is_some());
+        assert!(
+            parse_gofumpt(DIRTY.as_bytes(), Some(2_i32), &files)
+                .err()
+                .is_some()
+        );
     }
 }

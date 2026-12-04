@@ -335,8 +335,8 @@ fn collect_inventory_with(
 mod tests {
     use super::*;
     use crate::prune::fixtures::*;
-    use std::collections::HashMap;
     use dx_path::state;
+    use std::collections::HashMap;
     use std::fs;
     use std::time::Duration;
 

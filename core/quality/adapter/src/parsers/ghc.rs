@@ -193,7 +193,11 @@ mod tests {
     #[test]
     fn ghc_error_with_a_null_span_fails() {
         let text = "{\"version\":\"1.1\",\"span\":null,\"severity\":\"Error\",\"code\":null,\"message\":[\"boom\"]}\n";
-        assert!(parse_ghc(text.as_bytes(), Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_ghc(text.as_bytes(), Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

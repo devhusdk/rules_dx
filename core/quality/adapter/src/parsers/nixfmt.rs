@@ -196,27 +196,57 @@ mod tests {
         assert!(run("", Some(3_i32)).err().is_some());
         assert!(run("boom\n", Some(1_i32)).err().is_some());
         assert!(run("warning\n", Some(0_i32)).err().is_some());
-        assert!(run("/s/a.nix: not formatted\n", Some(0_i32)).err().is_some());
-        assert!(run("/s/other.nix: not formatted\n", Some(1_i32)).err().is_some());
+        assert!(
+            run("/s/a.nix: not formatted\n", Some(0_i32))
+                .err()
+                .is_some()
+        );
+        assert!(
+            run("/s/other.nix: not formatted\n", Some(1_i32))
+                .err()
+                .is_some()
+        );
         assert!(run("/s/other.nix:1:1:\n  |\n", Some(1_i32)).err().is_some());
-        assert!(run("stray\n/s/a.nix: not formatted\n", Some(1_i32)).err().is_some());
+        assert!(
+            run("stray\n/s/a.nix: not formatted\n", Some(1_i32))
+                .err()
+                .is_some()
+        );
         assert!(
             run(
                 "\u{1b}[33m/s/a.nix is a symbolic link\u{1b}[39m\n/s/a.nix: not formatted\n",
                 Some(1_i32)
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
         assert!(
             run(
                 &format!("{BROKEN}nixfmt: Uncaught exception ghc-internal:IOException:\n"),
                 Some(1_i32)
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
-        assert!(parse_nixfmt(b"x\n", b"", Some(0_i32), &FILES).err().is_some());
-        assert!(parse_nixfmt(b"x\n", b"/s/a.nix: not formatted\n", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_nixfmt(b"", &[0xff], Some(1_i32), &FILES).err().is_some());
-        assert!(parse_nixfmt(&[0xff], b"", Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_nixfmt(b"x\n", b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_nixfmt(b"x\n", b"/s/a.nix: not formatted\n", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_nixfmt(b"", &[0xff], Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_nixfmt(&[0xff], b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

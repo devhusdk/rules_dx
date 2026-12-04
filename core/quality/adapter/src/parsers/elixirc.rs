@@ -177,10 +177,15 @@ mod tests {
 
     #[test]
     fn elixirc_drops_foreign_warnings_and_fails_on_foreign_errors() {
-        let actual = parse_elixirc(WARNINGS.as_bytes(), Some(0_i32), &["lib/y.ex"]).expect("parsed");
+        let actual =
+            parse_elixirc(WARNINGS.as_bytes(), Some(0_i32), &["lib/y.ex"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
         let error = "    error: undefined function foo/1\n    └─ lib/other.ex:3:5: E.f/1\n";
-        assert!(parse_elixirc(error.as_bytes(), Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_elixirc(error.as_bytes(), Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -189,8 +194,16 @@ mod tests {
         assert!(actual.is_empty(), "{actual:?}");
         assert!(parse_elixirc(b"", Some(1_i32), &[FILE]).err().is_some());
         assert!(parse_elixirc(b"", None, &[FILE]).err().is_some());
-        assert!(parse_elixirc(b"compile failed\n", Some(1_i32), &[FILE]).err().is_some());
-        assert!(parse_elixirc(b"    error: boom\n", Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_elixirc(b"compile failed\n", Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elixirc(b"    error: boom\n", Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
         assert!(parse_elixirc(&[0xff], Some(1_i32), &[FILE]).err().is_some());
     }
 }

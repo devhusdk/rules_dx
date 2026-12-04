@@ -180,8 +180,12 @@ mod tests {
 
     #[test]
     fn taplo_lint_reports_blocks_with_caret_detail() {
-        let findings = parse_taplo_lint(TAPLO_DIRTY_STDERR.as_bytes(), Some(1_i32), &["/s/dirty.toml"])
-            .expect("parsed");
+        let findings = parse_taplo_lint(
+            TAPLO_DIRTY_STDERR.as_bytes(),
+            Some(1_i32),
+            &["/s/dirty.toml"],
+        )
+        .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "/s/dirty.toml");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
@@ -193,7 +197,11 @@ mod tests {
         let actual =
             parse_taplo_lint(b" INFO collect\n", Some(0_i32), &["/s/clean.toml"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
-        assert!(parse_taplo_lint(b" INFO collect\n", Some(1_i32), &["/s/clean.toml"]).err().is_some());
+        assert!(
+            parse_taplo_lint(b" INFO collect\n", Some(1_i32), &["/s/clean.toml"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -210,9 +218,12 @@ mod tests {
             assert_eq!(findings[0].finding.message, "file is not formatted");
             assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
         }
-        let findings =
-            parse_taplo_format_check(TAPLO_DIRTY_STDERR.as_bytes(), Some(1_i32), &["/s/dirty.toml"])
-                .expect("parsed");
+        let findings = parse_taplo_format_check(
+            TAPLO_DIRTY_STDERR.as_bytes(),
+            Some(1_i32),
+            &["/s/dirty.toml"],
+        )
+        .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
         assert!(
@@ -222,10 +233,15 @@ mod tests {
         );
         assert!(
             parse_taplo_format_check(b" INFO collect\n", Some(1_i32), &["/s/a.toml", "/s/b.toml"])
-                .err().is_some()
+                .err()
+                .is_some()
         );
         for code in [None, Some(2_i32), Some(-1_i32)] {
-            assert!(parse_taplo_format_check(b" INFO collect\n", code, &["/s/fmt.toml"]).err().is_some());
+            assert!(
+                parse_taplo_format_check(b" INFO collect\n", code, &["/s/fmt.toml"])
+                    .err()
+                    .is_some()
+            );
         }
     }
 
@@ -234,7 +250,9 @@ mod tests {
         let marker = b" INFO collect\nERROR taplo:format_files: the file is not properly formatted path=\"/s/fmt.toml\"\nERROR operation failed\n";
         let mixed = [TAPLO_DIRTY_STDERR.as_bytes(), &marker[..]].concat();
         assert!(
-            parse_taplo_format_check(&mixed, Some(1_i32), &["/s/dirty.toml", "/s/fmt.toml"]).err().is_some()
+            parse_taplo_format_check(&mixed, Some(1_i32), &["/s/dirty.toml", "/s/fmt.toml"])
+                .err()
+                .is_some()
         );
         let both = [
             TAPLO_DIRTY_STDERR.as_bytes(),
@@ -257,7 +275,8 @@ mod tests {
                 Some(1_i32),
                 &["/s/x.toml"]
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
         assert!(
             parse_taplo_lint(
@@ -265,9 +284,18 @@ mod tests {
                 Some(1_i32),
                 &["/s/x.toml"]
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
-        assert!(parse_taplo_lint(b"\xff", Some(1_i32), &["/s/x.toml"]).err().is_some());
-        assert!(parse_taplo_format_check(b"\xff", Some(1_i32), &["/s/x.toml"]).err().is_some());
+        assert!(
+            parse_taplo_lint(b"\xff", Some(1_i32), &["/s/x.toml"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_taplo_format_check(b"\xff", Some(1_i32), &["/s/x.toml"])
+                .err()
+                .is_some()
+        );
     }
 }

@@ -60,7 +60,8 @@ mod tests {
     const DIRTY: &str = "Sample.yaml:1:1: [warning] missing document start \"---\" (document-start)\nSample.yaml:2:7: [error] too few spaces after comma (commas)\nSample.yaml:2:2: [error] syntax error: expected ',', but got ':' (syntax)\n";
     #[test]
     fn yamllint_reports_level_message_and_rule() {
-        let findings = parse_yamllint(DIRTY.as_bytes(), Some(1_i32), &["Sample.yaml"]).expect("parsed");
+        let findings =
+            parse_yamllint(DIRTY.as_bytes(), Some(1_i32), &["Sample.yaml"]).expect("parsed");
         assert_eq!(findings.len(), 3);
         assert_eq!(findings[0].finding.rule_id, "document-start");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
@@ -84,15 +85,24 @@ mod tests {
     fn yamllint_rejects_output_outside_the_grammar() {
         let clean = parse_yamllint(b"", Some(0_i32), &["Sample.yaml"]).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_yamllint(b"", Some(1_i32), &["Sample.yaml"]).err().is_some());
-        assert!(parse_yamllint(DIRTY.as_bytes(), Some(1_i32), &["other.yaml"]).err().is_some());
+        assert!(
+            parse_yamllint(b"", Some(1_i32), &["Sample.yaml"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_yamllint(DIRTY.as_bytes(), Some(1_i32), &["other.yaml"])
+                .err()
+                .is_some()
+        );
         assert!(
             parse_yamllint(
                 b"Sample.yaml:1:1: [info] x (r)\n",
                 Some(1_i32),
                 &["Sample.yaml"]
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
         assert!(parse_yamllint(&[0xff], Some(1_i32), &["x"]).err().is_some());
     }

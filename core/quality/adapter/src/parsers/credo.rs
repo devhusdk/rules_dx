@@ -15,7 +15,11 @@ fn field<'input>(
         .ok_or_else(|| ParseError::shape(TOOL, format!("{what} without {key}")))
 }
 
-fn text<'input>(value: &'input serde_json::Value, key: &str, what: &str) -> Result<&'input str, ParseError> {
+fn text<'input>(
+    value: &'input serde_json::Value,
+    key: &str,
+    what: &str,
+) -> Result<&'input str, ParseError> {
     field(value, key, what)?
         .as_str()
         .ok_or_else(|| ParseError::shape(TOOL, format!("{what} {key} is not text")))
@@ -203,18 +207,42 @@ mod tests {
     fn fails_closed_on_odd_output() {
         let empty = br#"{"issues":[]}"#;
         assert!(parse_credo(empty, NONE, Some(1_i32), FILES).err().is_some());
-        assert!(parse_credo(ISSUES, NONE, Some(0_i32), FILES).err().is_some());
+        assert!(
+            parse_credo(ISSUES, NONE, Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_credo(empty, NONE, Some(2_i32), FILES).err().is_some());
-        assert!(parse_credo(empty, NONE, Some(128_i32), FILES).err().is_some());
+        assert!(
+            parse_credo(empty, NONE, Some(128_i32), FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_credo(empty, NONE, None, FILES).err().is_some());
         assert!(parse_credo(empty, b"", Some(0_i32), FILES).err().is_some());
-        assert!(parse_credo(empty, b"dx-credo: {not json}\n", Some(0_i32), FILES).err().is_some());
-        assert!(parse_credo(empty, b"dx-credo: {}\n", Some(0_i32), FILES).err().is_some());
+        assert!(
+            parse_credo(empty, b"dx-credo: {not json}\n", Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_credo(empty, b"dx-credo: {}\n", Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
         let twice = [NONE, NONE].concat();
-        assert!(parse_credo(empty, &twice, Some(0_i32), FILES).err().is_some());
+        assert!(
+            parse_credo(empty, &twice, Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_credo(b"", NONE, Some(0_i32), FILES).err().is_some());
         assert!(parse_credo(b"[]", NONE, Some(0_i32), FILES).err().is_some());
-        assert!(parse_credo(&[0xff], NONE, Some(0_i32), FILES).err().is_some());
+        assert!(
+            parse_credo(&[0xff], NONE, Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

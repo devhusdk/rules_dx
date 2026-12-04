@@ -205,7 +205,8 @@ mod tests {
     #[test]
     fn phpstan_unused_keeps_only_unused_public_as_warnings() {
         let out = br#"{"totals":{"errors":0,"file_errors":2},"files":{"/s/a.php":{"errors":2,"messages":[{"message":"Public method A::f() is never used","line":3,"identifier":"public.method.unused"},{"message":"bad","line":4,"identifier":"x.y"}]}},"errors":[]}"#;
-        let found = keep_unused_public(parse_phpstan(out, Some(1_i32), &["/s/a.php"]).expect("parsed"));
+        let found =
+            keep_unused_public(parse_phpstan(out, Some(1_i32), &["/s/a.php"]).expect("parsed"));
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.rule_id, "phpstan/public.method.unused");
         assert_eq!(found[0].finding.severity, ToolSeverity::Warning);
@@ -220,8 +221,8 @@ mod tests {
 
     #[test]
     fn phpstan_findings_in_other_files_alone_are_an_error_on_exit_one() {
-        let err =
-            parse_phpstan(FINDINGS.as_bytes(), Some(1_i32), &["/s/other.php"]).expect_err("no owned");
+        let err = parse_phpstan(FINDINGS.as_bytes(), Some(1_i32), &["/s/other.php"])
+            .expect_err("no owned");
         assert!(err.to_string().contains("no diagnostics"), "{err}");
     }
 

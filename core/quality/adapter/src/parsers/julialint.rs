@@ -127,11 +127,31 @@ mod tests {
     #[test]
     fn julialint_bad_reports_fail_the_run() {
         let files = ["a.jl"];
-        assert!(parse_julialint(REPORT.as_bytes(), Some(2_i32), &files).err().is_some());
-        assert!(parse_julialint(REPORT.as_bytes(), None, &files).err().is_some());
-        assert!(parse_julialint(b"not json", Some(0_i32), &files).err().is_some());
-        assert!(parse_julialint(REPORT.as_bytes(), Some(0_i32), &["other.jl"]).err().is_some());
-        assert!(parse_julialint(&[0xff], Some(0_i32), &files).err().is_some());
+        assert!(
+            parse_julialint(REPORT.as_bytes(), Some(2_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_julialint(REPORT.as_bytes(), None, &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_julialint(b"not json", Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_julialint(REPORT.as_bytes(), Some(0_i32), &["other.jl"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_julialint(&[0xff], Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
         for line in [
             r#"{"v":2,"file":"a.jl","line":1,"col":1,"severity":"error","rule":"r","message":"m"}"#,
             r#"{"v":1,"line":1,"col":1,"severity":"error","rule":"r","message":"m"}"#,
@@ -142,7 +162,9 @@ mod tests {
             r#"{"v":1,"file":"a.jl","line":1,"col":1,"severity":"error","rule":"r"}"#,
         ] {
             assert!(
-                parse_julialint(line.as_bytes(), Some(0_i32), &files).err().is_some(),
+                parse_julialint(line.as_bytes(), Some(0_i32), &files)
+                    .err()
+                    .is_some(),
                 "{line}"
             );
         }

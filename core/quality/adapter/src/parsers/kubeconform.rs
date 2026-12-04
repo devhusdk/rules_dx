@@ -267,13 +267,14 @@ mod tests {
     fn kubeconform_clean_run_is_clean() {
         let documents = docs();
         for stdout in ["", "{\n  \"resources\": []\n}", "{\"resources\":null}"] {
-            let actual = parse_kubeconform(stdout.as_bytes(), b"", Some(0_i32), &target(&documents))
-                .expect("parsed");
+            let actual =
+                parse_kubeconform(stdout.as_bytes(), b"", Some(0_i32), &target(&documents))
+                    .expect("parsed");
             assert!(actual.is_empty(), "{actual:?}");
         }
         let valid = r#"{"filename":"/s/dx-kubeconform/docs/0.yaml","kind":"Deployment","name":"web","version":"apps/v1","status":"statusValid","msg":""}"#;
-        let actual =
-            parse_kubeconform(valid.as_bytes(), b"", Some(0_i32), &target(&documents)).expect("parsed");
+        let actual = parse_kubeconform(valid.as_bytes(), b"", Some(0_i32), &target(&documents))
+            .expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
@@ -298,8 +299,8 @@ mod tests {
     fn kubeconform_errors_sit_at_the_document_start_without_scratch_paths() {
         let documents = docs();
         let error = r#"{"filename":"/s/dx-kubeconform/docs/0.yaml","kind":"Deployment","name":"web","version":"apps/v1","status":"statusError","msg":"could not find schema for Deployment at file:///s/k.kubeconform/core/deployment-apps-v1.json in /s/dx-kubeconform/docs/0.yaml"}"#;
-        let findings =
-            parse_kubeconform(error.as_bytes(), b"", Some(1_i32), &target(&documents)).expect("parsed");
+        let findings = parse_kubeconform(error.as_bytes(), b"", Some(1_i32), &target(&documents))
+            .expect("parsed");
         assert_eq!(findings.len(), 1);
         let finding = &findings[0].finding;
         assert_eq!(finding.rule_id, "error");
@@ -321,7 +322,8 @@ mod tests {
             documents: &documents,
         }];
         let out = r#"{"filename":"k8s/m.yaml","kind":"Service","name":"b","version":"v1","status":"statusInvalid","msg":"x","validationErrors":[{"path":"/spec/ports","msg":"expected array, but got string"}]}"#;
-        let findings = parse_kubeconform(out.as_bytes(), b"", Some(1_i32), &targets).expect("parsed");
+        let findings =
+            parse_kubeconform(out.as_bytes(), b"", Some(1_i32), &targets).expect("parsed");
         assert_eq!(findings[0].finding.start.line, 11);
     }
 
@@ -329,17 +331,45 @@ mod tests {
     fn kubeconform_execution_errors_are_never_clean() {
         let documents = docs();
         let targets = target(&documents);
-        assert!(parse_kubeconform(b"", b"failed to read schema", Some(1_i32), &targets).err().is_some());
-        assert!(parse_kubeconform(b"{\"resources\":[", b"", Some(1_i32), &targets).err().is_some());
-        assert!(parse_kubeconform(b"oops", b"", Some(0_i32), &targets).err().is_some());
-        assert!(parse_kubeconform(INVALID.as_bytes(), b"", Some(0_i32), &targets).err().is_some());
-        assert!(parse_kubeconform(INVALID.as_bytes(), b"", Some(2_i32), &targets).err().is_some());
-        assert!(parse_kubeconform(INVALID.as_bytes(), b"", None, &targets).err().is_some());
+        assert!(
+            parse_kubeconform(b"", b"failed to read schema", Some(1_i32), &targets)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_kubeconform(b"{\"resources\":[", b"", Some(1_i32), &targets)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_kubeconform(b"oops", b"", Some(0_i32), &targets)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_kubeconform(INVALID.as_bytes(), b"", Some(0_i32), &targets)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_kubeconform(INVALID.as_bytes(), b"", Some(2_i32), &targets)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_kubeconform(INVALID.as_bytes(), b"", None, &targets)
+                .err()
+                .is_some()
+        );
         let unknown = INVALID.replace("docs/0.yaml", "docs/9.yaml");
         let err =
             parse_kubeconform(unknown.as_bytes(), b"", Some(1_i32), &targets).expect_err("unknown");
         assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
         let status = INVALID.replace("statusInvalid", "statusWeird");
-        assert!(parse_kubeconform(status.as_bytes(), b"", Some(1_i32), &targets).err().is_some());
+        assert!(
+            parse_kubeconform(status.as_bytes(), b"", Some(1_i32), &targets)
+                .err()
+                .is_some()
+        );
     }
 }

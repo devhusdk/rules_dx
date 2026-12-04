@@ -122,10 +122,26 @@ mod tests {
     #[test]
     fn jsonnet_lint_fails_closed() {
         let located = b"/s/jsonnet/a.jsonnet:1:1 m\n\nProblems found!\n";
-        assert!(parse_jsonnet_lint(b"", located, Some(0_i32), &FILES).err().is_some());
-        assert!(parse_jsonnet_lint(b"x", b"", Some(0_i32), &FILES).err().is_some());
-        assert!(parse_jsonnet_lint(b"", b"", Some(2_i32), &FILES).err().is_some());
-        assert!(parse_jsonnet_lint(b"", b"Problems found!\n", Some(2_i32), &FILES).err().is_some());
+        assert!(
+            parse_jsonnet_lint(b"", located, Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_jsonnet_lint(b"x", b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_jsonnet_lint(b"", b"", Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_jsonnet_lint(b"", b"Problems found!\n", Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(
             parse_jsonnet_lint(
                 b"",
@@ -133,7 +149,8 @@ mod tests {
                 Some(1_i32),
                 &FILES
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
         assert!(
             parse_jsonnet_lint(
@@ -142,11 +159,28 @@ mod tests {
                 Some(2_i32),
                 &FILES
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
-        assert!(parse_jsonnet_lint(b"", b"/s/jsonnet/a.jsonnet:1:1 m\n", Some(2_i32), &FILES).err().is_some());
-        assert!(parse_jsonnet_lint(b"", located, None, &FILES).err().is_some());
-        assert!(parse_jsonnet_lint(b"", located, Some(3_i32), &FILES).err().is_some());
-        assert!(parse_jsonnet_lint(b"", &[0xff, 0xfe], Some(2_i32), &FILES).err().is_some());
+        assert!(
+            parse_jsonnet_lint(b"", b"/s/jsonnet/a.jsonnet:1:1 m\n", Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_jsonnet_lint(b"", located, None, &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_jsonnet_lint(b"", located, Some(3_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_jsonnet_lint(b"", &[0xff, 0xfe], Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

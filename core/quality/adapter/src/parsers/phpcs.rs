@@ -254,12 +254,16 @@ mod tests {
     fn phpcs_internal_exceptions_are_failures_but_no_code_found_is_a_finding() {
         let files = ["/s/a.php"];
         for source in ["Internal.Exception", "Internal.Tokenizer.Exception"] {
-            let err =
-                parse_phpcs(internal(source).as_bytes(), Some(2_i32), &files).expect_err("unchecked");
+            let err = parse_phpcs(internal(source).as_bytes(), Some(2_i32), &files)
+                .expect_err("unchecked");
             assert!(err.to_string().contains("was not checked"), "{err}");
         }
-        let found = parse_phpcs(internal("Internal.NoCodeFound").as_bytes(), Some(2_i32), &files)
-            .expect("finding");
+        let found = parse_phpcs(
+            internal("Internal.NoCodeFound").as_bytes(),
+            Some(2_i32),
+            &files,
+        )
+        .expect("finding");
         assert_eq!(found[0].finding.rule_id, "phpcs/Internal.NoCodeFound");
     }
 }

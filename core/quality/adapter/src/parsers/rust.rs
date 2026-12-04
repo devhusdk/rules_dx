@@ -401,15 +401,27 @@ mod tests {
 
     #[test]
     fn clippy_rejects_bytes_lines_and_unplaced_diagnostics() {
-        assert!(parse_clippy(b"\xff", Some(1_i32), &["/s/x.rs"]).err().is_some());
+        assert!(
+            parse_clippy(b"\xff", Some(1_i32), &["/s/x.rs"])
+                .err()
+                .is_some()
+        );
         let actual = parse_clippy(b"  \n", Some(0_i32), &["/s/x.rs"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
-        assert!(parse_clippy(b"hello\n", Some(0_i32), &["/s/x.rs"]).err().is_some());
+        assert!(
+            parse_clippy(b"hello\n", Some(0_i32), &["/s/x.rs"])
+                .err()
+                .is_some()
+        );
         let artifact = "{\"$message_type\": \"artifact\", \"x\": 1}\n";
         let actual = parse_clippy(artifact.as_bytes(), Some(0_i32), &["/s/x.rs"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
         let bare = "{\"$message_type\": \"diagnostic\"}\n";
-        assert!(parse_clippy(bare.as_bytes(), Some(0_i32), &["/s/x.rs"]).err().is_some());
+        assert!(
+            parse_clippy(bare.as_bytes(), Some(0_i32), &["/s/x.rs"])
+                .err()
+                .is_some()
+        );
         let outside = diagnostic(
             "\"elsewhere\"",
             "warning",
@@ -418,8 +430,8 @@ mod tests {
         );
         let actual = parse_clippy(outside.as_bytes(), Some(0_i32), &["/s/x.rs"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
-        let err =
-            parse_clippy(outside.as_bytes(), Some(1_i32), &["/s/x.rs"]).expect_err("unplaced failure");
+        let err = parse_clippy(outside.as_bytes(), Some(1_i32), &["/s/x.rs"])
+            .expect_err("unplaced failure");
         assert!(err.to_string().contains("elsewhere"));
         let config = diagnostic(
             "\"`dx_process::startup_argv_with` does not refer to a reachable function\"",
@@ -433,9 +445,17 @@ mod tests {
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "/s/x.rs");
         let zero = diagnostic("\"zero\"", "warning", &span("/s/x.rs", 1, 0, true), "");
-        assert!(parse_clippy(zero.as_bytes(), Some(0_i32), &["/s/x.rs"]).err().is_some());
+        assert!(
+            parse_clippy(zero.as_bytes(), Some(0_i32), &["/s/x.rs"])
+                .err()
+                .is_some()
+        );
         let noted = diagnostic("\"noted\"", "note", &span("/s/x.rs", 1, 1, true), "");
-        assert!(parse_clippy(noted.as_bytes(), Some(0_i32), &["/s/x.rs"]).err().is_some());
+        assert!(
+            parse_clippy(noted.as_bytes(), Some(0_i32), &["/s/x.rs"])
+                .err()
+                .is_some()
+        );
         let err = parse_clippy(b"", Some(1_i32), &["/s/x.rs"]).expect_err("empty failure");
         assert!(err.to_string().contains('1'));
     }
@@ -500,15 +520,23 @@ mod tests {
             &span("/s/x.rs", 1, 1, true),
             &inverted,
         );
-        assert!(parse_clippy(bad.as_bytes(), Some(0_i32), &["/s/x.rs"]).err().is_some());
+        assert!(
+            parse_clippy(bad.as_bytes(), Some(0_i32), &["/s/x.rs"])
+                .err()
+                .is_some()
+        );
     }
 
     const CLIPPY_CONTEXT: &str = r#"{"$message_type":"diagnostic","message":"mismatched types","code":{"code":"E0308","explanation":null},"level":"error","spans":[{"file_name":"/s/a.rs","byte_start":27,"byte_end":32,"line_start":2,"line_end":2,"column_start":9,"column_end":14,"is_primary":true,"text":[],"label":"expected `i32`, found `&str`","suggested_replacement":null,"suggestion_applicability":null,"expansion":null},{"file_name":"/s/b.rs","byte_start":3,"byte_end":6,"line_start":1,"line_end":1,"column_start":4,"column_end":7,"is_primary":false,"text":[],"label":"expected due to this","suggested_replacement":null,"suggestion_applicability":null,"expansion":null},{"file_name":"/s/b.rs","byte_start":9,"byte_end":10,"line_start":1,"line_end":1,"column_start":10,"column_end":11,"is_primary":false,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"required by a bound in `take`","code":null,"level":"note","spans":[{"file_name":"/rustc/abc/library/core/src/x.rs","byte_start":1,"byte_end":2,"line_start":5,"line_end":5,"column_start":1,"column_end":2,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[],"rendered":null},{"message":"try converting","code":null,"level":"help","spans":[{"file_name":"/s/a.rs","byte_start":27,"byte_end":32,"line_start":2,"line_end":2,"column_start":9,"column_end":14,"is_primary":true,"text":[],"label":null,"suggested_replacement":"1","suggestion_applicability":"MaybeIncorrect","expansion":null}],"children":[],"rendered":null},{"message":"plain note","code":null,"level":"note","spans":[],"children":[],"rendered":null},{"broken":true}],"rendered":null}"#;
 
     #[test]
     fn rust_keeps_labels_notes_help_and_related_locations() {
-        let findings = parse_rustc(CLIPPY_CONTEXT.as_bytes(), Some(1_i32), &["/s/a.rs", "/s/b.rs"])
-            .expect("parsed");
+        let findings = parse_rustc(
+            CLIPPY_CONTEXT.as_bytes(),
+            Some(1_i32),
+            &["/s/a.rs", "/s/b.rs"],
+        )
+        .expect("parsed");
         assert_eq!(findings.len(), 1);
         let finding = &findings[0].finding;
         assert_eq!(finding.message, "mismatched types");

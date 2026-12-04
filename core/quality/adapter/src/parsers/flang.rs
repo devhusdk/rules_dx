@@ -73,7 +73,11 @@ mod tests {
     #[test]
     fn flang_unlocated_error_with_warning_fails_closed() {
         let text = "fortran/a.f90:1:1: warning: w\nflang-new: error: x\n";
-        assert!(parse_flang(text.as_bytes(), Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_flang(text.as_bytes(), Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -82,7 +86,11 @@ mod tests {
         assert!(actual.is_empty(), "{actual:?}");
         assert!(parse_flang(b"", Some(1_i32), &[FILE]).err().is_some());
         assert!(parse_flang(b"", None, &[FILE]).err().is_some());
-        assert!(parse_flang(b"segfault\n", Some(139_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_flang(b"segfault\n", Some(139_i32), &[FILE])
+                .err()
+                .is_some()
+        );
         let dep = "fortran/b.f90:1:1: error: broken dependency\n";
         assert!(matches!(
             parse_flang(dep.as_bytes(), Some(1_i32), &[FILE]),

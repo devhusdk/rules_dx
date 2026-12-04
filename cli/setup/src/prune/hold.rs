@@ -1,7 +1,7 @@
+use core::time::Duration;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
-use core::time::Duration;
 
 use crate::{SetupPair, read_current_pair};
 use dx_atomic_fs::commit::{ManagedRoot, acquire_commit_lock};

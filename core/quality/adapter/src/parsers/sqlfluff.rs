@@ -196,8 +196,16 @@ mod tests {
 
     #[test]
     fn sqlfluff_fails_closed() {
-        assert!(parse_sqlfluff(CLEAN.as_bytes(), b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_sqlfluff(DIRTY.as_bytes(), b"", Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_sqlfluff(CLEAN.as_bytes(), b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_sqlfluff(DIRTY.as_bytes(), b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let err = parse_sqlfluff(
             b"",
             b"User Error: No dialect was specified.\n",
@@ -206,16 +214,48 @@ mod tests {
         )
         .expect_err("exit 2");
         assert!(err.to_string().contains("No dialect"), "{err}");
-        assert!(parse_sqlfluff(CLEAN.as_bytes(), b"", None, &FILES).err().is_some());
-        assert!(parse_sqlfluff(&DIRTY.as_bytes()[..60], b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_sqlfluff(b"error", b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_sqlfluff(b"", b"", Some(0_i32), &FILES).err().is_some());
-        assert!(parse_sqlfluff(&[0xff, 0xfe], b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_sqlfluff(DIRTY.as_bytes(), b"", Some(1_i32), &["/s/other.sql"]).err().is_some());
+        assert!(
+            parse_sqlfluff(CLEAN.as_bytes(), b"", None, &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_sqlfluff(&DIRTY.as_bytes()[..60], b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_sqlfluff(b"error", b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_sqlfluff(b"", b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_sqlfluff(&[0xff, 0xfe], b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_sqlfluff(DIRTY.as_bytes(), b"", Some(1_i32), &["/s/other.sql"])
+                .err()
+                .is_some()
+        );
         let twice = CLEAN.replace("b.sql", "a.sql");
-        assert!(parse_sqlfluff(twice.as_bytes(), b"", Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_sqlfluff(twice.as_bytes(), b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let zero = DIRTY.replace(r#""start_line_pos":10"#, r#""start_line_pos":0"#);
-        assert!(parse_sqlfluff(zero.as_bytes(), b"", Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_sqlfluff(zero.as_bytes(), b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -226,7 +266,11 @@ mod tests {
             "{err}"
         );
         let one = r#"[{"filepath":"/s/sql/a.sql","violations":[]}]"#;
-        assert!(parse_sqlfluff(one.as_bytes(), b"", Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_sqlfluff(one.as_bytes(), b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[cfg(windows)]
@@ -234,6 +278,10 @@ mod tests {
     fn sqlfluff_accepts_either_separator_on_windows() {
         let files = ["C:\\s\\sql\\a.sql"];
         let report = r#"[{"filepath":"C:/s/sql/a.sql","violations":[]}]"#;
-        assert!(parse_sqlfluff(report.as_bytes(), b"", Some(0), &files).ok().is_some());
+        assert!(
+            parse_sqlfluff(report.as_bytes(), b"", Some(0), &files)
+                .ok()
+                .is_some()
+        );
     }
 }

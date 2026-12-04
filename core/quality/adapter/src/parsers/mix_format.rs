@@ -121,7 +121,7 @@ fn summary(header: &str, reported: &str) -> String {
         .to_owned()
 }
 
-pub(in super) fn strip_ansi(line: &str) -> String {
+pub(super) fn strip_ansi(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut chars = line.chars().peekable();
     while let Some(ch) = chars.next() {
@@ -185,8 +185,8 @@ mod tests {
     #[test]
     fn mix_format_locates_a_parse_failure() {
         let files = ["/s/syn.ex"];
-        let findings =
-            parse_mix_format(b"", MISMATCHED.as_bytes(), Some(1_i32), &files, cwd()).expect("parsed");
+        let findings = parse_mix_format(b"", MISMATCHED.as_bytes(), Some(1_i32), &files, cwd())
+            .expect("parsed");
         assert_eq!(findings.len(), 1);
         let error = &findings[0].finding;
         assert_eq!(findings[0].file, "/s/syn.ex");
@@ -241,10 +241,19 @@ mod tests {
                 &["/s/b.ex", "/s/lib/c.ex"],
                 cwd()
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
-        assert!(parse_mix_format(b"", b"", Some(1_i32), &files, cwd()).err().is_some());
-        assert!(parse_mix_format(b"", b"noise\n", Some(0_i32), &files, cwd()).err().is_some());
+        assert!(
+            parse_mix_format(b"", b"", Some(1_i32), &files, cwd())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_mix_format(b"", b"noise\n", Some(0_i32), &files, cwd())
+                .err()
+                .is_some()
+        );
         assert!(
             parse_mix_format(
                 b"",
@@ -253,12 +262,29 @@ mod tests {
                 &files,
                 cwd()
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
-        assert!(parse_mix_format(b"", b"", None, &files, cwd()).err().is_some());
-        assert!(parse_mix_format(b"", b"", Some(2_i32), &files, cwd()).err().is_some());
-        assert!(parse_mix_format(b"x\n", b"", Some(0_i32), &files, cwd()).err().is_some());
-        assert!(parse_mix_format(b"", &[0xff], Some(1_i32), &files, cwd()).err().is_some());
+        assert!(
+            parse_mix_format(b"", b"", None, &files, cwd())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_mix_format(b"", b"", Some(2_i32), &files, cwd())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_mix_format(b"x\n", b"", Some(0_i32), &files, cwd())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_mix_format(b"", &[0xff], Some(1_i32), &files, cwd())
+                .err()
+                .is_some()
+        );
         assert!(matches!(
             parse_mix_format(b"", DIRTY.as_bytes(), Some(1_i32), &files, cwd()),
             Err(ParseError::UnknownFile { path, .. }) if path == "/s/lib/c.ex"

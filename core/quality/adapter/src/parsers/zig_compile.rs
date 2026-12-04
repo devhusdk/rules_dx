@@ -73,8 +73,16 @@ mod tests {
     #[test]
     fn failures_are_errors() {
         assert!(parse_zig_compile(b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_zig_compile(b"error: unable to find zig lib\n", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_zig_compile(b"zig/a.zig:1:1: error: bad\n", Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_zig_compile(b"error: unable to find zig lib\n", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zig_compile(b"zig/a.zig:1:1: error: bad\n", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_zig_compile(b"", None, &FILES).err().is_some());
     }
 

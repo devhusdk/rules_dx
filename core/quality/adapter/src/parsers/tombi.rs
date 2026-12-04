@@ -145,13 +145,33 @@ mod tests {
     #[test]
     fn tombi_rejects_reports_outside_the_grammar() {
         assert!(parse_tombi(b"[]", b"", Some(1_i32), FILES).err().is_some());
-        assert!(parse_tombi(b"[]", b"boom", Some(2_i32), FILES).err().is_some());
+        assert!(
+            parse_tombi(b"[]", b"boom", Some(2_i32), FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_tombi(b"", b"", Some(0_i32), FILES).err().is_some());
-        assert!(parse_tombi(&[0xff], b"", Some(1_i32), FILES).err().is_some());
-        assert!(parse_tombi(DIRTY.as_bytes(), b"", Some(1_i32), &["/s/a.toml"]).err().is_some());
+        assert!(
+            parse_tombi(&[0xff], b"", Some(1_i32), FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_tombi(DIRTY.as_bytes(), b"", Some(1_i32), &["/s/a.toml"])
+                .err()
+                .is_some()
+        );
         let io = r#"[{"path": "/s/a.toml", "level": "error", "code": "io-error", "message": "File not found", "range": null}]"#;
-        assert!(parse_tombi(io.as_bytes(), b"", Some(1_i32), FILES).err().is_some());
+        assert!(
+            parse_tombi(io.as_bytes(), b"", Some(1_i32), FILES)
+                .err()
+                .is_some()
+        );
         let level = r#"[{"path": "/s/a.toml", "level": "hint", "code": "x", "message": "m", "range": null}]"#;
-        assert!(parse_tombi(level.as_bytes(), b"", Some(1_i32), FILES).err().is_some());
+        assert!(
+            parse_tombi(level.as_bytes(), b"", Some(1_i32), FILES)
+                .err()
+                .is_some()
+        );
     }
 }

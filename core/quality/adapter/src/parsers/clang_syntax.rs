@@ -10,7 +10,7 @@ const SEVERITIES: [(&str, Option<ToolSeverity>); 5] = [
     ("remark", None),
 ];
 
-pub(in super) fn diagnostic(line: &str) -> Option<(&str, u64, u64, Option<ToolSeverity>, &str)> {
+pub(super) fn diagnostic(line: &str) -> Option<(&str, u64, u64, Option<ToolSeverity>, &str)> {
     let (at, word, severity) = SEVERITIES
         .iter()
         .filter_map(|(word, severity)| {
@@ -25,7 +25,7 @@ pub(in super) fn diagnostic(line: &str) -> Option<(&str, u64, u64, Option<ToolSe
     Some((file, line_no, column, severity, line.get(at + word..)?))
 }
 
-pub(in super) fn include_entry(line: &str) -> Option<(&str, u64)> {
+pub(super) fn include_entry(line: &str) -> Option<(&str, u64)> {
     let rest = line
         .strip_prefix("In file included from ")
         .or_else(|| line.trim_start().strip_prefix("from "))?;
@@ -34,7 +34,7 @@ pub(in super) fn include_entry(line: &str) -> Option<(&str, u64)> {
     Some((path, line_no.parse().ok()?))
 }
 
-pub(in super) fn locate<'input>(
+pub(super) fn locate<'input>(
     file: &'input str,
     line_no: u64,
     column: u64,
@@ -58,7 +58,7 @@ pub(in super) fn locate<'input>(
     ))
 }
 
-pub(in super) fn split_rule(message: &str) -> (String, String) {
+pub(super) fn split_rule(message: &str) -> (String, String) {
     match message
         .strip_suffix(']')
         .and_then(|inner| inner.rsplit_once(" ["))
@@ -173,7 +173,11 @@ mod tests {
 
     #[test]
     fn failing_exit_without_a_diagnostic_is_an_error() {
-        assert!(parse_clang_syntax(b"", Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_clang_syntax(b"", Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
         let err = parse_clang_syntax(
             b"clang: error: no such file or directory: 'x.c'\n",
             Some(1_i32),
@@ -194,8 +198,16 @@ mod tests {
     #[test]
     fn a_diagnostic_in_an_unchecked_file_without_includer_is_an_error() {
         let text = "other/b.h:1:1: error: boom\n";
-        assert!(parse_clang_syntax(text.as_bytes(), Some(1_i32), &[FILE]).err().is_some());
-        assert!(parse_clang_syntax(&[0xff], Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_clang_syntax(text.as_bytes(), Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_clang_syntax(&[0xff], Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

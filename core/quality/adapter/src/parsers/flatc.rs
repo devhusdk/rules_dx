@@ -265,14 +265,26 @@ mod tests {
     #[test]
     fn unreadable_output_is_never_clean() {
         let missing = b"\nerror:\n  unable to load file: nofile.fbs\n\n";
-        assert!(parse_flatc(b"", missing, Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_flatc(b"", missing, Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
         assert!(parse_flatc(b"", b"", Some(1_i32), &[FILE]).err().is_some());
         assert!(parse_flatc(b"", b"", None, &[FILE]).err().is_some());
         assert!(parse_flatc(b"", b"", Some(2_i32), &[FILE]).err().is_some());
-        assert!(parse_flatc(b"", b"garbage\n", Some(0_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_flatc(b"", b"garbage\n", Some(0_i32), &[FILE])
+                .err()
+                .is_some()
+        );
         let err = b"  /s/a.fbs:1: 2: error: m\n";
         assert!(parse_flatc(b"", err, Some(0_i32), &[FILE]).err().is_some());
-        assert!(parse_flatc(b"a: \\\n b.fbs\n", b"", Some(0_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_flatc(b"a: \\\n b.fbs\n", b"", Some(0_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

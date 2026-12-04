@@ -155,9 +155,8 @@ fn each_package(check: impl Fn(&str, &Value, &Value, &str)) {
     assert!(!names.is_empty(), "no toolchains/<lang> package");
     for lang in names {
         let manifest = json(&root.join(&lang).join("lang.json"));
-        let build =
-            fs::read_to_string(root.join("toolchains").join(&lang).join("BUILD.bazel"))
-                .expect("read BUILD.bazel");
+        let build = fs::read_to_string(root.join("toolchains").join(&lang).join("BUILD.bazel"))
+            .expect("read BUILD.bazel");
         check(&lang, &table, &manifest, &build);
     }
 }

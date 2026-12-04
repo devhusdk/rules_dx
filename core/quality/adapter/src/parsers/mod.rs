@@ -361,7 +361,7 @@ pub fn check_output_size(tool: &'static str, bytes: &[u8]) -> Result<(), ParseEr
     Ok(())
 }
 
-pub(in super) fn same_drive_path(a: &str, b: &str) -> bool {
+pub(super) fn same_drive_path(a: &str, b: &str) -> bool {
     fn drive(path: &str) -> Option<(u8, &str)> {
         match path.as_bytes() {
             [letter, b':', ..] if letter.is_ascii_alphabetic() => path
@@ -387,7 +387,11 @@ pub(in super) fn same_drive_path(a: &str, b: &str) -> bool {
     }
 }
 
-fn known<'input>(tool: &'static str, files: &[&'input str], path: &str) -> Result<&'input str, ParseError> {
+fn known<'input>(
+    tool: &'static str,
+    files: &[&'input str],
+    path: &str,
+) -> Result<&'input str, ParseError> {
     files
         .iter()
         .find(|file| same_drive_path(file, path))
@@ -508,7 +512,10 @@ fn located<'input>(
     })
 }
 
-fn prefixed<'input>(line: &'input str, files: &[&'input str]) -> Option<(&'input str, &'input str)> {
+fn prefixed<'input>(
+    line: &'input str,
+    files: &[&'input str],
+) -> Option<(&'input str, &'input str)> {
     files
         .iter()
         .copied()
@@ -810,7 +817,7 @@ fn rubocop_offense(
     })
 }
 
-pub(in super) fn rubocop_json(
+pub(super) fn rubocop_json(
     tool: &'static str,
     stdout: &[u8],
     stderr: &[u8],
@@ -937,12 +944,12 @@ fn diff_format(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in super) enum Spelling<'input> {
+pub(super) enum Spelling<'input> {
     Exact,
     Below(&'input Path),
 }
 
-pub(in super) fn listed_paths(
+pub(super) fn listed_paths(
     tool: &'static str,
     bytes: &[u8],
     code: Option<i32>,
@@ -982,7 +989,7 @@ pub(in super) fn listed_paths(
     Ok(findings)
 }
 
-pub(in super) fn rewrite_format(
+pub(super) fn rewrite_format(
     tool: &'static str,
     stdout: &[u8],
     code: Option<i32>,
@@ -1033,7 +1040,7 @@ fn unformatted(
         .collect()
 }
 
-pub(in super) fn unformatted_at(
+pub(super) fn unformatted_at(
     tool: &'static str,
     file: &str,
     line: u64,
@@ -1166,7 +1173,11 @@ mod tests {
             known_relative("cue", &files, cwd, "./m/a.cue").expect("known"),
             "m/a.cue"
         );
-        assert!(known_relative("cue", &files, cwd, "./lib/h.cue").err().is_some());
+        assert!(
+            known_relative("cue", &files, cwd, "./lib/h.cue")
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -1398,7 +1409,11 @@ mod tests {
     #[test]
     fn output_size_guard_rejects_oversized() {
         assert!(check_output_size("tsc", b"ok").ok().is_some());
-        assert!(check_output_size("tsc", &vec![b'x'; MAX_OUTPUT_BYTES]).ok().is_some());
+        assert!(
+            check_output_size("tsc", &vec![b'x'; MAX_OUTPUT_BYTES])
+                .ok()
+                .is_some()
+        );
         let big = vec![b'x'; MAX_OUTPUT_BYTES + 1];
         assert_eq!(
             check_output_size("tsc", &big),
@@ -1416,7 +1431,8 @@ mod tests {
                 &["/s/a.java"],
                 ColumnEncoding::Utf16
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
     }
 
@@ -1540,8 +1556,9 @@ mod tests {
         let err = super::diff_format("t", diff, Some(0_i32), &["x.go"], super::DiffExit::Zero)
             .expect_err("a/x.go was never checked");
         assert!(matches!(err, ParseError::UnknownFile { path, .. } if path == "a/x.go"));
-        let findings = super::diff_format("t", diff, Some(0_i32), &["a/x.go"], super::DiffExit::Zero)
-            .expect("parsed");
+        let findings =
+            super::diff_format("t", diff, Some(0_i32), &["a/x.go"], super::DiffExit::Zero)
+                .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "a/x.go");
     }
@@ -1599,8 +1616,9 @@ mod tests {
     #[test]
     fn listed_paths_reports_each_listed_file_once() {
         let listed = b"\n  x.go  \n./x.go\n\nx.go\n";
-        let findings = super::listed_paths("t", listed, Some(1_i32), &["x.go"], &[], Spelling::Exact)
-            .expect("parsed");
+        let findings =
+            super::listed_paths("t", listed, Some(1_i32), &["x.go"], &[], Spelling::Exact)
+                .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "x.go");
         assert_eq!(findings[0].finding.message, "file is not formatted");
@@ -1673,7 +1691,14 @@ mod tests {
         .expect("parsed");
         assert_eq!(findings[0].file, "/w/sub/x.tf");
         assert!(matches!(
-            super::listed_paths("t", b"sub/x.tf\n", Some(3_i32), &files, &[], Spelling::Exact),
+            super::listed_paths(
+                "t",
+                b"sub/x.tf\n",
+                Some(3_i32),
+                &files,
+                &[],
+                Spelling::Exact
+            ),
             Err(ParseError::UnknownFile { .. })
         ));
         assert!(matches!(

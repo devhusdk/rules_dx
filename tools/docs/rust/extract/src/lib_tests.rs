@@ -1,10 +1,10 @@
 use serde_json::{Value, json};
 
 use super::{Options, Source, extract, map_source, mark_generated, parse, parse_sources, ty};
-use documentation_ir::proto::SymbolKind;
-use rustdoc_types::{FORMAT_VERSION, Type};
 use documentation_ir::proto::DocIr;
 use documentation_ir::proto::Symbol;
+use documentation_ir::proto::SymbolKind;
+use rustdoc_types::{FORMAT_VERSION, Type};
 
 fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(ToString::to_string).collect()
@@ -289,10 +289,7 @@ fn public_items_become_sorted_symbols_with_signatures_and_aliases() {
     let circle = &shard.symbols[2];
     assert_eq!(circle.signature_text, "pub struct Circle { .. }");
     let relations = circle.relations.as_ref().expect("relations");
-    assert_eq!(
-        relations.reexported_as,
-        vec!["rust:demo:Circle".to_owned()]
-    );
+    assert_eq!(relations.reexported_as, vec!["rust:demo:Circle".to_owned()]);
     let area = &shard.symbols[3];
     assert_eq!(area.signature_text, "pub fn area(&self) -> f64");
     assert_eq!(area.kind, SymbolKind::Method as i32);
@@ -630,10 +627,7 @@ fn a_reexport_in_another_namespace_gets_a_tag_and_is_listed() {
     let relations = symbol(&shard, "rust:demo:foo.foo")
         .relations
         .expect("relations");
-    assert_eq!(
-        relations.reexported_as,
-        vec!["rust:demo:foo@fn".to_owned()]
-    );
+    assert_eq!(relations.reexported_as, vec!["rust:demo:foo@fn".to_owned()]);
 }
 
 #[test]

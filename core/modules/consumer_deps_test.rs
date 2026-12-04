@@ -1,6 +1,6 @@
+use alloc::collections::BTreeMap;
 /// Use.
 use core::cmp::Ordering;
-use alloc::collections::BTreeMap;
 
 use dx_module_bazel::{ModuleError, ModuleFile, Value, compare_module_versions};
 use std::fs;

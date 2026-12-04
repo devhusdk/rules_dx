@@ -192,12 +192,24 @@ mod tests {
 
     #[test]
     fn vale_surfaces_config_envelopes() {
-        let err = parse_vale(VALE_CONFIG_ERROR.as_bytes(), Some(2_i32), &["/s/vale/doc.md"])
-            .expect_err("config error");
+        let err = parse_vale(
+            VALE_CONFIG_ERROR.as_bytes(),
+            Some(2_i32),
+            &["/s/vale/doc.md"],
+        )
+        .expect_err("config error");
         assert!(matches!(err, ParseError::ValeConfig { .. }));
         assert!(err.to_string().contains("nope.ini"));
-        assert!(parse_vale(b"", Some(2_i32), &["/s/vale/doc.md"]).err().is_some());
-        assert!(parse_vale(VALE_DIRTY.as_bytes(), Some(1_i32), &["/s/other.md"]).err().is_some());
+        assert!(
+            parse_vale(b"", Some(2_i32), &["/s/vale/doc.md"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_vale(VALE_DIRTY.as_bytes(), Some(1_i32), &["/s/other.md"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -218,35 +230,62 @@ mod tests {
             .expect_err("converter failure");
         assert!(matches!(err, ParseError::Incomplete { .. }), "{err}");
         let config = r#"{"Code": "E100", "Text": "E100 [--config] Runtime error\n\npath '/s/nope.ini' does not exist"}"#;
-        let err = parse_vale(config.as_bytes(), Some(2_i32), &["/s/vale/doc.rst"]).expect_err("config");
+        let err =
+            parse_vale(config.as_bytes(), Some(2_i32), &["/s/vale/doc.rst"]).expect_err("config");
         assert!(matches!(err, ParseError::ValeConfig { .. }), "{err}");
     }
 
     #[test]
     fn vale_rejects_bytes_json_shapes_and_alert_fields() {
-        assert!(parse_vale(b"\xff", Some(2_i32), &["/s/x.md"]).err().is_some());
-        assert!(parse_vale(b"{nope", Some(2_i32), &["/s/x.md"]).err().is_some());
-        assert!(parse_vale(b"[1,2]", Some(2_i32), &["/s/x.md"]).err().is_some());
+        assert!(
+            parse_vale(b"\xff", Some(2_i32), &["/s/x.md"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_vale(b"{nope", Some(2_i32), &["/s/x.md"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_vale(b"[1,2]", Some(2_i32), &["/s/x.md"])
+                .err()
+                .is_some()
+        );
         assert!(parse_vale(b"{}", Some(1_i32), &["/s/x.md"]).err().is_some());
         let missing_line = r#"{"/s/x.md": [{"Span": [9, 14], "Check": "T.C", "Message": "m", "Severity": "error"}]}"#;
-        assert!(parse_vale(missing_line.as_bytes(), Some(1_i32), &["/s/x.md"]).err().is_some());
+        assert!(
+            parse_vale(missing_line.as_bytes(), Some(1_i32), &["/s/x.md"])
+                .err()
+                .is_some()
+        );
         for span in ["[0, 2]", "[3, 2]", "[1]", "[]"] {
             let alert = format!(
                 r#"{{"/s/x.md": [{{"Span": {span}, "Check": "T.C", "Message": "m", "Severity": "error", "Line": 1}}]}}"#
             );
             assert!(
-                parse_vale(alert.as_bytes(), Some(1_i32), &["/s/x.md"]).err().is_some(),
+                parse_vale(alert.as_bytes(), Some(1_i32), &["/s/x.md"])
+                    .err()
+                    .is_some(),
                 "span: {span}"
             );
         }
         let zero_line = r#"{
             "/s/x.md": [{"Span": [9, 14], "Check": "T.C", "Message": "m", "Severity": "error", "Line": 0}]
         }"#;
-        assert!(parse_vale(zero_line.as_bytes(), Some(1_i32), &["/s/x.md"]).err().is_some());
+        assert!(
+            parse_vale(zero_line.as_bytes(), Some(1_i32), &["/s/x.md"])
+                .err()
+                .is_some()
+        );
         let fatal = r#"{
             "/s/x.md": [{"Span": [9, 14], "Check": "T.C", "Message": "m", "Severity": "fatal", "Line": 1}]
         }"#;
-        assert!(parse_vale(fatal.as_bytes(), Some(1_i32), &["/s/x.md"]).err().is_some());
+        assert!(
+            parse_vale(fatal.as_bytes(), Some(1_i32), &["/s/x.md"])
+                .err()
+                .is_some()
+        );
         let levels = r#"{
             "/s/x.md": [
                 {"Span": [1, 2], "Check": "T.W", "Message": "w", "Severity": "warning", "Line": 1},

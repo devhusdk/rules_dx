@@ -312,8 +312,9 @@ mod tests {
     #[test]
     fn parent_relative_filename_is_normalised() {
         let out = validate_json(false, 1, &diag("error", "bad", Some("../child/main.tf")));
-        let found = parse_terraform_validate(out.as_bytes(), Some(1_i32), Path::new("/s/other"), KNOWN)
-            .unwrap();
+        let found =
+            parse_terraform_validate(out.as_bytes(), Some(1_i32), Path::new("/s/other"), KNOWN)
+                .unwrap();
         assert_eq!(found[0].file, "/s/child/main.tf");
     }
 
@@ -329,7 +330,11 @@ mod tests {
     #[test]
     fn rangeless_error_fails_the_run() {
         let out = validate_json(false, 1, &diag("error", "Module not installed", None));
-        assert!(parse_terraform_validate(out.as_bytes(), Some(1_i32), dir(), KNOWN).err().is_some());
+        assert!(
+            parse_terraform_validate(out.as_bytes(), Some(1_i32), dir(), KNOWN)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -342,21 +347,41 @@ mod tests {
     #[test]
     fn exit_code_must_agree_with_valid() {
         let out = validate_json(true, 0, "");
-        assert!(parse_terraform_validate(out.as_bytes(), Some(1_i32), dir(), KNOWN).err().is_some());
+        assert!(
+            parse_terraform_validate(out.as_bytes(), Some(1_i32), dir(), KNOWN)
+                .err()
+                .is_some()
+        );
         let out = validate_json(false, 1, &diag("error", "bad", Some("main.tf")));
-        assert!(parse_terraform_validate(out.as_bytes(), Some(0_i32), dir(), KNOWN).err().is_some());
-        assert!(parse_terraform_validate(out.as_bytes(), None, dir(), KNOWN).err().is_some());
+        assert!(
+            parse_terraform_validate(out.as_bytes(), Some(0_i32), dir(), KNOWN)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_terraform_validate(out.as_bytes(), None, dir(), KNOWN)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn unknown_major_version_is_rejected() {
         let out = validate_json(true, 0, "").replace("\"1.0\"", "\"2.0\"");
-        assert!(parse_terraform_validate(out.as_bytes(), Some(0_i32), dir(), KNOWN).err().is_some());
+        assert!(
+            parse_terraform_validate(out.as_bytes(), Some(0_i32), dir(), KNOWN)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn non_json_validate_output_is_rejected() {
-        assert!(parse_terraform_validate(b"Success!", Some(0_i32), dir(), KNOWN).err().is_some());
+        assert!(
+            parse_terraform_validate(b"Success!", Some(0_i32), dir(), KNOWN)
+                .err()
+                .is_some()
+        );
     }
 
     fn init_line(summary: &str, file: Option<&str>) -> String {
@@ -415,6 +440,10 @@ mod tests {
 
     #[test]
     fn init_non_json_line_is_rejected() {
-        assert!(parse_terraform_init(b"not json\n", b"", Some(0_i32), dir(), KNOWN).err().is_some());
+        assert!(
+            parse_terraform_init(b"not json\n", b"", Some(0_i32), dir(), KNOWN)
+                .err()
+                .is_some()
+        );
     }
 }

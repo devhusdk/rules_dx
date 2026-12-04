@@ -1,15 +1,14 @@
-/// Use.
-use std::path::PathBuf;
 use dx_testing::serde_json;
 use dx_testing::serde_json::Value;
 use std::env;
 use std::fs;
+/// Use.
+use std::path::PathBuf;
 
 fn read(key: &str) -> String {
     let rel = env::var(key).unwrap_or_else(|_| panic!("{key} must name a captured output"));
     let path: PathBuf = dx_testing::resolve_runfiles(&rel);
-    fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+    fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }
 
 #[test]
@@ -187,9 +186,7 @@ fn consumer_status_detects_missing_and_corrupt_tools() {
 fn error_event(output: &str) -> Value {
     output
         .lines()
-        .filter_map(|line| {
-            serde_json::from_str::<Value>(line).ok()
-        })
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .find(|event| event["event"] == "error")
         .expect("an error event")
 }

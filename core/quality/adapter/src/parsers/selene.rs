@@ -175,16 +175,44 @@ mod tests {
     #[test]
     fn selene_fails_closed() {
         assert!(parse_selene(b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_selene(b"ERROR: no such file", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_selene(DIRTY.as_bytes(), Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_selene(b"ERROR: no such file", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_selene(DIRTY.as_bytes(), Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_selene(b"", Some(2_i32), &FILES).err().is_some());
-        assert!(parse_selene(DIRTY.as_bytes(), Some(101_i32), &FILES).err().is_some());
+        assert!(
+            parse_selene(DIRTY.as_bytes(), Some(101_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_selene(b"", None, &FILES).err().is_some());
-        assert!(parse_selene(&DIRTY.as_bytes()[..60], Some(1_i32), &FILES).err().is_some());
-        assert!(parse_selene(&[0xff, 0xfe], Some(1_i32), &FILES).err().is_some());
-        assert!(parse_selene(DIRTY.as_bytes(), Some(1_i32), &["/s/other.lua"]).err().is_some());
+        assert!(
+            parse_selene(&DIRTY.as_bytes()[..60], Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_selene(&[0xff, 0xfe], Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_selene(DIRTY.as_bytes(), Some(1_i32), &["/s/other.lua"])
+                .err()
+                .is_some()
+        );
         let odd = DIRTY.replace("\"Warning\"", "\"Fatal\"");
-        assert!(parse_selene(odd.as_bytes(), Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_selene(odd.as_bytes(), Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -238,6 +266,10 @@ mod tests {
     fn selene_accepts_either_separator_on_windows() {
         let files = ["C:\\s\\lua\\a.lua"];
         let report = DIRTY.replace("/s/lua/a.lua", "C:/s/lua/a.lua");
-        assert!(parse_selene(report.as_bytes(), Some(1), &files).ok().is_some());
+        assert!(
+            parse_selene(report.as_bytes(), Some(1), &files)
+                .ok()
+                .is_some()
+        );
     }
 }

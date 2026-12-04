@@ -353,8 +353,8 @@ fn tools_files(dir: &Path) -> Vec<String> {
 #[test]
 fn every_tools_bzl_is_loaded_by_quality_tools() {
     let root = dx_testing::rules_dx_source().unwrap();
-    let tools = fs::read_to_string(root.join("tools/quality/family_tools.bzl"))
-        .expect("family_tools.bzl");
+    let tools =
+        fs::read_to_string(root.join("tools/quality/family_tools.bzl")).expect("family_tools.bzl");
     let mut expected = BTreeSet::new();
     for dir in language_dirs(&root) {
         for file in tools_files(&root.join(&dir).join("private/quality")) {

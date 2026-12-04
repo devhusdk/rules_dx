@@ -50,7 +50,11 @@ mod tests {
     #[test]
     fn swiftc_error_in_a_foreign_file_fails_closed() {
         let text = "swift/b.swift:1:1: error: boom\n";
-        assert!(parse_swiftc(text.as_bytes(), Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_swiftc(text.as_bytes(), Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -59,6 +63,10 @@ mod tests {
         assert!(actual.is_empty(), "{actual:?}");
         assert!(parse_swiftc(b"", Some(1_i32), &[FILE]).err().is_some());
         assert!(parse_swiftc(b"", None, &[FILE]).err().is_some());
-        assert!(parse_swiftc(b"error: no location\n", Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_swiftc(b"error: no location\n", Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 }

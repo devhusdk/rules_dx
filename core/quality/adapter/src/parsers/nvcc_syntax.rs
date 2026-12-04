@@ -159,8 +159,16 @@ mod tests {
 
     #[test]
     fn nvcc_fatal_without_a_finding_fails_closed() {
-        assert!(parse("nvcc fatal   : Unknown option '--bogus'\n", 1).err().is_some());
-        assert!(parse("ptxas /tmp/tmpxft_1.ptx, line 5; error   : bad\n", 1).err().is_some());
+        assert!(
+            parse("nvcc fatal   : Unknown option '--bogus'\n", 1)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse("ptxas /tmp/tmpxft_1.ptx, line 5; error   : bad\n", 1)
+                .err()
+                .is_some()
+        );
         let actual = parse("", 0).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
@@ -192,6 +200,10 @@ mod tests {
 
     #[test]
     fn non_utf8_input_is_an_error() {
-        assert!(parse_nvcc_syntax(&[0xff], Some(1_i32), &[FILE]).err().is_some());
+        assert!(
+            parse_nvcc_syntax(&[0xff], Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 }

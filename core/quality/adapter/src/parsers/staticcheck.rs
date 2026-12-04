@@ -166,16 +166,42 @@ mod tests {
         )
         .expect("parsed");
         assert_eq!(retrailed.len(), 1);
-        let clean = parse_staticcheck(b"", Some(0_i32), &["go/tests/fixtures/staticcheck/Sample.go"])
-            .expect("parsed");
+        let clean = parse_staticcheck(
+            b"",
+            Some(0_i32),
+            &["go/tests/fixtures/staticcheck/Sample.go"],
+        )
+        .expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
         assert!(
-            parse_staticcheck(b"", Some(1_i32), &["go/tests/fixtures/staticcheck/Sample.go"]).err().is_some()
+            parse_staticcheck(
+                b"",
+                Some(1_i32),
+                &["go/tests/fixtures/staticcheck/Sample.go"]
+            )
+            .err()
+            .is_some()
         );
-        assert!(parse_staticcheck(DIRTY.as_bytes(), Some(1_i32), &["other.go"]).err().is_some());
-        assert!(parse_staticcheck(b"{}", Some(1_i32), &["x"]).err().is_some());
-        assert!(parse_staticcheck(b"[]", Some(0_i32), &["x"]).err().is_some());
-        assert!(parse_staticcheck(&[0xff], Some(1_i32), &["x"]).err().is_some());
+        assert!(
+            parse_staticcheck(DIRTY.as_bytes(), Some(1_i32), &["other.go"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_staticcheck(b"{}", Some(1_i32), &["x"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_staticcheck(b"[]", Some(0_i32), &["x"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_staticcheck(&[0xff], Some(1_i32), &["x"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -200,7 +226,11 @@ mod tests {
         let err = parse_staticcheck(COMPILE.as_bytes(), Some(1_i32), &["app/app.go"])
             .expect_err("compile is not a finding");
         assert!(err.to_string().contains("build failure"));
-        assert!(parse_staticcheck(COMPILE.as_bytes(), Some(0_i32), &["app/app.go"]).err().is_some());
+        assert!(
+            parse_staticcheck(COMPILE.as_bytes(), Some(0_i32), &["app/app.go"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -220,8 +250,8 @@ mod tests {
     #[test]
     fn staticcheck_columns_are_utf8_bytes() {
         let text = "package main\n\nfunc f() {\n\tx := \"éé\"; fmt.Sprintf(\"hi\")\n}\n";
-        let findings =
-            parse_staticcheck(AFTER_ACCENT.as_bytes(), Some(1_i32), &["app/main.go"]).expect("parsed");
+        let findings = parse_staticcheck(AFTER_ACCENT.as_bytes(), Some(1_i32), &["app/main.go"])
+            .expect("parsed");
         let placed =
             crate::place_finding(&findings[0].finding, "app/main.go", text).expect("placed");
         let call = "fmt.Sprintf(\"hi\")";
@@ -233,8 +263,8 @@ mod tests {
     #[test]
     fn staticcheck_byte_column_past_scalar_width_places() {
         let text = "\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\n";
-        let findings =
-            parse_staticcheck(PAST_SCALARS.as_bytes(), Some(1_i32), &["app/main.go"]).expect("parsed");
+        let findings = parse_staticcheck(PAST_SCALARS.as_bytes(), Some(1_i32), &["app/main.go"])
+            .expect("parsed");
         let placed =
             crate::place_finding(&findings[0].finding, "app/main.go", text).expect("placed");
         assert_eq!(placed.start_byte, Some(8));

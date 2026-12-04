@@ -201,7 +201,11 @@ mod tests {
         )
         .expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_fantomas(b"", Some(99_i32), &["x"], Path::new("/scratch")).err().is_some());
+        assert!(
+            parse_fantomas(b"", Some(99_i32), &["x"], Path::new("/scratch"))
+                .err()
+                .is_some()
+        );
         assert!(
             parse_fantomas(
                 DIRTY.as_bytes(),
@@ -209,7 +213,8 @@ mod tests {
                 &["fsharp/tests/fixtures/fantomas/Sample.fs"],
                 Path::new("/scratch")
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
         assert!(
             parse_fantomas(
@@ -218,7 +223,8 @@ mod tests {
                 &["fsharp/tests/fixtures/fantomas/Sample.fs"],
                 Path::new("/scratch")
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
         assert!(
             parse_fantomas(
@@ -227,22 +233,44 @@ mod tests {
                 &["other.fs"],
                 Path::new("/scratch")
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
-        assert!(parse_fantomas(&[0xff], Some(99_i32), &["x"], Path::new("/scratch")).err().is_some());
+        assert!(
+            parse_fantomas(&[0xff], Some(99_i32), &["x"], Path::new("/scratch"))
+                .err()
+                .is_some()
+        );
         let syntax = r#"{"command": "check", "exitCode": 1, "error": null, "files": [{"path": "a.fs", "status": "error", "message": "a.fs could not be parsed by Fantomas", "diagnostics": [{"severity": "error", "code": "FS0010", "message": "Unexpected symbol", "range": {"startLine": 2, "startColumn": 9, "endLine": 2, "endColumn": 10}}]}]}"#;
-        let found = parse_fantomas(syntax.as_bytes(), Some(1_i32), &["a.fs"], Path::new("/scratch"))
-            .expect("parsed");
+        let found = parse_fantomas(
+            syntax.as_bytes(),
+            Some(1_i32),
+            &["a.fs"],
+            Path::new("/scratch"),
+        )
+        .expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.rule_id, "FS0010");
         assert_eq!(found[0].finding.start.line, 2);
         assert_eq!(found[0].finding.start.column, 9);
         assert!(
-            parse_fantomas(syntax.as_bytes(), Some(0_i32), &["a.fs"], Path::new("/scratch")).err().is_some()
+            parse_fantomas(
+                syntax.as_bytes(),
+                Some(0_i32),
+                &["a.fs"],
+                Path::new("/scratch")
+            )
+            .err()
+            .is_some()
         );
         let bare = r#"{"files": [{"path": "a.fs", "status": "error", "message": "bad"}]}"#;
-        let found = parse_fantomas(bare.as_bytes(), Some(1_i32), &["a.fs"], Path::new("/scratch"))
-            .expect("parsed");
+        let found = parse_fantomas(
+            bare.as_bytes(),
+            Some(1_i32),
+            &["a.fs"],
+            Path::new("/scratch"),
+        )
+        .expect("parsed");
         assert_eq!(found[0].finding.rule_id, "syntax");
         let missing = r#"{"error": "Input path 'x.fs' not found.", "files": []}"#;
         assert!(
@@ -252,7 +280,8 @@ mod tests {
                 &["x.fs"],
                 Path::new("/scratch")
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
         let absolute = DIRTY.replace(
             "fsharp/tests/fixtures/fantomas/Sample.fs",
@@ -274,7 +303,8 @@ mod tests {
                 &["x"],
                 Path::new("/scratch")
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
     }
 }

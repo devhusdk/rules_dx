@@ -368,11 +368,23 @@ mod tests {
 
     #[test]
     fn a_truncated_jdeps_file_is_an_error() {
-        assert!(parse_unused_dependencies("javac", MAP.as_bytes(), &[0x0a, 0x09, 0x01]).err().is_some());
-        assert!(parse_unused_dependencies("javac", b"{", &[]).err().is_some());
+        assert!(
+            parse_unused_dependencies("javac", MAP.as_bytes(), &[0x0a, 0x09, 0x01])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_unused_dependencies("javac", b"{", &[])
+                .err()
+                .is_some()
+        );
         assert!(parse_unused_dependencies("javac", b"", &[]).err().is_some());
         let bad_line = format!("{MAP}\n{{\"other\":1}}");
-        assert!(parse_unused_dependencies("javac", bad_line.as_bytes(), &[]).err().is_some());
+        assert!(
+            parse_unused_dependencies("javac", bad_line.as_bytes(), &[])
+                .err()
+                .is_some()
+        );
     }
 
     const INDIRECT_MAP: &str = r#"{"package":"p","target":"lib","label":"//p:lib_upstream"}

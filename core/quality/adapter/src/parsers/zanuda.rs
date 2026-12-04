@@ -151,22 +151,54 @@ mod tests {
     #[test]
     fn zanuda_fails_closed() {
         assert!(parse_zanuda(b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_zanuda(DIRTY.as_bytes(), Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_zanuda(DIRTY.as_bytes(), Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_zanuda(b"", Some(2_i32), &FILES).err().is_some());
         assert!(parse_zanuda(b"", None, &FILES).err().is_some());
-        assert!(parse_zanuda(b"not json", Some(0_i32), &FILES).err().is_some());
-        assert!(parse_zanuda(&DIRTY.as_bytes()[..60], Some(0_i32), &FILES).err().is_some());
-        assert!(parse_zanuda(&[0xff, 0xfe], Some(0_i32), &FILES).err().is_some());
-        assert!(parse_zanuda(DIRTY.as_bytes(), Some(0_i32), &["/s/other.ml"]).err().is_some());
+        assert!(
+            parse_zanuda(b"not json", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zanuda(&DIRTY.as_bytes()[..60], Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zanuda(&[0xff, 0xfe], Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zanuda(DIRTY.as_bytes(), Some(0_i32), &["/s/other.ml"])
+                .err()
+                .is_some()
+        );
         let no_code = DIRTY.replace(
             r#""code":{"value":"if_bool","url":"https://kakadu.github.io/zanuda/"}"#,
             r#""code":{}"#,
         );
-        assert!(parse_zanuda(no_code.as_bytes(), Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_zanuda(no_code.as_bytes(), Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let empty_code = DIRTY.replace("\"if_bool\"", "\"\"");
-        assert!(parse_zanuda(empty_code.as_bytes(), Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_zanuda(empty_code.as_bytes(), Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let line_zero = DIRTY.replace("\"line\":1", "\"line\":0");
-        assert!(parse_zanuda(line_zero.as_bytes(), Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_zanuda(line_zero.as_bytes(), Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

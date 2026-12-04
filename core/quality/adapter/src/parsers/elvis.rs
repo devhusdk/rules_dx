@@ -186,8 +186,8 @@ mod tests {
         )
         .expect("parsed");
         assert_eq!(odd[0].finding.message, "column x, odd");
-        let bare =
-            parse_elvis(b"a.erl:3:r:At line 3, column 4\n", b"", Some(1_i32), &files).expect("parsed");
+        let bare = parse_elvis(b"a.erl:3:r:At line 3, column 4\n", b"", Some(1_i32), &files)
+            .expect("parsed");
         assert_eq!(bare[0].finding.message, "column 4");
         let other_line = parse_elvis(
             b"a.erl:0:r:At line 9, column 4, far\n",
@@ -207,17 +207,61 @@ mod tests {
             parse_elvis(b"b.erl:1:r:m\n", b"", Some(1_i32), &files),
             Err(ParseError::UnknownFile { path, .. }) if path == "b.erl"
         ));
-        assert!(parse_elvis(b"something else\n", b"", Some(1_i32), &files).err().is_some());
-        assert!(parse_elvis(b"a.erl:x:r:m\n", b"", Some(1_i32), &files).err().is_some());
-        assert!(parse_elvis(b"a.erl:1:Bad Rule:m\n", b"", Some(1_i32), &files).err().is_some());
-        assert!(parse_elvis(b"a.erl:1::m\n", b"", Some(1_i32), &files).err().is_some());
-        assert!(parse_elvis(b"a.erl:1:r: \n", b"", Some(1_i32), &files).err().is_some());
-        assert!(parse_elvis(b"a.erl:1:r\n", b"", Some(1_i32), &files).err().is_some());
-        assert!(parse_elvis(b"", FAILED.as_bytes(), Some(1_i32), &files).err().is_some());
-        assert!(parse_elvis(b"a.erl:1:r:m\n", b"", Some(2_i32), &files).err().is_some());
-        assert!(parse_elvis(b"a.erl:1:r:m\n", b"", None, &files).err().is_some());
-        assert!(parse_elvis(&[0xff], b"", Some(0_i32), &files).err().is_some());
-        assert!(parse_elvis(b"", &[0xff], Some(0_i32), &files).err().is_some());
+        assert!(
+            parse_elvis(b"something else\n", b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"a.erl:x:r:m\n", b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"a.erl:1:Bad Rule:m\n", b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"a.erl:1::m\n", b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"a.erl:1:r: \n", b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"a.erl:1:r\n", b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"", FAILED.as_bytes(), Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"a.erl:1:r:m\n", b"", Some(2_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"a.erl:1:r:m\n", b"", None, &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(&[0xff], b"", Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"", &[0xff], Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -226,7 +270,15 @@ mod tests {
         let config = b"Error: in file 'dx.config', key 'config', at list position number 1, yielded no files to analyse in [\"src/*.erl\"].\n";
         let err = parse_elvis(config, FAILED.as_bytes(), Some(1_i32), &files).expect_err("error");
         assert!(err.to_string().contains("yielded no files"), "{err}");
-        assert!(parse_elvis(b"Error: {enoent,\"a.erl\"}.\n", b"", Some(1_i32), &files).err().is_some());
-        assert!(parse_elvis(b"a.erl:1:r:m\n", b"escript: crash\n", Some(1_i32), &files).err().is_some());
+        assert!(
+            parse_elvis(b"Error: {enoent,\"a.erl\"}.\n", b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"a.erl:1:r:m\n", b"escript: crash\n", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
     }
 }

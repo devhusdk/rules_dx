@@ -192,14 +192,34 @@ mod tests {
     fn anything_else_is_an_error() {
         let tool_error =
             br#"{"message":"no file or directory found matching 'x.lua'","type":"error"}"#;
-        assert!(parse_stylua(tool_error, b"", Some(2_i32), &FILES).err().is_some());
+        assert!(
+            parse_stylua(tool_error, b"", Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(parse_stylua(b"", b"", Some(1_i32), &FILES).err().is_some());
         assert!(parse_stylua(b"", b"", Some(2_i32), &FILES).err().is_some());
         assert!(parse_stylua(b"", b"", None, &FILES).err().is_some());
-        assert!(parse_stylua(DIRTY.as_bytes(), b"", Some(0_i32), &FILES).err().is_some());
-        assert!(parse_stylua(b"garbage\n", b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_stylua(b"", b"warning: boom\n", Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_stylua(DIRTY.as_bytes(), b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_stylua(b"garbage\n", b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_stylua(b"", b"warning: boom\n", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let stranger = DIRTY.replace("b.lua", "other.lua");
-        assert!(parse_stylua(stranger.as_bytes(), b"", Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_stylua(stranger.as_bytes(), b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

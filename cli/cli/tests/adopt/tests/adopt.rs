@@ -1,4 +1,3 @@
-/// Item.
 #![cfg(unix)]
 #![expect(
     clippy::disallowed_methods,
@@ -230,10 +229,7 @@ fn upgrade_moves_an_older_pin_to_this_dx() {
     let kept = || {
         let mut files = BTreeMap::new();
         for rel in [".bazelrc", ".gitignore", ".dx/bazelrc"] {
-            files.insert(
-                PathBuf::from(rel),
-                fs::read(root.join(rel)).expect(rel),
-            );
+            files.insert(PathBuf::from(rel), fs::read(root.join(rel)).expect(rel));
         }
         files
     };

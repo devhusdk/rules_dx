@@ -117,12 +117,36 @@ mod tests {
 
     #[test]
     fn actionlint_failures_are_errors() {
-        assert!(parse_actionlint(b"", b"bad flag", Some(2_i32), &[FILE], Path::new("")).err().is_some());
-        assert!(parse_actionlint(b"", b"", Some(3_i32), &[FILE], Path::new("")).err().is_some());
-        assert!(parse_actionlint(b"null", b"", Some(1_i32), &[FILE], Path::new("")).err().is_some());
-        assert!(parse_actionlint(b"", b"", Some(0_i32), &[FILE], Path::new("")).err().is_some());
-        assert!(parse_actionlint(b"{}", b"", Some(1_i32), &[FILE], Path::new("")).err().is_some());
-        assert!(parse_actionlint(&[0xff], b"", Some(0_i32), &[FILE], Path::new("")).err().is_some());
+        assert!(
+            parse_actionlint(b"", b"bad flag", Some(2_i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_actionlint(b"", b"", Some(3_i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_actionlint(b"null", b"", Some(1_i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_actionlint(b"", b"", Some(0_i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_actionlint(b"{}", b"", Some(1_i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_actionlint(&[0xff], b"", Some(0_i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -158,7 +182,8 @@ mod tests {
                 &[absolute],
                 Path::new("/other")
             )
-            .err().is_some()
+            .err()
+            .is_some()
         );
     }
 }

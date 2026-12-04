@@ -1,8 +1,45 @@
 use super::*;
+use flate2::write::GzEncoder;
+use std::fs;
 use std::path::PathBuf;
+use zip::write::SimpleFileOptions;
+
+const MEMBERS: &[(&str, &[u8], u32)] = &[
+    ("dx", b"dx executable data", 0o755),
+    ("NOTICE", b"notice", 0o644),
+    ("lib/x.dll", b"dll", 0o644),
+];
+
+const ESCAPING_LINKS: &[(&str, &str)] = &[
+    ("link", "/etc/passwd"),
+    ("link", ".."),
+    ("link", "../outside"),
+    ("a/link", "../.."),
+    ("a/b/link", "../../../outside"),
+    ("link", "a/../.."),
+    ("link", "a/../b"),
+    ("link", "C:/Windows"),
+    ("link", "..\\outside"),
+    ("link", ""),
+];
+
+const PINNED: &[RawMember<'_>] = &[
+    ("bin/tool", b"#!/bin/sh\necho hi\n", 0o755),
+    ("README.md", b"hello\n", 0o644),
+];
 
 type RawMember<'a> = (&'a str, &'a [u8], u32);
 type BuildArchive = fn(&Path, &[RawMember<'_>]);
+
+type TarEntry<'a> = (&'a str, tar::EntryType, &'a str, &'a [u8], u32);
+
+enum ZipEntry<'a> {
+    Dir(&'a str),
+    File(&'a str, &'a [u8], u32),
+    Link(&'a str, &'a str),
+}
+
+type Seen = (String, EntryKind, Option<String>, Vec<u8>);
 
 fn scratch() -> tempfile::TempDir {
     tempfile::Builder::new()
@@ -26,15 +63,15 @@ fn tar_gz(path: &Path, members: &[(&str, &[u8], u32)]) {
 }
 
 fn write_gz(path: &Path, tar: &[u8]) {
-    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    let mut encoder = GzEncoder::new(Vec::new(), flate2::Compression::fast());
     encoder.write_all(tar).expect("gz");
-    std::fs::write(path, encoder.finish().expect("gz")).expect("write");
+    fs::write(path, encoder.finish().expect("gz")).expect("write");
 }
 
 fn zip_file(path: &Path, members: &[(&str, &[u8], u32)]) {
     let mut writer = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
     for (name, data, mode) in members {
-        let options = zip::write::SimpleFileOptions::default()
+        let options = SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated)
             .system(zip::System::Unix)
             .unix_permissions(*mode);
@@ -42,14 +79,8 @@ fn zip_file(path: &Path, members: &[(&str, &[u8], u32)]) {
         writer.write_all(data).expect("data");
     }
     let bytes = writer.finish().expect("zip").into_inner();
-    std::fs::write(path, bytes).expect("write");
+    fs::write(path, bytes).expect("write");
 }
-
-const MEMBERS: &[(&str, &[u8], u32)] = &[
-    ("dx", b"dx executable data", 0o755),
-    ("NOTICE", b"notice", 0o644),
-    ("lib/x.dll", b"dll", 0o644),
-];
 
 fn round_trip(format: Format, build: BuildArchive) {
     let dir = scratch();
@@ -58,7 +89,7 @@ fn round_trip(format: Format, build: BuildArchive) {
     let dest = dir.path().join("out γ dir");
     let members = extract(&archive, format, &dest, Limits::default()).expect("extract");
     check_members(&dest, &members);
-    let bytes = std::fs::read(&archive).expect("read");
+    let bytes = fs::read(&archive).expect("read");
     let from_bytes = dir.path().join("nested/from bytes");
     let members = extract_bytes(&bytes, format, &from_bytes, Limits::default()).expect("bytes");
     check_members(&from_bytes, &members);
@@ -85,12 +116,12 @@ fn check_members(dest: &Path, members: &[Member]) {
             },
         ]
     );
-    assert_eq!(std::fs::read(dest.join("lib/x.dll")).expect("read"), b"dll");
+    assert_eq!(fs::read(dest.join("lib/x.dll")).expect("read"), b"dll");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
         let mode = |name: &str| {
-            std::fs::metadata(dest.join(name))
+            fs::metadata(dest.join(name))
                 .expect("meta")
                 .permissions()
                 .mode()
@@ -201,8 +232,6 @@ fn dot_dot_names_are_refused_in_both_formats() {
     }
 }
 
-type TarEntry<'a> = (&'a str, tar::EntryType, &'a str, &'a [u8], u32);
-
 fn tar_entries(path: &Path, entries: &[TarEntry<'_>]) {
     let mut builder = tar::Builder::new(Vec::new());
     for (name, kind, link, data, mode) in entries {
@@ -223,14 +252,8 @@ fn tar_entries(path: &Path, entries: &[TarEntry<'_>]) {
     write_gz(path, &builder.into_inner().expect("tar"));
 }
 
-enum ZipEntry<'a> {
-    File(&'a str, &'a [u8], u32),
-    Dir(&'a str),
-    Link(&'a str, &'a str),
-}
-
-fn unix_options() -> zip::write::SimpleFileOptions {
-    zip::write::SimpleFileOptions::default().system(zip::System::Unix)
+fn unix_options() -> SimpleFileOptions {
+    SimpleFileOptions::default().system(zip::System::Unix)
 }
 
 fn zip_entries(path: &Path, entries: &[ZipEntry<'_>]) {
@@ -248,7 +271,7 @@ fn zip_entries(path: &Path, entries: &[ZipEntry<'_>]) {
                 .expect("symlink"),
         }
     }
-    std::fs::write(path, writer.finish().expect("zip").into_inner()).expect("write");
+    fs::write(path, writer.finish().expect("zip").into_inner()).expect("write");
 }
 
 #[test]
@@ -321,22 +344,22 @@ fn directories_and_inner_symlinks_are_extracted_in_both_formats() {
         assert!(dest.join("pkg/empty").is_dir(), "{format:?}");
         let link = dest.join("pkg/bin/tool");
         assert!(
-            std::fs::symlink_metadata(&link)
+            fs::symlink_metadata(&link)
                 .expect("link")
                 .file_type()
                 .is_symlink(),
             "{format:?}"
         );
-        assert_eq!(std::fs::read(&link).expect("read"), b"tool body\n");
+        assert_eq!(fs::read(&link).expect("read"), b"tool body\n");
         assert!(dest.join("pkg/current").is_dir(), "{format:?}");
         assert_eq!(
-            std::fs::read(dest.join("pkg/current/lib/tool")).expect("read"),
+            fs::read(dest.join("pkg/current/lib/tool")).expect("read"),
             b"tool body\n"
         );
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
-            let mode = std::fs::metadata(&link).expect("meta").permissions().mode();
+            let mode = fs::metadata(&link).expect("meta").permissions().mode();
             assert_eq!(mode & 0o777, 0o755, "{format:?}");
         }
     }
@@ -393,7 +416,7 @@ fn links_to_links_resolve_before_any_is_created() {
     assert_eq!(run.resolve("loop", "loop"), None);
     let out = dir.path().join("chain");
     extract(&tar, Format::TarGz, &out, Limits::default()).expect("extract");
-    assert_eq!(std::fs::read(out.join("top/a.h")).expect("read"), b"a");
+    assert_eq!(fs::read(out.join("top/a.h")).expect("read"), b"a");
 }
 
 #[test]
@@ -418,19 +441,6 @@ fn pax_global_headers_are_skipped() {
     assert_eq!(members.len(), 1);
     assert!(!dest.join("pax_global_header").exists());
 }
-
-const ESCAPING_LINKS: &[(&str, &str)] = &[
-    ("link", "/etc/passwd"),
-    ("link", ".."),
-    ("link", "../outside"),
-    ("a/link", "../.."),
-    ("a/b/link", "../../../outside"),
-    ("link", "a/../.."),
-    ("link", "a/../b"),
-    ("link", "C:/Windows"),
-    ("link", "..\\outside"),
-    ("link", ""),
-];
 
 #[test]
 fn escaping_symlink_targets_are_named() {
@@ -469,7 +479,7 @@ fn escaping_symlinks_are_refused_in_both_formats() {
                 "{format:?} {name} -> {target}: {error}"
             );
             assert!(
-                std::fs::symlink_metadata(archive.with_extension("out").join(name)).is_err(),
+                fs::symlink_metadata(archive.with_extension("out").join(name)).is_err(),
                 "{format:?} {name} -> {target} was created"
             );
         }
@@ -544,7 +554,7 @@ fn magic_must_match_the_format() {
     tar_gz(&archive, MEMBERS);
     assert!(expect_refused(Format::Zip, &archive).contains("does not look like"));
     let empty = dir.path().join("empty.tar.gz");
-    std::fs::write(&empty, b"").expect("write");
+    fs::write(&empty, b"").expect("write");
     assert!(expect_refused(Format::TarGz, &empty).contains("does not look like"));
 }
 
@@ -554,16 +564,16 @@ fn destination_must_be_new_or_empty() {
     let archive = dir.path().join("dx.tar.gz");
     tar_gz(&archive, MEMBERS);
     let dest: PathBuf = dir.path().join("dest");
-    std::fs::create_dir_all(&dest).expect("dest");
-    std::fs::write(dest.join("keep"), b"keep").expect("keep");
+    fs::create_dir_all(&dest).expect("dest");
+    fs::write(dest.join("keep"), b"keep").expect("keep");
     let error = extract(&archive, Format::TarGz, &dest, Limits::default()).expect_err("busy");
     assert!(error.to_string().contains("not empty"), "{error}");
     let file_dest = dir.path().join("file");
-    std::fs::write(&file_dest, b"").expect("file");
+    fs::write(&file_dest, b"").expect("file");
     let error = extract(&archive, Format::TarGz, &file_dest, Limits::default()).expect_err("file");
     assert!(error.to_string().contains("not a directory"), "{error}");
     let empty = dir.path().join("empty");
-    std::fs::create_dir_all(&empty).expect("empty");
+    fs::create_dir_all(&empty).expect("empty");
     extract(&archive, Format::TarGz, &empty, Limits::default()).expect("empty dir works");
 }
 
@@ -611,7 +621,7 @@ fn write_members(path: &Path, format: Format, members: &[RawMember<'_>]) {
             add(name, data, *mode);
         }
     });
-    std::fs::write(path, bytes).expect("write");
+    fs::write(path, bytes).expect("write");
 }
 
 #[test]
@@ -627,11 +637,6 @@ fn zip_writer_round_trips() {
         write_members(path, Format::Zip, members);
     });
 }
-
-const PINNED: &[RawMember<'_>] = &[
-    ("bin/tool", b"#!/bin/sh\necho hi\n", 0o755),
-    ("README.md", b"hello\n", 0o644),
-];
 
 fn pinned_long_name() -> String {
     format!("{}/{}", "p".repeat(120), "n".repeat(90))
@@ -730,8 +735,8 @@ fn writers_add_dirs_and_inner_symlinks() {
         let dest = dir.path().join(format.suffix().trim_start_matches('.'));
         extract_bytes(&bytes, format, &dest, Limits::default()).expect("extract");
         assert!(dest.join("d").is_dir());
-        assert_eq!(std::fs::read(dest.join("d/f")).expect("read"), b"f");
-        assert_eq!(std::fs::read(dest.join("l")).expect("read link"), b"f");
+        assert_eq!(fs::read(dest.join("d/f")).expect("read"), b"f");
+        assert_eq!(fs::read(dest.join("l")).expect("read link"), b"f");
     }
 }
 
@@ -851,14 +856,14 @@ fn visit_reads_every_format_and_keeps_repeated_names() {
     assert_eq!(streamed, ["a/x", "a/x"]);
     let gz = dir.path().join("a.tar.gz");
     tar_gz(&gz, members);
-    let gz = std::fs::read(&gz).expect("read");
+    let gz = fs::read(&gz).expect("read");
     assert_eq!(
         visit_all(Format::TarGz, &gz, Limits::default()).expect("gz"),
         expected
     );
     let zip = dir.path().join("a.zip");
     zip_file(&zip, &[("a/x", b"one", 0o644)]);
-    let zip = std::fs::read(&zip).expect("read");
+    let zip = fs::read(&zip).expect("read");
     assert_eq!(
         visit_all(Format::Zip, &zip, Limits::default()).expect("zip"),
         [("a/x".to_owned(), b"one".to_vec())]
@@ -893,7 +898,7 @@ fn visit_refuses_unsafe_names_and_oversized_bodies() {
 
 #[test]
 fn gunzip_caps_the_output() {
-    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    let mut encoder = GzEncoder::new(Vec::new(), flate2::Compression::fast());
     encoder.write_all(b"12345").expect("gz");
     let gz = encoder.finish().expect("gz");
     assert_eq!(gunzip(gz.as_slice(), 5).expect("fits"), b"12345");
@@ -932,10 +937,7 @@ fn visit_entries_reports_modes() {
     }
     let mut writer = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
     writer
-        .start_file(
-            "x",
-            zip::write::SimpleFileOptions::default().system(zip::System::Dos),
-        )
+        .start_file("x", SimpleFileOptions::default().system(zip::System::Dos))
         .expect("start");
     let dos = writer.finish().expect("finish").into_inner();
     assert_eq!(
@@ -1021,8 +1023,6 @@ fn raw_tar(entries: &[(&str, tar::EntryType, &str, &[u8])]) -> Vec<u8> {
     builder.into_inner().expect("tar")
 }
 
-type Seen = (String, EntryKind, Option<String>, Vec<u8>);
-
 fn visit_tar_all(bytes: &[u8]) -> io::Result<Vec<Seen>> {
     let mut seen = Vec::new();
     visit_tar_entries(bytes, Limits::default(), |entry, body| {
@@ -1062,7 +1062,7 @@ fn visit_strips_dot_slash_and_skips_the_root_dir() {
     let dir = scratch();
     let gz = dir.path().join("a.tar.gz");
     write_gz(&gz, &tar);
-    let gz = std::fs::read(&gz).expect("read");
+    let gz = fs::read(&gz).expect("read");
     let mut names = Vec::new();
     visit(
         io::Cursor::new(gz),
@@ -1187,8 +1187,7 @@ fn check_zip_reads_every_member_under_the_caps() {
 #[test]
 fn check_zip_fails_on_a_crc_mismatch() {
     let mut writer = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
-    let stored =
-        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let stored = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     writer.start_file("a.txt", stored).expect("start");
     writer.write_all(b"payload bytes").expect("write");
     let mut bytes = writer.finish().expect("finish").into_inner();
@@ -1269,7 +1268,7 @@ fn ustar_writers_refuse_sizes_the_header_cannot_hold() {
     assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
     assert!(error.to_string().contains("ustar"), "{error}");
     drop(stream);
-    assert!(sink.is_empty());
+    assert_eq!(sink, [] as [u8; 0]);
 }
 
 #[test]

@@ -1,67 +1,96 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-
-use std::collections::{HashMap, HashSet};
-use std::fs::File;
-use std::io::{self, Read, Seek, Write};
-use std::path::Path;
-
 mod write;
-pub use write::{TarStream, TarWriter, ZipWriter, fits_ustar, gzip};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Format {
-    Tar,
-    TarGz,
-    Zip,
-}
+#[cfg(test)]
+mod tests;
+
+use core::fmt::Display;
+use flate2::read::GzDecoder;
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::fs::File;
+use std::fs::OpenOptions;
+use std::fs::Permissions;
+use std::io::{self, Read, Seek, Write as _};
+use std::path::Path;
+pub use write::{TarStream, TarWriter, ZipWriter, fits_ustar, gzip};
+use zip::result::ZipError;
 
 const GZIP_MAGIC: &[u8] = &[0x1f, 0x8b];
 const ZIP_MAGIC: &[u8] = b"PK\x03\x04";
 const ZIP_EMPTY_MAGIC: &[u8] = b"PK\x05\x06";
 
+const MAX_LINK_HOPS: usize = 40;
+
+#[cfg(windows)]
+const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
+
+const MAX_LINK_TARGET: u64 = 4096;
+
+/// Format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    /// Tar.
+    Tar,
+    /// Tar gz.
+    TarGz,
+    /// Zip.
+    Zip,
+}
+
 impl Format {
+    /// From name.
     #[must_use]
-    pub fn from_name(name: &str) -> Option<Format> {
+    #[inline]
+    pub fn from_name(name: &str) -> Option<Self> {
         let name = name.to_ascii_lowercase();
         if name.ends_with(".tar.gz") {
-            Some(Format::TarGz)
+            Some(Self::TarGz)
         } else if name.ends_with(".tar") {
-            Some(Format::Tar)
+            Some(Self::Tar)
         } else if name.ends_with(".zip") {
-            Some(Format::Zip)
+            Some(Self::Zip)
         } else {
             None
         }
     }
 
-    #[must_use]
-    pub fn suffix(self) -> &'static str {
+    fn magic_matches(self, head: &[u8]) -> bool {
         match self {
-            Format::Tar => ".tar",
-            Format::TarGz => ".tar.gz",
-            Format::Zip => ".zip",
+            Self::Tar => true,
+            Self::TarGz => head.starts_with(GZIP_MAGIC),
+            Self::Zip => head.starts_with(ZIP_MAGIC) || head.starts_with(ZIP_EMPTY_MAGIC),
         }
     }
 
-    fn magic_matches(self, head: &[u8]) -> bool {
+    /// Suffix.
+    #[must_use]
+    #[inline]
+    pub const fn suffix(self) -> &'static str {
         match self {
-            Format::Tar => true,
-            Format::TarGz => head.starts_with(GZIP_MAGIC),
-            Format::Zip => head.starts_with(ZIP_MAGIC) || head.starts_with(ZIP_EMPTY_MAGIC),
+            Self::Tar => ".tar",
+            Self::TarGz => ".tar.gz",
+            Self::Zip => ".zip",
         }
     }
 }
 
+/// Limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
+    /// Max entries.
     pub max_entries: usize,
+    /// Max entry bytes.
     pub max_entry_bytes: u64,
+    /// Max total bytes.
     pub max_total_bytes: u64,
 }
 
 impl Default for Limits {
+    #[inline]
     fn default() -> Self {
-        Limits {
+        Self {
             max_entries: 4096,
             max_entry_bytes: 512 << 20,
             max_total_bytes: 1 << 30,
@@ -69,116 +98,22 @@ impl Default for Limits {
     }
 }
 
+/// Member.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
-    pub name: String,
-    pub size: u64,
+    /// Executable.
     pub executable: bool,
-}
-
-fn invalid(message: String) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, message)
-}
-
-fn invalid_input(message: String) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidInput, message)
-}
-
-fn context(what: impl std::fmt::Display) -> impl FnOnce(io::Error) -> io::Error {
-    move |e| io::Error::new(e.kind(), format!("{what}: {e}"))
-}
-
-#[must_use]
-pub fn member_name_error(name: &str) -> Option<String> {
-    if name.is_empty() {
-        return Some("archive member name must not be empty".to_owned());
-    }
-    if name.contains('\0') {
-        return Some(format!("archive member name {name:?} contains NUL"));
-    }
-    if name.starts_with('/') {
-        return Some(format!("archive member name {name:?} must be relative"));
-    }
-    if name.contains('\\') {
-        return Some(format!(
-            "archive member name {name:?} must use '/' separators"
-        ));
-    }
-    if name.contains(':') {
-        return Some(format!("archive member name {name:?} must not contain ':'"));
-    }
-    for segment in name.split('/') {
-        if segment.is_empty() {
-            return Some(format!(
-                "archive member name {name:?} must not contain empty segments"
-            ));
-        }
-        if segment == "." || segment == ".." {
-            return Some(format!(
-                "archive member name {name:?} must not contain '.' or '..'"
-            ));
-        }
-        if segment.ends_with(['.', ' ']) {
-            return Some(format!(
-                "archive member name {name:?} must not end a segment with '.' or ' '"
-            ));
-        }
-        if is_device_name(segment) {
-            return Some(format!(
-                "archive member name {name:?} uses a Windows device name"
-            ));
-        }
-    }
-    None
-}
-
-#[must_use]
-pub fn link_target_error(name: &str, target: &str) -> Option<String> {
-    let outside = || {
-        Some(format!(
-            "archive symlink {name:?} -> {target:?} points outside the extraction target"
-        ))
-    };
-    if target.is_empty() || target.starts_with('/') || target.contains(['\\', ':', '\0']) {
-        return outside();
-    }
-    let mut depth = name.matches('/').count();
-    let mut descended = false;
-    for segment in target.split('/') {
-        match segment {
-            "" | "." => {}
-            ".." if descended => return outside(),
-            ".." => match depth.checked_sub(1) {
-                Some(up) => depth = up,
-                None => return outside(),
-            },
-            _ => descended = true,
-        }
-    }
-    None
-}
-
-fn is_device_name(segment: &str) -> bool {
-    let stem = segment
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .trim_end_matches(' ')
-        .to_ascii_uppercase();
-    let numbered = stem
-        .strip_prefix("COM")
-        .or_else(|| stem.strip_prefix("LPT"));
-    matches!(
-        stem.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) || matches!(numbered, Some(n) if n.len() == 1 && n.bytes().all(|b| b.is_ascii_digit()))
+    /// Name.
+    pub name: String,
+    /// Size.
+    pub size: u64,
 }
 
 enum Kind {
-    File { mode: Option<u32> },
     Dir,
-    Symlink { target: String },
+    File { mode: Option<u32> },
     Other,
+    Symlink { target: String },
 }
 
 struct Link {
@@ -186,35 +121,19 @@ struct Link {
     target: String,
 }
 
-const MAX_LINK_HOPS: usize = 40;
-
 struct Extraction<'a> {
     dest: &'a Path,
+    entries: usize,
     keep: &'a dyn Fn(&str) -> bool,
     limits: Limits,
-    entries: usize,
-    seen: HashSet<String>,
     links: HashMap<String, usize>,
-    pending: Vec<Link>,
-    total: u64,
     members: Vec<Member>,
+    pending: Vec<Link>,
+    seen: HashSet<String>,
+    total: u64,
 }
 
 impl<'a> Extraction<'a> {
-    fn new(dest: &'a Path, keep: &'a dyn Fn(&str) -> bool, limits: Limits) -> Self {
-        Extraction {
-            dest,
-            keep,
-            limits,
-            entries: 0,
-            seen: HashSet::new(),
-            links: HashMap::new(),
-            pending: Vec::new(),
-            total: 0,
-            members: Vec::new(),
-        }
-    }
-
     fn add(&mut self, name: String, kind: Kind, body: &mut dyn Read) -> io::Result<()> {
         if !(self.keep)(&name) {
             return Ok(());
@@ -245,9 +164,7 @@ impl<'a> Extraction<'a> {
         let path = self.dest.join(&name);
         match kind {
             Kind::File { mode } => self.write_file(name, &path, mode, body),
-            Kind::Dir => {
-                std::fs::create_dir_all(&path).map_err(context(format!("create {name:?}")))
-            }
+            Kind::Dir => fs::create_dir_all(&path).map_err(context(format!("create {name:?}"))),
             Kind::Symlink { target } => {
                 if let Some(reason) = link_target_error(&name, &target) {
                     return Err(invalid(reason));
@@ -282,14 +199,6 @@ impl<'a> Extraction<'a> {
         Ok(())
     }
 
-    fn resolve(&self, name: &str, target: &str) -> Option<String> {
-        let mut parts: Vec<&str> = name.split('/').collect();
-        parts.pop();
-        let mut hops = 0;
-        self.follow(&mut parts, target, &mut hops)?;
-        Some(parts.join("/"))
-    }
-
     fn follow<'s>(
         &'s self,
         parts: &mut Vec<&'s str>,
@@ -318,6 +227,27 @@ impl<'a> Extraction<'a> {
         }
         Some(())
     }
+    fn new(dest: &'a Path, keep: &'a dyn Fn(&str) -> bool, limits: Limits) -> Self {
+        Extraction {
+            dest,
+            keep,
+            limits,
+            entries: 0,
+            seen: HashSet::new(),
+            links: HashMap::new(),
+            pending: Vec::new(),
+            total: 0,
+            members: Vec::new(),
+        }
+    }
+
+    fn resolve(&self, name: &str, target: &str) -> Option<String> {
+        let mut parts: Vec<&str> = name.split('/').collect();
+        parts.pop();
+        let mut hops = 0;
+        self.follow(&mut parts, target, &mut hops)?;
+        Some(parts.join("/"))
+    }
 
     fn write_file(
         &mut self,
@@ -328,7 +258,7 @@ impl<'a> Extraction<'a> {
     ) -> io::Result<()> {
         let what = format!("write {name:?}");
         create_parent(path).map_err(context(&what))?;
-        let mut out = std::fs::OpenOptions::new()
+        let mut out = OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(path)
@@ -357,264 +287,40 @@ impl<'a> Extraction<'a> {
     }
 }
 
-fn create_parent(path: &Path) -> io::Result<()> {
-    match path.parent() {
-        Some(parent) => std::fs::create_dir_all(parent),
-        None => Ok(()),
-    }
-}
-
-#[cfg(unix)]
-fn symlink(target: &str, path: &Path, _dir: bool) -> io::Result<()> {
-    std::os::unix::fs::symlink(target, path)
-}
-
-#[cfg(windows)]
-const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
-
-#[cfg(windows)]
-fn symlink(target: &str, path: &Path, dir: bool) -> io::Result<()> {
-    let target = target.replace('/', "\\");
-    let made = if dir {
-        std::os::windows::fs::symlink_dir(&target, path)
-    } else {
-        std::os::windows::fs::symlink_file(&target, path)
-    };
-    made.map_err(|e| {
-        if e.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD) {
-            io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "Windows may not create symlinks for this user; turn on Developer Mode (Settings > System > For developers)",
-            )
-        } else {
-            e
-        }
-    })
-}
-
-#[cfg(not(any(unix, windows)))]
-fn symlink(_target: &str, path: &Path, _dir: bool) -> io::Result<()> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        format!(
-            "cannot extract the archive symlink {} on this platform",
-            path.display()
-        ),
-    ))
-}
-
-#[cfg(unix)]
-fn set_mode(file: &File, executable: bool) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt as _;
-    let mode = if executable { 0o755 } else { 0o644 };
-    file.set_permissions(std::fs::Permissions::from_mode(mode))
-}
-
-#[cfg(not(unix))]
-fn set_mode(_file: &File, _executable: bool) -> io::Result<()> {
-    Ok(())
-}
-
-fn prepare_dest(dest: &Path) -> io::Result<()> {
-    match std::fs::symlink_metadata(dest) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => std::fs::create_dir_all(dest),
-        Err(e) => Err(e),
-        Ok(meta) if !meta.file_type().is_dir() => Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("extraction target {} is not a directory", dest.display()),
-        )),
-        Ok(_) => {
-            if std::fs::read_dir(dest)?.next().is_some() {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!("extraction target {} is not empty", dest.display()),
-                ));
-            }
-            Ok(())
-        }
-    }
-}
-
-pub fn extract(
-    archive: &Path,
-    format: Format,
-    dest: &Path,
-    limits: Limits,
-) -> io::Result<Vec<Member>> {
-    extract_matching(archive, format, dest, limits, |_| true)
-}
-
-pub fn extract_matching(
-    archive: &Path,
-    format: Format,
-    dest: &Path,
-    limits: Limits,
-    keep: impl Fn(&str) -> bool,
-) -> io::Result<Vec<Member>> {
-    let file = File::open(archive).map_err(context(archive.display()))?;
-    unpack(
-        file,
-        &archive.display().to_string(),
-        format,
-        dest,
-        limits,
-        &keep,
-    )
-}
-
-pub fn extract_bytes(
-    bytes: &[u8],
-    format: Format,
-    dest: &Path,
-    limits: Limits,
-) -> io::Result<Vec<Member>> {
-    unpack(
-        io::Cursor::new(bytes),
-        "the archive",
-        format,
-        dest,
-        limits,
-        &|_| true,
-    )
-}
-
-fn unpack(
-    mut source: impl Read + Seek,
-    label: &str,
-    format: Format,
-    dest: &Path,
-    limits: Limits,
-    keep: &dyn Fn(&str) -> bool,
-) -> io::Result<Vec<Member>> {
-    check_magic(&mut source, label, format)?;
-    prepare_dest(dest)?;
-    let mut run = Extraction::new(dest, keep, limits);
-    match format {
-        Format::Tar => extract_tar(source, &mut run)?,
-        Format::TarGz => {
-            let mut gz = flate2::read::GzDecoder::new(source);
-            extract_tar(&mut gz, &mut run)?;
-            io::copy(
-                &mut gz.by_ref().take(limits.max_total_bytes),
-                &mut io::sink(),
-            )?;
-        }
-        Format::Zip => extract_zip(source, &mut run)?,
-    }
-    run.create_links()?;
-    Ok(run.members)
-}
-
-fn check_magic(source: &mut (impl Read + Seek), label: &str, format: Format) -> io::Result<()> {
-    let mut head = [0u8; 4];
-    let read = read_head(source, &mut head)?;
-    if !format.magic_matches(head.get(..read).unwrap_or_default()) {
-        return Err(invalid(format!(
-            "{label} does not look like a {} archive",
-            format.suffix()
-        )));
-    }
-    source.rewind()?;
-    Ok(())
-}
-
+/// Entry kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryKind {
-    File,
+    /// Dir.
     Dir,
-    Symlink,
+    /// File.
+    File,
+    /// Hard link.
     HardLink,
+    /// Other.
     Other,
+    /// Symlink.
+    Symlink,
 }
 
+/// Entry.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Entry<'a> {
-    pub name: &'a str,
+    /// Kind.
     pub kind: EntryKind,
-    pub mode: Option<u32>,
+    /// Link target.
     pub link_target: Option<&'a str>,
-}
-
-pub fn visit(
-    source: impl Read + Seek,
-    format: Format,
-    limits: Limits,
-    mut f: impl FnMut(&str, EntryKind, &mut dyn Read) -> io::Result<()>,
-) -> io::Result<()> {
-    visit_entries(source, format, limits, |entry, body| {
-        f(entry.name, entry.kind, body)
-    })
-}
-
-pub fn visit_entries(
-    mut source: impl Read + Seek,
-    format: Format,
-    limits: Limits,
-    f: impl FnMut(&Entry, &mut dyn Read) -> io::Result<()>,
-) -> io::Result<()> {
-    check_magic(&mut source, "the archive", format)?;
-    let mut run = Visit {
-        limits,
-        entries: 0,
-        total: 0,
-        f,
-    };
-    match format {
-        Format::Tar => walk_tar(source, &mut run),
-        Format::TarGz => {
-            let mut gz = flate2::read::GzDecoder::new(source);
-            walk_tar(&mut gz, &mut run)?;
-            io::copy(
-                &mut gz.by_ref().take(limits.max_total_bytes),
-                &mut io::sink(),
-            )?;
-            Ok(())
-        }
-        Format::Zip => walk_zip(source, &mut run),
-    }
-}
-
-pub fn visit_tar(
-    source: impl Read,
-    limits: Limits,
-    mut f: impl FnMut(&str, EntryKind, &mut dyn Read) -> io::Result<()>,
-) -> io::Result<()> {
-    visit_tar_entries(source, limits, |entry, body| {
-        f(entry.name, entry.kind, body)
-    })
-}
-
-pub fn visit_tar_entries(
-    source: impl Read,
-    limits: Limits,
-    f: impl FnMut(&Entry, &mut dyn Read) -> io::Result<()>,
-) -> io::Result<()> {
-    let mut run = Visit {
-        limits,
-        entries: 0,
-        total: 0,
-        f,
-    };
-    walk_tar(source, &mut run)
-}
-
-pub fn gunzip(source: impl Read, max_bytes: u64) -> io::Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    flate2::read::GzDecoder::new(source)
-        .take(max_bytes.saturating_add(1))
-        .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > max_bytes {
-        return Err(invalid(format!("gzip stream exceeds {max_bytes} bytes")));
-    }
-    Ok(bytes)
+    /// Mode.
+    pub mode: Option<u32>,
+    /// Name.
+    pub name: &'a str,
 }
 
 struct Visit<F> {
-    limits: Limits,
     entries: usize,
-    total: u64,
     f: F,
+    limits: Limits,
+    total: u64,
 }
 
 impl<F: FnMut(&Entry, &mut dyn Read) -> io::Result<()>> Visit<F> {
@@ -669,8 +375,8 @@ impl<F: FnMut(&Entry, &mut dyn Read) -> io::Result<()>> Visit<F> {
 struct Capped<'a> {
     inner: &'a mut dyn Read,
     left: u64,
-    read: u64,
     name: &'a str,
+    read: u64,
 }
 
 impl Read for Capped<'_> {
@@ -692,10 +398,390 @@ impl Read for Capped<'_> {
     }
 }
 
-fn walk_tar<F: FnMut(&Entry, &mut dyn Read) -> io::Result<()>>(
-    source: impl Read,
-    run: &mut Visit<F>,
+fn invalid(message: String) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message)
+}
+
+fn invalid_input(message: String) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, message)
+}
+
+fn context(what: impl Display) -> impl FnOnce(io::Error) -> io::Error {
+    move |e| io::Error::new(e.kind(), format!("{what}: {e}"))
+}
+
+/// Member name error.
+#[must_use]
+#[inline]
+pub fn member_name_error(name: &str) -> Option<String> {
+    if name.is_empty() {
+        return Some("archive member name must not be empty".to_owned());
+    }
+    if name.contains('\0') {
+        return Some(format!("archive member name {name:?} contains NUL"));
+    }
+    if name.starts_with('/') {
+        return Some(format!("archive member name {name:?} must be relative"));
+    }
+    if name.contains('\\') {
+        return Some(format!(
+            "archive member name {name:?} must use '/' separators"
+        ));
+    }
+    if name.contains(':') {
+        return Some(format!("archive member name {name:?} must not contain ':'"));
+    }
+    for segment in name.split('/') {
+        if segment.is_empty() {
+            return Some(format!(
+                "archive member name {name:?} must not contain empty segments"
+            ));
+        }
+        if segment == "." || segment == ".." {
+            return Some(format!(
+                "archive member name {name:?} must not contain '.' or '..'"
+            ));
+        }
+        if segment.ends_with(['.', ' ']) {
+            return Some(format!(
+                "archive member name {name:?} must not end a segment with '.' or ' '"
+            ));
+        }
+        if is_device_name(segment) {
+            return Some(format!(
+                "archive member name {name:?} uses a Windows device name"
+            ));
+        }
+    }
+    None
+}
+
+/// Link target error.
+#[must_use]
+#[inline]
+pub fn link_target_error(name: &str, target: &str) -> Option<String> {
+    let outside = || {
+        Some(format!(
+            "archive symlink {name:?} -> {target:?} points outside the extraction target"
+        ))
+    };
+    if target.is_empty() || target.starts_with('/') || target.contains(['\\', ':', '\0']) {
+        return outside();
+    }
+    let mut depth = name.matches('/').count();
+    let mut descended = false;
+    for segment in target.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." if descended => return outside(),
+            ".." => match depth.checked_sub(1) {
+                Some(up) => depth = up,
+                None => return outside(),
+            },
+            _ => descended = true,
+        }
+    }
+    None
+}
+
+fn is_device_name(segment: &str) -> bool {
+    let stem = segment
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches(' ')
+        .to_ascii_uppercase();
+    let numbered = stem
+        .strip_prefix("COM")
+        .or_else(|| stem.strip_prefix("LPT"));
+    matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || matches!(numbered, Some(n) if n.len() == 1 && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn create_parent(path: &Path) -> io::Result<()> {
+    path.parent()
+        .map_or(Ok(()), |parent| fs::create_dir_all(parent))
+}
+
+#[cfg(unix)]
+fn symlink(target: &str, path: &Path, _dir: bool) -> io::Result<()> {
+    std::os::unix::fs::symlink(target, path)
+}
+
+#[cfg(windows)]
+fn symlink(target: &str, path: &Path, dir: bool) -> io::Result<()> {
+    let target = target.replace('/', "\\");
+    let made = if dir {
+        std::os::windows::fs::symlink_dir(&target, path)
+    } else {
+        std::os::windows::fs::symlink_file(&target, path)
+    };
+    made.map_err(|e| {
+        if e.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD) {
+            io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "Windows may not create symlinks for this user; turn on Developer Mode (Settings > System > For developers)",
+            )
+        } else {
+            e
+        }
+    })
+}
+
+#[cfg(not(any(unix, windows)))]
+fn symlink(_target: &str, path: &Path, _dir: bool) -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        format!(
+            "cannot extract the archive symlink {} on this platform",
+            path.display()
+        ),
+    ))
+}
+
+#[cfg(unix)]
+fn set_mode(file: &File, executable: bool) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mode = if executable { 0o755 } else { 0o644 };
+    file.set_permissions(Permissions::from_mode(mode))
+}
+
+#[cfg(not(unix))]
+fn set_mode(_file: &File, _executable: bool) -> io::Result<()> {
+    Ok(())
+}
+
+fn prepare_dest(dest: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(dest) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => fs::create_dir_all(dest),
+        Err(e) => Err(e),
+        Ok(meta) if !meta.file_type().is_dir() => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("extraction target {} is not a directory", dest.display()),
+        )),
+        Ok(_) => {
+            if fs::read_dir(dest)?.next().is_some() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("extraction target {} is not empty", dest.display()),
+                ));
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Extract.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn extract(
+    archive: &Path,
+    format: Format,
+    dest: &Path,
+    limits: Limits,
+) -> io::Result<Vec<Member>> {
+    extract_matching(archive, format, dest, limits, |_| true)
+}
+
+/// Extract matching.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn extract_matching(
+    archive: &Path,
+    format: Format,
+    dest: &Path,
+    limits: Limits,
+    keep: impl Fn(&str) -> bool,
+) -> io::Result<Vec<Member>> {
+    let file = File::open(archive).map_err(context(archive.display()))?;
+    unpack(
+        file,
+        &archive.display().to_string(),
+        format,
+        dest,
+        limits,
+        &keep,
+    )
+}
+
+/// Extract bytes.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn extract_bytes(
+    bytes: &[u8],
+    format: Format,
+    dest: &Path,
+    limits: Limits,
+) -> io::Result<Vec<Member>> {
+    unpack(
+        io::Cursor::new(bytes),
+        "the archive",
+        format,
+        dest,
+        limits,
+        &|_| true,
+    )
+}
+
+fn unpack(
+    mut source: impl Read + Seek,
+    label: &str,
+    format: Format,
+    dest: &Path,
+    limits: Limits,
+    keep: &dyn Fn(&str) -> bool,
+) -> io::Result<Vec<Member>> {
+    check_magic(&mut source, label, format)?;
+    prepare_dest(dest)?;
+    let mut run = Extraction::new(dest, keep, limits);
+    match format {
+        Format::Tar => extract_tar(source, &mut run)?,
+        Format::TarGz => {
+            let mut gz = GzDecoder::new(source);
+            extract_tar(&mut gz, &mut run)?;
+            io::copy(
+                &mut gz.by_ref().take(limits.max_total_bytes),
+                &mut io::sink(),
+            )?;
+        }
+        Format::Zip => extract_zip(source, &mut run)?,
+    }
+    run.create_links()?;
+    Ok(run.members)
+}
+
+fn check_magic(source: &mut (impl Read + Seek), label: &str, format: Format) -> io::Result<()> {
+    let mut head = [0u8; 4];
+    let read = read_head(source, &mut head)?;
+    if !format.magic_matches(head.get(..read).unwrap_or_default()) {
+        return Err(invalid(format!(
+            "{label} does not look like a {} archive",
+            format.suffix()
+        )));
+    }
+    source.rewind()?;
+    Ok(())
+}
+
+/// Visit.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn visit(
+    source: impl Read + Seek,
+    format: Format,
+    limits: Limits,
+    mut f: impl FnMut(&str, EntryKind, &mut dyn Read) -> io::Result<()>,
 ) -> io::Result<()> {
+    visit_entries(source, format, limits, |entry, body| {
+        f(entry.name, entry.kind, body)
+    })
+}
+
+/// Visit entries.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn visit_entries(
+    mut source: impl Read + Seek,
+    format: Format,
+    limits: Limits,
+    f: impl FnMut(&Entry, &mut dyn Read) -> io::Result<()>,
+) -> io::Result<()> {
+    check_magic(&mut source, "the archive", format)?;
+    let mut run = Visit {
+        limits,
+        entries: 0,
+        total: 0,
+        f,
+    };
+    match format {
+        Format::Tar => walk_tar(source, &mut run),
+        Format::TarGz => {
+            let mut gz = GzDecoder::new(source);
+            walk_tar(&mut gz, &mut run)?;
+            io::copy(
+                &mut gz.by_ref().take(limits.max_total_bytes),
+                &mut io::sink(),
+            )?;
+            Ok(())
+        }
+        Format::Zip => walk_zip(source, &mut run),
+    }
+}
+
+/// Visit tar.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn visit_tar(
+    source: impl Read,
+    limits: Limits,
+    mut f: impl FnMut(&str, EntryKind, &mut dyn Read) -> io::Result<()>,
+) -> io::Result<()> {
+    visit_tar_entries(source, limits, |entry, body| {
+        f(entry.name, entry.kind, body)
+    })
+}
+
+/// Visit tar entries.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn visit_tar_entries(
+    source: impl Read,
+    limits: Limits,
+    f: impl FnMut(&Entry, &mut dyn Read) -> io::Result<()>,
+) -> io::Result<()> {
+    let mut run = Visit {
+        limits,
+        entries: 0,
+        total: 0,
+        f,
+    };
+    walk_tar(source, &mut run)
+}
+
+/// Gunzip.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn gunzip(source: impl Read, max_bytes: u64) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    GzDecoder::new(source)
+        .take(max_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(invalid(format!("gzip stream exceeds {max_bytes} bytes")));
+    }
+    Ok(bytes)
+}
+
+fn walk_tar<F>(source: impl Read, run: &mut Visit<F>) -> io::Result<()>
+where
+    F: FnMut(&Entry, &mut dyn Read) -> io::Result<()>,
+{
     let mut tar = tar::Archive::new(source);
     for entry in tar.entries()? {
         let mut entry = entry?;
@@ -728,10 +814,10 @@ fn walk_tar<F: FnMut(&Entry, &mut dyn Read) -> io::Result<()>>(
     Ok(())
 }
 
-fn walk_zip<F: FnMut(&Entry, &mut dyn Read) -> io::Result<()>>(
-    source: impl Read + Seek,
-    run: &mut Visit<F>,
-) -> io::Result<()> {
+fn walk_zip<F>(source: impl Read + Seek, run: &mut Visit<F>) -> io::Result<()>
+where
+    F: FnMut(&Entry, &mut dyn Read) -> io::Result<()>,
+{
     let mut zip = zip::ZipArchive::new(source).map_err(|e| invalid(format!("zip: {e}")))?;
     for index in 0..zip.len() {
         let mut entry = zip
@@ -759,12 +845,18 @@ fn walk_zip<F: FnMut(&Entry, &mut dyn Read) -> io::Result<()>>(
     Ok(())
 }
 
+/// Read zip member.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn read_zip_member(archive: &Path, name: &str, max_bytes: u64) -> io::Result<Option<Vec<u8>>> {
     let file = File::open(archive).map_err(context(archive.display()))?;
     let mut zip = zip::ZipArchive::new(file).map_err(|e| invalid(format!("zip: {e}")))?;
     let entry = match zip.by_name(name) {
         Ok(entry) => entry,
-        Err(zip::result::ZipError::FileNotFound) => return Ok(None),
+        Err(ZipError::FileNotFound) => return Ok(None),
         Err(e) => return Err(invalid(format!("zip: {e}"))),
     };
     let mut bytes = Vec::new();
@@ -779,6 +871,12 @@ pub fn read_zip_member(archive: &Path, name: &str, max_bytes: u64) -> io::Result
     Ok(Some(bytes))
 }
 
+/// Zip names.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn zip_names(source: impl Read + Seek) -> io::Result<Vec<String>> {
     let mut zip = zip::ZipArchive::new(source).map_err(|e| invalid(format!("zip: {e}")))?;
     (0..zip.len())
@@ -792,6 +890,12 @@ pub fn zip_names(source: impl Read + Seek) -> io::Result<Vec<String>> {
         .collect()
 }
 
+/// Check zip.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn check_zip(source: impl Read + Seek, limits: Limits) -> io::Result<()> {
     visit(source, Format::Zip, limits, |_, _, body| {
         io::copy(body, &mut io::sink()).map(drop)
@@ -809,8 +913,6 @@ fn read_head(file: &mut impl Read, head: &mut [u8]) -> io::Result<usize> {
     }
     Ok(filled)
 }
-
-const MAX_LINK_TARGET: u64 = 4096;
 
 fn utf8(bytes: Vec<u8>, what: &str) -> io::Result<String> {
     String::from_utf8(bytes)
@@ -886,6 +988,3 @@ fn extract_zip(source: impl Read + Seek, run: &mut Extraction<'_>) -> io::Result
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

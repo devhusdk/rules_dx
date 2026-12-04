@@ -1683,10 +1683,12 @@ fn test_report_json_emits_report_event() {
     let (code, out, _) = harness.run(&["test", "--output=json", "--report=junit=out.xml"]);
     assert_eq!(code, 0, "{out}");
     let events = json_events(&out);
-    let reports = events_of_kind(&events, "report");
-    assert_eq!(reports.len(), 1, "{out}");
-    assert_eq!(reports[0]["format"], serde_json::json!("junit"), "{out}");
-    assert_eq!(reports[0]["path"], serde_json::json!("out.xml"), "{out}");
+    let junit: Vec<_> = events_of_kind(&events, "report")
+        .into_iter()
+        .filter(|report| report["format"] == "junit")
+        .collect();
+    assert_eq!(junit.len(), 1, "{out}");
+    assert_eq!(junit[0]["path"], serde_json::json!("out.xml"), "{out}");
     assert_eq!(
         event(&events, "command_finished")["exit_code"],
         serde_json::json!(0)

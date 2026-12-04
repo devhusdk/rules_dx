@@ -1,8 +1,10 @@
+//! The crate.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
 
+use std::fs;
 use std::path::Path;
 use std::process::Command;
 
@@ -117,8 +119,8 @@ fn build_constraints_follow_the_configured_goos() {
 
 #[test]
 fn a_changed_doc_changes_the_shard_bytes() {
-    let base = std::fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("read");
-    let changed = std::fs::read(dx_testing::env_file("DX_FIXTURE_CHANGED_SHARD")).expect("read");
+    let base = fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("read");
+    let changed = fs::read(dx_testing::env_file("DX_FIXTURE_CHANGED_SHARD")).expect("read");
     assert_ne!(base, changed);
     let changed = decode_shard(&changed).expect("decodes");
     assert_eq!(
@@ -143,8 +145,8 @@ fn run(var: &str, dir: &Path, args: &[&str]) -> (i32, String) {
 fn the_driver_fails_on_a_broken_package_and_writes_nothing() {
     let dir_tmp = dx_test_scratch::scratch("go-driver").unwrap();
     let dir = dir_tmp.path().to_path_buf();
-    std::fs::write(dir.join("broken.go"), "package broken\n\nfunc Broken( {\n").expect("write");
-    std::fs::write(dir.join("srcs.tsv"), "broken.go\tpkg/broken.go\t0\n").expect("write");
+    fs::write(dir.join("broken.go"), "package broken\n\nfunc Broken( {\n").expect("write");
+    fs::write(dir.join("srcs.tsv"), "broken.go\tpkg/broken.go\t0\n").expect("write");
     let (code, stderr) = run(
         "DX_GODOC_JSON",
         &dir,
@@ -166,10 +168,9 @@ fn the_driver_fails_on_a_broken_package_and_writes_nothing() {
 fn the_converter_rejects_bad_json_and_writes_no_shard() {
     let dir_tmp = dx_test_scratch::scratch("go-extract").unwrap();
     let dir = dir_tmp.path().to_path_buf();
-    let json =
-        std::fs::read_to_string(dx_testing::env_file("DX_FIXTURE_JSON")).expect("driver json");
+    let json = fs::read_to_string(dx_testing::env_file("DX_FIXTURE_JSON")).expect("driver json");
     assert!(json.contains("\"schema\": 1,"));
-    std::fs::write(
+    fs::write(
         dir.join("new.json"),
         json.replace("\"schema\": 1,", "\"schema\": 9,"),
     )
@@ -182,16 +183,16 @@ fn the_converter_rejects_bad_json_and_writes_no_shard() {
     assert_eq!(code, 1, "{stderr}");
     assert!(stderr.contains("schema 9 is not supported"), "{stderr}");
     assert!(!dir.join("shard.ir.pb").exists());
-    std::fs::write(dir.join("ok.json"), &json).expect("write");
+    fs::write(dir.join("ok.json"), &json).expect("write");
     let (code, stderr) = run(
         "DX_GO_EXTRACT",
         &dir,
         &["go_extract", "--json", "ok.json", "--out", "shard.ir.pb"],
     );
     assert_eq!(code, 0, "{stderr}");
-    let written = std::fs::read(dir.join("shard.ir.pb")).expect("shard");
+    let written = fs::read(dir.join("shard.ir.pb")).expect("shard");
     assert_eq!(
         written,
-        std::fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("fixture")
+        fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("fixture")
     );
 }

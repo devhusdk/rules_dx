@@ -132,7 +132,8 @@ fn run(request: &Request) -> Result<i32, String> {
     Ok(status.code().unwrap_or(1))
 }
 
-pub fn main() -> std::process::ExitCode {
+#[must_use]
+pub fn main() -> process::ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     let Some(request) = request(&args) else {
         eprintln!(

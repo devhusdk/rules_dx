@@ -3,7 +3,7 @@
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
-use md5::{Digest, Md5};
+use md5::{Digest as _, Md5};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;

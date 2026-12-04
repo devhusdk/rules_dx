@@ -2,15 +2,17 @@
 #include <string>
 
 #include <grpcpp/grpcpp.h>
+#include <grpcpp/support/status.h>
 #include <gtest/gtest.h>
 
 #include "gazelle/protobuf/tests/roundtrip/grpc_app/greeter.grpc.pb.h"
+#include "gazelle/protobuf/tests/roundtrip/grpc_app/greeter.pb.h"
 
 namespace {
 
 class GreeterImpl final : public greeter::Greeter::Service {
 public:
-  grpc::Status SayHello(grpc::ServerContext *,
+  grpc::Status SayHello(grpc::ServerContext * /*context*/,
                         const greeter::HelloRequest *request,
                         greeter::HelloReply *reply) override {
     reply->set_message("hello " + request->name());

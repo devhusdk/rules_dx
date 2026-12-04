@@ -3048,11 +3048,11 @@ mod cmd {
             .map(|line| line.split_whitespace().collect())
             .collect();
         assert_eq!(calls.len(), 3, "{logged}");
-        for (call, before) in
-            calls
-                .iter()
-                .zip(["//cli/cli:dx", "--output=starlark", "\"--query_file="])
-        {
+        for (call, before) in calls.iter().zip([
+            "//cli/cli:dx",
+            "--track_incremental_state",
+            "\"--query_file=",
+        ]) {
             let at = call
                 .iter()
                 .position(|arg| arg.starts_with(before))

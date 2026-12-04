@@ -511,7 +511,6 @@ repository_flags() {
   done
 }
 # A plain query follows every select() branch and fetches repos only other platforms use, like the MinGW runtime.
-# cquery refuses to run when CI turned incremental state off, so it asks for the state back.
 # cquery keeps to the main repo targets this host builds; the query adds their BUILD and .bzl files. Its only warning
 # is that a listed //pkg:all target shadows the wildcard.
 query_inputs() {

@@ -1,6 +1,6 @@
 use object::elf;
-use object::read::elf::{Dyn, ElfFile64, FileHeader};
-use object::{Object, ObjectSymbol};
+use object::read::elf::{Dyn as _, ElfFile64, FileHeader as _};
+use object::{Object as _, ObjectSymbol as _};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 

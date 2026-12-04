@@ -45,9 +45,8 @@ fn internal_funcs(text: &str) -> String {
     text.lines()
         .filter_map(|line| {
             calls(line, "XX").find_map(|rest| {
-                rest.rfind(')')
-                    .filter(|&close| close > 0)
-                    .and_then(|close| rest.get(..close))
+                let close = rest.rfind(')').filter(|&close| close > 0)?;
+                rest.get(..close)
             })
         })
         .map(|name| format!("#define {name} i{name}\n"))

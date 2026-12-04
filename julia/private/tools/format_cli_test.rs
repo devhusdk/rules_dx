@@ -35,7 +35,7 @@ fn clean_file_passes() {
     let file = source(scratch.path(), "clean", CLEAN);
     let out = run("--check", &[&file]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
-    assert!(out.stdout.is_empty());
+    assert_eq!(out.stdout, [] as [u8; 0]);
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn syntax_error_reports_position_and_is_never_written() {
     for mode in ["--check", "--apply"] {
         let out = run(mode, &[&file]);
         assert_eq!(out.status.code(), Some(1));
-        assert!(out.stdout.is_empty());
+        assert_eq!(out.stdout, [] as [u8; 0]);
         let stderr = text(&out.stderr);
         assert!(
             stderr.starts_with(&format!("{}:2:13: error: ", file.display())),
@@ -73,5 +73,5 @@ fn syntax_error_reports_position_and_is_never_written() {
 fn missing_file_is_a_tool_failure() {
     let out = run("--check", &[Path::new("/nonexistent/missing.jl")]);
     assert_eq!(out.status.code(), Some(2));
-    assert!(out.stdout.is_empty());
+    assert_eq!(out.stdout, [] as [u8; 0]);
 }

@@ -8,6 +8,7 @@ mod opa;
 #[cfg(test)]
 mod opa_tests;
 
+#[must_use]
 pub fn main() -> std::process::ExitCode {
     match opa::run_from_env() {
         Ok(code) => std::process::ExitCode::from(code),

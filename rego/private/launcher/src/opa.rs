@@ -4,26 +4,26 @@ use std::process::Command;
 
 use dx_path::Resolver;
 
-pub const MANIFEST_ENV: &str = "DX_REGO_TEST_MANIFEST";
+pub(crate) const MANIFEST_ENV: &str = "DX_REGO_TEST_MANIFEST";
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Descriptor {
+pub(crate) struct Descriptor {
     pub opa: String,
     pub files: Vec<(String, String)>,
 }
 
 #[derive(Debug)]
-pub struct Outcome {
+pub(crate) struct Outcome {
     pub code: u8,
     pub stdout: String,
     pub stderr: String,
 }
 
-fn bad(message: impl std::fmt::Display) -> io::Error {
+fn bad(message: impl core::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.to_string())
 }
 
-pub fn parse(text: &str) -> io::Result<Descriptor> {
+pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
     let mut opa: Option<String> = None;
     let mut files: Vec<(String, String)> = Vec::new();
     for line in text.lines().filter(|line| !line.is_empty()) {
@@ -68,7 +68,7 @@ fn check_dest(dest: &str) -> io::Result<()> {
     Ok(())
 }
 
-pub fn opa_args(test_only: Option<&str>, user_args: &[String]) -> Vec<String> {
+pub(crate) fn opa_args(test_only: Option<&str>, user_args: &[String]) -> Vec<String> {
     let mut args = vec![
         "test".to_owned(),
         "--fail-on-empty".to_owned(),
@@ -83,7 +83,7 @@ pub fn opa_args(test_only: Option<&str>, user_args: &[String]) -> Vec<String> {
     args
 }
 
-pub fn stage(resolver: &Resolver, descriptor: &Descriptor, root: &Path) -> io::Result<()> {
+pub(crate) fn stage(resolver: &Resolver, descriptor: &Descriptor, root: &Path) -> io::Result<()> {
     if root.exists() {
         std::fs::remove_dir_all(root)?;
     }
@@ -104,7 +104,7 @@ pub fn stage(resolver: &Resolver, descriptor: &Descriptor, root: &Path) -> io::R
     Ok(())
 }
 
-pub fn run(
+pub(crate) fn run(
     exe: &Path,
     manifest_key: &str,
     user_args: &[String],
@@ -146,27 +146,26 @@ pub fn run(
     })
 }
 
-pub fn run_from_env() -> io::Result<u8> {
+pub(crate) fn run_from_env() -> io::Result<u8> {
     let argv: Vec<String> = std::env::args().collect();
     let exe = argv.first().ok_or_else(|| bad("no argv[0]"))?;
     let key = std::env::var(MANIFEST_ENV)
         .map_err(|error| bad(format!("missing {MANIFEST_ENV}: {error}")))?;
     let test_only = std::env::var("TESTBRIDGE_TEST_ONLY").ok();
     let mut temporary = None;
-    let scratch = match std::env::var_os("TEST_TMPDIR") {
-        Some(dir) => PathBuf::from(dir),
-        None => {
-            let dir = tempfile::Builder::new()
-                .prefix("rego_test_")
-                .tempdir()
-                .map_err(|error| {
-                    io::Error::new(
-                        error.kind(),
-                        format!("cannot create a scratch directory: {error}"),
-                    )
-                })?;
-            temporary.insert(dir).path().to_path_buf()
-        }
+    let scratch = if let Some(dir) = std::env::var_os("TEST_TMPDIR") {
+        PathBuf::from(dir)
+    } else {
+        let dir = tempfile::Builder::new()
+            .prefix("rego_test_")
+            .tempdir()
+            .map_err(|error| {
+                io::Error::new(
+                    error.kind(),
+                    format!("cannot create a scratch directory: {error}"),
+                )
+            })?;
+        temporary.insert(dir).path().to_path_buf()
     };
     let result = run(
         Path::new(exe),

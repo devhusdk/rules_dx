@@ -55,7 +55,7 @@ fn round_trip(format: Format, build: BuildArchive) {
     let dir = scratch();
     let archive = dir.path().join(format!("dx{}", format.suffix()));
     build(&archive, MEMBERS);
-    let dest = dir.path().join("out γ dir");
+    let dest = dir.path().join("out \u{3b3} dir");
     let members = extract(&archive, format, &dest, Limits::default()).expect("extract");
     check_members(&dest, &members);
     let bytes = std::fs::read(&archive).expect("read");
@@ -210,14 +210,14 @@ fn tar_entries(path: &Path, entries: &[TarEntry<'_>]) {
         header.set_entry_type(*kind);
         header.set_size(data.len() as u64);
         header.set_mode(*mode);
-        if !link.is_empty() {
-            builder
-                .append_link(&mut header, name, link)
-                .expect("append link");
-        } else {
+        if link.is_empty() {
             builder
                 .append_data(&mut header, name, *data)
                 .expect("append");
+        } else {
+            builder
+                .append_link(&mut header, name, link)
+                .expect("append link");
         }
     }
     write_gz(path, &builder.into_inner().expect("tar"));
@@ -961,7 +961,7 @@ fn tar_stream_matches_tar_writer() {
     for (name, data, mode) in &members {
         writer.add_file(name, data, *mode).expect("add");
         stream
-            .add_file_from(name, data.len() as u64, &mut &data[..], *mode)
+            .add_file_from(name, data.len() as u64, &mut &**data, *mode)
             .expect("stream");
     }
     let streamed = stream.finish().expect("finish");
@@ -985,7 +985,7 @@ fn tar_stream_refuses_a_reader_of_the_wrong_size() {
     for (size, data) in [(5u64, &b"abc"[..]), (2, &b"abc"[..])] {
         let mut stream = TarStream::new(Vec::new());
         let error = stream
-            .add_file_from("a.txt", size, &mut &data[..], 0o644)
+            .add_file_from("a.txt", size, &mut &*data, 0o644)
             .expect_err("wrong size");
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
         assert!(error.to_string().contains("exactly"), "{error}");
@@ -1269,7 +1269,7 @@ fn ustar_writers_refuse_sizes_the_header_cannot_hold() {
     assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
     assert!(error.to_string().contains("ustar"), "{error}");
     drop(stream);
-    assert!(sink.is_empty());
+    assert_eq!(sink, [] as [u8; 0]);
 }
 
 #[test]

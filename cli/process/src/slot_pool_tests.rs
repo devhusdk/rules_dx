@@ -72,7 +72,7 @@ fn slot_counts_follow_memory() {
 
 #[test]
 fn the_slot_directory_sits_under_the_user_cache() {
-    let env = |name: &str| (name == "HOME").then(|| "/home/someone".to_string());
+    let env = |name: &str| (name == "HOME").then(|| "/home/someone".to_owned());
     slots_dir(&env).into_iter().for_each(|dir| {
         assert!(dir.ends_with("dx/slots") || dir.ends_with("dx\\slots"));
     });
@@ -177,7 +177,7 @@ fn the_tighter_of_memory_and_cgroup_limit_wins() {
 #[test]
 fn an_unreadable_slot_file_keeps_the_permission_error() {
     let _hold = dx_testing::holding();
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let scratch = dx_test_scratch::scratch("dx-slot-pool-unreadable-").unwrap();
     let path = slot_path(scratch.path(), 0);
     std::fs::write(&path, "").expect("file");

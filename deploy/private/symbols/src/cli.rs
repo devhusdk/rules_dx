@@ -1,7 +1,7 @@
+use core::time::Duration;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process::capture::{Captured, RunError};
@@ -41,10 +41,10 @@ impl fmt::Display for CliError {
     }
 }
 
-impl std::error::Error for CliError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for CliError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Run { source, .. } => Some(source),
+            Self::Run { source, tool: _ } => Some(source),
             Self::Encode(error) => Some(error),
             Self::Symbols(error) => Some(error),
             Self::Io(error) => Some(error),
@@ -53,7 +53,7 @@ impl std::error::Error for CliError {
             | Self::MissingFlag(_)
             | Self::NoInput(_)
             | Self::NotUtf8(_)
-            | Self::ToolFailed { .. } => None,
+            | Self::ToolFailed { tool: _, stderr: _ } => None,
         }
     }
 }
@@ -74,7 +74,7 @@ pub fn parse_flags<const N: usize>(
     args: &[String],
     names: [&'static str; N],
 ) -> Result<[PathBuf; N], CliError> {
-    let mut found: [Option<PathBuf>; N] = std::array::from_fn(|_| None);
+    let mut found: [Option<PathBuf>; N] = core::array::from_fn(|_| None);
     let mut it = args.iter();
     while let Some(flag) = it.next() {
         let slot = names

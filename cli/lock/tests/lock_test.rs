@@ -1,7 +1,7 @@
-use std::cell::{Cell, RefCell};
+use core::cell::{Cell, RefCell};
+use core::time::Duration;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
 
 use dx_lock::{
     Archive, Args, Error, Fetch, Lock, Outcome, Package, RESOLVER_TIMEOUT, Resolution, Resolver,

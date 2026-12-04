@@ -130,13 +130,13 @@ pub fn compose_module(
     ))
 }
 
-/// Gives `workspace` the rules_dx patches as `dx generate` does, without each `(module, file)` of `skip`.
+/// Gives `workspace` the `rules_dx` patches as `dx generate` does, without each `(module, file)` of `skip`.
 ///
 /// Returns the text of the include file it wrote.
 ///
 /// # Errors
 ///
-/// Returns `Err` when `skip` names a patch rules_dx does not give, the workspace MODULE.bazel has
+/// Returns `Err` when `skip` names a patch `rules_dx` does not give, the workspace MODULE.bazel has
 /// no `rules_dx` dependency, or a file cannot be written.
 pub fn write_user_patches(workspace: &Path, skip: &[(&str, &str)]) -> Result<String, String> {
     for (module, file) in skip {

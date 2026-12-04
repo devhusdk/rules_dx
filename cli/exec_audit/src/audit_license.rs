@@ -54,7 +54,7 @@ struct Collected {
 }
 
 impl Collected {
-    fn note_incomplete(&mut self, name: &str, error: &dyn std::fmt::Display) {
+    fn note_incomplete(&mut self, name: &str, error: &dyn core::fmt::Display) {
         if self.incomplete.is_none() {
             self.incomplete = Some(format!("failed to assess {name}: {error}"));
         }
@@ -187,7 +187,7 @@ impl Collected {
             collected.lock_paths.insert(
                 dx_audit::locks::BAZEL_SET.to_owned(),
                 LockPaths {
-                    by_package: std::mem::take(&mut collected.bazel_lock_of),
+                    by_package: core::mem::take(&mut collected.bazel_lock_of),
                     fallback,
                 },
             );

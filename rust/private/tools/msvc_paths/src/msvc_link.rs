@@ -34,7 +34,7 @@ fn run() -> io::Result<ExitCode> {
         let arg = rewriter.rewrite(arg);
         let (option, value) = split_option(&arg);
         if option.eq_ignore_ascii_case("/out:") || option.eq_ignore_ascii_case("-out:") {
-            out = Some(value.to_string());
+            out = Some(value.to_owned());
         }
         Ok(arg)
     })?;
@@ -49,7 +49,7 @@ fn run() -> io::Result<ExitCode> {
         let (option, value) = split_option(arg);
         match rustc_temp_file(value) {
             Some(name) => Ok(format!("{option}{}", copy(value, name)?)),
-            None => Ok(arg.to_string()),
+            None => Ok(arg.to_owned()),
         }
     })?;
     for arg in &mut args {

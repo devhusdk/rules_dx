@@ -188,7 +188,10 @@ fn dwarf_file_needs_exactly_one_file_in_the_bundle() {
     );
     assert!(matches!(
         dwarf_file(&bundle),
-        Err(SymbolsError::DwarfCount { found: 0, .. })
+        Err(SymbolsError::DwarfCount {
+            found: 0,
+            bundle: _
+        })
     ));
     std::fs::write(dir.join("app"), b"x").unwrap();
     assert_eq!(dwarf_file(&bundle).unwrap(), dir.join("app"));
@@ -268,9 +271,9 @@ fn pe_id(guid: [u8; 16], age: u32, machine: u16) -> PeId {
     PeId {
         guid,
         age,
-        path: "app.pdb".to_string(),
+        path: "app.pdb".to_owned(),
         machine,
-        linker_version: "14.0".to_string(),
+        linker_version: "14.0".to_owned(),
     }
 }
 

@@ -1,8 +1,8 @@
 use super::{QueryBazel, parse_locked_for_configured, uncovered_message};
+use core::cell::RefCell;
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet};
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_tool_resolve::Bazel as _;
-use std::cell::RefCell;
 use std::path::Path;
 
 fn unreadable_lock_error(ecosystem: Ecosystem, lock: &str) -> String {

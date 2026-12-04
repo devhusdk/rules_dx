@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicI32, Ordering};
+use core::sync::atomic::{AtomicI32, Ordering};
 
 use super::*;
 use crate::lib_tests::probe_argv;
@@ -126,12 +126,12 @@ fn stream_spec_follows_flags() {
     let cwd = scratch.path();
     let argv = probe_argv(&[]);
     let hermetic = stream_spec(&argv, cwd, &[("A", "b")], true, true, Vec::new(), true);
-    assert!(matches!(hermetic.env, EnvPolicy::Controlled { .. }));
+    assert!(matches!(hermetic.env, EnvPolicy::Controlled { vars: _ }));
     assert!(matches!(hermetic.stdout, StreamOutput::Inherit));
     assert!(matches!(hermetic.stdin, StreamStdin::Inherit));
     assert!(matches!(hermetic.stderr, StreamOutput::Inherit));
     let plain = stream_spec(&argv, cwd, &[], false, false, Vec::new(), true);
-    assert!(matches!(plain.env, EnvPolicy::Inherited { .. }));
+    assert!(matches!(plain.env, EnvPolicy::Inherited { extra: _ }));
     assert!(matches!(plain.stdout, StreamOutput::Forward(_)));
     let bazel = ["bazel".to_owned(), "run".to_owned()];
     let _tail = stderr_tail::tail_lock();
@@ -147,11 +147,7 @@ fn bazel_stderr_is_teed_only_off_a_terminal() {
         bazel_stderr(&["bazel".to_owned()], true),
         StreamOutput::Forward(_)
     );
-    let expected = stderr_tail::copy_on(
-        "bazel".as_ref(),
-        std::io::stderr().is_terminal(),
-        cfg!(unix),
-    );
+    let expected = stderr_tail::copy_on("bazel".as_ref(), io::stderr().is_terminal(), cfg!(unix));
     assert_eq!(teed, expected);
     assert!(matches!(bazel_stderr(&[], true), StreamOutput::Inherit));
     assert!(matches!(
@@ -201,7 +197,7 @@ fn a_withdrawable_bazel_build_keeps_its_stderr() {
     assert_eq!(status.and_then(|status| status.code), Some(1));
     let tail = stderr_tail::last_bazel_stderr();
     assert!(!tail.contains("an earlier run"));
-    if !std::io::stderr().is_terminal() {
+    if !io::stderr().is_terminal() {
         assert!(tail.contains("lockfile_mode=error"));
     }
 }
@@ -295,14 +291,14 @@ fn holding_run_does_not_inherit_held() {
 }
 
 #[cfg(unix)]
-fn lock_comes_free(path: &std::path::Path) -> bool {
-    dx_test_wait::lock_free(path, std::time::Duration::from_secs(2)).is_ok()
+fn lock_comes_free(path: &Path) -> bool {
+    dx_test_wait::lock_free(path, core::time::Duration::from_secs(2)).is_ok()
 }
 
 // LCOV_EXCL_START - reason: failure-only message, never evaluated when the test passes, issue: 8104
 #[cfg(unix)]
-fn lock_holders(path: &std::path::Path) -> String {
-    use std::os::unix::fs::MetadataExt;
+fn lock_holders(path: &Path) -> String {
+    use std::os::unix::fs::MetadataExt as _;
     let Ok(inode) = std::fs::metadata(path).map(|meta| meta.ino()) else {
         return "unknown".to_owned();
     };

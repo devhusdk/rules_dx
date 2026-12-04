@@ -38,7 +38,7 @@ pub fn is_terraform_test(path: &Path) -> bool {
 const TEST_DIR: &str = "tests";
 
 pub fn module_sources(name: &str, bytes: &[u8]) -> Result<Vec<ModuleSource>, String> {
-    let text = std::str::from_utf8(bytes).map_err(|err| format!("not valid UTF-8: {err}"))?;
+    let text = core::str::from_utf8(bytes).map_err(|err| format!("not valid UTF-8: {err}"))?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     if name.ends_with(".tftest.json") {
         json_test_sources(text)
@@ -448,7 +448,7 @@ impl Lexer {
     }
 
     fn template(&mut self) -> Result<(), String> {
-        let mut depth = 1_usize;
+        let mut depth = 1usize;
         while depth > 0 {
             match self.peek(0) {
                 Some('"') => {

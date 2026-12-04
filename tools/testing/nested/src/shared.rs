@@ -232,7 +232,7 @@ fn last_used(path: &Path, own: bool) -> SystemTime {
 mod tests {
     use super::*;
 
-    const DAY: Duration = Duration::from_secs(86_400);
+    const DAY: Duration = Duration::from_hours(24);
 
     fn entry(root: &Path, rel: &str, bytes: u64, age: Duration) -> PathBuf {
         let dir = root.join(rel);
@@ -355,7 +355,7 @@ mod tests {
         let second = lease(root, 0, &holds(root, "b", "")).expect("second lease");
         assert!(install.exists() && download.exists() && used.exists());
         assert!(!unused.exists() && !other.exists());
-        assert!(dirs(&root.join(TRASH)).is_empty());
+        assert_eq!(dirs(&root.join(TRASH)), [] as [std::path::PathBuf; 0]);
         assert_eq!(leases(root), 4);
         drop((first, second));
     }

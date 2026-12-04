@@ -1,7 +1,7 @@
+use core::time::Duration;
 use std::fs::File;
 use std::io;
 use std::path::Path;
-use std::time::Duration;
 
 use crate::lifecycle::{
     self, CleanupBudget, EnvPolicy, StreamGroup, StreamOutcome, StreamOutput, StreamSpec,
@@ -61,7 +61,7 @@ fn stream_spec(
 }
 
 fn bazel_stderr(argv: &[String], capture: bool) -> StreamOutput {
-    let Some(program) = argv.first().map(std::convert::AsRef::as_ref) else {
+    let Some(program) = argv.first().map(core::convert::AsRef::as_ref) else {
         return StreamOutput::Inherit;
     };
     if stderr_tail::wanted(program) {

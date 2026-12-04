@@ -79,7 +79,7 @@ impl fmt::Display for ArgsError {
     }
 }
 
-impl std::error::Error for ArgsError {}
+impl core::error::Error for ArgsError {}
 
 /// Why the docs site pages cannot be written.
 #[derive(Debug)]
@@ -126,16 +126,19 @@ impl fmt::Display for AggregateError {
     }
 }
 
-impl std::error::Error for AggregateError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for AggregateError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(error) | Self::Write(error) => Some(error),
             Self::EncodeRecords(error) => Some(error),
-            Self::CreateDir { source, .. } => Some(source),
-            Self::InvalidShard { .. }
-            | Self::DuplicatePage { .. }
+            Self::CreateDir { source, path: _ } => Some(source),
+            Self::InvalidShard { path: _, error: _ }
+            | Self::DuplicatePage { id: _ }
             | Self::NoSymbols
-            | Self::CaseCollision { .. } => None,
+            | Self::CaseCollision {
+                first: _,
+                second: _,
+            } => None,
         }
     }
 }
@@ -214,8 +217,8 @@ pub fn title(id: &str) -> String {
             }
             None => (qualified, String::new()),
         };
-        let mut path = vec![package.to_string()];
-        path.extend(qualified.split('.').map(str::to_string));
+        let mut path = vec![package.to_owned()];
+        path.extend(qualified.split('.').map(str::to_owned));
         return format!("{}{note}", path.join("::"));
     }
     format!("{package}.{qualified}")
@@ -257,7 +260,7 @@ struct Titles<'a> {
 impl Titles<'_> {
     fn of(&self, id: &str) -> String {
         match self.names.get(id) {
-            Some(name) => (*name).to_string(),
+            Some(name) => (*name).to_owned(),
             None => title(id),
         }
     }
@@ -319,7 +322,7 @@ fn collect_pages(shards: &[DocIr]) -> Result<PageGroups<'_>, AggregateError> {
                 .as_ref()
                 .map(|r| r.reexported_as.clone())
                 .unwrap_or_default();
-            let entries = std::iter::once((symbol.id.clone(), None))
+            let entries = core::iter::once((symbol.id.clone(), None))
                 .chain(aliases.into_iter().map(|a| (a, Some(symbol.id.clone()))));
             for (id, canonical) in entries {
                 let page = Page {
@@ -375,8 +378,8 @@ pub fn render(shards: &[DocIr], source_url: &str) -> Result<Rendered, AggregateE
             .collect(),
     };
     let mut rendered = Rendered {
-        summary: "- [API](api.md)\n".to_string(),
-        api: "# API Reference\n".to_string(),
+        summary: "- [API](api.md)\n".to_owned(),
+        api: "# API Reference\n".to_owned(),
         pages: BTreeMap::new(),
         records: String::new(),
     };
@@ -402,7 +405,7 @@ pub fn render(shards: &[DocIr], source_url: &str) -> Result<Rendered, AggregateE
                     writeln!(rendered.api, "- [{}]({path})", code(&name)).unwrap_or_default();
                 }
             }
-            let rel = path.strip_prefix("api/").unwrap_or(&path).to_string();
+            let rel = path.strip_prefix("api/").unwrap_or(&path).to_owned();
             rendered
                 .pages
                 .insert(rel, page_text(page, &known, &titles, source_url));
@@ -413,7 +416,7 @@ pub fn render(shards: &[DocIr], source_url: &str) -> Result<Rendered, AggregateE
             }));
         }
     }
-    records.sort_by_key(|record| record["url"].as_str().unwrap_or_default().to_string());
+    records.sort_by_key(|record| record["url"].as_str().unwrap_or_default().to_owned());
     rendered.records =
         serde_json::to_string_pretty(&records).map_err(AggregateError::EncodeRecords)?;
     rendered.records.push('\n');
@@ -432,7 +435,7 @@ fn group_title(group: &str) -> String {
         Some(("scala", package)) => format!("Scala library `{package}`"),
         Some(("vue", package)) => format!("Vue components `{package}`"),
         Some((language, package)) => format!("{language} package `{package}`"),
-        None => group.to_string(),
+        None => group.to_owned(),
     }
 }
 
@@ -564,7 +567,7 @@ fn page_text(
             writeln!(text, "Members: {}\n", links(&members)).unwrap_or_default();
         }
     }
-    let mut out = text.trim_end().to_string();
+    let mut out = text.trim_end().to_owned();
     out.push('\n');
     out
 }
@@ -601,10 +604,10 @@ fn rewrite_dx_links(doc: &str, from: &str, known: &BTreeSet<&str>, titles: &Titl
         .map(|line| {
             if line.trim_start().starts_with("```") {
                 fenced = !fenced;
-                return line.to_string();
+                return line.to_owned();
             }
             if fenced || !line.contains("](dx:") {
-                return line.to_string();
+                return line.to_owned();
             }
             rewrite_dx_line(line, from, known, titles)
         })
@@ -661,12 +664,12 @@ fn demote_headings(doc: &str) -> String {
         .map(|line| {
             if line.trim_start().starts_with("```") {
                 fenced = !fenced;
-                return line.to_string();
+                return line.to_owned();
             }
             if !fenced && line.starts_with('#') {
                 return format!("##{line}");
             }
-            line.to_string()
+            line.to_owned()
         })
         .collect::<Vec<_>>()
         .join("\n")

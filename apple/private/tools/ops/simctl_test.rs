@@ -209,7 +209,7 @@ fn install_unpacks_the_ipa_and_installs_its_app_bundle() {
     std::fs::create_dir_all(&tmp).unwrap();
     let tmp = tmp.to_string_lossy().into_owned();
     let ipa = ipa.to_string_lossy().into_owned();
-    let seen = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+    let seen = std::rc::Rc::new(core::cell::RefCell::new(String::new()));
     let record = seen.clone();
     let fake = Fake::new(move |cmd| {
         if is_list(cmd) {

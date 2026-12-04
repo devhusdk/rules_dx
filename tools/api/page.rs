@@ -118,12 +118,12 @@ setting it forwards to.
 
 const MODULE: &str = "@rules_dx";
 
-pub fn render(
+pub(crate) fn render(
     cli_json: &str,
     starlark_json: &str,
     labels_txt: &str,
     schemas_txt: &str,
-) -> Result<String, Box<dyn std::error::Error>> {
+) -> Result<String, Box<dyn core::error::Error>> {
     let cli: Cli = serde_json::from_str(cli_json)?;
     let modules: Vec<Module> = serde_json::from_str(starlark_json)?;
     let mut page = String::from(HEADER);

@@ -1,5 +1,5 @@
+use core::time::Duration;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use dx_atomic_fs::path_io;
 
@@ -99,7 +99,7 @@ fn dsymutil_version(dsymutil: &Path) -> Result<String, CliError> {
         .find(|l| l.contains("version"))
         .unwrap_or("")
         .trim()
-        .to_string())
+        .to_owned())
 }
 
 fn dsym_args(args: &[String]) -> Result<(), CliError> {

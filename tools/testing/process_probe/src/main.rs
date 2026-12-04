@@ -4,11 +4,11 @@
     reason = "runs local tools that exit on their own"
 )]
 
+use core::time::Duration;
 use std::collections::BTreeMap;
 use std::env;
-use std::io::{self, Read, Write};
+use std::io::{self, Read as _, Write};
 use std::process::{Command, ExitCode, Stdio};
-use std::time::Duration;
 
 const USAGE: &str = "\
 process_probe: a deterministic child for process tests.
@@ -117,9 +117,10 @@ struct Plan {
     ignore_console_ctrl: bool,
 }
 
-fn count<T: std::str::FromStr>(value: &str, flag: &str) -> Result<T, String>
+fn count<T>(value: &str, flag: &str) -> Result<T, String>
 where
-    T::Err: std::fmt::Display,
+    T::Err: core::fmt::Display,
+    T: std::str::FromStr,
 {
     value
         .parse::<T>()
@@ -396,7 +397,7 @@ fn start_descendant(plan: &Plan) -> Result<i32, Failure> {
 
 #[cfg(unix)]
 fn own_group(command: &mut Command) -> Result<(), String> {
-    use std::os::unix::process::CommandExt;
+    use std::os::unix::process::CommandExt as _;
     command.process_group(0);
     Ok(())
 }
@@ -419,16 +420,16 @@ fn own_group(_command: &mut Command) -> Result<(), String> {
 }
 
 #[cfg(unix)]
-static SIGINT_LOG: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+static SIGINT_LOG: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(-1);
 
 #[cfg(unix)]
 #[expect(unsafe_code, reason = "a signal handler calls libc write")]
 extern "C" fn count_sigint(_signo: i32) {
     // SAFETY: the declaration matches the libc signature of write.
     unsafe extern "C" {
-        fn write(fd: i32, buf: *const std::ffi::c_void, count: usize) -> isize;
+        fn write(fd: i32, buf: *const core::ffi::c_void, count: usize) -> isize;
     }
-    let fd = SIGINT_LOG.load(std::sync::atomic::Ordering::SeqCst);
+    let fd = SIGINT_LOG.load(core::sync::atomic::Ordering::SeqCst);
     // SAFETY: fd is the open log descriptor stored at startup and the buffer is one byte.
     unsafe {
         write(fd, b"I".as_ptr().cast(), 1);
@@ -438,7 +439,7 @@ extern "C" fn count_sigint(_signo: i32) {
 #[cfg(unix)]
 #[expect(unsafe_code, reason = "installing a handler needs libc signal")]
 fn start_counting_sigint(path: &str) -> io::Result<()> {
-    use std::os::fd::IntoRawFd;
+    use std::os::fd::IntoRawFd as _;
     // SAFETY: the declaration matches the libc signature of signal.
     unsafe extern "C" {
         fn signal(signo: i32, handler: usize) -> usize;
@@ -449,7 +450,7 @@ fn start_counting_sigint(path: &str) -> io::Result<()> {
         .create(true)
         .append(true)
         .open(&staging)?;
-    SIGINT_LOG.store(log.into_raw_fd(), std::sync::atomic::Ordering::SeqCst);
+    SIGINT_LOG.store(log.into_raw_fd(), core::sync::atomic::Ordering::SeqCst);
     // SAFETY: count_sigint is an extern C handler that only calls write.
     unsafe {
         signal(SIGINT, count_sigint as *const () as usize);
@@ -463,7 +464,7 @@ fn start_counting_sigint(path: &str) -> io::Result<()> {
     reason = "terminal process group queries have no safe std API"
 )]
 fn holds_terminal() -> bool {
-    use std::os::fd::AsRawFd;
+    use std::os::fd::AsRawFd as _;
     // SAFETY: the declarations match the libc signatures of tcgetpgrp and getpgrp.
     unsafe extern "C" {
         fn tcgetpgrp(fd: i32) -> i32;

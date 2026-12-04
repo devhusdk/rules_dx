@@ -1,8 +1,10 @@
+#[must_use]
 pub fn greeting() -> String {
     let words = ["Hello", "from", "a", "std-only", "consumer"];
     words.join(" ")
 }
 
+#[must_use]
 pub fn shout(text: &str) -> String {
     text.to_uppercase()
 }

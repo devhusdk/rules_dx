@@ -1,9 +1,9 @@
 #![deny(clippy::indexing_slicing, clippy::panic, clippy::string_slice)]
 
+use core::time::Duration;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use dx_atomic_fs::commit::{
     CommitError as StageError, CommitLock, LockError, ManagedRoot, PointerSwap,
@@ -55,12 +55,12 @@ pub struct GenerationIdError(String);
 impl GenerationId {
     #[must_use]
     pub fn from_digest(digest: dx_digest::RawDigest) -> Self {
-        GenerationId(dx_digest::to_hex(&digest))
+        Self(dx_digest::to_hex(&digest))
     }
 
     pub fn new(id: &str) -> Result<Self, GenerationIdError> {
         if dx_digest::is_hex(id) {
-            Ok(GenerationId(id.to_owned()))
+            Ok(Self(id.to_owned()))
         } else {
             Err(GenerationIdError(id.to_owned()))
         }
@@ -214,7 +214,7 @@ fn map_lock_error(error: LockError) -> CommitError {
 
 fn map_commit_error(error: StageError) -> CommitError {
     match error {
-        StageError::Foreign { reason, .. } | StageError::Install { reason } => {
+        StageError::Foreign { reason, path: _ } | StageError::Install { reason } => {
             CommitError::Install { reason }
         }
     }
@@ -225,10 +225,8 @@ fn acquire_setup_commit_lock(dx_dir: &Path, timeout: Duration) -> Result<CommitL
 }
 
 fn generation_from_link_target(target: &Path) -> Option<GenerationId> {
-    target
-        .file_name()
-        .and_then(|name| name.to_str())
-        .and_then(|text| GenerationId::new(text).ok())
+    let text = target.file_name().and_then(|name| name.to_str())?;
+    GenerationId::new(text).ok()
 }
 
 fn read_record_side(current: &Path, link: &str) -> Result<(PathBuf, GenerationId), CommitError> {

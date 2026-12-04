@@ -119,7 +119,7 @@ fn apply_append(step: &mut [String], append: &Append) -> Result<(), String> {
 fn exit_code(status: ExitStatus) -> i32 {
     #[cfg(unix)]
     {
-        use std::os::unix::process::ExitStatusExt;
+        use std::os::unix::process::ExitStatusExt as _;
         if let Some(signal) = status.signal() {
             return 128 + signal;
         }

@@ -1,6 +1,6 @@
-use std::io::Write;
+use std::io::Write as _;
 
-pub fn check(args: &[String]) -> Result<(), String> {
+pub(crate) fn check(args: &[String]) -> Result<(), String> {
     if !args.is_empty() {
         return Err("usage: producers_bin --evidence-inputs".into());
     }
@@ -33,8 +33,8 @@ mod tests {
     #[test]
     fn writes_one_key_value_line_per_output() {
         let outputs = [
-            ("scope".to_string(), "//a/... //b:t".to_string()),
-            ("flags".to_string(), String::new()),
+            ("scope".to_owned(), "//a/... //b:t".to_owned()),
+            ("flags".to_owned(), String::new()),
         ];
         assert_eq!(lines(&outputs), "scope=//a/... //b:t\nflags=\n");
     }

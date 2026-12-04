@@ -59,7 +59,11 @@ fn root_problem(message: &str) -> Problem {
 }
 
 fn value_done(stack: &mut [Frame]) {
-    if let Some(Frame::Map { expecting_key, .. }) = stack.last_mut() {
+    if let Some(Frame::Map {
+        expecting_key,
+        key: _,
+    }) = stack.last_mut()
+    {
         *expecting_key = true;
     }
 }
@@ -69,25 +73,25 @@ fn scan_scalar(out: &mut Scanned, stack: &mut [Frame], value: &str, start: saphy
         stack.last(),
         Some(Frame::Map {
             expecting_key: true,
-            ..
+            key: _
         })
     );
     if expecting {
         if stack.len() == 1 {
-            out.root_keys.push(value.to_string());
+            out.root_keys.push(value.to_owned());
         }
         let merge_on_path =
             value == "<<" && (1..=3).contains(&stack.len()) && path_matches(stack, stack.len() - 1);
         if merge_on_path || (stack.len() == 4 && in_metadata_config(stack)) {
             out.metadata_keys.push((
-                value.to_string(),
+                value.to_owned(),
                 start.line().max(1) as u64,
                 start.col() as u64 + 1,
             ));
         }
         if let Some(Frame::Map { expecting_key, key }) = stack.last_mut() {
             *expecting_key = false;
-            *key = Some(value.to_string());
+            *key = Some(value.to_owned());
         }
     } else {
         if stack.len() == 3 && value.starts_with("AWS::") && is_resource_type(stack) {
@@ -106,7 +110,7 @@ fn scan_alias(
         stack.last(),
         Some(Frame::Map {
             expecting_key: true,
-            ..
+            key: _
         })
     ) {
         return Err(syntax(
@@ -151,7 +155,7 @@ fn scan_yaml(text: &str) -> Result<Scanned, Problem> {
                     stack.last(),
                     Some(Frame::Map {
                         expecting_key: true,
-                        ..
+                        key: _
                     })
                 ) {
                     return Err(syntax(
@@ -190,7 +194,7 @@ fn path_matches(stack: &[Frame], n: usize) -> bool {
             names
                 .iter()
                 .zip(open)
-                .all(|(name, frame)| matches!(frame, Frame::Map { key: Some(k), .. } if k == name))
+                .all(|(name, frame)| matches!(frame, Frame::Map { key: Some(k), expecting_key: _ } if k == name))
         })
 }
 
@@ -200,17 +204,20 @@ fn in_metadata_config(stack: &[Frame]) -> bool {
         && names
             .iter()
             .zip(stack)
-            .all(|(name, frame)| matches!(frame, Frame::Map { key: Some(k), .. } if k == name))
+            .all(|(name, frame)| matches!(frame, Frame::Map { key: Some(k), expecting_key: _ } if k == name))
 }
 
 fn is_resource_type(stack: &[Frame]) -> bool {
     let key_of = |frame: &Frame| match frame {
-        Frame::Map { key, .. } => key.clone(),
+        Frame::Map {
+            key,
+            expecting_key: _,
+        } => key.clone(),
         Frame::Seq => None,
     };
     matches!(
         stack,
-        [first, Frame::Map { .. }, third @ Frame::Map { .. }]
+        [first, Frame::Map { expecting_key: _, key: _ }, third @ Frame::Map { expecting_key: _, key: _ }]
             if key_of(first).as_deref() == Some("Resources")
                 && key_of(third).as_deref() == Some("Type")
     )
@@ -262,7 +269,7 @@ fn decode(bytes: &[u8]) -> Result<&str, Problem> {
             &format!("the file is larger than {MAX_TEMPLATE_BYTES} bytes"),
         ));
     }
-    let text = std::str::from_utf8(bytes)
+    let text = core::str::from_utf8(bytes)
         .map_err(|error| syntax(1, 0, &format!("the file is not UTF-8: {error}")))?;
     Ok(text.strip_prefix('\u{feff}').unwrap_or(text))
 }

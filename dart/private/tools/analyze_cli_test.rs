@@ -75,7 +75,7 @@ fn clean_exits_0() {
     let file = p.write("lib/a.dart", CLEAN);
     let out = p.analyze(&[&file]);
     assert_eq!(out.status.code(), Some(0));
-    assert!(diagnostics(&out).is_empty());
+    assert_eq!(diagnostics(&out), [] as [serde_json::Value; 0]);
 }
 
 #[test]
@@ -113,7 +113,7 @@ fn unlisted_files_are_not_reported() {
     p.write("lib/b.dart", ERROR);
     let out = p.analyze(&[&clean]);
     assert_eq!(out.status.code(), Some(0));
-    assert!(diagnostics(&out).is_empty());
+    assert_eq!(diagnostics(&out), [] as [serde_json::Value; 0]);
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn listed_options_file_reports_its_own_problems() {
         d["code"] == "undefined_lint" && d["location"]["file"] == options.to_str().unwrap()
     }));
     let unlisted = p.analyze(&[&file]);
-    assert!(diagnostics(&unlisted).is_empty());
+    assert_eq!(diagnostics(&unlisted), [] as [serde_json::Value; 0]);
 }
 
 #[cfg(unix)]

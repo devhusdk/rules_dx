@@ -4,15 +4,17 @@ fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
     if ptr.is_null() || len == 0 {
         return &[];
     }
-    unsafe { std::slice::from_raw_parts(ptr, len) }
+    unsafe { core::slice::from_raw_parts(ptr, len) }
 }
 
+#[must_use]
 pub fn word_count(data: &[u8]) -> usize {
     data.split(|byte| byte.is_ascii_whitespace())
         .filter(|word| !word.is_empty())
         .count()
 }
 
+#[must_use]
 pub fn adler32(data: &[u8]) -> u32 {
     let (mut a, mut b) = (1u32, 0u32);
     for byte in data {
@@ -53,6 +55,6 @@ mod tests {
         let text = b"hello world";
         assert_eq!(adopt_word_count(text.as_ptr(), text.len()), 2);
         assert_eq!(adopt_adler32(text.as_ptr(), text.len()), adler32(text));
-        assert_eq!(adopt_word_count(std::ptr::null(), 4), 0);
+        assert_eq!(adopt_word_count(core::ptr::null(), 4), 0);
     }
 }

@@ -30,12 +30,12 @@ fn with_config(
 
 fn lock_error(error: dx_http::Error) -> Error {
     match error {
-        dx_http::Error::Status { code, .. } => Error::new(format!("HTTP {code}")),
+        dx_http::Error::Status { code, url: _ } => Error::new(format!("HTTP {code}")),
         other @ (dx_http::Error::Config(_)
         | dx_http::Error::Blocked(_)
-        | dx_http::Error::Transport { .. }
-        | dx_http::Error::TooLarge { .. }
-        | dx_http::Error::Write { .. }) => Error::new(other.to_string()),
+        | dx_http::Error::Transport { url: _, message: _ }
+        | dx_http::Error::TooLarge { url: _, limit: _ }
+        | dx_http::Error::Write { url: _, message: _ }) => Error::new(other.to_string()),
     }
 }
 
@@ -101,7 +101,7 @@ mod tests {
             for (status, body) in responses {
                 let (mut stream, _) = listener.accept().expect("accept");
                 let mut request = Vec::new();
-                let mut byte = [0_u8; 1];
+                let mut byte = [0u8; 1];
                 while !request.ends_with(b"\r\n\r\n") && stream.read(&mut byte).expect("read") == 1
                 {
                     request.push(byte[0]);
@@ -120,7 +120,7 @@ mod tests {
     fn plain() -> HttpFetch {
         let settings = Settings {
             https_only: false,
-            first_backoff: std::time::Duration::from_millis(10),
+            first_backoff: core::time::Duration::from_millis(10),
             ..settings()
         };
         HttpFetch(Client::with_env(settings, |_| None).map_err(lock_error))
@@ -156,7 +156,7 @@ mod tests {
         std::fs::write(&path, text).expect("config");
         let settings = Settings {
             https_only: false,
-            first_backoff: std::time::Duration::from_millis(10),
+            first_backoff: core::time::Duration::from_millis(10),
             ..settings()
         };
         HttpFetch(with_config(

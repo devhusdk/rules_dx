@@ -56,7 +56,7 @@ pub fn load_advisories(
     })
 }
 
-pub fn load_yanked(
+pub(crate) fn load_yanked(
     workspace: &Path,
     key: &str,
     label: &str,

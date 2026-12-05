@@ -1,4 +1,4 @@
-Upstream: none yet. ld64.lld ad-hoc signs only arm64 outputs by default, so macOS x86_64 links pass -adhoc_codesign too. Drop when an llvm release signs every macOS link.
+Upstream: hermeticbuild/hermetic-llvm#1028
 diff -ruN a/toolchain/args/macos/BUILD.bazel b/toolchain/args/macos/BUILD.bazel
 --- a/toolchain/args/macos/BUILD.bazel	2026-12-03 08:48:02.114425423 +0100
 +++ b/toolchain/args/macos/BUILD.bazel	2026-12-03 08:48:06.241152113 +0100

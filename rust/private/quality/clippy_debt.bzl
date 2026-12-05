@@ -3720,6 +3720,12 @@ CLIPPY_DEBT = {
         "rust/tests/fixtures/consumer_abi:consumer_abi_test": {
             "clippy::missing_inline_in_public_items": 1,
         },
+        "rust/tests/conformance:lint_dirty": {
+            "clippy::len_zero": 1,
+            "clippy::missing_const_for_fn": 1,
+            "clippy::missing_inline_in_public_items": 1,
+            "clippy::must_use_candidate": 1,
+        },
         "rust/tests/fixtures/consumer_native:consumer_native": {
             "missing_docs": 5,
             "unsafe_code": 2,

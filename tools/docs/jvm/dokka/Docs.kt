@@ -106,7 +106,7 @@ internal object Docs {
         val parts = ArrayList<String>()
         val inline = StringBuilder()
         for (child in children) {
-            if (isBlock(child) || (child is org.jetbrains.dokka.model.doc.CustomDocTag)) {
+            if (isBlock(child) || child is org.jetbrains.dokka.model.doc.CustomDocTag) {
                 if (inline.isNotBlank()) {
                     parts.add(inline.toString().trim())
                 }

@@ -1,6 +1,6 @@
 use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
-use dx_module_bazel::{ModuleError, ModuleFile, Value, compare_module_versions};
+use dx_module_bazel::{ModuleError, ModuleFile, compare_module_versions};
 
 /// The upstream script constant.
 pub const UPSTREAM_SCRIPT: &str = "patches/upstream.py";

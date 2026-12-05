@@ -147,13 +147,13 @@ pub fn aggregate(
     }
     let failed: BTreeSet<String> = reported
         .iter()
-        .filter(|&(set, status)| {
+        .filter(|entry| {
             matches!(
-                *status,
+                *entry.1,
                 ReportedStatus::Unsupported | ReportedStatus::Failed
             )
         })
-        .map(|(set, status)| set.clone())
+        .map(|entry| entry.0.clone())
         .collect();
     for set in &selected_sets {
         if reported.contains_key(set) {

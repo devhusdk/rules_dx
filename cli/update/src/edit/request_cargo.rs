@@ -226,7 +226,8 @@ pub(super) fn cargo_set_version(table: &mut toml_edit::Table, package: &str, new
             true
         }
         Item::Table(ref mut inner) => {
-            let Some(&mut Item::Value(Value::String(ref mut formatted))) = inner.get_mut("version") else {
+            let Some(&mut Item::Value(Value::String(ref mut formatted))) = inner.get_mut("version")
+            else {
                 return false;
             };
             let decor = formatted.decor().clone();

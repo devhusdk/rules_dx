@@ -28,7 +28,7 @@ TOOLS = [
         adapters = {
             "typecheck": ["php"],
         },
-        config = config(suffixes = [".neon", ".neon.dist"], ships_config = True, config_source = "phpstan level 6 and phpstan-strict-rules"),
+        config = config(suffixes = [".neon", ".neon.dist"], ships_config = True, config_source = "phpstan level max and phpstan-strict-rules"),
         severity = severity(default = "error"),
         support = [
             row(

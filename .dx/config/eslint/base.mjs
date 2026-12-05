@@ -210,6 +210,7 @@ const typescript = {
 	"@typescript-eslint/consistent-indexed-object-style": "error",
 	"@typescript-eslint/consistent-type-assertions": "error",
 	"@typescript-eslint/consistent-type-definitions": "error",
+	"@typescript-eslint/consistent-type-exports": "error",
 	"@typescript-eslint/explicit-member-accessibility": "error",
 	"@typescript-eslint/member-ordering": "error",
 	"@typescript-eslint/method-signature-style": "error",

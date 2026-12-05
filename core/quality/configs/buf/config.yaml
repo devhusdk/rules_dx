@@ -7,4 +7,5 @@ lint:
     - STANDARD
     - COMMENTS
     - UNARY_RPC
+    - PACKAGE_NO_IMPORT_CYCLE
 version: v2

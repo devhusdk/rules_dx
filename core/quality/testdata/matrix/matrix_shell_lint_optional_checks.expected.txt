@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_shell_lint_optional_checks
+capability LINT
+stages 1
+stage shellcheck classes=shell sources=matrix/shellcheck_optional.sh
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING shellcheck SC2250 matrix/shellcheck_optional.sh 34 34 fixable=false "Prefer putting braces around variable references even when not strictly required."
+terminal 1
+terminal WARNING shellcheck SC2250 matrix/shellcheck_optional.sh 34 34 fixable=false "Prefer putting braces around variable references even when not strictly required."
+replacements 0

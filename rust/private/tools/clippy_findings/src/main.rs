@@ -1,58 +1,191 @@
-//! The clippy findings crate.
+//! Checks the clippy findings of a `lint_test` against the clippy debt table, or records them in it.
+extern crate alloc;
+
+mod table;
+
+use alloc::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use serde_json::Value;
 
-const DIAGNOSTICS_ENV: &str = "DX_CLIPPY_DIAGNOSTICS";
+use crate::table::Counts;
 
-const UNUSED_CRATE_DEPENDENCIES: &str = "unused_crate_dependencies";
+const DIAGNOSTICS_ENV: &str = "DX_CLIPPY_DIAGNOSTICS";
 
 const DEBT_ENV: &str = "DX_CLIPPY_DEBT";
 
+const DEBT_KEY_ENV: &str = "DX_CLIPPY_DEBT_KEY";
+
+const HOST_ENV: &str = "DX_CLIPPY_HOST";
+
+const WORKSPACE_ENV: &str = "BUILD_WORKSPACE_DIRECTORY";
+
+const UNUSED_CRATE_DEPENDENCIES: &str = "unused_crate_dependencies";
+
 const DEBT_FILE: &str = "rust/private/quality/clippy_debt.bzl";
 
+const CANONICAL_HOST: &str = "linux_x86_64";
+
+const UPDATE: &str = "--update";
+
+struct Lint {
+    debt: BTreeMap<String, Counts>,
+    host: String,
+    key: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Finding {
+    lint: String,
+    text: String,
+}
+
 fn main() -> ExitCode {
-    let outcome = debt().and_then(|debt| run().map(|count| verdict(debt, count)));
-    match outcome {
-        Ok((code, message)) => {
-            let _ignored: io::Result<()> = writeln!(io::stderr(), "clippy_findings: {message}");
-            code
+    let args: Vec<String> = env::args().skip(1).collect();
+    let (code, message) = match outcome(&args) {
+        Ok((true, message)) => (ExitCode::SUCCESS, message),
+        Ok((false, message)) => (ExitCode::FAILURE, message),
+        Err(message) => (ExitCode::from(2), message),
+    };
+    let _ignored: io::Result<()> = writeln!(io::stderr(), "clippy_findings: {message}");
+    code
+}
+
+fn outcome(args: &[String]) -> Result<(bool, String), String> {
+    let update = match *args {
+        [] => false,
+        [ref flag] if flag == UPDATE => true,
+        _ => return Err(format!("usage: clippy_findings [{UPDATE}]")),
+    };
+    let lint = Lint {
+        debt: debt(&env::var(DEBT_ENV).unwrap_or_default())?,
+        host: required(HOST_ENV)?,
+        key: env::var(DEBT_KEY_ENV).unwrap_or_default(),
+    };
+    let counts = measure()?;
+    if update {
+        record(&lint, counts).map(|message| (true, message))
+    } else {
+        Ok(verdict(&lint, &counts))
+    }
+}
+
+fn required(name: &str) -> Result<String, String> {
+    env::var(name)
+        .ok()
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| format!("{name} is not set; the host is not one of the HOST_PLATFORMS"))
+}
+
+fn debt(spec: &str) -> Result<BTreeMap<String, Counts>, String> {
+    let mut parsed = BTreeMap::<String, Counts>::new();
+    for entry in spec.split(' ').filter(|entry| !entry.is_empty()) {
+        let (host, lint, count) = entry
+            .split_once('/')
+            .and_then(|(host, rest)| {
+                let (lint, count) = rest.split_once('=')?;
+                Some((host, lint, count.parse::<u64>().ok()?))
+            })
+            .ok_or_else(|| format!("{DEBT_ENV}: {entry:?} is not host/lint=count"))?;
+        let _previous = parsed
+            .entry(host.to_owned())
+            .or_default()
+            .insert(lint.to_owned(), count);
+    }
+    Ok(parsed)
+}
+
+fn command(key: &str) -> String {
+    format!("tools/dx run //{key}_lint_test -- {UPDATE}")
+}
+
+fn verdict(lint: &Lint, counts: &Counts) -> (bool, String) {
+    let empty = Counts::new();
+    let canonical_host = lint.host == CANONICAL_HOST;
+    let canonical = lint.debt.get(CANONICAL_HOST).unwrap_or(&empty);
+    let extra = if canonical_host {
+        &empty
+    } else {
+        lint.debt.get(&lint.host).unwrap_or(&empty)
+    };
+    let mut problems = Vec::new();
+    for (name, &count) in counts {
+        let allowed = canonical
+            .get(name)
+            .copied()
+            .unwrap_or_default()
+            .saturating_add(extra.get(name).copied().unwrap_or_default());
+        if count > allowed {
+            problems.push(format!(
+                "{name}: {count} finding(s), {allowed} allowed by {DEBT_FILE}; fix the new ones"
+            ));
         }
-        Err(message) => {
-            let _ignored: io::Result<()> = writeln!(io::stderr(), "clippy_findings: {message}");
-            ExitCode::from(2)
+    }
+    if !problems.is_empty() && !canonical_host {
+        problems.push(format!(
+            "findings only {} sees can be recorded on {} with `{}`",
+            lint.host,
+            lint.host,
+            command(&lint.key)
+        ));
+    }
+    if canonical_host {
+        for (name, &allowed) in canonical {
+            let count = counts.get(name).copied().unwrap_or_default();
+            if count < allowed {
+                problems.push(format!(
+                    "{name}: {count} finding(s), {allowed} listed in {DEBT_FILE}; lower it with `{}`",
+                    command(&lint.key)
+                ));
+            }
         }
     }
-}
-
-fn debt() -> Result<bool, String> {
-    match env::var(DEBT_ENV).as_deref() {
-        Err(env::VarError::NotPresent) | Ok("0") => Ok(false),
-        Ok("1") => Ok(true),
-        Ok(other) => Err(format!("{DEBT_ENV} must be 0 or 1, got {other:?}")),
-        Err(error) => Err(format!("{DEBT_ENV}: {error}")),
+    if !problems.is_empty() {
+        return (false, problems.join("\nclippy_findings: "));
+    }
+    let total: u64 = counts.values().sum();
+    if total == 0 {
+        (true, "no findings".to_owned())
+    } else {
+        (true, format!("{total} finding(s), allowed by {DEBT_FILE}"))
     }
 }
 
-fn verdict(debt: bool, count: usize) -> (ExitCode, String) {
-    match (debt, count) {
-        (false, 0) => (ExitCode::SUCCESS, "no findings".to_owned()),
-        (false, _) => (ExitCode::FAILURE, format!("{count} finding(s)")),
-        (true, 0) => (
-            ExitCode::FAILURE,
-            format!("no findings; remove this target from {DEBT_FILE}"),
-        ),
-        (true, _) => (
-            ExitCode::SUCCESS,
-            format!("{count} finding(s), allowed by {DEBT_FILE}"),
-        ),
+fn record(lint: &Lint, counts: Counts) -> Result<String, String> {
+    if lint.key.is_empty() {
+        return Err(format!("{DEBT_KEY_ENV} is not set; run {UPDATE} on a <name>_lint_test"));
     }
+    let root = env::var(WORKSPACE_ENV)
+        .map_err(|error| format!("{WORKSPACE_ENV}: {error}; run `{}`", command(&lint.key)))?;
+    let path = PathBuf::from(root).join(DEBT_FILE);
+    let text = fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let mut table = table::parse(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+    let entry = if lint.host == CANONICAL_HOST {
+        counts
+    } else {
+        let empty = Counts::new();
+        let canonical = table
+            .get(CANONICAL_HOST)
+            .and_then(|targets| targets.get(&lint.key))
+            .unwrap_or(&empty);
+        counts
+            .into_iter()
+            .filter_map(|(name, count)| {
+                let extra = count.saturating_sub(canonical.get(&name).copied().unwrap_or_default());
+                (extra > 0).then_some((name, extra))
+            })
+            .collect()
+    };
+    table::set(&mut table, &lint.host, &lint.key, entry);
+    fs::write(&path, table::render(&table)).map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(format!("recorded {} on {} in {DEBT_FILE}", lint.key, lint.host))
 }
 
-fn run() -> Result<usize, String> {
+fn measure() -> Result<Counts, String> {
     let spec = env::var(DIAGNOSTICS_ENV).map_err(|error| format!("{DIAGNOSTICS_ENV}: {error}"))?;
     let keys: Vec<&str> = spec.split(' ').filter(|key| !key.is_empty()).collect();
     if keys.is_empty() {
@@ -60,7 +193,7 @@ fn run() -> Result<usize, String> {
     }
     let runfiles =
         runfiles::Runfiles::create().map_err(|error| format!("cannot open runfiles: {error}"))?;
-    let mut count = 0;
+    let mut counts = Counts::new();
     for key in keys {
         let path = runfiles
             .rlocation(key)
@@ -69,14 +202,15 @@ fn run() -> Result<usize, String> {
         let text =
             fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
         for finding in findings(&text).map_err(|error| format!("{key}: {error}"))? {
-            let _ignored: io::Result<()> = writeln!(io::stderr(), "{finding}");
-            count += 1;
+            let _ignored: io::Result<()> = writeln!(io::stderr(), "{}", finding.text);
+            let count = counts.entry(finding.lint).or_default();
+            *count = count.saturating_add(1);
         }
     }
-    Ok(count)
+    Ok(counts)
 }
 
-fn findings(text: &str) -> Result<Vec<String>, String> {
+fn findings(text: &str) -> Result<Vec<Finding>, String> {
     let mut found = Vec::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let value: Value =
@@ -105,19 +239,23 @@ fn findings(text: &str) -> Result<Vec<String>, String> {
         else {
             continue;
         };
-        found.push(format!(
-            "{}:{}:{}: {code}: {}\n{}",
-            text_field(span, "file_name"),
-            number_field(span, "line_start"),
-            number_field(span, "column_start"),
-            text_field(&value, "message"),
-            text_field(&value, "rendered"),
-        ));
+        let lint = if code.is_empty() { level } else { code };
+        found.push(Finding {
+            lint: lint.to_owned(),
+            text: format!(
+                "{}:{}:{}: {lint}: {}\n{}",
+                text_field(span, "file_name"),
+                number_field(span, "line_start"),
+                number_field(span, "column_start"),
+                text_field(&value, "message"),
+                text_field(&value, "rendered"),
+            ),
+        });
     }
     Ok(found)
 }
 
-fn text_field<'a>(value: &'a Value, name: &str) -> &'a str {
+fn text_field<'value>(value: &'value Value, name: &str) -> &'value str {
     value.get(name).and_then(Value::as_str).unwrap_or_default()
 }
 
@@ -127,7 +265,7 @@ fn number_field(value: &Value, name: &str) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::findings;
+    use super::{Finding, findings};
 
     const LEN_ZERO: &str = r#"{"$message_type":"diagnostic","message":"length comparison to zero","code":{"code":"clippy::len_zero","explanation":null},"level":"warning","spans":[{"file_name":"pkg/other.rs","line_start":1,"column_start":1,"is_primary":false},{"file_name":"pkg/lib.rs","line_start":5,"column_start":5,"is_primary":true}],"children":[],"rendered":"warning: length comparison to zero\n"}"#;
 
@@ -135,10 +273,11 @@ mod tests {
     fn reports_a_lint_at_its_primary_span() {
         assert_eq!(
             findings(LEN_ZERO),
-            Ok(vec![
-                "pkg/lib.rs:5:5: clippy::len_zero: length comparison to zero\nwarning: length comparison to zero\n"
-                    .to_owned()
-            ])
+            Ok(vec![Finding {
+                lint: "clippy::len_zero".to_owned(),
+                text: "pkg/lib.rs:5:5: clippy::len_zero: length comparison to zero\nwarning: length comparison to zero\n"
+                    .to_owned(),
+            }])
         );
     }
 

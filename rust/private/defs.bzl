@@ -279,7 +279,7 @@ def rust_library(
         visibility = None,
         **kwargs):
     """Minimal wrapper over rust_library."""
-    rust_target_lint(name)
+    rust_target_lint(name, kwargs.get("tags"))
     dx_wrap(
         name,
         _rust_library,
@@ -306,10 +306,10 @@ def rust_binary(
         fail("rust_binary //" + native.package_name() + ":" + name + " needs srcs")
     if wasm not in (None, "wasi", "browser"):
         fail("rust_binary: wasm must be \"wasi\" or \"browser\", got " + repr(wasm))
+    rust_target_lint(name, kwargs.get("tags"))
     if wasm == "browser":
         _rust_browser_binary(name, srcs, crate_name, edition, visibility, **kwargs)
         return
-    rust_target_lint(name)
     dx_wrap_binary(
         name,
         _rust_binary,
@@ -404,6 +404,7 @@ def rust_test(
         _rust_browser_test(name, crate, visibility = visibility, **dx_without_warnings_attr(kwargs))
         return
     if wasm == "wasi":
+        rust_target_lint(name, kwargs.get("tags"))
         _rust_wasi_test(name, srcs, crate, edition, visibility, preopens, runtime, **kwargs)
         return
     shard_count = kwargs.get("shard_count")
@@ -423,7 +424,7 @@ def rust_test(
         forward_kwargs["runtime_dlls"] = runtime_dlls
     if sharded:
         forward_kwargs["shard_runner"] = Label("@dx_prebuilt//:runtime")
-    rust_target_lint(name)
+    rust_target_lint(name, kwargs.get("tags"))
     dx_wrap_test(name, _rust_test, _rust_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, extra_forward_kwargs = forward_kwargs, upstream_env = True, **kwargs)
 
 def rust_bench(
@@ -473,7 +474,7 @@ def rust_proc_macro(
         visibility = None,
         **kwargs):
     """Minimal wrapper over rust_proc_macro."""
-    rust_target_lint(name)
+    rust_target_lint(name, kwargs.get("tags"))
     dx_wrap(
         name,
         _rust_proc_macro,
@@ -493,6 +494,7 @@ def rust_shared_library(
         visibility = None,
         **kwargs):
     """Minimal wrapper over rust_shared_library."""
+    rust_target_lint(name, kwargs.get("tags"))
     dx_wrap(
         name,
         _rust_shared_library,
@@ -512,6 +514,7 @@ def rust_static_library(
         visibility = None,
         **kwargs):
     """Minimal wrapper over rust_static_library."""
+    rust_target_lint(name, kwargs.get("tags"))
     dx_wrap(
         name,
         _rust_static_library,
@@ -526,25 +529,27 @@ def rust_static_library(
 def _rust_wasm_input_impl(ctx):
     """Forwards one Wasm module built without coverage instrumentation."""
     target = ctx.attr.wasm_file[0]
-    providers = [DefaultInfo(
-        files = target[DefaultInfo].files,
-        runfiles = target[DefaultInfo].default_runfiles,
-    )]
-    for provider in (_rust_common.crate_info, _rust_common.dep_info):
-        if provider in target:
-            providers.append(target[provider])
-    return providers
+    return [
+        DefaultInfo(
+            files = target[DefaultInfo].files,
+            runfiles = target[DefaultInfo].default_runfiles,
+        ),
+        target[_rust_common.crate_info],
+        target[_rust_common.dep_info],
+    ]
 
 _rust_wasm_input = rule(
     implementation = _rust_wasm_input_impl,
     doc = "Builds one Wasm module without coverage instrumentation.",
     attrs = {
         "wasm_file": attr.label(
-            doc = "The Wasm module or Rust binary to forward.",
+            doc = "The Rust binary to forward.",
             mandatory = True,
             cfg = no_coverage_transition,
+            providers = [_rust_common.crate_info, _rust_common.dep_info],
         ),
     },
+    provides = [_rust_common.crate_info, _rust_common.dep_info],
 )
 
 def _no_coverage_settings(_settings, _attr, _platforms):
@@ -579,6 +584,7 @@ _rust_browser_forward = rule(
         "upstream": attr.label(doc = "The wasm-bindgen bundle.", mandatory = True, providers = [RustWasmBindgenInfo]),
         "wasm_file": attr.label(doc = "The Wasm binary.", mandatory = True, cfg = _wasm32_transition),
     },
+    provides = [_rust_common.crate_info, _rust_common.dep_info],
 )
 
 _TEST_BROWSER = str(Label("//rust/private/toolchain:test_browser"))
@@ -733,7 +739,9 @@ def _rust_wasi_run_test_impl(ctx):
     return [
         DefaultInfo(executable = link, files = depset([link]), runfiles = runfiles),
         dx_run_environment(ctx, RunEnvironmentInfo(environment = environment)),
-    ] + [upstream[p] for p in (_rust_common.crate_info, _rust_common.test_crate_info, _rust_common.dep_info) if p in upstream]
+        upstream[_rust_common.crate_info],
+        upstream[_rust_common.dep_info],
+    ] + ([upstream[_rust_common.test_crate_info]] if _rust_common.test_crate_info in upstream else [])
 
 _rust_wasi_run_test = rule(
     implementation = _rust_wasi_run_test_impl,
@@ -749,6 +757,7 @@ _rust_wasi_run_test = rule(
         "_managed": attr.label(default = _WASMTIME, allow_single_file = True),
         "_runner": attr.label(default = "//tools/testing/wasi:wasi_test_runner", executable = True, cfg = no_coverage_transition),
     } | dx_run_env_attrs(),
+    provides = [_rust_common.crate_info, _rust_common.dep_info],
 )
 
 _FUZZ_RUSTC_FLAGS = [

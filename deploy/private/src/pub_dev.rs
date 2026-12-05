@@ -39,10 +39,12 @@ type Tools = (PathBuf, PathBuf);
 enum PubError {
     ApiCheck(ApiCheckError),
     Apitool(RunError),
+    #[cfg(unix)]
     BadFlutterDart {
         path: PathBuf,
     },
     BaselineExport(ApiCheckError),
+    #[cfg(unix)]
     FlutterSdk(io::Error),
     #[cfg(not(unix))]
     FlutterUnsupported,
@@ -125,7 +127,9 @@ impl fmt::Display for PubError {
             Self::InvalidBaseline { ref baseline } => {
                 write!(formatter, "pub_deploy: invalid api_baseline '{baseline}'")
             }
+            #[cfg(unix)]
             Self::FlutterSdk(ref source) => write!(formatter, "pub_deploy: flutter SDK: {source}"),
+            #[cfg(unix)]
             Self::BadFlutterDart { ref path } => {
                 write!(formatter, "pub_deploy: bad flutter dart {}", path.display())
             }
@@ -152,14 +156,17 @@ impl error::Error for PubError {
         match *self {
             Self::ApiCheck(ref source) | Self::BaselineExport(ref source) => Some(source),
             Self::Apitool(ref source) | Self::Run(ref source) => Some(source),
-            Self::FlutterSdk(ref source) | Self::TempDir(ref source) => Some(source),
+            #[cfg(unix)]
+            Self::FlutterSdk(ref source) => Some(source),
+            Self::TempDir(ref source) => Some(source),
             Self::Io(ref source) => Some(source),
             Self::JoinPaths(ref source) => Some(source),
             Self::Stage(ref source) => Some(source),
             #[cfg(not(unix))]
             Self::FlutterUnsupported => None,
-            Self::BadFlutterDart { .. }
-            | Self::InvalidBaseline { .. }
+            #[cfg(unix)]
+            Self::BadFlutterDart { .. } => None,
+            Self::InvalidBaseline { .. }
             | Self::NameMismatch { .. }
             | Self::NoChangelog
             | Self::NoChangelogHeading { .. }

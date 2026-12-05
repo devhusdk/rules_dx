@@ -209,8 +209,8 @@ impl Scanner<'_> {
                 return self.fail("expected a key");
             }
             let key_span = self.string()?;
-            let text = str::from_utf8(self.bytes)
-                .map_err(|err| NotebookError::Json(err.to_string()))?;
+            let text =
+                str::from_utf8(self.bytes).map_err(|err| NotebookError::Json(err.to_string()))?;
             let key: String = decode_string(text, key_span)
                 .into_iter()
                 .map(|(ch, _)| ch)

@@ -240,7 +240,7 @@ fn index<'val>(object: &'val Value, defs: &mut BTreeMap<String, &'val Value>) {
     if kind_of(object) == "alias" {
         return;
     }
-    drop(defs.insert(text(object, "path").to_owned(), object));
+    let _previous = defs.insert(text(object, "path").to_owned(), object);
     for member in members(object).into_values() {
         index(member, defs);
     }
@@ -252,7 +252,7 @@ fn render_parameters(parameters: &[Value], in_class: bool) -> String {
     let mut after_positional_only = false;
     let mut shown: Vec<&Value> = parameters.iter().collect();
     if in_class && matches!(shown.first().map(|param| text(param, "name")), Some("self" | "cls")) {
-        drop(shown.remove(0));
+        let _removed = shown.remove(0);
     }
     for (index, parameter) in shown.iter().enumerate() {
         let kind = text(parameter, "kind");

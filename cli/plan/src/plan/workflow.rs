@@ -7,14 +7,20 @@ use super::{
 };
 use crate::resolve::ResolvedScope;
 
+use crate::args;
+use crate::args::BuildMode;
 pub use crate::args::WorkflowVerb;
 
-pub(in crate) const COVERAGE_COMBINED_REPORT_FLAG: &str = "--combined_report=lcov";
+/// Coverage combined report flag.
+pub const COVERAGE_COMBINED_REPORT_FLAG: &str = "--combined_report=lcov";
 
-pub(in crate) const COVERAGE_SOURCES_GROUP_FLAG: &str = "--output_groups=+dx_coverage_sources";
-pub(in crate) const COVERAGE_ALL_TARGETS_FLAG: &str = "--build_tests_only=false";
+/// Coverage sources group flag.
+pub const COVERAGE_SOURCES_GROUP_FLAG: &str = "--output_groups=+dx_coverage_sources";
+/// Coverage all targets flag.
+pub const COVERAGE_ALL_TARGETS_FLAG: &str = "--build_tests_only=false";
 
-pub(in crate) const BENCH_FLAGS: [&str; 5] = [
+/// Bench flags.
+pub const BENCH_FLAGS: [&str; 5] = [
     "--runs_per_test=1",
     "--nocache_test_results",
     "--local_test_jobs=1",
@@ -22,15 +28,17 @@ pub(in crate) const BENCH_FLAGS: [&str; 5] = [
     "--test_env=DX_BENCH=1",
 ];
 
+/// Coverage sources aspect flag.
 #[must_use]
-pub(in crate) fn coverage_sources_aspect_flag() -> String {
+#[inline]
+pub fn coverage_sources_aspect_flag() -> String {
     format!(
         "--aspects={}",
         super::rules_dx_label(dx_lcov::SOURCES_ASPECT)
     )
 }
 
-fn workflow_defaults(verb: WorkflowVerb) -> &'static [&'static str] {
+const fn workflow_defaults(verb: WorkflowVerb) -> &'static [&'static str] {
     match verb {
         WorkflowVerb::Build
         | WorkflowVerb::Test
@@ -42,6 +50,8 @@ fn workflow_defaults(verb: WorkflowVerb) -> &'static [&'static str] {
     }
 }
 
+/// Workflow options.
+#[inline]
 pub fn workflow_options(
     verb: WorkflowVerb,
     bazel_options: &[String],
@@ -66,7 +76,8 @@ pub fn workflow_options(
     required
 }
 
-/// The workflow protected.
+/// Workflow protected.
+#[inline]
 pub fn workflow_protected(verb: WorkflowVerb) -> Vec<ProtectedFlag> {
     let mut protected = Vec::new();
     if verb == WorkflowVerb::Coverage {
@@ -106,12 +117,18 @@ pub fn workflow_protected(verb: WorkflowVerb) -> Vec<ProtectedFlag> {
     protected
 }
 
+/// Plan workflow.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn plan_workflow(
     verb: WorkflowVerb,
     resolved: &ResolvedScope,
     bazel_options: &[String],
     bep_path: Option<&str>,
-    build_mode: Option<crate::args::BuildMode>,
+    build_mode: Option<BuildMode>,
     startup_options: &[String],
 ) -> Result<BuildPlan, DxError> {
     let required = workflow_options(verb, bazel_options, bep_path);
@@ -120,15 +137,12 @@ pub fn plan_workflow(
         .iter()
         .map(ToString::to_string)
         .collect();
-    options.extend(crate::args::filter_build_mode_configs(
-        bazel_options,
-        build_mode,
-    )?);
-    let bazel_options = build_mode_options(build_mode, &options);
+    options.extend(args::filter_build_mode_configs(bazel_options, build_mode)?);
+    let bazel_options_second = build_mode_options(build_mode, &options);
     let (scope, labels) = workflow_bazel_labels(resolved);
     let argv = bazel_argv(
         verb.bazel_command(),
-        &bazel_options,
+        &bazel_options_second,
         &required,
         &protected,
         &labels,
@@ -142,6 +156,10 @@ pub fn plan_workflow(
 mod tests {
     use super::*;
     use crate::args::BuildMode;
+    use crate::plan::CLIPPY_DIAGNOSTICS_FLAG;
+    use crate::plan::DOWNLOAD_ALL_FLAG;
+    use crate::plan::DOWNLOAD_TOPLEVEL_FLAG;
+    use crate::plan::RUSTC_DIAGNOSTICS_FLAG;
     use dx_error::ErrorKind;
     use dx_process::Scope;
     use dx_testing::cli::strings;
@@ -258,7 +276,7 @@ mod tests {
         let plan = plan_workflow(
             WorkflowVerb::Build,
             &resolved(&[]),
-            &strings(&[same, crate::plan::CLIPPY_DIAGNOSTICS_FLAG]),
+            &strings(&[same, CLIPPY_DIAGNOSTICS_FLAG]),
             None,
             Some(BuildMode::Dev),
             &[],
@@ -301,7 +319,7 @@ mod tests {
                 .iter()
                 .any(|arg| arg == "--build_event_json_file_path_conversion=false")
         );
-        let plan = plan_workflow(
+        let plan_second = plan_workflow(
             WorkflowVerb::Build,
             &resolved(&[]),
             &[],
@@ -311,11 +329,11 @@ mod tests {
         )
         .expect("plan");
         assert!(
-            !plan
+            !plan_second
                 .argv
                 .iter()
                 .any(|arg| arg.starts_with("--build_event_json_file")),
-            "{plan:?}"
+            "{plan_second:?}"
         );
     }
 
@@ -342,7 +360,7 @@ mod tests {
                 &strings(&[
                     "--test_arg=--exact",
                     "--test_arg",
-                    "case with spaces héllo",
+                    "case with spaces h\u{e9}llo",
                     "--test_filter=unit",
                 ]),
                 None,
@@ -364,7 +382,7 @@ mod tests {
                 &[
                     "--test_arg=--exact",
                     "--test_arg",
-                    "case with spaces héllo",
+                    "case with spaces h\u{e9}llo",
                     "--test_filter=unit",
                 ],
                 "{verb:?}: {plan:?}"
@@ -477,7 +495,7 @@ mod tests {
             1,
             "{plan:?}"
         );
-        let plan = plan_workflow(
+        let plan_second = plan_workflow(
             WorkflowVerb::Build,
             &resolved(&[]),
             &strings(&["--config", "dx_build_dev", "--config", "sanitizer"]),
@@ -487,19 +505,20 @@ mod tests {
         )
         .expect("bare repeated build_mode config is accepted");
         assert_eq!(
-            plan.argv
+            plan_second
+                .argv
                 .iter()
                 .filter(|arg| *arg == "--config=dx_build_dev")
                 .count(),
             1,
-            "{plan:?}"
+            "{plan_second:?}"
         );
-        let argv: Vec<&str> = plan.argv.iter().map(String::as_str).collect();
+        let argv: Vec<&str> = plan_second.argv.iter().map(String::as_str).collect();
         let bare = argv.iter().position(|arg| *arg == "--config");
         assert_eq!(
             argv[bare.expect("bare consumer config is planned") + 1],
             "sanitizer",
-            "{plan:?}"
+            "{plan_second:?}"
         );
     }
 
@@ -556,7 +575,7 @@ mod tests {
         )
         .expect_err("conflicting combined_report must fail");
         assert!(err.kind() == ErrorKind::Usage, "got {err:?}");
-        let err = plan_workflow(
+        let err_second = plan_workflow(
             WorkflowVerb::Test,
             &resolved(&[]),
             &strings(&["--build_event_json_file=/tmp/other.json"]),
@@ -565,7 +584,7 @@ mod tests {
             &[],
         )
         .expect_err("BEP override must fail");
-        assert!(err.kind() == ErrorKind::Usage, "got {err:?}");
+        assert!(err_second.kind() == ErrorKind::Usage, "got {err_second:?}");
     }
 
     #[test]
@@ -625,13 +644,14 @@ mod tests {
             .expect("user config kept");
         assert!(forced > config, "forced after rc expansion: {bare:?}");
         for verb in [WorkflowVerb::Build, WorkflowVerb::Test] {
-            let plan = plan_workflow(verb, &resolved(&[]), &[], None, None, &[]).expect("plan");
+            let plan_second =
+                plan_workflow(verb, &resolved(&[]), &[], None, None, &[]).expect("plan");
             assert!(
-                !plan
+                !plan_second
                     .argv
                     .iter()
                     .any(|arg| arg == &aspect || arg == COVERAGE_SOURCES_GROUP_FLAG),
-                "{verb:?} writes no source manifests: {plan:?}"
+                "{verb:?} writes no source manifests: {plan_second:?}"
             );
         }
     }
@@ -653,15 +673,17 @@ mod tests {
                 "{flag}: {err:?}"
             );
         }
-        plan_workflow(
-            WorkflowVerb::Test,
-            &resolved(&[]),
-            &strings(&["--build_tests_only"]),
-            None,
-            Some(BuildMode::Dev),
-            &[],
-        )
-        .expect("test keeps build_tests_only");
+        drop(
+            plan_workflow(
+                WorkflowVerb::Test,
+                &resolved(&[]),
+                &strings(&["--build_tests_only"]),
+                None,
+                Some(BuildMode::Dev),
+                &[],
+            )
+            .expect("test keeps build_tests_only"),
+        );
     }
 
     #[test]
@@ -684,13 +706,13 @@ mod tests {
         let remote = position("--config=remote");
         for flag in [
             COVERAGE_COMBINED_REPORT_FLAG,
-            crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
+            DOWNLOAD_TOPLEVEL_FLAG,
             "--build_event_json_file=/tmp/bep.json",
             "--build_event_json_file_path_conversion=false",
         ] {
             assert!(position(flag) > remote, "{flag}: {plan:?}");
         }
-        assert!(position("--jobs=4") < position(crate::plan::DOWNLOAD_TOPLEVEL_FLAG));
+        assert!(position("--jobs=4") < position(DOWNLOAD_TOPLEVEL_FLAG));
     }
 
     #[test]
@@ -716,9 +738,9 @@ mod tests {
                 SKIP_INCOMPATIBLE_FLAG,
                 "--config=remote",
                 "--jobs=4",
-                crate::plan::CLIPPY_DIAGNOSTICS_FLAG,
-                crate::plan::RUSTC_DIAGNOSTICS_FLAG,
-                crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
+                CLIPPY_DIAGNOSTICS_FLAG,
+                RUSTC_DIAGNOSTICS_FLAG,
+                DOWNLOAD_TOPLEVEL_FLAG,
                 "//...",
             ]
         );
@@ -767,25 +789,16 @@ mod tests {
         };
         for verb in [WorkflowVerb::Test, WorkflowVerb::Coverage] {
             for (options, expected) in [
-                (
-                    vec!["--remote_download_toplevel"],
-                    crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
-                ),
+                (vec!["--remote_download_toplevel"], DOWNLOAD_TOPLEVEL_FLAG),
                 (
                     vec!["--remote_download_outputs=toplevel"],
-                    crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
+                    DOWNLOAD_TOPLEVEL_FLAG,
                 ),
-                (
-                    vec!["--remote_download_all"],
-                    crate::plan::DOWNLOAD_ALL_FLAG,
-                ),
-                (
-                    vec!["--remote_download_outputs=all"],
-                    crate::plan::DOWNLOAD_ALL_FLAG,
-                ),
+                (vec!["--remote_download_all"], DOWNLOAD_ALL_FLAG),
+                (vec!["--remote_download_outputs=all"], DOWNLOAD_ALL_FLAG),
                 (
                     vec!["--remote_download_all", "--remote_download_toplevel"],
-                    crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
+                    DOWNLOAD_TOPLEVEL_FLAG,
                 ),
             ] {
                 let plan = plan_workflow(verb, &resolved(&[]), &strings(&options), None, None, &[])
@@ -835,8 +848,8 @@ mod tests {
                     "build",
                     flag,
                     SKIP_INCOMPATIBLE_FLAG,
-                    crate::plan::CLIPPY_DIAGNOSTICS_FLAG,
-                    crate::plan::RUSTC_DIAGNOSTICS_FLAG,
+                    CLIPPY_DIAGNOSTICS_FLAG,
+                    RUSTC_DIAGNOSTICS_FLAG,
                 ],
                 "{build_mode:?}: {plan:?}"
             );

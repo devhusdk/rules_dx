@@ -1,10 +1,15 @@
+//! Crate root.
+/// Greeting.
 #[must_use]
+#[inline]
 pub fn greeting() -> String {
     let words = ["Hello", "from", "a", "std-only", "consumer"];
     words.join(" ")
 }
 
+/// Shout.
 #[must_use]
+#[inline]
 pub fn shout(text: &str) -> String {
     text.to_uppercase()
 }

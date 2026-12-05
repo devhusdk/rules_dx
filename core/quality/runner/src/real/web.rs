@@ -108,12 +108,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 }
                 let mut merged = Vec::new();
                 for (name, path) in strs.iter().zip(refs.iter()) {
-                    let single = commands::taplo_format(
-                        &tool.binary,
-                        slice::from_ref(path),
-                        config,
-                        true,
-                    );
+                    let single =
+                        commands::taplo_format(&tool.binary, slice::from_ref(path), config, true);
                     let out = backend.run(tool_id, tool, &single, scratch)?;
                     merged.extend(parsed(
                         tool_id,

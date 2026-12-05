@@ -1,120 +1,568 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
-pub enum Command {
-    Security,
-    License,
-    Lint,
-    Typecheck,
-    Format,
-    Generate,
-    Build,
-    Test,
-    Coverage,
-    Bench,
-    Run,
-    Deploy,
-    Check,
-    Clean,
-    Update,
-    Sync,
-    Init,
-    Upgrade,
-    Status,
-    Watch,
-    Completion,
-    Docs,
-    Worktree,
-    Fuzz,
-    Config,
-    Fetch,
-    Lock,
+#[cfg(test)]
+pub(crate) mod owners {
+    use super::Command::{self, *};
+
+    pub(crate) const APPLY_COMMANDS: [Command; 11] = [
+        Lint, Typecheck, Format, Generate, Deploy, Check, Update, Init, Upgrade, Watch, Worktree,
+    ];
+    pub(crate) const BUILD_MODE_OWNERS: [Command; 6] = [Build, Test, Run, Deploy, Watch, Fetch];
+    pub(crate) const AFFECTED_OWNERS: [Command; 12] = [
+        Security, License, Lint, Typecheck, Format, Generate, Build, Test, Coverage, Deploy, Check,
+        Fetch,
+    ];
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FirstSlot {
-    None,
-    UpdateSets,
-    WatchTasks,
-    CompletionShells,
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LabelsPolicy {
-    Always,
-    Never,
-    OnlyEmpty,
-    OnlyNonEmpty,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WorkflowVerb {
-    Build,
-    Test,
-    Coverage,
-    Bench,
-    Run,
-    Fetch,
-    Vendor,
-}
-
-impl WorkflowVerb {
-    #[must_use]
-    pub fn name(self) -> &'static str {
-        match self {
-            WorkflowVerb::Build => "build",
-            WorkflowVerb::Test => "test",
-            WorkflowVerb::Coverage => "coverage",
-            WorkflowVerb::Bench => "bench",
-            WorkflowVerb::Run => "run",
-            WorkflowVerb::Fetch => "fetch",
-            WorkflowVerb::Vendor => "vendor",
+    #[test]
+    fn every_json_command_writes_the_common_envelope() {
+        use clap::ValueEnum as _;
+        for command in Command::value_variants()
+            .iter()
+            .copied()
+            .filter(|cmd| cmd.output_caps().json)
+        {
+            let name = command.name();
+            let started = dx_output::command_started(name, "default").expect("started");
+            assert_eq!(
+                started.to_string(),
+                format!(
+                    r#"{{"command":"{name}","event":"command_started","mode":"default","schema":{{"major":{},"minor":{}}}}}"#,
+                    dx_output::SCHEMA_MAJOR,
+                    dx_output::SCHEMA_MINOR
+                ),
+                "dx {name} command_started"
+            );
+            for (code, status) in [(0i32, "ok"), (1i32, "failed"), (3i32, "failed")] {
+                let finished =
+                    dx_output::command_finished(code, &dx_output::FinishedCounts::default());
+                assert_eq!(
+                    finished.to_string(),
+                    format!(
+                        r#"{{"event":"command_finished","exit_code":{code},"schema":{{"major":{},"minor":{}}},"status":"{status}"}}"#,
+                        dx_output::SCHEMA_MAJOR,
+                        dx_output::SCHEMA_MINOR
+                    ),
+                    "dx {name} command_finished"
+                );
+            }
         }
     }
 
-    #[must_use]
-    pub fn bazel_command(self) -> &'static str {
-        match self {
-            WorkflowVerb::Bench => "test",
-            other @ (WorkflowVerb::Build
-            | WorkflowVerb::Test
-            | WorkflowVerb::Coverage
-            | WorkflowVerb::Run
-            | WorkflowVerb::Fetch
-            | WorkflowVerb::Vendor) => other.name(),
+    #[test]
+    fn support_sets_are_pinned() {
+        use clap::ValueEnum as _;
+        let all = Command::value_variants();
+        let set = |pred: fn(Command) -> bool| -> Vec<Command> {
+            all.iter().copied().filter(|cmd| pred(*cmd)).collect()
+        };
+        let json: Vec<Command> = all
+            .iter()
+            .copied()
+            .filter(|cmd| !matches!(cmd, Command::Deploy | Command::Completion))
+            .collect();
+        assert_eq!(set(Command::supports_json), json);
+        for command in all {
+            assert_eq!(
+                command.output_caps().json,
+                super::super::grammar::accepts_long(*command, "output"),
+                "dx {} output capability",
+                command.name()
+            );
+            assert!(command.output_caps().json || !command.output_caps().streamed);
+        }
+        let in_order = |names: &[Command]| -> Vec<Command> {
+            all.iter()
+                .copied()
+                .filter(|cmd| names.contains(cmd))
+                .collect()
+        };
+        assert_eq!(
+            set(Command::supports_diff),
+            in_order(&[
+                Command::Lint,
+                Command::Typecheck,
+                Command::Format,
+                Command::Generate,
+                Command::Check,
+                Command::Watch
+            ])
+        );
+        assert_eq!(
+            set(Command::supports_here),
+            in_order(&[
+                Command::Security,
+                Command::License,
+                Command::Lint,
+                Command::Typecheck,
+                Command::Format,
+                Command::Generate,
+                Command::Build,
+                Command::Test,
+                Command::Coverage,
+                Command::Bench,
+                Command::Check,
+                Command::Docs,
+                Command::Fuzz,
+                Command::Fetch
+            ])
+        );
+        assert_eq!(
+            set(Command::supports_fail_on),
+            in_order(&[
+                Command::Security,
+                Command::License,
+                Command::Lint,
+                Command::Typecheck,
+                Command::Format,
+                Command::Coverage,
+                Command::Check,
+                Command::Update
+            ])
+        );
+    }
+
+    #[test]
+    fn apply_commands_are_exactly_the_grammar_apply_owners() {
+        use super::owners::APPLY_COMMANDS;
+        use clap::ValueEnum as _;
+        for command in Command::value_variants() {
+            assert_eq!(
+                APPLY_COMMANDS.contains(command),
+                command.supports_apply(),
+                "{command:?}"
+            );
         }
     }
 
-    #[must_use]
-    pub(in crate) fn collects_reports(self) -> bool {
-        matches!(
-            self,
-            WorkflowVerb::Test | WorkflowVerb::Coverage | WorkflowVerb::Bench
-        )
+    #[test]
+    fn command_names_are_stable() {
+        assert_eq!(Command::Security.name(), "security");
+        assert_eq!(Command::License.name(), "license");
+        assert_eq!(Command::Update.name(), "update");
+        assert_eq!(Command::Upgrade.name(), "upgrade");
+        assert!(Command::Upgrade.is_adoption());
+        assert!(Command::Upgrade.supports_json());
+        assert!(!Command::Upgrade.supports_diff());
+        assert_eq!(Command::Lint.name(), "lint");
+        assert_eq!(Command::Typecheck.name(), "typecheck");
+        assert_eq!(Command::Format.name(), "format");
+        assert_eq!(Command::Generate.name(), "generate");
+        assert_eq!(Command::Build.name(), "build");
+        assert_eq!(Command::Test.name(), "test");
+        assert_eq!(Command::Coverage.name(), "coverage");
+        assert_eq!(Command::Bench.name(), "bench");
+        assert_eq!(Command::Run.name(), "run");
+        assert_eq!(Command::Sync.name(), "sync");
+        assert!(Command::Sync.is_managed());
+        assert!(!Command::Sync.is_adoption());
+        assert!(!Command::Clean.is_managed());
+        assert_eq!(Command::Docs.name(), "docs");
+        assert!(!Command::Docs.is_adoption());
+        assert!(!Command::Docs.is_managed());
+        assert!(Command::Docs.supports_json());
+        assert!(!Command::Docs.supports_diff());
+        assert!(Command::Docs.supports_here());
+    }
+
+    #[test]
+    fn command_names_are_clap_value_enum() {
+        use clap::ValueEnum as _;
+        let commands = [
+            Command::Security,
+            Command::License,
+            Command::Lint,
+            Command::Typecheck,
+            Command::Format,
+            Command::Generate,
+            Command::Build,
+            Command::Test,
+            Command::Coverage,
+            Command::Bench,
+            Command::Run,
+            Command::Deploy,
+            Command::Check,
+            Command::Clean,
+            Command::Update,
+            Command::Sync,
+            Command::Init,
+            Command::Upgrade,
+            Command::Status,
+            Command::Watch,
+            Command::Completion,
+            Command::Docs,
+            Command::Worktree,
+            Command::Fuzz,
+            Command::Config,
+            Command::Fetch,
+            Command::Lock,
+        ];
+        assert_eq!(commands.len(), Command::value_variants().len());
+        for command in commands {
+            assert_eq!(Command::parse(command.name()), Some(command));
+            assert_eq!(
+                command.to_possible_value().expect("named").get_name(),
+                command.name()
+            );
+        }
+        assert_eq!(Command::parse("Lint"), None);
+        assert_eq!(Command::parse("type-check"), None);
+        assert_eq!(Command::parse("dx"), None);
+    }
+
+    #[test]
+    fn registry_names_round_trip_and_reject_excluded_commands() {
+        use clap::ValueEnum as _;
+        for command in Command::value_variants() {
+            assert_eq!(Command::parse(command.name()), Some(*command));
+        }
+        for excluded in ["doctor", "configure", "bogus"] {
+            assert_eq!(
+                Command::parse(excluded),
+                None,
+                "{excluded} must stay rejected as unknown"
+            );
+        }
+    }
+
+    #[test]
+    fn help_names_check_default_and_apply() {
+        assert!(
+            Command::Check.describe().contains("check by default"),
+            "check help must name its check default"
+        );
+        for command in [
+            Command::Lint,
+            Command::Typecheck,
+            Command::Format,
+            Command::Generate,
+            Command::Check,
+            Command::Update,
+            Command::Init,
+            Command::Upgrade,
+        ] {
+            assert!(
+                command.describe().contains("check by default"),
+                "{command:?} help must name its check default: {}",
+                command.describe()
+            );
+            assert!(
+                command.describe().contains("--apply"),
+                "{command:?} help must name --apply: {}",
+                command.describe()
+            );
+        }
+        for command in [
+            Command::Lint,
+            Command::Typecheck,
+            Command::Format,
+            Command::Generate,
+            Command::Check,
+        ] {
+            assert!(command.supports_diff(), "{command:?} must support --diff");
+        }
+        assert!(!Command::Update.supports_diff());
+    }
+
+    #[test]
+    fn fallback_usage_registry_is_single_sourced() {
+        use clap::ValueEnum as _;
+        let list = Command::pipe_list();
+        let missing_text = super::super::ArgsError::MissingCommand.to_string();
+        let unknown_text = super::super::help::unknown_command_text("bogus");
+        assert!(
+            missing_text.contains(&list),
+            "ArgsError::MissingCommand drifted from pipe_list: {missing_text}"
+        );
+        for command in Command::value_variants() {
+            assert!(
+                unknown_text.contains(command.name()),
+                "clap must name {} when the command is unknown: {unknown_text}",
+                command.name()
+            );
+        }
+        assert_eq!(
+            list,
+            "security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch|lock",
+            "pipe_list order must match declaration order"
+        );
+    }
+
+    #[test]
+    fn scope_defaults_partition_covers_all_commands() {
+        use clap::ValueEnum as _;
+        for command in Command::value_variants() {
+            let policy = command.scope_policy();
+            assert!(
+                [
+                    "default-//...",
+                    "default-repo",
+                    "default-repo|exact-label",
+                    "require",
+                    "require-file+label",
+                    "require-label",
+                    "selector-default-all",
+                    "reject",
+                    "optional-name",
+                ]
+                .contains(&policy),
+                "{command:?} has unknown scope policy {policy}"
+            );
+            if command.supports_here() {
+                assert!(
+                    policy.starts_with("default-"),
+                    "{command:?} supports --here so policy must be default-*: {policy}"
+                );
+            }
+            if command.is_managed() {
+                assert_eq!(
+                    policy, "default-repo|exact-label",
+                    "{command:?} managed policy must stay exact-label"
+                );
+            }
+            if command.is_adoption()
+                && matches!(
+                    command,
+                    Command::Status | Command::Upgrade | Command::Completion | Command::Config
+                )
+            {
+                assert!(
+                    policy == "reject" || policy == "require",
+                    "{command:?} adoption scope must be reject/require: {policy}"
+                );
+            }
+        }
+        assert_eq!(Command::Run.scope_policy(), "require");
+        assert_eq!(Command::Deploy.scope_policy(), "require-label");
+        assert_eq!(Command::Clean.scope_policy(), "reject");
+        assert_eq!(Command::Update.scope_policy(), "selector-default-all");
+    }
+
+    #[test]
+    fn watch_usage_shows_app_args_after_dashes() {
+        let usage = Command::Watch.meta().usage;
+        assert!(!usage.contains("--app-args"), "{usage}");
+        assert!(usage.contains("-- bazel-options|app-args ..."), "{usage}");
+    }
+
+    #[test]
+    fn value_sets_and_man_parity_are_pinned() {
+        use clap::ValueEnum as _;
+        let bad_output = super::super::ArgsError::BadOutput {
+            value: "yaml".to_owned(),
+        }
+        .to_string();
+        assert!(
+            bad_output.contains("text|json"),
+            "output value set drifted: {bad_output}"
+        );
+        let bad_fail = super::super::ArgsError::BadFailOn {
+            value: "never".to_owned(),
+        }
+        .to_string();
+        assert!(
+            bad_fail.contains("info|warning|error"),
+            "fail-on value set drifted: {bad_fail}"
+        );
+        let bad_color = super::super::ArgsError::BadColor {
+            value: "bright".to_owned(),
+        }
+        .to_string();
+        assert!(
+            bad_color.contains("auto|always|never"),
+            "color value set drifted: {bad_color}"
+        );
+        assert_eq!(
+            super::super::completion::COMPLETION_SHELLS,
+            &["bash", "zsh", "fish", "powershell"],
+            "shell value set changed; update docs plus fixtures"
+        );
+        let root = super::super::grammar::cli_command();
+        let mut text = String::new();
+        for command in Command::value_variants() {
+            let sub = root
+                .find_subcommand(command.name())
+                .unwrap_or_else(|| panic!("dx has no {} subcommand", command.name()));
+            let man = clap_mangen::Man::new(sub.clone());
+            let mut buffer = Vec::new();
+            man.render(&mut buffer).expect("man renders");
+            text.push_str(&String::from_utf8(buffer).expect("man utf8"));
+        }
+        for command in Command::value_variants() {
+            assert!(
+                text.contains(command.name()),
+                "man missing command {}",
+                command.name()
+            );
+        }
+        for stem in ["output", "fail", "here", "color", "host", "open"] {
+            assert!(text.contains(stem), "man missing flag stem {stem}");
+        }
+    }
+
+    #[test]
+    fn dx_man_page_sections_every_command() {
+        use clap::ValueEnum as _;
+        let bytes = super::super::grammar::man_page().expect("man page renders");
+        let page = String::from_utf8(bytes).expect("man page is utf-8");
+        assert!(
+            page.contains(".SH SUBCOMMANDS"),
+            "man/dx.1 has no SUBCOMMANDS section:\n{page}"
+        );
+        let mut sections: Vec<String> = page
+            .lines()
+            .filter_map(|line| line.strip_prefix("dx\\-"))
+            .filter_map(|rest| rest.strip_suffix("(1)"))
+            .map(|name| name.replace("\\-", "-"))
+            .collect();
+        sections.sort_unstable();
+        let mut expected: Vec<String> = Command::value_variants()
+            .iter()
+            .map(|command| command.name().to_owned())
+            .collect();
+        expected.sort_unstable();
+        assert_eq!(
+            sections, expected,
+            "man/dx.1 must section every command exactly once"
+        );
+        for command in Command::value_variants() {
+            let describe = command.describe().replace('-', "\\-");
+            assert!(
+                page.contains(&describe),
+                "man/dx.1 never describes dx {}: {describe}",
+                command.name()
+            );
+        }
+    }
+
+    #[test]
+    fn required_slot_reads_whole_words_of_the_usage_tail() {
+        use clap::ValueEnum as _;
+        for command in Command::value_variants() {
+            let Some(slot) = command.required_slot() else {
+                continue;
+            };
+            let tail = command
+                .usage()
+                .strip_prefix("Usage: dx ")
+                .and_then(|rest| rest.split_once(' ').map(|(_, tail)| tail))
+                .unwrap_or_default();
+            let width = slot.split(' ').count();
+            let runs = [Some(tail), tail.strip_prefix('[')]
+                .into_iter()
+                .flatten()
+                .any(|candidate| {
+                    let words: Vec<&str> = candidate.split(' ').collect();
+                    words.len() >= width
+                        && (0..=words.len() - width)
+                            .any(|start| words[start..start + width].join(" ") == slot)
+                });
+            assert!(
+                runs,
+                "dx {}: {slot:?} is not a whole-word run of {tail:?}",
+                command.name()
+            );
+        }
+    }
+
+    #[test]
+    fn every_command_that_needs_a_positional_spells_it_in_its_usage() {
+        use clap::ValueEnum as _;
+        let mut required: Vec<(&str, Option<&str>)> = Command::value_variants()
+            .iter()
+            .filter(|command| matches!(command, Command::Completion | Command::Watch))
+            .map(|command| (command.name(), command.required_slot()))
+            .collect();
+        required.sort_unstable();
+        assert_eq!(
+            required,
+            vec![
+                ("completion", Some("<shell>")),
+                (
+                    "watch",
+                    Some("<build|test|run|lint|typecheck|format|check>")
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn table_covers_every_command_exactly_once() {
+        use clap::ValueEnum as _;
+        assert_eq!(COMMANDS.len(), Command::value_variants().len());
+        for (index, entry) in COMMANDS.iter().enumerate() {
+            assert_eq!(
+                entry.command,
+                Command::value_variants()[index],
+                "table order must match declaration order"
+            );
+            assert_eq!(entry.name, entry.command.meta().name);
+            assert_eq!(entry.describe, entry.command.describe());
+            assert_eq!(entry.usage, entry.command.usage());
+            assert_eq!(entry.scopes, entry.command.scopes_text());
+            assert_eq!(entry.scope_policy, entry.command.scope_policy());
+        }
+        let mut seen: Vec<Command> = Vec::new();
+        for entry in &COMMANDS {
+            assert!(!seen.contains(&entry.command), "duplicate table entry");
+            seen.push(entry.command);
+            assert_ne!(entry.name, "");
+            assert_ne!(entry.describe, "");
+            assert_ne!(entry.usage, "");
+            assert_ne!(entry.scopes, "");
+        }
+    }
+
+    #[test]
+    fn reject_scope_policy_help_says_no_scopes() {
+        for entry in COMMANDS
+            .iter()
+            .filter(|entry| entry.scope_policy == "reject")
+        {
+            assert!(
+                entry.scopes.starts_with("Scopes: none"),
+                "{} rejects scopes but its help advertises them: {}",
+                entry.name,
+                entry.scopes
+            );
+        }
+    }
+
+    #[test]
+    fn every_workflow_verb_is_the_command_it_runs() {
+        use clap::ValueEnum as _;
+        let mut verbs: Vec<&'static str> = Vec::new();
+        for command in Command::value_variants() {
+            let Some(verb) = command.workflow_verb() else {
+                continue;
+            };
+            assert_eq!(
+                verb.name(),
+                command.name(),
+                "{command:?} runs bazel {} but is spelled {}",
+                verb.name(),
+                command.name()
+            );
+            verbs.push(verb.name());
+        }
+        verbs.sort_unstable();
+        assert_eq!(
+            verbs,
+            ["bench", "build", "coverage", "fetch", "run", "test"]
+        );
+        assert_eq!(WorkflowVerb::Vendor.bazel_command(), "vendor");
+        assert!(WorkflowVerb::Test.collects_reports());
+        assert!(WorkflowVerb::Coverage.collects_reports());
+        assert!(!WorkflowVerb::Build.collects_reports());
+        assert!(!WorkflowVerb::Run.collects_reports());
+        assert!(!WorkflowVerb::Fetch.collects_reports());
+        assert!(!WorkflowVerb::Vendor.collects_reports());
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CommandMeta {
-    pub command: Command,
-    pub name: &'static str,
-    pub scope_policy: &'static str,
-    pub describe: &'static str,
-    pub usage: &'static str,
-    pub scopes: &'static str,
-    pub is_managed: bool,
-    pub is_adoption: bool,
-    pub default_release: bool,
-    pub workflow_verb: Option<WorkflowVerb>,
-    pub first_slot: FirstSlot,
-    pub labels: LabelsPolicy,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate) struct OutputCaps {
-    pub text: bool,
-    pub json: bool,
-    pub streamed: bool,
-}
-
+/// Commands.
 pub static COMMANDS: [&CommandMeta; 27] = [
     &SECURITY,
     &LICENSE,
@@ -549,84 +997,264 @@ static LOCK: CommandMeta = CommandMeta {
     first_slot: FirstSlot::None,
     labels: LabelsPolicy::Never,
 };
+/// Command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Command {
+    /// Bench.
+    Bench,
+    /// Build.
+    Build,
+    /// Check.
+    Check,
+    /// Clean.
+    Clean,
+    /// Completion.
+    Completion,
+    /// Config.
+    Config,
+    /// Coverage.
+    Coverage,
+    /// Deploy.
+    Deploy,
+    /// Docs.
+    Docs,
+    /// Fetch.
+    Fetch,
+    /// Format.
+    Format,
+    /// Fuzz.
+    Fuzz,
+    /// Generate.
+    Generate,
+    /// Init.
+    Init,
+    /// License.
+    License,
+    /// Lint.
+    Lint,
+    /// Lock.
+    Lock,
+    /// Run.
+    Run,
+    /// Security.
+    Security,
+    /// Status.
+    Status,
+    /// Sync.
+    Sync,
+    /// Test.
+    Test,
+    /// Typecheck.
+    Typecheck,
+    /// Update.
+    Update,
+    /// Upgrade.
+    Upgrade,
+    /// Watch.
+    Watch,
+    /// Worktree.
+    Worktree,
+}
 
-impl Command {
+/// First slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FirstSlot {
+    /// Completion shells.
+    CompletionShells,
+    /// None.
+    None,
+    /// Update sets.
+    UpdateSets,
+    /// Watch tasks.
+    WatchTasks,
+}
+
+/// Labels policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LabelsPolicy {
+    /// Always.
+    Always,
+    /// Never.
+    Never,
+    /// Only empty.
+    OnlyEmpty,
+    /// Only non empty.
+    OnlyNonEmpty,
+}
+
+/// Workflow verb.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkflowVerb {
+    /// Bench.
+    Bench,
+    /// Build.
+    Build,
+    /// Coverage.
+    Coverage,
+    /// Fetch.
+    Fetch,
+    /// Run.
+    Run,
+    /// Test.
+    Test,
+    /// Vendor.
+    Vendor,
+}
+
+impl WorkflowVerb {
+    /// Bazel command.
     #[must_use]
-    pub fn meta(self) -> &'static CommandMeta {
+    #[inline]
+    pub const fn bazel_command(self) -> &'static str {
         match self {
-            Command::Security => &SECURITY,
-            Command::License => &LICENSE,
-            Command::Lint => &LINT,
-            Command::Typecheck => &TYPECHECK,
-            Command::Format => &FORMAT,
-            Command::Generate => &GENERATE,
-            Command::Build => &BUILD,
-            Command::Test => &TEST,
-            Command::Coverage => &COVERAGE,
-            Command::Bench => &BENCH,
-            Command::Run => &RUN,
-            Command::Deploy => &DEPLOY,
-            Command::Check => &CHECK,
-            Command::Clean => &CLEAN,
-            Command::Update => &UPDATE,
-            Command::Sync => &SYNC,
-            Command::Init => &INIT,
-            Command::Upgrade => &UPGRADE,
-            Command::Status => &STATUS,
-            Command::Watch => &WATCH,
-            Command::Completion => &COMPLETION,
-            Command::Docs => &DOCS,
-            Command::Worktree => &WORKTREE,
-            Command::Fuzz => &FUZZ,
-            Command::Config => &CONFIG,
-            Command::Fetch => &FETCH,
-            Command::Lock => &LOCK,
+            Self::Bench => "test",
+            other @ (Self::Build
+            | Self::Test
+            | Self::Coverage
+            | Self::Run
+            | Self::Fetch
+            | Self::Vendor) => other.name(),
         }
     }
 
+    /// Collects reports.
     #[must_use]
-    pub fn pipe_list() -> String {
-        use clap::ValueEnum;
-        Self::value_variants()
-            .iter()
-            .map(|command| command.name())
-            .collect::<Vec<_>>()
-            .join("|")
+    #[inline]
+    pub const fn collects_reports(self) -> bool {
+        matches!(self, Self::Test | Self::Coverage | Self::Bench)
+    }
+    /// Name.
+    #[must_use]
+    #[inline]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Build => "build",
+            Self::Test => "test",
+            Self::Coverage => "coverage",
+            Self::Bench => "bench",
+            Self::Run => "run",
+            Self::Fetch => "fetch",
+            Self::Vendor => "vendor",
+        }
+    }
+}
+
+/// Command meta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommandMeta {
+    /// Command.
+    pub command: Command,
+    /// Default release.
+    pub default_release: bool,
+    /// Str.
+    pub describe: &'static str,
+    /// First slot.
+    pub first_slot: FirstSlot,
+    /// Is adoption.
+    pub is_adoption: bool,
+    /// Is managed.
+    pub is_managed: bool,
+    /// Labels.
+    pub labels: LabelsPolicy,
+    /// Str.
+    pub name: &'static str,
+    /// Str.
+    pub scope_policy: &'static str,
+    /// Str.
+    pub scopes: &'static str,
+    /// Str.
+    pub usage: &'static str,
+    /// Workflow verb.
+    pub workflow_verb: Option<WorkflowVerb>,
+}
+
+/// Output caps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OutputCaps {
+    /// Json.
+    pub json: bool,
+    /// Streamed.
+    pub streamed: bool,
+    /// Text.
+    pub text: bool,
+}
+
+impl Command {
+    pub(crate) fn allows_labels(self, prior_len: usize) -> bool {
+        match self.meta().labels {
+            LabelsPolicy::Always => true,
+            LabelsPolicy::Never => false,
+            LabelsPolicy::OnlyEmpty => prior_len == 0,
+            LabelsPolicy::OnlyNonEmpty => prior_len > 0,
+        }
     }
 
+    /// Describe.
     #[must_use]
-    pub fn scope_policy(self) -> &'static str {
-        self.meta().scope_policy
+    #[inline]
+    pub fn describe(self) -> &'static str {
+        self.meta().describe
     }
 
+    /// Is adoption.
     #[must_use]
+    #[inline]
+    pub fn is_adoption(self) -> bool {
+        self.meta().is_adoption
+    }
+
+    /// Is managed.
+    #[must_use]
+    #[inline]
+    pub fn is_managed(self) -> bool {
+        self.meta().is_managed
+    }
+    /// Meta.
+    #[must_use]
+    #[inline]
+    pub fn meta(self) -> &'static CommandMeta {
+        match self {
+            Self::Security => &SECURITY,
+            Self::License => &LICENSE,
+            Self::Lint => &LINT,
+            Self::Typecheck => &TYPECHECK,
+            Self::Format => &FORMAT,
+            Self::Generate => &GENERATE,
+            Self::Build => &BUILD,
+            Self::Test => &TEST,
+            Self::Coverage => &COVERAGE,
+            Self::Bench => &BENCH,
+            Self::Run => &RUN,
+            Self::Deploy => &DEPLOY,
+            Self::Check => &CHECK,
+            Self::Clean => &CLEAN,
+            Self::Update => &UPDATE,
+            Self::Sync => &SYNC,
+            Self::Init => &INIT,
+            Self::Upgrade => &UPGRADE,
+            Self::Status => &STATUS,
+            Self::Watch => &WATCH,
+            Self::Completion => &COMPLETION,
+            Self::Docs => &DOCS,
+            Self::Worktree => &WORKTREE,
+            Self::Fuzz => &FUZZ,
+            Self::Config => &CONFIG,
+            Self::Fetch => &FETCH,
+            Self::Lock => &LOCK,
+        }
+    }
+
+    /// Name.
+    #[must_use]
+    #[inline]
     pub fn name(self) -> &'static str {
         self.meta().name
     }
 
+    /// Output caps.
     #[must_use]
-    pub fn parse(text: &str) -> Option<Self> {
-        use clap::ValueEnum;
-        Self::from_str(text, false).ok()
-    }
-
-    #[must_use]
-    pub fn workflow_verb(self) -> Option<WorkflowVerb> {
-        self.meta().workflow_verb
-    }
-
-    #[must_use]
-    pub fn is_managed(self) -> bool {
-        self.meta().is_managed
-    }
-
-    #[must_use]
-    pub(in crate) fn is_adoption(self) -> bool {
-        self.meta().is_adoption
-    }
-
-    #[must_use]
-    pub(in crate) fn output_caps(self) -> OutputCaps {
+    #[inline]
+    pub const fn output_caps(self) -> OutputCaps {
         use Command::{
             Bench, Build, Check, Clean, Completion, Config, Coverage, Deploy, Docs, Fetch, Format,
             Fuzz, Generate, Init, License, Lint, Lock, Run, Security, Status, Sync, Test,
@@ -647,641 +1275,120 @@ impl Command {
         }
     }
 
+    /// Parse.
     #[must_use]
-    pub fn supports_json(self) -> bool {
-        self.output_caps().json
+    #[inline]
+    pub fn parse(text: &str) -> Option<Self> {
+        use clap::ValueEnum as _;
+        Self::from_str(text, false).ok()
     }
 
+    /// Pipe list.
     #[must_use]
-    pub fn supports_diff(self) -> bool {
-        super::grammar::accepts_long(self, "diff")
+    #[inline]
+    pub fn pipe_list() -> String {
+        use clap::ValueEnum as _;
+        Self::value_variants()
+            .iter()
+            .map(|command| command.name())
+            .collect::<Vec<_>>()
+            .join("|")
     }
 
+    /// Required slot.
     #[must_use]
-    pub(in crate) fn supports_here(self) -> bool {
-        super::grammar::accepts_long(self, "here") && self != Command::Watch
-    }
-
-    #[must_use]
-    pub fn supports_apply(self) -> bool {
-        super::grammar::accepts_long(self, "apply")
-    }
-
-    #[must_use]
-    pub(in crate) fn supports_fail_on(self) -> bool {
-        super::grammar::accepts_long(self, "fail-on")
-            && !matches!(self, Command::Watch | Command::Bench)
-    }
-
-    #[must_use]
-    pub fn describe(self) -> &'static str {
-        self.meta().describe
-    }
-
-    #[must_use]
-    pub fn usage(self) -> &'static str {
-        self.meta().usage
-    }
-
-    #[must_use]
-    pub(in crate) fn required_slot(self) -> Option<&'static str> {
+    #[inline]
+    pub fn required_slot(self) -> Option<&'static str> {
         let rest = self.usage().strip_prefix("Usage: dx ")?.split_once(' ')?.1;
         let mut slot: Option<(usize, usize)> = None;
-        let mut offset = 0;
+        let mut offset: usize = 0;
         for word in rest.split(' ') {
             if let Some(at) = word
                 .strip_prefix("[<")
                 .filter(|_| !word.contains(">]"))
                 .and_then(|inner| inner.find('>'))
             {
-                slot = Some((offset + 1, offset + 3 + at));
+                slot = Some((
+                    offset.saturating_add(1),
+                    offset.saturating_add(3).saturating_add(at),
+                ));
                 break;
             }
-            if word.starts_with('<') && !word.contains(']') {
+            let continues_slot = word.starts_with('<') && !word.contains(']');
+            if continues_slot {
                 let start = slot.map_or(offset, |(start, _)| start);
-                slot = Some((start, offset + word.len()));
-            } else if !(word.starts_with('[') && slot.is_none()) {
+                slot = Some((start, offset.saturating_add(word.len())));
+            }
+            if !continues_slot && (!word.starts_with('[') || slot.is_some()) {
                 break;
             }
-            offset += word.len() + 1;
+            offset = offset.saturating_add(word.len()).saturating_add(1);
         }
         let (start, end) = slot?;
-        let slot = rest.get(start..end)?.trim();
-        (!slot.is_empty()).then_some(slot)
+        let slot_second = rest.get(start..end)?.trim();
+        (!slot_second.is_empty()).then_some(slot_second)
     }
 
+    /// Scope policy.
     #[must_use]
-    pub(in crate) fn scopes_text(self) -> &'static str {
+    #[inline]
+    pub fn scope_policy(self) -> &'static str {
+        self.meta().scope_policy
+    }
+
+    /// Scopes text.
+    #[must_use]
+    #[inline]
+    pub fn scopes_text(self) -> &'static str {
         self.meta().scopes
     }
 
-    pub(in crate) fn allows_labels(self, prior_len: usize) -> bool {
-        match self.meta().labels {
-            LabelsPolicy::Always => true,
-            LabelsPolicy::Never => false,
-            LabelsPolicy::OnlyEmpty => prior_len == 0,
-            LabelsPolicy::OnlyNonEmpty => prior_len > 0,
-        }
-    }
-}
-
-#[cfg(test)]
-pub(in crate) mod owners {
-    use super::Command::{self, *};
-
-    pub(in crate) const APPLY_COMMANDS: [Command; 11] = [
-        Lint, Typecheck, Format, Generate, Deploy, Check, Update, Init, Upgrade, Watch, Worktree,
-    ];
-    pub(in crate) const BUILD_MODE_OWNERS: [Command; 6] = [Build, Test, Run, Deploy, Watch, Fetch];
-    pub(in crate) const AFFECTED_OWNERS: [Command; 12] = [
-        Security, License, Lint, Typecheck, Format, Generate, Build, Test, Coverage, Deploy, Check,
-        Fetch,
-    ];
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_json_command_writes_the_common_envelope() {
-        use clap::ValueEnum;
-        for command in Command::value_variants()
-            .iter()
-            .copied()
-            .filter(|c| c.output_caps().json)
-        {
-            let name = command.name();
-            let started = dx_output::command_started(name, "default").expect("started");
-            assert_eq!(
-                started.to_string(),
-                format!(
-                    r#"{{"command":"{name}","event":"command_started","mode":"default","schema":{{"major":{},"minor":{}}}}}"#,
-                    dx_output::SCHEMA_MAJOR,
-                    dx_output::SCHEMA_MINOR
-                ),
-                "dx {name} command_started"
-            );
-            for (code, status) in [(0, "ok"), (1, "failed"), (3, "failed")] {
-                let finished =
-                    dx_output::command_finished(code, &dx_output::FinishedCounts::default());
-                assert_eq!(
-                    finished.to_string(),
-                    format!(
-                        r#"{{"event":"command_finished","exit_code":{code},"schema":{{"major":{},"minor":{}}},"status":"{status}"}}"#,
-                        dx_output::SCHEMA_MAJOR,
-                        dx_output::SCHEMA_MINOR
-                    ),
-                    "dx {name} command_finished"
-                );
-            }
-        }
+    /// Supports apply.
+    #[must_use]
+    #[inline]
+    pub fn supports_apply(self) -> bool {
+        super::grammar::accepts_long(self, "apply")
     }
 
-    #[test]
-    fn support_sets_are_pinned() {
-        use clap::ValueEnum;
-        let all = Command::value_variants();
-        let set = |pred: fn(Command) -> bool| -> Vec<Command> {
-            all.iter().copied().filter(|c| pred(*c)).collect()
-        };
-        let json: Vec<Command> = all
-            .iter()
-            .copied()
-            .filter(|c| !matches!(c, Command::Deploy | Command::Completion))
-            .collect();
-        assert_eq!(set(Command::supports_json), json);
-        for command in all {
-            assert_eq!(
-                command.output_caps().json,
-                super::super::grammar::accepts_long(*command, "output"),
-                "dx {} output capability",
-                command.name()
-            );
-            assert!(command.output_caps().json || !command.output_caps().streamed);
-        }
-        let in_order = |names: &[Command]| -> Vec<Command> {
-            all.iter().copied().filter(|c| names.contains(c)).collect()
-        };
-        assert_eq!(
-            set(Command::supports_diff),
-            in_order(&[
-                Command::Lint,
-                Command::Typecheck,
-                Command::Format,
-                Command::Generate,
-                Command::Check,
-                Command::Watch
-            ])
-        );
-        assert_eq!(
-            set(Command::supports_here),
-            in_order(&[
-                Command::Security,
-                Command::License,
-                Command::Lint,
-                Command::Typecheck,
-                Command::Format,
-                Command::Generate,
-                Command::Build,
-                Command::Test,
-                Command::Coverage,
-                Command::Bench,
-                Command::Check,
-                Command::Docs,
-                Command::Fuzz,
-                Command::Fetch
-            ])
-        );
-        assert_eq!(
-            set(Command::supports_fail_on),
-            in_order(&[
-                Command::Security,
-                Command::License,
-                Command::Lint,
-                Command::Typecheck,
-                Command::Format,
-                Command::Coverage,
-                Command::Check,
-                Command::Update
-            ])
-        );
+    /// Supports diff.
+    #[must_use]
+    #[inline]
+    pub fn supports_diff(self) -> bool {
+        super::grammar::accepts_long(self, "diff")
     }
 
-    #[test]
-    fn apply_commands_are_exactly_the_grammar_apply_owners() {
-        use super::owners::APPLY_COMMANDS;
-        use clap::ValueEnum;
-        for command in Command::value_variants() {
-            assert_eq!(
-                APPLY_COMMANDS.contains(command),
-                command.supports_apply(),
-                "{command:?}"
-            );
-        }
+    /// Supports fail on.
+    #[must_use]
+    #[inline]
+    pub fn supports_fail_on(self) -> bool {
+        super::grammar::accepts_long(self, "fail-on") && !matches!(self, Self::Watch | Self::Bench)
     }
 
-    #[test]
-    fn command_names_are_stable() {
-        assert_eq!(Command::Security.name(), "security");
-        assert_eq!(Command::License.name(), "license");
-        assert_eq!(Command::Update.name(), "update");
-        assert_eq!(Command::Upgrade.name(), "upgrade");
-        assert!(Command::Upgrade.is_adoption());
-        assert!(Command::Upgrade.supports_json());
-        assert!(!Command::Upgrade.supports_diff());
-        assert_eq!(Command::Lint.name(), "lint");
-        assert_eq!(Command::Typecheck.name(), "typecheck");
-        assert_eq!(Command::Format.name(), "format");
-        assert_eq!(Command::Generate.name(), "generate");
-        assert_eq!(Command::Build.name(), "build");
-        assert_eq!(Command::Test.name(), "test");
-        assert_eq!(Command::Coverage.name(), "coverage");
-        assert_eq!(Command::Bench.name(), "bench");
-        assert_eq!(Command::Run.name(), "run");
-        assert_eq!(Command::Sync.name(), "sync");
-        assert!(Command::Sync.is_managed());
-        assert!(!Command::Sync.is_adoption());
-        assert!(!Command::Clean.is_managed());
-        assert_eq!(Command::Docs.name(), "docs");
-        assert!(!Command::Docs.is_adoption());
-        assert!(!Command::Docs.is_managed());
-        assert!(Command::Docs.supports_json());
-        assert!(!Command::Docs.supports_diff());
-        assert!(Command::Docs.supports_here());
+    /// Supports here.
+    #[must_use]
+    #[inline]
+    pub fn supports_here(self) -> bool {
+        super::grammar::accepts_long(self, "here") && self != Self::Watch
     }
 
-    #[test]
-    fn command_names_are_clap_value_enum() {
-        use clap::ValueEnum;
-        let commands = [
-            Command::Security,
-            Command::License,
-            Command::Lint,
-            Command::Typecheck,
-            Command::Format,
-            Command::Generate,
-            Command::Build,
-            Command::Test,
-            Command::Coverage,
-            Command::Bench,
-            Command::Run,
-            Command::Deploy,
-            Command::Check,
-            Command::Clean,
-            Command::Update,
-            Command::Sync,
-            Command::Init,
-            Command::Upgrade,
-            Command::Status,
-            Command::Watch,
-            Command::Completion,
-            Command::Docs,
-            Command::Worktree,
-            Command::Fuzz,
-            Command::Config,
-            Command::Fetch,
-            Command::Lock,
-        ];
-        assert_eq!(commands.len(), Command::value_variants().len());
-        for command in commands {
-            assert_eq!(Command::parse(command.name()), Some(command));
-            assert_eq!(
-                command.to_possible_value().expect("named").get_name(),
-                command.name()
-            );
-        }
-        assert_eq!(Command::parse("Lint"), None);
-        assert_eq!(Command::parse("type-check"), None);
-        assert_eq!(Command::parse("dx"), None);
+    /// Supports json.
+    #[must_use]
+    #[inline]
+    pub const fn supports_json(self) -> bool {
+        self.output_caps().json
     }
 
-    #[test]
-    fn registry_names_round_trip_and_reject_excluded_commands() {
-        use clap::ValueEnum;
-        for command in Command::value_variants() {
-            assert_eq!(Command::parse(command.name()), Some(*command));
-        }
-        for excluded in ["doctor", "configure", "bogus"] {
-            assert_eq!(
-                Command::parse(excluded),
-                None,
-                "{excluded} must stay rejected as unknown"
-            );
-        }
+    /// Usage.
+    #[must_use]
+    #[inline]
+    pub fn usage(self) -> &'static str {
+        self.meta().usage
     }
 
-    #[test]
-    fn help_names_check_default_and_apply() {
-        assert!(
-            Command::Check.describe().contains("check by default"),
-            "check help must name its check default"
-        );
-        for command in [
-            Command::Lint,
-            Command::Typecheck,
-            Command::Format,
-            Command::Generate,
-            Command::Check,
-            Command::Update,
-            Command::Init,
-            Command::Upgrade,
-        ] {
-            assert!(
-                command.describe().contains("check by default"),
-                "{command:?} help must name its check default: {}",
-                command.describe()
-            );
-            assert!(
-                command.describe().contains("--apply"),
-                "{command:?} help must name --apply: {}",
-                command.describe()
-            );
-        }
-        for command in [
-            Command::Lint,
-            Command::Typecheck,
-            Command::Format,
-            Command::Generate,
-            Command::Check,
-        ] {
-            assert!(command.supports_diff(), "{command:?} must support --diff");
-        }
-        assert!(!Command::Update.supports_diff());
-    }
-
-    #[test]
-    fn fallback_usage_registry_is_single_sourced() {
-        use clap::ValueEnum;
-        let list = Command::pipe_list();
-        let missing_text = super::super::ArgsError::MissingCommand.to_string();
-        let unknown_text = super::super::help::unknown_command_text("bogus");
-        assert!(
-            missing_text.contains(&list),
-            "ArgsError::MissingCommand drifted from pipe_list: {missing_text}"
-        );
-        for command in Command::value_variants() {
-            assert!(
-                unknown_text.contains(command.name()),
-                "clap must name {} when the command is unknown: {unknown_text}",
-                command.name()
-            );
-        }
-        assert_eq!(
-            list,
-            "security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch|lock",
-            "pipe_list order must match declaration order"
-        );
-    }
-
-    #[test]
-    fn scope_defaults_partition_covers_all_commands() {
-        use clap::ValueEnum;
-        for command in Command::value_variants() {
-            let policy = command.scope_policy();
-            assert!(
-                [
-                    "default-//...",
-                    "default-repo",
-                    "default-repo|exact-label",
-                    "require",
-                    "require-file+label",
-                    "require-label",
-                    "selector-default-all",
-                    "reject",
-                    "optional-name",
-                ]
-                .contains(&policy),
-                "{command:?} has unknown scope policy {policy}"
-            );
-            if command.supports_here() {
-                assert!(
-                    policy.starts_with("default-"),
-                    "{command:?} supports --here so policy must be default-*: {policy}"
-                );
-            }
-            if command.is_managed() {
-                assert_eq!(
-                    policy, "default-repo|exact-label",
-                    "{command:?} managed policy must stay exact-label"
-                );
-            }
-            if command.is_adoption()
-                && matches!(
-                    command,
-                    Command::Status | Command::Upgrade | Command::Completion | Command::Config
-                )
-            {
-                assert!(
-                    policy == "reject" || policy == "require",
-                    "{command:?} adoption scope must be reject/require: {policy}"
-                );
-            }
-        }
-        assert_eq!(Command::Run.scope_policy(), "require");
-        assert_eq!(Command::Deploy.scope_policy(), "require-label");
-        assert_eq!(Command::Clean.scope_policy(), "reject");
-        assert_eq!(Command::Update.scope_policy(), "selector-default-all");
-    }
-
-    #[test]
-    fn watch_usage_shows_app_args_after_dashes() {
-        let usage = Command::Watch.meta().usage;
-        assert!(!usage.contains("--app-args"), "{usage}");
-        assert!(usage.contains("-- bazel-options|app-args ..."), "{usage}");
-    }
-
-    #[test]
-    fn value_sets_and_man_parity_are_pinned() {
-        use clap::ValueEnum;
-        let bad_output = super::super::ArgsError::BadOutput {
-            value: "yaml".to_owned(),
-        }
-        .to_string();
-        assert!(
-            bad_output.contains("text|json"),
-            "output value set drifted: {bad_output}"
-        );
-        let bad_fail = super::super::ArgsError::BadFailOn {
-            value: "never".to_owned(),
-        }
-        .to_string();
-        assert!(
-            bad_fail.contains("info|warning|error"),
-            "fail-on value set drifted: {bad_fail}"
-        );
-        let bad_color = super::super::ArgsError::BadColor {
-            value: "bright".to_owned(),
-        }
-        .to_string();
-        assert!(
-            bad_color.contains("auto|always|never"),
-            "color value set drifted: {bad_color}"
-        );
-        assert_eq!(
-            super::super::completion::COMPLETION_SHELLS,
-            &["bash", "zsh", "fish", "powershell"],
-            "shell value set changed; update docs plus fixtures"
-        );
-        let root = super::super::grammar::cli_command();
-        let mut text = String::new();
-        for command in Command::value_variants() {
-            let sub = root
-                .find_subcommand(command.name())
-                .unwrap_or_else(|| panic!("dx has no {} subcommand", command.name()));
-            let man = clap_mangen::Man::new(sub.clone());
-            let mut buffer = Vec::new();
-            man.render(&mut buffer).expect("man renders");
-            text.push_str(&String::from_utf8(buffer).expect("man utf8"));
-        }
-        for command in Command::value_variants() {
-            assert!(
-                text.contains(command.name()),
-                "man missing command {}",
-                command.name()
-            );
-        }
-        for stem in ["output", "fail", "here", "color", "host", "open"] {
-            assert!(text.contains(stem), "man missing flag stem {stem}");
-        }
-    }
-
-    #[test]
-    fn dx_man_page_sections_every_command() {
-        use clap::ValueEnum;
-        let bytes = super::super::grammar::man_page().expect("man page renders");
-        let page = String::from_utf8(bytes).expect("man page is utf-8");
-        assert!(
-            page.contains(".SH SUBCOMMANDS"),
-            "man/dx.1 has no SUBCOMMANDS section:\n{page}"
-        );
-        let mut sections: Vec<String> = page
-            .lines()
-            .filter_map(|line| line.strip_prefix("dx\\-"))
-            .filter_map(|rest| rest.strip_suffix("(1)"))
-            .map(|name| name.replace("\\-", "-"))
-            .collect();
-        sections.sort_unstable();
-        let mut expected: Vec<String> = Command::value_variants()
-            .iter()
-            .map(|command| command.name().to_owned())
-            .collect();
-        expected.sort_unstable();
-        assert_eq!(
-            sections, expected,
-            "man/dx.1 must section every command exactly once"
-        );
-        for command in Command::value_variants() {
-            let describe = command.describe().replace('-', "\\-");
-            assert!(
-                page.contains(&describe),
-                "man/dx.1 never describes dx {}: {describe}",
-                command.name()
-            );
-        }
-    }
-
-    #[test]
-    fn required_slot_reads_whole_words_of_the_usage_tail() {
-        use clap::ValueEnum;
-        for command in Command::value_variants() {
-            let Some(slot) = command.required_slot() else {
-                continue;
-            };
-            let tail = command
-                .usage()
-                .strip_prefix("Usage: dx ")
-                .and_then(|rest| rest.split_once(' ').map(|(_, tail)| tail))
-                .unwrap_or_default();
-            let width = slot.split(' ').count();
-            let runs = [Some(tail), tail.strip_prefix('[')]
-                .into_iter()
-                .flatten()
-                .any(|candidate| {
-                    let words: Vec<&str> = candidate.split(' ').collect();
-                    words.len() >= width
-                        && (0..=words.len() - width)
-                            .any(|start| words[start..start + width].join(" ") == slot)
-                });
-            assert!(
-                runs,
-                "dx {}: {slot:?} is not a whole-word run of {tail:?}",
-                command.name()
-            );
-        }
-    }
-
-    #[test]
-    fn every_command_that_needs_a_positional_spells_it_in_its_usage() {
-        use clap::ValueEnum;
-        let mut required: Vec<(&str, Option<&str>)> = Command::value_variants()
-            .iter()
-            .filter(|command| matches!(command, Command::Completion | Command::Watch))
-            .map(|command| (command.name(), command.required_slot()))
-            .collect();
-        required.sort_unstable();
-        assert_eq!(
-            required,
-            vec![
-                ("completion", Some("<shell>")),
-                (
-                    "watch",
-                    Some("<build|test|run|lint|typecheck|format|check>")
-                ),
-            ]
-        );
-    }
-
-    #[test]
-    fn table_covers_every_command_exactly_once() {
-        use clap::ValueEnum;
-        assert_eq!(COMMANDS.len(), Command::value_variants().len());
-        for (index, entry) in COMMANDS.iter().enumerate() {
-            assert_eq!(
-                entry.command,
-                Command::value_variants()[index],
-                "table order must match declaration order"
-            );
-            assert_eq!(entry.name, entry.command.meta().name);
-            assert_eq!(entry.describe, entry.command.describe());
-            assert_eq!(entry.usage, entry.command.usage());
-            assert_eq!(entry.scopes, entry.command.scopes_text());
-            assert_eq!(entry.scope_policy, entry.command.scope_policy());
-        }
-        let mut seen: Vec<Command> = Vec::new();
-        for entry in &COMMANDS {
-            assert!(!seen.contains(&entry.command), "duplicate table entry");
-            seen.push(entry.command);
-            assert_ne!(entry.name, "");
-            assert_ne!(entry.describe, "");
-            assert_ne!(entry.usage, "");
-            assert_ne!(entry.scopes, "");
-        }
-    }
-
-    #[test]
-    fn reject_scope_policy_help_says_no_scopes() {
-        for entry in COMMANDS
-            .iter()
-            .filter(|entry| entry.scope_policy == "reject")
-        {
-            assert!(
-                entry.scopes.starts_with("Scopes: none"),
-                "{} rejects scopes but its help advertises them: {}",
-                entry.name,
-                entry.scopes
-            );
-        }
-    }
-
-    #[test]
-    fn every_workflow_verb_is_the_command_it_runs() {
-        use clap::ValueEnum;
-        let mut verbs: Vec<&'static str> = Vec::new();
-        for command in Command::value_variants() {
-            let Some(verb) = command.workflow_verb() else {
-                continue;
-            };
-            assert_eq!(
-                verb.name(),
-                command.name(),
-                "{command:?} runs bazel {} but is spelled {}",
-                verb.name(),
-                command.name()
-            );
-            verbs.push(verb.name());
-        }
-        verbs.sort_unstable();
-        assert_eq!(
-            verbs,
-            ["bench", "build", "coverage", "fetch", "run", "test"]
-        );
-        assert_eq!(WorkflowVerb::Vendor.bazel_command(), "vendor");
-        assert!(WorkflowVerb::Test.collects_reports());
-        assert!(WorkflowVerb::Coverage.collects_reports());
-        assert!(!WorkflowVerb::Build.collects_reports());
-        assert!(!WorkflowVerb::Run.collects_reports());
-        assert!(!WorkflowVerb::Fetch.collects_reports());
-        assert!(!WorkflowVerb::Vendor.collects_reports());
+    /// Workflow verb.
+    #[must_use]
+    #[inline]
+    pub fn workflow_verb(self) -> Option<WorkflowVerb> {
+        self.meta().workflow_verb
     }
 }

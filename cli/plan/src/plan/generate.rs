@@ -1,271 +1,7 @@
-use dx_error::DxError;
-use dx_path::label::{Label, Repo};
-use dx_process::describe_scope;
-
-use super::{BuildPlan, bazel_argv, rules_dx_label, workflow_scope_labels};
-use crate::resolve::ResolvedScope;
-
-#[must_use]
-pub(in crate) fn generate_target(check: bool) -> String {
-    rules_dx_label(dx_families::repo_relative(if check {
-        dx_families::GENERATE_CHECK
-    } else {
-        dx_families::GENERATE
-    }))
-}
-
-pub const GENERATE_ENV_INTENDED: &str = "DX_GENERATE_INTENDED";
-pub const GENERATE_ENV_SCOPE: &str = "DX_GENERATE_SCOPE";
-pub const GENERATE_ENV_MODE: &str = "DX_GENERATE_MODE";
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate) struct GenerateScopeElement {
-    pub element: String,
-    pub dirs: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-struct Traversal {
-    dir: String,
-    recursive: bool,
-}
-
-impl Traversal {
-    fn repo_wide() -> Self {
-        Traversal {
-            dir: String::new(),
-            recursive: true,
-        }
-    }
-
-    fn is_repo_wide(&self) -> bool {
-        self.recursive && self.dir.is_empty()
-    }
-
-    fn covers(&self, other: &Traversal) -> bool {
-        if self.dir == other.dir {
-            return self.recursive || !other.recursive;
-        }
-        self.recursive && (self.dir.is_empty() || other.dir.starts_with(&format!("{}/", self.dir)))
-    }
-
-    fn pattern(&self) -> String {
-        match (self.recursive, self.dir.is_empty()) {
-            (true, true) => "//...".to_owned(),
-            (true, false) => format!("//{}/...", self.dir),
-            (false, _) => format!("//{}:all", self.dir),
-        }
-    }
-}
-
-fn generate_traversal(target: &str) -> Traversal {
-    let Some(label) = Label::parse(target) else {
-        return Traversal::repo_wide();
-    };
-    match label.repo {
-        Repo::Local | Repo::Apparent("") | Repo::Canonical("") if !label.relative => {}
-        Repo::Local | Repo::Apparent(_) | Repo::Canonical(_) => return Traversal::repo_wide(),
-    }
-    if label.package == "..." {
-        return Traversal::repo_wide();
-    }
-    match label.package.strip_suffix("/...") {
-        Some(dir) => Traversal {
-            dir: dir.to_owned(),
-            recursive: true,
-        },
-        None => Traversal {
-            dir: label.package.to_owned(),
-            recursive: false,
-        },
-    }
-}
-
-fn generate_traversal_dir(target: &str) -> String {
-    generate_traversal(target).dir
-}
-
-fn collapse(mut traversals: Vec<Traversal>) -> Vec<Traversal> {
-    if traversals.iter().any(Traversal::is_repo_wide) {
-        return vec![Traversal::repo_wide()];
-    }
-    traversals.sort();
-    traversals.dedup();
-    let kept: Vec<Traversal> = traversals
-        .iter()
-        .filter(|walk| {
-            !traversals
-                .iter()
-                .any(|other| other != *walk && other.covers(walk))
-        })
-        .cloned()
-        .collect();
-    kept
-}
-
-pub fn generate_package_scope(targets: &[String]) -> Vec<String> {
-    collapse(
-        targets
-            .iter()
-            .map(|target| generate_traversal(target))
-            .collect(),
-    )
-    .iter()
-    .map(Traversal::pattern)
-    .collect()
-}
-
-pub fn generate_package_scope_within(patterns: &[String], scope: &[String]) -> Vec<String> {
-    let scope: Vec<Traversal> = scope
-        .iter()
-        .map(|entry| generate_traversal(entry))
-        .collect();
-    let mut kept = Vec::new();
-    for pattern in patterns {
-        let walk = generate_traversal(pattern);
-        for entry in &scope {
-            if entry.covers(&walk) {
-                kept.push(walk.clone());
-            } else if walk.covers(entry) {
-                kept.push(entry.clone());
-            }
-        }
-    }
-    collapse(kept).iter().map(Traversal::pattern).collect()
-}
-
-#[must_use]
-pub(in crate) fn generate_scope_elements(resolved: &ResolvedScope) -> Vec<GenerateScopeElement> {
-    let (_, labels) = workflow_scope_labels(resolved);
-    labels
-        .iter()
-        .map(|target| GenerateScopeElement {
-            element: target.clone(),
-            dirs: vec![generate_traversal_dir(target)],
-        })
-        .collect()
-}
-
-#[must_use]
-pub fn generate_scope_json(resolved: &ResolvedScope) -> String {
-    let items: Vec<serde_json::Value> = generate_scope_elements(resolved)
-        .iter()
-        .map(|element| {
-            serde_json::json!({"element": element.element.clone(), "dirs": element.dirs.clone()})
-        })
-        .collect();
-    serde_json::Value::Array(items).to_string()
-}
-
-fn generate_traversals(resolved: &ResolvedScope) -> Vec<Traversal> {
-    let (_, labels) = workflow_scope_labels(resolved);
-    collapse(
-        labels
-            .iter()
-            .map(|target| generate_traversal(target))
-            .collect(),
-    )
-}
-
-#[must_use]
-pub fn generate_scope_visits(resolved: &ResolvedScope, dir: &str) -> bool {
-    let package = Traversal {
-        dir: if dir == "." {
-            String::new()
-        } else {
-            dir.to_owned()
-        },
-        recursive: false,
-    };
-    generate_traversals(resolved)
-        .iter()
-        .any(|walk| walk.covers(&package))
-}
-
-#[must_use]
-pub fn generate_traversal_dirs(resolved: &ResolvedScope) -> Vec<String> {
-    generate_traversals(resolved)
-        .into_iter()
-        .map(|walk| walk.dir)
-        .collect()
-}
-
-pub(in crate) fn generate_exclude_dirs(resolved: &ResolvedScope) -> Vec<String> {
-    let mut dirs: Vec<String> = resolved
-        .excluded
-        .iter()
-        .filter_map(|pattern| dx_config::conventions::recursive_dir(pattern))
-        .map(str::to_owned)
-        .collect();
-    dirs.sort();
-    dirs.dedup();
-    dirs
-}
-
-pub fn plan_generate(
-    resolved: &ResolvedScope,
-    bazel_options: &[String],
-    check: bool,
-    startup_options: &[String],
-    patch: Option<&str>,
-) -> Result<BuildPlan, DxError> {
-    let mut argv = bazel_argv(
-        "run",
-        bazel_options,
-        &[],
-        &[],
-        &[generate_target(check)],
-        startup_options,
-    )?;
-    let args = gazelle_args(resolved, patch.filter(|_| check));
-    if !args.is_empty() {
-        argv.push("--".to_owned());
-        argv.extend(args);
-    }
-    Ok(BuildPlan {
-        argv,
-        summary: generate_summary(resolved),
-    })
-}
-
-fn gazelle_args(resolved: &ResolvedScope, patch: Option<&str>) -> Vec<String> {
-    let walks = generate_traversals(resolved);
-    let root_only = walks.iter().any(Traversal::is_repo_wide);
-    let mut args: Vec<String> = patch
-        .map(|patch| format!("-patch={patch}"))
-        .into_iter()
-        .collect();
-    if root_only {
-        args.extend(
-            generate_exclude_dirs(resolved)
-                .iter()
-                .map(|dir| format!("-exclude={dir}")),
-        );
-    } else if !walks.is_empty() {
-        if !walks.iter().any(|walk| walk.recursive) {
-            args.push("-r=false".to_owned());
-        }
-        args.extend(walks.into_iter().map(|walk| {
-            if walk.dir.is_empty() {
-                ".".to_owned()
-            } else if walk.dir.starts_with('-') {
-                format!("./{}", walk.dir)
-            } else {
-                walk.dir
-            }
-        }));
-    }
-    args
-}
-
-fn generate_summary(resolved: &ResolvedScope) -> String {
-    let (scope, _) = workflow_scope_labels(resolved);
-    format!("Running generate for {}", describe_scope(&scope))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::resolve::exclude;
     use dx_process::Scope;
     use dx_testing::cli::strings;
 
@@ -310,9 +46,9 @@ mod tests {
             excluded: strings(&["//third_party/..."]),
             ..resolved(&["//a:one"])
         };
-        let plan = plan_generate(&scoped, &[], false, &[], None).expect("plan");
+        let plan_second = plan_generate(&scoped, &[], false, &[], None).expect("plan");
         assert_eq!(
-            plan.argv[plan.argv.len() - 3..],
+            plan_second.argv[plan_second.argv.len() - 3..],
             strings(&["--", "-r=false", "a"])
         );
     }
@@ -405,10 +141,11 @@ mod tests {
             strings(&["--", "-r=false", "."])
         );
         assert_eq!(plan.summary, "Running generate for //:foo");
-        let plan = plan_generate(&resolved(&["//..."]), &[], false, &[], None).expect("plan");
+        let plan_second =
+            plan_generate(&resolved(&["//..."]), &[], false, &[], None).expect("plan");
         assert!(
-            !plan.argv.contains(&"--".to_owned()),
-            "root traversal needs no positional arguments: {plan:?}"
+            !plan_second.argv.contains(&"--".to_owned()),
+            "root traversal needs no positional arguments: {plan_second:?}"
         );
     }
 
@@ -523,7 +260,7 @@ mod tests {
             generate_package_scope(&strings(&["@ext//p:t", "//b:y"])),
             strings(&["//..."])
         );
-        assert_eq!(generate_package_scope(&[]), [] as [String; 0]);
+        assert_eq!(generate_package_scope(&[]), Vec::<String>::new());
     }
 
     #[test]
@@ -575,13 +312,13 @@ mod tests {
         );
         assert_eq!(
             within(&["//svc:all"], &["//svc/api/...", "//web:all"]),
-            [] as [String; 0]
+            Vec::<String>::new()
         );
     }
 
     #[test]
     fn excluded_dirs_are_not_traversed() {
-        let resolved = crate::resolve::exclude::apply(
+        let resolved = exclude::apply(
             resolved(&["//app/...", "//third_party/x/..."]),
             &strings(&["//third_party/..."]),
             &strings(&["app", "third_party/x"]),
@@ -607,4 +344,299 @@ mod tests {
             );
         }
     }
+}
+use dx_error::DxError;
+use dx_path::label::{Label, Repo};
+use dx_process::describe_scope;
+
+use super::{BuildPlan, bazel_argv, rules_dx_label, workflow_scope_labels};
+use crate::resolve::ResolvedScope;
+use dx_config::conventions;
+
+/// Generate env intended.
+pub const GENERATE_ENV_INTENDED: &str = "DX_GENERATE_INTENDED";
+/// Generate env scope.
+pub const GENERATE_ENV_SCOPE: &str = "DX_GENERATE_SCOPE";
+/// Generate env mode.
+pub const GENERATE_ENV_MODE: &str = "DX_GENERATE_MODE";
+
+/// Generate scope element.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GenerateScopeElement {
+    /// Dirs.
+    pub dirs: Vec<String>,
+    /// Element.
+    pub element: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Traversal {
+    dir: String,
+    recursive: bool,
+}
+
+impl Traversal {
+    fn covers(&self, other: &Self) -> bool {
+        if self.dir == other.dir {
+            return self.recursive || !other.recursive;
+        }
+        self.recursive && (self.dir.is_empty() || other.dir.starts_with(&format!("{}/", self.dir)))
+    }
+
+    const fn is_repo_wide(&self) -> bool {
+        self.recursive && self.dir.is_empty()
+    }
+
+    fn pattern(&self) -> String {
+        match (self.recursive, self.dir.is_empty()) {
+            (true, true) => "//...".to_owned(),
+            (true, false) => format!("//{}/...", self.dir),
+            (false, _) => format!("//{}:all", self.dir),
+        }
+    }
+    const fn repo_wide() -> Self {
+        Self {
+            dir: String::new(),
+            recursive: true,
+        }
+    }
+}
+
+/// Generate target.
+#[must_use]
+#[inline]
+pub fn generate_target(check: bool) -> String {
+    rules_dx_label(dx_families::repo_relative(if check {
+        dx_families::GENERATE_CHECK
+    } else {
+        dx_families::GENERATE
+    }))
+}
+
+fn generate_traversal(target: &str) -> Traversal {
+    let Some(label) = Label::parse(target) else {
+        return Traversal::repo_wide();
+    };
+    match label.repo {
+        Repo::Local | Repo::Apparent("") | Repo::Canonical("") if !label.relative => {}
+        Repo::Local | Repo::Apparent(_) | Repo::Canonical(_) => return Traversal::repo_wide(),
+    }
+    if label.package == "..." {
+        return Traversal::repo_wide();
+    }
+    label.package.strip_suffix("/...").map_or_else(
+        || Traversal {
+            dir: label.package.to_owned(),
+            recursive: false,
+        },
+        |dir| Traversal {
+            dir: dir.to_owned(),
+            recursive: true,
+        },
+    )
+}
+
+fn generate_traversal_dir(target: &str) -> String {
+    generate_traversal(target).dir
+}
+
+fn collapse(mut traversals: Vec<Traversal>) -> Vec<Traversal> {
+    if traversals.iter().any(Traversal::is_repo_wide) {
+        return vec![Traversal::repo_wide()];
+    }
+    traversals.sort();
+    traversals.dedup();
+    let kept: Vec<Traversal> = traversals
+        .iter()
+        .filter(|walk| {
+            !traversals
+                .iter()
+                .any(|other| other != *walk && other.covers(walk))
+        })
+        .cloned()
+        .collect();
+    kept
+}
+
+/// Generate package scope.
+#[inline]
+pub fn generate_package_scope(targets: &[String]) -> Vec<String> {
+    collapse(
+        targets
+            .iter()
+            .map(|target| generate_traversal(target))
+            .collect(),
+    )
+    .iter()
+    .map(Traversal::pattern)
+    .collect()
+}
+
+/// Generate package scope within.
+#[inline]
+pub fn generate_package_scope_within(patterns: &[String], scope: &[String]) -> Vec<String> {
+    let scope_second: Vec<Traversal> = scope
+        .iter()
+        .map(|entry| generate_traversal(entry))
+        .collect();
+    let mut kept = Vec::new();
+    for pattern in patterns {
+        let walk = generate_traversal(pattern);
+        for entry in &scope_second {
+            let covered = entry.covers(&walk);
+            if covered {
+                kept.push(walk.clone());
+            }
+            if !covered && walk.covers(entry) {
+                kept.push(entry.clone());
+            }
+        }
+    }
+    collapse(kept).iter().map(Traversal::pattern).collect()
+}
+
+/// Generate scope elements.
+#[must_use]
+#[inline]
+pub fn generate_scope_elements(resolved: &ResolvedScope) -> Vec<GenerateScopeElement> {
+    let (_, labels) = workflow_scope_labels(resolved);
+    labels
+        .iter()
+        .map(|target| GenerateScopeElement {
+            element: target.clone(),
+            dirs: vec![generate_traversal_dir(target)],
+        })
+        .collect()
+}
+
+/// Generate scope json.
+#[must_use]
+#[inline]
+pub fn generate_scope_json(resolved: &ResolvedScope) -> String {
+    let items: Vec<serde_json::Value> = generate_scope_elements(resolved)
+        .iter()
+        .map(|element| {
+            serde_json::json!({"element": element.element.clone(), "dirs": element.dirs.clone()})
+        })
+        .collect();
+    serde_json::Value::Array(items).to_string()
+}
+
+fn generate_traversals(resolved: &ResolvedScope) -> Vec<Traversal> {
+    let (_, labels) = workflow_scope_labels(resolved);
+    collapse(
+        labels
+            .iter()
+            .map(|target| generate_traversal(target))
+            .collect(),
+    )
+}
+
+/// Generate scope visits.
+#[must_use]
+#[inline]
+pub fn generate_scope_visits(resolved: &ResolvedScope, dir: &str) -> bool {
+    let package = Traversal {
+        dir: if dir == "." {
+            String::new()
+        } else {
+            dir.to_owned()
+        },
+        recursive: false,
+    };
+    generate_traversals(resolved)
+        .iter()
+        .any(|walk| walk.covers(&package))
+}
+
+/// Generate traversal dirs.
+#[must_use]
+#[inline]
+pub fn generate_traversal_dirs(resolved: &ResolvedScope) -> Vec<String> {
+    generate_traversals(resolved)
+        .into_iter()
+        .map(|walk| walk.dir)
+        .collect()
+}
+
+/// Generate exclude dirs.
+#[inline]
+pub fn generate_exclude_dirs(resolved: &ResolvedScope) -> Vec<String> {
+    let mut dirs: Vec<String> = resolved
+        .excluded
+        .iter()
+        .filter_map(|pattern| conventions::recursive_dir(pattern))
+        .map(str::to_owned)
+        .collect();
+    dirs.sort();
+    dirs.dedup();
+    dirs
+}
+
+/// Plan generate.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn plan_generate(
+    resolved: &ResolvedScope,
+    bazel_options: &[String],
+    check: bool,
+    startup_options: &[String],
+    patch: Option<&str>,
+) -> Result<BuildPlan, DxError> {
+    let mut argv = bazel_argv(
+        "run",
+        bazel_options,
+        &[],
+        &[],
+        &[generate_target(check)],
+        startup_options,
+    )?;
+    let extra = gazelle_args(resolved, patch.filter(|_| check));
+    if !extra.is_empty() {
+        argv.push("--".to_owned());
+        argv.extend(extra);
+    }
+    Ok(BuildPlan {
+        argv,
+        summary: generate_summary(resolved),
+    })
+}
+
+fn gazelle_args(resolved: &ResolvedScope, patch: Option<&str>) -> Vec<String> {
+    let walks = generate_traversals(resolved);
+    let root_only = walks.iter().any(Traversal::is_repo_wide);
+    let mut args: Vec<String> = patch
+        .map(|file| format!("-patch={file}"))
+        .into_iter()
+        .collect();
+    if root_only {
+        args.extend(
+            generate_exclude_dirs(resolved)
+                .iter()
+                .map(|dir| format!("-exclude={dir}")),
+        );
+    }
+    if !root_only && !walks.is_empty() {
+        if !walks.iter().any(|walk| walk.recursive) {
+            args.push("-r=false".to_owned());
+        }
+        args.extend(walks.into_iter().map(|walk| {
+            if walk.dir.is_empty() {
+                ".".to_owned()
+            } else if walk.dir.starts_with('-') {
+                format!("./{}", walk.dir)
+            } else {
+                walk.dir
+            }
+        }));
+    }
+    args
+}
+
+fn generate_summary(resolved: &ResolvedScope) -> String {
+    let (scope, _) = workflow_scope_labels(resolved);
+    format!("Running generate for {}", describe_scope(&scope))
 }

@@ -4,6 +4,12 @@ use super::{
     BootstrapError, Command, Options, default_install_dir, host_launcher, is_plain_date,
     manifest_entry, parse_args, pinned, run,
 };
+use core::error::Error;
+use core::time::Duration;
+use std::fs;
+use std::fs::File;
+use std::fs::Permissions;
+use std::time::SystemTime;
 
 #[test]
 fn every_host_maps_to_the_launcher_its_bundle_carries() {
@@ -141,7 +147,7 @@ fn a_bundle_without_a_bazelisk_dir_is_refused() {
 #[test]
 fn an_unsupported_host_is_refused() {
     let root = dx_test_scratch::scratch("dx-bootstrap-host-").unwrap();
-    std::fs::create_dir_all(root.path().join("bazelisk")).expect("bazelisk dir");
+    fs::create_dir_all(root.path().join("bazelisk")).expect("bazelisk dir");
     let options = Options {
         bundle: Some(root.path().to_string_lossy().into_owned()),
         advisory: None,
@@ -154,7 +160,7 @@ fn an_unsupported_host_is_refused() {
     );
     assert!(matches!(
         refusal(&options, "plan9", "risc-v"),
-        BootstrapError::UnsupportedHost { os: _, arch: _ }
+        BootstrapError::UnsupportedHost(..)
     ));
 }
 
@@ -166,11 +172,11 @@ fn bundle_with_launcher(name: &str, bytes: &[u8]) -> (dx_test_scratch::TempDir, 
 
 fn stage_bundle(root: &Path, bytes: &[u8]) -> Options {
     let bazelisk = root.join("bazelisk");
-    std::fs::create_dir_all(&bazelisk).expect("bazelisk dir");
+    fs::create_dir_all(&bazelisk).expect("bazelisk dir");
     let asset = host_launcher("linux", "x86_64").expect("launcher");
-    std::fs::write(bazelisk.join(asset), bytes).expect("launcher");
+    fs::write(bazelisk.join(asset), bytes).expect("launcher");
     let sum = dx_digest::sha256_file_hex(&bazelisk.join(asset)).expect("digest");
-    std::fs::write(bazelisk.join("SHA256SUMS"), format!("{sum}  {asset}\n")).expect("manifest");
+    fs::write(bazelisk.join("SHA256SUMS"), format!("{sum}  {asset}\n")).expect("manifest");
     Options {
         bundle: Some(root.to_string_lossy().into_owned()),
         advisory: None,
@@ -184,13 +190,12 @@ fn a_non_utf8_launcher_is_installed_byte_for_byte() {
     let bytes = [0x7f, b'E', b'L', b'F', 0xff, 0x80, 0x00, 0xc3, 0x28];
     let (root, options) = bundle_with_launcher("dx-bootstrap-binary-", &bytes);
     run(&options, "linux", "x86_64").expect("bootstrap");
-    let installed =
-        std::fs::read(root.path().join("bin").join("bazel")).expect("installed launcher");
+    let installed = fs::read(root.path().join("bin").join("bazel")).expect("installed launcher");
     assert_eq!(installed, bytes);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        let mode = std::fs::metadata(root.path().join("bin").join("bazel"))
+        let mode = fs::metadata(root.path().join("bin").join("bazel"))
             .expect("metadata")
             .permissions()
             .mode();
@@ -201,21 +206,11 @@ fn a_non_utf8_launcher_is_installed_byte_for_byte() {
 #[test]
 fn a_launcher_that_cannot_be_copied_is_reported() {
     let (root, options) = bundle_with_launcher("dx-bootstrap-copyfail-", b"\xff\xfe");
-    std::fs::create_dir_all(root.path().join("bin").join("bazel")).expect("blocking dir");
+    fs::create_dir_all(root.path().join("bin").join("bazel")).expect("blocking dir");
     let error = refusal(&options, "linux", "x86_64");
     assert!(error.to_string().starts_with("cannot copy "), "{error}");
-    assert!(
-        matches!(
-            error,
-            BootstrapError::Copy {
-                from: _,
-                to: _,
-                source: _
-            }
-        ),
-        "{error:?}"
-    );
-    assert!(core::error::Error::source(&error).is_some());
+    assert!(matches!(error, BootstrapError::Copy(..)), "{error:?}");
+    assert!(Error::source(&error).is_some());
 }
 
 fn args(list: &[&str]) -> Vec<String> {
@@ -230,9 +225,9 @@ fn help_is_its_own_command() {
 
 #[test]
 fn a_bad_argument_is_a_plain_refusal() {
-    let error = parse_args(&args(&["--nope"])).expect_err("unknown flag");
-    assert!(matches!(error, BootstrapError::UnknownArgument(_)));
-    assert_eq!(error.to_string(), "unknown argument '--nope'");
+    let unknown = parse_args(&args(&["--nope"])).expect_err("unknown flag");
+    assert!(matches!(unknown, BootstrapError::UnknownArgument(_)));
+    assert_eq!(unknown.to_string(), "unknown argument '--nope'");
     let error = parse_args(&args(&["--bundle"])).expect_err("flag without value");
     assert!(matches!(error, BootstrapError::FlagNeedsDir(_)));
     assert_eq!(error.to_string(), "--bundle needs a DIR");
@@ -317,11 +312,11 @@ fn a_plain_date_is_a_real_calendar_day() {
 fn an_old_staging_file_from_an_interrupted_install_is_removed() {
     let (root, options) = bundle_with_launcher("dx-bootstrap-stale-", b"launcher");
     let bin = root.path().join("bin");
-    std::fs::create_dir_all(&bin).expect("bin dir");
+    fs::create_dir_all(&bin).expect("bin dir");
     let stale = bin.join(".bazel.abc.tmp");
-    std::fs::write(&stale, b"partial").expect("stale file");
-    let long_ago = std::time::SystemTime::now() - core::time::Duration::from_hours(2);
-    std::fs::File::options()
+    fs::write(&stale, b"partial").expect("stale file");
+    let long_ago = SystemTime::now() - Duration::from_hours(2);
+    File::options()
         .write(true)
         .open(&stale)
         .expect("open stale")
@@ -334,9 +329,9 @@ fn an_old_staging_file_from_an_interrupted_install_is_removed() {
 
 fn fetched_day(root: &Path, day: &str) -> PathBuf {
     let dir = root.join("fetched").join(day);
-    std::fs::create_dir_all(dir.join("trivy").join("db")).expect("trivy dir");
-    std::fs::write(dir.join("cargo.json"), b"[]").expect("cargo advisories");
-    std::fs::write(dir.join("trivy").join("db").join("metadata.json"), b"{}").expect("trivy");
+    fs::create_dir_all(dir.join("trivy").join("db")).expect("trivy dir");
+    fs::write(dir.join("cargo.json"), b"[]").expect("cargo advisories");
+    fs::write(dir.join("trivy").join("db").join("metadata.json"), b"{}").expect("trivy");
     dir
 }
 
@@ -363,12 +358,9 @@ fn a_fetched_advisory_day_is_copied_whole_into_the_workspace() {
     options.advisory = Some(fetched.to_string_lossy().into_owned());
     run(&options, "linux", "x86_64").expect("bootstrap");
     let copied = advisory_dir(&options, "2026-01-01");
+    assert_eq!(fs::read(copied.join("cargo.json")).expect("cargo"), b"[]");
     assert_eq!(
-        std::fs::read(copied.join("cargo.json")).expect("cargo"),
-        b"[]"
-    );
-    assert_eq!(
-        std::fs::read(copied.join("trivy").join("db").join("metadata.json")).expect("trivy"),
+        fs::read(copied.join("trivy").join("db").join("metadata.json")).expect("trivy"),
         b"{}"
     );
 }
@@ -384,15 +376,15 @@ fn read_only_advisory_data_copies_twice() {
         root.path().join("bazelisk").join(asset),
         fetched.join("cargo.json"),
     ] {
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o444)).expect("chmod");
+        fs::set_permissions(&path, Permissions::from_mode(0o444)).expect("chmod");
     }
     options.advisory = Some(fetched.to_string_lossy().into_owned());
     run(&options, "linux", "x86_64").expect("bootstrap");
     run(&options, "linux", "x86_64").expect("bootstrap");
     let copied = advisory_dir(&options, "2026-01-01").join("cargo.json");
-    assert_eq!(std::fs::read(&copied).expect("cargo"), b"[]");
+    assert_eq!(fs::read(&copied).expect("cargo"), b"[]");
     assert_eq!(
-        std::fs::metadata(&copied)
+        fs::metadata(&copied)
             .expect("metadata")
             .permissions()
             .mode()
@@ -427,10 +419,11 @@ fn advisory_data_that_is_not_a_fetched_day_is_refused_before_install() {
 #[test]
 #[cfg(unix)]
 fn a_symlink_in_advisory_data_is_refused() {
+    use std::os::unix::fs::symlink;
     let (root, mut options) = bundle_with_launcher("dx-bootstrap-symlink-", b"launcher");
     let fetched = fetched_day(root.path(), "2026-01-01");
     let link = fetched.join("npm.json");
-    std::os::unix::fs::symlink(fetched.join("cargo.json"), &link).expect("symlink");
+    symlink(fetched.join("cargo.json"), &link).expect("symlink");
     options.advisory = Some(fetched.to_string_lossy().into_owned());
     let error = refusal(&options, "linux", "x86_64");
     assert!(

@@ -1,9 +1,18 @@
 //! Composes the consumer MODULE.bazel from the one `dx init` writes.
-
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 use std::path::Path;
 
 use dx_adopt::user_patches::{MODULES, Module, Patch, apply, plan_with};
+use std::fs;
+
+const USER_PATCHES_INCLUDE: &str = "third_party/rules_dx/rules_dx.MODULE.bazel";
+
+const LICENSE_EXTENSION: &str =
+    "dx_licenses = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")";
+
+const LICENSE_ACCEPT: &str = "dx_licenses.accept(";
+
+const RULES_DX_PATCHES_INCLUDE: &str = "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")";
 
 fn starlark_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
@@ -11,6 +20,7 @@ fn starlark_string(text: &str) -> String {
 
 /// Overrides `rules_dx` with the checkout at `rules_dx`.
 #[must_use]
+#[inline]
 pub fn local_rules_dx(rules_dx: &Path) -> String {
     format!(
         "local_path_override(\n    module_name = \"rules_dx\",\n    path = {},\n)\n",
@@ -20,6 +30,7 @@ pub fn local_rules_dx(rules_dx: &Path) -> String {
 
 /// The root tags that build every `rules_dx` prebuilt from source, for a root that names `rules_dx` as `repo`.
 #[must_use]
+#[inline]
 pub fn rules_dx_from_source(repo: &str) -> String {
     [
         ("dx_prebuilt_source", "core", "dx_prebuilt"),
@@ -28,16 +39,17 @@ pub fn rules_dx_from_source(repo: &str) -> String {
         ("qt_launcher_source", "qt", "qt"),
     ]
     .iter()
-    .map(|(proxy, package, extension)| {
-        format!(
+    .fold(String::new(), |mut out, &(proxy, package, extension)| {
+        out.extend([format!(
             "{proxy} = use_extension(\"@{repo}//{package}:extensions.bzl\", \"{extension}\")\n{proxy}.from_source()\n"
-        )
+        )]);
+        out
     })
-    .collect()
 }
 
 /// Overrides `rules_dx` with the checkout at `rules_dx`, every prebuilt built from source.
 #[must_use]
+#[inline]
 pub fn rules_dx_override(rules_dx: &Path) -> String {
     format!(
         "{}{}",
@@ -48,19 +60,20 @@ pub fn rules_dx_override(rules_dx: &Path) -> String {
 
 /// The workspace rules log contexts of the modules that `module` overrides with `local_path_override`.
 #[must_use]
+#[inline]
 pub fn local_override_repos(module: &str) -> Vec<String> {
     module
         .split("local_path_override(")
         .skip(1)
         .filter_map(|call| {
-            let call = call.split_once(')').map_or(call, |(head, _)| head);
-            let (_, rest) = call.split_once("module_name")?;
-            let rest = rest
+            let args = call.split_once(')').map_or(call, |(head, _)| head);
+            let (_, rest) = args.split_once("module_name")?;
+            let quoted = rest
                 .trim_start()
                 .strip_prefix('=')?
                 .trim_start()
                 .strip_prefix('"')?;
-            let (name, _) = rest.split_once('"')?;
+            let (name, _) = quoted.split_once('"')?;
             Some(format!("repository @@{name}+"))
         })
         .collect()
@@ -71,7 +84,7 @@ fn without_module_line(snippet: &str) -> String {
     let mut lines = snippet.lines().peekable();
     while let Some(line) = lines.peek() {
         if line.starts_with("module(") {
-            lines.next();
+            let _module_line = lines.next();
             let rest: Vec<&str> = lines.collect();
             let mut body = rest.join("\n").trim_start().to_owned();
             body.push('\n');
@@ -80,7 +93,7 @@ fn without_module_line(snippet: &str) -> String {
         if !line.starts_with('#') && !line.trim().is_empty() {
             break;
         }
-        lines.next();
+        let _skipped = lines.next();
     }
     snippet.to_owned()
 }
@@ -94,6 +107,7 @@ fn without_module_line(snippet: &str) -> String {
 /// # Errors
 ///
 /// Returns `Err` when the operation fails.
+#[inline]
 pub fn compose_module(
     snippet: &str,
     module: &str,
@@ -101,18 +115,18 @@ pub fn compose_module(
     fragment: &str,
     rules_dx: &Path,
 ) -> Result<String, String> {
-    let snippet = without_module_line(snippet);
-    let snippet = snippet.as_str();
+    let snippet_text = without_module_line(snippet);
+    let stripped = snippet_text.as_str();
     let needle = "bazel_dep(name = \"rules_dx\", ";
-    if snippet.matches(needle).count() != 1 {
+    if stripped.matches(needle).count() != 1 {
         return Err(format!(
-            "dx init snippet must declare rules_dx exactly once: {snippet}"
+            "dx init snippet must declare rules_dx exactly once: {stripped}"
         ));
     }
     let setup = if repo_name == "rules_dx" {
-        snippet.to_owned()
+        stripped.to_owned()
     } else {
-        snippet
+        stripped
             .replacen(
                 needle,
                 &format!("{needle}repo_name = {}, ", starlark_string(repo_name)),
@@ -138,16 +152,17 @@ pub fn compose_module(
 ///
 /// Returns `Err` when `skip` names a patch `rules_dx` does not give, the workspace MODULE.bazel has
 /// no `rules_dx` dependency, or a file cannot be written.
+#[inline]
 pub fn write_user_patches(workspace: &Path, skip: &[(&str, &str)]) -> Result<String, String> {
-    for (module, file) in skip {
+    for &(module, file) in skip {
         if !MODULES.iter().any(|known| {
-            known.name == *module && known.patches.iter().any(|patch| patch.file == *file)
+            known.name == module && known.patches.iter().any(|patch| patch.file == file)
         }) {
             return Err(format!("rules_dx gives no {module} patch {file}"));
         }
     }
     let modules = MODULES.iter().map(|module| {
-        if !skip.iter().any(|(name, _)| *name == module.name) {
+        if !skip.iter().any(|&(name, _)| name == module.name) {
             return module;
         }
         let patches: Vec<Patch> = module
@@ -168,9 +183,9 @@ pub fn write_user_patches(workspace: &Path, skip: &[(&str, &str)]) -> Result<Str
         }))
     });
     let plan = plan_with(workspace, modules).map_err(|error| error.to_string())?;
-    apply(workspace, &plan).map_err(|error| error.to_string())?;
+    drop(apply(workspace, &plan).map_err(|error| error.to_string())?);
     let include = workspace.join(USER_PATCHES_INCLUDE);
-    std::fs::read_to_string(&include).map_err(|error| {
+    fs::read_to_string(&include).map_err(|error| {
         format!(
             "dx generate wrote no {}: {error}; {}",
             include.display(),
@@ -179,13 +194,12 @@ pub fn write_user_patches(workspace: &Path, skip: &[(&str, &str)]) -> Result<Str
     })
 }
 
-const USER_PATCHES_INCLUDE: &str = "third_party/rules_dx/rules_dx.MODULE.bazel";
-
 /// The files of `<lang>/tests/consumer/` in a consumer.json snapshot, keyed by their path under it.
 ///
 /// # Errors
 ///
 /// Returns `Err` when the snapshot is not a JSON object of path to text.
+#[inline]
 pub fn consumer_fixture(snapshot: &str, lang: &str) -> Result<BTreeMap<String, String>, String> {
     let prefix = format!("{lang}/tests/consumer/");
     let files: BTreeMap<String, String> =
@@ -205,6 +219,7 @@ pub fn consumer_fixture(snapshot: &str, lang: &str) -> Result<BTreeMap<String, S
 ///
 /// Returns `Err` when the snapshot is not a JSON object of path to text, a language has no
 /// fixture files, or a later language's module has lines other than its license accepts.
+#[inline]
 pub fn consumer_fixtures(
     snapshot: &str,
     langs: &[&str],
@@ -244,40 +259,40 @@ pub fn consumer_fixtures(
                 }
                 continue;
             }
-            files.insert(format!("{lang}/{rel}"), text);
+            files.extend([(format!("{lang}/{rel}"), text)]);
         }
     }
     Ok(files)
 }
 
-const LICENSE_EXTENSION: &str =
-    "dx_licenses = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")";
-
-const LICENSE_ACCEPT: &str = "dx_licenses.accept(";
-
-const RULES_DX_PATCHES_INCLUDE: &str = "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")";
-
 /// The fixture module without its comments, `module` and `bazel_dep` lines, which the nested
 /// consumer writes.
 #[must_use]
+#[inline]
 pub fn module_body(module: &str) -> String {
     module
         .lines()
         .filter(|line| {
-            let line = line.trim_start();
-            !line.starts_with('#')
-                && !line.starts_with("module(")
-                && !line.starts_with("bazel_dep(")
+            let trimmed = line.trim_start();
+            !trimmed.starts_with('#')
+                && !trimmed.starts_with("module(")
+                && !trimmed.starts_with("bazel_dep(")
         })
-        .map(|line| format!("{line}\n"))
-        .collect()
+        .fold(String::new(), |mut out, line| {
+            out.extend([format!("{line}\n")]);
+            out
+        })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     const SNIPPET: &str = "bazel_dep(name = \"rules_dx\", version = \"0.0.0\")\nbazel_dep(name = \"rules_cc\", version = \"0.2.22\")\nregister_toolchains(\"@llvm//toolchain:all\")\n";
+
+    const CONSUMER: &str =
+        "module(name = \"m\")\n\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
     #[test]
     fn compose_module_points_snippet_labels_at_the_repo_name() {
@@ -310,13 +325,13 @@ mod tests {
 
     #[test]
     fn local_override_repos_is_empty_without_overrides() {
-        assert_eq!(local_override_repos(SNIPPET), [] as [String; 0]);
+        assert_eq!(local_override_repos(SNIPPET), Vec::<String>::new());
     }
 
     #[test]
     fn local_override_repos_ignores_archive_overrides() {
         let module = "archive_override(\n    module_name = \"rules_flutter\",\n    urls = [\"https://x\"],\n)\n";
-        assert_eq!(local_override_repos(module), [] as [String; 0]);
+        assert_eq!(local_override_repos(module), Vec::<String>::new());
     }
 
     #[test]
@@ -351,13 +366,10 @@ mod tests {
         );
     }
 
-    const CONSUMER: &str =
-        "module(name = \"m\")\n\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
-
     #[test]
     fn user_patches_are_the_ones_dx_generate_gives_without_the_skipped_files() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("MODULE.bazel"), CONSUMER).unwrap();
+        fs::write(dir.path().join("MODULE.bazel"), CONSUMER).unwrap();
         let include =
             write_user_patches(dir.path(), &[("apple_support", "toolchains_gate.patch")]).unwrap();
         assert!(
@@ -369,13 +381,13 @@ mod tests {
         assert!(!patches.join("apple_support.toolchains_gate.patch").exists());
         assert!(!patches.join("rules_flutter.lock_extension.patch").exists());
         assert!(!patches.join("windows_support.pins.patch").exists());
-        write_user_patches(dir.path(), &[]).unwrap();
+        let _include = write_user_patches(dir.path(), &[]).unwrap();
         assert!(
             patches
                 .join("apple_support.toolchains_gate.patch")
                 .is_file()
         );
-        let module = std::fs::read_to_string(dir.path().join("MODULE.bazel")).unwrap();
+        let module = fs::read_to_string(dir.path().join("MODULE.bazel")).unwrap();
         assert_eq!(
             module.matches(RULES_DX_PATCHES_INCLUDE).count(),
             1,
@@ -386,13 +398,13 @@ mod tests {
     #[test]
     fn user_patches_keep_the_include_a_fixture_has() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(
+        fs::write(
             dir.path().join("MODULE.bazel"),
             format!("{CONSUMER}{RULES_DX_PATCHES_INCLUDE}\n"),
         )
         .unwrap();
-        write_user_patches(dir.path(), &[]).unwrap();
-        let module = std::fs::read_to_string(dir.path().join("MODULE.bazel")).unwrap();
+        let _include = write_user_patches(dir.path(), &[]).unwrap();
+        let module = fs::read_to_string(dir.path().join("MODULE.bazel")).unwrap();
         assert_eq!(
             module.matches(RULES_DX_PATCHES_INCLUDE).count(),
             1,
@@ -403,11 +415,11 @@ mod tests {
     #[test]
     fn user_patches_refuse_an_unknown_skip_and_a_module_without_rules_dx() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("MODULE.bazel"), CONSUMER).unwrap();
+        fs::write(dir.path().join("MODULE.bazel"), CONSUMER).unwrap();
         let error = write_user_patches(dir.path(), &[("apple_support", "gone.patch")]).unwrap_err();
         assert!(error.contains("gone.patch"), "{error}");
-        std::fs::write(dir.path().join("MODULE.bazel"), "module(name = \"m\")\n").unwrap();
-        assert!(write_user_patches(dir.path(), &[]).is_err());
+        fs::write(dir.path().join("MODULE.bazel"), "module(name = \"m\")\n").unwrap();
+        let _failure = write_user_patches(dir.path(), &[]).unwrap_err();
     }
 
     #[test]
@@ -458,7 +470,7 @@ mod tests {
         );
         assert!(missing.unwrap_err().contains("exactly once"));
         let twice = format!("{SNIPPET}{SNIPPET}");
-        assert!(compose_module(&twice, "m", "x", "", Path::new("/")).is_err());
+        let _failure = compose_module(&twice, "m", "x", "", Path::new("/")).unwrap_err();
     }
 
     #[test]
@@ -480,7 +492,7 @@ mod tests {
             files,
             BTreeMap::from([("BUILD.bazel".to_owned(), "a".to_owned())])
         );
-        assert!(consumer_fixture("[]", "go").is_err());
+        let _failure = consumer_fixture("[]", "go").unwrap_err();
     }
 
     #[test]
@@ -511,7 +523,7 @@ mod tests {
             error.contains("go/tests/consumer/consumer.MODULE.bazel"),
             "{error}"
         );
-        assert!(consumer_fixtures(snapshot, &["go", "java"]).is_ok());
+        let _files = consumer_fixtures(snapshot, &["go", "java"]).unwrap();
     }
 
     #[test]

@@ -4,10 +4,15 @@ use super::classify::normalize_rel;
 use super::packages::PackageCache;
 use super::query::run_partial_label_query_file;
 use super::{QueryRunner, ResolveError, RuleGraph, quote_set};
+use core::slice;
 
 const EVERYTHING: &str = "//...";
 
+const SOURCES_LABEL: &str = "scoped sources";
+
+/// Widen config scopes.
 #[must_use]
+#[inline]
 pub fn widen_config_scopes(
     scopes: &[String],
     workspace: &Path,
@@ -21,7 +26,7 @@ pub fn widen_config_scopes(
     let files: Vec<(usize, String)> = scopes
         .iter()
         .enumerate()
-        .filter(|(_, scope)| !scope.starts_with("//") && !scope.starts_with('@'))
+        .filter(|entry| !entry.1.starts_with("//") && !entry.1.starts_with('@'))
         .filter_map(|(index, scope)| {
             let rel = normalize_rel(scope).ok()?;
             workspace
@@ -50,9 +55,9 @@ pub fn widen_config_scopes(
             if graph.is_none() {
                 graph = Some(RuleGraph::load(workspace, runner, startup_options).ok()?);
             }
-            graph.as_ref().is_some_and(|graph| {
-                graph
-                    .reached_rules(core::slice::from_ref(&label))
+            graph.as_ref().is_some_and(|loaded| {
+                loaded
+                    .reached_rules(slice::from_ref(&label))
                     .iter()
                     .any(|rule| flagged.contains(rule))
             })
@@ -67,15 +72,19 @@ pub fn widen_config_scopes(
     let mut widened: Vec<String> = scopes
         .iter()
         .enumerate()
-        .filter(|(index, _)| !configs.contains(index))
+        .filter(|entry| !configs.contains(&entry.0))
         .map(|(_, scope)| scope.clone())
         .collect();
     widened.push(EVERYTHING.to_owned());
     Some(widened)
 }
 
-const SOURCES_LABEL: &str = "scoped sources";
-
+/// With source labels.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn with_source_labels(
     scopes: &[String],
     workspace: &Path,

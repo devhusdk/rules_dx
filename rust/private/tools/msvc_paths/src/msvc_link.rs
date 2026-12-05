@@ -1,3 +1,4 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
@@ -6,7 +7,7 @@
 
 use std::env;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::Path;
 use std::process::{Command, ExitCode};
 
@@ -17,7 +18,7 @@ const REPRODUCIBLE_ARGS: [&str; 3] = ["/Brepro", r"/pdbsourcepath:X:\dx", "/pdba
 
 fn main() -> ExitCode {
     run().unwrap_or_else(|err| {
-        eprintln!("msvc_link: {err}");
+        writeln!(io::stderr().lock(), "msvc_link: {err}").unwrap_or_default();
         ExitCode::FAILURE
     })
 }
@@ -26,23 +27,23 @@ fn run() -> io::Result<ExitCode> {
     let rewriter = Rewriter::from_cwd()?;
     let mut args: Vec<String> = env::args().skip(1).collect();
     if args.first().is_some_and(|arg| arg == "-flavor") {
-        args.drain(..args.len().min(2));
+        drop(args.drain(..args.len().min(2)));
     }
 
     let mut out = None;
     edit_args(&mut args, |arg| {
-        let arg = rewriter.rewrite(arg);
-        let (option, value) = split_option(&arg);
+        let rewritten = rewriter.rewrite(arg);
+        let (option, value) = split_option(&rewritten);
         if option.eq_ignore_ascii_case("/out:") || option.eq_ignore_ascii_case("-out:") {
             out = Some(value.to_owned());
         }
-        Ok(arg)
+        Ok(rewritten)
     })?;
     let copy_dir = link_copy_dir(&out.ok_or_else(|| io::Error::other("no /OUT: argument"))?);
     let copy = |path: &str, name: &str| -> io::Result<String> {
         fs::create_dir_all(&copy_dir)?;
         let target = format!("{copy_dir}/{name}");
-        fs::copy(path, &target)?;
+        fs::copy(path, &target).map(drop)?;
         Ok(target)
     };
     edit_args(&mut args, |arg| {
@@ -54,10 +55,10 @@ fn run() -> io::Result<ExitCode> {
     })?;
     for arg in &mut args {
         if let Some(path) = arg.strip_prefix('@') {
-            let path = rewriter.rewrite(path);
-            *arg = match rustc_temp_file(&path) {
-                Some(name) => format!("@{}", copy(&path, name)?),
-                None => format!("@{path}"),
+            let rewritten = rewriter.rewrite(path);
+            *arg = match rustc_temp_file(&rewritten) {
+                Some(name) => format!("@{}", copy(&rewritten, name)?),
+                None => format!("@{rewritten}"),
             };
         }
     }

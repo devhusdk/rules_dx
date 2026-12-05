@@ -1,366 +1,3 @@
-use std::path::Path;
-
-use super::classify::classify_run_scopes;
-use super::packages::PackageCache;
-use super::{
-    QueryFailure, QueryRunner, ResolveError, RuleGraph, SelectionContext, owners_in_graph,
-    quote_set, run_label_query,
-};
-
-fn dir_runnable_expression(pattern: &str) -> String {
-    format!("kind('rule', {pattern})")
-}
-
-fn executable_probe_expr() -> String {
-    "str(target.label) + '|' + str(target.files_to_run.executable != None)".to_owned()
-}
-
-fn normalize_cquery_label(raw: &str) -> String {
-    raw.strip_prefix("@@").unwrap_or(raw).to_owned()
-}
-
-fn filter_executables(
-    candidates: &[String],
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    startup_options: &[String],
-) -> Result<Vec<String>, ResolveError> {
-    if candidates.is_empty() {
-        return Ok(Vec::new());
-    }
-    let expression = format!("set({})", quote_set(candidates));
-    let required = vec![
-        "--output=starlark".to_owned(),
-        format!("--starlark:expr={}", executable_probe_expr()),
-    ];
-    let selection = SelectionContext::unconfigured(startup_options);
-    let prepare =
-        |detail: String| ResolveError::query(&expression, QueryFailure::Prepare { detail });
-    let mut file = tempfile::NamedTempFile::new()
-        .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
-    std::io::Write::write_all(&mut file, expression.as_bytes())
-        .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
-    let argv = selection
-        .selection_query_file_argv("cquery", &required, file.path())
-        .map_err(|error| prepare(error.to_string()))?;
-    let result = ResolveError::run(runner, &argv, workspace, &expression)?;
-    let malformed = |detail: &str| {
-        ResolveError::query(
-            &expression,
-            QueryFailure::Output {
-                detail: detail.to_owned(),
-            },
-        )
-    };
-    let text = core::str::from_utf8(&result.stdout)
-        .ok()
-        .ok_or_else(|| malformed("query output is not UTF-8"))?;
-    let mut executables: Vec<String> = Vec::new();
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        let (raw_label, flag) = line
-            .rsplit_once('|')
-            .ok_or_else(|| malformed("cquery returned a malformed executable observation"))?;
-        match flag.trim() {
-            "True" => executables.push(normalize_cquery_label(raw_label.trim())),
-            "False" => {}
-            _ => {
-                return Err(malformed(
-                    "cquery returned a malformed executable observation",
-                ));
-            }
-        }
-    }
-    executables.sort();
-    executables.dedup();
-    Ok(executables)
-}
-
-fn is_run_pattern(label: &str) -> bool {
-    label.contains("...") || label.contains('*')
-}
-
-pub fn resolve_run(
-    scopes: &[String],
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    startup_options: &[String],
-) -> Result<Vec<String>, ResolveError> {
-    if scopes.is_empty() {
-        return resolve_only_runnable(workspace, runner, startup_options);
-    }
-    let mut cache = PackageCache::default();
-    let classified = classify_run_scopes(scopes, workspace, &mut cache)?;
-    if classified.files.is_empty() && classified.patterns.is_empty() {
-        if !classified.labels.iter().any(|label| is_run_pattern(label)) {
-            return Ok(classified.labels);
-        }
-        let mut targets: Vec<String> = Vec::new();
-        for label in &classified.labels {
-            if is_run_pattern(label) {
-                let all = run_label_query(
-                    &dir_runnable_expression(label),
-                    workspace,
-                    runner,
-                    startup_options,
-                )?;
-                targets.extend(filter_executables(
-                    &all,
-                    workspace,
-                    runner,
-                    startup_options,
-                )?);
-            } else {
-                targets.push(label.clone());
-            }
-        }
-        let mut seen = std::collections::HashSet::new();
-        targets.retain(|target| seen.insert(target.clone()));
-        if targets.is_empty() {
-            return Err(ResolveError::NoRunnable {
-                scopes: scopes.to_vec(),
-            });
-        }
-        return Ok(targets);
-    }
-    let mut candidates: Vec<String> = classified.labels;
-    if !classified.files.is_empty() {
-        let graph = RuleGraph::load(workspace, runner, startup_options)?;
-        let owners = owners_in_graph(&classified.files, &graph)?;
-        candidates.extend(filter_executables(
-            &owners,
-            workspace,
-            runner,
-            startup_options,
-        )?);
-    }
-    for pattern in &classified.patterns {
-        let all = run_label_query(
-            &dir_runnable_expression(pattern),
-            workspace,
-            runner,
-            startup_options,
-        )?;
-        candidates.extend(filter_executables(
-            &all,
-            workspace,
-            runner,
-            startup_options,
-        )?);
-    }
-    candidates.sort();
-    candidates.dedup();
-    if candidates.is_empty() {
-        let mut paths = classified.paths;
-        paths.sort();
-        paths.dedup();
-        return Err(ResolveError::NoRunnable { scopes: paths });
-    }
-    if candidates.len() > 1 {
-        return Err(ResolveError::AmbiguousRunnable { candidates });
-    }
-    Ok(candidates)
-}
-
-const CHOOSE_RUNNABLE_CAP: usize = 10;
-
-fn resolve_only_runnable(
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    startup_options: &[String],
-) -> Result<Vec<String>, ResolveError> {
-    let all = run_label_query(
-        &dir_runnable_expression("//..."),
-        workspace,
-        runner,
-        startup_options,
-    )?;
-    let mut found = filter_executables(&all, workspace, runner, startup_options)?;
-    match found.len() {
-        0 => Err(ResolveError::NoRunnable {
-            scopes: vec!["//...".to_owned()],
-        }),
-        1 => Ok(found),
-        total => {
-            found.truncate(CHOOSE_RUNNABLE_CAP);
-            Err(ResolveError::ChooseRunnable {
-                candidates: found,
-                total,
-            })
-        }
-    }
-}
-
-pub(in crate) const DEPLOYMENTS_QUERY: &str = r#"kind("^deployment rule$", //...)"#;
-
-pub(in crate) const RELEASE_DEPLOYMENTS_QUERY: &str =
-    r#"attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", //...))"#;
-
-pub fn deploy_label_hint(
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    startup_options: &[String],
-) -> String {
-    let Ok(all) = run_label_query(DEPLOYMENTS_QUERY, workspace, runner, startup_options) else {
-        return String::new();
-    };
-    let release = run_label_query(
-        RELEASE_DEPLOYMENTS_QUERY,
-        workspace,
-        runner,
-        startup_options,
-    )
-    .unwrap_or_default();
-    format_deploy_labels(&all, &release)
-}
-
-#[must_use]
-pub(in crate) fn format_deploy_labels(all: &[String], release: &[String]) -> String {
-    if all.is_empty() {
-        return String::new();
-    }
-    let mut text = String::from("\ndeploy labels in this repo:");
-    for label in all {
-        text.push_str("\n  ");
-        text.push_str(label);
-        if release.contains(label) {
-            text.push_str(" (release)");
-        }
-    }
-    text
-}
-
-pub fn resolve_deploy(scopes: &[String]) -> Result<String, ResolveError> {
-    let [scope] = scopes else {
-        return Err(ResolveError::DeployCount {
-            count: scopes.len(),
-        });
-    };
-    if scope.starts_with("//") {
-        if scope.contains("...") {
-            return Err(ResolveError::DeployScope {
-                scope: scope.clone(),
-            });
-        }
-        return Ok(scope.clone());
-    }
-    Err(ResolveError::DeployScope {
-        scope: scope.clone(),
-    })
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DeployInfo {
-    pub label: String,
-    pub has_provider: bool,
-    pub build_mode_raw: String,
-    pub app_raw: String,
-    pub executable: bool,
-    pub size_budget: String,
-    pub size_stamp: String,
-    pub sbom: String,
-}
-
-fn deploy_starlark_expr() -> String {
-    const PROVIDER: &str = "//deploy/private:deployment.bzl%DeployInfo";
-    format!(
-        "(str(providers(target).get('{PROVIDER}', None) != None)) + '|' + \
-         ((str(providers(target).get('{PROVIDER}', None).build_mode) if providers(target).get('{PROVIDER}', None) != None else 'NONE')) + '|' + \
-         ((str(providers(target).get('{PROVIDER}', None).app) if providers(target).get('{PROVIDER}', None) != None else 'NONE')) + '|' + \
-         str(target.files_to_run.executable != None) + '|' + \
-         ((providers(target).get('{PROVIDER}', None).size_budget if providers(target).get('{PROVIDER}', None) != None else '')) + '|' + \
-         ((providers(target).get('{PROVIDER}', None).size_stamp if providers(target).get('{PROVIDER}', None) != None else '')) + '|' + \
-         ((providers(target).get('{PROVIDER}', None).sbom if providers(target).get('{PROVIDER}', None) != None else ''))"
-    )
-}
-
-fn deploy_query_argv(label: &str, startup_options: &[String]) -> Result<Vec<String>, ResolveError> {
-    let required = vec![
-        "--output=starlark".to_owned(),
-        format!("--starlark:expr={}", deploy_starlark_expr()),
-    ];
-    SelectionContext::unconfigured(startup_options)
-        .selection_argv("cquery", &required, label)
-        .map_err(|error| {
-            ResolveError::query(
-                label,
-                QueryFailure::Prepare {
-                    detail: error.to_string(),
-                },
-            )
-        })
-}
-
-pub fn check_deployable(
-    label: &str,
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    startup_options: &[String],
-) -> Result<DeployInfo, ResolveError> {
-    let argv = deploy_query_argv(label, startup_options)?;
-    let result = ResolveError::run(runner, &argv, workspace, label)?;
-    let malformed = |detail: &str| {
-        ResolveError::query(
-            label,
-            QueryFailure::Output {
-                detail: detail.to_owned(),
-            },
-        )
-    };
-    let text = core::str::from_utf8(&result.stdout)
-        .ok()
-        .ok_or_else(|| malformed("query output is not UTF-8"))?;
-    let line = text
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .ok_or_else(|| malformed("cquery returned no deploy observation"))?;
-    let mut parts = line.split('|');
-    let (Some(has), Some(build_mode_raw), Some(app_raw), Some(exe)) =
-        (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
-        return Err(malformed("cquery returned a malformed deploy observation"));
-    };
-    let size_budget = parts.next().unwrap_or("").to_owned();
-    let size_stamp = parts.next().unwrap_or("").to_owned();
-    let sbom = parts.next().unwrap_or("").to_owned();
-    if parts.next().is_some() {
-        return Err(malformed("cquery returned a malformed deploy observation"));
-    }
-    let has_provider = match has {
-        "True" => true,
-        "False" => false,
-        _ => {
-            return Err(malformed("cquery returned a malformed deploy observation"));
-        }
-    };
-    let executable = match exe {
-        "True" => true,
-        "False" => false,
-        _ => {
-            return Err(malformed("cquery returned a malformed deploy observation"));
-        }
-    };
-    if !has_provider && !executable {
-        return Err(ResolveError::NotDeployable {
-            label: label.to_owned(),
-        });
-    }
-    Ok(DeployInfo {
-        label: label.to_owned(),
-        has_provider,
-        build_mode_raw: build_mode_raw.to_owned(),
-        app_raw: app_raw.to_owned(),
-        executable,
-        size_budget,
-        size_stamp,
-        sbom,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -368,6 +5,7 @@ mod tests {
     use crate::resolve::NeverQuery;
     use dx_test_scratch::write;
     use dx_testing::cli::{graph_rule, graph_stdout, strings};
+    use std::fs;
 
     #[test]
     fn deploy_labels_mark_the_release_ones() {
@@ -432,16 +70,23 @@ mod tests {
             FakeQuery::ok("@@//app:lib|False\n"),
         ]);
         let err = resolve_run(&[], &workspace, &query, &[]).expect_err("none");
-        assert!(matches!(err, ResolveError::NoRunnable { .. }), "{err}");
+        assert!(
+            matches!(err, ResolveError::NoRunnable { scopes: ref _scopes }),
+            "{err}"
+        );
     }
 
     #[test]
     fn run_empty_scope_lists_at_most_ten_executables() {
         let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-empty-many-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        let labels: Vec<String> = (0..12).map(|i| format!("//app:b{i:02}")).collect();
+        let labels: Vec<String> = (0i32..12i32).map(|i| format!("//app:b{i:02}")).collect();
         let listing = format!("{}\n", labels.join("\n"));
-        let flags: String = labels.iter().map(|l| format!("@@{l}|True\n")).collect();
+        let flags: String = labels
+            .iter()
+            .map(|label| format!("@@{label}|True\n"))
+            .collect::<Vec<String>>()
+            .concat();
         let query = FakeQuery::new(vec![FakeQuery::ok(&listing), FakeQuery::ok(&flags)]);
         let err = resolve_run(&[], &workspace, &query, &[]).expect_err("many");
         let text = err.to_string();
@@ -581,7 +226,7 @@ mod tests {
     fn run_dir_with_two_binaries_reports_ambiguous_candidates() {
         let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-ambiguous-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        std::fs::create_dir_all(workspace.join("app")).expect("dir");
+        fs::create_dir_all(workspace.join("app")).expect("dir");
         let query = FakeQuery::new(vec![
             FakeQuery::ok("//app:two\n//app:one\n"),
             FakeQuery::ok("@@//app:two|True\n@@//app:one|True\n"),
@@ -614,7 +259,13 @@ mod tests {
         let query = FakeQuery::new(vec![FakeQuery::failed("nope\n")]);
         let err =
             resolve_run(&strings(&["app/main.py"]), &workspace, &query, &[]).expect_err("fail");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
+        assert!(
+            matches!(err, ResolveError::QueryFailed {
+                label: ref _label,
+                failure: ref _failure,
+            }),
+            "{err:?}"
+        );
     }
 
     #[test]
@@ -661,16 +312,21 @@ mod tests {
             strings(&["//b:one", "//b:two", "//a:one", "//a:two"]),
             "batches stay in input order, each sorted"
         );
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-dedup-").unwrap();
-        let workspace = scratch.path().to_path_buf();
-        let query = FakeQuery::new(vec![
+        let scratch_second = dx_test_scratch::scratch("dx-resolve-run-test-dedup-").unwrap();
+        let workspace_second = scratch_second.path().to_path_buf();
+        let query_second = FakeQuery::new(vec![
             FakeQuery::ok("//a:bin\n//a:other\n"),
             FakeQuery::ok("@@//a:bin|True\n@@//a:other|True\n"),
         ]);
-        write(&workspace, "a/BUILD.bazel", "").unwrap();
-        let got =
-            resolve_run(&strings(&["//a:bin", "//a/..."]), &workspace, &query, &[]).expect("dedup");
-        assert_eq!(got, strings(&["//a:bin", "//a:other"]));
+        write(&workspace_second, "a/BUILD.bazel", "").unwrap();
+        let got_second = resolve_run(
+            &strings(&["//a:bin", "//a/..."]),
+            &workspace_second,
+            &query_second,
+            &[],
+        )
+        .expect("dedup");
+        assert_eq!(got_second, strings(&["//a:bin", "//a:other"]));
     }
 
     #[test]
@@ -730,7 +386,7 @@ mod tests {
     fn run_pattern_resolves_alias_to_actual_and_drops_nonexecutables() {
         let scratch = dx_test_scratch::scratch("dx-resolve-run-test-alias-actual-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        std::fs::create_dir_all(workspace.join("pkg")).expect("dir");
+        fs::create_dir_all(workspace.join("pkg")).expect("dir");
         let query = FakeQuery::new(vec![
             FakeQuery::ok("//pkg:custom_run\n//pkg:run_alias\n//pkg:lib\n//pkg:suite\n"),
             FakeQuery::ok(
@@ -756,7 +412,13 @@ mod tests {
             FakeQuery::failed("analysis failed\n"),
         ]);
         let err = resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("probe");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
+        assert!(
+            matches!(err, ResolveError::QueryFailed {
+                label: ref _label,
+                failure: ref _failure,
+            }),
+            "{err:?}"
+        );
     }
 
     #[test]
@@ -775,14 +437,20 @@ mod tests {
         ]);
         let err =
             resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("malformed");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
+        assert!(
+            matches!(err, ResolveError::QueryFailed {
+                label: ref _label,
+                failure: ref _failure,
+            }),
+            "{err:?}"
+        );
     }
 
     #[test]
     fn executable_probe_reads_a_label_with_a_bar() {
         let scratch = dx_test_scratch::scratch("dx-resolve-run-test-probe-bar-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        std::fs::create_dir_all(workspace.join("pkg")).expect("dir");
+        fs::create_dir_all(workspace.join("pkg")).expect("dir");
         let query = FakeQuery::new(vec![
             FakeQuery::ok("//pkg:a|b\n//pkg:lib\n"),
             FakeQuery::ok("@@//pkg:a|b|True\n@@//pkg:lib|False\n"),
@@ -793,13 +461,14 @@ mod tests {
 
     #[test]
     fn large_candidate_sets_go_through_a_query_file() {
-        let candidates: Vec<String> = (0..4000)
+        let candidates: Vec<String> = (0i32..4_000i32)
             .map(|index| format!("//services/pkg_{index}:binary_target"))
             .collect();
         let probe: String = candidates
             .iter()
             .map(|label| format!("{label}|True\n"))
-            .collect();
+            .collect::<Vec<String>>()
+            .concat();
         let query = FakeQuery::new(vec![FakeQuery::ok(&probe)]);
         let got = filter_executables(&candidates, Path::new("/work"), &query, &[]).expect("probe");
         assert_eq!(got.len(), candidates.len());
@@ -824,4 +493,403 @@ mod tests {
         assert_eq!(without.sbom, "");
         assert_eq!(without.size_stamp, "out/stamp");
     }
+}
+use std::path::Path;
+
+use super::classify::classify_run_scopes;
+use super::packages::PackageCache;
+use super::{
+    QueryFailure, QueryRunner, ResolveError, RuleGraph, SelectionContext, owners_in_graph,
+    quote_set, run_label_query,
+};
+use core::str;
+use std::collections::HashSet;
+use std::io::Write;
+
+const CHOOSE_RUNNABLE_CAP: usize = 10;
+
+/// Deployments query.
+pub const DEPLOYMENTS_QUERY: &str = r#"kind("^deployment rule$", //...)"#;
+
+/// Release deployments query.
+pub const RELEASE_DEPLOYMENTS_QUERY: &str =
+    r#"attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", //...))"#;
+
+/// Deploy info.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DeployInfo {
+    /// App raw.
+    pub app_raw: String,
+    /// Build mode raw.
+    pub build_mode_raw: String,
+    /// Executable.
+    pub executable: bool,
+    /// Has provider.
+    pub has_provider: bool,
+    /// Label.
+    pub label: String,
+    /// Sbom.
+    pub sbom: String,
+    /// Size budget.
+    pub size_budget: String,
+    /// Size stamp.
+    pub size_stamp: String,
+}
+
+fn dir_runnable_expression(pattern: &str) -> String {
+    format!("kind('rule', {pattern})")
+}
+
+fn executable_probe_expr() -> String {
+    "str(target.label) + '|' + str(target.files_to_run.executable != None)".to_owned()
+}
+
+fn normalize_cquery_label(raw: &str) -> String {
+    raw.strip_prefix("@@").unwrap_or(raw).to_owned()
+}
+
+fn filter_executables(
+    candidates: &[String],
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<Vec<String>, ResolveError> {
+    if candidates.is_empty() {
+        return Ok(Vec::new());
+    }
+    let expression = format!("set({})", quote_set(candidates));
+    let required = vec![
+        "--output=starlark".to_owned(),
+        format!("--starlark:expr={}", executable_probe_expr()),
+    ];
+    let selection = SelectionContext::unconfigured(startup_options);
+    let prepare =
+        |detail: String| ResolveError::query(&expression, QueryFailure::Prepare { detail });
+    let mut file = tempfile::NamedTempFile::new()
+        .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
+    Write::write_all(&mut file, expression.as_bytes())
+        .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
+    let argv = selection
+        .selection_query_file_argv("cquery", &required, file.path())
+        .map_err(|error| prepare(error.to_string()))?;
+    let result = ResolveError::run(runner, &argv, workspace, &expression)?;
+    let malformed = |detail: &str| {
+        ResolveError::query(
+            &expression,
+            QueryFailure::Output {
+                detail: detail.to_owned(),
+            },
+        )
+    };
+    let text = str::from_utf8(&result.stdout)
+        .ok()
+        .ok_or_else(|| malformed("query output is not UTF-8"))?;
+    let mut executables: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let line_second = line.trim();
+        if line_second.is_empty() {
+            continue;
+        }
+        let (raw_label, flag) = line_second
+            .rsplit_once('|')
+            .ok_or_else(|| malformed("cquery returned a malformed executable observation"))?;
+        match flag.trim() {
+            "True" => executables.push(normalize_cquery_label(raw_label.trim())),
+            "False" => {}
+            _ => {
+                return Err(malformed(
+                    "cquery returned a malformed executable observation",
+                ));
+            }
+        }
+    }
+    executables.sort();
+    executables.dedup();
+    Ok(executables)
+}
+
+fn is_run_pattern(label: &str) -> bool {
+    label.contains("...") || label.contains('*')
+}
+
+/// Resolve run.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn resolve_run(
+    scopes: &[String],
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<Vec<String>, ResolveError> {
+    if scopes.is_empty() {
+        return resolve_only_runnable(workspace, runner, startup_options);
+    }
+    let mut cache = PackageCache::default();
+    let classified = classify_run_scopes(scopes, workspace, &mut cache)?;
+    if classified.files.is_empty() && classified.patterns.is_empty() {
+        if !classified.labels.iter().any(|label| is_run_pattern(label)) {
+            return Ok(classified.labels);
+        }
+        let mut targets: Vec<String> = Vec::new();
+        for label in &classified.labels {
+            if is_run_pattern(label) {
+                let all = run_label_query(
+                    &dir_runnable_expression(label),
+                    workspace,
+                    runner,
+                    startup_options,
+                )?;
+                targets.extend(filter_executables(
+                    &all,
+                    workspace,
+                    runner,
+                    startup_options,
+                )?);
+            } else {
+                targets.push(label.clone());
+            }
+        }
+        let mut seen = HashSet::new();
+        targets.retain(|target| seen.insert(target.clone()));
+        if targets.is_empty() {
+            return Err(ResolveError::NoRunnable {
+                scopes: scopes.to_vec(),
+            });
+        }
+        return Ok(targets);
+    }
+    let mut candidates: Vec<String> = classified.labels;
+    if !classified.files.is_empty() {
+        let graph = RuleGraph::load(workspace, runner, startup_options)?;
+        let owners = owners_in_graph(&classified.files, &graph)?;
+        candidates.extend(filter_executables(
+            &owners,
+            workspace,
+            runner,
+            startup_options,
+        )?);
+    }
+    for pattern in &classified.patterns {
+        let all = run_label_query(
+            &dir_runnable_expression(pattern),
+            workspace,
+            runner,
+            startup_options,
+        )?;
+        candidates.extend(filter_executables(
+            &all,
+            workspace,
+            runner,
+            startup_options,
+        )?);
+    }
+    candidates.sort();
+    candidates.dedup();
+    if candidates.is_empty() {
+        let mut paths = classified.paths;
+        paths.sort();
+        paths.dedup();
+        return Err(ResolveError::NoRunnable { scopes: paths });
+    }
+    if candidates.len() > 1 {
+        return Err(ResolveError::AmbiguousRunnable { candidates });
+    }
+    Ok(candidates)
+}
+
+fn resolve_only_runnable(
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<Vec<String>, ResolveError> {
+    let all = run_label_query(
+        &dir_runnable_expression("//..."),
+        workspace,
+        runner,
+        startup_options,
+    )?;
+    let mut found = filter_executables(&all, workspace, runner, startup_options)?;
+    match found.len() {
+        0 => Err(ResolveError::NoRunnable {
+            scopes: vec!["//...".to_owned()],
+        }),
+        1 => Ok(found),
+        total => {
+            found.truncate(CHOOSE_RUNNABLE_CAP);
+            Err(ResolveError::ChooseRunnable {
+                candidates: found,
+                total,
+            })
+        }
+    }
+}
+
+/// Deploy label hint.
+#[inline]
+pub fn deploy_label_hint(
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> String {
+    let Ok(all) = run_label_query(DEPLOYMENTS_QUERY, workspace, runner, startup_options) else {
+        return String::new();
+    };
+    let release = run_label_query(
+        RELEASE_DEPLOYMENTS_QUERY,
+        workspace,
+        runner,
+        startup_options,
+    )
+    .unwrap_or_default();
+    format_deploy_labels(&all, &release)
+}
+
+/// Format deploy labels.
+#[must_use]
+#[inline]
+pub fn format_deploy_labels(all: &[String], release: &[String]) -> String {
+    if all.is_empty() {
+        return String::new();
+    }
+    let mut text = String::from("\ndeploy labels in this repo:");
+    for label in all {
+        text.push_str("\n  ");
+        text.push_str(label);
+        if release.contains(label) {
+            text.push_str(" (release)");
+        }
+    }
+    text
+}
+
+/// Resolve deploy.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn resolve_deploy(scopes: &[String]) -> Result<String, ResolveError> {
+    let [ref scope] = *scopes else {
+        return Err(ResolveError::DeployCount {
+            count: scopes.len(),
+        });
+    };
+    if scope.starts_with("//") {
+        if scope.contains("...") {
+            return Err(ResolveError::DeployScope {
+                scope: scope.clone(),
+            });
+        }
+        return Ok(scope.clone());
+    }
+    Err(ResolveError::DeployScope {
+        scope: scope.clone(),
+    })
+}
+
+fn deploy_starlark_expr() -> String {
+    const PROVIDER: &str = "//deploy/private:deployment.bzl%DeployInfo";
+    format!(
+        "(str(providers(target).get('{PROVIDER}', None) != None)) + '|' + \
+         ((str(providers(target).get('{PROVIDER}', None).build_mode) if providers(target).get('{PROVIDER}', None) != None else 'NONE')) + '|' + \
+         ((str(providers(target).get('{PROVIDER}', None).app) if providers(target).get('{PROVIDER}', None) != None else 'NONE')) + '|' + \
+         str(target.files_to_run.executable != None) + '|' + \
+         ((providers(target).get('{PROVIDER}', None).size_budget if providers(target).get('{PROVIDER}', None) != None else '')) + '|' + \
+         ((providers(target).get('{PROVIDER}', None).size_stamp if providers(target).get('{PROVIDER}', None) != None else '')) + '|' + \
+         ((providers(target).get('{PROVIDER}', None).sbom if providers(target).get('{PROVIDER}', None) != None else ''))"
+    )
+}
+
+fn deploy_query_argv(label: &str, startup_options: &[String]) -> Result<Vec<String>, ResolveError> {
+    let required = vec![
+        "--output=starlark".to_owned(),
+        format!("--starlark:expr={}", deploy_starlark_expr()),
+    ];
+    SelectionContext::unconfigured(startup_options)
+        .selection_argv("cquery", &required, label)
+        .map_err(|error| {
+            ResolveError::query(
+                label,
+                QueryFailure::Prepare {
+                    detail: error.to_string(),
+                },
+            )
+        })
+}
+
+/// Check deployable.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn check_deployable(
+    label: &str,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<DeployInfo, ResolveError> {
+    let argv = deploy_query_argv(label, startup_options)?;
+    let result = ResolveError::run(runner, &argv, workspace, label)?;
+    let malformed = |detail: &str| {
+        ResolveError::query(
+            label,
+            QueryFailure::Output {
+                detail: detail.to_owned(),
+            },
+        )
+    };
+    let text = str::from_utf8(&result.stdout)
+        .ok()
+        .ok_or_else(|| malformed("query output is not UTF-8"))?;
+    let line = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .ok_or_else(|| malformed("cquery returned no deploy observation"))?;
+    let mut parts = line.split('|');
+    let (Some(has), Some(build_mode_raw), Some(app_raw), Some(exe)) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return Err(malformed("cquery returned a malformed deploy observation"));
+    };
+    let size_budget = parts.next().unwrap_or("").to_owned();
+    let size_stamp = parts.next().unwrap_or("").to_owned();
+    let sbom = parts.next().unwrap_or("").to_owned();
+    if parts.next().is_some() {
+        return Err(malformed("cquery returned a malformed deploy observation"));
+    }
+    let has_provider = match has {
+        "True" => true,
+        "False" => false,
+        _ => {
+            return Err(malformed("cquery returned a malformed deploy observation"));
+        }
+    };
+    let executable = match exe {
+        "True" => true,
+        "False" => false,
+        _ => {
+            return Err(malformed("cquery returned a malformed deploy observation"));
+        }
+    };
+    if !has_provider && !executable {
+        return Err(ResolveError::NotDeployable {
+            label: label.to_owned(),
+        });
+    }
+    Ok(DeployInfo {
+        label: label.to_owned(),
+        has_provider,
+        build_mode_raw: build_mode_raw.to_owned(),
+        app_raw: app_raw.to_owned(),
+        executable,
+        size_budget,
+        size_stamp,
+        sbom,
+    })
 }

@@ -3,8 +3,60 @@ use super::super::scope_error;
 use super::super::{ArgsError, Command, OperationMode, assert_usage};
 use super::parse;
 use clap::ValueEnum as _;
+use core::iter;
 use dx_output::{OutputMode, Threshold};
 use dx_testing::cli::strings;
+
+const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 8] = [
+    ("--breaking-against", &["--breaking-against"], &["lint"]),
+    (
+        "--lint-scope",
+        &["--affected", "--lint-scope=closure"],
+        &["lint", "check"],
+    ),
+    ("--online", &["--online"], &["lint"]),
+    (
+        "--include-edits",
+        &["--include-edits", "--output=json"],
+        &["lint", "typecheck", "format", "check"],
+    ),
+    ("--serve", &["--serve"], &["docs"]),
+    ("--port", &["--serve", "--port=8080"], &["docs"]),
+    ("--host", &["--serve", "--host=127.0.0.1"], &["docs"]),
+    ("--open", &["--serve", "--open"], &["docs"]),
+];
+
+#[expect(clippy::type_complexity, reason = "the type is spelled out once")]
+const REGISTRY_GATES: [(&str, fn(Command) -> bool, &[&str]); 6] = [
+    (
+        "--affected",
+        |cmd| AFFECTED_OWNERS.contains(&cmd),
+        &["--affected"],
+    ),
+    ("--fail-on", Command::supports_fail_on, &["--fail-on=info"]),
+    (
+        "--fail-on",
+        Command::supports_fail_on,
+        &["--fail-on=warning"],
+    ),
+    ("--fail-on", Command::supports_fail_on, &["--fail-on=error"]),
+    (
+        "--debug",
+        |cmd| BUILD_MODE_OWNERS.contains(&cmd),
+        &["--debug"],
+    ),
+    (
+        "--release",
+        |cmd| BUILD_MODE_OWNERS.contains(&cmd),
+        &["--release"],
+    ),
+];
+
+#[expect(clippy::type_complexity, reason = "the type is spelled out once")]
+const OUTPUT_MODES: [(&str, &str, fn(Command) -> bool); 2] = [
+    ("--output=json", "json", Command::supports_json),
+    ("--diff", "diff", Command::supports_diff),
+];
 
 #[test]
 fn command_option_ownership_rejects_every_unsupported_surface() {
@@ -54,25 +106,6 @@ fn command_option_ownership_rejects_every_unsupported_surface() {
     }
 }
 
-const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 8] = [
-    ("--breaking-against", &["--breaking-against"], &["lint"]),
-    (
-        "--lint-scope",
-        &["--affected", "--lint-scope=closure"],
-        &["lint", "check"],
-    ),
-    ("--online", &["--online"], &["lint"]),
-    (
-        "--include-edits",
-        &["--include-edits", "--output=json"],
-        &["lint", "typecheck", "format", "check"],
-    ),
-    ("--serve", &["--serve"], &["docs"]),
-    ("--port", &["--serve", "--port=8080"], &["docs"]),
-    ("--host", &["--serve", "--host=127.0.0.1"], &["docs"]),
-    ("--open", &["--serve", "--open"], &["docs"]),
-];
-
 fn required_words(name: &str) -> &'static [&'static str] {
     match name {
         "upgrade" => &["--to=2.0.0"],
@@ -85,8 +118,7 @@ fn required_words(name: &str) -> &'static [&'static str] {
 
 fn owned_option_words(command: Command, argv: &[&str]) -> Vec<String> {
     let name = command.name();
-    [name]
-        .into_iter()
+    iter::once(name)
         .chain(required_words(name).iter().copied())
         .chain(argv.iter().copied())
         .map(ToOwned::to_owned)
@@ -96,33 +128,33 @@ fn owned_option_words(command: Command, argv: &[&str]) -> Vec<String> {
 #[test]
 fn an_owned_option_is_accepted_only_by_its_owner() {
     for command in Command::value_variants() {
-        let command = *command;
+        let command_second = *command;
         for (option, argv, owners) in OWNED_OPTIONS {
-            let words = owned_option_words(command, argv);
+            let words = owned_option_words(command_second, argv);
             match parse(&words) {
                 Ok(_) => assert!(
-                    owners.contains(&command.name()),
+                    owners.contains(&command_second.name()),
                     "dx {} accepts {option}, which {owners:?} own: {words:?}",
-                    command.name()
+                    command_second.name()
                 ),
                 Err(
                     ArgsError::UnsupportedOption {
-                        option: named,
                         command: _,
+                        option: named,
                     }
                     | ArgsError::UnknownOption { option: named },
                 ) => {
                     assert!(
-                        !owners.contains(&command.name()),
+                        !owners.contains(&command_second.name()),
                         "dx {} owns {option} but rejects it: {words:?}",
-                        command.name()
+                        command_second.name()
                     );
                     if argv.len() == 1 {
                         assert_eq!(
                             named,
                             option,
                             "dx {} rejects {words:?} as {named}, which names another option",
-                            command.name()
+                            command_second.name()
                         );
                     }
                 }
@@ -146,8 +178,9 @@ fn include_edits_needs_json_output() {
         let words = [command, "--include-edits", "--output=json"];
         let invocation = parse(&strings(&words)).expect("json accepts --include-edits");
         assert!(invocation.include_edits, "{words:?}");
-        let invocation = parse(&strings(&[command, "--output=json"])).expect("json alone parses");
-        assert!(!invocation.include_edits, "{command}");
+        let invocation_second =
+            parse(&strings(&[command, "--output=json"])).expect("json alone parses");
+        assert!(!invocation_second.include_edits, "{command}");
     }
 }
 
@@ -172,57 +205,35 @@ fn unsafe_needs_apply_or_diff() {
     ));
 }
 
-#[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-const REGISTRY_GATES: [(&str, fn(Command) -> bool, &[&str]); 6] = [
-    (
-        "--affected",
-        |c| AFFECTED_OWNERS.contains(&c),
-        &["--affected"],
-    ),
-    ("--fail-on", Command::supports_fail_on, &["--fail-on=info"]),
-    (
-        "--fail-on",
-        Command::supports_fail_on,
-        &["--fail-on=warning"],
-    ),
-    ("--fail-on", Command::supports_fail_on, &["--fail-on=error"]),
-    ("--debug", |c| BUILD_MODE_OWNERS.contains(&c), &["--debug"]),
-    (
-        "--release",
-        |c| BUILD_MODE_OWNERS.contains(&c),
-        &["--release"],
-    ),
-];
-
 #[test]
 fn a_global_gate_is_accepted_exactly_where_the_registry_declares() {
     for command in Command::value_variants() {
-        let command = *command;
+        let command_second = *command;
         for (flag, supported, argv) in REGISTRY_GATES {
-            let mut words = owned_option_words(command, argv);
-            if command == Command::Deploy && flag == "--affected" {
+            let mut words = owned_option_words(command_second, argv);
+            if command_second == Command::Deploy && flag == "--affected" {
                 words.retain(|word| word != "//:demo");
             }
             match parse(&words) {
                 Ok(_) => assert!(
-                    supported(command),
+                    supported(command_second),
                     "dx {} accepts {flag} but the registry says it does not: {words:?}",
-                    command.name()
+                    command_second.name()
                 ),
                 Err(ArgsError::UnsupportedOption {
+                    command: _command,
                     option: named,
-                    command: _,
                 }) => {
                     assert_eq!(
                         named,
                         flag,
                         "dx {} rejects {words:?} as {named}, which names another option",
-                        command.name()
+                        command_second.name()
                     );
                     assert!(
-                        !supported(command),
+                        !supported(command_second),
                         "dx {} rejects {flag} but the registry says it accepts it: {words:?}",
-                        command.name()
+                        command_second.name()
                     );
                 }
                 Err(error) => panic!("dx {words:?} failed with {error} instead of naming {flag}"),
@@ -231,18 +242,12 @@ fn a_global_gate_is_accepted_exactly_where_the_registry_declares() {
     }
 }
 
-#[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-const OUTPUT_MODES: [(&str, &str, fn(Command) -> bool); 2] = [
-    ("--output=json", "json", Command::supports_json),
-    ("--diff", "diff", Command::supports_diff),
-];
-
 #[test]
 fn an_output_mode_is_gated_exactly_where_the_registry_declares_it() {
     for command in Command::value_variants() {
-        let command = *command;
+        let command_second = *command;
         for (flag, name, supported) in OUTPUT_MODES {
-            let words = match command {
+            let words = match command_second {
                 Command::Watch => strings(&["watch", "lint", flag]),
                 Command::Security
                 | Command::License
@@ -269,33 +274,41 @@ fn an_output_mode_is_gated_exactly_where_the_registry_declares_it() {
                 | Command::Worktree
                 | Command::Fuzz
                 | Command::Config
-                | Command::Fetch => owned_option_words(command, &[flag]),
+                | Command::Fetch => owned_option_words(command_second, &[flag]),
             };
             match parse(&words) {
                 Ok(got) => {
                     assert!(
-                        supported(command),
+                        supported(command_second),
                         "dx {} accepts {flag}, which the registry says it does not: {words:?}",
-                        command.name()
+                        command_second.name()
                     );
                     let expected = if name == "diff" {
                         OutputMode::Diff
                     } else {
                         OutputMode::Json
                     };
-                    assert_eq!(got.output, expected, "dx {} {words:?}", command.name());
+                    assert_eq!(
+                        got.output,
+                        expected,
+                        "dx {} {words:?}",
+                        command_second.name()
+                    );
                 }
-                Err(ArgsError::UnsupportedOption { option, command: _ }) => {
+                Err(ArgsError::UnsupportedOption {
+                    command: _command,
+                    option,
+                }) => {
                     assert_eq!(
                         option,
                         flag,
                         "dx {} rejects {words:?} as {option}, which names another option",
-                        command.name()
+                        command_second.name()
                     );
                     assert!(
-                        !supported(command),
+                        !supported(command_second),
                         "dx {} rejects {flag} but the registry says it accepts it: {words:?}",
-                        command.name()
+                        command_second.name()
                     );
                 }
                 Err(error) => panic!("dx {words:?} failed with {error} instead of naming {flag}"),
@@ -323,14 +336,14 @@ fn a_build_mode_flag_is_advertised_exactly_for_the_build_mode_owners() {
 #[test]
 fn every_command_rejects_empty_and_relative_scopes() {
     for command in Command::value_variants() {
-        let command = *command;
+        let command_second = *command;
         for scope in ["", ":target"] {
-            let words = vec![command.name(), scope];
+            let words = vec![command_second.name(), scope];
             assert_eq!(
                 parse(&strings(&words)),
                 Err(scope_error(scope)),
                 "dx {} must reject the scope through the shared check: {words:?}",
-                command.name()
+                command_second.name()
             );
         }
     }
@@ -359,7 +372,7 @@ fn update_with_a_selector_and_a_version_edits_that_package() {
         assert_eq!(got.command, Command::Update);
         assert_eq!(got.edits_version(), edits, "{words:?}");
     }
-    assert!(parse(&strings(&["upgrade", "cargo:anyhow", "1.2.3"])).is_err());
+    drop(parse(&strings(&["upgrade", "cargo:anyhow", "1.2.3"])).unwrap_err());
 }
 
 #[test]
@@ -383,7 +396,7 @@ fn upgrade_needs_to_with_no_scopes() {
     assert!(got.command.is_adoption());
     assert!(got.command.supports_json());
     assert_eq!(
-        parse(&strings(&["upgrade", "--apply"])).map(|got| got.to),
+        parse(&strings(&["upgrade", "--apply"])).map(|parsed| parsed.to),
         Ok(None)
     );
     assert_eq!(
@@ -423,11 +436,12 @@ fn run_rejects_machine_output_and_reports() {
             option: "--report=junit=out.xml".to_owned(),
         })
     );
-    let got = parse(&strings(&["run", "//app:bin", "--", "--port=8080"])).expect("parse run");
-    assert_eq!(got.command, Command::Run);
-    assert_eq!(got.targets, vec!["//app:bin".to_owned()]);
-    assert_eq!(got.app_args(), ["--port=8080".to_owned()]);
-    assert_eq!(got.bazel_options, [] as [String; 0]);
+    let got_second =
+        parse(&strings(&["run", "//app:bin", "--", "--port=8080"])).expect("parse run");
+    assert_eq!(got_second.command, Command::Run);
+    assert_eq!(got_second.targets, vec!["//app:bin".to_owned()]);
+    assert_eq!(got_second.app_args(), ["--port=8080".to_owned()]);
+    assert_eq!(got_second.bazel_options, Vec::<String>::new());
 }
 
 #[test]
@@ -441,11 +455,11 @@ fn run_bazel_options_route_apart_from_app_args() {
     ]))
     .expect("parse run");
     assert_eq!(got.bazel_options, strings(&["--jobs=4", "--config=ci"]));
-    assert_eq!(got.app_args(), [] as [&str; 0]);
-    let got = parse(&strings(&["run", "//a", "--", "--bazel-option=x"])).expect("app arg");
-    assert_eq!(got.bazel_options, [] as [String; 0]);
-    assert_eq!(got.app_args(), strings(&["--bazel-option=x"]));
-    let got = parse(&strings(&[
+    assert_eq!(got.app_args().len(), 0);
+    let got_second = parse(&strings(&["run", "//a", "--", "--bazel-option=x"])).expect("app arg");
+    assert_eq!(got_second.bazel_options, Vec::<String>::new());
+    assert_eq!(got_second.app_args(), strings(&["--bazel-option=x"]));
+    let got_third = parse(&strings(&[
         "run",
         "--bazel-option=--config=x",
         "//a",
@@ -453,15 +467,15 @@ fn run_bazel_options_route_apart_from_app_args() {
         "--y",
     ]))
     .expect("both");
-    assert_eq!(got.bazel_options, strings(&["--config=x"]));
-    assert_eq!(got.app_args(), strings(&["--y"]));
+    assert_eq!(got_third.bazel_options, strings(&["--config=x"]));
+    assert_eq!(got_third.app_args(), strings(&["--y"]));
     for command in ["build", "deploy", "watch"] {
         assert!(
             matches!(
                 parse(&strings(&[command, "--bazel-option=--jobs=4", "//a"])),
                 Err(ArgsError::UnsupportedOption {
-                    command: _,
-                    option: _
+                    command: _command,
+                    option: _option
                 })
             ),
             "{command}"
@@ -501,11 +515,12 @@ fn output_contract_has_no_silent_ignore() {
     .expect("update version json");
     assert_eq!(got.output, OutputMode::Json);
     assert!(got.command.supports_json());
-    let got = parse(&strings(&["upgrade", "--to=2.0.0", "--output=json"])).expect("upgrade json");
-    assert_eq!(got.output, OutputMode::Json);
-    assert!(got.command.supports_json());
-    let got = parse(&strings(&["status", "--output=json"])).expect("status json");
-    assert_eq!(got.output, OutputMode::Json);
+    let got_second =
+        parse(&strings(&["upgrade", "--to=2.0.0", "--output=json"])).expect("upgrade json");
+    assert_eq!(got_second.output, OutputMode::Json);
+    assert!(got_second.command.supports_json());
+    let got_third = parse(&strings(&["status", "--output=json"])).expect("status json");
+    assert_eq!(got_third.output, OutputMode::Json);
     assert!(Command::Status.supports_json());
     for (words, want) in [
         (vec!["watch", "test", "--output=json"], OutputMode::Json),
@@ -514,14 +529,14 @@ fn output_contract_has_no_silent_ignore() {
         (vec!["watch", "check", "--diff"], OutputMode::Diff),
         (vec!["watch", "--diff", "format"], OutputMode::Diff),
     ] {
-        let got = parse(&strings(&words)).expect("the wrapped command takes the mode");
-        assert_eq!(got.command, Command::Watch, "{words:?}");
-        assert_eq!(got.output, want, "{words:?}");
+        let got_fourth = parse(&strings(&words)).expect("the wrapped command takes the mode");
+        assert_eq!(got_fourth.command, Command::Watch, "{words:?}");
+        assert_eq!(got_fourth.output, want, "{words:?}");
     }
     for command in ["lint", "typecheck", "format", "generate", "check"] {
-        let got = parse(&strings(&[command, "--diff"])).expect("diff capable");
-        assert_eq!(got.output, OutputMode::Diff, "command: {command}");
-        assert!(got.command.supports_diff(), "command: {command}");
+        let got_fifth = parse(&strings(&[command, "--diff"])).expect("diff capable");
+        assert_eq!(got_fifth.output, OutputMode::Diff, "command: {command}");
+        assert!(got_fifth.command.supports_diff(), "command: {command}");
     }
     for words in [
         vec!["clean", "--diff"],
@@ -536,8 +551,8 @@ fn output_contract_has_no_silent_ignore() {
             matches!(
                 parse(&strings(&words)),
                 Err(ArgsError::UnsupportedOption {
-                    command: _,
-                    option: _
+                    command: _command,
+                    option: _option
                 })
             ),
             "words: {words:?}"
@@ -581,7 +596,7 @@ fn bazel_is_an_unknown_command() {
 }
 
 #[test]
-fn test_and_coverage_keep_test_arg_passthrough_verbatim() {
+fn and_coverage_keep_test_arg_passthrough_verbatim() {
     for command in ["test", "coverage"] {
         let got = parse(&strings(&[
             command,
@@ -618,8 +633,8 @@ fn version_flags_stay_with_their_commands() {
             matches!(
                 parse(&strings(&words)),
                 Err(ArgsError::UnsupportedOption {
-                    command: _,
-                    option: _
+                    command: _command,
+                    option: _option
                 })
             ),
             "words: {words:?}"
@@ -646,21 +661,23 @@ fn docs_check_serve_port_parse() {
     assert_eq!(got.port, None);
     assert_eq!(got.host, None);
     assert!(!got.open);
-    let got = parse(&strings(&["docs", "--serve"])).expect("serve parses");
-    assert!(got.serve);
-    assert_eq!(got.port, None);
-    let got = parse(&strings(&["docs", "--serve", "--port=8080"])).expect("port parses");
-    assert!(got.serve);
-    assert_eq!(got.port, Some(8080));
-    let got = parse(&strings(&["docs", "--serve", "--port", "9000"])).expect("split port");
-    assert!(got.serve);
-    assert_eq!(got.port, Some(9000));
-    let got = parse(&strings(&["docs", "--serve", "--host=example.test"])).expect("host parses");
-    assert_eq!(got.host, Some("example.test".to_owned()));
-    let got = parse(&strings(&["docs", "--serve", "--host", "example.test"])).expect("split host");
-    assert_eq!(got.host, Some("example.test".to_owned()));
-    let got = parse(&strings(&["docs", "--serve", "--open"])).expect("open parses");
-    assert!(got.open);
+    let got_second = parse(&strings(&["docs", "--serve"])).expect("serve parses");
+    assert!(got_second.serve);
+    assert_eq!(got_second.port, None);
+    let got_third = parse(&strings(&["docs", "--serve", "--port=8080"])).expect("port parses");
+    assert!(got_third.serve);
+    assert_eq!(got_third.port, Some(8080));
+    let got_fourth = parse(&strings(&["docs", "--serve", "--port", "9000"])).expect("split port");
+    assert!(got_fourth.serve);
+    assert_eq!(got_fourth.port, Some(9000));
+    let got_fifth =
+        parse(&strings(&["docs", "--serve", "--host=example.test"])).expect("host parses");
+    assert_eq!(got_fifth.host, Some("example.test".to_owned()));
+    let got_sixth =
+        parse(&strings(&["docs", "--serve", "--host", "example.test"])).expect("split host");
+    assert_eq!(got_sixth.host, Some("example.test".to_owned()));
+    let got_seventh = parse(&strings(&["docs", "--serve", "--open"])).expect("open parses");
+    assert!(got_seventh.open);
     for words in [
         vec!["docs", "--port=8080"],
         vec!["docs", "--port"],
@@ -686,18 +703,19 @@ fn docs_check_serve_port_parse() {
                 parse(&strings(&words)),
                 Err(ArgsError::UnsupportedOption {
                     command: _,
-                    option: _
-                } | ArgsError::MissingValue { option: _ }
-                    | ArgsError::UnknownOption { option: _ }
-                    | ArgsError::Usage { text: _ })
+                    option: _detail
+                } | ArgsError::MissingValue { option: _detail }
+                    | ArgsError::UnknownOption { option: _detail }
+                    | ArgsError::Usage { text: _detail })
             ),
             "words: {words:?}"
         );
     }
-    let got = parse(&strings(&["docs", "--", "--jobs=4"])).expect("docs forwards command options");
-    assert_eq!(got.bazel_options, strings(&["--jobs=4"]));
-    let got = parse(&strings(&["docs", "--", "--config=ci"])).expect("docs forwards");
-    assert_eq!(got.bazel_options, strings(&["--config=ci"]));
+    let got_eighth =
+        parse(&strings(&["docs", "--", "--jobs=4"])).expect("docs forwards command options");
+    assert_eq!(got_eighth.bazel_options, strings(&["--jobs=4"]));
+    let got_ninth = parse(&strings(&["docs", "--", "--config=ci"])).expect("docs forwards");
+    assert_eq!(got_ninth.bazel_options, strings(&["--config=ci"]));
 }
 
 #[test]
@@ -705,10 +723,10 @@ fn color_parses_globally_with_bad_values_rejected() {
     use dx_output::ColorMode;
     let got = parse(&strings(&["lint"])).expect("default color");
     assert_eq!(got.color, ColorMode::Auto);
-    let got = parse(&strings(&["lint", "--color=never"])).expect("never parses");
-    assert_eq!(got.color, ColorMode::Never);
-    let got = parse(&strings(&["lint", "--color=always"])).expect("always parses");
-    assert_eq!(got.color, ColorMode::Always);
+    let got_second = parse(&strings(&["lint", "--color=never"])).expect("never parses");
+    assert_eq!(got_second.color, ColorMode::Never);
+    let got_third = parse(&strings(&["lint", "--color=always"])).expect("always parses");
+    assert_eq!(got_third.color, ColorMode::Always);
     assert_eq!(
         parse(&strings(&["lint", "--color=bright"])),
         Err(ArgsError::BadColor {
@@ -728,13 +746,14 @@ fn managed_commands_parse_repo_and_exact_scopes() {
         let command = "sync";
         let got = parse(&strings(&[command])).expect("parse");
         assert!(got.command.is_managed());
-        assert_eq!(got.targets, [] as [String; 0]);
-        assert_eq!(got.bazel_options, [] as [String; 0]);
-        let got = parse(&strings(&[command, "//a:one", "--", "--jobs=4"])).expect("scoped parse");
-        assert_eq!(got.targets, strings(&["//a:one"]));
-        assert_eq!(got.bazel_options, strings(&["--jobs=4"]));
-        let got = parse(&strings(&[command, "@repo//pkg:lib"])).expect("external label");
-        assert_eq!(got.targets, strings(&["@repo//pkg:lib"]));
+        assert_eq!(got.targets, Vec::<String>::new());
+        assert_eq!(got.bazel_options, Vec::<String>::new());
+        let got_second =
+            parse(&strings(&[command, "//a:one", "--", "--jobs=4"])).expect("scoped parse");
+        assert_eq!(got_second.targets, strings(&["//a:one"]));
+        assert_eq!(got_second.bazel_options, strings(&["--jobs=4"]));
+        let got_third = parse(&strings(&[command, "@repo//pkg:lib"])).expect("external label");
+        assert_eq!(got_third.targets, strings(&["@repo//pkg:lib"]));
     }
     assert_eq!(
         parse(&strings(&["sync", "//a:one", "//b:two"])),
@@ -748,15 +767,16 @@ fn managed_commands_parse_repo_and_exact_scopes() {
         vec!["sync", ":target"],
         vec!["sync", ""],
     ] {
+        let outcome = parse(&strings(&words));
         assert!(
-            matches!(
-                parse(&strings(&words)),
-                Err(ArgsError::EmptyScope
-                    | ArgsError::RelativeLabel { scope: _ }
-                    | ArgsError::InvalidScope { scope: _ }
-                    | ArgsError::UnknownOption { option: _ }
-                    | ArgsError::Usage { text: _ })
-            ),
+            matches!(outcome, Err(ArgsError::EmptyScope))
+                || matches!(
+                    outcome,
+                    Err(ArgsError::RelativeLabel { scope: _detail }
+                        | ArgsError::InvalidScope { scope: _detail }
+                        | ArgsError::UnknownOption { option: _detail }
+                        | ArgsError::Usage { text: _detail })
+                ),
             "words: {words:?}"
         );
     }
@@ -769,8 +789,8 @@ fn managed_commands_parse_repo_and_exact_scopes() {
             matches!(
                 parse(&strings(&words)),
                 Err(ArgsError::UnsupportedOption {
-                    command: _,
-                    option: _
+                    command: _command,
+                    option: _option
                 })
             ),
             "words: {words:?}"
@@ -781,7 +801,7 @@ fn managed_commands_parse_repo_and_exact_scopes() {
         let got = parse(&strings(&[command])).expect("bare parses");
         assert_eq!(got.operation(), OperationMode::Apply);
         assert!(got.applies());
-        assert!(parse(&strings(&[command, "--apply"])).is_err());
+        drop(parse(&strings(&[command, "--apply"])).unwrap_err());
     }
 }
 
@@ -816,13 +836,13 @@ fn watch_takes_here_and_affected_as_the_wrapped_command_does() {
     assert_eq!(got.command, Command::Watch);
     assert!(got.here);
     assert_eq!(got.targets, vec!["test".to_owned()]);
-    let got = parse(&strings(&["watch", "lint", "--affected"])).expect("affected parses");
-    assert_eq!(got.command, Command::Watch);
-    assert!(got.affected);
-    assert_eq!(got.targets, vec!["lint".to_owned()]);
+    let got_second = parse(&strings(&["watch", "lint", "--affected"])).expect("affected parses");
+    assert_eq!(got_second.command, Command::Watch);
+    assert!(got_second.affected);
+    assert_eq!(got_second.targets, vec!["lint".to_owned()]);
     assert!(matches!(
         parse(&strings(&["watch", "run", "//:demo", "--here"])),
-        Err(ArgsError::UnsupportedOption { option, command: _ }) if option == "--here"
+        Err(ArgsError::UnsupportedOption { command: _command, option }) if option == "--here"
     ));
 }
 
@@ -839,11 +859,11 @@ fn watch_defers_fail_on_to_the_wrapped_command() {
     ));
     assert!(matches!(
         parse(&strings(&["watch", "--fail-on=error"])),
-        Err(ArgsError::MissingValue { option: _ })
+        Err(ArgsError::MissingValue { option: _option })
     ));
-    let got = parse(&strings(&["watch", "docs", "--fail-on=error"]))
+    let got_second = parse(&strings(&["watch", "docs", "--fail-on=error"]))
         .expect("the runtime rejects a non-watchable target");
-    assert_eq!(got.targets[0], "docs");
+    assert_eq!(got_second.targets[0], "docs");
 }
 
 #[test]
@@ -947,7 +967,7 @@ fn build_and_test_offline_disable_bazel_downloads_and_never_use_nofetch() {
         assert!(
             !got.raw_bazel_options()
                 .iter()
-                .any(|o| o.contains("nofetch")),
+                .any(|option| option.contains("nofetch")),
             "command: {command}"
         );
         let online = parse(&strings(&[command, "//a:one"])).expect("online parses");
@@ -980,7 +1000,7 @@ fn fetch_takes_scopes_affected_and_an_optional_vendor_dir() {
     .expect("affected with scopes and base");
     assert_eq!(narrowed.targets, ["//svc/..."]);
     assert_eq!(narrowed.base.as_deref(), Some("release"));
-    assert!(parse(&strings(&["fetch", "--vendor="])).is_err());
+    drop(parse(&strings(&["fetch", "--vendor="])).unwrap_err());
     assert!(
         parse(&strings(&["fetch", "--release"]))
             .expect("release")
@@ -1133,18 +1153,18 @@ fn worktree_subcommands_parse_with_their_flags() {
     assert_eq!(got.command, Command::Worktree);
     assert_eq!(got.targets, vec!["add", "topic"]);
     assert_eq!(got.create.as_deref(), Some("origin/main"));
-    let got = parse(&strings(&["worktree", "add", "topic", "--path-only"])).expect("path");
-    assert!(got.path_only);
-    let got = parse(&strings(&["worktree", "release", "--force"])).expect("release");
-    assert!(got.force);
-    let got = parse(&strings(&["worktree", "prune", "--apply"])).expect("prune");
-    assert!(got.apply);
-    assert!(!got.disk);
-    assert!(!got.bases);
-    let got = parse(&strings(&["worktree", "prune", "--apply", "--bases"])).expect("bases");
-    assert!(got.bases && got.apply);
-    let got = parse(&strings(&["status", "--capabilities"])).expect("status");
-    assert!(got.capabilities);
+    let got_second = parse(&strings(&["worktree", "add", "topic", "--path-only"])).expect("path");
+    assert!(got_second.path_only);
+    let got_third = parse(&strings(&["worktree", "release", "--force"])).expect("release");
+    assert!(got_third.force);
+    let got_fourth = parse(&strings(&["worktree", "prune", "--apply"])).expect("prune");
+    assert!(got_fourth.apply);
+    assert!(!got_fourth.disk);
+    assert!(!got_fourth.bases);
+    let got_fifth = parse(&strings(&["worktree", "prune", "--apply", "--bases"])).expect("bases");
+    assert!(got_fifth.bases && got_fifth.apply);
+    let got_sixth = parse(&strings(&["status", "--capabilities"])).expect("status");
+    assert!(got_sixth.capabilities);
     assert!(!parse(&strings(&["status"])).expect("status").capabilities);
     assert_eq!(
         parse(&strings(&["lint", "--capabilities"])),
@@ -1153,21 +1173,22 @@ fn worktree_subcommands_parse_with_their_flags() {
             option: "--capabilities".to_owned(),
         })
     );
-    let got = parse(&strings(&["status", "--files"])).expect("status --files");
-    assert!(got.files);
+    let got_seventh = parse(&strings(&["status", "--files"])).expect("status --files");
+    assert!(got_seventh.files);
     assert!(!parse(&strings(&["status"])).expect("status").files);
-    assert!(parse(&strings(&["lint", "--files"])).is_err());
-    let got = parse(&strings(&["worktree", "list", "--disk"])).expect("list --disk");
-    assert!(got.disk);
-    let got = parse(&strings(&["worktree", "--disk"])).expect("bare --disk");
-    assert!(got.disk);
-    let got = parse(&strings(&["worktree", "list"])).expect("list");
-    assert!(!got.disk);
-    assert!(parse(&strings(&["worktree"])).is_ok());
-    assert!(parse(&strings(&["worktree", "hook", "guard"])).is_ok());
-    assert!(parse(&strings(&["worktree", "hook", "stop"])).is_ok());
-    let got = parse(&strings(&["worktree", "add", "topic", "--force"])).expect("add force");
-    assert!(got.force);
+    drop(parse(&strings(&["lint", "--files"])).unwrap_err());
+    let got_eighth = parse(&strings(&["worktree", "list", "--disk"])).expect("list --disk");
+    assert!(got_eighth.disk);
+    let got_ninth = parse(&strings(&["worktree", "--disk"])).expect("bare --disk");
+    assert!(got_ninth.disk);
+    let got_tenth = parse(&strings(&["worktree", "list"])).expect("list");
+    assert!(!got_tenth.disk);
+    drop(parse(&strings(&["worktree"])).unwrap());
+    drop(parse(&strings(&["worktree", "hook", "guard"])).unwrap());
+    drop(parse(&strings(&["worktree", "hook", "stop"])).unwrap());
+    let got_eleventh =
+        parse(&strings(&["worktree", "add", "topic", "--force"])).expect("add force");
+    assert!(got_eleventh.force);
 }
 
 #[test]
@@ -1207,7 +1228,9 @@ fn generate_refuses_external_labels_but_takes_main_repo_forms() {
         })
     );
     for scope in ["@//p:x", "@@//p/..."] {
-        parse(&strings(&["generate", scope])).unwrap_or_else(|e| panic!("{scope}: {e:?}"));
+        drop(
+            parse(&strings(&["generate", scope])).unwrap_or_else(|err| panic!("{scope}: {err:?}")),
+        );
     }
 }
 
@@ -1229,7 +1252,7 @@ fn timings_parses_on_build_test_coverage_and_run() {
         );
         assert!(!parse(&strings(&[command])).expect(command).timings);
     }
-    assert!(parse(&strings(&["lint", "--timings"])).is_err());
+    drop(parse(&strings(&["lint", "--timings"])).unwrap_err());
 }
 
 #[test]
@@ -1261,7 +1284,7 @@ fn mutate_and_env_are_unknown_commands() {
 fn update_pr_takes_a_scope() {
     let got = parse(&strings(&["update", "--pr", "cargo"])).expect("pr");
     assert!(got.pr);
-    let got = parse(&strings(&[
+    let got_second = parse(&strings(&[
         "update",
         "--pr",
         "--automerge=minor",
@@ -1270,12 +1293,12 @@ fn update_pr_takes_a_scope() {
         "--max-prs=2",
     ]))
     .expect("policy");
-    assert_eq!(got.automerge.as_deref(), Some("minor"));
-    assert_eq!(got.min_age, Some(0));
-    assert!(got.allow_major);
-    assert_eq!(got.max_prs, Some(2));
-    let got = parse(&strings(&["update", "--pr", "--min-age=36500"])).expect("max age");
-    assert_eq!(got.min_age, Some(36_500));
+    assert_eq!(got_second.automerge.as_deref(), Some("minor"));
+    assert_eq!(got_second.min_age, Some(0));
+    assert!(got_second.allow_major);
+    assert_eq!(got_second.max_prs, Some(2));
+    let got_third = parse(&strings(&["update", "--pr", "--min-age=36500"])).expect("max age");
+    assert_eq!(got_third.min_age, Some(36_500));
     assert!(!parse(&strings(&["update"])).expect("bare").pr);
     for words in [
         vec!["update", "--pr", "--outdated"],
@@ -1316,8 +1339,8 @@ fn update_outdated_is_a_read_only_listing() {
                 parse(&strings(&words)),
                 Err(ArgsError::UnsupportedOption {
                     command: _,
-                    option: _
-                } | ArgsError::UnknownOption { option: _ })
+                    option: _detail
+                } | ArgsError::UnknownOption { option: _detail })
             ),
             "{words:?}"
         );
@@ -1326,7 +1349,7 @@ fn update_outdated_is_a_read_only_listing() {
 
 #[test]
 fn unsupported_flag_names_the_commands_that_take_it() {
-    assert!(parse(&strings(&["lint", "--affected"])).is_ok());
+    drop(parse(&strings(&["lint", "--affected"])).unwrap());
     let err = parse(&strings(&["run", "--affected"]))
         .expect_err("run takes no --affected")
         .to_string();
@@ -1394,8 +1417,9 @@ fn max_findings_needs_json_output() {
         let words = [command, "--max-findings", "5", "--output=json"];
         let invocation = parse(&strings(&words)).expect("json accepts --max-findings");
         assert_eq!(invocation.max_findings, Some(5), "{words:?}");
-        let invocation = parse(&strings(&[command, "--output=json"])).expect("json alone parses");
-        assert_eq!(invocation.max_findings, None, "{command}");
+        let invocation_second =
+            parse(&strings(&[command, "--output=json"])).expect("json alone parses");
+        assert_eq!(invocation_second.max_findings, None, "{command}");
     }
 }
 
@@ -1405,7 +1429,7 @@ fn no_generate_is_an_init_flag() {
     assert!(init.no_generate);
     let plain = parse(&strings(&["init", "--apply"])).unwrap();
     assert!(!plain.no_generate);
-    assert!(parse(&strings(&["build", "--no-generate"])).is_err());
+    drop(parse(&strings(&["build", "--no-generate"])).unwrap_err());
 }
 
 #[test]
@@ -1419,8 +1443,8 @@ fn accept_license_is_a_repeatable_init_flag() {
     ]))
     .unwrap();
     assert_eq!(init.accept_license, ["cuda-eula", "android-sdk-license"]);
-    assert!(parse(&strings(&["init", "--accept-license="])).is_err());
-    assert!(parse(&strings(&["build", "--accept-license", "cuda-eula"])).is_err());
+    drop(parse(&strings(&["init", "--accept-license="])).unwrap_err());
+    drop(parse(&strings(&["build", "--accept-license", "cuda-eula"])).unwrap_err());
 }
 
 #[test]
@@ -1440,9 +1464,9 @@ fn value_flags_accept_a_space_or_equals() {
         ),
         (vec!["fuzz", "--budget", "5m"], vec!["fuzz", "--budget=5m"]),
     ] {
-        let a = parse(&strings(&space)).unwrap_or_else(|e| panic!("{space:?}: {e:?}"));
-        let b = parse(&strings(&equals)).unwrap_or_else(|e| panic!("{equals:?}: {e:?}"));
-        assert_eq!(a.command, b.command, "{space:?}");
+        let spaced = parse(&strings(&space)).unwrap_or_else(|err| panic!("{space:?}: {err:?}"));
+        let joined = parse(&strings(&equals)).unwrap_or_else(|err| panic!("{equals:?}: {err:?}"));
+        assert_eq!(spaced.command, joined.command, "{space:?}");
     }
-    assert!(parse(&strings(&["fuzz", "--time", "5m"])).is_err());
+    drop(parse(&strings(&["fuzz", "--time", "5m"])).unwrap_err());
 }

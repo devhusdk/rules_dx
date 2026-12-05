@@ -1,10 +1,18 @@
 use super::*;
 
+const DETECTED: &str = r"C:\Program Files\Git\usr\bin\bash.exe";
+const OUTPUT_BASE: &str = if cfg!(windows) { "C:/ob" } else { "/ob" };
+const EXECROOT: &str = if cfg!(windows) {
+    "C:/ob/execroot/_main"
+} else {
+    "/ob/execroot/_main"
+};
+
 fn run_with_server(vars: &[(&str, &str)], cmdline: Option<&[u8]>) -> Option<BazelSh> {
     let get = |name: &str| {
         vars.iter()
-            .find(|(key, _)| *key == name)
-            .map(|(_, value)| OsString::from(value))
+            .find(|entry| entry.0 == name)
+            .map(|entry| OsString::from(entry.1))
     };
     let read = |path: &Path| {
         (path == Path::new(OUTPUT_BASE).join("server").join("cmdline"))
@@ -14,14 +22,6 @@ fn run_with_server(vars: &[(&str, &str)], cmdline: Option<&[u8]>) -> Option<Baze
     };
     explicit_bazel_sh(&get, &read)
 }
-
-const DETECTED: &str = r"C:\Program Files\Git\usr\bin\bash.exe";
-const OUTPUT_BASE: &str = if cfg!(windows) { "C:/ob" } else { "/ob" };
-const EXECROOT: &str = if cfg!(windows) {
-    "C:/ob/execroot/_main"
-} else {
-    "/ob/execroot/_main"
-};
 
 fn server(root: &str) -> Vec<u8> {
     format!(

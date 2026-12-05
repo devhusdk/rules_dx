@@ -1,18 +1,44 @@
+#[path = "rc_sections.rs"]
+mod sections;
+
+#[cfg(test)]
+#[expect(clippy::disallowed_methods, reason = "test asserts the launcher head")]
+#[path = "rc_tests.rs"]
+mod rc_tests;
+use alloc::collections::BTreeSet;
+use alloc::sync::Arc;
 use core::sync::atomic::{AtomicU64, Ordering};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
+use std::sync::{Mutex, OnceLock, PoisonError, RwLock};
 
 use crate::{WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
 
+use core::mem;
+use dx_error::stdio;
+pub use sections::{
+    StartupPaths, explicit_rc_files, nested_bazel_selected, remote_execution, startup_output_paths,
+};
+use std::env;
+use std::fs;
+use std::io::Error;
+use std::io::ErrorKind;
+use std::process;
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
+
 pub(crate) const MAX_IMPORT_DEPTH: usize = 16;
 
+/// Preset local resources.
 pub const PRESET_LOCAL_RESOURCES: [&str; 2] = ["cpu=HOST_CPUS*.75", "memory=HOST_RAM*.25"];
 
+/// Disk cache gc max size.
 pub const DISK_CACHE_GC_MAX_SIZE: &str = "20G";
 
+/// Disk cache gc max age.
 pub const DISK_CACHE_GC_MAX_AGE: &str = "14d";
 
+/// Contents cache gc max age.
 pub const CONTENTS_CACHE_GC_MAX_AGE: &str = "3d";
 
 const CONTENTS_MAX_AGE_FLAG: &str = "--repo_contents_cache_gc_max_age";
@@ -36,27 +62,48 @@ const BAZEL_GC_IDLE_DELAY_SECS: u64 = 300;
 
 const RESOURCE_VERBS: [&str; 4] = ["build", "test", "coverage", "run"];
 
+static HERMETIC: RcPolicy = RcPolicy {
+    read_user_rc: false,
+    disk_cache: None,
+    bazel_disk_cache: None,
+    local_cpu: VerbMask::ALL,
+    local_memory: VerbMask::ALL,
+    disk_cache_gc: false,
+    contents_cache_gc: false,
+    gc_idle_delay_secs: None,
+    slot_idle_secs: None,
+    slot_heap_arg: None,
+    rc_color: RcColor::NONE,
+    remote_cache_read_only: false,
+    profile_dir: None,
+};
+
+static CURRENT: OnceLock<RcPolicy> = OnceLock::new();
+
+static SHARE: RwLock<Option<ShareSource>> = RwLock::new(None);
+
+static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
+
+const JVM_OPTION_ENV: [&str; 3] = ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"];
+
+/// Verb mask.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VerbMask(u8);
 
 impl VerbMask {
+    /// All.
     pub const ALL: Self = Self(0b1111);
+    /// None.
     pub const NONE: Self = Self(0);
 
+    /// Contains.
     #[must_use]
+    #[inline]
     pub fn contains(self, verb: &str) -> bool {
         RESOURCE_VERBS
             .iter()
             .position(|known| *known == verb)
             .is_some_and(|bit| self.0 & (1 << bit) != 0)
-    }
-
-    #[must_use]
-    pub fn with(self, verb: &str) -> Self {
-        match RESOURCE_VERBS.iter().position(|known| *known == verb) {
-            Some(bit) => Self(self.0 | (1 << bit)),
-            None => self,
-        }
     }
 
     fn where_rc_leaves_free(lines: &[sections::Line], resource: &str) -> Self {
@@ -79,19 +126,75 @@ impl VerbMask {
             })
             .fold(Self::NONE, |mask, verb| mask.with(verb))
     }
+
+    /// With.
+    #[must_use]
+    #[inline]
+    pub fn with(self, verb: &str) -> Self {
+        RESOURCE_VERBS
+            .iter()
+            .position(|known| *known == verb)
+            .map_or(self, |bit| Self(self.0 | (1 << bit)))
+    }
 }
 
+/// Rc color.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RcColor {
-    pub plain: VerbMask,
+    /// Configs.
     pub configs: Vec<(String, VerbMask)>,
+    /// Plain.
+    pub plain: VerbMask,
 }
 
 impl RcColor {
+    /// None.
     pub const NONE: Self = Self {
         plain: VerbMask::NONE,
         configs: Vec::new(),
     };
+
+    /// Chosen.
+    #[inline]
+    pub fn chosen(&self, argv: &[String]) -> bool {
+        let Some((at, verb)) = argv
+            .iter()
+            .enumerate()
+            .skip(1)
+            .find(|entry| !entry.1.starts_with('-'))
+        else {
+            return false;
+        };
+        let named = verb.as_str();
+        let verb_key = if RESOURCE_VERBS.contains(&named) {
+            named
+        } else {
+            "build"
+        };
+        if self.plain.contains(verb_key) {
+            return true;
+        }
+        let mut flags = argv
+            .iter()
+            .skip(at.saturating_add(1))
+            .take_while(|arg| *arg != "--");
+        while let Some(flag) = flags.next() {
+            let config_name = match flag.strip_prefix("--config=") {
+                Some(config_value) => Some(config_value),
+                None if flag == "--config" => flags.next().map(String::as_str),
+                None => None,
+            };
+            if let Some(name) = config_name
+                && self
+                    .configs
+                    .iter()
+                    .any(|entry| entry.0 == name && entry.1.contains(verb_key))
+            {
+                return true;
+            }
+        }
+        false
+    }
 
     fn from_lines(lines: &[sections::Line]) -> Self {
         let configs = sections::config_names(lines)
@@ -113,176 +216,99 @@ impl RcColor {
             configs,
         }
     }
-
-    pub fn chosen(&self, argv: &[String]) -> bool {
-        let Some((at, verb)) = argv
-            .iter()
-            .enumerate()
-            .skip(1)
-            .find(|(_, arg)| !arg.starts_with('-'))
-        else {
-            return false;
-        };
-        let verb = verb.as_str();
-        let verb = if RESOURCE_VERBS.contains(&verb) {
-            verb
-        } else {
-            "build"
-        };
-        if self.plain.contains(verb) {
-            return true;
-        }
-        let mut flags = argv.iter().skip(at + 1).take_while(|arg| *arg != "--");
-        while let Some(flag) = flags.next() {
-            let name = match flag.strip_prefix("--config=") {
-                Some(name) => Some(name),
-                None if flag == "--config" => flags.next().map(String::as_str),
-                None => None,
-            };
-            if let Some(name) = name
-                && self
-                    .configs
-                    .iter()
-                    .any(|(config, verbs)| config == name && verbs.contains(verb))
-            {
-                return true;
-            }
-        }
-        false
-    }
 }
 
-fn rc_resource_in_effect(options: &[String], resource: &str) -> bool {
-    let mut in_effect = false;
-    for (index, token) in options.iter().enumerate() {
-        let next = options.get(index + 1).map(String::as_str);
-        if !sets_local_resource(token, next, resource) {
-            continue;
-        }
-        in_effect = !local_resources_value(token, next)
-            .is_some_and(|value| PRESET_LOCAL_RESOURCES.contains(&value));
-    }
-    in_effect
-}
-
+/// Rc policy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RcPolicy {
-    pub read_user_rc: bool,
-    pub disk_cache: Option<String>,
+    /// Bazel disk cache.
     pub bazel_disk_cache: Option<PathBuf>,
-    pub local_cpu: VerbMask,
-    pub local_memory: VerbMask,
-    pub disk_cache_gc: bool,
+    /// Contents cache gc.
     pub contents_cache_gc: bool,
+    /// Disk cache.
+    pub disk_cache: Option<String>,
+    /// Disk cache gc.
+    pub disk_cache_gc: bool,
+    /// Gc idle delay secs.
     pub gc_idle_delay_secs: Option<u64>,
-    pub slot_idle_secs: Option<u64>,
-    pub slot_heap_arg: Option<String>,
-    pub rc_color: RcColor,
-    pub remote_cache_read_only: bool,
+    /// Local cpu.
+    pub local_cpu: VerbMask,
+    /// Local memory.
+    pub local_memory: VerbMask,
+    /// Profile dir.
     pub profile_dir: Option<PathBuf>,
+    /// Rc color.
+    pub rc_color: RcColor,
+    /// Read user rc.
+    pub read_user_rc: bool,
+    /// Remote cache read only.
+    pub remote_cache_read_only: bool,
+    /// Slot heap arg.
+    pub slot_heap_arg: Option<String>,
+    /// Slot idle secs.
+    pub slot_idle_secs: Option<u64>,
 }
-
-static HERMETIC: RcPolicy = RcPolicy {
-    read_user_rc: false,
-    disk_cache: None,
-    bazel_disk_cache: None,
-    local_cpu: VerbMask::ALL,
-    local_memory: VerbMask::ALL,
-    disk_cache_gc: false,
-    contents_cache_gc: false,
-    gc_idle_delay_secs: None,
-    slot_idle_secs: None,
-    slot_heap_arg: None,
-    rc_color: RcColor::NONE,
-    remote_cache_read_only: false,
-    profile_dir: None,
-};
-
-static CURRENT: OnceLock<RcPolicy> = OnceLock::new();
 
 type ShareFn = Arc<dyn Fn() -> LocalShare + Send + Sync>;
 
 #[derive(Clone)]
 enum ShareSource {
     Fixed(LocalShare),
-    Live { token: u64, f: ShareFn },
+    Live { token: u64, source: ShareFn },
 }
 
-static SHARE: RwLock<Option<ShareSource>> = RwLock::new(None);
-
-static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
-
+/// Share token.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShareToken(u64);
 
+/// Local share.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LocalShare {
+    /// Cpus.
     pub cpus: u64,
+    /// Memory mb.
     pub memory_mb: u64,
 }
 
 impl LocalShare {
+    /// Parse.
     #[must_use]
-    pub fn to_env(&self) -> String {
-        format!("cpu={},memory={}", self.cpus, self.memory_mb)
-    }
-
-    #[must_use]
+    #[inline]
     pub fn parse(text: &str) -> Option<Self> {
         let (cpu, memory) = text.trim().split_once(',')?;
         let cpus = cpu.strip_prefix("cpu=")?.parse().ok()?;
         let memory_mb = memory.strip_prefix("memory=")?.parse().ok()?;
         (cpus > 0 && memory_mb > 0).then_some(Self { cpus, memory_mb })
     }
-}
-
-pub fn set_share(share: Option<LocalShare>) {
-    if let Ok(mut current) = SHARE.write() {
-        *current = share.map(ShareSource::Fixed);
+    /// To env.
+    #[must_use]
+    #[inline]
+    pub fn to_env(&self) -> String {
+        format!("cpu={},memory={}", self.cpus, self.memory_mb)
     }
-}
-
-pub fn clear_share(share: &LocalShare) {
-    if let Ok(mut current) = SHARE.write()
-        && matches!(current.as_ref(), Some(ShareSource::Fixed(fixed)) if fixed == share)
-    {
-        *current = None;
-    }
-}
-
-pub fn set_share_source(f: impl Fn() -> LocalShare + Send + Sync + 'static) -> ShareToken {
-    let token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
-    if let Ok(mut current) = SHARE.write() {
-        *current = Some(ShareSource::Live {
-            token,
-            f: Arc::new(f),
-        });
-    }
-    ShareToken(token)
-}
-
-pub fn clear_share_source(token: ShareToken) {
-    if let Ok(mut current) = SHARE.write()
-        && matches!(current.as_ref(), Some(ShareSource::Live { token: t, f: _ }) if *t == token.0)
-    {
-        *current = None;
-    }
-}
-
-pub fn share() -> Option<LocalShare> {
-    let source = SHARE.read().ok().and_then(|current| current.clone())?;
-    Some(match source {
-        ShareSource::Fixed(share) => share,
-        ShareSource::Live { f, token: _ } => f(),
-    })
 }
 
 impl RcPolicy {
-    #[must_use]
-    pub fn hermetic() -> Self {
-        HERMETIC.clone()
+    /// Ensure profile dir.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    pub fn ensure_profile_dir(&self) -> Result<(), String> {
+        let Some(dir) = self.profile_dir.as_ref() else {
+            return Ok(());
+        };
+        fs::create_dir_all(dir).map_err(|error| {
+            format!(
+                "cannot create {PROFILE_DIR_ENV} directory {}: {error}",
+                dir.display()
+            )
+        })
     }
 
+    /// From env.
+    #[inline]
     pub fn from_env(
         env_get: &dyn Fn(&str) -> Option<String>,
         workspace: &Path,
@@ -291,6 +317,8 @@ impl RcPolicy {
         Self::from_env_in(env_get, workspace, read_file, None)
     }
 
+    /// From env in.
+    #[inline]
     pub fn from_env_in(
         env_get: &dyn Fn(&str) -> Option<String>,
         workspace: &Path,
@@ -307,10 +335,7 @@ impl RcPolicy {
             if sections::any_line_sets(&lines, &["--disk_cache", "--nodisk_cache"]) {
                 let build = sections::effective_options(&lines, "build", &[]);
                 let value = sections::last_disk_cache(&build).flatten();
-                (
-                    None,
-                    value.map(|value| expand_path(value, env_get, workspace)),
-                )
+                (None, value.map(|raw| expand_path(raw, env_get, workspace)))
             } else if ci {
                 (None, None)
             } else {
@@ -324,12 +349,12 @@ impl RcPolicy {
             };
         let disk_cache_gc = disk_cache.is_some() && !rc_sets_disk_cache_gc(&lines);
         let contents_cache_gc = !ci && !sections::any_line_sets(&lines, &[CONTENTS_MAX_AGE_FLAG]);
-        let slot_idle_secs = slot_idle_secs.filter(|secs| *secs > 0 && !ci);
+        let active_idle_secs = slot_idle_secs.filter(|secs| *secs > 0 && !ci);
         let gc_idle_delay_secs = if ci || sections::any_line_sets(&lines, &[GC_IDLE_DELAY_FLAG]) {
             None
         } else {
             let rc_idle = rc_min_max_idle_secs(&lines);
-            let idle = match (rc_idle, slot_idle_secs) {
+            let idle = match (rc_idle, active_idle_secs) {
                 (Some(rc), Some(slot)) => Some(rc.min(slot)),
                 (rc, slot) => rc.or(slot),
             };
@@ -344,8 +369,8 @@ impl RcPolicy {
             disk_cache_gc,
             contents_cache_gc,
             gc_idle_delay_secs,
-            slot_idle_secs,
-            slot_heap_arg: slot_idle_secs
+            slot_idle_secs: active_idle_secs,
+            slot_heap_arg: active_idle_secs
                 .filter(|_| !user_sets_heap(&lines, env_get))
                 .map(|_| slot_pool::slot_heap_arg(slot_pool::available_memory())),
             rc_color: RcColor::from_lines(&lines),
@@ -355,21 +380,17 @@ impl RcPolicy {
                 .map(|dir| expand_path(&dir, env_get, workspace)),
         }
     }
-
-    pub fn ensure_profile_dir(&self) -> Result<(), String> {
-        let Some(dir) = &self.profile_dir else {
-            return Ok(());
-        };
-        std::fs::create_dir_all(dir).map_err(|error| {
-            format!(
-                "cannot create {PROFILE_DIR_ENV} directory {}: {error}",
-                dir.display()
-            )
-        })
+    /// Hermetic.
+    #[must_use]
+    #[inline]
+    pub fn hermetic() -> Self {
+        HERMETIC.clone()
     }
 
+    /// Startup opts.
     #[must_use]
-    pub fn startup_opts(&self) -> &'static [&'static str] {
+    #[inline]
+    pub const fn startup_opts(&self) -> &'static [&'static str] {
         if self.read_user_rc {
             &[]
         } else {
@@ -377,7 +398,9 @@ impl RcPolicy {
         }
     }
 
+    /// Verb options.
     #[must_use]
+    #[inline]
     pub fn verb_options(
         &self,
         bazel_command: &str,
@@ -393,7 +416,7 @@ impl RcPolicy {
                 .any(|token| sets_flag(token.trim_start_matches(['"', '\'']), name))
         };
         let mut options = Vec::new();
-        if let Some(path) = &self.disk_cache {
+        if let Some(path) = self.disk_cache.as_ref() {
             options.push(format!("--disk_cache={path}"));
             let user_sets_cache =
                 user_sets_flag("--disk_cache") || user_sets_flag("--nodisk_cache");
@@ -422,7 +445,7 @@ impl RcPolicy {
         {
             options.push(format!("{GC_IDLE_DELAY_FLAG}={secs}s"));
         }
-        if let Some(dir) = &self.profile_dir {
+        if let Some(dir) = self.profile_dir.as_ref() {
             let stem = dir.join(profile_stem(bazel_command));
             if !user_sets_flag(PROFILE_FLAG) {
                 options.push(format!("{PROFILE_FLAG}={}.json.gz", stem.display()));
@@ -434,26 +457,101 @@ impl RcPolicy {
                 ));
             }
         }
-        let Some(share) = share else {
+        let Some(local) = share else {
             return options;
         };
         let user_sets = |resource: &str| {
             user_options.iter().enumerate().any(|(index, token)| {
-                let next = user_options.get(index + 1).map(String::as_str);
+                let next = user_options
+                    .get(index.saturating_add(1))
+                    .map(String::as_str);
                 sets_local_resource(token, next, resource)
             })
         };
         if self.local_cpu.contains(bazel_command) && !user_sets("cpu") {
-            options.push(format!("--local_resources=cpu={}", share.cpus));
+            options.push(format!("--local_resources=cpu={}", local.cpus));
         }
         if self.local_memory.contains(bazel_command) && !user_sets("memory") {
-            options.push(format!("--local_resources=memory={}", share.memory_mb));
+            options.push(format!("--local_resources=memory={}", local.memory_mb));
         }
         options
     }
 }
 
-fn flag_value<'a>(flag: &'a str, next: Option<&'a str>, name: &str) -> Option<&'a str> {
+fn rc_resource_in_effect(options: &[String], resource: &str) -> bool {
+    let mut in_effect = false;
+    for (index, token) in options.iter().enumerate() {
+        let next = options.get(index.saturating_add(1)).map(String::as_str);
+        if !sets_local_resource(token, next, resource) {
+            continue;
+        }
+        in_effect = !local_resources_value(token, next)
+            .is_some_and(|value| PRESET_LOCAL_RESOURCES.contains(&value));
+    }
+    in_effect
+}
+
+/// Set share.
+#[inline]
+pub fn set_share(share: Option<LocalShare>) {
+    if let Ok(mut current) = SHARE.write() {
+        *current = share.map(ShareSource::Fixed);
+    }
+}
+
+/// Clear share.
+#[inline]
+pub fn clear_share(share: &LocalShare) {
+    if let Ok(mut current) = SHARE.write()
+        && matches!(current.as_ref(), Some(ShareSource::Fixed(fixed)) if fixed == share)
+    {
+        *current = None;
+    }
+}
+
+/// Set share source.
+#[inline]
+pub fn set_share_source<Source>(source: Source) -> ShareToken
+where
+    Source: Fn() -> LocalShare + Send + Sync + 'static,
+{
+    let token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
+    if let Ok(mut current) = SHARE.write() {
+        *current = Some(ShareSource::Live {
+            token,
+            source: Arc::new(source),
+        });
+    }
+    ShareToken(token)
+}
+
+/// Clear share source.
+#[inline]
+pub fn clear_share_source(token: ShareToken) {
+    if let Ok(mut current) = SHARE.write()
+        && matches!(current.as_ref(), Some(&ShareSource::Live {
+            token: live,
+            source: ref _ignored,
+        }) if live == token.0)
+    {
+        *current = None;
+    }
+}
+
+/// Share.
+#[inline]
+pub fn share() -> Option<LocalShare> {
+    let source = SHARE.read().ok().and_then(|current| current.clone())?;
+    Some(match source {
+        ShareSource::Fixed(share) => share,
+        ShareSource::Live {
+            source: ref callback,
+            token: _token,
+        } => callback(),
+    })
+}
+
+fn flag_value<'text>(flag: &'text str, next: Option<&'text str>, name: &str) -> Option<&'text str> {
     match flag.strip_prefix(name)? {
         "" => next,
         rest => rest.strip_prefix('='),
@@ -466,19 +564,19 @@ fn sets_flag(flag: &str, name: &str) -> bool {
 }
 
 fn profile_stem(bazel_command: &str) -> String {
-    let millis = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_millis());
     let call = PROFILE_COUNTER.fetch_add(1, Ordering::Relaxed);
-    format!("{millis}-{}-{call}-{bazel_command}", std::process::id())
+    format!("{millis}-{}-{call}-{bazel_command}", process::id())
 }
 
 fn gc_idle_delay_for(max_idle_secs: u64) -> Option<u64> {
-    let delay = max_idle_secs / 3;
+    let delay = max_idle_secs.checked_div(3).unwrap_or(0);
     (max_idle_secs > 0 && delay < BAZEL_GC_IDLE_DELAY_SECS).then_some(delay.max(1))
 }
 
-fn local_resources_value<'a>(flag: &'a str, next: Option<&'a str>) -> Option<&'a str> {
+fn local_resources_value<'text>(flag: &'text str, next: Option<&'text str>) -> Option<&'text str> {
     flag_value(flag, next, "--local_resources")
 }
 
@@ -489,28 +587,36 @@ fn sets_local_resource(token: &str, next: Option<&str>, resource: &str) -> bool 
         .is_some_and(|rest| rest.starts_with('='))
 }
 
+/// Configure.
+#[inline]
 pub fn configure(policy: RcPolicy) {
     drop(CURRENT.set(policy));
 }
 
+/// Configure real.
+#[inline]
 pub fn configure_real(workspace: &Path) {
     configure_real_in(workspace, None);
 }
 
+/// Configure real in.
+#[inline]
 pub fn configure_real_in(workspace: &Path, slot_idle_secs: Option<u64>) {
     configure(RcPolicy::from_env_in(
-        &|name| std::env::var(name).ok(),
+        &|name| env::var(name).ok(),
         workspace,
         &read_file,
         slot_idle_secs,
     ));
 }
 
+/// Read file.
 #[must_use]
+#[inline]
 pub fn read_file(path: &Path) -> Option<String> {
-    match std::fs::read(path) {
+    match fs::read(path) {
         Ok(bytes) => Some(decode(&bytes)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
         Err(error) => {
             report_unreadable(path, &error);
             None
@@ -523,39 +629,49 @@ fn decode(bytes: &[u8]) -> String {
     text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned()
 }
 
-fn report_unreadable(path: &Path, error: &std::io::Error) {
+fn report_unreadable(path: &Path, error: &Error) {
     static REPORTED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
     let mut reported = REPORTED.lock().unwrap_or_else(PoisonError::into_inner);
     if reported.insert(path.to_path_buf()) {
-        dx_error::stdio::eprint_line(format_args!(
+        stdio::eprint_line(format_args!(
             "dx: cannot read rc file {}: {error}",
             path.display()
         ));
     }
 }
 
+/// Current.
+#[inline]
 pub fn current() -> &'static RcPolicy {
     CURRENT.get().unwrap_or(&HERMETIC)
 }
 
+/// Build verb options.
 #[must_use]
+#[inline]
 pub fn build_verb_options(bazel_command: &str, user_options: &[String]) -> Vec<String> {
     current().verb_options(bazel_command, share().as_ref(), user_options)
 }
 
+/// User cache dir.
+#[inline]
 pub fn user_cache_dir(env_get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     let non_empty = |name: &str| env_get(name).filter(|value| !value.is_empty());
     let xdg = non_empty("XDG_CACHE_HOME").filter(|cache| Path::new(cache).has_root());
-    match xdg {
-        Some(cache) => Some(PathBuf::from(cache)),
-        None => match non_empty("HOME") {
-            Some(home) => Some(PathBuf::from(home).join(".cache")),
-            None => non_empty("LOCALAPPDATA").map(PathBuf::from),
+    xdg.map_or_else(
+        || {
+            non_empty("HOME").map_or_else(
+                || non_empty("LOCALAPPDATA").map(PathBuf::from),
+                |home| Some(PathBuf::from(home).join(".cache")),
+            )
         },
-    }
+        |cache| Some(PathBuf::from(cache)),
+    )
 }
 
+/// Default disk cache.
 #[must_use]
+#[inline]
 pub fn default_disk_cache(cache: &Path) -> PathBuf {
     cache.join("dx").join("disk-cache")
 }
@@ -577,6 +693,8 @@ pub(crate) fn system_rc(
     }
 }
 
+/// Repository caches.
+#[inline]
 pub fn repository_caches(
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
@@ -589,13 +707,12 @@ pub fn repository_caches(
     for line in &lines {
         let tokens = line.tokens();
         for (index, token) in tokens.iter().enumerate() {
-            let next = tokens.get(index + 1).map(String::as_str);
+            let next = tokens.get(index.saturating_add(1)).map(String::as_str);
             if line.is_startup_any() {
-                if let Some(value) = flag_value(token, next, "--output_user_root") {
-                    rc_user_roots.push(value.to_owned());
-                }
-            } else if let Some(value) = flag_value(token, next, "--repository_cache") {
-                flagged.push(value.to_owned());
+                rc_user_roots
+                    .extend(flag_value(token, next, "--output_user_root").map(str::to_owned));
+            } else {
+                flagged.extend(flag_value(token, next, "--repository_cache").map(str::to_owned));
             }
         }
     }
@@ -609,7 +726,9 @@ pub fn repository_caches(
         .iter()
         .enumerate()
         .filter_map(|(index, token)| {
-            let next = startup_options.get(index + 1).map(String::as_str);
+            let next = startup_options
+                .get(index.saturating_add(1))
+                .map(String::as_str);
             flag_value(token, next, "--output_user_root").map(str::to_owned)
         });
     let user_roots: Vec<String> = dx_user_roots.chain(rc_user_roots).collect();
@@ -617,10 +736,10 @@ pub fn repository_caches(
         candidates.push(expand(root).join("cache").join("repos").join("v1"));
     }
     let non_empty = |name: &str| env_get(name).filter(|value| !value.is_empty());
-    let user = non_empty("USER")
+    let found_user = non_empty("USER")
         .or_else(|| non_empty("LOGNAME"))
         .or_else(|| non_empty("USERNAME"));
-    if let Some(user) = user {
+    if let Some(user) = found_user {
         let mut bases: Vec<PathBuf> = Vec::new();
         bases.extend(non_empty("TEST_TMPDIR").map(PathBuf::from));
         bases.extend(non_empty("XDG_CACHE_HOME").map(|cache| PathBuf::from(cache).join("bazel")));
@@ -648,6 +767,8 @@ pub fn repository_caches(
     candidates
 }
 
+/// Downloader config.
+#[inline]
 pub fn downloader_config(
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
@@ -660,7 +781,7 @@ pub fn downloader_config(
     let effective = sections::effective_options(&lines, "run", options);
     let mut last = None;
     for (index, token) in effective.iter().enumerate() {
-        let next = effective.get(index + 1).map(String::as_str);
+        let next = effective.get(index.saturating_add(1)).map(String::as_str);
         if let Some(value) = flag_value(token, next, "--downloader_config")
             .or_else(|| flag_value(token, next, "--experimental_downloader_config"))
         {
@@ -686,8 +807,6 @@ fn rc_sets_disk_cache_gc(lines: &[sections::Line]) -> bool {
     sections::any_line_sets(lines, &[GC_MAX_SIZE_FLAG, GC_MAX_AGE_FLAG])
 }
 
-const JVM_OPTION_ENV: [&str; 3] = ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"];
-
 fn user_sets_heap(lines: &[sections::Line], env_get: &dyn Fn(&str) -> Option<String>) -> bool {
     let in_env = JVM_OPTION_ENV
         .iter()
@@ -697,7 +816,7 @@ fn user_sets_heap(lines: &[sections::Line], env_get: &dyn Fn(&str) -> Option<Str
         || lines.iter().filter(|line| line.is_startup()).any(|line| {
             let tokens = line.tokens();
             tokens.iter().enumerate().any(|(index, token)| {
-                let next = tokens.get(index + 1).map(String::as_str);
+                let next = tokens.get(index.saturating_add(1)).map(String::as_str);
                 flag_value(token, next, "--host_jvm_args")
                     .is_some_and(|value| value.starts_with("-Xmx"))
             })
@@ -709,17 +828,19 @@ fn rc_min_max_idle_secs(lines: &[sections::Line]) -> Option<u64> {
     for line in lines.iter().filter(|line| line.is_startup()) {
         let tokens = line.tokens();
         for (index, token) in tokens.iter().enumerate() {
-            let next = tokens.get(index + 1).map(String::as_str);
-            let value = flag_value(token, next, "--max_idle_secs");
-            if let Some(secs) = value.and_then(|value| value.parse::<u64>().ok()) {
-                least = Some(least.map_or(secs, |least| least.min(secs)));
+            let next = tokens.get(index.saturating_add(1)).map(String::as_str);
+            let raw = flag_value(token, next, "--max_idle_secs");
+            if let Some(secs) = raw.and_then(|text| text.parse::<u64>().ok()) {
+                least = Some(least.map_or(secs, |smallest| smallest.min(secs)));
             }
         }
     }
     least
 }
 
+/// Tokenize.
 #[must_use]
+#[inline]
 pub fn tokenize(line: &str) -> Vec<String> {
     let mut tokens = Vec::new();
     let mut current = String::new();
@@ -735,7 +856,7 @@ pub fn tokenize(line: &str) -> Vec<String> {
             }
             None if ch.is_whitespace() => {
                 if in_token {
-                    tokens.push(core::mem::take(&mut current));
+                    tokens.push(mem::take(&mut current));
                     in_token = false;
                 }
             }
@@ -772,15 +893,3 @@ pub(crate) fn import_path(raw: &str, workspace: &Path) -> PathBuf {
     path.extend(relative.split(['/', '\\']).filter(|part| !part.is_empty()));
     path
 }
-
-#[path = "rc_sections.rs"]
-mod sections;
-
-pub use sections::{
-    StartupPaths, explicit_rc_files, nested_bazel_selected, remote_execution, startup_output_paths,
-};
-
-#[cfg(test)]
-#[expect(clippy::disallowed_methods, reason = "test asserts the launcher head")]
-#[path = "rc_tests.rs"]
-mod rc_tests;

@@ -1,12 +1,13 @@
 use std::path::Path;
 
 use super::rule_graph::apparent_repo_matches;
+use std::fs;
 
 const REPO: &str = "dx_consumer_fixtures";
 const EVERY_LANGUAGE: &str = "consumer.json";
 const MODULE_TEMPLATE: &str = "tools/testing/consumer/consumer_module.tmpl";
 
-pub(in crate) fn language<'a>(workspace: &Path, path: &'a str) -> Option<&'a str> {
+pub(crate) fn language<'path>(workspace: &Path, path: &'path str) -> Option<&'path str> {
     let (lang, rest) = path.split_once('/')?;
     let file = rest.strip_prefix("tests/consumer/")?;
     if file.is_empty() || !workspace.join(lang).join("lang.json").is_file() {
@@ -15,14 +16,14 @@ pub(in crate) fn language<'a>(workspace: &Path, path: &'a str) -> Option<&'a str
     Some(lang)
 }
 
-pub(in crate) fn languages(workspace: &Path, path: &str) -> Vec<String> {
+pub(crate) fn languages(workspace: &Path, path: &str) -> Vec<String> {
     if path != MODULE_TEMPLATE {
         return language(workspace, path)
             .map(str::to_owned)
             .into_iter()
             .collect();
     }
-    let Ok(entries) = std::fs::read_dir(workspace) else {
+    let Ok(entries) = fs::read_dir(workspace) else {
         return Vec::new();
     };
     let mut langs: Vec<String> = entries
@@ -34,7 +35,10 @@ pub(in crate) fn languages(workspace: &Path, path: &str) -> Vec<String> {
     langs
 }
 
-pub(in crate) fn seeds<'a>(external_labels: impl Iterator<Item = &'a str>, lang: &str) -> Vec<String> {
+pub(crate) fn seeds<'label>(
+    external_labels: impl Iterator<Item = &'label str>,
+    lang: &str,
+) -> Vec<String> {
     let own = format!("{lang}.json");
     let mut seeds: Vec<String> = external_labels
         .filter(|input| {
@@ -92,7 +96,10 @@ mod tests {
             languages(workspace, "lua/tests/consumer/hello.lua"),
             ["lua"]
         );
-        assert!(languages(workspace, "tools/testing/consumer/other.tmpl").is_empty());
+        assert_eq!(
+            languages(workspace, "tools/testing/consumer/other.tmpl"),
+            Vec::<String>::new()
+        );
     }
 
     #[test]

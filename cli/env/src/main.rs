@@ -146,14 +146,12 @@ fn run() -> Result<(), DxError> {
         }
     };
     match refresh(&options, &probe_symlink) {
-        Ok(outcome) => {
-            writeln!(
-                io::stdout().lock(),
-                "{}",
-                outcome.message(tools.len(), &identity_hex(&tools))
-            )
-            .map_err(|error| DxError::failure(format!("dx sync: cannot write report: {error}")))
-        }
+        Ok(outcome) => writeln!(
+            io::stdout().lock(),
+            "{}",
+            outcome.message(tools.len(), &identity_hex(&tools))
+        )
+        .map_err(|error| DxError::failure(format!("dx sync: cannot write report: {error}"))),
         Err(error) => Err(DxError::failure(format!("dx sync: {error}"))),
     }
 }
@@ -408,7 +406,10 @@ mod tests {
         help(&mut out).expect("help writes to a buffer");
         let text = String::from_utf8(out).expect("utf8");
         assert_eq!(text, format!("dx sync: {ABOUT}\n{USAGE}\n"));
-        assert_eq!(help(&mut FailingWriter).map_err(|failure| failure.exit_code()), Err(1_i32));
+        assert_eq!(
+            help(&mut FailingWriter).map_err(|failure| failure.exit_code()),
+            Err(1_i32)
+        );
         Write::flush(&mut FailingWriter).expect("flush is a no-op");
     }
 

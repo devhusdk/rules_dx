@@ -7,13 +7,21 @@ use super::query::quote_label;
 use super::QueryRunner;
 use super::{ResolveError, RuleGraph, SelectionContext};
 
+/// Set expression.
 #[must_use]
+#[inline]
 pub fn set_expression(labels: &[String]) -> String {
     let quoted: Vec<String> = labels.iter().map(|label| quote_label(label)).collect();
     format!("set({})", quoted.join(" "))
 }
 
+/// Map owners to tests with selection.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[cfg(test)]
+#[inline]
 pub fn map_owners_to_tests_with_selection(
     owners: &[String],
     workspace: &Path,
@@ -27,7 +35,7 @@ pub fn map_owners_to_tests_with_selection(
     tests_for_owners(owners, &graph, selection)
 }
 
-pub(in crate) fn tests_for_owners(
+pub(crate) fn tests_for_owners(
     owners: &[String],
     graph: &RuleGraph,
     selection: &SelectionContext,
@@ -55,6 +63,8 @@ mod tests {
     use crate::resolve::{NeverQuery, QueryFailure};
     use dx_testing::cli::{graph_rule, graph_rule_of_kind as kind, strings};
 
+    const GRAPH: &str = "kind('rule', //...)";
+
     fn lib_graph() -> QueryResult {
         FakeQuery::graph(&[
             graph_rule("//pkg:lib", &["//pkg:a.py"], &[]),
@@ -69,8 +79,6 @@ mod tests {
             graph_rule("//other:bin", &["//other:main.py"], &[]),
         ])
     }
-
-    const GRAPH: &str = "kind('rule', //...)";
 
     fn map(query: &FakeQuery, owners: &[&str], selection: &SelectionContext) -> Vec<String> {
         let scratch = dx_test_scratch::scratch("dx-resolve-test-test-map-").unwrap();
@@ -134,18 +142,33 @@ mod tests {
         let got = map(&query, &["//pkg:lib"], &SelectionContext::unconfigured(&[]));
         assert_eq!(got, strings(&["//other:t", "//pkg:flaky", "//pkg:unit"]));
 
-        let query = FakeQuery::new(vec![suite_graph(&["-flaky"])]);
-        let got = map(&query, &["//pkg:lib"], &SelectionContext::unconfigured(&[]));
-        assert_eq!(got, strings(&["//other:t", "//pkg:unit"]));
+        let query_second = FakeQuery::new(vec![suite_graph(&["-flaky"])]);
+        let got_second = map(
+            &query_second,
+            &["//pkg:lib"],
+            &SelectionContext::unconfigured(&[]),
+        );
+        assert_eq!(got_second, strings(&["//other:t", "//pkg:unit"]));
 
-        let query = FakeQuery::new(vec![suite_graph(&["medium", "manual"])]);
-        let got = map(&query, &["//pkg:lib"], &SelectionContext::unconfigured(&[]));
-        assert_eq!(got, strings(&["//other:t", "//pkg:flaky", "//pkg:unit"]));
-
-        let query = FakeQuery::new(vec![suite_graph(&["small"])]);
-        let got = map(&query, &["//pkg:lib"], &SelectionContext::unconfigured(&[]));
+        let query_third = FakeQuery::new(vec![suite_graph(&["medium", "manual"])]);
+        let got_third = map(
+            &query_third,
+            &["//pkg:lib"],
+            &SelectionContext::unconfigured(&[]),
+        );
         assert_eq!(
-            got,
+            got_third,
+            strings(&["//other:t", "//pkg:flaky", "//pkg:unit"])
+        );
+
+        let query_fourth = FakeQuery::new(vec![suite_graph(&["small"])]);
+        let got_fourth = map(
+            &query_fourth,
+            &["//pkg:lib"],
+            &SelectionContext::unconfigured(&[]),
+        );
+        assert_eq!(
+            got_fourth,
             strings(&["//other:t", "//pkg:unit"]),
             "unit uses the owner and the untagged nested suite keeps other:t"
         );
@@ -218,7 +241,7 @@ mod tests {
             &SelectionContext::unconfigured(&[]),
         )
         .expect("map");
-        assert_eq!(got, [] as [String; 0]);
+        assert_eq!(got, Vec::<String>::new());
     }
 
     #[test]

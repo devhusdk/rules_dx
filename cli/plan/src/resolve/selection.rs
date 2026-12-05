@@ -1,222 +1,7 @@
-use dx_error::DxError;
-use std::path::Path;
-
-use crate::args::BuildMode;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SelectionContext {
-    configured: bool,
-    build_mode: Option<BuildMode>,
-    options: Vec<String>,
-    startup: Vec<String>,
-}
-
-fn selection_options(options: &[String]) -> Vec<String> {
-    let mut kept = Vec::with_capacity(options.len());
-    let mut index = 0;
-    while let Some(arg) = options.get(index) {
-        if dx_process::is_test_binary_arg(arg) {
-            index += if arg.contains('=') { 1 } else { 2 };
-        } else {
-            kept.push(arg.clone());
-            index += 1;
-        }
-    }
-    kept
-}
-
-const REPOSITORY_OPTIONS: &[&str] = &[
-    "override_repository",
-    "override_module",
-    "repo_env",
-    "registry",
-    "lockfile_mode",
-    "vendor_dir",
-    "distdir",
-    "repository_cache",
-    "repo_contents_cache",
-    "repository_disable_download",
-    "downloader_config",
-    "check_direct_dependencies",
-    "ignore_dev_dependency",
-    "allow_yanked_versions",
-    "enable_platform_specific_config",
-    "check_bazel_compatibility",
-    "deleted_packages",
-    "package_path",
-];
-
-const QUERY_ONLY_OPTIONS: &[&str] = &["keep_going", "loading_phase_threads"];
-
-fn option_in(arg: &str, allowed: &[&str]) -> bool {
-    let Some(name) = dx_process::flag_name(arg) else {
-        return false;
-    };
-    let bare = name.strip_prefix("no").unwrap_or(&name);
-    allowed
-        .iter()
-        .any(|allowed| *allowed == name || *allowed == bare)
-}
-
-fn kept_options(options: &[String], keep: impl Fn(&str) -> bool) -> Vec<String> {
-    let mut kept = Vec::with_capacity(options.len());
-    let mut index = 0;
-    while let Some(arg) = options.get(index) {
-        let consumed = match options.get(index + 1) {
-            Some(next) if !arg.contains('=') && !next.starts_with('-') => 2,
-            _ => 1,
-        };
-        if keep(arg) {
-            kept.extend(options.iter().skip(index).take(consumed).cloned());
-        }
-        index += consumed;
-    }
-    kept
-}
-
-fn query_options(options: &[String]) -> Vec<String> {
-    kept_options(options, |arg| {
-        option_in(arg, REPOSITORY_OPTIONS) || option_in(arg, QUERY_ONLY_OPTIONS)
-    })
-}
-
-#[must_use]
-pub fn repository_options(options: &[String]) -> Vec<String> {
-    kept_options(options, |arg| option_in(arg, REPOSITORY_OPTIONS))
-}
-
-impl SelectionContext {
-    #[must_use]
-    pub fn unconfigured(startup: &[String]) -> Self {
-        SelectionContext {
-            configured: false,
-            build_mode: None,
-            options: Vec::new(),
-            startup: startup.to_vec(),
-        }
-    }
-
-    #[must_use]
-    pub fn unconfigured_with_options(bazel_options: &[String], startup: &[String]) -> Self {
-        SelectionContext {
-            configured: false,
-            build_mode: None,
-            options: selection_options(bazel_options),
-            startup: startup.to_vec(),
-        }
-    }
-
-    #[cfg(test)]
-    #[must_use]
-    pub fn for_tests_configured(bazel_options: &[String], startup: &[String]) -> Self {
-        SelectionContext {
-            configured: true,
-            build_mode: None,
-            options: selection_options(bazel_options),
-            startup: startup.to_vec(),
-        }
-    }
-
-    #[must_use]
-    pub fn for_test_execution(
-        build_mode: BuildMode,
-        bazel_options: &[String],
-        startup: &[String],
-    ) -> Self {
-        SelectionContext {
-            configured: true,
-            build_mode: Some(build_mode),
-            options: selection_options(bazel_options),
-            startup: startup.to_vec(),
-        }
-    }
-
-    #[must_use]
-    pub fn configured(&self) -> bool {
-        self.configured
-    }
-
-    #[must_use]
-    pub fn unconfigured_view(&self) -> SelectionContext {
-        SelectionContext {
-            configured: false,
-            ..self.clone()
-        }
-    }
-
-    #[must_use]
-    pub fn provenance(&self) -> &'static str {
-        if self.configured {
-            "configured"
-        } else {
-            "unconfigured"
-        }
-    }
-
-    pub fn filtered_options(&self) -> Result<Vec<String>, DxError> {
-        crate::args::filter_build_mode_configs(&self.options, self.build_mode)
-    }
-
-    #[cfg(test)]
-    pub(in crate) fn startup(&self) -> &[String] {
-        &self.startup
-    }
-
-    fn verb_argv(&self, verb: &str, required: &[String]) -> Result<Vec<String>, DxError> {
-        let filtered = self.filtered_options()?;
-        let options = if verb == "query" {
-            query_options(&filtered)
-        } else {
-            crate::plan::build_mode_options(self.build_mode, &filtered)
-        };
-        crate::plan::bazel_argv(verb, &options, required, &[], &[], &self.startup)
-    }
-
-    pub fn selection_argv(
-        &self,
-        verb: &str,
-        required: &[String],
-        expr: &str,
-    ) -> Result<Vec<String>, DxError> {
-        let mut argv = self.verb_argv(verb, required)?;
-        argv.push("--".to_owned());
-        argv.push(expr.to_owned());
-        Ok(argv)
-    }
-
-    pub(in crate) fn selection_query_file_argv(
-        &self,
-        verb: &str,
-        required: &[String],
-        query_file: &Path,
-    ) -> Result<Vec<String>, DxError> {
-        let mut argv = self.verb_argv(verb, required)?;
-        argv.push(format!("--query_file={}", query_file.display()));
-        Ok(argv)
-    }
-
-    #[cfg(test)]
-    #[must_use]
-    pub fn redacted_detail(&self) -> String {
-        let mut parts = Vec::new();
-        if let Some(build_mode) = self.build_mode {
-            parts.push(build_mode.config_flag());
-        }
-        let filtered = self.filtered_options().unwrap_or_default();
-        let (mut safe, withheld) = crate::plan::quality::partition_provenance_options(&filtered);
-        safe.extend(withheld);
-        parts.extend(safe);
-        if parts.is_empty() {
-            self.provenance().to_owned()
-        } else {
-            format!("{} ({})", self.provenance(), parts.join(" "))
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plan::BAZEL_SETTINGS;
     use dx_testing::cli::strings;
 
     #[test]
@@ -300,7 +85,7 @@ mod tests {
             .expect("argv");
         assert_eq!(argv[4], "cquery");
         assert_eq!(argv[5..7], strings(&["--platforms=//:x", "--config=ci"]));
-        assert_eq!(argv[7..9], crate::plan::BAZEL_SETTINGS);
+        assert_eq!(argv[7..9], BAZEL_SETTINGS);
         assert_eq!(argv[9], "--output=label_kind");
         assert!(argv.contains(&"--output_base=/tmp/a".to_owned()));
         let detail = selection.redacted_detail();
@@ -335,7 +120,7 @@ mod tests {
     }
 
     #[test]
-    fn test_execution_selection_pins_build_mode_config() {
+    fn execution_selection_pins_build_mode_config() {
         let selection =
             SelectionContext::for_test_execution(BuildMode::Dev, &strings(&["--config=ci"]), &[]);
         let argv = selection
@@ -539,4 +324,251 @@ mod tests {
             ])
         );
     }
+}
+use dx_error::DxError;
+use std::path::Path;
+
+use crate::args;
+use crate::args::BuildMode;
+use crate::plan;
+#[cfg(test)]
+use crate::plan::quality;
+
+const REPOSITORY_OPTIONS: &[&str] = &[
+    "override_repository",
+    "override_module",
+    "repo_env",
+    "registry",
+    "lockfile_mode",
+    "vendor_dir",
+    "distdir",
+    "repository_cache",
+    "repo_contents_cache",
+    "repository_disable_download",
+    "downloader_config",
+    "check_direct_dependencies",
+    "ignore_dev_dependency",
+    "allow_yanked_versions",
+    "enable_platform_specific_config",
+    "check_bazel_compatibility",
+    "deleted_packages",
+    "package_path",
+];
+
+const QUERY_ONLY_OPTIONS: &[&str] = &["keep_going", "loading_phase_threads"];
+
+/// Selection context.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelectionContext {
+    build_mode: Option<BuildMode>,
+    configured: bool,
+    options: Vec<String>,
+    startup: Vec<String>,
+}
+
+impl SelectionContext {
+    /// Configured.
+    #[must_use]
+    #[inline]
+    pub const fn configured(&self) -> bool {
+        self.configured
+    }
+
+    /// Filtered options.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    pub fn filtered_options(&self) -> Result<Vec<String>, DxError> {
+        args::filter_build_mode_configs(&self.options, self.build_mode)
+    }
+
+    /// For test execution.
+    #[must_use]
+    #[inline]
+    pub fn for_test_execution(
+        build_mode: BuildMode,
+        bazel_options: &[String],
+        startup: &[String],
+    ) -> Self {
+        Self {
+            configured: true,
+            build_mode: Some(build_mode),
+            options: selection_options(bazel_options),
+            startup: startup.to_vec(),
+        }
+    }
+
+    /// For tests configured.
+    #[cfg(test)]
+    #[must_use]
+    #[inline]
+    pub fn for_tests_configured(bazel_options: &[String], startup: &[String]) -> Self {
+        Self {
+            configured: true,
+            build_mode: None,
+            options: selection_options(bazel_options),
+            startup: startup.to_vec(),
+        }
+    }
+
+    /// Provenance.
+    #[must_use]
+    #[inline]
+    pub const fn provenance(&self) -> &'static str {
+        if self.configured {
+            "configured"
+        } else {
+            "unconfigured"
+        }
+    }
+
+    /// Redacted detail.
+    #[cfg(test)]
+    #[must_use]
+    #[inline]
+    pub fn redacted_detail(&self) -> String {
+        let mut parts = Vec::new();
+        if let Some(build_mode) = self.build_mode {
+            parts.push(build_mode.config_flag());
+        }
+        let filtered = self.filtered_options().unwrap_or_default();
+        let (mut safe, withheld) = quality::partition_provenance_options(&filtered);
+        safe.extend(withheld);
+        parts.extend(safe);
+        if parts.is_empty() {
+            self.provenance().to_owned()
+        } else {
+            format!("{} ({})", self.provenance(), parts.join(" "))
+        }
+    }
+
+    /// Selection argv.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    pub fn selection_argv(
+        &self,
+        verb: &str,
+        required: &[String],
+        expr: &str,
+    ) -> Result<Vec<String>, DxError> {
+        let mut argv = self.verb_argv(verb, required)?;
+        argv.push("--".to_owned());
+        argv.push(expr.to_owned());
+        Ok(argv)
+    }
+
+    pub(crate) fn selection_query_file_argv(
+        &self,
+        verb: &str,
+        required: &[String],
+        query_file: &Path,
+    ) -> Result<Vec<String>, DxError> {
+        let mut argv = self.verb_argv(verb, required)?;
+        argv.push(format!("--query_file={}", query_file.display()));
+        Ok(argv)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn startup(&self) -> &[String] {
+        &self.startup
+    }
+    /// Unconfigured.
+    #[must_use]
+    #[inline]
+    pub fn unconfigured(startup: &[String]) -> Self {
+        Self {
+            configured: false,
+            build_mode: None,
+            options: Vec::new(),
+            startup: startup.to_vec(),
+        }
+    }
+
+    /// Unconfigured view.
+    #[must_use]
+    #[inline]
+    pub fn unconfigured_view(&self) -> Self {
+        Self {
+            configured: false,
+            ..self.clone()
+        }
+    }
+
+    /// Unconfigured with options.
+    #[must_use]
+    #[inline]
+    pub fn unconfigured_with_options(bazel_options: &[String], startup: &[String]) -> Self {
+        Self {
+            configured: false,
+            build_mode: None,
+            options: selection_options(bazel_options),
+            startup: startup.to_vec(),
+        }
+    }
+
+    fn verb_argv(&self, verb: &str, required: &[String]) -> Result<Vec<String>, DxError> {
+        let filtered = self.filtered_options()?;
+        let options = if verb == "query" {
+            query_options(&filtered)
+        } else {
+            plan::build_mode_options(self.build_mode, &filtered)
+        };
+        plan::bazel_argv(verb, &options, required, &[], &[], &self.startup)
+    }
+}
+
+fn selection_options(options: &[String]) -> Vec<String> {
+    let mut kept = Vec::with_capacity(options.len());
+    let mut index = 0;
+    while let Some(arg) = options.get(index) {
+        if dx_process::is_test_binary_arg(arg) {
+            index = index.saturating_add(if arg.contains('=') { 1 } else { 2 });
+        } else {
+            kept.push(arg.clone());
+            index = index.saturating_add(1);
+        }
+    }
+    kept
+}
+
+fn option_in(arg: &str, allowed: &[&str]) -> bool {
+    let Some(name) = dx_process::flag_name(arg) else {
+        return false;
+    };
+    let bare = name.strip_prefix("no").unwrap_or(&name);
+    allowed.iter().any(|entry| *entry == name || *entry == bare)
+}
+
+fn kept_options(options: &[String], keep: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut kept = Vec::with_capacity(options.len());
+    let mut index = 0;
+    while let Some(arg) = options.get(index) {
+        let consumed = match options.get(index.saturating_add(1)) {
+            Some(next) if !arg.contains('=') && !next.starts_with('-') => 2,
+            _ => 1,
+        };
+        if keep(arg) {
+            kept.extend(options.iter().skip(index).take(consumed).cloned());
+        }
+        index = index.saturating_add(consumed);
+    }
+    kept
+}
+
+fn query_options(options: &[String]) -> Vec<String> {
+    kept_options(options, |arg| {
+        option_in(arg, REPOSITORY_OPTIONS) || option_in(arg, QUERY_ONLY_OPTIONS)
+    })
+}
+
+/// Repository options.
+#[must_use]
+#[inline]
+pub fn repository_options(options: &[String]) -> Vec<String> {
+    kept_options(options, |arg| option_in(arg, REPOSITORY_OPTIONS))
 }

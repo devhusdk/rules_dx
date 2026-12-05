@@ -1,18 +1,121 @@
+use core::fmt::{self, Write as _};
 use std::io;
 use std::path::{Path, PathBuf};
 
 use super::rule_graph::is_graph_query;
 use super::{QueryResult, QueryRunner};
+use dx_adopt::load_graph;
+use dx_path::state;
+use dx_path::state::DX_DIR;
+use dx_path::state::LOCAL_DIR;
+use dx_path::state::RULE_GRAPH;
+use std::fs;
 
 const FORMAT: &str = "dx-rule-graph-v2";
 
-pub struct PersistentGraphQuery<'a> {
-    inner: &'a dyn QueryRunner,
+/// Persistent graph query.
+pub struct PersistentGraphQuery<'runner> {
+    inner: &'runner dyn QueryRunner,
 }
 
-impl<'a> PersistentGraphQuery<'a> {
-    pub fn new(inner: &'a dyn QueryRunner) -> Self {
+impl fmt::Debug for PersistentGraphQuery<'_> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PersistentGraphQuery")
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'runner> PersistentGraphQuery<'runner> {
+    /// New.
+    #[inline]
+    #[must_use]
+    pub fn new(inner: &'runner dyn QueryRunner) -> Self {
         PersistentGraphQuery { inner }
+    }
+}
+
+/// Graph cache.
+#[derive(Debug)]
+pub struct GraphCache {
+    key: Option<String>,
+    path: PathBuf,
+}
+
+impl GraphCache {
+    /// New.
+    #[inline]
+    #[must_use]
+    pub fn new(workspace: &Path, file: &str, argv: &[String]) -> Self {
+        Self {
+            path: state::local_dir(workspace).join(file),
+            key: cache_key(argv, workspace),
+        }
+    }
+
+    /// Read.
+    #[inline]
+    #[must_use]
+    pub fn read(&self) -> Option<Vec<u8>> {
+        let key = self.key.as_deref()?;
+        let bytes = fs::read(&self.path).ok()?;
+        let (head, body) = bytes.split_at_checked(key.len().saturating_add(1))?;
+        (head.strip_suffix(b"\n")? == key.as_bytes()).then(|| body.to_vec())
+    }
+
+    /// Write.
+    #[inline]
+    pub fn write(&self, body: &[u8]) {
+        let Some(key) = self.key.as_deref() else {
+            return;
+        };
+        let mut content =
+            Vec::with_capacity(key.len().saturating_add(1).saturating_add(body.len()));
+        content.extend_from_slice(key.as_bytes());
+        content.push(b'\n');
+        content.extend_from_slice(body);
+        let written = self
+            .path
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| dx_atomic_fs::write_atomic(&self.path, &content));
+        drop(written);
+    }
+}
+
+impl QueryRunner for PersistentGraphQuery<'_> {
+    #[inline]
+    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
+        self.inner.fetch_registry_file(url)
+    }
+
+    #[inline]
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.inner.free_disk_bytes(path)
+    }
+
+    #[inline]
+    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.inner.run_info(argv, cwd)
+    }
+    #[inline]
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        if !is_graph_query(argv) {
+            return self.inner.run_query(argv, cwd);
+        }
+        let cache = GraphCache::new(cwd, RULE_GRAPH, argv);
+        if let Some(stdout) = cache.read() {
+            return Ok(QueryResult {
+                code: Some(0),
+                stdout,
+                stderr: Vec::new(),
+            });
+        }
+        let result = self.inner.run_query(argv, cwd)?;
+        if result.code == Some(0i32) {
+            cache.write(&result.stdout);
+        }
+        Ok(result)
     }
 }
 
@@ -29,8 +132,8 @@ fn is_graph_input(name: &str) -> bool {
             | "WORKSPACE.bzlmod"
             | ".bazelignore"
             | ".bazelversion"
-    ) || name.ends_with(".bzl")
-        || name.ends_with(".scl")
+    ) || name.as_bytes().ends_with(b".bzl")
+        || name.as_bytes().ends_with(b".scl")
         || name.ends_with(".MODULE.bazel")
         || name.ends_with("bazelrc")
 }
@@ -45,17 +148,19 @@ fn is_convenience_link(name: &str, dir: &str) -> bool {
 fn cache_key(argv: &[String], workspace: &Path) -> Option<String> {
     let mut inputs: Vec<String> = Vec::new();
     let mut files: Vec<String> = Vec::new();
-    let local = format!("{}/", dx_path::state::LOCAL_DIR);
-    dx_adopt::load_graph::walk_workspace(workspace, &[".git"], |name, rel, dir| {
-        if is_graph_input(name) {
+    let local = format!("{LOCAL_DIR}/");
+    load_graph::walk_workspace(workspace, &[".git"], |name, rel, dir| {
+        let graph_input = is_graph_input(name);
+        if graph_input {
             inputs.push(rel.to_owned());
-        } else if !rel.starts_with(&local) && !is_convenience_link(name, dir) {
+        }
+        if !graph_input && !rel.starts_with(&local) && !is_convenience_link(name, dir) {
             files.push(rel.to_owned());
         }
         false
     })
     .ok()?;
-    let dx_rc = format!("{}/bazelrc", dx_path::state::DX_DIR);
+    let dx_rc = format!("{DX_DIR}/bazelrc");
     if workspace.join(&dx_rc).is_file() {
         inputs.push(dx_rc);
     }
@@ -64,96 +169,26 @@ fn cache_key(argv: &[String], workspace: &Path) -> Option<String> {
     let mut text = format!("{FORMAT}\n{}\n", argv.join("\0"));
     for rel in inputs {
         let digest = dx_digest::sha256_file_hex(&workspace.join(&rel)).ok()?;
-        text.push_str(&format!("{digest} {rel}\n"));
+        writeln!(text, "{digest} {rel}").ok()?;
     }
     files.sort();
     for rel in files {
-        text.push_str(&format!("- {rel}\n"));
+        writeln!(text, "- {rel}").ok()?;
     }
     Some(dx_digest::sha256_hex(text.as_bytes()))
-}
-
-pub struct GraphCache {
-    path: PathBuf,
-    key: Option<String>,
-}
-
-impl GraphCache {
-    #[must_use]
-    pub fn new(workspace: &Path, file: &str, argv: &[String]) -> Self {
-        Self {
-            path: dx_path::state::local_dir(workspace).join(file),
-            key: cache_key(argv, workspace),
-        }
-    }
-
-    #[must_use]
-    pub fn read(&self) -> Option<Vec<u8>> {
-        let key = self.key.as_deref()?;
-        let bytes = std::fs::read(&self.path).ok()?;
-        let (head, body) = bytes.split_at_checked(key.len() + 1)?;
-        (head.strip_suffix(b"\n")? == key.as_bytes()).then(|| body.to_vec())
-    }
-
-    pub fn write(&self, body: &[u8]) {
-        let Some(key) = self.key.as_deref() else {
-            return;
-        };
-        let mut content = Vec::with_capacity(key.len() + 1 + body.len());
-        content.extend_from_slice(key.as_bytes());
-        content.push(b'\n');
-        content.extend_from_slice(body);
-        let written = self
-            .path
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| dx_atomic_fs::write_atomic(&self.path, &content));
-        drop(written);
-    }
-}
-
-impl QueryRunner for PersistentGraphQuery<'_> {
-    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        if !is_graph_query(argv) {
-            return self.inner.run_query(argv, cwd);
-        }
-        let cache = GraphCache::new(cwd, dx_path::state::RULE_GRAPH, argv);
-        if let Some(stdout) = cache.read() {
-            return Ok(QueryResult {
-                code: Some(0),
-                stdout,
-                stderr: Vec::new(),
-            });
-        }
-        let result = self.inner.run_query(argv, cwd)?;
-        if result.code == Some(0) {
-            cache.write(&result.stdout);
-        }
-        Ok(result)
-    }
-
-    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        self.inner.run_info(argv, cwd)
-    }
-
-    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-        self.inner.free_disk_bytes(path)
-    }
-
-    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
-        self.inner.fetch_registry_file(url)
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::resolve::FakeQuery;
+    use crate::resolve::rule_graph;
     use dx_test_scratch::write;
     use dx_testing::cli::strings;
+    use std::os::unix::fs::symlink;
 
     fn graph_argv() -> Vec<String> {
-        crate::resolve::rule_graph::query_argv(Path::new("/w"), &[])
+        rule_graph::query_argv(Path::new("/w"), &[])
     }
 
     fn workspace() -> tempfile::TempDir {
@@ -187,13 +222,15 @@ mod tests {
             .unwrap();
         assert_eq!(first.stdout, b"one\n");
         assert_eq!(warm.stdout, b"one\n");
-        assert_eq!(warm.code, Some(0));
+        assert_eq!(warm.code, Some(0i32));
         assert_eq!(fake.calls().len(), 1);
 
         write(root, "pkg/a.py", "x = 2\n").unwrap();
-        PersistentGraphQuery::new(&fake)
-            .run_query(&argv, root)
-            .unwrap();
+        drop(
+            PersistentGraphQuery::new(&fake)
+                .run_query(&argv, root)
+                .unwrap(),
+        );
         assert_eq!(fake.calls().len(), 1, "a source edit keeps the graph");
 
         for (rel, text) in [
@@ -217,10 +254,12 @@ mod tests {
         let root = scratch.path();
         let fake = answers();
         let argv = graph_argv();
-        PersistentGraphQuery::new(&fake)
-            .run_query(&argv, root)
-            .unwrap();
-        std::os::unix::fs::symlink("/nonexistent", root.join("bazel-bin")).unwrap();
+        drop(
+            PersistentGraphQuery::new(&fake)
+                .run_query(&argv, root)
+                .unwrap(),
+        );
+        symlink("/nonexistent", root.join("bazel-bin")).unwrap();
         let warm = PersistentGraphQuery::new(&fake)
             .run_query(&argv, root)
             .unwrap();
@@ -234,9 +273,11 @@ mod tests {
         let root = scratch.path();
         let fake = answers();
         let argv = graph_argv();
-        PersistentGraphQuery::new(&fake)
-            .run_query(&argv, root)
-            .unwrap();
+        drop(
+            PersistentGraphQuery::new(&fake)
+                .run_query(&argv, root)
+                .unwrap(),
+        );
         assert_eq!(fake.calls().len(), 1);
 
         write(root, "pkg/new.py", "y = 1\n").unwrap();
@@ -246,7 +287,7 @@ mod tests {
         assert_eq!(fake.calls().len(), 2, "an added file can match a glob");
         assert_eq!(added.stdout, b"two\n");
 
-        std::fs::remove_file(root.join("pkg/new.py")).unwrap();
+        fs::remove_file(root.join("pkg/new.py")).unwrap();
         let deleted = PersistentGraphQuery::new(&fake)
             .run_query(&argv, root)
             .unwrap();
@@ -269,11 +310,13 @@ mod tests {
                 .run_query(&argv, root)
                 .unwrap()
                 .code,
-            Some(2)
+            Some(2i32)
         );
-        PersistentGraphQuery::new(&fake)
-            .run_query(&argv, root)
-            .unwrap();
+        drop(
+            PersistentGraphQuery::new(&fake)
+                .run_query(&argv, root)
+                .unwrap(),
+        );
         argv.insert(1, "--output_base=/o".to_owned());
         let got = PersistentGraphQuery::new(&fake)
             .run_query(&argv, root)
@@ -299,9 +342,11 @@ mod tests {
             let argv = graph_argv();
             for options in [first, second] {
                 let cache = PersistentGraphQuery::new(&fake);
-                crate::resolve::RepositoryOptionsQuery::new(&cache, &strings(options))
-                    .run_query(&argv, root)
-                    .unwrap();
+                drop(
+                    crate::resolve::RepositoryOptionsQuery::new(&cache, &strings(options))
+                        .run_query(&argv, root)
+                        .unwrap(),
+                );
             }
             assert_eq!(fake.calls().len(), calls, "{first:?} then {second:?}");
         }

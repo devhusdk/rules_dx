@@ -13,11 +13,11 @@ fn bare_command_parses_with_defaults() {
     assert!(!got.quiet);
     assert!(!got.verbose);
     assert_eq!(got.output, OutputMode::Text { quiet: false });
-    assert_eq!(got.reports, [] as [ReportRequest; 0]);
+    assert_eq!(got.reports, Vec::<ReportRequest>::new());
     assert_eq!(got.fail_on, Threshold::Warning);
-    assert_eq!(got.targets, [] as [String; 0]);
-    assert_eq!(got.bazel_options, [] as [String; 0]);
-    assert_eq!(got.bazel_startup_options, [] as [String; 0]);
+    assert_eq!(got.targets, Vec::<String>::new());
+    assert_eq!(got.bazel_options, Vec::<String>::new());
+    assert_eq!(got.bazel_startup_options, Vec::<String>::new());
 }
 
 #[test]
@@ -72,15 +72,20 @@ fn plain_words(command: Command) -> Vec<String> {
 fn bare_commands_check_by_default_and_check_spelling_agrees() {
     use clap::ValueEnum as _;
     for command in Command::value_variants() {
-        let command = *command;
-        let bare = parse(&plain_words(command)).unwrap_or_else(|error| panic!("parse: {error}"));
-        assert!(!bare.apply, "dx {} must not apply unasked", command.name());
-        let want = if matches!(command, Command::Sync | Command::Lock) {
+        let command_second = *command;
+        let bare =
+            parse(&plain_words(command_second)).unwrap_or_else(|error| panic!("parse: {error}"));
+        assert!(
+            !bare.apply,
+            "dx {} must not apply unasked",
+            command_second.name()
+        );
+        let want = if matches!(command_second, Command::Sync | Command::Lock) {
             OperationMode::Apply
         } else {
             OperationMode::Check
         };
-        assert_eq!(bare.operation(), want, "dx {}", command.name());
+        assert_eq!(bare.operation(), want, "dx {}", command_second.name());
     }
 }
 
@@ -103,34 +108,43 @@ fn apply_is_accepted_exactly_by_the_apply_commands() {
     use super::super::command::owners::APPLY_COMMANDS;
     use clap::ValueEnum as _;
     for command in Command::value_variants() {
-        let command = *command;
-        let mut words = plain_words(command);
-        if command == Command::Watch {
+        let command_second = *command;
+        let mut words = plain_words(command_second);
+        if command_second == Command::Watch {
             words[1] = "check".to_owned();
         }
         words.push("--apply".to_owned());
-        let listed = APPLY_COMMANDS.contains(&command);
-        assert_eq!(command.supports_apply(), listed, "dx {}", command.name());
+        let listed = APPLY_COMMANDS.contains(&command_second);
+        assert_eq!(
+            command_second.supports_apply(),
+            listed,
+            "dx {}",
+            command_second.name()
+        );
         if listed {
             let got = parse(&words).unwrap_or_else(|error| {
-                panic!("dx {} --apply must parse: {error}", command.name())
+                panic!("dx {} --apply must parse: {error}", command_second.name())
             });
-            assert!(got.apply, "dx {} --apply sets the flag", command.name());
+            assert!(
+                got.apply,
+                "dx {} --apply sets the flag",
+                command_second.name()
+            );
             assert_eq!(
                 got.operation(),
                 OperationMode::Apply,
                 "dx {} --apply authorizes",
-                command.name()
+                command_second.name()
             );
         } else {
             assert_eq!(
                 parse(&words),
                 Err(ArgsError::UnsupportedOption {
-                    command: command.name(),
+                    command: command_second.name(),
                     option: "--apply".to_owned(),
                 }),
                 "dx {} must refuse --apply",
-                command.name()
+                command_second.name()
             );
         }
     }
@@ -149,8 +163,8 @@ fn generate_parses_repo_wide_with_bazel_options() {
     let got = parse(&strings(&["generate"])).expect("parse");
     assert_eq!(got.command, Command::Generate);
     assert_eq!(got.output, OutputMode::Text { quiet: false });
-    assert_eq!(got.targets, [] as [String; 0]);
-    assert_eq!(got.bazel_options, [] as [String; 0]);
+    assert_eq!(got.targets, Vec::<String>::new());
+    assert_eq!(got.bazel_options, Vec::<String>::new());
     let scoped = parse(&strings(&["generate", "//a:one", "--", "--jobs=4"])).expect("parse");
     assert_eq!(scoped.command, Command::Generate);
     assert_eq!(scoped.targets, strings(&["//a:one"]));
@@ -214,7 +228,7 @@ fn short_options_match_their_long_forms() {
     }
     let repeated = parse(&strings(&["lint", "-v", "-v"])).expect("-v -v");
     assert!(repeated.verbose);
-    assert!(parse(&strings(&["lint", "-q=false"])).is_err());
+    drop(parse(&strings(&["lint", "-q=false"])).unwrap_err());
 }
 
 #[test]
@@ -229,13 +243,13 @@ fn short_options_after_the_separator_belong_to_the_payload() {
     let got = parse(&strings(&["run", "//app:bin", "--", "-v", "-q", "-o", "x"])).expect("parse");
     assert!(!got.verbose && !got.quiet);
     assert_eq!(got.app_args(), strings(&["-v", "-q", "-o", "x"]));
-    assert_eq!(got.bazel_options, [] as [String; 0]);
+    assert_eq!(got.bazel_options, Vec::<String>::new());
 }
 
 #[test]
 fn short_output_rejects_missing_and_invalid_values() {
-    assert!(parse(&strings(&["lint", "-o"])).is_err());
-    assert!(parse(&strings(&["lint", "-o", "nope"])).is_err());
+    drop(parse(&strings(&["lint", "-o"])).unwrap_err());
+    drop(parse(&strings(&["lint", "-o", "nope"])).unwrap_err());
 }
 
 #[test]
@@ -368,7 +382,7 @@ fn workflow_commands_reject_quality_only_options() {
             option: "--fail-on".to_owned(),
         })
     );
-    assert!(parse(&strings(&["lint", "--fail-on=error"])).is_ok());
+    drop(parse(&strings(&["lint", "--fail-on=error"])).unwrap());
 }
 
 #[test]
@@ -453,8 +467,8 @@ fn clean_rejects_scopes_and_quality_options() {
     );
     let got = parse(&strings(&["clean", "--bazel"])).expect("clean --bazel parses");
     assert!(got.clean_bazel && !got.expunge);
-    let got = parse(&strings(&["clean", "--expunge"])).expect("clean --expunge parses");
-    assert!(got.expunge && !got.clean_bazel);
+    let got_second = parse(&strings(&["clean", "--expunge"])).expect("clean --expunge parses");
+    assert!(got_second.expunge && !got_second.clean_bazel);
     assert_eq!(
         parse(&strings(&["clean", "--fail-on=error"])),
         Err(ArgsError::UnsupportedOption {
@@ -462,9 +476,9 @@ fn clean_rejects_scopes_and_quality_options() {
             option: "--fail-on".to_owned(),
         })
     );
-    let got = parse(&strings(&["clean", "--output=json"])).expect("clean json");
-    assert_eq!(got.output, OutputMode::Json);
-    assert!(got.command.supports_json());
+    let got_third = parse(&strings(&["clean", "--output=json"])).expect("clean json");
+    assert_eq!(got_third.output, OutputMode::Json);
+    assert!(got_third.command.supports_json());
     assert_eq!(
         parse(&strings(&["clean", "--diff"])),
         Err(ArgsError::UnsupportedOption {
@@ -507,7 +521,7 @@ fn audit_update_parse_and_reject_unsupported_options() {
     assert_eq!(security.command.name(), "security");
     assert!(!security.command.is_adoption());
     assert!(!security.command.is_managed());
-    assert_eq!(security.targets, [] as [String; 0]);
+    assert_eq!(security.targets, Vec::<String>::new());
     let license = parse(&strings(&["license", "//a:one"])).expect("parse license scope");
     assert_eq!(license.command, Command::License);
     assert_eq!(license.targets, vec!["//a:one".to_owned()]);
@@ -516,7 +530,7 @@ fn audit_update_parse_and_reject_unsupported_options() {
     assert_eq!(update.command.name(), "update");
     let selected = parse(&strings(&["update", "crates"])).expect("parse update selector");
     assert_eq!(selected.targets, vec!["crates".to_owned()]);
-    assert!(parse(&strings(&["update", "--outdated", "--fail-on=unused"])).is_err());
+    drop(parse(&strings(&["update", "--outdated", "--fail-on=unused"])).unwrap_err());
     let got = parse(&strings(&["update", "--output=json"])).expect("update json");
     assert_eq!(got.command, Command::Update);
     assert_eq!(got.output, OutputMode::Json);
@@ -643,7 +657,7 @@ fn startup_options_accept_a_separate_dashed_token() {
         ]))
         .expect_err("a separate non-startup word is taken as the token");
         assert!(
-            matches!(err, ArgsError::BadStartupOption { value: _ }),
+            matches!(err, ArgsError::BadStartupOption { value: ref _value }),
             "{swallowed} produced {err:?}"
         );
         assert!(
@@ -685,7 +699,7 @@ fn startup_options_reject_missing_and_unqualified_tokens() {
     ] {
         let err = parse(&strings(&words)).expect_err("unqualified must fail");
         assert!(
-            matches!(err, ArgsError::BadStartupOption { value: _ }),
+            matches!(err, ArgsError::BadStartupOption { value: ref _value }),
             "{words:?} produced {err:?}"
         );
         assert!(
@@ -734,7 +748,7 @@ fn fail_on_takes_levels_only() {
             );
         }
     }
-    assert!(parse(&strings(&["security", "--fail-on=warning"])).is_ok());
+    drop(parse(&strings(&["security", "--fail-on=warning"])).unwrap());
 }
 
 #[test]
@@ -745,9 +759,9 @@ fn max_regression_is_a_bench_option() {
         parse(&strings(&["bench"])).expect("plain").bench_regression,
         None
     );
-    assert!(parse(&strings(&["bench", "--max-regression=x"])).is_err());
-    assert!(parse(&strings(&["bench", "--max-regression=-1"])).is_err());
-    assert!(parse(&strings(&["lint", "--max-regression=20"])).is_err());
+    drop(parse(&strings(&["bench", "--max-regression=x"])).unwrap_err());
+    drop(parse(&strings(&["bench", "--max-regression=-1"])).unwrap_err());
+    drop(parse(&strings(&["lint", "--max-regression=20"])).unwrap_err());
 }
 
 #[test]
@@ -775,31 +789,31 @@ fn accept_needs_a_reason_and_an_expiry() {
             assert!(
                 matches!(
                     parse(&strings(&words)),
-                    Err(ArgsError::MissingValue { option: _ })
+                    Err(ArgsError::MissingValue { option: _option })
                 ),
                 "{words:?}"
             );
         }
-        assert!(parse(&strings(&[command, "--reason", "r"])).is_err());
-        assert!(parse(&strings(&[command, "--expires", "2999-01-01"])).is_err());
+        drop(parse(&strings(&[command, "--reason", "r"])).unwrap_err());
+        drop(parse(&strings(&[command, "--expires", "2999-01-01"])).unwrap_err());
     }
-    assert!(parse(&strings(&["lint", "--accept", "x"])).is_err());
+    drop(parse(&strings(&["lint", "--accept", "x"])).unwrap_err());
 }
 
 #[test]
 fn lint_online_sets_the_request_flag_and_no_build_option() {
     let got = parse(&strings(&["lint", "--online"])).expect("parse");
     assert!(got.online);
-    assert_eq!(got.bazel_options, [] as [String; 0]);
+    assert_eq!(got.bazel_options, Vec::<String>::new());
     assert!(got.quality_request().expect("quality").online);
     let plain = parse(&strings(&["lint"])).expect("parse");
     assert!(!plain.online);
-    assert_eq!(plain.bazel_options, [] as [String; 0]);
+    assert_eq!(plain.bazel_options, Vec::<String>::new());
 }
 
 #[test]
 fn unused_is_not_a_command_and_none_is_not_a_fail_on_value() {
-    assert!(parse(&strings(&["unused"])).is_err());
+    drop(parse(&strings(&["unused"])).unwrap_err());
     for other in ["lint", "check", "update", "security"] {
         assert!(
             parse(&strings(&[other, "--fail-on=none"])).is_err(),

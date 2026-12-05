@@ -1,17 +1,22 @@
 use super::{load_advisories, load_yanked};
+use dx_audit::advisory;
+use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
 use dx_audit::vuln::LockedPackage;
+use dx_update::discover::cargo;
+use dx_update::discover::cargo::DEFAULT_BASE;
+use std::fs;
 use std::path::Path;
 
 const TODAY: &str = "2026-01-15";
 
 fn mirror(root: &Path, url: &str, body: &[u8]) {
     let path = root.join(url.strip_prefix("https://").expect("https source"));
-    std::fs::create_dir_all(path.parent().expect("parent")).expect("mirror dir");
-    std::fs::write(path, body).expect("mirror file");
+    fs::create_dir_all(path.parent().expect("parent")).expect("mirror dir");
+    fs::write(path, body).expect("mirror file");
 }
 
 fn base(root: &Path) -> String {
-    dx_audit::advisory::file_url(root).expect("file url")
+    advisory::file_url(root).expect("file url")
 }
 
 fn osv_zip() -> Vec<u8> {
@@ -27,11 +32,11 @@ fn osv_zip() -> Vec<u8> {
 fn advisories_are_fetched_once_per_day_and_older_days_are_pruned() {
     let temp = tempfile::tempdir().expect("temp");
     let (workspace, upstream) = (temp.path().join("ws"), temp.path().join("mirror"));
-    let source = dx_audit::advisory::advisory_source("cargo").expect("cargo source");
+    let source = advisory::advisory_source("cargo").expect("cargo source");
     mirror(&upstream, source, &osv_zip());
     let stale = workspace.join(".dx/local/advisory/2026-01-14/cargo.json");
-    std::fs::create_dir_all(stale.parent().expect("parent")).expect("stale dir");
-    std::fs::write(&stale, "[]").expect("stale");
+    fs::create_dir_all(stale.parent().expect("parent")).expect("stale dir");
+    fs::write(&stale, "[]").expect("stale");
     let base = base(&upstream);
     let first =
         load_advisories(&workspace, "cargo", "cargo", TODAY, false, Some(&base)).expect("fetched");
@@ -43,7 +48,7 @@ fn advisories_are_fetched_once_per_day_and_older_days_are_pruned() {
             .is_file()
     );
     assert!(!stale.exists());
-    std::fs::remove_dir_all(&upstream).expect("drop mirror");
+    fs::remove_dir_all(&upstream).expect("drop mirror");
     let again =
         load_advisories(&workspace, "cargo", "cargo", TODAY, false, Some(&base)).expect("reused");
     assert_eq!(again, first);
@@ -66,10 +71,7 @@ fn advisories_are_fetched_once_per_day_and_older_days_are_pruned() {
         Some(&base),
     )
     .expect_err("a new day fetches again");
-    assert_eq!(
-        refused.code(),
-        dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED
-    );
+    assert_eq!(refused.code(), CODE_ADVISORY_REFRESH_FAILED);
 }
 
 #[test]
@@ -79,8 +81,8 @@ fn yanked_versions_are_fetched_per_missing_package() {
     let crate_url = |name: &str| {
         format!(
             "{}/{}",
-            dx_update::discover::cargo::DEFAULT_BASE,
-            dx_update::discover::cargo::index_path(name).expect("index path")
+            DEFAULT_BASE,
+            cargo::index_path(name).expect("index path")
         )
     };
     mirror(
@@ -111,12 +113,11 @@ fn yanked_versions_are_fetched_per_missing_package() {
         (hits[0].id.as_str(), hits[0].set.as_str()),
         ("YANKED-1.0.100", "cargo")
     );
-    let cached = std::fs::read_to_string(
-        workspace.join(format!(".dx/local/advisory/{TODAY}/cargo-yanked.json")),
-    )
-    .expect("cached");
+    let cached =
+        fs::read_to_string(workspace.join(format!(".dx/local/advisory/{TODAY}/cargo-yanked.json")))
+            .expect("cached");
     assert_eq!(cached, r#"{"serde":["1.0.100"]}"#);
-    std::fs::remove_dir_all(&upstream).expect("drop mirror");
+    fs::remove_dir_all(&upstream).expect("drop mirror");
     let again = load_yanked(
         &workspace,
         "cargo",

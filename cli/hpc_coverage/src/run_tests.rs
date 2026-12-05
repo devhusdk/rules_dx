@@ -1,4 +1,5 @@
 use crate::run::*;
+use std::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -79,8 +80,8 @@ fn a_missing_test_program_is_an_error_that_names_it() {
 fn a_covered_run_without_a_tix_file_fails() {
     let scratch = dx_test_scratch::scratch("hpc_coverage_no_tix_").unwrap();
     let dir = scratch.path().to_path_buf();
-    let test = std::env::current_exe().unwrap().into_os_string();
-    let outputs = dir.into_os_string();
+    let test = env::current_exe().unwrap().into_os_string();
+    let outputs = dir.clone().into_os_string();
     let env = move |name: &str| match name {
         "COVERAGE_DIR" => Some(OsString::from("cov")),
         "TEST_UNDECLARED_OUTPUTS_DIR" => Some(outputs.clone()),
@@ -93,5 +94,5 @@ fn a_covered_run_without_a_tix_file_fails() {
         "--exact".into(),
         "run_tests::the_tix_file_is_named_after_the_test_binary".into(),
     ];
-    assert_eq!(run(&args, &env), Ok(1));
+    assert_eq!(run(&args, &env), Ok(1_i32));
 }

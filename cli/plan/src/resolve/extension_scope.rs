@@ -1,193 +1,3 @@
-use std::collections::{BTreeMap, BTreeSet};
-
-use dx_path::label::{Label, Repo};
-
-use super::module_inputs::BUILTIN_TOOLS;
-
-pub(in crate) const ROOT: &str = "";
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Scope {
-    Extension {
-        base: String,
-        name: String,
-    },
-    Repo {
-        base: String,
-        extension: String,
-        name: String,
-    },
-    Module(String),
-}
-
-fn after_extension<'a>(repo: &'a str, base: &str, name: &str) -> Option<&'a str> {
-    let tail = repo
-        .strip_prefix(base)?
-        .strip_prefix('+')?
-        .strip_prefix(name)?;
-    tail.trim_start_matches(|c: char| c.is_ascii_digit())
-        .strip_prefix('+')
-}
-
-impl Scope {
-    pub(in crate) fn extension(base: &str, name: &str) -> Scope {
-        Scope::Extension {
-            base: base.to_owned(),
-            name: name.to_owned(),
-        }
-    }
-
-    pub(in crate) fn matches(&self, repo: &str) -> bool {
-        match self {
-            Scope::Extension { base, name } => after_extension(repo, base, name).is_some(),
-            Scope::Repo {
-                base,
-                extension,
-                name,
-            } => after_extension(repo, base, extension) == Some(name.as_str()),
-            Scope::Module(module) => repo.starts_with(&format!("{module}+")),
-        }
-    }
-
-    fn parts(&self) -> (String, Option<&str>) {
-        match self {
-            Scope::Extension { base, name } => (base.clone(), Some(name)),
-            Scope::Repo {
-                base, extension, ..
-            } => (base.clone(), Some(extension)),
-            Scope::Module(module) => (module_base(module), None),
-        }
-    }
-
-    pub(in crate) fn owner(&self) -> String {
-        let (base, _) = self.parts();
-        match base.strip_suffix('+') {
-            Some(module) => module.to_owned(),
-            None => base,
-        }
-    }
-
-    pub(in crate) fn overlaps(&self, other: &Scope) -> bool {
-        let ((base, extension), (other_base, other_extension)) = (self.parts(), other.parts());
-        base == other_base
-            && extension
-                .zip(other_extension)
-                .is_none_or(|(one, two)| one == two)
-    }
-
-    pub(in crate) fn display(&self) -> String {
-        match self {
-            Scope::Extension { base, name } => format!("@@{base}+{name}+*"),
-            Scope::Repo {
-                base,
-                extension,
-                name,
-            } => format!("@@{base}+{extension}+{name}"),
-            Scope::Module(module) => format!("@@{module}+*"),
-        }
-    }
-}
-
-pub(in crate) fn module_base(module: &str) -> String {
-    match module {
-        ROOT => String::new(),
-        BUILTIN_TOOLS => module.to_owned(),
-        _ => format!("{module}+"),
-    }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(in crate) struct Names {
-    pub(in crate) module: String,
-    pub(in crate) own: Vec<String>,
-    pub(in crate) deps: BTreeMap<String, String>,
-    pub(in crate) multiple: BTreeSet<String>,
-}
-
-impl Names {
-    pub(in crate) fn of(files: &[dx_module_bazel::ModuleFile], module: &str) -> Names {
-        let mut names = Names {
-            module: module.to_owned(),
-            ..Names::default()
-        };
-        for file in files {
-            for call in file.calls() {
-                match call.name.as_str() {
-                    "module" => names.own.extend(
-                        [call.str("name"), call.str("repo_name")]
-                            .into_iter()
-                            .flatten()
-                            .map(str::to_owned),
-                    ),
-                    "bazel_dep" => {
-                        if let Some(name) = call.str("name") {
-                            let repo = call.str("repo_name").unwrap_or(name);
-                            names.deps.insert(repo.to_owned(), name.to_owned());
-                        }
-                    }
-                    "multiple_version_override" => {
-                        names
-                            .multiple
-                            .extend(call.str("module_name").map(str::to_owned));
-                    }
-                    _ => {}
-                }
-            }
-        }
-        names
-    }
-
-    pub(in crate) fn extension(&self, bzl: &str, name: &str) -> Option<Scope> {
-        let module = match Label::parse(bzl)?.repo {
-            Repo::Local => self.module.as_str(),
-            Repo::Apparent(repo) if self.own.iter().any(|own| own == repo) => self.module.as_str(),
-            Repo::Apparent(BUILTIN_TOOLS) => BUILTIN_TOOLS,
-            Repo::Apparent(repo) => self.deps.get(repo)?.as_str(),
-            Repo::Canonical(_) => return None,
-        };
-        if self.multiple.contains(module) {
-            return Some(Scope::Module(module.to_owned()));
-        }
-        Some(Scope::extension(&module_base(module), name))
-    }
-}
-
-pub(in crate) fn from_lock_key(key: &str) -> Option<Scope> {
-    let (bzl, name) = key.split_once('%')?;
-    if name.is_empty() || name.contains('%') {
-        return None;
-    }
-    let base = match Label::parse(bzl)?.repo {
-        Repo::Local => ROOT,
-        Repo::Canonical(BUILTIN_TOOLS) => BUILTIN_TOOLS,
-        Repo::Canonical(repo) if repo.ends_with('+') && repo.len() > 1 => repo,
-        Repo::Canonical(_) | Repo::Apparent(_) => return None,
-    };
-    Some(Scope::extension(base, name))
-}
-
-fn canonical_repo(label: &str) -> Option<&str> {
-    label
-        .strip_prefix("@@")
-        .and_then(|rest| rest.split_once("//"))
-        .map(|(repo, _)| repo)
-}
-
-pub(in crate) fn seeds<'a>(
-    labels: impl Iterator<Item = &'a str>,
-    scopes: &BTreeSet<Scope>,
-) -> Vec<String> {
-    let mut seeds: Vec<String> = labels
-        .filter(|label| {
-            canonical_repo(label).is_some_and(|repo| scopes.iter().any(|scope| scope.matches(repo)))
-        })
-        .map(str::to_owned)
-        .collect();
-    seeds.sort();
-    seeds.dedup();
-    seeds
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,4 +133,193 @@ mod tests {
             ["@@gazelle++go_deps+a//:x", "@@gazelle++go_deps+b//pkg:y"]
         );
     }
+}
+extern crate alloc;
+
+use alloc::collections::{BTreeMap, BTreeSet};
+
+use dx_path::label::{Label, Repo};
+
+use super::module_inputs::BUILTIN_TOOLS;
+
+pub(crate) const ROOT: &str = "";
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Scope {
+    Extension {
+        base: String,
+        name: String,
+    },
+    Module(String),
+    Repo {
+        base: String,
+        extension: String,
+        name: String,
+    },
+}
+
+impl Scope {
+    pub(crate) fn display(&self) -> String {
+        match *self {
+            Self::Extension { ref base, ref name } => format!("@@{base}+{name}+*"),
+            Self::Repo {
+                ref base,
+                ref extension,
+                ref name,
+            } => format!("@@{base}+{extension}+{name}"),
+            Self::Module(ref module) => format!("@@{module}+*"),
+        }
+    }
+    pub(crate) fn extension(base: &str, name: &str) -> Self {
+        Self::Extension {
+            base: base.to_owned(),
+            name: name.to_owned(),
+        }
+    }
+
+    pub(crate) fn matches(&self, repo: &str) -> bool {
+        match *self {
+            Self::Extension { ref base, ref name } => after_extension(repo, base, name).is_some(),
+            Self::Repo {
+                ref base,
+                ref extension,
+                ref name,
+            } => after_extension(repo, base, extension) == Some(name.as_str()),
+            Self::Module(ref module) => repo.starts_with(&format!("{module}+")),
+        }
+    }
+
+    pub(crate) fn overlaps(&self, other: &Self) -> bool {
+        let ((base, extension), (other_base, other_extension)) = (self.parts(), other.parts());
+        base == other_base
+            && extension
+                .zip(other_extension)
+                .is_none_or(|(one, two)| one == two)
+    }
+
+    pub(crate) fn owner(&self) -> String {
+        let (base, _) = self.parts();
+        base.strip_suffix('+')
+            .map_or_else(|| base.clone(), str::to_owned)
+    }
+
+    fn parts(&self) -> (String, Option<&str>) {
+        match *self {
+            Self::Extension { ref base, ref name } => (base.clone(), Some(name)),
+            Self::Repo {
+                ref base,
+                ref extension,
+                name: ref _name,
+            } => (base.clone(), Some(extension)),
+            Self::Module(ref module) => (module_base(module), None),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Names {
+    pub deps: BTreeMap<String, String>,
+    pub module: String,
+    pub multiple: BTreeSet<String>,
+    pub own: Vec<String>,
+}
+
+impl Names {
+    pub(crate) fn extension(&self, bzl: &str, name: &str) -> Option<Scope> {
+        let module = match Label::parse(bzl)?.repo {
+            Repo::Local => self.module.as_str(),
+            Repo::Apparent(repo) if self.own.iter().any(|own| own == repo) => self.module.as_str(),
+            Repo::Apparent(BUILTIN_TOOLS) => BUILTIN_TOOLS,
+            Repo::Apparent(repo) => self.deps.get(repo)?.as_str(),
+            Repo::Canonical(_) => return None,
+        };
+        if self.multiple.contains(module) {
+            return Some(Scope::Module(module.to_owned()));
+        }
+        Some(Scope::extension(&module_base(module), name))
+    }
+    pub(crate) fn of(files: &[dx_module_bazel::ModuleFile], module: &str) -> Self {
+        let mut names = Self {
+            module: module.to_owned(),
+            ..Self::default()
+        };
+        for file in files {
+            for call in file.calls() {
+                match call.name.as_str() {
+                    "module" => names.own.extend(
+                        [call.str("name"), call.str("repo_name")]
+                            .into_iter()
+                            .flatten()
+                            .map(str::to_owned),
+                    ),
+                    "bazel_dep" => {
+                        if let Some(name) = call.str("name") {
+                            let repo = call.str("repo_name").unwrap_or(name);
+                            drop(names.deps.insert(repo.to_owned(), name.to_owned()));
+                        }
+                    }
+                    "multiple_version_override" => {
+                        names
+                            .multiple
+                            .extend(call.str("module_name").map(str::to_owned));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        names
+    }
+}
+
+fn after_extension<'src>(repo: &'src str, base: &str, name: &str) -> Option<&'src str> {
+    let tail = repo
+        .strip_prefix(base)?
+        .strip_prefix('+')?
+        .strip_prefix(name)?;
+    tail.trim_start_matches(|ch: char| ch.is_ascii_digit())
+        .strip_prefix('+')
+}
+
+pub(crate) fn module_base(module: &str) -> String {
+    match module {
+        ROOT => String::new(),
+        BUILTIN_TOOLS => module.to_owned(),
+        _ => format!("{module}+"),
+    }
+}
+
+pub(crate) fn from_lock_key(key: &str) -> Option<Scope> {
+    let (bzl, name) = key.split_once('%')?;
+    if name.is_empty() || name.contains('%') {
+        return None;
+    }
+    let base = match Label::parse(bzl)?.repo {
+        Repo::Local => ROOT,
+        Repo::Canonical(BUILTIN_TOOLS) => BUILTIN_TOOLS,
+        Repo::Canonical(repo) if repo.ends_with('+') && repo.len() > 1 => repo,
+        Repo::Canonical(_) | Repo::Apparent(_) => return None,
+    };
+    Some(Scope::extension(base, name))
+}
+
+fn canonical_repo(label: &str) -> Option<&str> {
+    label
+        .strip_prefix("@@")
+        .and_then(|rest| rest.split_once("//"))
+        .map(|(repo, _)| repo)
+}
+
+pub(crate) fn seeds<'src>(
+    labels: impl Iterator<Item = &'src str>,
+    scopes: &BTreeSet<Scope>,
+) -> Vec<String> {
+    let mut seeds: Vec<String> = labels
+        .filter(|label| {
+            canonical_repo(label).is_some_and(|repo| scopes.iter().any(|scope| scope.matches(repo)))
+        })
+        .map(str::to_owned)
+        .collect();
+    seeds.sort();
+    seeds.dedup();
+    seeds
 }

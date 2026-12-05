@@ -1,1 +1,1 @@
-pub fn grand( ) {}
+pub fn grand() {}

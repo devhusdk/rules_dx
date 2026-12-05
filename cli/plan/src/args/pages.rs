@@ -1,80 +1,103 @@
 use super::command::Command;
+use dx_adopt::defaults::ENV_DEFAULTS;
 
-/// The root page.
+/// Root page.
 pub const ROOT_PAGE: &str = "README.md";
 
+/// Help flag.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct HelpFlag {
-    pub name: String,
+    /// Aliases.
     pub aliases: Vec<String>,
-    pub values: Vec<String>,
+    /// Defaults.
     pub defaults: Vec<String>,
+    /// Name.
+    pub name: String,
+    /// Values.
+    pub values: Vec<String>,
 }
 
+/// Help positional.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelpPositional {
-    pub name: String,
-    pub required: bool,
-    pub multiple: bool,
-    pub values: Vec<String>,
+    /// Defaults.
     pub defaults: Vec<String>,
+    /// Multiple.
+    pub multiple: bool,
+    /// Name.
+    pub name: String,
+    /// Required.
+    pub required: bool,
+    /// Values.
+    pub values: Vec<String>,
 }
 
+/// Help env.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelpEnv {
-    pub name: String,
-    pub shape: String,
+    /// Default for.
     pub default_for: Option<String>,
+    /// Name.
+    pub name: String,
+    /// Shape.
+    pub shape: String,
 }
 
+/// Help surface.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelpSurface {
-    pub path: Vec<String>,
-    pub page: Option<&'static str>,
-    pub flags: Vec<HelpFlag>,
-    pub positionals: Vec<HelpPositional>,
+    /// Exit codes.
     pub exit_codes: Vec<String>,
+    /// Flags.
+    pub flags: Vec<HelpFlag>,
+    /// Str.
+    pub page: Option<&'static str>,
+    /// Path.
+    pub path: Vec<String>,
+    /// Positionals.
+    pub positionals: Vec<HelpPositional>,
 }
 
 impl Command {
+    /// Page.
     #[must_use]
-    pub fn page(self) -> &'static str {
+    #[inline]
+    pub const fn page(self) -> &'static str {
         match self {
-            Command::Security | Command::License | Command::Update => "audit-update.md",
-            Command::Lint | Command::Typecheck | Command::Format => "quality.md",
-            Command::Generate => "generate.md",
-            Command::Build | Command::Test | Command::Coverage | Command::Run => {
-                "build-test-coverage.md"
-            }
-            Command::Bench => "bench.md",
-            Command::Deploy => "deploy.md",
-            Command::Check => "check.md",
-            Command::Clean => "clean.md",
-            Command::Sync => "sync.md",
-            Command::Init => "init.md",
-            Command::Upgrade => "upgrade.md",
-            Command::Status => "status.md",
-            Command::Watch => "watch.md",
-            Command::Completion => "completion.md",
-            Command::Docs => "docs.md",
-            Command::Worktree => "worktree.md",
-            Command::Fuzz => "fuzz.md",
-            Command::Config => "config.md",
-            Command::Fetch => "fetch.md",
-            Command::Lock => "lock.md",
+            Self::Security | Self::License | Self::Update => "audit-update.md",
+            Self::Lint | Self::Typecheck | Self::Format => "quality.md",
+            Self::Generate => "generate.md",
+            Self::Build | Self::Test | Self::Coverage | Self::Run => "build-test-coverage.md",
+            Self::Bench => "bench.md",
+            Self::Deploy => "deploy.md",
+            Self::Check => "check.md",
+            Self::Clean => "clean.md",
+            Self::Sync => "sync.md",
+            Self::Init => "init.md",
+            Self::Upgrade => "upgrade.md",
+            Self::Status => "status.md",
+            Self::Watch => "watch.md",
+            Self::Completion => "completion.md",
+            Self::Docs => "docs.md",
+            Self::Worktree => "worktree.md",
+            Self::Fuzz => "fuzz.md",
+            Self::Config => "config.md",
+            Self::Fetch => "fetch.md",
+            Self::Lock => "lock.md",
         }
     }
 }
 
-/// The exit codes in.
+/// Exit codes in.
 #[must_use]
+#[inline]
 pub fn exit_codes_in(help: &str) -> Vec<String> {
     let mut codes = Vec::new();
     for line in help.lines() {
         let Some(rest) = line.trim_start().strip_prefix("Exit codes:") else {
             continue;
         };
-        for word in rest.split(|c: char| !c.is_ascii_digit()) {
+        for word in rest.split(|ch: char| !ch.is_ascii_digit()) {
             if !word.is_empty() && !codes.iter().any(|code| code == word) {
                 codes.push(word.to_owned());
             }
@@ -97,10 +120,10 @@ fn visible_flags(command: &clap::Command) -> Vec<HelpFlag> {
             for alias in arg.get_all_short_aliases().unwrap_or_default() {
                 spellings.push(format!("-{alias}"));
             }
-            let mut spellings = spellings.into_iter();
-            spellings.next().map(|name| HelpFlag {
+            let mut spellings_second = spellings.into_iter();
+            spellings_second.next().map(|name| HelpFlag {
                 name,
-                aliases: spellings.collect(),
+                aliases: spellings_second.collect(),
                 values: accepted_values(arg),
                 defaults: default_values(arg),
             })
@@ -154,15 +177,15 @@ fn visible_positionals(command: &clap::Command) -> Vec<HelpPositional> {
         .collect()
 }
 
+/// Help environment.
 #[must_use]
+#[inline]
 pub fn help_environment() -> Vec<HelpEnv> {
-    let defaults = dx_adopt::defaults::ENV_DEFAULTS
-        .into_iter()
-        .map(|(name, flag, shape)| HelpEnv {
-            name: name.to_owned(),
-            shape: shape.to_owned(),
-            default_for: Some(flag.to_owned()),
-        });
+    let defaults = ENV_DEFAULTS.into_iter().map(|(name, flag, shape)| HelpEnv {
+        name: name.to_owned(),
+        shape: shape.to_owned(),
+        default_for: Some(flag.to_owned()),
+    });
     let others = super::help::OTHER_ENV
         .into_iter()
         .map(|(name, shape, _)| HelpEnv {
@@ -201,7 +224,9 @@ fn collect(
     }
 }
 
+/// Help surface.
 #[must_use]
+#[inline]
 pub fn help_surface() -> Vec<HelpSurface> {
     let mut root = super::grammar::cli_command();
     root.build();
@@ -230,7 +255,7 @@ mod tests {
     fn exit_codes_are_read_from_the_exit_codes_line_only() {
         let help = "Usage: dx watch\n  --jobs 4\nExit codes: 2 usage errors; 1 failures; 141 when stdout closes; 2 again.\n";
         assert_eq!(exit_codes_in(help), ["2", "1", "141"]);
-        assert_eq!(exit_codes_in("Usage: dx 7\n"), [] as [String; 0]);
+        assert_eq!(exit_codes_in("Usage: dx 7\n"), Vec::<String>::new());
     }
 
     #[test]

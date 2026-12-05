@@ -1,20 +1,33 @@
+use core::time::Duration;
+use std::fs;
+use std::fs::Metadata;
 use std::fs::{File, TryLockError};
+use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::process;
+use std::time::SystemTime;
 
+/// Default limit.
 pub const DEFAULT_LIMIT: u64 = 6 << 30;
+/// Trash.
 pub const TRASH: &str = "_trash";
 const LOCK: &str = ".lock";
 const LEASES: &str = "leases";
 const SLACK: Duration = Duration::from_secs(2);
 
+/// Holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Holds {
-    pub install: PathBuf,
+    /// Downloads.
     pub downloads: PathBuf,
+    /// Fetched.
     pub fetched: PathBuf,
+    /// Install.
+    pub install: PathBuf,
 }
 
+/// Lease.
 #[derive(Debug)]
 pub struct Lease {
     _lock: File,
@@ -22,21 +35,30 @@ pub struct Lease {
 
 #[derive(Debug)]
 struct Held {
-    since: SystemTime,
     holds: Holds,
+    since: SystemTime,
 }
 
 impl Held {
     fn holds(&self, path: &Path, used: SystemTime) -> bool {
         path == self.holds.install
             || path.starts_with(&self.holds.downloads)
-            || (path.starts_with(&self.holds.fetched) && used + SLACK >= self.since)
+            || (path.starts_with(&self.holds.fetched)
+                && used
+                    .checked_add(SLACK)
+                    .is_some_and(|bound| bound >= self.since))
     }
 }
 
+/// Lease.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn lease(root: &Path, limit: u64, holds: &Holds) -> Result<Lease, String> {
     let leases = root.join(LEASES);
-    std::fs::create_dir_all(&leases)
+    fs::create_dir_all(&leases)
         .map_err(|error| format!("cannot create {}: {error}", leases.display()))?;
     let guard_path = root.join(LOCK);
     let guard = open(&guard_path)?;
@@ -50,7 +72,7 @@ pub fn lease(root: &Path, limit: u64, holds: &Holds) -> Result<Lease, String> {
         .map_or(0, |elapsed| {
             u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX)
         });
-    let name = format!("{nanos}-{}", std::process::id());
+    let name = format!("{nanos}-{}", process::id());
     let lock_path = leases.join(format!("{name}.lock"));
     let lock = open(&lock_path)?;
     lock.try_lock()
@@ -67,7 +89,7 @@ pub fn lease(root: &Path, limit: u64, holds: &Holds) -> Result<Lease, String> {
         text(&holds.downloads)?,
         text(&holds.fetched)?,
     ];
-    std::fs::write(&record, lines.join("\n"))
+    fs::write(&record, lines.join("\n"))
         .map_err(|error| format!("cannot write {}: {error}", record.display()))?;
     evict(root, limit, &held, &name);
     guard
@@ -89,7 +111,7 @@ fn open(path: &Path) -> Result<File, String> {
 
 fn running(leases: &Path) -> Vec<Held> {
     let mut held = Vec::new();
-    for entry in std::fs::read_dir(leases).into_iter().flatten().flatten() {
+    for entry in fs::read_dir(leases).into_iter().flatten().flatten() {
         let path = entry.path();
         if path.extension().is_none_or(|ext| ext != "lock") {
             continue;
@@ -102,16 +124,22 @@ fn running(leases: &Path) -> Vec<Held> {
             Ok(()) => {
                 drop(lock);
                 for stale in [&record, &path] {
-                    if let Err(error) = std::fs::remove_file(stale)
-                        && error.kind() != std::io::ErrorKind::NotFound
+                    if let Err(error) = fs::remove_file(stale)
+                        && error.kind() != ErrorKind::NotFound
                     {
-                        eprintln!("nested bazel: cannot remove {}: {error}", stale.display());
+                        warn(&format!(
+                            "nested bazel: cannot remove {}: {error}",
+                            stale.display()
+                        ));
                     }
                 }
             }
             Err(TryLockError::WouldBlock) => held.extend(read_record(&record)),
             Err(TryLockError::Error(error)) => {
-                eprintln!("nested bazel: cannot probe {}: {error}", path.display());
+                warn(&format!(
+                    "nested bazel: cannot probe {}: {error}",
+                    path.display()
+                ));
             }
         }
     }
@@ -119,9 +147,10 @@ fn running(leases: &Path) -> Vec<Held> {
 }
 
 fn read_record(path: &Path) -> Option<Held> {
-    let text = std::fs::read_to_string(path).ok()?;
+    let text = fs::read_to_string(path).ok()?;
     let mut lines = text.lines();
-    let since = SystemTime::UNIX_EPOCH + Duration::from_nanos(lines.next()?.parse().ok()?);
+    let since =
+        SystemTime::UNIX_EPOCH.checked_add(Duration::from_nanos(lines.next()?.parse().ok()?))?;
     let mut next = || lines.next().map(PathBuf::from);
     Some(Held {
         since,
@@ -133,15 +162,17 @@ fn read_record(path: &Path) -> Option<Held> {
     })
 }
 
+/// Usage.
 #[must_use]
+#[inline]
 pub fn usage(root: &Path) -> u64 {
-    let mut total = 0;
+    let mut total = 0u64;
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
             match entry.metadata() {
                 Ok(meta) if meta.is_dir() => stack.push(entry.path()),
-                Ok(meta) => total += meta.len(),
+                Ok(meta) => total = total.saturating_add(meta.len()),
                 Err(_) => {}
             }
         }
@@ -159,11 +190,14 @@ fn evict(root: &Path, limit: u64, held: &[Held], tag: &str) {
     let mut entries: Vec<(SystemTime, PathBuf)> = entries(root)
         .into_iter()
         .map(|path| (last_used(&path, path.parent() == Some(&install)), path))
-        .filter(|(used, path)| !held.iter().any(|lease| lease.holds(path, *used)))
+        .filter(|&(used, ref path)| !held.iter().any(|lease| lease.holds(path, used)))
         .collect();
     entries.sort();
-    if let Err(error) = std::fs::create_dir_all(&trash) {
-        eprintln!("nested bazel: cannot create {}: {error}", trash.display());
+    if let Err(error) = fs::create_dir_all(&trash) {
+        warn(&format!(
+            "nested bazel: cannot create {}: {error}",
+            trash.display()
+        ));
         return;
     }
     for (index, (_, path)) in entries.into_iter().enumerate() {
@@ -171,9 +205,12 @@ fn evict(root: &Path, limit: u64, held: &[Held], tag: &str) {
             break;
         }
         let size = usage(&path);
-        match std::fs::rename(&path, trash.join(format!("{tag}-{index}"))) {
+        match fs::rename(&path, trash.join(format!("{tag}-{index}"))) {
             Ok(()) => total = total.saturating_sub(size),
-            Err(error) => eprintln!("nested bazel: cannot evict {}: {error}", path.display()),
+            Err(error) => warn(&format!(
+                "nested bazel: cannot evict {}: {error}",
+                path.display()
+            )),
         }
     }
 }
@@ -181,10 +218,13 @@ fn evict(root: &Path, limit: u64, held: &[Held], tag: &str) {
 fn empty_trash(root: &Path) {
     for path in dirs(&root.join(TRASH)) {
         dx_process::make_writable(&path);
-        if let Err(error) = std::fs::remove_dir_all(&path)
-            && error.kind() != std::io::ErrorKind::NotFound
+        if let Err(error) = fs::remove_dir_all(&path)
+            && error.kind() != ErrorKind::NotFound
         {
-            eprintln!("nested bazel: cannot delete {}: {error}", path.display());
+            warn(&format!(
+                "nested bazel: cannot delete {}: {error}",
+                path.display()
+            ));
         }
     }
 }
@@ -200,7 +240,7 @@ fn entries(root: &Path) -> Vec<PathBuf> {
 }
 
 fn dirs(parent: &Path) -> Vec<PathBuf> {
-    std::fs::read_dir(parent)
+    fs::read_dir(parent)
         .into_iter()
         .flatten()
         .flatten()
@@ -213,12 +253,12 @@ fn dirs(parent: &Path) -> Vec<PathBuf> {
 
 fn last_used(path: &Path, own: bool) -> SystemTime {
     let now = SystemTime::now();
-    let modified = |meta: std::fs::Metadata| meta.modified().ok().map(|time| time.min(now));
-    let itself = || std::fs::symlink_metadata(path).ok().and_then(modified);
+    let modified = |meta: Metadata| meta.modified().ok().map(|time| time.min(now));
+    let itself = || fs::symlink_metadata(path).ok().and_then(modified);
     let newest = if own {
         None
     } else {
-        std::fs::read_dir(path)
+        fs::read_dir(path)
             .into_iter()
             .flatten()
             .flatten()
@@ -228,20 +268,31 @@ fn last_used(path: &Path, own: bool) -> SystemTime {
     newest.or_else(itself).unwrap_or(SystemTime::UNIX_EPOCH)
 }
 
+/// Writes one line to stderr.
+#[inline]
+pub fn warn(message: &str) {
+    drop(writeln!(io::stderr().lock(), "{message}"));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     const DAY: Duration = Duration::from_hours(24);
 
     fn entry(root: &Path, rel: &str, bytes: u64, age: Duration) -> PathBuf {
         let dir = root.join(rel);
-        std::fs::create_dir_all(&dir).expect("mkdir");
+        fs::create_dir_all(&dir).expect("mkdir");
         let file = File::create(dir.join("f")).expect("create");
         file.set_len(bytes).expect("size");
-        file.set_modified(SystemTime::now() - age).expect("mtime");
+        file.set_modified(back(age)).expect("mtime");
         backdate(&dir, age);
         dir
+    }
+
+    fn back(age: Duration) -> SystemTime {
+        SystemTime::now().checked_sub(age).expect("past")
     }
 
     fn backdate(dir: &Path, age: Duration) {
@@ -259,23 +310,21 @@ mod tests {
         let handle = File::open(dir);
         handle
             .expect("open dir")
-            .set_modified(SystemTime::now() - age)
+            .set_modified(back(age))
             .expect("dir mtime");
     }
 
     fn holds(root: &Path, install: &str, bucket: &str) -> Holds {
-        let bucket = root.join(bucket);
+        let bucket_dir = root.join(bucket);
         Holds {
             install: root.join("install").join(install),
-            downloads: bucket.join("repository-cache"),
-            fetched: bucket.join("repo-contents"),
+            downloads: bucket_dir.join("repository-cache"),
+            fetched: bucket_dir.join("repo-contents"),
         }
     }
 
     fn leases(root: &Path) -> usize {
-        std::fs::read_dir(root.join(LEASES))
-            .expect("leases")
-            .count()
+        fs::read_dir(root.join(LEASES)).expect("leases").count()
     }
 
     #[test]
@@ -309,7 +358,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("scratch");
         let root = dir.path();
         let install = root.join("install/k");
-        std::fs::create_dir_all(&install).expect("mkdir");
+        fs::create_dir_all(&install).expect("mkdir");
         let file = File::create(install.join("f")).expect("create");
         file.set_len(100).expect("size");
         file.set_modified(SystemTime::now() + DAY * 3650)
@@ -327,7 +376,7 @@ mod tests {
         let root = dir.path();
         let recent = entry(root, "repo-contents/recent", 100, DAY);
         let stale = root.join("repo-contents/stale");
-        std::fs::create_dir_all(&stale).expect("mkdir");
+        fs::create_dir_all(&stale).expect("mkdir");
         let file = File::create(stale.join("f")).expect("create");
         file.set_len(100).expect("size");
         file.set_modified(SystemTime::now() - DAY * 3)
@@ -355,7 +404,7 @@ mod tests {
         let second = lease(root, 0, &holds(root, "b", "")).expect("second lease");
         assert!(install.exists() && download.exists() && used.exists());
         assert!(!unused.exists() && !other.exists());
-        assert_eq!(dirs(&root.join(TRASH)), [] as [std::path::PathBuf; 0]);
+        assert_eq!(dirs(&root.join(TRASH)), Vec::<PathBuf>::new());
         assert_eq!(leases(root), 4);
         drop((first, second));
     }
@@ -374,15 +423,15 @@ mod tests {
         );
         let used = entry(root, "repo-contents/used", 100, Duration::ZERO);
         let leases_dir = root.join(LEASES);
-        std::fs::create_dir_all(&leases_dir).expect("mkdir");
-        File::create(leases_dir.join("1-1.lock")).expect("lock file");
+        fs::create_dir_all(&leases_dir).expect("mkdir");
+        drop(File::create(leases_dir.join("1-1.lock")).expect("lock file"));
         let record = [
             "1".to_owned(),
             dead.install.display().to_string(),
             dead.downloads.display().to_string(),
             dead.fetched.display().to_string(),
         ];
-        std::fs::write(leases_dir.join("1-1"), record.join("\n")).expect("record");
+        fs::write(leases_dir.join("1-1"), record.join("\n")).expect("record");
         let _lease = lease(root, 0, &holds(root, "c", "")).expect("lease");
         assert!(!install.exists() && !download.exists() && !used.exists());
         assert_eq!(leases(root), 2);

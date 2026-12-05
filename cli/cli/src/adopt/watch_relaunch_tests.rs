@@ -1,4 +1,4 @@
-use fs::File;
+use std::fs::File;
 use std::env;
 use std::ffi::OsString;
 use std::fs;

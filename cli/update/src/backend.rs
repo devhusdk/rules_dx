@@ -15,8 +15,8 @@ mod ruby;
 mod swiftpm;
 mod uv;
 
-use dependency_sets::HexBackend;
-use dependency_sets::NpmBackend;
+use dx_adopt::dependency_sets::HexBackend;
+use dx_adopt::dependency_sets::NpmBackend;
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, Selection};
 use dx_adopt::lock_hubs;
 use dx_error::DxError;

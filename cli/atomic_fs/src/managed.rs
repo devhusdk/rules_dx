@@ -237,7 +237,7 @@ pub fn replace_pointer(target: &Path, pointer: &Path, kind: PointerKind) -> io::
 fn unlink_entry(path: &Path) -> io::Result<()> {
     #[cfg(windows)]
     {
-        use windows_fs::MetadataExt as _;
+        use std::os::windows::fs::MetadataExt as _;
 
         const DIRECTORY_ATTRIBUTE: u32 = 0x10;
         if fs::symlink_metadata(path)?.file_attributes() & DIRECTORY_ATTRIBUTE != 0 {
@@ -418,7 +418,7 @@ mod tests {
         let source = scratch.path().join("run.sh");
         fs::write(&source, b"#!/bin/sh\necho dx\n").expect("source");
         {
-            use unix_fs::PermissionsExt as _;
+            use std::os::unix::fs::PermissionsExt as _;
             fs::set_permissions(&source, fs::Permissions::from_mode(0o755)).expect("chmod source");
         }
         let destination = scratch.path().join("copied.sh");
@@ -428,7 +428,7 @@ mod tests {
             Mechanism::Copied
         );
         {
-            use unix_fs::PermissionsExt as _;
+            use std::os::unix::fs::PermissionsExt as _;
             assert_eq!(
                 fs::metadata(&destination)
                     .expect("metadata")
@@ -595,13 +595,13 @@ mod tests {
 
     #[cfg(unix)]
     fn mode_of(path: &Path) -> u32 {
-        use unix_fs::PermissionsExt as _;
+        use std::os::unix::fs::PermissionsExt as _;
         fs::metadata(path).expect("metadata").permissions().mode() & 0o777
     }
 
     #[cfg(unix)]
     fn chmod(path: &Path, mode: u32) {
-        use unix_fs::PermissionsExt as _;
+        use std::os::unix::fs::PermissionsExt as _;
         fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
     }
 
@@ -664,12 +664,12 @@ mod tests {
         let parent = scratch.path().join("locked");
         fs::create_dir_all(&parent).expect("parent");
         {
-            use unix_fs::PermissionsExt as _;
+            use std::os::unix::fs::PermissionsExt as _;
             fs::set_permissions(&parent, fs::Permissions::from_mode(0o555)).expect("chmod 555");
         }
         let result = materialize_file(&source, &parent.join("out.toml"), LinkPolicy::LinkOrCopy);
         {
-            use unix_fs::PermissionsExt as _;
+            use std::os::unix::fs::PermissionsExt as _;
             let mode = fs::metadata(&parent).expect("parent").permissions().mode();
             assert_eq!(mode & 0o777, 0o555, "the parent mode is not forced");
             fs::set_permissions(&parent, fs::Permissions::from_mode(0o755)).expect("chmod back");

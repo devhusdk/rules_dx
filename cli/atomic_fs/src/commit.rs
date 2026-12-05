@@ -1,10 +1,6 @@
 use core::time::Duration;
 use std::fs::{File, OpenOptions};
 use std::io;
-#[cfg(all(test, not(windows)))]
-use std::os::unix::fs as unix_fs;
-#[cfg(windows)]
-use std::os::windows::fs as windows_fs;
 use std::path::{Path, PathBuf};
 
 use super::managed::{EntryKind, PointerKind, classify, create_pointer, remove_managed};
@@ -305,6 +301,11 @@ fn publish_tree_swap_with(
 
 #[cfg(test)]
 mod tests {
+    #[cfg(not(windows))]
+    use std::os::unix::fs as unix_fs;
+    #[cfg(windows)]
+    use std::os::windows::fs as windows_fs;
+
     use super::*;
 
     fn root_at(dir: &Path) -> ManagedRoot {
@@ -479,7 +480,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn stale_stage_in_a_read_only_directory_reports_without_clearing() {
-        use unix_fs::PermissionsExt as _;
+        use std::os::unix::fs::PermissionsExt as _;
         let scratch = dx_test_scratch::scratch("dx-commit-stage-readonly-").unwrap();
         let guarded = scratch.path().join("guarded");
         fs::create_dir_all(&guarded).expect("guarded dir");
@@ -502,7 +503,7 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn stale_stage_held_open_reports_without_clearing() {
-        use windows_fs::OpenOptionsExt as _;
+        use std::os::windows::fs::OpenOptionsExt as _;
         let scratch = dx_test_scratch::scratch("dx-commit-stage-held-").unwrap();
         let stage = scratch.path().join("current.next");
         fs::write(&stage, "stale").expect("staged file");

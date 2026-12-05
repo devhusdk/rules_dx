@@ -1,7 +1,7 @@
 use dx_os_sys::process::{Presence, SIGINT, SIGKILL, SIGTERM, probe, signal};
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::plan::SKIP_INCOMPATIBLE_FLAG;
-use fs::File;
+use std::fs::File;
 use std::env;
 use std::fs;
 use std::os::unix::process::{CommandExt, ExitStatusExt};

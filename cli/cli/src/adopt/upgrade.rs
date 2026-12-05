@@ -33,7 +33,7 @@ use dx_process::capture::DEFAULT_TIMEOUT;
 use dx_update::discover::Fetch;
 use dx_update::discover::bcr;
 use dx_update::discover::bcr::DEFAULT_BASE;
-use init_files::Mode;
+use super::init_files::Mode;
 use std::collections::BTreeSet;
 use std::fs;
 
@@ -731,7 +731,7 @@ mod tests {
     use dx_process::capture;
     use dx_process::capture::DEFAULT_TIMEOUT;
     use dx_worktree::setup::HOOK_FILES;
-    use init_files::Mode;
+    use crate::adopt::init_files::Mode;
     use std::fs;
     use std::io;
     use std::path::PathBuf;

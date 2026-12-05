@@ -152,4 +152,3 @@ selects.config_setting_group(
         ":macos_arm64",
     ],
 )
-

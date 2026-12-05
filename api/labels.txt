@@ -79,7 +79,7 @@
 //config:tool_psscriptanalyzer label_flag "//powershell/private/quality:psscriptanalyzer_tool"
 //config:tool_pydoclint label_flag "//core/quality/tools/python:pydoclint"
 //config:tool_qmlformat label_flag ":no_qmlformat"
-//config:tool_qmllint label_flag ":no_qmllint"
+//config:tool_qmllint label_flag "@dx_qt//:qmllint"
 //config:tool_redocly label_flag "//javascript/private/quality/bin:redocly"
 //config:tool_regal label_flag "@dx_tools//:regal"
 //config:tool_remark label_flag "//javascript/private/quality/bin:remark"

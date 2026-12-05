@@ -1,0 +1,36 @@
+load("//core:defs.bzl", "xml_library")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing/conformance:defs.bzl", "dx_family_lint_tests")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+xml_library(
+    name = "conformance",
+    srcs = ["clean.xml"],
+)
+
+xml_library(
+    name = "lint_dirty",
+    srcs = ["lint_dirty.xml"],
+    tags = ["manual"],
+)
+
+dx_family_lint_tests(
+    name = "",
+    clean = ":conformance",
+    family = "xml",
+    lint_dirty = ":lint_dirty",
+    lint_line = 3,
+    lint_rule = "syntax",
+    lint_source = "lint_dirty.xml",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

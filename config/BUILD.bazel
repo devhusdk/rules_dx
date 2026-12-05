@@ -359,11 +359,9 @@ filegroup(name = "no_qmlformat")
 
 label_flag(
     name = "tool_qmllint",
-    build_setting_default = ":no_qmllint",
+    build_setting_default = "@dx_qt//:qmllint",
     scope = "universal",
 )
-
-filegroup(name = "no_qmllint")
 
 label_flag(
     name = "tool_swift_format",

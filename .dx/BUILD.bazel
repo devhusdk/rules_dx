@@ -310,6 +310,17 @@ dx_generated_policy(
                 "typos",
             ],
         },
+        "jupyter": {
+            "disabled": [
+                "audit",
+                "format",
+                "typecheck",
+            ],
+            "lint": [
+                "notebook_outputs",
+                "typos",
+            ],
+        },
         "kotlin": {
             "disabled": ["audit"],
             "format": ["ktfmt"],
@@ -420,6 +431,17 @@ dx_generated_policy(
                 "typos",
             ],
             "typecheck": ["ty"],
+        },
+        "qml": {
+            "disabled": [
+                "audit",
+                "format",
+                "typecheck",
+            ],
+            "lint": [
+                "qmllint",
+                "typos",
+            ],
         },
         "rego": {
             "disabled": [
@@ -553,6 +575,17 @@ dx_generated_policy(
                 "typos",
             ],
             "typecheck": ["tsc"],
+        },
+        "xml": {
+            "disabled": [
+                "audit",
+                "format",
+                "typecheck",
+            ],
+            "lint": [
+                "typos",
+                "xml_check",
+            ],
         },
         "yaml": {
             "disabled": [

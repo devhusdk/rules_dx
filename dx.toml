@@ -11,3 +11,7 @@ format = ["taplo"]
 lint = ["taplo", "typos"]
 
 [families.oci_image]
+
+[families.jupyter]
+
+[families.xml]

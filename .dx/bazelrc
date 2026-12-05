@@ -262,7 +262,6 @@ common --@rules_dx//config:tool_latexindent=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_mbake=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_mix_format=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_nixfmt=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_notebook_outputs=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_ormolu=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_perltidy=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_phpcs=@rules_dx//config:off_tool
@@ -271,7 +270,6 @@ common --@rules_dx//config:tool_pkl=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_pkl_lsp=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_pydoclint=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_qmlformat=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_qmllint=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_rubocop=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_sorbet=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_sqlfluff=@rules_dx//config:off_tool
@@ -282,7 +280,6 @@ common --@rules_dx//config:tool_tinymist=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_typstyle=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_vale=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_weeder=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_xml_check=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_zanuda=@rules_dx//config:off_tool
 
 # The clippy config.

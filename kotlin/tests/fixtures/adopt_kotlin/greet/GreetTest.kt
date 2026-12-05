@@ -6,17 +6,21 @@ package greet
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+/** Greet test. */
 class GreetTest {
+    /** Test greet. */
     @Test
     fun testGreet() {
         assertEquals("hello world", Greet.greet("world"))
     }
 
+    /** Test suffix. */
     @Test
     fun testSuffix() {
         assertEquals(" world", Helper.suffix())
     }
 
+    /** Test guava join. */
     @Test
     fun testGuavaJoin() {
         assertEquals("hello,world", Guava.join())

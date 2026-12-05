@@ -1,14 +1,27 @@
+#include <cmath>
 #include <cstdlib>
+#include <exception>
 #include <iostream>
 
-#include "flatbuffers/flatbuffers.h"
+#include "flatbuffers/flatbuffer_builder.h"
 #include "flatbuffers/tests/fixtures/api/shape_generated.h"
 #include "flatbuffers/tests/fixtures/base/common_generated.h"
+#include "flatbuffers/verifier.h"
 
-int main() {
+namespace {
+
+constexpr float kOriginX = 1.5F;
+constexpr float kOriginY = -2.0F;
+constexpr float kTolerance = 1e-6F;
+
+bool Near(float actual, float expected) {
+  return std::fabs(actual - expected) <= kTolerance;
+}
+
+int Run() {
   flatbuffers::FlatBufferBuilder builder;
-  dx::base::Point origin(1.5F, -2.0F);
-  auto name = builder.CreateString("circle");
+  const dx::base::Point origin(kOriginX, kOriginY);
+  const auto name = builder.CreateString("circle");
   builder.Finish(dx::api::CreateShape(builder, name, &origin));
 
   flatbuffers::Verifier verifier(builder.GetBufferPointer(), builder.GetSize());
@@ -17,10 +30,21 @@ int main() {
     return EXIT_FAILURE;
   }
   const dx::api::Shape *shape = dx::api::GetShape(builder.GetBufferPointer());
-  if (shape->name()->str() != "circle" || shape->origin()->x() != 1.5F ||
-      shape->origin()->y() != -2.0F) {
+  if (shape->name()->str() != "circle" || !Near(shape->origin()->x(), kOriginX) ||
+      !Near(shape->origin()->y(), kOriginY)) {
     std::cerr << "round trip mismatch\n";
     return EXIT_FAILURE;
   }
   return EXIT_SUCCESS;
+}
+
+} // namespace
+
+int main() {
+  try {
+    return Run();
+  } catch (const std::exception &error) {
+    std::cerr << error.what() << "\n";
+    return EXIT_FAILURE;
+  }
 }

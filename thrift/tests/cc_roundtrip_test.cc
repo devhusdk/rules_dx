@@ -1,4 +1,6 @@
+#include <cmath>
 #include <cstdlib>
+#include <exception>
 #include <iostream>
 #include <memory>
 
@@ -10,14 +12,22 @@
 
 namespace {
 
+constexpr double kOriginX = 1.5;
+constexpr double kOriginY = -2.0;
+constexpr double kTolerance = 1e-9;
+
+bool Near(double actual, double expected) {
+  return std::fabs(actual - expected) <= kTolerance;
+}
+
 bool round_trip() {
   using apache::thrift::protocol::TBinaryProtocol;
   using apache::thrift::transport::TMemoryBuffer;
 
   dx::api::Shape shape;
   shape.name = "circle";
-  shape.origin.x = 1.5;
-  shape.origin.y = -2.0;
+  shape.origin.x = kOriginX;
+  shape.origin.y = kOriginY;
 
   const auto buffer = std::make_shared<TMemoryBuffer>();
   TBinaryProtocol output(buffer);
@@ -26,7 +36,8 @@ bool round_trip() {
   dx::api::Shape read;
   TBinaryProtocol input(buffer);
   read.read(&input);
-  return read.name == "circle" && read.origin.x == 1.5 && read.origin.y == -2.0;
+  return read.name == "circle" && Near(read.origin.x, kOriginX) &&
+         Near(read.origin.y, kOriginY);
 }
 
 } // namespace

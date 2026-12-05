@@ -2,80 +2,115 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int copy_file(const char *from, const char *to) {
-  FILE *in = fopen(from, "rb");
-  FILE *out;
-  char buf[4096];
-  size_t n;
-  if (!in)
-    return 1;
-  out = fopen(to, "wb");
-  if (!out) {
-    fclose(in);
+enum { kPathMax = 4096 };
+
+static int copy_file(const char *source, const char *target) {
+  FILE *input = fopen(source, "rb");
+  FILE *output = NULL;
+  char buffer[kPathMax];
+  size_t count = 0;
+  int failed = 0;
+  if (!input) {
     return 1;
   }
-  while ((n = fread(buf, 1, sizeof buf, in)) > 0)
-    fwrite(buf, 1, n, out);
-  fclose(in);
-  return fclose(out) != 0;
+  output = fopen(target, "wb");
+  if (!output) {
+    (void)fclose(input);
+    return 1;
+  }
+  while (!failed && (count = fread(buffer, 1, sizeof buffer, input)) > 0) {
+    failed = fwrite(buffer, 1, count, output) != count;
+  }
+  failed = (fclose(input) != 0) || failed;
+  return (fclose(output) != 0) || failed;
 }
 
 static void join(char *dst, size_t size, const char *dir, const char *name) {
-  snprintf(dst, size, "%s/%s", dir, name);
+  if (snprintf(dst, size, "%s/%s", dir, name) < 0) {
+    dst[0] = '\0';
+  }
+}
+
+static int write_args(const char *path, int argc, char **argv) {
+  FILE *args = fopen(path, "wb");
+  int index = 0;
+  int failed = 0;
+  if (!args) {
+    return 1;
+  }
+  for (index = 1; index < argc; index++) {
+    failed = (fprintf(args, "%s\n", argv[index]) < 0) || failed;
+  }
+  return (fclose(args) != 0) || failed;
+}
+
+static int write_package(const char *path) {
+  FILE *pkg = fopen(path, "wb");
+  int failed = 0;
+  if (!pkg) {
+    return 1;
+  }
+  failed = fputs("fake package\n", pkg) < 0;
+  return (fclose(pkg) != 0) || failed;
 }
 
 int main(int argc, char **argv) {
   const char *capture = getenv("DX_FAKE_CAPTURE");
+  const char *fail = getenv("DX_FAKE_MAKEAPPX_FAIL");
   const char *map = NULL;
   const char *out = NULL;
-  char path[4096];
-  char manifest[4096];
-  char src[4096];
-  char *slash;
-  FILE *args;
-  int i;
-  if (!capture)
+  char path[kPathMax];
+  char manifest[kPathMax];
+  char src[kPathMax];
+  char *slash = NULL;
+  int index = 0;
+  if (!capture) {
     return 2;
+  }
   join(path, sizeof path, capture, "args.txt");
-  args = fopen(path, "wb");
-  if (!args)
+  if (write_args(path, argc, argv)) {
     return 2;
-  for (i = 1; i < argc; i++)
-    fprintf(args, "%s\n", argv[i]);
-  fclose(args);
-  if (getenv("DX_FAKE_MAKEAPPX_FAIL") && *getenv("DX_FAKE_MAKEAPPX_FAIL")) {
-    fputs("MakeAppx : error: fake failure\n", stderr);
+  }
+  if (fail && *fail) {
+    if (fputs("MakeAppx : error: fake failure\n", stderr) < 0) {
+      return 2;
+    }
     return 3;
   }
-  for (i = 1; i + 1 < argc; i++) {
-    if (!strcmp(argv[i], "/f"))
-      map = argv[i + 1];
-    else if (!strcmp(argv[i], "/p"))
-      out = argv[i + 1];
+  for (index = 1; index + 1 < argc; index++) {
+    if (!strcmp(argv[index], "/f")) {
+      map = argv[index + 1];
+    } else if (!strcmp(argv[index], "/p")) {
+      out = argv[index + 1];
+    }
   }
-  if (!map || !out)
+  if (!map || !out) {
     return 2;
+  }
   join(path, sizeof path, capture, "mapping.txt");
-  if (copy_file(map, path))
+  if (copy_file(map, path)) {
     return 2;
-  snprintf(src, sizeof src, "%s", map);
+  }
+  if (snprintf(src, sizeof src, "%s", map) < 0) {
+    return 2;
+  }
   slash = strrchr(src, '/');
-  if (!slash)
+  if (!slash) {
     slash = strrchr(src, '\\');
-  if (slash)
+  }
+  if (slash) {
     *slash = '\0';
-  else
-    strcpy(src, ".");
+  } else {
+    src[0] = '.';
+    src[1] = '\0';
+  }
   join(manifest, sizeof manifest, src, "AppxManifest.xml");
   join(path, sizeof path, capture, "AppxManifest.xml");
-  if (copy_file(manifest, path))
+  if (copy_file(manifest, path)) {
     return 2;
-  {
-    FILE *pkg = fopen(out, "wb");
-    if (!pkg)
-      return 2;
-    fputs("fake package\n", pkg);
-    fclose(pkg);
+  }
+  if (write_package(out)) {
+    return 2;
   }
   return 0;
 }

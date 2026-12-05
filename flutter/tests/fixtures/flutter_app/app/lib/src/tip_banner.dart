@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_app/src/tips.g.dart';
+import 'tips.g.dart';
 
+/// Shows a tip.
 class TipBanner extends StatelessWidget {
+  /// Creates the banner.
   const TipBanner({super.key, required this.index});
 
+  /// The tip index.
   final int index;
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(8),
-      child: Text(
-        tips[index % tips.length],
-        style: const TextStyle(fontFamily: 'DxSquare'),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(8),
+    child: Text(
+      tips[index % tips.length],
+      style: const TextStyle(fontFamily: 'DxSquare'),
+    ),
+  );
 }

@@ -8,7 +8,7 @@ void main(List<String> arguments) {
     stderr.writeln('usage: gen_tips TIPS_TXT OUTPUT');
     exit(2);
   }
-  final tips = File(arguments[0])
+  final String tips = File(arguments[0])
       .readAsLinesSync()
       .where((line) => line.trim().isNotEmpty)
       .map((line) => "'${line.trim()}'")

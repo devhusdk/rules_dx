@@ -3,6 +3,8 @@ package greet
 
 import com.google.common.collect.ImmutableList
 
+/** Guava. */
 object Guava {
+    /** Join. */
     fun join(): String = ImmutableList.of("hello", "world").joinToString(",")
 }

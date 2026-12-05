@@ -1,9 +1,15 @@
 package org.example.adoptandroid;
 
+/** Formats the adopt report. */
 public final class Report {
   private Report() {}
 
-  public static String format(String nativeSummary, String resource, String asset, String bridge) {
+  /** Joins the report lines. */
+  public static String format(
+      final String nativeSummary,
+      final String resource,
+      final String asset,
+      final String bridge) {
     return "native="
         + nativeSummary
         + "\n"

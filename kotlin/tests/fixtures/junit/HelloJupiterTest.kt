@@ -7,7 +7,9 @@ package hello
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
+/** Hello jupiter test. */
 class HelloJupiterTest {
+    /** Test hello. */
     @Test
     fun testHello() {
         assertEquals("hello world", Hello.hello("world"))

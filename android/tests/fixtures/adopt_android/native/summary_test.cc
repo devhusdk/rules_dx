@@ -3,15 +3,19 @@
 
 #include "summary.h"
 
-static int expect(const char *what, const std::string &got,
+namespace {
+
+int expect(const char *what, const std::string &got,
                   const std::string &want) {
   if (got != want) {
-    std::fprintf(stderr, "%s: got '%s', want '%s'\n", what, got.c_str(),
+    (void)std::fprintf(stderr, "%s: got '%s', want '%s'\n", what, got.c_str(),
                  want.c_str());
     return 1;
   }
   return 0;
 }
+
+} // namespace
 
 int main() {
   int failures = 0;

@@ -1,3 +1,5 @@
+#include <stdint.h>
+
 #include "native.h"
 
 int32_t native_add(int32_t left, int32_t right) {

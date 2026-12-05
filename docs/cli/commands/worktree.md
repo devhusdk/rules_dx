@@ -65,6 +65,8 @@ returns your own slot for `<branch>` as is. It takes over a held slot only
 when its holder is gone, the tree is clean, nothing is unpushed and no `dx`
 command runs in it and no process other than `git` has it as its working
 directory. If `git fetch origin` fails, it uses local refs and warns.
+It never grows the pool past `DX_WORKTREE_MAX_SLOTS` slots: when every slot is
+held or in use it exits `1` with `pool_full`; release a slot or raise the limit.
 It deletes the main checkout's `reference-transaction` git hook when its second
 line is `# Written by dx worktree add, which rewrites it.`, and warns with
 `git_hook_failed` when it cannot.
@@ -95,7 +97,8 @@ the memory each is planned to use.
 
 The working-directory check reads `/proc` on Linux only. It does not see other
 users' processes, processes hidden by `hidepid` or processes in other PID
-namespaces, and each check of a held slot scans every process. Any process whose
+namespaces. It leaves out the `dx` process itself and the shells that started it,
+so a slot you released and still sit in can be leased again. Any process whose
 working directory is in the slot, such as an idle shell or a Bazel server,
 keeps the slot held and blocks a release by another holder until it exits or
 `--force` is passed.
@@ -136,7 +139,8 @@ maps a file in it, the tree is clean and every commit is on a remote. A release
 frees the slot, keeps its checkout and deletes its output base. On Linux it
 skips processes of the current user that the kernel hides, such as
 `ssh-agent` and `systemd --user`. It counts a process that runs as another user
-but was started by the current user, such as `sudo`, as one it cannot read. When `prune` cannot read any other process
+but was started by the current user, such as `sudo`, as one it cannot read, and
+keeps only the slot its nearest readable parent works in, or every slot when it has none. When `prune` cannot read any other process
 of the current user, including on Windows, it releases no held slots. With `--apply` it
 checks each slot again before it releases it. `--bases` also lists the output base of
 every free slot. Without `--apply` it deletes nothing and exits `1` when it

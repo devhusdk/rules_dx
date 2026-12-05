@@ -1,6 +1,6 @@
 //! Parser for avro output.
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name};
+use super::common::{FileFinding, ParseError, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "avro_tools";
@@ -49,13 +49,10 @@ fn idl_position(message: &str) -> Option<(u64, u64)> {
 /// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_avro(
-    stdout: &[u8],
     stderr: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
-    check_output_size(TOOL, stderr)?;
     if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
@@ -152,7 +149,7 @@ mod tests {
     const FILE: &str = "/s/a.avsc";
 
     fn parse(err: &str, code: Option<i32>) -> Result<Vec<FileFinding>, ParseError> {
-        parse_avro(b"", err.as_bytes(), code, &[FILE])
+        parse_avro(err.as_bytes(), code, &[FILE])
     }
 
     #[test]

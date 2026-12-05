@@ -3,7 +3,7 @@ Upstream: none (rules_dx only: rules_dx owns the flutter toolchain types and reg
 diff -ruN a/flutter/BUILD.bazel b/flutter/BUILD.bazel
 --- a/flutter/BUILD.bazel
 +++ b/flutter/BUILD.bazel
-@@ -6,8 +6,9 @@
+@@ -15,8 +15,9 @@
  # This is the target rule authors should put in their "toolchains"
  # attribute in order to get a runtime for the correct platform.
  # See https://docs.bazel.build/versions/main/toolchains.html#writing-rules-that-use-toolchains
@@ -14,7 +14,7 @@ diff -ruN a/flutter/BUILD.bazel b/flutter/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-@@ -17,8 +18,9 @@
+@@ -26,8 +27,9 @@
  # constrain only the execution platform, so an action that resolves it can run
  # on any host the SDK ships for. Actions that use it run in the `portable`
  # execution group; see flutter/private/exec_groups.bzl.
@@ -25,7 +25,7 @@ diff -ruN a/flutter/BUILD.bazel b/flutter/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-@@ -27,8 +29,9 @@
+@@ -36,8 +38,9 @@
  # those two constraints, not the whole target platform: an app's platform may
  # carry others (Apple's, say) that no execution platform has. Its toolchains,
  # one per host Flutter ships flutter_tester for, are `@flutter_toolchains`'s.
@@ -36,7 +36,7 @@ diff -ruN a/flutter/BUILD.bazel b/flutter/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-@@ -38,12 +41,9 @@
+@@ -47,12 +50,9 @@
  #   bazel build -c opt --@rules_flutter//flutter:profile //app
  #
  # `flutter_bazel run --profile` sets both.
@@ -51,7 +51,7 @@ diff -ruN a/flutter/BUILD.bazel b/flutter/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-@@ -95,13 +95,9 @@
+@@ -104,13 +104,9 @@
  #   bazel build --@rules_flutter//flutter:sdk=local //app
  #
  # A name that no tag declares fails the build, listing the declared names.
@@ -83,56 +83,57 @@ diff -ruN a/flutter/private/flutter_sdk_toolchains_repo.bzl b/flutter/private/fl
 diff -ruN a/flutter/private/toolchains_repo.bzl b/flutter/private/toolchains_repo.bzl
 --- a/flutter/private/toolchains_repo.bzl
 +++ b/flutter/private/toolchains_repo.bzl
-@@ -263,6 +263,37 @@
+@@ -285,6 +285,35 @@
          )
-     return content
+     return struct(root = root, missing = _missing_slice(sdk + "_unknown_machine", message))
  
 +def _default_sdk_targets(content, default_sdk):
-+    """The `default.`-prefixed targets that `@rules_dx//flutter/private/toolchain` names: the release's, or an error when the root module chose another default SDK."""
++    """The `default.`-prefixed targets that `@rules_dx//flutter/private/toolchain` names: the release's, or an error when the root module chose another default SDK.
++
++    Returns:
++        A struct of the `root` package's text, and the `missing` package's, which holds the failing target.
++    """
 +    declaration = '    toolchain = "@{}//:'.format(sdk_repo_name(DEFAULT_SDK))
 +    names = [line[len(declaration):-2] for line in content.splitlines() if line.startswith(declaration)]
-+    result = ""
++    root = ""
++    missing = ""
 +    actual = None
 +    if default_sdk != DEFAULT_SDK:
-+        actual = ":default.sdk_changed"
-+        result += """
-+flutter_missing_slice(
-+    name = "default.sdk_changed",
-+    message = {message},
-+    # Analysed only through toolchain resolution: built on its own, it fails.
-+    tags = ["manual"],
-+    visibility = ["//visibility:public"],
-+)
-+""".format(message = json.encode(
++        actual = _MISSING + ":default.sdk_changed"
++        missing = _missing_slice(
++            "default.sdk_changed",
 +            "The root module chooses the Flutter SDK \"{}\" with flutter.use_sdk, and no registered toolchain serves it. ".format(default_sdk) +
 +            "rules_dx registers the toolchains of the default SDK only. " +
 +            "Add to your MODULE.bazel: use_repo(flutter, \"flutter_toolchains\") and register_toolchains(\"@flutter_toolchains//:all\").",
-+        ))
++        )
 +    for name in names:
-+        result += """
++        root += """
 +alias(
 +    name = "default.{name}",
 +    actual = "{actual}",
 +    visibility = ["//visibility:public"],
 +)
 +""".format(name = name, actual = actual or "@{}//:{}".format(sdk_repo_name(DEFAULT_SDK), name))
-+    return result
++    return struct(root = root, missing = missing)
 +
  def toolchains_build_content(sdks, default_sdk, hosts = {}, unknown_machine = {}):
      """The BUILD file of the registry: every SDK's toolchains, and which SDK the build uses.
  
-@@ -380,6 +411,7 @@
+@@ -408,6 +437,10 @@
                      HOST_PLATFORMS[target_platform].compatible_with,
                  )
  
-+    content += _default_sdk_targets(content, default_sdk)
-     content += _undeclared_sdk(sdks)
- 
-     # An x86_64 iOS simulator, which an Intel Mac runs: no SDK builds for it,
++    default_targets = _default_sdk_targets(content, default_sdk)
++    content += default_targets.root
++    missing += default_targets.missing
++
+     undeclared = _undeclared_sdk(sdks)
+     content += undeclared.root
+     missing += undeclared.missing
 diff -ruN a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
-@@ -153,7 +153,10 @@
+@@ -152,7 +152,10 @@
  flutter_pub = use_extension("//flutter/pub:extensions.bzl", "pub")
  use_repo(flutter_pub, "flutter_gen_l10n", "flutter_pub_android_maven", "flutter_pub_apple_app_settings")
  

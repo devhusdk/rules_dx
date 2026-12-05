@@ -1,7 +1,7 @@
 //! Parser for thrift output.
 
 use super::common::same_drive_path;
-use super::common::{FileFinding, ParseError, check_output_size, code_name};
+use super::common::{FileFinding, ParseError, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "thrift";
@@ -210,8 +210,6 @@ pub fn parse_thrift(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<ThriftReport, ParseError> {
-    check_output_size(TOOL, stdout)?;
-    check_output_size(TOOL, stderr)?;
     if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,

@@ -3,7 +3,7 @@
 use super::common::same_drive_path;
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name, finding};
+use super::common::{FileFinding, ParseError, code_name, finding};
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "dart";
@@ -73,14 +73,11 @@ fn is_lint(kind: &str) -> Result<bool, ParseError> {
 #[inline]
 pub fn parse_dart_analyze(
     stdout: &[u8],
-    stderr: &[u8],
     code: Option<i32>,
     files: &[&str],
     options_path: &str,
     view: DartAnalyzeView,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
-    check_output_size(TOOL, stderr)?;
     let report: Report = serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
         tool: TOOL,
         detail: err.to_string(),
@@ -188,7 +185,7 @@ mod tests {
         code: i32,
         view: DartAnalyzeView,
     ) -> Result<Vec<FileFinding>, ParseError> {
-        parse_dart_analyze(&report(diagnostics), b"", Some(code), &FILES, OPTIONS, view)
+        parse_dart_analyze(&report(diagnostics), Some(code), &FILES, OPTIONS, view)
     }
 
     #[test]
@@ -256,22 +253,14 @@ mod tests {
                 .is_some()
         );
         assert!(
-            parse_dart_analyze(
-                b"nope",
-                b"",
-                Some(0i32),
-                &FILES,
-                OPTIONS,
-                DartAnalyzeView::Lint
-            )
-            .err()
-            .is_some()
+            parse_dart_analyze(b"nope", Some(0i32), &FILES, OPTIONS, DartAnalyzeView::Lint)
+                .err()
+                .is_some()
         );
         let bad_version = br#"{"version":2,"diagnostics":[]}"#;
         assert!(
             parse_dart_analyze(
                 bad_version,
-                b"",
                 Some(0i32),
                 &FILES,
                 OPTIONS,

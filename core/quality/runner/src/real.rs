@@ -287,12 +287,7 @@ fn parsed<T>(tool_id: &str, result: Result<T, ParseError>) -> Result<T, RunnerEr
         other @ (ParseError::Json { tool: _, detail: _ }
         | ParseError::Shape { tool: _, detail: _ }
         | ParseError::UnknownFile { tool: _, path: _ }
-        | ParseError::ValeConfig { detail: _ }
-        | ParseError::TooLarge {
-            tool: _,
-            bytes: _,
-            limit: _,
-        }) => RunnerError::ToolOutput {
+        | ParseError::ValeConfig { detail: _ }) => RunnerError::ToolOutput {
             tool_id: tool_id.to_owned(),
             detail: other.to_string(),
         },

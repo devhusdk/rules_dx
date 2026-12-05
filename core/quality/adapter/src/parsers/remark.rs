@@ -1,8 +1,7 @@
 //! Parser for remark output.
 
 use super::common::{
-    FileFinding, ParseError, as_text, check_output_size, code_name, finding, known, located,
-    row_col, unformatted_at,
+    FileFinding, ParseError, as_text, code_name, finding, known, located, row_col, unformatted_at,
 };
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
@@ -20,8 +19,6 @@ pub fn parse_remark(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
-    check_output_size(TOOL, stderr)?;
     if !matches!(code, Some(0..=2)) {
         return Err(ParseError::shape(TOOL, format!("exit {}", code_name(code))));
     }

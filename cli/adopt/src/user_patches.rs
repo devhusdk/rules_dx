@@ -1,18 +1,18 @@
+use crate::module_pin;
 use core::cmp::Reverse;
 use core::fmt::Display;
 use core::mem;
-use crate::module_pin;
 use dx_merge::block;
 use std::fs;
 extern crate alloc;
+use crate::AdoptError;
+use crate::module_pin::ModuleEdit;
 use alloc::collections::BTreeSet;
 use core::ops::Range;
-use std::path::Path;
 use dx_module_bazel::{Call, ModuleFile, Value, compare_module_versions};
 use dx_user_patches::{GO_SDK_VERSION, GO_SDKS};
 pub use dx_user_patches::{MODULES, Module, Patch};
-use crate::AdoptError;
-use crate::module_pin::ModuleEdit;
+use std::path::Path;
 
 const MODULE_FILE: &str = "MODULE.bazel";
 
@@ -266,7 +266,10 @@ pub fn plan_with<'src>(
             })
             .collect();
         let names_next: Vec<&str> = names.iter().map(String::as_str).collect();
-        let build = format!("{BUILD_HEADER}exports_files({})\n", string_list(&names_next, 0));
+        let build = format!(
+            "{BUILD_HEADER}exports_files({})\n",
+            string_list(&names_next, 0)
+        );
         want(format!("{DIR}/.gitattributes"), GITATTRIBUTES, &mut plan);
         want(format!("{DIR}/BUILD.bazel"), &build, &mut plan);
         for module in &patched {
@@ -400,7 +403,12 @@ fn their_patches(call: &Call) -> Vec<String> {
         .collect()
 }
 
-fn decide<'src>(text: &str, module: &Module, user: &[&'src Call], included: &[&Call]) -> Decision<'src> {
+fn decide<'src>(
+    text: &str,
+    module: &Module,
+    user: &[&'src Call],
+    included: &[&Call],
+) -> Decision<'src> {
     let name = module.name;
     if let Some(call) = user
         .iter()
@@ -487,7 +495,10 @@ fn override_text(name: &str, strip: u32, patches: &[String], args: &[(String, St
     if !patches.is_empty() {
         let patches_next: Vec<&str> = patches.iter().map(String::as_str).collect();
         text.push_str(&format!("    patch_strip = {strip},\n"));
-        text.push_str(&format!("    patches = {},\n", string_list(&patches_next, 4)));
+        text.push_str(&format!(
+            "    patches = {},\n",
+            string_list(&patches_next, 4)
+        ));
     }
     for (key, value) in without(args.to_vec(), &["module_name", "patch_strip", "patches"]) {
         text.push_str(&format!("    {key} = {value},\n"));
@@ -538,6 +549,9 @@ fn go_sdk_text(user: &[&Call], included: &[&Call], version: &str) -> String {
     }
     if has_sdk && has_shadow {
         return text;
+    }
+    if dep.is_none() {
+        text.push('\n');
     }
     text.push_str(&format!(
         "{GO_BINDING} = use_extension(\"{bzl}\", \"go_sdk\", dev_dependency = True)\n"

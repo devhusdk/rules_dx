@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name, known, point};
+use super::common::{FileFinding, ParseError, code_name, known, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
@@ -30,7 +30,6 @@ pub fn parse_markdown_findings(
         "missing-code-fence-language",
         "unclosed-code-fence",
     ];
-    check_output_size(TOOL, stdout)?;
     if code != Some(0i32) {
         return Err(ParseError::Shape {
             tool: TOOL,

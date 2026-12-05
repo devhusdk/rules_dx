@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name, known_native};
+use super::common::{FileFinding, ParseError, code_name, known_native};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "zanuda";
@@ -53,7 +53,6 @@ pub fn parse_zanuda(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, report)?;
     if code != Some(0i32) {
         return Err(ParseError::shape(
             TOOL,
@@ -94,7 +93,6 @@ pub fn parse_zanuda(
 
 #[cfg(test)]
 mod tests {
-    use super::super::common::MAX_OUTPUT_BYTES;
     use super::*;
 
     const FILES: [&str; 2] = ["/s/a.ml", "/s/b.mli"];
@@ -201,11 +199,5 @@ mod tests {
                 .err()
                 .is_some()
         );
-    }
-
-    #[test]
-    fn zanuda_rejects_oversize_output() {
-        let big = vec![b' '; MAX_OUTPUT_BYTES + 1];
-        assert!(parse_zanuda(&big, Some(0i32), &FILES).err().is_some());
     }
 }

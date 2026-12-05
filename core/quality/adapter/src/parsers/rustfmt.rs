@@ -1,8 +1,7 @@
 //! Parser for rustfmt output.
 
 use super::common::{
-    FileFinding, ParseError, check_output_size, code_name, finding, known_lexical, missing,
-    unformatted_at,
+    FileFinding, ParseError, code_name, finding, known_lexical, missing, unformatted_at,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -20,8 +19,6 @@ pub fn parse_rustfmt(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "rustfmt";
-    check_output_size(TOOL, stdout)?;
-    check_output_size(TOOL, stderr)?;
     let stdout_text = core::str::from_utf8(stdout).map_err(|err| ParseError::Shape {
         tool: TOOL,
         detail: err.to_string(),

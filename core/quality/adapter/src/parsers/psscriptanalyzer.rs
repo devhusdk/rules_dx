@@ -1,8 +1,6 @@
 //! Parser for psscriptanalyzer output.
 
-use super::common::{
-    FileFinding, ParseError, check_output_size, code_name, known, point, unformatted_at,
-};
+use super::common::{FileFinding, ParseError, code_name, known, point, unformatted_at};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "psscriptanalyzer";
@@ -86,7 +84,6 @@ pub fn parse_psscriptanalyzer(
 }
 
 fn report_entries(stdout: &[u8], code: Option<i32>) -> Result<Vec<serde_json::Value>, ParseError> {
-    check_output_size(TOOL, stdout)?;
     if code != Some(0i32) {
         return Err(ParseError::shape(TOOL, format!("exit {}", code_name(code))));
     }

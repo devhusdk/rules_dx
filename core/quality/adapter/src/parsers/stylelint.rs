@@ -1,6 +1,6 @@
 //! Parser for stylelint output.
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name, known, point};
+use super::common::{FileFinding, ParseError, code_name, known, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 /// Parses stylelint.
@@ -15,7 +15,6 @@ pub fn parse_stylelint(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "stylelint";
-    check_output_size(TOOL, stdout)?;
     let value: serde_json::Value =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
             tool: TOOL,

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde_sarif::sarif::{Location, Region};
 
-use super::common::{FileFinding, ParseError, check_output_size};
+use super::common::{FileFinding, ParseError};
 use super::sarif::{read_sarif, sarif_findings};
 use crate::ColumnEncoding;
 
@@ -100,7 +100,6 @@ pub fn parse_spotbugs(
     mut code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size("spotbugs", stdout)?;
     let mut log = read_sarif("spotbugs", stdout)?;
     for run in &mut log.runs {
         for result in run.results.iter_mut().flatten() {

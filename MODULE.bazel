@@ -1413,7 +1413,6 @@ dx_pins.archive(
     patches = [
         "//patches/rules_julia:in_process_resolve_test.patch",
         "//patches/rules_julia:locate_installed_package.patch",
-        "//patches/rules_julia:template_action_input.patch",
         "//patches/rules_julia:toolchain_aliases.patch",
         "//patches/rules_julia:toolchain_type_alias.patch",
         "//patches/rules_julia:version_alias.patch",
@@ -2041,18 +2040,15 @@ dart.toolchain(dart_version = "3.14.1")
 use_repo(dart, "dart_toolchains")
 
 # floor: equals tested
-bazel_dep(name = "rules_flutter", version = "0.2.0")
+bazel_dep(name = "rules_flutter", version = "0.3.0")
 single_version_override(
     module_name = "rules_flutter",
     patch_strip = 1,
     patches = [
         "//patches/rules_flutter:lock_extension.patch",
-        "//patches/rules_flutter:windows_golden_comparator.patch",
-        "//patches/rules_flutter:host_independent_extension.patch",
-        "//patches/rules_flutter:sdk_source_once.patch",
         "//patches/rules_flutter:registered_toolchains_lazy.patch",
     ],
-    version = "0.2.0",
+    version = "0.3.0",
 )
 
 flutter = use_extension("@rules_flutter//flutter:extensions.bzl", "flutter")

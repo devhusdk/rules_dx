@@ -1,7 +1,7 @@
-use std::fs;
 use super::*;
 use dx_test_scratch::{scratch, write};
 use dx_user_patches::Patch;
+use std::fs;
 
 const CONSUMER: &str =
     "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
@@ -249,8 +249,8 @@ fn gives_a_go_consumer_a_root_sdk_that_shadows_the_others() {
         )
     );
     assert!(text.contains(
-        "dx_go_sdk = use_extension(\"@rules_go//go:extensions.bzl\", \"go_sdk\", dev_dependency = True)\n"
-    ));
+        "dev_dependency = True)\n\ndx_go_sdk = use_extension(\"@rules_go//go:extensions.bzl\", \"go_sdk\", dev_dependency = True)\n"
+    ), "{text}");
     assert!(text.contains("dx_go_sdk.download(\n"));
     assert!(text.contains(&format!("    version = \"{GO_SDK_VERSION}\",\n")));
     assert!(text.contains("dx_go_sdk.ignore_shadowed_dependency_sdks()\n"));

@@ -2,9 +2,7 @@
 
 use serde::Deserialize;
 
-use super::common::{
-    FileFinding, ParseError, as_text, check_output_size, code_name, known, rewrite_format,
-};
+use super::common::{FileFinding, ParseError, as_text, code_name, known, rewrite_format};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const FINDINGS_EXIT: i32 = 100;
@@ -102,7 +100,6 @@ pub fn parse_buf_lint(
     context: &[(&str, &str)],
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "buf";
-    check_output_size(TOOL, stdout)?;
     let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Shape {
         tool: TOOL,
         detail: err.to_string(),

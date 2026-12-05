@@ -1,6 +1,6 @@
 //! Parser for capnp output.
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name};
+use super::common::{FileFinding, ParseError, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "capnp";
@@ -105,7 +105,6 @@ pub fn parse_capnp(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stderr)?;
     let err = String::from_utf8_lossy(stderr);
     if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(

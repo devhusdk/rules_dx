@@ -3,8 +3,7 @@
 use serde::Deserialize;
 
 use super::common::{
-    FileFinding, ParseError, as_text, check_output_size, code_name, finding, known_native,
-    unformatted_at,
+    FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_at,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -55,8 +54,6 @@ pub fn parse_stylua(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
-    check_output_size(TOOL, stderr)?;
     let listed = as_text(TOOL, stdout)?;
     let errors = as_text(TOOL, stderr)?;
     let mut findings = Vec::new();

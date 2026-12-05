@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name, known_native, point};
+use super::common::{FileFinding, ParseError, code_name, known_native, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
@@ -29,7 +29,6 @@ pub fn parse_notebook_outputs(
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "notebook_outputs";
     const RULES: &[&str] = &["cell-outputs", "execution-count"];
-    check_output_size(TOOL, stdout)?;
     if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::Shape {
             tool: TOOL,

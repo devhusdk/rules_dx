@@ -1,9 +1,9 @@
+use quality_adapter::buf_preflight;
 use quality_adapter::parsers::avro::{avdl_imports, parse_avro};
 use quality_adapter::parsers::buf::{parse_buf_format, parse_buf_lint};
 use quality_adapter::parsers::capnp::parse_capnp;
 use quality_adapter::parsers::flatc::parse_flatc;
 use quality_adapter::parsers::thrift::parse_thrift;
-use quality_adapter::buf_preflight;
 
 use super::check::{ToolDef, without_scratch_root};
 use super::{Path, PathBuf, RealBackend, RunnerError, commands, execution, parsed};
@@ -330,7 +330,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let name = file.to_string_lossy().into_owned();
                 let found = parsed(
                     call.tool_id,
-                    parse_avro(&out.stdout, &out.stderr, out.code, &[name.as_str()]),
+                    parse_avro(&out.stderr, out.code, &[name.as_str()]),
                 )?;
                 let scratch_prefix = format!("{}{}", root.display(), MAIN_SEPARATOR);
                 for mut item in found {

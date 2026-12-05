@@ -131,9 +131,8 @@ fn run_ty(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
         let mut script_name = absolute.clone().into_os_string();
         script_name.push(".py");
         let script_path = PathBuf::from(script_name);
-        std::fs::write(&script_path, &script.source).map_err(|err| {
-            execution(tool_id, format!("{workspace}: write cell script: {err}"))
-        })?;
+        std::fs::write(&script_path, &script.source)
+            .map_err(|err| execution(tool_id, format!("{workspace}: write cell script: {err}")))?;
         checked_pairs.push((format!("{workspace}.py"), script_path));
         scripts.push((workspace.clone(), text.to_owned(), script));
     }
@@ -164,10 +163,8 @@ fn run_ty(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
         .map(|known| known.0.as_str())
         .collect();
     let mut findings = parsed(tool_id, parse_ty(&out.stdout, out.code, &workspaces))?;
-    let checked: alloc::collections::BTreeSet<&str> = checked_pairs
-        .iter()
-        .map(|known| known.0.as_str())
-        .collect();
+    let checked: alloc::collections::BTreeSet<&str> =
+        checked_pairs.iter().map(|known| known.0.as_str()).collect();
     findings.retain(|found| checked.contains(found.file.as_str()));
     for found in &mut findings {
         let notebook = found

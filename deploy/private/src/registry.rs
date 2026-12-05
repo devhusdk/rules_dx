@@ -147,23 +147,11 @@ impl fmt::Display for RegistryError {
 impl error::Error for RegistryError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
-            Self::Transport {
-                ref source,
-                ..
-            } => Some(source),
-            Self::MalformedToken { ref source }
-            | Self::MalformedLayout {
-                ref source,
-                ..
-            } => Some(source),
-            Self::BlobOpen {
-                ref source,
-                ..
+            Self::Transport { ref source, .. } => Some(source),
+            Self::MalformedToken { ref source } | Self::MalformedLayout { ref source, .. } => {
+                Some(source)
             }
-            | Self::BlobStat {
-                ref source,
-                ..
-            } => Some(source),
+            Self::BlobOpen { ref source, .. } | Self::BlobStat { ref source, .. } => Some(source),
             Self::ReadLayout { ref source } => Some(source),
             Self::BadHost { .. }
             | Self::BadRepository { .. }
@@ -181,9 +169,7 @@ impl error::Error for RegistryError {
             | Self::RelativeLocation
             | Self::NonHttpLocation
             | Self::WeakerScheme
-            | Self::DigestMismatch {
-                ..
-            }
+            | Self::DigestMismatch { .. }
             | Self::ManifestMismatch { .. }
             | Self::MediaType { .. }
             | Self::ManifestCount { .. } => None,
@@ -346,14 +332,7 @@ impl<'src> Session<'src> {
         }
         let challenge = parsed
             .iter()
-            .find(|challenge| {
-                matches!(
-                    challenge,
-                    Challenge::Bearer {
-                        ..
-                    }
-                )
-            })
+            .find(|challenge| matches!(challenge, Challenge::Bearer { .. }))
             .or_else(|| parsed.first())
             .ok_or(last_error)?;
         let authorization = match *challenge {

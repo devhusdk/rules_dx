@@ -215,11 +215,7 @@ fn helm_runs_lint_template_then_kubeconform_offline() {
             }
             assert!(env.contains(&("HELM_NO_PLUGINS".to_owned(), "1".to_owned())));
         }
-        assert!(
-            recorded[2]
-                .iter()
-                .all(|pair| !pair.0.starts_with("HELM_"))
-        );
+        assert!(recorded[2].iter().all(|pair| !pair.0.starts_with("HELM_")));
     });
 }
 

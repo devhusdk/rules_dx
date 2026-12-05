@@ -1,6 +1,7 @@
 use crate::lifecycle::{base, nonempty};
 use crate::severity::Severity;
 use crate::validation::{OutputError, check_path};
+use core::cmp::Ordering;
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -50,7 +51,7 @@ pub struct RelatedEvent {
     pub role: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 /// The origin.
 pub struct Origin {
     /// The configuration.
@@ -59,6 +60,24 @@ pub struct Origin {
     pub producer: String,
     /// The target.
     pub target: String,
+}
+
+impl Ord for Origin {
+    #[inline]
+    fn cmp(&self, other: &Self) -> Ordering {
+        (&self.producer, &self.target, &self.configuration).cmp(&(
+            &other.producer,
+            &other.target,
+            &other.configuration,
+        ))
+    }
+}
+
+impl PartialOrd for Origin {
+    #[inline]
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

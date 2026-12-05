@@ -180,11 +180,7 @@ impl RealBackend {
                 "sqlfluff has no delegated mode".to_owned(),
             ));
         }
-        let files: Vec<&Path> = staged
-            .pairs
-            .iter()
-            .map(|pair| pair.1.as_path())
-            .collect();
+        let files: Vec<&Path> = staged.pairs.iter().map(|pair| pair.1.as_path()).collect();
         let runs = plan_sqlfluff(tool_id, tool, &staged.scratch, config, &files)?;
         for file in &files {
             if let Ok(text) = std::fs::read_to_string(file) {

@@ -222,7 +222,7 @@ fn sort_dedup(items: &mut Vec<String>) {
 }
 
 fn normalize(packages: &mut [Package]) {
-    for package in packages {
+    for package in &mut *packages {
         sort_dedup(&mut package.deps);
         sort_dedup(&mut package.provides);
         package.archives.sort_by(|left, right| {

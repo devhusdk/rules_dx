@@ -46,9 +46,7 @@ impl RealBackend {
         let tool = self.tool(tool_id)?;
         let staged = self.stage_scratch(tool_id, tool, files, siblings, resolve)?;
         let collected = self.run_check(tool_id, tool, capability, &staged)?;
-        let StagedScratch {
-            scratch, pairs, ..
-        } = staged;
+        let StagedScratch { scratch, pairs, .. } = staged;
         let mut by_absolute: HashMap<&OsStr, &str> = HashMap::new();
         let mut by_workspace: HashMap<&str, &str> = HashMap::new();
         let mut texts: HashMap<&str, PlacementText<'_>> = HashMap::new();

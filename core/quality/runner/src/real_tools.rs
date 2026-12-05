@@ -38,17 +38,11 @@ fn escaping_paths_fail_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("../evil.rs", "x\n"))
         .expect_err("escape fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution { .. }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     let err = backend
         .apply_fix("rustfmt", "../evil.rs", "x\n", "format")
         .expect_err("escape fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution { .. }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
 }
 
 #[test]
@@ -62,10 +56,7 @@ fn escaping_tool_files_fail_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
         .expect_err("escape fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution { .. }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("materialize"));
 }
 
@@ -83,18 +74,12 @@ fn unusable_scratch_parent_fails_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
         .expect_err("scratch fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution { .. }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("scratch"));
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x\n", "format")
         .expect_err("scratch fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution { .. }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
 }
 
 #[test]
@@ -107,10 +92,7 @@ fn escaping_configs_fail_the_action() {
     let err = backend
         .diagnose("taplo", "lint", &single("a.toml", "a = 1\n"))
         .expect_err("escape fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution { .. }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("scratch config"));
     let tool = RealTool {
         config_rel: Some("../evil.toml".to_owned()),
@@ -121,10 +103,7 @@ fn escaping_configs_fail_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
         .expect_err("escape fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution { .. }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
 }
 
 #[test]
@@ -133,10 +112,7 @@ fn unexpected_rustfmt_fix_failure_surfaces_status_and_stderr() {
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x  \n", "format")
         .expect_err("rustfmt failure surfaces");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution { .. }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(
         err.to_string()
             .ends_with("rustfmt failed with exit 1: syntax error"),
@@ -150,10 +126,7 @@ fn fix_without_output_file_fails_the_action() {
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x\n", "format")
         .expect_err("re-read fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution { .. }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("re-read"));
 }
 
@@ -163,10 +136,7 @@ fn non_utf8_fix_fails_the_action() {
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x\n", "format")
         .expect_err("encoding fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolOutput { .. }
-    ));
+    assert!(matches!(err, RunnerError::ToolOutput { .. }));
 }
 
 fn rubocop_crash(
@@ -189,13 +159,7 @@ fn rubocop_fix_fails_on_a_cop_crash_despite_exit_one() {
     let err = backend
         .apply_fix("rubocop", "a.rb", "x = 1\n", "format")
         .expect_err("crash fails the fix");
-    assert!(
-        matches!(
-            err,
-            RunnerError::ToolExecution { .. }
-        ),
-        "{err}"
-    );
+    assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
     assert!(err.to_string().contains("cop crashed"), "{err}");
 }
 
@@ -513,13 +477,7 @@ fn gplint_crashes_are_never_clean() {
     let err = backend
         .diagnose("gplint", "lint", &single("features/a.feature", "BROKEN\n"))
         .expect_err("empty stdout fails");
-    assert!(
-        matches!(
-            err,
-            RunnerError::ToolExecution { .. }
-        ),
-        "{err}"
-    );
+    assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
     assert!(err.to_string().contains("Error running gplint"), "{err}");
 }
 
@@ -530,10 +488,7 @@ fn fix_failure_aborts_real_convergence() {
     let files = vec![file("src/main.rs", "x  \n")];
     let err = run_real_pipeline("//core/quality:test", "format", &stages, &files, &backend)
         .expect_err("fix fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution { .. }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("spawn"));
 }
 
@@ -544,10 +499,7 @@ fn check_spawn_failure_aborts_initial_diagnose() {
     let files = vec![file("src/main.rs", "x\n")];
     let err = run_real_pipeline("//core/quality:test", "format", &stages, &files, &backend)
         .expect_err("check spawn fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution { .. }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("spawn"));
 }
 
@@ -558,10 +510,7 @@ fn terminal_check_failure_aborts_the_pipeline() {
     let files = vec![file("src/main.rs", "x\n")];
     let err = run_real_pipeline("//core/quality:test", "format", &stages, &files, &backend)
         .expect_err("terminal check fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution { .. }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("spawn"));
 }
 
@@ -569,10 +518,7 @@ fn terminal_check_failure_aborts_the_pipeline() {
 fn reanchor_reports_unstaged_file_without_panicking() {
     let pairs = vec![("a.py".to_owned(), PathBuf::from("/scratch/a.py"))];
     let err = reanchor("ty", &pairs, "b.py").expect_err("unknown path fails");
-    assert!(matches!(
-        err,
-        RunnerError::UnplaceableFinding { .. }
-    ));
+    assert!(matches!(err, RunnerError::UnplaceableFinding { .. }));
 }
 
 /// The fixtures that report a path inside JSON must escape it, because a Windows path holds
@@ -730,13 +676,7 @@ fn buf_lint_names_a_broken_import() {
             &resolve,
         )
         .expect_err("broken import fails");
-    assert!(
-        matches!(
-            err,
-            RunnerError::ToolExecution { .. }
-        ),
-        "{err}"
-    );
+    assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
     let text = err.to_string();
     assert!(!text.contains("invalid tool output"), "{text}");
     assert!(text.contains("item/v1/item.proto:5:19"), "{text}");
@@ -1714,13 +1654,7 @@ fn redocly_rejects_unsafe_configs_before_running() {
         let err = backend
             .diagnose("redocly", "lint", &redocly_files(REDOCLY_ROOT))
             .expect_err("unsafe config fails");
-        assert!(
-            matches!(
-                err,
-                RunnerError::ToolExecution { .. }
-            ),
-            "{err}"
-        );
+        assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
     }
 }
 
@@ -1738,10 +1672,7 @@ fn redocly_config_errors_are_never_clean() {
             &redocly_files(&format!("{REDOCLY_ROOT}# BROKEN\n")),
         )
         .expect_err("exit 2 fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution { .. }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("exit 2"), "{err}");
     assert!(err.to_string().contains("Unknown rule"), "{err}");
 }
@@ -1814,7 +1745,9 @@ fn session_rustfmt(
 
 #[test]
 fn rustfmt_fix_spawns_once_per_stage_per_round_in_one_scratch() {
-    let names: Vec<String> = (0_usize..20).map(|index| format!("src/m{index:02}.rs")).collect();
+    let names: Vec<String> = (0_usize..20)
+        .map(|index| format!("src/m{index:02}.rs"))
+        .collect();
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     let stages = vec![stage("rustfmt", &["rust"], &refs)];
     let files: Vec<crate::FileInput> = names

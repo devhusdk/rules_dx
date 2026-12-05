@@ -6,10 +6,12 @@
     reason = "runs local tools that exit on their own"
 )]
 
+extern crate alloc;
+
+use alloc::collections::BTreeSet;
 use core::error::Error;
-use std::collections::BTreeSet;
+use core::fmt;
 use std::env;
-use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf, StripPrefixError};

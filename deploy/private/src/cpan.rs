@@ -151,14 +151,7 @@ impl error::Error for CpanError {
 
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
-            Self::Open {
-                ref source,
-                ..
-            }
-            | Self::InvalidDist {
-                ref source,
-                ..
-            } => Some(source),
+            Self::Open { ref source, .. } | Self::InvalidDist { ref source, .. } => Some(source),
             Self::Read(ref source) => Some(source),
             Self::NotTarGz { .. }
             | Self::BadFileName { .. }
@@ -421,13 +414,7 @@ mod tests {
         let dist = dir.path().join("Demo-Dist-1.2.0.tar.gz");
         fs::write(&dist, raw_tar_gz("../META.json", b"{}")).expect("write dist");
         let error = cpan_read_identity(&dist).expect_err("dot dot");
-        assert!(
-            matches!(
-                error,
-                CpanError::InvalidDist { .. }
-            ),
-            "{error}"
-        );
+        assert!(matches!(error, CpanError::InvalidDist { .. }), "{error}");
         let message = error.to_string();
         assert!(message.contains("is not a valid dist"), "{message}");
         assert!(message.contains("'..'"), "{message}");
@@ -446,19 +433,13 @@ mod tests {
         cpan_check_identity(&identity, "Demo-Dist", "1.2.0").expect("matching identity");
         cpan_check_identity(&identity, "", "").expect("empty expectations");
         let version = cpan_check_identity(&identity, "", "1.2.1").expect_err("version");
-        assert!(matches!(
-            version,
-            CpanError::VersionMismatch { .. }
-        ));
+        assert!(matches!(version, CpanError::VersionMismatch { .. }));
         assert_eq!(
             version.to_string(),
             "version mismatch: dist is 1.2.0, BUILD declares 1.2.1"
         );
         let package = cpan_check_identity(&identity, "Other", "").expect_err("package");
-        assert!(matches!(
-            package,
-            CpanError::PackageMismatch { .. }
-        ));
+        assert!(matches!(package, CpanError::PackageMismatch { .. }));
         assert_eq!(
             package.to_string(),
             "package mismatch: dist is Demo-Dist, BUILD declares Other"
@@ -484,10 +465,7 @@ mod tests {
         );
         let missing = write_dist(dir.path(), "Demo-1.0.tar.gz", "Demo-1.0/Makefile.PL");
         let meta = cpan_read_identity(&missing).expect_err("missing");
-        assert!(matches!(
-            meta,
-            CpanError::NoMeta { .. }
-        ));
+        assert!(matches!(meta, CpanError::NoMeta { .. }));
         assert_eq!(
             meta.to_string(),
             "Demo-1.0.tar.gz has no Demo-1.0/META.json or Demo-1.0/META.yml"
@@ -636,13 +614,7 @@ mod tests {
             &format!("boom {FAKE_PAUSE_TOKEN}\n"),
         );
         let failed = upload_to(&boom_url, &dist).expect_err("500");
-        assert!(matches!(
-            failed,
-            CpanError::Status {
-                status: 500,
-                ..
-            }
-        ));
+        assert!(matches!(failed, CpanError::Status { status: 500, .. }));
         assert_eq!(
             failed.to_string(),
             format!("cpan_deploy: upload to {boom_url} failed with HTTP 500: boom [redacted]")

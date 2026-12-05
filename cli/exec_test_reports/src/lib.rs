@@ -10,6 +10,7 @@ extern crate alloc;
 
 use crate::changed_coverage::ChangedGate;
 use crate::coverage_candidate::{Candidate, Unavailable, candidate, tracked_orphans};
+use alloc::collections::BTreeMap;
 use dx_bep::{
     ArtifactReader, OutputLocations, TestEvents, TestResultFile, TestResultRecord,
     collect_test_events,
@@ -41,7 +42,6 @@ use dx_plan::reports::{
     junit_infrastructure_case, parse_test_xml, render_junit, validate_lcov,
 };
 use dx_plan::resolve::QueryRunner;
-use alloc::collections::BTreeMap;
 use std::io::{BufReader, Write};
 use std::path::Path;
 
@@ -316,7 +316,7 @@ fn emit_phase(
         &mut sink,
         run.results_reports,
         reported,
-        complete: complete_outcome,
+        complete_outcome,
         bazel_code,
         run.run_id,
     ) {
@@ -342,7 +342,7 @@ fn emit_phase(
         lcov_documents,
         detail,
         sources_document: sources_document.as_deref(),
-        complete,
+        complete: complete_outcome,
     };
     match write_planned_reports(&mut sink, run.planned_reports, &planned, reports_ok) {
         Ok(ok) => reports_ok = ok,

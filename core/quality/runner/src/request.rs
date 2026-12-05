@@ -798,7 +798,7 @@ mod tests {
         let (stages, sources, tools) = one_source();
         let request =
             parse_skeleton(stages.clone(), sources.clone(), tools.clone()).expect("parses");
-        assert_eq!(request.resolve_lists, [] as [request::ResolveList; 0]);
+        assert_eq!(request.resolve_lists, [] as [ResolveList; 0]);
 
         let mut doc: serde_json::Value =
             serde_json::from_slice(&skeleton(stages, sources, tools)).expect("decodes");

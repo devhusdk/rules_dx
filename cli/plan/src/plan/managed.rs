@@ -32,12 +32,12 @@ pub fn plan_managed(
             }
             roots
         }
-        dx_setup::SetupScope::Exact(label) => vec![label.clone()],
+        dx_setup::SetupScope::Exact(ref label) => vec![label.clone()],
     };
     let argv = managed_argv(command, &roots, bazel_options, bep_path, startup_options)?;
-    let display = match scope {
+    let display = match *scope {
         dx_setup::SetupScope::Repository => "//...",
-        dx_setup::SetupScope::Exact(label) => label,
+        dx_setup::SetupScope::Exact(ref label) => label,
     };
     let summary = format!("Running {} for {}", command.name(), display);
     Ok(BuildPlan { argv, summary })

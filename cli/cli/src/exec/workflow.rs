@@ -754,6 +754,7 @@ mod tests {
     use flate2::Compression;
     use flate2::write::GzEncoder;
     use std::fs;
+    use std::io::Write;
     use std::process;
 
     #[test]
@@ -968,7 +969,11 @@ mod tests {
         assert_eq!(code, 0);
         assert!(err.contains("dx: timings, wall time 2.0s"), "{err}");
         let untimed = harness.probe_with(&invocation(&["build"]), &[Some(0)]);
-        assert!(!untimed.argv[0].iter().any(|arg| arg.starts_with("--profile")));
+        assert!(
+            !untimed.argv[0]
+                .iter()
+                .any(|arg| arg.starts_with("--profile"))
+        );
     }
 
     #[test]

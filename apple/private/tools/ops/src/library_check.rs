@@ -144,10 +144,11 @@ pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
                 "{what} needs {os} {newest}, above the {owner} deployment {deployment}"
             )));
         }
-        drop(write!(
+        writeln!(
             text,
-            "{key}={name} arch={arch} platform={sdk} minos={newest}\n"
-        ));
+            "{key}={name} arch={arch} platform={sdk} minos={newest}"
+        )
+        .unwrap_or_default();
     }
     fs::write(Path::new(report), text)
         .map_err(|error: Error| -> Failure { usage(format!("cannot write {report}: {error}")) })?;

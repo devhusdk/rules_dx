@@ -1,7 +1,6 @@
-use quality_adapter::parsers::common::ParseError;
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::ffi::OsStr;
-use std::ffi::OsString;
+use quality_adapter::parsers::common::ParseError;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -881,13 +880,7 @@ mod tests {
                 }),
             )
             .expect_err("incomplete fails");
-            assert!(
-                matches!(
-                    err,
-                    RunnerError::ToolExecution { .. }
-                ),
-                "{err}"
-            );
+            assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
             let text = err.to_string();
             assert!(!text.contains("invalid tool output"), "{text}");
             assert!(
@@ -907,13 +900,7 @@ mod tests {
             }),
         )
         .expect_err("json fails");
-        assert!(
-            matches!(
-                err,
-                RunnerError::ToolOutput { .. }
-            ),
-            "{err}"
-        );
+        assert!(matches!(err, RunnerError::ToolOutput { .. }), "{err}");
     }
 
     #[test]
@@ -954,8 +941,7 @@ mod tests {
             writeln!(text, "line {n}").unwrap();
             text
         });
-        let RunnerError::ToolOutput { detail, .. } =
-            super::with_stderr(error(), stderr.as_bytes())
+        let RunnerError::ToolOutput { detail, .. } = super::with_stderr(error(), stderr.as_bytes())
         else {
             panic!("kind changed");
         };

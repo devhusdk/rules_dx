@@ -614,9 +614,7 @@ impl Walk {
         match &var.node {
             &AssignTargetP::Identifier(ref ident) => {
                 let value = match (&over.node, items) {
-                    (&ExprP::Dot(ref base, ref class), _)
-                        if matches!(&base.node, &ExprP::Dot(_, ref tags) if tags.node == "tags") =>
-                    {
+                    (&ExprP::Dot(ref base, ref class), _) if matches!(&base.node, &ExprP::Dot(_, ref tags) if tags.node == "tags") => {
                         Raw::Tag(class.node.clone())
                     }
                     (_, Some(items)) => {

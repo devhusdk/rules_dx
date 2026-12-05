@@ -321,10 +321,7 @@ fn run_reports_a_missing_mdbook_binary() {
         ..Options::default()
     };
     let error = run(&options).expect_err("a missing mdbook");
-    assert!(
-        matches!(error, BuildError::RunMdbook { .. }),
-        "{error:?}"
-    );
+    assert!(matches!(error, BuildError::RunMdbook { .. }), "{error:?}");
     assert!(
         error.to_string().starts_with("cannot run mdbook "),
         "{error}"

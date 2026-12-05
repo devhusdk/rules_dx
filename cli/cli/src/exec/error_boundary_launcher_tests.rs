@@ -56,7 +56,10 @@ case "$FAKE_BUILD" in
 esac
 exit "${FAKE_EXIT:-0}"
 "#;
-type JsonMode = (&'static [&'static str], &'static [(&'static str, &'static str)]);
+type JsonMode = (
+    &'static [&'static str],
+    &'static [(&'static str, &'static str)],
+);
 
 const JSON_MODES: [JsonMode; 4] = [
     (&["--output=json"], &[]),
@@ -534,7 +537,12 @@ fn malformed_build_events_are_a_collection_failure() {
         bad_env.push(("FAKE_BUILD", "badbep"));
         let outcome = consumer.run(&with_mode(&["test", "//..."], flags), &bad_env, true);
         assert_terminal_failure(&outcome, "invalid_bep", "collection", 1);
-        assert_eq!(outcome.kinds()[0], "command_started", "{}", outcome.context());
+        assert_eq!(
+            outcome.kinds()[0],
+            "command_started",
+            "{}",
+            outcome.context()
+        );
     }
 }
 

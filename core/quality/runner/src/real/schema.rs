@@ -179,10 +179,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let out_dir = root.join(".dx-avro-out");
             fs::create_dir_all(&out_dir)
                 .map_err(|err| execution(call.tool_id, format!("create output dir: {err}")))?;
-            let mut staged: Vec<PathBuf> = pairs
-                .iter()
-                .map(|pair| root.join(&pair.0))
-                .collect();
+            let mut staged: Vec<PathBuf> = pairs.iter().map(|pair| root.join(&pair.0)).collect();
             staged.extend(sibling_pairs.iter().map(|pair| pair.1.clone()));
             staged.extend(resolve_pairs.iter().map(|pair| pair.1.clone()));
             let mut findings = Vec::new();
@@ -254,12 +251,8 @@ fn buf_format(
     let mut findings = Vec::new();
     for pair in &call.staged.pairs {
         let (workspace, absolute) = (&pair.0, &pair.1);
-        let invocation = commands::buf_format_check(
-            &call.tool.binary,
-            &[absolute.as_path()],
-            root,
-            call.config,
-        );
+        let invocation =
+            commands::buf_format_check(&call.tool.binary, &[absolute.as_path()], root, call.config);
         let out = backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
         let input = fs::read(absolute)
             .map_err(|err| execution(call.tool_id, format!("read {workspace}: {err}")))?;
@@ -341,9 +334,8 @@ fn buf_lint(
         .find(|entry| entry.0 == "DX_BUF_BREAKING_AGAINST")
         .map(|entry| entry.1.as_str());
     if let Some(image) = base.filter(|_| !typecheck) {
-        let absolute_image = path::absolute(image).map_err(|err| {
-            execution(call.tool_id, format!("resolve base image {image}: {err}"))
-        })?;
+        let absolute_image = path::absolute(image)
+            .map_err(|err| execution(call.tool_id, format!("resolve base image {image}: {err}")))?;
         let breaking_invocation =
             commands::buf_breaking_check(&call.tool.binary, &absolute_image, root, call.config);
         let breaking_out = backend.run(

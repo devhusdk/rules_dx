@@ -279,27 +279,12 @@ impl Error for PypiError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Basename(ref source)
-            | Self::OpenWheel {
-                ref source,
-                ..
-            }
-            | Self::NotZip {
-                ref source,
-                ..
-            }
-            | Self::ReadMember {
-                ref source,
-                ..
-            }
-            | Self::Copy {
-                ref source,
-                ..
-            }
+            | Self::OpenWheel { ref source, .. }
+            | Self::NotZip { ref source, .. }
+            | Self::ReadMember { ref source, .. }
+            | Self::Copy { ref source, .. }
             | Self::TempDir(ref source) => Some(source),
-            Self::MemberUtf8 {
-                ref source,
-                ..
-            } => Some(source),
+            Self::MemberUtf8 { ref source, .. } => Some(source),
             Self::Wheelhouse(ref source) => Some(source),
             Self::HttpClient(ref source)
             | Self::IdentityRequest(ref source)

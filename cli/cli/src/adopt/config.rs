@@ -331,15 +331,19 @@ mod tests {
 
     fn run(scratch: &Path, words: &[&str]) -> (i32, String) {
         let mut out = Vec::new();
-        let code =
-            super::execute_adoption(&invocation(words), env(scratch, &mut out, &mut Vec::new()));
+        let code = crate::adopt::execute_adoption(
+            &invocation(words),
+            env(scratch, &mut out, &mut Vec::new()),
+        );
         (code, String::from_utf8(out).expect("utf8"))
     }
 
     fn run_err(scratch: &Path, words: &[&str]) -> (i32, String) {
         let mut err = Vec::new();
-        let code =
-            super::execute_adoption(&invocation(words), env(scratch, &mut Vec::new(), &mut err));
+        let code = crate::adopt::execute_adoption(
+            &invocation(words),
+            env(scratch, &mut Vec::new(), &mut err),
+        );
         (code, String::from_utf8(err).expect("utf8"))
     }
 

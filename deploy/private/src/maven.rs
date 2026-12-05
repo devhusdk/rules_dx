@@ -682,12 +682,20 @@ pub(crate) fn maven_sign_detached(signer: &MavenSigner, path: &Path) -> io::Resu
     let rng = rand::thread_rng();
     let empty = Password::empty();
     let signature = match signer.key {
-        MavenSigningKey::Primary(ref key) => {
-            DetachedSignature::sign_binary_data(rng, key, &empty, HashAlgorithm::Sha256, data.as_slice())
-        }
-        MavenSigningKey::Subkey(ref key) => {
-            DetachedSignature::sign_binary_data(rng, key, &empty, HashAlgorithm::Sha256, data.as_slice())
-        }
+        MavenSigningKey::Primary(ref key) => DetachedSignature::sign_binary_data(
+            rng,
+            key,
+            &empty,
+            HashAlgorithm::Sha256,
+            data.as_slice(),
+        ),
+        MavenSigningKey::Subkey(ref key) => DetachedSignature::sign_binary_data(
+            rng,
+            key,
+            &empty,
+            HashAlgorithm::Sha256,
+            data.as_slice(),
+        ),
     }
     .map_err(fail)?;
     let armored = signature

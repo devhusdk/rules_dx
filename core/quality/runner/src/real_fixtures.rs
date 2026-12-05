@@ -661,9 +661,10 @@ pub(super) fn roundtrip_biome(
         "biome runs from its config dir; from a parent it reports the staged config as a nested root"
     );
     let file = last_file(argv);
-    let reported = Path::new(&file)
-        .strip_prefix(cwd)
-        .map_or_else(|_| file.clone(), |relative| relative.to_string_lossy().into_owned());
+    let reported = Path::new(&file).strip_prefix(cwd).map_or_else(
+        |_| file.clone(),
+        |relative| relative.to_string_lossy().into_owned(),
+    );
     if argv.get(1).map(OsString::as_os_str) == Some(OsStr::new("lint")) {
         assert!(
             argv.iter().any(|arg| arg == "--error-on-warnings"),
@@ -927,9 +928,10 @@ pub(super) fn roundtrip_prettier(
         "prettier never observes editorconfig"
     );
     let file = last_file(argv);
-    let reported = Path::new(&file)
-        .strip_prefix(cwd)
-        .map_or_else(|_| file.clone(), |relative| relative.to_string_lossy().into_owned());
+    let reported = Path::new(&file).strip_prefix(cwd).map_or_else(
+        |_| file.clone(),
+        |relative| relative.to_string_lossy().into_owned(),
+    );
     if argv.iter().any(|arg| arg == "--write") {
         let bytes = std::fs::read(&file).expect("checked file is materialized");
         let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
@@ -1223,9 +1225,10 @@ pub(super) fn roundtrip_ty(
         "ty never observes VCS state"
     );
     let file = last_file(argv);
-    let reported = Path::new(&file)
-        .strip_prefix(cwd)
-        .map_or_else(|_| file.clone(), |relative| relative.to_string_lossy().into_owned());
+    let reported = Path::new(&file).strip_prefix(cwd).map_or_else(
+        |_| file.clone(),
+        |relative| relative.to_string_lossy().into_owned(),
+    );
     let bytes = std::fs::read(&file).expect("checked file is materialized");
     let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
     if text.contains("BADTYPE") {
@@ -1365,10 +1368,9 @@ pub(super) fn roundtrip_redocly(
 fn notebook_cell_text(cell: &serde_json::Value) -> String {
     match &cell["source"] {
         &serde_json::Value::String(ref text) => text.clone(),
-        &serde_json::Value::Array(ref lines) => lines
-            .iter()
-            .filter_map(serde_json::Value::as_str)
-            .collect(),
+        &serde_json::Value::Array(ref lines) => {
+            lines.iter().filter_map(serde_json::Value::as_str).collect()
+        }
         &serde_json::Value::Null
         | &serde_json::Value::Bool(_)
         | &serde_json::Value::Number(_)

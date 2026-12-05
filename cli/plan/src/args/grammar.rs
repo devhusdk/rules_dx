@@ -1,4 +1,3 @@
-#[cfg(test)]
 use alloc::collections::BTreeSet;
 use std::ffi::OsString;
 

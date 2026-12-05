@@ -301,8 +301,7 @@ pub(crate) fn fetch_with(
     match client.bytes(url, &[], limit) {
         Ok(body) => Ok(Some(body)),
         Err(dx_http::Error::Status {
-            code: 404 | 410,
-            ..
+            code: 404 | 410, ..
         }) => Ok(None),
         Err(source) => Err(ApiCheckError::Query {
             url: url.to_owned(),
@@ -325,8 +324,7 @@ pub(crate) fn fetch_to_with(
     match client.download_to(url, &[], dest, limit) {
         Ok(_) => Ok(true),
         Err(dx_http::Error::Status {
-            code: 404 | 410,
-            ..
+            code: 404 | 410, ..
         }) => Ok(false),
         Err(source) => Err(ApiCheckError::Query {
             url: url.to_owned(),
@@ -508,10 +506,7 @@ mod tests {
             "1.3.0",
             compared("1.2.0", &["gone"]),
         );
-        assert!(matches!(
-            refused,
-            Err(ApiCheckError::Breaking { .. })
-        ));
+        assert!(matches!(refused, Err(ApiCheckError::Breaking { .. })));
         let message = refused.expect_err("refused").to_string();
         assert!(
             message.contains("1 breaking API change(s)") && message.contains("(1.2.0 -> 1.3.0)"),
@@ -669,10 +664,7 @@ mod tests {
             Ecosystem::Cargo.manifest_name(),
         )
         .expect_err("dest under a file");
-        assert!(
-            matches!(error, ApiCheckError::Export { .. }),
-            "{error:?}"
-        );
+        assert!(matches!(error, ApiCheckError::Export { .. }), "{error:?}");
         assert!(error.to_string().starts_with("cannot create "), "{error}");
         dx_atomic_fs::discard_dir(&root);
     }

@@ -711,7 +711,7 @@ mod tests {
         assert!(matches!(
             err,
             ParseError::Incomplete {
-                detail: _
+                detail: _,
                 tool: "csc",
             }
         ));

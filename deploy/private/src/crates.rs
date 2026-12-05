@@ -210,10 +210,7 @@ impl Error for CratesError {
             Self::BaselineExport(ref source)
             | Self::ApiCheck(ref source)
             | Self::Fetch(ref source) => Some(source),
-            Self::InvalidCrate {
-                ref source,
-                ..
-            } => Some(source),
+            Self::InvalidCrate { ref source, .. } => Some(source),
             Self::NoManifest
             | Self::StagedNoManifest
             | Self::NameMismatch { .. }
@@ -1617,7 +1614,7 @@ mod tests {
         let mut tar = dx_archive::TarWriter::new();
         for rel_row in members {
             let (rel, body) = *rel_row;
-            tar.add_file(&format!("crates_demo-0.0.0/{&rel}"), body.as_bytes(), 0o644)
+            tar.add_file(&format!("crates_demo-0.0.0/{rel}"), body.as_bytes(), 0o644)
                 .expect("append");
         }
         tar.finish().expect("finish tar.gz")
@@ -1690,10 +1687,7 @@ mod tests {
         let dest = scratch.path().join("out");
         let error = fetch_demo(&registry, &files, &dest).expect_err("mismatch");
         assert!(
-            matches!(
-                error,
-                CratesError::ChecksumMismatch { .. }
-            ),
+            matches!(error, CratesError::ChecksumMismatch { .. }),
             "{error}"
         );
         assert!(!dest.join("crates_demo-0.0.0.crate").exists());
@@ -1708,13 +1702,7 @@ mod tests {
         let registry = crates_registry(body, "0.0.1", None);
         let error =
             fetch_demo(&registry, &files, &scratch.path().join("out")).expect_err("missing");
-        assert!(
-            matches!(
-                error,
-                CratesError::NotPublished { .. }
-            ),
-            "{error}"
-        );
+        assert!(matches!(error, CratesError::NotPublished { .. }), "{error}");
         assert!(error.to_string().contains("crates_demo 0.0.0"), "{error}");
     }
 
@@ -1728,9 +1716,7 @@ mod tests {
         let registry = crates_registry(published_crate(&members), "0.0.0", None);
         let error = fetch_demo(&registry, &files, &scratch.path().join("out")).expect_err("extra");
         let CratesError::ForeignMember {
-            ref member,
-            reason,
-            ..
+            ref member, reason, ..
         } = error
         else {
             panic!("{error}");
@@ -1749,9 +1735,7 @@ mod tests {
         let error =
             fetch_demo(&registry, &files, &scratch.path().join("out")).expect_err("changed");
         let CratesError::ForeignMember {
-            ref member,
-            reason,
-            ..
+            ref member, reason, ..
         } = error
         else {
             panic!("{error}");

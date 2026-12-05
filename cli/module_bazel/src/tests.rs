@@ -192,10 +192,7 @@ fn module_file_grammar_matches_bazel() {
         "x = f\"{1}\"\n",
     ] {
         assert!(
-            matches!(
-                ModuleFile::parse(source),
-                Err(ModuleError::Syntax { .. })
-            ),
+            matches!(ModuleFile::parse(source), Err(ModuleError::Syntax { .. })),
             "{source}"
         );
     }
@@ -328,7 +325,10 @@ fn load_labels_lists_plain_and_relative_loads_in_order() {
         load_labels(source).expect("parses"),
         ["//tools:defs.bzl", ":local.bzl", "@rules_cc//cc:defs.bzl"]
     );
-    assert_eq!(load_labels("x = 1\n").expect("no loads"), Vec::<String>::new());
+    assert_eq!(
+        load_labels("x = 1\n").expect("no loads"),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
@@ -468,7 +468,8 @@ fn dict_arguments_keep_literal_keys_and_values() {
     let call = &file.calls()[0];
     let text = |value: &Value| match value {
         &Value::Str(ref literal) => literal.value.clone(),
-        other @ (&Value::List(_) | &Value::Dict(_) | &Value::Ident(_) | &Value::Computed { .. }) => {
+        other
+        @ (&Value::List(_) | &Value::Dict(_) | &Value::Ident(_) | &Value::Computed { .. }) => {
             panic!("not a string: {other:?}")
         }
     };
@@ -1602,10 +1603,7 @@ fn insert_extension_block_refuses_a_binding_bound_to_another_extension() {
             &["npm"],
         )
         .expect_err("binding taken");
-    assert!(
-        matches!(err, ModuleError::NoInsertPoint { .. }),
-        "{err:?}"
-    );
+    assert!(matches!(err, ModuleError::NoInsertPoint { .. }), "{err:?}");
 }
 
 #[test]

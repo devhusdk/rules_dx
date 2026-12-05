@@ -76,10 +76,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .iter()
                 .map(|pair| Path::new(pair.0.as_str()))
                 .collect();
-            let workspaces: Vec<&str> = pairs
-                .iter()
-                .map(|pair| pair.0.as_str())
-                .collect();
+            let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
             let invocation = commands::regal_lint(&tool.binary, &relative, config);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             let mut findings = parsed(

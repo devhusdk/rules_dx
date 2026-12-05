@@ -1,4 +1,3 @@
-#[cfg(test)]
 use super::rules_dx_label;
 use crate::args::Command;
 use crate::reports::StandardFormat;

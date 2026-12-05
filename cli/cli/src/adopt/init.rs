@@ -16,13 +16,13 @@ use super::init_files::InitFile;
 use super::init_files::Mode;
 use super::wiring;
 use super::{from_adopt, operational, summaries_suppressed};
+use alloc::collections::BTreeMap;
+use alloc::collections::BTreeSet;
 use dx_adopt::AdoptError;
 use dx_adopt::Applied;
 use dx_error::DxError;
 use dx_path::lookup;
 use dx_plan::args::Ci;
-use alloc::collections::BTreeMap;
-use alloc::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -634,13 +634,13 @@ mod tests {
 
     use super::{dx_on_path, dx_runner, host_runner, license_ids, next_steps, sync_note};
     use crate::adopt::test_support::{Truncated, env, invocation, run};
+    use alloc::collections::BTreeSet;
     use dx_adopt::licenses;
     use dx_adopt::licenses::LICENSE_EXTENSION_LINE;
     use dx_process::capture;
     use dx_process::capture::DEFAULT_TIMEOUT;
     use dx_process::pre_exec_code;
     use dx_worktree::setup;
-    use alloc::collections::BTreeSet;
     use std::fs;
     use std::path::Path;
     use std::path::PathBuf;
@@ -859,7 +859,7 @@ mod tests {
         let inv = invocation(&["init", "--apply"]);
         let mut out = Truncated::after_lines(1);
         let mut err = Vec::new();
-        let code = super::execute_adoption(&inv, env(&root, &mut out, &mut err));
+        let code = crate::adopt::execute_adoption(&inv, env(&root, &mut out, &mut err));
         assert_eq!(code, 141);
         for path in ["tools/dx", "AGENTS.md"] {
             assert!(root.join(path).exists(), "{path}");

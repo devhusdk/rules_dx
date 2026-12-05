@@ -820,7 +820,7 @@ mod tests {
         assert_eq!(
             ParseError::shape("t", "d"),
             ParseError::Shape {
-                detail: "d".to_owned()
+                detail: "d".to_owned(),
                 tool: "t",
             }
         );
@@ -1061,7 +1061,7 @@ mod tests {
     fn error_display_is_stable() {
         assert!(
             ParseError::Json {
-                detail: "x".to_owned()
+                detail: "x".to_owned(),
                 tool: "vale",
             }
             .to_string()
@@ -1069,7 +1069,7 @@ mod tests {
         );
         assert!(
             ParseError::UnknownFile {
-                path: "/s/x".to_owned()
+                path: "/s/x".to_owned(),
                 tool: "taplo",
             }
             .to_string()
@@ -1095,10 +1095,7 @@ mod tests {
         ];
         for result in results {
             let err = result.expect_err("incomplete");
-            assert!(
-                matches!(err, ParseError::Incomplete { .. }),
-                "{err}"
-            );
+            assert!(matches!(err, ParseError::Incomplete { .. }), "{err}");
             assert!(err.to_string().contains("missing class"), "{err}");
         }
     }
@@ -1234,9 +1231,14 @@ mod tests {
     #[test]
     fn diff_format_matches_a_checked_file_spelled_with_backslashes() {
         let diff = b"--- D:/w/x.go.orig\n+++ D:/w/x.go\n@@ -1 +1 @@\n-a\n+b\n";
-        let findings =
-            super::diff_format("t", diff, Some(1i32), &["D:\\w\\x.go"], super::DiffExit::One)
-                .expect("parsed");
+        let findings = super::diff_format(
+            "t",
+            diff,
+            Some(1i32),
+            &["D:\\w\\x.go"],
+            super::DiffExit::One,
+        )
+        .expect("parsed");
         assert_eq!(findings[0].file, "D:\\w\\x.go");
     }
 

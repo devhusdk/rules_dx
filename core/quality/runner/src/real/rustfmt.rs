@@ -70,10 +70,7 @@ fn parse_staged(
         found
             .into_iter()
             .map(|mut finding| {
-                if let Some(&(_, original)) = resolved
-                    .iter()
-                    .find(|pair| pair.0 == finding.file)
-                {
+                if let Some(&(_, original)) = resolved.iter().find(|pair| pair.0 == finding.file) {
                     finding.file.clone_from(original);
                 }
                 finding
@@ -105,11 +102,7 @@ impl RealBackend {
         let Some(cfg) = self.config_abs(TOOL_ID, tool, &staged.scratch)? else {
             return Err(missing_base(TOOL_ID));
         };
-        let refs: Vec<&Path> = staged
-            .pairs
-            .iter()
-            .map(|pair| pair.1.as_path())
-            .collect();
+        let refs: Vec<&Path> = staged.pairs.iter().map(|pair| pair.1.as_path()).collect();
         let invocation = commands::rustfmt(
             &tool.binary,
             &refs,

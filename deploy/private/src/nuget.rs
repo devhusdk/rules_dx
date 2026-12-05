@@ -193,33 +193,15 @@ impl error::Error for NugetError {
 
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
-            Self::VersionPartTooLarge {
-                ref source,
-                ..
-            } => Some(source),
+            Self::VersionPartTooLarge { ref source, .. } => Some(source),
             Self::NuspecXml(ref source) => Some(source),
             Self::NuspecText(ref source) => Some(source),
-            Self::Open {
-                ref source,
-                ..
-            }
-            | Self::NotZip {
-                ref source,
-                ..
-            }
-            | Self::ReadNuspec {
-                ref source,
-                ..
-            } => Some(source),
+            Self::Open { ref source, .. }
+            | Self::NotZip { ref source, .. }
+            | Self::ReadNuspec { ref source, .. } => Some(source),
             Self::TempDir(ref source) => Some(source),
-            Self::NuspecUtf8 {
-                ref source,
-                ..
-            } => Some(source),
-            Self::InNuspec {
-                ref source,
-                ..
-            } => Some(source.as_ref()),
+            Self::NuspecUtf8 { ref source, .. } => Some(source),
+            Self::InNuspec { ref source, .. } => Some(source.as_ref()),
             Self::ApiCheckHome(ref source) => Some(source),
             Self::ApiCheckRun(ref source) => Some(source),
             Self::ApiCheck(ref source) => Some(source),
@@ -1036,10 +1018,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         nuget_check_identity(&identity, "", "").expect("expected success");
         let id_error = nuget_check_identity(&identity, "Other", "").expect_err("id");
         assert!(
-            matches!(
-                id_error,
-                NugetError::IdMismatch { .. }
-            ),
+            matches!(id_error, NugetError::IdMismatch { .. }),
             "{id_error:?}"
         );
         assert_eq!(
@@ -1048,10 +1027,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         );
         let version_error = nuget_check_identity(&identity, "", "2.0.0").expect_err("version");
         assert!(
-            matches!(
-                version_error,
-                NugetError::VersionMismatch { .. }
-            ),
+            matches!(version_error, NugetError::VersionMismatch { .. }),
             "{version_error:?}"
         );
         assert!(

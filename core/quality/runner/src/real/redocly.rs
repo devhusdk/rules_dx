@@ -1,6 +1,6 @@
+use alloc::collections::BTreeMap;
 use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::redocly::parse_redocly;
-use alloc::collections::BTreeMap;
 use std::path::Path;
 
 use quality_adapter::api_spec_preflight::{self, Problem};

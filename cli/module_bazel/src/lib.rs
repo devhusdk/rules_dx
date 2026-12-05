@@ -14,6 +14,7 @@ pub mod identity;
 
 extern crate alloc;
 
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
 use core::error;
 use core::fmt::Debug;
@@ -23,7 +24,6 @@ use core::ops::Range;
 use core::slice;
 use core::slice::SliceIndex;
 use std::collections::HashMap;
-use alloc::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
@@ -232,11 +232,15 @@ impl NewTag {
         for &(ref key, ref arg) in &self.args {
             match arg {
                 &Arg::Str(ref value) => {
-                    out.push_str(&["    ", key.as_str(), " = \"", value.as_str(), "\",\n"].concat());
+                    out.push_str(
+                        &["    ", key.as_str(), " = \"", value.as_str(), "\",\n"].concat(),
+                    );
                 }
                 &Arg::List(ref values) => {
                     if let &[ref only] = values.as_slice() {
-                        out.push_str(&["    ", key.as_str(), " = [\"", only.as_str(), "\"],\n"].concat());
+                        out.push_str(
+                            &["    ", key.as_str(), " = [\"", only.as_str(), "\"],\n"].concat(),
+                        );
                         continue;
                     }
                     out.push_str(&["    ", key.as_str(), " = [\n"].concat());
@@ -249,8 +253,14 @@ impl NewTag {
                     out.push_str(&["    ", key.as_str(), " = {\n"].concat());
                     for entry in entries {
                         out.push_str(
-                            &["        \"", entry.0.as_str(), "\": \"", entry.1.as_str(), "\",\n"]
-                                .concat(),
+                            &[
+                                "        \"",
+                                entry.0.as_str(),
+                                "\": \"",
+                                entry.1.as_str(),
+                                "\",\n",
+                            ]
+                            .concat(),
                         );
                     }
                     out.push_str("    },\n");
@@ -792,9 +802,9 @@ impl ModuleFile {
             .filter(|call| {
                 let file = extension_arg(call, 0, "extension_bzl_file");
                 let extension = extension_arg(call, 1, "extension_name");
-                known.iter().any(|entry| {
-                    file == Some(entry.0.as_str()) && extension == Some(entry.1)
-                })
+                known
+                    .iter()
+                    .any(|entry| file == Some(entry.0.as_str()) && extension == Some(entry.1))
             })
             .filter_map(|call| call.binding.as_deref())
             .collect()
@@ -1230,10 +1240,7 @@ impl ModuleFile {
         for item in items {
             match item {
                 &Value::Str(ref literal) => last = Some(literal),
-                &Value::List(_)
-                | &Value::Dict(_)
-                | &Value::Ident(_)
-                | &Value::Computed { .. } => {
+                &Value::List(_) | &Value::Dict(_) | &Value::Ident(_) | &Value::Computed { .. } => {
                     return Err(ModuleError::ComputedArtifacts { line: call.line });
                 }
             }
@@ -1963,7 +1970,7 @@ impl ModuleFile {
             .named
             .iter()
             .zip(&call.named_spans)
-            .filter(|&&(&(ref key, _), _)| key == "patches" || key == "patch_strip")
+            .filter(|&(&(ref key, _), _)| key == "patches" || key == "patch_strip")
             .map(|(_, span)| span.clone())
             .collect();
         self.cut(&spans)
@@ -2143,7 +2150,7 @@ pub fn loaded_calls(source: &str) -> Result<Vec<(String, String)>, ModuleError> 
         .flat_map(|load| {
             load.symbols
                 .iter()
-                .map(|&(local, their)| (local, (load.module_id, their)))
+                .map(|(&local, &their)| (local, (load.module_id, their)))
         })
         .collect();
     let mut out = Vec::new();

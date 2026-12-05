@@ -245,11 +245,7 @@ impl RealBackend {
         let (chart_abs, value_paths) = chart_paths(tool_id, scratch, &context)?;
         let value_refs: Vec<&Path> = value_paths.iter().map(PathBuf::as_path).collect();
         let helm = helm_tool(tool_id, tool, scratch)?;
-        let names: Vec<&str> = staged
-            .pairs
-            .iter()
-            .map(|pair| pair.0.as_str())
-            .collect();
+        let names: Vec<&str> = staged.pairs.iter().map(|pair| pair.0.as_str()).collect();
         let absolute_of = |workspace: &str| {
             staged
                 .pairs

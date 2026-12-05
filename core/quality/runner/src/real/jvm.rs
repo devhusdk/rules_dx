@@ -29,10 +29,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs
-                .iter()
-                .map(|pair| pair.1.as_path())
-                .collect();
+            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
             {
                 let cwd_rel = RealBackend::cwd_rel(tool_id, tool.config_rel.as_deref());
                 let invocation = commands::scalafmt_check(&tool.binary, &refs, call.config);
@@ -59,10 +56,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs
-                .iter()
-                .map(|pair| pair.1.as_path())
-                .collect();
+            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
             {
                 let Some(cfg) = call.config else {
                     return Err(missing_base(tool_id));
@@ -98,10 +92,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs
-                .iter()
-                .map(|pair| pair.1.as_path())
-                .collect();
+            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
             {
                 let invocation = commands::csharpier_check(&tool.binary, &refs, call.config);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
@@ -116,17 +107,11 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs
-                .iter()
-                .map(|pair| pair.1.as_path())
-                .collect();
+            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
             {
                 let invocation = commands::fantomas_check(&tool.binary, &refs);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                let workspaces: Vec<&str> = pairs
-                    .iter()
-                    .map(|pair| pair.0.as_str())
-                    .collect();
+                let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
                 let mut findings = parsed(
                     tool_id,
                     parse_fantomas(&out.stdout, out.code, &workspaces, scratch.root()),
@@ -153,10 +138,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs
-                .iter()
-                .map(|pair| pair.1.as_path())
-                .collect();
+            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
             {
                 if tool.upstream_diagnostics.is_empty() {
                     let inputs = RealBackend::fsharplint_context(tool_id, tool, scratch, pairs)?;
@@ -192,10 +174,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs
-                .iter()
-                .map(|pair| pair.1.as_path())
-                .collect();
+            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
             {
                 let invocation = commands::google_java_format_check(&tool.binary, &refs);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
@@ -220,10 +199,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs
-                .iter()
-                .map(|pair| pair.1.as_path())
-                .collect();
+            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
             {
                 let invocation = commands::ktfmt_check(&tool.binary, &refs);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
@@ -245,10 +221,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs
-                .iter()
-                .map(|pair| pair.1.as_path())
-                .collect();
+            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
             {
                 let Some(ruleset) = call.config else {
                     return Err(execution(tool_id, "pmd needs a ruleset".to_owned()));
@@ -313,10 +286,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs
-                .iter()
-                .map(|pair| pair.1.as_path())
-                .collect();
+            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
             {
                 let Some(cfg) = call.config else {
                     return Err(execution(tool_id, "detekt needs a config path".to_owned()));

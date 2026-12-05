@@ -24,18 +24,17 @@ fn base(cwd: &Path) -> Command {
     command
 }
 
-#[cfg(test)]
 fn command(cwd: &Path) -> Command {
-    use std::sync::OnceLock;
-    static SANDBOX: OnceLock<dx_test_scratch::TempDir> = OnceLock::new();
-    let sandbox = SANDBOX.get_or_init(|| dx_test_scratch::scratch("worktree-git").unwrap());
-    let mut command = base(cwd);
-    let _unused2 = dx_test_scratch::isolate_git(&mut command, sandbox.path());
-    command
-}
-
-#[cfg(not(test))]
-fn command(cwd: &Path) -> Command {
+    #[cfg(test)]
+    {
+        use std::sync::OnceLock;
+        static SANDBOX: OnceLock<dx_test_scratch::TempDir> = OnceLock::new();
+        let sandbox = SANDBOX.get_or_init(|| dx_test_scratch::scratch("worktree-git").unwrap());
+        let mut command = base(cwd);
+        let _unused2 = dx_test_scratch::isolate_git(&mut command, sandbox.path());
+        command
+    }
+    #[cfg(not(test))]
     base(cwd)
 }
 
@@ -90,9 +89,7 @@ where
             Some(signo) => WorktreeError::stopped(signo),
             None => WorktreeError::git(args, "timed out"),
         }),
-        ChildOutcome::OutputTooLarge { .. } => {
-            Err(WorktreeError::git(args, "output too large"))
-        }
+        ChildOutcome::OutputTooLarge { .. } => Err(WorktreeError::git(args, "output too large")),
     }
 }
 

@@ -120,11 +120,11 @@ pub(super) fn tracked_orphans(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::collections::VecDeque;
     use core::cell::RefCell;
     use dx_plan::resolve::QueryResult;
     use dx_testing::cli;
     use dx_testing::cli::strings;
-    use alloc::collections::VecDeque;
     use std::fs;
     use std::io;
 

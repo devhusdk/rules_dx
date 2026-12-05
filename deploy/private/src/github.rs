@@ -101,10 +101,7 @@ impl error::Error for GithubError {
         match *self {
             Self::CrateVersion(ref source) => Some(source),
             Self::Git(ref source) | Self::Gh(ref source) => Some(source),
-            Self::AssetSize {
-                ref source,
-                ..
-            } => Some(source),
+            Self::AssetSize { ref source, .. } => Some(source),
             Self::Notes(ref source) => Some(source),
             Self::Unresolved(_)
             | Self::NoFileName(_)
@@ -293,10 +290,7 @@ fn git_output(workspace: Option<&OsString>, args: &[&str]) -> Result<String, Git
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-pub(crate) fn resolve_tag(
-    tag: &str,
-    workspace: Option<&OsString>,
-) -> Result<String, GithubError> {
+pub(crate) fn resolve_tag(tag: &str, workspace: Option<&OsString>) -> Result<String, GithubError> {
     if tag != "current" {
         return Ok(tag.to_owned());
     }
@@ -977,6 +971,7 @@ pub(crate) fn github_main_checked(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stage::tempfile_stage_dir;
     use crate::test_support::*;
     use core::slice;
 

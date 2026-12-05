@@ -68,9 +68,8 @@ mod tests {
                 "shell {shell} must not splice hand-written candidates: {text}"
             );
         }
-        let unknown = args::render_completion("tcsh");
-        drop(unknown.expect_err("expected an error"));
-        assert!(unknown.unwrap_err().to_string().contains("unknown shell"));
+        let unknown = args::render_completion("tcsh").expect_err("expected an error");
+        assert!(unknown.to_string().contains("unknown shell"));
     }
 
     #[test]

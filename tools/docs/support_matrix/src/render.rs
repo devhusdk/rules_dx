@@ -1,5 +1,5 @@
+use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
-use std::collections::BTreeMap;
 
 use crate::{Facts, Row, RowPlatforms};
 

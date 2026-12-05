@@ -330,10 +330,7 @@ fn opam_live_pull_request(
         None,
     ) {
         Ok((_, value)) => Some(text_field(&value, "/sha")?),
-        Err(OpamError::Status {
-            status: 404,
-            ..
-        }) => None,
+        Err(OpamError::Status { status: 404, .. }) => None,
         Err(error) => return Err(error),
     };
     let mut put = serde_json::json!({
@@ -477,19 +474,13 @@ mod tests {
         );
         opam_check_identity(text, "demo", "1.0.0").expect("expected success");
         let name = opam_check_identity(text, "other", "1.0.0").expect_err("name");
-        assert!(matches!(
-            name,
-            OpamError::PackageMismatch { .. }
-        ));
+        assert!(matches!(name, OpamError::PackageMismatch { .. }));
         assert_eq!(
             name.to_string(),
             "package mismatch: opam file declares demo, BUILD declares other"
         );
         let version = opam_check_identity(text, "demo", "2.0.0").expect_err("version");
-        assert!(matches!(
-            version,
-            OpamError::VersionMismatch { .. }
-        ));
+        assert!(matches!(version, OpamError::VersionMismatch { .. }));
         assert_eq!(
             version.to_string(),
             "version mismatch: opam file declares 1.0.0, BUILD declares 2.0.0"

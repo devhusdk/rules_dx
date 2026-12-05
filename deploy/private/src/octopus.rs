@@ -129,21 +129,12 @@ impl OctopusError {
     pub(crate) fn step(&self) -> OctopusStep {
         match *self {
             Self::NoFileName { .. } | Self::Read(_) => OctopusStep::Push,
-            Self::BadSpaces { .. }
-            | Self::NoSpace { .. }
-            | Self::NoDefaultSpace => OctopusStep::Space,
-            Self::Transport {
-                ref step,
-                ..
+            Self::BadSpaces { .. } | Self::NoSpace { .. } | Self::NoDefaultSpace => {
+                OctopusStep::Space
             }
-            | Self::Rejected {
-                ref step,
-                ..
-            }
-            | Self::Status {
-                ref step,
-                ..
-            } => *step,
+            Self::Transport { ref step, .. }
+            | Self::Rejected { ref step, .. }
+            | Self::Status { ref step, .. } => *step,
         }
     }
 }
@@ -1182,13 +1173,7 @@ mod tests {
         let redirect = FakeOctopus::start(&[("GET /api/spaces/all", 302, "")]);
         let error_next = publish(&redirect, &package, &[], "").expect_err("redirect");
         assert!(
-            matches!(
-                error_next,
-                OctopusError::Status {
-                    status: 302,
-                    ..
-                }
-            ),
+            matches!(error_next, OctopusError::Status { status: 302, .. }),
             "{error_next}"
         );
     }

@@ -14,7 +14,7 @@ use quality_result::proto::FileEdits;
 use std::env;
 use std::fs;
 
-pub(super) fnmarkdown_links(
+pub(super) fn markdown_links(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -44,7 +44,7 @@ pub(super) fnmarkdown_links(
     })
 }
 
-pub(super) fnmarkdown_broken(
+pub(super) fn markdown_broken(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -58,7 +58,7 @@ pub(super) fnmarkdown_broken(
     })
 }
 
-pub(super) fnrustfmt_hinted(
+pub(super) fn rustfmt_hinted(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -84,7 +84,7 @@ pub(super) fnrustfmt_hinted(
     })
 }
 
-pub(super) fnrustfmt_defaults(
+pub(super) fn rustfmt_defaults(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -103,7 +103,7 @@ pub(super) fnrustfmt_defaults(
     })
 }
 
-pub(super) fnfailing_fix(
+pub(super) fn failing_fix(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -117,7 +117,7 @@ pub(super) fnfailing_fix(
     })
 }
 
-pub(super) fndeleting_fix(
+pub(super) fn deleting_fix(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -131,7 +131,7 @@ pub(super) fndeleting_fix(
     })
 }
 
-pub(super) fnbinary_fix(
+pub(super) fn binary_fix(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -146,7 +146,7 @@ pub(super) fnbinary_fix(
 }
 
 #[test]
-pub(super) fnreal_spawn_reports_missing_binaries() {
+pub(super) fn real_spawn_reports_missing_binaries() {
     real_spawn(
         &[OsString::from("/nonexistent-dx-tool-binary")],
         Path::new("/tmp"),
@@ -156,14 +156,14 @@ pub(super) fnreal_spawn_reports_missing_binaries() {
 }
 
 #[test]
-pub(super) fnsupports_follows_resolution() {
+pub(super) fn supports_follows_resolution() {
     let backend = backend_for("rustfmt", plain_tool(), rustfmt_defaults);
     assert!(backend.supports("rustfmt"));
     assert!(!backend.supports("lint-a"));
 }
 
 #[test]
-pub(super) fnrustfmt_pipeline_fixes_dirty_files_to_stable() {
+pub(super) fn rustfmt_pipeline_fixes_dirty_files_to_stable() {
     let backend = backend_for("rustfmt", rustfmt_tool(), roundtrip_rustfmt);
     let stages = vec![stage("rustfmt", &["rust"], &["src/main.rs"])];
     let files = vec![file("src/main.rs", "x  \ny\t")];
@@ -187,7 +187,7 @@ pub(super) fnrustfmt_pipeline_fixes_dirty_files_to_stable() {
 }
 
 #[test]
-pub(super) fnrustfmt_fix_keeps_module_siblings_available() {
+pub(super) fn rustfmt_fix_keeps_module_siblings_available() {
     let backend = backend_for("rustfmt", rustfmt_tool(), module_rustfmt);
     let stages = vec![stage("rustfmt", &["rust"], &["src/lib.rs", "src/child.rs"])];
     let files = vec![
@@ -204,7 +204,7 @@ pub(super) fnrustfmt_fix_keeps_module_siblings_available() {
 }
 
 #[test]
-pub(super) fnrustfmt_crate_root_with_unformatted_modules_is_fixable_for_every_producer() {
+pub(super) fn rustfmt_crate_root_with_unformatted_modules_is_fixable_for_every_producer() {
     let backend = backend_for("rustfmt", rustfmt_tool(), module_rustfmt);
     let stages = vec![stage(
         "rustfmt",
@@ -251,7 +251,7 @@ pub(super) fnrustfmt_crate_root_with_unformatted_modules_is_fixable_for_every_pr
 }
 
 #[test]
-pub(super) fnrustfmt_supporting_modules_resolve_but_are_never_owned() {
+pub(super) fn rustfmt_supporting_modules_resolve_but_are_never_owned() {
     let backend = backend_for("rustfmt", rustfmt_tool(), module_rustfmt);
     let stages = vec![stage("rustfmt", &["rust"], &["src/lib.rs"])];
     let files = vec![file("src/lib.rs", "mod child;  \n")];
@@ -277,19 +277,13 @@ pub(super) fnrustfmt_supporting_modules_resolve_but_are_never_owned() {
 }
 
 #[test]
-pub(super) fnrustfmt_missing_module_fails_with_rustfmt_stderr() {
+pub(super) fn rustfmt_missing_module_fails_with_rustfmt_stderr() {
     let backend = backend_for("rustfmt", rustfmt_tool(), module_rustfmt);
     let stages = vec![stage("rustfmt", &["rust"], &["src/lib.rs"])];
     let files = vec![file("src/lib.rs", "mod child;\n")];
     let err = run_real_pipeline("//core/quality:test", "format", &stages, &files, &backend)
         .expect_err("missing module fails");
-    assert!(
-        matches!(
-            err,
-            RunnerError::ToolExecution { .. }
-        ),
-        "{err}"
-    );
+    assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
     let text = err.to_string();
     let head = format!(
         "tool execution failed for rustfmt: rustfmt failed with exit 1: Error writing files: \
@@ -305,7 +299,7 @@ pub(super) fnrustfmt_missing_module_fails_with_rustfmt_stderr() {
 }
 
 #[test]
-pub(super) fnrustfmt_fix_without_context_reports_the_missing_module() {
+pub(super) fn rustfmt_fix_without_context_reports_the_missing_module() {
     let backend = backend_for("rustfmt", rustfmt_tool(), module_rustfmt);
     let err = backend
         .apply_fix("rustfmt", "src/lib.rs", "mod child;  \n", "format")
@@ -318,7 +312,7 @@ pub(super) fnrustfmt_fix_without_context_reports_the_missing_module() {
 }
 
 #[test]
-pub(super) fnrustfmt_fix_formats_the_passed_text_of_the_fixed_file() {
+pub(super) fn rustfmt_fix_formats_the_passed_text_of_the_fixed_file() {
     let backend = backend_for("rustfmt", rustfmt_tool(), module_rustfmt);
     let known = BTreeSet::from(["src/lib.rs".to_owned(), "src/child.rs".to_owned()]);
     let fixed = backend
@@ -328,7 +322,7 @@ pub(super) fnrustfmt_fix_formats_the_passed_text_of_the_fixed_file() {
 }
 
 #[test]
-pub(super) fnrustfmt_fix_stages_child_modules_as_empty_placeholders() {
+pub(super) fn rustfmt_fix_stages_child_modules_as_empty_placeholders() {
     let backend = backend_for("rustfmt", rustfmt_tool(), placeholder_children_rustfmt);
     let stages = vec![stage("rustfmt", &["rust"], &["src/lib.rs", "src/child.rs"])];
     let files = vec![
@@ -347,7 +341,7 @@ pub(super) fnrustfmt_fix_stages_child_modules_as_empty_placeholders() {
 }
 
 #[test]
-pub(super) fnplaceholders_cover_the_other_known_files_with_the_extensions() {
+pub(super) fn placeholders_cover_the_other_known_files_with_the_extensions() {
     let known: BTreeSet<String> = [
         "src/lib.rs",
         "src/child.rs",
@@ -368,7 +362,7 @@ pub(super) fnplaceholders_cover_the_other_known_files_with_the_extensions() {
 }
 
 #[test]
-pub(super) fnrustfmt_parent_relative_path_module_is_formatted() {
+pub(super) fn rustfmt_parent_relative_path_module_is_formatted() {
     let backend = backend_for("rustfmt", rustfmt_tool(), module_rustfmt);
     let stages = vec![stage(
         "rustfmt",
@@ -391,7 +385,7 @@ pub(super) fnrustfmt_parent_relative_path_module_is_formatted() {
 }
 
 #[test]
-pub(super) fnrustfmt_syntax_errors_keep_the_input_and_stay_diagnostics() {
+pub(super) fn rustfmt_syntax_errors_keep_the_input_and_stay_diagnostics() {
     let backend = backend_for("rustfmt", rustfmt_tool(), unclosed_rustfmt);
     let stages = vec![stage("rustfmt", &["rust"], &["src/lib.rs", "src/child.rs"])];
     let files = vec![
@@ -418,7 +412,7 @@ pub(super) fnrustfmt_syntax_errors_keep_the_input_and_stay_diagnostics() {
 }
 
 #[test]
-pub(super) fnrustfmt_unparsable_supporting_module_fails_the_check() {
+pub(super) fn rustfmt_unparsable_supporting_module_fails_the_check() {
     let backend = backend_for("rustfmt", rustfmt_tool(), unclosed_rustfmt);
     let stages = vec![stage("rustfmt", &["rust"], &["src/lib.rs"])];
     let files = vec![file("src/lib.rs", "mod child;\n")];
@@ -440,7 +434,7 @@ pub(super) fnrustfmt_unparsable_supporting_module_fails_the_check() {
 }
 
 #[test]
-pub(super) fnvale_pipeline_reports_without_rewriting() {
+pub(super) fn vale_pipeline_reports_without_rewriting() {
     let tool = RealTool {
         config_rel: Some("vdir/.vale.ini".to_owned()),
         tool_files: vec![(
@@ -472,7 +466,7 @@ pub(super) fnvale_pipeline_reports_without_rewriting() {
 }
 
 #[test]
-pub(super) fnmarkdown_check_reports_workspace_keyed_findings() {
+pub(super) fn markdown_check_reports_workspace_keyed_findings() {
     let backend = backend_for("markdown_check", plain_tool(), markdown_links);
     let mut inputs = BTreeMap::new();
     let _guide = inputs.insert("doc/guide.md".to_owned(), "# Guide\n\nBROKEN\n".to_owned());
@@ -490,7 +484,7 @@ pub(super) fnmarkdown_check_reports_workspace_keyed_findings() {
 }
 
 #[test]
-pub(super) fnmarkdown_check_pipeline_is_stable_without_rewriting() {
+pub(super) fn markdown_check_pipeline_is_stable_without_rewriting() {
     let backend = backend_for("markdown_check", plain_tool(), markdown_links);
     let stages = vec![stage("markdown_check", &["markdown"], &["doc/guide.md"])];
     let files = vec![file("doc/guide.md", "# Guide\n\nBROKEN\n")];
@@ -505,7 +499,7 @@ pub(super) fnmarkdown_check_pipeline_is_stable_without_rewriting() {
     encode_validated(&result).expect("result encodes");
 }
 
-pub(super) fnmarkdown_sibling_links(
+pub(super) fn markdown_sibling_links(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -537,7 +531,7 @@ pub(super) fnmarkdown_sibling_links(
 }
 
 #[test]
-pub(super) fnmarkdown_siblings_reach_the_checker_invocation() {
+pub(super) fn markdown_siblings_reach_the_checker_invocation() {
     let backend = backend_for("markdown_check", plain_tool(), markdown_sibling_links);
     let mut siblings = BTreeMap::new();
     let _unused = siblings.insert("LICENSE".to_owned(), "license text\n".to_owned());
@@ -562,7 +556,7 @@ pub(super) fnmarkdown_siblings_reach_the_checker_invocation() {
 }
 
 #[test]
-pub(super) fnmarkdown_siblings_stay_out_of_snapshots_and_stages() {
+pub(super) fn markdown_siblings_stay_out_of_snapshots_and_stages() {
     let backend = backend_for("markdown_check", plain_tool(), markdown_links);
     let stages = vec![stage("markdown_check", &["markdown"], &["doc/guide.md"])];
     let files = vec![file("doc/guide.md", "# Guide\n")];
@@ -648,7 +642,7 @@ fn resolve_inputs_are_staged_but_never_become_quality_sources() {
 }
 
 #[test]
-pub(super) fnsibling_colliding_with_a_source_fails() {
+pub(super) fn sibling_colliding_with_a_source_fails() {
     let backend = backend_for("markdown_check", plain_tool(), markdown_links);
     let stages = vec![stage("markdown_check", &["markdown"], &["doc/guide.md"])];
     let files = vec![file("doc/guide.md", "# Guide\n")];
@@ -669,7 +663,7 @@ pub(super) fnsibling_colliding_with_a_source_fails() {
 }
 
 #[test]
-pub(super) fnsibling_non_utf8_fails() {
+pub(super) fn sibling_non_utf8_fails() {
     let backend = backend_for("markdown_check", plain_tool(), markdown_links);
     let stages = vec![stage("markdown_check", &["markdown"], &["doc/guide.md"])];
     let files = vec![file("doc/guide.md", "# Guide\n")];
@@ -694,7 +688,7 @@ pub(super) fnsibling_non_utf8_fails() {
 }
 
 #[test]
-pub(super) fnstage_naming_a_sibling_fails_missing_file() {
+pub(super) fn stage_naming_a_sibling_fails_missing_file() {
     let backend = backend_for("markdown_check", plain_tool(), markdown_links);
     let stages = vec![stage(
         "markdown_check",
@@ -719,7 +713,7 @@ pub(super) fnstage_naming_a_sibling_fails_missing_file() {
 }
 
 #[test]
-pub(super) fnmarkdown_check_failure_fails_the_action() {
+pub(super) fn markdown_check_failure_fails_the_action() {
     let backend = backend_for("markdown_check", plain_tool(), markdown_broken);
     let err = backend
         .diagnose(
@@ -733,7 +727,7 @@ pub(super) fnmarkdown_check_failure_fails_the_action() {
 }
 
 #[test]
-pub(super) fnunknown_stage_tool_fails_real_validation() {
+pub(super) fn unknown_stage_tool_fails_real_validation() {
     let backend = backend_for("rustfmt", plain_tool(), rustfmt_defaults);
     let stages = vec![stage("nope", &["rust"], &["src/main.rs"])];
     let files = vec![file("src/main.rs", "x\n")];
@@ -746,7 +740,7 @@ pub(super) fnunknown_stage_tool_fails_real_validation() {
 }
 
 #[test]
-pub(super) fnbuildifier_lint_keeps_only_categorized_warnings() {
+pub(super) fn buildifier_lint_keeps_only_categorized_warnings() {
     let backend = backend_for("buildifier", plain_tool(), buildifier_plain);
     let findings = backend
         .diagnose("buildifier", "lint", &single("a.bzl", "x = 1\n"))
@@ -757,7 +751,7 @@ pub(super) fnbuildifier_lint_keeps_only_categorized_warnings() {
 }
 
 #[test]
-pub(super) fnbuildifier_format_keeps_only_format_findings() {
+pub(super) fn buildifier_format_keeps_only_format_findings() {
     let backend = backend_for("buildifier", plain_tool(), buildifier_plain);
     let findings = backend
         .diagnose("buildifier", "format", &single("a.bzl", "x = 1\n"))
@@ -768,7 +762,7 @@ pub(super) fnbuildifier_format_keeps_only_format_findings() {
 }
 
 #[test]
-pub(super) fnbuildifier_syntax_errors_survive_both_capabilities() {
+pub(super) fn buildifier_syntax_errors_survive_both_capabilities() {
     for capability in ["lint", "format"] {
         let backend = backend_for("buildifier", plain_tool(), buildifier_invalid);
         let findings = backend
@@ -781,7 +775,7 @@ pub(super) fnbuildifier_syntax_errors_survive_both_capabilities() {
 }
 
 #[test]
-pub(super) fnbuildifier_hint_runs_from_the_config_dir() {
+pub(super) fn buildifier_hint_runs_from_the_config_dir() {
     let tool = RealTool {
         config_rel: Some("cfg/.buildifier.json".to_owned()),
         tool_files: vec![("cfg/.buildifier.json".to_owned(), b"{}".to_vec())],
@@ -795,7 +789,7 @@ pub(super) fnbuildifier_hint_runs_from_the_config_dir() {
 }
 
 #[test]
-pub(super) fntaplo_lint_reports_syntax_blocks() {
+pub(super) fn taplo_lint_reports_syntax_blocks() {
     let backend = backend_for("taplo", plain_tool(), taplo_either);
     let findings = backend
         .diagnose("taplo", "lint", &single("a.toml", "a = 1\nb = \n"))
@@ -805,7 +799,7 @@ pub(super) fntaplo_lint_reports_syntax_blocks() {
 }
 
 #[test]
-pub(super) fntaplo_format_reports_unformatted_files() {
+pub(super) fn taplo_format_reports_unformatted_files() {
     let tool = RealTool {
         config_rel: Some("taplo.toml".to_owned()),
         tool_files: vec![("taplo.toml".to_owned(), b"".to_vec())],
@@ -820,7 +814,7 @@ pub(super) fntaplo_format_reports_unformatted_files() {
 }
 
 #[test]
-pub(super) fntaplo_config_that_is_a_source_uses_pipeline_text() {
+pub(super) fn taplo_config_that_is_a_source_uses_pipeline_text() {
     let tool = RealTool {
         config_rel: Some(".taplo.toml".to_owned()),
         tool_files: vec![(".taplo.toml".to_owned(), b"a = 1\n".to_vec())],
@@ -834,7 +828,7 @@ pub(super) fntaplo_config_that_is_a_source_uses_pipeline_text() {
 }
 
 #[test]
-pub(super) fntaplo_fix_of_a_config_source_uses_pipeline_text() {
+pub(super) fn taplo_fix_of_a_config_source_uses_pipeline_text() {
     let tool = RealTool {
         config_rel: Some(".taplo.toml".to_owned()),
         tool_files: vec![(".taplo.toml".to_owned(), b"b=2\n".to_vec())],
@@ -848,7 +842,7 @@ pub(super) fntaplo_fix_of_a_config_source_uses_pipeline_text() {
 }
 
 #[test]
-pub(super) fntaplo_pipeline_formats_a_config_source_to_stable() {
+pub(super) fn taplo_pipeline_formats_a_config_source_to_stable() {
     let tool = RealTool {
         config_rel: Some(".taplo.toml".to_owned()),
         tool_files: vec![(".taplo.toml".to_owned(), b"a = 1\n".to_vec())],
@@ -868,7 +862,7 @@ pub(super) fntaplo_pipeline_formats_a_config_source_to_stable() {
 }
 
 #[test]
-pub(super) fnrustfmt_hinted_config_reaches_the_tool() {
+pub(super) fn rustfmt_hinted_config_reaches_the_tool() {
     let tool = RealTool {
         config_rel: Some("hint.toml".to_owned()),
         edition: Some("2021".to_owned()),
@@ -887,7 +881,7 @@ pub(super) fnrustfmt_hinted_config_reaches_the_tool() {
 }
 
 #[test]
-pub(super) fnrustfmt_without_a_bound_config_fails_the_action() {
+pub(super) fn rustfmt_without_a_bound_config_fails_the_action() {
     let tool = RealTool {
         config_rel: None,
         ..rustfmt_tool()
@@ -903,7 +897,7 @@ pub(super) fnrustfmt_without_a_bound_config_fails_the_action() {
     assert!(err.to_string().contains("no bound config"));
 }
 
-pub(super) fnrustfmt_edition_passthrough(
+pub(super) fn rustfmt_edition_passthrough(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -927,7 +921,7 @@ pub(super) fnrustfmt_edition_passthrough(
 }
 
 #[test]
-pub(super) fnrustfmt_caller_edition_reaches_the_tool() {
+pub(super) fn rustfmt_caller_edition_reaches_the_tool() {
     let tool = RealTool {
         edition: Some("2018".to_owned()),
         ..bound_tool("rustfmt.toml", b"")
@@ -944,7 +938,7 @@ pub(super) fnrustfmt_caller_edition_reaches_the_tool() {
 }
 
 #[test]
-pub(super) fnrustfmt_without_edition_fails_the_action() {
+pub(super) fn rustfmt_without_edition_fails_the_action() {
     let backend = backend_for("rustfmt", bound_tool("rustfmt.toml", b""), rustfmt_defaults);
     let err = backend
         .diagnose(
@@ -962,7 +956,7 @@ pub(super) fnrustfmt_without_edition_fails_the_action() {
     assert!(fix_err.to_string().contains("request tool edition"));
 }
 
-pub(super) fngofumpt_lang_passthrough(
+pub(super) fn gofumpt_lang_passthrough(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -981,7 +975,7 @@ pub(super) fngofumpt_lang_passthrough(
 }
 
 #[test]
-pub(super) fngofumpt_check_and_fix_share_the_caller_lang() {
+pub(super) fn gofumpt_check_and_fix_share_the_caller_lang() {
     let backend = backend_for("gofumpt", gofumpt_tool(), gofumpt_lang_passthrough);
     let findings = backend
         .diagnose("gofumpt", "format", &single("a.go", "package a\n"))
@@ -993,7 +987,7 @@ pub(super) fngofumpt_check_and_fix_share_the_caller_lang() {
 }
 
 #[test]
-pub(super) fngofumpt_without_lang_fails_the_action() {
+pub(super) fn gofumpt_without_lang_fails_the_action() {
     let backend = backend_for("gofumpt", plain_tool(), gofumpt_lang_passthrough);
     let err = backend
         .diagnose("gofumpt", "format", &single("a.go", "package a\n"))
@@ -1007,7 +1001,7 @@ pub(super) fngofumpt_without_lang_fails_the_action() {
     assert!(fix_err.to_string().contains("--tool-edition"));
 }
 
-pub(super) fnno_spawn(
+pub(super) fn no_spawn(
     _: &[OsString],
     _: &Path,
     _: &[(OsString, OsString)],
@@ -1016,7 +1010,7 @@ pub(super) fnno_spawn(
 }
 
 #[test]
-pub(super) fnclippy_delegated_parses_upstream_file_without_spawning() {
+pub(super) fn clippy_delegated_parses_upstream_file_without_spawning() {
     let fixture = upstream_file("warn", DELEGATED_CLIPPY_WARN);
     let path = fixture.path().to_path_buf();
     let backend = backend_for("clippy", delegated_tool(path.clone()), no_spawn);
@@ -1039,7 +1033,7 @@ pub(super) fnclippy_delegated_parses_upstream_file_without_spawning() {
 }
 
 #[test]
-pub(super) fnclippy_delegated_related_context_resolves_against_declared_files() {
+pub(super) fn clippy_delegated_related_context_resolves_against_declared_files() {
     let report = concat!(
         r#"{"$message_type":"diagnostic","message":"mismatched types","code":{"code":"E0308","explanation":null},"level":"warning","spans":["#,
         r#"{"file_name":"src/a.rs","byte_start":0,"byte_end":1,"line_start":1,"line_end":1,"column_start":1,"column_end":2,"is_primary":true,"text":[],"label":"expected `i32`","suggested_replacement":null,"suggestion_applicability":null,"expansion":null},"#,
@@ -1070,7 +1064,7 @@ pub(super) fnclippy_delegated_related_context_resolves_against_declared_files() 
 }
 
 #[test]
-pub(super) fnclippy_delegated_fix_is_check_only() {
+pub(super) fn clippy_delegated_fix_is_check_only() {
     let fixture = upstream_file("fix", DELEGATED_CLIPPY_WARN);
     let path = fixture.path().to_path_buf();
     let backend = backend_for("clippy", delegated_tool(path.clone()), no_spawn);
@@ -1082,7 +1076,7 @@ pub(super) fnclippy_delegated_fix_is_check_only() {
 }
 
 #[test]
-pub(super) fnclippy_delegated_missing_file_fails_the_action() {
+pub(super) fn clippy_delegated_missing_file_fails_the_action() {
     let scratch = tempfile::Builder::new()
         .prefix("dx-delegated-clippy-")
         .tempdir_in(env::temp_dir())
@@ -1099,7 +1093,7 @@ pub(super) fnclippy_delegated_missing_file_fails_the_action() {
 }
 
 #[test]
-pub(super) fnclippy_delegated_empty_file_reports_no_findings() {
+pub(super) fn clippy_delegated_empty_file_reports_no_findings() {
     let fixture = upstream_file("empty", "");
     let path = fixture.path().to_path_buf();
     let backend = backend_for("clippy", delegated_tool(path.clone()), no_spawn);
@@ -1115,7 +1109,7 @@ pub(super) fnclippy_delegated_empty_file_reports_no_findings() {
 }
 
 #[test]
-pub(super) fnrustc_delegated_parses_upstream_file_without_spawning() {
+pub(super) fn rustc_delegated_parses_upstream_file_without_spawning() {
     let fixture = upstream_file("rustc-warn", DELEGATED_RUSTC_WARN);
     let path = fixture.path().to_path_buf();
     let backend = backend_for("rustc", delegated_tool(path.clone()), no_spawn);
@@ -1138,7 +1132,7 @@ pub(super) fnrustc_delegated_parses_upstream_file_without_spawning() {
 }
 
 #[test]
-pub(super) fnrustc_delegated_fix_is_check_only() {
+pub(super) fn rustc_delegated_fix_is_check_only() {
     let fixture = upstream_file("rustc-fix", DELEGATED_RUSTC_WARN);
     let path = fixture.path().to_path_buf();
     let backend = backend_for("rustc", delegated_tool(path.clone()), no_spawn);
@@ -1151,7 +1145,7 @@ pub(super) fnrustc_delegated_fix_is_check_only() {
 }
 
 #[test]
-pub(super) fnclang_tidy_without_upstream_context_fails_closed() {
+pub(super) fn clang_tidy_without_upstream_context_fails_closed() {
     let backend = backend_for("clang_tidy", plain_tool(), no_spawn);
     let error = backend
         .diagnose(
@@ -1171,7 +1165,7 @@ pub(super) fnclang_tidy_without_upstream_context_fails_closed() {
 }
 
 #[test]
-pub(super) fnxml_check_without_a_declared_binary_fails_closed() {
+pub(super) fn xml_check_without_a_declared_binary_fails_closed() {
     let scratch = tempfile::Builder::new()
         .prefix("dx-xml-check-missing-")
         .tempdir_in(env::temp_dir())
@@ -1185,17 +1179,14 @@ pub(super) fnxml_check_without_a_declared_binary_fails_closed() {
         .diagnose("xml_check", "lint", &single("a.xml", "<a/>\n"))
         .expect_err("xml_check without a binary is rejected");
     assert!(
-        matches!(
-            error,
-            RunnerError::ToolExecution { .. }
-        ),
+        matches!(error, RunnerError::ToolExecution { .. }),
         "{error}"
     );
     assert!(error.to_string().contains("xml_check"), "{error}");
 }
 
 #[test]
-pub(super) fnrustc_delegated_missing_file_fails_the_action() {
+pub(super) fn rustc_delegated_missing_file_fails_the_action() {
     let scratch = tempfile::Builder::new()
         .prefix("dx-delegated-rustc-")
         .tempdir_in(env::temp_dir())
@@ -1212,7 +1203,7 @@ pub(super) fnrustc_delegated_missing_file_fails_the_action() {
 }
 
 #[test]
-pub(super) fnrustc_delegated_empty_file_reports_no_findings() {
+pub(super) fn rustc_delegated_empty_file_reports_no_findings() {
     let fixture = upstream_file("rustc-empty", "");
     let path = fixture.path().to_path_buf();
     let backend = backend_for("rustc", delegated_tool(path.clone()), no_spawn);
@@ -1228,7 +1219,7 @@ pub(super) fnrustc_delegated_empty_file_reports_no_findings() {
 }
 
 #[test]
-pub(super) fnrustc_apply_is_check_only() {
+pub(super) fn rustc_apply_is_check_only() {
     let fixture = upstream_file("rustc-check-only", DELEGATED_RUSTC_WARN);
     let path = fixture.path().to_path_buf();
     let backend = backend_for("rustc", delegated_tool(path.clone()), no_spawn);
@@ -1241,7 +1232,7 @@ pub(super) fnrustc_apply_is_check_only() {
 }
 
 #[test]
-pub(super) fndiagnose_unknown_tool_fails() {
+pub(super) fn diagnose_unknown_tool_fails() {
     let backend = backend_for("rustfmt", plain_tool(), rustfmt_defaults);
     assert_eq!(
         backend.diagnose("nope", "format", &single("src/main.rs", "x\n")),
@@ -1258,7 +1249,7 @@ pub(super) fndiagnose_unknown_tool_fails() {
 }
 
 #[test]
-pub(super) fncustom_tool_ids_have_no_dispatch() {
+pub(super) fn custom_tool_ids_have_no_dispatch() {
     let backend = backend_for("custom", plain_tool(), rustfmt_defaults);
     let err = backend
         .diagnose("custom", "format", &single("src/main.rs", "x\n"))
@@ -1272,7 +1263,7 @@ pub(super) fncustom_tool_ids_have_no_dispatch() {
 }
 
 #[test]
-pub(super) fnspawn_failure_fails_the_action() {
+pub(super) fn spawn_failure_fails_the_action() {
     let backend = backend_for("rustfmt", rustfmt_tool(), missing_spawn);
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
@@ -1282,7 +1273,7 @@ pub(super) fnspawn_failure_fails_the_action() {
 }
 
 #[test]
-pub(super) fngrammar_failure_fails_the_action() {
+pub(super) fn grammar_failure_fails_the_action() {
     let backend = backend_for("buildifier", plain_tool(), garbage_stdout);
     let err = backend
         .diagnose("buildifier", "lint", &single("a.bzl", "x = 1\n"))
@@ -1291,7 +1282,7 @@ pub(super) fngrammar_failure_fails_the_action() {
 }
 
 #[test]
-pub(super) fntaplo_grammar_failure_fails_the_action() {
+pub(super) fn taplo_grammar_failure_fails_the_action() {
     let backend = backend_for("taplo", plain_tool(), taplo_garbage);
     let err = backend
         .diagnose("taplo", "lint", &single("a.toml", "a = 1\n"))
@@ -1304,7 +1295,7 @@ pub(super) fntaplo_grammar_failure_fails_the_action() {
 }
 
 #[test]
-pub(super) fnunplaceable_findings_fail_the_action() {
+pub(super) fn unplaceable_findings_fail_the_action() {
     let backend = backend_for("buildifier", plain_tool(), buildifier_far);
     let err = backend
         .diagnose("buildifier", "lint", &single("a.bzl", "x = 1\n"))
@@ -1313,7 +1304,7 @@ pub(super) fnunplaceable_findings_fail_the_action() {
 }
 
 #[test]
-pub(super) fnvale_without_config_fails_fast() {
+pub(super) fn vale_without_config_fails_fast() {
     let backend = backend_for("vale", plain_tool(), vale_hinted);
     let err = backend
         .diagnose("vale", "lint", &single("doc.md", "cotton\n"))

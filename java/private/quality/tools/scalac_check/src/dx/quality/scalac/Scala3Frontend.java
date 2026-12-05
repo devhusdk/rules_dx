@@ -31,17 +31,6 @@ final class Scala3Frontend {
 
   private Scala3Frontend() {}
 
-  /** The interface methods a diagnostic is read through. */
-  private record Accessors(
-      Method level,
-      Method message,
-      Method position,
-      Method line,
-      Method point,
-      Method source,
-      Method path,
-      Method content) {}
-
   /** Whether the compiler jars hold dotc. */
   /* default */ static boolean present(final ClassLoader loader) {
     return loader.getResource("dotty/tools/dotc/Driver.class") != null;
@@ -60,23 +49,32 @@ final class Scala3Frontend {
     final Class<?> diagnosticType = loader.loadClass("dotty.tools.dotc.interfaces.Diagnostic");
     final Class<?> positionType = loader.loadClass("dotty.tools.dotc.interfaces.SourcePosition");
     final Class<?> sourceType = loader.loadClass("dotty.tools.dotc.interfaces.SourceFile");
-    final Accessors accessors =
-        new Accessors(
-            diagnosticType.getMethod("level"),
-            diagnosticType.getMethod("message"),
-            diagnosticType.getMethod("position"),
-            positionType.getMethod("line"),
-            positionType.getMethod("point"),
-            positionType.getMethod("source"),
-            sourceType.getMethod("path"),
-            sourceType.getMethod("content"));
+    final Method level = diagnosticType.getMethod("level");
+    final Method message = diagnosticType.getMethod("message");
+    final Method position = diagnosticType.getMethod("position");
+    final Method line = positionType.getMethod("line");
+    final Method point = positionType.getMethod("point");
+    final Method source = positionType.getMethod("source");
+    final Method path = sourceType.getMethod("path");
+    final Method content = sourceType.getMethod("content");
 
     final InvocationHandler handler =
         (proxy, method, args) -> {
           if (Objects.equals(method.getName(), "report")) {
             final Object diagnostic = args[0];
             try {
-              final Entry found = entry(diagnostic, accessors, names);
+              final Entry found =
+                  entry(
+                      diagnostic,
+                      level,
+                      message,
+                      position,
+                      line,
+                      point,
+                      source,
+                      path,
+                      content,
+                      names);
               if (!SUMMARY.matcher(found.message()).matches()) {
                 entries.add(found);
               }
@@ -96,29 +94,38 @@ final class Scala3Frontend {
   }
 
   private static Entry entry(
-      final Object diagnostic, final Accessors m, final Map<String, String> names)
+      final Object diagnostic,
+      final Method level,
+      final Method message,
+      final Method position,
+      final Method line,
+      final Method point,
+      final Method source,
+      final Method path,
+      final Method content,
+      final Map<String, String> names)
       throws ReflectiveOperationException {
-    final int levelValue = ((Number) m.level().invoke(diagnostic)).intValue();
+    final int levelValue = ((Number) level.invoke(diagnostic)).intValue();
     final String severity =
         levelValue == ERROR ? "error" : levelValue == WARNING ? "warning" : "note";
-    final String text = String.valueOf(m.message().invoke(diagnostic));
+    final String text = String.valueOf(message.invoke(diagnostic));
     String file = "";
     long lineNumber = 0;
     long column = 0;
-    final Optional<?> pos = (Optional<?>) m.position().invoke(diagnostic);
+    final Optional<?> pos = (Optional<?>) position.invoke(diagnostic);
     if (pos.isPresent()) {
       final Object location = pos.get();
-      final Object src = m.source().invoke(location);
-      final String name = String.valueOf(m.path().invoke(src));
-      final char[] chars = (char[]) m.content().invoke(src);
-      final int offset = ((Number) m.point().invoke(location)).intValue();
+      final Object src = source.invoke(location);
+      final String name = String.valueOf(path.invoke(src));
+      final char[] chars = (char[]) content.invoke(src);
+      final int offset = ((Number) point.invoke(location)).intValue();
       if (offset >= 0 && offset <= chars.length) {
         int start = offset;
         while (start > 0 && chars[start - 1] != '\n') {
           start--;
         }
         file = names.getOrDefault(name, ScalacCheck.relative(name));
-        lineNumber = ((Number) m.line().invoke(location)).longValue() + 1;
+        lineNumber = ((Number) line.invoke(location)).longValue() + 1;
         column = offset - start + 1;
       }
     }

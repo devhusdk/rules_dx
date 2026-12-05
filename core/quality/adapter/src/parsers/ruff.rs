@@ -119,7 +119,7 @@ impl<'input> Mapper<'input> {
             }
             return Ok((start, end, diagnostic.message.clone()));
         };
-        let notebook = self.notebook(tool, checked)?;
+        let notebook = self.notebook(checked, tool)?;
         let place = |position: &TextPosition| {
             notebook
                 .locate(cell, position.line, position.column)

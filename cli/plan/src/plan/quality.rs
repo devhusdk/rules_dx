@@ -1,4 +1,3 @@
-#[cfg(test)]
 use dx_error::DxError;
 use dx_process::{ProtectedFlag, Scope, describe_scope, operation_summary, redact_url_credentials};
 
@@ -632,10 +631,10 @@ mod tests {
     use crate::plan::BAZEL_SETTINGS;
     use crate::plan::DOWNLOAD_TOPLEVEL_FLAG;
     use crate::resolve::{FakeQuery, resolve};
+    use alloc::collections::BTreeSet;
     use dx_error::ErrorKind;
     use dx_process::Scope;
     use dx_testing::cli::{graph_rule, graph_stdout, strings};
-    use alloc::collections::BTreeSet;
     use std::fs;
 
     const ANDROID_SDK_ASPECT: &str = "android/private/quality:android_sdk.bzl%android_sdk_aspect";

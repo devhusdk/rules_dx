@@ -139,9 +139,7 @@ impl EventLedger {
                 gaps.push(gap(&kind, &body, None));
             }
         }
-        for entry in &self.aborted {
-            let key = &entry.0;
-            let reason = &entry.1;
+        for (key, reason) in &self.aborted {
             if self.delivered.contains(key) {
                 continue;
             }
@@ -152,14 +150,22 @@ impl EventLedger {
             }
         }
         gaps.sort_by(|left, right| {
-            (&left.label, &left.kind, &left.aspect, left.run, left.shard, left.attempt).cmp(&(
-                &right.label,
-                &right.kind,
-                &right.aspect,
-                right.run,
-                right.shard,
-                right.attempt,
-            ))
+            (
+                &left.label,
+                &left.kind,
+                &left.aspect,
+                left.run,
+                left.shard,
+                left.attempt,
+            )
+                .cmp(&(
+                    &right.label,
+                    &right.kind,
+                    &right.aspect,
+                    right.run,
+                    right.shard,
+                    right.attempt,
+                ))
         });
         gaps
     }
@@ -248,10 +254,7 @@ mod tests {
             r#"{"id":{"targetCompleted":{"label":"//a:t","configuration":{"id":"c"}}},"children":[{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1,"configuration":{"id":"c"}}}]}"#,
             r#"{"id":{"testResult":{"configuration":{"id":"c"},"attempt":1,"shard":1,"run":1,"label":"//a:t"}},"testResult":{"status":"PASSED"}}"#,
         ]);
-        assert_eq!(
-            found.gaps(&["testResult"]),
-            Vec::<EventGap>::new()
-        );
+        assert_eq!(found.gaps(&["testResult"]), Vec::<EventGap>::new());
     }
 
     #[test]
@@ -325,9 +328,6 @@ mod tests {
     fn an_event_without_an_id_records_nothing_but_the_end() {
         let found = ledger(&[r#"{"lastMessage":true}"#]);
         assert!(found.ended());
-        assert_eq!(
-            found.gaps(&["targetCompleted"]),
-            Vec::<EventGap>::new()
-        );
+        assert_eq!(found.gaps(&["targetCompleted"]), Vec::<EventGap>::new());
     }
 }

@@ -1,5 +1,5 @@
 use alloc::collections::BTreeSet;
-use core::sync::LazyLock;
+use std::sync::LazyLock;
 
 use core::iter;
 use serde::{Deserialize, Serialize};
@@ -177,10 +177,7 @@ pub const ROOT_REF: &str = "root";
 pub fn license_choices(expression: &str) -> Vec<CdxLicenseChoice> {
     let trimmed = expression.trim();
     if crate::license_error("license", trimmed).is_some()
-        || matches!(
-            trimmed,
-            "" | crate::NOASSERTION | crate::NONE | "UNKNOWN"
-        )
+        || matches!(trimmed, "" | crate::NOASSERTION | crate::NONE | "UNKNOWN")
     {
         return Vec::new();
     }

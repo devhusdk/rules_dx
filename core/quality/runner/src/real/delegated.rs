@@ -434,10 +434,7 @@ impl RealBackend {
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|pair| pair.0.as_str())
-            .collect();
+        let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
             let bytes = std::fs::read(path)
@@ -464,10 +461,7 @@ impl RealBackend {
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|pair| pair.0.as_str())
-            .collect();
+        let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
             let bytes = std::fs::read(path)
@@ -522,10 +516,7 @@ impl RealBackend {
         prefix: &str,
         replay: ReplayParser,
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|pair| pair.0.as_str())
-            .collect();
+        let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
         if tool.upstream_diagnostics.is_empty() {
             return Err(execution(
                 tool_id,
@@ -630,10 +621,7 @@ impl RealBackend {
             parse,
             what,
         } = source;
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|pair| pair.0.as_str())
-            .collect();
+        let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
         if tool.upstream_diagnostics.is_empty() {
             return Err(execution(
                 tool_id,
@@ -726,10 +714,7 @@ impl RealBackend {
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|pair| pair.0.as_str())
-            .collect();
+        let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
             let bytes = std::fs::read(path)
@@ -801,10 +786,7 @@ impl RealBackend {
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|pair| pair.0.as_str())
-            .collect();
+        let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
             let bytes = std::fs::read(path)
@@ -831,10 +813,7 @@ impl RealBackend {
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|pair| pair.0.as_str())
-            .collect();
+        let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
         let &[ref path] = tool.upstream_diagnostics.as_slice() else {
             return Err(execution(
                 tool_id,
@@ -870,10 +849,7 @@ impl RealBackend {
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        let owned: Vec<&str> = pairs
-            .iter()
-            .map(|pair| pair.0.as_str())
-            .collect();
+        let owned: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
         let name: &'static str = match tool_id {
             "javac" => "javac",
             "kotlinc" => "kotlinc",
@@ -945,10 +921,7 @@ impl RealBackend {
         pairs: &[(String, PathBuf)],
         view: QmllintView,
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|pair| pair.0.as_str())
-            .collect();
+        let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
             let bytes = std::fs::read(path)
@@ -980,10 +953,7 @@ impl RealBackend {
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|pair| pair.0.as_str())
-            .collect();
+        let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
             let bytes = std::fs::read(path)
@@ -1007,10 +977,7 @@ impl RealBackend {
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|pair| pair.0.as_str())
-            .collect();
+        let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
             let bytes = std::fs::read(path)
@@ -1039,10 +1006,7 @@ impl RealBackend {
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|pair| pair.0.as_str())
-            .collect();
+        let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
         if tool.upstream_diagnostics.is_empty() {
             return Err(execution(
                 tool_id,

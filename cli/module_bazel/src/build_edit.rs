@@ -45,7 +45,11 @@ pub fn edited_targets(old: &str, new: &str) -> Option<BTreeSet<String>> {
     let changed = old_entries
         .iter()
         .filter(|entry| !new_keys.contains(&entry.key))
-        .chain(new_entries.iter().filter(|entry| !old_keys.contains(&entry.key)));
+        .chain(
+            new_entries
+                .iter()
+                .filter(|entry| !old_keys.contains(&entry.key)),
+        );
     for entry in changed {
         match &entry.kind {
             &Kind::Target(ref name) => {
@@ -64,7 +68,10 @@ pub fn edited_targets(old: &str, new: &str) -> Option<BTreeSet<String>> {
         .collect();
     loop {
         let mut next = dirty.clone();
-        for entry in new_entries.iter().filter(|entry| !entry.reads.is_disjoint(&dirty)) {
+        for entry in new_entries
+            .iter()
+            .filter(|entry| !entry.reads.is_disjoint(&dirty))
+        {
             match &entry.kind {
                 &Kind::Target(ref name) => {
                     targets.insert(name.clone());
@@ -194,8 +201,8 @@ fn target_name(expr: &AstExpr) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use alloc::collections::BTreeSet;
     use super::edited_targets;
+    use alloc::collections::BTreeSet;
 
     const BASE: &str = r#"
 load("//rules:defs.bzl", "lib", "pkg")

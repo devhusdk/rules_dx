@@ -108,7 +108,7 @@ fn unquote(raw: &str) -> String {
             Some(digit @ b'0'..=b'7') => {
                 let mut value = u32::from(digit - b'0');
                 for _ in 0_u8..2_u8 {
-                    let Some(&(next @ b'0'..=b'7')) = chars.peek() else {
+                    let Some(&next @ b'0'..=b'7') = chars.peek() else {
                         break;
                     };
                     value = value * 8 + u32::from(next - b'0');
@@ -200,7 +200,9 @@ fn find_key<'input, V>(map: &'input BTreeMap<String, V>, key: &str) -> Option<&'
         return Some(value);
     }
     let lower = key.to_lowercase();
-    let mut matches = map.iter().filter(|&(candidate, _)| candidate.to_lowercase() == lower);
+    let mut matches = map
+        .iter()
+        .filter(|&(candidate, _)| candidate.to_lowercase() == lower);
     match (matches.next(), matches.next()) {
         (Some((_, value)), None) => Some(value),
         _ => None,

@@ -764,7 +764,7 @@ fn qualify_blocks_every_later_check_when_extraction_fails() {
         assert_failed(&record, name, "blocked: extract failed");
     }
     assert_eq!(check_names(&record), CHECKS);
-    assert_eq!(record.members, [] as [cell::Member; 0]);
+    assert_eq!(record.members, [] as [Member; 0]);
     fs::remove_file(&fixture.inputs.archive).expect("rm");
     let record_2 = qualify(
         &QualifyInputs {
@@ -1680,10 +1680,7 @@ fn cell_errors_keep_their_sources() {
         .map_err(CellError::from)
         .expect_err("parent is a file");
     assert!(
-        matches!(
-            write,
-            CellError::Io(PathIoError::Write { .. })
-        ),
+        matches!(write, CellError::Io(PathIoError::Write { .. })),
         "{write:?}"
     );
     assert!(write.to_string().starts_with("cannot write"), "{write}");

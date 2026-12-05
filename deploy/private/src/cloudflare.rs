@@ -231,10 +231,7 @@ impl error::Error for PagesError {
             Self::List(ref source) => Some(source),
             Self::Stat { ref source, .. }
             | Self::BrokenSymlink { ref source, .. }
-            | Self::SiteMissing {
-                ref source,
-                ..
-            }
+            | Self::SiteMissing { ref source, .. }
             | Self::Stage { ref source, .. } => Some(source),
             Self::MalformedOutput(ref source) => Some(source),
             Self::Identity(_)
@@ -1626,18 +1623,12 @@ exit 7
         let control = site(&[("index.html", "x"), ("a\u{1}b", "x")]);
         assert!(matches!(
             pages_scan_site(control.path()).expect_err("control"),
-            PagesError::UnsafePath {
-                control: true,
-                ..
-            }
+            PagesError::UnsafePath { control: true, .. }
         ));
         let slash = site(&[("index.html", "x"), ("a\\b", "x")]);
         assert!(matches!(
             pages_scan_site(slash.path()).expect_err("backslash"),
-            PagesError::UnsafePath {
-                control: false,
-                ..
-            }
+            PagesError::UnsafePath { control: false, .. }
         ));
         let special = site(&[("index.html", "x")]);
         let made = Command::new("mkfifo")

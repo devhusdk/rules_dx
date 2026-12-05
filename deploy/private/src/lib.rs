@@ -72,11 +72,23 @@ pub use stage::*;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::conan::CONAN_GATE;
+    use crate::cpan::CPAN_GATE;
+    use crate::crates::{CRATES_GATE, crates_main};
     use crate::github::{
         GITHUB_GATE, GoApi, Notes, ReleaseBody, Signing, github_main, github_main_checked,
         github_release_command,
     };
+    use crate::hackage::HACKAGE_GATE;
+    use crate::hex::HEX_GATE;
+    use crate::luarocks::LUAROCKS_GATE;
+    use crate::maven::MAVEN_GATE;
     use crate::maven::tests::central_pom;
+    use crate::nuget::{NUGET_GATE, nuget_main};
+    use crate::oci::{OCI_GATE, oci_build_layout};
+    use crate::opam::OPAM_GATE;
+    use crate::packagist::PACKAGIST_GATE;
+    use crate::rubygems::RUBYGEMS_GATE;
     use crate::run::OwnerGate;
     use crate::test_support::*;
     use alloc::collections::BTreeSet;

@@ -1,4 +1,3 @@
-#[cfg(test)]
 use dx_error::DxError;
 use dx_path::label::{Label, Repo};
 use dx_process::describe_scope;

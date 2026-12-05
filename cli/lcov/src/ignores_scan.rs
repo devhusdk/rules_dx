@@ -1,5 +1,5 @@
-use core::sync::LazyLock;
 use regex::Regex;
+use std::sync::LazyLock;
 
 use crate::lang::{LineComment, has_suffix, line_comment_syntax};
 

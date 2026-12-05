@@ -1,9 +1,11 @@
 //! The crate.
+extern crate alloc;
+
 #[cfg(test)]
 mod tests {
+    use alloc::collections::BTreeSet;
     use dx_docs_serve::{Handle, Site};
     use dx_site_check::rendered::asset;
-    use std::collections::BTreeSet;
     use std::fs;
     use std::io::{Read as _, Write as _};
     use std::net::TcpStream;

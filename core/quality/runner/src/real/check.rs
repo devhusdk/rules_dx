@@ -561,10 +561,11 @@ pub(super) fn group_by_parent(root: &Path, pairs: &[(String, PathBuf)]) -> DirGr
         } else {
             format!("{dir}/{name}")
         };
-        groups
-            .entry(dir)
-            .or_default()
-            .push((name, joined, absolute.to_string_lossy().into_owned()));
+        groups.entry(dir).or_default().push((
+            name,
+            joined,
+            absolute.to_string_lossy().into_owned(),
+        ));
     }
     for members in groups.values_mut() {
         members.sort();

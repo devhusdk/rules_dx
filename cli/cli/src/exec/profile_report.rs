@@ -312,7 +312,10 @@ fn seconds(micros: u64) -> String {
 }
 
 const fn percent(part: u64, total: u64) -> u64 {
-    part.saturating_mul(100).checked_div(total).unwrap_or(0)
+    match part.saturating_mul(100).checked_div(total) {
+        Some(share) => share,
+        None => 0,
+    }
 }
 
 #[expect(clippy::cast_precision_loss, reason = "display only")]

@@ -95,6 +95,13 @@ pub const CLEAN_ENTRIES: [&str; 16] = [
     SKIPPED_TARGETS,
 ];
 
+/// Whether a local dir entry holds only state dx rebuilds.
+#[must_use]
+#[inline]
+pub fn rebuilt_local_entry(entry: &str) -> bool {
+    CLEAN_ENTRIES.contains(&entry) || LOCAL_ENTRIES.contains(&entry) || entry == LAUNCHER
+}
+
 #[must_use]
 /// Dx dir.
 #[inline]
@@ -177,6 +184,20 @@ mod tests {
         assert_ne!(SYNC_FINGERPRINT, FINGERPRINT);
         assert!(LOCAL_ENTRIES.contains(&SYNC_FINGERPRINT));
         assert!(CLEAN_ENTRIES.contains(&SYNC_FINGERPRINT));
+    }
+
+    #[test]
+    fn only_dx_state_is_rebuilt_and_user_data_is_not() {
+        for entry in CLEAN_ENTRIES
+            .iter()
+            .chain(&LOCAL_ENTRIES)
+            .chain(&[LAUNCHER])
+        {
+            assert!(rebuilt_local_entry(entry), "{entry}");
+        }
+        for kept in [FUZZ, BENCH, ADVISORY, TIMINGS, "notes", ""] {
+            assert!(!rebuilt_local_entry(kept), "{kept}");
+        }
     }
 
     #[test]

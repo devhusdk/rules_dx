@@ -946,17 +946,21 @@ fn may_enter(uid: u32, groups: &[u32], dir: &Path) -> bool {
     use std::os::unix::fs::MetadataExt as _;
     dir.ancestors().all(|step| {
         fs::metadata(step).map_or(true, |meta| {
-            let mode = meta.mode();
-            let bit = if meta.uid() == uid {
-                0o100
-            } else if groups.contains(&meta.gid()) {
-                0o010
-            } else {
-                0o001
-            };
-            mode & bit != 0
+            mode_lets_in(meta.mode(), (meta.uid(), meta.gid()), uid, groups)
         })
     })
+}
+
+#[cfg(unix)]
+fn mode_lets_in(mode: u32, (owner, group): (u32, u32), uid: u32, groups: &[u32]) -> bool {
+    let need = if owner == uid {
+        0o100
+    } else if groups.contains(&group) {
+        0o010
+    } else {
+        0o005
+    };
+    mode & need == need
 }
 
 #[cfg(not(unix))]
@@ -973,7 +977,11 @@ fn verdict<'seen>(seen: impl Iterator<Item = &'seen Seen>, dir: &Path) -> Option
                 return Some(true);
             }
             Seen::Foreign(ref other) => {
-                if other.mounts.iter().any(|path| path.starts_with(&root)) {
+                if other
+                    .mounts
+                    .iter()
+                    .any(|path| path.starts_with(&root) || root.starts_with(path))
+                {
                     return Some(true);
                 }
                 if other
@@ -1246,7 +1254,10 @@ fn other_mounts(proc_dir: &Path, own: &OwnMounts<'_>) -> io::Result<Vec<PathBuf>
         return Ok(Vec::new());
     }
     let mountinfo = fs::read_to_string(proc_dir.join("mountinfo"))?;
-    Ok(host_paths(&parse_mounts(&mountinfo), own.mounts))
+    Ok(host_paths(&parse_mounts(&mountinfo), own.mounts)
+        .iter()
+        .map(|path| resolved(path))
+        .collect())
 }
 
 #[cfg(target_os = "linux")]
@@ -1648,7 +1659,52 @@ mod tests {
         assert_eq!(verdict(plain(stranger, Vec::new())), Some(false));
         fs::set_permissions(&slot, fs::Permissions::from_mode(0o600)).expect("closed");
         assert_eq!(verdict(plain(owner, Vec::new())), Some(false));
+        assert_eq!(
+            verdict(Foreign::new(
+                0,
+                Vec::new(),
+                vec![scratch.path().to_path_buf()]
+            )),
+            Some(true)
+        );
+        assert_eq!(
+            verdict(Foreign::new(0, Vec::new(), vec![slot.clone()])),
+            Some(true)
+        );
+        let sibling = slot.with_file_name("30");
+        assert_eq!(
+            verdict(Foreign::new(
+                0,
+                Vec::new(),
+                vec![sibling.clone(), sibling.join("src")]
+            )),
+            Some(false)
+        );
         fs::set_permissions(&slot, fs::Permissions::from_mode(0o755)).expect("restore");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn another_user_lets_itself_in_only_through_owner_group_or_readable_other_bits() {
+        let owner = (1000, 1000);
+        let cases = [
+            (0o700, 1000, &[][..], true),
+            (0o600, 1000, &[], false),
+            (0o710, 2000, &[1000][..], true),
+            (0o701, 2000, &[1000][..], false),
+            (0o711, 2000, &[], false),
+            (0o751, 2000, &[], false),
+            (0o704, 2000, &[], false),
+            (0o705, 2000, &[], true),
+            (0o755, 2000, &[], true),
+        ];
+        for (mode, uid, groups, want) in cases {
+            assert_eq!(
+                mode_lets_in(mode, owner, uid, groups),
+                want,
+                "{mode:o} {uid}"
+            );
+        }
     }
 
     #[cfg(target_os = "linux")]
@@ -1769,6 +1825,34 @@ mod tests {
         let _child = proc.process(101, 100, Some(&released));
         let with_child = linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref());
         assert_eq!(with_child.inside_besides_ancestors(&released), Some(true));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_mount_through_a_symlink_counts_where_the_link_points() {
+        let scratch = dx_test_scratch::scratch("dx-wt-mountlink-").unwrap();
+        let slot = resolved(&scratch.path().join("pool/3"));
+        fs::create_dir_all(slot.join("src")).expect("slot");
+        let link = scratch.path().join("alias");
+        symlink(&slot, &link).expect("alias");
+        let proc = FakeProc {
+            root: scratch.path().join("proc"),
+        };
+        let _init = proc.process(1, 0, Some(Path::new("/")));
+        let _dx = proc.caller(100, 1, Some(Path::new("/")));
+        let container = proc.process(200, 1, Some(Path::new("/")));
+        fs::write(
+            container.join("mountinfo"),
+            format!(
+                "1 0 0:90 / / rw - overlay overlay rw\n2 1 8:1 {} /work rw - ext4 /dev/sda1 rw\n",
+                link.join("src").display()
+            ),
+        )
+        .expect("container mounts");
+        assert_eq!(
+            linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref()).inside(&slot),
+            Some(true)
+        );
     }
 
     #[cfg(target_os = "linux")]

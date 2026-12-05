@@ -1,0 +1,9 @@
+producer //core/quality/testdata:matrix_api_spec_lint_clean
+capability LINT
+stages 1
+stage redocly classes=api_spec sources=core/quality/tests/fixtures/consumer_policy/api_spec_module/clean.yaml
+completed_rounds 1
+convergence STABLE
+initial 0
+terminal 0
+replacements 0

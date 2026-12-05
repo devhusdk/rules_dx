@@ -129,6 +129,17 @@ def _lint_cases():
     ]
 
 CONFIGS_CASES = _lint_cases() + [
+    matrix_case(
+        name = "matrix_api_spec_lint_clean",
+        capability = "lint",
+        tool = "redocly",
+        binary = "//javascript/private/quality/bin:redocly",
+        source_class = "api_spec",
+        srcs = ["//core/quality/tests/fixtures/consumer_policy:api_spec_module"],
+        path = "core/quality/tests/fixtures/consumer_policy/api_spec_module/clean.yaml",
+        config = "//core/quality/configs/redocly:config.yaml",
+        tags = ["block-network"],
+    ),
     _lint_case(
         "matrix_dockerfile_lint_guard",
         _HADOLINT_GUARD,

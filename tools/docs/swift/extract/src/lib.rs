@@ -4,6 +4,7 @@ extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::error::Error;
+use core::fmt::{self, Write as _};
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
@@ -12,7 +13,6 @@ use documentation_ir::tool::{
     FlagError, PathIoError, Source, SourcesError, WriteShardError, parse_sources, path_io,
 };
 use serde_json::Value;
-use core::fmt::{self, Write as _};
 use std::path::Path;
 
 const KEY_CONFIG: &str = "swift.config";

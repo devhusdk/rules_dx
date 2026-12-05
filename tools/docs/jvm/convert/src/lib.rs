@@ -1,6 +1,5 @@
 //! JVM documentation JSON converter.
 
-
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};

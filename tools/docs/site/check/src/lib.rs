@@ -1,6 +1,5 @@
 //! Checks that every link, anchor and API page a docs site names really exists.
 
-
 extern crate alloc;
 
 pub mod rendered;
@@ -276,7 +275,9 @@ impl Display for CheckError {
             }
             Self::NoSymbols => f.write_str("shard names no symbols"),
             Self::MissingApiPage { ref id } => write!(f, "missing API page for {id}"),
-            Self::RecordUrl { ref url } => write!(f, "search record url '{url}' has no rendered page"),
+            Self::RecordUrl { ref url } => {
+                write!(f, "search record url '{url}' has no rendered page")
+            }
             Self::EmptyLinkTarget => f.write_str("empty link target"),
             Self::DanglingAnchor { ref target } => write!(f, "dangling anchor '{target}'"),
             Self::DanglingLink { ref target } => write!(f, "dangling link '{target}'"),
@@ -530,11 +531,7 @@ fn common_root(paths: &[String]) -> String {
         return String::new();
     };
     for dir in dirs {
-        let shared = common
-            .iter()
-            .zip(&dir)
-            .take_while(|&(a, b)| a == b)
-            .count();
+        let shared = common.iter().zip(&dir).take_while(|&(a, b)| a == b).count();
         common.truncate(shared);
     }
     common.join("/")

@@ -1,6 +1,5 @@
 //! Runs dx-bench tests and compares their results with a baseline.
 
-
 use core::iter;
 use dx_bep::{TestResultRecord, collect_test_events};
 use dx_error::DxError;

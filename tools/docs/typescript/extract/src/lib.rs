@@ -1,6 +1,5 @@
 //! Converts `TypeDoc` JSON into one validated `DocIr` shard.
 
-
 mod convert;
 mod types;
 

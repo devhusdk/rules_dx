@@ -1,6 +1,5 @@
 //! Validates the consumer workflow inputs and renders the job outputs the matrix reads.
 
-
 extern crate alloc;
 
 use alloc::collections::BTreeMap;

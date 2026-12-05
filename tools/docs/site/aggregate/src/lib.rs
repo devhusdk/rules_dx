@@ -1,6 +1,5 @@
 //! Renders `DocIr` shards into API pages, an index, a SUMMARY fragment and search records.
 
-
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -581,10 +580,7 @@ fn push_relation_lines(
             continue;
         }
         if !ids.is_empty() {
-            let links: Vec<String> = ids
-                .iter()
-                .map(|id| link(from, id, known, titles))
-                .collect();
+            let links: Vec<String> = ids.iter().map(|id| link(from, id, known, titles)).collect();
             writeln!(text, "{label}: {}\n", links.join(", ")).unwrap_or_default();
         }
     }

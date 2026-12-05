@@ -43,7 +43,10 @@ fn main() -> ExitCode {
     {
         Ok(run) => run,
         Err(error) => {
-            drop(writeln!(io::stderr(), "e2e-expect: bazel cannot start: {error}"));
+            drop(writeln!(
+                io::stderr(),
+                "e2e-expect: bazel cannot start: {error}"
+            ));
             return ExitCode::FAILURE;
         }
     };
@@ -55,7 +58,10 @@ fn main() -> ExitCode {
     match judge(expectation, run.status.success(), &needle, &output) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            drop(writeln!(io::stderr(), "e2e-expect: {dir}: {message}\n{output}"));
+            drop(writeln!(
+                io::stderr(),
+                "e2e-expect: {dir}: {message}\n{output}"
+            ));
             ExitCode::FAILURE
         }
     }

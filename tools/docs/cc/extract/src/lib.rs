@@ -318,7 +318,13 @@ fn block(node: &Node, blocks: &mut Vec<String>, described: &mut Described) {
     inline(node, &mut text);
     let trimmed = text.trim();
     if !trimmed.is_empty() {
-        blocks.push(trimmed.lines().map(str::trim).collect::<Vec<_>>().join("\n"));
+        blocks.push(
+            trimmed
+                .lines()
+                .map(str::trim)
+                .collect::<Vec<_>>()
+                .join("\n"),
+        );
     }
     for child in node.nodes() {
         match child.name.as_str() {

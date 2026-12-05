@@ -301,7 +301,10 @@ fn purl_parts(locator: &str) -> Option<(&str, Option<&str>)> {
         Some((head, version)) if !version.contains('/') => (head, Some(version)),
         _ => (rest, None),
     };
-    let name = name_path.rsplit('/').next().filter(|name| !name.is_empty())?;
+    let name = name_path
+        .rsplit('/')
+        .next()
+        .filter(|name| !name.is_empty())?;
     Some((name, version.filter(|version| !version.is_empty())))
 }
 

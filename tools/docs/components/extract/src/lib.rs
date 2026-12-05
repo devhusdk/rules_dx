@@ -1,6 +1,5 @@
 //! Converts component metadata JSON into one validated `DocIr` shard.
 
-
 extern crate alloc;
 
 mod convert;

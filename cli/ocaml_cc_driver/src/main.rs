@@ -14,8 +14,10 @@ fn main() {
         process::exit(ocaml_cc_driver::run_tool(&argv0, args.collect()));
     }
     if args.next().is_none_or(|arg| arg != SUBCOMMAND) {
-        let _ignored: io::Result<()> =
-            writeln!(io::stderr(), "{SUBCOMMAND}: the first argument must be {SUBCOMMAND}");
+        let _ignored: io::Result<()> = writeln!(
+            io::stderr(),
+            "{SUBCOMMAND}: the first argument must be {SUBCOMMAND}"
+        );
         process::exit(EXIT_USAGE);
     }
     let dune_args: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();

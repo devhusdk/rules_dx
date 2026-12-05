@@ -1,6 +1,5 @@
 //! Python griffe JSON extractor.
 
-
 extern crate alloc;
 
 #[cfg(test)]
@@ -103,8 +102,7 @@ const fn usage() -> &'static str {
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
-    let mut flags =
-        tool::flags(args, &["--json", "--package", "--root", "--srcs", "--out"])?;
+    let mut flags = tool::flags(args, &["--json", "--package", "--root", "--srcs", "--out"])?;
     let json = flags.one("--json")?;
     let package = flags.one("--package")?;
     let root = flags.one("--root")?;
@@ -189,7 +187,11 @@ fn members(object: &Value) -> BTreeMap<&str, &Value> {
     object
         .get("members")
         .and_then(Value::as_object)
-        .map(|map| map.iter().map(|(key, value)| (key.as_str(), value)).collect())
+        .map(|map| {
+            map.iter()
+                .map(|(key, value)| (key.as_str(), value))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -255,7 +257,12 @@ fn render_parameters(parameters: &[Value], in_class: bool) -> String {
     let mut keyword_marker_needed = true;
     let mut after_positional_only = false;
     let mut shown: Vec<&Value> = parameters.iter().collect();
-    if in_class && matches!(shown.first().map(|param| text(param, "name")), Some("self" | "cls")) {
+    if in_class
+        && matches!(
+            shown.first().map(|param| text(param, "name")),
+            Some("self" | "cls")
+        )
+    {
         let _removed = shown.remove(0);
     }
     for (index, parameter) in shown.iter().enumerate() {
@@ -362,7 +369,10 @@ fn join_id(package: &str, path: &str) -> String {
     format!("{LANGUAGE}:{package}:{qualified}")
 }
 
-fn returns_of<'val>(def: &'val Value, incomplete: &mut Vec<String>) -> (Option<Returns>, &'val str) {
+fn returns_of<'val>(
+    def: &'val Value,
+    incomplete: &mut Vec<String>,
+) -> (Option<Returns>, &'val str) {
     let annotation = def
         .get("returns")
         .and_then(Value::as_str)

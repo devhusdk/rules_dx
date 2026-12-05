@@ -103,14 +103,23 @@ impl Node {
     fn files(&self) -> Vec<(String, String)> {
         match *self {
             Self::File { ref path, ref hash } => vec![(path.clone(), hash.clone())],
-            Self::Directory { ref files, ref path } if files.is_empty() => {
+            Self::Directory {
+                ref files,
+                ref path,
+            } if files.is_empty() => {
                 vec![(path.clone(), String::new())]
             }
-            Self::Directory { ref files, ref path } => files
+            Self::Directory {
+                ref files,
+                ref path,
+            } => files
                 .iter()
                 .map(|entry| (child_path(path, &entry.0), entry.1.clone()))
                 .collect(),
-            Self::Symlink { ref path, ref target } => {
+            Self::Symlink {
+                ref path,
+                ref target,
+            } => {
                 vec![(path.clone(), format!("-> {target}"))]
             }
             Self::Set { .. } | Self::Runfiles { .. } => Vec::new(),
@@ -120,12 +129,18 @@ impl Node {
     fn output(&self) -> Option<(&str, String)> {
         match *self {
             Self::File { ref path, ref hash } => Some((path.as_str(), hash.clone())),
-            Self::Directory { ref files, ref path } => {
+            Self::Directory {
+                ref files,
+                ref path,
+            } => {
                 let mut hashes: Vec<&str> = files.iter().map(|entry| entry.1.as_str()).collect();
                 hashes.sort_unstable();
                 Some((path.as_str(), hashes.join(" ")))
             }
-            Self::Symlink { ref path, ref target } => Some((path.as_str(), target.clone())),
+            Self::Symlink {
+                ref path,
+                ref target,
+            } => Some((path.as_str(), target.clone())),
             Self::Set { .. } | Self::Runfiles { .. } => None,
         }
     }

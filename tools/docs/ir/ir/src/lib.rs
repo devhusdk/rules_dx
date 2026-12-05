@@ -1,6 +1,5 @@
 //! The documentation IR: shard validation, encoding and symbol id escaping.
 
-
 extern crate alloc;
 
 pub mod json;

@@ -1,6 +1,5 @@
 //! Go module file parsing and editing.
 
-
 extern crate alloc;
 
 #[cfg(test)]

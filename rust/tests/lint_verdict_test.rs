@@ -24,7 +24,10 @@ mod tests {
             diagnostics: "DX_DIRTY_DIAGNOSTICS",
             debt: "1",
             code: 0,
-            stderr: &["clippy::len_zero", "allowed by rust/private/quality/clippy_debt.bzl"],
+            stderr: &[
+                "clippy::len_zero",
+                "allowed by rust/private/quality/clippy_debt.bzl",
+            ],
         },
         Case {
             lint: "DX_CLEAN_LINT",

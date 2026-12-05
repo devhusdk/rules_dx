@@ -655,13 +655,7 @@ mod tests {
             m.errors[1].package = Some("/abs".into());
             m
         });
-        assert!(
-            matches!(
-                result,
-                Err(Error::BadPath { .. })
-            ),
-            "{result:?}"
-        );
+        assert!(matches!(result, Err(Error::BadPath { .. })), "{result:?}");
         let mut m = failed(Mode::Default);
         m.errors[1].package = Some(String::new());
         assert_eq!(validate(&m), Ok(()));
@@ -738,10 +732,7 @@ mod tests {
         ] {
             let mut manifest = sample(Mode::Check);
             manifest.files[0].path = path.into();
-            assert!(matches!(
-                validate(&manifest),
-                Err(Error::BadPath { .. })
-            ));
+            assert!(matches!(validate(&manifest), Err(Error::BadPath { .. })));
         }
         assert_error(
             sample(Mode::Check),

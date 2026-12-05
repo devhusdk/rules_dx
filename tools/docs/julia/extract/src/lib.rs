@@ -1,6 +1,5 @@
 //! Julia Documenter JSON extractor.
 
-
 extern crate alloc;
 
 #[cfg(test)]

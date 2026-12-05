@@ -1,6 +1,5 @@
 //! Fingerprints prebuilt archive inputs and renders their index.
 
-
 extern crate alloc;
 
 use alloc::collections::BTreeMap;

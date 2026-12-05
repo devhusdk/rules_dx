@@ -17,8 +17,8 @@ use dx_output::{
     command_started, notice_event, slot_event, summary_event,
 };
 use dx_plan::args::Invocation;
-use dx_process::rc;
 use dx_plan::slots::{self, admit};
+use dx_process::rc;
 use dx_worktree::bazel;
 use dx_worktree::host::{Host, SystemHost};
 use dx_worktree::ops::{self, AddRequest, Added, Listing, PrunePlan, Released, Row, Warning, size};

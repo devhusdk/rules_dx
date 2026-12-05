@@ -23,6 +23,7 @@ use crate::quality_reports::{
     Snapshots, StandardReports, verified_snapshots, write_standard_reports,
 };
 use crate::results::{Collected, collect_results, invert_repo_mapping};
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::build_output;
 use dx_apply::{FileSystem, RealFileSystem};
 use dx_exec_core::bazel_hint::{recorded, refine};
@@ -51,7 +52,6 @@ use dx_plan::resolve::{
     with_source_labels,
 };
 use quality_runner::entry;
-use alloc::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;

@@ -1,6 +1,5 @@
 //! Protobuf descriptor extractor.
 
-
 extern crate alloc;
 
 #[cfg(test)]

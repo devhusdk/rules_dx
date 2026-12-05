@@ -862,13 +862,16 @@ mod tests {
             if matches!(command, "import" | "try-import") {
                 continue;
             }
-            if command.split_once(':').is_some_and(|(_, config)| config == "rbe") {
+            if command
+                .split_once(':')
+                .is_some_and(|(_, config)| config == "rbe")
+            {
                 found.push(format!("config rbe: {line}"));
             }
             for option in options.iter().filter(|word| word.starts_with("--")) {
                 let (name, value) = option_value(option);
-                let remote_strategy =
-                    is_strategy_option(name) && value
+                let remote_strategy = is_strategy_option(name)
+                    && value
                         .split(',')
                         .any(|part| part.rsplit('=').next() == Some("remote"));
                 let remote_config = name == "config" && value == "rbe";
@@ -889,7 +892,12 @@ mod tests {
                   # build --remote_executor=grpcs://y\n\
                   build --remote_cache=grpcs://x --noremote_upload_local_results\n\
                   build --spawn_strategy=worker,sandboxed,local\n";
-        assert_eq!(executor_settings(rc).len(), 6, "{:?}", executor_settings(rc));
+        assert_eq!(
+            executor_settings(rc).len(),
+            6,
+            "{:?}",
+            executor_settings(rc)
+        );
     }
 
     #[test]

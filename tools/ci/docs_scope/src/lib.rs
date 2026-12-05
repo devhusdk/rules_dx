@@ -1,6 +1,5 @@
 //! Validates the docs scope input and builds the dx lint arguments for it.
 
-
 /// Environment variable holding the space separated target patterns.
 pub const SCOPE_ENV: &str = "DX_DOCS_SCOPE";
 

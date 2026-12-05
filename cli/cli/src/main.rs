@@ -53,7 +53,7 @@ use dx_process_core::groups::Reaped;
 use dx_process_core::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStdin};
 use dx_tool_resolve::cli;
 use env_shard::writer;
-use quality_adapter::xml_check;
+use quality_xml_check as xml_check;
 use quality_runner::entry;
 use std::env;
 use std::env::ArgsOs;

@@ -1016,7 +1016,7 @@ fn xml_check_behavior(
         .collect();
     let mut stdout = String::new();
     let mut stderr = String::new();
-    let code = quality_adapter::xml_check::run_cli(
+    let code = quality_xml_check::run_cli(
         &args,
         &|path| {
             let bytes = std::fs::read(path)?;

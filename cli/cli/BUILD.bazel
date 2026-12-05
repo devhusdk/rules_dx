@@ -152,6 +152,7 @@ rust_binary(
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/runner:quality_runner_lib",
         "//core/quality/tools/diff:diff_lib",
+        "//core/quality/tools/xml:quality_xml_check",
         "//core/quality/worker:quality_worker",
         "//csharp/private/tools/lock:nuget_lock_lib",
         "//d/private/tools/lock:dub_lock_lib",

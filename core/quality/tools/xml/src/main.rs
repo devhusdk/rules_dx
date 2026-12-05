@@ -2,7 +2,7 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 // LCOV_EXCL_START - reason: thin shim, issue: 2321
-use quality_adapter::xml_check;
+use quality_xml_check as xml_check;
 use std::env;
 use std::process;
 fn main() {

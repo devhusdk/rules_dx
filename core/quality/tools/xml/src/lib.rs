@@ -1,3 +1,6 @@
+//! XML well-formedness checker behind `quality_xml`.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
+
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 

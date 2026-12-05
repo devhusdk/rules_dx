@@ -1,7 +1,7 @@
 //! Parser for xml check output.
 
 use super::common::{FileFinding, ParseError, code_name, known, point};
-use crate::xml_check::{RULES, XmlFinding};
+use quality_xml_check::{RULES, XmlFinding};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "xml_check";

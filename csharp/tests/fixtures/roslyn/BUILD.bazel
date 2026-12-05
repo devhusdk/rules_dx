@@ -60,10 +60,7 @@ rust_test(
     },
     tags = ["no-coverage"],
     target_compatible_with = ["@platforms//os:linux"],
-    deps = [
-        "//tools/testing:dx_testing",
-        "@rules_dx//tools/testing:dx_testing",
-    ],
+    deps = ["@rules_dx//tools/testing:dx_testing"],
 )
 
 real_source_target(

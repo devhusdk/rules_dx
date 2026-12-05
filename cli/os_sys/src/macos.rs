@@ -10,6 +10,9 @@ use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt as _;
 use std::path::PathBuf;
 
+use crate::errno;
+use crate::process::effective_user_id;
+
 const KINFO_PROC_SIZE: usize = 648;
 
 const KINFO_PROC_P_STAT: usize = 36;
@@ -19,6 +22,18 @@ const PROC_PIDFDVNODEPATHINFO: libc::c_int = 2;
 const FD_SLACK: usize = 16;
 
 const PID_SLACK: usize = 64;
+
+/// Why the kernel did not report a process's paths.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Unread {
+    /// The process belongs to another user.
+    Foreign,
+    /// The process exited.
+    Gone,
+    /// Any other failure, so the caller cannot tell what the process holds.
+    Unknown,
+}
 
 #[repr(C)]
 struct VnodeFdInfoWithPath {
@@ -78,23 +93,23 @@ pub fn zombie(pid: u32) -> bool {
             .is_some_and(|&stat| u32::from(stat) == libc::SZOMB)
 }
 
-/// The `all_pids` function.
+/// Every process id, or `None` when the kernel will not list them.
 #[must_use]
 #[inline]
-pub fn all_pids() -> Vec<i32> {
+pub fn all_pids() -> Option<Vec<i32>> {
     // SAFETY: a null buffer asks only for the current process count.
     let count = unsafe { libc::proc_listallpids(ptr::null_mut(), 0) };
-    let Ok(slots) = usize::try_from(count) else {
-        return Vec::new();
-    };
+    let slots = usize::try_from(count).ok().filter(|&slots| slots > 0)?;
     let mut pids: Vec<libc::c_int> = vec![0i32; slots.saturating_add(PID_SLACK)];
-    let Ok(bytes) = libc::c_int::try_from(size_of_val(pids.as_slice())) else {
-        return Vec::new();
-    };
+    let bytes = libc::c_int::try_from(size_of_val(pids.as_slice())).ok()?;
     // SAFETY: `pids` is writable for `bytes` bytes.
     let listed = unsafe { libc::proc_listallpids(pids.as_mut_ptr().cast(), bytes) };
-    pids.truncate(usize::try_from(listed).unwrap_or(0));
-    pids
+    pids.truncate(
+        usize::try_from(listed)
+            .ok()
+            .filter(|&entries| entries > 0)?,
+    );
+    Some(pids)
 }
 
 /// The `procargs` function.
@@ -142,12 +157,12 @@ pub fn memsize() -> Option<u64> {
     sysctl_named(c"hw.memsize").map(u64::from_ne_bytes)
 }
 
-/// The `parent_and_name` function.
-#[must_use]
-#[inline]
-pub fn parent_and_name(pid: libc::pid_t) -> Option<(u32, String)> {
+fn bsd_info(pid: libc::pid_t) -> Result<libc::proc_bsdinfo, Unread> {
     let mut info = MaybeUninit::<libc::proc_bsdinfo>::zeroed();
-    let size = libc::c_int::try_from(size_of::<libc::proc_bsdinfo>()).ok()?;
+    let size = libc::c_int::try_from(size_of::<libc::proc_bsdinfo>())
+        .ok()
+        .ok_or(Unread::Unknown)?;
+    errno::set(0);
     // SAFETY: `info` is writable for `size` bytes, the size of the `PROC_PIDTBSDINFO` record.
     let written = unsafe {
         libc::proc_pidinfo(
@@ -159,10 +174,33 @@ pub fn parent_and_name(pid: libc::pid_t) -> Option<(u32, String)> {
         )
     };
     if written != size {
-        return None;
+        return Err(if errno::get() == libc::ESRCH {
+            Unread::Gone
+        } else {
+            Unread::Unknown
+        });
     }
     // SAFETY: `proc_pidinfo` filled all `size` bytes, and every field is a plain integer or byte array.
-    let record = unsafe { info.assume_init() };
+    Ok(unsafe { info.assume_init() })
+}
+
+fn unread(pid: libc::pid_t, code: i32) -> Unread {
+    match code {
+        libc::ESRCH => Unread::Gone,
+        libc::EPERM | libc::EACCES => match bsd_info(pid) {
+            Ok(info) if info.pbi_uid != effective_user_id() => Unread::Foreign,
+            Err(Unread::Gone) => Unread::Gone,
+            Ok(_) | Err(Unread::Foreign | Unread::Unknown) => Unread::Unknown,
+        },
+        _ => Unread::Unknown,
+    }
+}
+
+/// The `parent_and_name` function.
+#[must_use]
+#[inline]
+pub fn parent_and_name(pid: libc::pid_t) -> Option<(u32, String)> {
+    let record = bsd_info(pid).ok()?;
     let name: Vec<u8> = record
         .pbi_comm
         .iter()
@@ -182,9 +220,12 @@ fn vnode_path(raw: &[[libc::c_char; 32]; 32]) -> Option<PathBuf> {
     (!bytes.is_empty()).then(|| PathBuf::from(OsString::from_vec(bytes)))
 }
 
-fn working_dir(pid: libc::pid_t) -> Option<PathBuf> {
+fn working_dir(pid: libc::pid_t) -> Result<Option<PathBuf>, Unread> {
     let mut info = MaybeUninit::<libc::proc_vnodepathinfo>::zeroed();
-    let size = libc::c_int::try_from(size_of::<libc::proc_vnodepathinfo>()).ok()?;
+    let size = libc::c_int::try_from(size_of::<libc::proc_vnodepathinfo>())
+        .ok()
+        .ok_or(Unread::Unknown)?;
+    errno::set(0);
     // SAFETY: `info` is writable for `size` bytes, the size of the `PROC_PIDVNODEPATHINFO` record.
     let written = unsafe {
         libc::proc_pidinfo(
@@ -196,31 +237,32 @@ fn working_dir(pid: libc::pid_t) -> Option<PathBuf> {
         )
     };
     if written != size {
-        return None;
+        return Err(unread(pid, errno::get()));
     }
     // SAFETY: `proc_pidinfo` filled all `size` bytes, and every field is a plain integer or byte array.
     let record = unsafe { info.assume_init() };
-    vnode_path(&record.pvi_cdir.vip_path)
+    Ok(vnode_path(&record.pvi_cdir.vip_path))
 }
 
-fn open_fds(pid: libc::pid_t) -> Vec<libc::proc_fdinfo> {
+fn open_fds(pid: libc::pid_t) -> Result<Vec<libc::proc_fdinfo>, Unread> {
+    let entry = size_of::<libc::proc_fdinfo>();
+    errno::set(0);
     // SAFETY: a null buffer asks only for the size of the descriptor list.
     let needed = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, ptr::null_mut(), 0) };
-    let entry = size_of::<libc::proc_fdinfo>();
-    let Some(count) = usize::try_from(needed)
+    let count = usize::try_from(needed)
         .ok()
+        .filter(|&bytes| bytes > 0)
         .and_then(|bytes| bytes.checked_div(entry))
-    else {
-        return Vec::new();
-    };
+        .ok_or_else(|| unread(pid, errno::get()))?;
     let empty = libc::proc_fdinfo {
         proc_fd: 0,
         proc_fdtype: 0,
     };
     let mut fds = vec![empty; count.saturating_add(FD_SLACK)];
-    let Ok(capacity) = libc::c_int::try_from(size_of_val(fds.as_slice())) else {
-        return Vec::new();
-    };
+    let capacity = libc::c_int::try_from(size_of_val(fds.as_slice()))
+        .ok()
+        .ok_or(Unread::Unknown)?;
+    errno::set(0);
     // SAFETY: `fds` is writable for `capacity` bytes.
     let written = unsafe {
         libc::proc_pidinfo(
@@ -233,15 +275,19 @@ fn open_fds(pid: libc::pid_t) -> Vec<libc::proc_fdinfo> {
     };
     let filled = usize::try_from(written)
         .ok()
+        .filter(|&bytes| bytes > 0)
         .and_then(|bytes| bytes.checked_div(entry))
-        .unwrap_or(0);
+        .ok_or_else(|| unread(pid, errno::get()))?;
     fds.truncate(filled);
-    fds
+    Ok(fds)
 }
 
-fn fd_path(pid: libc::pid_t, fd: libc::c_int) -> Option<PathBuf> {
+fn fd_path(pid: libc::pid_t, fd: libc::c_int) -> Result<Option<PathBuf>, Unread> {
     let mut info = MaybeUninit::<VnodeFdInfoWithPath>::zeroed();
-    let size = libc::c_int::try_from(size_of::<VnodeFdInfoWithPath>()).ok()?;
+    let size = libc::c_int::try_from(size_of::<VnodeFdInfoWithPath>())
+        .ok()
+        .ok_or(Unread::Unknown)?;
+    errno::set(0);
     // SAFETY: `info` is writable for `size` bytes, the size of the `PROC_PIDFDVNODEPATHINFO` record.
     let written = unsafe {
         libc::proc_pidfdinfo(
@@ -253,25 +299,33 @@ fn fd_path(pid: libc::pid_t, fd: libc::c_int) -> Option<PathBuf> {
         )
     };
     if written != size {
-        return None;
+        return match errno::get() {
+            libc::EBADF => Ok(None),
+            code => Err(unread(pid, code)),
+        };
     }
     // SAFETY: `proc_pidfdinfo` filled all `size` bytes, and every field is a plain integer or byte array.
     let record = unsafe { info.assume_init() };
-    vnode_path(&record.pvip.vip_path)
+    Ok(vnode_path(&record.pvip.vip_path))
 }
 
-/// The working directory and the open files of a process.
-#[must_use]
+/// The working directory and the open files of a process, or why the kernel did not report them.
+///
+/// # Errors
+///
+/// [`Unread`] when the process exited, belongs to another user, or could not be read.
 #[inline]
-pub fn open_paths(pid: libc::pid_t) -> Vec<PathBuf> {
-    let vnode = u32::try_from(libc::PROX_FDTYPE_VNODE).unwrap_or(u32::MAX);
-    working_dir(pid)
-        .into_iter()
-        .chain(
-            open_fds(pid)
-                .into_iter()
-                .filter(|fd| fd.proc_fdtype == vnode)
-                .filter_map(|fd| fd_path(pid, fd.proc_fd)),
-        )
-        .collect()
+pub fn open_paths(pid: libc::pid_t) -> Result<Vec<PathBuf>, Unread> {
+    let vnode = u32::try_from(libc::PROX_FDTYPE_VNODE)
+        .ok()
+        .ok_or(Unread::Unknown)?;
+    let mut paths: Vec<PathBuf> = working_dir(pid)?.into_iter().collect();
+    for fd in open_fds(pid)? {
+        if fd.proc_fdtype == vnode
+            && let Some(path) = fd_path(pid, fd.proc_fd)?
+        {
+            paths.push(path);
+        }
+    }
+    Ok(paths)
 }

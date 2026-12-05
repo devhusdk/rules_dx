@@ -108,13 +108,13 @@ pub(super) fn load_yanked(
             wanted.entry(name).or_default().push(package);
             wanted
         });
-    let name = format!("{family}.json");
+    let file_name = format!("{family}.json");
     let fetch_error = |detail: String| AuditError::AdvisoryFetch {
         set: label.to_owned(),
         family: family.to_owned(),
         detail,
     };
-    let today_path = advisory::day_dir(workspace, today).join(&name);
+    let today_path = advisory::day_dir(workspace, today).join(&file_name);
     let path = if offline {
         newest_on_disk(workspace, family, label)?
     } else {
@@ -164,7 +164,7 @@ pub(super) fn load_yanked(
         let json = serde_json::to_vec(&listed).map_err(|error| fetch_error(error.to_string()))?;
         dx_atomic_fs::write_atomic(&today_path, &json)
             .map_err(|error| fetch_error(error.to_string()))?;
-        advisory::prune_other_days(workspace, today, &name);
+        advisory::prune_other_days(workspace, today, &file_name);
     }
     let mut hits: BTreeMap<&str, Vec<(String, String)>> = BTreeMap::new();
     for (package_name, locked) in &wanted {
@@ -175,7 +175,7 @@ pub(super) fn load_yanked(
             if versions.contains(&package.version) {
                 hits.entry(package.set.as_str())
                     .or_default()
-                    .push((name.clone(), package.version.clone()));
+                    .push((package_name.clone(), package.version.clone()));
             }
         }
     }

@@ -282,7 +282,6 @@ common --@rules_dx//config:tool_qmllint=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_redocly=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_regal=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_rubocop=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_scalafix=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_selene=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_sorbet=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_sqlfluff=@rules_dx//config:off_tool

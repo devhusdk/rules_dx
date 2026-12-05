@@ -325,6 +325,7 @@ mod tests {
 
     fn server(pid: u32, workspace: &str, rss: u64) -> Server {
         Server {
+            install_base: None,
             pid,
             rss_bytes: rss,
             install_base: None,

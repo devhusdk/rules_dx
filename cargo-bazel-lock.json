@@ -1,5 +1,5 @@
 {
-  "checksum": "6cddb389cba36365cb0052eb046d3812becf9172a37f41d76879951fdbfe1438",
+  "checksum": "3c0e1b161a6e499fac849c7a59fb9351dfb9dfeaf7f7884e148c57fe8862961d",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -2239,9 +2239,41 @@
     },
     "bitflags 2.13.2": {
       "common_attrs": {
-        "crate_features": [
-          "std"
-        ],
+        "crate_features": {
+          "common": [],
+          "selects": {
+            "aarch64-apple-darwin": [
+              "std"
+            ],
+            "aarch64-apple-ios": [
+              "std"
+            ],
+            "aarch64-apple-ios-sim": [
+              "std"
+            ],
+            "aarch64-linux-android": [
+              "std"
+            ],
+            "aarch64-unknown-linux-gnu": [
+              "std"
+            ],
+            "wasm32-wasip1": [
+              "std"
+            ],
+            "x86_64-apple-darwin": [
+              "std"
+            ],
+            "x86_64-apple-ios": [
+              "std"
+            ],
+            "x86_64-linux-android": [
+              "std"
+            ],
+            "x86_64-unknown-linux-gnu": [
+              "std"
+            ]
+          }
+        },
         "edition": "2021"
       },
       "library_target_name": "bitflags",
@@ -3211,14 +3243,6 @@
       "common_attrs": {
         "deps": [
           {
-            "id": "pulldown-cmark 0.13.6",
-            "target": "pulldown_cmark"
-          },
-          {
-            "id": "rustix 1.1.6",
-            "target": "rustix"
-          },
-          {
             "id": "serde 1.0.229",
             "target": "serde"
           },
@@ -3229,10 +3253,6 @@
           {
             "id": "thiserror 2.0.20",
             "target": "thiserror"
-          },
-          {
-            "id": "url 2.5.9",
-            "target": "url"
           }
         ],
         "edition": "2024"
@@ -12482,45 +12502,6 @@
       ],
       "version": "0.14.7"
     },
-    "getopts 0.2.24": {
-      "common_attrs": {
-        "crate_features": [
-          "default",
-          "unicode"
-        ],
-        "deps": [
-          {
-            "id": "unicode-width 0.2.2",
-            "target": "unicode_width"
-          }
-        ],
-        "edition": "2021"
-      },
-      "library_target_name": "getopts",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "getopts",
-      "package_url": "https://github.com/rust-lang/getopts",
-      "repository": {
-        "Http": {
-          "sha256": "cfe4fbac503b8d1f88e6676011885f34b7174f46e59956bba534ba83abded4df",
-          "url": "https://static.crates.io/crates/getopts/0.2.24/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "getopts",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.2.24"
-    },
     "getrandom 0.2.17": {
       "common_attrs": {
         "crate_features": [
@@ -21452,28 +21433,14 @@
         ]
       },
       "common_attrs": {
-        "crate_features": [
-          "default",
-          "getopts",
-          "html",
-          "pulldown-cmark-escape"
-        ],
         "deps": [
           {
             "id": "bitflags 2.13.2",
             "target": "bitflags"
           },
           {
-            "id": "getopts 0.2.24",
-            "target": "getopts"
-          },
-          {
             "id": "memchr 2.8.3",
             "target": "memchr"
-          },
-          {
-            "id": "pulldown-cmark-escape 0.11.0",
-            "target": "pulldown_cmark_escape"
           },
           {
             "id": "unicase 2.9.0",
@@ -21515,34 +21482,6 @@
         }
       ],
       "version": "0.13.6"
-    },
-    "pulldown-cmark-escape 0.11.0": {
-      "common_attrs": {
-        "edition": "2021"
-      },
-      "library_target_name": "pulldown_cmark_escape",
-      "license": "MIT",
-      "license_file": "LICENSE",
-      "license_ids": [
-        "MIT"
-      ],
-      "name": "pulldown-cmark-escape",
-      "package_url": "https://github.com/raphlinus/pulldown-cmark",
-      "repository": {
-        "Http": {
-          "sha256": "007d8adb5ddab6f8e3f491ac63566a7d5002cc7ed73901f72057943fa71ae1ae",
-          "url": "https://static.crates.io/crates/pulldown-cmark-escape/0.11.0/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "pulldown_cmark_escape",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.11.0"
     },
     "python_docs_tests 0.0.0": {
       "common_attrs": {
@@ -23992,12 +23931,12 @@
           "common": [
             "alloc",
             "default",
+            "fs",
             "std"
           ],
           "selects": {
             "aarch64-apple-darwin": [
               "event",
-              "fs",
               "pipe",
               "process",
               "pty",
@@ -24005,7 +23944,6 @@
             ],
             "aarch64-apple-ios": [
               "event",
-              "fs",
               "pipe",
               "process",
               "pty",
@@ -24013,7 +23951,6 @@
             ],
             "aarch64-apple-ios-sim": [
               "event",
-              "fs",
               "pipe",
               "process",
               "pty",
@@ -24021,7 +23958,6 @@
             ],
             "aarch64-linux-android": [
               "event",
-              "fs",
               "pipe",
               "process",
               "pty",
@@ -24029,18 +23965,13 @@
             ],
             "aarch64-unknown-linux-gnu": [
               "event",
-              "fs",
               "pipe",
               "process",
               "pty",
               "termios"
             ],
-            "wasm32-wasip1": [
-              "fs"
-            ],
             "x86_64-apple-darwin": [
               "event",
-              "fs",
               "pipe",
               "process",
               "pty",
@@ -24048,7 +23979,6 @@
             ],
             "x86_64-apple-ios": [
               "event",
-              "fs",
               "pipe",
               "process",
               "pty",
@@ -24056,7 +23986,6 @@
             ],
             "x86_64-linux-android": [
               "event",
-              "fs",
               "pipe",
               "process",
               "pty",
@@ -24064,7 +23993,6 @@
             ],
             "x86_64-unknown-linux-gnu": [
               "event",
-              "fs",
               "pipe",
               "process",
               "pty",
@@ -24124,13 +24052,6 @@
                 "target": "libc"
               }
             ],
-            "aarch64-pc-windows-msvc": [
-              {
-                "alias": "libc_errno",
-                "id": "errno 0.3.14",
-                "target": "errno"
-              }
-            ],
             "cfg(all(any(target_os = \"linux\", target_os = \"android\"), any(rustix_use_libc, miri, not(all(target_os = \"linux\", any(target_endian = \"little\", any(target_arch = \"s390x\", target_arch = \"powerpc\")), any(target_arch = \"arm\", all(target_arch = \"aarch64\", target_pointer_width = \"64\"), target_arch = \"riscv64\", all(rustix_use_experimental_asm, target_arch = \"powerpc\"), all(rustix_use_experimental_asm, target_arch = \"powerpc64\"), all(rustix_use_experimental_asm, target_arch = \"s390x\"), all(rustix_use_experimental_asm, target_arch = \"mips\"), all(rustix_use_experimental_asm, target_arch = \"mips32r6\"), all(rustix_use_experimental_asm, target_arch = \"mips64\"), all(rustix_use_experimental_asm, target_arch = \"mips64r6\"), target_arch = \"x86\", all(target_arch = \"x86_64\", target_pointer_width = \"64\")))))))": [
               {
                 "id": "linux-raw-sys 0.12.1",
@@ -24163,17 +24084,6 @@
               {
                 "id": "windows-sys 0.61.2",
                 "target": "windows_sys"
-              }
-            ],
-            "wasm32-unknown-unknown": [
-              {
-                "alias": "libc_errno",
-                "id": "errno 0.3.14",
-                "target": "errno"
-              },
-              {
-                "id": "libc 0.2.189",
-                "target": "libc"
               }
             ],
             "wasm32-wasip1": [
@@ -24218,13 +24128,6 @@
               {
                 "id": "libc 0.2.189",
                 "target": "libc"
-              }
-            ],
-            "x86_64-pc-windows-msvc": [
-              {
-                "alias": "libc_errno",
-                "id": "errno 0.3.14",
-                "target": "errno"
               }
             ]
           }
@@ -32599,7 +32502,6 @@
           "Win32_System",
           "Win32_System_Console",
           "Win32_System_Diagnostics",
-          "Win32_System_Diagnostics_Debug",
           "Win32_System_Diagnostics_ToolHelp",
           "Win32_System_Environment",
           "Win32_System_IO",

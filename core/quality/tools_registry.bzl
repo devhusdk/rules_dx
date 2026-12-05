@@ -8639,7 +8639,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "binds_base": true,
         "comment": "",
         "config_dir": "",
-        "config_source": "phpstan level 6 and phpstan-strict-rules",
+        "config_source": "phpstan level max and phpstan-strict-rules",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],

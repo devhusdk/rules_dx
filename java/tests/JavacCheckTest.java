@@ -36,6 +36,7 @@ public final class JavacCheckTest {
     srcjar(dir);
     sorted(dir);
     errorProne(dir);
+    errorProneLibraryCheck(dir);
     errorProneConsumerFlags(dir);
     errorProneDataflowCheck(dir);
     errorProneConfigAccountsForEveryCheck();
@@ -62,8 +63,16 @@ public final class JavacCheckTest {
 
   private static String errorProneCheck(
       final Path source, final boolean werror, final List<String> javacopts) throws IOException {
+    return errorProneCheck(List.of(source), werror, javacopts);
+  }
+
+  private static String errorProneCheck(
+      final List<Path> sources, final boolean werror, final List<String> javacopts)
+      throws IOException {
     final List<String> request = new ArrayList<>();
-    request.add("source=" + source);
+    for (final Path source : sources) {
+      request.add("source=" + source);
+    }
     for (final String option : javacopts) {
       request.add("javacopt=" + option);
     }
@@ -104,6 +113,28 @@ public final class JavacCheckTest {
       expect(log.contains("\"exit\":1"), "Error Prone fails " + row[2], log);
       expect(log.contains(row[2]), "Error Prone reports " + row[2], log);
     }
+  }
+
+  /** A check aimed at a library reports once that library is on the source path. */
+  private static void errorProneLibraryCheck(final Path dir) throws IOException {
+    final Path stub =
+        write(
+            dir,
+            "ep_library/javax/inject/Inject.java",
+            "package javax.inject;\npublic @interface Inject {}\n");
+    final Path source =
+        write(
+            dir,
+            "ep_library/p/Injected.java",
+            "package p;\n"
+                + "import javax.inject.Inject;\n"
+                + "final class Injected {\n"
+                + "  @Inject\n"
+                + "  public Injected() {}\n"
+                + "}\n");
+    final String log = errorProneCheck(List.of(stub, source), true, List.of());
+    expect(log.contains("\"exit\":1"), "Error Prone fails UnnecessarilyVisible", log);
+    expect(log.contains("UnnecessarilyVisible"), "Error Prone reports UnnecessarilyVisible", log);
   }
 
   private static void errorProneConsumerFlags(final Path dir) throws IOException {

@@ -1030,12 +1030,7 @@ pub(crate) fn repo_owners(files: &[ModuleFile]) -> BTreeMap<String, String> {
             let Some(name) = call.str("name") else {
                 continue;
             };
-            let repo = match call.arg("repo_name") {
-                None => Some(name),
-                Some(Value::Str(literal)) => Some(literal.value.as_str()),
-                Some(_) => None,
-            };
-            if let Some(target) = repo {
+            if let Some(target) = call.dep_repo_name() {
                 drop(deps.insert(target.to_owned(), name.to_owned()));
             }
         }

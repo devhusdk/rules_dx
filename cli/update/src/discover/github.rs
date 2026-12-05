@@ -380,10 +380,10 @@ mod tests {
         let found = run("o/r@v1", Err(DxError::failure("HTTP 404")));
         assert_eq!(found.unknown[0].reason, "no GitHub release");
         assert_eq!(found.errors, Vec::<LookupError>::new());
-        let found = run("o/r@v1", Ok("nope".into()));
-        assert_eq!(found.errors.len(), 1);
-        let found = run("o/r@v1", Err(DxError::failure("HTTP 403")));
-        assert_eq!(found.errors.len(), 1);
+        let found_2 = run("o/r@v1", Ok("nope".into()));
+        assert_eq!(found_2.errors.len(), 1);
+        let found_3 = run("o/r@v1", Err(DxError::failure("HTTP 403")));
+        assert_eq!(found_3.errors.len(), 1);
     }
 
     #[test]

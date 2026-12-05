@@ -519,14 +519,14 @@ mod tests {
         assert_eq!(found.candidates[0].package, "a/pins.json");
         assert_eq!(found.candidates[0].latest, "1.2.0");
         let current = PINS.replace("1.0.0", "1.2.0");
-        let found = outdated(
+        let found_2 = outdated(
             "a/pins.json",
             &current,
             "https://api.github.com",
             "https://rubygems.org",
             &fake,
         );
-        assert!(found.candidates.is_empty() && found.errors.is_empty());
+        assert!(found_2.candidates.is_empty() && found_2.errors.is_empty());
     }
 
     #[test]

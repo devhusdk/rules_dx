@@ -1,4 +1,4 @@
-//! android_ops subcommand.
+//! `android_ops` subcommand.
 
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 

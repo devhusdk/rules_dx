@@ -52,6 +52,6 @@ mod tests {
             .take(4)
             .map(|byte| u8::from_str_radix(byte, 16).expect("hex byte"))
             .collect();
-        assert_eq!(level, [34_u8, 0, 0, 0], "{notes}");
+        assert_eq!(level, [34u8, 0, 0, 0], "{notes}");
     }
 }

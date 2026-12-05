@@ -63,7 +63,7 @@ mod tests {
 
     #[test]
     fn build_script_records_the_host_toolchain() {
-        assert!(!build_script_host().is_empty());
+        assert_ne!(build_script_host(), "");
         assert_eq!(build_script_host(), build_script_target());
     }
 }

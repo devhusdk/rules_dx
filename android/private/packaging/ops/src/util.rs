@@ -45,21 +45,30 @@ impl Captured {
     }
 }
 
-pub(crate) fn usage<S: Into<String>>(message: S) -> Failure {
+pub(crate) fn usage<S>(message: S) -> Failure
+where
+    S: Into<String>,
+{
     Failure {
         code: 2,
         message: message.into(),
     }
 }
 
-pub(crate) fn reject<S: Into<String>>(message: S) -> Failure {
+pub(crate) fn reject<S>(message: S) -> Failure
+where
+    S: Into<String>,
+{
     Failure {
         code: 1,
         message: message.into(),
     }
 }
 
-pub(crate) fn missing<S: Into<String>>(message: S) -> Failure {
+pub(crate) fn missing<S>(message: S) -> Failure
+where
+    S: Into<String>,
+{
     Failure {
         code: 127,
         message: message.into(),

@@ -40,9 +40,8 @@ impl Lifecycle {
             (
                 Self::Created | Self::Stopped,
                 Self::Started | Self::Destroyed
-            ) | (Self::Started, Self::Resumed | Self::Stopped)
+            ) | (Self::Started | Self::Paused, Self::Resumed | Self::Stopped)
                 | (Self::Resumed, Self::Paused)
-                | (Self::Paused, Self::Resumed | Self::Stopped)
         )
     }
     const fn code(self) -> i32 {

@@ -35,7 +35,8 @@ pub use dx_process::slot_pool::{
     BYTES_PER_NESTED_BAZEL, BYTES_PER_SLOT, MAX_SLOTS, available_memory, cgroup_limit_in,
     lock_slot, parse_cgroup_limit, parse_meminfo, slot_count, slot_path, slots_dir,
 };
-use dx_worktree::host::{self, Host, Server, SystemHost};
+use dx_worktree::host::{self, Host, SYSTEM, Server};
+use dx_worktree::pool::lease_for_dir;
 use dx_worktree::reap;
 use std::env;
 use std::fs;
@@ -626,11 +627,8 @@ impl Gate {
                 .sharing(cpus, memory, reserved)
                 .reclaiming(move || dx_worktree::reclaim_for_build(&reclaim_in))
                 .reaping(move |workspaces, target| {
-                    let keep = reap::Keep {
-                        workspaces: workspaces.to_vec(),
-                        roots: roots.clone(),
-                    };
-                    reap::reap_idle(&SystemHost, &keep, target, REAP_MIN_IDLE.as_secs()).servers
+                    let keep = reap::Keep::new(roots.clone(), workspaces.to_vec());
+                    reap::idle(&SYSTEM, &keep, target, REAP_MIN_IDLE.as_secs()).servers
                 })
         })
     }
@@ -967,7 +965,7 @@ impl Warm for Warmth {
     type Ping = Child;
 
     fn alive(&self, pid: u32) -> bool {
-        SystemHost.process_alive(pid)
+        SYSTEM.process_alive(pid)
     }
 
     fn finished(&self, ping: &mut Child) -> bool {
@@ -975,7 +973,7 @@ impl Warm for Warmth {
     }
 
     fn own_server(&self) -> Option<(u32, Option<u64>)> {
-        let servers = SystemHost.servers();
+        let servers = SYSTEM.servers();
         let server = own_server(
             &servers,
             &self.workspace,
@@ -1197,7 +1195,7 @@ impl<W: Write> Write for AfterFirstLine<W> {
 /// Slot idle secs.
 #[inline]
 pub fn slot_idle_secs(workspace: &Path) -> Option<u64> {
-    dx_worktree::lease_for_dir(workspace).map(|_| SLOT_MAX_IDLE_SECS)
+    lease_for_dir(workspace).map(|_| SLOT_MAX_IDLE_SECS)
 }
 
 #[must_use]
@@ -1321,7 +1319,7 @@ pub(crate) fn sizing(setting: BuildSlots, memory: u64, reserved: u64) -> Option<
 #[inline]
 pub fn effective_setting(set: Option<BuildSlots>, workspace: &Path) -> BuildSlots {
     set.unwrap_or_else(|| {
-        if dx_worktree::lease_for_dir(workspace).is_some() {
+        if lease_for_dir(workspace).is_some() {
             BuildSlots::Auto
         } else {
             BuildSlots::Off

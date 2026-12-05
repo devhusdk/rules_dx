@@ -16,56 +16,27 @@ use std::os::unix::ffi::OsStrExt;
 #[cfg(unix)]
 use std::os::unix::process;
 use std::path::{Path, PathBuf};
+use std::process::id as process_id;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use dx_path::state;
+use dx_process::rc;
 use serde::{Deserialize, Serialize};
 
 use super::WorktreeError;
 use super::git;
 use super::host;
 
+#[cfg(windows)]
+use dx_process_core::procs::process_table;
+
 /// The `POOL_LOCK_WAIT` constant.
 pub const POOL_LOCK_WAIT: Duration = Duration::from_secs(120);
 const QUIET_WAIT: Duration = Duration::from_millis(250);
 
-/// The `Who` struct.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Who {
-    /// The `agent` field.
-    pub agent: Option<String>,
-    /// The `pid` field.
-    pub pid: u32,
-    /// The `session` field.
-    pub session: Option<String>,
-}
-
 pub(crate) const HOLDER_ENV: &str = "DX_WORKTREE_HOLDER";
 
 pub(crate) const SESSION_ENV: &str = "DX_WORKTREE_SESSION";
-
-impl Who {
-    /// The `from_env` function.
-    #[inline]
-    pub fn from_env(env_get: &dyn Fn(&str) -> Option<String>) -> Self {
-        Self {
-            agent: env_get(HOLDER_ENV).filter(|value| !value.is_empty()),
-            pid: parent_pid(claude_pid(env_get)),
-            session: session_from_env(env_get),
-        }
-    }
-}
-
-pub(crate) fn session_from_env(env_get: &dyn Fn(&str) -> Option<String>) -> Option<String> {
-    ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", SESSION_ENV]
-        .iter()
-        .find_map(|name| env_get(name).filter(|value| !value.is_empty()))
-}
-
-fn claude_pid(env_get: &dyn Fn(&str) -> Option<String>) -> Option<u32> {
-    let value = env_get("CLAUDE_PID")?;
-    value.trim().parse().ok()
-}
 
 const SKIPPED: &[&str] = &[
     "dx",
@@ -92,84 +63,54 @@ const SKIPPED: &[&str] = &[
     "gtimeout",
 ];
 
-fn outliving_ancestor(chain: &[(u32, String)], preferred: Option<u32>) -> Option<u32> {
-    if let Some(pid) = preferred.filter(|pid| chain.iter().any(|&(entry, _)| entry == *pid)) {
-        return Some(pid);
-    }
-    let is_skipped = |name: &str| {
-        let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
-        SKIPPED.contains(&base.trim_start_matches('-').to_lowercase().as_str())
-    };
-    let mut hosts = chain.iter().filter(|&&(pid, _)| pid != 1);
-    hosts
-        .clone()
-        .find(|entry| !is_skipped(&entry.1))
-        .or_else(|| hosts.next())
-        .map(|entry| entry.0)
+/// The `Who` struct.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Who {
+    /// The `agent` field.
+    pub agent: Option<String>,
+    /// The `pid` field.
+    pub pid: u32,
+    /// The `session` field.
+    pub session: Option<String>,
 }
 
-#[cfg(unix)]
-fn ancestors() -> Vec<(u32, String)> {
-    let mut chain = Vec::new();
-    let mut pid = process::parent_id();
-    while pid >= 1 && chain.len() < 8 {
-        let Some((parent, name)) = procs::parent_and_name(pid) else {
-            break;
-        };
-        chain.push((pid, name));
-        if pid == 1 {
-            break;
+impl Who {
+    /// The `from_env` function.
+    #[inline]
+    pub fn from_env(env_get: &dyn Fn(&str) -> Option<String>) -> Self {
+        Self {
+            agent: env_get(HOLDER_ENV).filter(|value| !value.is_empty()),
+            pid: parent_pid(claude_pid(env_get)),
+            session: session_from_env(env_get),
         }
-        pid = parent;
     }
-    chain
-}
 
-#[cfg(windows)]
-use dx_process_core::procs::process_table;
-
-#[cfg(windows)]
-fn chain_in(table: &[(u32, u32, String)], own: u32) -> Vec<(u32, String)> {
-    let parent_of = |pid: u32| table.iter().find(|entry| entry.0 == pid);
-    let mut chain: Vec<(u32, String)> = Vec::new();
-    let mut seen = vec![own];
-    let mut pid = parent_of(own).map_or(0, |entry| entry.1);
-    while pid != 0 && !seen.contains(&pid) && chain.len() < 8 {
-        let Some(entry) = parent_of(pid) else {
-            break;
-        };
-        chain.push((pid, entry.2.clone()));
-        seen.push(pid);
-        pid = entry.1;
+    /// The `new` function.
+    #[must_use]
+    #[inline]
+    pub const fn new(agent: Option<String>, pid: u32, session: Option<String>) -> Self {
+        Self {
+            agent,
+            pid,
+            session,
+        }
     }
-    chain
 }
 
-#[cfg(windows)]
-fn parent_in(table: &[(u32, u32, String)], own: u32) -> Option<u32> {
-    table
-        .iter()
-        .find(|entry| entry.0 == own)
-        .map(|entry| entry.1)
-        .filter(|parent| *parent != 0 && *parent != own)
-}
-
-#[cfg(unix)]
-fn parent_pid(preferred: Option<u32>) -> u32 {
-    outliving_ancestor(&ancestors(), preferred).unwrap_or_else(process::parent_id)
-}
-
-#[cfg(windows)]
-fn parent_pid(preferred: Option<u32>) -> u32 {
-    let table = process_table();
-    let own = std::process::id();
-    outliving_ancestor(&chain_in(&table, own), preferred)
-        .or_else(|| parent_in(&table, own))
-        .unwrap_or(0)
+/// The `Health` struct.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Health {
+    /// The `broken` field.
+    pub broken: bool,
+    /// The `gone` field.
+    pub gone: bool,
 }
 
 /// The `Record` struct.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Record {
     /// The `agent` field.
     pub agent: Option<String>,
@@ -177,10 +118,9 @@ pub struct Record {
     pub boot_id: Option<String>,
     /// The `branch` field.
     pub branch: Option<String>,
-    /// The `broken` field.
-    pub broken: bool,
-    /// The `gone` field.
-    pub gone: bool,
+    /// The `health` field.
+    #[serde(flatten)]
+    pub health: Health,
     /// The `held` field.
     pub held: bool,
     /// The `last_branch` field.
@@ -218,7 +158,7 @@ impl Record {
         self.pid = None;
         self.pid_start = None;
         self.boot_id = None;
-        self.gone = false;
+        self.health.gone = false;
         self.stopped_at = None;
         self.unclaimed = false;
     }
@@ -259,7 +199,7 @@ impl Record {
         self.session.clone_from(&who.session);
         self.agent.clone_from(&who.agent);
         self.pid = Some(who.pid);
-        self.gone = false;
+        self.health.gone = false;
         self.stopped_at = None;
         self.unclaimed = false;
     }
@@ -275,7 +215,7 @@ impl Record {
             return true;
         }
         !self.unclaimed
-            && !self.gone
+            && !self.health.gone
             && matches!(
                 (self.agent.as_ref(), who.agent.as_ref()),
                 (Some(mine), Some(theirs)) if mine != theirs
@@ -296,6 +236,7 @@ impl Record {
 
 /// The `Pool` struct.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Pool {
     /// The `base` field.
     pub base: PathBuf,
@@ -305,90 +246,9 @@ pub struct Pool {
     pub main: PathBuf,
 }
 
-/// The `cache_base` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
-#[inline]
-pub fn cache_base(env_get: &dyn Fn(&str) -> Option<String>) -> Result<PathBuf, WorktreeError> {
-    let cache = dx_process::rc::user_cache_dir(env_get).ok_or_else(|| {
-        WorktreeError::refused(
-            "no_home",
-            "cannot find a cache directory for the worktree pool; set XDG_CACHE_HOME, HOME or LOCALAPPDATA",
-        )
-    })?;
-    Ok(cache.join("dx").join("worktrees"))
-}
-
-pub(crate) fn main_checkout(dir: &Path) -> Result<PathBuf, WorktreeError> {
-    let dirs = git::line(
-        dir,
-        &[
-            "rev-parse",
-            "--path-format=absolute",
-            "--git-common-dir",
-            "--git-dir",
-        ],
-    )
-    .map_err(|error| {
-        WorktreeError::usage(
-            "not_a_repository",
-            &format!(
-                "{} is not inside a git repository ({}); run dx worktree from a git checkout",
-                dir.display(),
-                error.message.trim()
-            ),
-        )
-    })?;
-    let mut lines = dirs.lines();
-    let common = PathBuf::from(lines.next().unwrap_or_default().trim());
-    let git_dir = PathBuf::from(lines.next().unwrap_or_default().trim());
-    if git::checkouts(dir)?.first().is_some_and(|entry| entry.bare) {
-        return Err(WorktreeError::usage(
-            "bare_repository",
-            "dx worktree needs a repository with a main checkout, not a bare one; clone it without --bare and run dx worktree there",
-        ));
-    }
-    git::common_worktree(&common)
-        .or_else(|| dot_git_parent(&common))
-        .or_else(|| (git_dir == common).then(|| toplevel(dir)).flatten())
-        .or_else(|| pool_marker(dir))
-        .ok_or_else(|| {
-            WorktreeError::usage(
-                "no_main_checkout",
-                "cannot find the main checkout; run dx worktree from it",
-            )
-        })
-}
-
-fn dot_git_parent(common: &Path) -> Option<PathBuf> {
-    if common.file_name().and_then(|name| name.to_str()) != Some(".git") {
-        return None;
-    }
-    common.parent().map(Path::to_path_buf)
-}
-
-fn toplevel(dir: &Path) -> Option<PathBuf> {
-    let top = git::line(dir, &["rev-parse", "--show-toplevel"]).ok()?;
-    (!top.is_empty()).then(|| host::resolved(Path::new(&top)))
-}
-
-fn pool_marker(dir: &Path) -> Option<PathBuf> {
-    let (slot, _) = lease_for_workspace(&host::resolved(dir))?;
-    let marker = state::dx_dir(slot.parent()?).join("repo");
-    marker_path(&fs::read(marker).ok()?)
-}
-
 impl Pool {
     pub(crate) fn busy(&self, slot: u32) -> bool {
         self.while_quiet(slot, || ()).is_none()
-    }
-
-    /// Runs `work` while holding the slot's busy gate exclusively, so no dx command enters the
-    /// slot until it returns. `None` when a command holds the slot.
-    pub(crate) fn while_quiet<T>(&self, slot: u32, work: impl FnOnce() -> T) -> Option<T> {
-        let _quiet = self.try_quiet(slot).ok().flatten()?;
-        Some(work())
     }
 
     pub(crate) fn busy_path(&self, slot: u32) -> PathBuf {
@@ -432,7 +292,7 @@ impl Pool {
             let candidate = if suffix == 0 {
                 name.clone()
             } else {
-                format!("{name}-{}", suffix + 1)
+                format!("{name}-{}", suffix.saturating_add(1))
             };
             let base = cache_base.join(&candidate);
             let marker = state::dx_dir(&base).join("repo");
@@ -445,7 +305,7 @@ impl Pool {
                         main,
                     }));
                 }
-                Some(_) => continue,
+                Some(_) => {}
                 None if !create => return Ok(None),
                 None => {
                     fs::create_dir_all(state::dx_dir(&base)).map_err(WorktreeError::from)?;
@@ -485,7 +345,7 @@ impl Pool {
     }
 
     pub(crate) fn next_slot(&self, records: &[Record]) -> u32 {
-        (1u32..)
+        (1u32..=u32::MAX)
             .find(|candidate| {
                 !records.iter().any(|record| record.slot == *candidate)
                     && !self.slot_path(*candidate).exists()
@@ -591,6 +451,13 @@ impl Pool {
         }
     }
 
+    /// Runs `work` while holding the slot's busy gate exclusively, so no dx command enters the
+    /// slot until it returns. `None` when a command holds the slot.
+    pub(crate) fn while_quiet<T>(&self, slot: u32, work: impl FnOnce() -> T) -> Option<T> {
+        let _quiet = self.try_quiet(slot).ok().flatten()?;
+        Some(work())
+    }
+
     pub(crate) fn write(&self, record: &Record) -> Result<(), WorktreeError> {
         let bytes = serde_json::to_vec_pretty(record)
             .map_err(|error| WorktreeError::refused("record_unwritable", &error.to_string()))?;
@@ -623,6 +490,164 @@ impl Drop for BusyHold {
     fn drop(&mut self) {
         mark_used(&self.base, self.slot, (self.now)());
     }
+}
+
+pub(crate) fn session_from_env(env_get: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", SESSION_ENV]
+        .iter()
+        .find_map(|name| env_get(name).filter(|value| !value.is_empty()))
+}
+
+fn claude_pid(env_get: &dyn Fn(&str) -> Option<String>) -> Option<u32> {
+    let value = env_get("CLAUDE_PID")?;
+    value.trim().parse().ok()
+}
+
+fn outliving_ancestor(chain: &[(u32, String)], preferred: Option<u32>) -> Option<u32> {
+    if let Some(pid) = preferred.filter(|pid| chain.iter().any(|&(entry, _)| entry == *pid)) {
+        return Some(pid);
+    }
+    let is_skipped = |name: &str| {
+        let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
+        SKIPPED.contains(&base.trim_start_matches('-').to_lowercase().as_str())
+    };
+    let mut hosts = chain.iter().filter(|&&(pid, _)| pid != 1);
+    hosts
+        .clone()
+        .find(|entry| !is_skipped(&entry.1))
+        .or_else(|| hosts.next())
+        .map(|entry| entry.0)
+}
+
+#[cfg(unix)]
+fn ancestors() -> Vec<(u32, String)> {
+    let mut chain = Vec::new();
+    let mut pid = process::parent_id();
+    while pid >= 1 && chain.len() < 8 {
+        let Some((parent, name)) = procs::parent_and_name(pid) else {
+            break;
+        };
+        chain.push((pid, name));
+        if pid == 1 {
+            break;
+        }
+        pid = parent;
+    }
+    chain
+}
+
+#[cfg(windows)]
+fn chain_in(table: &[(u32, u32, String)], own: u32) -> Vec<(u32, String)> {
+    let parent_of = |pid: u32| table.iter().find(|entry| entry.0 == pid);
+    let mut chain: Vec<(u32, String)> = Vec::new();
+    let mut seen = vec![own];
+    let mut pid = parent_of(own).map_or(0, |entry| entry.1);
+    while pid != 0 && !seen.contains(&pid) && chain.len() < 8 {
+        let Some(entry) = parent_of(pid) else {
+            break;
+        };
+        chain.push((pid, entry.2.clone()));
+        seen.push(pid);
+        pid = entry.1;
+    }
+    chain
+}
+
+#[cfg(windows)]
+fn parent_in(table: &[(u32, u32, String)], own: u32) -> Option<u32> {
+    table
+        .iter()
+        .find(|entry| entry.0 == own)
+        .map(|entry| entry.1)
+        .filter(|parent| *parent != 0 && *parent != own)
+}
+
+#[cfg(unix)]
+fn parent_pid(preferred: Option<u32>) -> u32 {
+    outliving_ancestor(&ancestors(), preferred).unwrap_or_else(process::parent_id)
+}
+
+#[cfg(windows)]
+fn parent_pid(preferred: Option<u32>) -> u32 {
+    let table = process_table();
+    let own = process_id();
+    outliving_ancestor(&chain_in(&table, own), preferred)
+        .or_else(|| parent_in(&table, own))
+        .unwrap_or(0)
+}
+
+/// The `cache_base` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn cache_base(env_get: &dyn Fn(&str) -> Option<String>) -> Result<PathBuf, WorktreeError> {
+    let cache = rc::user_cache_dir(env_get).ok_or_else(|| {
+        WorktreeError::refused(
+            "no_home",
+            "cannot find a cache directory for the worktree pool; set XDG_CACHE_HOME, HOME or LOCALAPPDATA",
+        )
+    })?;
+    Ok(cache.join("dx").join("worktrees"))
+}
+
+pub(crate) fn main_checkout(dir: &Path) -> Result<PathBuf, WorktreeError> {
+    let dirs = git::line(
+        dir,
+        &[
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-common-dir",
+            "--git-dir",
+        ],
+    )
+    .map_err(|error| {
+        WorktreeError::usage(
+            "not_a_repository",
+            &format!(
+                "{} is not inside a git repository ({}); run dx worktree from a git checkout",
+                dir.display(),
+                error.message.trim()
+            ),
+        )
+    })?;
+    let mut lines = dirs.lines();
+    let common = PathBuf::from(lines.next().unwrap_or_default().trim());
+    let git_dir = PathBuf::from(lines.next().unwrap_or_default().trim());
+    if git::checkouts(dir)?.first().is_some_and(|entry| entry.bare) {
+        return Err(WorktreeError::usage(
+            "bare_repository",
+            "dx worktree needs a repository with a main checkout, not a bare one; clone it without --bare and run dx worktree there",
+        ));
+    }
+    git::common_worktree(&common)
+        .or_else(|| dot_git_parent(&common))
+        .or_else(|| (git_dir == common).then(|| toplevel(dir)).flatten())
+        .or_else(|| pool_marker(dir))
+        .ok_or_else(|| {
+            WorktreeError::usage(
+                "no_main_checkout",
+                "cannot find the main checkout; run dx worktree from it",
+            )
+        })
+}
+
+fn dot_git_parent(common: &Path) -> Option<PathBuf> {
+    if common.file_name().and_then(|name| name.to_str()) != Some(".git") {
+        return None;
+    }
+    common.parent().map(Path::to_path_buf)
+}
+
+fn toplevel(dir: &Path) -> Option<PathBuf> {
+    let top = git::line(dir, &["rev-parse", "--show-toplevel"]).ok()?;
+    (!top.is_empty()).then(|| host::resolved(Path::new(&top)))
+}
+
+fn pool_marker(dir: &Path) -> Option<PathBuf> {
+    let (slot, _) = lease_for_workspace(&host::resolved(dir))?;
+    let marker = state::dx_dir(slot.parent()?).join("repo");
+    marker_path(&fs::read(marker).ok()?)
 }
 
 fn slot_number(name: &str) -> Option<u32> {
@@ -735,10 +760,10 @@ pub fn lease_for_workspace(workspace: &Path) -> Option<(PathBuf, Record)> {
             .file_name()
             .and_then(|name| name.to_str())
             .and_then(slot_number);
-        if let Some(number) = slot {
-            if let Some(found) = read_record(parent, number) {
-                return Some((dir.to_path_buf(), found));
-            }
+        if let Some(number) = slot
+            && let Some(found) = read_record(parent, number)
+        {
+            return Some((dir.to_path_buf(), found));
         }
         current = Some(parent);
     }
@@ -768,7 +793,7 @@ fn marker_bytes(main: &Path) -> Vec<u8> {
 fn claim_marker(marker: &Path, bytes: &[u8]) -> io::Result<bool> {
     static CLAIMS: AtomicU32 = AtomicU32::new(0);
     let claim = CLAIMS.fetch_add(1, Ordering::Relaxed);
-    let staged = marker.with_extension(format!("claim-{}-{claim}", std::process::id()));
+    let staged = marker.with_extension(format!("claim-{}-{claim}", process_id()));
     dx_atomic_fs::write_atomic(&staged, bytes)?;
     let linked = fs::hard_link(&staged, marker);
     dx_atomic_fs::discard_file(&staged);
@@ -986,8 +1011,7 @@ mod tests {
             agent: None,
             boot_id: None,
             branch: Some("b".to_owned()),
-            broken: false,
-            gone: false,
+            health: Health::default(),
             held: true,
             last_branch: None,
             last_used: 0,
@@ -1056,7 +1080,7 @@ mod tests {
         record.unclaimed = true;
         assert!(!record.refuses(&who(Some("s1"), Some("a2"), 9)));
         record.unclaimed = false;
-        record.gone = true;
+        record.health.gone = true;
         assert!(!record.refuses(&who(Some("s1"), Some("a2"), 9)));
         assert!(record.refuses(&who(Some("s2"), Some("a2"), 9)));
         record.held = false;
@@ -1085,10 +1109,10 @@ mod tests {
     #[test]
     fn a_record_must_carry_every_flag() {
         let text = r#"{"slot":2,"held":true,"branch":"b","last_branch":null,"session":"s1","agent":null,"pid":7,"pid_start":null,"boot_id":null,"gone":false,"stopped_at":null,"unclaimed":false,"broken":false,"leased_at":0,"last_used":0,"lock_digest":null}"#;
-        assert!(serde_json::from_str::<Record>(&text.replace(r#""broken":false,"#, "")).is_err());
+        drop(serde_json::from_str::<Record>(&text.replace(r#""broken":false,"#, "")).unwrap_err());
         let loaded: Record = serde_json::from_str(text).expect("loads");
         assert_eq!(loaded.agent, None);
-        assert!(!loaded.gone);
+        assert!(!loaded.health.gone);
         assert_eq!(loaded.stopped_at, None);
         assert!(!loaded.unclaimed);
         assert!(loaded.held_by(&who(Some("s1"), None, 1)));

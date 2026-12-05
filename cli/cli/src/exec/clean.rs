@@ -227,7 +227,6 @@ mod tests {
     use dx_atomic_fs::lease;
     use dx_atomic_fs::lease::GenerationUse;
     use dx_worktree::bazel::SLOT_CLEAN;
-    use dx_worktree::pool::Record;
     use std::fs;
     use std::path::PathBuf;
 
@@ -396,24 +395,24 @@ mod tests {
             "--detach",
             slot.to_str().expect("utf8"),
         ]));
-        let record = Record {
-            slot: 1,
-            held: true,
-            branch: Some("feature/a".to_owned()),
-            last_branch: None,
-            session: None,
-            agent: None,
-            pid: None,
-            pid_start: None,
-            boot_id: None,
-            gone: false,
-            stopped_at: None,
-            unclaimed: false,
-            broken: false,
-            leased_at: 0,
-            last_used: 0,
-            lock_digest: None,
-        };
+        let record = serde_json::json!({
+            "slot": 1u32,
+            "held": true,
+            "branch": Some("feature/a".to_owned()),
+            "last_branch": null,
+            "session": null,
+            "agent": null,
+            "pid": null,
+            "pid_start": null,
+            "boot_id": null,
+            "gone": false,
+            "stopped_at": null,
+            "unclaimed": false,
+            "broken": false,
+            "leased_at": 0u64,
+            "last_used": 0u64,
+            "lock_digest": null,
+        });
         fs::write(
             scratch.path().join("pool").join(".dx").join("1.json"),
             serde_json::to_vec(&record).expect("json"),

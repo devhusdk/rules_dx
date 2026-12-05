@@ -13,7 +13,7 @@ use dx_adopt::defaults::BuildSlots;
 use dx_adopt::defaults::DX_BUILD_SLOTS_ENV;
 use dx_adopt::defaults::DX_BUILD_SLOTS_WAIT_ENV;
 use dx_adopt::defaults::DX_OUTPUT_ENV;
-use dx_worktree::HookKind;
+use dx_worktree::hook::Kind;
 
 /// Breaking against option.
 pub const BREAKING_AGAINST_OPTION: &str = "--//config:buf_breaking_against";
@@ -271,13 +271,13 @@ fn validate_worktree(targets: &[String]) -> Result<(), ArgsError> {
     }
     if sub == "hook"
         && let Some(hook) = targets.get(1)
-        && HookKind::from_word(hook).is_none()
+        && Kind::from_word(hook).is_none()
     {
         return Err(ArgsError::Usage {
             text: format!(
                 "unknown dx worktree hook {:?}: want one of: {}",
                 hook,
-                HookKind::names()
+                Kind::names()
             ),
         });
     }

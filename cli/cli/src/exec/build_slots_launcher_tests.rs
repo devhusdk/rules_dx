@@ -22,24 +22,24 @@ fn build_lines_with_env(
     let workspace = if in_slot {
         let meta = base.join("pool/.dx");
         fs::create_dir_all(&meta).expect("meta");
-        let record = dx_worktree::Record {
-            slot: 1,
-            held: true,
-            branch: Some("feature/a".to_owned()),
-            last_branch: None,
-            session: None,
-            agent: None,
-            pid: None,
-            pid_start: None,
-            boot_id: None,
-            gone: false,
-            stopped_at: None,
-            unclaimed: false,
-            broken: false,
-            leased_at: 0,
-            last_used: 0,
-            lock_digest: None,
-        };
+        let record = serde_json::json!({
+            "slot": 1u32,
+            "held": true,
+            "branch": Some("feature/a".to_owned()),
+            "last_branch": null,
+            "session": null,
+            "agent": null,
+            "pid": null,
+            "pid_start": null,
+            "boot_id": null,
+            "gone": false,
+            "stopped_at": null,
+            "unclaimed": false,
+            "broken": false,
+            "leased_at": 0u64,
+            "last_used": 0u64,
+            "lock_digest": null,
+        });
         fs::write(
             meta.join("1.json"),
             serde_json::to_vec(&record).expect("json"),

@@ -16,26 +16,31 @@ const WRITE_TIMEOUT: Duration = Duration::from_mins(30);
 
 const READ_TIMEOUT: Duration = Duration::from_secs(120);
 
-fn base(cwd: &Path) -> Command {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Checkout {
+    pub bare: bool,
+    pub branch: Option<String>,
+    pub detached: bool,
+    pub locked: bool,
+    pub path: PathBuf,
+}
+
+#[cfg(test)]
+fn isolate(command: &mut Command) {
+    use std::sync::OnceLock;
+    static SANDBOX: OnceLock<dx_test_scratch::TempDir> = OnceLock::new();
+    let sandbox = SANDBOX.get_or_init(|| dx_test_scratch::scratch("worktree-git").unwrap());
+    let _unused2 = dx_test_scratch::isolate_git(command, sandbox.path());
+}
+
+fn command(cwd: &Path) -> Command {
     let mut command = capture::git_isolated(cwd);
     let _unused1 = command
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0");
-    command
-}
-
-fn command(cwd: &Path) -> Command {
     #[cfg(test)]
-    {
-        use std::sync::OnceLock;
-        static SANDBOX: OnceLock<dx_test_scratch::TempDir> = OnceLock::new();
-        let sandbox = SANDBOX.get_or_init(|| dx_test_scratch::scratch("worktree-git").unwrap());
-        let mut command = base(cwd);
-        let _unused2 = dx_test_scratch::isolate_git(&mut command, sandbox.path());
-        command
-    }
-    #[cfg(not(test))]
-    base(cwd)
+    isolate(&mut command);
+    command
 }
 
 pub(super) fn run<S>(cwd: &Path, args: &[S]) -> Result<String, WorktreeError>
@@ -63,7 +68,7 @@ where
 {
     let mut cmd = command(cwd);
     let _unused4 = cmd.args(args);
-    let capture = CapturePolicy::new(64 << 20_u32);
+    let capture = CapturePolicy::new(64 << 20u32);
     let outcome = run_command_until(
         &mut cmd,
         &capture,
@@ -75,19 +80,26 @@ where
     .map_err(|error| WorktreeError::git(args, &format!("cannot start git: {error}")))?;
     match outcome {
         ChildOutcome::Finished {
-            exit: Exit::Code(0),
+            exit,
+            stderr,
             stdout,
-            ..
-        } => Ok(String::from_utf8_lossy(&stdout).into_owned()),
-        ChildOutcome::Finished { stderr, .. } => Err(WorktreeError::git(
-            args,
-            String::from_utf8_lossy(&stderr).trim(),
+        } => {
+            if exit == Exit::Code(0) {
+                Ok(String::from_utf8_lossy(&stdout).into_owned())
+            } else {
+                Err(WorktreeError::git(
+                    args,
+                    String::from_utf8_lossy(&stderr).trim(),
+                ))
+            }
+        }
+        ChildOutcome::TimedOut => Err(stop().map_or_else(
+            || WorktreeError::git(args, "timed out"),
+            WorktreeError::stopped,
         )),
-        ChildOutcome::TimedOut => Err(match stop() {
-            Some(signo) => WorktreeError::stopped(signo),
-            None => WorktreeError::git(args, "timed out"),
-        }),
-        ChildOutcome::OutputTooLarge { .. } => Err(WorktreeError::git(args, "output too large")),
+        ChildOutcome::OutputTooLarge { limit: _limit } => {
+            Err(WorktreeError::git(args, "output too large"))
+        }
         _ => Err(WorktreeError::git(args, "unknown outcome")),
     }
 }
@@ -111,19 +123,10 @@ pub(super) fn run_with_input(
     let _unused6 = cmd.args(args);
     let output = capture::run_captured_with_input(&mut cmd, Some(input), WRITE_TIMEOUT)
         .map_err(|error| WorktreeError::git(args, &error.to_string()))?;
-    if output.success() || output.code == Some(1) {
+    if output.success() || output.code == Some(1i32) {
         return Ok(output.stdout_text());
     }
     Err(WorktreeError::git(args, &output.stderr_text()))
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Checkout {
-    pub bare: bool,
-    pub branch: Option<String>,
-    pub detached: bool,
-    pub locked: bool,
-    pub path: PathBuf,
 }
 
 pub(super) fn parse_checkouts(text: &str) -> Vec<Checkout> {
@@ -141,15 +144,19 @@ pub(super) fn parse_checkouts(text: &str) -> Vec<Checkout> {
                 locked: false,
                 path: PathBuf::from(path),
             });
-        } else if let Some(entry) = current.as_mut() {
-            if let Some(name) = line.strip_prefix("branch ") {
-                entry.branch = Some(name.strip_prefix("refs/heads/").unwrap_or(name).to_owned());
-            } else if line == "detached" {
-                entry.detached = true;
-            } else if line == "bare" {
-                entry.bare = true;
-            } else if line == "locked" || line.starts_with("locked ") {
-                entry.locked = true;
+            continue;
+        }
+        let Some(entry) = current.as_mut() else {
+            continue;
+        };
+        if let Some(name) = line.strip_prefix("branch ") {
+            entry.branch = Some(name.strip_prefix("refs/heads/").unwrap_or(name).to_owned());
+        } else {
+            match line {
+                "detached" => entry.detached = true,
+                "bare" => entry.bare = true,
+                other if other == "locked" || other.starts_with("locked ") => entry.locked = true,
+                _ => {}
             }
         }
     }

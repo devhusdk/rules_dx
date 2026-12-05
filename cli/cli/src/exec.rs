@@ -7,9 +7,10 @@ use dx_exec_core::common::LatchedOut;
 use dx_generate::Mode;
 use dx_output::OutputMode;
 use dx_process::runner::Holding;
-use dx_worktree::Who;
 use dx_worktree::pool::BusyHold;
 use dx_worktree::pool::POOL_LOCK_WAIT;
+use dx_worktree::pool::Who;
+use dx_worktree::pool::{hold_busy, lease_for_workspace};
 use std::env;
 use std::path::Path;
 
@@ -142,14 +143,14 @@ fn hold_slot(
     if slot_exempt(command) {
         return None;
     }
-    dx_worktree::hold_busy(workspace, wait)
+    hold_busy(workspace, wait)
 }
 
 fn lease_refusal_for(command: Command, workspace: &Path, who: &Who) -> Option<String> {
     if slot_exempt(command) {
         return None;
     }
-    let (path, record) = dx_worktree::lease_for_workspace(workspace)?;
+    let (path, record) = lease_for_workspace(workspace)?;
     if !record.refuses(who) {
         return None;
     }
@@ -408,8 +409,7 @@ mod tests {
     use dx_ecosystems::Ecosystem;
     use dx_plan::args::Command;
     use dx_plan::resolve::QueryResult;
-    use dx_worktree::Who;
-    use dx_worktree::pool::Record;
+    use dx_worktree::pool::Who;
     use std::fs;
     use std::io::ErrorKind;
 
@@ -638,24 +638,24 @@ mod tests {
         let slot = scratch.path().join("pool").join("1");
         fs::create_dir_all(&slot).expect("slot");
         fs::create_dir_all(scratch.path().join("pool").join(".dx")).expect("meta");
-        let record = Record {
-            slot: 1,
-            held,
-            branch: Some("feature/a".to_owned()),
-            last_branch: None,
-            session: session.map(str::to_owned),
-            agent: agent.map(str::to_owned),
-            pid: Some(7),
-            pid_start: None,
-            boot_id: None,
-            gone,
-            stopped_at: None,
-            unclaimed,
-            broken: false,
-            leased_at: 0,
-            last_used: 0,
-            lock_digest: None,
-        };
+        let record = serde_json::json!({
+            "slot": 1u32,
+            "held": held,
+            "branch": Some("feature/a".to_owned()),
+            "last_branch": null,
+            "session": session.map(str::to_owned),
+            "agent": agent.map(str::to_owned),
+            "pid": Some(7u32),
+            "pid_start": null,
+            "boot_id": null,
+            "gone": gone,
+            "stopped_at": null,
+            "unclaimed": unclaimed,
+            "broken": false,
+            "leased_at": 0u64,
+            "last_used": 0u64,
+            "lock_digest": null,
+        });
         fs::write(
             scratch.path().join("pool").join(".dx").join("1.json"),
             serde_json::to_vec(&record).expect("json"),
@@ -665,11 +665,7 @@ mod tests {
     }
 
     fn who(session: Option<&str>) -> Who {
-        Who {
-            agent: None,
-            pid: 99,
-            session: session.map(str::to_owned),
-        }
+        Who::new(None, 99, session.map(str::to_owned))
     }
 
     #[test]
@@ -685,11 +681,7 @@ mod tests {
     }
 
     fn agent_who(session: &str, agent: &str) -> Who {
-        Who {
-            agent: Some(agent.to_owned()),
-            pid: 99,
-            session: Some(session.to_owned()),
-        }
+        Who::new(Some(agent.to_owned()), 99, Some(session.to_owned()))
     }
 
     #[test]

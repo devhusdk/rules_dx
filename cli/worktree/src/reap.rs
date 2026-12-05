@@ -7,6 +7,7 @@ pub const BUDGET_SECS: u64 = 20;
 
 /// The `Keep` struct.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Keep {
     /// The `roots` field.
     pub roots: Vec<PathBuf>,
@@ -16,6 +17,7 @@ pub struct Keep {
 
 /// The `Reaped` struct.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Reaped {
     /// The `bytes` field.
     pub bytes: u64,
@@ -38,11 +40,18 @@ impl Keep {
                 .iter()
                 .any(|keep| same_path(workspace, keep))
     }
+
+    /// The `new` function.
+    #[must_use]
+    #[inline]
+    pub const fn new(roots: Vec<PathBuf>, workspaces: Vec<PathBuf>) -> Self {
+        Self { roots, workspaces }
+    }
 }
 
 /// The `reap_idle` function.
 #[inline]
-pub fn reap_idle(host: &dyn Host, keep: &Keep, target: u64, min_idle: u64) -> Reaped {
+pub fn idle(host: &dyn Host, keep: &Keep, target: u64, min_idle: u64) -> Reaped {
     let start = host.now();
     let mut candidates: Vec<(u64, Server)> = host
         .servers()
@@ -68,7 +77,7 @@ pub fn reap_idle(host: &dyn Host, keep: &Keep, target: u64, min_idle: u64) -> Re
         }
         let bytes = host.server_footprint(&server);
         if host.shutdown_server(&server) {
-            reaped.servers += 1;
+            reaped.servers = reaped.servers.saturating_add(1);
             reaped.bytes = reaped.bytes.saturating_add(bytes);
         }
     }

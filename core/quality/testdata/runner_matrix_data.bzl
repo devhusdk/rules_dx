@@ -102,7 +102,7 @@ DATA_CASES = [
         toolfile_rels = ["matrix/toml_schema.json"],
     ),
     matrix_case(
-        name = "matrix_toml_typecheck_remote_schema_pass",
+        name = "matrix_toml_typecheck_remote_schema_offline",
         capability = "typecheck",
         tool = "taplo",
         binary = "@dx_tools//:taplo",
@@ -111,6 +111,20 @@ DATA_CASES = [
             "matrix/toml_remote_schema.toml": "#:schema https://schemas.invalid/never-fetched.json\na = 1\n",
         },
         platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
+        name = "matrix_toml_typecheck_remote_schema_stand_in_fail",
+        capability = "typecheck",
+        tool = "taplo",
+        binary = "@dx_tools//:taplo",
+        source_class = "toml",
+        generated = {
+            "matrix/toml_remote_typed_dirty.toml": "#:schema https://schemas.invalid/never-fetched.json\na = \"x\"\n",
+        },
+        platforms = ["linux_x86_64"],
+        toolfile_tools = ["taplo", "taplo"],
+        toolfile_srcs = [":taplo_cfg/remote.schemas.json", ":taplo_cfg/schema.json"],
+        toolfile_rels = ["dx-taplo-schemas/schemas.json", "dx-taplo-schemas/stand_in/schema.json"],
     ),
     matrix_case(
         name = "matrix_toml_typecheck_fail",

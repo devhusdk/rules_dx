@@ -88,9 +88,10 @@ pub fn parse_jvm_diagnostics(
         .iter()
         .any(|diagnostic| diagnostic.code == warnings_as_errors(tool));
     let mut findings = Vec::new();
-    let mut dropped: Option<String> = None;
+    let mut dropped_error: Option<String> = None;
+    let mut dropped_warning: Option<String> = None;
     for diagnostic in log.diagnostics {
-        if diagnostic.code == "scalac.missing.dep" {
+        if diagnostic.code == "scalac.missing.dep" || diagnostic.code == warnings_as_errors(tool) {
             continue;
         }
         let severity = match diagnostic.severity.as_str() {
@@ -105,33 +106,51 @@ pub fn parse_jvm_diagnostics(
                 ));
             }
         };
-        let owned = diagnostic.line > 0
-            && diagnostic.column > 0
-            && files.contains(&diagnostic.file.as_str());
-        if !owned {
-            let compiler_error = diagnostic.severity == "error"
-                && diagnostic.code != warnings_as_errors(tool);
-            if compiler_error && dropped.is_none() {
-                dropped = Some(format!(
-                    "{}: {} ({})",
-                    diagnostic.file, diagnostic.message, diagnostic.code
-                ));
+        let summary = || {
+            format!(
+                "{}: {} ({})",
+                diagnostic.file, diagnostic.message, diagnostic.code
+            )
+        };
+        let start = if files.contains(&diagnostic.file.as_str()) {
+            Some((
+                diagnostic.file.clone(),
+                TextPosition {
+                    line: diagnostic.line.max(1),
+                    column: diagnostic.column.max(1),
+                },
+            ))
+        } else if diagnostic.file.is_empty() && diagnostic.severity != "note" {
+            files.first().map(|&first| {
+                (
+                    first.to_owned(),
+                    TextPosition { line: 1, column: 1 },
+                )
+            })
+        } else {
+            None
+        };
+        let Some((file, start)) = start else {
+            let slot = match diagnostic.severity.as_str() {
+                "error" => &mut dropped_error,
+                "warning" => &mut dropped_warning,
+                _ => continue,
+            };
+            if slot.is_none() {
+                *slot = Some(summary());
             }
             continue;
-        }
+        };
         let rule_id =
             check_name(tool, &diagnostic.code, &diagnostic.message).unwrap_or(diagnostic.code);
         findings.push(FileFinding {
-            file: diagnostic.file,
+            file,
             finding: Finding {
                 tool_id: tool.to_owned(),
                 rule_id,
                 message: diagnostic.message,
                 severity,
-                start: TextPosition {
-                    line: diagnostic.line,
-                    column: diagnostic.column,
-                },
+                start,
                 end: None,
                 suggestions: Vec::new(),
                 encoding: column_encoding(tool),
@@ -142,19 +161,40 @@ pub fn parse_jvm_diagnostics(
     let failed = findings
         .iter()
         .any(|found| matches!(found.finding.severity, ToolSeverity::Error));
-    if log.exit != 0i32 && !failed && !(dropped.is_none() && promote) {
-        let detail = dropped.map_or_else(
-            || format!("{tool} exit {} with no error diagnostic", log.exit),
-            |first| {
-                format!(
-                    "{tool} exit {} with no error in a checked file: {first}",
-                    log.exit
-                )
-            },
-        );
-        return Err(ParseError::shape(tool, detail));
+    if log.exit == 0i32 || failed {
+        return Ok(findings);
     }
-    Ok(findings)
+    if let (None, Some(first), true, Some(&file)) =
+        (&dropped_error, &dropped_warning, promote, files.first())
+    {
+        findings.push(FileFinding {
+            file: file.to_owned(),
+            finding: Finding {
+                tool_id: tool.to_owned(),
+                rule_id: warnings_as_errors(tool).to_owned(),
+                message: format!(
+                    "{tool} failed under warnings-as-errors on warnings only in files outside this check: {first}"
+                ),
+                severity: ToolSeverity::Error,
+                start: TextPosition { line: 1, column: 1 },
+                end: None,
+                suggestions: Vec::new(),
+                encoding: column_encoding(tool),
+                related: Vec::new(),
+            },
+        });
+        return Ok(findings);
+    }
+    let detail = dropped_error.or(dropped_warning).map_or_else(
+        || format!("{tool} exit {} with no error diagnostic", log.exit),
+        |first| {
+            format!(
+                "{tool} exit {} with no error in a checked file: {first}",
+                log.exit
+            )
+        },
+    );
+    Err(ParseError::shape(tool, detail))
 }
 
 #[cfg(test)]
@@ -286,7 +326,7 @@ mod tests {
     }
 
     #[test]
-    fn werror_over_warnings_in_unchecked_files_is_clean() {
+    fn werror_over_fileless_warnings_surfaces_them_on_the_checked_target() {
         let body = [
             entry("gen/B.java", 5, "warning", "compiler.warn.y"),
             entry("", 0, "warning", "compiler.warn.options"),
@@ -295,11 +335,79 @@ mod tests {
         .join(",");
         let found =
             parse_jvm_diagnostics("javac", &log(1, &body), Some(0i32), &["j/A.java"]).unwrap();
-        assert!(found.is_empty(), "{found:?}");
-        let failed = [body, entry("gen/B.java", 2, "error", "compiler.err.q")].join(",");
+        let shape: Vec<_> = found
+            .iter()
+            .map(|f| {
+                (
+                    f.file.as_str(),
+                    f.finding.rule_id.as_str(),
+                    f.finding.severity,
+                    f.finding.start.line,
+                )
+            })
+            .collect();
+        assert_eq!(
+            shape,
+            [(
+                "j/A.java",
+                "compiler.warn.options",
+                ToolSeverity::Error,
+                1u64
+            )]
+        );
+    }
+
+    #[test]
+    fn werror_over_warnings_only_in_unchecked_files_still_fails() {
+        for tool in ["javac", "kotlinc", "scalac"] {
+            let body = [
+                entry("gen/B.java", 5, "warning", "compiler.warn.y"),
+                entry("", 0, "error", warnings_as_errors(tool)),
+            ]
+            .join(",");
+            let bytes = String::from_utf8(log(1, &body))
+                .unwrap()
+                .replace("\"javac\"", &format!("\"{tool}\""))
+                .into_bytes();
+            let tool: &'static str = match tool {
+                "kotlinc" => "kotlinc",
+                "scalac" => "scalac",
+                _ => "javac",
+            };
+            let found = parse_jvm_diagnostics(tool, &bytes, Some(0i32), &["j/A.java"]).unwrap();
+            assert_eq!(found.len(), 1, "{found:?}");
+            assert_eq!(found[0].file, "j/A.java");
+            assert_eq!(found[0].finding.severity, ToolSeverity::Error);
+            assert_eq!(found[0].finding.rule_id, warnings_as_errors(tool));
+            assert!(
+                found[0].finding.message.contains("gen/B.java"),
+                "{found:?}"
+            );
+            assert!(parse_jvm_diagnostics(tool, &bytes, Some(0i32), &[]).is_err());
+        }
+        let failed = [
+            entry("gen/B.java", 5, "warning", "compiler.warn.y"),
+            entry("", 0, "error", "compiler.err.warnings.and.werror"),
+            entry("gen/B.java", 2, "error", "compiler.err.q"),
+        ]
+        .join(",");
         assert!(
             parse_jvm_diagnostics("javac", &log(1, &failed), Some(0i32), &["j/A.java"]).is_err()
         );
+    }
+
+    #[test]
+    fn checked_file_warning_without_a_position_is_kept() {
+        let body = [
+            entry("j/A.java", 0, "warning", "compiler.warn.y"),
+            entry("", 0, "error", "compiler.err.warnings.and.werror"),
+        ]
+        .join(",");
+        let found =
+            parse_jvm_diagnostics("javac", &log(1, &body), Some(0i32), &["j/A.java"]).unwrap();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].finding.start, TextPosition { line: 1, column: 1 });
+        assert_eq!(found[0].finding.severity, ToolSeverity::Error);
     }
 
     #[test]

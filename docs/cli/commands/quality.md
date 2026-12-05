@@ -398,7 +398,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | Tool | Checks | Not on |
 | --- | --- | --- |
 | `tombi` | Format and lint TOML | |
-| `taplo` | Format, lint and typecheck TOML (schema validation from `#:schema` or `.taplo.toml` rules) | |
+| `taplo` | Format, lint and typecheck TOML (schema validation from `#:schema` or `.taplo.toml` rules; a remote `#:schema` URL validates against its `json_schema(url = ...)` copy) | |
 | `yamlfmt`, `yamllint` | Format and lint YAML | |
 | `xml_check` | Check XML is well-formed | |
 | `prettier` | Format XML, Ansible, Kubernetes, Dockerfile, Gherkin, PHP, API specs | |
@@ -433,6 +433,25 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `notebook_outputs` | Lint Jupyter notebooks for stored outputs | |
 | `keep_sorted` | Lint `keep-sorted` blocks in text | |
 | `typos` | Spell check source, docs and text, and fix with `--apply`. File name typos are reported but `--apply` does not rename files. Add words to `typos.toml` at the repo root | |
+
+taplo never downloads a remote `#:schema` URL. To validate such a file, check in a copy of the schema and bind it to the target:
+
+```starlark
+load("@rules_dx//core:defs.bzl", "json_schema", "json_schemas")
+
+json_schema(
+    name = "security_schema",
+    src = "security.schema.json",
+    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json",
+)
+
+json_schemas(
+    name = "json_schemas",
+    schemas = [":security_schema"],
+)
+```
+
+List `:json_schemas` in the `aspect_hints` of the target that owns the TOML file. Without a copy for the URL, `dx typecheck` reports a `taplo/schema-offline` warning that names the URL, and the file is not validated.
 
 ### Schema languages
 

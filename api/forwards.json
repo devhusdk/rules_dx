@@ -1769,6 +1769,7 @@
       "aspect_hints",
       "copts",
       "deps",
+      "features",
       "linkopts",
       "linkstatic",
       "size",

@@ -3558,6 +3558,62 @@
             "type": "LABEL_LIST"
           },
           {
+            "default": "[]",
+            "mandatory": false,
+            "name": "files",
+            "type": "STRING_LIST"
+          },
+          {
+            "default": "",
+            "mandatory": true,
+            "name": "name",
+            "type": "NAME"
+          },
+          {
+            "default": "",
+            "mandatory": true,
+            "name": "src",
+            "type": "LABEL"
+          },
+          {
+            "default": "\"\"",
+            "mandatory": false,
+            "name": "url",
+            "type": "STRING"
+          }
+        ],
+        "executable": false,
+        "name": "json_schema",
+        "test": false
+      },
+      {
+        "attrs": [
+          {
+            "default": "",
+            "mandatory": true,
+            "name": "name",
+            "type": "NAME"
+          },
+          {
+            "default": "",
+            "mandatory": true,
+            "name": "schemas",
+            "type": "LABEL_LIST"
+          }
+        ],
+        "executable": false,
+        "name": "json_schemas",
+        "test": false
+      },
+      {
+        "attrs": [
+          {
+            "default": "[]",
+            "mandatory": false,
+            "name": "deps",
+            "type": "LABEL_LIST"
+          },
+          {
             "default": "",
             "mandatory": true,
             "name": "name",
@@ -10830,16 +10886,46 @@
                 "type": "LABEL_LIST"
               },
               {
+                "default": "None",
+                "mandatory": false,
+                "name": "android_library",
+                "type": "LABEL"
+              },
+              {
                 "default": "{}",
                 "mandatory": false,
                 "name": "build_config_fields",
                 "type": "STRING_DICT"
               },
               {
+                "default": "None",
+                "mandatory": false,
+                "name": "ios_library",
+                "type": "LABEL"
+              },
+              {
+                "default": "None",
+                "mandatory": false,
+                "name": "linux_library",
+                "type": "LABEL"
+              },
+              {
+                "default": "None",
+                "mandatory": false,
+                "name": "macos_library",
+                "type": "LABEL"
+              },
+              {
                 "default": "",
                 "mandatory": true,
                 "name": "package",
                 "type": "STRING"
+              },
+              {
+                "default": "None",
+                "mandatory": false,
+                "name": "windows_library",
+                "type": "LABEL"
               }
             ],
             "name": "annotation"
@@ -17133,6 +17219,7 @@
               "aspect_hints",
               "copts",
               "deps",
+              "features",
               "linkopts",
               "linkstatic",
               "size",

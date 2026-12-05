@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_shell_lint_posix_shebang_fail
+capability LINT
+stages 1
+stage shellcheck classes=shell sources=matrix/shellcheck_posix.sh
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING shellcheck SC3010 matrix/shellcheck_posix.sh 13 13 fixable=false "In POSIX sh, [[ ]] is undefined."
+terminal 1
+terminal WARNING shellcheck SC3010 matrix/shellcheck_posix.sh 13 13 fixable=false "In POSIX sh, [[ ]] is undefined."
+replacements 0

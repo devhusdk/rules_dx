@@ -1,4 +1,3 @@
 external-sources=true
 enable=all
 severity=style
-shell=bash

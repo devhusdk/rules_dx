@@ -12,8 +12,6 @@
 -Xep:BindingToUnqualifiedCommonType:WARN
 -Xep:BooleanParameter:WARN
 -Xep:BuilderReturnThis:WARN
--Xep:CannotMockFinalClass:WARN
--Xep:CannotMockMethod:WARN
 -Xep:CatchingUnchecked:WARN
 -Xep:CheckedExceptionNotThrown:WARN
 -Xep:ClassName:WARN

@@ -110,25 +110,6 @@
           "values": []
         },
         {
-          "aliases": [
-            "-o"
-          ],
-          "defaults": [],
-          "name": "--output",
-          "values": [
-            "text",
-            "json"
-          ]
-        },
-        {
-          "aliases": [
-            "-q"
-          ],
-          "defaults": [],
-          "name": "--quiet",
-          "values": []
-        },
-        {
           "aliases": [],
           "defaults": [],
           "name": "--reason",
@@ -153,14 +134,6 @@
           "values": []
         },
         {
-          "aliases": [
-            "-v"
-          ],
-          "defaults": [],
-          "name": "--verbose",
-          "values": []
-        },
-        {
           "aliases": [],
           "defaults": [],
           "name": "--verify",
@@ -170,6 +143,33 @@
           "aliases": [],
           "defaults": [],
           "name": "--workspace",
+          "values": []
+        },
+        {
+          "aliases": [
+            "-o"
+          ],
+          "defaults": [],
+          "name": "--output",
+          "values": [
+            "text",
+            "json"
+          ]
+        },
+        {
+          "aliases": [
+            "-q"
+          ],
+          "defaults": [],
+          "name": "--quiet",
+          "values": []
+        },
+        {
+          "aliases": [
+            "-v"
+          ],
+          "defaults": [],
+          "name": "--verbose",
           "values": []
         }
       ],
@@ -279,6 +279,30 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--reason",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--report",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--since",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -298,35 +322,11 @@
           "values": []
         },
         {
-          "aliases": [],
-          "defaults": [],
-          "name": "--reason",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--report",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--since",
-          "values": []
-        },
-        {
           "aliases": [
             "-v"
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -450,6 +450,30 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--report",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--since",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--unsafe",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -469,35 +493,11 @@
           "values": []
         },
         {
-          "aliases": [],
-          "defaults": [],
-          "name": "--report",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--since",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--unsafe",
-          "values": []
-        },
-        {
           "aliases": [
             "-v"
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -607,6 +607,30 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--report",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--since",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--unsafe",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -626,35 +650,11 @@
           "values": []
         },
         {
-          "aliases": [],
-          "defaults": [],
-          "name": "--report",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--since",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--unsafe",
-          "values": []
-        },
-        {
           "aliases": [
             "-v"
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -764,6 +764,24 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--since",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--unsafe",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -783,29 +801,11 @@
           "values": []
         },
         {
-          "aliases": [],
-          "defaults": [],
-          "name": "--since",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--unsafe",
-          "values": []
-        },
-        {
           "aliases": [
             "-v"
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -887,6 +887,12 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -911,12 +917,6 @@
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -1004,25 +1004,6 @@
           "values": []
         },
         {
-          "aliases": [
-            "-o"
-          ],
-          "defaults": [],
-          "name": "--output",
-          "values": [
-            "text",
-            "json"
-          ]
-        },
-        {
-          "aliases": [
-            "-q"
-          ],
-          "defaults": [],
-          "name": "--quiet",
-          "values": []
-        },
-        {
           "aliases": [],
           "defaults": [],
           "name": "--release",
@@ -1047,17 +1028,36 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
+          "aliases": [
+            "-o"
+          ],
+          "defaults": [],
+          "name": "--output",
+          "values": [
+            "text",
+            "json"
+          ]
+        },
+        {
+          "aliases": [
+            "-q"
+          ],
+          "defaults": [],
+          "name": "--quiet",
+          "values": []
+        },
+        {
           "aliases": [
             "-v"
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -1145,25 +1145,6 @@
           "values": []
         },
         {
-          "aliases": [
-            "-o"
-          ],
-          "defaults": [],
-          "name": "--output",
-          "values": [
-            "text",
-            "json"
-          ]
-        },
-        {
-          "aliases": [
-            "-q"
-          ],
-          "defaults": [],
-          "name": "--quiet",
-          "values": []
-        },
-        {
           "aliases": [],
           "defaults": [],
           "name": "--release",
@@ -1188,17 +1169,36 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
+          "aliases": [
+            "-o"
+          ],
+          "defaults": [],
+          "name": "--output",
+          "values": [
+            "text",
+            "json"
+          ]
+        },
+        {
+          "aliases": [
+            "-q"
+          ],
+          "defaults": [],
+          "name": "--quiet",
+          "values": []
+        },
+        {
           "aliases": [
             "-v"
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -1284,6 +1284,30 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--report",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--since",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--timings",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -1303,35 +1327,11 @@
           "values": []
         },
         {
-          "aliases": [],
-          "defaults": [],
-          "name": "--report",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--since",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--timings",
-          "values": []
-        },
-        {
           "aliases": [
             "-v"
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -1407,6 +1407,12 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -1431,12 +1437,6 @@
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -1506,6 +1506,24 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--release",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--timings",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -1525,29 +1543,11 @@
           "values": []
         },
         {
-          "aliases": [],
-          "defaults": [],
-          "name": "--release",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--timings",
-          "values": []
-        },
-        {
           "aliases": [
             "-v"
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -1629,14 +1629,6 @@
           "values": []
         },
         {
-          "aliases": [
-            "-q"
-          ],
-          "defaults": [],
-          "name": "--quiet",
-          "values": []
-        },
-        {
           "aliases": [],
           "defaults": [],
           "name": "--release",
@@ -1649,17 +1641,25 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
+          "aliases": [
+            "-q"
+          ],
+          "defaults": [],
+          "name": "--quiet",
+          "values": []
+        },
+        {
           "aliases": [
             "-v"
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -1784,6 +1784,30 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--report",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--since",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--unsafe",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -1803,35 +1827,11 @@
           "values": []
         },
         {
-          "aliases": [],
-          "defaults": [],
-          "name": "--report",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--since",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--unsafe",
-          "values": []
-        },
-        {
           "aliases": [
             "-v"
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -1901,6 +1901,12 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -1925,12 +1931,6 @@
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -2042,17 +2042,6 @@
           "values": []
         },
         {
-          "aliases": [
-            "-o"
-          ],
-          "defaults": [],
-          "name": "--output",
-          "values": [
-            "text",
-            "json"
-          ]
-        },
-        {
           "aliases": [],
           "defaults": [],
           "name": "--pr",
@@ -2063,6 +2052,23 @@
           "defaults": [],
           "name": "--prune",
           "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
+          "aliases": [
+            "-o"
+          ],
+          "defaults": [],
+          "name": "--output",
+          "values": [
+            "text",
+            "json"
+          ]
         },
         {
           "aliases": [
@@ -2078,12 +2084,6 @@
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -2134,6 +2134,12 @@
           ]
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -2158,12 +2164,6 @@
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -2205,8 +2205,8 @@
           "values": [
             "claude",
             "codex",
-            "gemini",
-            "copilot"
+            "copilot",
+            "gemini"
           ]
         },
         {
@@ -2260,6 +2260,12 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -2284,12 +2290,6 @@
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -2346,6 +2346,18 @@
           ]
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--to",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -2365,23 +2377,11 @@
           "values": []
         },
         {
-          "aliases": [],
-          "defaults": [],
-          "name": "--to",
-          "values": []
-        },
-        {
           "aliases": [
             "-v"
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -2436,6 +2436,12 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -2460,12 +2466,6 @@
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -2569,28 +2569,9 @@
           "values": []
         },
         {
-          "aliases": [
-            "-o"
-          ],
-          "defaults": [],
-          "name": "--output",
-          "values": [
-            "text",
-            "json"
-          ]
-        },
-        {
           "aliases": [],
           "defaults": [],
           "name": "--poll",
-          "values": []
-        },
-        {
-          "aliases": [
-            "-q"
-          ],
-          "defaults": [],
-          "name": "--quiet",
           "values": []
         },
         {
@@ -2618,17 +2599,36 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
+          "aliases": [
+            "-o"
+          ],
+          "defaults": [],
+          "name": "--output",
+          "values": [
+            "text",
+            "json"
+          ]
+        },
+        {
+          "aliases": [
+            "-q"
+          ],
+          "defaults": [],
+          "name": "--quiet",
+          "values": []
+        },
+        {
           "aliases": [
             "-v"
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -2686,6 +2686,12 @@
           ]
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-q"
           ],
@@ -2699,12 +2705,6 @@
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -2773,6 +2773,24 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--port",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--serve",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -2784,12 +2802,6 @@
           ]
         },
         {
-          "aliases": [],
-          "defaults": [],
-          "name": "--port",
-          "values": []
-        },
-        {
           "aliases": [
             "-q"
           ],
@@ -2798,23 +2810,11 @@
           "values": []
         },
         {
-          "aliases": [],
-          "defaults": [],
-          "name": "--serve",
-          "values": []
-        },
-        {
           "aliases": [
             "-v"
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -2902,6 +2902,18 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--path-only",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -2911,12 +2923,6 @@
             "text",
             "json"
           ]
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--path-only",
-          "values": []
         },
         {
           "aliases": [
@@ -2932,12 +2938,6 @@
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -3006,6 +3006,12 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -3030,12 +3036,6 @@
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -3086,6 +3086,12 @@
           ]
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -3110,12 +3116,6 @@
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -3190,6 +3190,30 @@
           "values": []
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--release",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--since",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--vendor",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -3209,35 +3233,11 @@
           "values": []
         },
         {
-          "aliases": [],
-          "defaults": [],
-          "name": "--release",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--since",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--vendor",
-          "values": []
-        },
-        {
           "aliases": [
             "-v"
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],
@@ -3301,6 +3301,12 @@
           ]
         },
         {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        },
+        {
           "aliases": [
             "-o"
           ],
@@ -3325,12 +3331,6 @@
           ],
           "defaults": [],
           "name": "--verbose",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--workspace",
           "values": []
         }
       ],

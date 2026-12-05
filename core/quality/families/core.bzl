@@ -1,8 +1,10 @@
 """Core real quality aspects."""
 
-load("//core/quality:family_hooks.bzl", "default_files_hook")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:family_hooks.bzl", "stage")
+load("//core/quality:policy.bzl", "QualityPolicyInfo")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 load("//core/quality:sources.bzl", "QualityToolsInfo")
+load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets")
 
 visibility("public")
 
@@ -160,11 +162,37 @@ def _actionlint_hook(_target, ctx, _resolved, _capability, _what, _shared):
         options = {"path_tools": [("shellcheck", ctx.file._actionlint_shellcheck)]},
     )
 
+_TAPLO_SCHEMAS_ROOT = "dx-taplo-schemas"
+
+def _taplo_hook(target, ctx, _resolved, capability, what, _shared):
+    if capability != "typecheck":
+        return real_context()
+    tool_files = []
+    inputs = []
+    bound = bound_config_targets(ctx.rule.attr, ctx.attr._policy[QualityPolicyInfo].configs, what)
+    if "check_jsonschema" in bound:
+        info = bound["check_jsonschema"][DxNativeConfigInfo]
+        package = info.config.short_path.rpartition("/")[0]
+        base = package + "/" if package else ""
+        for f in info.closure.to_list():
+            if f == info.config:
+                rel = "schemas.json"
+            elif f.short_path.startswith(base):
+                rel = f.short_path[len(base):]
+            else:
+                fail(what + ": taplo: json_schemas file " + f.short_path + " is outside " + base)
+            stage(tool_files, inputs, _TAPLO_SCHEMAS_ROOT + "/" + rel, f)
+    return real_context(
+        resolve_lists = [real_resolve_list(target[DefaultInfo].files, ["json"])],
+        tool_files = tool_files,
+        inputs = inputs,
+    )
+
 HOOK_ORDER = ["actionlint", "taplo", "vale"]
 
 HOOKS = {
     "actionlint": _actionlint_hook,
-    "taplo": default_files_hook(["json"], only_capability = "typecheck"),
+    "taplo": _taplo_hook,
     "vale": _vale_hook,
 }
 

@@ -1,5 +1,5 @@
 use quality_adapter::commands;
-use quality_adapter::json_schema::{Filetype, declared_schema};
+use quality_adapter::json_schema::{self, Filetype, declared_schema};
 use quality_adapter::launch::ResolvedTool;
 use quality_adapter::parsers::biome::{parse_biome_format, parse_biome_lint};
 use quality_adapter::parsers::common::FileFinding;
@@ -10,24 +10,85 @@ use quality_adapter::parsers::markdown::parse_markdown_findings;
 use quality_adapter::parsers::prettier::parse_prettier_check_with_sources;
 use quality_adapter::parsers::remark::parse_remark;
 use quality_adapter::parsers::stylelint::parse_stylelint;
-use quality_adapter::parsers::taplo::{parse_taplo_format_check, parse_taplo_lint};
+use quality_adapter::parsers::taplo::{
+    parse_taplo_format_check, parse_taplo_lint, taplo_schema_offline,
+};
 use quality_adapter::parsers::tombi::parse_tombi;
 use quality_adapter::parsers::vale::parse_vale;
 
-use super::check::ToolDef;
+use super::check::{CheckCall, ToolDef};
 use super::{
-    Path, PathBuf, RealBackend, TOMBI_REPORT_REL, execution, missing_base, parsed, reanchor,
+    Path, PathBuf, RealBackend, RealTool, RunnerError, TOMBI_REPORT_REL, execution, missing_base,
+    parsed, reanchor,
 };
 use core::slice;
 use std::fs;
 
-/// Taplo fetches a `#:schema` URL, and a hermetic action has no network. A file naming a
-/// remote schema is validated offline against its checked-in stand-in by `check_jsonschema`.
-fn declares_remote_schema(path: &Path) -> bool {
+const TAPLO_SCHEMAS_REL: &str = "dx-taplo-schemas/schemas.json";
+
+fn remote_schema(path: &Path) -> Option<String> {
     fs::read(path)
         .ok()
         .and_then(|bytes| declared_schema(&bytes, Filetype::Toml))
-        .is_some_and(|url| url.starts_with("https://") || url.starts_with("http://"))
+        .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+}
+
+fn taplo_stand_ins(
+    tool_id: &str,
+    tool: &RealTool,
+    root: &Path,
+) -> Result<Option<json_schema::Config>, RunnerError> {
+    let Some((rel, bytes)) = tool
+        .tool_files
+        .iter()
+        .find(|entry| entry.0 == TAPLO_SCHEMAS_REL)
+    else {
+        return Ok(None);
+    };
+    json_schema::parse_config(&root.join(rel), bytes)
+        .map(Some)
+        .map_err(|err| execution(tool_id, err))
+}
+
+fn taplo_typecheck(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
+    let tool_id = call.tool_id;
+    let tool = call.tool;
+    let scratch = &call.staged.scratch;
+    let stand_ins = taplo_stand_ins(tool_id, tool, scratch.root())?;
+    let mut plain: Vec<&Path> = Vec::new();
+    let mut pinned: Vec<(&Path, String)> = Vec::new();
+    let mut findings = Vec::new();
+    for (_, absolute) in &call.staged.pairs {
+        let Some(url) = remote_schema(absolute) else {
+            plain.push(absolute);
+            continue;
+        };
+        match stand_ins
+            .as_ref()
+            .and_then(|config| json_schema::stand_in_url(config, &url))
+        {
+            Some(local) => pinned.push((absolute, local)),
+            None => findings.push(taplo_schema_offline(&absolute.to_string_lossy(), &url)),
+        }
+    }
+    let mut run = |files: &[&Path], schema: Option<&str>| -> Result<(), RunnerError> {
+        let names: Vec<String> = files
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let invocation = commands::taplo_typecheck(&tool.binary, files, call.config, schema);
+        let out = backend.run(tool_id, tool, &invocation, scratch)?;
+        findings.extend(parsed(tool_id, parse_taplo_lint(&out.stderr, out.code, &strs))?);
+        Ok(())
+    };
+    if !plain.is_empty() {
+        run(&plain, None)?;
+    }
+    for (path, local) in &pinned {
+        run(slice::from_ref(path), Some(local))?;
+    }
+    Ok(findings)
 }
 
 const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
@@ -85,21 +146,13 @@ pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "taplo",
         run: |backend, call| {
+            if call.capability == "typecheck" {
+                return taplo_typecheck(backend, call);
+            }
             let tool_id = call.tool_id;
             let tool = call.tool;
             let scratch = &call.staged.scratch;
-            let capability = call.capability;
-            let pairs: Vec<_> = call
-                .staged
-                .pairs
-                .iter()
-                .filter(|(_, absolute)| {
-                    capability != "typecheck" || !declares_remote_schema(absolute)
-                })
-                .collect();
-            if pairs.is_empty() {
-                return Ok(Vec::new());
-            }
+            let pairs = &call.staged.pairs;
             let refs: Vec<&Path> = pairs
                 .iter()
                 .map(|(_, absolute)| absolute.as_path())
@@ -110,15 +163,9 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .collect();
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let config = call.config;
-            let invocation = if capability == "format" {
-                commands::taplo_format(&tool.binary, &refs, config, true)
-            } else if capability == "typecheck" {
-                commands::taplo_typecheck(&tool.binary, &refs, config)
-            } else {
-                commands::taplo_lint(&tool.binary, &refs, config)
-            };
-            let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            if capability == "format" {
+            if call.capability == "format" {
+                let invocation = commands::taplo_format(&tool.binary, &refs, config, true);
+                let out = backend.run(tool_id, tool, &invocation, scratch)?;
                 let batch = parsed(
                     tool_id,
                     parse_taplo_format_check(&out.stderr, out.code, &strs),
@@ -138,6 +185,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 }
                 Ok(merged)
             } else {
+                let invocation = commands::taplo_lint(&tool.binary, &refs, config);
+                let out = backend.run(tool_id, tool, &invocation, scratch)?;
                 parsed(tool_id, parse_taplo_lint(&out.stderr, out.code, &strs))
             }
         },

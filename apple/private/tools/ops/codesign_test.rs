@@ -13,10 +13,10 @@ const DETAILS: &str = "CodeDirectory v=20500 size=1 flags=0x10000(runtime) hashe
 const IDENTITIES: &str = "  1) 0A1B2C3D4E5F60718293A4B5C6D7E8F901234567 \"Developer ID Application: Ledger (TEAM123456)\"\n     1 valid identities found\n";
 
 struct Setup {
+    archive: String,
+    out: String,
     root: dx_test_scratch::TempDir,
     tmp: String,
-    out: String,
-    archive: String,
 }
 
 fn setup(prefix: &str) -> Setup {
@@ -24,19 +24,22 @@ fn setup(prefix: &str) -> Setup {
     write(root.path(), "Ledger.zip", "PK").unwrap();
     write(root.path(), "out/keep", "").unwrap();
     write(root.path(), "tmp/keep", "").unwrap();
+    let tmp = root.path().join("tmp").to_string_lossy().into_owned();
+    let out = root
+        .path()
+        .join("out/Ledger.app")
+        .to_string_lossy()
+        .into_owned();
+    let archive = root
+        .path()
+        .join("Ledger.zip")
+        .to_string_lossy()
+        .into_owned();
     Setup {
-        tmp: root.path().join("tmp").to_string_lossy().into_owned(),
-        out: root
-            .path()
-            .join("out/Ledger.app")
-            .to_string_lossy()
-            .into_owned(),
-        archive: root
-            .path()
-            .join("Ledger.zip")
-            .to_string_lossy()
-            .into_owned(),
+        archive,
+        out,
         root,
+        tmp,
     }
 }
 
@@ -78,8 +81,8 @@ fn tools_fake(extra: impl Fn(&Path) + 'static, sign_error: &'static str) -> Fake
             SECURITY => ok(""),
             CODESIGN if arg(0) == "-dvv" => Output {
                 code: Some(0),
-                stdout: String::new(),
                 stderr: DETAILS.to_owned(),
+                stdout: String::new(),
             },
             CODESIGN if arg(0) == "-d" => ok(""),
             CODESIGN if !sign_error.is_empty() && arg(0) == "--force" => fail(1, sign_error),

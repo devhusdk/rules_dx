@@ -83,11 +83,11 @@ fn every_covered_language_is_scanned_with_its_own_comment_marker() {
             LineComment::ParenStar => "(*",
         }
     }
-    for (extension, syntax) in COVERED_LANGUAGES {
+    for &(extension, syntax) in COVERED_LANGUAGES {
         let path = format!("elf{extension}");
         let source = file_lines(&[format!(
             "{} {} - reason: fixture, issue: 1055.",
-            marker_for(*syntax),
+            marker_for(syntax),
             marker("_LINE")
         )]);
         assert!(is_covered_language(&path), "{path}");

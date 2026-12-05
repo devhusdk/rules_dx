@@ -37,10 +37,16 @@ pub fn parse_phpcs(
     };
     let (total_errors, total_warnings) = (total("errors")?, total("warnings")?);
     let empty = serde_json::Map::new();
-    let by_file = match report.get("files") {
-        Some(serde_json::Value::Object(by_file)) => by_file,
-        Some(serde_json::Value::Array(none)) if none.is_empty() => &empty,
-        _ => return Err(ParseError::shape(TOOL, "report without files".to_owned())),
+    let listed = report.get("files");
+    let by_file = match listed.and_then(serde_json::Value::as_object) {
+        Some(by_file) => by_file,
+        None if listed
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(Vec::is_empty) =>
+        {
+            &empty
+        }
+        None => return Err(ParseError::shape(TOOL, "report without files".to_owned())),
     };
     let mut findings: Vec<FileFinding> = Vec::new();
     let (mut errors, mut warnings) = (0u64, 0u64);

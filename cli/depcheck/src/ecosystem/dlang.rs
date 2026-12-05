@@ -67,14 +67,14 @@ fn add_dep(
         deps,
         normalize_lower(base),
         DepInfo {
-            spec: d_spec(version.unwrap_or("")),
             category: "prod".to_owned(),
             optional,
+            package: String::new(),
+            peer: false,
             platform: false,
             raw: base.to_owned(),
-            peer: false,
             sha256: String::new(),
-            package: String::new(),
+            spec: d_spec(version.unwrap_or("")),
         },
     );
 }

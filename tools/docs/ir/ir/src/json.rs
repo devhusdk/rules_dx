@@ -1,3 +1,5 @@
+//! JSON field readers for the docs IR converters.
+
 use core::error::Error;
 use core::fmt;
 
@@ -66,6 +68,14 @@ impl Error for JsonError {
     #[inline]
     fn cause(&self) -> Option<&dyn Error> {
         self.source()
+    }
+
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        None
     }
 }
 

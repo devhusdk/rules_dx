@@ -1,3 +1,3 @@
 #include "greet.h"
 
-int answer() { return 42; }
+int answer() { return kAnswer; }

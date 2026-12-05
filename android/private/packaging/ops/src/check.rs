@@ -81,8 +81,7 @@ pub fn base_library(name: &str, abi: &str) -> bool {
 #[inline]
 #[must_use]
 pub fn entries_intact(package: &Path) -> bool {
-    fs::File::open(package)
-        .is_ok_and(|file| dx_archive::check_zip(file, PACKAGE_LIMITS).is_ok())
+    fs::File::open(package).is_ok_and(|file| dx_archive::check_zip(file, PACKAGE_LIMITS).is_ok())
 }
 
 fn zip_names(bytes: &[u8]) -> Option<Vec<String>> {

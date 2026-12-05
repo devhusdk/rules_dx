@@ -14,23 +14,23 @@ const BOM: char = '\u{feff}';
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
-    pub rule: &'static str,
-    pub line: u64,
     pub column: u64,
+    pub line: u64,
     pub message: String,
+    pub rule: &'static str,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Document {
-    pub start: usize,
-    pub end: usize,
-    pub line: u64,
-    pub column: u64,
-    pub text: String,
     pub api_version: Option<String>,
+    pub column: u64,
+    pub end: usize,
     pub kind: Option<String>,
+    pub line: u64,
     pub name: Option<String>,
     pub pointers: BTreeMap<String, (u64, u64)>,
+    pub start: usize,
+    pub text: String,
 }
 
 impl Document {
@@ -57,10 +57,10 @@ pub struct Preflight {
 
 fn syntax(line: usize, col: usize, detail: &str) -> Problem {
     Problem {
-        rule: RULE_SYNTAX,
-        line: line.max(1) as u64,
         column: col as u64 + 1,
+        line: line.max(1) as u64,
         message: format!("not valid YAML or JSON: {detail}"),
+        rule: RULE_SYNTAX,
     }
 }
 
@@ -98,15 +98,15 @@ fn finish(raw: Raw, start: usize, end: usize, text: &str, bom: usize) -> Option<
     pointers.entry(String::new()).or_insert((line, column));
     let take = |captured: &BTreeMap<String, String>, key: &str| captured.get(key).cloned();
     Some(Document {
-        start: start + bom,
-        end: end + bom,
-        line,
-        column,
-        text: slice.to_owned(),
         api_version: take(&raw.captured, "/apiVersion"),
+        column,
+        end: end + bom,
         kind: take(&raw.captured, "/kind"),
+        line,
         name: take(&raw.captured, "/metadata/name"),
         pointers,
+        start: start + bom,
+        text: slice.to_owned(),
     })
 }
 
@@ -148,11 +148,11 @@ fn json_document(text: &str, bom: usize) -> Result<Option<Document>, Problem> {
         Ok(mut raws) if raws.len() == 1 => finish(raws.remove(0), 0, text.len(), text, bom)
             .ok_or_else(|| syntax(1, 0, "the document offsets are out of range"))?,
         _ => Document {
-            start: bom,
+            column: 1,
             end: text.len() + bom,
             line: 1,
-            column: 1,
             pointers: BTreeMap::from([(String::new(), (1, 1))]),
+            start: bom,
             ..Document::default()
         },
     };
@@ -194,11 +194,11 @@ pub fn check_file(path: &str, bytes: &[u8]) -> Preflight {
         }
         if document.api_version.is_none() && document.kind.is_none() {
             out.problems.push(Problem {
-                rule: RULE_NOT_MANIFEST,
-                line: document.line,
                 column: document.column,
+                line: document.line,
                 message: "not a Kubernetes manifest: the document has neither apiVersion nor kind"
                     .to_owned(),
+                rule: RULE_NOT_MANIFEST,
             });
             continue;
         }

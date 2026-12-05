@@ -21,14 +21,6 @@ mod runner;
 pub mod slot_pool;
 mod stderr_tail;
 
-#[cfg(test)]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the argv carries no build settings"
-)]
-#[path = "lib_tests.rs"]
-mod lib_tests;
-
 extern crate alloc;
 
 use dx_error::DxError;
@@ -122,9 +114,9 @@ pub const EXIT_BROKEN_PIPE: i32 = 128 + 13;
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 
 const VERSION_CLEANUP: lifecycle::CleanupBudget = lifecycle::CleanupBudget {
-    graceful: Duration::from_secs(1),
-    forced: Duration::from_secs(1),
     drain: Duration::from_secs(1),
+    forced: Duration::from_secs(1),
+    graceful: Duration::from_secs(1),
 };
 
 /// Fs.
@@ -655,6 +647,7 @@ pub fn discover_real(start: &Path, override_dir: Option<&Path>) -> Result<PathBu
 }
 
 /// Bazel run dir.
+#[must_use]
 #[inline]
 pub fn bazel_run_dir(value: Option<&OsStr>, cwd: &Path) -> PathBuf {
     let dir = value
@@ -665,6 +658,7 @@ pub fn bazel_run_dir(value: Option<&OsStr>, cwd: &Path) -> PathBuf {
 }
 
 /// Output base of execroot.
+#[must_use]
 #[inline]
 pub fn output_base_of_execroot(execroot: &Path) -> Option<PathBuf> {
     if !execroot.is_absolute() {
@@ -888,6 +882,7 @@ fn forward_internal(detail: &str) -> DxError {
 }
 
 /// Conflicting option.
+#[must_use]
 #[inline]
 pub fn conflicting_option<Text>(flag: Text) -> DxError
 where
@@ -901,6 +896,7 @@ where
 }
 
 /// Startup option.
+#[must_use]
 #[inline]
 pub fn startup_option<Text>(flag: Text) -> DxError
 where
@@ -914,6 +910,7 @@ where
 }
 
 /// Test binary args.
+#[must_use]
 #[inline]
 pub fn test_binary_args<Text>(flag: Text) -> DxError
 where
@@ -927,6 +924,7 @@ where
 }
 
 /// Invalid required option.
+#[must_use]
 #[inline]
 pub fn invalid_required_option<Text>(flag: Text) -> DxError
 where
@@ -939,6 +937,7 @@ where
 }
 
 /// Invalid setting.
+#[must_use]
 #[inline]
 pub fn invalid_setting<Text>(option: Text) -> DxError
 where
@@ -951,6 +950,7 @@ where
 }
 
 /// Unsupported command.
+#[must_use]
 #[inline]
 pub fn unsupported_command<Text>(command: Text) -> DxError
 where
@@ -1182,6 +1182,7 @@ fn github_token_from(lookup: impl Fn(&str) -> Option<String>) -> Option<String> 
 }
 
 /// Version line.
+#[must_use]
 #[inline]
 pub fn version_line(path: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<String> {
     first_line_within(vec![path.as_os_str().to_owned(), "--version".into()], stop)
@@ -1190,13 +1191,13 @@ pub fn version_line(path: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<Strin
 fn first_line_within(argv: Vec<OsString>, stop: &dyn Fn() -> Option<i32>) -> Option<String> {
     let spec = lifecycle::SpawnSpec {
         argv,
-        cwd: PathBuf::from("."),
-        env: lifecycle::EnvPolicy::Controlled { vars: Vec::new() },
         capture: lifecycle::CapturePolicy {
             max_bytes: 64 * 1024,
         },
-        timeout: VERSION_TIMEOUT,
+        cwd: PathBuf::from("."),
         descendants: lifecycle::Descendants::Owned,
+        env: lifecycle::EnvPolicy::Controlled { vars: Vec::new() },
+        timeout: VERSION_TIMEOUT,
     };
     let outcome = lifecycle::run_within_until(&spec, VERSION_CLEANUP, stop).ok()?;
     if let lifecycle::ChildOutcome::Finished {
@@ -1226,6 +1227,7 @@ pub fn remove_tree(path: &Path) -> bool {
 }
 
 /// Probe.
+#[must_use]
 #[inline]
 pub fn probe<I, S>(program: &str, args: I) -> Option<String>
 where
@@ -1243,3 +1245,11 @@ where
         .success()
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
+
+#[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the argv carries no build settings"
+)]
+#[path = "lib_tests.rs"]
+mod lib_tests;

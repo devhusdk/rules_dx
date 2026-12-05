@@ -52,8 +52,8 @@ fn swift_passes_the_exit_code_through() {
 fn swift_reports_a_missing_xcrun() {
     let fake = Fake::new(|_| Output {
         code: None,
-        stdout: String::new(),
         stderr: String::new(),
+        stdout: String::new(),
     });
     let failure = run(&tools(&fake), "swift", &args(&[])).unwrap_err();
     assert_eq!(failure.code, 127);

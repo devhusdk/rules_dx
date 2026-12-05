@@ -2,7 +2,7 @@ use super::{
     BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Selection, UvClosure,
     configured_node_argv, configured_pnpm_argv, dependency_sets, npm_env, strings,
 };
-use dependency_sets::NpmBackend;
+use dx_adopt::dependency_sets::NpmBackend;
 
 pub(super) fn plan(
     workspace: &Path,

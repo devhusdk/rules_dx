@@ -47,7 +47,6 @@ LINT_DEBT = {
     "rego": _OPT_IN,
     "rst": _OPT_IN,
     "ruby": _OPT_IN,
-    "scala": "scalafix is opt-in",
     "sql": _OPT_IN,
     "terraform": _OPT_IN,
     "thrift": _OPT_IN,

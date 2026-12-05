@@ -50,9 +50,10 @@ mod tests {
         );
         // Each repository reads the previous one, so the remote cache lookups run one after another.
         for index in 0..CHAIN {
-            let previous = match index {
-                0 => String::new(),
-                _ => format!(", previous = \"@c{}//:value.txt\"", index - 1),
+            let previous = if index == 0 {
+                String::new()
+            } else {
+                format!(", previous = \"@c{}//:value.txt\"", index - 1)
             };
             writeln!(
                 module,

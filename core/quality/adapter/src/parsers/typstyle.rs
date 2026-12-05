@@ -39,7 +39,7 @@ pub fn parse_typstyle(
                 .find(|line| line.starts_with("error:"))
                 .unwrap_or("exit 2")
                 .to_owned();
-            return Err(ParseError::Incomplete { tool: TOOL, detail });
+            return Err(ParseError::Incomplete { detail, tool: TOOL });
         }
         _ => {
             return Err(ParseError::shape(
@@ -81,14 +81,14 @@ pub fn parse_typstyle(
         }
         if line.starts_with("error:") {
             return Err(ParseError::Incomplete {
-                tool: TOOL,
                 detail: line.to_owned(),
+                tool: TOOL,
             });
         }
-        let path = line
+        let failed = line
             .strip_prefix(FAILED_TO_PARSE)
             .and_then(|rest| rest.strip_suffix(ERRONEOUS));
-        let Some(path) = path else {
+        let Some(path) = failed else {
             return Err(ParseError::shape(
                 TOOL,
                 format!("unexpected stderr line: {line}"),
@@ -155,8 +155,8 @@ mod tests {
     fn typstyle_accepts_absolute_and_windows_spellings() {
         let findings = parse("Would reformat: /s/typst/a.typ\n", "", 1).expect("parsed");
         assert_eq!(findings[0].file, "/s/typst/a.typ");
-        let findings = parse("Would reformat: typst\\lib\\b.typ\n", "", 1).expect("parsed");
-        assert_eq!(findings[0].file, "/s/typst/lib/b.typ");
+        let windows = parse("Would reformat: typst\\lib\\b.typ\n", "", 1).expect("parsed");
+        assert_eq!(windows[0].file, "/s/typst/lib/b.typ");
     }
 
     #[test]
@@ -198,10 +198,7 @@ mod tests {
             2,
         )
         .expect_err("execution error");
-        assert!(matches!(
-            error,
-            ParseError::Incomplete { tool: _, detail: _ }
-        ));
+        assert!(matches!(error, ParseError::Incomplete { .. }));
         assert!(parse("", "", 2).err().is_some());
     }
 
@@ -235,10 +232,7 @@ mod tests {
     #[test]
     fn typstyle_rejects_a_path_outside_the_checked_files() {
         let error = parse("Would reformat: other.typ\n", "", 1).expect_err("unknown");
-        assert!(matches!(
-            error,
-            ParseError::UnknownFile { tool: _, path: _ }
-        ));
+        assert!(matches!(error, ParseError::UnknownFile { .. }));
         assert!(
             parse(
                 "",

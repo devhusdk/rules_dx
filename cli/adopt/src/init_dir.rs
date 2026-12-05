@@ -114,6 +114,7 @@ pub fn is_fresh_dir(root: &Path) -> bool {
 }
 
 /// Fresh blocker.
+#[must_use]
 #[inline]
 pub fn fresh_blocker(root: &Path) -> Option<String> {
     match fs::read_dir(root) {
@@ -174,7 +175,6 @@ fn is_fresh_module(path: &Path) -> bool {
 pub fn plan_fresh_files(module: &str) -> Vec<ScaffoldFile> {
     vec![
         ScaffoldFile {
-            path: "MODULE.bazel".to_owned(),
             content: with_header(
                 Ownership::Lines,
                 "MODULE.bazel",
@@ -183,11 +183,12 @@ pub fn plan_fresh_files(module: &str) -> Vec<ScaffoldFile> {
                 ),
             ),
             kind: FileKind::WriteOnce,
+            path: "MODULE.bazel".to_owned(),
         },
         ScaffoldFile {
-            path: ".bazelversion".to_owned(),
             content: format!("{FRESH_BAZEL_VERSION}\n"),
             kind: FileKind::WriteOnce,
+            path: ".bazelversion".to_owned(),
         },
     ]
 }

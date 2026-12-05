@@ -86,8 +86,8 @@ fn proxy(name: &str, value: &str, bypass: &[String]) -> Result<Proxy, Error> {
 
 #[cfg(test)]
 mod tests {
-    use ureq::http::Uri;
     use super::*;
+    use ureq::http::Uri;
 
     fn env(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
         move |name| {

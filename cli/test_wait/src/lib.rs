@@ -13,6 +13,8 @@ use std::process::{Child, ExitStatus};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
+/// Runs `work` on its own thread and waits at most `limit` for the result.
+/// The error names `what` when the work does not finish in time.
 pub fn within<T>(
     what: &str,
     limit: Duration,
@@ -29,6 +31,7 @@ where
     })
 }
 
+/// Waits at most `limit` for `path` to exist, watching its parent directory.
 pub fn path_appears(path: &Path, limit: Duration) -> Result<(), String> {
     let what = format!("{} appearing", path.display());
     watch_until(path, &what, limit, || path.exists())
@@ -36,6 +39,9 @@ pub fn path_appears(path: &Path, limit: Duration) -> Result<(), String> {
 
 const RECHECK_EVERY: Duration = Duration::from_millis(50);
 
+/// Waits at most `limit` for `done` to return true. Filesystem events under
+/// the nearest existing ancestor of `path` wake the check; it also rechecks
+/// periodically, so a condition no event announces still gets seen.
 pub fn watch_until(
     path: &Path,
     what: &str,
@@ -92,20 +98,24 @@ fn lock_within(
         .map_err(|error| format!("lock {}: {error}", path.display()))
 }
 
+/// Takes an exclusive lock on `path`, waiting at most `limit` for it to come free.
 pub fn locked(path: &Path, limit: Duration) -> Result<File, String> {
     lock_within(path, limit, File::lock)
 }
 
+/// Takes a shared lock on `path`, waiting at most `limit` for it to come free.
 pub fn locked_shared(path: &Path, limit: Duration) -> Result<File, String> {
     lock_within(path, limit, File::lock_shared)
 }
 
+/// Waits at most `limit` for the lock on `path` to come free, then releases it.
 pub fn lock_free(path: &Path, limit: Duration) -> Result<(), String> {
     locked(path, limit)?
         .unlock()
         .map_err(|error| format!("unlock {}: {error}", path.display()))
 }
 
+/// Waits at most `limit` for process `pid` to exit.
 pub fn pid_gone(pid: u32, limit: Duration) -> Result<(), String> {
     match dx_os_sys::exit::wait_gone(pid, limit) {
         Ok(true) => Ok(()),
@@ -114,6 +124,7 @@ pub fn pid_gone(pid: u32, limit: Duration) -> Result<(), String> {
     }
 }
 
+/// Waits at most `limit` for `child` to exit, then reaps it and returns its status.
 pub fn child_exits(child: &mut Child, limit: Duration) -> Result<ExitStatus, String> {
     pid_gone(child.id(), limit)?;
     child
@@ -121,12 +132,17 @@ pub fn child_exits(child: &mut Child, limit: Duration) -> Result<ExitStatus, Str
         .map_err(|error| format!("reap process {}: {error}", child.id()))
 }
 
+/// How a child process ended in `exit_within`.
 #[derive(Debug)]
 pub enum Exit {
+    /// The child exited within the limit.
     Exited(ExitStatus),
+    /// The child was still running at the limit and was killed.
     Killed(ExitStatus),
 }
 
+/// Waits at most `limit` for `child` to exit on its own. A child still running
+/// after that is killed and reaped.
 pub fn exit_within(mut child: Child, limit: Duration) -> std::io::Result<Exit> {
     if dx_os_sys::exit::wait_gone(child.id(), limit)? {
         return child.wait().map(Exit::Exited);
@@ -172,7 +188,7 @@ mod tests {
 
     #[test]
     fn within_returns_the_work_or_names_what_never_finished() {
-        assert_eq!(within("one", LONG, || 1), Ok(1));
+        assert_eq!(within("one", LONG, || 1_u32), Ok(1));
         let (_keep, never) = mpsc::channel::<()>();
         let error =
             within("the never", Duration::ZERO, move || never.recv()).expect_err("never finishes");
@@ -197,7 +213,7 @@ mod tests {
     #[test]
     fn watch_until_rechecks_a_condition_no_file_event_announces() {
         let dir = scratch("dx-wait-recheck-");
-        let mut checks = 0;
+        let mut checks: usize = 0;
         watch_until(&dir.path().join("quiet"), "the third check", LONG, || {
             checks += 1;
             checks >= 3

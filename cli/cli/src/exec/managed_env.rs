@@ -103,7 +103,7 @@ pub(crate) fn stage_env_generation(
     }
     let values: BTreeMap<&str, &str> = seen
         .iter()
-        .map(|(key, (value, _))| (*key, *value))
+        .map(|(key, &(value, _))| (*key, value))
         .collect();
     let rendered = serde_json::to_string(&values)
         .map_err(|err| dx_error::DxError::failure(format!("cannot render values.json: {err}")))?;
@@ -131,7 +131,7 @@ mod tests {
     use dx_path::state;
     use dx_setup::{ENVIRONMENTS_DIR_NAME, read_current_pair};
     use std::fs;
-    use std::time::Duration;
+    use core::time::Duration;
 
     #[test]
     fn managed_live_invalid_env_shard_fails_closed() {

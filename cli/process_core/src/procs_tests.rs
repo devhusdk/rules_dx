@@ -53,11 +53,12 @@ fn the_live_table_has_this_process_and_its_parent() {
     assert_eq!(boot_id(), None);
     let own = process::id();
     let table = process_table();
-    let (_, parent, _) = table
+    let parent = table
         .iter()
-        .find(|(pid, _, _)| *pid == own)
-        .expect("own pid");
-    assert!(table.iter().any(|(pid, _, _)| pid == parent));
+        .find(|entry| entry.0 == own)
+        .expect("own pid")
+        .1;
+    assert!(table.iter().any(|entry| entry.0 == parent));
 }
 
 #[cfg(windows)]
@@ -72,15 +73,10 @@ fn command_lines_see_a_child_with_a_marker_and_memory() {
         .expect("spawn");
     let pid = child.id();
     let stdout = child.stdout.take().expect("stdout");
-    let ready = dx_test_wait::within(
-        "cmd running",
-        Duration::from_secs(30),
-        move || {
-            let mut line = String::new();
-            std::io::BufRead::read_line(&mut std::io::BufReader::new(stdout), &mut line)
-                .map(|_| line)
-        },
-    )
+    let ready = dx_test_wait::within("cmd running", Duration::from_secs(30), move || {
+        let mut line = String::new();
+        std::io::BufRead::read_line(&mut std::io::BufReader::new(stdout), &mut line).map(|_| line)
+    })
     .unwrap()
     .expect("read cmd output");
     assert!(ready.starts_with("ready"), "{ready:?}");
@@ -153,11 +149,9 @@ fn an_unreaped_child_is_a_zombie() {
         .expect("spawn");
     let pid = child.id();
     let raw = i32::try_from(pid).expect("pid fits");
-    dx_test_wait::within(
-        "the child exiting",
-        Duration::from_secs(30),
-        move || await_exit_unreaped(raw),
-    )
+    dx_test_wait::within("the child exiting", Duration::from_secs(30), move || {
+        await_exit_unreaped(raw)
+    })
     .unwrap()
     .expect("waitid");
     assert!(zombie(pid), "no zombie");

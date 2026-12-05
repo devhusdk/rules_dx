@@ -32,16 +32,16 @@ pub fn parse_opam_locked(input: &str) -> Result<Vec<LockedPackage>, DxError> {
         if tokens.get(index) == Some(&Token::Open('{')) {
             let mut depth: i32 = 0;
             let mut after_equals = false;
-            while let Some(token) = tokens.get(index) {
-                match token {
+            while let Some(inner) = tokens.get(index) {
+                match *inner {
                     Token::Open('{') => depth = depth.saturating_add(1),
                     Token::Close('}') => depth = depth.saturating_sub(1),
-                    Token::Text(found) if after_equals && version.is_none() => {
+                    Token::Text(ref found) if after_equals && version.is_none() => {
                         version = Some(found.clone());
                     }
                     Token::Text(_) | Token::Word(_) | Token::Open(_) | Token::Close(_) => {}
                 }
-                after_equals = *token == Token::Word("=".to_owned());
+                after_equals = *inner == Token::Word("=".to_owned());
                 index = index.saturating_add(1);
                 if depth == 0 {
                     break;
@@ -78,10 +78,10 @@ fn is_toolchain(name: &str) -> bool {
 fn depends_start(tokens: &[Token]) -> Option<usize> {
     let mut depth: i32 = 0;
     for (index, token) in tokens.iter().enumerate() {
-        match token {
+        match *token {
             Token::Open(_) => depth = depth.saturating_add(1),
             Token::Close(_) => depth = depth.saturating_sub(1),
-            Token::Word(word) if depth == 0 && word == "depends:" => {
+            Token::Word(ref word) if depth == 0 && word == "depends:" => {
                 return (tokens.get(index.saturating_add(1)) == Some(&Token::Open('[')))
                     .then_some(index.saturating_add(2));
             }
@@ -128,11 +128,11 @@ fn tokenize(text: &str) -> Result<Vec<Token>, DxError> {
             }
             '[' | '{' => out.push(Token::Open(char)),
             ']' | '}' => out.push(Token::Close(char)),
-            char if char.is_whitespace() => {}
+            current if current.is_whitespace() => {}
             first => {
                 let mut word = String::from(first);
-                while let Some(next) = chars.next_if(|next| {
-                    !next.is_whitespace() && !matches!(next, '"' | '[' | ']' | '{' | '}' | '#')
+                while let Some(next) = chars.next_if(|candidate| {
+                    !candidate.is_whitespace() && !matches!(*candidate, '"' | '[' | ']' | '{' | '}' | '#')
                 }) {
                     word.push(next);
                 }

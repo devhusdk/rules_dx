@@ -174,8 +174,8 @@ mod tests {
 
     fn args(dir: &Path, check: bool) -> Args {
         Args {
-            dir: dir.to_owned(),
             check,
+            dir: dir.to_owned(),
             upgrade: Vec::new(),
         }
     }
@@ -195,9 +195,9 @@ mod tests {
 
     fn package(name: &str, archive_name: &str) -> Package {
         Package {
+            archives: vec![archive(archive_name)],
             name: name.to_owned(),
             version: "1.0.0".to_owned(),
-            archives: vec![archive(archive_name)],
             ..Package::default()
         }
     }
@@ -640,16 +640,16 @@ mod tests {
         assert_eq!(
             parse(&["--dir", root]),
             Ok(Args {
-                dir: PathBuf::from(root),
                 check: false,
+                dir: PathBuf::from(root),
                 upgrade: Vec::new()
             })
         );
         assert_eq!(
             parse(&["--check", &format!("--dir={root}")]),
             Ok(Args {
-                dir: PathBuf::from(root),
                 check: true,
+                dir: PathBuf::from(root),
                 upgrade: Vec::new()
             })
         );

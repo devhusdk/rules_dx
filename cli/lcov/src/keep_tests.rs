@@ -1,4 +1,4 @@
-use super::*;
+use super::keep_sources;
 
 #[test]
 fn keeps_listed_sources_under_their_listed_path() {

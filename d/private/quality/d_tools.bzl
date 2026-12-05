@@ -1,11 +1,17 @@
 """Quality tool rows for the d family."""
 
-load("//core/quality:tool_defs.bzl", "row", "tool")
+load("//core/quality:tool_defs.bzl", "config", "row", "tool")
 
 TOOLS = [
     tool(
         id = "dscanner",
         adapters = {"lint": ["d"]},
+        config = config(
+            suffixes = [".ini"],
+            files = ["dscanner.ini"],
+            ext = "ini",
+            ships_config = True,
+        ),
         support = [
             row(
                 capability = "lint",

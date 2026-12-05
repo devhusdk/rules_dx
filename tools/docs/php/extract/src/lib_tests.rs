@@ -295,8 +295,8 @@ fn rejects_malformed_input() {
 fn run_reports_the_unreadable_path() {
     let options = Options {
         json: "/nonexistent/php_dump.json".to_owned(),
-        package: "geo".to_owned(),
         out: "/nonexistent/out.json".to_owned(),
+        package: "geo".to_owned(),
     };
     let error = run(&options).unwrap_err();
     assert!(matches!(error, PhpExtractError::Read(_)));

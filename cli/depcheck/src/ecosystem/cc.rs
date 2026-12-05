@@ -61,14 +61,14 @@ pub fn parse_cc_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depch
         let _previous = deps.insert(
             normalize_snake(&name),
             DepInfo {
-                spec: if ver.is_empty() { "*".to_owned() } else { ver },
                 category: category.to_owned(),
                 optional: item.get("optional").is_some_and(toml_bool),
-                platform: item.get("platform").is_some_and(toml_bool),
-                sha256: sha,
                 package: String::new(),
-                raw: name,
                 peer: false,
+                platform: item.get("platform").is_some_and(toml_bool),
+                raw: name,
+                sha256: sha,
+                spec: if ver.is_empty() { "*".to_owned() } else { ver },
             },
         );
     }

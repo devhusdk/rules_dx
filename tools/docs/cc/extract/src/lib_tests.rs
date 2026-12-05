@@ -166,9 +166,10 @@ fn reads_function_params_returns_and_gaps() {
     assert_eq!(area.kind, SymbolKind::Function as i32);
     assert_eq!(area.signature_text, "double circle_area(double radius)");
     assert_eq!(area.doc_markdown, "Area of a circle.");
-    assert_eq!(area.params[0].name, "radius");
-    assert_eq!(area.params[0].r#type, "double");
-    assert_eq!(area.params[0].doc, "The radius.");
+    let radius = area.params.first().expect("radius");
+    assert_eq!(radius.name, "radius");
+    assert_eq!(radius.r#type, "double");
+    assert_eq!(radius.doc, "The radius.");
     assert_eq!(
         area.returns.as_ref().map(|r| r.doc.as_str()),
         Some("The area.")

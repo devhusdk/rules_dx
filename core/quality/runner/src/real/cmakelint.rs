@@ -75,11 +75,7 @@ impl RealBackend {
                 .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
             default
         };
-        let linted: Vec<&Path> = staged
-            .pairs
-            .iter()
-            .map(|(_, absolute)| absolute.as_path())
-            .collect();
+        let linted: Vec<&Path> = staged.pairs.iter().map(|pair| pair.1.as_path()).collect();
         let invocation = commands::cmakelint_check(&tool.binary, &linted, &config_path);
         let out = self.run(tool_id, tool, &invocation, scratch)?;
         let names: Vec<String> = linted

@@ -25,6 +25,15 @@ constexpr double kAbsTol = 1e-05;
 constexpr double kRelTol = 1e-06;
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 constexpr float kNaNf = std::numeric_limits<float>::quiet_NaN();
+constexpr float kSecondSample = 2.0F;
+constexpr float kEdgeGotLow = 1.5F;
+constexpr float kEdgeGotHigh = 110.5F;
+constexpr double kEdgeError = 10.5;
+constexpr float kOverGot = 110.75F;
+constexpr double kOverError = 10.75;
+constexpr int kNoDeviceStatus = 100;
+constexpr int kUnknownStatus = 35;
+constexpr int kLinked132 = 13020;
 
 Declared Saxpy() { return Declared{"8.9", "13.0", "13.4", "12.0", "13.4"}; }
 
@@ -192,26 +201,26 @@ TEST(Classify, CheckDeviceIgnoresTheRun) {
 
 TEST(Compare, AcceptsTheToleranceBoundary) {
   const std::array<float, 2> want = {1.0F, 100.0F};
-  const std::array<float, 2> got = {1.5F, 110.5F};
+  const std::array<float, 2> got = {kEdgeGotLow, kEdgeGotHigh};
   const Check check =
       Compare("edge", {want.data(), got.data(), 2}, {kHalf, kTenth});
   EXPECT_TRUE(check.ok);
-  EXPECT_DOUBLE_EQ(check.max_abs_error, 10.5);
+  EXPECT_DOUBLE_EQ(check.max_abs_error, kEdgeError);
   EXPECT_EQ(check.n, 2);
 }
 
 TEST(Compare, RejectsBeyondTheTolerance) {
   const std::array<float, 1> want = {100.0F};
-  const std::array<float, 1> got = {110.75F};
+  const std::array<float, 1> got = {kOverGot};
   const Check check =
       Compare("over", {want.data(), got.data(), 1}, {kHalf, kTenth});
   EXPECT_FALSE(check.ok);
-  EXPECT_DOUBLE_EQ(check.max_abs_error, 10.75);
+  EXPECT_DOUBLE_EQ(check.max_abs_error, kOverError);
 }
 
 TEST(Compare, RejectsNaN) {
   const std::array<float, 2> want = {1.0F, 2.0F};
-  const std::array<float, 2> got = {kNaNf, 2.0F};
+  const std::array<float, 2> got = {kNaNf, kSecondSample};
   const Check check = Compare("nan", {want.data(), got.data(), 2}, {1.0, 1.0});
   EXPECT_FALSE(check.ok);
   EXPECT_TRUE(std::isnan(check.max_abs_error));
@@ -275,14 +284,15 @@ TEST(StatusName, NamesEveryStatus) {
 }
 
 TEST(CallError, NamesTheCall) {
-  EXPECT_EQ(CallError("cudaGetDeviceCount", {"cudaErrorNoDevice", 100}),
+  EXPECT_EQ(CallError("cudaGetDeviceCount",
+                      {"cudaErrorNoDevice", kNoDeviceStatus}),
             "cudaGetDeviceCount: cudaErrorNoDevice");
 }
 
 TEST(CallError, FallsBackToTheCodeForANullName) {
-  EXPECT_EQ(CallError("cudaGetDeviceCount", {nullptr, 35}),
+  EXPECT_EQ(CallError("cudaGetDeviceCount", {nullptr, kUnknownStatus}),
             "cudaGetDeviceCount: cudaError 35");
-  EXPECT_EQ(CallError(nullptr, {nullptr, 35}), ": cudaError 35");
+  EXPECT_EQ(CallError(nullptr, {nullptr, kUnknownStatus}), ": cudaError 35");
 }
 
 TEST(CallError, FallsBackForAnEmptyName) {
@@ -291,12 +301,12 @@ TEST(CallError, FallsBackForAnEmptyName) {
 }
 
 TEST(LinkedRuntime, KeepsAReportedVersion) {
-  EXPECT_EQ(LinkedRuntime(true, 13040, 13020), 13040);
+  EXPECT_EQ(LinkedRuntime(true, kDriver134, kLinked132), kDriver134);
 }
 
 TEST(LinkedRuntime, FallsBackWhenTheReadFails) {
-  EXPECT_EQ(LinkedRuntime(false, 0, 13040), 13040);
-  EXPECT_EQ(LinkedRuntime(true, 0, 13040), 13040);
+  EXPECT_EQ(LinkedRuntime(false, 0, kDriver134), kDriver134);
+  EXPECT_EQ(LinkedRuntime(true, 0, kDriver134), kDriver134);
 }
 
 TEST(FactsJson, WritesTheLinkedRuntimeWithoutADriver) {

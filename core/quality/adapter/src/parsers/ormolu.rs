@@ -108,9 +108,9 @@ fn locate<'input>(line: &str, files: &[&'input str]) -> Option<(&'input str, u64
         let row = parts.next()?;
         (row, parts.next()?.split(['-', ' ']).next()?)
     };
-    let row: u64 = row.parse().ok()?;
-    let column: u64 = column.parse().ok()?;
-    Some((file, row.max(1), column.max(1)))
+    let row_number: u64 = row.parse().ok()?;
+    let column_number: u64 = column.parse().ok()?;
+    Some((file, row_number.max(1), column_number.max(1)))
 }
 
 #[cfg(test)]

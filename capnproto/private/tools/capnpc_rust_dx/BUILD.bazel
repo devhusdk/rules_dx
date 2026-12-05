@@ -42,7 +42,7 @@ rust_test(
         normal_dev = True,
     ),
     crate = ":capnpc_rust_dx",
-    deps = [],
+    deps = ["@dx_capnproto_rust//:capnp"],
 )
 
 real_source_target(

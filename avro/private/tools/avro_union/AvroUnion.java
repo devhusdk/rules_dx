@@ -36,7 +36,7 @@ public final class AvroUnion {
     while (!pending.isEmpty()) {
       final List<Path> deferred = new ArrayList<>();
       SchemaParseException last = null;
-      for (Path input : pending) {
+      for (final Path input : pending) {
         try {
           known.putAll(parse(input, known));
         } catch (SchemaParseException e) {

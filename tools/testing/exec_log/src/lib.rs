@@ -3,10 +3,11 @@
 
 extern crate alloc;
 
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::rc::Rc;
 use core::cmp::Reverse;
 use ruzstd::decoding::StreamingDecoder;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::io::Read as _;
 
 const INPUT_LINES: usize = 20;
@@ -100,47 +101,33 @@ struct Tracer<'a> {
 }
 
 impl Node {
-    fn output(&self) -> Option<(&str, String)> {
-        match self {
-            Self::File { path, hash } => Some((path, hash.clone())),
-            Self::Directory { path, files } => {
-                let mut hashes: Vec<&str> = files.iter().map(|(_, hash)| hash.as_str()).collect();
-                hashes.sort_unstable();
-                Some((path, hashes.join(" ")))
+    fn files(&self) -> Vec<(String, String)> {
+        match *self {
+            Self::File { ref path, ref hash } => vec![(path.clone(), hash.clone())],
+            Self::Directory { ref files, ref path } if files.is_empty() => {
+                vec![(path.clone(), String::new())]
             }
-            Self::Symlink { path, target } => Some((path, target.clone())),
-            Self::Set {
-                direct: _,
-                transitive: _,
+            Self::Directory { ref files, ref path } => files
+                .iter()
+                .map(|entry| (child_path(path, &entry.0), entry.1.clone()))
+                .collect(),
+            Self::Symlink { ref path, ref target } => {
+                vec![(path.clone(), format!("-> {target}"))]
             }
-            | Self::Runfiles {
-                path: _,
-                set: _,
-                repo_mapping: _,
-            } => None,
+            Self::Set { .. } | Self::Runfiles { .. } => Vec::new(),
         }
     }
 
-    fn files(&self) -> Vec<(String, String)> {
-        match self {
-            Self::File { path, hash } => vec![(path.clone(), hash.clone())],
-            Self::Directory { path, files } if files.is_empty() => {
-                vec![(path.clone(), String::new())]
+    fn output(&self) -> Option<(&str, String)> {
+        match *self {
+            Self::File { ref path, ref hash } => Some((path.as_str(), hash.clone())),
+            Self::Directory { ref files, ref path } => {
+                let mut hashes: Vec<&str> = files.iter().map(|entry| entry.1.as_str()).collect();
+                hashes.sort_unstable();
+                Some((path.as_str(), hashes.join(" ")))
             }
-            Self::Directory { path, files } => files
-                .iter()
-                .map(|(child, hash)| (child_path(path, child), hash.clone()))
-                .collect(),
-            Self::Symlink { path, target } => vec![(path.clone(), format!("-> {target}"))],
-            Self::Set {
-                direct: _,
-                transitive: _,
-            }
-            | Self::Runfiles {
-                path: _,
-                set: _,
-                repo_mapping: _,
-            } => Vec::new(),
+            Self::Symlink { ref path, ref target } => Some((path.as_str(), target.clone())),
+            Self::Set { .. } | Self::Runfiles { .. } => None,
         }
     }
 }
@@ -157,7 +144,7 @@ impl<'a> Iterator for Fields<'a> {
 }
 
 impl<'a> Fields<'a> {
-    fn new(bytes: &'a [u8]) -> Self {
+    const fn new(bytes: &'a [u8]) -> Self {
         Self { bytes }
     }
 
@@ -185,6 +172,82 @@ impl<'a> Fields<'a> {
 }
 
 impl ExecLog {
+    /// Inputs.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn inputs(&self, spawn: &Spawn) -> Result<BTreeMap<String, String>, String> {
+        let mut found = BTreeMap::new();
+        let mut seen = BTreeSet::new();
+        let mut pending: Vec<u64> = [spawn.input_set, spawn.tool_set]
+            .into_iter()
+            .filter(|id| *id != 0)
+            .collect();
+        while let Some(id) = pending.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            match self.nodes.get(&id) {
+                Some(&Node::Set {
+                    ref direct,
+                    ref transitive,
+                }) => {
+                    pending.extend(direct.iter().chain(transitive));
+                }
+                Some(
+                    node @ &(Node::File { .. } | Node::Directory { .. } | Node::Symlink { .. }),
+                ) => found.extend(node.files()),
+                Some(&Node::Runfiles {
+                    ref path,
+                    set,
+                    ref repo_mapping,
+                }) => {
+                    pending.push(set);
+                    if let Some(hash) = repo_mapping.as_ref() {
+                        let _unused = found.insert(format!("{path}/_repo_mapping"), hash.clone());
+                    }
+                }
+                None => return Err(format!("spawn input {id} has no entry")),
+            }
+        }
+        Ok(found)
+    }
+
+    /// Key.
+    #[must_use]
+    #[inline]
+    pub fn key(&self, spawn: &Spawn) -> String {
+        let path = spawn
+            .outputs
+            .first()
+            .and_then(|id| self.nodes.get(id))
+            .and_then(Node::output)
+            .map_or("", |(path, _)| path);
+        format!("{} {} {path}", spawn.label, spawn.mnemonic)
+    }
+
+    /// Outputs.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn outputs(&self, spawn: &Spawn) -> Result<Vec<(String, String)>, String> {
+        spawn
+            .outputs
+            .iter()
+            .map(|id| {
+                self.nodes
+                    .get(id)
+                    .and_then(Node::output)
+                    .map(|(path, value)| (path.to_owned(), value))
+                    .ok_or_else(|| format!("spawn output {id} has no entry"))
+            })
+            .collect()
+    }
+
     /// Parse.
     ///
     /// # Errors
@@ -227,68 +290,6 @@ impl ExecLog {
         Ok(log)
     }
 
-    /// Outputs.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn outputs(&self, spawn: &Spawn) -> Result<Vec<(String, String)>, String> {
-        spawn
-            .outputs
-            .iter()
-            .map(|id| {
-                self.nodes
-                    .get(id)
-                    .and_then(Node::output)
-                    .map(|(path, value)| (path.to_owned(), value))
-                    .ok_or_else(|| format!("spawn output {id} has no entry"))
-            })
-            .collect()
-    }
-
-    /// Inputs.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn inputs(&self, spawn: &Spawn) -> Result<BTreeMap<String, String>, String> {
-        let mut found = BTreeMap::new();
-        let mut seen = BTreeSet::new();
-        let mut pending: Vec<u64> = [spawn.input_set, spawn.tool_set]
-            .into_iter()
-            .filter(|id| *id != 0)
-            .collect();
-        while let Some(id) = pending.pop() {
-            if !seen.insert(id) {
-                continue;
-            }
-            match self.nodes.get(&id) {
-                Some(Node::Set { direct, transitive }) => {
-                    pending.extend(direct.iter().chain(transitive));
-                }
-                Some(
-                    node @ (Node::File { path: _, hash: _ }
-                    | Node::Directory { path: _, files: _ }
-                    | Node::Symlink { path: _, target: _ }),
-                ) => found.extend(node.files()),
-                Some(Node::Runfiles {
-                    path,
-                    set,
-                    repo_mapping,
-                }) => {
-                    pending.push(*set);
-                    if let Some(hash) = repo_mapping {
-                        let _unused = found.insert(format!("{path}/_repo_mapping"), hash.clone());
-                    }
-                }
-                None => return Err(format!("spawn input {id} has no entry")),
-            }
-        }
-        Ok(found)
-    }
-
     /// Producers.
     #[must_use]
     #[inline]
@@ -303,19 +304,6 @@ impl ExecLog {
         }
         found
     }
-
-    /// Key.
-    #[must_use]
-    #[inline]
-    pub fn key(&self, spawn: &Spawn) -> String {
-        let path = spawn
-            .outputs
-            .first()
-            .and_then(|id| self.nodes.get(id))
-            .and_then(Node::output)
-            .map_or("", |(path, _)| path);
-        format!("{} {} {path}", spawn.label, spawn.mnemonic)
-    }
 }
 
 impl<'a> Tracer<'a> {
@@ -325,11 +313,11 @@ impl<'a> Tracer<'a> {
             let _unused = earlier.entry(first.key(spawn)).or_insert(spawn);
         }
         Self {
-            first,
-            second,
             earlier,
-            producers: second.producers(),
+            first,
             memo: HashMap::new(),
+            producers: second.producers(),
+            second,
         }
     }
 
@@ -468,15 +456,15 @@ pub fn diff(first: &ExecLog, second: &ExecLog, top: usize) -> Result<Vec<String>
             } else {
                 spawn_changes(&mut tracer, old, spawn)?
             };
-            if !found.is_empty() {
-                found
-            } else if digested && old.digest != spawn.digest {
+            if found.is_empty() && digested && old.digest != spawn.digest {
                 vec!["digest differs, but inputs, args and env match".to_owned()]
-            } else {
+            } else if found.is_empty() {
                 vec![format!(
                     "same action as in the first log ({}): its result never reached the cache",
                     old.runner
                 )]
+            } else {
+                found
             }
         } else {
             vec!["no spawn with this key in the first log".to_owned()]
@@ -495,7 +483,7 @@ pub fn diff(first: &ExecLog, second: &ExecLog, top: usize) -> Result<Vec<String>
     }
     if !uncacheable.is_empty() {
         let mut sums: Vec<_> = uncacheable.into_iter().collect();
-        sums.sort_by_key(|(mnemonic, (_, millis))| (Reverse(*millis), *mnemonic));
+        sums.sort_by_key(|&(mnemonic, (_, millis))| (Reverse(millis), mnemonic));
         out.push("not remote cacheable, ran every time:".to_owned());
         for (mnemonic, (count, millis)) in sums {
             out.push(format!("  {mnemonic}: {count}, {} total", seconds(millis)));
@@ -518,7 +506,7 @@ fn differing<'m>(
                 new.get(path).map(String::as_str),
             )
         })
-        .filter(|(_, old, new)| old != new)
+        .filter(|&(_, old, new)| old != new)
         .collect()
 }
 
@@ -679,8 +667,8 @@ fn spawn(bytes: &[u8]) -> Result<Spawn, String> {
         match field? {
             (1, Value::Bytes(value)) => found.args.push(text(value)?),
             (2, Value::Bytes(value)) => {
-                let (name, value) = pair(value)?;
-                let _unused = found.env.insert(name, value);
+                let (name, env_value) = pair(value)?;
+                let _unused = found.env.insert(name, env_value);
             }
             (4, Value::Varint(id)) => found.input_set = id,
             (5, Value::Varint(id)) => found.tool_set = id,
@@ -765,7 +753,7 @@ fn total_millis(metrics: &[u8]) -> Result<u64, String> {
 
 fn varint(bytes: &mut &[u8]) -> Result<u64, String> {
     let mut value = 0u64;
-    for shift in (0..64).step_by(7) {
+    for shift in (0_u32..64).step_by(7) {
         let (&byte, rest) = bytes.split_first().ok_or("truncated varint")?;
         *bytes = rest;
         value |= u64::from(byte & 0x7f) << shift;
@@ -821,12 +809,11 @@ mod tests {
                 .any(|line| line.contains("only in the first log")),
             "{found:?}"
         );
-        let found = problems(&second, &first);
+        let back = problems(&second, &first);
         assert!(
-            found
-                .iter()
+            back.iter()
                 .any(|line| line.contains("only in the second log")),
-            "{found:?}"
+            "{back:?}"
         );
     }
 
@@ -921,9 +908,9 @@ mod tests {
             diff(&first, &second, 20).unwrap()[1],
             "  same action as in the first log (local): its result never reached the cache"
         );
-        let second = one(spawn_with(&["tool"], &[], "d2"));
+        let other = one(spawn_with(&["tool"], &[], "d2"));
         assert_eq!(
-            diff(&first, &second, 20).unwrap()[1],
+            diff(&first, &other, 20).unwrap()[1],
             "  digest differs, but inputs, args and env match"
         );
         let undigested = one(spawn_with(&["tool"], &[], ""));
@@ -936,7 +923,7 @@ mod tests {
             "  arg 001: only in the second log"
         );
         assert_eq!(
-            diff(&ExecLog::default(), &second, 20).unwrap()[1],
+            diff(&ExecLog::default(), &other, 20).unwrap()[1],
             "  no spawn with this key in the first log"
         );
     }
@@ -1035,10 +1022,10 @@ mod tests {
             diff(&first, &second, 20).unwrap()[1],
             format!("  origin: mid.out made by {MID}, whose args or env differ")
         );
-        let mut first = first;
-        first.spawns[0].label = "//:old".to_owned();
+        let mut relabelled = first;
+        relabelled.spawns[0].label = "//:old".to_owned();
         assert_eq!(
-            diff(&first, &second, 20).unwrap()[1],
+            diff(&relabelled, &second, 20).unwrap()[1],
             format!("  origin: mid.out made by {MID}, which the first log does not have")
         );
     }
@@ -1137,14 +1124,14 @@ mod tests {
 
     fn genrule(label: &str, input_set: u64, output: u64, digest: &str, millis: u64) -> Spawn {
         Spawn {
+            digest: digest.to_owned(),
+            input_set,
             label: label.to_owned(),
             mnemonic: "Genrule".to_owned(),
-            runner: "linux-sandbox".to_owned(),
-            remote_cacheable: true,
-            digest: digest.to_owned(),
-            total_millis: millis,
-            input_set,
             outputs: vec![output],
+            remote_cacheable: true,
+            runner: "linux-sandbox".to_owned(),
+            total_millis: millis,
             ..Spawn::default()
         }
     }
@@ -1225,16 +1212,16 @@ mod tests {
 
     fn spawn_with(args: &[&str], env: &[(&str, &str)], digest: &str) -> Spawn {
         Spawn {
-            label: "//:x".to_owned(),
-            mnemonic: "M".to_owned(),
-            runner: "local".to_owned(),
             args: args.iter().map(|left| (*left).to_owned()).collect(),
+            digest: digest.to_owned(),
             env: env
                 .iter()
-                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .map(|&(key, value)| (key.to_owned(), value.to_owned()))
                 .collect(),
+            label: "//:x".to_owned(),
+            mnemonic: "M".to_owned(),
             remote_cacheable: true,
-            digest: digest.to_owned(),
+            runner: "local".to_owned(),
             ..Spawn::default()
         }
     }

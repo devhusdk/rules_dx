@@ -286,7 +286,7 @@ mod tests {
         assert_eq!(
             list,
             "security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch|lock",
-            "pipe_list order must match declaration order"
+            "pipe_list order must match the command table order"
         );
     }
 
@@ -492,12 +492,14 @@ mod tests {
     fn table_covers_every_command_exactly_once() {
         use clap::ValueEnum as _;
         assert_eq!(COMMANDS.len(), Command::value_variants().len());
-        for (index, entry) in COMMANDS.iter().enumerate() {
+        for command in Command::value_variants() {
             assert_eq!(
-                entry.command,
-                Command::value_variants()[index],
-                "table order must match declaration order"
+                COMMANDS.iter().filter(|entry| entry.command == *command).count(),
+                1,
+                "{command:?} must appear in the table exactly once"
             );
+        }
+        for entry in &COMMANDS {
             assert_eq!(entry.name, entry.command.meta().name);
             assert_eq!(entry.describe, entry.command.describe());
             assert_eq!(entry.usage, entry.command.usage());
@@ -1287,10 +1289,9 @@ impl Command {
     #[must_use]
     #[inline]
     pub fn pipe_list() -> String {
-        use clap::ValueEnum as _;
-        Self::value_variants()
+        COMMANDS
             .iter()
-            .map(|command| command.name())
+            .map(|entry| entry.name)
             .collect::<Vec<_>>()
             .join("|")
     }

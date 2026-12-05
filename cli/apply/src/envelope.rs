@@ -109,12 +109,12 @@ mod tests {
 
     fn sample() -> Envelope {
         Envelope {
-            version: ENVELOPE_VERSION,
             operations: vec![FileOperation {
-                path: "a.txt".to_owned(),
-                original_sha256: Some(dx_digest::sha256_hex(b"old\n")),
                 content: "new\n".to_owned(),
+                original_sha256: Some(dx_digest::sha256_hex(b"old\n")),
+                path: "a.txt".to_owned(),
             }],
+            version: ENVELOPE_VERSION,
         }
     }
 
@@ -128,12 +128,12 @@ mod tests {
     #[test]
     fn create_without_digest_parses() {
         let envelope = Envelope {
-            version: ENVELOPE_VERSION,
             operations: vec![FileOperation {
-                path: "new.txt".to_owned(),
-                original_sha256: None,
                 content: "hi\n".to_owned(),
+                original_sha256: None,
+                path: "new.txt".to_owned(),
             }],
+            version: ENVELOPE_VERSION,
         };
         let json = emit_envelope(&envelope).expect("serializes");
         assert_eq!(parse_envelope(&json), Ok(envelope));

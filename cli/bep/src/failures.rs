@@ -13,16 +13,16 @@ const MESSAGE_LIMIT: usize = 1000;
 pub enum FailureStage {
     /// The analysis case.
     Analysis,
-    /// The tool acquisition case.
-    ToolAcquisition,
     /// The compilation case.
     Compilation,
     /// The linking case.
     Linking,
-    /// The test execution case.
-    TestExecution,
     /// The other case.
     Other,
+    /// The test execution case.
+    TestExecution,
+    /// The tool acquisition case.
+    ToolAcquisition,
     /// The unknown case.
     Unknown,
 }
@@ -47,10 +47,10 @@ impl FailureStage {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// Failed target kind.
 pub enum FailedTargetKind {
-    /// The test case.
-    Test,
     /// The other case.
     Other,
+    /// The test case.
+    Test,
     /// The unknown case.
     Unknown,
 }
@@ -71,37 +71,37 @@ impl FailedTargetKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Stderr ref.
 pub enum StderrRef {
+    /// The absent case.
+    Absent,
     /// The local case.
     Local(PathBuf),
     /// The remote case.
     Remote,
-    /// The absent case.
-    Absent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Build failure.
 pub struct BuildFailure {
-    /// The target.
-    pub target: Option<String>,
-    /// The configuration.
-    pub configuration: Option<String>,
-    /// The target kind.
-    pub target_kind: FailedTargetKind,
-    /// The stage.
-    pub stage: FailureStage,
     /// The category.
     pub category: &'static str,
+    /// The configuration.
+    pub configuration: Option<String>,
+    /// The exit code.
+    pub exit_code: Option<i64>,
+    /// The message.
+    pub message: Option<String>,
     /// The mnemonic.
     pub mnemonic: Option<String>,
     /// The primary output.
     pub primary_output: Option<String>,
-    /// The exit code.
-    pub exit_code: Option<i64>,
+    /// The stage.
+    pub stage: FailureStage,
     /// The stderr.
     pub stderr: StderrRef,
-    /// The message.
-    pub message: Option<String>,
+    /// The target.
+    pub target: Option<String>,
+    /// The target kind.
+    pub target_kind: FailedTargetKind,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -114,21 +114,21 @@ pub struct BuildFailures {
 }
 
 struct ActionFailure {
-    label: Option<String>,
     configuration: Option<String>,
+    detail_stage: Option<(FailureStage, &'static str)>,
+    exit_code: Option<i64>,
+    label: Option<String>,
     mnemonic: Option<String>,
     primary_output: Option<String>,
-    exit_code: Option<i64>,
     stderr: StderrRef,
-    detail_stage: Option<(FailureStage, &'static str)>,
 }
 
 struct TargetFailure {
-    label: String,
-    configuration: Option<String>,
-    stage: FailureStage,
     category: &'static str,
+    configuration: Option<String>,
+    label: String,
     message: Option<String>,
+    stage: FailureStage,
 }
 
 fn configuration_of(entry: &Map<String, Value>) -> Option<String> {
@@ -248,7 +248,184 @@ fn label_of<'id>(id: &'id Map<String, Value>, keys: &[&str]) -> Option<(&'id str
     None
 }
 
+fn record_configured(
+    object: &Map<String, Value>,
+    id: &Map<String, Value>,
+    kinds: &mut BTreeMap<String, FailedTargetKind>,
+) {
+    let Some(configured) = object.get("configured").and_then(Value::as_object) else {
+        return;
+    };
+    let Some((label, _)) = label_of(id, &["targetConfigured"]) else {
+        return;
+    };
+    let is_test = configured
+        .get("targetKind")
+        .and_then(Value::as_str)
+        .is_some_and(|kind| kind.ends_with("_test rule"))
+        || configured.contains_key("testSize");
+    let kind = if is_test {
+        FailedTargetKind::Test
+    } else {
+        FailedTargetKind::Other
+    };
+    let _replaced = kinds.insert(label.to_owned(), kind);
+}
+
+fn record_action(
+    id: &Map<String, Value>,
+    action: &Map<String, Value>,
+    actions: &mut Vec<ActionFailure>,
+) {
+    if action.get("success").and_then(Value::as_bool) == Some(true) {
+        return;
+    }
+    let identity = id.get("actionCompleted").and_then(Value::as_object);
+    let label = string_of(action, "label").or_else(|| string_of(identity?, "label"));
+    actions.push(ActionFailure {
+        configuration: configuration_of(action).or_else(|| identity.and_then(configuration_of)),
+        detail_stage: action.get("failureDetail").and_then(detail_stage),
+        exit_code: exit_code_of(action),
+        label,
+        mnemonic: string_of(action, "type"),
+        primary_output: identity.and_then(|entry| string_of(entry, "primaryOutput")),
+        stderr: stderr_ref(action),
+    });
+}
+
+fn record_aborted(
+    id: &Map<String, Value>,
+    aborted: &Map<String, Value>,
+    targets: &mut Vec<TargetFailure>,
+) {
+    let Some((label, configuration)) = label_of(
+        id,
+        &[
+            "targetCompleted",
+            "configuredLabel",
+            "unconfiguredLabel",
+            "targetConfigured",
+        ],
+    ) else {
+        return;
+    };
+    let class = aborted
+        .get("failureDetail")
+        .and_then(detail_stage)
+        .or_else(|| aborted_class(aborted.get("reason").and_then(Value::as_str)));
+    let Some((stage, category)) = class else {
+        return;
+    };
+    targets.push(TargetFailure {
+        category,
+        configuration,
+        label: label.to_owned(),
+        message: aborted
+            .get("description")
+            .and_then(Value::as_str)
+            .and_then(first_line),
+        stage,
+    });
+}
+
+fn record_completed(
+    id: &Map<String, Value>,
+    completed: &Map<String, Value>,
+    targets: &mut Vec<TargetFailure>,
+) {
+    if completed.get("success").and_then(Value::as_bool) == Some(true) {
+        return;
+    }
+    let Some((label, configuration)) = label_of(id, &["targetCompleted"]) else {
+        return;
+    };
+    let detail = completed.get("failureDetail");
+    let (stage, category) = detail
+        .and_then(detail_stage)
+        .unwrap_or((FailureStage::Unknown, "target_not_built"));
+    targets.push(TargetFailure {
+        category,
+        configuration,
+        label: label.to_owned(),
+        message: detail
+            .and_then(Value::as_object)
+            .filter(|_| stage != FailureStage::Unknown)
+            .and_then(|object| object.get("message"))
+            .and_then(Value::as_str)
+            .and_then(first_line),
+        stage,
+    });
+}
+
+fn assemble(
+    actions: &[ActionFailure],
+    targets: Vec<TargetFailure>,
+    kinds: &BTreeMap<String, FailedTargetKind>,
+) -> Vec<BuildFailure> {
+    let kind_of = |label: Option<&str>| {
+        label
+            .and_then(|name| kinds.get(name).copied())
+            .unwrap_or(FailedTargetKind::Unknown)
+    };
+    let mut failures = Vec::new();
+    let mut seen_actions = BTreeSet::new();
+    let mut labels_with_action: BTreeSet<&str> = BTreeSet::new();
+    for action in actions {
+        let key = (
+            action.label.clone(),
+            action.configuration.clone(),
+            action.primary_output.clone(),
+        );
+        if !seen_actions.insert(key) {
+            continue;
+        }
+        if let Some(label) = action.label.as_ref() {
+            let _fresh = labels_with_action.insert(label);
+        }
+        let (stage, category) = action
+            .detail_stage
+            .unwrap_or_else(|| classify_mnemonic(action.mnemonic.as_deref()));
+        failures.push(BuildFailure {
+            category,
+            configuration: action.configuration.clone(),
+            exit_code: action.exit_code,
+            message: None,
+            mnemonic: action.mnemonic.clone(),
+            primary_output: action.primary_output.clone(),
+            stage,
+            stderr: action.stderr.clone(),
+            target: action.label.clone(),
+            target_kind: kind_of(action.label.as_deref()),
+        });
+    }
+    let mut seen_targets = BTreeSet::new();
+    for target in targets {
+        let explicit = !matches!(target.category, "target_not_built" | "skipped" | "aborted");
+        if labels_with_action.contains(target.label.as_str()) && !explicit {
+            continue;
+        }
+        if !seen_targets.insert((target.label.clone(), target.configuration.clone())) {
+            continue;
+        }
+        let target_kind = kind_of(Some(&target.label));
+        failures.push(BuildFailure {
+            category: target.category,
+            configuration: target.configuration,
+            exit_code: None,
+            message: target.message,
+            mnemonic: None,
+            primary_output: None,
+            stage: target.stage,
+            stderr: StderrRef::Absent,
+            target: Some(target.label),
+            target_kind,
+        });
+    }
+    failures
+}
+
 /// Collect build failures.
+#[must_use]
 #[inline]
 pub fn collect_build_failures<R>(reader: R) -> BuildFailures
 where
@@ -284,154 +461,19 @@ where
         let Some(id) = object.get("id").and_then(Value::as_object) else {
             continue;
         };
-        if let Some(configured) = object.get("configured").and_then(Value::as_object)
-            && let Some((label, _)) = label_of(id, &["targetConfigured"])
-        {
-            let is_test = configured
-                .get("targetKind")
-                .and_then(Value::as_str)
-                .is_some_and(|kind| kind.ends_with("_test rule"))
-                || configured.contains_key("testSize");
-            let kind = if is_test {
-                FailedTargetKind::Test
-            } else {
-                FailedTargetKind::Other
-            };
-            let _replaced = kinds.insert(label.to_owned(), kind);
-        }
+        record_configured(object, id, &mut kinds);
         if let Some(action) = object.get("action").and_then(Value::as_object) {
-            if action.get("success").and_then(Value::as_bool) == Some(true) {
-                continue;
-            }
-            let identity = id.get("actionCompleted").and_then(Value::as_object);
-            let label = string_of(action, "label").or_else(|| string_of(identity?, "label"));
-            actions.push(ActionFailure {
-                label,
-                configuration: configuration_of(action)
-                    .or_else(|| identity.and_then(configuration_of)),
-                mnemonic: string_of(action, "type"),
-                primary_output: identity.and_then(|entry| string_of(entry, "primaryOutput")),
-                exit_code: exit_code_of(action),
-                stderr: stderr_ref(action),
-                detail_stage: action.get("failureDetail").and_then(detail_stage),
-            });
-            continue;
-        }
-        if let Some(aborted) = object.get("aborted").and_then(Value::as_object) {
-            let Some((label, configuration)) = label_of(
-                id,
-                &[
-                    "targetCompleted",
-                    "configuredLabel",
-                    "unconfiguredLabel",
-                    "targetConfigured",
-                ],
-            ) else {
-                continue;
-            };
-            let class = aborted
-                .get("failureDetail")
-                .and_then(detail_stage)
-                .or_else(|| aborted_class(aborted.get("reason").and_then(Value::as_str)));
-            let Some((stage, category)) = class else {
-                continue;
-            };
-            targets.push(TargetFailure {
-                label: label.to_owned(),
-                configuration,
-                stage,
-                category,
-                message: aborted
-                    .get("description")
-                    .and_then(Value::as_str)
-                    .and_then(first_line),
-            });
-            continue;
-        }
-        if let Some(completed) = object.get("completed").and_then(Value::as_object) {
-            if completed.get("success").and_then(Value::as_bool) == Some(true) {
-                continue;
-            }
-            let Some((label, configuration)) = label_of(id, &["targetCompleted"]) else {
-                continue;
-            };
-            let detail = completed.get("failureDetail");
-            let (stage, category) = detail
-                .and_then(detail_stage)
-                .unwrap_or((FailureStage::Unknown, "target_not_built"));
-            targets.push(TargetFailure {
-                label: label.to_owned(),
-                configuration,
-                stage,
-                category,
-                message: detail
-                    .and_then(Value::as_object)
-                    .filter(|_| stage != FailureStage::Unknown)
-                    .and_then(|object| object.get("message"))
-                    .and_then(Value::as_str)
-                    .and_then(first_line),
-            });
+            record_action(id, action, &mut actions);
+        } else if let Some(aborted) = object.get("aborted").and_then(Value::as_object) {
+            record_aborted(id, aborted, &mut targets);
+        } else if let Some(completed) = object.get("completed").and_then(Value::as_object) {
+            record_completed(id, completed, &mut targets);
         }
     }
-    let kind_of = |label: Option<&str>| {
-        label
-            .and_then(|name| kinds.get(name).copied())
-            .unwrap_or(FailedTargetKind::Unknown)
-    };
-    let mut failures = Vec::new();
-    let mut seen_actions = BTreeSet::new();
-    let mut labels_with_action: BTreeSet<&str> = BTreeSet::new();
-    for action in &actions {
-        let key = (
-            action.label.clone(),
-            action.configuration.clone(),
-            action.primary_output.clone(),
-        );
-        if !seen_actions.insert(key) {
-            continue;
-        }
-        if let Some(label) = action.label.as_ref() {
-            let _fresh = labels_with_action.insert(label);
-        }
-        let (stage, category) = action
-            .detail_stage
-            .unwrap_or_else(|| classify_mnemonic(action.mnemonic.as_deref()));
-        failures.push(BuildFailure {
-            target: action.label.clone(),
-            configuration: action.configuration.clone(),
-            target_kind: kind_of(action.label.as_deref()),
-            stage,
-            category,
-            mnemonic: action.mnemonic.clone(),
-            primary_output: action.primary_output.clone(),
-            exit_code: action.exit_code,
-            stderr: action.stderr.clone(),
-            message: None,
-        });
+    BuildFailures {
+        failures: assemble(&actions, targets, &kinds),
+        problem,
     }
-    let mut seen_targets = BTreeSet::new();
-    for target in targets {
-        let explicit = !matches!(target.category, "target_not_built" | "skipped" | "aborted");
-        if labels_with_action.contains(target.label.as_str()) && !explicit {
-            continue;
-        }
-        if !seen_targets.insert((target.label.clone(), target.configuration.clone())) {
-            continue;
-        }
-        failures.push(BuildFailure {
-            target_kind: kind_of(Some(&target.label)),
-            target: Some(target.label),
-            configuration: target.configuration,
-            stage: target.stage,
-            category: target.category,
-            mnemonic: None,
-            primary_output: None,
-            exit_code: None,
-            stderr: StderrRef::Absent,
-            message: target.message,
-        });
-    }
-    BuildFailures { failures, problem }
 }
 
 #[cfg(test)]

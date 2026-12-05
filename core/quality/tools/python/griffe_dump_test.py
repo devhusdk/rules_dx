@@ -146,7 +146,7 @@ class StageTestCase(unittest.TestCase):
     def stage(
         self, rows: Sequence[Sequence[str]], imports: Sequence[str] = ()
     ) -> list[str]:
-        """Stages rows for package pkg of library //lib:pkg."""
+        """Stage rows for package pkg of library //lib:pkg."""
         target = griffe_dump.StageTarget(
             "ws", "pkg", self.root, "//lib:docs", "//lib:pkg"
         )

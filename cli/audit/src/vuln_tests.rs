@@ -173,25 +173,25 @@ fn go_comparators_respect_partial_versions_and_zero_major_caret() {
 
 fn advisory(set: &str, id: &str, package: &str, versions: &str) -> Advisory {
     Advisory {
-        id: id.to_owned(),
-        package: package.to_owned(),
-        versions: versions.to_owned(),
-        severity: "medium".to_owned(),
         fixed: vec![],
+        id: id.to_owned(),
+        kind: AdvisoryKind::default(),
+        package: package.to_owned(),
         set: set.to_owned(),
-        kind: Default::default(),
+        severity: "medium".to_owned(),
+        versions: versions.to_owned(),
     }
 }
 
 fn exception(set: &str, advisory: &str, package: &str, versions: &str) -> RiskException {
     RiskException {
-        line: 0,
         advisory: advisory.to_owned(),
+        expires: "2027-03-01".to_owned(),
+        line: 0,
         package: package.to_owned(),
+        reason: "Accepted for this release.".to_owned(),
         set: set.to_owned(),
         versions: versions.to_owned(),
-        reason: "Accepted for this release.".to_owned(),
-        expires: "2027-03-01".to_owned(),
     }
 }
 
@@ -205,8 +205,8 @@ fn packages() -> Vec<LockedPackage> {
 fn advisories() -> Vec<Advisory> {
     vec![
         Advisory {
-            severity: "high".to_owned(),
             fixed: vec!["1.0.150".to_owned()],
+            severity: "high".to_owned(),
             ..advisory("cargo", "GHSA-aaaa-bbbb-cccc", "serde", ">=1.0.0, <1.0.150")
         },
         Advisory {
@@ -377,8 +377,8 @@ fn npm_range_advisories_report_findings() {
     let packages = vec![LockedPackage::new("npm", "react", "18.2.0")];
     let advisories = vec![
         Advisory {
-            severity: "high".to_owned(),
             fixed: vec!["18.3.0".to_owned()],
+            severity: "high".to_owned(),
             ..advisory("npm", "GHSA-npm-range", "react", ">=18.0.0 <18.3.0")
         },
         Advisory {
@@ -569,8 +569,8 @@ fn maven_range_advisories_report_findings() {
     )];
     let advisories = vec![
         Advisory {
-            severity: "high".to_owned(),
             fixed: vec!["33.0".to_owned()],
+            severity: "high".to_owned(),
             ..advisory(
                 "maven",
                 "GHSA-maven-range",
@@ -711,8 +711,8 @@ fn nuget_range_advisories_report_findings() {
     let packages = vec![LockedPackage::new("nuget", "Newtonsoft.Json", "13.0.1")];
     let advisories = vec![
         Advisory {
-            severity: "high".to_owned(),
             fixed: vec!["13.0.2".to_owned()],
+            severity: "high".to_owned(),
             ..advisory(
                 "nuget",
                 "GHSA-nuget-range",
@@ -782,8 +782,8 @@ fn clean_package_with_no_matching_advisory_is_clean() {
 #[test]
 fn exceptions_exempt_only_matching_versioned_findings() {
     let (findings, _) = match_packages(&packages(), &advisories());
-    let exception = exception("cargo", "GHSA-aaaa-bbbb-cccc", "serde", ">=1.0.0, <1.0.150");
-    let (unexempted, problems) = apply_exceptions(&findings, &[exception], "2026-09-18");
+    let entry = exception("cargo", "GHSA-aaaa-bbbb-cccc", "serde", ">=1.0.0, <1.0.150");
+    let (unexempted, problems) = apply_exceptions(&findings, &[entry], "2026-09-18");
     assert_eq!(problems, Vec::<ExceptionProblem>::new());
     assert_eq!(unexempted.len(), 1);
     assert_eq!(unexempted[0].package, "react");
@@ -793,9 +793,9 @@ fn exceptions_exempt_only_matching_versioned_findings() {
 fn exception_problems_fail_and_obsolete_is_reported() {
     let (findings, _) = match_packages(&packages(), &advisories());
     let expired = RiskException {
+        expires: "2026-01-01".to_owned(),
         line: 0,
         reason: "Old.".to_owned(),
-        expires: "2026-01-01".to_owned(),
         ..exception("cargo", "GHSA-aaaa-bbbb-cccc", "serde", ">=1.0.0, <1.0.150")
     };
     let (_, problems) = apply_exceptions(&findings, &[expired], "2026-09-18");
@@ -1390,9 +1390,9 @@ fn ruby_scoped_exceptions_cover_platform_findings() {
         &ruby_osv(events),
     );
     let exception = |versions: &str| RiskException {
+        expires: "2099-01-01".to_owned(),
         line: 0,
         reason: "accepted".to_owned(),
-        expires: "2099-01-01".to_owned(),
         ..exception("ruby", "GHSA-ruby-range-0001", "nokogiri", versions)
     };
     for covering in [">= 1.16.0, < 1.16.9", "1.16.8", "1.16.8-x86_64-linux"] {
@@ -1410,8 +1410,8 @@ fn ruby_scoped_exceptions_cover_platform_findings() {
 fn a_nuget_advisory_never_matches_a_powershell_module_of_the_same_name_and_version() {
     let module = LockedPackage::new("powershell", "ExampleModule", "1.2.3");
     let advisory = Advisory {
-        severity: "high".to_owned(),
         fixed: vec!["2.0.0".to_owned()],
+        severity: "high".to_owned(),
         ..advisory(
             "nuget",
             "GHSA-collision-0001",

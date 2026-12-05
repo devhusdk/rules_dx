@@ -103,8 +103,8 @@ fn joined(findings: &[RenderedFinding]) -> String {
 
 fn rendered(dir: &Path) -> Rendered {
     Rendered {
-        root: dir.to_path_buf(),
         landing: true,
+        root: dir.to_path_buf(),
     }
 }
 
@@ -222,7 +222,7 @@ fn a_dangling_same_page_anchor_fails_like_a_cross_page_one() {
     assert!(
         matches!(
             findings.as_slice(),
-            [RenderedFinding::MissingAnchor { route, link }]
+            &[RenderedFinding::MissingAnchor { ref route, ref link }]
                 if route == "page.html" && link == "#missing-heading"
         ),
         "{findings:?}"
@@ -320,7 +320,7 @@ fn an_empty_site_fails() {
     let dir = guard.path();
     let findings = check_rendered(&rendered(dir), &[]);
     assert!(
-        matches!(findings.as_slice(), [RenderedFinding::NoPages]),
+        matches!(findings.as_slice(), &[RenderedFinding::NoPages]),
         "{findings:?}"
     );
     assert_eq!(joined(&findings), "rendered site has no HTML page");
@@ -345,7 +345,7 @@ fn a_forbidden_needle_is_reported_with_its_page() {
     assert!(
         findings.iter().any(|finding| matches!(
             finding,
-            RenderedFinding::Publishes { route, needle: _ } if route == "index.html"
+            &RenderedFinding::Publishes { ref route, .. } if route == "index.html"
         )),
         "{findings:?}"
     );
@@ -412,7 +412,7 @@ fn an_empty_search_object_fails() {
     write(dir, "searchindex.js", "var search = 1;\n");
     let findings = check_rendered(&rendered(dir), &[]);
     assert!(
-        matches!(findings.as_slice(), [RenderedFinding::NoSearchObject]),
+        matches!(findings.as_slice(), &[RenderedFinding::NoSearchObject]),
         "{findings:?}"
     );
     assert_eq!(joined(&findings), "the search index holds no search object");
@@ -485,7 +485,7 @@ fn several_search_indexes_fail() {
     assert!(
         matches!(
             findings.as_slice(),
-            [RenderedFinding::Asset(AssetError::Several { logical })] if logical == "searchindex.js"
+            &[RenderedFinding::Asset(AssetError::Several { ref logical })] if logical == "searchindex.js"
         ),
         "{findings:?}"
     );
@@ -498,7 +498,7 @@ fn several_search_indexes_fail() {
 
 fn read_path(findings: &[RenderedFinding]) -> Option<&Path> {
     match findings {
-        [RenderedFinding::Read(error)] => Some(error.path()),
+        &[RenderedFinding::Read(ref error)] => Some(error.path()),
         _ => None,
     }
 }
@@ -544,7 +544,7 @@ fn a_missing_root_is_reported_as_unlisted() {
     assert!(
         matches!(
             findings.as_slice(),
-            [RenderedFinding::Read(PathIoError::List { path, source: _ })] if *path == root
+            &[RenderedFinding::Read(PathIoError::List { ref path, .. })] if *path == root
         ),
         "{findings:?}"
     );
@@ -588,7 +588,7 @@ fn an_asset_that_is_missing_or_repeated_is_refused() {
     write(dir, "css/general-00ff.css", "");
     let several = asset(dir, "css/general.css").expect_err("two candidates");
     assert!(
-        matches!(several, AssetError::Several { logical: _ }),
+        matches!(several, AssetError::Several { .. }),
         "{several:?}"
     );
     assert_eq!(
@@ -597,13 +597,13 @@ fn an_asset_that_is_missing_or_repeated_is_refused() {
     );
     let missing = asset(dir, "css/print.css").expect_err("no candidate");
     assert!(
-        matches!(missing, AssetError::Missing { logical: _ }),
+        matches!(missing, AssetError::Missing { .. }),
         "{missing:?}"
     );
     assert_eq!(missing.to_string(), "rendered site has no css/print.css");
     let unlisted = asset(dir, "fonts/fonts.css").expect_err("no directory");
     assert!(
-        matches!(&unlisted, AssetError::List { source, logical: _ } if source.path() == dir.join("fonts")),
+        matches!(unlisted, AssetError::List { ref source, .. } if source.path() == dir.join("fonts")),
         "{unlisted:?}"
     );
     assert!(

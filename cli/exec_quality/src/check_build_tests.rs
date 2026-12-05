@@ -3,10 +3,10 @@ use dx_plan::resolve::ResolvedScope;
 use std::path::PathBuf;
 
 fn labels(targets: &[&str]) -> ResolvedScope {
-    let targets: Vec<String> = targets.iter().map(|target| (*target).to_owned()).collect();
+    let owned_targets: Vec<String> = targets.iter().map(|target| (*target).to_owned()).collect();
     ResolvedScope {
-        scope: dx_process::Scope::Labels(targets.clone()),
-        targets,
+        scope: dx_process::Scope::Labels(owned_targets.clone()),
+        targets: owned_targets,
         excluded: Vec::new(),
         kept: Vec::new(),
     }
@@ -45,13 +45,13 @@ fn shared_build(
 }
 
 fn failed_build(failing: Option<&[Option<&str>]>) -> super::SharedBuild {
-    let failing: Option<Vec<(Option<&str>, Option<&str>)>> = failing.map(|failing| {
+    let aspects: Option<Vec<(Option<&str>, Option<&str>)>> = failing.map(|failing| {
         failing
             .iter()
             .map(|aspect| (Some("//a:x"), *aspect))
             .collect()
     });
-    shared_build([labels(&["//..."]), labels(&["//..."])], failing.as_deref())
+    shared_build([labels(&["//..."]), labels(&["//..."])], aspects.as_deref())
 }
 
 #[test]

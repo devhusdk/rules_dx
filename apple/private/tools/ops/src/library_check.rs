@@ -1,3 +1,4 @@
+use std::fmt::Write as _;
 use std::fs;
 use std::io::Error;
 use std::path::Path;
@@ -95,7 +96,7 @@ pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
     for input in inputs {
         let name = Path::new(input)
             .file_name()
-            .map_or_else(|| input.clone(), |name| name.to_string_lossy().into_owned());
+            .map_or_else(|| input.clone(), |file| file.to_string_lossy().into_owned());
         let (what, key) = if has_extension(&name, "a") {
             (format!("library archive {name}"), "archive")
         } else {
@@ -143,9 +144,11 @@ pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
                 "{what} needs {os} {newest}, above the {owner} deployment {deployment}"
             )));
         }
-        text.push_str(&format!(
-            "{key}={name} arch={arch} platform={sdk} minos={newest}\n"
-        ));
+        writeln!(
+            text,
+            "{key}={name} arch={arch} platform={sdk} minos={newest}"
+        )
+        .unwrap_or_default();
     }
     fs::write(Path::new(report), text)
         .map_err(|error: Error| -> Failure { usage(format!("cannot write {report}: {error}")) })?;

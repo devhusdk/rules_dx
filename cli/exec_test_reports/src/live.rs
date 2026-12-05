@@ -2,15 +2,16 @@ use super::{
     Evidence, OutputMode, Path, Sources, TestEvents, TestOutcome, WorkflowVerb, Write,
     collect_lcov, collect_test_xml, emit_outcome, mark_superseded_attempts, summary_statuses,
 };
+use alloc::collections::BTreeSet;
 use core::mem;
+use core::time::Duration;
 use dx_bep::{OutputLocations, collect_test_events};
 use dx_exec_core::common::FsArtifacts;
 use serde_json::Value;
-use std::collections::BTreeSet;
 use std::fs::File;
 use std::io;
 use std::io::{Read as _, Seek as _, SeekFrom};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 pub(crate) const PROGRESS_EVERY: Duration = Duration::from_secs(60);
 const READ_EVERY: Duration = Duration::from_secs(1);

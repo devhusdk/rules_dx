@@ -3,26 +3,15 @@ use super::OutputError;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// The severity.
 pub enum Severity {
+    /// The error case.
+    Error,
     /// The info case.
     Info,
     /// The warning case.
     Warning,
-    /// The error case.
-    Error,
 }
 
 impl Severity {
-    #[must_use]
-    /// Implements rank.
-    #[inline]
-    pub const fn rank(self) -> u32 {
-        match self {
-            Self::Info => 0,
-            Self::Warning => 1,
-            Self::Error => 2,
-        }
-    }
-
     #[must_use]
     /// Implements name.
     #[inline]
@@ -50,20 +39,7 @@ impl Severity {
             }),
         }
     }
-}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
-/// The threshold.
-pub enum Threshold {
-    /// The info case.
-    Info,
-    /// The warning case.
-    Warning,
-    /// The error case.
-    Error,
-}
-
-impl Threshold {
     #[must_use]
     /// Implements rank.
     #[inline]
@@ -74,7 +50,20 @@ impl Threshold {
             Self::Error => 2,
         }
     }
+}
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+/// The threshold.
+pub enum Threshold {
+    /// The error case.
+    Error,
+    /// The info case.
+    Info,
+    /// The warning case.
+    Warning,
+}
+
+impl Threshold {
     #[must_use]
     /// Implements name.
     #[inline]
@@ -99,6 +88,17 @@ impl Threshold {
             .ok_or_else(|| OutputError::BadThreshold {
                 value: text.to_owned(),
             })
+    }
+
+    #[must_use]
+    /// Implements rank.
+    #[inline]
+    pub const fn rank(self) -> u32 {
+        match self {
+            Self::Info => 0,
+            Self::Warning => 1,
+            Self::Error => 2,
+        }
     }
 }
 

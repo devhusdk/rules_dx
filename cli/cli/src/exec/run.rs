@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::*;
+    use super::super::test_support::{
+        Harness, event, event_kinds, events_of_kind, graph_rule, invocation, json_events,
+    };
     use super::*;
     use dx_exec_core::failure::Failure;
     use dx_output::validation;
@@ -12,7 +14,7 @@ mod tests {
     use dx_plan::slots;
     use dx_plan::slots::Gate;
     use dx_plan::slots::SLOT_ENV_VAR;
-    use std::cell::RefCell;
+    use core::cell::RefCell;
     use std::fs;
     use std::io;
     use std::path::PathBuf;
@@ -121,10 +123,12 @@ mod tests {
         assert!(run.argv.is_empty(), "{run:?}");
     }
 
+    type Seen = Vec<(Vec<String>, bool, bool)>;
+
     struct SlotRunner {
-        dir: PathBuf,
         codes: Vec<i32>,
-        seen: RefCell<Vec<(Vec<String>, bool, bool)>>,
+        dir: PathBuf,
+        seen: RefCell<Seen>,
     }
 
     impl dx_process::Runner for SlotRunner {
@@ -144,18 +148,13 @@ mod tests {
         }
     }
 
-    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-    fn run_under_gate(
-        name: &str,
-        words: &[&str],
-        codes: &[i32],
-    ) -> (i32, Vec<(Vec<String>, bool, bool)>, String) {
+    fn run_under_gate(name: &str, words: &[&str], codes: &[i32]) -> (i32, Seen, String) {
         let harness = Harness::new(name);
         let scratch = dx_test_scratch::scratch("dx-run-slot-").unwrap();
         let dir = scratch.path().join("slots");
         let runner = SlotRunner {
-            dir: dir.clone(),
             codes: codes.to_vec(),
+            dir: dir.clone(),
             seen: RefCell::new(Vec::new()),
         };
         let gate = Gate::new(dir, 1, "run-tree".to_owned(), true);
@@ -183,17 +182,17 @@ mod tests {
         );
         assert_eq!(code, 0i32, "{out}");
         assert_eq!(seen.len(), 2, "{seen:?}");
-        let (build, build_busy, build_marked) = &seen[0];
+        let (build, build_busy, build_marked) = (&seen[0].0, seen[0].1, seen[0].2);
         assert!(build.contains(&"build".to_owned()), "{build:?}");
         assert!(build.contains(&"//app:bin".to_owned()), "{build:?}");
         assert!(!build.contains(&"--port=8080".to_owned()), "{build:?}");
-        assert!(*build_busy, "the build holds the slot");
-        assert!(*build_marked, "the build sees the held slot");
-        let (run, run_busy, run_marked) = &seen[1];
+        assert!(build_busy, "the build holds the slot");
+        assert!(build_marked, "the build sees the held slot");
+        let (run, run_busy, run_marked) = (&seen[1].0, seen[1].1, seen[1].2);
         assert!(run.contains(&"run".to_owned()), "{run:?}");
         assert!(run.contains(&"--port=8080".to_owned()), "{run:?}");
-        assert!(!*run_busy, "the app runs without a slot");
-        assert!(!*run_marked, "the app sees no held slot");
+        assert!(!run_busy, "the app runs without a slot");
+        assert!(!run_marked, "the app sees no held slot");
         for setting in BAZEL_SETTINGS {
             assert!(build.contains(&setting.to_owned()), "{build:?}");
             assert!(run.contains(&setting.to_owned()), "{run:?}");
@@ -259,7 +258,7 @@ mod tests {
                     .seen_env
                     .borrow()
                     .iter()
-                    .all(|env| env.iter().all(|(key, _)| key != SLOT_ENV_VAR)),
+                    .all(|env| env.iter().all(|entry| entry.0 != SLOT_ENV_VAR)),
                 "{words:?}"
             );
         }
@@ -512,16 +511,16 @@ mod tests {
 
     #[test]
     fn run_launch_and_signal_failures() {
-        let mut harness = Harness::new("run-launch");
-        harness.io_error = true;
-        let (code, _, err) = harness.run(&["run", "//app:bin"]);
+        let mut launch_harness = Harness::new("run-launch");
+        launch_harness.io_error = true;
+        let (code, _, err) = launch_harness.run(&["run", "//app:bin"]);
         assert_eq!(code, 1i32, "{err}");
         assert!(err.contains("launch_failed"), "{err}");
-        let mut harness = Harness::new("run-signal");
-        harness.signalled = true;
-        let (code_8, _, err_6) = harness.run(&["run", "//app:bin"]);
-        assert_eq!(code_8, 1i32, "{err_6}");
-        assert!(err_6.contains("bazel_signalled"), "{err_6}");
+        let mut signal_harness = Harness::new("run-signal");
+        signal_harness.signalled = true;
+        let (code_signal, _, err_signal) = signal_harness.run(&["run", "//app:bin"]);
+        assert_eq!(code_signal, 1i32, "{err_signal}");
+        assert!(err_signal.contains("bazel_signalled"), "{err_signal}");
     }
 
     #[test]
@@ -872,13 +871,88 @@ const WITHDRAW_SIGNAL: i32 = 15;
 #[derive(Clone, Copy)]
 struct Launcher<'input> {
     invocation: &'input Invocation,
-    workspace: &'input Path,
+    run_id: &'input str,
     runner: &'input dyn dx_process::Runner,
     withdraw: Option<&'input dyn Fn() -> bool>,
-    run_id: &'input str,
+    workspace: &'input Path,
 }
 
 impl Launcher<'_> {
+    fn launch(
+        &self,
+        out: &mut dyn Write,
+        err: &mut dyn Write,
+        argv: &[String],
+    ) -> Result<Option<i32>, i32> {
+        match self.withdraw {
+            Some(withdraw) => run_bazel_withdrawable(
+                self.invocation,
+                out,
+                err,
+                self.workspace,
+                self.runner,
+                argv,
+                withdraw,
+            ),
+            None => run_bazel(
+                self.invocation,
+                out,
+                err,
+                self.workspace,
+                self.runner,
+                argv,
+                &[],
+            )
+            .map(Some),
+        }
+    }
+
+    fn launch_app(
+        &self,
+        out: &mut dyn Write,
+        err: &mut dyn Write,
+        argv: &[String],
+    ) -> Result<Option<AppExit>, i32> {
+        match self.withdraw {
+            Some(withdraw) => run_bazel_app_withdrawable(
+                self.invocation,
+                out,
+                err,
+                self.workspace,
+                self.runner,
+                argv,
+                withdraw,
+            ),
+            None => run_bazel_app(
+                self.invocation,
+                out,
+                err,
+                self.workspace,
+                self.runner,
+                argv,
+                &[],
+            )
+            .map(Some),
+        }
+    }
+
+    fn plan(
+        &self,
+        out: &mut dyn Write,
+        err: &mut dyn Write,
+        target: &str,
+    ) -> Result<BuildPlan, i32> {
+        let invocation = self.invocation;
+        plan_run(
+            target,
+            &invocation.quiet_bazel_options(),
+            invocation.app_args(),
+            invocation.build_mode(),
+            &invocation.bazel_startup_options,
+        )
+        .map_err(|error| pre_exec(invocation.output, out, err, &error.to_string()))
+    }
+
     fn prebuild(
         &self,
         out: &mut dyn Write,
@@ -922,10 +996,12 @@ impl Launcher<'_> {
             Err(error) => return Some(pre_exec(invocation.output, out, err, &error.to_string())),
         };
         let held = phase.slot().map(|slot| slot.runner(self.runner));
+        let runner: &dyn dx_process::Runner = match held.as_ref() {
+            Some(held_runner) => held_runner,
+            None => self.runner,
+        };
         let builder = Launcher {
-            runner: held
-                .as_ref()
-                .map_or(self.runner, |held| held as &dyn dx_process::Runner),
+            runner,
             ..*self
         };
         let launched = builder.launch(out, err, &plan.argv);
@@ -973,81 +1049,6 @@ impl Launcher<'_> {
         }
         Some(code)
     }
-
-    fn plan(
-        &self,
-        out: &mut dyn Write,
-        err: &mut dyn Write,
-        target: &str,
-    ) -> Result<BuildPlan, i32> {
-        let invocation = self.invocation;
-        plan_run(
-            target,
-            &invocation.quiet_bazel_options(),
-            invocation.app_args(),
-            invocation.build_mode(),
-            &invocation.bazel_startup_options,
-        )
-        .map_err(|error| pre_exec(invocation.output, out, err, &error.to_string()))
-    }
-
-    fn launch_app(
-        &self,
-        out: &mut dyn Write,
-        err: &mut dyn Write,
-        argv: &[String],
-    ) -> Result<Option<AppExit>, i32> {
-        match self.withdraw {
-            Some(withdraw) => run_bazel_app_withdrawable(
-                self.invocation,
-                out,
-                err,
-                self.workspace,
-                self.runner,
-                argv,
-                withdraw,
-            ),
-            None => run_bazel_app(
-                self.invocation,
-                out,
-                err,
-                self.workspace,
-                self.runner,
-                argv,
-                &[],
-            )
-            .map(Some),
-        }
-    }
-
-    fn launch(
-        &self,
-        out: &mut dyn Write,
-        err: &mut dyn Write,
-        argv: &[String],
-    ) -> Result<Option<i32>, i32> {
-        match self.withdraw {
-            Some(withdraw) => run_bazel_withdrawable(
-                self.invocation,
-                out,
-                err,
-                self.workspace,
-                self.runner,
-                argv,
-                withdraw,
-            ),
-            None => run_bazel(
-                self.invocation,
-                out,
-                err,
-                self.workspace,
-                self.runner,
-                argv,
-                &[],
-            )
-            .map(Some),
-        }
-    }
 }
 
 pub(crate) fn execute_run(invocation: &Invocation, env: Env<'_>) -> i32 {
@@ -1072,11 +1073,7 @@ fn run_app(invocation: &Invocation, env: Env<'_>, withdraw: Option<&dyn Fn() -> 
         nonce,
         out,
         err,
-        ci: _,
-        audit_today: _,
-        actions: _,
-        proc_root: _,
-        edit_commit_json: _,
+        ..
     } = env;
     let planned_reports = match plan_reports(
         workspace,
@@ -1102,10 +1099,10 @@ fn run_app(invocation: &Invocation, env: Env<'_>, withdraw: Option<&dyn Fn() -> 
     let run_id = dx_plan::plan::run_id(pid, nonce, temp_dir);
     let launcher = Launcher {
         invocation,
-        workspace,
+        run_id: &run_id,
         runner,
         withdraw,
-        run_id: &run_id,
+        workspace,
     };
     run_targets(&launcher, out, err, &targets)
 }
@@ -1186,12 +1183,12 @@ fn finish_run(
         return code;
     }
     if let Some(target) = failed
-        && let Err(exit) = emit_built(out, application_failed_event(target, code, signal))
+        && let Err(stop) = emit_built(out, application_failed_event(target, code, signal))
     {
-        return kept_child(err, code, exit);
+        return kept_child(err, code, stop);
     }
-    if let Err(exit) = emit_event(out, &command_finished(code, &FinishedCounts::default())) {
-        return kept_child(err, code, exit);
+    if let Err(stop) = emit_event(out, &command_finished(code, &FinishedCounts::default())) {
+        return kept_child(err, code, stop);
     }
     code
 }

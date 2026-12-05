@@ -48,7 +48,6 @@ fn a_tool_runs_its_bindist_binary_under_the_loader_with_its_extra_args() {
     assert_eq!(
         planned,
         Plan {
-            loader: PathBuf::from("/e/external/ghc/dx_closure/lib/ld-musl-x86_64.so.1"),
             args: [
                 "--library-path",
                 "/e/external/ghc/dx_closure/lib:/e/external/ghc/lib/x86_64-linux-ghc-9.10.3",
@@ -58,6 +57,7 @@ fn a_tool_runs_its_bindist_binary_under_the_loader_with_its_extra_args() {
             ]
             .map(OsString::from)
             .to_vec(),
+            loader: PathBuf::from("/e/external/ghc/dx_closure/lib/ld-musl-x86_64.so.1"),
         }
     );
 }

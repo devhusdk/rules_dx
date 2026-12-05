@@ -16,8 +16,8 @@ enum Analyzer {
 
 #[derive(Debug, Deserialize)]
 struct Diagnostic {
-    posn: String,
     message: String,
+    posn: String,
 }
 
 type Report = BTreeMap<String, BTreeMap<String, Analyzer>>;
@@ -70,11 +70,11 @@ fn parse_report(
     let mut findings = Vec::new();
     let stream = serde_json::Deserializer::from_slice(stdout).into_iter::<Report>();
     for report in stream {
-        let report = report.map_err(|err| ParseError::Json {
-            tool,
+        let parsed = report.map_err(|err| ParseError::Json {
             detail: err.to_string(),
+            tool,
         })?;
-        for (package, analyzers) in report {
+        for (package, analyzers) in parsed {
             for (analyzer, result) in analyzers {
                 let diagnostics = match result {
                     Analyzer::Failure { error } => {
@@ -137,8 +137,8 @@ mod tests {
     fn clean_and_empty_are_clean_only_on_zero() {
         let actual = parse_go_analysis("govet", b"", Some(0i32), &[]).unwrap();
         assert!(actual.is_empty(), "{actual:?}");
-        let actual = parse_go_analysis("govet", br#"{"p":{}}"#, Some(0i32), &[]).unwrap();
-        assert!(actual.is_empty(), "{actual:?}");
+        let nested = parse_go_analysis("govet", br#"{"p":{}}"#, Some(0i32), &[]).unwrap();
+        assert!(nested.is_empty(), "{nested:?}");
         assert!(
             parse_go_analysis("govet", b"", Some(1i32), &[])
                 .err()

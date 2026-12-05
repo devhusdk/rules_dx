@@ -282,7 +282,7 @@ fn concurrent_installs_leave_one_file() {
     let dest = dest(&cache);
     let url = server.url(VERSION, ASSET);
     std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..8)
+        let handles: Vec<_> = (0..8_usize)
             .map(|_| scope.spawn(|| install(&url, &dest, &ChecksumSource::Sidecar)))
             .collect();
         for handle in handles {

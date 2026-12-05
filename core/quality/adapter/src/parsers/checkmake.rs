@@ -64,12 +64,12 @@ pub fn parse_checkmake(
     files: &[&str],
     config: Option<&str>,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let stderr = String::from_utf8_lossy(stderr);
+    let stderr_text = String::from_utf8_lossy(stderr);
     if let Some(config) = config {
-        if stderr.contains("Unable to parse config file")
-            || stderr.contains("error accessing config file")
+        if stderr_text.contains("Unable to parse config file")
+            || stderr_text.contains("error accessing config file")
         {
-            let first = stderr
+            let first = stderr_text
                 .lines()
                 .find(|line| line.contains("config file"))
                 .unwrap_or_default();
@@ -81,12 +81,12 @@ pub fn parse_checkmake(
             ));
         }
         let wanted = format!("Using configuration file: {}", go_quoted(config));
-        if !stderr.lines().any(|line| line.ends_with(&wanted)) {
+        if !stderr_text.lines().any(|line| line.ends_with(&wanted)) {
             return Err(ParseError::shape(
                 TOOL,
                 format!(
                     "checkmake did not confirm loading the config {config:?} (stderr: {})",
-                    stderr.trim().chars().take(200).collect::<String>()
+                    stderr_text.trim().chars().take(200).collect::<String>()
                 ),
             ));
         }
@@ -94,10 +94,10 @@ pub fn parse_checkmake(
     if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
-            format!("exit {}: {}", code_name(code), stderr.trim()),
+            format!("exit {}: {}", code_name(code), stderr_text.trim()),
         ));
     }
-    if let Some(rest) = stderr.split("failed to parse \"").nth(1) {
+    if let Some(rest) = stderr_text.split("failed to parse \"").nth(1) {
         let name = rest.split('"').next().unwrap_or_default();
         let file = known_spelled(TOOL, files, name)?;
         let detail = rest
@@ -118,23 +118,23 @@ pub fn parse_checkmake(
         } else {
             Err(ParseError::shape(
                 TOOL,
-                format!("exit 1 with no diagnostics (stderr: {})", stderr.trim()),
+                format!("exit 1 with no diagnostics (stderr: {})", stderr_text.trim()),
             ))
         };
     }
     if !report.starts_with('[') {
         return Err(ParseError::Json {
-            tool: TOOL,
             detail: format!(
                 "stdout must be one JSON array, got {:?}",
                 report.chars().take(80).collect::<String>()
             ),
+            tool: TOOL,
         });
     }
     let entries: Vec<serde_json::Value> =
         serde_json::from_str(report).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: format!("stdout must be one JSON array ({err})"),
+            tool: TOOL,
         })?;
     let mut findings = Vec::with_capacity(entries.len());
     for entry in &entries {
@@ -265,7 +265,7 @@ mod tests {
         )
         .expect_err("unknown file");
         assert!(
-            matches!(err, ParseError::UnknownFile { tool: _, path: _ }),
+            matches!(err, ParseError::UnknownFile { .. }),
             "{err}"
         );
     }

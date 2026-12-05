@@ -74,6 +74,7 @@ pub fn full_message(code: i32, path: &Path, free: u64) -> String {
 }
 
 /// Low.
+#[must_use]
 #[inline]
 pub fn low(
     probe: &dyn Fn(&Path) -> Option<u64>,
@@ -96,6 +97,7 @@ pub fn low_message(path: &Path, free: u64) -> String {
 }
 
 /// Shortage.
+#[must_use]
 #[inline]
 pub fn shortage(
     probe: &dyn Fn(&Path) -> Option<u64>,

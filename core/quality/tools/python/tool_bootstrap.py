@@ -45,7 +45,7 @@ def _manifest_targets(manifest: str) -> Iterator[pathlib.Path]:
 
     """
     try:
-        lines = pathlib.Path(manifest).read_text().splitlines()
+        lines = pathlib.Path(manifest).read_text(encoding="utf-8").splitlines()
     except OSError:
         return
     for line in lines:

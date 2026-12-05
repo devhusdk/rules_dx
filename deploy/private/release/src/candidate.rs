@@ -170,10 +170,7 @@ impl fmt::Display for GitError {
                 ref command,
                 ref detail,
             } => write!(f, "{command} failed: {detail}"),
-            Self::NotUtf8 {
-                ref command,
-                source: _,
-            } => write!(f, "{command} printed non-UTF-8 output"),
+            Self::NotUtf8 { ref command, .. } => write!(f, "{command} printed non-UTF-8 output"),
             Self::Run {
                 ref command,
                 ref source,
@@ -184,26 +181,22 @@ impl fmt::Display for GitError {
 
 impl Error for GitError {
     #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Run {
-                command: _,
-                ref source,
-            } => Some(source),
-            Self::NotUtf8 {
-                command: _,
-                ref source,
-            } => Some(source),
-            Self::Exit {
-                command: _,
-                detail: _,
-            } => None,
-        }
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
     }
 
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Run { ref source, .. } => Some(source),
+            Self::NotUtf8 { ref source, .. } => Some(source),
+            Self::Exit { .. } => None,
+        }
     }
 }
 
@@ -548,10 +541,7 @@ impl CandidateError {
             } => {
                 write!(f, "candidate: git cat-file: {commit}:{path} is missing")
             }
-            Self::BadSize {
-                ref header,
-                source: _,
-            } => {
+            Self::BadSize { ref header, .. } => {
                 write!(f, "candidate: git cat-file bad size line \"{header}\"")
             }
             Self::BadHeader {
@@ -664,10 +654,7 @@ impl CandidateError {
             } => {
                 write!(f, "candidate: cannot read {member}: {source}")
             }
-            Self::MemberNotUtf8 {
-                ref member,
-                source: _,
-            } => write!(f, "candidate: {member} is not UTF-8"),
+            Self::MemberNotUtf8 { ref member, .. } => write!(f, "candidate: {member} is not UTF-8"),
             Self::NotHttps { ref url } => write!(f, "candidate: url {url} is not https"),
             Self::MirrorDigest {
                 ref path,
@@ -703,98 +690,68 @@ impl CandidateError {
 
 impl Error for CandidateError {
     #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Io(ref source) => Some(source),
             Self::Git(ref source) | Self::GitState(ref source) => Some(source),
-            Self::CommitMissing {
-                commit: _,
-                repo: _,
-                ref source,
-            } => Some(source.as_ref()),
-            Self::Hash {
-                path: _,
-                ref source,
-            }
-            | Self::ShortRead {
-                path: _,
-                ref source,
-            }
-            | Self::MemberRead {
-                member: _,
-                ref source,
-            }
+            Self::CommitMissing { ref source, .. } => Some(source.as_ref()),
+            Self::Hash { ref source, .. }
+            | Self::ShortRead { ref source, .. }
+            | Self::MemberRead { ref source, .. }
             | Self::ScratchDir(ref source)
             | Self::BatchRead(ref source) => Some(source),
-            Self::BadSize {
-                header: _,
-                ref source,
-            } => Some(source),
+            Self::BadSize { ref source, .. } => Some(source),
             Self::SourceJsonNotUtf8(ref source)
-            | Self::MemberNotUtf8 {
-                member: _,
-                ref source,
-            } => Some(source),
+            | Self::MemberNotUtf8 { ref source, .. } => Some(source),
             Self::Bcr(ref source) | Self::SourceJsonWrite(ref source) => Some(source),
             Self::Module(ref source) => Some(source),
             Self::Render(ref source) => Some(source),
-            Self::InvalidCommit { commit: _ }
-            | Self::CommitResolves {
-                commit: _,
-                resolved: _,
-                repo: _,
-            }
-            | Self::MalformedTreeRecord { record: _ }
-            | Self::NotRegularFile {
-                path: _,
-                kind: _,
-                mode: _,
-            }
-            | Self::NewlineInPath { path: _ }
-            | Self::EmptyTree { commit: _ }
-            | Self::CommittedGenerated { path: _ }
-            | Self::ConsumerNotWired { detail: _ }
-            | Self::BlobMissing { commit: _, path: _ }
-            | Self::BadHeader { header: _, path: _ }
-            | Self::SizeMismatch { path: _ }
-            | Self::NoOverride { path: _ }
-            | Self::OutsidePrefix { name: _, prefix: _ }
-            | Self::ExtraMember { name: _ }
-            | Self::MemberMode {
-                name: _,
-                mode: _,
-                want: _,
-            }
-            | Self::MemberDiffers { name: _, commit: _ }
-            | Self::DroppedMember { name: _ }
-            | Self::Immutable { path: _ }
-            | Self::OutputDirRelative { path: _ }
+            Self::InvalidCommit { .. }
+            | Self::CommitResolves { .. }
+            | Self::MalformedTreeRecord { .. }
+            | Self::NotRegularFile { .. }
+            | Self::NewlineInPath { .. }
+            | Self::EmptyTree { .. }
+            | Self::CommittedGenerated { .. }
+            | Self::ConsumerNotWired { .. }
+            | Self::BlobMissing { .. }
+            | Self::BadHeader { .. }
+            | Self::SizeMismatch { .. }
+            | Self::NoOverride { .. }
+            | Self::OutsidePrefix { .. }
+            | Self::ExtraMember { .. }
+            | Self::MemberMode { .. }
+            | Self::MemberDiffers { .. }
+            | Self::DroppedMember { .. }
+            | Self::Immutable { .. }
+            | Self::OutputDirRelative { .. }
             | Self::IntegrityDiffers
-            | Self::ModuleCalls { count: _ }
+            | Self::ModuleCalls { .. }
             | Self::ModuleNotClosed
-            | Self::ModuleName { named: _, want: _ }
-            | Self::VersionFields { count: _ }
+            | Self::ModuleName { .. }
+            | Self::VersionFields { .. }
             | Self::VersionOutOfRange
-            | Self::RegistryDirRelative { path: _ }
-            | Self::MemberMissing { member: _ }
-            | Self::NotHttps { url: _ }
-            | Self::MirrorDigest {
-                path: _,
-                have: _,
-                want: _,
-            }
-            | Self::MalformedLsRemote { line: _ }
-            | Self::AmbiguousLsRemote { reference: _ }
-            | Self::NoRemoteTag { tag: _ }
-            | Self::MalformedForEachRef { line: _ }
-            | Self::AmbiguousForEachRef { reference: _ }
-            | Self::BadHead { head: _ } => None,
+            | Self::RegistryDirRelative { .. }
+            | Self::MemberMissing { .. }
+            | Self::NotHttps { .. }
+            | Self::MirrorDigest { .. }
+            | Self::MalformedLsRemote { .. }
+            | Self::AmbiguousLsRemote { .. }
+            | Self::NoRemoteTag { .. }
+            | Self::MalformedForEachRef { .. }
+            | Self::AmbiguousForEachRef { .. }
+            | Self::BadHead { .. } => None,
         }
-    }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
     }
 }
 
@@ -1067,7 +1024,7 @@ fn consumer_files(files: &[TreeFile]) -> Result<Vec<TreeFile>, CandidateError> {
         dx_adopt::plan_user_patches(&scratch.0).map_err(|error| not_wired(error.to_string()))?;
     let mut out: Vec<TreeFile> = planned
         .into_iter()
-        .filter(|(rel, _)| rel.starts_with(E2E_GENERATED[0]))
+        .filter(|(rel, _)| E2E_GENERATED.first().is_some_and(|dir| rel.starts_with(dir)))
         .chain(
             patches
                 .edits
@@ -1879,7 +1836,7 @@ mod tests {
             let error_2 = Candidate::new("1.2.3", bad).expect_err("bad commit");
             assert!(matches!(
                 error_2,
-                CandidateError::InvalidCommit { commit: _ }
+                CandidateError::InvalidCommit { .. }
             ));
             let error_3 = error_2.to_string();
             assert!(error_3.contains("invalid commit"), "{bad:?}: {error_3}");
@@ -1911,7 +1868,7 @@ mod tests {
         let error = candidate_module_file(&foreign, "1.2.3").expect_err("foreign");
         assert!(matches!(
             error,
-            CandidateError::ModuleName { named: _, want: _ }
+            CandidateError::ModuleName { .. }
         ));
         assert_eq!(
             error.to_string(),
@@ -1968,7 +1925,7 @@ mod tests {
             let error = remote_tag_commit(&bad, "v1.2.3").expect_err("malformed");
             assert!(matches!(
                 error,
-                CandidateError::MalformedLsRemote { line: _ }
+                CandidateError::MalformedLsRemote { .. }
             ));
             let error_2 = error.to_string();
             assert!(
@@ -1984,7 +1941,7 @@ mod tests {
         let error = remote_tag_commit(&duplicate, "v1.2.3").expect_err("duplicate");
         assert!(matches!(
             error,
-            CandidateError::AmbiguousLsRemote { reference: _ }
+            CandidateError::AmbiguousLsRemote { .. }
         ));
         assert!(error.to_string().contains("ambiguous"));
         let conflicting =
@@ -2000,7 +1957,7 @@ mod tests {
     #[test]
     fn remote_tag_commit_rejects_empty_output() {
         let error = remote_tag_commit("", "v1.2.3").expect_err("no tag");
-        assert!(matches!(error, CandidateError::NoRemoteTag { tag: _ }));
+        assert!(matches!(error, CandidateError::NoRemoteTag { .. }));
         assert_eq!(error.to_string(), "release: remote has no tag v1.2.3");
     }
 
@@ -2024,14 +1981,14 @@ mod tests {
         let error = local_tag_commit(&twice, "v1.2.3").expect_err("twice");
         assert!(matches!(
             error,
-            CandidateError::AmbiguousForEachRef { reference: _ }
+            CandidateError::AmbiguousForEachRef { .. }
         ));
         assert!(error.to_string().contains("ambiguous"));
         for bad in ["v1.2.3\n".to_owned(), "refs/tags/v1.2.3 xyz \n".to_owned()] {
             let error_2 = local_tag_commit(&bad, "v1.2.3").expect_err("malformed");
             assert!(matches!(
                 error_2,
-                CandidateError::MalformedForEachRef { line: _ }
+                CandidateError::MalformedForEachRef { .. }
             ));
             assert!(error_2.to_string().contains("malformed"));
         }
@@ -2071,10 +2028,7 @@ mod tests {
         .expect_err("first");
         assert!(matches!(
             error,
-            CandidateError::GitState(GitError::Exit {
-                command: _,
-                detail: _
-            })
+            CandidateError::GitState(GitError::Exit { .. })
         ));
         assert_eq!(
             error.to_string(),
@@ -2098,7 +2052,7 @@ mod tests {
             "v1.2.3",
         )
         .expect_err("bad head");
-        assert!(matches!(error_2, CandidateError::BadHead { head: _ }));
+        assert!(matches!(error_2, CandidateError::BadHead { .. }));
         assert!(error_2.to_string().contains("HEAD is"));
     }
 
@@ -2114,10 +2068,7 @@ mod tests {
         let error = git_output_of(&["status", "--porcelain"], Ok(failed)).expect_err("failed");
         assert!(matches!(
             error,
-            GitError::Exit {
-                command: _,
-                detail: _
-            }
+            GitError::Exit { .. }
         ));
         assert_eq!(
             error.to_string(),
@@ -2135,20 +2086,14 @@ mod tests {
         let error_2 = git_output_of(&["tag"], Err(spawn)).expect_err("spawn failure");
         assert!(matches!(
             error_2,
-            GitError::Run {
-                command: _,
-                source: _
-            }
+            GitError::Run { .. }
         ));
         assert!(error_2.to_string().starts_with("git tag failed: "));
         let binary = captured(Some(0i32), vec![0xffu8], b"");
         let error_3 = git_output_of(&["status"], Ok(binary)).expect_err("binary");
         assert!(matches!(
             error_3,
-            GitError::NotUtf8 {
-                command: _,
-                source: _
-            }
+            GitError::NotUtf8 { .. }
         ));
         assert!(Error::source(&error_3).is_some_and(<dyn Error>::is::<FromUtf8Error>));
         assert_eq!(error_3.to_string(), "git status printed non-UTF-8 output");
@@ -2164,31 +2109,28 @@ mod tests {
         let error = read_batch(&b"a.txt missing\n"[..], SHA, &entries).expect_err("missing");
         assert!(matches!(
             error,
-            CandidateError::BlobMissing { commit: _, path: _ }
+            CandidateError::BlobMissing { .. }
         ));
         assert!(error.to_string().contains("is missing"));
         let error_2 = read_batch(&b"0123 blob 5\nhi\n"[..], SHA, &entries).expect_err("short");
         assert!(matches!(
             error_2,
-            CandidateError::ShortRead { path: _, source: _ }
+            CandidateError::ShortRead { .. }
         ));
         assert!(error_2.to_string().contains("short read"));
         let error_3 = read_batch(&b"0123 blob 1\nhi\n"[..], SHA, &entries).expect_err("size");
-        assert!(matches!(error_3, CandidateError::SizeMismatch { path: _ }));
+        assert!(matches!(error_3, CandidateError::SizeMismatch { .. }));
         assert!(error_3.to_string().contains("size mismatch"));
         let error_4 = read_batch(&b"0123 tree 1\nh\n"[..], SHA, &entries).expect_err("tree");
         assert!(matches!(
             error_4,
-            CandidateError::BadHeader { header: _, path: _ }
+            CandidateError::BadHeader { .. }
         ));
         assert!(error_4.to_string().contains("bad header"));
         let error_5 = read_batch(&b"0123 blob x\nh\n"[..], SHA, &entries).expect_err("size");
         assert!(matches!(
             error_5,
-            CandidateError::BadSize {
-                header: _,
-                source: _
-            }
+            CandidateError::BadSize { .. }
         ));
         assert!(error_5.to_string().contains("bad size"));
     }
@@ -2216,7 +2158,7 @@ mod tests {
         assert!(
             matches!(
                 &error_3,
-                CandidateError::SourceJsonWrite(BcrError::Hash { path: _, source: _ })
+                CandidateError::SourceJsonWrite(BcrError::Hash { .. })
             ),
             "{error_3}"
         );

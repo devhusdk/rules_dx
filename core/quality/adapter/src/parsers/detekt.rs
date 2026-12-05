@@ -15,18 +15,18 @@ fn attribute(
     name: &str,
     decoder: Decoder,
 ) -> Result<Option<String>, ParseError> {
-    for candidate in element.attributes() {
-        let candidate = candidate.map_err(|err| ParseError::Shape {
-            tool: TOOL,
+    for item in element.attributes() {
+        let candidate = item.map_err(|err| ParseError::Shape {
             detail: format!("unreadable {name} attribute: {err}"),
+            tool: TOOL,
         })?;
         if candidate.key.as_ref() == name.as_bytes() {
             return candidate
                 .decoded_and_normalized_value(XmlVersion::Implicit1_0, decoder)
                 .map(|value| Some(value.into_owned()))
                 .map_err(|err| ParseError::Shape {
-                    tool: TOOL,
                     detail: format!("unreadable {name} value: {err}"),
+                    tool: TOOL,
                 });
         }
     }
@@ -48,20 +48,21 @@ fn severity_of(word: &str, tag: &str) -> Result<ToolSeverity, ParseError> {
 }
 
 fn checked<'input>(files: &[&'input str], reported: &str) -> Result<&'input str, ParseError> {
-    let reported = reported.replace('\\', "/");
+    let normalized = reported.replace('\\', "/");
     let found = files
         .iter()
         .copied()
         .filter(|file| {
-            let file = file.replace('\\', "/");
-            reported == file || reported.ends_with(&format!("/{}", file.trim_start_matches("./")))
+            let candidate = file.replace('\\', "/");
+            normalized == candidate
+                || normalized.ends_with(&format!("/{}", candidate.trim_start_matches("./")))
         })
         .max_by_key(|file| file.len());
     match found {
         Some(file) => Ok(file),
         None => Err(ParseError::UnknownFile {
+            path: normalized,
             tool: TOOL,
-            path: reported,
         }),
     }
 }
@@ -115,13 +116,13 @@ pub fn parse_detekt(
 ) -> Result<Vec<FileFinding>, ParseError> {
     if !matches!(code, Some(0i32 | 2i32)) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {}", code_name(code)),
+            tool: TOOL,
         });
     }
     let text = core::str::from_utf8(report).map_err(|err| ParseError::Shape {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let mut reader = Reader::from_str(text);
     let decoder = reader.decoder();
@@ -151,22 +152,22 @@ pub fn parse_detekt(
             Ok(_) => {}
             Err(err) => {
                 return Err(ParseError::Shape {
-                    tool: TOOL,
                     detail: err.to_string(),
+                    tool: TOOL,
                 });
             }
         }
     }
     if !rooted {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: "no <checkstyle> root".to_owned(),
+            tool: TOOL,
         });
     }
     if findings.is_empty() && code == Some(2i32) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: "exit 2 with no error elements".to_owned(),
+            tool: TOOL,
         });
     }
     Ok(findings)

@@ -9,14 +9,6 @@ mod tests {
 
     const PINS: &str = "cli/prebuilt/pins.bzl";
 
-    fn pins_version() -> String {
-        let table = bindings(&read_runfiles(PINS)).expect("pins.bzl parses");
-        match table.get("DX_VERSION") {
-            Some(Binding::Str(version)) => version.clone(),
-            other => panic!("{PINS} DX_VERSION is {other:?}, not a string"),
-        }
-    }
-
     fn module_version() -> String {
         let module =
             ModuleFile::parse(&read_runfiles("MODULE.bazel")).expect("MODULE.bazel parses");
@@ -28,6 +20,14 @@ mod tests {
         call.str("version")
             .expect("module() has a version")
             .to_owned()
+    }
+
+    fn pins_version() -> String {
+        let table = bindings(&read_runfiles(PINS)).expect("pins.bzl parses");
+        match table.get("DX_VERSION") {
+            Some(&Binding::Str(ref version)) => version.clone(),
+            other => panic!("{PINS} DX_VERSION is {other:?}, not a string"),
+        }
     }
 
     #[test]

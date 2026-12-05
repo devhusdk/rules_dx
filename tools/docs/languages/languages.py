@@ -432,14 +432,9 @@ def render(name: str, info: Info | None) -> list[str]:
             "| Attribute | Type | Required | Description |\n| --- | --- | --- | --- |"
         )
         for attr_name, attr_type, mandatory, text in attrs:
-            out.append(
-                "| `{}` | `{}` | {} | {} |".format(
-                    attr_name,
-                    attr_type,
-                    "yes" if mandatory else "no",
-                    text.replace("|", "\\|"),
-                )
-            )
+            required = "yes" if mandatory else "no"
+            cell = text.replace("|", "\\|")
+            out.append(f"| `{attr_name}` | `{attr_type}` | {required} | {cell} |")
         out.append("")
     if not (signature or doc or attrs):
         out.append("No documentation.\n")
@@ -521,16 +516,13 @@ def api_docs(
     )
     path = source if owner is not None or not core_exports(root, shard) else CORE_DEFS
     out.append(
-        (
-            "`tools/dx docs` builds the API docs with `{}`; "
-            "see [docs](../cli/commands/docs.md).\n"
-        ).format(row["doc"])
+        f"`tools/dx docs` builds the API docs with `{row['doc']}`; "
+        "see [docs](../cli/commands/docs.md).\n"
     )
     out.append("To declare a docs target yourself, load the rule behind it:\n")
+    directory, filename = os.path.split(path)
     out.append(
-        '```python\nload("@rules_dx//{}", "{}")\n```\n'.format(
-            "{}:{}".format(*os.path.split(path)), shard
-        )
+        f'```python\nload("@rules_dx//{directory}:{filename}", "{shard}")\n```\n'
     )
     if owner != lang:
         out.append(f"### `{shard}`\n")
@@ -588,11 +580,8 @@ def table(rows: Sequence[tuple[str, Sequence[str], str]]) -> str:
     """Render label/items/format rows as a two column Markdown table."""
     out = ["| | |", "| --- | --- |"]
     for label, items, fmt in rows:
-        out.append(
-            "| {} | {} |".format(
-                label, ", ".join(fmt % item for item in items) if items else "none"
-            )
-        )
+        cell = ", ".join(fmt % item for item in items) if items else "none"
+        out.append(f"| {label} | {cell} |")
     return "\n".join(out) + "\n"
 
 
@@ -631,9 +620,8 @@ def page(root: Path, lang: str, rows: Mapping[str, Row]) -> str:
     for name in names:
         out.append(f"### `{name}`\n")
         if files[name] != defs:
-            out.append(
-                "Load it from `@rules_dx//{}:{}`.\n".format(*os.path.split(files[name]))
-            )
+            directory, filename = os.path.split(files[name])
+            out.append(f"Load it from `@rules_dx//{directory}:{filename}`.\n")
         out.extend(render(name, describe(root, files[name], name)))
     out.append("## Tools and package files\n")
     out.append(f"dx runs these tools and reads these package files for {title}:\n")

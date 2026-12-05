@@ -124,6 +124,7 @@ where
 }
 
 /// Help command in.
+#[must_use]
 #[inline]
 pub fn help_command_in<S>(args: &[S]) -> Option<Command>
 where

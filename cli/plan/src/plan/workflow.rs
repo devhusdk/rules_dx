@@ -77,6 +77,7 @@ pub fn workflow_options(
 }
 
 /// Workflow protected.
+#[must_use]
 #[inline]
 pub fn workflow_protected(verb: WorkflowVerb) -> Vec<ProtectedFlag> {
     let mut protected = Vec::new();

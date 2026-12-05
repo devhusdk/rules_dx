@@ -15,15 +15,15 @@ struct BrokenPipe {
 }
 
 impl Write for BrokenPipe {
+    fn flush(&mut self) -> io::Result<()> {
+        Err(Error::from(ErrorKind::BrokenPipe))
+    }
+
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         self.writes += 1;
         if self.writes == 1 {
             return Ok(buf.len());
         }
-        Err(Error::from(ErrorKind::BrokenPipe))
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
         Err(Error::from(ErrorKind::BrokenPipe))
     }
 }

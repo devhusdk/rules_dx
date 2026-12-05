@@ -105,21 +105,7 @@ pub(super) fn execute_configured(
     verbose: bool,
     mode: RunMode,
 ) -> i32 {
-    let Env {
-        workspace,
-        runner,
-        query_runner,
-        out,
-        err,
-        temp_dir: _,
-        pid: _,
-        nonce: _,
-        ci: _,
-        audit_today: _,
-        actions: _,
-        proc_root: _,
-        edit_commit_json: _,
-    } = env;
+    let Env { workspace, runner, query_runner, out, err, .. } = env;
     let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
         Ok(resolved) => resolved,
         Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
@@ -390,84 +376,33 @@ fn precheck(workspace: &Path, set: &ResolvedSet, mode: RunMode) -> Option<(SetSt
 
 fn settings_status(error: &dependency_sets::DependencySetsError) -> SetStatus {
     match *error {
-        dependency_sets::DependencySetsError::UnsupportedSettings { detail: _, name: _ }
-        | dependency_sets::DependencySetsError::UnsupportedNpmLayout {
-            detail: _,
-            dir: _,
-            name: _,
-        }
-        | dependency_sets::DependencySetsError::MissingPinnedLock {
-            ecosystem: _,
-            name: _,
-            path: _,
-        }
-        | dependency_sets::DependencySetsError::UnsupportedMavenHub {
-            detail: _,
-            name: _,
-            repository: _,
-        }
-        | dependency_sets::DependencySetsError::UnsupportedCargoHub {
-            detail: _,
-            name: _,
-            repository: _,
-        }
-        | dependency_sets::DependencySetsError::UnsupportedGoLayout { detail: _, name: _ } => {
+        dependency_sets::DependencySetsError::UnsupportedSettings { .. }
+        | dependency_sets::DependencySetsError::UnsupportedNpmLayout { .. }
+        | dependency_sets::DependencySetsError::MissingPinnedLock { .. }
+        | dependency_sets::DependencySetsError::UnsupportedMavenHub { .. }
+        | dependency_sets::DependencySetsError::UnsupportedCargoHub { .. }
+        | dependency_sets::DependencySetsError::UnsupportedGoLayout { .. } => {
             SetStatus::Unsupported
         }
-        dependency_sets::DependencySetsError::Read { detail: _, rel: _ }
-        | dependency_sets::DependencySetsError::NotUtf8 { detail: _, rel: _ }
-        | dependency_sets::DependencySetsError::InvalidToml { detail: _, rel: _ }
-        | dependency_sets::DependencySetsError::Module { detail: _ }
-        | dependency_sets::DependencySetsError::InvalidName { name: _ }
-        | dependency_sets::DependencySetsError::EscapingPath { name: _, path: _ }
-        | dependency_sets::DependencySetsError::InvalidManifest {
-            ecosystem: _,
-            name: _,
-            path: _,
-            want: _,
-        }
-        | dependency_sets::DependencySetsError::DuplicateName { name: _ }
-        | dependency_sets::DependencySetsError::ConflictingOwnership { names: _, path: _ }
-        | dependency_sets::DependencySetsError::UnknownSelector {
-            names: _,
-            selector: _,
-        }
-        | dependency_sets::DependencySetsError::InvalidPackage {
-            package: _,
-            reason: _,
-            set: _,
-        }
-        | dependency_sets::DependencySetsError::NoOwningSet { names: _, scope: _ }
-        | dependency_sets::DependencySetsError::MissingFile {
-            name: _,
-            path: _,
-            rel: _,
-        }
-        | dependency_sets::DependencySetsError::OutsideWorkspace {
-            name: _,
-            path: _,
-            rel: _,
-        }
-        | dependency_sets::DependencySetsError::StaleJuliaLock {
-            detail: _,
-            lock: _,
-            name: _,
-        }
-        | dependency_sets::DependencySetsError::StaleCpanLock {
-            detail: _,
-            lock: _,
-            name: _,
-        }
-        | dependency_sets::DependencySetsError::StaleCabalLock {
-            detail: _,
-            lock: _,
-            name: _,
-        }
-        | dependency_sets::DependencySetsError::InvalidRepository {
-            name: _,
-            repository: _,
-        }
-        | dependency_sets::DependencySetsError::Hubs { detail: _ } => SetStatus::Failed,
+        dependency_sets::DependencySetsError::Read { .. }
+        | dependency_sets::DependencySetsError::NotUtf8 { .. }
+        | dependency_sets::DependencySetsError::InvalidToml { .. }
+        | dependency_sets::DependencySetsError::Module { .. }
+        | dependency_sets::DependencySetsError::InvalidName { .. }
+        | dependency_sets::DependencySetsError::EscapingPath { .. }
+        | dependency_sets::DependencySetsError::InvalidManifest { .. }
+        | dependency_sets::DependencySetsError::DuplicateName { .. }
+        | dependency_sets::DependencySetsError::ConflictingOwnership { .. }
+        | dependency_sets::DependencySetsError::UnknownSelector { .. }
+        | dependency_sets::DependencySetsError::InvalidPackage { .. }
+        | dependency_sets::DependencySetsError::NoOwningSet { .. }
+        | dependency_sets::DependencySetsError::MissingFile { .. }
+        | dependency_sets::DependencySetsError::OutsideWorkspace { .. }
+        | dependency_sets::DependencySetsError::StaleJuliaLock { .. }
+        | dependency_sets::DependencySetsError::StaleCpanLock { .. }
+        | dependency_sets::DependencySetsError::StaleCabalLock { .. }
+        | dependency_sets::DependencySetsError::InvalidRepository { .. }
+        | dependency_sets::DependencySetsError::Hubs { .. } => SetStatus::Failed,
     }
 }
 

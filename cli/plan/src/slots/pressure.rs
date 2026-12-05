@@ -1,10 +1,12 @@
 use core::fmt::Debug;
-use std::time::{Duration, Instant};
+use core::time::Duration;
+use std::time::Instant;
 
 pub(crate) const PSI_HIGH: f64 = 10.0;
 
 pub(crate) const PRESSURE_WAIT: Duration = Duration::from_secs(30);
 
+/// Reports whether the host is under memory pressure.
 pub trait Pressure: Debug + Send + Sync {
     fn high(&self) -> Option<bool>;
 }
@@ -58,9 +60,8 @@ fn macos_level() -> Option<i32> {
     dx_os_sys::macos::sysctl_i32(c"kern.memorystatus_vm_pressure_level")
 }
 
-#[cfg(any(target_os = "macos", test))]
 #[must_use]
-pub(crate) fn judge_level(level: i32) -> Option<bool> {
+pub fn judge_level(level: i32) -> Option<bool> {
     match level {
         1 => Some(false),
         2 | 4 => Some(true),
@@ -68,6 +69,7 @@ pub(crate) fn judge_level(level: i32) -> Option<bool> {
     }
 }
 
+/// Judges memory pressure from PSI and meminfo readings.
 pub fn judge(psi: Option<&str>, meminfo: Option<&str>, low_available: u64) -> Option<bool> {
     if let Some(avg10) = psi.and_then(parse_psi) {
         return Some(avg10 >= PSI_HIGH);

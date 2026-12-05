@@ -7,19 +7,19 @@ use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
 struct FSharpLintRecord {
-    path: String,
-    #[serde(default)]
-    severity: Option<String>,
-    rule: String,
-    message: String,
-    #[serde(rename = "startLine")]
-    start_line: u64,
-    #[serde(rename = "startColumn")]
-    start_column: u64,
-    #[serde(rename = "endLine")]
-    end_line: u64,
     #[serde(rename = "endColumn")]
     end_column: u64,
+    #[serde(rename = "endLine")]
+    end_line: u64,
+    message: String,
+    path: String,
+    rule: String,
+    #[serde(default)]
+    severity: Option<String>,
+    #[serde(rename = "startColumn")]
+    start_column: u64,
+    #[serde(rename = "startLine")]
+    start_line: u64,
 }
 
 /// Parses fsharplint.
@@ -36,13 +36,13 @@ pub fn parse_fsharplint(
     const TOOL: &str = "fsharplint";
     if code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {} (want 0)", code_name(code)),
+            tool: TOOL,
         });
     }
     let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Shape {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let mut findings = Vec::new();
     for line in text.lines() {
@@ -52,8 +52,8 @@ pub fn parse_fsharplint(
         }
         let record: FSharpLintRecord =
             serde_json::from_str(trimmed).map_err(|err| ParseError::Json {
-                tool: TOOL,
                 detail: err.to_string(),
+                tool: TOOL,
             })?;
         if record.rule.is_empty()
             || record.start_line == 0
@@ -62,8 +62,8 @@ pub fn parse_fsharplint(
             || record.end_column == 0
         {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("malformed record: {trimmed}"),
+                tool: TOOL,
             });
         }
         let severity = match record.severity.as_deref() {
@@ -71,8 +71,8 @@ pub fn parse_fsharplint(
             Some("error") => ToolSeverity::Error,
             Some(other) => {
                 return Err(ParseError::Shape {
-                    tool: TOOL,
                     detail: format!("unknown severity: {other}"),
+                    tool: TOOL,
                 });
             }
         };

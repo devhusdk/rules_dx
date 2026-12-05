@@ -1,5 +1,6 @@
 #![expect(unsafe_code, reason = "these Win32 process calls have no safe std API")]
 
+use core::time::Duration;
 use std::ffi::OsString;
 use std::io;
 use std::os::windows::ffi::OsStringExt;
@@ -7,7 +8,6 @@ use std::os::windows::io::{
     AsHandle, AsRawHandle, BorrowedHandle, HandleOrInvalid, HandleOrNull, OwnedHandle,
 };
 use std::path::PathBuf;
-use std::time::Duration;
 use windows_sys::Win32::Foundation::{
     FILETIME, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, NTSTATUS, SetHandleInformation,
     WAIT_ABANDONED, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT,
@@ -41,17 +41,23 @@ unsafe extern "system" {
 
 pub use windows_sys::Win32::System::Threading::{CREATE_BREAKAWAY_FROM_JOB, CREATE_SUSPENDED};
 
+/// The process access rights that `open` requests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
-    Query,
-    Wait,
-    Terminate,
-    SuspendResume,
+    /// Duplicate handles from the process.
     Duplicate,
+    /// Read limited process information.
+    Query,
+    /// Suspend and resume the process.
+    SuspendResume,
+    /// Terminate the process.
+    Terminate,
+    /// Wait for the process to exit.
+    Wait,
 }
 
 impl Access {
-    fn rights(self) -> u32 {
+    const fn rights(self) -> u32 {
         match self {
             Access::Query => PROCESS_QUERY_LIMITED_INFORMATION,
             Access::Wait => PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
@@ -62,20 +68,28 @@ impl Access {
     }
 }
 
+/// A process from the system snapshot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcessEntry {
-    pub pid: u32,
-    pub parent: u32,
+    /// The executable file name.
     pub exe: String,
+    /// The parent process id.
+    pub parent: u32,
+    /// The process id.
+    pub pid: u32,
 }
 
 pub(crate) fn owned_or_last_error<H: TryInto<OwnedHandle>>(handle: H) -> io::Result<OwnedHandle> {
     match handle.try_into() {
-        Ok(handle) => Ok(handle),
+        Ok(owned) => Ok(owned),
         Err(_) => Err(io::Error::last_os_error()),
     }
 }
 
+/// Opens a process with the given access.
+///
+/// # Errors
+/// Returns an error when the process cannot be opened.
 pub fn open(pid: u32, access: Access) -> io::Result<OwnedHandle> {
     // SAFETY: OpenProcess takes plain integers.
     let raw = unsafe { OpenProcess(access.rights(), 0, pid) };
@@ -84,14 +98,22 @@ pub fn open(pid: u32, access: Access) -> io::Result<OwnedHandle> {
     owned_or_last_error(handle)
 }
 
+/// Reports whether a process has not exited yet.
+///
+/// # Errors
+/// Returns an error when the wait fails.
 pub fn is_running(process: BorrowedHandle<'_>) -> io::Result<bool> {
     wait(process, Some(Duration::ZERO)).map(|signaled| !signaled)
 }
 
+/// Waits for an object to signal, or for the timeout.
+///
+/// # Errors
+/// Returns an error when the wait fails.
 pub fn wait(object: BorrowedHandle<'_>, timeout: Option<Duration>) -> io::Result<bool> {
     let millis = match timeout {
         None => INFINITE,
-        Some(timeout) => u32::try_from(timeout.as_millis())
+        Some(duration) => u32::try_from(duration.as_millis())
             .unwrap_or(u32::MAX)
             .min(INFINITE - 1),
     };
@@ -107,6 +129,10 @@ pub fn wait(object: BorrowedHandle<'_>, timeout: Option<Duration>) -> io::Result
     }
 }
 
+/// Terminates a process with the given exit code.
+///
+/// # Errors
+/// Returns an error when the process cannot be opened or terminated.
 pub fn terminate(pid: u32, exit_code: u32) -> io::Result<()> {
     let process = open(pid, Access::Terminate)?;
     // SAFETY: process is a live handle with PROCESS_TERMINATE access.
@@ -126,6 +152,10 @@ fn nt_status(what: &str, pid: u32, status: NTSTATUS) -> io::Result<()> {
     Ok(())
 }
 
+/// Suspends every thread of a process.
+///
+/// # Errors
+/// Returns an error when the process cannot be opened or suspended.
 pub fn suspend(pid: u32) -> io::Result<()> {
     let process = open(pid, Access::SuspendResume)?;
     // SAFETY: process is a live handle with PROCESS_SUSPEND_RESUME access.
@@ -133,6 +163,10 @@ pub fn suspend(pid: u32) -> io::Result<()> {
     nt_status("NtSuspendProcess", pid, status)
 }
 
+/// Resumes a suspended process.
+///
+/// # Errors
+/// Returns an error when the process cannot be opened or resumed.
 pub fn resume(pid: u32) -> io::Result<()> {
     let process = open(pid, Access::SuspendResume)?;
     // SAFETY: process is a live handle with PROCESS_SUSPEND_RESUME access.
@@ -140,6 +174,10 @@ pub fn resume(pid: u32) -> io::Result<()> {
     nt_status("NtResumeProcess", pid, status)
 }
 
+/// Makes the standard handles of this process uninheritable.
+///
+/// # Errors
+/// Returns an error when a standard handle cannot be changed.
 pub fn disinherit_std_handles() -> io::Result<()> {
     let which: [STD_HANDLE; 3] = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE];
     for std_handle in which {
@@ -160,6 +198,10 @@ pub fn disinherit_std_handles() -> io::Result<()> {
     Ok(())
 }
 
+/// The exit code of a process.
+///
+/// # Errors
+/// Returns an error when the exit code cannot be read.
 pub fn exit_code(process: BorrowedHandle<'_>) -> io::Result<u32> {
     let mut code = 0u32;
     // SAFETY: process is a live handle and code is writable.
@@ -170,6 +212,10 @@ pub fn exit_code(process: BorrowedHandle<'_>) -> io::Result<u32> {
     Ok(code)
 }
 
+/// Resumes a suspended thread.
+///
+/// # Errors
+/// Returns an error when the thread cannot be resumed.
 pub fn resume_thread(thread: BorrowedHandle<'_>) -> io::Result<()> {
     // SAFETY: thread is a live handle.
     let previous = unsafe { ResumeThread(thread.as_raw_handle()) };
@@ -179,21 +225,29 @@ pub fn resume_thread(thread: BorrowedHandle<'_>) -> io::Result<()> {
     Ok(())
 }
 
+/// The creation time of a process as a FILETIME value.
+///
+/// # Errors
+/// Returns an error when the times cannot be read.
 pub fn creation_time(process: BorrowedHandle<'_>) -> io::Result<u64> {
     let zero = FILETIME {
         dwLowDateTime: 0,
         dwHighDateTime: 0,
     };
     let mut times = [zero; 4];
-    let [creation, exit, kernel, user] = &mut times;
+    let [creation, exit, kernel, user] = times.each_mut();
     // SAFETY: process is a live handle and every pointer names a writable FILETIME.
     let ok = unsafe { GetProcessTimes(process.as_raw_handle(), creation, exit, kernel, user) };
     if ok == 0 {
         return Err(io::Error::last_os_error());
     }
-    Ok((u64::from(creation.dwHighDateTime) << 32) | u64::from(creation.dwLowDateTime))
+    Ok((u64::from(creation.dwHighDateTime) << 32_i32) | u64::from(creation.dwLowDateTime))
 }
 
+/// The working set size of a process in bytes.
+///
+/// # Errors
+/// Returns an error when the memory counters cannot be read.
 pub fn working_set_bytes(process: BorrowedHandle<'_>) -> io::Result<u64> {
     let size = struct_size::<PROCESS_MEMORY_COUNTERS>()?;
     let mut counters = PROCESS_MEMORY_COUNTERS {
@@ -216,6 +270,10 @@ fn snapshot(flags: u32) -> io::Result<OwnedHandle> {
     owned_or_last_error(handle)
 }
 
+/// Every process on the system.
+///
+/// # Errors
+/// Returns an error when the snapshot cannot be read.
 pub fn processes() -> io::Result<Vec<ProcessEntry>> {
     let snapshot = snapshot(TH32CS_SNAPPROCESS)?;
     let mut entry = PROCESSENTRY32W {
@@ -233,9 +291,9 @@ pub fn processes() -> io::Result<Vec<ProcessEntry>> {
             .take_while(|unit| *unit != 0)
             .collect();
         entries.push(ProcessEntry {
-            pid: entry.th32ProcessID,
-            parent: entry.th32ParentProcessID,
             exe: String::from_utf16_lossy(&exe),
+            parent: entry.th32ParentProcessID,
+            pid: entry.th32ProcessID,
         });
         // SAFETY: as above.
         more = unsafe { Process32NextW(snapshot.as_raw_handle(), &mut entry) } != 0;
@@ -251,6 +309,10 @@ fn open_thread(thread_id: u32) -> io::Result<OwnedHandle> {
     owned_or_last_error(handle)
 }
 
+/// Resumes every thread of a process.
+///
+/// # Errors
+/// Returns an error when a thread cannot be opened or resumed, or the process has no thread.
 pub fn resume_threads(pid: u32) -> io::Result<()> {
     let snapshot = snapshot(TH32CS_SNAPTHREAD)?;
     let mut entry = THREADENTRY32 {
@@ -278,6 +340,10 @@ pub fn resume_threads(pid: u32) -> io::Result<()> {
     Ok(())
 }
 
+/// The physical memory of the machine in bytes.
+///
+/// # Errors
+/// Returns an error when the memory status cannot be read.
 pub fn total_physical_memory() -> io::Result<u64> {
     let mut status = MEMORYSTATUSEX {
         dwLength: struct_size::<MEMORYSTATUSEX>()?,
@@ -291,6 +357,10 @@ pub fn total_physical_memory() -> io::Result<u64> {
     Ok(status.ullTotalPhys)
 }
 
+/// The system and Windows directories, in that order.
+///
+/// # Errors
+/// Returns an error when a directory cannot be read.
 pub fn system_dirs() -> io::Result<[PathBuf; 2]> {
     Ok([
         // SAFETY: wide_dir passes a writable buffer of the length it names.

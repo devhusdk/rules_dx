@@ -4,7 +4,6 @@ use dx_docs_dart_extract::doc;
 use std::env;
 use std::process;
 
-
 const SUBCOMMAND: &str = "dart_doc";
 const EXIT_USAGE: i32 = 2;
 
@@ -15,7 +14,7 @@ fn main() {
         eprintln!("{SUBCOMMAND}: the first argument must be {SUBCOMMAND}");
         process::exit(EXIT_USAGE);
     }
-    let args: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
-    process::exit(doc::run_process(&args));
+    let rest: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
+    process::exit(doc::run_process(&rest));
 }
 // LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517

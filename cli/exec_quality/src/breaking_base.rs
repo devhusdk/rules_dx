@@ -170,10 +170,10 @@ mod tests {
     fn the_ref_becomes_an_image_built_at_the_merge_base() {
         let temp = tempfile::tempdir().expect("tempdir");
         let (got, calls) = run(0, temp.path());
-        let got = got.expect("resolved");
+        let resolved = got.expect("resolved");
         let repo = temp.path().join("dx-buf-base-abc123");
         assert_eq!(
-            got,
+            resolved,
             [
                 "--keep_going".to_owned(),
                 format!("--inject_repository=dx_buf_base={}", repo.display()),

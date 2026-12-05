@@ -133,23 +133,23 @@ pub fn junit_infrastructure_case(detail: &str) -> (String, Vec<JunitCase>) {
     (
         "dx.infrastructure".to_owned(),
         vec![JunitCase {
-            name: "incomplete_results".to_owned(),
+            attempt: 0,
             classname: Some("dx.infrastructure".to_owned()),
-            time: 0.0,
-            failure: None,
+            configuration: None,
             error: Some(JunitMessage {
                 message: Some("incomplete_results".to_owned()),
                 text: detail.to_owned(),
             }),
-            skipped: None,
-            system_out: None,
-            system_err: None,
-            shard: 0,
-            attempt: 0,
-            run: 0,
+            failure: None,
             file: None,
             line: None,
-            configuration: None,
+            name: "incomplete_results".to_owned(),
+            run: 0,
+            shard: 0,
+            skipped: None,
+            system_err: None,
+            system_out: None,
+            time: 0.0,
         }],
     )
 }
@@ -161,20 +161,20 @@ mod tests {
 
     fn junit_case(name: &str) -> JunitCase {
         JunitCase {
-            name: name.to_owned(),
-            classname: None,
-            time: 0.0,
-            failure: None,
-            error: None,
-            skipped: None,
-            system_out: None,
-            system_err: None,
-            shard: 0,
             attempt: 0,
-            run: 0,
+            classname: None,
+            configuration: None,
+            error: None,
+            failure: None,
             file: None,
             line: None,
-            configuration: None,
+            name: name.to_owned(),
+            run: 0,
+            shard: 0,
+            skipped: None,
+            system_err: None,
+            system_out: None,
+            time: 0.0,
         }
     }
 
@@ -202,8 +202,8 @@ mod tests {
         );
         assert_eq!(junit_display_name(&junit_case("a"), false, false), "a");
         let retried = JunitCase {
-            shard: 1,
             attempt: 2,
+            shard: 1,
             ..junit_case("a")
         };
         assert_eq!(
@@ -211,8 +211,8 @@ mod tests {
             "a [shard=1,attempt=2]"
         );
         let full = JunitCase {
-            run: 2,
             configuration: Some("cfg1".to_owned()),
+            run: 2,
             ..retried
         };
         assert_eq!(
@@ -222,23 +222,23 @@ mod tests {
         let doc = render_junit(&[(
             "a&<b>\"'".to_owned(),
             vec![JunitCase {
-                name: "n&<m>\"'".to_owned(),
+                attempt: 0,
                 classname: Some("c&<>".to_owned()),
-                time: 1.0,
+                configuration: None,
+                error: None,
                 failure: Some(JunitMessage {
                     message: Some("msg&<>".to_owned()),
                     text: "body&<>".to_owned(),
                 }),
-                error: None,
-                skipped: None,
-                system_out: None,
-                system_err: None,
-                shard: 0,
-                attempt: 0,
-                run: 0,
                 file: None,
                 line: None,
-                configuration: None,
+                name: "n&<m>\"'".to_owned(),
+                run: 0,
+                shard: 0,
+                skipped: None,
+                system_err: None,
+                system_out: None,
+                time: 1.0,
             }],
         )])
         .expect("render junit");
@@ -247,13 +247,13 @@ mod tests {
         let doc = render_junit(&[(
             "s".to_owned(),
             vec![JunitCase {
-                failure: Some(JunitMessage {
-                    message: Some("f".to_owned()),
-                    text: "ft".to_owned(),
-                }),
                 error: Some(JunitMessage {
                     message: Some("e".to_owned()),
                     text: "et".to_owned(),
+                }),
+                failure: Some(JunitMessage {
+                    message: Some("f".to_owned()),
+                    text: "ft".to_owned(),
                 }),
                 ..junit_case("both")
             }],
@@ -279,14 +279,14 @@ mod tests {
                         ..junit_case("a1")
                     },
                     JunitCase {
+                        attempt: 2,
                         error: Some(JunitMessage {
                             message: None,
                             text: String::new(),
                         }),
-                        system_out: Some("out".to_owned()),
-                        system_err: Some("err".to_owned()),
                         shard: 1,
-                        attempt: 2,
+                        system_err: Some("err".to_owned()),
+                        system_out: Some("out".to_owned()),
                         ..junit_case("a2")
                     },
                     JunitCase {
@@ -368,23 +368,23 @@ mod tests {
         let doc = render_junit(&[(
             format!("suite&<>\"'{tricky}"),
             vec![JunitCase {
-                name: tricky.to_owned(),
+                attempt: 0,
                 classname: Some(format!("cls&<>\"'{tricky}")),
-                time: 0.5,
+                configuration: None,
+                error: None,
                 failure: Some(JunitMessage {
                     message: Some(format!("msg&<>\"'{tricky}")),
                     text: format!("body&<>\"'{tricky}"),
                 }),
-                error: None,
-                skipped: None,
-                system_out: Some(format!("out&<>{tricky}")),
-                system_err: Some(format!("err&<>{tricky}")),
-                shard: 0,
-                attempt: 0,
-                run: 0,
                 file: None,
                 line: None,
-                configuration: None,
+                name: tricky.to_owned(),
+                run: 0,
+                shard: 0,
+                skipped: None,
+                system_err: Some(format!("err&<>{tricky}")),
+                system_out: Some(format!("out&<>{tricky}")),
+                time: 0.5,
             }],
         )])
         .expect("render junit");

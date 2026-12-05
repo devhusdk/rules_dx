@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use dx_plan::args::{Command, Invocation};
 use std::fs;
 
+/// Notice printed on the first Bazel-backed command in a workspace.
 pub const FIRST_RUN_NOTICE: &str = "dx: first run in this workspace; Bazel will fetch toolchains and dependencies and this can take several minutes";
 
 const ROOT_FLAGS: [&str; 2] = ["--output_user_root", "--output_base"];
@@ -71,6 +72,7 @@ fn rc_moves_output_root(workspace: &Path, env_get: &dyn Fn(&str) -> Option<Strin
     false
 }
 
+/// Whether this is the first run in `workspace`; `None` when unknown.
 pub fn first_run(
     workspace: &Path,
     startup_options: &[String],
@@ -99,6 +101,7 @@ pub fn first_run(
     Some(!dx_worktree::host::has_output_base(&roots_2, workspace))
 }
 
+/// The first-run notice for `invocation`, if it should print.
 pub fn first_run_notice(
     invocation: &Invocation,
     workspace: &Path,
@@ -123,18 +126,16 @@ pub fn first_run_notice(
     if !bazel_backed || !invocation.chatty() || !workspace.join("MODULE.bazel").is_file() {
         return None;
     }
-    match first_run(workspace, &invocation.bazel_startup_options, env_get) {
-        Some(true) => Some(FIRST_RUN_NOTICE),
-        _ => None,
-    }
+    let first = first_run(workspace, &invocation.bazel_startup_options, env_get);
+    (first == Some(true)).then_some(FIRST_RUN_NOTICE)
 }
 
 #[cfg(test)]
 #[cfg(unix)]
 mod tests {
     use super::*;
-    use dx_output::OutputMode;
     use alloc::collections::BTreeMap;
+    use dx_output::OutputMode;
     use std::fs;
 
     struct Host {
@@ -186,9 +187,9 @@ mod tests {
             ]);
             Self {
                 _scratch: scratch,
+                env,
                 home,
                 workspace,
-                env,
             }
         }
     }
@@ -208,7 +209,11 @@ mod tests {
     #[test]
     fn another_workspace_base_is_still_a_first_run() {
         let host = Host::new();
-        drop(Host::base(&host.default_root(), "abc", Path::new("/elsewhere/ws")));
+        drop(Host::base(
+            &host.default_root(),
+            "abc",
+            Path::new("/elsewhere/ws"),
+        ));
         assert_eq!(host.first_run(&[]), Some(true));
     }
 
@@ -287,8 +292,10 @@ mod tests {
     #[test]
     fn under_bazel_test_the_output_root_is_unknown() {
         let mut host = Host::new();
-        drop(host.env
-            .insert("TEST_TMPDIR".to_owned(), "/tmp/t".to_owned()));
+        drop(
+            host.env
+                .insert("TEST_TMPDIR".to_owned(), "/tmp/t".to_owned()),
+        );
         assert_eq!(host.first_run(&[]), None);
         drop(host.env.remove("TEST_TMPDIR"));
         drop(host.env.insert("BAZEL_TEST".to_owned(), "1".to_owned()));

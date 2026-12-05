@@ -250,6 +250,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/d_broken.d": "module d_broken;\n\nint = ;\n",
         },
+        config = "//core/quality/configs/dscanner:config.ini",
         platforms = ["linux_x86_64"],
     ),
     matrix_case(

@@ -35,10 +35,7 @@ fn run(argv: &[String]) -> i32 {
     if let Err(error) = stage_regular_files(stage, srcs) {
         return bin_cannot("nfpm_stage", "stage files into", stage, error);
     }
-    match run_captured(
-        Command::new(nfpm).args(args),
-        NFPM_TIMEOUT,
-    ) {
+    match run_captured(Command::new(nfpm).args(args), NFPM_TIMEOUT) {
         Ok(out) => match forward(&out) {
             Ok(()) => out.code.unwrap_or(1),
             Err(error) => bin_cannot(

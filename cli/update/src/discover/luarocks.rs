@@ -25,6 +25,7 @@ impl Part {
 
 /// Outdated.
 #[inline]
+#[must_use]
 pub fn outdated(
     set: &str,
     pins: &[(String, String)],
@@ -45,9 +46,9 @@ pub fn outdated(
         Ok(parsed) => parsed,
         Err(reason) => {
             found.errors.push(LookupError {
-                set: set.to_owned(),
                 package: MANIFEST.to_owned(),
                 reason: reason.to_string(),
+                set: set.to_owned(),
             });
             return found;
         }
@@ -60,9 +61,9 @@ pub fn outdated(
             .and_then(Value::as_object)
         else {
             found.errors.push(LookupError {
-                set: set.to_owned(),
                 package: name.clone(),
                 reason: format!("{name} is not in {MANIFEST}"),
+                set: set.to_owned(),
             });
             continue;
         };
@@ -74,13 +75,13 @@ pub fn outdated(
             && version_cmp(latest, current) == Ordering::Greater
         {
             found.candidates.push(Candidate {
-                set: set.to_owned(),
-                package: name.clone(),
                 current: current.clone(),
-                prerelease: is_prerelease(latest),
                 latest: latest.clone(),
+                package: name.clone(),
+                prerelease: is_prerelease(latest),
                 published: None,
                 repo: None,
+                set: set.to_owned(),
                 tags: None,
             });
         }
@@ -103,7 +104,7 @@ fn is_prerelease(version: &str) -> bool {
     parts(version)
         .0
         .iter()
-        .any(|part| matches!(part, Part::Delta(_)))
+        .any(|part| matches!(*part, Part::Delta(_)))
 }
 
 fn parts(version: &str) -> (Vec<Part>, u64) {

@@ -36,6 +36,24 @@ pub struct Label<'text> {
 
 impl<'text> Label<'text> {
     #[must_use]
+    /// File path.
+    #[inline]
+    pub fn file_path(&self) -> String {
+        if self.package.is_empty() {
+            self.name.to_owned()
+        } else {
+            format!("{}/{}", self.package, self.name)
+        }
+    }
+
+    #[must_use]
+    /// Package label.
+    #[inline]
+    pub fn package_label(&self) -> String {
+        format!("//{}", self.package)
+    }
+
+    #[must_use]
     /// Parse.
     #[inline]
     pub fn parse(text: &'text str) -> Option<Self> {
@@ -98,24 +116,6 @@ impl<'text> Label<'text> {
         match self.repo {
             Repo::Local => None,
             Repo::Apparent(name) | Repo::Canonical(name) => Some(name),
-        }
-    }
-
-    #[must_use]
-    /// Package label.
-    #[inline]
-    pub fn package_label(&self) -> String {
-        format!("//{}", self.package)
-    }
-
-    #[must_use]
-    /// File path.
-    #[inline]
-    pub fn file_path(&self) -> String {
-        if self.package.is_empty() {
-            self.name.to_owned()
-        } else {
-            format!("{}/{}", self.package, self.name)
         }
     }
 }
@@ -197,7 +197,10 @@ mod tests {
             Label::parse("@@r+//p:n").and_then(|label| label.repo_name()),
             Some("r+")
         );
-        assert_eq!(Label::parse("//p:n").and_then(|label| label.repo_name()), None);
+        assert_eq!(
+            Label::parse("//p:n").and_then(|label| label.repo_name()),
+            None
+        );
     }
 
     #[test]

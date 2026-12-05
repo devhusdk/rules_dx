@@ -18,15 +18,15 @@ pub fn parse_tinymist(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let stdout = as_text(TOOL, stdout)?;
-    let stderr = as_text(TOOL, stderr)?;
-    if stdout.contains('\u{1b}') || stderr.contains('\u{1b}') {
+    let stdout_text = as_text(TOOL, stdout)?;
+    let stderr_text = as_text(TOOL, stderr)?;
+    if stdout_text.contains('\u{1b}') || stderr_text.contains('\u{1b}') {
         return Err(ParseError::shape(TOOL, "unexpected ANSI escape in output"));
     }
     let mut findings: Vec<FileFinding> = Vec::new();
     let mut lines = 0usize;
-    for line in stdout.lines().chain(stderr.lines()) {
-        let line = line.trim_end();
+    for raw in stdout_text.lines().chain(stderr_text.lines()) {
+        let line = raw.trim_end();
         if line.is_empty() {
             continue;
         }
@@ -65,33 +65,33 @@ pub fn parse_tinymist(
 }
 
 struct Diagnostic<'input> {
-    path: &'input str,
-    line: u64,
     column: u64,
-    severity: ToolSeverity,
+    line: u64,
     message: &'input str,
+    path: &'input str,
+    severity: ToolSeverity,
 }
 
 fn split_diagnostic(text: &str) -> Option<Diagnostic<'_>> {
     text.match_indices(':').find_map(|(at, _)| {
         let rest = text.get(at + 1..)?;
-        let (line, rest) = rest.split_once(':')?;
-        let (column, rest) = rest.split_once(": ")?;
-        let (severity, message) = rest.split_once(": ")?;
-        let severity = match severity {
+        let (line_text, after_line) = rest.split_once(':')?;
+        let (column_text, after_column) = after_line.split_once(": ")?;
+        let (severity_text, message) = after_column.split_once(": ")?;
+        let severity = match severity_text {
             "error" => ToolSeverity::Error,
             "warning" => ToolSeverity::Warning,
             "hint" | "info" | "note" => ToolSeverity::Info,
             _ => return None,
         };
-        let line: u64 = line.parse().ok().filter(|value| *value > 0)?;
-        let column: u64 = column.parse::<u64>().ok()?.checked_add(1)?;
+        let line: u64 = line_text.parse().ok().filter(|value| *value > 0)?;
+        let column: u64 = column_text.parse::<u64>().ok()?.checked_add(1)?;
         Some(Diagnostic {
-            path: text.get(..at)?,
-            line,
             column,
-            severity,
+            line,
             message,
+            path: text.get(..at)?,
+            severity,
         })
     })
 }

@@ -31,10 +31,10 @@ Load command 1
 const SIM: [&str; 4] = ["simulator/arm64", "iphonesimulator", "7", "arm64"];
 
 struct Checked {
+    _root: dx_test_scratch::TempDir,
+    log: Vec<String>,
     outcome: Result<u8, String>,
     report: PathBuf,
-    log: Vec<String>,
-    _root: dx_test_scratch::TempDir,
 }
 
 fn check(
@@ -45,14 +45,14 @@ fn check(
     loads: &str,
     inputs: &[&str],
 ) -> Checked {
-    let archs = archs.to_owned();
-    let loads = loads.to_owned();
+    let lipo_archs = archs.to_owned();
+    let otool_loads = loads.to_owned();
     let fake = Fake::new(move |cmd| {
         assert_eq!(cmd.program, XCRUN);
         match cmd.args.first().map(String::as_str) {
-            Some("lipo") if archs.is_empty() => fail(1, "not a Mach-O"),
-            Some("lipo") => ok(&format!("{archs}\n")),
-            Some("otool") => ok(&loads),
+            Some("lipo") if lipo_archs.is_empty() => fail(1, "not a Mach-O"),
+            Some("lipo") => ok(&format!("{lipo_archs}\n")),
+            Some("otool") => ok(&otool_loads),
             other => panic!("unexpected {other:?}"),
         }
     });
@@ -69,10 +69,10 @@ fn check(
     };
     let outcome = run(&tools, &args(&argv)).map_err(|failure| failure.message);
     Checked {
+        _root: root,
+        log: fake.log(),
         outcome,
         report,
-        log: fake.log(),
-        _root: root,
     }
 }
 
@@ -110,7 +110,11 @@ fn a_simulator_archive_records_its_cell() {
         "lipo -archs /out/libledger.a",
         "otool -arch arm64 -l /out/libledger.a",
     ] {
-        assert!(checked.log.iter().any(|l| l == call), "{call}: {:?}", checked.log);
+        assert!(
+            checked.log.iter().any(|l| l == call),
+            "{call}: {:?}",
+            checked.log
+        );
     }
 }
 
@@ -179,7 +183,11 @@ fn an_imported_framework_binary_records_its_cell() {
         "lipo -archs /vendor/Share.framework/Share",
         "otool -arch arm64 -l /vendor/Share.framework/Share",
     ] {
-        assert!(checked.log.iter().any(|l| l == call), "{call}: {:?}", checked.log);
+        assert!(
+            checked.log.iter().any(|l| l == call),
+            "{call}: {:?}",
+            checked.log
+        );
     }
 }
 
@@ -205,7 +213,7 @@ fn a_macos_archive_records_its_cell_and_names_macos() {
         .replace("platform 7", "platform 1")
         .replace("minos 17.0", "minos 14.0");
     let cell = ["macos/arm64", "macosx", "1", "arm64"];
-    let checked = check(
+    let mut checked = check(
         "apple_macos_app",
         "14.0",
         cell,
@@ -217,7 +225,7 @@ fn a_macos_archive_records_its_cell_and_names_macos() {
         written(&checked).ends_with("archive=libledger.a arch=arm64 platform=macosx minos=14.0\n")
     );
 
-    let checked = check(
+    checked = check(
         "apple_macos_app",
         "14.0",
         cell,
@@ -234,7 +242,7 @@ fn a_macos_archive_records_its_cell_and_names_macos() {
 #[test]
 fn version_min_archives_resolve_by_arch() {
     let device = ["device/arm64", "iphoneos", "2", "arm64"];
-    let checked = check(
+    let mut checked = check(
         "apple_ios_app",
         "17.0",
         device,
@@ -248,7 +256,7 @@ fn version_min_archives_resolve_by_arch() {
     );
 
     let x86 = ["simulator/x86_64", "iphonesimulator", "7", "x86_64"];
-    let checked = check(
+    checked = check(
         "apple_ios_app",
         "17.0",
         x86,
@@ -261,7 +269,7 @@ fn version_min_archives_resolve_by_arch() {
             .ends_with("archive=libledger.a arch=x86_64 platform=iphonesimulator minos=10.0\n")
     );
 
-    let checked = check(
+    checked = check(
         "apple_ios_app",
         "17.0",
         SIM,
@@ -274,7 +282,7 @@ fn version_min_archives_resolve_by_arch() {
         "library archive libledger.a is built for iphoneos, want iphonesimulator for simulator/arm64",
     );
 
-    let checked = check(
+    checked = check(
         "apple_ios_app",
         "17.0",
         SIM,
@@ -292,7 +300,7 @@ fn version_min_archives_resolve_by_arch() {
 fn a_library_cell_records_its_cell_for_apple_ios_lib() {
     let loads = SIM_LOADS.replace("platform 7", "platform 2");
     let cell = ["device/arm64", "iphoneos", "2", "arm64"];
-    let checked = check(
+    let mut checked = check(
         "apple_ios_lib",
         "17.0",
         cell,
@@ -305,7 +313,7 @@ fn a_library_cell_records_its_cell_for_apple_ios_lib() {
         "cell=device/arm64\nsdk=iphoneos\nsdk_version=18.5\ndeployment=17.0\nxcode=16.4.0.16F6\narchive=libshare.a arch=arm64 platform=iphoneos minos=17.0\n"
     );
 
-    let checked = check(
+    checked = check(
         "apple_ios_lib",
         "17.0",
         cell,

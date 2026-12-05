@@ -62,7 +62,7 @@ pub fn source_base() -> Option<String> {
 #[inline]
 pub fn source_url(url: &str, base: Option<&str>) -> String {
     match (base, url.strip_prefix("https://")) {
-        (Some(base), Some(rest)) => format!("{}/{rest}", base.trim().trim_end_matches('/')),
+        (Some(given), Some(rest)) => format!("{}/{rest}", given.trim().trim_end_matches('/')),
         _ => url.to_owned(),
     }
 }

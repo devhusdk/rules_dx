@@ -17,31 +17,9 @@ mod tests {
     const OURS: &str = "a\nours\nc\n";
     const THEIRS: &str = "a\ntheirs\nc\n";
 
-    fn drive(dir: &Path) -> Output {
-        for (name, text) in [("base", BASE), ("ours", OURS), ("theirs", THEIRS)] {
-            fs::write(dir.join(name), text).unwrap();
-        }
-        let script = path::absolute(env::var("DX_LOCK_MERGE").unwrap()).unwrap();
-        Command::new("sh")
-            .arg(script)
-            .args(["base", "ours", "theirs", "MODULE.bazel.lock"])
-            .current_dir(dir)
-            .output()
-            .unwrap()
-    }
-
-    #[test]
-    fn without_a_built_dx_the_driver_takes_the_incoming_lock_and_succeeds() {
-        let scratch = dx_test_scratch::scratch("lock-merge-fallback").unwrap();
-        let output = drive(scratch.path());
-        assert!(output.status.success());
-        let ours = fs::read_to_string(scratch.path().join("ours")).unwrap();
-        assert_eq!(ours, THEIRS);
-    }
-
     #[test]
     fn a_built_dx_receives_the_merge_arguments_and_decides_the_exit() {
-        for code in [0, 1] {
+        for code in [0_i32, 1_i32] {
             let scratch = dx_test_scratch::scratch("lock-merge-built").unwrap();
             let bin = scratch.path().join("bazel-bin/cli/cli");
             fs::create_dir_all(&bin).unwrap();
@@ -63,5 +41,27 @@ mod tests {
             let ours = fs::read_to_string(scratch.path().join("ours")).unwrap();
             assert_eq!(ours, OURS);
         }
+    }
+
+    fn drive(dir: &Path) -> Output {
+        for (name, text) in [("base", BASE), ("ours", OURS), ("theirs", THEIRS)] {
+            fs::write(dir.join(name), text).unwrap();
+        }
+        let script = path::absolute(env::var("DX_LOCK_MERGE").unwrap()).unwrap();
+        Command::new("sh")
+            .arg(script)
+            .args(["base", "ours", "theirs", "MODULE.bazel.lock"])
+            .current_dir(dir)
+            .output()
+            .unwrap()
+    }
+
+    #[test]
+    fn without_a_built_dx_the_driver_takes_the_incoming_lock_and_succeeds() {
+        let scratch = dx_test_scratch::scratch("lock-merge-fallback").unwrap();
+        let output = drive(scratch.path());
+        assert!(output.status.success());
+        let ours = fs::read_to_string(scratch.path().join("ours")).unwrap();
+        assert_eq!(ours, THEIRS);
     }
 }

@@ -22,10 +22,10 @@ pub(super) fn license_spdx(
     document.packages.push(dx_sbom::SpdxPackage {
         id: root.to_owned(),
         name: scope,
-        download_location: dx_sbom::NOASSERTION.to_owned(),
-        files_analyzed: Some(false),
         license_concluded: dx_sbom::NOASSERTION.to_owned(),
         license_declared: dx_sbom::NOASSERTION.to_owned(),
+        download_location: dx_sbom::NOASSERTION.to_owned(),
+        files_analyzed: Some(false),
         ..dx_sbom::SpdxPackage::default()
     });
     document.relationships.push(dx_sbom::describes(root));
@@ -36,10 +36,10 @@ pub(super) fn license_spdx(
             id: id.clone(),
             name: package.name.clone(),
             version: package.version.clone(),
-            download_location: dx_sbom::NOASSERTION.to_owned(),
-            files_analyzed: Some(false),
             license_concluded: license.clone(),
             license_declared: license,
+            download_location: dx_sbom::NOASSERTION.to_owned(),
+            files_analyzed: Some(false),
             external_refs: vec![dx_sbom::SpdxExternalRef {
                 category: "PACKAGE-MANAGER".to_owned(),
                 ref_type: "purl".to_owned(),

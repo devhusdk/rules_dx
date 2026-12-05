@@ -2,8 +2,8 @@ use std::io;
 use std::path::Path;
 
 use super::agents::{FILE as AGENTS, eol, target};
-use io::ErrorKind;
 use std::fs;
+use std::io::ErrorKind;
 
 pub(crate) const FILE: &str = "CLAUDE.md";
 const NESTED: &str = ".claude/CLAUDE.md";
@@ -11,24 +11,24 @@ const IMPORT: &str = "@AGENTS.md";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum State {
+    Absent,
     Imported,
     Linked,
     Missing,
-    Absent,
 }
 
 fn has_token(text: &str, tokens: &[&str]) -> bool {
     let mut fence: Option<char> = None;
     for line in text.lines() {
         let trimmed = line.trim_start();
-        let marker = if trimmed.starts_with("```") {
+        let kind = if trimmed.starts_with("```") {
             Some('`')
         } else if trimmed.starts_with("~~~") {
             Some('~')
         } else {
             None
         };
-        if let Some(marker) = marker {
+        if let Some(marker) = kind {
             match fence {
                 None => fence = Some(marker),
                 Some(open) if open == marker => fence = None,
@@ -42,7 +42,7 @@ fn has_token(text: &str, tokens: &[&str]) -> bool {
         let outside: String = line
             .split('`')
             .enumerate()
-            .filter(|(index, _)| index % 2 == 0)
+            .filter(|&(index, _)| index % 2 == 0)
             .map(|(_, part)| part)
             .collect::<Vec<_>>()
             .join(" ");

@@ -57,14 +57,14 @@ pub fn parse_perl_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
             &mut deps,
             name.clone(),
             DepInfo {
-                spec: perl_spec(version),
                 category: category.to_owned(),
                 optional: matches!(&caps[1], "recommends" | "suggests"),
+                package: String::new(),
+                peer: false,
                 platform: false,
                 raw: name,
-                peer: false,
                 sha256: String::new(),
-                package: String::new(),
+                spec: perl_spec(version),
             },
         );
     }
@@ -104,8 +104,6 @@ pub fn parse_perl_lock(path: &Path) -> Result<BTreeMap<String, String>, Depcheck
             && let Some((module, version)) = item.split_once(' ')
         {
             let _previous = modules.insert(module.to_owned(), version.trim().to_owned());
-        } else {
-            // Lines outside the `provides:` block carry no module entries.
         }
     }
     Ok(modules)

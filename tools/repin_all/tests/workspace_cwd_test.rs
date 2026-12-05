@@ -56,9 +56,9 @@ mod tests {
         let workspace = scratch.join("checkout");
         fs::create_dir_all(&workspace).expect("workspace");
         Setup {
+            log: scratch.join("dx.log"),
             runfiles,
             workspace,
-            log: scratch.join("dx.log"),
         }
     }
 

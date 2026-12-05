@@ -49,11 +49,11 @@ pub(super) fn report(
 
 #[cfg(test)]
 mod tests {
+    use crate::adopt::init_files::Drift;
+    use crate::adopt::init_files::Mode;
     use crate::adopt::init_files::{self, InitFile, Kind};
     use crate::adopt::test_support;
     use dx_adopt::LauncherState;
-    use init_files::Drift;
-    use init_files::Mode;
     use std::fs;
 
     fn plan(root: &Path) -> Vec<InitFile> {
@@ -121,20 +121,20 @@ mod tests {
     fn launcher_is_written_when_absent_or_stale() {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-launcher-").unwrap();
         let root = scratch.path();
-        let (code, out, _err) = init(root);
-        assert_eq!(code, 0);
+        let (first_code, first_out, _first_err) = init(root);
+        assert_eq!(first_code, 0);
         assert!(
-            out.starts_with("wrote tools/dx\nwrote tools/dx.cmd\n"),
-            "{out}"
+            first_out.starts_with("wrote tools/dx\nwrote tools/dx.cmd\n"),
+            "{first_out}"
         );
         assert_eq!(
             dx_adopt::launcher_state(root, "tools/dx"),
             Some(LauncherState::Current)
         );
-        let (code, out, err) = init(root);
-        assert_eq!(code, 0);
-        assert!(out.is_empty(), "{out}");
-        assert!(err.contains("tools/dx (absent-only, left untouched)"));
+        let (second_code, second_out, second_err) = init(root);
+        assert_eq!(second_code, 0);
+        assert!(second_out.is_empty(), "{second_out}");
+        assert!(second_err.contains("tools/dx (absent-only, left untouched)"));
         fs::write(
             root.join("tools/dx"),
             "#!/bin/sh\nset -eu\nDX_PINS=.dx/pins\n",
@@ -143,10 +143,10 @@ mod tests {
         fs::write(root.join("tools/dx.cmd"), "@echo off\r\nmine\r\n").expect("custom");
         fs::create_dir_all(root.join(".dx")).expect("dx");
         fs::write(root.join(".dx/pins"), "4.5.6\n").expect("pin");
-        let (code, out, err) = init(root);
-        assert_eq!(code, 0);
-        assert_eq!(out, "wrote tools/dx\n");
-        assert!(err.contains("tools/dx.cmd (absent-only, left untouched)"));
+        let (third_code, third_out, third_err) = init(root);
+        assert_eq!(third_code, 0);
+        assert_eq!(third_out, "wrote tools/dx\n");
+        assert!(third_err.contains("tools/dx.cmd (absent-only, left untouched)"));
         assert_eq!(
             dx_adopt::launcher_state(root, "tools/dx"),
             Some(LauncherState::Current)
@@ -183,9 +183,10 @@ mod tests {
         assert!(err.contains("init_failed"));
         let file = scratch.path().join("file");
         fs::write(&file, "x").expect("file");
-        let error = init_files::preflight(&file, "file/", &plan(&file)).expect_err("not a dir");
-        assert_eq!(error.kind(), ErrorKind::Failure);
-        assert_eq!(error.message(), "file is not a directory");
+        let file_error =
+            init_files::preflight(&file, "file/", &plan(&file)).expect_err("not a dir");
+        assert_eq!(file_error.kind(), ErrorKind::Failure);
+        assert_eq!(file_error.message(), "file is not a directory");
         assert!(!root.join(".claude").exists());
     }
 
@@ -229,14 +230,14 @@ mod tests {
             "wrote demo/tools/dx\nwrote demo/tools/dx.cmd\nwrote demo/tools/bazel\nwrote demo/tools/bazel.bat\nwrote demo/.bazelrc\nwrote demo/.gitignore\nwrote demo/.claude/settings.json\nwrote demo/.codex/hooks.json\nwrote demo/.gemini/settings.json\nwrote demo/.github/hooks/dx.json\nwrote demo/AGENTS.md\nwrote demo/CLAUDE.md\nwrote demo/.github/copilot-instructions.md\nwrote demo/.dx/BUILD.bazel\nwrote demo/.dx/bazelrc\nwrote demo/.dx/config/gitleaks/base.toml\nwrote demo/.dx/config/lychee/base.toml\nwrote demo/.dx/config/typos/base.toml\n"
         );
         fs::write(root.join(".claude/settings.json"), "{\"hooks\": {}}\n").expect("seed");
-        let (code, out, err) = applied(root, "demo/", CODE_INIT_FAILED, &words);
-        assert_eq!(code, 0);
-        assert_eq!(out, "wrote demo/.claude/settings.json\n");
+        let (rerun_code, rerun_out, rerun_err) = applied(root, "demo/", CODE_INIT_FAILED, &words);
+        assert_eq!(rerun_code, 0);
+        assert_eq!(rerun_out, "wrote demo/.claude/settings.json\n");
         assert!(
-            err.contains("dx: demo/tools/dx (absent-only, left untouched)"),
-            "{err}"
+            rerun_err.contains("dx: demo/tools/dx (absent-only, left untouched)"),
+            "{rerun_err}"
         );
-        assert!(!err.contains("add these hooks"), "{err}");
+        assert!(!rerun_err.contains("add these hooks"), "{rerun_err}");
     }
 
     #[test]
@@ -260,8 +261,8 @@ mod tests {
     fn report_lists_written_files_before_the_error() {
         let inv = invocation(&["init", "--apply"]);
         let applied = Applied {
-            wrote: vec!["tools/dx".to_owned(), "AGENTS.md".to_owned()],
             refused: vec![".envrc".to_owned()],
+            wrote: vec!["tools/dx".to_owned(), "AGENTS.md".to_owned()],
         };
         let notes = vec!["a note".to_owned()];
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -279,15 +280,15 @@ mod tests {
             String::from_utf8_lossy(&out),
             "wrote tools/dx\nwrote AGENTS.md\n"
         );
-        let err = String::from_utf8_lossy(&err);
+        let err_text = String::from_utf8_lossy(&err);
         assert!(
-            err.contains("dx: .envrc (absent-only, left untouched)"),
-            "{err}"
+            err_text.contains("dx: .envrc (absent-only, left untouched)"),
+            "{err_text}"
         );
-        assert!(err.contains("dx: a note"), "{err}");
+        assert!(err_text.contains("dx: a note"), "{err_text}");
         assert!(
-            err.contains("init_failed") && err.contains("disk full"),
-            "{err}"
+            err_text.contains("init_failed") && err_text.contains("disk full"),
+            "{err_text}"
         );
     }
 
@@ -295,8 +296,8 @@ mod tests {
     fn report_exits_141_only_without_a_write_error() {
         let inv = invocation(&["init", "--apply"]);
         let applied = Applied {
-            wrote: vec!["tools/dx".to_owned(), "AGENTS.md".to_owned()],
             refused: Vec::new(),
+            wrote: vec!["tools/dx".to_owned(), "AGENTS.md".to_owned()],
         };
         let report = |result: Result<(), DxError>| {
             super::report(

@@ -40,7 +40,7 @@ pub(crate) struct Plan {
     pub program: PathBuf,
 }
 
-fn bad(message: impl fmt::Display) -> io::Error {
+fn bad<M: fmt::Display>(message: M) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.to_string())
 }
 
@@ -330,12 +330,12 @@ pub(crate) fn child_env(
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> io::Result<Vec<(String, String)>> {
     let mut out = descriptor.env.clone();
-    for (name, key) in &descriptor.env_dir {
+    for &(ref name, ref key) in &descriptor.env_dir {
         let file = locate(resolver, key)?;
         let dir = file.parent().unwrap_or(&file);
         out.push((name.clone(), dir.to_string_lossy().into_owned()));
     }
-    for (name, value) in &descriptor.env_default {
+    for &(ref name, ref value) in &descriptor.env_default {
         if env(name).is_none_or(|current| current.is_empty()) {
             out.push((name.clone(), value.clone()));
         }
@@ -374,7 +374,7 @@ pub(crate) fn copy_into(
     copy: &[(String, String)],
     workspace: &Path,
 ) -> io::Result<()> {
-    for (key, path) in copy {
+    for &(ref key, ref path) in copy {
         let source = locate(resolver, key)?;
         let dest = workspace.join(path);
         let describe =

@@ -287,7 +287,7 @@ mod tests {
             .map(|(_, rest)| {
                 let path = rest.trim();
                 path.split_once("> ")
-                    .map_or(path, |(_, path)| path)
+                    .map_or(path, |(_, tail)| tail)
                     .to_owned()
             })
             .collect()
@@ -360,8 +360,8 @@ mod tests {
             .to_str()
             .expect("utf-8 path")
             .to_owned();
-        let redist = directory_of("DX_QT_VCRUNTIME", "vcruntime140.dll");
-        let redist = dx_testing::resolve_runfiles(&redist)
+        let runtime_dir = directory_of("DX_QT_VCRUNTIME", "vcruntime140.dll");
+        let redist = dx_testing::resolve_runfiles(&runtime_dir)
             .to_str()
             .expect("utf-8 path")
             .to_owned();
@@ -373,10 +373,10 @@ mod tests {
 
     #[cfg(windows)]
     fn host_msvc_runtime(path: &str) -> bool {
-        let path = path.replace('\\', "/").to_ascii_lowercase();
-        let name = file_name(&path);
+        let normalized = path.replace('\\', "/").to_ascii_lowercase();
+        let name = file_name(&normalized);
         (name.starts_with("vcruntime140") || name.starts_with("msvcp140"))
-            && path.contains("/windows/system32/")
+            && normalized.contains("/windows/system32/")
     }
 
     #[cfg(not(windows))]

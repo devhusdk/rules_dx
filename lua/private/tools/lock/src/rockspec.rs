@@ -1,12 +1,12 @@
+use alloc::collections::BTreeMap;
 use core::iter;
-use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Value {
-    Text(String),
     Flag(bool),
     Nil,
     Table(Table),
+    Text(String),
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -18,16 +18,16 @@ pub(crate) struct Table {
 impl Value {
     #[must_use]
     pub(crate) fn text(&self) -> Option<&str> {
-        match self {
-            Self::Text(text) => Some(text),
+        match *self {
+            Self::Text(ref text) => Some(text),
             Self::Flag(_) | Self::Nil | Self::Table(_) => None,
         }
     }
 
     #[must_use]
     pub(crate) const fn table(&self) -> Option<&Table> {
-        match self {
-            Self::Table(table) => Some(table),
+        match *self {
+            Self::Table(ref table) => Some(table),
             Self::Text(_) | Self::Flag(_) | Self::Nil => None,
         }
     }
@@ -36,9 +36,9 @@ impl Value {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Token {
     Name(String),
-    Text(String),
     Number(String),
     Punct(&'static str),
+    Text(String),
 }
 
 const PUNCT: [&str; 10] = ["..", "{", "}", "[", "]", "(", ")", "=", ",", ";"];
@@ -87,10 +87,10 @@ fn tokenize(text: &str) -> Result<Vec<Token>, String> {
                     None | Some('\n') => return Err("unterminated string".to_owned()),
                     Some('\\') => {
                         let next = chars.get(at + 1).ok_or("unterminated string")?;
-                        value.push(match next {
+                        value.push(match *next {
                             'n' => '\n',
                             't' => '\t',
-                            other => *other,
+                            other => other,
                         });
                         at += 2;
                     }
@@ -161,8 +161,8 @@ fn tokenize(text: &str) -> Result<Vec<Token>, String> {
 }
 
 struct Parser<'a> {
-    tokens: Vec<Token>,
     at: usize,
+    tokens: Vec<Token>,
     vars: &'a mut BTreeMap<String, Value>,
 }
 
@@ -172,7 +172,7 @@ impl Parser<'_> {
     }
 
     fn eat(&mut self, punct: &str) -> bool {
-        if matches!(self.peek(), Some(Token::Punct(found)) if *found == punct) {
+        if matches!(self.peek(), Some(&Token::Punct(found)) if found == punct) {
             self.at += 1;
             return true;
         }
@@ -234,7 +234,7 @@ impl Parser<'_> {
         let mut table = Table::default();
         while !self.eat("}") {
             match (self.peek().cloned(), self.tokens.get(self.at + 1)) {
-                (Some(Token::Name(key)), Some(Token::Punct("="))) => {
+                (Some(Token::Name(key)), Some(&Token::Punct("="))) => {
                     self.at += 2;
                     let _unused1 = table.map.insert(key, self.expression()?);
                 }
@@ -285,8 +285,8 @@ pub(crate) fn parse(text: &str) -> Result<BTreeMap<String, Value>, String> {
     let mut vars = BTreeMap::new();
     let tokens = tokenize(text)?;
     Parser {
-        tokens,
         at: 0,
+        tokens,
         vars: &mut vars,
     }
     .chunk()

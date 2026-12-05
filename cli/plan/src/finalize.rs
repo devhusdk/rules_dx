@@ -470,8 +470,8 @@ fn write_checked(workspace: &Path, file: &FileResult) -> (WriteOutcome, &'static
         Err(_) => return (WriteOutcome::NotApplied, FAILURE_UNREADABLE_FILE),
     };
     let unchanged = match (&file.change, &current) {
-        (&Some(file_result::Change::CreateContent(_)), &None) => true,
-        (&Some(file_result::Change::Modification(ref modification)), Some(bytes)) => {
+        (Some(file_result::Change::CreateContent(_)), None) => true,
+        (Some(file_result::Change::Modification(modification)), Some(bytes)) => {
             *bytes == modification.original_content
         }
         _ => false,

@@ -33,14 +33,14 @@ pub fn parse_julia_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, De
                 &mut deps,
                 name.clone(),
                 DepInfo {
-                    spec: "*".to_owned(),
                     category: category.to_owned(),
                     optional,
+                    package: String::new(),
+                    peer: false,
                     platform: false,
                     raw: name.clone(),
-                    peer: false,
                     sha256: String::new(),
-                    package: String::new(),
+                    spec: "*".to_owned(),
                 },
             );
         }

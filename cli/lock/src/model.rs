@@ -10,6 +10,26 @@ use crate::Error;
 /// Schema.
 pub const SCHEMA: u32 = 1;
 
+/// Archive.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Archive {
+    /// Kind.
+    #[serde(default, rename = "type", skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+    /// Platform.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub platform: String,
+    /// Sha256.
+    #[serde(default)]
+    pub sha256: String,
+    /// Strip prefix.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub strip_prefix: String,
+    /// Urls.
+    pub urls: Vec<String>,
+}
+
 /// Lock.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -49,26 +69,6 @@ pub struct Package {
     pub provides: Vec<String>,
     /// Version.
     pub version: String,
-}
-
-/// Archive.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Archive {
-    /// Kind.
-    #[serde(default, rename = "type", skip_serializing_if = "String::is_empty")]
-    pub kind: String,
-    /// Platform.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub platform: String,
-    /// Sha256.
-    #[serde(default)]
-    pub sha256: String,
-    /// Strip prefix.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub strip_prefix: String,
-    /// Urls.
-    pub urls: Vec<String>,
 }
 
 /// Resolution.
@@ -116,9 +116,9 @@ impl Lock {
     #[inline]
     pub fn normalize(&mut self) {
         normalize(&mut self.packages);
-        self.groups
-            .values_mut()
-            .for_each(|packages| normalize(packages));
+        for packages in self.groups.values_mut() {
+            normalize(packages);
+        }
     }
 
     /// Problems.
@@ -222,7 +222,7 @@ fn sort_dedup(items: &mut Vec<String>) {
 }
 
 fn normalize(packages: &mut [Package]) {
-    for package in packages.iter_mut() {
+    for package in &mut *packages {
         sort_dedup(&mut package.deps);
         sort_dedup(&mut package.provides);
         package.archives.sort_by(|left, right| {
@@ -260,39 +260,7 @@ fn closure_problems(packages: &[Package]) -> Vec<String> {
         if package.archives.is_empty() {
             problems.push(format!("package {name} has no archive"));
         }
-        let mut platforms = BTreeSet::new();
-        for archive in &package.archives {
-            let platform = archive.platform.as_str();
-            if !platform.is_empty() && !HOST_PLATFORMS.contains(&platform) {
-                problems.push(format!(
-                    "package {name} has the unknown platform {platform}"
-                ));
-            }
-            if !platforms.insert(platform) {
-                problems.push(format!(
-                    "package {name} has two archives for {}",
-                    if platform.is_empty() {
-                        "every platform"
-                    } else {
-                        platform
-                    }
-                ));
-            }
-            if archive.urls.is_empty() {
-                problems.push(format!("package {name} has an archive with no URL"));
-            }
-            for url in &archive.urls {
-                if !url.starts_with("https://") || url.chars().any(char::is_whitespace) {
-                    problems.push(format!("package {name} has the URL {url:?}; want https"));
-                }
-            }
-            if !archive.sha256.is_empty() && !is_sha256(&archive.sha256) {
-                problems.push(format!(
-                    "package {name} has the sha256 {:?}; want 64 hex characters",
-                    archive.sha256
-                ));
-            }
-        }
+        problems.extend(archive_problems(name, &package.archives));
         for dep in &package.deps {
             if !names.contains(dep.as_str()) {
                 problems.push(format!("package {name} needs {dep}, which is not locked"));
@@ -300,6 +268,44 @@ fn closure_problems(packages: &[Package]) -> Vec<String> {
         }
         if package.provides.iter().any(String::is_empty) {
             problems.push(format!("package {name} provides an empty import name"));
+        }
+    }
+    problems
+}
+
+fn archive_problems(name: &str, archives: &[Archive]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut platforms = BTreeSet::new();
+    for archive in archives {
+        let platform = archive.platform.as_str();
+        if !platform.is_empty() && !HOST_PLATFORMS.contains(&platform) {
+            problems.push(format!(
+                "package {name} has the unknown platform {platform}"
+            ));
+        }
+        if !platforms.insert(platform) {
+            problems.push(format!(
+                "package {name} has two archives for {}",
+                if platform.is_empty() {
+                    "every platform"
+                } else {
+                    platform
+                }
+            ));
+        }
+        if archive.urls.is_empty() {
+            problems.push(format!("package {name} has an archive with no URL"));
+        }
+        for url in &archive.urls {
+            if !url.starts_with("https://") || url.chars().any(char::is_whitespace) {
+                problems.push(format!("package {name} has the URL {url:?}; want https"));
+            }
+        }
+        if !archive.sha256.is_empty() && !is_sha256(&archive.sha256) {
+            problems.push(format!(
+                "package {name} has the sha256 {:?}; want 64 hex characters",
+                archive.sha256
+            ));
         }
     }
     problems

@@ -156,13 +156,16 @@ def check_clang_cl_site(site: dict[str, object], llvm_bin: Path) -> None:
 
 def check_clang_cl_flags(env: dict[str, str]) -> None:
     """Check that CL and _LINK_ carry the rewritten clang-cl flags."""
+    ucrt = Path("sdk/ucrt").absolute()
+    libcxx = Path("libcxx").absolute()
     expected_cl = (
-        '--target=x86_64-pc-windows-msvc "/imsvc{}" /MD /clang:-isystem "/clang:{}"'
-    ).format(Path("sdk/ucrt").absolute(), Path("libcxx").absolute())
-    assert env["CL"] == expected_cl, env["CL"]
-    expected_link = '"/LIBPATH:{}" /LIBPATH:{}'.format(
-        Path("sdk/lib").absolute(), Path("resource/lib/windows").absolute()
+        "--target=x86_64-pc-windows-msvc "
+        f'"/imsvc{ucrt}" /MD /clang:-isystem "/clang:{libcxx}"'
     )
+    assert env["CL"] == expected_cl, env["CL"]
+    sdk_lib = Path("sdk/lib").absolute()
+    resource_lib = Path("resource/lib/windows").absolute()
+    expected_link = f'"/LIBPATH:{sdk_lib}" /LIBPATH:{resource_lib}'
     assert env["_LINK_"] == expected_link, env["_LINK_"]
 
 

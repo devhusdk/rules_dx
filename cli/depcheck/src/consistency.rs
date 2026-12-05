@@ -43,11 +43,11 @@ fn check_maps(
         } else {
             key.replace('-', "_")
         };
-        let locked = pkgs
+        let found = pkgs
             .get(key)
             .filter(|value| !value.is_empty())
             .or_else(|| pkgs.get(&alt).filter(|value| !value.is_empty()));
-        let Some(locked) = locked else {
+        let Some(locked) = found else {
             failures.push(format!(
                 "missing lock entry for '{}' (manifest requires {})",
                 info.raw, info.spec
@@ -216,10 +216,10 @@ pub fn cmd_locks(
         check_pair(
             Pair {
                 eco: Language::Java,
-                manifest: locks.maven_artifacts,
-                lock: locks.maven_lock,
                 load_deps: maven_deps,
                 load_pkgs: maven_lock,
+                lock: locks.maven_lock,
+                manifest: locks.maven_artifacts,
             },
             stdout,
             stderr,
@@ -308,10 +308,10 @@ pub(crate) fn load_manifest(
 pub(crate) fn lock_pair<'a>(eco: Language, manifest: &'a Path, lock: &'a Path) -> Pair<'a> {
     Pair {
         eco,
-        manifest,
-        lock,
         load_deps: load_manifest,
         load_pkgs: load_lock,
+        lock,
+        manifest,
     }
 }
 

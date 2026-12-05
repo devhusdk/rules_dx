@@ -4,11 +4,11 @@ use crate::LcovError;
 pub const MAX_REASON_LEN: usize = 120;
 
 fn key_value(line: &str, key: &str) -> Option<String> {
-    let (_, value) = line.split_once(key)?;
-    let value = value.trim();
-    let value = value
+    let (_, rest) = line.split_once(key)?;
+    let trimmed = rest.trim();
+    let value = trimmed
         .strip_suffix("*)")
-        .unwrap_or(value)
+        .unwrap_or(trimmed)
         .trim_end()
         .to_owned();
     if value.is_empty() { None } else { Some(value) }
@@ -20,7 +20,7 @@ fn reason_value(line: &str) -> Option<String> {
 
 fn issue_value(line: &str) -> Option<String> {
     let value = key_value(line, "issue:")?;
-    value.chars().any(|ch| ch.is_ascii_digit()).then(|| value)
+    value.chars().any(|ch| ch.is_ascii_digit()).then_some(value)
 }
 
 fn has_policy(line: &str) -> bool {

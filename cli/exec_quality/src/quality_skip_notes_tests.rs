@@ -1,6 +1,6 @@
 use super::{read_skip_notes, skip_notice};
 use dx_exec_core::common::read_output_events;
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -59,7 +59,7 @@ fn a_foreign_aspect_s_skip_notes_are_left_out() {
     let events = read_output_events(&bep).expect("events");
     assert_eq!(
         read_skip_notes(&events, &foreign, dir.path()),
-        [] as [std::string::String; 0]
+        [] as [alloc::string::String; 0]
     );
 }
 

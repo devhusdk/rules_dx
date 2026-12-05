@@ -1,8 +1,8 @@
+use super::{PathProblem, classify};
+use alloc::fmt;
 use std::ffi::OsString;
 use std::fs;
 use std::io;
-use super::{PathProblem, classify};
-use alloc::fmt;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -10,6 +10,20 @@ use std::path::{Path, PathBuf};
 pub struct WorkspaceRelativePath(String);
 
 impl WorkspaceRelativePath {
+    #[must_use]
+    /// As str.
+    #[inline]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    #[must_use]
+    /// Join to root.
+    #[inline]
+    pub fn join_to_root(&self, root: &Path) -> PathBuf {
+        root.join(&self.0)
+    }
+
     /// New.
     ///
     /// # Errors
@@ -27,20 +41,6 @@ impl WorkspaceRelativePath {
             .collect::<Vec<&str>>()
             .join("/");
         Ok(Self(canonical))
-    }
-
-    #[must_use]
-    /// As str.
-    #[inline]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    #[must_use]
-    /// Join to root.
-    #[inline]
-    pub fn join_to_root(&self, root: &Path) -> PathBuf {
-        root.join(&self.0)
     }
 }
 
@@ -134,9 +134,9 @@ pub fn resolve_target_in_workspace(workspace: &Path, rel: &str) -> io::Result<Pa
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use std::fs;
     use std::io::ErrorKind;
-    use super::*;
 
     #[cfg(unix)]
     fn link(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
@@ -314,7 +314,10 @@ mod tests {
             ("src/a:b", "src/a:b"),
             ("9:/x", "9:/x"),
             ("caf\u{e9}/na\u{ef}ve.rs", "caf\u{e9}/na\u{ef}ve.rs"),
-            ("\u{65e5}\u{672c}\u{8a9e}/\u{30d5}\u{30a1}\u{30a4}\u{30eb}.rs", "\u{65e5}\u{672c}\u{8a9e}/\u{30d5}\u{30a1}\u{30a4}\u{30eb}.rs"),
+            (
+                "\u{65e5}\u{672c}\u{8a9e}/\u{30d5}\u{30a1}\u{30a4}\u{30eb}.rs",
+                "\u{65e5}\u{672c}\u{8a9e}/\u{30d5}\u{30a1}\u{30a4}\u{30eb}.rs",
+            ),
         ] {
             assert_eq!(
                 WorkspaceRelativePath::new(path).expect("valid").as_str(),

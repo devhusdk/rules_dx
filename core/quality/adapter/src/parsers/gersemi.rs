@@ -129,9 +129,9 @@ fn split_known<'input, 'b>(files: &[&'input str], line: &'b str) -> Option<(&'in
 fn located(rest: &str) -> (TextPosition, &str, bool) {
     let mut parts = rest.splitn(3, ':');
     if let (Some(line), Some(column), Some(message)) = (parts.next(), parts.next(), parts.next())
-        && let (Ok(line), Ok(_)) = (line.trim().parse::<u64>(), column.trim().parse::<u64>())
+        && let (Ok(line_no), Ok(_)) = (line.trim().parse::<u64>(), column.trim().parse::<u64>())
     {
-        return (TextPosition { line, column: 1 }, message.trim(), true);
+        return (TextPosition { line: line_no, column: 1 }, message.trim(), true);
     }
     (TextPosition { line: 1, column: 1 }, rest.trim(), false)
 }
@@ -178,13 +178,13 @@ fn diff_files<'input>(
                 }
             }
         }
-        let Some(first) = first else {
+        let Some(first_line) = first else {
             return Err(ParseError::shape(TOOL, "diff without a hunk"));
         };
         if found.iter().any(|(name, _)| *name == file) {
             return Err(ParseError::shape(TOOL, format!("{file} diffed twice")));
         }
-        found.push((file, first.max(1)));
+        found.push((file, first_line.max(1)));
     }
     Ok(found)
 }

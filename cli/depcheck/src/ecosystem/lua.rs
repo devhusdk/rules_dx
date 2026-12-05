@@ -41,14 +41,14 @@ pub fn parse_lua_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depc
                 &mut deps,
                 name.to_owned(),
                 DepInfo {
-                    spec: if spec.is_empty() { "*" } else { spec }.to_owned(),
                     category: category.to_owned(),
                     optional: false,
+                    package: String::new(),
+                    peer: false,
                     platform: false,
                     raw: name.to_owned(),
-                    peer: false,
                     sha256: String::new(),
-                    package: String::new(),
+                    spec: if spec.is_empty() { "*" } else { spec }.to_owned(),
                 },
             );
         }

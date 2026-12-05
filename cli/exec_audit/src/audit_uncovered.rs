@@ -152,8 +152,8 @@ fn walk(
             && let Some(&(_, ecosystem, _)) = names.iter().find(|known| known.0 == name)
         {
             found.push(UnownedLock {
-                path,
                 ecosystem,
+                path,
                 uv_hint: ecosystem == "pypi",
             });
         }

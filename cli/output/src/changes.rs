@@ -5,10 +5,10 @@ use serde_json::{Value, json};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// The change kind.
 pub enum ChangeKind {
-    /// The modify case.
-    Modify,
     /// The create case.
     Create,
+    /// The modify case.
+    Modify,
 }
 
 impl ChangeKind {
@@ -23,14 +23,14 @@ impl ChangeKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// The change event.
 pub struct ChangeEvent {
-    /// The path.
-    pub path: String,
-    /// The kind.
-    pub kind: ChangeKind,
-    /// The source digest.
-    pub source_digest: Option<String>,
     /// The edits.
     pub edits: Vec<Edit>,
+    /// The kind.
+    pub kind: ChangeKind,
+    /// The path.
+    pub path: String,
+    /// The source digest.
+    pub source_digest: Option<String>,
 }
 
 fn check_change(change: &ChangeEvent) -> Result<(), OutputError> {
@@ -47,13 +47,18 @@ fn check_change(change: &ChangeEvent) -> Result<(), OutputError> {
             let _unused1 = parse_digest("source_digest", digest)?;
         }
         ChangeKind::Create => {
-            if let Some(digest) = &change.source_digest {
+            if let Some(digest) = change.source_digest.as_ref() {
                 return Err(OutputError::BadValue {
                     field: "create source_digest",
                     value: digest.clone(),
                 });
             }
-            if !matches!(change.edits.as_slice(), [edit] if edit.start == 0 && edit.end == 0) {
+            let single_insertion = change.edits.len() == 1
+                && change
+                    .edits
+                    .first()
+                    .is_some_and(|edit| edit.start == 0 && edit.end == 0);
+            if !single_insertion {
                 return Err(OutputError::BadEdit {
                     index: 0,
                     reason: "create holds exactly one 0..0 insertion",
@@ -67,10 +72,10 @@ fn check_change(change: &ChangeEvent) -> Result<(), OutputError> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// The change effect.
 pub enum ChangeEffect {
-    /// The proposed case.
-    Proposed,
     /// The applied case.
     Applied,
+    /// The proposed case.
+    Proposed,
     /// The refused case.
     Refused,
 }
@@ -125,15 +130,10 @@ pub fn change_value(
     reason: Option<&str>,
     include_edits: bool,
 ) -> Value {
-    let mut map = record(
-        &change.path,
-        change.kind,
-        change.edits.len() as u64,
-        effect,
-        reason,
-    );
+    let edit_count = u64::try_from(change.edits.len()).unwrap_or(u64::MAX);
+    let mut map = record(&change.path, change.kind, edit_count, effect, reason);
     if include_edits {
-        if let Some(digest) = &change.source_digest {
+        if let Some(digest) = change.source_digest.as_ref() {
             let _unused2 = map.insert("source_digest".to_owned(), Value::String(digest.clone()));
         }
         let _unused3 = map.insert(
@@ -190,34 +190,34 @@ mod tests {
 
     fn modify() -> ChangeEvent {
         ChangeEvent {
-            path: "src/app.py".to_owned(),
-            kind: ChangeKind::Modify,
-            source_digest: Some(DIGEST.to_owned()),
             edits: vec![
                 Edit {
-                    start: 0,
                     end: 3,
                     replacement: "b".to_owned(),
+                    start: 0,
                 },
                 Edit {
-                    start: 18,
                     end: 24,
                     replacement: String::new(),
+                    start: 18,
                 },
             ],
+            kind: ChangeKind::Modify,
+            path: "src/app.py".to_owned(),
+            source_digest: Some(DIGEST.to_owned()),
         }
     }
 
     fn create() -> ChangeEvent {
         ChangeEvent {
-            path: "new/package/BUILD.bazel".to_owned(),
-            kind: ChangeKind::Create,
-            source_digest: None,
             edits: vec![Edit {
-                start: 0,
                 end: 0,
                 replacement: "py_library(\n)\n".to_owned(),
+                start: 0,
             }],
+            kind: ChangeKind::Create,
+            path: "new/package/BUILD.bazel".to_owned(),
+            source_digest: None,
         }
     }
 
@@ -342,9 +342,9 @@ mod tests {
     fn create_shape_violations_fail() {
         let mut two_edits = create();
         two_edits.edits.push(Edit {
-            start: 0,
             end: 0,
             replacement: "b".to_owned(),
+            start: 0,
         });
         let _error3 = change_event(&two_edits, ChangeEffect::Proposed, None, false)
             .expect_err("expected an error");

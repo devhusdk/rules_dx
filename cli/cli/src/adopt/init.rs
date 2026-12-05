@@ -16,13 +16,13 @@ use super::init_files::InitFile;
 use super::init_files::Mode;
 use super::wiring;
 use super::{from_adopt, operational, summaries_suppressed};
+use alloc::collections::BTreeMap;
+use alloc::collections::BTreeSet;
 use dx_adopt::AdoptError;
 use dx_adopt::Applied;
 use dx_error::DxError;
 use dx_path::lookup;
 use dx_plan::args::Ci;
-use std::collections::BTreeMap;
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -35,24 +35,53 @@ fn invalid_module_code(
     err: &mut dyn Write,
     error: &AdoptError,
 ) -> i32 {
-    let error = from_adopt("", error);
-    if error.kind() == ErrorKind::Usage {
-        return refusal(invocation.output, out, err, error.message());
+    let failure = from_adopt("", error);
+    if failure.kind() == ErrorKind::Usage {
+        return refusal(invocation.output, out, err, failure.message());
     }
-    report_dx_error(invocation.output, out, err, CODE_INIT_FAILED, &error)
+    report_dx_error(invocation.output, out, err, CODE_INIT_FAILED, &failure)
 }
 
 struct Target {
-    dir: String,
-    root: PathBuf,
-    prefix: String,
-    module: String,
-    blocker: Option<String>,
     agents: Vec<Agent>,
+    blocker: Option<String>,
     ci: Option<Ci>,
+    dir: String,
+    module: String,
+    prefix: String,
+    root: PathBuf,
 }
 
 impl Target {
+    fn apply_command(&self) -> String {
+        let mut command = "dx init".to_owned();
+        if !self.dir.is_empty() {
+            command.push(' ');
+            command.push_str(&self.dir);
+        }
+        command.push_str(" --apply");
+        if let Some(ci) = self.ci {
+            command.push_str(" --ci=");
+            command.push_str(ci_name(ci));
+        }
+        if !self.agents.is_empty() {
+            let names: Vec<&str> = self.agents.iter().map(|agent| agent.name()).collect();
+            command.push_str(" --agents=");
+            command.push_str(&names.join(","));
+        }
+        command
+    }
+
+    fn plan(&self) -> Result<Vec<InitFile>, AdoptError> {
+        init_files::plan_for(
+            &self.root,
+            &self.module,
+            self.blocker.is_none() || !self.root.join("MODULE.bazel").exists(),
+            &self.agents,
+            self.ci,
+        )
+    }
+
     fn resolve(invocation: &Invocation, workspace: &Path) -> Result<Self, AdoptError> {
         let given = invocation.targets.first().map_or("", String::as_str);
         let dir = dx_adopt::validate_init_dir(given)?;
@@ -75,43 +104,14 @@ impl Target {
         };
         let blocker = dx_adopt::fresh_blocker(&root);
         Ok(Self {
-            dir,
-            root,
-            prefix,
-            module,
-            blocker,
             agents: invocation.agents.clone(),
+            blocker,
             ci: invocation.ci,
+            dir,
+            module,
+            prefix,
+            root,
         })
-    }
-
-    fn plan(&self) -> Result<Vec<InitFile>, AdoptError> {
-        init_files::plan_for(
-            &self.root,
-            &self.module,
-            self.blocker.is_none() || !self.root.join("MODULE.bazel").exists(),
-            &self.agents,
-            self.ci,
-        )
-    }
-
-    fn apply_command(&self) -> String {
-        let mut command = "dx init".to_owned();
-        if !self.dir.is_empty() {
-            command.push(' ');
-            command.push_str(&self.dir);
-        }
-        command.push_str(" --apply");
-        if let Some(ci) = self.ci {
-            command.push_str(" --ci=");
-            command.push_str(ci_name(ci));
-        }
-        if !self.agents.is_empty() {
-            let names: Vec<&str> = self.agents.iter().map(|agent| agent.name()).collect();
-            command.push_str(" --agents=");
-            command.push_str(&names.join(","));
-        }
-        command
     }
 }
 
@@ -130,12 +130,12 @@ fn license_ids(
 ) -> Result<BTreeSet<String>, String> {
     let module = fs::read_to_string(root.join("MODULE.bazel")).unwrap_or_default();
     let accepted = dx_adopt::accepted_license_ids(&module);
-    let given: BTreeSet<String> = given.iter().cloned().collect();
+    let given_ids: BTreeSet<String> = given.iter().cloned().collect();
     let missing: Vec<String> = platform
         .map(|platform| dx_adopt::needed_licenses(root, platform))
         .unwrap_or_default()
         .into_iter()
-        .filter(|needed| !given.contains(&needed.id) && !accepted.contains(&needed.id))
+        .filter(|needed| !given_ids.contains(&needed.id) && !accepted.contains(&needed.id))
         .map(|needed| {
             format!(
                 "{} needs license {}; accept it with --accept-license {}",
@@ -146,7 +146,7 @@ fn license_ids(
     if !missing.is_empty() {
         return Err(missing.join("; "));
     }
-    Ok(given.difference(&accepted).cloned().collect())
+    Ok(given_ids.difference(&accepted).cloned().collect())
 }
 
 fn write_license_accept(root: &Path, ids: &BTreeSet<String>) -> Result<bool, AdoptError> {
@@ -162,9 +162,9 @@ fn write_license_accept(root: &Path, ids: &BTreeSet<String>) -> Result<bool, Ado
     dx_adopt::write_edit_or_create(
         root,
         &dx_adopt::ModuleEdit {
-            path: "MODULE.bazel".to_owned(),
-            old,
             new,
+            old,
+            path: "MODULE.bazel".to_owned(),
         },
     )?;
     Ok(true)
@@ -349,7 +349,7 @@ pub(crate) fn execute_init(
 }
 
 fn dx_on_path(path: Option<OsString>) -> bool {
-    path.is_some_and(|path| lookup::find_command_in(&path, "dx").is_some())
+    path.is_some_and(|found| lookup::find_command_in(&found, "dx").is_some())
 }
 
 fn dx_runner(on_path: bool) -> &'static str {
@@ -438,14 +438,14 @@ fn emit_check_plan(
     if let Some(file_value) = dx_adopt::workspace_finding(workspace) {
         if json {
             let event = init_plan_event(&PlanFindingEvent {
-                kind: file_value.kind.id().to_owned(),
-                subject: file_value.subject,
-                before: file_value.before,
                 after: file_value.after,
+                before: file_value.before,
                 file: file_value.file,
-                line: file_value.line,
                 hint: file_value.hint,
+                kind: file_value.kind.id().to_owned(),
+                line: file_value.line,
                 strength: "advisory".to_owned(),
+                subject: file_value.subject,
             });
             emit_built(out, event)?;
         } else if !summaries_suppressed(invocation) {
@@ -461,14 +461,14 @@ fn emit_check_plan(
     if let (Some(plan), true) = (plan, json) {
         for file_value in &plan.findings {
             let event = init_plan_event(&PlanFindingEvent {
-                kind: file_value.kind.id().to_owned(),
-                subject: file_value.subject.clone(),
-                before: file_value.before.clone(),
                 after: file_value.after.clone(),
+                before: file_value.before.clone(),
                 file: file_value.file.clone(),
-                line: file_value.line,
                 hint: file_value.hint.clone(),
+                kind: file_value.kind.id().to_owned(),
+                line: file_value.line,
                 strength: if file_value.hard { "hard" } else { "advisory" }.to_owned(),
+                subject: file_value.subject.clone(),
             });
             emit_built(out, event)?;
         }
@@ -503,7 +503,7 @@ fn drift_message(
     let rewrite = dx_adopt::pin_rewrite_hint();
     let mut clauses: Vec<String> = [("missing", missing), ("stale", stale), ("absent", absent)]
         .into_iter()
-        .filter(|(_, paths)| !paths.is_empty())
+        .filter(|entry| !entry.1.is_empty())
         .map(|(kind, paths)| format!("{kind} {}", paths.join(", ")))
         .chain(other)
         .collect();
@@ -546,7 +546,7 @@ fn check_init(
     let other: Vec<String> = prefixed(&target.prefix, wiring.other).collect();
     let invalid_pin = match dx_adopt::read_version_pin(workspace) {
         Ok(pin) => Some(pin).filter(|pin| !dx_adopt::pin_is_valid(pin)),
-        Err(AdoptError::MissingVersionPin { command: _ }) => None,
+        Err(AdoptError::MissingVersionPin { .. }) => None,
         Err(error) => {
             return report_dx_error(
                 invocation.output,
@@ -573,7 +573,7 @@ fn check_init(
     }
     let conflicts: Vec<String> = plan
         .iter()
-        .flat_map(|plan| plan.hard().map(|file| file.subject.clone()))
+        .flat_map(|preflight| preflight.hard().map(|file| file.subject.clone()))
         .collect();
     if missing.is_empty()
         && stale.is_empty()
@@ -635,13 +635,13 @@ mod tests {
     use super::{dx_on_path, dx_runner, host_runner, license_ids, next_steps, sync_note};
     use crate::adopt::execute_adoption;
     use crate::adopt::test_support::{Truncated, env, invocation, run};
+    use alloc::collections::BTreeSet;
     use dx_adopt::licenses;
     use dx_adopt::licenses::LICENSE_EXTENSION_LINE;
     use dx_process::capture;
     use dx_process::capture::DEFAULT_TIMEOUT;
     use dx_process::pre_exec_code;
     use dx_worktree::setup;
-    use std::collections::BTreeSet;
     use std::fs;
     use std::path::Path;
     use std::path::PathBuf;

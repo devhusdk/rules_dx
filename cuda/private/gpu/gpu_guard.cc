@@ -13,6 +13,16 @@ using SymInitializeFn = BOOL(WINAPI *)(HANDLE, PCSTR, BOOL);
 using SymFromAddrFn = BOOL(WINAPI *)(HANDLE, DWORD64, PDWORD64, PSYMBOL_INFO);
 using SymGetLineFn = BOOL(WINAPI *)(HANDLE, DWORD64, PDWORD, PIMAGEHLP_LINE64);
 
+constexpr size_t kSymbolNameBytes = 256;
+constexpr ULONG kMaxSymbolNameLength = 255;
+constexpr size_t kSymbolTextBytes = 320;
+constexpr size_t kFrameTextBytes = 512;
+constexpr size_t kPathSuffixReserve = 16;
+constexpr DWORD kStackFrames = 24;
+constexpr DWORD kAccessInfoCount = 2;
+constexpr size_t kMaxReportLines = 26;
+constexpr ULONG kFirstVectoredHandler = 1;
+
 SymFromAddrFn g_sym_from_addr = nullptr;
 SymGetLineFn g_sym_get_line = nullptr;
 
@@ -39,11 +49,11 @@ void Symbol(void *address, char *out, size_t size) {
   if (g_sym_from_addr == nullptr) {
     return;
   }
-  alignas(SYMBOL_INFO) char buffer[sizeof(SYMBOL_INFO) + 256];
+  alignas(SYMBOL_INFO) char buffer[sizeof(SYMBOL_INFO) + kSymbolNameBytes];
   SYMBOL_INFO *symbol = reinterpret_cast<SYMBOL_INFO *>(buffer);
   std::memset(symbol, 0, sizeof(SYMBOL_INFO));
   symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
-  symbol->MaxNameLen = 255;
+  symbol->MaxNameLen = kMaxSymbolNameLength;
   DWORD64 displacement = 0;
   if (!g_sym_from_addr(GetCurrentProcess(), reinterpret_cast<DWORD64>(address),
                        &displacement, symbol)) {
@@ -52,8 +62,7 @@ void Symbol(void *address, char *out, size_t size) {
   int n = std::snprintf(out, size, " symbol=%s+0x%llX", symbol->Name,
                         static_cast<unsigned long long>(displacement));
   if (g_sym_get_line != nullptr && n > 0 && static_cast<size_t>(n) < size) {
-    IMAGEHLP_LINE64 line;
-    std::memset(&line, 0, sizeof(line));
+    IMAGEHLP_LINE64 line{};
     line.SizeOfStruct = sizeof(line);
     DWORD line_displacement = 0;
     if (g_sym_get_line(GetCurrentProcess(), reinterpret_cast<DWORD64>(address),
@@ -77,14 +86,14 @@ void Frame(void *address, char *out, size_t size) {
     offset = reinterpret_cast<unsigned long long>(address) -
              reinterpret_cast<unsigned long long>(handle);
   }
-  char symbol[MAX_PATH + 320];
+  char symbol[MAX_PATH + kSymbolTextBytes];
   Symbol(address, symbol, sizeof(symbol));
   std::snprintf(out, size, "module=%s offset=0x%llX address=%p%s", module,
                 offset, address, symbol);
 }
 
 void Describe(EXCEPTION_POINTERS *info, char *out, size_t size) {
-  char frame[MAX_PATH * 2 + 512];
+  char frame[MAX_PATH * 2 + kFrameTextBytes];
   Frame(info->ExceptionRecord->ExceptionAddress, frame, sizeof(frame));
   int n = std::snprintf(out, size, "gpu-fault: code=0x%08lX %s\n",
                         info->ExceptionRecord->ExceptionCode, frame);
@@ -100,7 +109,7 @@ void Describe(EXCEPTION_POINTERS *info, char *out, size_t size) {
       "gpu-fault: regs rcx=0x%llX rdx=0x%llX r8=0x%llX r9=0x%llX rsp=0x%llX\n",
       context->Rcx, context->Rdx, context->R8, context->R9, context->Rsp);
 #endif
-  if (info->ExceptionRecord->NumberParameters >= 2) {
+  if (info->ExceptionRecord->NumberParameters >= kAccessInfoCount) {
     n += std::snprintf(out + n, size - n,
                        "gpu-fault: access=%llu target=0x%llX\n",
                        static_cast<unsigned long long>(
@@ -108,9 +117,9 @@ void Describe(EXCEPTION_POINTERS *info, char *out, size_t size) {
                        static_cast<unsigned long long>(
                            info->ExceptionRecord->ExceptionInformation[1]));
   }
-  void *stack[24];
-  USHORT count = CaptureStackBackTrace(0, 24, stack, nullptr);
-  for (USHORT i = 0; i < count && n > 0 && static_cast<size_t>(n) < size; i++) {
+  void *stack[kStackFrames];
+  USHORT count = CaptureStackBackTrace(0, kStackFrames, stack, nullptr);
+  for (USHORT i = 0; i < count && n > 0 && static_cast<size_t>(n) < size; ++i) {
     Frame(stack[i], frame, sizeof(frame));
     n += std::snprintf(out + n, size - n, "gpu-fault: frame %u %s\n",
                        static_cast<unsigned>(i), frame);
@@ -122,8 +131,8 @@ void WriteReport(const char *text) {
   std::fflush(stderr);
   char dir[MAX_PATH];
   DWORD n = GetEnvironmentVariableA("TEST_UNDECLARED_OUTPUTS_DIR", dir,
-                                    sizeof(dir) - 16);
-  if (n == 0 || n >= sizeof(dir) - 16) {
+                                    sizeof(dir) - kPathSuffixReserve);
+  if (n == 0 || n >= sizeof(dir) - kPathSuffixReserve) {
     return;
   }
   std::strcat(dir, "\\gpu_fault.txt");
@@ -140,7 +149,7 @@ void WriteReport(const char *text) {
 
 LONG CALLBACK OnFault(EXCEPTION_POINTERS *info) {
   if (info->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
-    static char text[26 * (MAX_PATH * 2 + 512)];
+    static char text[kMaxReportLines * (MAX_PATH * 2 + kFrameTextBytes)];
     Describe(info, text, sizeof(text));
     WriteReport(text);
   }
@@ -151,7 +160,7 @@ LONG CALLBACK OnFault(EXCEPTION_POINTERS *info) {
 
 extern "C" void dx_gpu_install_fault_handler(void) {
   LoadSymbols();
-  AddVectoredExceptionHandler(1, &OnFault);
+  AddVectoredExceptionHandler(kFirstVectoredHandler, &OnFault);
 }
 
 extern "C" unsigned long dx_gpu_guarded(void (*func)(void *), void *ctx) {

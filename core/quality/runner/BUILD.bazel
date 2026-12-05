@@ -202,6 +202,7 @@ rust_test(
     coverage_lib = ":quality_runner_lib",
     crate_name = "quality_runner",
     crate_root = "src/lib.rs",
+    shard_count = 2,
     deps = all_crate_deps(
         package_name = "core/quality/quality_runner",
         normal = True,

@@ -13,15 +13,15 @@ fn is_pattern(pattern: &str) -> bool {
     let mut rest = pattern;
     if let Some(after_at) = rest.strip_prefix('@') {
         let repo = after_at.strip_prefix('@').unwrap_or(after_at);
-        rest = repo.trim_start_matches(|ch: char| ch.is_ascii_alphanumeric() || "_.+-".contains(ch));
+        rest =
+            repo.trim_start_matches(|ch: char| ch.is_ascii_alphanumeric() || "_.+-".contains(ch));
     }
     let Some(label) = rest.strip_prefix("//") else {
         return false;
     };
-    let (package, name) = match label.split_once(':') {
-        Some((package, name)) => (package, Some(name)),
-        None => (label, None),
-    };
+    let (package, name) = label
+        .split_once(':')
+        .map_or((label, None), |(package, name)| (package, Some(name)));
     package.chars().all(is_package_char)
         && name.is_none_or(|name| !name.is_empty() && name.chars().all(is_package_char))
 }

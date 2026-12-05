@@ -5,8 +5,8 @@ fn env(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Optio
     move |name| {
         pairs
             .iter()
-            .find(|(key, _)| *key == name)
-            .map(|(_, value)| (*value).to_owned())
+            .find(|&&(key, _)| key == name)
+            .map(|&(_, value)| value.to_owned())
     }
 }
 

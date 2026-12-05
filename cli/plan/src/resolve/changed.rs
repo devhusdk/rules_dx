@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 
 use super::consumer_fixtures;
 use super::extension_scope::{self, Names, Scope};
@@ -14,16 +14,23 @@ use dx_path::label::Label;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WidenedScope {
+    /// Scope that was widened.
     pub scope: String,
+    /// Why the scope was widened.
     pub reason: String,
+    /// Repositories the widened scope covers.
     pub repos: Vec<String>,
 }
 
 #[derive(Debug)]
 pub struct AffectedSelection {
+    /// Labels selected for the change.
     pub targets: Vec<String>,
+    /// Scopes widened to their owners.
     pub widened: Vec<WidenedScope>,
+    /// Scopes widened through aspect edges.
     pub aspect_widened: Vec<WidenedScope>,
+    /// Rule graph the selection was built from, when loaded.
     pub graph: Option<RuleGraph>,
 }
 
@@ -111,6 +118,7 @@ pub(crate) fn diff_name_status(
     dx_adopt::parse_name_status_nul(&result.stdout)
 }
 
+/// Returns the merge base of HEAD and the given base ref.
 pub fn merge_base(
     git: &Path,
     workspace: &Path,
@@ -180,6 +188,7 @@ fn parse_untracked(output: &[u8]) -> Result<Vec<dx_adopt::GitChange>, dx_error::
     Ok(changes)
 }
 
+/// Collects changed files in the working tree.
 pub fn collect_working_tree(
     git: &Path,
     workspace: &Path,
@@ -230,6 +239,7 @@ pub fn collect_working_tree(
     Ok(dx_adopt::dedupe_changes(changes))
 }
 
+/// Collects changed files across a commit range.
 pub fn collect_range(
     git: &Path,
     workspace: &Path,
@@ -302,6 +312,7 @@ fn repo_relative(prefix: &str, path: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// Collects changes from local module overrides.
 pub fn local_override_changes(
     git: &Path,
     workspace: &Path,
@@ -1346,6 +1357,7 @@ impl Users<'_> {
     clippy::too_many_lines,
     reason = "one linear sequence of steps read top to bottom"
 )]
+/// Resolves the affected selection for a set of git changes.
 pub fn resolve_affected(
     changes: &[dx_adopt::GitChange],
     workspace: &Path,
@@ -1396,7 +1408,7 @@ pub fn resolve_affected(
             {
                 match cache.file_label(workspace, &path, &path) {
                     Ok(label) => candidates.push((path, label, Fallback::Keep)),
-                    Err(ResolveError::NotAPackage { scope: _ }) => {}
+                    Err(ResolveError::NotAPackage { .. }) => {}
                     Err(error) => return Err(error),
                 }
                 continue;
@@ -1433,7 +1445,7 @@ pub fn resolve_affected(
                         let scope = package_all(&label);
                         candidates.push((path, label, Fallback::Package { scope, reason }));
                     }
-                    Err(ResolveError::NotAPackage { scope: _ }) => {
+                    Err(ResolveError::NotAPackage { .. }) => {
                         push_widened(&mut widened, "//...".to_owned(), reason);
                     }
                     Err(error) => return Err(error),
@@ -1468,8 +1480,8 @@ pub fn resolve_affected(
                     };
                     candidates.push((path, label, fallback));
                 }
-                Err(ResolveError::NotAPackage { scope: _ }) if bzl => {}
-                Err(ResolveError::NotAPackage { scope: _ }) => push_widened(
+                Err(ResolveError::NotAPackage { .. }) if bzl => {}
+                Err(ResolveError::NotAPackage { .. }) => push_widened(
                     &mut widened,
                     dx_adopt::nearest_package_pattern(workspace, &path),
                     format!("no enclosing package for {path}"),
@@ -1524,7 +1536,7 @@ pub fn resolve_affected(
                 );
                 match cache.file_label(workspace, &path, &path) {
                     Ok(label) => candidates.push((path.clone(), label, Fallback::Keep)),
-                    Err(ResolveError::NotAPackage { scope: _ }) => {}
+                    Err(ResolveError::NotAPackage { .. }) => {}
                     Err(error) => return Err(error),
                 }
                 narrowed.push((path, narrowing));
@@ -1556,7 +1568,7 @@ pub fn resolve_affected(
                 {
                     match cache.file_label(workspace, path, path) {
                         Ok(label) => candidates.push((path.clone(), label, Fallback::Keep)),
-                        Err(ResolveError::NotAPackage { scope: _ }) => {}
+                        Err(ResolveError::NotAPackage { .. }) => {}
                         Err(error) => return Err(error),
                     }
                 }
@@ -1575,6 +1587,7 @@ pub fn resolve_affected(
         || !fixtures.is_empty()
     {
         let loaded = RuleGraph::load(workspace, runner, startup_options)?;
+        loaded.require_loaded(candidates.iter().map(|(_, label, _)| label.as_str()))?;
         let users = Users {
             workspace,
             aspect_labels,
@@ -1913,6 +1926,67 @@ mod tests {
         assert_ne!(selection.widened, [] as [WidenedScope; 0]);
         assert!(selection.graph.is_some());
         assert_eq!(query.calls().len(), 1);
+    }
+
+    #[test]
+    fn broken_packages_fail_affected_only_when_a_change_is_inside_them() {
+        let scratch = dx_test_scratch::scratch("dx-changed-broken-sibling-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "cli/lcov/BUILD.bazel", "").unwrap();
+        write(&workspace, "cli/lcov/src/main.rs", "fn main() {}\n").unwrap();
+        write(&workspace, "broken/BUILD.bazel", "nope()\n").unwrap();
+        write(&workspace, "broken/data.txt", "x\n").unwrap();
+        let build_error = format!(
+            "Loading: 0 packages loaded\n\
+             ERROR: {}/broken/BUILD.bazel:1:1: name 'nope' is not defined\n\
+             WARNING: --keep_going specified, ignoring errors.  Results may be inaccurate\n",
+            workspace.display()
+        );
+        let load_error = "ERROR: error loading package 'broken': compilation of module 'defs.bzl' failed\n";
+        let unknown_error = "ERROR: Evaluation of query failed\n";
+        for (stderr, path, selected) in [
+            (build_error.as_str(), "cli/lcov/src/main.rs", Some("//cli/lcov:lcov")),
+            (build_error.as_str(), "broken/data.txt", None),
+            (load_error, "cli/lcov/src/main.rs", Some("//cli/lcov:lcov")),
+            (load_error, "broken/data.txt", None),
+            (unknown_error, "cli/lcov/src/main.rs", None),
+        ] {
+            let mut partial = graph(&[
+                ("//cli/lcov:lcov", &["//cli/lcov:src/main.rs"]),
+                ("//broken:data", &["//broken:data.txt"]),
+            ]);
+            partial.code = Some(3);
+            partial.stderr = stderr.as_bytes().to_vec();
+            let query = FakeQuery::new(vec![partial]);
+            let result = resolve_affected(
+                &[change(path, dx_adopt::ChangeKind::Modified)],
+                &workspace,
+                &query,
+                &[],
+                &[],
+                None,
+            );
+            match selected {
+                Some(target) => {
+                    let selection = result.expect("unrelated broken package is dropped");
+                    assert_eq!(selection.targets, strings(&[target]), "{path} {stderr}");
+                    assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+                }
+                None => assert!(
+                    matches!(
+                        result,
+                        Err(ResolveError::QueryFailed {
+                            label: _,
+                            failure: QueryFailure::Exit {
+                                status: Some(3),
+                                excerpt: Some(_),
+                            },
+                        })
+                    ),
+                    "{path} {stderr}: {result:?}"
+                ),
+            }
+        }
     }
 
     #[test]

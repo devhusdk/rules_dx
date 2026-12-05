@@ -40,9 +40,9 @@ pub fn runfiles_dir_beside(binary: &Path) -> Option<PathBuf> {
 #[derive(Debug)]
 /// Resolver.
 pub struct Resolver {
+    directory: bool,
     inner: Runfiles,
     source: PathBuf,
-    directory: bool,
 }
 
 impl Resolver {
@@ -125,13 +125,6 @@ impl Resolver {
         Self::for_binary(&joined)
     }
 
-    #[must_use]
-    /// Source.
-    #[inline]
-    pub fn source(&self) -> &Path {
-        &self.source
-    }
-
     /// For tree.
     ///
     /// # Errors
@@ -193,10 +186,17 @@ impl Resolver {
             .build()
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
         Ok(Self {
+            directory,
             inner,
             source,
-            directory,
         })
+    }
+
+    #[must_use]
+    /// Source.
+    #[inline]
+    pub fn source(&self) -> &Path {
+        &self.source
     }
 }
 
@@ -252,8 +252,8 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
     use super::*;
+    use std::fs;
 
     #[test]
     fn a_key_resolves_from_an_explicit_tree_root() {

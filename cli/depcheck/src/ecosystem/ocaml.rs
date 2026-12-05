@@ -45,14 +45,14 @@ pub fn parse_ocaml_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, De
                 &mut deps,
                 name.clone(),
                 DepInfo {
-                    spec: opam_spec(&filter),
                     category: category.to_owned(),
                     optional,
+                    package: String::new(),
+                    peer: false,
                     platform: false,
                     raw: name,
-                    peer: false,
                     sha256: String::new(),
-                    package: String::new(),
+                    spec: opam_spec(&filter),
                 },
             );
         }

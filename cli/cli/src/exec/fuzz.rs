@@ -48,14 +48,7 @@ pub(crate) fn execute_fuzz(invocation: &Invocation, env: Env<'_>) -> i32 {
         query_runner,
         out,
         err,
-        temp_dir: _,
-        pid: _,
-        nonce: _,
-        ci: _,
-        audit_today: _,
-        actions: _,
-        proc_root: _,
-        edit_commit_json: _,
+        ..
     } = env;
     let json = invocation.output == OutputMode::Json;
     if json && let Err(exit) = emit_started(invocation, out) {
@@ -80,6 +73,40 @@ fn crash_event(label: &str, runner: &str, crash: &str, repro: &[String]) -> serd
     set_field(&mut event, "crash_path", crash);
     set_field(&mut event, "repro", repro);
     event
+}
+
+fn report_crash(
+    invocation: &Invocation,
+    workspace: &Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    label: &str,
+    dir: &str,
+) -> Result<(), i32> {
+    let run = runner_label(label);
+    let crash = newest_crash(workspace, dir).unwrap_or_else(|| dir.to_owned());
+    let repro = [
+        "dx".to_owned(),
+        "run".to_owned(),
+        run.clone(),
+        "--".to_owned(),
+        "--repro".to_owned(),
+        crash.clone(),
+    ];
+    if invocation.output == OutputMode::Json {
+        if let Err(exit) = emit_event(out, &crash_event(label, &run, &crash, &repro)) {
+            return Err(exit);
+        }
+    } else {
+        dx_output::write_stderr(
+            err,
+            format_args!(
+                "dx: {label} crashed; reproduce with: {}\n",
+                shell_join(&repro)
+            ),
+        );
+    }
+    Ok(())
 }
 
 fn fuzz_targets(
@@ -150,27 +177,8 @@ fn fuzz_targets(
             }
             (None, 0i32) => {}
             (None, CRASH_EXIT) => {
-                let crash = newest_crash(workspace, &dir).unwrap_or_else(|| dir.clone());
-                let repro = [
-                    "dx".to_owned(),
-                    "run".to_owned(),
-                    run.clone(),
-                    "--".to_owned(),
-                    "--repro".to_owned(),
-                    crash.clone(),
-                ];
-                if invocation.output == OutputMode::Json {
-                    if let Err(exit) = emit_event(out, &crash_event(label, &run, &crash, &repro)) {
-                        return exit;
-                    }
-                } else {
-                    dx_output::write_stderr(
-                        err,
-                        format_args!(
-                            "dx: {label} crashed; reproduce with: {}\n",
-                            shell_join(&repro)
-                        ),
-                    );
+                if let Err(exit) = report_crash(invocation, workspace, out, err, label, &dir) {
+                    return exit;
                 }
                 if status == 0i32 {
                     status = 1i32;
@@ -192,7 +200,7 @@ fn fuzz_targets(
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::*;
+    use super::super::test_support::{Harness, invocation};
     use super::out_dir;
     use dx_plan::resolve::QueryResult;
 
@@ -257,7 +265,7 @@ mod tests {
             .collect();
         let kinds: Vec<&str> = events
             .iter()
-            .map(|err| err["event"].as_str().unwrap())
+            .map(|event| event["event"].as_str().unwrap())
             .collect();
         assert_eq!(
             kinds,

@@ -16,12 +16,56 @@ pub(crate) const VERSION_FAMILIES: &[&str] = &[
 struct Debian(String);
 
 impl Ord for Debian {
+    fn clamp(self, min: Self, max: Self) -> Self {
+        assert!(min <= max);
+        if self < min {
+            min
+        } else if self > max {
+            max
+        } else {
+            self
+        }
+    }
+
     fn cmp(&self, other: &Self) -> Ordering {
         debian_compare(self.0.as_bytes(), other.0.as_bytes())
+    }
+
+    fn max(self, other: Self) -> Self {
+        match self.cmp(&other) {
+            Ordering::Greater => self,
+            Ordering::Less | Ordering::Equal => other,
+        }
+    }
+
+    fn min(self, other: Self) -> Self {
+        match self.cmp(&other) {
+            Ordering::Greater => other,
+            Ordering::Less | Ordering::Equal => self,
+        }
     }
 }
 
 impl PartialOrd for Debian {
+    fn ge(&self, other: &Self) -> bool {
+        matches!(
+            self.partial_cmp(other),
+            Some(Ordering::Greater | Ordering::Equal)
+        )
+    }
+
+    fn gt(&self, other: &Self) -> bool {
+        matches!(self.partial_cmp(other), Some(Ordering::Greater))
+    }
+
+    fn le(&self, other: &Self) -> bool {
+        matches!(self.partial_cmp(other), Some(Ordering::Less | Ordering::Equal))
+    }
+
+    fn lt(&self, other: &Self) -> bool {
+        matches!(self.partial_cmp(other), Some(Ordering::Less))
+    }
+
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
@@ -47,18 +91,18 @@ fn assess_with<K>(scope: &str, version: &str, key: impl Fn(&str) -> Option<K>) -
 where
     K: Ord,
 {
-    let scope = scope.trim();
-    if scope.is_empty() {
+    let scope_trimmed = scope.trim();
+    if scope_trimmed.is_empty() {
         return VersionScope::Unaffected;
     }
     let Some(locked) = key(version.trim()) else {
         return VersionScope::Incomplete;
     };
-    if scope == "*" {
+    if scope_trimmed == "*" {
         return VersionScope::Affected;
     }
-    let exact_only = !scope.contains(',') && scope.starts_with('=');
-    for part in scope.split(',') {
+    let exact_only = !scope_trimmed.contains(',') && scope_trimmed.starts_with('=');
+    for part in scope_trimmed.split(',') {
         let Some((op, text)) = split_clause(part) else {
             return VersionScope::Incomplete;
         };

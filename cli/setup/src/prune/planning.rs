@@ -5,53 +5,54 @@ use dx_atomic_fs::lease::GenerationUse;
 /// `GenerationView`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenerationView {
-    /// Kind.
-    pub kind: GenerationUse,
     /// Hex.
     pub hex: String,
+    /// Kind.
+    pub kind: GenerationUse,
 }
 
 /// `PruneInputs`.
 #[derive(Clone, Copy)]
 pub struct PruneInputs<'a> {
-    /// Records.
-    pub records: &'a [SetupRecordView],
-    /// Generations.
-    pub generations: &'a [GenerationView],
-    /// Current hex.
-    pub current_hex: Option<&'a str>,
-    /// Active setup hexes.
-    pub active_setup_hexes: &'a [String],
     /// Active generation hexes.
     pub active_generation_hexes: &'a [String],
-    /// Unmanaged names.
-    pub unmanaged_names: &'a [String],
+    /// Active setup hexes.
+    pub active_setup_hexes: &'a [String],
+    /// Current hex.
+    pub current_hex: Option<&'a str>,
+    /// Generations.
+    pub generations: &'a [GenerationView],
     /// Observation unknown.
     pub observation_unknown: bool,
     /// Previous hex.
     pub previous_hex: Option<&'a str>,
+    /// Records.
+    pub records: &'a [SetupRecordView],
+    /// Unmanaged names.
+    pub unmanaged_names: &'a [String],
 }
 
 /// `PrunePlan`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrunePlan {
-    /// Prune setup records.
-    pub prune_setup_records: Vec<String>,
-    /// Prune generations.
-    pub prune_generations: Vec<GenerationView>,
-    /// Refused unmanaged.
-    pub refused_unmanaged: Vec<String>,
-    /// Preserved current.
-    pub preserved_current: Option<String>,
     /// Observation unknown.
     pub observation_unknown: bool,
-    /// Preserved unobserved setup records.
-    pub preserved_unobserved_setup_records: Vec<String>,
+    /// Preserved current.
+    pub preserved_current: Option<String>,
     /// Preserved unobserved generations.
     pub preserved_unobserved_generations: Vec<GenerationView>,
+    /// Preserved unobserved setup records.
+    pub preserved_unobserved_setup_records: Vec<String>,
+    /// Prune generations.
+    pub prune_generations: Vec<GenerationView>,
+    /// Prune setup records.
+    pub prune_setup_records: Vec<String>,
+    /// Refused unmanaged.
+    pub refused_unmanaged: Vec<String>,
 }
 
 /// Plan prune.
+#[must_use]
 #[inline]
 pub fn plan_prune(inputs: PruneInputs<'_>) -> PrunePlan {
     let mut retained: Vec<&str> = Vec::new();
@@ -88,7 +89,7 @@ pub fn plan_prune(inputs: PruneInputs<'_>) -> PrunePlan {
                 .any(|active| active == &generation.hex)
                 && !referenced
                     .iter()
-                    .any(|(kind, hex)| *kind == generation.kind && *hex == generation.hex.as_str())
+                    .any(|entry| entry.0 == generation.kind && entry.1 == generation.hex.as_str())
         })
         .cloned()
         .collect();
@@ -99,8 +100,7 @@ pub fn plan_prune(inputs: PruneInputs<'_>) -> PrunePlan {
             .then_with(|| left.hex.cmp(&right.hex))
     });
 
-    let mut refused_unmanaged: Vec<String> =
-        inputs.unmanaged_names.iter().map(Clone::clone).collect();
+    let mut refused_unmanaged: Vec<String> = inputs.unmanaged_names.to_vec();
     refused_unmanaged.sort();
     refused_unmanaged.dedup();
 
@@ -140,13 +140,13 @@ pub fn plan_prune(inputs: PruneInputs<'_>) -> PrunePlan {
     }
 
     PrunePlan {
-        prune_setup_records,
-        prune_generations,
-        refused_unmanaged,
-        preserved_current: inputs.current_hex.map(str::to_owned),
         observation_unknown: inputs.observation_unknown,
-        preserved_unobserved_setup_records,
+        preserved_current: inputs.current_hex.map(str::to_owned),
         preserved_unobserved_generations,
+        preserved_unobserved_setup_records,
+        prune_generations,
+        prune_setup_records,
+        refused_unmanaged,
     }
 }
 
@@ -172,8 +172,8 @@ mod tests {
 
     fn generation(kind: GenerationUse, tag: char) -> GenerationView {
         GenerationView {
-            kind,
             hex: digest(tag),
+            kind,
         }
     }
 
@@ -183,14 +183,14 @@ mod tests {
         current_hex: Option<&'a str>,
     ) -> PruneInputs<'a> {
         PruneInputs {
-            records,
-            generations,
-            current_hex,
-            active_setup_hexes: &[],
             active_generation_hexes: &[],
-            unmanaged_names: &[],
+            active_setup_hexes: &[],
+            current_hex,
+            generations,
             observation_unknown: false,
             previous_hex: None,
+            records,
+            unmanaged_names: &[],
         }
     }
 
@@ -243,14 +243,14 @@ mod tests {
         let active_setup = vec![active_record.hex];
         let active_generations = vec![digest('3'), digest('4')];
         let plan = plan_prune(PruneInputs {
-            records: &records,
-            generations: &generations,
-            current_hex: Some(&current.hex),
-            active_setup_hexes: &active_setup,
             active_generation_hexes: &active_generations,
-            unmanaged_names: &[],
+            active_setup_hexes: &active_setup,
+            current_hex: Some(&current.hex),
+            generations: &generations,
             observation_unknown: false,
             previous_hex: None,
+            records: &records,
+            unmanaged_names: &[],
         });
         assert_eq!(plan.prune_setup_records, [] as [String; 0]);
         assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
@@ -261,14 +261,14 @@ mod tests {
         let records = vec![record('1', '2')];
         let unmanaged = vec!["latest".to_owned(), "not-hex".to_owned()];
         let plan = plan_prune(PruneInputs {
-            records: &records,
-            generations: &[],
-            current_hex: None,
-            active_setup_hexes: &[],
             active_generation_hexes: &[],
-            unmanaged_names: &unmanaged,
+            active_setup_hexes: &[],
+            current_hex: None,
+            generations: &[],
             observation_unknown: false,
             previous_hex: None,
+            records: &records,
+            unmanaged_names: &unmanaged,
         });
         assert_eq!(plan.refused_unmanaged, unmanaged);
         assert!(
@@ -289,14 +289,14 @@ mod tests {
             generation(GenerationUse::Generated, '4'),
         ];
         let plan = plan_prune(PruneInputs {
-            records: &records,
-            generations: &generations,
-            current_hex: Some(&current.hex),
-            active_setup_hexes: &[],
             active_generation_hexes: &[],
-            unmanaged_names: &[],
+            active_setup_hexes: &[],
+            current_hex: Some(&current.hex),
+            generations: &generations,
             observation_unknown: true,
             previous_hex: None,
+            records: &records,
+            unmanaged_names: &[],
         });
         assert!(plan.observation_unknown);
         assert_eq!(plan.prune_setup_records, [] as [String; 0]);

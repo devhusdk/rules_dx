@@ -1,3 +1,5 @@
+extern crate alloc;
+
 use documentation_ir::{decode_shard, proto};
 use proto::{DocIr, SymbolKind};
 use shard_test_support::symbol;
@@ -19,7 +21,7 @@ fn the_fixture_shard_names_public_items_once() {
         ("rust", "docs_fixture")
     );
     let ids = shard_test_support::ids(&shard);
-    let unique: std::collections::BTreeSet<&str> = ids.iter().copied().collect();
+    let unique: alloc::collections::BTreeSet<&str> = ids.iter().copied().collect();
     assert_eq!(unique.len(), ids.len(), "{ids:?}");
     for id in [
         "rust:docs_fixture:add",
@@ -35,7 +37,7 @@ fn the_fixture_shard_names_public_items_once() {
 fn symbols_carry_signatures_docs_and_repo_sources() {
     let shard = decoded(SHARD);
     let add = symbol(&shard, "rust:docs_fixture:add").unwrap();
-    assert_eq!(add.kind, SymbolKind::Function as i32);
+    assert_eq!(add.kind, i32::from(SymbolKind::Function));
     assert_eq!(
         add.signature_text,
         "pub fn add(left: u64, right: u64) -> u64"
@@ -47,7 +49,7 @@ fn symbols_carry_signatures_docs_and_repo_sources() {
         ("tools/docs/rust/fixture/src/lib.rs", 9, false)
     );
     let area = symbol(&shard, "rust:docs_fixture:shapes.Circle.area").unwrap();
-    assert_eq!(area.kind, SymbolKind::Method as i32);
+    assert_eq!(area.kind, i32::from(SymbolKind::Method));
     assert_eq!(area.signature_text, "pub fn area(&self) -> f64");
     assert_eq!(
         area.relations.as_ref().map(|r| r.member_of.clone()),

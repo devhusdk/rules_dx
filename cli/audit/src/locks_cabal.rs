@@ -1,6 +1,6 @@
+use crate::locks;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
-use crate::locks;
 
 /// Parse cabal freeze.
 #[inline]
@@ -31,7 +31,10 @@ pub fn parse_cabal_freeze(input: &str) -> Result<Vec<LockedPackage>, DxError> {
             continue;
         };
         let (name_trimmed, version_trimmed) = (name.trim(), version.trim());
-        if name_trimmed.is_empty() || version_trimmed.is_empty() || name_trimmed.contains(char::is_whitespace) {
+        if name_trimmed.is_empty()
+            || version_trimmed.is_empty()
+            || name_trimmed.contains(char::is_whitespace)
+        {
             continue;
         }
         out.push(LockedPackage::new("hackage", name_trimmed, version_trimmed));

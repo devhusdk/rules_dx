@@ -1,50 +1,30 @@
-use std::collections::{BTreeMap, HashSet};
+use alloc::collections::BTreeMap;
+use std::collections::HashSet;
 
 use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Event gap.
 pub struct EventGap {
+    /// The aborted.
+    pub aborted: Option<String>,
+    /// The aspect.
+    pub aspect: Option<String>,
+    /// The attempt.
+    pub attempt: Option<u32>,
+    /// The configuration.
+    pub configuration: Option<String>,
     /// The kind.
     pub kind: String,
     /// The label.
     pub label: Option<String>,
-    /// The configuration.
-    pub configuration: Option<String>,
-    /// The aspect.
-    pub aspect: Option<String>,
     /// The run.
     pub run: Option<u32>,
     /// The shard.
     pub shard: Option<u32>,
-    /// The attempt.
-    pub attempt: Option<u32>,
-    /// The aborted.
-    pub aborted: Option<String>,
 }
 
 impl EventGap {
-    #[must_use]
-    /// Is skipped.
-    #[inline]
-    pub fn is_skipped(&self) -> bool {
-        self.aborted.as_deref() == Some("SKIPPED")
-    }
-
-    #[must_use]
-    /// Outcome.
-    #[inline]
-    pub fn outcome(&self) -> &'static str {
-        match self.aborted.as_deref() {
-            None => "not_reported",
-            Some("SKIPPED") => "skipped",
-            Some("USER_INTERRUPTED") => "cancelled",
-            Some("TIME_OUT") => "timeout",
-            Some("LOADING_FAILURE" | "ANALYSIS_FAILURE") => "failed_to_build",
-            Some(_) => "aborted",
-        }
-    }
-
     #[must_use]
     /// Describe.
     #[inline]
@@ -73,15 +53,36 @@ impl EventGap {
         }
         text
     }
+
+    #[must_use]
+    /// Is skipped.
+    #[inline]
+    pub fn is_skipped(&self) -> bool {
+        self.aborted.as_deref() == Some("SKIPPED")
+    }
+
+    #[must_use]
+    /// Outcome.
+    #[inline]
+    pub fn outcome(&self) -> &'static str {
+        match self.aborted.as_deref() {
+            None => "not_reported",
+            Some("SKIPPED") => "skipped",
+            Some("USER_INTERRUPTED") => "cancelled",
+            Some("TIME_OUT") => "timeout",
+            Some("LOADING_FAILURE" | "ANALYSIS_FAILURE") => "failed_to_build",
+            Some(_) => "aborted",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 /// Event ledger.
 pub struct EventLedger {
-    ended: bool,
+    aborted: BTreeMap<String, String>,
     announced: HashSet<String>,
     delivered: HashSet<String>,
-    aborted: BTreeMap<String, String>,
+    ended: bool,
 }
 
 fn canonical(value: &Value) -> String {
@@ -113,38 +114,6 @@ fn index_of(body: &Map<String, Value>, field: &str) -> Option<u32> {
 }
 
 impl EventLedger {
-    /// Observe.
-    #[inline]
-    pub fn observe(&mut self, object: &Map<String, Value>) {
-        if object.get("lastMessage").and_then(Value::as_bool) == Some(true) {
-            self.ended = true;
-        }
-        if let Some(children) = object.get("children").and_then(Value::as_array) {
-            for child in children.iter().filter(|child| single_kind(child)) {
-                let _fresh = self.announced.insert(canonical(child));
-            }
-        }
-        let Some(id) = object.get("id") else {
-            return;
-        };
-        match object.get("aborted") {
-            Some(aborted) => {
-                if single_kind(id) {
-                    let reason = aborted
-                        .as_object()
-                        .and_then(|object| object.get("reason"))
-                        .and_then(Value::as_str)
-                        .unwrap_or("UNKNOWN")
-                        .to_owned();
-                    let _previous = self.aborted.insert(canonical(id), reason);
-                }
-            }
-            None => {
-                let _fresh = self.delivered.insert(canonical(id));
-            }
-        }
-    }
-
     #[must_use]
     /// Ended.
     #[inline]
@@ -181,37 +150,77 @@ impl EventLedger {
             }
         }
         gaps.sort_by(|left, right| {
-            (&left.label, &left.kind, &left.aspect, left.run, left.shard, left.attempt).cmp(&(
-                &right.label,
-                &right.kind,
-                &right.aspect,
-                right.run,
-                right.shard,
-                right.attempt,
-            ))
+            (
+                &left.label,
+                &left.kind,
+                &left.aspect,
+                left.run,
+                left.shard,
+                left.attempt,
+            )
+                .cmp(&(
+                    &right.label,
+                    &right.kind,
+                    &right.aspect,
+                    right.run,
+                    right.shard,
+                    right.attempt,
+                ))
         });
         gaps
+    }
+
+    /// Observe.
+    #[inline]
+    pub fn observe(&mut self, object: &Map<String, Value>) {
+        if object.get("lastMessage").and_then(Value::as_bool) == Some(true) {
+            self.ended = true;
+        }
+        if let Some(children) = object.get("children").and_then(Value::as_array) {
+            for child in children.iter().filter(|child| single_kind(child)) {
+                let _fresh = self.announced.insert(canonical(child));
+            }
+        }
+        let Some(id) = object.get("id") else {
+            return;
+        };
+        match object.get("aborted") {
+            Some(aborted) => {
+                if single_kind(id) {
+                    let reason = aborted
+                        .as_object()
+                        .and_then(|object| object.get("reason"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("UNKNOWN")
+                        .to_owned();
+                    let _previous = self.aborted.insert(canonical(id), reason);
+                }
+            }
+            None => {
+                let _fresh = self.delivered.insert(canonical(id));
+            }
+        }
     }
 }
 
 fn gap(kind: &str, body: &Map<String, Value>, aborted: Option<String>) -> EventGap {
     EventGap {
-        kind: kind.to_owned(),
-        label: body.get("label").and_then(Value::as_str).map(str::to_owned),
+        aborted,
+        aspect: body
+            .get("aspect")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        attempt: index_of(body, "attempt"),
         configuration: body
             .get("configuration")
             .and_then(Value::as_object)
             .and_then(|configuration| configuration.get("id"))
             .and_then(Value::as_str)
             .map(str::to_owned),
-        aspect: body
-            .get("aspect")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
+        kind: kind.to_owned(),
+        label: body.get("label").and_then(Value::as_str).map(str::to_owned),
         run: index_of(body, "run"),
         shard: index_of(body, "shard"),
-        attempt: index_of(body, "attempt"),
-        aborted,
     }
 }
 
@@ -245,10 +254,7 @@ mod tests {
             r#"{"id":{"targetCompleted":{"label":"//a:t","configuration":{"id":"c"}}},"children":[{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1,"configuration":{"id":"c"}}}]}"#,
             r#"{"id":{"testResult":{"configuration":{"id":"c"},"attempt":1,"shard":1,"run":1,"label":"//a:t"}},"testResult":{"status":"PASSED"}}"#,
         ]);
-        assert_eq!(
-            found.gaps(&["testResult"]),
-            Vec::<EventGap>::new()
-        );
+        assert_eq!(found.gaps(&["testResult"]), Vec::<EventGap>::new());
     }
 
     #[test]
@@ -322,9 +328,6 @@ mod tests {
     fn an_event_without_an_id_records_nothing_but_the_end() {
         let found = ledger(&[r#"{"lastMessage":true}"#]);
         assert!(found.ended());
-        assert_eq!(
-            found.gaps(&["targetCompleted"]),
-            Vec::<EventGap>::new()
-        );
+        assert_eq!(found.gaps(&["targetCompleted"]), Vec::<EventGap>::new());
     }
 }

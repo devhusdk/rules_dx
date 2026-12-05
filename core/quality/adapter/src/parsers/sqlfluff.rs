@@ -1,6 +1,6 @@
 //! Parser for sqlfluff output.
 
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 
 use serde::Deserialize;
 
@@ -19,12 +19,12 @@ struct Entry {
 struct Violation {
     code: String,
     description: String,
-    start_line_no: u64,
-    start_line_pos: u64,
     #[serde(default)]
     end_line_no: Option<u64>,
     #[serde(default)]
     end_line_pos: Option<u64>,
+    start_line_no: u64,
+    start_line_pos: u64,
     #[serde(default)]
     warning: bool,
 }
@@ -57,15 +57,15 @@ pub fn parse_sqlfluff(
             first_line(stderr)
         };
         return Err(ParseError::Incomplete {
-            tool: TOOL,
             detail: format!("exit {}: {reason}", code_name(code)),
+            tool: TOOL,
         });
     }
     let report = as_text(TOOL, stdout)?;
     let entries: Vec<Entry> =
         serde_json::from_str(report.trim()).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: format!("stdout must be one JSON array ({err})"),
+            tool: TOOL,
         })?;
     let mut reported: BTreeSet<&str> = BTreeSet::new();
     let mut findings = Vec::new();
@@ -124,10 +124,10 @@ pub fn parse_sqlfluff(
     }
     if let Some(missing) = files.iter().find(|file| !reported.contains(**file)) {
         return Err(ParseError::Incomplete {
-            tool: TOOL,
             detail: format!(
                 "{missing} is missing from the report; sqlfluff skips files above `large_file_skip_byte_limit` (default 20 KB, set it to 0 in the config) and files matched by a .sqlfluffignore"
             ),
+            tool: TOOL,
         });
     }
     Ok(findings)

@@ -34,11 +34,11 @@ pub fn listing(archive: &Path) -> Vec<String> {
 
 /// A consumer archive unpacked into a scratch directory that lives as long as this value.
 pub struct Unpacked {
+    _guard: Box<dyn Any>,
     /// The dir.
     pub dir: PathBuf,
     /// The scratch.
     pub scratch: PathBuf,
-    _guard: Box<dyn Any>,
 }
 
 /// Unpacks `archive` under a fresh scratch directory named after `prefix`.
@@ -50,9 +50,9 @@ pub fn unpack(archive: &Path, prefix: &str) -> Unpacked {
     let dir = scratch.join("out");
     let _unused1 = must(archive_extract(archive, &dir), "extract archive");
     Unpacked {
+        _guard: Box::new(guard),
         dir,
         scratch,
-        _guard: Box::new(guard),
     }
 }
 
@@ -75,16 +75,16 @@ pub fn identity_runtimes(identity: &str) -> Vec<[&str; 3]> {
 
 /// One GCC consumer archive and what it must hold, for one CPU architecture.
 pub struct GccArchive<'a> {
-    /// The scratch prefix.
-    pub scratch_prefix: &'a str,
-    /// Every member the archive lists, sorted.
-    pub members: &'a [&'a str],
     /// The app.
     pub app: &'a str,
     /// The `machine` name every ELF member must report.
     pub machine: &'a str,
+    /// Every member the archive lists, sorted.
+    pub members: &'a [&'a str],
     /// Runtimes IDENTITY must list as `(name, version, kind)`.
     pub runtimes: &'a [[&'a str; 3]],
+    /// The scratch prefix.
+    pub scratch_prefix: &'a str,
     /// Libraries the app must need and the archive must ship next to it.
     pub shipped_libs: &'a [&'a str],
     /// The stdout.

@@ -227,13 +227,13 @@ impl WatchSession {
             })
             .collect();
         Ok(Self {
-            root: watch_root.to_path_buf(),
-            canonical_root,
-            reports: relative_reports,
             bazelignore,
-            polling: poll,
-            watches: Mutex::new(watches),
+            canonical_root,
             events,
+            polling: poll,
+            reports: relative_reports,
+            root: watch_root.to_path_buf(),
+            watches: Mutex::new(watches),
         })
     }
 
@@ -355,9 +355,9 @@ impl WatchSession {
     }
 
     fn coalesce(&self, paths: Vec<PathBuf>) -> Vec<PathBuf> {
-        let mut paths = coalesce_watch_paths(&[&self.root, &self.canonical_root], paths);
-        paths.retain(|path| !self.ignores(path));
-        paths
+        let mut kept = coalesce_watch_paths(&[&self.root, &self.canonical_root], paths);
+        kept.retain(|path| !self.ignores(path));
+        kept
     }
 
     fn ignores(&self, path: &Path) -> bool {
@@ -528,9 +528,9 @@ fn should_poll(root: &Path) -> bool {
     if !cfg!(target_os = "linux") {
         return false;
     }
-    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let canonical = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
     fs::read_to_string("/proc/self/mountinfo")
-        .is_ok_and(|mountinfo| mountinfo_needs_polling(&mountinfo, &root))
+        .is_ok_and(|mountinfo| mountinfo_needs_polling(&mountinfo, &canonical))
 }
 
 /// Should watch path.

@@ -41,8 +41,8 @@ pub fn check(mode: &str, key: &str, text: &str) -> Result<(), String> {
             .chain(&result.terminal_diagnostics)
         {
             findings.push(Finding {
-                rule: diagnostic.rule_id.clone(),
                 path: diagnostic.path.clone(),
+                rule: diagnostic.rule_id.clone(),
                 start: diagnostic.start_byte,
             });
         }

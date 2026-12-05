@@ -27,8 +27,8 @@ pub fn parse_terraform(
         Some(0 | 3) => listed_paths(TOOL, stdout, code, files, &[], Spelling::Below(cwd)),
         Some(2) => syntax_errors(stderr, files, cwd),
         _ => Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("unexpected exit {}", code_name(code)),
+            tool: TOOL,
         }),
     }
 }
@@ -69,8 +69,8 @@ fn syntax_errors(
     }
     if findings.is_empty() {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: "exit 2 with no located errors".to_owned(),
+            tool: TOOL,
         });
     }
     Ok(findings)
@@ -129,10 +129,10 @@ mod tests {
 
     #[test]
     fn terraform_cannot_report_a_file_outside_the_run() {
-        let err = parse_terraform(b"sub/elsewhere.tf\n", b"", Some(3i32), &files(), scratch())
+        let relative = parse_terraform(b"sub/elsewhere.tf\n", b"", Some(3i32), &files(), scratch())
             .expect_err("unchecked file fails");
-        assert!(matches!(err, ParseError::UnknownFile { tool: _, path: _ }));
-        let err = parse_terraform(
+        assert!(matches!(relative, ParseError::UnknownFile { .. }));
+        let absolute = parse_terraform(
             b"/elsewhere/main.tf\n",
             b"",
             Some(3i32),
@@ -140,8 +140,8 @@ mod tests {
             scratch(),
         )
         .expect_err("unchecked file fails");
-        assert!(matches!(err, ParseError::UnknownFile { tool: _, path: _ }));
-        let err = parse_terraform(
+        assert!(matches!(absolute, ParseError::UnknownFile { .. }));
+        let climbing = parse_terraform(
             b"../scratch/sub/main.tf\n",
             b"",
             Some(3i32),
@@ -149,7 +149,7 @@ mod tests {
             scratch(),
         )
         .expect_err("climbing out of the run fails");
-        assert!(matches!(err, ParseError::UnknownFile { tool: _, path: _ }));
+        assert!(matches!(climbing, ParseError::UnknownFile { .. }));
     }
 
     #[test]

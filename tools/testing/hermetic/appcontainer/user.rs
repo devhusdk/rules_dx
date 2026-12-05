@@ -1,9 +1,10 @@
+use core::ffi::c_void;
+use core::ptr::{null, null_mut};
+use core::time::Duration;
 use dx_os_sys::job_object::{JobObject, Limit};
 use dx_os_sys::{nt, win32};
-use std::ffi::c_void;
 use std::os::windows::io::{AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle};
-use std::ptr::{null, null_mut};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use windows_sys::Win32::Foundation::{
     DUPLICATE_SAME_ACCESS, DuplicateHandle, ERROR_INVALID_PARAMETER, ERROR_MORE_DATA,
@@ -129,15 +130,15 @@ impl Drop for NetBuffer {
 }
 
 struct Session {
-    user: Vec<u16>,
+    acl_paths: Vec<String>,
     created: bool,
+    dns_pid: u32,
+    dns_port: Option<OwnedHandle>,
+    engine: Option<Engine>,
+    job: Option<JobObject>,
     sid: Vec<u8>,
     sid_text: String,
-    job: Option<JobObject>,
-    acl_paths: Vec<String>,
-    engine: Option<Engine>,
-    dns_port: Option<OwnedHandle>,
-    dns_pid: u32,
+    user: Vec<u16>,
 }
 
 impl Session {
@@ -172,7 +173,7 @@ impl Drop for Session {
 
 fn end_job(job: &JobObject) {
     let _: std::io::Result<()> = job.terminate(1);
-    for _ in 0..100 {
+    for _ in 0..100_u32 {
         if job.active_processes().is_ok_and(|active| active > 0) {
             std::thread::sleep(Duration::from_millis(100));
         } else {
@@ -182,11 +183,11 @@ fn end_job(job: &JobObject) {
 }
 
 fn delete_profile(sid: &str) {
-    let sid = wide(sid);
+    let sid_wide = wide(sid);
     let mut err = None;
-    for _ in 0..60 {
+    for _ in 0..60_u32 {
         // SAFETY: sid is a NUL-terminated wide string and null selects the local machine.
-        if unsafe { DeleteProfileW(sid.as_ptr(), null(), null()) } != 0 {
+        if unsafe { DeleteProfileW(sid_wide.as_ptr(), null(), null()) } != 0 {
             return;
         }
         let last = std::io::Error::last_os_error();
@@ -204,18 +205,18 @@ fn delete_profile(sid: &str) {
 fn random_password() -> Result<String, String> {
     let mut bytes = [0u8; 24];
     // SAFETY: bytes is a valid buffer of the length passed.
-    if !unsafe { RtlGenRandom(bytes.as_mut_ptr() as *mut c_void, bytes.len() as u32) } {
+    if !unsafe { RtlGenRandom(bytes.as_mut_ptr().cast(), bytes.len() as u32) } {
         return Err("cannot get random bytes for the account password".to_owned());
     }
     Ok(password(&bytes))
 }
 
 fn create_user(session: &mut Session, password: &str) -> Result<(), String> {
-    let mut password = wide(password);
+    let mut password_wide = wide(password);
     let mut comment = wide("dx hermetic run");
     let info = USER_INFO_1 {
         usri1_name: session.user.as_mut_ptr(),
-        usri1_password: password.as_mut_ptr(),
+        usri1_password: password_wide.as_mut_ptr(),
         usri1_password_age: 0,
         usri1_priv: USER_PRIV_USER,
         usri1_home_dir: null_mut(),
@@ -225,7 +226,7 @@ fn create_user(session: &mut Session, password: &str) -> Result<(), String> {
     };
     let mut bad = 0u32;
     // SAFETY: info is a valid USER_INFO_1 whose strings outlive the call; bad is an out-pointer.
-    let code = unsafe { NetUserAdd(null(), 1, &info as *const _ as *const u8, &mut bad) };
+    let code = unsafe { NetUserAdd(null(), 1, core::ptr::from_ref(&info).cast(), &mut bad) };
     if code == ERROR_ACCESS_DENIED {
         return Err(
             "NetUserAdd failed with error 5: the user backend must run elevated (as administrator)"
@@ -252,7 +253,7 @@ fn add_member(user: &[u16], group: &str, what: &str) -> Result<(), String> {
             null(),
             wide(group).as_ptr(),
             3,
-            &info as *const _ as *const u8,
+            core::ptr::from_ref(&info).cast(),
             1,
         )
     };
@@ -283,7 +284,7 @@ fn account_sid(name: &[u16]) -> Result<Vec<u8>, String> {
         LookupAccountNameW(
             null(),
             name.as_ptr(),
-            sid.as_mut_ptr() as *mut c_void,
+            sid.as_mut_ptr().cast(),
             &mut sid_len,
             domain.as_mut_ptr(),
             &mut domain_len,
@@ -324,7 +325,7 @@ fn add_filter(
 ) -> Result<(), String> {
     let mut name = wide("dx hermetic");
     // SAFETY: FWPM_FILTER0 is plain C data for which all-zero is valid.
-    let mut filter: FWPM_FILTER0 = unsafe { std::mem::zeroed() };
+    let mut filter: FWPM_FILTER0 = unsafe { core::mem::zeroed() };
     filter.displayData.name = name.as_mut_ptr();
     filter.layerKey = layer;
     filter.weight = FWP_VALUE0 {
@@ -344,7 +345,7 @@ fn add_filter(
 
 fn block_network(session: &mut Session) -> Result<(), String> {
     // SAFETY: FWPM_SESSION0 is plain C data for which all-zero is valid.
-    let mut wfp: FWPM_SESSION0 = unsafe { std::mem::zeroed() };
+    let mut wfp: FWPM_SESSION0 = unsafe { core::mem::zeroed() };
     let mut label = wide("dx hermetic");
     wfp.displayData.name = label.as_mut_ptr();
     wfp.flags = FWPM_SESSION_FLAG_DYNAMIC;
@@ -373,44 +374,13 @@ fn block_network(session: &mut Session) -> Result<(), String> {
     let mut blob = FWP_BYTE_BLOB {
         // SAFETY: descriptor was just returned by the conversion above.
         size: unsafe { GetSecurityDescriptorLength(descriptor.get()) },
-        data: descriptor.get() as *mut u8,
+        data: descriptor.get().cast(),
     };
     let blob_ptr: *mut FWP_BYTE_BLOB = &mut blob;
-    let for_user = || {
-        // SAFETY: FWPM_FILTER_CONDITION0 is plain C data for which all-zero is valid.
-        let mut condition: FWPM_FILTER_CONDITION0 = unsafe { std::mem::zeroed() };
-        condition.fieldKey = FWPM_CONDITION_ALE_USER_ID;
-        condition.matchType = FWP_MATCH_EQUAL;
-        condition.conditionValue = FWP_CONDITION_VALUE0 {
-            r#type: FWP_SECURITY_DESCRIPTOR_TYPE,
-            Anonymous: FWP_CONDITION_VALUE0_0 { sd: blob_ptr },
-        };
-        condition
-    };
-    let loopback = || {
-        // SAFETY: FWPM_FILTER_CONDITION0 is plain C data for which all-zero is valid.
-        let mut condition: FWPM_FILTER_CONDITION0 = unsafe { std::mem::zeroed() };
-        condition.fieldKey = FWPM_CONDITION_FLAGS;
-        condition.matchType = FWP_MATCH_FLAGS_ALL_SET;
-        condition.conditionValue = FWP_CONDITION_VALUE0 {
-            r#type: FWP_UINT32,
-            Anonymous: FWP_CONDITION_VALUE0_0 {
-                uint32: FWP_CONDITION_FLAG_IS_LOOPBACK,
-            },
-        };
-        condition
-    };
-    let dns = || {
-        // SAFETY: FWPM_FILTER_CONDITION0 is plain C data for which all-zero is valid.
-        let mut condition: FWPM_FILTER_CONDITION0 = unsafe { std::mem::zeroed() };
-        condition.fieldKey = FWPM_CONDITION_IP_REMOTE_PORT;
-        condition.matchType = FWP_MATCH_EQUAL;
-        condition.conditionValue = FWP_CONDITION_VALUE0 {
-            r#type: FWP_UINT16,
-            Anonymous: FWP_CONDITION_VALUE0_0 { uint16: DNS_PORT },
-        };
-        condition
-    };
+    add_account_filters(engine, blob_ptr)
+}
+
+fn add_account_filters(engine: &Engine, blob: *mut FWP_BYTE_BLOB) -> Result<(), String> {
     let mut result = Ok(());
     for layer in [
         FWPM_LAYER_ALE_AUTH_CONNECT_V4,
@@ -422,7 +392,7 @@ fn block_network(session: &mut Session) -> Result<(), String> {
                 layer,
                 FWP_ACTION_BLOCK,
                 DNS_BLOCK_WEIGHT,
-                &mut [for_user(), dns()],
+                &mut [account_condition(blob), dns_condition()],
             )
         });
     }
@@ -439,7 +409,7 @@ fn block_network(session: &mut Session) -> Result<(), String> {
                     layer,
                     FWP_ACTION_BLOCK,
                     BLOCK_WEIGHT,
-                    &mut [for_user()],
+                    &mut [account_condition(blob)],
                 )
             })
             .and_then(|()| {
@@ -448,11 +418,49 @@ fn block_network(session: &mut Session) -> Result<(), String> {
                     layer,
                     FWP_ACTION_PERMIT,
                     PERMIT_WEIGHT,
-                    &mut [for_user(), loopback()],
+                    &mut [account_condition(blob), loopback_condition()],
                 )
             });
     }
     result
+}
+
+fn account_condition(blob: *mut FWP_BYTE_BLOB) -> FWPM_FILTER_CONDITION0 {
+    // SAFETY: FWPM_FILTER_CONDITION0 is plain C data for which all-zero is valid.
+    let mut condition: FWPM_FILTER_CONDITION0 = unsafe { core::mem::zeroed() };
+    condition.fieldKey = FWPM_CONDITION_ALE_USER_ID;
+    condition.matchType = FWP_MATCH_EQUAL;
+    condition.conditionValue = FWP_CONDITION_VALUE0 {
+        r#type: FWP_SECURITY_DESCRIPTOR_TYPE,
+        Anonymous: FWP_CONDITION_VALUE0_0 { sd: blob },
+    };
+    condition
+}
+
+fn loopback_condition() -> FWPM_FILTER_CONDITION0 {
+    // SAFETY: FWPM_FILTER_CONDITION0 is plain C data for which all-zero is valid.
+    let mut condition: FWPM_FILTER_CONDITION0 = unsafe { core::mem::zeroed() };
+    condition.fieldKey = FWPM_CONDITION_FLAGS;
+    condition.matchType = FWP_MATCH_FLAGS_ALL_SET;
+    condition.conditionValue = FWP_CONDITION_VALUE0 {
+        r#type: FWP_UINT32,
+        Anonymous: FWP_CONDITION_VALUE0_0 {
+            uint32: FWP_CONDITION_FLAG_IS_LOOPBACK,
+        },
+    };
+    condition
+}
+
+fn dns_condition() -> FWPM_FILTER_CONDITION0 {
+    // SAFETY: FWPM_FILTER_CONDITION0 is plain C data for which all-zero is valid.
+    let mut condition: FWPM_FILTER_CONDITION0 = unsafe { core::mem::zeroed() };
+    condition.fieldKey = FWPM_CONDITION_IP_REMOTE_PORT;
+    condition.matchType = FWP_MATCH_EQUAL;
+    condition.conditionValue = FWP_CONDITION_VALUE0 {
+        r#type: FWP_UINT16,
+        Anonymous: FWP_CONDITION_VALUE0_0 { uint16: DNS_PORT },
+    };
+    condition
 }
 
 fn enable_debug_privilege() -> Result<(), String> {
@@ -498,8 +506,8 @@ fn dns_client_pid() -> Result<u32, String> {
     let manager = ServiceHandle::new(raw, "the service manager")?;
     let name = wide("Dnscache");
     // SAFETY: manager is open and name outlives the call; a null result is checked.
-    let raw = unsafe { OpenServiceW(manager.0, name.as_ptr(), SERVICE_QUERY_STATUS) };
-    let service = ServiceHandle::new(raw, "the Dnscache service")?;
+    let service_raw = unsafe { OpenServiceW(manager.0, name.as_ptr(), SERVICE_QUERY_STATUS) };
+    let service = ServiceHandle::new(service_raw, "the Dnscache service")?;
     let mut status = [0u32; 9];
     let mut needed = 0u32;
     // SAFETY: service is open and status is a buffer of the size passed.
@@ -507,8 +515,8 @@ fn dns_client_pid() -> Result<u32, String> {
         QueryServiceStatusEx(
             service.0,
             SC_STATUS_PROCESS_INFO,
-            status.as_mut_ptr() as *mut u8,
-            std::mem::size_of_val(&status) as u32,
+            status.as_mut_ptr().cast(),
+            core::mem::size_of_val(&status) as u32,
             &mut needed,
         )
     } != 0;
@@ -563,7 +571,7 @@ fn find_dns_port() -> Result<OwnedHandle, String> {
 
 fn set_port_access(port: BorrowedHandle<'_>, sid: *mut c_void, mode: i32) -> Result<(), String> {
     let _lock = NamedLock::acquire(DNS_PORT_LOCK)?;
-    let port = port.as_raw_handle();
+    let raw_port = port.as_raw_handle();
     let mut old: *mut ACL = null_mut();
     let mut descriptor = LocalMem::<c_void>::null();
     let mut merged = LocalMem::<ACL>::null();
@@ -573,7 +581,7 @@ fn set_port_access(port: BorrowedHandle<'_>, sid: *mut c_void, mode: i32) -> Res
         // SAFETY: port is an open handle; old and descriptor are valid out-pointers.
         unsafe {
             GetSecurityInfo(
-                port,
+                raw_port,
                 SE_KERNEL_OBJECT,
                 DACL_SECURITY_INFORMATION,
                 null_mut(),
@@ -604,7 +612,7 @@ fn set_port_access(port: BorrowedHandle<'_>, sid: *mut c_void, mode: i32) -> Res
             // SAFETY: port is an open handle and merged is the ACL built above.
             unsafe {
                 SetSecurityInfo(
-                    port,
+                    raw_port,
                     SE_KERNEL_OBJECT,
                     DACL_SECURITY_INFORMATION,
                     null_mut(),
@@ -639,8 +647,8 @@ fn check_dns_client(session: &Session) -> Result<(), String> {
 
 fn spawn(config: &Config, session: &Session, password: &str) -> Result<i32, String> {
     // SAFETY: STARTUPINFOW is plain C data for which all-zero is valid.
-    let mut startup: STARTUPINFOW = unsafe { std::mem::zeroed() };
-    startup.cb = std::mem::size_of::<STARTUPINFOW>() as u32;
+    let mut startup: STARTUPINFOW = unsafe { core::mem::zeroed() };
+    startup.cb = core::mem::size_of::<STARTUPINFOW>() as u32;
     startup.dwFlags = STARTF_USESTDHANDLES;
     [startup.hStdInput, startup.hStdOutput, startup.hStdError] = std_handles();
     let parent: Vec<(String, String)> = std::env::vars_os()
@@ -652,27 +660,27 @@ fn spawn(config: &Config, session: &Session, password: &str) -> Result<i32, Stri
         })
         .collect();
     let (environment, _) = environment(&parent, &user_defaults()?);
-    let cwd = std::env::current_dir().map_err(|err| format!("cannot read the directory: {err}"))?;
-    let cwd = wide(&cwd.to_string_lossy());
+    let dir = std::env::current_dir().map_err(|err| format!("cannot read the directory: {err}"))?;
+    let cwd = wide(&dir.to_string_lossy());
     check_dns_client(session)?;
     let mut line = wide(&logon_command_line(&config.command)?);
     let domain = wide(".");
-    let password = wide(password);
+    let password_wide = wide(password);
     // SAFETY: PROCESS_INFORMATION is plain C data for which all-zero is valid.
-    let mut info: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
-    let mut attempts = 0;
+    let mut info: PROCESS_INFORMATION = unsafe { core::mem::zeroed() };
+    let mut attempts = 0_u32;
     let created = loop {
         // SAFETY: the strings are NUL-terminated and outlive the call; line is writable.
         let created = unsafe {
             CreateProcessWithLogonW(
                 session.user.as_ptr(),
                 domain.as_ptr(),
-                password.as_ptr(),
+                password_wide.as_ptr(),
                 LOGON_WITH_PROFILE,
                 null(),
                 line.as_mut_ptr(),
                 CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
-                environment.as_ptr() as *const c_void,
+                environment.as_ptr().cast(),
                 cwd.as_ptr(),
                 &startup,
                 &mut info,
@@ -713,17 +721,18 @@ fn spawn(config: &Config, session: &Session, password: &str) -> Result<i32, Stri
     wait_exit(process.as_handle())
 }
 
+/// Runs the command as the run account.
 pub fn run(config: &Config) -> Result<i32, String> {
     let mut session = Session {
-        user: wide(&user_name(&config.name)),
+        acl_paths: Vec::new(),
         created: false,
+        dns_pid: 0,
+        dns_port: None,
+        engine: None,
+        job: None,
         sid: Vec::new(),
         sid_text: String::new(),
-        job: None,
-        acl_paths: Vec::new(),
-        engine: None,
-        dns_port: None,
-        dns_pid: 0,
+        user: wide(&user_name(&config.name)),
     };
     let password = random_password()?;
     create_user(&mut session, &password)?;
@@ -733,11 +742,11 @@ pub fn run(config: &Config) -> Result<i32, String> {
         deny_dns_client(&mut session)?;
     }
     if let Some(group) = &config.group {
-        for group in [group.as_str(), HOST_GROUP] {
+        for target in [group.as_str(), HOST_GROUP] {
             add_member(
                 &session.user,
-                group,
-                &format!("adding the account to {group}"),
+                target,
+                &format!("adding the account to {target}"),
             )?;
         }
     } else {
@@ -761,6 +770,7 @@ fn acl_entries(config: &Config) -> impl Iterator<Item = (&String, i32)> {
         .chain(config.denies.iter().map(|path| (path, DENY_ACCESS)))
 }
 
+/// Creates the local group and grants its ACL entries.
 pub fn setup_group(config: &Config) -> Result<i32, String> {
     let group = config.group.as_deref().ok_or("no group to set up")?;
     remove_stale_groups(config, group);
@@ -793,7 +803,7 @@ fn create_group(group: &str) -> Result<Vec<u16>, String> {
         lgrpi0_name: info_name.as_mut_ptr(),
     };
     // SAFETY: info is a valid LOCALGROUP_INFO_0 whose name outlives the call.
-    let code = unsafe { NetLocalGroupAdd(null(), 0, &info as *const _ as *const u8, null_mut()) };
+    let code = unsafe { NetLocalGroupAdd(null(), 0, core::ptr::from_ref(&info).cast(), null_mut()) };
     if code == ERROR_ACCESS_DENIED {
         return Err(
             "NetLocalGroupAdd failed with error 5: the user backend must run elevated (as administrator)"
@@ -806,6 +816,7 @@ fn create_group(group: &str) -> Result<Vec<u16>, String> {
     Ok(name)
 }
 
+/// Adds the host-wide deny entries for the configured paths.
 pub fn ensure_host_denies(config: &Config) -> Result<i32, String> {
     with_acl_lock(HOST_DENIES_LOCK, || {
         let sid = account_sid(&create_group(HOST_GROUP)?)?;
@@ -820,9 +831,9 @@ pub fn ensure_host_denies(config: &Config) -> Result<i32, String> {
                 pending.push(path.clone());
             }
         }
-        let pending = host_config(pending);
+        let pending_config = host_config(pending);
         let mut first = Ok(0);
-        for (path, _, millis, result) in in_waves(&pending, &sid, set_access) {
+        for (path, _, millis, result) in in_waves(&pending_config, &sid, set_access) {
             match result {
                 Ok(()) => {
                     println!("acl deny {path}: {millis}ms");
@@ -840,6 +851,7 @@ pub fn ensure_host_denies(config: &Config) -> Result<i32, String> {
     })
 }
 
+/// Removes the host-wide deny entries for the configured paths.
 pub fn remove_host_denies(config: &Config) -> Result<i32, String> {
     with_acl_lock(HOST_DENIES_LOCK, || {
         let sid = account_sid(&wide(HOST_GROUP))?;
@@ -902,6 +914,7 @@ fn write_host_denies(list: &std::path::Path, keys: &[String]) -> Result<(), Stri
         .map_err(|err| format!("cannot write {}: {err}", list.display()))
 }
 
+/// Revokes the group's ACL entries and deletes the local group.
 pub fn teardown_group(config: &Config) -> Result<i32, String> {
     let group = config.group.as_deref().ok_or("no group to tear down")?;
     let name = wide(group);
@@ -952,10 +965,10 @@ fn in_waves<'a>(
                 .iter()
                 .filter_map(|&at| {
                     let &(path, mode) = entries.get(at)?;
-                    let mut sid = sid.to_vec();
+                    let mut own_sid = sid.to_vec();
                     let thread = scope.spawn(move || {
                         let start = Instant::now();
-                        let result = step(path, sid.as_mut_ptr() as *mut c_void, mode);
+                        let result = step(path, own_sid.as_mut_ptr().cast(), mode);
                         (start.elapsed().as_millis(), result)
                     });
                     Some((at, path, thread))
@@ -1036,7 +1049,7 @@ fn local_groups() -> Result<Vec<String>, String> {
         if !buffer.0.is_null() && (code == 0 || code == ERROR_MORE_DATA) {
             // SAFETY: buffer holds read LOCALGROUP_INFO_0 entries written by NetLocalGroupEnum.
             let entries = unsafe {
-                std::slice::from_raw_parts(buffer.0 as *const LOCALGROUP_INFO_0, read as usize)
+                core::slice::from_raw_parts(buffer.0 as *const LOCALGROUP_INFO_0, read as usize)
             };
             for entry in entries {
                 // SAFETY: each lgrpi0_name is a NUL-terminated string inside the enum buffer.
@@ -1092,15 +1105,15 @@ fn own_entries(acl: *mut ACL, sid: *const c_void) -> Vec<(u32, u8)> {
         if unsafe { GetAce(acl, index, &mut ace) } == 0 {
             continue;
         }
-        let ace = ace as *mut ACCESS_ALLOWED_ACE;
+        let allowed = ace.cast::<ACCESS_ALLOWED_ACE>();
         // SAFETY: GetAce returned a valid ACE pointer, which starts with an ACE header.
-        let header = unsafe { (*ace).Header };
+        let header = unsafe { (*allowed).Header };
         if matches!(
             header.AceType,
             ACCESS_ALLOWED_ACE_TYPE | ACCESS_DENIED_ACE_TYPE
         ) && u32::from(header.AceFlags) & INHERITED_ACE == 0
             // SAFETY: ace has a SID at SidStart and sid points to a valid SID.
-            && unsafe { EqualSid(&raw mut (*ace).SidStart as *mut c_void, sid as *mut c_void) } != 0
+            && unsafe { EqualSid((&raw mut (*allowed).SidStart).cast(), sid.cast_mut()) } != 0
         {
             found.push((index, header.AceType));
         }
@@ -1110,7 +1123,7 @@ fn own_entries(acl: *mut ACL, sid: *const c_void) -> Vec<(u32, u8)> {
 
 fn has_explicit_deny(path: &str, sid: &[u8]) -> Result<bool, String> {
     let (acl, _descriptor) = read_acl(path)?;
-    Ok(own_entries(acl, sid.as_ptr() as *const c_void)
+    Ok(own_entries(acl, sid.as_ptr().cast())
         .iter()
         .any(|(_, kind)| *kind == ACCESS_DENIED_ACE_TYPE))
 }

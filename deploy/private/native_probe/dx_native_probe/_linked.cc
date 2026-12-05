@@ -7,6 +7,8 @@ extern "C" int dx_probe_add(int lhs, int rhs);
 
 namespace {
 
+constexpr Py_ssize_t kNoModuleState = -1;
+
 PyObject *Add(PyObject * /*self*/, PyObject *args) {
   int lhs = 0;
   int rhs = 0;
@@ -24,7 +26,7 @@ PyMODINIT_FUNC PyInit__linked() {
       {nullptr, nullptr, 0, nullptr},
   }};
   static PyModuleDef module = {
-      PyModuleDef_HEAD_INIT, "_linked", nullptr, -1, methods.data(),
+      PyModuleDef_HEAD_INIT, "_linked", nullptr, kNoModuleState, methods.data(),
   };
   return PyModule_Create(&module);
 }

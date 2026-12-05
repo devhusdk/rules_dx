@@ -55,8 +55,8 @@ pub fn parse_yamlfmt(
     }
     if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {} with no diagnostics", code_name(code)),
+            tool: TOOL,
         });
     }
     Ok(findings)
@@ -69,8 +69,8 @@ fn failure(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
     });
     let Some((file, message)) = located else {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("error without a known file: {line}"),
+            tool: TOOL,
         });
     };
     let row = message

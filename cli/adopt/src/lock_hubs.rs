@@ -213,16 +213,16 @@ impl Planner<'_> {
             .flatten()
             .filter_map(|item| item.as_str())
         {
-            let member = clean_rel(member);
-            if member.contains(['*', '?', '[']) {
+            let rel = clean_rel(member);
+            if rel.contains(['*', '?', '[']) {
                 self.notes.push(format!(
-                    "{manifest} member \"{member}\" is a glob; add its {manifest} to crate.from_cargo manifests"
+                    "{manifest} member \"{rel}\" is a glob; add its {manifest} to crate.from_cargo manifests"
                 ));
-            } else if member != "." && self.exists(&format!("{member}/{manifest}")) {
-                manifests.push(format!("//{member}:{manifest}"));
-            } else if member != "." {
+            } else if rel != "." && self.exists(&format!("{rel}/{manifest}")) {
+                manifests.push(format!("//{rel}:{manifest}"));
+            } else if rel != "." {
                 self.notes
-                    .push(format!("{manifest} member \"{member}\" has no {manifest}"));
+                    .push(format!("{manifest} member \"{rel}\" has no {manifest}"));
             }
         }
         Ok(manifests)
@@ -355,11 +355,11 @@ impl Planner<'_> {
             };
             if existing
                 .iter()
-                .any(|(_, known)| known.as_deref() == Some(&lock))
+                .any(|entry| entry.1.as_deref() == Some(&lock))
             {
                 continue;
             }
-            if existing.iter().any(|(name, _)| *name == hub) {
+            if existing.iter().any(|entry| entry.0 == hub) {
                 self.notes.push(format!(
                     "npm.npm_translate_lock \"{hub}\" reads another lock; {} in {} not wired",
                     lock_of("npm")?,
@@ -383,8 +383,8 @@ impl Planner<'_> {
         if tags.is_empty() {
             return Ok(());
         }
-        let hubs: Vec<&str> = hubs.iter().map(String::as_str).collect();
-        self.add(npm, &tags, &hubs)
+        let hub_names: Vec<&str> = hubs.iter().map(String::as_str).collect();
+        self.add(npm, &tags, &hub_names)
     }
 
     fn pub_(&mut self) -> Result<(), AdoptError> {
@@ -521,11 +521,11 @@ impl Planner<'_> {
 
     fn add(&mut self, eco: &Hub, tags: &[NewTag], hubs: &[&str]) -> Result<(), AdoptError> {
         let file = ModuleFile::parse(&self.text).map_err(refuse)?;
-        let binding = if let Some((name, _)) = file
+        let binding = if let Some(first) = file
             .extension_bindings(&eco.extension, &eco.ecosystem)
             .first()
         {
-            (*name).to_owned()
+            first.0.to_owned()
         } else {
             let taken: Vec<&str> = file
                 .calls_named("use_extension")
@@ -557,8 +557,8 @@ fn binds_name(file: &ModuleFile, eco: &Hub) -> bool {
         .map(|(name, _)| name)
         .collect();
     file.calls_named("use_repo").any(|call| {
-        matches!(call.positional.first(), Some(Value::Ident(ident)) if bindings.contains(&ident.as_str()))
-            && (call.named.iter().any(|(alias, _)| *alias == eco.hub)
+        matches!(call.positional.first(), Some(&Value::Ident(ref ident)) if bindings.contains(&ident.as_str()))
+            && (call.named.iter().any(|entry| entry.0 == eco.hub)
                 || call
                     .positional
                     .iter()
@@ -674,7 +674,7 @@ pub(crate) fn pinned_by_rules_jvm_external(root: &Path, locks: &[String]) -> boo
         fs::read(root.join(lock))
             .ok()
             .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-            .is_some_and(|lock| lock.get("__INPUT_ARTIFACTS_HASH").is_some())
+            .is_some_and(|value| value.get("__INPUT_ARTIFACTS_HASH").is_some())
     })
 }
 
@@ -742,16 +742,16 @@ fn plan_with(
     let files: Vec<&ModuleFile> = loaded.iter().map(|(_, file)| file).collect();
 
     let mut plan = Planner {
-        root,
         files: &files,
-        text: text.clone(),
         notes: Vec::new(),
+        root,
+        text: text.clone(),
     };
     run(&mut plan)?;
     let edit = (plan.text != text).then(|| ModuleEdit {
-        path: MODULE_FILE.to_owned(),
-        old: text,
         new: plan.text.clone(),
+        old: text,
+        path: MODULE_FILE.to_owned(),
     });
     Ok(LockHubs {
         edit,
@@ -801,9 +801,9 @@ pub fn resolver_sets(root: &Path) -> Result<Vec<ResolverSet>, AdoptError> {
         let dir = dependency_sets::manifest_dir(&set.manifests);
         if root_match(&root.join(&dir), &hub.manifest).is_some() {
             out.push(ResolverSet {
-                name: set.name,
                 dir,
                 manifest: &hub.manifest,
+                name: set.name,
                 resolver,
             });
         }

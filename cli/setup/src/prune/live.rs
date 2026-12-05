@@ -15,10 +15,10 @@ use std::ffi::OsStr;
 /// `LiveHexes`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LiveHexes {
-    /// Setup.
-    pub setup: Vec<String>,
     /// Generations.
     pub generations: Vec<GenerationView>,
+    /// Setup.
+    pub setup: Vec<String>,
 }
 
 /// `LiveObservation`.
@@ -26,13 +26,10 @@ pub struct LiveHexes {
 pub enum LiveObservation {
     /// Known.
     Known(LiveHexes),
-    /// Unknown.
-    /// Unknown.
-    /// Unknown.
-    Unknown { partial: LiveHexes, reason: String },
-    /// Unavailable.
     /// Unavailable.
     Unavailable { reason: String },
+    /// Unknown.
+    Unknown { partial: LiveHexes, reason: String },
 }
 
 fn classify_managed_path(
@@ -46,32 +43,36 @@ fn classify_managed_path(
         return (None, None);
     };
     let mut components = relative.components();
-    let (Some(root), Some(name)) = (components.next(), components.next()) else {
+    let (Some(root_component), Some(name_component)) = (components.next(), components.next())
+    else {
         return (None, None);
     };
-    let (Some(root), Some(name)) = (root.as_os_str().to_str(), name.as_os_str().to_str()) else {
+    let (Some(root), Some(listed)) = (
+        root_component.as_os_str().to_str(),
+        name_component.as_os_str().to_str(),
+    ) else {
         return (None, None);
     };
-    let name = name.strip_suffix(DELETED_SUFFIX).unwrap_or(name);
-    if GenerationId::new(name).is_err() {
+    let hex = listed.strip_suffix(DELETED_SUFFIX).unwrap_or(listed);
+    if GenerationId::new(hex).is_err() {
         return (None, None);
     }
     if root == SETUPS_DIR_NAME {
-        (Some(name.to_owned()), None)
+        (Some(hex.to_owned()), None)
     } else if root == ENVIRONMENTS_DIR_NAME {
         (
             None,
             Some(GenerationView {
+                hex: hex.to_owned(),
                 kind: GenerationUse::Environment,
-                hex: name.to_owned(),
             }),
         )
     } else if root == GENERATED_DIR_NAME {
         (
             None,
             Some(GenerationView {
+                hex: hex.to_owned(),
                 kind: GenerationUse::Generated,
-                hex: name.to_owned(),
             }),
         )
     } else {
@@ -104,8 +105,8 @@ fn denied(error: &io::Error) -> bool {
 
 trait ProcFs {
     fn list_names(&self, dir: &Path) -> io::Result<Vec<io::Result<OsString>>>;
-    fn read_link(&self, path: &Path) -> io::Result<PathBuf>;
     fn read(&self, path: &Path) -> io::Result<Vec<u8>>;
+    fn read_link(&self, path: &Path) -> io::Result<PathBuf>;
 }
 
 struct RealProcFs;
@@ -113,16 +114,16 @@ struct RealProcFs;
 impl ProcFs for RealProcFs {
     fn list_names(&self, dir: &Path) -> io::Result<Vec<io::Result<OsString>>> {
         Ok(fs::read_dir(dir)?
-            .map(|entry| entry.map(|entry| entry.file_name()))
+            .map(|result| result.map(|entry| entry.file_name()))
             .collect())
-    }
-
-    fn read_link(&self, path: &Path) -> io::Result<PathBuf> {
-        fs::read_link(path)
     }
 
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
         fs::read(path)
+    }
+
+    fn read_link(&self, path: &Path) -> io::Result<PathBuf> {
+        fs::read_link(path)
     }
 }
 
@@ -154,8 +155,8 @@ fn read_targets(
         targets.extend(checked(&path, proc.read_link(&path))?);
     }
     let fd_dir = dir.join("fd");
-    for fd in checked(&fd_dir, proc.list_names(&fd_dir))?.unwrap_or_default() {
-        let Some(fd) = checked(&fd_dir, fd)? else {
+    for entry in checked(&fd_dir, proc.list_names(&fd_dir))?.unwrap_or_default() {
+        let Some(fd) = checked(&fd_dir, entry)? else {
             continue;
         };
         let path = fd_dir.join(fd);
@@ -187,8 +188,8 @@ fn observe_process(
         if let Some(hex) = setup {
             live.setup.push(hex);
         }
-        if let Some(generation) = generation {
-            live.generations.push(generation);
+        if let Some(view) = generation {
+            live.generations.push(view);
         }
     }
     match outcome {
@@ -206,7 +207,7 @@ pub fn scan_live_observation(proc_root: &Path, dx_dir: &Path) -> LiveObservation
 
 fn scan_with(proc: &dyn ProcFs, proc_root: &Path, dx_dir: &Path) -> LiveObservation {
     let names = match proc.list_names(proc_root) {
-        Ok(names) => names,
+        Ok(listed) => listed,
         Err(error) => {
             return LiveObservation::Unavailable {
                 reason: format!("cannot list {}: {error}", proc_root.display()),
@@ -220,8 +221,8 @@ fn scan_with(proc: &dyn ProcFs, proc_root: &Path, dx_dir: &Path) -> LiveObservat
     }
     let mut live = LiveHexes::default();
     let mut unreadable: Vec<String> = Vec::new();
-    for name in names {
-        let name = match name {
+    for entry in names {
+        let name = match entry {
             Ok(name) => name,
             Err(error) if gone(&error) => continue,
             Err(error) => {
@@ -251,10 +252,10 @@ fn scan_with(proc: &dyn ProcFs, proc_root: &Path, dx_dir: &Path) -> LiveObservat
     };
     let mut reason = first.clone();
     if unreadable.len() > 1 {
-        reason.push_str(&format!(
-            " (+{} more unreadable processes)",
+        reason = format!(
+            "{reason} (+{} more unreadable processes)",
             unreadable.len() - 1
-        ));
+        );
     }
     LiveObservation::Unknown {
         partial: live,
@@ -309,10 +310,10 @@ fn collect_inventory_with(
     previous: Option<&str>,
 ) -> Result<CollectedInventory, Failure> {
     let dx_dir = state::local_dir(workspace_root);
-    let (live, observation_unknown, previous) = match scan_with(proc, proc_root, &dx_dir) {
+    let (live, observation_unknown, kept_previous) = match scan_with(proc, proc_root, &dx_dir) {
         LiveObservation::Known(live) => (live, false, previous),
-        LiveObservation::Unavailable { reason: _ } => (LiveHexes::default(), true, previous),
-        LiveObservation::Unknown { partial, reason: _ } => (partial, true, None),
+        LiveObservation::Unavailable { .. } => (LiveHexes::default(), true, previous),
+        LiveObservation::Unknown { partial, .. } => (partial, true, None),
     };
     let mut inventory = collect_inventory(workspace_root, &[], &[])?;
     let leased = leased_generation_hexes(workspace_root, &inventory.generations)?;
@@ -327,14 +328,16 @@ fn collect_inventory_with(
     inventory.active_setup_hexes = live.setup;
     inventory.active_generation_hexes = generations;
     inventory.observation_unknown = observation_unknown;
-    inventory.previous_hex = previous.map(str::to_owned);
+    inventory.previous_hex = kept_previous.map(str::to_owned);
     Ok(inventory)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::prune::fixtures::*;
+    use crate::prune::fixtures::{
+        digest, pair_env_gen, setup_pair, stage_symlink, two_record_workspace, workspace_of,
+    };
     use core::time::Duration;
     use dx_path::state;
     use std::collections::HashMap;
@@ -354,19 +357,15 @@ mod tests {
     #[test]
     fn scan_missing_proc_root_reports_unavailable_not_idle() {
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-scan-missing-").unwrap();
-            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
-            __scratch
+            let made = dx_test_scratch::scratch("dx-prune-test-scan-missing-").unwrap();
+            fs::create_dir_all(made.path().join("ws")).expect("create workspace");
+            made
         };
         let root = scratch.path().to_path_buf();
         let dx_dir = state::local_dir(&workspace_of(&root));
         match scan_live_observation(&root.join("no-such-proc"), &dx_dir) {
             LiveObservation::Unavailable { reason } => assert_ne!(reason, ""),
-            other @ (LiveObservation::Known(_)
-            | LiveObservation::Unknown {
-                partial: _,
-                reason: _,
-            }) => {
+            other @ (LiveObservation::Known(_) | LiveObservation::Unknown { .. }) => {
                 panic!("a missing proc root is unavailable, never idle: {other:?}")
             }
         }
@@ -376,21 +375,17 @@ mod tests {
     #[test]
     fn scan_file_proc_root_reports_unavailable() {
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-scan-file-").unwrap();
-            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
-            __scratch
+            let made = dx_test_scratch::scratch("dx-prune-test-scan-file-").unwrap();
+            fs::create_dir_all(made.path().join("ws")).expect("create workspace");
+            made
         };
         let root = scratch.path().to_path_buf();
         let dx_dir = state::local_dir(&workspace_of(&root));
         let blocker = root.join("proc");
         fs::write(&blocker, "not a directory").expect("blocker file");
         match scan_live_observation(&blocker, &dx_dir) {
-            LiveObservation::Unavailable { reason: _ } => {}
-            other @ (LiveObservation::Known(_)
-            | LiveObservation::Unknown {
-                partial: _,
-                reason: _,
-            }) => {
+            LiveObservation::Unavailable { .. } => {}
+            other @ (LiveObservation::Known(_) | LiveObservation::Unknown { .. }) => {
                 panic!("a file proc root is unavailable, never idle: {other:?}")
             }
         }
@@ -400,9 +395,9 @@ mod tests {
     #[test]
     fn scan_ignores_non_numeric_entries() {
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-scan-nonnumeric-").unwrap();
-            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
-            __scratch
+            let made = dx_test_scratch::scratch("dx-prune-test-scan-nonnumeric-").unwrap();
+            fs::create_dir_all(made.path().join("ws")).expect("create workspace");
+            made
         };
         let root = scratch.path().to_path_buf();
         let workspace = workspace_of(&root);
@@ -418,11 +413,7 @@ mod tests {
         );
         match scan_live_observation(&proc_root, &dx_dir) {
             LiveObservation::Known(live) => assert_eq!(live, LiveHexes::default()),
-            other @ (LiveObservation::Unknown {
-                partial: _,
-                reason: _,
-            }
-            | LiveObservation::Unavailable { reason: _ }) => {
+            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
                 panic!("a listed proc root is known: {other:?}")
             }
         }
@@ -432,9 +423,9 @@ mod tests {
     #[test]
     fn scan_reports_cwd_and_fd_targets_under_managed_roots() {
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-scan-live-").unwrap();
-            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
-            __scratch
+            let made = dx_test_scratch::scratch("dx-prune-test-scan-live-").unwrap();
+            fs::create_dir_all(made.path().join("ws")).expect("create workspace");
+            made
         };
         let root = scratch.path().to_path_buf();
         let workspace = workspace_of(&root);
@@ -457,11 +448,7 @@ mod tests {
         );
         let live = match scan_live_observation(&proc_root, &dx_dir) {
             LiveObservation::Known(live) => live,
-            other @ (LiveObservation::Unknown {
-                partial: _,
-                reason: _,
-            }
-            | LiveObservation::Unavailable { reason: _ }) => {
+            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
                 panic!("a listed proc root is known: {other:?}")
             }
         };
@@ -470,12 +457,12 @@ mod tests {
             live.generations,
             vec![
                 GenerationView {
-                    kind: GenerationUse::Environment,
                     hex: env_hex,
+                    kind: GenerationUse::Environment,
                 },
                 GenerationView {
-                    kind: GenerationUse::Generated,
                     hex: gen_hex,
+                    kind: GenerationUse::Generated,
                 },
             ]
         );
@@ -485,9 +472,9 @@ mod tests {
     #[test]
     fn scan_trims_deleted_suffix_and_ignores_unmanaged_paths() {
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-scan-edge-").unwrap();
-            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
-            __scratch
+            let made = dx_test_scratch::scratch("dx-prune-test-scan-edge-").unwrap();
+            fs::create_dir_all(made.path().join("ws")).expect("create workspace");
+            made
         };
         let root = scratch.path().to_path_buf();
         let workspace = workspace_of(&root);
@@ -514,11 +501,7 @@ mod tests {
         );
         let live = match scan_live_observation(&proc_root, &dx_dir) {
             LiveObservation::Known(live) => live,
-            other @ (LiveObservation::Unknown {
-                partial: _,
-                reason: _,
-            }
-            | LiveObservation::Unavailable { reason: _ }) => {
+            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
                 panic!("a listed proc root is known: {other:?}")
             }
         };
@@ -526,8 +509,8 @@ mod tests {
         assert_eq!(
             live.generations,
             vec![GenerationView {
-                kind: GenerationUse::Environment,
                 hex: env_hex,
+                kind: GenerationUse::Environment,
             }]
         );
         dx_atomic_fs::discard_dir(&root);
@@ -536,9 +519,9 @@ mod tests {
     #[test]
     fn scan_dedupes_and_sorts_across_processes() {
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-scan-dedupe-").unwrap();
-            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
-            __scratch
+            let made = dx_test_scratch::scratch("dx-prune-test-scan-dedupe-").unwrap();
+            fs::create_dir_all(made.path().join("ws")).expect("create workspace");
+            made
         };
         let root = scratch.path().to_path_buf();
         let workspace = workspace_of(&root);
@@ -561,11 +544,7 @@ mod tests {
         );
         let live = match scan_live_observation(&proc_root, &dx_dir) {
             LiveObservation::Known(live) => live,
-            other @ (LiveObservation::Unknown {
-                partial: _,
-                reason: _,
-            }
-            | LiveObservation::Unavailable { reason: _ }) => {
+            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
                 panic!("a listed proc root is known: {other:?}")
             }
         };
@@ -574,12 +553,12 @@ mod tests {
             live.generations,
             vec![
                 GenerationView {
-                    kind: GenerationUse::Generated,
                     hex: low,
+                    kind: GenerationUse::Generated,
                 },
                 GenerationView {
-                    kind: GenerationUse::Generated,
                     hex: high,
+                    kind: GenerationUse::Generated,
                 },
             ]
         );
@@ -589,9 +568,9 @@ mod tests {
     #[test]
     fn with_scan_matches_plain_inventory_without_live_processes() {
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-with-scan-").unwrap();
-            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
-            __scratch
+            let made = dx_test_scratch::scratch("dx-prune-test-with-scan-").unwrap();
+            fs::create_dir_all(made.path().join("ws")).expect("create workspace");
+            made
         };
         let root = scratch.path().to_path_buf();
         let (workspace, stale_hex, _) = two_record_workspace(&root);
@@ -608,9 +587,9 @@ mod tests {
     #[test]
     fn unknown_observation_preserves_unobserved_state_by_default() {
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-unknown-").unwrap();
-            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
-            __scratch
+            let made = dx_test_scratch::scratch("dx-prune-test-unknown-").unwrap();
+            fs::create_dir_all(made.path().join("ws")).expect("create workspace");
+            made
         };
         let root = scratch.path().to_path_buf();
         let (workspace, stale_hex, _) = two_record_workspace(&root);
@@ -648,7 +627,7 @@ mod tests {
                 assert_eq!(partial.setup, vec![hex]);
                 assert!(reason.contains("11"), "{reason}");
             }
-            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { reason: _ }) => {
+            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { .. }) => {
                 panic!("an unreadable process is unknown: {other:?}")
             }
         }
@@ -663,10 +642,10 @@ mod tests {
         fs::create_dir_all(proc_root.join("12")).expect("pid dir");
         fs::write(proc_root.join("12").join("fd"), "not a dir").expect("fd file");
         match scan_live_observation(&proc_root, &dx_dir) {
-            LiveObservation::Unknown { reason, partial: _ } => {
+            LiveObservation::Unknown { reason, .. } => {
                 assert!(reason.contains("12"), "{reason}")
             }
-            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { reason: _ }) => {
+            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { .. }) => {
                 panic!("an unreadable fd dir is unknown: {other:?}")
             }
         }
@@ -681,11 +660,7 @@ mod tests {
         fs::create_dir_all(proc_root.join("13")).expect("pid dir");
         match scan_live_observation(&proc_root, &dx_dir) {
             LiveObservation::Known(live) => assert_eq!(live, LiveHexes::default()),
-            other @ (LiveObservation::Unknown {
-                partial: _,
-                reason: _,
-            }
-            | LiveObservation::Unavailable { reason: _ }) => {
+            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
                 panic!("gone process is skipped: {other:?}")
             }
         }
@@ -731,19 +706,15 @@ mod tests {
         let proc_root = root.join("proc");
         stage_process(&proc_root, "77", None, &[&env_dir.join("x")]);
         let expected = vec![GenerationView {
-            kind: GenerationUse::Environment,
             hex: env_hex,
+            kind: GenerationUse::Environment,
         }];
         for dx_dir in [state::local_dir(&link.join("ws")), real_dx_dir] {
             match scan_live_observation(&proc_root, &dx_dir) {
                 LiveObservation::Known(live) => {
                     assert_eq!(live.generations, expected, "{}", dx_dir.display());
                 }
-                other @ (LiveObservation::Unknown {
-                    partial: _,
-                    reason: _,
-                }
-                | LiveObservation::Unavailable { reason: _ }) => {
+                other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
                     panic!("a listed proc root is known: {other:?}")
                 }
             }
@@ -757,11 +728,7 @@ mod tests {
         let dx_dir = state::local_dir(&workspace_of(scratch.path()));
         match scan_live_observation(Path::new("/proc"), &dx_dir) {
             LiveObservation::Known(_) => {}
-            other @ (LiveObservation::Unknown {
-                partial: _,
-                reason: _,
-            }
-            | LiveObservation::Unavailable { reason: _ }) => {
+            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
                 panic!("/proc is observable: {other:?}")
             }
         }
@@ -791,9 +758,9 @@ mod tests {
     fn leased_generations_are_active_without_a_proc_sighting() {
         let _fork = dx_testing::holding();
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-leased-").unwrap();
-            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
-            __scratch
+            let made = dx_test_scratch::scratch("dx-prune-test-leased-").unwrap();
+            fs::create_dir_all(made.path().join("ws")).expect("create workspace");
+            made
         };
         let root = scratch.path().to_path_buf();
         let (workspace, _, _) = two_record_workspace(&root);
@@ -846,19 +813,21 @@ mod tests {
     #[derive(Default)]
     struct FakeProc {
         dirs: HashMap<PathBuf, Vec<OsString>>,
-        links: HashMap<PathBuf, PathBuf>,
-        files: HashMap<PathBuf, Vec<u8>>,
         errors: HashMap<PathBuf, i32>,
+        files: HashMap<PathBuf, Vec<u8>>,
+        links: HashMap<PathBuf, PathBuf>,
     }
 
     impl FakeProc {
-        fn root() -> PathBuf {
-            PathBuf::from("/fake-proc")
+        fn error(&self, path: &Path) -> io::Result<()> {
+            match self.errors.get(path) {
+                Some(code) => Err(io::Error::from_raw_os_error(*code)),
+                None => Ok(()),
+            }
         }
 
-        fn process(&mut self, pid: &str) -> PathBuf {
-            self.dirs.entry(Self::root()).or_default().push(pid.into());
-            Self::root().join(pid)
+        fn fail(&mut self, path: PathBuf, code: i32) {
+            self.errors.insert(path, code);
         }
 
         fn fd(&mut self, pid_dir: &Path, fd: &str, target: &Path) {
@@ -867,15 +836,13 @@ mod tests {
             self.links.insert(fd_dir.join(fd), target.to_path_buf());
         }
 
-        fn fail(&mut self, path: PathBuf, code: i32) {
-            self.errors.insert(path, code);
+        fn process(&mut self, pid: &str) -> PathBuf {
+            self.dirs.entry(Self::root()).or_default().push(pid.into());
+            Self::root().join(pid)
         }
 
-        fn error(&self, path: &Path) -> io::Result<()> {
-            match self.errors.get(path) {
-                Some(code) => Err(io::Error::from_raw_os_error(*code)),
-                None => Ok(()),
-            }
+        fn root() -> PathBuf {
+            PathBuf::from("/fake-proc")
         }
     }
 
@@ -886,22 +853,21 @@ mod tests {
             Ok(names.iter().cloned().map(Ok).collect())
         }
 
-        fn read_link(&self, path: &Path) -> io::Result<PathBuf> {
-            self.error(path)?;
-            Ok(self.links.get(path).ok_or(io::ErrorKind::NotFound)?.clone())
-        }
-
         fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
             self.error(path)?;
             Ok(self.files.get(path).ok_or(io::ErrorKind::NotFound)?.clone())
+        }
+
+        fn read_link(&self, path: &Path) -> io::Result<PathBuf> {
+            self.error(path)?;
+            Ok(self.links.get(path).ok_or(io::ErrorKind::NotFound)?.clone())
         }
     }
 
     #[cfg(unix)]
     #[test]
     fn non_utf8_workspace_paths_stay_live() {
-        use std::ffi::OsStr;
-        use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
+        use std::os::unix::ffi::{OsStringExt as _, OsStrExt as _};
         let dx_dir = Path::new(OsStr::from_bytes(b"/ws\xff")).join(".dx/local");
         let setup = digest('3');
         let environment = digest('1');
@@ -926,16 +892,12 @@ mod tests {
                 assert_eq!(
                     live.generations,
                     vec![GenerationView {
-                        kind: GenerationUse::Environment,
                         hex: environment,
+                        kind: GenerationUse::Environment,
                     }]
                 );
             }
-            other @ (LiveObservation::Unknown {
-                partial: _,
-                reason: _,
-            }
-            | LiveObservation::Unavailable { reason: _ }) => {
+            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
                 panic!("a listed proc root is known: {other:?}")
             }
         }
@@ -1025,11 +987,7 @@ mod tests {
         proc.files.insert(pid.join("maps"), maps.into_bytes());
         let live = match scan_with(&proc, &FakeProc::root(), &dx_dir) {
             LiveObservation::Known(live) => live,
-            other @ (LiveObservation::Unknown {
-                partial: _,
-                reason: _,
-            }
-            | LiveObservation::Unavailable { reason: _ }) => {
+            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
                 panic!("a readable process is known: {other:?}")
             }
         };
@@ -1037,12 +995,12 @@ mod tests {
             live.generations,
             vec![
                 GenerationView {
-                    kind: GenerationUse::Environment,
                     hex: old_env.clone(),
+                    kind: GenerationUse::Environment,
                 },
                 GenerationView {
-                    kind: GenerationUse::Generated,
                     hex: old_gen.clone(),
+                    kind: GenerationUse::Generated,
                 },
             ]
         );
@@ -1073,7 +1031,7 @@ mod tests {
                 assert_eq!(partial.setup, vec![hex]);
                 assert!(reason.contains("maps"), "{reason}");
             }
-            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { reason: _ }) => {
+            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { .. }) => {
                 panic!("an unreadable maps file is unknown: {other:?}")
             }
         }

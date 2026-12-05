@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 use std::path::Path;
 
 use dx_adopt::StatusCheck;
@@ -13,10 +13,10 @@ const REFRESH: &str = "dx sync";
 
 fn tools(status: &str, detail: String, hint: &str) -> StatusCheck {
     StatusCheck {
-        name: "tools".to_owned(),
-        status: status.to_owned(),
         detail,
         hint: hint.to_owned(),
+        name: "tools".to_owned(),
+        status: status.to_owned(),
     }
 }
 

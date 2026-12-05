@@ -5,7 +5,7 @@ use quality_adapter::parsers::capnp::parse_capnp;
 use quality_adapter::parsers::flatc::parse_flatc;
 use quality_adapter::parsers::thrift::parse_thrift;
 
-use super::check::{ToolDef, without_scratch_root};
+use super::check::{CheckCall, ToolDef, without_scratch_root};
 use super::{Path, PathBuf, RealBackend, RunnerError, commands, execution, parsed};
 use std::fs;
 use std::path;
@@ -15,131 +15,7 @@ use std::path::MAIN_SEPARATOR;
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "buf",
-        run: |backend, call| {
-            let pairs = &call.staged.pairs;
-            let resolve_pairs = &call.staged.resolve_pairs;
-            let capability = call.capability;
-            let cwd_rel = RealBackend::cwd_rel(call.tool_id, call.tool.config_rel.as_deref());
-
-            let root = call.staged.scratch.root().join(&cwd_rel);
-            let config = call
-                .config
-                .map(Path::to_path_buf)
-                .or_else(|| Some(root.join("buf.yaml")).filter(|path| path.is_file()));
-            if let Some(config) = config {
-                let text = fs::read_to_string(&config)
-                    .map_err(|err| execution(call.tool_id, format!("read config: {err}")))?;
-                buf_preflight::check_config(&text).map_err(|err| execution(call.tool_id, err))?;
-            }
-            if capability == "format" {
-                let mut findings = Vec::new();
-                for (workspace, absolute) in pairs {
-                    let invocation = commands::buf_format_check(
-                        &call.tool.binary,
-                        &[absolute.as_path()],
-                        &root,
-                        call.config,
-                    );
-                    let out =
-                        backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
-                    let input = fs::read(absolute).map_err(|err| {
-                        execution(call.tool_id, format!("read {workspace}: {err}"))
-                    })?;
-                    let found = parsed(
-                        call.tool_id,
-                        parse_buf_format(&out.stdout, &out.stderr, out.code, &input, workspace),
-                    )?;
-                    for mut item in found {
-                        item.file = absolute.to_string_lossy().into_owned();
-                        findings.push(item);
-                    }
-                }
-                Ok(findings)
-            } else {
-                let typecheck = capability == "typecheck";
-                let mut linted: Vec<(PathBuf, &Path)> = Vec::with_capacity(pairs.len());
-                for (workspace, absolute) in pairs {
-                    let import_copy =
-                        import_path_copy(call.tool_id, workspace, absolute, resolve_pairs)?;
-                    linted.push((import_copy.unwrap_or_else(|| absolute.clone()), absolute));
-                }
-                let targets: Vec<&Path> = linted.iter().map(|(copy, _)| copy.as_path()).collect();
-                let names: Vec<String> = targets
-                    .iter()
-                    .map(|copy| copy.to_string_lossy().into_owned())
-                    .collect();
-                let names: Vec<&str> = names.iter().map(String::as_str).collect();
-                let mut context: Vec<(String, &str)> = Vec::new();
-                for (import, copy) in resolve_pairs {
-                    if linted.iter().any(|(linted, _)| linted == copy) {
-                        continue;
-                    }
-                    context.push((copy.to_string_lossy().into_owned(), import.as_str()));
-                    if let Ok(relative) = copy.strip_prefix(&root) {
-                        context.push((relative.to_string_lossy().into_owned(), import.as_str()));
-                    }
-                }
-                let context: Vec<(&str, &str)> = context
-                    .iter()
-                    .map(|(copy, import)| (copy.as_str(), *import))
-                    .collect();
-                let image_dir = call.staged.scratch.root().join(".dx-buf-out");
-                fs::create_dir_all(&image_dir)
-                    .map_err(|err| execution(call.tool_id, format!("create output dir: {err}")))?;
-                let invocation = if typecheck {
-                    commands::buf_build_check(
-                        &call.tool.binary,
-                        &targets,
-                        &root,
-                        call.config,
-                        &image_dir.join("image.binpb"),
-                    )
-                } else {
-                    commands::buf_lint_check(&call.tool.binary, &targets, &root, call.config)
-                };
-                let out =
-                    backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
-                let mut found = parsed(
-                    call.tool_id,
-                    parse_buf_lint(
-                        if typecheck { &out.stderr } else { &out.stdout },
-                        out.code,
-                        &names,
-                        &context,
-                    ),
-                )?;
-                let base = call
-                    .tool
-                    .extra_env
-                    .iter()
-                    .find(|(name, _)| name == "DX_BUF_BREAKING_AGAINST")
-                    .map(|(_, image)| image.as_str());
-                if let Some(image) = base.filter(|_| !typecheck) {
-                    let image = path::absolute(image).map_err(|err| {
-                        execution(call.tool_id, format!("resolve base image {image}: {err}"))
-                    })?;
-                    let invocation =
-                        commands::buf_breaking_check(&call.tool.binary, &image, &root, call.config);
-                    let out =
-                        backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
-                    found.extend(parsed(
-                        call.tool_id,
-                        parse_buf_lint(&out.stdout, out.code, &names, &context),
-                    )?);
-                }
-                let mut owned = Vec::with_capacity(found.len());
-                for mut item in found {
-                    if let Some((_, absolute)) = linted
-                        .iter()
-                        .find(|(copy, _)| copy.to_string_lossy() == item.file)
-                    {
-                        item.file = absolute.to_string_lossy().into_owned();
-                    }
-                    owned.push(item);
-                }
-                Ok(owned)
-            }
-        },
+        run: buf_run,
     },
     ToolDef {
         id: "capnp",
@@ -152,7 +28,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     |err| execution(call.tool_id, format!("canonicalize scratch root: {err}")),
                 )?);
             let mut findings = Vec::new();
-            for (workspace, absolute) in pairs {
+            for pair in pairs {
+                let (workspace, absolute) = (&pair.0, &pair.1);
                 let invocation =
                     commands::capnp_check(&call.tool.binary, Path::new(workspace), &root);
                 let out =
@@ -197,7 +74,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
             })?;
             let out_dir = root.join(".dx-flatc-out");
             let mut findings = Vec::new();
-            for (workspace, absolute) in pairs {
+            for pair in pairs {
+                let (workspace, absolute) = (&pair.0, &pair.1);
                 let file = fs::canonicalize(absolute).map_err(|err| {
                     execution(call.tool_id, format!("resolve {workspace}: {err}"))
                 })?;
@@ -248,7 +126,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
             fs::create_dir_all(&out_dir)
                 .map_err(|err| execution(call.tool_id, format!("create output dir: {err}")))?;
             let mut findings = Vec::new();
-            for (workspace, absolute) in pairs {
+            for pair in pairs {
+                let (workspace, absolute) = (&pair.0, &pair.1);
                 let file =
                     dx_path::without_verbatim(&fs::canonicalize(root.join(workspace)).map_err(
                         |err| execution(call.tool_id, format!("resolve {workspace}: {err}")),
@@ -300,14 +179,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let out_dir = root.join(".dx-avro-out");
             fs::create_dir_all(&out_dir)
                 .map_err(|err| execution(call.tool_id, format!("create output dir: {err}")))?;
-            let mut staged: Vec<PathBuf> = pairs
-                .iter()
-                .map(|(workspace, _)| root.join(workspace))
-                .collect();
-            staged.extend(sibling_pairs.iter().map(|(_, copy)| copy.clone()));
-            staged.extend(resolve_pairs.iter().map(|(_, copy)| copy.clone()));
+            let mut staged: Vec<PathBuf> = pairs.iter().map(|pair| root.join(&pair.0)).collect();
+            staged.extend(sibling_pairs.iter().map(|pair| pair.1.clone()));
+            staged.extend(resolve_pairs.iter().map(|pair| pair.1.clone()));
             let mut findings = Vec::new();
-            for (workspace, absolute) in pairs {
+            for pair in pairs {
+                let (workspace, absolute) = (&pair.0, &pair.1);
                 let file = fs::canonicalize(root.join(workspace)).map_err(|err| {
                     execution(call.tool_id, format!("resolve {workspace}: {err}"))
                 })?;
@@ -344,6 +221,147 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
 ];
 
+fn buf_run(
+    backend: &RealBackend,
+    call: &CheckCall<'_>,
+) -> Result<Vec<quality_adapter::parsers::common::FileFinding>, RunnerError> {
+    let cwd_rel = RealBackend::cwd_rel(call.tool_id, call.tool.config_rel.as_deref());
+    let root = call.staged.scratch.root().join(&cwd_rel);
+    let config = call
+        .config
+        .map(Path::to_path_buf)
+        .or_else(|| Some(root.join("buf.yaml")).filter(|path| path.is_file()));
+    if let Some(config_path) = config {
+        let text = fs::read_to_string(&config_path)
+            .map_err(|err| execution(call.tool_id, format!("read config: {err}")))?;
+        buf_preflight::check_config(&text).map_err(|err| execution(call.tool_id, err))?;
+    }
+    if call.capability == "format" {
+        buf_format(backend, call, &root)
+    } else {
+        buf_lint(backend, call, &root)
+    }
+}
+
+fn buf_format(
+    backend: &RealBackend,
+    call: &CheckCall<'_>,
+    root: &Path,
+) -> Result<Vec<quality_adapter::parsers::common::FileFinding>, RunnerError> {
+    let mut findings = Vec::new();
+    for pair in &call.staged.pairs {
+        let (workspace, absolute) = (&pair.0, &pair.1);
+        let invocation =
+            commands::buf_format_check(&call.tool.binary, &[absolute.as_path()], root, call.config);
+        let out = backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
+        let input = fs::read(absolute)
+            .map_err(|err| execution(call.tool_id, format!("read {workspace}: {err}")))?;
+        let found = parsed(
+            call.tool_id,
+            parse_buf_format(&out.stdout, &out.stderr, out.code, &input, workspace),
+        )?;
+        for mut item in found {
+            item.file = absolute.to_string_lossy().into_owned();
+            findings.push(item);
+        }
+    }
+    Ok(findings)
+}
+
+fn buf_lint(
+    backend: &RealBackend,
+    call: &CheckCall<'_>,
+    root: &Path,
+) -> Result<Vec<quality_adapter::parsers::common::FileFinding>, RunnerError> {
+    let pairs = &call.staged.pairs;
+    let resolve_pairs = &call.staged.resolve_pairs;
+    let typecheck = call.capability == "typecheck";
+    let mut linted: Vec<(PathBuf, &Path)> = Vec::with_capacity(pairs.len());
+    for pair in pairs {
+        let (workspace, absolute) = (&pair.0, &pair.1);
+        let import_copy = import_path_copy(call.tool_id, workspace, absolute, resolve_pairs)?;
+        linted.push((import_copy.unwrap_or_else(|| absolute.clone()), absolute));
+    }
+    let targets: Vec<&Path> = linted.iter().map(|entry| entry.0.as_path()).collect();
+    let owned_names: Vec<String> = targets
+        .iter()
+        .map(|copy| copy.to_string_lossy().into_owned())
+        .collect();
+    let names: Vec<&str> = owned_names.iter().map(String::as_str).collect();
+    let mut owned_context: Vec<(String, &str)> = Vec::new();
+    for pair in resolve_pairs {
+        let (import, copy) = (&pair.0, &pair.1);
+        if linted.iter().any(|entry| &entry.0 == copy) {
+            continue;
+        }
+        owned_context.push((copy.to_string_lossy().into_owned(), import.as_str()));
+        if let Ok(relative) = copy.strip_prefix(root) {
+            owned_context.push((relative.to_string_lossy().into_owned(), import.as_str()));
+        }
+    }
+    let context: Vec<(&str, &str)> = owned_context
+        .iter()
+        .map(|entry| (entry.0.as_str(), entry.1))
+        .collect();
+    let image_dir = call.staged.scratch.root().join(".dx-buf-out");
+    fs::create_dir_all(&image_dir)
+        .map_err(|err| execution(call.tool_id, format!("create output dir: {err}")))?;
+    let invocation = if typecheck {
+        commands::buf_build_check(
+            &call.tool.binary,
+            &targets,
+            root,
+            call.config,
+            &image_dir.join("image.binpb"),
+        )
+    } else {
+        commands::buf_lint_check(&call.tool.binary, &targets, root, call.config)
+    };
+    let out = backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
+    let mut found = parsed(
+        call.tool_id,
+        parse_buf_lint(
+            if typecheck { &out.stderr } else { &out.stdout },
+            out.code,
+            &names,
+            &context,
+        ),
+    )?;
+    let base = call
+        .tool
+        .extra_env
+        .iter()
+        .find(|entry| entry.0 == "DX_BUF_BREAKING_AGAINST")
+        .map(|entry| entry.1.as_str());
+    if let Some(image) = base.filter(|_| !typecheck) {
+        let absolute_image = path::absolute(image)
+            .map_err(|err| execution(call.tool_id, format!("resolve base image {image}: {err}")))?;
+        let breaking_invocation =
+            commands::buf_breaking_check(&call.tool.binary, &absolute_image, root, call.config);
+        let breaking_out = backend.run(
+            call.tool_id,
+            call.tool,
+            &breaking_invocation,
+            &call.staged.scratch,
+        )?;
+        found.extend(parsed(
+            call.tool_id,
+            parse_buf_lint(&breaking_out.stdout, breaking_out.code, &names, &context),
+        )?);
+    }
+    let mut owned = Vec::with_capacity(found.len());
+    for mut item in found {
+        if let Some(linted_pair) = linted
+            .iter()
+            .find(|candidate| candidate.0.to_string_lossy() == item.file)
+        {
+            item.file = linted_pair.1.to_string_lossy().into_owned();
+        }
+        owned.push(item);
+    }
+    Ok(owned)
+}
+
 fn lexical_normal(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for part in path.components() {
@@ -353,7 +371,7 @@ fn lexical_normal(path: &Path) -> PathBuf {
                 let _unused = out.pop();
             }
             other @ (Component::Prefix(_) | Component::RootDir | Component::Normal(_)) => {
-                out.push(other.as_os_str())
+                out.push(other.as_os_str());
             }
         }
     }
@@ -366,12 +384,12 @@ fn declared_input_escape(
     root: &Path,
     dependencies: &[String],
 ) -> Result<(), RunnerError> {
-    let root = dx_path::without_verbatim(root);
+    let clean_root = dx_path::without_verbatim(root);
     for dependency in dependencies {
         let normal = lexical_normal(Path::new(dependency));
         let inside = fs::canonicalize(&normal)
             .map(|real| dx_path::without_verbatim(&real))
-            .is_ok_and(|real| real.starts_with(&root));
+            .is_ok_and(|real| real.starts_with(&clean_root));
         if !inside {
             return Err(execution(
                 tool_id,
@@ -402,7 +420,8 @@ fn import_path_copy(
         fs::read(absolute).map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
     let name = Path::new(workspace).file_name();
     let mut same = Vec::new();
-    for (path, copy) in resolve_pairs {
+    for pair in resolve_pairs {
+        let (path, copy) = (&pair.0, &pair.1);
         if Path::new(path).file_name() != name {
             continue;
         }
@@ -414,9 +433,9 @@ fn import_path_copy(
     }
     let chosen = same
         .iter()
-        .find(|(path, _)| workspace.ends_with(path.as_str()))
+        .find(|candidate| workspace.ends_with(candidate.0.as_str()))
         .or(same.first());
-    Ok(chosen.map(|(_, copy)| (*copy).clone()))
+    Ok(chosen.map(|entry| entry.1.clone()))
 }
 
 #[cfg(test)]

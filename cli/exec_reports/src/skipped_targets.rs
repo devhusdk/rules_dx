@@ -296,7 +296,7 @@ pub fn skipped_notice(
                 notice.language = language;
                 emit_built(out, notice_event(&notice))?;
             }
-            OutputMode::Text { quiet: _ } => {
+            OutputMode::Text { .. } => {
                 dx_output::write_stderr(err, format_args!("dx: {message}\n"));
             }
             OutputMode::Diff => {}
@@ -543,9 +543,9 @@ mod tests {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let output = OutputMode::Text { quiet: false };
         skipped_notice(output, &mut out, &mut err, &generic(2)).unwrap();
-        let err = String::from_utf8(err).unwrap();
+        let stderr = String::from_utf8(err).unwrap();
         assert_eq!(
-            err,
+            stderr,
             "dx: skipped 2 targets incompatible with this platform (docs/support-matrix.md)\n"
         );
         assert!(out.is_empty(), "{out:?}");

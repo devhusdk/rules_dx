@@ -1,9 +1,9 @@
 //! Locks.
+use std::env;
+use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use std::env;
-use std::fs;
 
 const REFRESH: &str = "tools/dx check --apply";
 const LOCK: &str = "MODULE.bazel.lock";
@@ -43,8 +43,7 @@ fn fresh(workspace: &Path, record: &dyn Fn() -> Result<(), String>) -> Result<()
         fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))
     };
     let kept = read(&path)?;
-    fs::remove_file(&path)
-        .map_err(|error| format!("cannot remove {}: {error}", path.display()))?;
+    fs::remove_file(&path).map_err(|error| format!("cannot remove {}: {error}", path.display()))?;
     let recorded = record().and_then(|()| read(&path));
     fs::write(&path, &kept)
         .map_err(|error| format!("cannot restore {}: {error}", path.display()))?;
@@ -71,7 +70,10 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             drop(writeln!(io::stderr(), "locks: {error}"));
-            drop(writeln!(io::stderr(), "locks: refresh the lock with `{REFRESH}` and commit it"));
+            drop(writeln!(
+                io::stderr(),
+                "locks: refresh the lock with `{REFRESH}` and commit it"
+            ));
             ExitCode::FAILURE
         }
     }
@@ -79,13 +81,13 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use std::env;
     use std::fs;
-    use super::*;
 
     fn command(args: &[&str]) -> Result<Vec<String>, String> {
-        let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
-        check_command(&args)
+        let owned: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+        check_command(&owned)
     }
 
     #[test]
@@ -119,10 +121,10 @@ mod tests {
         let dir = scratch("fresh");
         let lock = dir.join(LOCK);
         let record = |text: &'static str| {
-            let lock = lock.clone();
+            let lock_path = lock.clone();
             move || {
-                assert!(!lock.exists(), "the record starts without a lock");
-                fs::write(&lock, text).map_err(|error| error.to_string())
+                assert!(!lock_path.exists(), "the record starts without a lock");
+                fs::write(&lock_path, text).map_err(|error| error.to_string())
             }
         };
         fs::write(&lock, "old").expect("lock");

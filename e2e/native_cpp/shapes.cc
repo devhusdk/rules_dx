@@ -4,10 +4,10 @@
 
 double Area(std::string_view shape) noexcept {
   if (shape == "square") {
-    return 4.0;
+    return kSquareArea;
   }
   if (shape == "triangle") {
-    return 2.0;
+    return kTriangleArea;
   }
-  return 0.0;
+  return kUnknownArea;
 }

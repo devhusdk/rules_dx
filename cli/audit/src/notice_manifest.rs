@@ -29,7 +29,7 @@ pub fn parse_notice_manifest(input: &str) -> Result<Vec<NoticeEntry>, DxError> {
             continue;
         }
         let fields: Vec<&str> = line.split('|').collect();
-        let [package, set, version, license, text_path, text_sha256] = fields.as_slice() else {
+        let &[package, set, version, license, text_path, text_sha256] = fields.as_slice() else {
             return Err(DxError::failure(format!(
                 "notice manifest line {}: want 6 '|' fields 'package|set|version|license|text|sha256' where text is a per-package relative path (for example 'cargo/serde/LICENSE'), got {}",
                 index.saturating_add(1),
@@ -37,12 +37,12 @@ pub fn parse_notice_manifest(input: &str) -> Result<Vec<NoticeEntry>, DxError> {
             )));
         };
         let entry = NoticeEntry {
+            license: license.trim().to_owned(),
             package: package.trim().to_owned(),
             set: set.trim().to_owned(),
-            version: version.trim().to_owned(),
-            license: license.trim().to_owned(),
             text_path: text_path.trim().to_owned(),
             text_sha256: text_sha256.trim().to_owned(),
+            version: version.trim().to_owned(),
         };
         if entry.package.is_empty()
             || entry.set.is_empty()
@@ -85,7 +85,7 @@ pub fn parse_notice_manifest(input: &str) -> Result<Vec<NoticeEntry>, DxError> {
         ))
     });
     for pair in entries.windows(2) {
-        let [first, second] = pair else {
+        let &[ref first, ref second] = pair else {
             continue;
         };
         if (&first.package, &first.set, &first.version, &first.license)

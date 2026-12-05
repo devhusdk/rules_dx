@@ -4,14 +4,14 @@ use std::path::Path;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// Spelling.
 pub enum Spelling {
-    /// The native case.
-    Native,
-    /// The posix case.
-    Posix,
     /// The manifest case.
     Manifest,
     /// The msys case.
     Msys,
+    /// The native case.
+    Native,
+    /// The posix case.
+    Posix,
 }
 
 #[must_use]
@@ -51,9 +51,7 @@ pub fn posix_str(path: &str) -> String {
 /// Manifest.
 #[inline]
 pub fn manifest(path: &Path) -> String {
-    posix_str(&verbatim::without_verbatim_str(
-        &path.to_string_lossy(),
-    ))
+    posix_str(&verbatim::without_verbatim_str(&path.to_string_lossy()))
 }
 
 #[must_use]

@@ -5,30 +5,42 @@
 #include <wchar.h>
 #include <wincrypt.h>
 
+enum {
+  kSha1Bytes = 20,
+  kSha1HexDigits = 2 * kSha1Bytes,
+  kHexRadix = 16,
+  kHexLetterBase = 10,
+  kPathChars = MAX_PATH * 4,
+  kCodeChars = 16
+};
+
 static int hex_value(wchar_t c) {
-  if (c >= L'0' && c <= L'9')
+  if (c >= L'0' && c <= L'9') {
     return c - L'0';
-  if (c >= L'a' && c <= L'f')
-    return c - L'a' + 10;
-  if (c >= L'A' && c <= L'F')
-    return c - L'A' + 10;
+  }
+  if (c >= L'a' && c <= L'f') {
+    return c - L'a' + kHexLetterBase;
+  }
+  if (c >= L'A' && c <= L'F') {
+    return c - L'A' + kHexLetterBase;
+  }
   return -1;
 }
 
 static void write_key(FILE *out, const wchar_t *hex) {
-  BYTE hash[20];
-  if (wcslen(hex) != 40) {
+  BYTE hash[kSha1Bytes] = {0};
+  if (wcslen(hex) != kSha1HexDigits) {
     fputws(L"key=none\n", out);
     return;
   }
-  for (int i = 0; i < 20; i++) {
+  for (int i = 0; i < kSha1Bytes; i++) {
     int hi = hex_value(hex[2 * i]);
     int lo = hex_value(hex[2 * i + 1]);
     if (hi < 0 || lo < 0) {
       fputws(L"key=none\n", out);
       return;
     }
-    hash[i] = (BYTE)(hi * 16 + lo);
+    hash[i] = (BYTE)(hi * kHexRadix + lo);
   }
   HCERTSTORE store = CertOpenStore(
       CERT_STORE_PROV_SYSTEM_W, 0, 0,
@@ -56,14 +68,15 @@ static void write_key(FILE *out, const wchar_t *hex) {
   } else {
     fputws(L"key=none\n", out);
   }
-  if (cert != NULL)
+  if (cert != NULL) {
     CertFreeCertificateContext(cert);
+  }
   CertCloseStore(store, 0);
 }
 
 int wmain(int argc, wchar_t **argv) {
-  wchar_t path[MAX_PATH * 4];
-  wchar_t code[16];
+  wchar_t path[kPathChars] = {0};
+  wchar_t code[kCodeChars] = {0};
   DWORD n = GetEnvironmentVariableW(L"DX_MSIX_ARGV_FILE", path,
                                     (DWORD)(sizeof(path) / sizeof(path[0])));
   if (n > 0 && n < sizeof(path) / sizeof(path[0])) {
@@ -72,11 +85,13 @@ int wmain(int argc, wchar_t **argv) {
       const wchar_t *sha1 = NULL;
       for (int i = 0; i < argc; i++) {
         fwprintf(out, L"%ls\n", argv[i]);
-        if (wcscmp(argv[i], L"/sha1") == 0 && i + 1 < argc)
+        if (wcscmp(argv[i], L"/sha1") == 0 && i + 1 < argc) {
           sha1 = argv[i + 1];
+        }
       }
-      if (sha1 != NULL)
+      if (sha1 != NULL) {
         write_key(out, sha1);
+      }
       fputws(L"--\n", out);
       fclose(out);
     }

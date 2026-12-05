@@ -2,8 +2,8 @@ use std::io;
 use std::path::Path;
 
 use dx_plan::args::Command;
-use io::ErrorKind;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::PathBuf;
 
 pub(crate) const FILE: &str = "AGENTS.md";
@@ -32,9 +32,9 @@ pub(crate) fn block() -> String {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum State {
+    Current,
     Missing,
     Stale,
-    Current,
 }
 
 pub(super) use dx_merge::block::eol;
@@ -124,8 +124,8 @@ mod tests {
     use dx_plan::args;
     use dx_plan::args::grammar;
     use dx_test_scratch::scratch;
-    use io::ErrorKind;
     use std::fs;
+    use std::io::ErrorKind;
 
     #[test]
     fn the_block_is_short_and_names_the_agent_commands() {
@@ -159,11 +159,11 @@ mod tests {
     fn the_block_fix_command_writes_and_test_command_runs_affected_tests() {
         let text = block();
         let line = |prefix: &str| -> Vec<String> {
-            let line = text
+            let hit = text
                 .lines()
                 .find(|line| line.starts_with(prefix))
                 .unwrap_or_else(|| panic!("{prefix}: {text}"));
-            let command = line.split('`').nth(1).expect("command");
+            let command = hit.split('`').nth(1).expect("command");
             command
                 .split_whitespace()
                 .skip(1)

@@ -61,14 +61,14 @@ impl Error for CliError {
             Self::Io(ref error) => Some(error),
             Self::Run {
                 ref source,
-                tool: _,
+                ..
             } => Some(source),
             Self::Symbols(ref error) => Some(error),
             Self::MissingFlag(_)
             | Self::MissingValue(_)
             | Self::NoInput(_)
             | Self::NotUtf8(_)
-            | Self::ToolFailed { stderr: _, tool: _ }
+            | Self::ToolFailed { .. }
             | Self::UnknownFlag(_) => None,
         }
     }
@@ -103,11 +103,7 @@ pub(crate) fn parse_flags<const N: usize>(
             .ok_or_else(|| CliError::MissingValue(flag.clone()))?;
         *slot = Some(PathBuf::from(value));
     }
-    if let Some((name, _)) = names
-        .iter()
-        .zip(&found)
-        .find(|&(_, value)| value.is_none())
-    {
+    if let Some((name, _)) = names.iter().zip(&found).find(|&(_, value)| value.is_none()) {
         return Err(CliError::MissingFlag(name));
     }
     Ok(found.map(Option::unwrap_or_default))

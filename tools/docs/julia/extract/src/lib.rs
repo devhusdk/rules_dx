@@ -72,19 +72,23 @@ impl Error for JuliaExtractError {
         self.source()
     }
 
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Read(ref error) => Some(error),
             Self::Malformed(ref error) => Some(error),
             Self::Json(ref error) => Some(error),
             Self::Write(ref error) => Some(error),
-            Self::InvalidPackage { package: _ }
-            | Self::NotObject { at: _ }
+            Self::InvalidPackage { .. }
+            | Self::NotObject { .. }
             | Self::ObjectsNotList
-            | Self::UnsupportedFormat { found: _ }
-            | Self::UnknownKind { at: _, kind: _ }
-            | Self::EmptyPathOrName { at: _ }
-            | Self::NoPublicApi { package: _ }
+            | Self::UnsupportedFormat { .. }
+            | Self::UnknownKind { .. }
+            | Self::EmptyPathOrName { .. }
+            | Self::NoPublicApi { .. }
             | Self::InvalidIr(_) => None,
         }
     }
@@ -129,11 +133,10 @@ const fn usage() -> &'static str {
 
 fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
-    Ok(Options {
-        json: flags.one("--json")?,
-        package: flags.one("--package")?,
-        out: flags.one("--out")?,
-    })
+    let json = flags.one("--json")?;
+    let package = flags.one("--package")?;
+    let out = flags.one("--out")?;
+    Ok(Options { json, out, package })
 }
 
 fn run(options: &Options) -> Result<(), JuliaExtractError> {
@@ -171,16 +174,23 @@ fn object(value: &Value, at: &str) -> Result<Object, JuliaExtractError> {
     if path.is_empty() || name.is_empty() {
         return Err(JuliaExtractError::EmptyPathOrName { at: at.to_owned() });
     }
+    let module = string(object, "module", at)?;
+    let kind = kind_of(&string(object, "kind", at)?, at)?;
+    let signatures = strings(object, "signatures", at)?;
+    let doc = string(object, "doc", at)?;
+    let file = string(object, "file", at)?;
+    let generated = boolean(object, "generated", at)?;
+    let line = number(object, "line", at)?;
     Ok(Object {
-        path,
+        doc,
+        file,
+        generated,
+        kind,
+        line,
+        module,
         name,
-        module: string(object, "module", at)?,
-        kind: kind_of(&string(object, "kind", at)?, at)?,
-        signatures: strings(object, "signatures", at)?,
-        doc: string(object, "doc", at)?,
-        file: string(object, "file", at)?,
-        generated: boolean(object, "generated", at)?,
-        line: number(object, "line", at)?,
+        path,
+        signatures,
     })
 }
 

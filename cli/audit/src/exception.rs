@@ -24,19 +24,19 @@ const STANDARD_FAIL_ON: [AdvisoryKind; 2] = [AdvisoryKind::Vulnerability, Adviso
 pub struct RiskException {
     /// The advisory.
     pub advisory: String,
-    /// The package.
-    pub package: String,
-    /// The set.
-    pub set: String,
-    /// The versions.
-    pub versions: String,
-    /// The reason.
-    pub reason: String,
     /// The expires.
     pub expires: String,
     #[serde(skip)]
     /// The line.
     pub line: usize,
+    /// The package.
+    pub package: String,
+    /// The reason.
+    pub reason: String,
+    /// The set.
+    pub set: String,
+    /// The versions.
+    pub versions: String,
 }
 
 impl RiskException {
@@ -57,15 +57,15 @@ impl RiskException {
 /// The uncovered acceptance type.
 #[non_exhaustive]
 pub struct UncoveredAcceptance {
-    /// The set.
-    pub set: String,
-    /// The reason.
-    pub reason: String,
     /// The expires.
     pub expires: String,
     #[serde(skip)]
     /// The line.
     pub line: usize,
+    /// The reason.
+    pub reason: String,
+    /// The set.
+    pub set: String,
 }
 
 impl UncoveredAcceptance {
@@ -94,8 +94,8 @@ impl Default for SecurityPolicy {
     fn default() -> Self {
         Self {
             exceptions: Vec::new(),
-            uncovered: Vec::new(),
             fail_on: STANDARD_FAIL_ON.to_vec(),
+            uncovered: Vec::new(),
         }
     }
 }
@@ -134,6 +134,20 @@ pub struct FindingRef {
 /// The exception problem enum.
 #[non_exhaustive]
 pub enum ExceptionProblem {
+    #[error("risk exception expired {expires} (audit date {today}); renewal needs review")]
+    /// The expired variant.
+    Expired {
+        /// The expires.
+        expires: String,
+        /// The today.
+        today: String,
+    },
+    #[error("risk exception has invalid expiration {value:?}; want YYYY-MM-DD")]
+    /// The invalid date variant.
+    InvalidDate {
+        /// The value.
+        value: String,
+    },
     #[error("risk exception missing {field}")]
     /// The missing field variant.
     MissingField {
@@ -146,40 +160,6 @@ pub enum ExceptionProblem {
         /// The field.
         field: &'static str,
     },
-    #[error("uncovered acceptance for {set} has invalid expiration {value:?}; want YYYY-MM-DD")]
-    /// The uncovered invalid date variant.
-    UncoveredInvalidDate {
-        /// The set.
-        set: String,
-        /// The value.
-        value: String,
-    },
-    #[error(
-        "uncovered acceptance for {set} expired {expires} (audit date {today}); renewal needs review"
-    )]
-    /// The uncovered expired variant.
-    UncoveredExpired {
-        /// The set.
-        set: String,
-        /// The expires.
-        expires: String,
-        /// The today.
-        today: String,
-    },
-    #[error("risk exception has invalid expiration {value:?}; want YYYY-MM-DD")]
-    /// The invalid date variant.
-    InvalidDate {
-        /// The value.
-        value: String,
-    },
-    #[error("risk exception expired {expires} (audit date {today}); renewal needs review")]
-    /// The expired variant.
-    Expired {
-        /// The expires.
-        expires: String,
-        /// The today.
-        today: String,
-    },
     #[error("risk exception for {advisory} on {package} matches no finding; remove it explicitly")]
     /// The obsolete variant.
     Obsolete {
@@ -188,24 +168,44 @@ pub enum ExceptionProblem {
         /// The package.
         package: String,
     },
+    #[error(
+        "uncovered acceptance for {set} expired {expires} (audit date {today}); renewal needs review"
+    )]
+    /// The uncovered expired variant.
+    UncoveredExpired {
+        /// The expires.
+        expires: String,
+        /// The set.
+        set: String,
+        /// The today.
+        today: String,
+    },
+    #[error("uncovered acceptance for {set} has invalid expiration {value:?}; want YYYY-MM-DD")]
+    /// The uncovered invalid date variant.
+    UncoveredInvalidDate {
+        /// The set.
+        set: String,
+        /// The value.
+        value: String,
+    },
 }
 
 #[derive(Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SecurityFile {
+    #[serde(default)]
+    #[schemars(with = "Vec<RiskException>")]
+    exception: Vec<toml::Spanned<RiskException>>,
+    #[serde(default)]
+    fail_on: Option<Vec<AdvisoryKind>>,
     #[expect(
         dead_code,
         reason = "`parse_file` checks it before the rest of the file"
     )]
     schema_version: u32,
     #[serde(default)]
-    #[schemars(with = "Vec<RiskException>")]
-    exception: Vec<toml::Spanned<RiskException>>,
-    #[serde(default)]
     #[schemars(with = "Vec<UncoveredAcceptance>")]
     uncovered: Vec<toml::Spanned<UncoveredAcceptance>>,
-    #[serde(default)]
-    fail_on: Option<Vec<AdvisoryKind>>,
 }
 
 #[cfg(test)]
@@ -319,8 +319,8 @@ pub fn validate_uncovered(
     }
     check_expiry(&acceptance.expires, today).map_err(|problem| match problem {
         ExceptionProblem::Expired { expires, today } => ExceptionProblem::UncoveredExpired {
-            set: acceptance.set.clone(),
             expires,
+            set: acceptance.set.clone(),
             today,
         },
         ExceptionProblem::InvalidDate { value } => ExceptionProblem::UncoveredInvalidDate {
@@ -339,8 +339,8 @@ pub fn validate_uncovered(
             expires,
             today,
         } => ExceptionProblem::UncoveredExpired {
-            set,
             expires,
+            set,
             today,
         },
         ExceptionProblem::Obsolete { advisory, package } => {
@@ -431,10 +431,10 @@ pub(crate) fn toml_message(text: &str, error: &de::Error, message: String) -> St
 /// Load security.
 #[inline]
 pub fn load_security(text: Option<&str>) -> Result<SecurityPolicy, SecurityProblem> {
-    let base_text = base_text("security").ok_or_else(|| SecurityProblem::InvalidToml {
+    let base_body = base_text("security").ok_or_else(|| SecurityProblem::InvalidToml {
         message: "the security base is missing".to_owned(),
     })?;
-    let base = parse_file(base_text)?;
+    let base = parse_file(base_body)?;
     match text.filter(|body| !body.trim().is_empty()) {
         Some(text) => Ok(build_policy(text, parse_file(text)?, base)),
         None => Ok(build_policy("", SecurityFile::default(), base)),
@@ -458,6 +458,7 @@ fn build_policy(text: &str, file: SecurityFile, base: SecurityFile) -> SecurityP
                 }
             })
             .collect(),
+        fail_on,
         uncovered: file
             .uncovered
             .into_iter()
@@ -469,7 +470,6 @@ fn build_policy(text: &str, file: SecurityFile, base: SecurityFile) -> SecurityP
                 }
             })
             .collect(),
-        fail_on,
     }
 }
 

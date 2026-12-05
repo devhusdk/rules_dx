@@ -23,7 +23,10 @@ pub const JOB_STOPS: [i32; 3] = [libc::SIGTSTP, libc::SIGTTIN, libc::SIGTTOU];
 pub const SETTLE: i32 = libc::SIGUSR1;
 /// The `SETTLED` constant.
 pub const SETTLED: u8 = 0;
-const WATCHED: [i32; 4] = [STOP_SIGNALS[0], STOP_SIGNALS[1], STOP_SIGNALS[2], SETTLE];
+const WATCHED: [i32; 4] = {
+    let [first, second, third] = STOP_SIGNALS;
+    [first, second, third, SETTLE]
+};
 const MAX_CLOSE: i32 = 65536;
 
 static WATCHER_PARENT: AtomicI32 = AtomicI32::new(0);
@@ -58,22 +61,22 @@ pub fn spawn_watcher(report: OwnedFd) -> io::Result<i32> {
 // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
-fn user_sent(code: i32) -> bool {
+const fn user_sent(code: i32) -> bool {
     code <= 0
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
-fn user_sent(_code: i32) -> bool {
+const fn user_sent(_code: i32) -> bool {
     true
 }
 
 fn from_parent(info: Option<&libc::siginfo_t>) -> bool {
-    let Some(info) = info else {
+    let Some(siginfo) = info else {
         return false;
     };
     // SAFETY: info is a siginfo_t the kernel filled for a delivered signal, so si_pid is set.
-    let sender = unsafe { info.si_pid() };
-    sender == WATCHER_PARENT.load(Ordering::Relaxed) && user_sent(info.si_code)
+    let sender = unsafe { siginfo.si_pid() };
+    sender == WATCHER_PARENT.load(Ordering::Relaxed) && user_sent(siginfo.si_code)
 }
 
 extern "C" fn report_signal(signo: libc::c_int, info: *mut libc::siginfo_t, _: *mut libc::c_void) {
@@ -98,7 +101,7 @@ fn report(signo: libc::c_int) {
     let _unused1 = unsafe {
         libc::write(
             WATCHER_REPORT.load(Ordering::Relaxed),
-            std::ptr::addr_of!(byte).cast(),
+            (&raw const byte).cast(),
             1,
         )
     };
@@ -118,7 +121,7 @@ fn close_others(keep: i32) {
         let mut closed = true;
         for (first, last) in ranges {
             // SAFETY: close_range takes plain integers and only closes descriptors.
-            if first <= last && unsafe { libc::syscall(libc::SYS_close_range, first, last, 0) } != 0
+            if first <= last && unsafe { libc::syscall(libc::SYS_close_range, first, last, 0_i32) } != 0
             {
                 closed = false;
             }

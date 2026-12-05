@@ -14,7 +14,7 @@ const SKIPPED: [(&str, &str, &str); 3] = [
     ("?", "?>", "processing instruction"),
 ];
 
-pub(crate) fn tags(xml: &str) -> Tags<'_> {
+pub(crate) const fn tags(xml: &str) -> Tags<'_> {
     Tags { rest: xml }
 }
 
@@ -44,8 +44,10 @@ impl<'input> Iterator for Tags<'input> {
             };
             self.rest = tail;
             let empty = tag.ends_with('/');
-            let tag = tag.trim_end_matches('/');
-            let (name, attrs) = tag.split_once(char::is_whitespace).unwrap_or((tag, ""));
+            let trimmed = tag.trim_end_matches('/');
+            let (name, attrs) = trimmed
+                .split_once(char::is_whitespace)
+                .unwrap_or((trimmed, ""));
             return Some(Ok(Tag {
                 attrs,
                 empty,
@@ -75,11 +77,11 @@ fn split_at_tag_end(text: &str) -> Option<(&str, &str)> {
 pub(crate) fn attribute(attrs: &str, key: &str) -> Option<String> {
     let mut rest = attrs;
     while let Some((name, tail)) = rest.split_once('=') {
-        let name = name.trim();
+        let trimmed = name.trim();
         let mut quoted = tail.trim_start().chars();
         let quote = quoted.next().filter(|ch| *ch == '"' || *ch == '\'')?;
         let (value, after) = quoted.as_str().split_once(quote)?;
-        if name == key {
+        if trimmed == key {
             return Some(unescape(value));
         }
         rest = after;

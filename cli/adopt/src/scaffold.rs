@@ -287,21 +287,21 @@ impl EditorTools {
                 .map(|tool| tool.id.to_owned())
                 .collect();
         Ok(Self {
-            ruff_config: root_file(&["ruff.toml", ".ruff.toml"]),
+            biome_config: root_file(&["biome.json", "biome.jsonc"]),
             eslint_config: root_file(&[
                 "eslint.config.mjs",
                 "eslint.config.js",
                 "eslint.config.cjs",
                 "eslint.config.ts",
             ]),
+            ruff_config: root_file(&["ruff.toml", ".ruff.toml"]),
+            selected: Some(selected),
             stylelint_config: root_file(&[
                 ".stylelintrc.json",
                 "stylelint.config.mjs",
                 "stylelint.config.js",
                 "stylelint.config.cjs",
             ]),
-            biome_config: root_file(&["biome.json", "biome.jsonc"]),
-            selected: Some(selected),
         })
     }
 
@@ -482,28 +482,46 @@ fn rust_analyzer_settings(ide: &str, base: &str) -> Value {
 }
 
 fn editor_settings_value(extensions: &BTreeSet<String>, tools: &EditorTools) -> Value {
-    let has = |own: &[&str]| own.iter().any(|ext| extensions.contains(*ext));
+    let excludes = json!({"**/bazel-*/**": true, "**/.dx/local/ide/**": true});
+    let mut settings = json!({
+        "files.watcherExclude": excludes,
+        "search.exclude": excludes,
+        TOML_ASSOCIATIONS_KEY: {DX_TOML_PATTERN: dx_toml_schema_url()},
+    });
+    add_language_settings(&mut settings, extensions, tools);
+    add_compiler_settings(&mut settings, extensions);
+    settings
+}
+
+fn merge_when_present(
+    settings: &mut Value,
+    extensions: &BTreeSet<String>,
+    own: &[&str],
+    entries: Value,
+) {
+    if own.iter().any(|ext| extensions.contains(*ext))
+        && let (Some(target), Some(table)) = (settings.as_object_mut(), entries.as_object())
+    {
+        target.extend(table.clone());
+    }
+}
+
+fn add_language_settings(
+    settings: &mut Value,
+    extensions: &BTreeSet<String>,
+    tools: &EditorTools,
+) {
     let base = format!("--output_base=${{workspaceFolder}}/{IDE_OUTPUT_BASE}");
     let ide = format!("${{workspaceFolder}}/{}", dx_ide::IDE_DIR);
     let bin = |name: &str| format!("${{workspaceFolder}}/{LOCAL_BIN}/{name}");
-    let excludes = json!({"**/bazel-*/**": true, "**/.dx/local/ide/**": true});
     let owned = |root: &str, fallback: &str| {
         format!(
             "${{workspaceFolder}}/{}",
             if root.is_empty() { fallback } else { root }
         )
     };
-    let mut settings = json!({
-        "files.watcherExclude": excludes,
-        "search.exclude": excludes,
-        TOML_ASSOCIATIONS_KEY: {DX_TOML_PATTERN: dx_toml_schema_url()},
-    });
     let mut add = |own: &[&str], entries: Value| {
-        if has(own)
-            && let (Some(target), Some(table)) = (settings.as_object_mut(), entries.as_object())
-        {
-            target.extend(table.clone());
-        }
+        merge_when_present(settings, extensions, own, entries);
     };
     add(&[".rs"], rust_analyzer_settings(&ide, &base));
     let mut python = json!({
@@ -513,34 +531,34 @@ fn editor_settings_value(extensions: &BTreeSet<String>, tools: &EditorTools) -> 
     if tools.is_selected("ruff")
         && let Some(map) = python.as_object_mut()
     {
-        let _unused: Option<Value> = map.insert(
+        drop(map.insert(
             "ruff.configuration".to_owned(),
             owned(&tools.ruff_config, ".dx/config/ruff/base.toml").into(),
-        );
-        let _unused: Option<Value> = map.insert("ruff.path".to_owned(), json!([bin("ruff")]));
+        ));
+        drop(map.insert("ruff.path".to_owned(), json!([bin("ruff")])));
     }
     add(&[".py", ".pyi"], python);
     let mut js = json!({"typescript.tsdk": format!("{ide}/typescript/lib")});
     if tools.is_selected("eslint")
         && let Some(map) = js.as_object_mut()
     {
-        let _unused: Option<Value> = map.insert("eslint.runtime".to_owned(), bin("node").into());
-        let _unused: Option<Value> = map.insert(
+        drop(map.insert("eslint.runtime".to_owned(), bin("node").into()));
+        drop(map.insert(
             "eslint.options".to_owned(),
             json!({
                 "overrideConfigFile": owned(&tools.eslint_config, ".dx/config/eslint/base.mjs"),
             }),
-        );
+        ));
     }
     if tools.is_selected("biome")
         && let Some(map) = js.as_object_mut()
     {
-        let _unused: Option<Value> = map.insert("biome.lsp.bin".to_owned(), bin("biome").into());
+        drop(map.insert("biome.lsp.bin".to_owned(), bin("biome").into()));
         if !tools.biome_config.is_empty() {
-            let _unused: Option<Value> = map.insert(
+            drop(map.insert(
                 "biome.configurationPath".to_owned(),
                 owned(&tools.biome_config, "").into(),
-            );
+            ));
         }
     }
     add(JS_FILES, js);
@@ -559,6 +577,14 @@ fn editor_settings_value(extensions: &BTreeSet<String>, tools: &EditorTools) -> 
             json!({"shellcheck.executablePath": bin("shellcheck")}),
         );
     }
+}
+
+fn add_compiler_settings(settings: &mut Value, extensions: &BTreeSet<String>) {
+    let ide = format!("${{workspaceFolder}}/{}", dx_ide::IDE_DIR);
+    let bin = |name: &str| format!("${{workspaceFolder}}/{LOCAL_BIN}/{name}");
+    let mut add = |own: &[&str], entries: Value| {
+        merge_when_present(settings, extensions, own, entries);
+    };
     let mut go = json!({"go.toolsManagement.checkForUpdates": "off"});
     if let (Some(target), Ok(Value::Object(view))) = (go.as_object_mut(), from_str(GOPLS)) {
         target.extend(view);
@@ -593,12 +619,14 @@ fn editor_settings_value(extensions: &BTreeSet<String>, tools: &EditorTools) -> 
         &[".cs", ".fs", ".fsi", ".fsx"],
         json!({"dotnet.dotnetPath": format!("{ide}/dotnet/root")}),
     );
-    settings
 }
 
 #[must_use]
 #[inline]
-pub(crate) fn render_editor_settings(extensions: &BTreeSet<String>, tools: &EditorTools) -> String {
+pub(crate) fn render_editor_settings(
+    extensions: &BTreeSet<String>,
+    tools: &EditorTools,
+) -> String {
     let mut text = to_string_pretty(&editor_settings_value(extensions, tools)).unwrap_or_default();
     text.push('\n');
     text
@@ -608,64 +636,8 @@ fn merge_owned(kind: FileKind, existing: &str, generated: &str) -> Result<String
     match kind {
         FileKind::Generated => Ok(generated.to_owned()),
         FileKind::WriteOnce | FileKind::Bazelignore => Ok(existing.to_owned()),
-        FileKind::VscodeKeys => {
-            let value = jsonc::parse(generated)?;
-            let mut pending: Vec<(Vec<&str>, Value)> = Vec::new();
-            for (key, setting) in value.as_object().into_iter().flatten() {
-                match setting.as_object() {
-                    Some(nested) if NESTED_SETTINGS.contains(&key.as_str()) => {
-                        for (inner, leaf) in nested {
-                            pending.push((vec![key.as_str(), inner.as_str()], leaf.clone()));
-                        }
-                    }
-                    _ => pending.push((vec![key.as_str()], setting.clone())),
-                }
-            }
-            let edits: Vec<(&[&str], Value)> = pending
-                .iter()
-                .map(|entry| (entry.0.as_slice(), entry.1.clone()))
-                .collect();
-            let text = jsonc::set_keys(existing, &edits)?;
-            let stale: Vec<&[&str]> = TOOL_SETTINGS
-                .iter()
-                .copied()
-                .filter(|path| !edits.iter().any(|entry| entry.0 == *path))
-                .collect();
-            jsonc::remove_keys(&text, &stale)
-        }
-        FileKind::VscodeRecommendations => {
-            let unwanted = jsonc::parse(existing)?
-                .get("unwantedRecommendations")
-                .and_then(|value| value.as_array())
-                .cloned()
-                .unwrap_or_default();
-            let wanted = jsonc::parse(generated)?;
-            let mut text = existing.to_owned();
-            for id in wanted
-                .get("recommendations")
-                .and_then(|value| value.as_array())
-                .into_iter()
-                .flatten()
-            {
-                let skipped = unwanted.iter().any(|other| {
-                    other.as_str().map(str::to_lowercase) == id.as_str().map(str::to_lowercase)
-                });
-                if !skipped {
-                    text = jsonc::append_missing(&text, &["recommendations"], id)?;
-                }
-            }
-            let stale: Vec<Value> = TOOL_EDITOR_EXTENSIONS
-                .iter()
-                .map(|&(_, id, _)| Value::from(id))
-                .filter(|id| {
-                    !wanted
-                        .get("recommendations")
-                        .and_then(|value| value.as_array())
-                        .is_some_and(|ids| ids.contains(id))
-                })
-                .collect();
-            jsonc::remove_array_values(&text, &["recommendations"], &stale)
-        }
+        FileKind::VscodeKeys => merge_vscode_keys(existing, generated),
+        FileKind::VscodeRecommendations => merge_vscode_recommendations(existing, generated),
         FileKind::DevcontainerPins => {
             let wanted = jsonc::parse(generated)?;
             let current = jsonc::parse(existing)?;
@@ -710,6 +682,69 @@ fn merge_owned(kind: FileKind, existing: &str, generated: &str) -> Result<String
             ))
         }
     }
+}
+
+fn merge_vscode_keys(existing: &str, generated: &str) -> Result<String, dx_merge::Error> {
+    let value = jsonc::parse(generated)?;
+    let mut pending: Vec<(Vec<&str>, Value)> = Vec::new();
+    for (key, setting) in value.as_object().into_iter().flatten() {
+        match setting.as_object() {
+            Some(nested) if NESTED_SETTINGS.contains(&key.as_str()) => {
+                for (inner, leaf) in nested {
+                    pending.push((vec![key.as_str(), inner.as_str()], leaf.clone()));
+                }
+            }
+            _ => pending.push((vec![key.as_str()], setting.clone())),
+        }
+    }
+    let edits: Vec<(&[&str], Value)> = pending
+        .iter()
+        .map(|entry| (entry.0.as_slice(), entry.1.clone()))
+        .collect();
+    let text = jsonc::set_keys(existing, &edits)?;
+    let stale: Vec<&[&str]> = TOOL_SETTINGS
+        .iter()
+        .copied()
+        .filter(|path| !edits.iter().any(|entry| entry.0 == *path))
+        .collect();
+    jsonc::remove_keys(&text, &stale)
+}
+
+fn merge_vscode_recommendations(
+    existing: &str,
+    generated: &str,
+) -> Result<String, dx_merge::Error> {
+    let unwanted = jsonc::parse(existing)?
+        .get("unwantedRecommendations")
+        .and_then(|value| value.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let wanted = jsonc::parse(generated)?;
+    let mut text = existing.to_owned();
+    for id in wanted
+        .get("recommendations")
+        .and_then(|value| value.as_array())
+        .into_iter()
+        .flatten()
+    {
+        let skipped = unwanted.iter().any(|other| {
+            other.as_str().map(str::to_lowercase) == id.as_str().map(str::to_lowercase)
+        });
+        if !skipped {
+            text = jsonc::append_missing(&text, &["recommendations"], id)?;
+        }
+    }
+    let stale: Vec<Value> = TOOL_EDITOR_EXTENSIONS
+        .iter()
+        .map(|&(_, id, _)| Value::from(id))
+        .filter(|id| {
+            !wanted
+                .get("recommendations")
+                .and_then(|value| value.as_array())
+                .is_some_and(|ids| ids.contains(id))
+        })
+        .collect();
+    jsonc::remove_array_values(&text, &["recommendations"], &stale)
 }
 
 fn repin_gitlab_line(line: &str, pin: &str) -> String {
@@ -796,9 +831,9 @@ pub fn plan_init_files_at(
     }
     if !root.join("BUILD").exists() && !root.join(ROOT_BUILD).exists() {
         files.push(ScaffoldFile {
-            path: ROOT_BUILD.to_owned(),
             content: with_header(Ownership::Once, ROOT_BUILD, ""),
             kind: FileKind::WriteOnce,
+            path: ROOT_BUILD.to_owned(),
         });
     }
     Ok(files)
@@ -811,75 +846,75 @@ fn plan_init_files_full(
     tools: &EditorTools,
     provider: CiProvider,
 ) -> Result<Vec<ScaffoldFile>, AdoptError> {
-    let _unused: String = validate_init_module(module_name)?;
+    drop(validate_init_module(module_name)?);
     let mut files = vec![
         ScaffoldFile {
-            path: ".dx/pins".to_owned(),
             content: release_pins(DX_VERSION)?.to_lines(DX_VERSION),
             kind: FileKind::Generated,
+            path: ".dx/pins".to_owned(),
         },
         ScaffoldFile {
-            path: ".devcontainer/devcontainer.json".to_owned(),
             content: DEVCONTAINER_JSON.to_owned(),
             kind: FileKind::DevcontainerPins,
+            path: ".devcontainer/devcontainer.json".to_owned(),
         },
         ScaffoldFile {
-            path: ".bazelignore".to_owned(),
             content: with_header(Ownership::Lines, ".bazelignore", &bazelignore_content()),
             kind: FileKind::Bazelignore,
+            path: ".bazelignore".to_owned(),
         },
         ScaffoldFile {
-            path: ".editorconfig".to_owned(),
             content: with_header(Ownership::Once, ".editorconfig", EDITORCONFIG_CONTENT),
             kind: FileKind::WriteOnce,
+            path: ".editorconfig".to_owned(),
         },
         ScaffoldFile {
-            path: ".gitattributes".to_owned(),
             content: with_header(Ownership::Once, ".gitattributes", GITATTRIBUTES_CONTENT),
             kind: FileKind::WriteOnce,
+            path: ".gitattributes".to_owned(),
         },
         ScaffoldFile {
-            path: ".envrc".to_owned(),
             content: with_header(Ownership::Once, ".envrc", ENVRC_CONTENT),
             kind: FileKind::WriteOnce,
+            path: ".envrc".to_owned(),
         },
         ScaffoldFile {
-            path: ".vscode/settings.json".to_owned(),
             content: render_editor_settings(extensions, tools),
             kind: FileKind::VscodeKeys,
+            path: ".vscode/settings.json".to_owned(),
         },
         ScaffoldFile {
-            path: ".vscode/extensions.json".to_owned(),
             content: render_editor_recommendations(extensions, tools),
             kind: FileKind::VscodeRecommendations,
+            path: ".vscode/extensions.json".to_owned(),
         },
     ];
     match provider {
         CiProvider::Github => files.extend(vec![
             ScaffoldFile {
-                path: ".github/workflows/ci.yml".to_owned(),
                 content: render_consumer_caller_for(branch),
                 kind: FileKind::CiPin(CONSUMER_WORKFLOW_PATH),
+                path: ".github/workflows/ci.yml".to_owned(),
             },
             ScaffoldFile {
-                path: ".github/workflows/dx-update.yml".to_owned(),
                 content: with_header(
                     Ownership::Once,
                     ".github/workflows/dx-update.yml",
                     DX_UPDATE_WORKFLOW,
                 ),
                 kind: FileKind::WriteOnce,
+                path: ".github/workflows/dx-update.yml".to_owned(),
             },
             ScaffoldFile {
-                path: ".github/workflows/release.yml".to_owned(),
                 content: render_release_caller(),
                 kind: FileKind::CiPin(RELEASE_WORKFLOW_PATH),
+                path: ".github/workflows/release.yml".to_owned(),
             },
         ]),
         CiProvider::Gitlab => files.push(ScaffoldFile {
-            path: GITLAB_CI_PATH.to_owned(),
             content: render_gitlab_caller(),
             kind: FileKind::GitlabPin,
+            path: GITLAB_CI_PATH.to_owned(),
         }),
         CiProvider::None => {}
     }
@@ -936,7 +971,7 @@ fn ensure_physically_within(root: &Path, relative: &str) -> Result<(), AdoptErro
 #[inline]
 pub fn preflight_destinations(root: &Path, relatives: &[&str]) -> Result<(), AdoptError> {
     for relative in relatives {
-        let _unused: PathBuf = scaffold_dest_within_root(root, relative)?;
+        drop(scaffold_dest_within_root(root, relative)?);
         let parts: Vec<_> = Path::new(relative).components().collect();
         let mut current = root.to_path_buf();
         let mut shown = PathBuf::new();
@@ -1031,8 +1066,8 @@ fn apply_files(
         }
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent).map_err(|error| AdoptError::CreateParent {
-                parent: parent.display().to_string(),
                 detail: error.to_string(),
+                parent: parent.display().to_string(),
             })?;
         }
         write_file(dest, &file.content)?;
@@ -1047,8 +1082,8 @@ fn merge_existing(
     applied: &mut Applied,
 ) -> Result<(), AdoptError> {
     let existing = fs::read_to_string(dest).map_err(|error| AdoptError::ReadFile {
-        path: dest.display().to_string(),
         detail: error.to_string(),
+        path: dest.display().to_string(),
     })?;
     match merge_owned(file.kind, &existing, &file.content) {
         Ok(merged) if merged == existing => {}
@@ -1063,8 +1098,8 @@ fn merge_existing(
 
 fn write_file(dest: &Path, content: &str) -> Result<(), AdoptError> {
     dx_atomic_fs::write_atomic(dest, content.as_ref()).map_err(|error| AdoptError::WriteFile {
-        path: dest.display().to_string(),
         detail: error.to_string(),
+        path: dest.display().to_string(),
     })
 }
 
@@ -1321,9 +1356,9 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-drift-").unwrap();
         let root = scratch.path();
         let file = ScaffoldFile {
-            path: ".vscode/settings.json".to_owned(),
             content: "{}\n".to_owned(),
             kind: FileKind::VscodeKeys,
+            path: ".vscode/settings.json".to_owned(),
         };
         assert_eq!(owned_file_drift(root, &file), Ok(false));
         fs::create_dir_all(root.join(".vscode")).expect("dir");
@@ -2033,9 +2068,9 @@ mod tests {
         );
         assert!(base.get("biome.configurationPath").is_none());
         let tools = EditorTools {
+            biome_config: "biome.json".to_owned(),
             eslint_config: "eslint.config.js".to_owned(),
             stylelint_config: ".stylelintrc.json".to_owned(),
-            biome_config: "biome.json".to_owned(),
             ..EditorTools::default()
         };
         let root = settings_of(&[".ts", ".css"], &tools);
@@ -2225,8 +2260,8 @@ mod tests {
             "${workspaceFolder}/.dx/config/ruff/base.toml"
         );
         let tools = EditorTools {
-            ruff_config: "ruff.toml".to_owned(),
             eslint_config: "eslint.config.mjs".to_owned(),
+            ruff_config: "ruff.toml".to_owned(),
             ..EditorTools::default()
         };
         let root = editor_settings_value(&files, &tools);

@@ -10,8 +10,8 @@ mod tests {
 
     struct Answer {
         code: Option<i32>,
-        stdout: &'static str,
         stderr: &'static str,
+        stdout: &'static str,
     }
 
     impl QueryRunner for Answer {
@@ -76,20 +76,20 @@ mod tests {
     fn answer(code: Option<i32>, stdout: &'static str, stderr: &'static str) -> Answer {
         Answer {
             code,
-            stdout,
             stderr,
+            stdout,
         }
     }
 
     #[test]
     fn probe_reports_the_cquery_exit_and_its_first_error() {
-        let launch_failure = "bazel cquery did not start: no bazel";
         type Case = (
             &'static str,
             Option<Answer>,
             Option<&'static str>,
             &'static [&'static str],
         );
+        let launch_failure = "bazel cquery did not start: no bazel";
         let cases: [Case; 5] = [
             (
                 "clean",
@@ -158,16 +158,16 @@ mod tests {
     }
 
     impl QueryRunner for Fixed {
-        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-            self.cquery.run_query(argv, cwd)
-        }
-
         fn run_info(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
             Ok(QueryResult {
                 code: self.info.code,
                 stdout: self.info.stdout.as_bytes().to_vec(),
                 stderr: self.info.stderr.as_bytes().to_vec(),
             })
+        }
+
+        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+            self.cquery.run_query(argv, cwd)
         }
     }
 
@@ -289,15 +289,15 @@ const KEEP_ANALYSIS_STATE: [&str; 2] = ["--track_incremental_state", "--keep_sta
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Resolver {
+    Built(Option<String>),
     Incompatible,
     Unbuilt(String),
-    Built(Option<String>),
 }
 
 #[derive(Debug, PartialEq, Eq)]
 enum Probe {
-    Incompatible,
     Executable(String),
+    Incompatible,
 }
 
 struct Probed {
@@ -343,8 +343,8 @@ pub(crate) fn ready<'a>(
             (None, Some(Err(failure)), Some(Probe::Executable(_))) => {
                 Resolver::Unbuilt(format!("{resolver} has no launcher path: {failure}"))
             }
-            (None, Some(Ok(root)), Some(Probe::Executable(path))) => Resolver::Built(
-                dx_tool_resolve::join_under(root, path)
+            (None, Some(Ok(base)), Some(Probe::Executable(path))) => Resolver::Built(
+                dx_tool_resolve::join_under(base, path)
                     .to_str()
                     .map(str::to_owned),
             ),
@@ -469,7 +469,7 @@ fn query_failure(verb: &str, result: &QueryResult) -> String {
 
 fn label_key(label: &str) -> Option<String> {
     let (_, target) = label.split_once("//")?;
-    Some(if let Some(_) = target.split_once(':') {
+    Some(if target.contains(':') {
         target.to_owned()
     } else {
         let name = target.rsplit_once('/').map_or(target, |(_, name)| name);
@@ -507,7 +507,7 @@ fn build<'a>(
         _ => resolvers
             .iter()
             .filter_map(|resolver| {
-                attempt(&[*resolver]).map(|detail| (*resolver, failed(resolver, detail)))
+                attempt(&[*resolver]).map(|reason| (*resolver, failed(resolver, reason)))
             })
             .collect(),
     }

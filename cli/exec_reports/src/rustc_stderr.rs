@@ -127,8 +127,8 @@ fn collect_children(children: &[Value], out: &mut Vec<ActionRelated>) {
                 .or_else(|| child.spans.first());
             let replacement = span.and_then(|span| span.suggested_replacement.clone());
             let applicability = replacement.as_ref().and_then(|_| {
-                let span = span?;
-                span.suggestion_applicability.clone()
+                let found = span?;
+                found.suggestion_applicability.clone()
             });
             out.push(ActionRelated {
                 role,

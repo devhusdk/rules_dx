@@ -67,7 +67,7 @@ pub(crate) fn package_lock_name(path: &str) -> Option<String> {
     }
     if last.contains('/') {
         let parts: Vec<&str> = last.split('/').collect();
-        if let [scope, name] = parts.as_slice()
+        if let &[scope, name] = parts.as_slice()
             && !scope.is_empty()
             && !name.is_empty()
         {

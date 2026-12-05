@@ -119,7 +119,8 @@ mod tests {
         let gaps = extraction_gaps(&["go/defs.bzl"], &[], &[]);
         assert_eq!(gaps.len(), 1);
         assert!(
-            gaps[0].starts_with("//go:defs.bzl is public but not extracted"),
+            gaps.first()
+                .is_some_and(|gap| gap.starts_with("//go:defs.bzl is public but not extracted")),
             "{gaps:?}"
         );
     }
@@ -129,7 +130,8 @@ mod tests {
         let gaps = extraction_gaps(&["go/defs.bzl"], &["//go:defs.bzl"], &["//go:defs.bzl"]);
         assert_eq!(gaps.len(), 1);
         assert!(
-            gaps[0].starts_with("//go:defs.bzl is extracted"),
+            gaps.first()
+                .is_some_and(|gap| gap.starts_with("//go:defs.bzl is extracted")),
             "{gaps:?}"
         );
     }
@@ -139,7 +141,8 @@ mod tests {
         let gaps = extraction_gaps(&["go/defs.bzl"], &["//go:defs.bzl"], &["//gone:defs.bzl"]);
         assert_eq!(gaps.len(), 1);
         assert!(
-            gaps[0].starts_with("//gone:defs.bzl is not a public file"),
+            gaps.first()
+                .is_some_and(|gap| gap.starts_with("//gone:defs.bzl is not a public file")),
             "{gaps:?}"
         );
     }

@@ -38,18 +38,18 @@ pub use workspace::{WorkspaceRelativePath, resolve_in_workspace, resolve_target_
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// Path problem.
 pub enum PathProblem {
-    /// The empty case.
-    Empty,
     /// The absolute case.
     Absolute,
     /// The backslash case.
     Backslash,
+    /// The control character case.
+    ControlCharacter,
     /// The dot case.
     Dot,
     /// The dot dot case.
     DotDot,
-    /// The control character case.
-    ControlCharacter,
+    /// The empty case.
+    Empty,
     /// The empty component case.
     EmptyComponent,
 }

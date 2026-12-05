@@ -69,8 +69,8 @@ pub(crate) fn line_comment_syntax(path: &str) -> Option<LineComment> {
     }
     COVERED_LANGUAGES
         .iter()
-        .find(|(extension, _)| has_suffix(path, extension))
-        .map(|(_, syntax)| *syntax)
+        .find(|&&(extension, _)| has_suffix(path, extension))
+        .map(|&(_, syntax)| syntax)
 }
 
 #[must_use]

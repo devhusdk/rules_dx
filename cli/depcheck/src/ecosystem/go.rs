@@ -23,18 +23,18 @@ pub fn parse_go_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depch
         let _previous = deps.insert(
             normalize_lower(&requirement.module),
             DepInfo {
-                spec: requirement.version,
                 category: if is_dev(&marker) {
                     "dev".to_owned()
                 } else {
                     "prod".to_owned()
                 },
                 optional: flagged(&marker, "depcheck:optional", "optional"),
+                package: String::new(),
+                peer: false,
                 platform: flagged(&marker, "depcheck:platform", "platform"),
                 raw: requirement.module,
-                peer: false,
                 sha256: String::new(),
-                package: String::new(),
+                spec: requirement.version,
             },
         );
     }

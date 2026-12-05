@@ -6,10 +6,7 @@ public final class Report {
 
   /** Joins the report lines. */
   public static String format(
-      final String nativeSummary,
-      final String resource,
-      final String asset,
-      final String bridge) {
+      final String nativeSummary, final String resource, final String asset, final String bridge) {
     return "native="
         + nativeSummary
         + "\n"

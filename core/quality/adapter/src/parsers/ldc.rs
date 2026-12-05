@@ -6,14 +6,14 @@ use crate::ColumnEncoding;
 use crate::ToolSeverity;
 
 const DIALECT: Dialect = Dialect {
-    tool: "ldc",
+    bracket_rule: false,
     encoding: ColumnEncoding::Utf8,
     severity: |word| match word {
         "error" => Some(Disposition::Report(ToolSeverity::Error)),
         "warning" | "deprecation" => Some(Disposition::Report(ToolSeverity::Warning)),
         _ => None,
     },
-    bracket_rule: false,
+    tool: "ldc",
 };
 
 /// Parses ldc.
@@ -81,8 +81,8 @@ mod tests {
 
     #[test]
     fn ldc_fails_closed() {
-        let actual = parse_ldc(b"", Some(0i32), &[FILE]).expect("clean");
-        assert!(actual.is_empty(), "{actual:?}");
+        let clean = parse_ldc(b"", Some(0i32), &[FILE]).expect("clean");
+        assert!(clean.is_empty(), "{clean:?}");
         assert!(parse_ldc(b"", Some(1i32), &[FILE]).err().is_some());
         assert!(parse_ldc(b"", None, &[FILE]).err().is_some());
         assert!(
@@ -93,10 +93,10 @@ mod tests {
         let dep = "d/b.d:1:1: Error: broken dependency\n";
         assert!(matches!(
             parse_ldc(dep.as_bytes(), Some(1i32), &[FILE]),
-            Err(ParseError::UnknownFile { tool: _, path: _ })
+            Err(ParseError::UnknownFile { .. })
         ));
         let foreign_warning = "d/b.d:1:1: Warning: noise\n";
-        let actual = parse_ldc(foreign_warning.as_bytes(), Some(0i32), &[FILE]).expect("clean");
-        assert!(actual.is_empty(), "{actual:?}");
+        let foreign = parse_ldc(foreign_warning.as_bytes(), Some(0i32), &[FILE]).expect("clean");
+        assert!(foreign.is_empty(), "{foreign:?}");
     }
 }

@@ -7,6 +7,20 @@ use crate::verbatim::without_verbatim;
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 /// Uri error.
 pub enum UriError {
+    #[error("{uri:?} is not a URI: {reason}")]
+    /// The malformed case.
+    Malformed {
+        /// The reason.
+        reason: String,
+        /// The uri.
+        uri: String,
+    },
+    #[error("{uri:?} is not a file URI")]
+    /// The not afile uri case.
+    NotAFileUri {
+        /// The uri.
+        uri: String,
+    },
     #[error("path {path:?} is not absolute: a file URI names an absolute path")]
     /// The not absolute case.
     NotAbsolute {
@@ -19,29 +33,15 @@ pub enum UriError {
         /// The path.
         path: String,
     },
-    #[error("{uri:?} is not a URI: {reason}")]
-    /// The malformed case.
-    Malformed {
-        /// The uri.
-        uri: String,
-        /// The reason.
-        reason: String,
-    },
-    #[error("{uri:?} is not a file URI")]
-    /// The not afile uri case.
-    NotAFileUri {
+    #[error("file URI {uri:?} does not name a local path")]
+    /// The not local path case.
+    NotLocalPath {
         /// The uri.
         uri: String,
     },
     #[error("file URI {uri:?} carries a query or fragment: it does not name one path")]
     /// The not one path case.
     NotOnePath {
-        /// The uri.
-        uri: String,
-    },
-    #[error("file URI {uri:?} does not name a local path")]
-    /// The not local path case.
-    NotLocalPath {
         /// The uri.
         uri: String,
     },
@@ -77,8 +77,8 @@ pub fn uri(path: &Path) -> Result<String, UriError> {
 #[inline]
 pub fn uri_to_path(uri: &str) -> Result<PathBuf, UriError> {
     let parsed = Url::parse(uri).map_err(|error| UriError::Malformed {
-        uri: uri.to_owned(),
         reason: error.to_string(),
+        uri: uri.to_owned(),
     })?;
     if parsed.scheme() != "file" {
         return Err(UriError::NotAFileUri {
@@ -109,9 +109,9 @@ pub fn uri_to_path(uri: &str) -> Result<PathBuf, UriError> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use std::ffi::OsStr;
     use std::fs;
-    use super::*;
 
     fn uri_of(text: &str) -> String {
         uri(Path::new(text)).expect("absolute")
@@ -171,7 +171,10 @@ mod tests {
             ("/tmp/a#b.py", "file:///tmp/a%23b.py"),
             ("/tmp/a?b.py", "file:///tmp/a%3Fb.py"),
             ("/tmp/t\u{e4}st.py", "file:///tmp/t%C3%A4st.py"),
-            ("/tmp/\u{65e5}\u{672c}.py", "file:///tmp/%E6%97%A5%E6%9C%AC.py"),
+            (
+                "/tmp/\u{65e5}\u{672c}.py",
+                "file:///tmp/%E6%97%A5%E6%9C%AC.py",
+            ),
         ] {
             assert_eq!(uri_of(path), want, "path: {path:?}");
         }
@@ -266,8 +269,8 @@ mod tests {
             assert_eq!(
                 uri_to_path(uri).expect_err(uri),
                 UriError::Malformed {
-                    uri: uri.to_owned(),
                     reason: url::ParseError::RelativeUrlWithoutBase.to_string(),
+                    uri: uri.to_owned(),
                 },
                 "uri: {uri:?}"
             );
@@ -336,8 +339,8 @@ mod tests {
             ),
             (
                 UriError::Malformed {
-                    uri: "x".to_owned(),
                     reason: url::ParseError::RelativeUrlWithoutBase.to_string(),
+                    uri: "x".to_owned(),
                 },
                 "\"x\" is not a URI: relative URL without a base",
             ),

@@ -64,8 +64,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let pairs = &call.staged.pairs;
             let scratch = &call.staged.scratch;
-            let config = call.config;
-            let Some(config) = config else {
+            let Some(config) = call.config else {
                 return Err(execution(tool_id, "regal needs a config path".to_owned()));
             };
             let text = std::fs::read_to_string(config)
@@ -75,12 +74,9 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .map_err(|err| execution(tool_id, format!("stage .regal: {err}")))?;
             let relative: Vec<&Path> = pairs
                 .iter()
-                .map(|(workspace, _)| Path::new(workspace.as_str()))
+                .map(|pair| Path::new(pair.0.as_str()))
                 .collect();
-            let workspaces: Vec<&str> = pairs
-                .iter()
-                .map(|(workspace, _)| workspace.as_str())
-                .collect();
+            let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
             let invocation = commands::regal_lint(&tool.binary, &relative, config);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             let mut findings = parsed(
@@ -108,7 +104,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             if capability == "format" {
                 let mut findings = Vec::new();
-                for (workspace, absolute) in pairs {
+                for pair in pairs {
+                    let (workspace, absolute) = (&pair.0, &pair.1);
                     let invocation = commands::opa_fmt_check(&tool.binary, absolute);
                     let out = backend.run(tool_id, tool, &invocation, scratch)?;
                     let input = std::fs::read(absolute)
@@ -122,18 +119,19 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 Ok(findings)
             } else {
                 let mut all: Vec<&Path> = refs.clone();
-                for (_, absolute) in resolve_pairs {
+                for pair in resolve_pairs {
+                    let absolute = &pair.1;
                     if !all.contains(&absolute.as_path()) {
                         all.push(absolute.as_path());
                     }
                 }
                 let invocation = commands::opa_check(&tool.binary, &all);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                let known: Vec<String> = all
+                let owned_known: Vec<String> = all
                     .iter()
                     .map(|path| path.to_string_lossy().into_owned())
                     .collect();
-                let known: Vec<&str> = known.iter().map(String::as_str).collect();
+                let known: Vec<&str> = owned_known.iter().map(String::as_str).collect();
                 let mut findings = parsed(
                     tool_id,
                     parse_opa_check(&out.stdout, &out.stderr, out.code, &known),
@@ -191,25 +189,22 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let pairs = &call.staged.pairs;
             let scratch = &call.staged.scratch;
-            let config = call.config;
-            let Some(config) = config else {
+            let Some(config) = call.config else {
                 return Err(execution(tool_id, "tflint needs a config path".to_owned()));
             };
             let mut merged = Vec::new();
             for (dir, members) in group_by_parent(scratch.root(), pairs) {
                 let names: Vec<&Path> = members
                     .iter()
-                    .map(|(name, _, _)| Path::new(name.as_str()))
+                    .map(|member| Path::new(member.0.as_str()))
                     .collect();
                 let invocation = commands::tflint_check(&tool.binary, &dir, &names, config);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                let reported: Vec<&str> = members.iter().map(|(_, rel, _)| rel.as_str()).collect();
+                let reported: Vec<&str> = members.iter().map(|member| member.1.as_str()).collect();
                 let mut found = parsed(tool_id, parse_tflint(&out.stdout, out.code, &reported))?;
                 for entry in &mut found {
-                    if let Some((_, _, absolute)) =
-                        members.iter().find(|(_, rel, _)| *rel == entry.file)
-                    {
-                        entry.file.clone_from(absolute);
+                    if let Some(member) = members.iter().find(|member| member.1 == entry.file) {
+                        entry.file.clone_from(&member.2);
                     }
                 }
                 merged.extend(found);
@@ -300,8 +295,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let cache = scratch.root().join("dx-trivy-cache");
-            let severities = config_lines(tool_id, call.config, TRIVY_DEFAULT_SEVERITIES)?;
-            let severities: Vec<&str> = severities.iter().map(String::as_str).collect();
+            let owned_severities = config_lines(tool_id, call.config, TRIVY_DEFAULT_SEVERITIES)?;
+            let severities: Vec<&str> = owned_severities.iter().map(String::as_str).collect();
             if let Some(chart_root) = helm_chart_root(tool) {
                 return scan_chart(backend, call, &cache, &severities, &chart_root);
             }
@@ -351,8 +346,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let source = std::env::current_dir()
                 .map_err(|err| execution(tool_id, format!("working directory: {err}")))?
                 .join(layout);
-            let layout = scratch.root().join(OCI_LAYOUT_DIR_REL);
-            copy_layout(&source, &layout)
+            let layout_dir = scratch.root().join(OCI_LAYOUT_DIR_REL);
+            copy_layout(&source, &layout_dir)
                 .map_err(|err| execution(tool_id, format!("copy {}: {err}", source.display())))?;
             let (_, names) = super::single_run::paths(call);
             let Some(file) = names.first() else {
@@ -502,7 +497,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let (refs, names) = super::single_run::paths(call);
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let roots = staging::ansible_collections_roots(
-                tool.tool_files.iter().map(|(rel, _)| rel.as_str()),
+                tool.tool_files.iter().map(|entry| entry.0.as_str()),
             )
             .map_err(|detail| execution(tool_id, detail))?;
             let mut collections = Vec::with_capacity(roots.len());
@@ -596,7 +591,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let online = tool
                 .extra_env
                 .iter()
-                .any(|(name, value)| name == "DX_LINT_ONLINE" && value == "1");
+                .any(|entry| entry.0 == "DX_LINT_ONLINE" && entry.1 == "1");
             let reported = backend.check_files(
                 tool_id,
                 tool,
@@ -656,10 +651,11 @@ pub(super) const TOOLS: &[ToolDef] = &[
 ];
 
 fn helm_chart_root(tool: &RealTool) -> Option<String> {
-    let (_, bytes) = tool
+    let bytes = &tool
         .tool_files
         .iter()
-        .find(|(rel, _)| rel == "dx-helm/context.json")?;
+        .find(|entry| entry.0 == "dx-helm/context.json")?
+        .1;
     let doc: serde_json::Value = serde_json::from_slice(bytes).ok()?;
     Some(doc.get("chart_root")?.as_str()?.to_owned())
 }
@@ -684,19 +680,19 @@ fn scan_chart(
         .staged
         .pairs
         .iter()
-        .filter_map(|(_, absolute)| {
-            let rel = absolute.strip_prefix(&chart_abs).ok()?;
-            Some((rel.to_string_lossy().replace('\\', "/"), absolute.as_path()))
+        .filter_map(|pair| {
+            let rel = pair.1.strip_prefix(&chart_abs).ok()?;
+            Some((rel.to_string_lossy().replace('\\', "/"), pair.1.as_path()))
         })
         .collect();
-    let relative: Vec<&str> = staged.iter().map(|(rel, _)| rel.as_str()).collect();
+    let relative: Vec<&str> = staged.iter().map(|entry| entry.0.as_str()).collect();
     let invocation = commands::trivy_config_check(&call.tool.binary, &chart_abs, cache, severities);
     let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
     let report = parse_trivy_config(&out.stdout, &out.stderr, out.code, &relative);
     let mut findings = parsed(tool_id, report)?;
     for found in &mut findings {
-        if let Some((_, absolute)) = staged.iter().find(|(rel, _)| *rel == found.file) {
-            found.file = absolute.to_string_lossy().into_owned();
+        if let Some(entry) = staged.iter().find(|entry| entry.0 == found.file) {
+            found.file = entry.1.to_string_lossy().into_owned();
         }
         found.finding.start = TextPosition { line: 1, column: 1 };
         found.finding.end = None;
@@ -715,7 +711,7 @@ fn terraform_module_problem(
     }
     let problem =
         terraform_preflight::check_file(root, path).map_err(|err| execution(tool_id, err))?;
-    Ok(problem.map(|problem| module_source_finding(tool_id, name, problem)))
+    Ok(problem.map(|found| module_source_finding(tool_id, name, found)))
 }
 
 pub(super) fn terraform_init_problems(
@@ -800,7 +796,7 @@ fn layout_blob(layout: &Path, digest: &str) -> std::io::Result<(String, PathBuf)
     ))
 }
 
-fn digest_of<'a>(value: &'a serde_json::Value, what: &str) -> std::io::Result<&'a str> {
+fn digest_of<'json>(value: &'json serde_json::Value, what: &str) -> std::io::Result<&'json str> {
     value
         .get("digest")
         .and_then(serde_json::Value::as_str)
@@ -838,7 +834,7 @@ fn layout_to_docker_archive(layout: &Path, archive: &Path) -> std::io::Result<()
     let mut members = vec![config_member];
     for layer in layers {
         let member = layout_blob(layout, digest_of(layer, "layer")?)?;
-        if !members.iter().any(|(name, _)| *name == member.0) {
+        if !members.iter().any(|entry| entry.0 == member.0) {
             members.push(member);
         }
     }
@@ -856,11 +852,12 @@ fn layout_to_docker_archive(layout: &Path, archive: &Path) -> std::io::Result<()
         dx_archive::TarStream::new(std::io::BufWriter::new(std::fs::File::create(archive)?));
     out.add_file_from(
         "manifest.json",
-        listing.len() as u64,
+        u64::try_from(listing.len()).map_err(|err| invalid(err.to_string()))?,
         &mut listing.as_bytes(),
         0o644,
     )?;
-    for (name, path) in &members {
+    for member in &members {
+        let (name, path) = (&member.0, &member.1);
         let size = std::fs::metadata(path)?.len();
         out.add_file_from(name, size, &mut std::fs::File::open(path)?, 0o644)?;
     }
@@ -868,7 +865,6 @@ fn layout_to_docker_archive(layout: &Path, archive: &Path) -> std::io::Result<()
     Ok(())
 }
 
-/// Trivy reads `--input` as `path:tag`, so a Windows drive letter breaks an absolute path; the scan runs from the scratch root with this relative one.
 const OCI_LAYOUT_DIR_REL: &str = "dx-oci-layout";
 
 fn copy_layout(from: &Path, to: &Path) -> std::io::Result<()> {
@@ -898,7 +894,8 @@ fn scan_bicep(
     std::fs::create_dir_all(&arm_dir)
         .map_err(|err| execution(tool_id, format!("arm dir: {err}")))?;
     let mut built: Vec<(String, &Path)> = Vec::new();
-    for (index, (workspace, absolute)) in call.staged.pairs.iter().enumerate() {
+    for (index, pair) in call.staged.pairs.iter().enumerate() {
+        let (workspace, absolute) = (&pair.0, &pair.1);
         let invocation = commands::bicep_build_stdout(bicep, absolute);
         let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
         if out.code != Some(0) && bicep_build_compile_error(&out.stderr) {
@@ -921,14 +918,14 @@ fn scan_bicep(
     if built.is_empty() {
         return Ok(Vec::new());
     }
-    let names: Vec<&str> = built.iter().map(|(name, _)| name.as_str()).collect();
+    let names: Vec<&str> = built.iter().map(|entry| entry.0.as_str()).collect();
     let invocation = commands::trivy_config_check(&call.tool.binary, &arm_dir, cache, severities);
     let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
     let report = parse_trivy_config(&out.stdout, &out.stderr, out.code, &names);
     let mut findings = parsed(tool_id, report)?;
     for found in &mut findings {
-        if let Some((_, absolute)) = built.iter().find(|(name, _)| *name == found.file) {
-            found.file = absolute.to_string_lossy().into_owned();
+        if let Some(entry) = built.iter().find(|entry| entry.0 == found.file) {
+            found.file = entry.1.to_string_lossy().into_owned();
         }
         found.finding.start = TextPosition { line: 1, column: 1 };
         found.finding.end = None;

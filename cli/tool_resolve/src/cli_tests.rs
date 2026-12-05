@@ -2,13 +2,13 @@ use super::*;
 
 fn cli(label: &str, var: &str) -> Cli {
     Cli {
-        label: label.to_owned(),
-        var: var.to_owned(),
         bazel: PathBuf::from("bazel"),
-        workspace: None,
-        env_file: None,
-        print: true,
         bazel_args: Vec::new(),
+        env_file: None,
+        label: label.to_owned(),
+        print: true,
+        var: var.to_owned(),
+        workspace: None,
     }
 }
 
@@ -41,19 +41,12 @@ fn missing_github_env_without_print_or_file_is_a_usage_error() {
         ResolveError::Usage { detail } => {
             assert!(detail.contains("GITHUB_ENV"), "{detail}");
         }
-        other @ (ResolveError::CqueryFailed {
-            label: _,
-            detail: _,
-        }
-        | ResolveError::NoArtifact { label: _ }
-        | ResolveError::InfoFailed { key: _, detail: _ }
-        | ResolveError::MissingArtifact { label: _, path: _ }
-        | ResolveError::MissingOutput { label: _, path: _ }
-        | ResolveError::EnvWrite {
-            var: _,
-            path: _,
-            detail: _,
-        }) => {
+        other @ (ResolveError::CqueryFailed { .. }
+        | ResolveError::NoArtifact { .. }
+        | ResolveError::InfoFailed { .. }
+        | ResolveError::MissingArtifact { .. }
+        | ResolveError::MissingOutput { .. }
+        | ResolveError::EnvWrite { .. }) => {
             panic!("a missing GITHUB_ENV must be a usage error: {other}")
         }
     }
@@ -67,8 +60,8 @@ fn an_explicit_env_file_wins_over_github_env() {
     )
     .unwrap();
     assert_eq!(target, PathBuf::from("explicit.env"));
-    let target = env_target(None, Some(OsStr::new("github.env"))).unwrap();
-    assert_eq!(target, PathBuf::from("github.env"));
+    let fallback = env_target(None, Some(OsStr::new("github.env"))).unwrap();
+    assert_eq!(fallback, PathBuf::from("github.env"));
 }
 
 #[test]

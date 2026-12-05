@@ -124,10 +124,10 @@ mod tests {
 
     #[test]
     fn jet_empty_reports_have_no_findings() {
-        let actual = parse_jet(b"", &["/s/a.jl"]).expect("empty");
-        assert!(actual.is_empty(), "{actual:?}");
-        let actual = parse_jet(REPORT.as_bytes(), &["/s/other.jl"]).expect("other");
-        assert!(actual.is_empty(), "{actual:?}");
+        let empty = parse_jet(b"", &["/s/a.jl"]).expect("empty");
+        assert!(empty.is_empty(), "{empty:?}");
+        let other = parse_jet(REPORT.as_bytes(), &["/s/other.jl"]).expect("other");
+        assert!(other.is_empty(), "{other:?}");
     }
 
     #[test]

@@ -209,10 +209,10 @@ mod tests {
         let run = lint(root, &[target]);
         let reported = findings(&run);
         assert!(
-            matches!(
-                reported.as_slice(),
-                [only] if only.contains("shellcheck reported issue in this script: SC2086:")
-            ),
+            reported.len() == 1
+                && reported
+                    .iter()
+                    .all(|only| only.contains("shellcheck reported issue in this script: SC2086:")),
             "shellcheck must report only the unquoted expansion at the end of the oversized script:\n{}",
             reported.join("\n")
         );

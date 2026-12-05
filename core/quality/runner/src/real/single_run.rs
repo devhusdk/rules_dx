@@ -12,13 +12,13 @@ pub(super) fn paths<'a>(call: &'a CheckCall<'a>) -> (Vec<&'a Path>, Vec<String>)
         .staged
         .pairs
         .iter()
-        .map(|(_, absolute)| absolute.as_path())
+        .map(|pair| pair.1.as_path())
         .collect();
     let names = call
         .staged
         .pairs
         .iter()
-        .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+        .map(|pair| pair.1.to_string_lossy().into_owned())
         .collect();
     (refs, names)
 }
@@ -103,7 +103,6 @@ pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "perlcritic",
         run: |backend, call| {
-            // perlcritic exits 3 on a file it cannot read, so it is never a clean run.
             let Some(config) = call.config else {
                 return Err(execution(
                     call.tool_id,

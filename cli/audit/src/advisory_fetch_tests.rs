@@ -35,8 +35,8 @@ fn entries() -> Vec<(String, Vec<u8>)> {
 
 fn zip(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
     let mut writer = dx_archive::ZipWriter::new();
-    for (name, body) in entries {
-        writer.add_file(name, body, 0o644).expect("add");
+    for entry in entries {
+        writer.add_file(&entry.0, &entry.1, 0o644).expect("add");
     }
     writer.finish().expect("zip")
 }
@@ -80,14 +80,7 @@ fn every_broken_entry_is_reported_with_its_name() {
     for body in ["{", "", "[{\"id\":}]"] {
         let error = merge_entries("cargo", &[entry("all/1.json", body)]).expect_err("broken JSON");
         assert!(
-            matches!(
-                error,
-                FetchError::BadEntryJson {
-                    family: _,
-                    name: _,
-                    detail: _
-                }
-            ),
+            matches!(error, FetchError::BadEntryJson { .. }),
             "{body:?}: {error}"
         );
         assert!(error.to_string().contains("all/1.json"), "{error}");
@@ -95,14 +88,7 @@ fn every_broken_entry_is_reported_with_its_name() {
     for body in ["42", "\"text\"", "null", "true"] {
         let error = merge_entries("cargo", &[entry("all/1.json", body)]).expect_err("not one");
         assert!(
-            matches!(
-                error,
-                FetchError::BadEntry {
-                    family: _,
-                    name: _,
-                    detail: _
-                }
-            ),
+            matches!(error, FetchError::BadEntry { .. }),
             "{body:?}: {error}"
         );
         assert!(error.to_string().contains("all/1.json"), "{error}");
@@ -185,9 +171,9 @@ fn an_unreachable_host_is_reported_with_its_url() {
     let dir = tempfile::tempdir().expect("tempdir");
     let limits = FetchLimits {
         connect_timeout_seconds: 1,
-        stall_timeout_seconds: 1,
         retries: 0,
         retry_delay_seconds: 1,
+        stall_timeout_seconds: 1,
     };
     let port = TcpListener::bind("127.0.0.1:0")
         .expect("bind")
@@ -261,10 +247,7 @@ fn yanked_versions_become_sorted_synthetic_advisories() {
     assert_eq!(advisories[0].package, "alpha");
     assert_eq!(advisories[0].kind, AdvisoryKind::Yanked);
     assert_eq!(advisories[0].versions, "=1.0.0");
-    assert_eq!(
-        yanked_advisories("cargo", &[]),
-        [] as [vuln::Advisory; 0]
-    );
+    assert_eq!(yanked_advisories("cargo", &[]), [] as [vuln::Advisory; 0]);
 }
 
 #[test]

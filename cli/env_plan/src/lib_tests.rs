@@ -295,7 +295,10 @@ fn collect_records_rejects_missing_ambiguous_and_unreported() {
     )];
     assert!(matches!(
         collect_records(&ambiguous),
-        Err(CollectError::AmbiguousArtifact { artifacts: _, exec_path: _ })
+        Err(CollectError::AmbiguousArtifact {
+            artifacts: _,
+            exec_path: _
+        })
     ));
     let unreported = vec![output(
         "//env:beta",
@@ -667,7 +670,11 @@ fn projection_rejects_bad_indexes() {
     )];
     assert!(matches!(
         plan_projection(&missing_records, &[]),
-        Err(CollectError::MissingArtifact { exec_path: _, key: _, producer: _ })
+        Err(CollectError::MissingArtifact {
+            exec_path: _,
+            key: _,
+            producer: _
+        })
     ));
     let unreported_outputs = vec![output(
         "//env:beta",

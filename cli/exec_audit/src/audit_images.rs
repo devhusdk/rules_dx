@@ -282,8 +282,8 @@ fn report_image(
             format!("fixed in {}", fixed.join(", "))
         };
         result.diagnostics.push(DiagnosticEvent {
-            rule: Some(format!("trivy/{}", found.id)),
             package: super::package_ref(&found.package, &found.installed, Some(fixed), None),
+            rule: Some(format!("trivy/{}", found.id)),
             ..DiagnosticEvent::new(
                 severity,
                 "trivy",

@@ -237,7 +237,7 @@ pub fn replace_pointer(target: &Path, pointer: &Path, kind: PointerKind) -> io::
 fn unlink_entry(path: &Path) -> io::Result<()> {
     #[cfg(windows)]
     {
-        use windows_fs::MetadataExt as _;
+        use std::os::windows::fs::MetadataExt as _;
 
         const DIRECTORY_ATTRIBUTE: u32 = 0x10;
         if fs::symlink_metadata(path)?.file_attributes() & DIRECTORY_ATTRIBUTE != 0 {
@@ -418,7 +418,7 @@ mod tests {
         let source = scratch.path().join("run.sh");
         fs::write(&source, b"#!/bin/sh\necho dx\n").expect("source");
         {
-            use unix_fs::PermissionsExt as _;
+            use std::os::unix::fs::PermissionsExt as _;
             fs::set_permissions(&source, fs::Permissions::from_mode(0o755)).expect("chmod source");
         }
         let destination = scratch.path().join("copied.sh");
@@ -428,7 +428,7 @@ mod tests {
             Mechanism::Copied
         );
         {
-            use unix_fs::PermissionsExt as _;
+            use std::os::unix::fs::PermissionsExt as _;
             assert_eq!(
                 fs::metadata(&destination)
                     .expect("metadata")
@@ -574,9 +574,9 @@ mod tests {
             classify(&destination).expect("destination"),
             EntryKind::Missing
         );
-        let err = materialize_file(scratch.path(), &destination, LinkPolicy::LinkOrCopy)
+        let dir_err = materialize_file(scratch.path(), &destination, LinkPolicy::LinkOrCopy)
             .expect_err("directory source");
-        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(dir_err.kind(), io::ErrorKind::InvalidInput);
         scratch.close().expect("cleanup");
     }
 
@@ -595,13 +595,13 @@ mod tests {
 
     #[cfg(unix)]
     fn mode_of(path: &Path) -> u32 {
-        use unix_fs::PermissionsExt as _;
+        use std::os::unix::fs::PermissionsExt as _;
         fs::metadata(path).expect("metadata").permissions().mode() & 0o777
     }
 
     #[cfg(unix)]
     fn chmod(path: &Path, mode: u32) {
-        use unix_fs::PermissionsExt as _;
+        use std::os::unix::fs::PermissionsExt as _;
         fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
     }
 
@@ -664,12 +664,12 @@ mod tests {
         let parent = scratch.path().join("locked");
         fs::create_dir_all(&parent).expect("parent");
         {
-            use unix_fs::PermissionsExt as _;
+            use std::os::unix::fs::PermissionsExt as _;
             fs::set_permissions(&parent, fs::Permissions::from_mode(0o555)).expect("chmod 555");
         }
         let result = materialize_file(&source, &parent.join("out.toml"), LinkPolicy::LinkOrCopy);
         {
-            use unix_fs::PermissionsExt as _;
+            use std::os::unix::fs::PermissionsExt as _;
             let mode = fs::metadata(&parent).expect("parent").permissions().mode();
             assert_eq!(mode & 0o777, 0o555, "the parent mode is not forced");
             fs::set_permissions(&parent, fs::Permissions::from_mode(0o755)).expect("chmod back");
@@ -695,8 +695,8 @@ mod tests {
         let dir = scratch.path().join("tree");
         fs::create_dir_all(&dir).expect("tree");
         fs::write(dir.join("inner"), b"x\n").expect("inner");
-        let err = remove_managed(&dir).expect_err("a tree is never removed");
-        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        let tree_err = remove_managed(&dir).expect_err("a tree is never removed");
+        assert_eq!(tree_err.kind(), io::ErrorKind::InvalidInput);
         assert!(dir.join("inner").exists(), "the tree survives");
         scratch.close().expect("cleanup");
     }

@@ -54,7 +54,7 @@ pub enum WorkflowYamlError {
     Parse(String),
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 enum Role {
     Job,
     Jobs,
@@ -166,9 +166,9 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
     let byte = |index: usize| offsets.get(index).copied().unwrap_or(content.len());
     let mut stack: Vec<Frame> = Vec::new();
     let mut found = WorkflowPins {
-        pins: Vec::new(),
-        loose: Vec::new(),
         indirect: false,
+        loose: Vec::new(),
+        pins: Vec::new(),
     };
     let mut aliased = false;
     for item in Parser::new_from_str(content) {
@@ -212,11 +212,11 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
                             style,
                         );
                         found.pins.push(UsesPin {
-                            kind: known_kind,
-                            value: value.to_string(),
-                            style,
                             comment: trailing_comment(content, pin_span.end),
+                            kind: known_kind,
                             span: pin_span,
+                            style,
+                            value: value.to_string(),
                         });
                     }
                 }
@@ -275,6 +275,7 @@ pub fn version_numbers(version: &str) -> Option<Vec<u64>> {
     (1..=3).contains(&parts.len()).then_some(parts)
 }
 
+#[must_use]
 /// Replace version comment.
 #[inline]
 pub fn replace_version_comment(content: &str, pin: &UsesPin, tag: &str) -> Option<String> {
@@ -333,7 +334,7 @@ fn scalar_span(content: &str, start: usize, end: usize, style: ScalarStyle) -> R
         if quote == '"' && ch == '\\' {
             let _escaped = chars.next();
         } else if ch == quote {
-            if quote == '\'' && matches!(chars.peek(), Some((_, '\''))) {
+            if quote == '\'' && matches!(chars.peek(), Some(&(_, '\''))) {
                 let _doubled = chars.next();
             } else {
                 return start..start.saturating_add(at).saturating_add(1);
@@ -343,6 +344,7 @@ fn scalar_span(content: &str, start: usize, end: usize, style: ScalarStyle) -> R
     start..end
 }
 
+#[must_use]
 /// Split pin.
 #[inline]
 pub fn split_pin(value: &str) -> Option<(&str, &str)> {
@@ -381,6 +383,7 @@ pub fn pin_targets_package(kind: UsesKind, value: &str, package: &str) -> bool {
     }
 }
 
+#[must_use]
 /// Replace pin reference.
 #[inline]
 pub fn replace_pin_reference(content: &str, pin: &UsesPin, sha: &str) -> Option<String> {

@@ -2,7 +2,7 @@ use super::*;
 use std::fs;
 use std::fs::Permissions;
 
-const GIB: u64 = 1 << 30;
+const GIB: u64 = 1 << 30i32;
 
 #[test]
 fn the_reserve_is_empty_for_no_servers() {

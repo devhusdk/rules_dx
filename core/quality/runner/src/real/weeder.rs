@@ -1,6 +1,6 @@
+use quality_adapter::commands;
 use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::weeder::parse_weeder;
-use quality_adapter::commands;
 
 use super::check::ToolDef;
 use super::{Path, RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
@@ -45,8 +45,8 @@ impl RealBackend {
             parse_weeder(&out.stdout, &out.stderr, out.code, &names),
         )?;
         for found in &mut findings {
-            if let Some((_, absolute)) = staged.pairs.iter().find(|(rel, _)| *rel == found.file) {
-                found.file = absolute.to_string_lossy().into_owned();
+            if let Some(pair) = staged.pairs.iter().find(|pair| pair.0 == found.file) {
+                found.file = pair.1.to_string_lossy().into_owned();
             }
         }
         Ok(findings)

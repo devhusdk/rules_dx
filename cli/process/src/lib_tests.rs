@@ -22,8 +22,8 @@ struct FakeFs {
 impl FakeFs {
     fn with_files(paths: &[&str]) -> Self {
         Self {
-            files: paths.iter().map(PathBuf::from).collect(),
             broken: HashMap::new(),
+            files: paths.iter().map(PathBuf::from).collect(),
         }
     }
 }
@@ -236,9 +236,9 @@ fn summaries_never_render_argv() {
 #[test]
 fn protected_check_accepts_repeated_required_value() {
     let protected = vec![ProtectedFlag {
+        allowed: Vec::new(),
         name: "keep_going".to_owned(),
         required: Some("--keep_going".to_owned()),
-        allowed: Vec::new(),
     }];
     let kept = check_protected(&["--keep_going".to_owned()], &protected).expect("repeat");
     assert_eq!(kept, vec!["--keep_going".to_owned()]);
@@ -247,9 +247,9 @@ fn protected_check_accepts_repeated_required_value() {
 #[test]
 fn protected_check_rejects_conflict_without_echoing_values() {
     let protected = vec![ProtectedFlag {
+        allowed: Vec::new(),
         name: "keep_going".to_owned(),
         required: Some("--keep_going".to_owned()),
-        allowed: Vec::new(),
     }];
     let err =
         check_protected(&["--keep_going=false".to_owned()], &protected).expect_err("conflict");
@@ -262,9 +262,9 @@ fn protected_check_rejects_conflict_without_echoing_values() {
 #[test]
 fn protected_check_rejects_bare_name_against_valued_requirement() {
     let protected = vec![ProtectedFlag {
+        allowed: Vec::new(),
         name: "config".to_owned(),
         required: Some("--config=dx".to_owned()),
-        allowed: Vec::new(),
     }];
     let err = check_protected(&["--config=other".to_owned()], &protected).expect_err("conflict");
     assert_eq!(err.kind(), dx_error::ErrorKind::Usage);
@@ -277,9 +277,9 @@ fn protected_check_rejects_bare_name_against_valued_requirement() {
 #[test]
 fn protected_check_accepts_allowed_extras_beside_required() {
     let protected = vec![ProtectedFlag {
+        allowed: vec!["--config=ci".to_owned()],
         name: "config".to_owned(),
         required: Some("--config=dx".to_owned()),
-        allowed: vec!["--config=ci".to_owned()],
     }];
     let kept = check_protected(
         &["--config=ci".to_owned(), "--config=dx".to_owned()],
@@ -298,9 +298,9 @@ fn protected_check_accepts_allowed_extras_beside_required() {
 #[test]
 fn protected_check_rejects_unconditional_flag() {
     let protected = vec![ProtectedFlag {
+        allowed: Vec::new(),
         name: "build_event_json_file".to_owned(),
         required: None,
-        allowed: Vec::new(),
     }];
     let err = check_protected(
         &["--build_event_json_file=/tmp/bep.json".to_owned()],
@@ -315,9 +315,9 @@ fn protected_check_rejects_unconditional_flag() {
 #[test]
 fn protected_check_preserves_unrelated_order() {
     let protected = vec![ProtectedFlag {
+        allowed: Vec::new(),
         name: "keep_going".to_owned(),
         required: Some("--keep_going".to_owned()),
-        allowed: Vec::new(),
     }];
     let kept = check_protected(
         &[
@@ -382,9 +382,9 @@ fn argv_of(startup: &[&str], rest: &[&str]) -> Vec<String> {
 #[test]
 fn workflow_argv_orders_startup_command_user_required_labels() {
     let protected = vec![ProtectedFlag {
+        allowed: Vec::new(),
         name: "keep_going".to_owned(),
         required: Some("--keep_going".to_owned()),
-        allowed: Vec::new(),
     }];
     let argv = build_workflow_argv(
         "build",
@@ -564,9 +564,9 @@ fn workflow_argv_keeps_test_filter_unchanged_on_test_commands() {
 #[test]
 fn workflow_argv_still_protects_capture_options_on_test_commands() {
     let protected = vec![ProtectedFlag {
+        allowed: Vec::new(),
         name: "build_event_json_file".to_owned(),
         required: None,
-        allowed: Vec::new(),
     }];
     let err = build_workflow_argv(
         "test",
@@ -779,14 +779,14 @@ fn execution_gaps_forwarding_matrix_is_wont_fix() {
 fn quality_workflows_reject_nokeep_going() {
     let protected = vec![
         ProtectedFlag {
+            allowed: Vec::new(),
             name: "keep_going".to_owned(),
             required: Some("--keep_going".to_owned()),
-            allowed: Vec::new(),
         },
         ProtectedFlag {
+            allowed: Vec::new(),
             name: "nokeep_going".to_owned(),
             required: None,
-            allowed: Vec::new(),
         },
     ];
     let err = build_workflow_argv(
@@ -805,9 +805,9 @@ fn quality_workflows_reject_nokeep_going() {
 #[test]
 fn workflow_argv_rejects_protected_conflicts() {
     let protected = vec![ProtectedFlag {
+        allowed: Vec::new(),
         name: "build_event_json_file".to_owned(),
         required: None,
-        allowed: Vec::new(),
     }];
     let err = build_workflow_argv(
         "build",
@@ -1177,9 +1177,9 @@ fn disk_space_without_an_existing_ancestor_is_none() {
 #[test]
 fn bazel_head_puts_startup_before_the_verb_and_options_after_verb_options() {
     let head = BazelHead {
-        startup: vec!["--output_base=/ob".to_owned()],
         options: vec!["--config=dx_build_dev".to_owned()],
         settings: Vec::new(),
+        startup: vec!["--output_base=/ob".to_owned()],
     };
     let argv = head.argv("run");
     let mut expected = startup_argv(&head.startup);
@@ -1200,9 +1200,9 @@ fn bazel_head_puts_startup_before_the_verb_and_options_after_verb_options() {
 #[test]
 fn bazel_head_settings_follow_options_for_build_like_verbs_only() {
     let head = BazelHead {
-        startup: Vec::new(),
         options: vec!["--config=dx_build_dev".to_owned()],
         settings: vec!["--@rules_dx//config:x=true".to_owned()],
+        startup: Vec::new(),
     };
     for verb in SHARED_SETTINGS_VERBS {
         let argv = head.argv(verb);
@@ -1431,6 +1431,9 @@ fn runner_defaults_know_no_tools() {
 fn the_default_marker_hint_is_none() {
     struct Bare;
     impl Fs for Bare {
+        fn broken_marker_hint(&self, _: &Path) -> Option<String> {
+            None
+        }
         fn is_file(&self, _: &Path) -> bool {
             false
         }
@@ -1472,14 +1475,18 @@ fn expand_tilde_keeps_a_path_that_is_not_utf8() {
     assert_eq!(expand_tilde(path), path);
 }
 
+#[cfg(unix)]
 fn link(target: &Path, link: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    return symlink(target, link);
-    #[cfg(windows)]
-    return match target.is_dir() {
-        true => std::os::windows::fs::symlink_dir(target, link),
-        false => std::os::windows::fs::symlink_file(target, link),
-    };
+    symlink(target, link)
+}
+
+#[cfg(windows)]
+fn link(target: &Path, link: &Path) -> io::Result<()> {
+    if target.is_dir() {
+        std::os::windows::fs::symlink_dir(target, link)
+    } else {
+        std::os::windows::fs::symlink_file(target, link)
+    }
 }
 
 #[cfg(windows)]

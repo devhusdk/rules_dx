@@ -82,18 +82,18 @@ pub fn find_unused(
     if matches!(eco, Language::Js | Language::Ts) {
         deps.retain(|_, value| !value.peer);
     }
-    let mut used: BTreeSet<String> = used
+    let mut ignored: BTreeSet<String> = used
         .iter()
         .map(|name| normalize_dep_key(eco, name))
         .collect();
     let text = manifest_text(manifest)?;
-    used.extend(native_ignores(eco, &text)?);
+    ignored.extend(native_ignores(eco, &text)?);
     let names: Vec<String> = deps.keys().cloned().collect();
     let usages = usage::find_usages(eco, sources, &names)?;
     let mut out = Vec::new();
     for (key, info) in &deps {
         let usage = usages.get(key).copied().unwrap_or_default();
-        if usage.src || usage.test || usage.build || used.contains(key) {
+        if usage.src || usage.test || usage.build || ignored.contains(key) {
             continue;
         }
         out.push(UnusedDep {
@@ -168,7 +168,7 @@ fn native_ignores(eco: Language, text: &str) -> Result<BTreeSet<String>, Depchec
 
 fn string_list(value: Option<&toml::Value>) -> Vec<String> {
     value
-        .and_then(|value_value| value_value.as_array())
+        .and_then(|found| found.as_array())
         .map(|items| {
             items
                 .iter()
@@ -253,8 +253,8 @@ mod tests {
         assert_eq!(
             found,
             vec![UnusedDep {
-                name: "regex".into(),
-                line: 6
+                line: 6,
+                name: "regex".into()
             }]
         );
         let found = find_unused(Language::Rust, &manifest, dir.path(), &["regex".into()])

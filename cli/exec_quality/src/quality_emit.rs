@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 use std::io::Write;
 
 use dx_output::{
@@ -60,10 +60,10 @@ fn cap_per_tool(
 fn span_of(
     snapshots: &Snapshots,
     snapshot: Snapshot,
-    path: Option<&String>,
+    file_path: Option<&String>,
     range: Option<(u64, u64)>,
 ) -> Option<Span> {
-    let path = path?;
+    let path = file_path?;
     let (start, end) = range?;
     let text = snapshots.get(&(snapshot, path.clone()))?;
     let (start_line, start_column) = byte_to_line(path, text, start).ok()?;
@@ -166,17 +166,11 @@ pub(crate) fn emit_findings(
         conflicts,
         not_applied,
         patch,
-        applied: _,
-        changes: _,
-        original_digests: _,
-        snapshots: _,
-        status: _,
-        stdout_report: _,
-        terminal_digests: _,
+        ..
     } = inputs;
     let counts = if request.common.output == OutputMode::Json {
         emit_json_findings(&inputs, out)?
-    } else if matches!(request.common.output, OutputMode::Text { quiet: _ }) {
+    } else if matches!(request.common.output, OutputMode::Text { .. }) {
         emit_text_findings(&inputs, out, err)?
     } else {
         for (path, reason) in not_applied {
@@ -218,8 +212,7 @@ fn emit_json_findings(inputs: &EmitInputs<'_>, out: &mut dyn Write) -> Result<Em
         snapshots,
         original_digests,
         terminal_digests,
-        patch: _,
-        stdout_report: _,
+        ..
     } = *inputs;
     let mut applied_count = 0u64;
     let mut not_applied_count = 0u64;
@@ -320,9 +313,7 @@ fn emit_text_findings(
         snapshots,
         original_digests,
         terminal_digests,
-        changes: _,
-        conflicts: _,
-        patch: _,
+        ..
     } = *inputs;
     let mut applied_count = 0u64;
     let mut not_applied_count = 0u64;

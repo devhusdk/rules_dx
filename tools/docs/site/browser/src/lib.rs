@@ -223,43 +223,17 @@ impl Error for BrowserError {
             | Self::OpenLog(ref source)
             | Self::ReadReply(ref source) => Some(source),
             Self::Profile(ref source) => Some(source),
-            Self::Spawn {
-                firefox: ref _firefox,
-                ref source,
-            } => Some(source),
-            Self::Send {
-                command: ref _command,
-                ref source,
-            } => Some(source),
-            Self::ParseReply {
-                command: ref _reply_command,
-                ref source,
-            } => Some(source),
-            Self::FrameLength {
-                digits: ref _digits,
-                ref source,
-            } => Some(source),
-            Self::NoControlPort {
-                last: ref source,
-                tail: ref _tail,
-            } => Some(source),
-            Self::Exited {
-                report: ref _report,
-                status: ref _status,
-            } => None,
-            Self::Failed {
-                command: ref _failed_command,
-                error: ref _error,
-            } => None,
-            Self::FrameByte { byte: ref _byte } => None,
-            Self::NeverLoaded { url: ref _url } => None,
-            Self::NeverResized {
-                height: ref _height,
-                width: ref _width,
-            } => None,
-            Self::NoReply {
-                command: ref _no_reply,
-            } => None,
+            Self::Spawn { ref source, .. } => Some(source),
+            Self::Send { ref source, .. } => Some(source),
+            Self::ParseReply { ref source, .. } => Some(source),
+            Self::FrameLength { ref source, .. } => Some(source),
+            Self::NoControlPort { ref last, .. } => Some(last),
+            Self::Exited { .. }
+            | Self::Failed { .. }
+            | Self::FrameByte { .. }
+            | Self::NeverLoaded { .. }
+            | Self::NeverResized { .. }
+            | Self::NoReply { .. } => None,
         }
     }
 }
@@ -448,15 +422,15 @@ impl Browser {
     fn read_frame(&mut self) -> Result<Option<String>, BrowserError> {
         let mut reader = Frame::default();
         loop {
-            let mut byte = [0u8; 1];
+            let mut byte = 0u8;
             let read = self
                 .stream
-                .read(&mut byte)
+                .read(core::slice::from_mut(&mut byte))
                 .map_err(BrowserError::ReadReply)?;
             if read == 0 {
                 return Ok(None);
             }
-            if let Some(frame) = reader.push(byte[0])? {
+            if let Some(frame) = reader.push(byte)? {
                 return Ok(Some(frame));
             }
         }
@@ -639,8 +613,8 @@ fn wait_for_control(
         }
         if let Some(status) = exited {
             return Err(Launch::Fatal(BrowserError::Exited {
-                status,
                 report: format!("{}{}", missing_libraries(log), log_tail(log)),
+                status,
             }));
         }
         let connected = active_port(home)
@@ -730,11 +704,7 @@ pub fn wait_for(browser: &mut Browser, source: &str, seconds: u64) -> Result<boo
             return Ok(false);
         }
         match browser.until_frame(source, slice) {
-            Ok(_) => {}
-            Err(BrowserError::Failed {
-                command: ref _command,
-                error: ref _error,
-            }) => {}
+            Ok(_) | Err(BrowserError::Failed { .. }) => {}
             Err(error) => return Err(error),
         }
     }

@@ -1,7 +1,9 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::BTreeMap;
-use std::io::Cursor;
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
+use std::io::{self, Cursor, Write as _};
 
 use base64::Engine as _;
 use base64::engine::general_purpose;
@@ -26,12 +28,12 @@ pub const MAIN: &str = "main";
 /// Pinned.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Pinned {
+    /// Deps.
+    pub deps: Vec<String>,
     /// Name.
     pub name: String,
     /// Version.
     pub version: String,
-    /// Deps.
-    pub deps: Vec<String>,
 }
 
 /// # Errors
@@ -104,8 +106,8 @@ pub fn normalize_version(version: &str) -> String {
     if parts.len() == 4 && parts.last().is_some_and(|part| part == "0") {
         parts.pop();
     }
-    let label = label.split('+').next().unwrap_or_default();
-    format!("{}{label}", parts.join("."))
+    let build_free = label.split('+').next().unwrap_or_default();
+    format!("{}{build_free}", parts.join("."))
 }
 
 /// # Errors
@@ -158,9 +160,9 @@ pub fn lock_groups(text: &str) -> Result<BTreeMap<String, Vec<Pinned>>, Error> {
         let packages = groups.entry(group.clone()).or_default();
         match indent {
             4 => packages.push(Pinned {
+                deps: Vec::new(),
                 name: name.to_owned(),
                 version: normalize_version(version),
-                deps: Vec::new(),
             }),
             6 => packages
                 .last_mut()
@@ -184,8 +186,8 @@ fn package_line(body: &str) -> Option<(&str, &str)> {
 #[inline]
 pub fn archive_url(name: &str, version: &str) -> String {
     let id = name.to_ascii_lowercase();
-    let version = version.to_ascii_lowercase();
-    format!("{FLAT}/{id}/{version}/{id}.{version}.nupkg")
+    let lower = version.to_ascii_lowercase();
+    format!("{FLAT}/{id}/{lower}/{id}.{lower}.nupkg")
 }
 
 /// # Errors
@@ -226,16 +228,16 @@ fn elements(text: &str, tag: &str) -> Vec<BTreeMap<String, String>> {
         let mut body = rest.get(..end).unwrap_or_default();
         let mut attributes = BTreeMap::new();
         while let Some((key, after)) = body.split_once('=') {
-            let after = after.trim_start();
-            let Some(quote) = after.chars().next().filter(|c| *c == '"' || *c == '\'') else {
+            let quoted = after.trim_start();
+            let Some(quote) = quoted.chars().next().filter(|c| *c == '"' || *c == '\'') else {
                 break;
             };
-            let value = after.get(1..).unwrap_or_default();
-            let Some((value, tail)) = value.split_once(quote) else {
+            let raw = quoted.get(1..).unwrap_or_default();
+            let Some((value, tail)) = raw.split_once(quote) else {
                 break;
             };
-            let key = key.split_whitespace().last().unwrap_or_default();
-            attributes.insert(key.to_owned(), value.to_owned());
+            let attribute = key.split_whitespace().last().unwrap_or_default();
+            attributes.insert(attribute.to_owned(), value.to_owned());
             body = tail;
         }
         found.push(attributes);
@@ -246,10 +248,10 @@ fn elements(text: &str, tag: &str) -> Vec<BTreeMap<String, String>> {
 /// Tool.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Tool {
-    /// Name.
-    pub name: String,
     /// Entrypoint.
     pub entrypoint: String,
+    /// Name.
+    pub name: String,
     /// Runner.
     pub runner: String,
 }
@@ -277,13 +279,13 @@ pub fn tools(bytes: &[u8]) -> Result<BTreeMap<String, Vec<Tool>>, Error> {
         return Ok(found);
     }
     for (name, text) in &files {
-        let (Some(tfm), Some(text)) = (tool_settings(name), text) else {
+        let (Some(tfm), Some(body)) = (tool_settings(name), text.as_deref()) else {
             continue;
         };
         if tfm == "any" {
             continue;
         }
-        let commands = elements(text, "Command")
+        let commands = elements(body, "Command")
             .into_iter()
             .map(|attributes| {
                 let field = |key: &str| {
@@ -292,10 +294,13 @@ pub fn tools(bytes: &[u8]) -> Result<BTreeMap<String, Vec<Tool>>, Error> {
                         .cloned()
                         .ok_or_else(|| Error::new(format!("{name}: a Command without {key}")))
                 };
+                let tool_name = field("Name")?;
+                let entrypoint = field("EntryPoint")?;
+                let runner = field("Runner")?;
                 Ok(Tool {
-                    name: field("Name")?,
-                    entrypoint: field("EntryPoint")?,
-                    runner: field("Runner")?,
+                    entrypoint,
+                    name: tool_name,
+                    runner,
                 })
             })
             .collect::<Result<Vec<_>, Error>>()?;
@@ -414,10 +419,10 @@ impl Paket {
 
 /// Nuget.
 pub struct Nuget<'a> {
-    manifest: String,
-    state: String,
     download: &'a dyn Download,
+    manifest: String,
     paket: Option<Paket>,
+    state: String,
 }
 
 impl<'a> Nuget<'a> {
@@ -426,29 +431,10 @@ impl<'a> Nuget<'a> {
     #[inline]
     pub fn new(spec: &Spec, download: &'a dyn Download) -> Self {
         Self {
-            manifest: spec.manifest.first().cloned().unwrap_or_default(),
-            state: spec.state.first().cloned().unwrap_or_default(),
             download,
+            manifest: spec.manifest.first().cloned().unwrap_or_default(),
             paket: None,
-        }
-    }
-
-    /// With paket.
-    #[must_use]
-    #[inline]
-    pub fn with_paket(mut self, paket: Paket) -> Self {
-        self.paket = Some(paket);
-        self
-    }
-
-    /// Spec.
-    #[must_use]
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
+            state: spec.state.first().cloned().unwrap_or_default(),
         }
     }
 
@@ -459,7 +445,7 @@ impl<'a> Nuget<'a> {
         frameworks: &[String],
         old: Option<&[Package]>,
     ) -> Result<Package, Error> {
-        let frameworks = Value::from(frameworks.to_vec());
+        let framework_value = Value::from(frameworks.to_vec());
         let url = archive_url(&pinned.name, &pinned.version);
         let deps: Vec<String> = pinned
             .deps
@@ -480,7 +466,7 @@ impl<'a> Nuget<'a> {
         });
         if let Some(previous) = previous {
             let mut extra = previous.extra.clone();
-            extra.insert("nuget_frameworks".to_owned(), frameworks);
+            extra.insert("nuget_frameworks".to_owned(), framework_value);
             return Ok(Package {
                 deps,
                 extra,
@@ -496,14 +482,14 @@ impl<'a> Nuget<'a> {
         let provides = assemblies(&bytes).map_err(|error| Error::new(format!("{url}: {error}")))?;
         let commands = tools(&bytes).map_err(|error| Error::new(format!("{url}: {error}")))?;
         let mut extra = BTreeMap::from([
-            ("nuget_frameworks".to_owned(), frameworks),
+            ("nuget_frameworks".to_owned(), framework_value),
             ("nuget_sha512".to_owned(), Value::String(sha512(&bytes))),
         ]);
         if !commands.is_empty() {
-            let commands = commands
+            let encoded = commands
                 .into_iter()
-                .map(|(tfm, commands)| {
-                    let commands = commands
+                .map(|(tfm, tools)| {
+                    let entries = tools
                         .into_iter()
                         .map(|tool| {
                             serde_json::json!({
@@ -513,10 +499,10 @@ impl<'a> Nuget<'a> {
                             })
                         })
                         .collect::<Vec<_>>();
-                    (tfm, Value::from(commands))
+                    (tfm, Value::from(entries))
                 })
                 .collect::<serde_json::Map<_, _>>();
-            extra.insert("nuget_tools".to_owned(), Value::Object(commands));
+            extra.insert("nuget_tools".to_owned(), Value::Object(encoded));
         }
         Ok(Package {
             name: pinned.name.clone(),
@@ -532,6 +518,25 @@ impl<'a> Nuget<'a> {
             extra,
             ..Package::default()
         })
+    }
+
+    /// Spec.
+    #[must_use]
+    #[inline]
+    pub fn spec(hub: &dx_families::Hub) -> Spec {
+        Spec {
+            ecosystem: hub.ecosystem.clone(),
+            manifest: vec![hub.manifest.clone()],
+            state: hub.state.iter().cloned().collect(),
+        }
+    }
+
+    /// With paket.
+    #[must_use]
+    #[inline]
+    pub fn with_paket(mut self, paket: Paket) -> Self {
+        self.paket = Some(paket);
+        self
     }
 }
 
@@ -555,7 +560,7 @@ impl Resolver for Nuget<'_> {
         for group in wanted {
             let pinned = locked
                 .iter()
-                .find(|(name, _)| name.eq_ignore_ascii_case(&group))
+                .find(|entry| entry.0.eq_ignore_ascii_case(&group))
                 .map(|(_, pinned)| pinned)
                 .ok_or_else(|| Error::new(format!("{} has no group {group}", self.state)))?;
             if pinned.is_empty() {
@@ -563,7 +568,7 @@ impl Resolver for Nuget<'_> {
             }
             let tfms = frameworks
                 .iter()
-                .find(|(name, _)| name.eq_ignore_ascii_case(&group))
+                .find(|entry| entry.0.eq_ignore_ascii_case(&group))
                 .map(|(_, tfms)| tfms.as_slice())
                 .filter(|tfms| !tfms.is_empty())
                 .ok_or_else(|| {
@@ -596,12 +601,12 @@ pub fn run_process(args: &[String]) -> i32 {
     let (paths, rest) = match dx_lock::tool_paths(args, &["--dotnet", "--paket"]) {
         Ok(split) => split,
         Err(error) => {
-            eprintln!("csharp_lock: {error}");
+            let _ignored: io::Result<()> = writeln!(io::stderr(), "csharp_lock: {error}");
             return 2;
         }
     };
-    let mut paths = paths.into_iter();
-    let (Some(dotnet), Some(nupkg)) = (paths.next(), paths.next()) else {
+    let mut path_iter = paths.into_iter();
+    let (Some(dotnet), Some(nupkg)) = (path_iter.next(), path_iter.next()) else {
         return 2;
     };
     let Some(hub) = dx_families::hub("nuget") else {

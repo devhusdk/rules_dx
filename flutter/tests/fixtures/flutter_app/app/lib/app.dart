@@ -1,9 +1,11 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+
 import 'l10n/app_localizations.dart';
 import 'src/home_page.dart';
 import 'src/parts_model.dart';
+
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 /// Loads the model from the bundled items.

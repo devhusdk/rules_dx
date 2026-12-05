@@ -35,29 +35,29 @@ pub enum RunnerError {
     PipelineFailed { detail: String },
     /// Unreadable request.
     #[error("cannot read request {path:?}: {detail}")]
-    UnreadableRequest { path: String, detail: String },
+    UnreadableRequest { detail: String, path: String },
     /// Unreadable resolve.
     #[error("cannot read resolve {workspace:?}: {detail}")]
-    UnreadableResolve { workspace: String, detail: String },
+    UnreadableResolve { detail: String, workspace: String },
     /// Unreadable sibling.
     #[error("cannot read sibling {workspace:?}: {detail}")]
-    UnreadableSibling { workspace: String, detail: String },
+    UnreadableSibling { detail: String, workspace: String },
     /// Unreadable source.
     #[error("cannot read {workspace:?}: {detail}")]
-    UnreadableSource { workspace: String, detail: String },
+    UnreadableSource { detail: String, workspace: String },
     /// Unreadable tool file.
     #[error("cannot read tool file {rel:?} for {tool:?}: {detail}")]
     UnreadableToolFile {
+        /// Detail.
+        detail: String,
         /// Rel.
         rel: String,
         /// Tool.
         tool: String,
-        /// Detail.
-        detail: String,
     },
     /// Unwritable output.
     #[error("cannot write {output:?}: {detail}")]
-    UnwritableOutput { output: String, detail: String },
+    UnwritableOutput { detail: String, output: String },
 }
 
 // LCOV_EXCL_START - reason: thin shim, issue: 1055
@@ -73,16 +73,16 @@ struct Cli {
 }
 
 #[derive(Debug, Default)]
-struct SourcePaths<'a> {
-    execs: BTreeSet<&'a str>,
-    rels: BTreeSet<&'a str>,
+struct SourcePaths<'src> {
+    execs: BTreeSet<&'src str>,
+    rels: BTreeSet<&'src str>,
 }
 
-impl<'a> SourcePaths<'a> {
-    fn of(sources: &'a [(String, String)]) -> Self {
+impl<'src> SourcePaths<'src> {
+    fn of(sources: &'src [(String, String)]) -> Self {
         Self {
-            rels: sources.iter().map(|(rel, _)| rel.as_str()).collect(),
-            execs: sources.iter().map(|(_, exec)| exec.as_str()).collect(),
+            execs: sources.iter().map(|pair| pair.1.as_str()).collect(),
+            rels: sources.iter().map(|pair| pair.0.as_str()).collect(),
         }
     }
 }
@@ -104,15 +104,15 @@ fn listed_resolves(request: &RealRequest) -> Result<Vec<(String, String)>, Runne
         .iter()
         .chain(&request.siblings)
         .chain(&request.resolves)
-        .map(|(workspace, _)| workspace.clone())
+        .map(|pair| pair.0.clone())
         .collect();
     let mut out = request.resolves.clone();
     for resolve_list in &request.resolve_lists {
         let unreadable = |detail: String| RunnerError::UnreadableResolve {
-            workspace: resolve_list.list.display().to_string(),
             detail,
+            workspace: resolve_list.list.display().to_string(),
         };
-        let roots = match &resolve_list.strip_roots {
+        let roots = match resolve_list.strip_roots.as_ref() {
             Some(path) => read_strip_roots(path)?,
             None => Vec::new(),
         };
@@ -145,7 +145,7 @@ fn listed_resolves(request: &RealRequest) -> Result<Vec<(String, String)>, Runne
 }
 
 fn parse_args(args: &[String]) -> Result<Cli, RunnerError> {
-    Cli::try_parse_from(iter::once("quality_runner").chain(args.iter().map(|arg| arg.as_str())))
+    Cli::try_parse_from(iter::once("quality_runner").chain(args.iter().map(String::as_str)))
         .map_err(|error| RunnerError::Args {
             message: dx_output::parse_error(&error, args),
         })
@@ -156,12 +156,12 @@ fn read_inputs(
     unreadable: fn(String, String) -> RunnerError,
 ) -> Result<Vec<FileInput>, RunnerError> {
     let mut inputs = Vec::with_capacity(mappings.len());
-    for (workspace, exec) in mappings {
+    for &(ref workspace, ref exec) in mappings {
         let bytes =
             fs::read(exec).map_err(|error| unreadable(workspace.clone(), error.to_string()))?;
         inputs.push(FileInput {
-            path: workspace.clone(),
             bytes,
+            path: workspace.clone(),
         });
     }
     Ok(inputs)
@@ -169,8 +169,8 @@ fn read_inputs(
 
 fn read_strip_roots(path: &Path) -> Result<Vec<String>, RunnerError> {
     let text = fs::read_to_string(path).map_err(|error| RunnerError::UnreadableResolve {
-        workspace: path.display().to_string(),
         detail: error.to_string(),
+        workspace: path.display().to_string(),
     })?;
     let mut roots: Vec<String> = text
         .lines()
@@ -181,7 +181,11 @@ fn read_strip_roots(path: &Path) -> Result<Vec<String>, RunnerError> {
     Ok(roots)
 }
 
-fn read_tool_directory(rel: &str, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) -> io::Result<()> {
+fn read_tool_directory(
+    rel: &str,
+    dir: &Path,
+    out: &mut Vec<(String, Vec<u8>)>,
+) -> io::Result<()> {
     let mut children: Vec<DirEntry> = fs::read_dir(dir)?.collect::<io::Result<_>>()?;
     children.sort_by_key(DirEntry::file_name);
     for child in children {
@@ -197,9 +201,9 @@ fn read_tool_directory(rel: &str, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) 
 
 fn read_tool_list(tool_id: &str, list: &Path) -> Result<Vec<(String, String)>, RunnerError> {
     let unreadable = |detail: String| RunnerError::UnreadableToolFile {
+        detail,
         rel: list.display().to_string(),
         tool: tool_id.to_owned(),
-        detail,
     };
     let text = fs::read_to_string(list).map_err(|error| unreadable(error.to_string()))?;
     text.lines()
@@ -225,7 +229,7 @@ fn real_tool(
         .unwrap_or_default();
     let mut tool_files = Vec::with_capacity(entry.files.len());
     let mut staged: BTreeSet<String> = BTreeSet::new();
-    for (rel, exec) in &entry.files {
+    for &(ref rel, ref exec) in &entry.files {
         stage_tool_file(tool_id, rel, exec, &mut tool_files)?;
         let _unused = staged.insert(rel.clone());
     }
@@ -264,6 +268,11 @@ fn real_tool(
             .iter()
             .map(|exec| absolute(cwd, exec.clone()))
             .collect(),
+        search_paths: entry
+            .search_paths
+            .iter()
+            .map(|dir| site_packages(absolute(cwd, dir.clone())))
+            .collect(),
         path_tools: entry
             .path_tools
             .iter()
@@ -272,16 +281,12 @@ fn real_tool(
                 ..helper.clone()
             })
             .collect(),
-        search_paths: entry
-            .search_paths
-            .iter()
-            .map(|dir| site_packages(absolute(cwd, dir.clone())))
-            .collect(),
     })
 }
 
 /// Run cli.
 #[inline]
+#[must_use]
 pub fn run_cli(args: &[String]) -> i32 {
     dx_output::init_diagnostics(false);
     match parse_args(args)
@@ -307,8 +312,8 @@ pub fn run_request(
     shard: Option<&str>,
 ) -> Result<(), RunnerError> {
     let bytes = fs::read(request_path).map_err(|error| RunnerError::UnreadableRequest {
-        path: request_path.to_owned(),
         detail: error.to_string(),
+        path: request_path.to_owned(),
     })?;
     let request = request::parse_real_request(&bytes).map_err(|error| RunnerError::BadRequest {
         detail: error.to_string(),
@@ -344,13 +349,13 @@ pub fn run_request(
     .map_err(|error| RunnerError::PipelineFailed {
         detail: error.to_string(),
     })?;
-    let bytes = encode_validated(&result).map_err(|error| RunnerError::InvalidResult {
+    let encoded = encode_validated(&result).map_err(|error| RunnerError::InvalidResult {
         detail: error.to_string(),
     })?;
-    dx_atomic_fs::write_scratch(Path::new(output), &bytes).map_err(|error| {
+    dx_atomic_fs::write_scratch(Path::new(output), &encoded).map_err(|error| {
         RunnerError::UnwritableOutput {
-            output: output.to_owned(),
             detail: error.to_string(),
+            output: output.to_owned(),
         }
     })?;
     Ok(())
@@ -379,9 +384,9 @@ fn stage_tool_file(
     out: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<(), RunnerError> {
     let unreadable = |error: io::Error| RunnerError::UnreadableToolFile {
+        detail: error.to_string(),
         rel: rel.to_owned(),
         tool: tool_id.to_owned(),
-        detail: error.to_string(),
     };
     if Path::new(exec).is_dir() {
         read_tool_directory(rel, Path::new(exec), out).map_err(unreadable)
@@ -391,16 +396,16 @@ fn stage_tool_file(
     }
 }
 
-fn unreadable_resolve(workspace: String, detail: String) -> RunnerError {
-    RunnerError::UnreadableResolve { workspace, detail }
+const fn unreadable_resolve(workspace: String, detail: String) -> RunnerError {
+    RunnerError::UnreadableResolve { detail, workspace }
 }
 
-fn unreadable_sibling(workspace: String, detail: String) -> RunnerError {
-    RunnerError::UnreadableSibling { workspace, detail }
+const fn unreadable_sibling(workspace: String, detail: String) -> RunnerError {
+    RunnerError::UnreadableSibling { detail, workspace }
 }
 
-fn unreadable_source(workspace: String, detail: String) -> RunnerError {
-    RunnerError::UnreadableSource { workspace, detail }
+const fn unreadable_source(workspace: String, detail: String) -> RunnerError {
+    RunnerError::UnreadableSource { detail, workspace }
 }
 
 // LCOV_EXCL_STOP - reason: end thin shim, issue: 1055
@@ -425,27 +430,20 @@ mod tests {
         ];
         for (unreadable, expected) in cases {
             let error = read_inputs(&mappings, unreadable).expect_err("missing input");
-            match &error {
+            match error.clone() {
                 RunnerError::UnreadableSource { workspace, detail }
                 | RunnerError::UnreadableSibling { workspace, detail }
                 | RunnerError::UnreadableResolve { workspace, detail } => {
                     assert_eq!(workspace, "a.py");
                     assert!(!detail.is_empty(), "{error:?}");
                 }
-                other @ (RunnerError::Args { message: _ }
-                | RunnerError::PipelineFailed { detail: _ }
-                | RunnerError::InvalidResult { detail: _ }
-                | RunnerError::UnwritableOutput {
-                    output: _,
-                    detail: _,
-                }
-                | RunnerError::UnreadableToolFile {
-                    rel: _,
-                    tool: _,
-                    detail: _,
-                }
-                | RunnerError::UnreadableRequest { path: _, detail: _ }
-                | RunnerError::BadRequest { detail: _ }) => panic!("unexpected error: {other:?}"),
+                other @ (RunnerError::Args { .. }
+                | RunnerError::PipelineFailed { .. }
+                | RunnerError::InvalidResult { .. }
+                | RunnerError::UnwritableOutput { .. }
+                | RunnerError::UnreadableToolFile { .. }
+                | RunnerError::UnreadableRequest { .. }
+                | RunnerError::BadRequest { .. }) => panic!("unexpected error: {other:?}"),
             }
             assert!(error.to_string().starts_with(expected), "{error}");
         }
@@ -458,7 +456,7 @@ mod tests {
         assert_eq!(cli.request, "r.json");
         assert_eq!(cli.output, "o.pb");
         assert_eq!(cli.shard, None);
-        let cli = parse_args(&owned(&[
+        let sharded = parse_args(&owned(&[
             "--request",
             "r.json",
             "--output",
@@ -467,7 +465,7 @@ mod tests {
             "py",
         ]))
         .expect("valid flags");
-        assert_eq!(cli.shard.as_deref(), Some("py"));
+        assert_eq!(sharded.shard.as_deref(), Some("py"));
         for argv in [
             vec!["--producer", "x"],
             vec!["--capability", "lint"],
@@ -483,31 +481,15 @@ mod tests {
             };
             match error {
                 RunnerError::Args { message } => assert!(!message.is_empty(), "{message}"),
-                other @ (RunnerError::UnreadableSource {
-                    workspace: _,
-                    detail: _,
-                }
-                | RunnerError::UnreadableSibling {
-                    workspace: _,
-                    detail: _,
-                }
-                | RunnerError::UnreadableResolve {
-                    workspace: _,
-                    detail: _,
-                }
-                | RunnerError::PipelineFailed { detail: _ }
-                | RunnerError::InvalidResult { detail: _ }
-                | RunnerError::UnwritableOutput {
-                    output: _,
-                    detail: _,
-                }
-                | RunnerError::UnreadableToolFile {
-                    rel: _,
-                    tool: _,
-                    detail: _,
-                }
-                | RunnerError::UnreadableRequest { path: _, detail: _ }
-                | RunnerError::BadRequest { detail: _ }) => panic!("unexpected error: {other:?}"),
+                other @ (RunnerError::UnreadableSource { .. }
+                | RunnerError::UnreadableSibling { .. }
+                | RunnerError::UnreadableResolve { .. }
+                | RunnerError::PipelineFailed { .. }
+                | RunnerError::InvalidResult { .. }
+                | RunnerError::UnwritableOutput { .. }
+                | RunnerError::UnreadableToolFile { .. }
+                | RunnerError::UnreadableRequest { .. }
+                | RunnerError::BadRequest { .. }) => panic!("unexpected error: {other:?}"),
             }
         }
     }
@@ -542,18 +524,18 @@ mod tests {
         )
         .expect("list");
         let entry = RequestTool {
+            args: Vec::new(),
             binary: None,
             config_rel: None,
-            edition: None,
-            dialect: None,
-            args: Vec::new(),
-            files: Vec::new(),
-            env: Vec::new(),
-            upstream: vec![PathBuf::from("out/phpstan.diag")],
-            search_paths: Vec::new(),
-            path_tools: Vec::new(),
-            file_lists: Vec::new(),
             dep_lists: vec![scan, pkg],
+            dialect: None,
+            edition: None,
+            env: Vec::new(),
+            file_lists: Vec::new(),
+            files: Vec::new(),
+            path_tools: Vec::new(),
+            search_paths: Vec::new(),
+            upstream: vec![PathBuf::from("out/phpstan.diag")],
         };
         let owned_exec = owned.display().to_string();
         let sources = [("pkg/owned.php".to_owned(), owned_exec)];
@@ -578,21 +560,21 @@ mod tests {
         let empty = dir.path().join("empty");
         fs::create_dir_all(&empty).expect("empty");
         let entry = RequestTool {
+            args: Vec::new(),
             binary: None,
             config_rel: None,
-            edition: None,
+            dep_lists: Vec::new(),
             dialect: None,
-            args: Vec::new(),
+            edition: None,
+            env: Vec::new(),
+            file_lists: Vec::new(),
             files: vec![
                 ("owned/0/ebin".to_owned(), tree.display().to_string()),
                 ("owned/1/empty".to_owned(), empty.display().to_string()),
             ],
-            env: Vec::new(),
-            upstream: Vec::new(),
-            search_paths: Vec::new(),
             path_tools: Vec::new(),
-            file_lists: Vec::new(),
-            dep_lists: Vec::new(),
+            search_paths: Vec::new(),
+            upstream: Vec::new(),
         };
         let tool = real_tool("dialyzer", &entry, None, &SourcePaths::default()).expect("tool");
         assert_eq!(
@@ -623,18 +605,18 @@ mod tests {
         )
         .expect("list");
         let entry = RequestTool {
+            args: Vec::new(),
             binary: None,
             config_rel: None,
-            edition: None,
-            dialect: None,
-            args: Vec::new(),
-            files: vec![("pkg/tsconfig.json".to_owned(), types.display().to_string())],
-            env: Vec::new(),
-            upstream: vec![PathBuf::from("out/eslint.diag")],
-            search_paths: Vec::new(),
-            path_tools: Vec::new(),
-            file_lists: vec![list],
             dep_lists: Vec::new(),
+            dialect: None,
+            edition: None,
+            env: Vec::new(),
+            file_lists: vec![list],
+            files: vec![("pkg/tsconfig.json".to_owned(), types.display().to_string())],
+            path_tools: Vec::new(),
+            search_paths: Vec::new(),
+            upstream: vec![PathBuf::from("out/eslint.diag")],
         };
         let tool = real_tool(
             "eslint",
@@ -652,17 +634,13 @@ mod tests {
         );
         let bad = dir.path().join("bad.txt");
         fs::write(&bad, b"no-tab\n").expect("list");
-        let entry = RequestTool {
+        let bad_entry = RequestTool {
             file_lists: vec![bad],
             files: Vec::new(),
             ..entry
         };
-        match real_tool("eslint", &entry, None, &SourcePaths::default()) {
-            Err(RunnerError::UnreadableToolFile {
-                detail,
-                rel: _,
-                tool: _,
-            }) => {
+        match real_tool("eslint", &bad_entry, None, &SourcePaths::default()) {
+            Err(RunnerError::UnreadableToolFile { detail, .. }) => {
                 assert!(detail.contains("no-tab"), "{detail}");
             }
             Err(other) => panic!("unexpected error: {other:?}"),
@@ -728,31 +706,15 @@ mod tests {
                 );
                 assert!(!detail.is_empty(), "{path}");
             }
-            other @ (RunnerError::Args { message: _ }
-            | RunnerError::UnreadableSource {
-                workspace: _,
-                detail: _,
-            }
-            | RunnerError::UnreadableSibling {
-                workspace: _,
-                detail: _,
-            }
-            | RunnerError::UnreadableResolve {
-                workspace: _,
-                detail: _,
-            }
-            | RunnerError::PipelineFailed { detail: _ }
-            | RunnerError::InvalidResult { detail: _ }
-            | RunnerError::UnwritableOutput {
-                output: _,
-                detail: _,
-            }
-            | RunnerError::UnreadableToolFile {
-                rel: _,
-                tool: _,
-                detail: _,
-            }
-            | RunnerError::BadRequest { detail: _ }) => panic!("unexpected error: {other:?}"),
+            other @ (RunnerError::Args { .. }
+            | RunnerError::UnreadableSource { .. }
+            | RunnerError::UnreadableSibling { .. }
+            | RunnerError::UnreadableResolve { .. }
+            | RunnerError::PipelineFailed { .. }
+            | RunnerError::InvalidResult { .. }
+            | RunnerError::UnwritableOutput { .. }
+            | RunnerError::UnreadableToolFile { .. }
+            | RunnerError::BadRequest { .. }) => panic!("unexpected error: {other:?}"),
         }
         let dir = tempfile::tempdir().expect("scratch");
         let malformed = dir.path().join("malformed.json");
@@ -765,31 +727,15 @@ mod tests {
         .expect_err("malformed request")
         {
             RunnerError::BadRequest { detail } => assert!(!detail.is_empty(), "{detail}"),
-            other @ (RunnerError::Args { message: _ }
-            | RunnerError::UnreadableSource {
-                workspace: _,
-                detail: _,
-            }
-            | RunnerError::UnreadableSibling {
-                workspace: _,
-                detail: _,
-            }
-            | RunnerError::UnreadableResolve {
-                workspace: _,
-                detail: _,
-            }
-            | RunnerError::PipelineFailed { detail: _ }
-            | RunnerError::InvalidResult { detail: _ }
-            | RunnerError::UnwritableOutput {
-                output: _,
-                detail: _,
-            }
-            | RunnerError::UnreadableToolFile {
-                rel: _,
-                tool: _,
-                detail: _,
-            }
-            | RunnerError::UnreadableRequest { path: _, detail: _ }) => {
+            other @ (RunnerError::Args { .. }
+            | RunnerError::UnreadableSource { .. }
+            | RunnerError::UnreadableSibling { .. }
+            | RunnerError::UnreadableResolve { .. }
+            | RunnerError::PipelineFailed { .. }
+            | RunnerError::InvalidResult { .. }
+            | RunnerError::UnwritableOutput { .. }
+            | RunnerError::UnreadableToolFile { .. }
+            | RunnerError::UnreadableRequest { .. }) => {
                 panic!("unexpected error: {other:?}")
             }
         }
@@ -805,21 +751,21 @@ mod tests {
         fs::create_dir_all(&site).expect("layout");
         let cwd = Some(PathBuf::from("/work"));
         let entry = RequestTool {
+            args: Vec::new(),
             binary: Some(PathBuf::from("bin/ruff")),
             config_rel: Some("ruff.toml".to_owned()),
-            edition: Some("3.9".to_owned()),
+            dep_lists: Vec::new(),
             dialect: None,
-            args: Vec::new(),
-            files: vec![("ruff.toml".to_owned(), file.display().to_string())],
+            edition: Some("3.9".to_owned()),
             env: vec![
                 ("B".to_owned(), "2".to_owned()),
                 ("A".to_owned(), "1".to_owned()),
             ],
-            upstream: vec![PathBuf::from("out/ruff.diag")],
-            search_paths: vec![venv],
-            path_tools: Vec::new(),
             file_lists: Vec::new(),
-            dep_lists: Vec::new(),
+            files: vec![("ruff.toml".to_owned(), file.display().to_string())],
+            path_tools: Vec::new(),
+            search_paths: vec![venv],
+            upstream: vec![PathBuf::from("out/ruff.diag")],
         };
         let tool =
             real_tool("ruff", &entry, cwd.as_deref(), &SourcePaths::default()).expect("tool");
@@ -843,28 +789,31 @@ mod tests {
         );
         assert_eq!(tool.search_paths, [site]);
         let upstream_only = RequestTool {
+            args: Vec::new(),
             binary: None,
             config_rel: None,
-            edition: None,
-            dialect: None,
-            args: Vec::new(),
-            files: Vec::new(),
-            env: Vec::new(),
-            upstream: vec![PathBuf::from("/abs/ty.diag")],
-            search_paths: Vec::new(),
-            path_tools: Vec::new(),
-            file_lists: Vec::new(),
             dep_lists: Vec::new(),
+            dialect: None,
+            edition: None,
+            env: Vec::new(),
+            file_lists: Vec::new(),
+            files: Vec::new(),
+            path_tools: Vec::new(),
+            search_paths: Vec::new(),
+            upstream: vec![PathBuf::from("/abs/ty.diag")],
         };
-        let tool = real_tool(
+        let ty_tool = real_tool(
             "ty",
             &upstream_only,
             cwd.as_deref(),
             &SourcePaths::default(),
         )
         .expect("upstream only");
-        assert_eq!(tool.binary, PathBuf::new());
-        assert_eq!(tool.upstream_diagnostics, [PathBuf::from("/abs/ty.diag")]);
+        assert_eq!(ty_tool.binary, PathBuf::new());
+        assert_eq!(
+            ty_tool.upstream_diagnostics,
+            [PathBuf::from("/abs/ty.diag")]
+        );
         let missing = RequestTool {
             files: vec![(
                 "ty.toml".to_owned(),
@@ -873,7 +822,7 @@ mod tests {
             ..upstream_only
         };
         match real_tool("ty", &missing, cwd.as_deref(), &SourcePaths::default()) {
-            Err(RunnerError::UnreadableToolFile { rel, tool, detail }) => {
+            Err(RunnerError::UnreadableToolFile { detail, rel, tool }) => {
                 assert_eq!(rel, "ty.toml");
                 assert_eq!(tool, "ty");
                 assert!(!detail.is_empty(), "{detail}");
@@ -893,19 +842,19 @@ mod tests {
         )
         .expect("list");
         let request = RealRequest {
-            producer: "//pkg:policy".to_owned(),
             capability: "typecheck".to_owned(),
-            stages: Vec::new(),
-            sources: vec![("pkg/a.rego".to_owned(), "x/a.rego".to_owned())],
-            siblings: Vec::new(),
-            resolves: vec![("pkg/c.rego".to_owned(), "z/c.rego".to_owned())],
+            producer: "//pkg:policy".to_owned(),
             resolve_lists: vec![ResolveList {
-                list: list.clone(),
                 extensions: vec!["rego".to_owned()],
+                list: list.clone(),
                 strip_roots: None,
             }],
-            tools: BTreeMap::new(),
+            resolves: vec![("pkg/c.rego".to_owned(), "z/c.rego".to_owned())],
             scratch_parent: None,
+            siblings: Vec::new(),
+            sources: vec![("pkg/a.rego".to_owned(), "x/a.rego".to_owned())],
+            stages: Vec::new(),
+            tools: BTreeMap::new(),
             unsafe_fixes: false,
         };
         assert_eq!(
@@ -917,8 +866,8 @@ mod tests {
         );
         let every = RealRequest {
             resolve_lists: vec![ResolveList {
-                list,
                 extensions: Vec::new(),
+                list,
                 strip_roots: None,
             }],
             ..request.clone()
@@ -928,18 +877,15 @@ mod tests {
         fs::write(&bad, b"../escape.rego\tx/escape.rego\n").expect("list");
         let escaping = RealRequest {
             resolve_lists: vec![ResolveList {
-                list: bad,
                 extensions: Vec::new(),
+                list: bad,
                 strip_roots: None,
             }],
             ..request
         };
         assert!(matches!(
             listed_resolves(&escaping),
-            Err(RunnerError::UnreadableResolve {
-                workspace: _,
-                detail: _
-            })
+            Err(RunnerError::UnreadableResolve { .. })
         ));
     }
 
@@ -962,19 +908,19 @@ mod tests {
         )
         .expect("roots");
         let request = RealRequest {
-            producer: "//api:api".to_owned(),
             capability: "lint".to_owned(),
-            stages: Vec::new(),
-            sources: vec![("c.proto".to_owned(), "c.proto".to_owned())],
-            siblings: Vec::new(),
-            resolves: Vec::new(),
+            producer: "//api:api".to_owned(),
             resolve_lists: vec![ResolveList {
-                list,
                 extensions: Vec::new(),
+                list,
                 strip_roots: Some(roots),
             }],
-            tools: BTreeMap::new(),
+            resolves: Vec::new(),
             scratch_parent: None,
+            siblings: Vec::new(),
+            sources: vec![("c.proto".to_owned(), "c.proto".to_owned())],
+            stages: Vec::new(),
+            tools: BTreeMap::new(),
             unsafe_fixes: false,
         };
         assert_eq!(
@@ -1000,10 +946,7 @@ mod tests {
         };
         assert!(matches!(
             listed_resolves(&missing),
-            Err(RunnerError::UnreadableResolve {
-                workspace: _,
-                detail: _
-            })
+            Err(RunnerError::UnreadableResolve { .. })
         ));
     }
 

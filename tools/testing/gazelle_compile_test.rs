@@ -1,113 +1,112 @@
 //! Gazelle compile test.
 
 extern crate alloc;
-
-use alloc::collections::BTreeMap;
-use std::env;
-use std::fs;
-use std::path::{Path, PathBuf};
-
-const RESOLVE: &str = "# gazelle:resolve ";
-
-struct Fixture {
-    _scratch: dx_test_scratch::TempDir,
-    external: BTreeMap<String, Vec<PathBuf>>,
-    root: PathBuf,
-}
-
-impl Fixture {
-    fn classpath(&self, package: &str, skip: Option<&str>) -> Vec<PathBuf> {
-        let mut entries = files("DX_CLASSPATH");
-        for dep in deps(&self.root, package) {
-            if skip == Some(dep.as_str()) {
-                continue;
-            }
-            if let Some(local) = dep.strip_prefix("//") {
-                let package_name = local.split(':').next().expect("local package");
-                let (run, classes) = self.compile(package_name, None);
-                assert!(run.status.success(), "{dep}: {}", run.combined());
-                entries.push(classes);
-            } else {
-                let jars = self
-                    .external
-                    .get(&dep)
-                    .unwrap_or_else(|| panic!("{dep} has a jar in DX_DEPS"));
-                entries.extend(jars.iter().cloned());
-            }
-        }
-        entries
-    }
-
-    fn compile(&self, package: &str, skip: Option<&str>) -> (dx_testing::Run, PathBuf) {
-        let tag: String = format!("{package}-{}", skip.unwrap_or("all"))
-            .chars()
-            .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
-            .collect();
-        let classes = self.root.join("bazel-classes").join(tag);
-        fs::create_dir_all(&classes).expect("create classes directory");
-        let classpath = env::join_paths(self.classpath(package, skip))
-            .expect("classpath entries join")
-            .to_string_lossy()
-            .into_owned();
-        let out = classes.to_string_lossy().into_owned();
-        let mut args: Vec<&str> = match var("DX_LANGUAGE").as_str() {
-            "java" => vec!["-Xlint:all", "-Werror", "-proc:none"],
-            "kotlin" => vec!["-Werror", "-no-stdlib", "-no-reflect"],
-            "scala" => vec!["-usejavacp", "-Werror"],
-            other => panic!("unknown DX_LANGUAGE {other}"),
-        };
-        args.extend(["-d", out.as_str()]);
-        if !classpath.is_empty() {
-            args.extend(["-classpath", classpath.as_str()]);
-        }
-        let sources = self.sources(package);
-        assert!(!sources.is_empty(), "{package} has sources");
-        args.extend(sources.iter().map(String::as_str));
-        let run = dx_testing::run(&file("DX_COMPILER"), &args, &[]).expect("compiler runs");
-        (run, classes)
-    }
-
-    fn generate(name: &str) -> Self {
-        let scratch = dx_test_scratch::scratch(name).unwrap();
-        let root = scratch.path().to_path_buf();
-        copy_tree(&fixture_dir(), &root);
-        let run = gazelle(&root);
-        assert!(run.status.success(), "{}", run.combined());
-        Self {
-            _scratch: scratch,
-            root,
-            external: external(),
-        }
-    }
-
-    fn imports(&self, package: &str) -> usize {
-        self.sources(package)
-            .iter()
-            .map(|source| fs::read_to_string(source).expect("read source"))
-            .map(|text| {
-                text.lines()
-                    .filter(|line| line.trim_start().starts_with("import "))
-                    .count()
-            })
-            .sum()
-    }
-
-    fn sources(&self, package: &str) -> Vec<String> {
-        let ext = var("DX_EXTENSION");
-        let mut out: Vec<String> = fs::read_dir(self.root.join(package))
-            .expect("read generated package")
-            .map(|entry| entry.expect("package entry").path())
-            .filter(|path| path.extension().is_some_and(|found| found == ext.as_str()))
-            .map(|path| path.to_string_lossy().into_owned())
-            .collect();
-        out.sort();
-        out
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+
+    use alloc::collections::BTreeMap;
+    use std::env;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    const RESOLVE: &str = "# gazelle:resolve ";
+
+    struct Fixture {
+        _scratch: dx_test_scratch::TempDir,
+        external: BTreeMap<String, Vec<PathBuf>>,
+        root: PathBuf,
+    }
+
+    impl Fixture {
+        fn classpath(&self, package: &str, skip: Option<&str>) -> Vec<PathBuf> {
+            let mut entries = files("DX_CLASSPATH");
+            for dep in deps(&self.root, package) {
+                if skip == Some(dep.as_str()) {
+                    continue;
+                }
+                if let Some(local) = dep.strip_prefix("//") {
+                    let package_name = local.split(':').next().expect("local package");
+                    let (run, classes) = self.compile(package_name, None);
+                    assert!(run.status.success(), "{dep}: {}", run.combined());
+                    entries.push(classes);
+                } else {
+                    let jars = self
+                        .external
+                        .get(&dep)
+                        .unwrap_or_else(|| panic!("{dep} has a jar in DX_DEPS"));
+                    entries.extend(jars.iter().cloned());
+                }
+            }
+            entries
+        }
+
+        fn compile(&self, package: &str, skip: Option<&str>) -> (dx_testing::Run, PathBuf) {
+            let tag: String = format!("{package}-{}", skip.unwrap_or("all"))
+                .chars()
+                .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
+                .collect();
+            let classes = self.root.join("bazel-classes").join(tag);
+            fs::create_dir_all(&classes).expect("create classes directory");
+            let classpath = env::join_paths(self.classpath(package, skip))
+                .expect("classpath entries join")
+                .to_string_lossy()
+                .into_owned();
+            let out = classes.to_string_lossy().into_owned();
+            let mut args: Vec<&str> = match var("DX_LANGUAGE").as_str() {
+                "java" => vec!["-Xlint:all", "-Werror", "-proc:none"],
+                "kotlin" => vec!["-Werror", "-no-stdlib", "-no-reflect"],
+                "scala" => vec!["-usejavacp", "-Werror"],
+                other => panic!("unknown DX_LANGUAGE {other}"),
+            };
+            args.extend(["-d", out.as_str()]);
+            if !classpath.is_empty() {
+                args.extend(["-classpath", classpath.as_str()]);
+            }
+            let sources = self.sources(package);
+            assert!(!sources.is_empty(), "{package} has sources");
+            args.extend(sources.iter().map(String::as_str));
+            let run = dx_testing::run(&file("DX_COMPILER"), &args, &[]).expect("compiler runs");
+            (run, classes)
+        }
+
+        fn generate(name: &str) -> Self {
+            let scratch = dx_test_scratch::scratch(name).unwrap();
+            let root = scratch.path().to_path_buf();
+            copy_tree(&fixture_dir(), &root);
+            let run = gazelle(&root);
+            assert!(run.status.success(), "{}", run.combined());
+            Self {
+                _scratch: scratch,
+                external: external(),
+                root,
+            }
+        }
+
+        fn imports(&self, package: &str) -> usize {
+            self.sources(package)
+                .iter()
+                .map(|source| fs::read_to_string(source).expect("read source"))
+                .map(|text| {
+                    text.lines()
+                        .filter(|line| line.trim_start().starts_with("import "))
+                        .count()
+                })
+                .sum()
+        }
+
+        fn sources(&self, package: &str) -> Vec<String> {
+            let ext = var("DX_EXTENSION");
+            let mut out: Vec<String> = fs::read_dir(self.root.join(package))
+                .expect("read generated package")
+                .map(|entry| entry.expect("package entry").path())
+                .filter(|path| path.extension().is_some_and(|found| found == ext.as_str()))
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect();
+            out.sort();
+            out
+        }
+    }
+
 
     fn var(name: &str) -> String {
         env::var(name).unwrap_or_else(|_| panic!("{name} is set"))

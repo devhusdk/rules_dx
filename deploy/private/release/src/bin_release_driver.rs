@@ -1,8 +1,10 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::BTreeMap;
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
+use core::fmt;
 use std::ffi::OsString;
-use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -89,10 +91,20 @@ impl fmt::Display for StageError {
 }
 
 impl core::error::Error for StageError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::InvalidPath { asset: _ } => None,
-            Self::Hash { source, asset: _ } => Some(source),
+            Self::InvalidPath { .. } => None,
+            Self::Hash { source, .. } => Some(source),
         }
     }
 }
@@ -386,7 +398,7 @@ mod tests {
         let error = live("v1.2.3", None, "1", git_unread).expect_err("no commit");
         assert!(matches!(
             error,
-            ReleaseError::Tag(TagError::NoCommit { tag: _ })
+            ReleaseError::Tag(TagError::NoCommit { .. })
         ));
         assert!(
             error
@@ -634,15 +646,12 @@ mod tests {
     #[test]
     fn stage_errors_keep_their_text() {
         let error = stage_assets(&["..".to_owned()]).unwrap_err();
-        assert!(matches!(error, StageError::InvalidPath { asset: _ }));
+        assert!(matches!(error, StageError::InvalidPath { .. }));
         assert_eq!(error.to_string(), "release: invalid asset path ..");
         let error = stage_assets(&["/nonexistent/a.bin".to_owned()]).unwrap_err();
         assert!(matches!(
             error,
-            StageError::Hash {
-                asset: _,
-                source: _
-            }
+            StageError::Hash { .. }
         ));
         assert!(
             error

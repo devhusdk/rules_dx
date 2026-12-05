@@ -108,21 +108,11 @@ impl error::Error for RubygemsError {
             Self::Stage(ref source) => Some(source),
             Self::Io(ref source) => Some(source),
             Self::Run(ref source) => Some(source),
-            Self::NameMismatch {
-                found: _,
-                target: _,
-            }
+            Self::NameMismatch { .. }
             | Self::Refused(_)
-            | Self::NoDataArchive { gem: _ }
-            | Self::FileListMismatch {
-                missing: _,
-                extra: _,
-            }
-            | Self::GemFailed {
-                step: _,
-                status: _,
-                lines: _,
-            } => None,
+            | Self::NoDataArchive { .. }
+            | Self::FileListMismatch { .. }
+            | Self::GemFailed { .. } => None,
         }
     }
 }
@@ -445,13 +435,7 @@ mod tests {
         );
         let wrong = gemspec_version(GEMSPEC, "other", "").expect_err("name refused");
         assert!(
-            matches!(
-                wrong,
-                RubygemsError::NameMismatch {
-                    found: _,
-                    target: _
-                }
-            ),
+            matches!(wrong, RubygemsError::NameMismatch { .. }),
             "{wrong:?}"
         );
         assert!(
@@ -534,7 +518,7 @@ mod tests {
         fs::write(&gem, outer.finish_tar().expect("tar")).expect("gem");
         let error_inner = gem_file_list(&gem).expect_err("no data archive");
         assert!(
-            matches!(error_inner, RubygemsError::NoDataArchive { gem: _ }),
+            matches!(error_inner, RubygemsError::NoDataArchive { .. }),
             "{error_inner:?}"
         );
         assert!(
@@ -637,13 +621,7 @@ mod tests {
             rubygems_build_checked(&bad, &mapped, &scratch.path().join("s2"), "demo", "1.2.3")
                 .expect_err("file list refused");
         assert!(
-            matches!(
-                error,
-                RubygemsError::FileListMismatch {
-                    missing: _,
-                    extra: _
-                }
-            ),
+            matches!(error, RubygemsError::FileListMismatch { .. }),
             "{error:?}"
         );
         assert!(
@@ -657,14 +635,7 @@ mod tests {
         );
         let error_next = gem_push(&push, &gem, "s3cret").expect_err("push fails");
         assert!(
-            matches!(
-                error_next,
-                RubygemsError::GemFailed {
-                    step: _,
-                    status: _,
-                    lines: _
-                }
-            ),
+            matches!(error_next, RubygemsError::GemFailed { .. }),
             "{error_next:?}"
         );
         let message = error_next.to_string();

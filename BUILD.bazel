@@ -13,6 +13,7 @@ load("//javascript:defs.bzl", "javascript_library")
 # gazelle:resolve rust runfiles @rules_rust//rust/runfiles
 # gazelle:resolve rust serde @crates//:serde
 # gazelle:resolve rust serde_json @crates//:serde_json
+# gazelle:resolve rust similar @crates//:similar
 # gazelle:resolve rust tempfile @crates//:tempfile
 # gazelle:resolve rust shard_test_support //tools/docs/ir/ir:shard_test_support
 # gazelle:dx_rust_corpus true
@@ -568,6 +569,7 @@ filegroup(
         "//core/quality/configs/deadnix:module_srcs",
         "//core/quality/configs/detekt:module_srcs",
         "//core/quality/configs/docstrfmt:module_srcs",
+        "//core/quality/configs/dscanner:module_srcs",
         "//core/quality/configs/elvis:module_srcs",
         "//core/quality/configs/errcheck:module_srcs",
         "//core/quality/configs/errorprone:module_srcs",

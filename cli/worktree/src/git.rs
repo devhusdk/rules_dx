@@ -64,7 +64,7 @@ where
     let mut cmd = command(cwd);
     let _unused4 = cmd.args(args);
     let capture = CapturePolicy {
-        max_bytes: 64 << 20,
+        max_bytes: 64 << 20_u32,
     };
     let outcome = run_command_until(
         &mut cmd,
@@ -79,13 +79,9 @@ where
         ChildOutcome::Finished {
             exit: Exit::Code(0),
             stdout,
-            stderr: _,
+            ..
         } => Ok(String::from_utf8_lossy(&stdout).into_owned()),
-        ChildOutcome::Finished {
-            stderr,
-            exit: _,
-            stdout: _,
-        } => Err(WorktreeError::git(
+        ChildOutcome::Finished { stderr, .. } => Err(WorktreeError::git(
             args,
             String::from_utf8_lossy(&stderr).trim(),
         )),
@@ -93,9 +89,7 @@ where
             Some(signo) => WorktreeError::stopped(signo),
             None => WorktreeError::git(args, "timed out"),
         }),
-        ChildOutcome::OutputTooLarge { limit: _ } => {
-            Err(WorktreeError::git(args, "output too large"))
-        }
+        ChildOutcome::OutputTooLarge { .. } => Err(WorktreeError::git(args, "output too large")),
     }
 }
 
@@ -142,11 +136,11 @@ pub(super) fn parse_checkouts(text: &str) -> Vec<Checkout> {
                 found.push(done);
             }
             current = Some(Checkout {
-                path: PathBuf::from(path),
+                bare: false,
                 branch: None,
                 detached: false,
                 locked: false,
-                bare: false,
+                path: PathBuf::from(path),
             });
         } else if let Some(entry) = current.as_mut() {
             if let Some(name) = line.strip_prefix("branch ") {
@@ -174,8 +168,8 @@ pub(super) fn checkouts(cwd: &Path) -> Result<Vec<Checkout>, WorktreeError> {
 }
 
 pub(super) fn common_worktree(common: &Path) -> Option<PathBuf> {
-    let config = common.join("config");
-    let config = config.to_str()?;
+    let config_path = common.join("config");
+    let config = config_path.to_str()?;
     let value = line(
         common,
         &["config", "--file", config, "--get", "core.worktree"],
@@ -223,10 +217,10 @@ pub(super) fn holds_files(
 }
 
 fn bazel_link(checkout: &Path, line: &str, prefix: &str) -> bool {
-    let Some(name) = line.strip_prefix(prefix) else {
+    let Some(entry) = line.strip_prefix(prefix) else {
         return false;
     };
-    let name = name.trim_end_matches('/');
+    let name = entry.trim_end_matches('/');
     if !name.starts_with("bazel-") {
         return false;
     }
@@ -245,13 +239,13 @@ pub(super) fn operation_in_progress(
     checkout: &Path,
     stop: &dyn Fn() -> Option<i32>,
 ) -> Result<bool, WorktreeError> {
-    let dir = run_until(
+    let text = run_until(
         checkout,
         &["rev-parse", "--absolute-git-dir"],
         READ_TIMEOUT,
         stop,
     )?;
-    let dir = PathBuf::from(dir.trim());
+    let dir = PathBuf::from(text.trim());
     Ok([
         "rebase-merge",
         "rebase-apply",
@@ -365,8 +359,8 @@ pub(super) fn branch_behind(repo: &Path, name: &str, base: &str) -> bool {
         ],
     );
     match (tip, head) {
-        (Ok(tip), Ok(head)) if tip != head => {
-            succeeds(repo, &["merge-base", "--is-ancestor", &tip, &head])
+        (Ok(tip_rev), Ok(head_rev)) if tip_rev != head_rev => {
+            succeeds(repo, &["merge-base", "--is-ancestor", &tip_rev, &head_rev])
         }
         _ => false,
     }

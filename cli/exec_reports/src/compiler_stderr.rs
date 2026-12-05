@@ -60,8 +60,8 @@ fn colon_form(line: &str) -> Option<ActionDiagnostic> {
             column = Some(value);
             rest = after;
         }
-        let rest = rest.strip_prefix(' ')?;
-        if let Some((word, message)) = rest.split_once(": ")
+        let text = rest.strip_prefix(' ')?;
+        if let Some((word, message)) = text.split_once(": ")
             && let Some(severity) = severity_of(word)
         {
             if severity == "note" {
@@ -70,16 +70,16 @@ fn colon_form(line: &str) -> Option<ActionDiagnostic> {
             let (message, code) = split_rule(message);
             return Some(diagnostic(severity, file, line_no, column, code, message));
         }
-        if column.is_some() && !rest.trim().is_empty() {
-            return Some(diagnostic("error", file, line_no, column, None, rest));
+        if column.is_some() && !text.trim().is_empty() {
+            return Some(diagnostic("error", file, line_no, column, None, text));
         }
         return None;
     }
     None
 }
 
-fn split_rule(message: &str) -> (&str, Option<String>) {
-    let message = message.trim();
+fn split_rule(raw: &str) -> (&str, Option<String>) {
+    let message = raw.trim();
     match message
         .rsplit_once(" [")
         .and_then(|(head, tail)| Some((head, tail.strip_suffix(']')?)))

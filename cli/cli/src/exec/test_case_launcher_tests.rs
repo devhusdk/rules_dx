@@ -29,7 +29,7 @@ fn result(label: &str, status: &str, cached: bool, xml: &Path) -> Value {
         body["cachedLocally"] = json!(true);
     }
     json!({
-        "id": {"testResult": {"label": label, "run": 1, "shard": 1, "attempt": 1, "configuration": {"id": "cfg1"}}},
+        "id": {"testResult": {"label": label, "run": 1_i32, "shard": 1_i32, "attempt": 1_i32, "configuration": {"id": "cfg1"}}},
         "testResult": body,
     })
 }
@@ -154,7 +154,7 @@ fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
         assert_eq!(finished["tests"][count], json!(want), "{count}: {finished}");
     }
     let results_2 = results.expect("results report");
-    let cases: Vec<(String, String, String)> = results_2["results"]
+    let mut cases: Vec<(String, String, String)> = results_2["results"]
         .as_array()
         .expect("results")
         .iter()
@@ -181,7 +181,6 @@ fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
     ]
     .map(|(target, name, outcome)| (target.to_owned(), name.to_owned(), outcome.to_owned()))
     .to_vec();
-    let mut cases = cases;
     want.sort();
     cases.sort();
     assert_eq!(cases, want, "{results_2}");

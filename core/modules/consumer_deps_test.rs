@@ -88,7 +88,7 @@ fn violations(source: &str, table: &Table) -> Vec<String> {
             .any(|call| call.str("module_name") == Some(name.as_str()));
         match module.override_version(name) {
             Err(_) if archived => {}
-            Err(ModuleError::OverrideNotFound { name: _ }) if floor == tested => {}
+            Err(ModuleError::OverrideNotFound { .. }) if floor == tested => {}
             Ok(version) if &version.value == tested => {}
             Ok(version) => problems.push(format!(
                 "single_version_override {name:?} is {} but its tested version is {tested}",

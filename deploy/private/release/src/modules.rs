@@ -16,7 +16,7 @@ mod tests {
         let error = module_version_error(&core("1.2.2"), "1.2.3").expect_err("core");
         assert!(matches!(
             error,
-            ModuleError::VersionMismatch { have: _, want: _ }
+            ModuleError::VersionMismatch { .. }
         ));
         let error = error.to_string();
         assert!(error.contains("MODULE.bazel module() version"), "{error}");
@@ -150,6 +150,16 @@ impl core::error::Error for ModuleError {
     #[inline]
     fn cause(&self) -> Option<&dyn core::error::Error> {
         self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        None
     }
 }
 

@@ -21,8 +21,10 @@ void RaiseAccessViolation(void *) {
   RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr);
 }
 
+constexpr unsigned long kAccessViolationCode = 0xC0000005UL;
+
 TEST(GpuGuardTest, AccessViolationReturnsCode) {
-  EXPECT_EQ(dx_gpu_guarded(&RaiseAccessViolation, nullptr), 0xC0000005UL);
+  EXPECT_EQ(dx_gpu_guarded(&RaiseAccessViolation, nullptr), kAccessViolationCode);
 }
 #endif
 

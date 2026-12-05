@@ -19,9 +19,9 @@ pub fn outdated(
         let latest = newest(snapshot, name, prereleases)?;
         Ok(Some(Latest {
             prerelease: is_prerelease(&latest),
-            version: latest,
             published: None,
             repo: None,
+            version: latest,
         }))
     })
 }
@@ -142,7 +142,7 @@ fn version_cmp(left: &str, right: &str) -> Ordering {
     }
 }
 
-fn split_run(text: &str, keep: impl Fn(char) -> bool) -> (&str, &str) {
+fn split_run<F: Fn(char) -> bool>(text: &str, keep: F) -> (&str, &str) {
     let end = text.find(|ch| !keep(ch)).unwrap_or(text.len());
     text.split_at(end)
 }

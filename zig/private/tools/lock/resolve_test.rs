@@ -2,8 +2,8 @@
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, io};
     use std::path::Path;
+    use std::{fs, io};
 
     use dx_lock::{Args, Download, Error, Outcome, run};
     use dx_lock_testing::{FixtureFetch, NoFetch};
@@ -127,7 +127,10 @@ mod tests {
                 "a8b9b2fb7140e173cfe77e77025f50bc5a70a4ef8c87c9a7815acdde5e88505b",
                 inputs,
             );
-        assert_eq!(actual, golden, "the lock matches the golden for the archive format");
+        assert_eq!(
+            actual, golden,
+            "the lock matches the golden for the archive format"
+        );
     }
 
     #[test]

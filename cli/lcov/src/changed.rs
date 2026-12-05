@@ -1,7 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 
 use crate::accounting::{count_lines, resolve_dart_uris, source_key};
-use crate::{CellAccount, Disposition, FileHits, LcovError, find_ignores, merge_lcov_reports};
+use crate::{
+    CellAccount, Disposition, FileHits, Ignores, LcovError, find_ignores, merge_lcov_reports,
+};
 
 /// The added lines type.
 pub type AddedLines = BTreeMap<String, BTreeSet<u32>>;
@@ -47,7 +49,7 @@ impl ChangedResult {
     #[must_use]
     /// Name.
     #[inline]
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Pass => "pass",
             Self::Fail => "fail",
@@ -59,7 +61,7 @@ impl ChangedResult {
     #[must_use]
     /// Ok.
     #[inline]
-    pub fn ok(self) -> bool {
+    pub const fn ok(self) -> bool {
         matches!(self, Self::Pass | Self::NotApplicable)
     }
 }
@@ -105,16 +107,14 @@ fn unquote(raw: &str) -> String {
             Some(b'r') => bytes.push(b'\r'),
             Some(digit @ b'0'..=b'7') => {
                 let mut value = u32::from(digit - b'0');
-                for _ in 0..2 {
-                    match chars.peek() {
-                        Some(next @ b'0'..=b'7') => {
-                            value = value * 8 + u32::from(next - b'0');
-                            chars.next();
-                        }
-                        _ => break,
-                    }
+                for _ in 0_u8..2_u8 {
+                    let Some(&next @ b'0'..=b'7') = chars.peek() else {
+                        break;
+                    };
+                    value = value * 8 + u32::from(next - b'0');
+                    chars.next();
                 }
-                bytes.push((value & 0xff) as u8);
+                bytes.push(u8::try_from(value & 0xff).unwrap_or_default());
             }
             Some(other) => bytes.push(other),
             None => bytes.push(b'\\'),
@@ -128,19 +128,20 @@ fn target_path(header: &str) -> Option<String> {
     if raw == "/dev/null" {
         return None;
     }
-    let path = unquote(raw);
-    let path = path.strip_prefix("b/").unwrap_or(&path);
+    let unquoted = unquote(raw);
+    let path = unquoted.strip_prefix("b/").unwrap_or(&unquoted);
     Some(source_key(path))
 }
 
 fn hunk_range(spec: &str) -> Option<(u32, u32)> {
-    let digits = spec.get(1..)?;
+    let digits = spec.get(1_usize..)?;
     match digits.split_once(',') {
         Some((start, count)) => Some((start.parse().ok()?, count.parse().ok()?)),
         None => Some((digits.parse().ok()?, 1)),
     }
 }
 
+#[must_use]
 /// Parse added lines.
 #[inline]
 pub fn parse_added_lines(diff: &str) -> AddedLines {
@@ -151,9 +152,9 @@ pub fn parse_added_lines(diff: &str) -> AddedLines {
     let mut next_line = 0u32;
     for line in diff.lines() {
         if old_left > 0 || new_left > 0 {
-            match line.as_bytes().first() {
+            match line.as_bytes().first().copied() {
                 Some(b'+') => {
-                    if let Some(path) = &current {
+                    if let Some(path) = current.as_ref() {
                         added.entry(path.clone()).or_default().insert(next_line);
                     }
                     next_line = next_line.saturating_add(1);
@@ -161,7 +162,7 @@ pub fn parse_added_lines(diff: &str) -> AddedLines {
                 }
                 Some(b'-') => old_left = old_left.saturating_sub(1),
                 Some(b'\\') => {}
-                _ => {
+                None | Some(_) => {
                     next_line = next_line.saturating_add(1);
                     old_left = old_left.saturating_sub(1);
                     new_left = new_left.saturating_sub(1);
@@ -199,13 +200,16 @@ fn find_key<'input, V>(map: &'input BTreeMap<String, V>, key: &str) -> Option<&'
         return Some(value);
     }
     let lower = key.to_lowercase();
-    let mut matches = map.iter().filter(|(key, _)| key.to_lowercase() == lower);
+    let mut matches = map
+        .iter()
+        .filter(|&(candidate, _)| candidate.to_lowercase() == lower);
     match (matches.next(), matches.next()) {
         (Some((_, value)), None) => Some(value),
         _ => None,
     }
 }
 
+#[must_use]
 /// Changed account.
 #[inline]
 pub fn changed_account(
@@ -219,12 +223,12 @@ pub fn changed_account(
         .map(|(path, lines)| (source_key(path), lines))
         .collect();
     let owned_keys: BTreeSet<String> = account.files.keys().map(|path| source_key(path)).collect();
-    let lcov_documents: Vec<String> = lcov_documents
+    let resolved_documents: Vec<String> = lcov_documents
         .iter()
         .map(|document| resolve_dart_uris(document, &owned_keys))
         .collect();
     let mut result = ChangedAccount::default();
-    let merged = match merge_lcov_reports(&lcov_documents) {
+    let merged = match merge_lcov_reports(&resolved_documents) {
         Ok(merged) => merged,
         Err(error) => {
             result
@@ -250,14 +254,14 @@ pub fn changed_account(
                 Ok(valid) => valid,
                 Err(error) => {
                     result.errors.push(error.to_string());
-                    Default::default()
+                    Ignores::default()
                 }
             },
             Err(error) => {
                 result
                     .errors
                     .push(format!("cannot read {path} for LCOV_EXCL markers: {error}"));
-                Default::default()
+                Ignores::default()
             }
         };
         let mut touched = FileHits::default();

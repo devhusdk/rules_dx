@@ -11,8 +11,6 @@ use dx_output::{
 use dx_plan::args::grammar::advertises_passthrough;
 use dx_plan::args::{Command, Invocation};
 
-pub(crate) const CODE_STATUS_CHECK_FAILED: &str = "status_check_failed";
-
 use super::init_files;
 use super::init_files::Drift;
 use super::operational;
@@ -25,10 +23,12 @@ use dx_plan::args::grammar;
 use dx_plan::plan;
 use dx_plan::reports;
 use dx_plan::slots;
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 use std::env;
 use std::fs;
 use std::path::Path;
+
+pub(crate) const CODE_STATUS_CHECK_FAILED: &str = "status_check_failed";
 
 fn effect_of(command: Command) -> &'static str {
     if command.supports_apply() {
@@ -162,10 +162,10 @@ fn init_check(workspace: &Path) -> dx_adopt::StatusCheck {
         (if broken { "error" } else { "warn" }, parts.join("; "))
     };
     dx_adopt::StatusCheck {
-        name: "init".to_owned(),
-        status: status.to_owned(),
         detail,
         hint: "dx init --apply writes the missing and stale files".to_owned(),
+        name: "init".to_owned(),
+        status: status.to_owned(),
     }
 }
 
@@ -198,10 +198,10 @@ fn bazel_wrapper_check(workspace: &Path) -> Option<dx_adopt::StatusCheck> {
         detail.push_str("; Bazelisk on Windows runs tools/bazel.ps1 in place of tools/bazel.bat");
     }
     Some(dx_adopt::StatusCheck {
-        name: "bazel-wrapper".to_owned(),
-        status: "warn".to_owned(),
         detail,
         hint: "delete it and run dx init --apply, or call tools/dx worktree hook bazel -- \"$@\" from it".to_owned(),
+        name: "bazel-wrapper".to_owned(),
+        status: "warn".to_owned(),
     })
 }
 
@@ -257,10 +257,10 @@ fn severity(status: &str) -> &str {
 
 fn problem_check(name: &str, detail: String) -> dx_adopt::StatusCheck {
     dx_adopt::StatusCheck {
-        name: name.to_owned(),
-        status: "warn".to_owned(),
         detail,
         hint: format!("fix the {name} problem, then run dx status"),
+        name: name.to_owned(),
+        status: "warn".to_owned(),
     }
 }
 
@@ -354,16 +354,16 @@ fn bindings(workspace: &Path) -> Bindings {
 
 fn lease_check(workspace: &Path) -> Option<dx_adopt::StatusCheck> {
     let (path, record) = dx_worktree::lease_for_workspace(workspace)?;
-    let detail = match (record.holder(true), &record.branch) {
+    let detail = match (record.holder(true), record.branch.as_deref()) {
         (Some(holder), Some(branch)) => format!("{} held by {holder} on {branch}", path.display()),
         (Some(holder), None) => format!("{} held by {holder}", path.display()),
         (None, _) => format!("{} is free", path.display()),
     };
     Some(dx_adopt::StatusCheck {
-        name: "lease".to_owned(),
-        status: "ok".to_owned(),
         detail,
         hint: "dx worktree release frees this slot".to_owned(),
+        name: "lease".to_owned(),
+        status: "ok".to_owned(),
     })
 }
 
@@ -374,13 +374,13 @@ fn slots_check(dir: &Path) -> Option<dx_adopt::StatusCheck> {
     }
     let list: Vec<String> = bad
         .iter()
-        .map(|(path, error)| format!("{} ({error})", path.display()))
+        .map(|entry| format!("{} ({})", entry.0.display(), entry.1))
         .collect();
     Some(dx_adopt::StatusCheck {
-        name: "slots".to_owned(),
-        status: "warn".to_owned(),
         detail: format!("dx cannot use slot files: {}", list.join(", ")),
         hint: "fix the permissions of or remove these slot files".to_owned(),
+        name: "slots".to_owned(),
+        status: "warn".to_owned(),
     })
 }
 
@@ -393,13 +393,13 @@ fn share_check(
         return None;
     }
     Some(dx_adopt::StatusCheck {
-        name: "share".to_owned(),
-        status: "ok".to_owned(),
         detail: format!(
             "{} of {} build slots held; a new run gets {} cpus and {} MB",
             report.held, report.count, report.next.cpus, report.next.memory_mb
         ),
         hint: "dx splits the machine across held build slots".to_owned(),
+        name: "share".to_owned(),
+        status: "ok".to_owned(),
     })
 }
 
@@ -435,8 +435,8 @@ fn emit_status_json(
         .chain(bound.tools.iter().map(family_tools_event));
     for event in events {
         match event {
-            Ok(event) => {
-                if let Err(exit) = emit_event(out, &event) {
+            Ok(item) => {
+                if let Err(exit) = emit_event(out, &item) {
                     return exit;
                 }
             }
@@ -627,24 +627,24 @@ mod tests {
             "@echo off\r\n\"%BAZEL_REAL%\" %*\r\n",
         )
         .expect("custom");
-        let check = bazel_wrapper_check(root).expect("custom wrapper");
+        let wrapper = bazel_wrapper_check(root).expect("custom wrapper");
         assert_eq!(
-            (check.name.as_str(), check.status.as_str()),
+            (wrapper.name.as_str(), wrapper.status.as_str()),
             ("bazel-wrapper", "warn")
         );
         assert!(
-            check
+            wrapper
                 .detail
                 .starts_with("tools/bazel.bat not written by dx"),
             "{}",
-            check.detail
+            wrapper.detail
         );
         fs::write(root.join(dx_adopt::BAZEL_WRAPPER_SH_REL), "exec bazel\n").expect("sh");
-        let check = bazel_wrapper_check(root).expect("both custom");
+        let both = bazel_wrapper_check(root).expect("both custom");
         assert!(
-            check.detail.starts_with("tools/bazel, tools/bazel.bat not"),
+            both.detail.starts_with("tools/bazel, tools/bazel.bat not"),
             "{}",
-            check.detail
+            both.detail
         );
     }
 
@@ -743,12 +743,12 @@ mod tests {
     fn status_flags_a_missing_or_stale_agents_block_and_accepts_a_current_one() {
         let scratch = dx_test_scratch::scratch("dx-adopt-status-agents-").unwrap();
         let root = scratch.path();
-        let check = init_check(root);
+        let first = init_check(root);
         assert_eq!(
-            (check.name.as_str(), check.status.as_str()),
+            (first.name.as_str(), first.status.as_str()),
             ("init", "warn")
         );
-        assert!(check.detail.contains("tools/dx"), "{}", check.detail);
+        assert!(first.detail.contains("tools/dx"), "{}", first.detail);
         let (code, _out, err) = run(
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             root,
@@ -760,9 +760,9 @@ mod tests {
             "# Mine\n<!-- dx:begin -->\n- old\n<!-- dx:end -->\n",
         )
         .expect("stale");
-        let check = init_check(root);
-        assert_eq!(check.status, "warn");
-        assert!(check.detail.contains("stale AGENTS.md"), "{}", check.detail);
+        let stale = init_check(root);
+        assert_eq!(stale.status, "warn");
+        assert!(stale.detail.contains("stale AGENTS.md"), "{}", stale.detail);
         fs::write(root.join("AGENTS.md"), super::super::agents::block()).expect("current");
         fs::remove_file(root.join(".claude/settings.json")).expect("rm");
         assert_eq!(init_check(root).status, "ok");
@@ -772,8 +772,8 @@ mod tests {
         )
         .expect("settings");
         fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("claude");
-        let check = init_check(root);
-        assert!(check.detail.contains("CLAUDE.md"), "{}", check.detail);
+        let claude = init_check(root);
+        assert!(claude.detail.contains("CLAUDE.md"), "{}", claude.detail);
         fs::write(root.join("CLAUDE.md"), "@AGENTS.md\n").expect("claude");
         assert_eq!(init_check(root).status, "ok");
         #[cfg(unix)]
@@ -784,16 +784,16 @@ mod tests {
         }
         fs::create_dir_all(root.join(".codex")).expect("dir");
         fs::write(root.join(".codex/hooks.json"), "{}\n").expect("codex");
-        let check = init_check(root);
-        assert_eq!(check.status, "warn");
+        let codex = init_check(root);
+        assert_eq!(codex.status, "warn");
         assert!(
-            check
+            codex
                 .detail
                 .contains(".codex/hooks.json (lacks hooks: PreToolUse (Bash)"),
             "{}",
-            check.detail
+            codex.detail
         );
-        assert!(!check.detail.contains(".claude"), "{}", check.detail);
+        assert!(!codex.detail.contains(".claude"), "{}", codex.detail);
         fs::write(root.join(".codex/hooks.json"), setup::settings_text(&CODEX)).expect("codex");
         assert_eq!(init_check(root).status, "ok");
     }
@@ -828,14 +828,14 @@ mod tests {
             "#!/bin/sh\nset -eu\nDX_PINS=.dx/pins\n",
         )
         .expect("stale");
-        let (code, out, err) = run(&inv, &root);
-        assert_eq!(code, 1, "{out}");
+        let (stale_code, stale_out, stale_err) = run(&inv, &root);
+        assert_eq!(stale_code, 1, "{stale_out}");
         assert!(
-            out.contains("init: error (") && out.contains("stale tools/dx"),
-            "{out}"
+            stale_out.contains("init: error (") && stale_out.contains("stale tools/dx"),
+            "{stale_out}"
         );
-        assert!(err.contains("status_check_failed"), "{err}");
-        assert!(err.contains("failed checks: init"), "{err}");
+        assert!(stale_err.contains("status_check_failed"), "{stale_err}");
+        assert!(stale_err.contains("failed checks: init"), "{stale_err}");
     }
 
     #[test]
@@ -879,7 +879,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-status-config-").unwrap();
         let root = scratch.path().to_path_buf();
         write_module(&root);
-        for (name, text) in files {
+        for &(name, text) in files {
             fs::write(root.join(name), text).expect("file");
         }
         run(&invocation(words), &root).1
@@ -1043,8 +1043,8 @@ mod tests {
     fn status_files_lists_every_planned_file_and_flags_a_stale_dx_key() {
         let scratch = dx_test_scratch::scratch("dx-adopt-status-files-").unwrap();
         let root = scratch.path().to_path_buf();
-        let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0, "{err}");
+        let (init_code, _init_out, init_err) = run(&invocation(&["init", "--apply"]), &root);
+        assert_eq!(init_code, 0, "{init_err}");
         let (code, out, err) = run(&invocation(&["status", "--files"]), &root);
         assert_eq!(code, 0, "{err}");
         let planned = init_files::plan(&root, "refresh", false, &[]).expect("plan");
@@ -1067,10 +1067,11 @@ mod tests {
             serde_json::from_str(&fs::read_to_string(&settings).expect("settings")).expect("json");
         value["files.watcherExclude"]["**/bazel-*/**"] = serde_json::json!(false);
         fs::write(&settings, value.to_string()).expect("edit");
-        let (_code, out, _err) = run(&invocation(&["status", "--files"]), &root);
-        assert_eq!(state_of(&out, ".vscode/settings.json"), "keys stale");
-        let (_code, out, _err) = run(&invocation(&["status", "--files", "--output=json"]), &root);
-        let events = json_events(&out);
+        let (_edit_code, edited_out, _edit_err) = run(&invocation(&["status", "--files"]), &root);
+        assert_eq!(state_of(&edited_out, ".vscode/settings.json"), "keys stale");
+        let (_json_code, json_out, _json_err) =
+            run(&invocation(&["status", "--files", "--output=json"]), &root);
+        let events = json_events(&json_out);
         let owned = test_support::events_of_kind(&events, "owned_file");
         assert_eq!(owned.len(), planned.len());
         assert!(owned.iter().any(|event| {
@@ -1107,9 +1108,9 @@ mod tests {
         assert_eq!(kinds[0], "command_started");
         assert_eq!(kinds[kinds.len() - 1], "command_finished");
         let text = invocation(&["status"]);
-        let (code, out, err) = run(&text, &root);
-        assert_eq!(code, 0, "{err}");
-        assert!(!out.contains("capability "), "{out}");
+        let (plain_code, plain_out, plain_err) = run(&text, &root);
+        assert_eq!(plain_code, 0, "{plain_err}");
+        assert!(!plain_out.contains("capability "), "{plain_out}");
     }
 
     #[test]

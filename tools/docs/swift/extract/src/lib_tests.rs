@@ -382,12 +382,12 @@ fn parse_reads_every_flag() {
 #[test]
 fn run_reports_the_missing_graph_path() {
     let options = Options {
+        config: String::new(),
         graphs: "/nonexistent/graphs".to_owned(),
-        sources: "/nonexistent/sources.txt".to_owned(),
         module: "Shapes".to_owned(),
         out: "/nonexistent/out.ir.pb".to_owned(),
         package: "shapes".to_owned(),
-        config: String::new(),
+        sources: "/nonexistent/sources.txt".to_owned(),
     };
     let error = run(&options).expect_err("rejected");
     assert!(matches!(error, SwiftExtractError::Io(_)), "{error}");
@@ -410,8 +410,8 @@ fn sources() -> (Vec<Source>, BTreeMap<String, String>) {
     )
     .expect("manifest");
     let mut texts = BTreeMap::new();
-    let _unused = texts.insert("shapes/First.swift".to_owned(), FIRST.to_owned());
-    let _unused = texts.insert("bazel-out/Second.swift".to_owned(), SECOND.to_owned());
+    let _unused1 = texts.insert("shapes/First.swift".to_owned(), FIRST.to_owned());
+    let _unused2 = texts.insert("bazel-out/Second.swift".to_owned(), SECOND.to_owned());
     (list, texts)
 }
 
@@ -466,15 +466,18 @@ fn wrong_module_and_bad_json_are_rejected() {
         error.to_string(),
         "symbol graph is for module 'Shapes', not 'Other'"
     );
-    let error = convert("{", &[], "Shapes", &list, &texts, "shapes", "").expect_err("rejected");
-    assert!(matches!(error, SwiftExtractError::BadGraph(_)), "{error}");
+    let bad_json = convert("{", &[], "Shapes", &list, &texts, "shapes", "").expect_err("rejected");
+    assert!(
+        matches!(bad_json, SwiftExtractError::BadGraph(_)),
+        "{bad_json}"
+    );
     let extension = vec![("Swift".to_owned(), "{".to_owned())];
-    let error =
+    let extension_error =
         convert(GRAPH, &extension, "Shapes", &list, &texts, "shapes", "").expect_err("rejected");
     assert!(
-        error
+        extension_error
             .to_string()
             .starts_with("bad symbol graph for Shapes@Swift: "),
-        "{error}"
+        "{extension_error}"
     );
 }

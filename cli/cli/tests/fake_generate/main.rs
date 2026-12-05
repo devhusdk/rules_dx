@@ -77,7 +77,7 @@ fn bazel(args: &[String]) -> Result<Option<i32>, String> {
 fn uv(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("--version") => {
-            writeln!(io::stdout(), "uv 0.13.7").map_err(|error| format!("write stdout: {error}"))?
+            writeln!(io::stdout(), "uv 0.13.7").map_err(|error| format!("write stdout: {error}"))?;
         }
         Some("lock") => {
             let empty = fs::metadata("uv.lock").map_or(true, |meta| meta.len() == 0);
@@ -85,7 +85,7 @@ fn uv(args: &[String]) -> Result<(), String> {
                 write("uv.lock", "version = 1\n")?;
             }
         }
-        _ => {}
+        None | Some(_) => {}
     }
     Ok(())
 }

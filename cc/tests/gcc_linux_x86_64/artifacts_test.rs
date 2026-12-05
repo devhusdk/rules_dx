@@ -2,12 +2,11 @@
 
 #[cfg(test)]
 mod tests {
-    use contains_bytes;
     use std::env;
     use std::fs;
     use std::path::Path;
 
-    use dx_testing::{read_runfiles, resolve_runfiles, starlark_const};
+    use dx_testing::{contains_bytes, read_runfiles, resolve_runfiles, starlark_const};
     use dx_testing_image::machine;
 
     #[test]

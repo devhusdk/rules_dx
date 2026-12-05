@@ -7,12 +7,14 @@ visibility("public")
 TOOLS = {
     "keep_sorted": {
         "attr": attr.label(default = "//config:tool_keep_sorted", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "text",
     },
     "typos": {
         "attr": attr.label(default = "//config:tool_typos", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "text",

@@ -41,6 +41,7 @@ fn command(mode: &str) -> Command {
 fn stage(files: &[&str], fix: Option<Fix>) -> Stage {
     Stage {
         check: command("check"),
+        check_budget: None,
         files: files.iter().map(|&file| file.to_owned()).collect(),
         fix,
         per_file_on_failure: false,
@@ -214,6 +215,54 @@ fn per_file_on_failure_adds_optional_runs() {
 }
 
 #[test]
+fn a_check_budget_splits_the_check_into_batches_in_path_order() {
+    let root = temp("check_batches");
+    let mut only = stage(&["c.toml", "a.toml", "b.toml"], None);
+    only.check_budget = Some(0);
+    only.per_file_on_failure = true;
+    let capture = run_plan(
+        &root,
+        &plan(
+            &root,
+            &[("a.toml", "a"), ("b.toml", "B"), ("c.toml", "c")],
+            vec![only],
+        ),
+    );
+    let sep = MAIN_SEPARATOR;
+    let runs: Vec<(Vec<String>, Option<i32>, bool)> = capture
+        .runs
+        .iter()
+        .map(|run| (run.args.clone(), run.code, run.optional))
+        .collect();
+    let batch = |rel: &str, code: i32| {
+        (
+            vec!["check".to_owned(), format!("{SCRATCH}{sep}{rel}")],
+            Some(code),
+            false,
+        )
+    };
+    assert_eq!(
+        runs,
+        vec![batch("a.toml", 1), batch("b.toml", 0), batch("c.toml", 1)]
+    );
+}
+
+#[test]
+fn a_check_budget_keeps_files_that_fit_in_one_spawn() {
+    let root = temp("check_one_batch");
+    let mut only = stage(&["a.toml", "b.toml"], None);
+    only.check_budget = Some(24_000);
+    let capture = run_plan(
+        &root,
+        &plan(&root, &[("a.toml", "a"), ("b.toml", "B")], vec![only]),
+    );
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run: {:?}", capture.runs)
+    };
+    assert_eq!(run.args.len(), 3usize);
+}
+
+#[test]
 fn context_and_tool_files_are_staged() {
     let root = temp("context");
     let config = root.join("taplo.toml");
@@ -330,8 +379,14 @@ fn plan_and_capture_round_trip() {
         Capture::from_json(capture.to_json().as_bytes()).expect("capture"),
         capture
     );
-    let newer = Plan::from_json(br#"{"schema_version":2}"#).expect_err("newer schema");
-    assert_eq!(newer.0, "schema_version 2 is not 1");
+    let mut budgeted = planned;
+    budgeted.stages[0].check_budget = Some(24_000);
+    assert_eq!(
+        Plan::from_json(budgeted.to_json().as_bytes()).expect("budgeted plan"),
+        budgeted
+    );
+    let newer = Plan::from_json(br#"{"schema_version":3}"#).expect_err("newer schema");
+    assert_eq!(newer.0, "schema_version 3 is not 2");
 }
 
 #[test]

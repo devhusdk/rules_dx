@@ -176,15 +176,20 @@ impl RealBackend {
             .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
             .collect();
         let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-        let batches = match commands::transport_for(tool_id) {
-            commands::ArgTransport::Batched => commands::plan_invocation_batches(&refs, |batch| {
-                let invocation = build(batch)?;
-                Ok(Invocation {
-                    argv: spawn_argv(tool_id, &invocation),
-                    cwd_rel: invocation.cwd_rel,
-                })
-            })?,
-            commands::ArgTransport::Single => vec![refs.clone()],
+        let batches = match (commands::transport_for(tool_id), self.replay.as_ref()) {
+            (commands::ArgTransport::Batched, Some(replay)) => {
+                replay.borrow().batches(tool_id, scratch.root(), &refs)?
+            }
+            (commands::ArgTransport::Batched, None) => {
+                commands::plan_invocation_batches(&refs, |batch| {
+                    let invocation = build(batch)?;
+                    Ok(Invocation {
+                        argv: spawn_argv(tool_id, &invocation),
+                        cwd_rel: invocation.cwd_rel,
+                    })
+                })?
+            }
+            (commands::ArgTransport::Single, _) => vec![refs.clone()],
         };
         let total = batches.len();
         let mut offset = 0usize;

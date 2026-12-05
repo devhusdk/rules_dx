@@ -24,8 +24,8 @@ use quality_adapter::zig_guard;
 
 use super::check::{CheckCall, ToolDef, in_file};
 use super::{
-    Invocation, Path, PathBuf, RealBackend, RunnerError, commands, execution, fortran_free_form,
-    hint_dir, parsed,
+    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, commands, execution,
+    fortran_free_form, hint_dir, parsed,
 };
 
 fn paths<'a>(call: &'a CheckCall<'a>) -> (Vec<&'a Path>, Vec<String>) {
@@ -106,19 +106,26 @@ fn zig_ast_check(
     Ok(findings)
 }
 
+pub(super) fn buildifier_check_invocation(tool: &RealTool, files: &[&Path]) -> Invocation {
+    let cwd_rel = RealBackend::cwd_rel("buildifier", tool.config_rel.as_deref());
+    commands::buildifier_check(
+        &tool.binary,
+        files,
+        hint_dir(tool.config_rel.as_deref(), &cwd_rel),
+    )
+}
+
 fn buildifier(
     backend: &RealBackend,
     call: &CheckCall<'_>,
 ) -> Result<Vec<FileFinding>, RunnerError> {
     let tool = call.tool;
-    let cwd_rel = RealBackend::cwd_rel(call.tool_id, tool.config_rel.as_deref());
-    let hint = hint_dir(tool.config_rel.as_deref(), &cwd_rel);
     let reported = backend.check_files(
         call.tool_id,
         tool,
         &call.staged.scratch,
         &call.staged.pairs,
-        |files| Ok(commands::buildifier_check(&tool.binary, files, hint)),
+        |files| Ok(buildifier_check_invocation(tool, files)),
         |out, names| {
             parsed(
                 call.tool_id,

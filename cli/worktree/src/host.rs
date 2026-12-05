@@ -654,6 +654,7 @@ fn linux_seen(proc_dir: &Path, own: &ProcOwner) -> Seen {
 #[derive(Clone, Copy)]
 struct ProcOwner {
     uid: u32,
+    real_uid: Option<u32>,
     file_uid: Option<u32>,
     permitted: Option<u64>,
 }
@@ -663,13 +664,17 @@ impl ProcOwner {
     fn read(proc_dir: &Path) -> Option<Self> {
         let uid = fs::metadata(proc_dir).ok()?.uid();
         let status = proc_dir.join("status");
+        let text = fs::read_to_string(&status).ok();
         Some(Self {
             uid,
+            real_uid: text.as_deref().and_then(parse_real_uid),
             file_uid: fs::metadata(&status).ok().map(|meta| meta.uid()),
-            permitted: fs::read_to_string(&status)
-                .ok()
-                .and_then(|text| parse_cap_prm(&text)),
+            permitted: text.as_deref().and_then(parse_cap_prm),
         })
+    }
+
+    fn same_user(&self, own: &Self) -> bool {
+        self.uid == own.uid || self.real_uid == Some(own.uid)
     }
 
     fn shielded_from(&self, own: &Self) -> bool {
@@ -680,6 +685,17 @@ impl ProcOwner {
             .is_some_and(|(theirs, mine)| theirs & !mine != 0);
         non_dumpable || more_capable
     }
+}
+
+#[cfg(target_os = "linux")]
+fn parse_real_uid(status: &str) -> Option<u32> {
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix("Uid:"))?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()
 }
 
 #[cfg(target_os = "linux")]
@@ -695,17 +711,41 @@ fn linux_paths(proc_dir: &Path) -> io::Result<Option<Vec<PathBuf>>> {
     if fs::read_to_string(proc_dir.join("comm"))?.trim() == "git" {
         return Ok(None);
     }
-    let mut paths = vec![fs::read_link(proc_dir.join("cwd"))?];
-    for fd in fs::read_dir(proc_dir.join("fd"))? {
+    match task_paths(proc_dir) {
+        Err(error) if error.kind() == ErrorKind::NotFound => thread_paths(proc_dir).map(Some),
+        found => found.map(Some),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn thread_paths(proc_dir: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut paths = Vec::new();
+    for task in fs::read_dir(proc_dir.join("task"))? {
+        match task_paths(&task?.path()) {
+            Ok(found) => paths.extend(found),
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    if paths.is_empty() {
+        return Err(ErrorKind::NotFound.into());
+    }
+    Ok(paths)
+}
+
+#[cfg(target_os = "linux")]
+fn task_paths(task_dir: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut paths = vec![fs::read_link(task_dir.join("cwd"))?];
+    for fd in fs::read_dir(task_dir.join("fd"))? {
         match fs::read_link(fd?.path()) {
             Ok(path) => paths.push(path),
             Err(error) if error.kind() == ErrorKind::NotFound => {}
             Err(error) => return Err(error),
         }
     }
-    let maps = fs::read_to_string(proc_dir.join("maps"))?;
+    let maps = fs::read_to_string(task_dir.join("maps"))?;
     paths.extend(maps.lines().filter_map(mapped_path));
-    Ok(Some(paths))
+    Ok(paths)
 }
 
 #[cfg(target_os = "linux")]
@@ -715,7 +755,7 @@ fn linux_fault(kind: ErrorKind, target: Option<&ProcOwner>, own: &ProcOwner) -> 
     };
     let exited = kind == ErrorKind::NotFound;
     let shielded = kind == ErrorKind::PermissionDenied
-        && (target.uid != own.uid || target.shielded_from(own));
+        && (!target.same_user(own) || (target.uid == own.uid && target.shielded_from(own)));
     if exited || shielded {
         Seen::Skip
     } else {
@@ -1101,6 +1141,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     const OWN: ProcOwner = ProcOwner {
         uid: 1000,
+        real_uid: Some(1000),
         file_uid: Some(1000),
         permitted: Some(0),
     };
@@ -1120,6 +1161,7 @@ mod tests {
         let denied = ErrorKind::PermissionDenied;
         let foreign = ProcOwner {
             uid: 1001,
+            real_uid: Some(1001),
             file_uid: Some(1001),
             ..OWN
         };
@@ -1181,6 +1223,58 @@ mod tests {
             let scan = [linux_fault(ErrorKind::PermissionDenied, Some(&target), &OWN)];
             assert_eq!(verdict(scan, root), None);
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_sudo_process_of_the_own_user_blocks_release() {
+        let root = Path::new("/pool/3");
+        let sudo = ProcOwner {
+            uid: 0,
+            real_uid: Some(1000),
+            file_uid: Some(0),
+            permitted: Some(u64::MAX),
+        };
+        let scan = [
+            linux_fault(ErrorKind::PermissionDenied, Some(&sudo), &OWN),
+            Seen::Paths(vec![PathBuf::from("/pool/30")]),
+        ];
+        assert_eq!(verdict(scan, root), None);
+        let root_owned = ProcOwner {
+            real_uid: Some(0),
+            ..sudo
+        };
+        let scan = [linux_fault(ErrorKind::PermissionDenied, Some(&root_owned), &OWN)];
+        assert_eq!(verdict(scan, root), Some(false));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_real_uid_is_read_from_the_status_text() {
+        let status = "Name:\tsudo\nUid:\t1000\t0\t0\t0\nGid:\t1000\t1000\t1000\t1000\n";
+        assert_eq!(parse_real_uid(status), Some(1000));
+        assert_eq!(parse_real_uid("Uid:\tx\n"), None);
+        assert_eq!(parse_real_uid("Name:\tx\n"), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_process_whose_only_live_thread_works_in_a_directory_blocks_release() {
+        let scratch = dx_test_scratch::scratch("dx-wt-threads-").unwrap();
+        let slot = scratch.path().join("pool/3");
+        fs::create_dir_all(slot.join("src")).expect("slot");
+        let proc_dir = scratch.path().join("proc/77");
+        let leader = proc_dir.join("task/77");
+        let worker = proc_dir.join("task/78");
+        fs::create_dir_all(&leader).expect("leader");
+        fs::create_dir_all(worker.join("fd")).expect("worker fds");
+        fs::write(proc_dir.join("comm"), "app\n").expect("comm");
+        fs::write(worker.join("maps"), "").expect("maps");
+        std::os::unix::fs::symlink(slot.join("src"), worker.join("cwd")).expect("cwd");
+        let scan = [linux_seen(&proc_dir, &OWN)];
+        assert_eq!(verdict(scan, &slot), Some(true));
+        fs::remove_file(worker.join("cwd")).expect("thread exits");
+        assert_eq!(seen_name(&linux_seen(&proc_dir, &OWN)), "skip");
     }
 
     #[cfg(target_os = "linux")]

@@ -381,7 +381,14 @@ fn pool_marker(dir: &Path) -> Option<PathBuf> {
 
 impl Pool {
     pub(crate) fn busy(&self, slot: u32) -> bool {
-        !matches!(self.try_quiet(slot), Ok(Some(_)))
+        self.while_quiet(slot, || ()).is_none()
+    }
+
+    /// Runs `work` while holding the slot's busy gate exclusively, so no dx command enters the
+    /// slot until it returns. `None` when a command holds the slot.
+    pub(crate) fn while_quiet<T>(&self, slot: u32, work: impl FnOnce() -> T) -> Option<T> {
+        let _quiet = self.try_quiet(slot).ok().flatten()?;
+        Some(work())
     }
 
     pub(crate) fn busy_path(&self, slot: u32) -> PathBuf {
@@ -676,10 +683,11 @@ pub(crate) fn hold_busy_at(
     let file = lease::acquire_shared_at(&busy_file(base, seen.slot), wait)
         .map_err(|error| busy_error(&error, seen.slot))?
         .into_file();
-    if seen.held && !read_record(base, seen.slot).is_some_and(|record| record.held) {
+    if !read_record(base, seen.slot).is_some_and(|record| record.held) {
         return Err(dx_error::DxError::failure(format!(
-            "slot {} was released while this command waited; lease a slot and run it again",
-            seen.slot
+            "slot {} at {} was released; run dx worktree add <branch> to lease a slot",
+            seen.slot,
+            base.join(seen.slot.to_string()).display()
         )));
     }
     mark_used(base, seen.slot, now());

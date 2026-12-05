@@ -60,15 +60,19 @@ mod tests {
 
     impl Fetch for Counting {
         fn sha256(&self, url: &str) -> Result<String, Error> {
-            let mut flight = self.flight.lock().unwrap_or_else(PoisonError::into_inner);
-            flight.now = flight.now.saturating_add(1);
-            flight.peak = flight.peak.max(flight.now);
+            {
+                let mut flight = self.flight.lock().unwrap_or_else(PoisonError::into_inner);
+                flight.now = flight.now.saturating_add(1);
+                flight.peak = flight.peak.max(flight.now);
+            }
             self.changed.notify_all();
             let (mut settled, _) = self
                 .changed
-                .wait_timeout_while(flight, Duration::from_secs(10), |state| {
-                    state.peak < self.overlap
-                })
+                .wait_timeout_while(
+                    self.flight.lock().unwrap_or_else(PoisonError::into_inner),
+                    Duration::from_secs(10),
+                    |state| state.peak < self.overlap,
+                )
                 .unwrap_or_else(PoisonError::into_inner);
             settled.now = settled.now.saturating_sub(1);
             drop(settled);

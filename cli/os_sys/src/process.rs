@@ -3,11 +3,14 @@
     reason = "getpgrp, getpgid and getsid may return 0, which rustix cannot represent, and rustix has no rt_sigqueueinfo"
 )]
 
+#[cfg(target_os = "linux")]
 use core::mem;
+#[cfg(any(target_os = "linux", target_os = "android"))]
 use core::str;
 use rustix::io::Errno;
 use rustix::process;
 use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, WaitOptions};
+#[cfg(any(target_os = "linux", target_os = "android"))]
 use std::fs;
 use std::io;
 

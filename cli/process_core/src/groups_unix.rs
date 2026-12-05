@@ -1,6 +1,8 @@
 use crate::procs;
 use dx_os_sys::process::{self, Presence};
+#[cfg(target_os = "linux")]
 use std::fs;
+#[cfg(target_os = "linux")]
 use std::io;
 use std::os::unix::process::parent_id;
 

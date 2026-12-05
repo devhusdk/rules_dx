@@ -3,7 +3,11 @@
     expect(unsafe_code, reason = "GetDiskFreeSpaceExW has no safe std API")
 )]
 
+#[cfg(unix)]
+use core::error::Error;
+#[cfg(unix)]
 use core::mem;
+#[cfg(unix)]
 use rustix::fs;
 use std::io;
 #[cfg(unix)]
@@ -92,6 +96,9 @@ where
 }
 
 #[cfg(unix)]
-fn short(value: libc::c_int) -> io::Result<libc::c_short> {
+fn short<T>(value: T) -> io::Result<libc::c_short>
+where
+    libc::c_short: TryFrom<T, Error: Into<Box<dyn Error + Send + Sync>>>,
+{
     libc::c_short::try_from(value).map_err(io::Error::other)
 }

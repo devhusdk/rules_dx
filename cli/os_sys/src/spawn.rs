@@ -46,7 +46,7 @@ pub fn die_with_parent(command: &mut Command, signo: i32) {
             let child = libc::getpid();
             let spawner = libc::fork();
             if spawner < 0 {
-                return Err(std::io::Error::last_os_error());
+                return Err(io::Error::last_os_error());
             }
             if spawner == 0 {
                 let watcher = libc::fork();
@@ -58,13 +58,13 @@ pub fn die_with_parent(command: &mut Command, signo: i32) {
             let mut status = 0;
             while libc::waitpid(spawner, &raw mut status, 0) < 0 {
                 if crate::errno::get() != libc::EINTR {
-                    return Err(std::io::Error::last_os_error());
+                    return Err(io::Error::last_os_error());
                 }
             }
             if libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0 {
                 Ok(())
             } else {
-                Err(std::io::Error::from(std::io::ErrorKind::WouldBlock))
+                Err(io::Error::from(ErrorKind::WouldBlock))
             }
         })
     };

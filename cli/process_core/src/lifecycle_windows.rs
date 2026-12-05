@@ -1,7 +1,7 @@
 use super::{Command, Descendants, ExitStatus};
 use dx_os_sys::console::{self, CtrlEvent, CtrlHandler};
 use dx_os_sys::job_object::{JobObject, Limit};
-use dx_os_sys::win32::{CREATE_BREAKAWAY_FROM_JOB, CREATE_SUSPENDED, resume_threads};
+use dx_os_sys::win32::{self, CREATE_BREAKAWAY_FROM_JOB, CREATE_SUSPENDED, resume_threads};
 use std::io;
 use std::os::windows::io::AsHandle;
 use std::process::{Child, ChildStderr, ChildStdout};
@@ -181,14 +181,14 @@ pub fn spawn_streamed(
 }
 
 /// Stops a child and its descendants gracefully.
-pub fn terminate_graceful(owned: &mut OwnedChild) {
+pub fn terminate_graceful(owned: &OwnedChild) {
     terminate_forced(owned);
 }
 
 /// Stops a child and its descendants at once.
-pub fn terminate_forced(owned: &mut OwnedChild) {
+pub fn terminate_forced(owned: &OwnedChild) {
     owned.job.stop();
-    drop(owned.child.kill());
+    drop(win32::terminate(owned.child.id(), 1));
 }
 
 /// The signal that ended a child, when known.
@@ -254,7 +254,7 @@ impl TerminalJob {
 }
 
 /// Ends the descendants of an owned child.
-pub fn end_owned_descendants(owned: &mut OwnedChild) {
+pub fn end_owned_descendants(owned: &OwnedChild) {
     if owned.job.descendants == Descendants::Owned {
         owned.job.terminate();
     }

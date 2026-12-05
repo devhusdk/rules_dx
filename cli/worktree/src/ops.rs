@@ -2186,6 +2186,7 @@ fn idle_releasable(
         .saturating_sub(last_activity(host, servers, bases, record, &path));
     record.held
         && idle >= RELEASE_IDLE_SECS
+        && !holder_running(host, record)
         && host.process_in(&path) == Some(false)
         && matches!(git::dirty(&path, &|| host.interrupted()), Ok(false))
         && matches!(git::unpushed(&path, &|| host.interrupted()), Ok(0))

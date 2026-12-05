@@ -31,6 +31,7 @@ pub fn command_line_table() -> Vec<(u32, String)> {
 #[must_use]
 pub fn command_line_table() -> Vec<(u32, String)> {
     macos::all_pids()
+        .unwrap_or_default()
         .into_iter()
         .filter_map(|pid| {
             let args = parse_procargs(&macos::procargs(pid)?)?;

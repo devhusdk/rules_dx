@@ -3,7 +3,6 @@ use core::sync::atomic::Ordering;
 use core::time::Duration;
 use dx_atomic_fs::lease;
 use dx_atomic_fs::lease::ExclusiveLease;
-use dx_atomic_fs::lease::SharedLease;
 #[cfg(unix)]
 use dx_process_core::procs;
 #[cfg(unix)]
@@ -593,6 +592,32 @@ impl Pool {
     }
 }
 
+/// A dx command's shared hold on a slot's busy gate. Taking it and dropping it both stamp the slot
+/// as used, so prune sees a long command as activity until it ends.
+#[derive(Debug)]
+pub struct BusyHold {
+    base: PathBuf,
+    file: File,
+    now: fn() -> u64,
+    slot: u32,
+}
+
+impl BusyHold {
+    /// The locked busy file, for children that keep the gate after dx exits.
+    #[must_use]
+    #[inline]
+    pub const fn file(&self) -> &File {
+        &self.file
+    }
+}
+
+impl Drop for BusyHold {
+    #[inline]
+    fn drop(&mut self) {
+        mark_used(&self.base, self.slot, (self.now)());
+    }
+}
+
 fn slot_number(name: &str) -> Option<u32> {
     let slot = name.parse::<u32>().ok()?;
     (slot.to_string() == name).then_some(slot)
@@ -613,31 +638,57 @@ fn used_at(base: &Path, slot: u32) -> u64 {
         .unwrap_or(0)
 }
 
-fn mark_used(base: &Path, slot: u32) {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs());
+fn mark_used(base: &Path, slot: u32, now: u64) {
     drop(dx_atomic_fs::write_scratch(
         &used_file(base, slot),
         now.to_string().as_bytes(),
     ));
 }
 
+fn system_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
+fn read_record(base: &Path, slot: u32) -> Option<Record> {
+    let bytes = fs::read(state::dx_dir(base).join(format!("{slot}.json"))).ok()?;
+    serde_json::from_slice::<Record>(&bytes)
+        .ok()
+        .filter(|record| record.slot == slot)
+}
+
 /// The `hold_busy` function.
 #[must_use]
 #[inline]
-pub fn hold_busy(
-    workspace: &Path,
-    wait: Duration,
-) -> Option<Result<SharedLease, dx_error::DxError>> {
+pub fn hold_busy(workspace: &Path, wait: Duration) -> Option<Result<BusyHold, dx_error::DxError>> {
     let (dir, record) = lease_for_workspace(workspace)?;
     let base = dir.parent()?;
-    let held = lease::acquire_shared_at(&busy_file(base, record.slot), wait)
-        .map_err(|error| busy_error(&error, record.slot));
-    if held.is_ok() {
-        mark_used(base, record.slot);
+    Some(hold_busy_at(base, &record, wait, system_now))
+}
+
+pub(crate) fn hold_busy_at(
+    base: &Path,
+    seen: &Record,
+    wait: Duration,
+    now: fn() -> u64,
+) -> Result<BusyHold, dx_error::DxError> {
+    let file = lease::acquire_shared_at(&busy_file(base, seen.slot), wait)
+        .map_err(|error| busy_error(&error, seen.slot))?
+        .into_file();
+    if seen.held && !read_record(base, seen.slot).is_some_and(|record| record.held) {
+        return Err(dx_error::DxError::failure(format!(
+            "slot {} was released while this command waited; lease a slot and run it again",
+            seen.slot
+        )));
     }
-    Some(held)
+    mark_used(base, seen.slot, now());
+    Ok(BusyHold {
+        base: base.to_path_buf(),
+        file,
+        now,
+        slot: seen.slot,
+    })
 }
 
 /// The `lease_for_dir` function.
@@ -677,12 +728,7 @@ pub fn lease_for_workspace(workspace: &Path) -> Option<(PathBuf, Record)> {
             .and_then(|name| name.to_str())
             .and_then(slot_number);
         if let Some(number) = slot {
-            let record = state::dx_dir(parent).join(format!("{number}.json"));
-            if let Some(found) = fs::read(&record)
-                .ok()
-                .and_then(|bytes| serde_json::from_slice::<Record>(&bytes).ok())
-                && found.slot == number
-            {
+            if let Some(found) = read_record(parent, number) {
                 return Some((dir.to_path_buf(), found));
             }
         }

@@ -2,13 +2,13 @@ use crate::adopt;
 use crate::adopt::AdoptEnv;
 use crate::adopt::watch;
 use core::time::Duration;
-use dx_atomic_fs::lease::SharedLease;
 use dx_exec_core::common;
 use dx_exec_core::common::LatchedOut;
 use dx_generate::Mode;
 use dx_output::OutputMode;
 use dx_process::runner::Holding;
 use dx_worktree::Who;
+use dx_worktree::pool::BusyHold;
 use dx_worktree::pool::POOL_LOCK_WAIT;
 use std::env;
 use std::path::Path;
@@ -138,7 +138,7 @@ fn hold_slot(
     command: Command,
     workspace: &Path,
     wait: Duration,
-) -> Option<Result<SharedLease, dx_error::DxError>> {
+) -> Option<Result<BusyHold, dx_error::DxError>> {
     if slot_exempt(command) {
         return None;
     }
@@ -225,7 +225,7 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
             let Env { out, err, .. } = env;
             return common::refusal_dx_error(invocation.output, out, err, &refusal);
         }
-        held => held.and_then(Result::ok).map(SharedLease::into_file),
+        held => held.and_then(Result::ok),
     };
     if let Some(refusal) = lease_refusal(invocation, env.workspace) {
         let Env { out, err, .. } = env;
@@ -233,7 +233,7 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
     }
     let holding = busy
         .as_ref()
-        .map(|file| Holding::new(env.runner, vec![file]));
+        .map(|hold| Holding::new(env.runner, vec![hold.file()]));
     match holding.as_ref() {
         Some(guard) => dispatch_command(
             invocation,

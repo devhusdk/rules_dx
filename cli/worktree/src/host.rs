@@ -2,6 +2,8 @@ use core::iter;
 use core::mem;
 use core::time::Duration;
 use dx_os_sys::host;
+#[cfg(target_os = "macos")]
+use dx_os_sys::macos::{Unread, all_pids, open_paths, parent_and_name};
 use dx_path::lookup;
 use dx_process::rc;
 use dx_process_core::procs;
@@ -9,6 +11,12 @@ use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::fs::Metadata;
+#[cfg(target_os = "linux")]
+use std::io;
+#[cfg(target_os = "linux")]
+use std::io::ErrorKind;
+#[cfg(target_os = "linux")]
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time;
@@ -504,6 +512,13 @@ const EXIT_WAIT: Duration = Duration::from_secs(5);
 /// The `SystemHost` struct.
 pub struct SystemHost;
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+enum Seen {
+    Paths(Vec<PathBuf>),
+    Skip,
+    Unknown,
+}
+
 #[cfg(unix)]
 fn list_servers() -> Option<String> {
     list_servers_with("ps")
@@ -592,34 +607,79 @@ pub fn rc_output_roots(files: Vec<PathBuf>, workspace: &Path) -> Vec<PathBuf> {
     roots
 }
 
-#[cfg(target_os = "linux")]
-fn process_in(dir: &Path) -> Option<bool> {
-    let root = resolved(dir);
-    let entries = fs::read_dir("/proc").ok()?;
-    Some(entries.flatten().any(|entry| {
-        let proc_dir = entry.path();
-        entry
-            .file_name()
-            .to_str()
-            .is_some_and(|name| name.bytes().all(|byte| byte.is_ascii_digit()))
-            && fs::read_to_string(proc_dir.join("comm")).is_ok_and(|comm| comm.trim() != "git")
-            && linux_paths(&proc_dir).any(|path| path.starts_with(&root))
-    }))
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn verdict(scans: impl IntoIterator<Item = Seen>, root: &Path) -> Option<bool> {
+    let mut unknown = false;
+    for seen in scans {
+        match seen {
+            Seen::Paths(paths) if paths.iter().any(|path| path.starts_with(root)) => {
+                return Some(true);
+            }
+            Seen::Paths(_) | Seen::Skip => {}
+            Seen::Unknown => unknown = true,
+        }
+    }
+    (!unknown).then_some(false)
 }
 
 #[cfg(target_os = "linux")]
-fn linux_paths(proc_dir: &Path) -> impl Iterator<Item = PathBuf> {
-    let fds = fs::read_dir(proc_dir.join("fd"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|fd| fs::read_link(fd.path()).ok());
-    let maps = fs::read_to_string(proc_dir.join("maps")).unwrap_or_default();
-    let mapped: Vec<PathBuf> = maps.lines().filter_map(mapped_path).collect();
-    fs::read_link(proc_dir.join("cwd"))
-        .into_iter()
-        .chain(fds)
-        .chain(mapped)
+fn process_in(dir: &Path) -> Option<bool> {
+    let root = resolved(dir);
+    let own = fs::metadata("/proc/self").ok()?.uid();
+    let entries = fs::read_dir("/proc").ok()?;
+    verdict(
+        entries
+            .flatten()
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|name| name.bytes().all(|byte| byte.is_ascii_digit()))
+            })
+            .map(|entry| linux_seen(&entry.path(), own)),
+        &root,
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn linux_seen(proc_dir: &Path, own: u32) -> Seen {
+    match linux_paths(proc_dir) {
+        Ok(Some(paths)) => Seen::Paths(paths),
+        Ok(None) => Seen::Skip,
+        Err(error) => linux_fault(&error, proc_dir, own),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn linux_paths(proc_dir: &Path) -> io::Result<Option<Vec<PathBuf>>> {
+    if fs::read_to_string(proc_dir.join("comm"))?.trim() == "git" {
+        return Ok(None);
+    }
+    let mut paths = vec![fs::read_link(proc_dir.join("cwd"))?];
+    for fd in fs::read_dir(proc_dir.join("fd"))? {
+        match fs::read_link(fd?.path()) {
+            Ok(path) => paths.push(path),
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let maps = fs::read_to_string(proc_dir.join("maps"))?;
+    paths.extend(maps.lines().filter_map(mapped_path));
+    Ok(Some(paths))
+}
+
+#[cfg(target_os = "linux")]
+fn linux_fault(error: &io::Error, proc_dir: &Path, own: u32) -> Seen {
+    let Ok(meta) = fs::metadata(proc_dir) else {
+        return Seen::Skip;
+    };
+    let exited = error.kind() == ErrorKind::NotFound;
+    let foreign = error.kind() == ErrorKind::PermissionDenied && meta.uid() != own;
+    if exited || foreign {
+        Seen::Skip
+    } else {
+        Seen::Unknown
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -631,12 +691,20 @@ fn mapped_path(line: &str) -> Option<PathBuf> {
 #[cfg(target_os = "macos")]
 fn process_in(dir: &Path) -> Option<bool> {
     let root = resolved(dir);
-    Some(dx_os_sys::macos::all_pids().into_iter().any(|pid| {
-        dx_os_sys::macos::parent_and_name(pid).is_some_and(|(_, name)| name != "git")
-            && dx_os_sys::macos::open_paths(pid)
-                .iter()
-                .any(|path| path.starts_with(&root))
-    }))
+    let pids = all_pids()?;
+    verdict(
+        pids.into_iter().map(|pid| {
+            if parent_and_name(pid).is_some_and(|(_, name)| name == "git") {
+                return Seen::Skip;
+            }
+            match open_paths(pid) {
+                Ok(paths) => Seen::Paths(paths),
+                Err(Unread::Gone | Unread::Foreign) => Seen::Skip,
+                Err(_) => Seen::Unknown,
+            }
+        }),
+        &root,
+    )
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
@@ -964,7 +1032,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("dir");
         let sub = dir.path().join("sub");
         fs::create_dir_all(&sub).expect("sub");
-        assert_eq!(process_in(dir.path()), Some(false));
+        assert_ne!(process_in(dir.path()), Some(true));
         let mut child = Command::new("cat")
             .stdin(Stdio::piped())
             .current_dir(&sub)
@@ -974,7 +1042,40 @@ mod tests {
         child.kill().expect("kill");
         let _unused1 = child.wait().expect("wait");
         assert_eq!(found, Some(true));
-        assert_eq!(process_in(dir.path()), Some(false));
+        assert_ne!(process_in(dir.path()), Some(true));
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn an_unreadable_process_means_the_host_cannot_tell() {
+        let root = Path::new("/pool/3");
+        let inside = || Seen::Paths(vec![PathBuf::from("/pool/3/src/a.rs")]);
+        let outside = || Seen::Paths(vec![PathBuf::from("/pool/30")]);
+        assert_eq!(verdict([outside(), Seen::Skip], root), Some(false));
+        assert_eq!(verdict([outside(), Seen::Unknown], root), None);
+        assert_eq!(verdict([Seen::Unknown, inside()], root), Some(true));
+        assert_eq!(verdict([], root), Some(false));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_denied_process_of_the_own_user_is_unknown_and_of_another_user_is_skipped() {
+        let proc_dir = tempfile::tempdir().expect("proc dir");
+        let own = fs::metadata(proc_dir.path()).expect("meta").uid();
+        let denied = io::Error::from(ErrorKind::PermissionDenied);
+        let exited = io::Error::from(ErrorKind::NotFound);
+        let other = io::Error::other("ESRCH");
+        let seen = |error: &io::Error, uid: u32| match linux_fault(error, proc_dir.path(), uid) {
+            Seen::Paths(_) => "paths",
+            Seen::Skip => "skip",
+            Seen::Unknown => "unknown",
+        };
+        assert_eq!(seen(&denied, own), "unknown");
+        assert_eq!(seen(&denied, own.wrapping_add(1)), "skip");
+        assert_eq!(seen(&exited, own), "skip");
+        assert_eq!(seen(&other, own), "unknown");
+        let gone = proc_dir.path().join("gone");
+        assert!(matches!(linux_fault(&other, &gone, own), Seen::Skip));
     }
 
     #[cfg(target_os = "linux")]
@@ -992,7 +1093,7 @@ mod tests {
         let found = process_in(dir.path());
         child.kill().expect("kill");
         let _unused2 = child.wait().expect("wait");
-        assert_eq!(found, Some(false));
+        assert_ne!(found, Some(true));
     }
 
     #[test]

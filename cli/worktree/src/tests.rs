@@ -9,6 +9,7 @@ use crate::ops::PruneKeptBase;
 use crate::ops::PruneSkippedCache;
 use crate::ops::PruneSkippedSlot;
 use crate::pool::Record;
+use core::cell::Cell;
 use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use core::time::Duration;
@@ -32,7 +33,7 @@ use std::time;
 
 use super::host::{DiskSpace, Host, Server, same_path};
 use super::ops::{self, AddRequest, State};
-use super::pool::{Pool, Who};
+use super::pool::{BusyHold, Pool, Who, hold_busy_at};
 
 const DAY: u64 = 24 * 60 * 60;
 const GIB: u64 = 1024 * 1024 * 1024;
@@ -6939,27 +6940,42 @@ fn prune_releases_a_clean_slot_whose_holder_is_gone_and_keeps_a_live_one() {
 }
 
 #[test]
-fn prune_releases_a_clean_slot_idle_past_the_threshold_even_with_a_live_holder() {
+fn prune_releases_an_idle_slot_and_keeps_one_whose_server_ran_recently() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
     let (idle, idle_base) = held_slot_with_base(&fixture, &host, &pool, "feature/idle", "s1", 10);
     let (busy, busy_base) = held_slot_with_base(&fixture, &host, &pool, "feature/busy", "s2", 20);
     host.serve(21, &busy);
+    host.kill(10);
+    host.kill(20);
     host.advance(9 * 60 * 60);
     host.script_server(21, Some(false), Some(host.now() - 60), 0);
     let pruned = ops::prune(&pool, &host, true, false).expect("prune");
-    let released: Vec<&PathBuf> = pruned.plan.releases.iter().map(|slot| &slot.path).collect();
-    assert_eq!(released, vec![&idle]);
+    assert_eq!(released_paths(&pruned), vec![idle]);
     assert!(!idle_base.exists());
     assert!(
         busy_base.exists(),
         "a slot whose server ran a minute ago stays"
     );
-    assert!(
-        pool.record(pool.slot_of(&busy).expect("slot"))
-            .is_some_and(|record| record.held)
-    );
+    assert!(slot_held(&pool, &busy));
+}
+
+#[test]
+fn prune_keeps_an_idle_slot_while_its_holder_runs() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, base) = held_slot_with_base(&fixture, &host, &pool, "feature/ci", "s1", 10);
+    host.advance(9 * 60 * 60);
+    let pruned = ops::prune(&pool, &host, true, false).expect("prune");
+    assert_eq!(released_paths(&pruned), Vec::<PathBuf>::new());
+    assert!(slot_held(&pool, &path));
+    assert!(base.exists());
+    host.kill(10);
+    let later = ops::prune(&pool, &host, true, false).expect("prune");
+    assert_eq!(released_paths(&later), vec![path]);
+    assert!(!base.exists());
 }
 
 #[test]
@@ -6986,12 +7002,11 @@ fn slot_held(pool: &Pool, path: &Path) -> bool {
 }
 
 fn released_paths(pruned: &ops::Pruned) -> Vec<PathBuf> {
-    pruned
-        .plan
-        .releases
-        .iter()
-        .map(|slot| slot.path.clone())
-        .collect()
+    released_paths_of(&pruned.plan)
+}
+
+fn released_paths_of(plan: &ops::PrunePlan) -> Vec<PathBuf> {
+    plan.releases.iter().map(|slot| slot.path.clone()).collect()
 }
 
 #[test]
@@ -7000,6 +7015,7 @@ fn prune_keeps_a_slot_built_recently_after_its_server_exited() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let (path, base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    host.kill(10);
     host.advance(ops::RELEASE_IDLE_SECS);
     host.build_in(&base);
     host.advance(ops::STOP_GRACE_SECS);
@@ -7010,29 +7026,112 @@ fn prune_keeps_a_slot_built_recently_after_its_server_exited() {
     assert!(base.exists());
 }
 
+thread_local! {
+    static COMMAND_CLOCK: Cell<u64> = const { Cell::new(0) };
+}
+
+fn command_clock() -> u64 {
+    COMMAND_CLOCK.with(Cell::get)
+}
+
+fn run_dx_at(pool: &Pool, host: &FakeHost, path: &Path) -> BusyHold {
+    COMMAND_CLOCK.with(|clock| clock.set(host.now()));
+    let slot = pool.slot_of(path).expect("slot");
+    let record = pool.record(slot).expect("record");
+    let base = pool
+        .slot_path(slot)
+        .parent()
+        .expect("pool base")
+        .to_path_buf();
+    hold_busy_at(&base, &record, Duration::from_secs(5), command_clock).expect("busy gate")
+}
+
+fn finish_dx_at(host: &FakeHost, held: BusyHold) {
+    COMMAND_CLOCK.with(|clock| clock.set(host.now()));
+    drop(held);
+}
+
 #[test]
 fn a_dx_command_in_a_slot_counts_as_activity_for_prune() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
     let (path, _base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
-    host.advance(ops::RELEASE_IDLE_SECS);
-    let before = pool
-        .record(pool.slot_of(&path).expect("slot"))
-        .expect("record")
-        .last_used;
-    let held = super::hold_busy(&path, Duration::from_secs(5))
-        .expect("leased")
-        .expect("busy gate");
-    drop(held);
-    let after = pool
-        .record(pool.slot_of(&path).expect("slot"))
-        .expect("record")
-        .last_used;
-    assert!(after > before, "{before} -> {after}");
+    host.kill(10);
+    host.advance(ops::RELEASE_IDLE_SECS * 2);
+    let held = run_dx_at(&pool, &host, &path);
+    finish_dx_at(&host, held);
+    host.advance(ops::RELEASE_IDLE_SECS - 1);
     let pruned = ops::prune(&pool, &host, true, false).expect("prune");
     assert_eq!(released_paths(&pruned), Vec::<PathBuf>::new());
     assert!(slot_held(&pool, &path));
+    host.advance(1);
+    let later = ops::prune(&pool, &host, true, false).expect("prune");
+    assert_eq!(released_paths(&later), vec![path]);
+}
+
+#[test]
+fn a_long_dx_command_counts_as_activity_until_it_ends() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, _base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    host.kill(10);
+    let held = run_dx_at(&pool, &host, &path);
+    host.advance(ops::RELEASE_IDLE_SECS * 2);
+    finish_dx_at(&host, held);
+    host.advance(60);
+    let pruned = ops::prune(&pool, &host, true, false).expect("prune");
+    assert_eq!(released_paths(&pruned), Vec::<PathBuf>::new());
+    assert!(slot_held(&pool, &path));
+}
+
+#[test]
+fn a_dx_command_that_waited_for_a_released_slot_refuses() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, _base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    let slot = pool.slot_of(&path).expect("slot");
+    let seen = pool.record(slot).expect("record");
+    let mut freed = seen.clone();
+    freed.free();
+    pool.write(&freed).expect("free");
+    let base = path.parent().expect("pool base").to_path_buf();
+    let refused = hold_busy_at(&base, &seen, Duration::from_secs(5), command_clock)
+        .expect_err("released meanwhile");
+    assert_eq!(
+        refused.message(),
+        format!(
+            "slot {slot} was released while this command waited; lease a slot and run it again"
+        )
+    );
+    let free = pool.record(slot).expect("record");
+    drop(hold_busy_at(&base, &free, Duration::from_secs(5), command_clock).expect("a free slot"));
+}
+
+#[test]
+fn prune_apply_skips_a_slot_a_dx_command_entered_after_the_plan() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    host.kill(10);
+    host.advance(ops::RELEASE_IDLE_SECS);
+    let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
+    assert_eq!(released_paths_of(&plan), vec![path.clone()]);
+    let held = run_dx_at(&pool, &host, &path);
+    let applied =
+        ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
+    finish_dx_at(&host, held);
+    let skipped: Vec<(PathBuf, &str)> = applied
+        .skipped_slots
+        .iter()
+        .map(|slot| (slot.path.clone(), slot.reason))
+        .collect();
+    assert_eq!(skipped, vec![(path.clone(), "busy")]);
+    assert!(slot_held(&pool, &path));
+    assert!(base.exists());
 }
 
 #[test]
@@ -7059,6 +7158,7 @@ fn prune_keeps_an_idle_slot_with_a_process_inside() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let (path, _base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    host.kill(10);
     host.advance(ops::RELEASE_IDLE_SECS);
     host.occupy(&path.join("sub"));
     let pruned = ops::prune(&pool, &host, true, false).expect("prune");
@@ -7110,6 +7210,9 @@ fn prune_apply_rechecks_a_slot_that_changed_after_the_plan() {
     let (entered, _entered_base) =
         held_slot_with_base(&fixture, &host, &pool, "feature/c", "s3", 30);
     let (idle, idle_base) = held_slot_with_base(&fixture, &host, &pool, "feature/d", "s4", 40);
+    for pid in [10, 20, 30, 40] {
+        host.kill(pid);
+    }
     host.advance(ops::RELEASE_IDLE_SECS);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
     let mut planned: Vec<PathBuf> = plan.releases.iter().map(|slot| slot.path.clone()).collect();
@@ -7170,6 +7273,7 @@ fn a_release_counts_only_the_output_bases_it_deletes() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let (path, base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    host.kill(10);
     host.advance(ops::RELEASE_IDLE_SECS);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
     assert_eq!(plan.releases.len(), 1);
@@ -7185,7 +7289,7 @@ fn a_process_holding_a_file_open_in_a_slot_is_found() {
     let slot = tempfile::tempdir().expect("slot");
     let elsewhere = tempfile::tempdir().expect("elsewhere");
     let host = super::host::SystemHost;
-    assert_eq!(host.process_in(slot.path()), Some(false));
+    assert_ne!(host.process_in(slot.path()), Some(true));
     let log = File::create(slot.path().join("out.log")).expect("log");
     let mut child = Command::new("sleep")
         .arg("60")
@@ -7198,5 +7302,5 @@ fn a_process_holding_a_file_open_in_a_slot_is_found() {
     child.kill().expect("kill");
     let _unused = child.wait().expect("wait");
     assert_eq!(found, Some(true));
-    assert_eq!(host.process_in(slot.path()), Some(false));
+    assert_ne!(host.process_in(slot.path()), Some(true));
 }

@@ -45,7 +45,7 @@ single_version_override(
 )
 
 # floor: equals tested
-bazel_dep(name = "rules_cc", version = "0.2.28")
+bazel_dep(name = "rules_cc", version = "0.2.29")
 single_version_override(
     module_name = "rules_cc",
     patch_strip = 1,
@@ -53,7 +53,7 @@ single_version_override(
         "//patches/rules_cc:msvc_action_tmp.patch",
         "//patches/rules_cc:proto_info_rules_dx.patch",
     ],
-    version = "0.2.28",
+    version = "0.2.29",
 )
 
 # floor: equals tested; dev only, consumers opt in through the avro_cc extension

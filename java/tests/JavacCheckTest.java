@@ -134,7 +134,7 @@ public final class JavacCheckTest {
                 + "    return s;\n"
                 + "  }\n"
                 + "}\n");
-    final String log = errorProneCheck(nulls, false, List.of("-Xep:ReturnMissingNullable:WARN"));
+    final String log = errorProneCheck(nulls, true, List.of());
     expect(!log.contains("error.prone.crash"), "dataflow checks do not crash javac", log);
     expect(log.contains("\"exit\":1"), "the dataflow finding fails the build", log);
     expect(log.contains("DereferenceWithNullBranch"), "the dataflow check reports", log);

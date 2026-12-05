@@ -15,7 +15,7 @@ use crate::preset_fragment::{PRESET_FILE, collision_lines, render};
 pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("rules_rust", "0.75.0"),
     ("rules_rust_wasm_bindgen", "0.75.0"),
-    ("rules_cc", "0.2.28"),
+    ("rules_cc", "0.2.29"),
     ("llvm", "0.8.27"),
     ("windows_support", "0.4.1"),
     ("google_benchmark", "1.10.0"),

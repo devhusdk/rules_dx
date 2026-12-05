@@ -141,7 +141,7 @@ mod tests {
         assert_eq!(parsed.tag, "v1.0.0");
         assert_eq!(parsed.commit, "abc");
         assert_eq!(parsed.out_dir, PathBuf::from("/out"));
-        assert_eq!(parsed.overrides, [] as [(&str, std::path::PathBuf); 0]);
+        assert_eq!(parsed.overrides, [] as [(&str, PathBuf); 0]);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 use crate::api_compat::{ApiCheckMode, Baseline, Outcome, conclude};
-use crate::archive::*;
+use crate::archive::basename;
 use crate::crates;
 use crate::go_api;
 use crate::run::{
@@ -7,7 +7,7 @@ use crate::run::{
     run_publish, scrubbed_command,
 };
 use crate::signing::{CosignPin, SignMode, bundle_name, plan_identity, sign_assets};
-use crate::stage::*;
+use crate::stage::copy_verified;
 use alloc::fmt;
 use core::error;
 use core::num;
@@ -97,7 +97,10 @@ impl error::Error for GithubError {
         match *self {
             Self::CrateVersion(ref source) => Some(source),
             Self::Git(ref source) | Self::Gh(ref source) => Some(source),
-            Self::AssetSize { ref source, .. } => Some(source),
+            Self::AssetSize {
+                ref source,
+                name: _,
+            } => Some(source),
             Self::Notes(ref source) => Some(source),
             Self::Unresolved(_)
             | Self::NoFileName(_)
@@ -1464,7 +1467,7 @@ mod attestation_tests {
         let attestations = vec![
             Attestation {
                 registry: "crates".to_owned(),
-                rlocs: vec![manifest.clone(), "crate/src/lib.rs".to_owned()],
+                rlocs: vec![manifest, "crate/src/lib.rs".to_owned()],
                 crate_name: "demo".to_owned(),
                 version: String::new(),
                 attach: true,

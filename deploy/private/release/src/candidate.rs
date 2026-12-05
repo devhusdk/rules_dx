@@ -202,7 +202,7 @@ impl Error for GitError {
     }
 
     #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
+    fn cause(&self) -> Option<&dyn Error> {
         self.source()
     }
 }
@@ -793,7 +793,7 @@ impl Error for CandidateError {
     }
 
     #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
+    fn cause(&self) -> Option<&dyn Error> {
         self.source()
     }
 }
@@ -999,10 +999,10 @@ fn commit_tree(repo: &Path, candidate: &Candidate) -> Result<Vec<TreeFile>, Cand
     let mut entries: Vec<(String, u32)> = Vec::new();
     for record in listing.split('\0').filter(|record| !record.is_empty()) {
         let (meta, path) = record.split_once('\t').ok_or_else(|| malformed(record))?;
-        let mode = match meta.split(' ').collect::<Vec<_>>().as_slice() {
-            &["100644", "blob", _] => 0o644,
-            &["100755", "blob", _] => 0o755,
-            &[mode, kind, _] => {
+        let mode = match *meta.split(' ').collect::<Vec<_>>().as_slice() {
+            ["100644", "blob", _] => 0o644,
+            ["100755", "blob", _] => 0o755,
+            [mode, kind, _] => {
                 return Err(CandidateError::NotRegularFile {
                     path: path.to_owned(),
                     kind: kind.to_owned(),
@@ -1034,7 +1034,7 @@ fn commit_tree(repo: &Path, candidate: &Candidate) -> Result<Vec<TreeFile>, Cand
     let mut files: Vec<TreeFile> = entries
         .into_iter()
         .zip(blobs)
-        .map(|((path, mode), data)| TreeFile { path, mode, data })
+        .map(|((path, mode), data)| TreeFile { data, mode, path })
         .collect();
     let generated = consumer_files(&files)?;
     files.extend(generated);
@@ -1067,7 +1067,7 @@ fn consumer_files(files: &[TreeFile]) -> Result<Vec<TreeFile>, CandidateError> {
         dx_adopt::plan_user_patches(&scratch.0).map_err(|error| not_wired(error.to_string()))?;
     let mut out: Vec<TreeFile> = planned
         .into_iter()
-        .filter(|&(ref rel, _)| rel.starts_with(E2E_GENERATED[0]))
+        .filter(|(rel, _)| rel.starts_with(E2E_GENERATED[0]))
         .chain(
             patches
                 .edits
@@ -1141,7 +1141,7 @@ fn filtered_paths(
     index: &CommitIndex,
     entries: &[(String, u32)],
 ) -> Result<Vec<bool>, CandidateError> {
-    let input = nul_separated(entries.iter().map(|&(ref path, _)| path));
+    let input = nul_separated(entries.iter().map(|(path, _)| path));
     let mut args = vec!["check-attr", "--cached", "-z", "--stdin"];
     args.extend_from_slice(&FILTER_ATTRS);
     let raw = index.pipe(repo, &args, &input, |stdout| Ok(stdout.to_vec()))?;
@@ -1155,7 +1155,7 @@ fn filtered_paths(
         .collect();
     Ok(entries
         .iter()
-        .map(|&(ref path, _)| flagged.contains(path.as_bytes()))
+        .map(|(path, _)| flagged.contains(path.as_bytes()))
         .collect())
 }
 
@@ -1165,7 +1165,7 @@ fn cat_blobs(
     entries: &[(String, u32)],
 ) -> Result<Vec<Vec<u8>>, CandidateError> {
     let mut input = String::new();
-    for &(ref path, _) in entries {
+    for (path, _) in entries {
         input.extend([commit, ":", path.as_str(), "\n"]);
     }
     let mut blobs = git_pipe(repo, &["cat-file", "--batch"], input.as_bytes(), |stdout| {
@@ -1177,7 +1177,7 @@ fn cat_blobs(
         .iter()
         .zip(&flagged)
         .filter(|&(_, &filter)| filter)
-        .map(|(&(ref path, _), _)| path.as_str())
+        .map(|((path, _), _)| path.as_str())
         .collect();
     if checkout.is_empty() {
         return Ok(blobs);
@@ -1189,7 +1189,7 @@ fn cat_blobs(
         &nul_separated(&checkout),
         |_| Ok(()),
     )?;
-    for ((blob, &(ref path, _)), filter) in blobs.iter_mut().zip(entries).zip(flagged) {
+    for ((blob, (path, _)), filter) in blobs.iter_mut().zip(entries).zip(flagged) {
         if filter {
             *blob = path_io::read(&index.out.join(path))?;
         }
@@ -1203,7 +1203,7 @@ fn read_batch(
     entries: &[(String, u32)],
 ) -> Result<Vec<Vec<u8>>, CandidateError> {
     let mut blobs = Vec::with_capacity(entries.len());
-    for &(ref path, _) in entries {
+    for (path, _) in entries {
         let mut header = String::new();
         let _read: usize = reader
             .read_line(&mut header)
@@ -1402,10 +1402,10 @@ pub fn write_release_source(
     dx_atomic_fs::discard_file(&staged);
     dx_atomic_fs::discard_file(&staged_json);
     let (built, outputs) = result?;
-    for &(ref file, ref bytes) in &outputs {
+    for (file, bytes) in &outputs {
         conflicting_output_error(&out_dir.join(file), bytes)?;
     }
-    for &(ref file, ref bytes) in &outputs {
+    for (file, bytes) in &outputs {
         let path = out_dir.join(file);
         fs::write(&path, bytes).map_err(|source| PathIoError::Write { path, source })?;
     }
@@ -1458,6 +1458,7 @@ fn commit_module_file(repo: &Path, candidate: &Candidate) -> Result<String, Cand
 
 /// End offset of the call whose `(` sits at `open`.
 #[inline]
+#[must_use]
 pub fn call_end(text: &str, open: usize) -> Option<usize> {
     let mut depth = 0usize;
     let mut in_string = false;
@@ -1489,6 +1490,7 @@ pub fn call_end(text: &str, open: usize) -> Option<usize> {
 
 /// The quoted `name = "value"` fields of a call body with their offsets.
 #[inline]
+#[must_use]
 pub fn string_fields(body: &str, base: usize) -> Vec<(String, String, usize, usize)> {
     let mut fields = Vec::new();
     let bytes = body.as_bytes();
@@ -1661,7 +1663,7 @@ pub fn stage_local_registry(
             source,
         })?;
     let module_path = format!("{prefix}/MODULE.bazel");
-    if !listing.iter().any(|&(ref path, _, _)| path == &module_path) {
+    if !listing.iter().any(|(path, _, _)| path == &module_path) {
         return Err(CandidateError::MemberMissing {
             member: module_path,
         });
@@ -2108,7 +2110,7 @@ mod tests {
             stdout,
             stderr: stderr.to_vec(),
         };
-        let failed = captured(Some(1_i32), Vec::new(), b"fatal: not a git repository\n");
+        let failed = captured(Some(1i32), Vec::new(), b"fatal: not a git repository\n");
         let error = git_output_of(&["status", "--porcelain"], Ok(failed)).expect_err("failed");
         assert!(matches!(
             error,
@@ -2121,7 +2123,7 @@ mod tests {
             error.to_string(),
             "git status --porcelain failed: fatal: not a git repository"
         );
-        let silent = captured(Some(1_i32), Vec::new(), b"");
+        let silent = captured(Some(1i32), Vec::new(), b"");
         let err = git_output_of(&["tag"], Ok(silent))
             .expect_err("silent failure")
             .to_string();
@@ -2139,7 +2141,7 @@ mod tests {
             }
         ));
         assert!(error_2.to_string().starts_with("git tag failed: "));
-        let binary = captured(Some(0_i32), vec![0xff_u8], b"");
+        let binary = captured(Some(0i32), vec![0xffu8], b"");
         let error_3 = git_output_of(&["status"], Ok(binary)).expect_err("binary");
         assert!(matches!(
             error_3,

@@ -2,17 +2,17 @@ use std::fmt;
 
 use serde::Deserialize;
 
-pub const STATEMENT_TYPE: &str = "https://in-toto.io/Statement/v1";
-pub const PREDICATE_TYPE: &str = "https://slsa.dev/provenance/v1";
+pub(crate) const STATEMENT_TYPE: &str = "https://in-toto.io/Statement/v1";
+pub(crate) const PREDICATE_TYPE: &str = "https://slsa.dev/provenance/v1";
 
 #[derive(Clone, Debug, Default, Deserialize)]
-pub struct Digest {
+pub(crate) struct Digest {
     #[serde(default)]
     pub sha256: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
-pub struct Subject {
+pub(crate) struct Subject {
     #[serde(default)]
     pub name: String,
     #[serde(default)]
@@ -20,25 +20,25 @@ pub struct Subject {
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
-pub struct Builder {
+pub(crate) struct Builder {
     #[serde(default)]
     pub id: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
-pub struct RunDetails {
+pub(crate) struct RunDetails {
     #[serde(default)]
     pub builder: Builder,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
-pub struct Predicate {
+pub(crate) struct Predicate {
     #[serde(rename = "runDetails", default)]
     pub run_details: RunDetails,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
-pub struct Statement {
+pub(crate) struct Statement {
     #[serde(rename = "_type", default)]
     pub kind: String,
     #[serde(rename = "predicateType", default)]
@@ -73,9 +73,9 @@ impl fmt::Display for ProvenanceError {
     }
 }
 
-impl std::error::Error for ProvenanceError {}
+impl core::error::Error for ProvenanceError {}
 
-pub fn statement_error(
+pub(crate) fn statement_error(
     statement: &Statement,
     base: &str,
     digest: &str,
@@ -183,7 +183,10 @@ mod tests {
             statement.subject[0].name = name.to_owned();
             statement.subject[0].digest.sha256 = digest.to_owned();
             let err = check(&statement, PROVENANCE_BUILDER_RELEASE).expect_err("subject");
-            assert!(matches!(err, ProvenanceError::Subject { .. }), "{err:?}");
+            assert!(
+                matches!(err, ProvenanceError::Subject { digest: _, base: _ }),
+                "{err:?}"
+            );
             assert_eq!(
                 err.to_string(),
                 format!("provenance missing subject digest {DIGEST} for a.bin")
@@ -199,7 +202,10 @@ mod tests {
             ("", PROVENANCE_BUILDER_RELEASE),
         ] {
             let err = check(&good(id), want).expect_err("builder");
-            assert!(matches!(err, ProvenanceError::Builder { .. }), "{err:?}");
+            assert!(
+                matches!(err, ProvenanceError::Builder { id: _, detail: _ }),
+                "{err:?}"
+            );
             let err = err.to_string();
             assert!(err.contains("builder.id"), "{err}");
             assert!(err.contains("is not an allowlisted"), "{err}");

@@ -1,9 +1,9 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 //! Release tool subcommand entry point.
 
+use core::iter;
 use std::env;
 use std::io::{self, Write as _};
-use std::iter;
 use std::process;
 
 const EXIT_USAGE: i32 = 2;

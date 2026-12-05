@@ -46,7 +46,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("symbols").unwrap();
         let tmp = scratch.path();
         let copy = tmp.join("known.debug");
-        assert!(fs::copy(&debug, &copy).unwrap() > 0_u64);
+        assert!(fs::copy(&debug, &copy).unwrap() > 0u64);
         let names =
             dx_testing::run(&env_file("DX_LLVM_NM"), &[copy.to_str().unwrap()], &[]).unwrap();
         let addr = names

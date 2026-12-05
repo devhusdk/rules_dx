@@ -5,8 +5,8 @@
 )]
 #[cfg(test)]
 mod tests {
+    use core::fmt::Write as _;
     use dx_testing::env_file;
-    use std::fmt::Write as _;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -31,14 +31,14 @@ mod tests {
     impl Run {
         fn expect_ok(&self) {
             assert_eq!(
-                self.code, 0_i32,
+                self.code, 0i32,
                 "stdout {}\nstderr {}",
                 self.stdout, self.stderr
             );
         }
 
         fn expect_refusal(&self, detail: &str) {
-            assert_ne!(self.code, 0_i32, "expected a refusal naming {detail:?}");
+            assert_ne!(self.code, 0i32, "expected a refusal naming {detail:?}");
             assert!(
                 self.stderr.contains(detail),
                 "stderr must name {detail:?}, got {}",
@@ -194,7 +194,7 @@ mod tests {
                 .expect("launcher metadata")
                 .permissions()
                 .mode();
-            assert_ne!(mode & 0o111, 0_u32, "installed launcher stays executable");
+            assert_ne!(mode & 0o111, 0u32, "installed launcher stays executable");
         }
         assert!(!home.join("workspace/.dx").exists());
     }

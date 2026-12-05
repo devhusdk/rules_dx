@@ -594,7 +594,7 @@ fn pub_api_gate(
         return Ok(());
     }
     let outcome = match tools {
-        Some(&(ref dart, ref apitool)) => match http::client() {
+        Some((dart, apitool)) => match http::client() {
             Ok(client) => pub_api_check(
                 &client,
                 (dart, apitool),

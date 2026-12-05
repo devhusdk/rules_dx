@@ -6,12 +6,12 @@
 
 #[cfg(test)]
 mod tests {
+    use core::iter;
     use dx_path::Resolver;
     use dx_test_scratch::scratch;
     use dx_testing::{env_file, env_text, resolve_runfiles, rlocation, rlocation_key};
     use std::env;
     use std::fs;
-    use std::iter;
     use std::path::{self, Path, PathBuf};
     use std::process::{Command, Output};
 
@@ -229,7 +229,7 @@ mod tests {
             out,
             &[("RUNFILES_MANIFEST_FILE", &manifest)],
         );
-        assert_eq!(run.status.code(), Some(1_i32));
+        assert_eq!(run.status.code(), Some(1i32));
         let text = stderr(&run);
         assert!(text.contains(&checksum.key), "{text}");
         assert!(released(out).is_empty(), "{:?}", released(out));
@@ -306,7 +306,7 @@ mod tests {
             &out,
             &[("RUNFILES_MANIFEST_FILE", &manifest)],
         );
-        assert_eq!(run.status.code(), Some(1_i32));
+        assert_eq!(run.status.code(), Some(1i32));
         let text = stderr(&run);
         assert!(text.contains(&notice.key), "{text}");
         assert!(!out.join("identity_github-release").exists());
@@ -329,6 +329,6 @@ mod tests {
         let unknown = child
             .lookup("other_repo/NOTICE.txt")
             .expect_err("an unknown repository does not resolve");
-        assert!(!format!("{unknown:?}").is_empty());
+        assert_ne!(format!("{unknown:?}"), "");
     }
 }

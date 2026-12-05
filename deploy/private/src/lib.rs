@@ -45,27 +45,27 @@ pub(crate) mod test_support;
 
 pub use archive::*;
 pub use cloudflare::*;
-pub(crate) use conan::*;
+pub(crate) use conan::{ConanLaunch, conan_main};
 pub use config::*;
-pub(crate) use cpan::*;
-pub(crate) use crates::*;
-pub(crate) use hackage::*;
-pub(crate) use helm::*;
-pub(crate) use hex::*;
-pub(crate) use homebrew::*;
+pub(crate) use cpan::cpan_main;
+pub(crate) use crates::{CratesApiCheck, crates_main_checked};
+pub(crate) use hackage::hackage_main;
+pub(crate) use helm::{HelmFile, HelmLaunch, helm_main};
+pub(crate) use hex::hex_main;
+pub(crate) use homebrew::{HomebrewLaunch, homebrew_tap_main};
 pub use imports::*;
-pub(crate) use luarocks::*;
-pub(crate) use maven::*;
+pub(crate) use luarocks::luarocks_main;
+pub(crate) use maven::{MavenLaunch, maven_main};
 pub use npm::*;
-pub(crate) use nuget::*;
-pub(crate) use oci::*;
+pub(crate) use nuget::{NugetApiCheck, nuget_main_checked};
+pub(crate) use oci::{archive_oci_layout, oci_main};
 pub(crate) use oci_scan::{OciChecks, ScanMode};
 pub use octopus::*;
-pub(crate) use opam::*;
-pub(crate) use packagist::*;
-pub(crate) use pub_dev::*;
+pub(crate) use opam::opam_main;
+pub(crate) use packagist::packagist_main;
+pub(crate) use pub_dev::{PubApiCheck, pub_main_checked};
 pub use pypi::*;
-pub(crate) use rubygems::*;
+pub(crate) use rubygems::rubygems_main;
 pub use run::{DeployRun, check_files_size_budget, deploy_build_mode};
 pub use stage::*;
 
@@ -663,7 +663,7 @@ mod tests {
         let wheel =
             zip_archive(&[("pypi_demo-0.0.0.dist-info/RECORD", &b""[..], 0o644)]).expect("wheel");
         for (name, body) in [
-            ("pypi_demo-0.0.0-py3-none-any.whl", &wheel[..]),
+            ("pypi_demo-0.0.0-py3-none-any.whl", (&*wheel)),
             ("pypi_demo-0.0.0.tar.gz", &b"sdist"[..]),
             ("maven_demo-0.0.0.jar", &b"jar"[..]),
             ("maven_demo-0.0.0.pom", maven_pom.as_bytes()),
@@ -917,8 +917,7 @@ mod tests {
             let asset = lines[4..]
                 .iter()
                 .find(|arg| arg.ends_with("release_demo.tar.gz"))
-                .map(Path::new)
-                .unwrap_or_else(|| panic!("no asset argument: {logged}"));
+                .map_or_else(|| panic!("no asset argument: {logged}"), Path::new);
             assert!(asset.is_absolute(), "{logged}");
             assert_eq!(
                 fs::canonicalize(asset).expect("canonical asset"),

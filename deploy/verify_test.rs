@@ -78,7 +78,7 @@ mod tests {
         )
         .expect("homebrew launcher must execute");
         let out = run.combined();
-        assert_eq!(run.status.code(), Some(0_i32), "{out}");
+        assert_eq!(run.status.code(), Some(0i32), "{out}");
         assert!(
             out.contains("homebrew_tap_deploy: staged formula, pushing nothing:"),
             "{out}"
@@ -156,7 +156,7 @@ mod tests {
         );
 
         let bare = dx_testing::run(&prog, &[], &[]).expect("unconfigured run must execute");
-        assert_eq!(bare.status.code(), Some(2_i32), "{}", bare.combined());
+        assert_eq!(bare.status.code(), Some(2i32), "{}", bare.combined());
         assert!(
             bare.stderr
                 .contains("DX_DEPLOY_CONFIG not set: run with bazel run or dx deploy"),
@@ -281,7 +281,7 @@ mod tests {
             ],
         )
         .expect("denied run must execute");
-        assert_eq!(denied.status.code(), Some(9_i32), "{}", denied.combined());
+        assert_eq!(denied.status.code(), Some(9i32), "{}", denied.combined());
         assert!(
             !denied.combined().contains("bad-token"),
             "{}",

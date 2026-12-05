@@ -1,4 +1,4 @@
-//! Runs the symbols_dsym subcommand.
+//! Runs the `symbols_dsym` subcommand.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::io::{self, Write as _};

@@ -135,9 +135,9 @@ its output base and Bazel server were idle, no process works in it or holds or
 maps a file in it, the tree is clean and every commit is on a remote. A release
 frees the slot, keeps its checkout and deletes its output base. On Linux it
 skips processes of the current user that the kernel hides, such as
-`ssh-agent` and `systemd --user`. When `prune` cannot read any other process
-of the current user, including on Windows, it releases no held slots. A `dx` command that waited
-for a slot that was released meanwhile refuses to run. With `--apply` it
+`ssh-agent` and `systemd --user`. It counts a process that runs as another user
+but was started by the current user, such as `sudo`, as one it cannot read. When `prune` cannot read any other process
+of the current user, including on Windows, it releases no held slots. With `--apply` it
 checks each slot again before it releases it. `--bases` also lists the output base of
 every free slot. Without `--apply` it deletes nothing and exits `1` when it
 found something. With `--apply` it deletes the items, keeps the branches, and
@@ -327,7 +327,9 @@ these variables are ignored.
 
 A slot belongs to one holder: the agent session, the agent and a process. Two
 agents in one session are different holders. Any other `dx` command run in a
-slot leased to a different session exits `2` and names the holder. A gone
+slot leased to a different session exits `2` and names the holder. Any `dx`
+command run in a free slot, including one that waited while its slot was
+released, exits `1` and asks for `dx worktree add <branch>`. A gone
 holder keeps its slot for 30 minutes after its last activity. A slot from
 `hook create` goes to the first agent of the same session that runs
 `dx worktree add` or `release` in it. `dx status` in a slot shows the lease.

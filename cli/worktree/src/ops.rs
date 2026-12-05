@@ -596,9 +596,12 @@ fn first_quiet<'life_a>(
     pool: &Pool,
     ranked: &[&'life_a Record],
     quiet: &mut Option<File>,
+    usable: &dyn Fn(&Record) -> bool,
 ) -> Result<Option<&'life_a Record>, WorktreeError> {
     for record in ranked {
-        if let Some(guard) = pool.try_quiet(record.slot)? {
+        if let Some(guard) = pool.try_quiet(record.slot)?
+            && usable(record)
+        {
             *quiet = Some(guard);
             return Ok(Some(record));
         }
@@ -907,7 +910,8 @@ fn choose<'life_a>(
     let mut reclaimed = takeover.is_some();
     let mut chosen = takeover;
     if chosen.is_none() {
-        chosen = first_quiet(pool, &free, &mut guard)?;
+        let vacant = |record: &Record| host.process_in(&pool.slot_path(record.slot)) != Some(true);
+        chosen = first_quiet(pool, &free, &mut guard, &vacant)?;
     }
     if chosen.is_none() {
         let mut candidates: Vec<&Record> = records
@@ -916,7 +920,7 @@ fn choose<'life_a>(
             .collect();
         stop_check(host)?;
         rank(&mut candidates, branch, digest);
-        chosen = first_quiet(pool, &candidates, &mut guard)?;
+        chosen = first_quiet(pool, &candidates, &mut guard, &|_| true)?;
         reclaimed = chosen.is_some();
     }
     Ok(Choice {
@@ -2546,19 +2550,19 @@ fn apply_bases(
             workspace: base.workspace.clone(),
         };
         if let Some(slot) = base.owner.slot() {
-            if pool.record(slot).is_none_or(|record| record.held) {
-                skipped.push(skip("held"));
-                continue;
-            }
-            if pool.busy(slot) {
-                skipped.push(skip("busy"));
-                continue;
-            }
-            let path = pool.slot_path(slot);
-            if stop_server(host, &path) {
-                skipped.push(skip("server"));
-                continue;
-            }
+            let reason = pool
+                .while_quiet(slot, || {
+                    if pool.record(slot).is_none_or(|record| record.held) {
+                        Some("held")
+                    } else if stop_server(host, &pool.slot_path(slot)) {
+                        Some("server")
+                    } else {
+                        (!host.remove_tree(&base.dir)).then_some("busy")
+                    }
+                })
+                .unwrap_or(Some("busy"));
+            skipped.extend(reason.map(skip));
+            continue;
         }
         if base.owner == BaseOwner::Install
             && !unused_install_bases(&host.servers(), &host.output_roots(&host.servers()))
@@ -2582,13 +2586,15 @@ fn apply_caches(
     let mut skipped_caches = Vec::new();
     for cache in &plan.caches {
         stop_check(host)?;
-        let reason = if pool.record(cache.slot).is_none_or(|record| record.held) {
-            Some("held")
-        } else if pool.busy(cache.slot) || !host.remove_tree(&cache.path) {
-            Some("busy")
-        } else {
-            None
-        };
+        let reason = pool
+            .while_quiet(cache.slot, || {
+                if pool.record(cache.slot).is_none_or(|record| record.held) {
+                    Some("held")
+                } else {
+                    (!host.remove_tree(&cache.path)).then_some("busy")
+                }
+            })
+            .unwrap_or(Some("busy"));
         if let Some(reason) = reason {
             skipped_caches.push(PruneSkippedCache {
                 path: cache.path.clone(),
@@ -2807,16 +2813,22 @@ fn reclaim_host_wide(
     }
     if let Some((pool, keep)) = slots_of {
         let picked = free_slot_bases(pool, host, &bases, Trigger::LowDisk, |record| {
-            Some(record.slot) == keep || pool.busy(record.slot)
+            Some(record.slot) == keep
         });
         for (slot, owned) in picked {
-            let path = pool.slot_path(slot);
-            if stop_server(host, &path) {
-                kept.push(slot);
-                continue;
-            }
-            if drop_bases(host, &owned) {
-                slots.push(slot);
+            let dropped = pool.while_quiet(slot, || {
+                if pool.record(slot).is_none_or(|record| record.held) {
+                    None
+                } else if stop_server(host, &pool.slot_path(slot)) {
+                    Some(false)
+                } else {
+                    drop_bases(host, &owned).then_some(true)
+                }
+            });
+            match dropped.flatten() {
+                Some(true) => slots.push(slot),
+                Some(false) => kept.push(slot),
+                None => {}
             }
         }
     }

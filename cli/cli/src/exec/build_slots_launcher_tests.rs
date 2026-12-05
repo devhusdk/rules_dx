@@ -24,8 +24,8 @@ fn build_lines_with_env(
         fs::create_dir_all(&meta).expect("meta");
         let record = dx_worktree::Record {
             slot: 1,
-            held: false,
-            branch: None,
+            held: true,
+            branch: Some("feature/a".to_owned()),
             last_branch: None,
             session: None,
             agent: None,

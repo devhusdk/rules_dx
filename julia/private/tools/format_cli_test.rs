@@ -39,7 +39,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("julia-format").unwrap();
         let file = source(scratch.path(), "clean", CLEAN);
         let out = run("--check", &[&file]);
-        assert_eq!(out.status.code(), Some(0_i32), "{}", text(&out.stderr));
+        assert_eq!(out.status.code(), Some(0i32), "{}", text(&out.stderr));
         assert_eq!(out.stdout, Vec::<u8>::new(), "stdout is empty");
     }
 
@@ -48,13 +48,13 @@ mod tests {
         let scratch = dx_test_scratch::scratch("julia-format").unwrap();
         let file = source(scratch.path(), "dirty", DIRTY);
         let out = run("--check", &[&file]);
-        assert_eq!(out.status.code(), Some(1_i32));
+        assert_eq!(out.status.code(), Some(1i32));
         assert_eq!(text(&out.stdout), format!("{}\n", file.display()));
         assert_eq!(fs::read_to_string(&file).unwrap(), DIRTY);
         let fixed = run("--apply", &[&file]);
-        assert_eq!(fixed.status.code(), Some(0_i32));
+        assert_eq!(fixed.status.code(), Some(0i32));
         assert_eq!(fs::read_to_string(&file).unwrap(), CLEAN);
-        assert_eq!(run("--check", &[&file]).status.code(), Some(0_i32));
+        assert_eq!(run("--check", &[&file]).status.code(), Some(0i32));
     }
 
     #[test]
@@ -63,7 +63,7 @@ mod tests {
         let file = source(scratch.path(), "broken", BROKEN);
         for mode in ["--check", "--apply"] {
             let out = run(mode, &[&file]);
-            assert_eq!(out.status.code(), Some(1_i32));
+            assert_eq!(out.status.code(), Some(1i32));
             assert_eq!(out.stdout, Vec::<u8>::new(), "stdout is empty");
             let stderr = text(&out.stderr);
             assert!(
@@ -77,7 +77,7 @@ mod tests {
     #[test]
     fn missing_file_is_a_tool_failure() {
         let out = run("--check", &[Path::new("/nonexistent/missing.jl")]);
-        assert_eq!(out.status.code(), Some(2_i32));
+        assert_eq!(out.status.code(), Some(2i32));
         assert_eq!(out.stdout, Vec::<u8>::new(), "stdout is empty");
     }
 }

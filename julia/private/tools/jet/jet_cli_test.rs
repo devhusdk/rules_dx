@@ -38,7 +38,7 @@ mod tests {
         let (out, report) = run(scratch.path(), "clean.jl");
         assert_eq!(
             out.status.code(),
-            Some(0_i32),
+            Some(0i32),
             "{}",
             String::from_utf8_lossy(&out.stderr)
         );
@@ -51,7 +51,7 @@ mod tests {
         let (out, report) = run(scratch.path(), "buggy.jl");
         assert_eq!(
             out.status.code(),
-            Some(0_i32),
+            Some(0i32),
             "{}",
             String::from_utf8_lossy(&out.stderr)
         );
@@ -65,6 +65,6 @@ mod tests {
     fn missing_arguments_are_a_tool_failure() {
         let bin = env_file("JULIA_JET");
         let out = Command::new(bin).output().unwrap();
-        assert_eq!(out.status.code(), Some(2_i32));
+        assert_eq!(out.status.code(), Some(2i32));
     }
 }

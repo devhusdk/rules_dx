@@ -202,7 +202,7 @@ impl Error for GitError {
     }
 
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
+    fn cause(&self) -> Option<&dyn core::error::Error> {
         self.source()
     }
 }
@@ -793,7 +793,7 @@ impl Error for CandidateError {
     }
 
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
+    fn cause(&self) -> Option<&dyn core::error::Error> {
         self.source()
     }
 }

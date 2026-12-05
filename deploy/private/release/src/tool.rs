@@ -1,4 +1,3 @@
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -466,10 +465,10 @@ enum Arity {
 
 impl Arity {
     fn accepts(self, count: usize) -> bool {
-        match *self {
-            Self::Exactly(ref n) => count == n,
-            Self::AtLeast(ref n) => count >= n,
-            Self::Between(ref low, ref high) => (low..=high).contains(&count),
+        match self {
+            Self::Exactly(n) => count == n,
+            Self::AtLeast(n) => count >= n,
+            Self::Between(low, high) => (low..=high).contains(&count),
         }
     }
 }
@@ -522,9 +521,25 @@ enum Invocation {
 impl Invocation {
     fn dst(&self) -> &Path {
         match *self {
-            Self::Spdx { ref dst, src: _, package: _, supplier: _, inventory: _, runtimes: _, locks: _}
-            | Self::Provenance { ref dst, src: _, builder: _}
-            | Self::BcrSource { ref dst, module: _, version: _}
+            Self::Spdx {
+                ref dst,
+                src: _,
+                package: _,
+                supplier: _,
+                inventory: _,
+                runtimes: _,
+                locks: _,
+            }
+            | Self::Provenance {
+                ref dst,
+                src: _,
+                builder: _,
+            }
+            | Self::BcrSource {
+                ref dst,
+                module: _,
+                version: _,
+            }
             | Self::Notice { ref dst, .. }
             | Self::Inventory { ref dst, .. } => dst,
         }
@@ -574,7 +589,7 @@ impl core::error::Error for ToolError {
     }
 
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
+    fn cause(&self) -> Option<&dyn core::error::Error> {
         self.source()
     }
 }

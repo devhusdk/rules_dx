@@ -1,4 +1,3 @@
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,7 +247,7 @@ impl fmt::Display for DeployError {
             Self::SigningArgs => f.write_str(
                 "signing: this deploy target takes at most an output directory; artifacts are pinned at analysis time",
             ),
-            Self::Runfile { ref prefix, ref rloc, rloc: _, source: _} => {
+            Self::Runfile { ref prefix, ref rloc, .. } => {
                 write!(f, "{prefix}: runfile not found for '{rloc}'")
             }
             Self::Bcr(ref source) => source.fmt(f),
@@ -261,7 +260,11 @@ impl core::error::Error for DeployError {
     #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match *self {
-            Self::Runfile { ref source, prefix: _, rloc: _} => Some(source),
+            Self::Runfile {
+                ref source,
+                prefix: _,
+                rloc: _,
+            } => Some(source),
             Self::Bcr(ref source) => Some(source),
             Self::Signing(ref source) => Some(source),
             Self::BcrArgs | Self::SigningArgs => None,
@@ -269,7 +272,7 @@ impl core::error::Error for DeployError {
     }
 
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
+    fn cause(&self) -> Option<&dyn core::error::Error> {
         self.source()
     }
 }
@@ -337,11 +340,7 @@ pub fn signing_deploy(
         resolve,
     )?
     .remove(0);
-    let pin = CosignPin {
-        path: &cosign,
-        version: &config.cosign_version,
-        sha256: &config.cosign_sha256,
-    };
+    let pin = CosignPin::new(&cosign, &config.cosign_version, &config.cosign_sha256);
     signing_run(
         &config.identity,
         &config.issuer,

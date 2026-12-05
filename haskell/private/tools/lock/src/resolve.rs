@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use dx_archive::{Format, Limits};
 
 use dx_lock::{
-    Archive, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
+    Archive, Download as _, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
 };
 use serde_json::{Value, json};
 
@@ -48,7 +48,6 @@ pub struct Tarball {
 
 /// An extra-dep the Stack lock pins.
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[non_exhaustive]
 pub struct StackPackage {
     /// The sha256 of the `.cabal` file, when pinned.
     pub cabal_sha256: Option<String>,
@@ -60,7 +59,6 @@ pub struct StackPackage {
 
 /// The parsed Stack lock file.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-#[non_exhaustive]
 pub struct StackLock {
     /// The extra-deps with their pins.
     pub packages: Vec<StackPackage>,
@@ -259,7 +257,7 @@ pub fn revisions<R: Read>(
             return Ok(());
         };
         let mut bytes = Vec::new();
-        drop(body.read_to_end(&mut bytes)?);
+        body.read_to_end(&mut bytes)?;
         let ordinal = seen.entry(path.to_owned()).or_insert(0);
         let _first = found
             .entry((
@@ -708,7 +706,7 @@ fn merge_entries(
         if !(own == "lib" || own.starts_with("lib:") || own.starts_with("exe:")) {
             continue;
         }
-        drop(package.components.insert(own.to_owned()));
+        package.components.insert(own.to_owned());
         let ids = |field: &str| {
             entry
                 .get(field)
@@ -721,11 +719,11 @@ fn merge_entries(
                 .collect::<Vec<_>>()
         };
         for (other, part) in ids("depends") {
-            drop(package.deps.insert(dependency(other, part)));
+            package.deps.insert(dependency(other, part));
         }
         for (other, part) in ids("exe-depends") {
             if let Some(exe) = part.strip_prefix("exe:") {
-                drop(package.tools.insert(format!("{other}:{exe}")));
+                package.tools.insert(format!("{other}:{exe}"));
             }
         }
     }

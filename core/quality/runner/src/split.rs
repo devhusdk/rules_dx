@@ -22,6 +22,12 @@ fn split_tool(tool_id: &str, entry: &RequestTool) -> Result<RealTool, RunnerErro
     if !entry.dep_lists.is_empty() {
         return Err(bad(format!("{tool_id}: split shards take no dep_lists")));
     }
+    let mut tool_files = Vec::new();
+    if let Some(rel) = entry.config_rel.as_deref()
+        && let Some(bound) = entry.files.iter().find(|pair| pair.0 == rel)
+    {
+        entry::stage_tool_file(tool_id, rel, &bound.1, &mut tool_files)?;
+    }
     Ok(RealTool {
         args: entry.args.clone(),
         binary: entry.binary.clone().unwrap_or_default(),
@@ -31,15 +37,12 @@ fn split_tool(tool_id: &str, entry: &RequestTool) -> Result<RealTool, RunnerErro
         extra_env: entry.env.clone(),
         path_tools: entry.path_tools.clone(),
         search_paths: entry.search_paths.clone(),
-        tool_files: Vec::new(),
+        tool_files,
         upstream_diagnostics: entry.upstream.clone(),
     })
 }
 
 fn split_backend(request: &RealRequest) -> Result<RealBackend, RunnerError> {
-    if !request.siblings.is_empty() {
-        return Err(bad("split shards take no siblings"));
-    }
     let mut tools = BTreeMap::new();
     for (tool_id, entry) in &request.tools {
         let _unused = tools.insert(tool_id.clone(), split_tool(tool_id, entry)?);
@@ -95,7 +98,9 @@ pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
     let request = entry::read_request(request_path)?;
     let backend = split_backend(&request)?;
     let sources = SourcePaths::of(&request.sources);
-    let context = unique(entry::listed_resolves(&request)?)?;
+    let mut context_pairs = entry::listed_resolves(&request)?;
+    context_pairs.extend(request.siblings.iter().cloned());
+    let context = unique(context_pairs)?;
     let known: BTreeSet<String> = request
         .sources
         .iter()

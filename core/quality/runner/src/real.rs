@@ -51,8 +51,6 @@ fn config_lines(
 }
 
 const CUE_STATE_REL: &str = ".dx-cue-state";
-const SELENE_STD_FILE: &str = "lua54.yml";
-const SELENE_STD_BYTES: &[u8] = include_bytes!("../../../../lua/private/quality/lua54.yml");
 
 pub(crate) struct RealTool {
     pub args: Vec<String>,
@@ -65,6 +63,38 @@ pub(crate) struct RealTool {
     pub search_paths: Vec<PathBuf>,
     pub tool_files: Vec<(String, Vec<u8>)>,
     pub upstream_diagnostics: Vec<PathBuf>,
+}
+
+impl RealTool {
+    /// The bytes of the bound config, when the request staged it as a tool file.
+    fn bound_config(&self) -> Option<&[u8]> {
+        let rel = self.config_rel.as_deref()?;
+        self.tool_files
+            .iter()
+            .find(|entry| entry.0 == rel)
+            .map(|entry| entry.1.as_slice())
+    }
+}
+
+/// Whether deadnix reports unused lambda arguments and unused lambda pattern names, read from the bound config or the shipped one.
+fn deadnix_reports(tool: &RealTool) -> Result<(bool, bool), RunnerError> {
+    let text = match (tool.config_rel.as_deref(), tool.bound_config()) {
+        (None, _) => DEADNIX_SHIPPED,
+        (Some(_), Some(bytes)) => std::str::from_utf8(bytes)
+            .map_err(|err| execution("deadnix", format!("config is not UTF-8: {err}")))?,
+        (Some(rel), None) => {
+            return Err(execution("deadnix", format!("config {rel} is not staged")));
+        }
+    };
+    let reports = |name: &str| text.lines().map(str::trim).any(|line| line == name);
+    Ok((reports("lambda-arg"), reports("lambda-pattern-names")))
+}
+
+/// Whether lychee also checks `http` and `https` links, which the shard asks for with `DX_LINT_ONLINE=1`.
+fn lychee_online(tool: &RealTool) -> bool {
+    tool.extra_env
+        .iter()
+        .any(|entry| entry.0 == "DX_LINT_ONLINE" && entry.1 == "1")
 }
 
 fn yamlfmt_document_start(tool: &RealTool) -> bool {

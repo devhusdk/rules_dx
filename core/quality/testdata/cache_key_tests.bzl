@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/quality:bundles.bzl", "format", "lint")
-load(":all_languages.bzl", "real_format_aspect", "real_jsonnet_format_aspect", "real_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_text_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
+load(":all_languages.bzl", "real_format_aspect", "real_jsonnet_format_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_text_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
 load(":test_configs.bzl", "TEST_CONFIGS")
 
 visibility("private")
@@ -122,6 +122,10 @@ quality_exec_key_rust_format_test = _default_exec_key_test(real_rust_format_aspe
 quality_exec_key_rust_lint_test = _default_exec_key_test(real_rust_lint_aspect)
 
 quality_exec_key_xml_test = _default_exec_key_test(real_xml_lint_aspect)
+
+quality_exec_key_lua_lint_test = _default_exec_key_test(real_lua_lint_aspect)
+
+quality_exec_key_nix_lint_test = _default_exec_key_test(real_nix_lint_aspect)
 
 quality_exec_key_workspace_test = analysistest.make(
     _exec_key_impl,

@@ -11,6 +11,7 @@ visibility("public")
 TOOLS = {
     "actionlint": {
         "attr": attr.label(default = "//config:tool_actionlint", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "core",
@@ -39,6 +40,7 @@ TOOLS = {
     "lychee": {
         "attr": attr.label(default = "//config:tool_lychee", allow_single_file = True, cfg = "exec"),
         "capabilities": ["lint"],
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "core",

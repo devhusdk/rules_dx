@@ -391,7 +391,7 @@ fn site_packages(dir: PathBuf) -> PathBuf {
     dir
 }
 
-fn stage_tool_file(
+pub(crate) fn stage_tool_file(
     tool_id: &str,
     rel: &str,
     exec: &str,

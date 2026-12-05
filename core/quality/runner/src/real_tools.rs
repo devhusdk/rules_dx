@@ -391,17 +391,24 @@ fn shfmt_gets_the_bound_config_as_its_only_root_editorconfig() {
     assert_eq!(shfmt_editorconfig_bytes(&plain_tool()), b"root = true\n");
 }
 
+fn shipped_std() -> (String, Vec<u8>) {
+    (staging::SELENE_STD_STAGED.to_owned(), b"std".to_vec())
+}
+
 #[test]
 fn selene_user_config_gets_the_std_at_the_root() {
     let tool = RealTool {
         config_rel: Some("cfg/selene.toml".to_owned()),
-        tool_files: vec![(
-            "cfg/selene.toml".to_owned(),
-            b"std = \"lua53+lua54\"".to_vec(),
-        )],
+        tool_files: vec![
+            (
+                "cfg/selene.toml".to_owned(),
+                b"std = \"lua53+lua54\"".to_vec(),
+            ),
+            shipped_std(),
+        ],
         ..plain_tool()
     };
-    assert!(selene_mirrors(&tool, &[]).contains(&"lua54.yml".to_owned()));
+    assert_eq!(selene_mirrors(&tool, &[]), ["cfg/selene.toml", "lua54.yml"]);
 }
 
 #[test]
@@ -412,19 +419,23 @@ fn selene_user_shipped_std_is_not_shadowed() {
             tool_files: vec![
                 ("cfg/selene.toml".to_owned(), Vec::new()),
                 (shipped.to_owned(), Vec::new()),
+                shipped_std(),
             ],
             ..plain_tool()
         };
-        assert!(
-            !selene_mirrors(&tool, &[]).contains(&"lua54.yml".to_owned()),
+        assert_eq!(
+            selene_mirrors(&tool, &[]),
+            ["cfg/selene.toml", shipped],
             "{shipped}"
         );
         let bare = RealTool {
             config_rel: Some("cfg/selene.toml".to_owned()),
+            tool_files: vec![shipped_std()],
             ..plain_tool()
         };
-        assert!(
-            !selene_mirrors(&bare, &[staged_file(shipped)]).contains(&"lua54.yml".to_owned()),
+        assert_eq!(
+            selene_mirrors(&bare, &[staged_file(shipped)]),
+            [] as [&str; 0],
             "{shipped}"
         );
     }
@@ -450,7 +461,8 @@ fn tools_without_a_bound_config_never_get_a_runner_default() {
 
 #[test]
 fn selene_embedded_std_is_the_merged_file() {
-    let std = core::str::from_utf8(SELENE_STD_BYTES).expect("utf8");
+    let std = core::str::from_utf8(include_bytes!("../../../../lua/private/quality/lua54.yml"))
+        .expect("utf8");
     assert!(!std.lines().any(|line| line.starts_with("base:")));
     assert!(std.contains("lua54"));
 }

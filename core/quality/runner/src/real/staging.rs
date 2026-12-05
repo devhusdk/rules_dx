@@ -4,9 +4,8 @@ use std::path::{Path, PathBuf};
 use quality_adapter::exec::{MirrorContents, MirrorFile};
 
 use super::{
-    BICEP_CONFIG_REL, BICEP_HOME_REL, RealBackend, RealTool, RunnerError, SELENE_STD_BYTES,
-    SELENE_STD_FILE, Scratch, StagedPair, StagedScratch, execution, fresh_scratch, missing_base,
-    parent_rel, write_all,
+    BICEP_CONFIG_REL, BICEP_HOME_REL, RealBackend, RealTool, RunnerError, Scratch, StagedPair,
+    StagedScratch, execution, fresh_scratch, missing_base, parent_rel, write_all,
 };
 
 pub(super) const BASE_TOOLS: &[&str] = &[
@@ -121,9 +120,15 @@ fn pin_bicep_cache(bound: Option<Vec<u8>>, root: &Path) -> Vec<u8> {
     out
 }
 
-fn user_ships_selene_std<'a, I>(tool: &RealTool, staged: I) -> bool
+/// Where the selene hook stages the shipped Lua 5.4 std, apart from any std the user ships.
+pub(crate) const SELENE_STD_STAGED: &str = "dx-selene/lua54.yml";
+
+const SELENE_STD_FILE: &str = "lua54.yml";
+
+/// Where the shipped selene std belongs among `rels`: `lua54.yml` at the scratch root, or nowhere when the user ships a std at the root or beside the config.
+pub(crate) fn selene_std_rel<'rel, I>(tool: &RealTool, rels: I) -> Option<&'static str>
 where
-    I: Iterator<Item = &'a MirrorFile>,
+    I: IntoIterator<Item = &'rel Path>,
 {
     let config_dir = tool
         .config_rel
@@ -131,12 +136,16 @@ where
         .and_then(|rel| Path::new(rel).parent())
         .map(Path::to_path_buf)
         .unwrap_or_default();
-    let rels: Vec<&Path> = staged.map(|mirror| mirror.mirror_rel.as_path()).collect();
-    ["lua54.yml", "lua54.yaml", "lua54.toml"]
+    let rels: Vec<&Path> = rels
+        .into_iter()
+        .filter(|rel| *rel != Path::new(SELENE_STD_STAGED))
+        .collect();
+    let ships = ["lua54.yml", "lua54.yaml", "lua54.toml"]
         .iter()
         .any(|name| {
             rels.contains(&Path::new(name)) || rels.contains(&config_dir.join(name).as_path())
-        })
+        });
+    (!ships).then_some(SELENE_STD_FILE)
 }
 
 impl RealBackend {
@@ -308,12 +317,7 @@ impl RealBackend {
             });
         }
         if tool_id == "bicep" {
-            let bound = tool.config_rel.as_deref().and_then(|rel| {
-                tool.tool_files
-                    .iter()
-                    .find(|entry| entry.0 == rel)
-                    .map(|entry| entry.1.clone())
-            });
+            let bound = tool.bound_config().map(<[u8]>::to_vec);
             mirrors.retain(|mirror| mirror.mirror_rel != Path::new(BICEP_CONFIG_REL));
             mirrors.push(MirrorFile {
                 mirror_rel: PathBuf::from(BICEP_CONFIG_REL),
@@ -321,12 +325,7 @@ impl RealBackend {
             });
         }
         if tool_id == "shfmt" {
-            let bound = tool.config_rel.as_deref().and_then(|rel| {
-                tool.tool_files
-                    .iter()
-                    .find(|entry| entry.0 == rel)
-                    .map(|entry| entry.1.as_slice())
-            });
+            let bound = tool.bound_config();
             mirrors.retain(|mirror| mirror.mirror_rel != Path::new(SHFMT_CONFIG_REL));
             mirrors.push(MirrorFile {
                 mirror_rel: PathBuf::from(SHFMT_CONFIG_REL),
@@ -340,11 +339,22 @@ impl RealBackend {
                 contents: MirrorContents::Bytes(FANTOMAS_EDITORCONFIG.to_vec()),
             });
         }
-        if tool_id == "selene" && !user_ships_selene_std(tool, staged.iter().chain(mirrors.iter()))
-        {
-            mirrors.push(MirrorFile {
-                mirror_rel: PathBuf::from(SELENE_STD_FILE),
-                contents: MirrorContents::Bytes(SELENE_STD_BYTES.to_vec()),
+        if tool_id == "selene" {
+            let target = selene_std_rel(
+                tool,
+                staged
+                    .iter()
+                    .chain(mirrors.iter())
+                    .map(|mirror| mirror.mirror_rel.as_path()),
+            );
+            mirrors.retain_mut(|mirror| {
+                if mirror.mirror_rel != Path::new(SELENE_STD_STAGED) {
+                    return true;
+                }
+                target.is_some_and(|rel| {
+                    mirror.mirror_rel = PathBuf::from(rel);
+                    true
+                })
             });
         }
         mirrors.retain(|mirror| {

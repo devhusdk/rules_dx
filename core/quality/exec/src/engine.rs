@@ -413,6 +413,13 @@ impl Engine<'_> {
                 }
             }
         }
+        if !command.path.is_empty() {
+            env.retain(|pair| !pair.0.to_string_lossy().eq_ignore_ascii_case("PATH"));
+            let dirs = command.path.iter().map(|dir| self.exec_root.join(dir));
+            let joined =
+                env::join_paths(dirs).map_err(|err| failed(tool, format!("path dirs: {err}")))?;
+            env.push((OsString::from("PATH"), joined));
+        }
         if command.runfiles
             && let Some(program) = argv.first()
         {

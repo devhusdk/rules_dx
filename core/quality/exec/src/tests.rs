@@ -46,6 +46,7 @@ fn command(mode: &str) -> Command {
         cwd: String::new(),
         env: vec![("TMPDIR".to_owned(), SCRATCH.to_owned())],
         inherit: vec!["SystemRoot".to_owned()],
+        path: Vec::new(),
         runfiles: false,
     }
 }
@@ -160,6 +161,25 @@ fn env_templates_expand_the_scratch_root() {
 }
 
 #[test]
+fn path_dirs_resolve_against_the_exec_root_and_replace_any_path() {
+    let root = temp("path_dirs");
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![fake_tool(), "env".to_owned(), "PATH".to_owned()]);
+    check.env.push(("PATH".to_owned(), "/ambient".to_owned()));
+    check.path = vec!["tools/one".to_owned(), "tools/two".to_owned()];
+    only.check = Some(check);
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run")
+    };
+    let want = env::join_paths([root.join("tools/one"), root.join("tools/two")]).expect("join");
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout).trim_end(),
+        want.to_str().expect("utf8")
+    );
+}
+
+#[test]
 fn a_fix_is_captured_and_checked_again() {
     let root = temp("fix");
     let plan = plan(
@@ -271,7 +291,11 @@ fn a_check_budget_splits_the_check_into_batches_in_path_order() {
     };
     assert_eq!(
         runs,
-        vec![batch("a.toml", 1i32), batch("b.toml", 0i32), batch("c.toml", 1i32)]
+        vec![
+            batch("a.toml", 1i32),
+            batch("b.toml", 0i32),
+            batch("c.toml", 1i32)
+        ]
     );
 }
 
@@ -486,8 +510,8 @@ fn plan_and_capture_round_trip() {
         Plan::from_json(delegated.to_json().as_bytes()).expect("delegated plan"),
         delegated
     );
-    let newer = Plan::from_json(br#"{"schema_version":4}"#).expect_err("newer schema");
-    assert_eq!(newer.0, "schema_version 4 is not 3");
+    let newer = Plan::from_json(br#"{"schema_version":5}"#).expect_err("newer schema");
+    assert_eq!(newer.0, "schema_version 5 is not 4");
 }
 
 #[test]

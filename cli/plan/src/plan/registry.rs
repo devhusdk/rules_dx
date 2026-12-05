@@ -245,6 +245,34 @@ fn quality_owner(file: &str) -> Option<&'static dx_families::QualityFiles> {
         .find(|language| language.bzl == file && !language.aspects.is_empty())
 }
 
+/// The file extensions and names the aspect `label` checks, or `None` when it is not scoped to source files.
+#[must_use]
+#[inline]
+pub fn aspect_marks(label: &str) -> Option<Vec<String>> {
+    let repo = format!("@{}//", super::rules_dx_repo());
+    let (file, name) = label.strip_prefix(&repo)?.split_once('%')?;
+    let quality = dx_families::core_scoped_quality()
+        .iter()
+        .find(|row| row.bzl == file && row.aspects.values().flatten().any(|aspect| aspect == name))
+        .or_else(|| quality_owner(file));
+    let marks = match quality {
+        Some(files) if files.licenses.is_empty() => [
+            files.file_extensions.as_slice(),
+            files.file_names.as_slice(),
+        ]
+        .concat(),
+        Some(_) => return None,
+        None => dx_families::docs_languages()
+            .iter()
+            .find(|language| {
+                language.bzl == file && language.aspects.iter().any(|aspect| aspect == name)
+            })?
+            .file_extensions
+            .clone(),
+    };
+    (!marks.is_empty()).then_some(marks)
+}
+
 /// All aspect labels.
 #[inline]
 pub fn all_aspect_labels() -> Vec<String> {

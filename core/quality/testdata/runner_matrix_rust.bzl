@@ -10,7 +10,6 @@ def _rust_case(name, edition = "2021", **kwargs):
         capability = "format",
         tool = "rustfmt",
         source_class = "rust",
-        tags = ["no-remote-exec"],
         rustfmt_from_toolchain = True,
         edition_tools = ["rustfmt"],
         edition_values = [edition],

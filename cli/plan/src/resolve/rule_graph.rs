@@ -444,9 +444,10 @@ impl RuleGraph {
         let Some(unloaded) = &self.unloaded else {
             return Ok(());
         };
-        let broken = labels.into_iter().filter_map(Label::parse).any(|label| {
-            label.repo == Repo::Local && unloaded.packages.contains(label.package)
-        });
+        let broken = labels
+            .into_iter()
+            .filter_map(Label::parse)
+            .any(|label| label.repo == Repo::Local && unloaded.packages.contains(label.package));
         if broken {
             return Err(ResolveError::query(
                 unloaded.expression,
@@ -543,6 +544,39 @@ impl RuleGraph {
         }
         reached.extend(users);
         self.keep(reached, |rule| !self.manual.contains(rule))
+    }
+
+    /// Kinds of the main-repo rules with a main-repo source whose file name `reads` accepts.
+    #[must_use]
+    pub fn kinds_reading(&self, reads: impl Fn(&str) -> bool) -> BTreeSet<String> {
+        self.inputs
+            .iter()
+            .filter(|(rule, inputs)| {
+                local_label(rule).is_some()
+                    && inputs
+                        .iter()
+                        .filter_map(|input| local_label(input))
+                        .any(|input| reads(input.name.rsplit('/').next().unwrap_or(input.name)))
+            })
+            .filter_map(|(rule, _)| self.kinds.get(rule).cloned())
+            .collect()
+    }
+
+    /// Main-repo rules of `kinds`.
+    #[must_use]
+    pub fn rules_of_kinds(&self, kinds: &BTreeSet<String>) -> Vec<String> {
+        let rules = self
+            .inputs
+            .keys()
+            .map(String::as_str)
+            .filter(|rule| local_label(rule).is_some())
+            .filter(|rule| {
+                self.kinds
+                    .get(*rule)
+                    .is_some_and(|kind| kinds.contains(kind))
+            })
+            .collect();
+        self.keep(rules, |rule| !self.manual.contains(rule))
     }
 
     #[must_use]
@@ -844,6 +878,10 @@ impl RuleGraph {
         }
         seen
     }
+}
+
+fn local_label(label: &str) -> Option<Label<'_>> {
+    Label::parse(label).filter(|label| label.repo == Repo::Local && !label.relative)
 }
 
 pub(crate) fn apparent_repo_matches(repo: &str, name: &str) -> bool {

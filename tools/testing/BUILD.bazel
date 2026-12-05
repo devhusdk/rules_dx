@@ -395,7 +395,6 @@ rust_test(
     crate_root = "starlark_harness_exit_test.rs",
     data = [":starlark_harness"],
     env = {"STARLARK_HARNESS_BIN": "$(rootpath :starlark_harness)"},
-    tags = ["no-remote-exec"],
     deps = all_crate_deps(
         package_name = "tools/dx_testing",
         normal = True,

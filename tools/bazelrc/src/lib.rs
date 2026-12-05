@@ -118,7 +118,7 @@ const LINUX_FLAGS: [Flag; 2] = [
     ),
 ];
 
-const BUILD_PROFILES: [Flag; 7] = [
+const BUILD_PROFILES: [Flag; 6] = [
     (
         "build --host_compilation_mode=fastbuild",
         "Build host tools without optimization so builds finish sooner.",
@@ -138,10 +138,6 @@ const BUILD_PROFILES: [Flag; 7] = [
     (
         "build:dx_build_release --host_compilation_mode=opt",
         "The dx_build_release config also optimizes host tools.",
-    ),
-    (
-        "build:dx_dev_remote --compilation_mode=fastbuild",
-        "The dx_dev_remote config builds unoptimized on remote executors.",
     ),
     (
         "build:dx_toolchain --compilation_mode=fastbuild",
@@ -838,6 +834,76 @@ mod tests {
             !rendered.contains("circuit_breaker"),
             "the preset sets a circuit breaker flag:\n{rendered}"
         );
+    }
+
+    const EXECUTOR_OPTIONS: [&str; 5] = [
+        "remote_executor",
+        "remote_default_exec_properties",
+        "remote_default_platform_property",
+        "remote_exec_header",
+        "remote_execution_priority",
+    ];
+
+    fn is_strategy_option(name: &str) -> bool {
+        name == "strategy" || name == "strategy_regexp" || name.ends_with("_strategy")
+    }
+
+    fn executor_settings(rc: &str) -> Vec<String> {
+        let mut found = Vec::new();
+        for line in joined_lines(rc).lines() {
+            let words: Vec<&str> = line
+                .split('#')
+                .next()
+                .unwrap_or_default()
+                .split_whitespace()
+                .map(unquote)
+                .collect();
+            let Some((&command, options)) = words.split_first() else {
+                continue;
+            };
+            if matches!(command, "import" | "try-import") {
+                continue;
+            }
+            if command.split_once(':').is_some_and(|(_, config)| config == "rbe") {
+                found.push(format!("config rbe: {line}"));
+            }
+            for option in options.iter().filter(|word| word.starts_with("--")) {
+                let (name, value) = option_value(option);
+                let remote_strategy =
+                    is_strategy_option(name) && value
+                        .split(',')
+                        .any(|part| part.rsplit('=').next() == Some("remote"));
+                let remote_config = name == "config" && value == "rbe";
+                if EXECUTOR_OPTIONS.contains(&name) || remote_strategy || remote_config {
+                    found.push(line.to_owned());
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn the_rc_parse_finds_remote_executors() {
+        let rc = "common:rbe --remote_executor=grpcs://x\n\
+                  build --remote_default_exec_properties=OSFamily=Linux\n\
+                  test --strategy=TestRunner=remote,local\n\
+                  build --spawn_strategy=remote \\\n  --config=rbe\n\
+                  # build --remote_executor=grpcs://y\n\
+                  build --remote_cache=grpcs://x --noremote_upload_local_results\n\
+                  build --spawn_strategy=worker,sandboxed,local\n";
+        assert_eq!(executor_settings(rc).len(), 6, "{:?}", executor_settings(rc));
+    }
+
+    #[test]
+    fn no_rc_the_preset_writes_or_the_repo_uses_defines_a_remote_executor() {
+        let mut rendered = vec![render(DEFAULT_REPO), render_cc_off(DEFAULT_REPO)];
+        for warnings in [true, false] {
+            rendered.push(render_with(DEFAULT_REPO, Some(warnings)));
+        }
+        rendered.push(include_str!("../../../.bazelrc").to_owned());
+        for rc in rendered {
+            assert_eq!(executor_settings(&rc), Vec::<String>::new());
+        }
     }
 
     #[test]

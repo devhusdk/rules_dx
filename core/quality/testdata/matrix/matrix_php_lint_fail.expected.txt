@@ -4,8 +4,10 @@ stages 1
 stage phpcs classes=php sources=matrix/phpcs_dirty.php
 completed_rounds 1
 convergence STABLE
-initial 1
+initial 2
+initial WARNING phpcs phpcs/Generic.PHP.RequireStrictTypes.MissingDeclaration matrix/phpcs_dirty.php 0 0 fixable=false "Missing required strict_types declaration"
 initial WARNING phpcs phpcs/Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed matrix/phpcs_dirty.php 55 55 fixable=false "The method parameter $c is never used"
-terminal 1
+terminal 2
+terminal WARNING phpcs phpcs/Generic.PHP.RequireStrictTypes.MissingDeclaration matrix/phpcs_dirty.php 0 0 fixable=false "Missing required strict_types declaration"
 terminal WARNING phpcs phpcs/Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed matrix/phpcs_dirty.php 55 55 fixable=false "The method parameter $c is never used"
 replacements 0

@@ -3,7 +3,6 @@ use alloc::rc::Rc;
 use core::cell::Cell;
 use core::num::NonZeroUsize;
 use core::sync::atomic::AtomicBool;
-use core::sync::atomic::AtomicU32;
 use core::sync::atomic::AtomicU64;
 use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::Ordering;
@@ -260,7 +259,7 @@ fn gate_on_host(
     json: bool,
     setting: BuildSlots,
 ) -> Option<Gate> {
-    Gate::from_args(workspace, env_get, json, &[], setting, HOST, &[])
+    Gate::from_args(workspace, env_get, json, setting, HOST, &[])
 }
 
 fn hold(
@@ -355,54 +354,6 @@ fn count_follows_memory_with_bounds() {
     assert_eq!(slot_count(24 << 30, 6 << 30), 6);
 }
 
-#[test]
-fn remote_count_follows_memory_with_bounds() {
-    assert_eq!(remote_slot_count(0, 0), 1);
-    assert_eq!(remote_slot_count(19 << 30, 0), 12);
-    assert_eq!(remote_slot_count(19 << 30, 6 << 30), 8);
-    assert_eq!(remote_slot_count(u64::MAX, 0), MAX_SLOTS);
-    let extras = |memory, reserved| {
-        remote_slot_count(memory, reserved).saturating_sub(slot_count(memory, reserved))
-    };
-    assert_eq!(extras(19 << 30, 0), 6);
-    assert_eq!(extras(19 << 30, 6 << 30), 4);
-    assert_eq!(extras(2 << 30, 0), 0);
-}
-
-#[test]
-fn extras_sit_above_the_pool() {
-    let rules_dx = Gate::new(PathBuf::from("/slots"), 4, "r".to_owned(), false)
-        .reserving(6)
-        .extra(4, true)
-        .layout();
-    assert_eq!(
-        (
-            rules_dx.count,
-            rules_dx.reserve.clone(),
-            rules_dx.extras.clone()
-        ),
-        (4, 4..6, 6..10)
-    );
-    assert_eq!(
-        rules_dx.counted().collect::<Vec<_>>(),
-        [0, 1, 2, 3, 6, 7, 8, 9]
-    );
-    let consumer = Gate::new(PathBuf::from("/slots"), 6, "c".to_owned(), false)
-        .reserving(6)
-        .extra(6, false)
-        .layout();
-    assert_eq!(
-        (consumer.count, consumer.reserve, consumer.extras),
-        (6, 6..6, 6..12)
-    );
-}
-
-fn remote_gate(dir: &Path, remote: bool, high: Option<bool>) -> Gate {
-    Gate::new(dir.to_path_buf(), 1, "remote".to_owned(), false)
-        .extra(2, remote)
-        .with_pressure(Arc::new(Fixed(high)))
-}
-
 fn free(dir: &Path, index: usize) -> bool {
     matches!(lock_slot(&slot_path(dir, index), false), Ok(Some(_)))
 }
@@ -414,135 +365,6 @@ fn a_slot_without_a_holder_file_still_counts_as_held() {
     let slot = try_take(&dir, 2, "busy").expect("try").expect("slot");
     fs::remove_file(holder_path(&dir, slot.index)).expect("remove holder");
     assert_eq!(held(&dir, 0..2, usize::MAX), 2);
-}
-
-#[test]
-fn a_local_gate_never_takes_an_extra() {
-    let scratch = dx_test_scratch::scratch("dx-slots-local-extra-").unwrap();
-    let dir = scratch.path().join("slots");
-    let fill = try_take(&dir, 1, "fill").expect("try").expect("fill");
-    let gate = remote_gate(&dir, false, Some(false));
-    let (waiter, rx) = spawn_take(gate);
-    announced(&rx);
-    another_pass(&dir, &waiter);
-    assert!(free(&dir, 1) && free(&dir, 2));
-    drop(fill);
-    assert_eq!(waiter.join().expect("join").0.index, 0);
-}
-
-#[test]
-fn a_remote_gate_takes_a_base_slot_then_an_extra_when_calm() {
-    let scratch = dx_test_scratch::scratch("dx-slots-remote-extra-").unwrap();
-    let dir = scratch.path().join("slots");
-    let gate = remote_gate(&dir, true, Some(false));
-    let (base, base_err, _) = take_gate(&gate);
-    let (extra, extra_err, _) = take_gate(&gate);
-    assert_eq!((base.index, extra.index), (0, 1));
-    assert_eq!((base_err.as_str(), extra_err.as_str()), ("", ""));
-    assert!(extra_mark(&dir).is_file());
-}
-
-#[test]
-fn a_remote_gate_skips_admission_that_holds_a_local_gate() {
-    let scratch = dx_test_scratch::scratch("dx-slots-remote-admit-").unwrap();
-    let never = admit::Limits {
-        slot: u64::MAX,
-        free: u64::MAX,
-        servers: 0,
-    };
-    let gate = |dir: &Path, remote: bool| Gate {
-        admission: Some((scratch.path().join("ws"), never)),
-        ..remote_gate(dir, remote, Some(false)).waiting_at_most(Some(Duration::ZERO))
-    };
-    let remote_dir = scratch.path().join("remote");
-    let remote = gate(&remote_dir, true);
-    let (base, base_err, _) = take_gate(&remote);
-    let (extra, extra_err, _) = take_gate(&remote);
-    assert_eq!((base.index, extra.index), (0, 1));
-    assert_eq!((base_err.as_str(), extra_err.as_str()), ("", ""));
-    assert!(
-        !remote_dir.join("admitted").exists(),
-        "remote gate ran admission"
-    );
-    let local_dir = scratch.path().join("local");
-    let (_slot, _, _) = take_gate(&gate(&local_dir, false));
-    assert!(
-        local_dir.join("admitted").is_file(),
-        "local gate skipped admission"
-    );
-}
-
-#[test]
-fn a_remote_gate_waits_under_pressure_or_without_a_signal() {
-    for high in [Some(true), None] {
-        let scratch = dx_test_scratch::scratch("dx-slots-remote-pressure-").unwrap();
-        let dir = scratch.path().join("slots");
-        let fill = try_take(&dir, 1, "fill").expect("try").expect("fill");
-        let gate = remote_gate(&dir, true, high);
-        let (waiter, rx) = spawn_take(gate);
-        announced(&rx);
-        another_pass(&dir, &waiter);
-        assert!(free(&dir, 1) && free(&dir, 2));
-        drop(fill);
-        let (slot, err, _) = waiter.join().expect("join");
-        assert_eq!(slot.index, 0);
-        let want = match high {
-            Some(true) => wait_message("fill; extra slots paused under memory pressure"),
-            _ => wait_message("fill"),
-        };
-        assert_eq!(err, format!("dx: {want}\n"));
-    }
-}
-
-#[test]
-fn a_remote_waiter_does_not_jump_the_line_through_a_free_extra() {
-    let scratch = dx_test_scratch::scratch("dx-slots-remote-line-").unwrap();
-    let dir = scratch.path().join("slots");
-    let fill = try_take(&dir, 1, "fill").expect("try").expect("fill");
-    let queued = enqueue(&dir, "").expect("queued");
-    let gate = remote_gate(&dir, true, Some(false));
-    let (waiter, rx) = spawn_take(gate);
-    announced(&rx);
-    another_pass(&dir, &waiter);
-    assert!(!waiter.is_finished(), "a remote waiter must keep its place");
-    assert!(free(&dir, 1) && free(&dir, 2));
-    drop(queued);
-    let (slot, err, _) = waiter.join().expect("join");
-    assert_eq!(slot.index, 1);
-    assert_eq!(
-        err,
-        format!("dx: {}\n", wait_message("fill, 1 ahead in line"))
-    );
-    drop(fill);
-}
-
-#[test]
-fn held_extras_under_pressure_add_no_paused_suffix() {
-    let scratch = dx_test_scratch::scratch("dx-slots-remote-full-").unwrap();
-    let dir = scratch.path().join("slots");
-    let fill = try_take(&dir, 1, "fill").expect("try").expect("fill");
-    let extras: Vec<Slot> = (1..3)
-        .map(|index| {
-            scan(&dir, index..index + 1, &format!("extra-{index}"), &|_| true)
-                .0
-                .expect("scan")
-                .expect("extra")
-        })
-        .collect();
-    let start = Instant::now();
-    let ticks = AtomicU32::new(0);
-    let clock = move || {
-        let n = ticks.fetch_add(1, Ordering::SeqCst);
-        start + PRESSURE_WAIT * (n + 1)
-    };
-    let gate = remote_gate(&dir, true, Some(true)).with_clock(clock);
-    let (waiter, rx) = spawn_take(gate);
-    announced(&rx);
-    drop(fill);
-    let (slot, err, _) = waiter.join().expect("join");
-    assert_eq!(slot.index, 0);
-    assert_eq!(err, format!("dx: {}\n", wait_message("fill and 2 more")));
-    drop(extras);
 }
 
 fn fake_clock() -> (
@@ -633,12 +455,11 @@ fn a_normal_wait_reports_the_held_reason() {
 }
 
 #[test]
-fn a_local_rules_dx_gate_counts_a_held_extra_but_not_the_reserve() {
+fn a_rules_dx_gate_counts_a_held_base_slot_but_not_the_reserve() {
     let scratch = dx_test_scratch::scratch("dx-slots-local-counted-").unwrap();
     let dir = scratch.path().join("slots");
     let layout = Gate::new(dir.clone(), 4, "r".to_owned(), false)
         .reserving(6)
-        .extra(4, false)
         .layout();
     let take = |index: usize| {
         scan(&dir, index..index + 1, "other", &|_| true)
@@ -648,55 +469,9 @@ fn a_local_rules_dx_gate_counts_a_held_extra_but_not_the_reserve() {
     };
     let reserve = take(4);
     assert_eq!(held(&dir, layout.counted(), 0), 1);
-    let extra = take(6);
-    assert_eq!(held(&dir, layout.counted(), 0), 2);
     let base = take(1);
-    assert_eq!(held(&dir, layout.counted(), 0), 3);
-    drop((reserve, extra, base));
-}
-
-#[test]
-fn extra_grants_are_spaced_out() {
-    let scratch = dx_test_scratch::scratch("dx-slots-remote-spacing-").unwrap();
-    let dir = scratch.path().join("slots");
-    let fill = try_take(&dir, 1, "fill").expect("try").expect("fill");
-    fs::write(extra_mark(&dir), "earlier").expect("mark");
-    let gate = remote_gate(&dir, true, Some(false));
-    let waiting = gate.clone();
-    let (waiter, rx) = spawn_take(waiting);
-    announced(&rx);
-    another_pass(&dir, &waiter);
-    assert!(free(&dir, 1) && free(&dir, 2));
-    drop(fill);
-    let base = waiter.join().expect("join").0;
-    assert_eq!(base.index, 0);
-    let old = SystemTime::now() - EXTRA_SPACING - Duration::from_secs(1);
-    File::options()
-        .write(true)
-        .open(extra_mark(&dir))
-        .and_then(|file| file.set_modified(old))
-        .expect("age mark");
-    let (extra, err, _) = take_gate(&gate);
-    assert_eq!((extra.index, err.as_str()), (1, ""));
-}
-
-#[test]
-fn a_held_extra_counts_toward_the_share() {
-    alone("a_held_extra_counts_toward_the_share", || {
-        let scratch = dx_test_scratch::scratch("dx-slots-remote-share-").unwrap();
-        let dir = scratch.path().join("slots");
-        let gate = remote_gate(&dir, true, Some(false)).sharing(12, 12 << 30, 0);
-        let (base, _, _) = take_gate(&gate);
-        let (extra, _, _) = take_gate(&gate);
-        assert_eq!(extra.index, 1);
-        let share = extra.share().expect("share");
-        assert_eq!((share.cpus, share.memory_mb), (6, 6 << 10));
-        drop(base);
-        let local = remote_gate(&dir, false, None).sharing(12, 12 << 30, 0);
-        let (again, _, _) = take_gate(&local);
-        assert_eq!(again.index, 0);
-        assert_eq!(again.share().expect("share").memory_mb, 6 << 10);
-    });
+    assert_eq!(held(&dir, layout.counted(), 0), 2);
+    drop((reserve, base));
 }
 
 #[test]
@@ -1040,21 +815,6 @@ fn memory_text_parses() {
 }
 
 #[test]
-fn extras_follow_the_cgroup_limit() {
-    let scratch = dx_test_scratch::scratch("dx-cgroup-extras-").unwrap();
-    let root = scratch.path();
-    fs::create_dir_all(root.join("a")).expect("dirs");
-    fs::write(root.join("a/memory.max"), format!("{}\n", 6u64 << 30)).expect("write");
-    let host = 19u64 << 30;
-    let limit = cgroup_limit_in("0::/a\n", root).expect("limit");
-    let memory = host.min(limit);
-    let extras = remote_slot_count(memory, 0).saturating_sub(slot_count(memory, 0));
-    let host_extras = remote_slot_count(host, 0).saturating_sub(slot_count(host, 0));
-    assert!(extras < host_extras);
-    assert_eq!(extras, 2);
-}
-
-#[test]
 fn cgroup_limit_reads_v1_and_v2() {
     let put = |root: &Path, rel: &str, text: &str| {
         let path = root.join(rel);
@@ -1213,9 +973,9 @@ fn a_gate_ignores_slot_env_set_after_it_was_built() {
         SLOT_ENV_VAR => nested.get().then(|| "1".to_owned()),
         _ => None,
     };
-    let gate = Gate::from_env(Path::new("/ws"), &get, false, &[], BuildSlots::Auto).expect("gate");
+    let gate = Gate::from_env(Path::new("/ws"), &get, false, BuildSlots::Auto).expect("gate");
     nested.set(true);
-    assert!(Gate::from_env(Path::new("/ws"), &get, false, &[], BuildSlots::Auto).is_none());
+    assert!(Gate::from_env(Path::new("/ws"), &get, false, BuildSlots::Auto).is_none());
     let slot = with_gate(Some(gate), || {
         take(Command::Run, &mut Vec::new(), &mut Vec::new())
     });
@@ -1421,19 +1181,6 @@ fn share_report_counts_held_slots_read_only() {
     assert_eq!(busy.held, 1);
     assert!(busy.next.cpus <= idle.next.cpus);
     assert!(!slot_path(&dir, 1).exists(), "the probe creates no slot");
-}
-
-#[test]
-fn held_count_includes_extra_slots() {
-    let scratch = dx_test_scratch::scratch("dx-slots-extra-").unwrap();
-    let size = Sizing {
-        count: 2,
-        pool: 3,
-        extras: 1,
-    };
-    assert_eq!(size.counted().collect::<Vec<_>>(), [0, 1, 3]);
-    let _extra = lock_slot(&slot_path(scratch.path(), 3), false).expect("lock");
-    assert_eq!(held(scratch.path(), size.counted(), usize::MAX), 2);
 }
 
 #[test]
@@ -1745,7 +1492,6 @@ fn auto_sizing_matches_memory_sizing() {
             Some(Sizing {
                 count,
                 pool: slot_count(memory, 0),
-                extras: remote_slot_count(memory, reserved).saturating_sub(count),
             }),
             "{memory} {reserved}"
         );
@@ -1760,7 +1506,6 @@ fn count_sizing_keeps_the_reserve_width_above_n() {
         Some(Sizing {
             count: 2,
             pool: 2,
-            extras: 0
         })
     );
     let width = slot_count(memory, 0) - slot_count(memory, 6 << 30);
@@ -1770,7 +1515,6 @@ fn count_sizing_keeps_the_reserve_width_above_n() {
         Some(Sizing {
             count: 2,
             pool: 2 + width,
-            extras: 0
         })
     );
     assert_eq!(
@@ -1778,7 +1522,6 @@ fn count_sizing_keeps_the_reserve_width_above_n() {
         Some(Sizing {
             count: 40,
             pool: 40,
-            extras: 0
         }),
         "an explicit count is not clamped to {MAX_SLOTS}"
     );
@@ -1829,9 +1572,9 @@ fn off_and_nested_runs_build_no_gate() {
     let scratch = dx_test_scratch::scratch("dx-slots-off-").unwrap();
     let cache = scratch.path().to_string_lossy().into_owned();
     let get = |name: &str| (name == "XDG_CACHE_HOME").then(|| cache.clone());
-    assert!(Gate::from_env(Path::new("/ws"), &get, false, &[], BuildSlots::Off).is_none());
-    let gate = Gate::from_env(Path::new("/ws"), &get, false, &[], count(3)).expect("gate");
-    assert_eq!((gate.count, gate.pool, gate.extras), (3, 3, 0));
+    assert!(Gate::from_env(Path::new("/ws"), &get, false, BuildSlots::Off).is_none());
+    let gate = Gate::from_env(Path::new("/ws"), &get, false, count(3)).expect("gate");
+    assert_eq!((gate.count, gate.pool), (3, 3));
     let nested = |name: &str| match name {
         "XDG_CACHE_HOME" => Some(cache.clone()),
         SLOT_ENV_VAR => Some("1".to_owned()),
@@ -1839,7 +1582,7 @@ fn off_and_nested_runs_build_no_gate() {
     };
     for setting in [BuildSlots::Auto, BuildSlots::Off, count(1), count(40)] {
         assert!(
-            Gate::from_env(Path::new("/ws"), &nested, false, &[], setting).is_none(),
+            Gate::from_env(Path::new("/ws"), &nested, false, setting).is_none(),
             "a child under a held slot ignores {setting}"
         );
     }
@@ -1851,8 +1594,7 @@ fn a_count_gate_waits_on_the_take_past_n() {
     let dir = scratch.path().join("slots");
     let size = sizing(count(2), 64 << 30, 0).expect("sizing");
     let gate = Gate::new(dir, size.count, "fill".to_owned(), false)
-        .reserving(size.pool)
-        .extra(size.extras, false);
+        .reserving(size.pool);
     let (first, _, _) = take_gate(&gate);
     let (second, _, _) = take_gate(&gate);
     assert_eq!((first.index, second.index), (0, 1));
@@ -1909,15 +1651,13 @@ fn a_want_round_trips_and_garbage_wants_everything() {
     let want = Want {
         base: 0..3,
         reserve: 3..5,
-        extras: 5..7,
-        remote: true,
     };
     assert_eq!(Want::parse(&want.render()), Some(want));
     for garbage in [
         "",
         "base=0..1",
         "base=x",
-        "base=0..1 reserve=1..1 extras=1..1 remote=0 bogus=1",
+        "base=0..1 reserve=1..1 bogus=1",
     ] {
         assert_eq!(Want::parse(garbage), None, "{garbage}");
     }
@@ -1933,14 +1673,10 @@ fn a_dropped_ticket_removes_its_want_and_the_sweep_removes_orphans() {
     let scratch = dx_test_scratch::scratch("dx-slots-want-drop-").unwrap();
     let dir = scratch.path().join("slots");
     fs::create_dir_all(queue_dir(&dir)).expect("queue");
-    let want = Want::of(
-        &Layout {
-            count: 1,
-            reserve: 1..2,
-            extras: 2..2,
-        },
-        false,
-    );
+    let want = Want::of(&Layout {
+        count: 1,
+        reserve: 1..2,
+    });
     let ticket = enqueue_wanting(&dir, "", &want).expect("ticket");
     let path = want_path(&ticket.path);
     assert_eq!(Want::read(&path), want);
@@ -1981,10 +1717,6 @@ fn a_future_mtime_is_not_recent_and_not_a_live_waiter() {
         let file = File::options().write(true).open(path).expect("open");
         file.set_modified(future).expect("set mtime");
     };
-    fs::write(extra_mark(&dir), "").expect("mark");
-    assert!(extra_recent(&dir));
-    set(&extra_mark(&dir));
-    assert!(!extra_recent(&dir));
     let ticket = dir.join("ticket");
     fs::write(&ticket, "").expect("ticket");
     assert!(!waiting(&ticket));
@@ -2001,7 +1733,6 @@ fn an_unwritable_queue_dir_warns_and_the_run_still_gets_a_slot() {
     let layout = Layout {
         count: 1,
         reserve: 1..1,
-        extras: 1..1,
     };
     let mut skipped = Vec::new();
     let slot = acquire_reserving(
@@ -2053,7 +1784,6 @@ fn a_consumer_passes_a_rules_dx_head_blocked_on_its_reserve() {
         let layout = Layout {
             count: 1,
             reserve: 1..2,
-            extras: 2..2,
         };
         acquire_reserving(
             &head_dir,
@@ -2093,7 +1823,6 @@ fn a_queued_consumer_does_not_take_the_reserve_behind_a_rules_dx_run() {
         let layout = Layout {
             count: 1,
             reserve: 1..2,
-            extras: 2..2,
         };
         acquire_reserving(
             &rules_dx_dir,
@@ -2602,18 +2331,6 @@ fn a_free_slot_never_reaps() {
 }
 
 #[test]
-fn a_remote_gate_reaps_one_remote_slot() {
-    let scratch = dx_test_scratch::scratch("dx-slots-reap-remote-").unwrap();
-    let dir = scratch.path().join("slots");
-    let (gate, calls) = recording(
-        Gate::new(dir.clone(), 1, "/w/me".to_owned(), false).extra(0, true),
-        0,
-    );
-    wait_behind_holder(&dir, gate);
-    assert_eq!(calls.lock().expect("reaps")[0].1, BYTES_PER_REMOTE_SLOT);
-}
-
-#[test]
 fn reaped_suffix_counts_servers() {
     assert_eq!(reaped_suffix(0), "");
     assert_eq!(reaped_suffix(1), "; stopped 1 idle Bazel server");
@@ -2678,6 +2395,7 @@ fn server(pid: u32, workspace: &str, root: &str, base: &str) -> Server {
     Server {
         pid,
         rss_bytes: 0,
+        install_base: None,
         workspace: Some(PathBuf::from(workspace)),
         output_base: Some(PathBuf::from(base)),
         output_user_root: Some(PathBuf::from(root)),
@@ -2934,7 +2652,7 @@ fn from_args_builds_warmth_from_argv_and_rc_roots() {
         format!("--bazel-startup-option={option}").into(),
         "//...".into(),
     ];
-    let gate = Gate::from_args(&workspace, &get, false, &[], count(1), HOST, &args).expect("gate");
+    let gate = Gate::from_args(&workspace, &get, false, count(1), HOST, &args).expect("gate");
     let warm = gate.warm.expect("warmth from argv");
     assert_eq!(warm.startup_options, vec![option]);
     assert_eq!(warm.output_user_root, Some(rc_root));
@@ -2942,7 +2660,7 @@ fn from_args_builds_warmth_from_argv_and_rc_roots() {
     assert_eq!(warm.workspace, workspace);
 
     let args: Vec<OsString> = vec!["slots::".into()];
-    let gate = Gate::from_args(&workspace, &get, false, &[], count(1), HOST, &args).expect("gate");
+    let gate = Gate::from_args(&workspace, &get, false, count(1), HOST, &args).expect("gate");
     assert!(
         gate.warm.is_none(),
         "an argv that is not a dx command warms nothing"

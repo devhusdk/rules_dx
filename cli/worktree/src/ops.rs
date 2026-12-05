@@ -13,7 +13,7 @@ use super::cache;
 use super::git;
 use super::host::{
     DiskSpace, Download, Host, OutputBase, Server, download_used, same_path, scan_downloads,
-    scan_output_bases,
+    scan_install_bases, scan_output_bases,
 };
 use super::pool::{Pool, Record, Who};
 
@@ -174,6 +174,8 @@ pub struct PruneSlot {
 pub enum BaseOwner {
     /// The `Orphan` variant.
     Orphan,
+    /// The `Install` variant.
+    Install,
     /// The `Slot` variant.
     Slot(u32),
 }
@@ -185,7 +187,7 @@ impl BaseOwner {
     pub fn slot(&self) -> Option<u32> {
         match *self {
             Self::Slot(slot) => Some(slot),
-            Self::Orphan => None,
+            Self::Orphan | Self::Install => None,
         }
     }
 }
@@ -1529,8 +1531,11 @@ fn release_locked(
     if !force {
         ensure_pushed(host, slot, &slot_path)?;
     }
-    let _unused10 = stop_server(host, &slot_path);
+    let server_left = stop_server(host, &slot_path);
     stop_check(host)?;
+    if !server_left {
+        drop_slot_bases(host, &slot_path);
+    }
     let _unused11 = git::run(&slot_path, &["switch", "--quiet", "--detach"])?;
     drop(git::run(
         &pool.main,
@@ -1570,6 +1575,16 @@ fn bases_of<'life_a>(bases: &'life_a [OutputBase], path: &Path) -> Vec<&'life_a 
         .iter()
         .filter(|base| same_path(&base.workspace, path))
         .collect()
+}
+
+fn drop_slot_bases(host: &dyn Host, path: &Path) {
+    let servers = host.servers();
+    let bases = scan_output_bases(&host.output_roots(&servers));
+    let idle: Vec<&OutputBase> = bases_of(&bases, path)
+        .into_iter()
+        .filter(|base| !base_in_use(&servers, base))
+        .collect();
+    let _removed = drop_bases(host, &idle);
 }
 
 fn teardown(
@@ -2160,6 +2175,23 @@ fn plan_orphans(
     Ok((orphans, kept))
 }
 
+fn plan_installs(
+    host: &dyn Host,
+    servers: &[Server],
+    roots: &[PathBuf],
+) -> Result<Vec<PruneBase>, WorktreeError> {
+    let mut installs = Vec::new();
+    for dir in unused_install_bases(servers, roots) {
+        installs.push(PruneBase {
+            bytes: measure(host, &dir)?,
+            workspace: dir.clone(),
+            dir,
+            owner: BaseOwner::Install,
+        });
+    }
+    Ok(installs)
+}
+
 fn plan_listed(
     pool: &Pool,
     host: &dyn Host,
@@ -2226,6 +2258,7 @@ pub(crate) fn prune_plan(
     let (externals, kept_externals) =
         plan_externals(pool, host, &servers, &bases, default.as_deref())?;
     let (mut base_rows, kept_bases) = plan_orphans(host, &servers, &bases)?;
+    base_rows.extend(plan_installs(host, &servers, &roots)?);
     let downloads = stale_downloads(host, &roots, now)?;
     base_rows.extend(plan_listed(pool, host, &bases, trigger, &slots)?);
     let caches = plan_caches(pool, host, trigger, &slots)?;
@@ -2238,6 +2271,23 @@ pub(crate) fn prune_plan(
         kept_externals,
         slots,
     })
+}
+
+fn unused_install_bases(servers: &[Server], roots: &[PathBuf]) -> Vec<PathBuf> {
+    if servers.iter().any(|server| server.install_base.is_none()) {
+        return Vec::new();
+    }
+    scan_install_bases(roots)
+        .into_iter()
+        .filter(|dir| {
+            !servers.iter().any(|server| {
+                server
+                    .install_base
+                    .as_deref()
+                    .is_some_and(|used| same_path(used, dir))
+            })
+        })
+        .collect()
 }
 
 fn base_in_use(servers: &[Server], base: &OutputBase) -> bool {
@@ -2347,6 +2397,13 @@ fn apply_bases(
                 skipped.push(skip("server"));
                 continue;
             }
+        }
+        if base.owner == BaseOwner::Install
+            && !unused_install_bases(&host.servers(), &host.output_roots(&host.servers()))
+                .contains(&base.dir)
+        {
+            skipped.push(skip("server"));
+            continue;
         }
         if !host.remove_tree(&base.dir) {
             skipped.push(skip("busy"));

@@ -86,7 +86,6 @@ real_source_target(
         "github-ci.md",
         "own-cc-toolchain.md",
         "remote-cache.md",
-        "remote-execution.md",
         "tutorial.md",
         "proxy-and-ca.md",
         "design/host-tools.md",

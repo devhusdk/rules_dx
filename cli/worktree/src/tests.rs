@@ -143,6 +143,7 @@ impl FakeHost {
             workspace: Some(workspace.to_path_buf()),
             output_base: None,
             output_user_root: None,
+            install_base: None,
         });
     }
 
@@ -2467,8 +2468,8 @@ fn low_disk_reclaim_keeps_a_free_slot_base_whose_server_will_not_stop() {
     host.roots.lock().expect("roots").push(roots.clone());
     let me = who("s1", 10);
     let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let base = output_base(&roots, "a", &left_value.path);
     let _unused101 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
+    let base = output_base(&roots, "a", &left_value.path);
     host.serve(83, &left_value.path);
     host.stubborn(83);
     host.script_space(&[LOW]);
@@ -2592,14 +2593,15 @@ fn prune_bases_apply_skips_busy_and_server_slots() {
     host.script_disk(&fixture.cache, OK);
     let me = who("s1", 10);
     let slot = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let base = output_base(&roots, "aaa", &slot.path);
     let _unused106 = ops::release(&pool, &host, &me, &slot.path, true).expect("release");
+    let base = output_base(&roots, "aaa", &slot.path);
     host.servers.lock().expect("servers").push(Server {
         pid: 42,
         rss_bytes: 0,
         workspace: Some(slot.path),
         output_base: None,
         output_user_root: None,
+        install_base: None,
     });
     host.stubborn(42);
     let pruned = ops::prune(&pool, &host, true, true).expect("prune");
@@ -2877,6 +2879,7 @@ fn reclaim_for_build_without_a_pool_keeps_orphans_a_server_uses() {
         workspace: Some(gone),
         output_base: Some(orphan.clone()),
         output_user_root: None,
+        install_base: None,
     });
     host.script_space(&[LOW]);
     assert_eq!(
@@ -3016,6 +3019,7 @@ fn low_disk_keeps_orphan_bases_a_server_still_uses() {
         workspace: Some(fixture.cache.join("gone")),
         output_base: Some(orphan.clone()),
         output_user_root: None,
+        install_base: None,
     });
     host.script_space(&[LOW]);
     let reclaimed = ops::reclaim_if_low(&pool, &host, None)
@@ -3042,12 +3046,12 @@ fn release_on_low_disk_drops_the_least_recently_used_free_base_first() {
     let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
     let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
     let ch = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
-    let base_a = output_base(&roots, "a", &left_value.path);
-    let base_b = output_base(&roots, "b", &right_value.path);
     let base_c = output_base(&roots, "c", &ch.path);
     let _unused114 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
+    let base_b = output_base(&roots, "b", &right_value.path);
     host.advance(10);
     let _unused115 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release a");
+    let base_a = output_base(&roots, "a", &left_value.path);
     host.advance(10);
     host.serve(71, &right_value.path);
     host.serve(72, &ch.path);
@@ -3055,7 +3059,7 @@ fn release_on_low_disk_drops_the_least_recently_used_free_base_first() {
     let released = ops::release(&pool, &host, &me, &ch.path, true).expect("release c");
     assert!(!base_b.exists());
     assert!(base_a.exists());
-    assert!(base_c.exists());
+    assert!(!base_c.exists(), "release drops the base of its own slot");
     assert_eq!(
         host.shutdown_paths(),
         vec![ch.path, right_value.path.clone()]
@@ -3248,6 +3252,12 @@ fn a_reused_slot_keeps_its_output_base_and_prune_deletes_orphaned_ones() {
     )
     .expect("kept marker");
     let _unused125 = ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    std::fs::create_dir_all(&kept).expect("kept again");
+    std::fs::write(
+        kept.join("DO_NOT_BUILD_HERE"),
+        first.path.to_string_lossy().as_bytes(),
+    )
+    .expect("kept marker again");
     let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
     assert_eq!(
         second.path, first.path,
@@ -3283,9 +3293,9 @@ fn prune_apply_reports_a_free_slot_base_whose_server_will_not_stop_as_skipped() 
     host.roots.lock().expect("roots").push(roots.clone());
     let me = who("s1", 10);
     let slot = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let base = output_base(&roots, "aaa", &slot.path);
     host.script_space(&[OK]);
     let _unused129 = ops::release(&pool, &host, &me, &slot.path, true).expect("release");
+    let base = output_base(&roots, "aaa", &slot.path);
     host.script_space(&[LOW]);
     host.servers.lock().expect("servers").push(Server {
         pid: 42,
@@ -3293,6 +3303,7 @@ fn prune_apply_reports_a_free_slot_base_whose_server_will_not_stop_as_skipped() 
         workspace: Some(slot.path.clone()),
         output_base: None,
         output_user_root: None,
+        install_base: None,
     });
     host.stubborn(42);
     let pruned = ops::prune(&pool, &host, true, false).expect("prune");
@@ -3334,6 +3345,7 @@ fn prune_reclaims_output_bases_of_removed_claude_worktree_checkouts() {
         workspace: None,
         output_base: Some(served.clone()),
         output_user_root: None,
+        install_base: None,
     });
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert_eq!(plan.bases.len(), 1);
@@ -3422,9 +3434,9 @@ fn prune_lists_old_free_slots_and_apply_deletes_them() {
             .is_empty()
     );
     host.advance(31 * DAY);
-    let base_b = output_base(&roots, "b", &right_value.path);
     let base_c = output_base(&roots, "c", &ch.path);
     let _unused133 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
+    let base_b = output_base(&roots, "b", &right_value.path);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert!(
         plan.bases.is_empty(),
@@ -5275,6 +5287,7 @@ fn prune_removes_clean_external_worktrees_on_merged_branches_only() {
         workspace: Some(serving.clone()),
         output_base: None,
         output_user_root: None,
+        install_base: None,
     });
     let open = hand_checkout(&fixture, "open");
     let dirty = hand_checkout(&fixture, "dirty-merged");
@@ -5552,6 +5565,7 @@ fn prune_apply_keeps_external_worktree_that_starts_a_server_after_plan() {
         workspace: Some(hand.clone()),
         output_base: None,
         output_user_root: None,
+        install_base: None,
     });
     let kept = ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock"))
         .expect("apply")
@@ -5584,8 +5598,8 @@ fn idle_slot_with_base(
     host.roots.lock().expect("roots").push(roots.clone());
     let me = who("s1", 10);
     let slot = ops::add(pool, host, &me, &create("feature/a")).expect("a");
-    let base = output_base(&roots, "aaa", &slot.path);
     let _unused229 = ops::release(pool, host, &me, &slot.path, true).expect("release");
+    let base = output_base(&roots, "aaa", &slot.path);
     host.advance(31 * DAY);
     let path = slot.path.clone();
     (slot, path, base)
@@ -5669,9 +5683,9 @@ fn prune_apply_skips_stuck_bases_as_busy() {
     host.script_disk(&fixture.cache, OK);
     let me = who("s1", 10);
     let slot = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let owned = output_base(&roots, "aaa", &slot.path);
     let orphan = output_base(&roots, "bbb", &fixture.cache.join("gone"));
     let _unused231 = ops::release(&pool, &host, &me, &slot.path, true).expect("release");
+    let owned = output_base(&roots, "aaa", &slot.path);
     host.stick(&owned);
     host.stick(&orphan);
     let pruned = ops::prune(&pool, &host, true, true).expect("prune");
@@ -5817,6 +5831,12 @@ fn a_symlinked_cache_still_finds_the_slot_output_base_and_prune_deletes_it() {
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert!(plan.bases.is_empty(), "{:?}", plan.bases);
     let _unused232 = ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    std::fs::create_dir_all(&kept).expect("kept again");
+    std::fs::write(
+        kept.join("DO_NOT_BUILD_HERE"),
+        real.to_string_lossy().as_bytes(),
+    )
+    .expect("kept marker again");
     host.advance(31 * DAY);
     host.disk_calls.lock().expect("disk").clear();
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
@@ -5888,6 +5908,7 @@ fn a_symlinked_cache_sees_the_server_of_a_slot() {
         workspace: Some(physical(&added.path)),
         output_base: None,
         output_user_root: None,
+        install_base: None,
     });
     let listing = ops::list(&pool, &host, false).expect("list");
     let slot = listing
@@ -6421,6 +6442,7 @@ mod reaping {
             workspace: Some(PathBuf::from(workspace)),
             output_base: Some(PathBuf::from(format!("{root}/{pid:032x}"))),
             output_user_root: Some(PathBuf::from(root)),
+            install_base: None,
         }
     }
 
@@ -6692,4 +6714,121 @@ fn the_guard_tips_but_never_blocks_in_the_main_checkout() {
         "tool_input": {"file_path": "a.txt"},
     });
     assert_eq!(hook::guard(&edit, &who("s1", 1), &|_| None), Guard::Allow);
+}
+
+fn install_base(root: &Path, name: &str) -> PathBuf {
+    let dir = root.join("install").join(name);
+    std::fs::create_dir_all(dir.join("embedded_tools")).expect("install base");
+    let file = std::fs::File::open(&dir).expect("open");
+    file.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 3600))
+        .expect("age");
+    dir
+}
+
+#[test]
+fn release_removes_the_output_base_of_its_slot_and_keeps_other_slots() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    host.live(10);
+    let me = who("s1", 10);
+    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let b = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    let base_a = output_base(&roots, "aaa", &a.path);
+    let base_b = output_base(&roots, "bbb", &b.path);
+    ops::release(&pool, &host, &me, &a.path, true).expect("release");
+    assert!(!base_a.exists(), "the released slot's output base goes");
+    assert!(base_b.exists(), "a held slot's output base stays");
+}
+
+#[test]
+fn release_keeps_the_output_base_whose_server_will_not_stop() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    host.live(10);
+    let me = who("s1", 10);
+    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let base = output_base(&roots, "aaa", &a.path);
+    host.servers.lock().expect("servers").push(Server {
+        pid: 42,
+        rss_bytes: 0,
+        workspace: Some(a.path.clone()),
+        output_base: Some(base.clone()),
+        output_user_root: None,
+        install_base: None,
+    });
+    host.stubborn(42);
+    ops::release(&pool, &host, &me, &a.path, true).expect("release");
+    assert!(base.exists(), "a running server owns the base");
+}
+
+#[test]
+fn prune_removes_an_orphaned_output_base_and_keeps_one_a_server_runs() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    let orphan = output_base(&roots, "orphan", &fixture.cache.join("gone-a"));
+    let live = output_base(&roots, "live", &fixture.cache.join("gone-b"));
+    host.servers.lock().expect("servers").push(Server {
+        pid: 7,
+        rss_bytes: 0,
+        workspace: None,
+        output_base: Some(live.clone()),
+        output_user_root: None,
+        install_base: None,
+    });
+    ops::prune(&pool, &host, true, false).expect("prune");
+    assert!(!orphan.exists());
+    assert!(live.exists());
+}
+
+#[test]
+fn prune_removes_install_bases_no_server_uses() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    let stale = install_base(&roots, "stale");
+    let used = install_base(&roots, "used");
+    let fresh = roots.join("install/fresh");
+    std::fs::create_dir_all(&fresh).expect("fresh");
+    host.servers.lock().expect("servers").push(Server {
+        pid: 7,
+        rss_bytes: 0,
+        workspace: None,
+        output_base: None,
+        output_user_root: None,
+        install_base: Some(used.clone()),
+    });
+    let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
+    assert_eq!(plan.bases.len(), 1, "{:?}", plan.bases);
+    assert_eq!(plan.bases[0].owner, ops::BaseOwner::Install);
+    ops::prune(&pool, &host, true, false).expect("prune");
+    assert!(!stale.exists());
+    assert!(used.exists());
+    assert!(
+        fresh.exists(),
+        "an install base touched within the hour stays"
+    );
+}
+
+#[test]
+fn prune_keeps_every_install_base_when_a_server_does_not_name_its_own() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    let stale = install_base(&roots, "stale");
+    host.serve(7, &fixture.cache.join("somewhere"));
+    ops::prune(&pool, &host, true, false).expect("prune");
+    assert!(stale.exists());
 }

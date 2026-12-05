@@ -66,10 +66,6 @@ pub(crate) const SHARE_ENV_VAR: &str = "DX_BUILD_SHARE";
 /// The bazel test env var.
 pub const BAZEL_TEST_ENV_VAR: &str = "BAZEL_TEST";
 
-pub(crate) const BYTES_PER_REMOTE_SLOT: u64 = 3 << 29;
-
-const EXTRA_SPACING: Duration = Duration::from_secs(10);
-
 const POLL: Duration = Duration::from_millis(200);
 
 const STALE: Duration = Duration::from_secs(30);
@@ -238,14 +234,7 @@ impl dx_process::Runner for SlotEnv<'_> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Sizing {
     pub count: usize,
-    pub extras: usize,
     pub pool: usize,
-}
-
-impl Sizing {
-    fn counted(&self) -> impl Iterator<Item = usize> {
-        (0..self.count).chain(self.pool..self.pool + self.extras)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -299,9 +288,6 @@ impl Ticket {
             forbidden.push(want.reserve.clone());
             if want.ready(dir) {
                 forbidden.push(want.base.clone());
-                if want.remote {
-                    forbidden.push(want.extras.clone());
-                }
             }
         }
         (count, forbidden)
@@ -311,8 +297,6 @@ impl Ticket {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Want {
     base: Range<usize>,
-    extras: Range<usize>,
-    remote: bool,
     reserve: Range<usize>,
 }
 
@@ -321,17 +305,13 @@ impl Want {
         Self {
             base: 0..usize::MAX,
             reserve: 0..usize::MAX,
-            extras: 0..usize::MAX,
-            remote: true,
         }
     }
 
-    fn of(layout: &Layout, remote: bool) -> Self {
+    fn of(layout: &Layout) -> Self {
         Self {
             base: 0..layout.count,
             reserve: layout.reserve.clone(),
-            extras: layout.extras.clone(),
-            remote,
         }
     }
 
@@ -340,22 +320,18 @@ impl Want {
             let (start, end) = value.split_once("..")?;
             Some(start.parse().ok()?..end.parse().ok()?)
         };
-        let (mut base, mut reserve, mut extras, mut remote) = (None, None, None, None);
+        let (mut base, mut reserve) = (None, None);
         for field in text.split_whitespace() {
             let (key, value) = field.split_once('=')?;
             match key {
                 "base" => base = range(value),
                 "reserve" => reserve = range(value),
-                "extras" => extras = range(value),
-                "remote" => remote = Some(value == "1"),
                 _ => return None,
             }
         }
         Some(Self {
             base: base?,
             reserve: reserve?,
-            extras: extras?,
-            remote: remote?,
         })
     }
 
@@ -377,11 +353,9 @@ impl Want {
     fn render(&self) -> String {
         let range = |r: &Range<usize>| format!("{}..{}", r.start, r.end);
         format!(
-            "base={} reserve={} extras={} remote={}\n",
+            "base={} reserve={}\n",
             range(&self.base),
-            range(&self.reserve),
-            range(&self.extras),
-            u8::from(self.remote)
+            range(&self.reserve)
         )
     }
 }
@@ -389,17 +363,16 @@ impl Want {
 #[derive(Clone, Debug)]
 struct Layout {
     count: usize,
-    extras: Range<usize>,
     reserve: Range<usize>,
 }
 
 impl Layout {
     fn counted(&self) -> impl Iterator<Item = usize> {
-        (0..self.count).chain(self.extras.clone())
+        0..self.count
     }
 
     fn named(&self) -> impl Iterator<Item = usize> {
-        (0..self.reserve.end.max(self.count)).chain(self.extras.clone())
+        0..self.reserve.end.max(self.count)
     }
 }
 
@@ -426,14 +399,12 @@ struct Admission<'a> {
     now: &'a dyn Fn() -> Instant,
     pause: PressurePause,
     pressure: Option<&'a dyn Pressure>,
-    remote: bool,
 }
 
 impl Admission<'static> {
     fn none() -> Self {
         Admission {
             pressure: None,
-            remote: false,
             pause: PressurePause::new(PRESSURE_WAIT),
             now: &Instant::now,
             deadline: None,
@@ -504,8 +475,6 @@ pub struct Gate {
     dir: PathBuf,
     count: usize,
     pool: usize,
-    extras: usize,
-    remote: bool,
     pressure: Arc<dyn Pressure>,
     clock: Clock,
     label: String,
@@ -580,7 +549,7 @@ struct Resources {
 
 impl Gate {
     fn admit(&self, waited: Duration, err: &mut dyn Write) -> Result<(), i32> {
-        let Some(&(ref workspace, ref limits)) = self.admission.as_ref().filter(|_| !self.remote)
+        let Some(&(ref workspace, ref limits)) = self.admission.as_ref()
         else {
             return Ok(());
         };
@@ -601,22 +570,10 @@ impl Gate {
         )
     }
 
-    #[must_use]
-    /// Extra.
-    #[inline]
-    pub fn extra(self, extras: usize, remote: bool) -> Self {
-        Self {
-            extras,
-            remote,
-            ..self
-        }
-    }
-
     fn from_args(
         workspace: &Path,
         env_get: &dyn Fn(&str) -> Option<String>,
         json: bool,
-        bazel_options: &[String],
         setting: BuildSlots,
         host: HostResources,
         args: &[OsString],
@@ -635,7 +592,6 @@ impl Gate {
         let Sizing {
             count,
             pool,
-            extras,
         } = sizing(
             setting,
             per_slot_scaled(memory, per_slot),
@@ -645,14 +601,6 @@ impl Gate {
         let read_user_rc =
             dx_process::rc::BazelRcPolicy::from_env(env_get, workspace, &read).read_user_rc;
         let startup = own_startup_options(args);
-        let remote = rc::sections::remote_execution(
-            env_get,
-            workspace,
-            &read,
-            read_user_rc,
-            startup.as_deref().unwrap_or_default(),
-            bazel_options,
-        );
         let paths = rc::sections::startup_output_paths(
             env_get,
             workspace,
@@ -678,12 +626,7 @@ impl Gate {
             ..Self::new(dir, count, workspace.display().to_string(), json)
                 .reserving(pool)
                 .slot_memory(per_slot)
-                .extra(extras, remote)
-                .with_pressure(Arc::new(HostPressure::new(if remote {
-                    BYTES_PER_REMOTE_SLOT
-                } else {
-                    per_slot
-                })))
+                .with_pressure(Arc::new(HostPressure::new(per_slot)))
                 .sharing(cpus, memory, reserved)
                 .reclaiming(move || dx_worktree::reclaim_for_build(&reclaim_in))
                 .reaping(move |workspaces, target| {
@@ -702,7 +645,6 @@ impl Gate {
         workspace: &Path,
         env_get: &dyn Fn(&str) -> Option<String>,
         json: bool,
-        bazel_options: &[String],
         setting: BuildSlots,
     ) -> Option<Self> {
         let args: Vec<OsString> = env::args_os().skip(1).collect();
@@ -711,7 +653,6 @@ impl Gate {
             workspace,
             env_get,
             json,
-            bazel_options,
             setting,
             host,
             &args,
@@ -736,7 +677,6 @@ impl Gate {
         Layout {
             count: self.count,
             reserve: self.count..self.pool,
-            extras: self.pool..self.pool + self.extras,
         }
     }
 
@@ -747,8 +687,6 @@ impl Gate {
             dir,
             count,
             pool: count,
-            extras: 0,
-            remote: false,
             pressure: Arc::new(NoSignal),
             clock: Clock(Arc::new(Instant::now)),
             label,
@@ -773,12 +711,7 @@ impl Gate {
             return Some(0);
         };
         let keep = kept_workspaces(&self.dir, layout.named(), &self.label);
-        let target = if self.remote {
-            BYTES_PER_REMOTE_SLOT
-        } else {
-            self.slot_bytes
-        };
-        Some((reaper.0)(&keep, target))
+        Some((reaper.0)(&keep, self.slot_bytes))
     }
 
     #[must_use]
@@ -878,7 +811,6 @@ impl Gate {
         let layout = self.layout();
         let admission = Admission {
             pressure: Some(&*self.pressure),
-            remote: self.remote,
             pause: PressurePause::new(PRESSURE_WAIT),
             now: &*self.clock.0,
             deadline: self
@@ -1374,13 +1306,6 @@ pub(crate) fn nested_reserve(workspace: &Path, env_get: &dyn Fn(&str) -> Option<
 }
 
 #[must_use]
-pub(crate) fn remote_slot_count(memory: u64, reserved: u64) -> usize {
-    usize::try_from(memory.saturating_sub(reserved) / BYTES_PER_REMOTE_SLOT)
-        .unwrap_or(MAX_SLOTS)
-        .clamp(1, MAX_SLOTS)
-}
-
-#[must_use]
 pub(crate) fn sizing(setting: BuildSlots, memory: u64, reserved: u64) -> Option<Sizing> {
     match setting {
         BuildSlots::Off => None,
@@ -1389,7 +1314,6 @@ pub(crate) fn sizing(setting: BuildSlots, memory: u64, reserved: u64) -> Option<
             Some(Sizing {
                 count,
                 pool: slot_count(memory, 0).max(count),
-                extras: remote_slot_count(memory, reserved).saturating_sub(count),
             })
         }
         BuildSlots::Count(count) => {
@@ -1398,7 +1322,6 @@ pub(crate) fn sizing(setting: BuildSlots, memory: u64, reserved: u64) -> Option<
             Some(Sizing {
                 count,
                 pool: count + width,
-                extras: 0,
             })
         }
     }
@@ -1449,7 +1372,7 @@ pub fn share_report(
     )?;
     let cpus = thread::available_parallelism().map_or(1, NonZeroUsize::get);
     let cpus = u64::try_from(cpus).unwrap_or(1);
-    let with_new = held(&dir, size.counted(), usize::MAX);
+    let with_new = held(&dir, 0..size.count, usize::MAX);
     Some(ShareReport {
         held: with_new - 1,
         count: size.count,
@@ -1705,7 +1628,6 @@ fn acquire_with(
     let layout = Layout {
         count,
         reserve: count..count,
-        extras: count..count,
     };
     acquire_reserving(
         dir,
@@ -1716,38 +1638,6 @@ fn acquire_with(
         on_poll,
         on_skip,
     )
-}
-
-fn extra_mark(dir: &Path) -> PathBuf {
-    dir.join("extra-granted")
-}
-
-fn extra_recent(dir: &Path) -> bool {
-    fs::metadata(extra_mark(dir))
-        .and_then(|meta| meta.modified())
-        .is_ok_and(|time| age(time) < EXTRA_SPACING)
-}
-
-fn extra_free(dir: &Path, extras: Range<usize>) -> bool {
-    extras
-        .into_iter()
-        .any(|index| matches!(lock_slot(&slot_path(dir, index), true), Ok(Some(_))))
-}
-
-fn take_extra(
-    dir: &Path,
-    extras: Range<usize>,
-    label: &str,
-    high: Option<bool>,
-    allowed: &dyn Fn(usize) -> bool,
-) -> Option<Slot> {
-    if extras.is_empty() || extra_recent(dir) || high != Some(false) {
-        return None;
-    }
-    let (taken, _) = scan(dir, extras, label, allowed);
-    let slot = taken.ok().flatten()?;
-    dx_atomic_fs::write_hint(extra_mark(dir), label);
-    Some(slot)
 }
 
 fn base_held_back(
@@ -1798,13 +1688,7 @@ fn pass_ahead(
     for &(ref path, ref error) in &skipped {
         on_skip(path, error);
     }
-    let taken = taken.ok().flatten().or_else(|| {
-        admission
-            .remote
-            .then(|| take_extra(dir, layout.extras.clone(), label, reading.get(), allowed))
-            .flatten()
-    });
-    let mut slot = taken?;
+    let mut slot = taken.ok().flatten()?;
     slot.reserve = held;
     Some(slot)
 }
@@ -1818,7 +1702,7 @@ fn acquire_reserving(
     on_poll: &mut dyn FnMut(),
     on_skip: &mut dyn FnMut(&Path, &io::Error),
 ) -> io::Result<Slot> {
-    let ticket = match enqueue_wanting(dir, label, &Want::of(layout, admission.remote)) {
+    let ticket = match enqueue_wanting(dir, label, &Want::of(layout)) {
         Ok(ticket) => Some(ticket),
         Err(error) => {
             if dir.is_dir() {
@@ -1873,11 +1757,6 @@ fn acquire_reserving(
                 for &(ref path, ref error) in &skipped {
                     on_skip(path, error);
                 }
-                let taken = taken.or_else(|| {
-                    admission.remote.then(|| {
-                        take_extra(dir, layout.extras.clone(), label, reading.get(), &|_| true)
-                    })?
-                });
                 if let Some(mut slot) = taken {
                     slot.reserve = held;
                     return Ok(slot);
@@ -1894,17 +1773,9 @@ fn acquire_reserving(
         if !announced {
             announced = true;
             let names = holder(dir, layout.named(), ahead);
-            let extras_paused = admission.remote
-                && reading.get() == Some(true)
-                && extra_free(dir, layout.extras.clone());
             let (message, reason) = if held_back {
                 (
                     format!("{names}; paused under memory pressure"),
-                    WaitReason::Pressure,
-                )
-            } else if extras_paused {
-                (
-                    format!("{names}; extra slots paused under memory pressure"),
                     WaitReason::Pressure,
                 )
             } else {

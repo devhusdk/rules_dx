@@ -220,14 +220,12 @@ slot is always taken, whatever the limit.
 When the host is under memory pressure and another run holds a slot, a waiting
 run may hold back from a free slot for up to 30 seconds.
 
-With a Bazel `--remote_executor`, dx offers more slots: one per 1.5 GiB of
-memory, at most 16. A run takes one of these extra slots only when no regular
-slot is free and the host is not under memory pressure:
+dx reads memory pressure like this:
 
-- Linux: `/proc/pressure/memory` `some avg10` is under 10. Without that file,
-  free memory is at least one slot's memory.
-- macOS: the kernel level `kern.memorystatus_vm_pressure_level` is 1.
-- Other hosts: no extra slots.
+- Linux: `/proc/pressure/memory` `some avg10` is 10 or more. Without that file,
+  free memory is under one slot's memory.
+- macOS: the kernel level `kern.memorystatus_vm_pressure_level` is 2 or 4.
+- Other hosts: no signal, so a waiting run never holds back.
 
 While a run holds a slot, dx adds `--local_resources=cpu=<n>` and
 `--local_resources=memory=<mb>` to Bazel `build`, `test`, `coverage` and `run`.

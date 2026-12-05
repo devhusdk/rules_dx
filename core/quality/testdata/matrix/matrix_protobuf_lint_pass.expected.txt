@@ -4,6 +4,10 @@ stages 1
 stage buf classes=protobuf sources=fixtures/v1/buf_lint_clean.proto
 completed_rounds 1
 convergence STABLE
-initial 0
-terminal 0
+initial 2
+initial WARNING buf COMMENT_MESSAGE fixtures/v1/buf_lint_clean.proto 42 80 fixable=false "Message \"Sample\" should have a non-empty comment for documentation."
+initial WARNING buf COMMENT_FIELD fixtures/v1/buf_lint_clean.proto 61 78 fixable=false "Field \"greet\" should have a non-empty comment for documentation."
+terminal 2
+terminal WARNING buf COMMENT_MESSAGE fixtures/v1/buf_lint_clean.proto 42 80 fixable=false "Message \"Sample\" should have a non-empty comment for documentation."
+terminal WARNING buf COMMENT_FIELD fixtures/v1/buf_lint_clean.proto 61 78 fixable=false "Field \"greet\" should have a non-empty comment for documentation."
 replacements 0

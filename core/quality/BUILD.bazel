@@ -13,7 +13,6 @@ load(":consumer_policy_tests.bzl", "consumer_policy_tests", "policy_config_tests
 load(":coverage_sources_tests.bzl", "coverage_sources_analysis_tests")
 load(":curated_defaults_tests.bzl", "curated_defaults_unit_tests")
 load(":dart_context_tests.bzl", "dart_context_unit_tests")
-load(":execution_requirements_tests.bzl", "execution_requirements_unit_tests")
 load(":fixtures.bzl", "real_source_target")
 load(":fixtures_tests.bzl", "fixtures_unit_tests")
 load(":link_requests_tests.bzl", "link_requests_analysis_tests")
@@ -44,7 +43,6 @@ exports_files([
     "core_aspects.json",
     "coverage_sources.bzl",
     "dart_context.bzl",
-    "execution_requirements.bzl",
     "family_hooks.bzl",
     "fortran_flags.bzl",
     "source_libraries.bzl",
@@ -170,8 +168,6 @@ policy_profile_analysis_tests(name = "policy_profile_analysis")
 curated_defaults_unit_tests(name = "curated_defaults_unit")
 
 pipeline_unit_tests(name = "pipeline_unit")
-
-execution_requirements_unit_tests(name = "execution_requirements_unit")
 
 tools_gen_unit_tests(name = "tools_gen_unit")
 
@@ -749,7 +745,6 @@ test_suite(
         ":compile_check_unit",
         ":curated_defaults_unit",
         ":dart_context_unit",
-        ":execution_requirements_unit",
         ":fixture_real_rust_converters_test",
         ":fixtures_unit",
         ":native_config_unit",

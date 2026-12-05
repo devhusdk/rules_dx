@@ -4,8 +4,10 @@ stages 1
 stage flatc classes=flatbuffers sources=matrix/flatbuffers_warning.fbs
 completed_rounds 1
 convergence STABLE
-initial 1
+initial 2
 initial WARNING flatc warning matrix/flatbuffers_warning.fbs 25 25 fixable=false "field names should be lowercase snake_case, got: camelCase"
-terminal 1
+initial ERROR flatc error matrix/flatbuffers_warning.fbs 34 34 fixable=false "treating warnings as errors, failed due to above warnings"
+terminal 2
 terminal WARNING flatc warning matrix/flatbuffers_warning.fbs 25 25 fixable=false "field names should be lowercase snake_case, got: camelCase"
+terminal ERROR flatc error matrix/flatbuffers_warning.fbs 34 34 fixable=false "treating warnings as errors, failed due to above warnings"
 replacements 0

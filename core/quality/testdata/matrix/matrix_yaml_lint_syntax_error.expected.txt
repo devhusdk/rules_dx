@@ -4,8 +4,10 @@ stages 1
 stage yamllint classes=yaml sources=matrix/yamllint_broken.yaml
 completed_rounds 1
 convergence STABLE
-initial 1
+initial 2
+initial WARNING yamllint key-ordering matrix/yamllint_broken.yaml 15 15 fixable=false "wrong ordering of key \"items\" in mapping"
 initial ERROR yamllint syntax matrix/yamllint_broken.yaml 28 28 fixable=false "syntax error: expected ',' or ']', but got '<stream end>'"
-terminal 1
+terminal 2
+terminal WARNING yamllint key-ordering matrix/yamllint_broken.yaml 15 15 fixable=false "wrong ordering of key \"items\" in mapping"
 terminal ERROR yamllint syntax matrix/yamllint_broken.yaml 28 28 fixable=false "syntax error: expected ',' or ']', but got '<stream end>'"
 replacements 0

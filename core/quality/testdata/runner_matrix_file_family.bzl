@@ -1970,7 +1970,6 @@ FILE_FAMILY_CASES = [
             "matrix/psscriptanalyzer_format_broken.ps1": "function f {\n",
         },
         size = "medium",
-        tags = ["no-remote-exec"],
     ),
     matrix_case(
         name = "matrix_powershell_format_crlf_fail",
@@ -1982,7 +1981,6 @@ FILE_FAMILY_CASES = [
             "matrix/psscriptanalyzer_format_crlf.ps1": "if ($a){\r\nWrite-Output 1}\r\n",
         },
         size = "medium",
-        tags = ["no-remote-exec"],
     ),
     matrix_case(
         name = "matrix_powershell_lint_profile",
@@ -1994,7 +1992,6 @@ FILE_FAMILY_CASES = [
             "matrix/psscriptanalyzer_profile_strict_lint.ps1": "$a = 1\nif ($a) {\n    Write-Host $a\n}\n",
         },
         config = "//core/quality/configs/psscriptanalyzer:config.psd1",
-        tags = ["no-remote-exec"],
     ),
     matrix_case(
         name = "matrix_powershell_format_profile",
@@ -2006,7 +2003,6 @@ FILE_FAMILY_CASES = [
             "matrix/psscriptanalyzer_profile_strict_format.ps1": "$a = 1\nif ($a) {\n  Write-Output $a\n}\n",
         },
         config = "//core/quality/configs/psscriptanalyzer:config.psd1",
-        tags = ["no-remote-exec"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_pass",

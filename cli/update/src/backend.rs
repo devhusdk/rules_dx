@@ -1,7 +1,3 @@
-use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, Selection};
-use dx_error::DxError;
-use std::path::Path;
-
 mod bazel;
 mod cabal;
 mod cargo;
@@ -19,38 +15,17 @@ mod ruby;
 mod swiftpm;
 mod uv;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum BackendPlan {
-    Run {
-        argv: Vec<String>,
-        env: Vec<(String, String)>,
-    },
-    Staged(StagedRun),
-    Sequence(Vec<Run>),
-    Noop,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Run {
-    pub argv: Vec<String>,
-    pub env: Vec<(String, String)>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum StagedTool {
-    GoModDownload,
-    MixDeps,
-    Rebar3,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct StagedRun {
-    pub tool: StagedTool,
-    pub argv_head: Vec<String>,
-    pub env: Vec<(String, String)>,
-    pub inputs: Vec<String>,
-    pub outputs: Vec<String>,
-}
+use dependency_sets::HexBackend;
+use dependency_sets::NpmBackend;
+use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, Selection};
+use dx_adopt::lock_hubs;
+use dx_error::DxError;
+use dx_process::rc;
+use dx_process::root_lock;
+use dx_process::shell;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::OnceLock;
 
 const GO_HOST_ENV: [&str; 9] = [
     "GOPROXY",
@@ -80,7 +55,119 @@ const UV_HOST_ENV: [&str; 11] = [
 
 const UV_HOST_ENV_REASON: &str = "unset UV_INDEX_URL, UV_EXTRA_INDEX_URL, UV_DEFAULT_INDEX, UV_INDEX, UV_FIND_LINKS, UV_NO_INDEX, UV_INDEX_STRATEGY, UV_CONFIG_FILE, UV_EXCLUDE_NEWER, UV_INSECURE_HOST and UV_NO_BUILD_ISOLATION: uv reads them from the environment even with --no-config, and they change which packages resolve";
 
+/// The uv bin var constant.
+pub const UV_BIN_VAR: &str = "DX_UV_BIN";
+
+/// The uv python var constant.
+pub const UV_PYTHON_VAR: &str = "DX_UV_PYTHON";
+
+/// The uv label constant.
+pub const UV_LABEL: &str = "@dx_tools//:uv";
+
+/// The uv version line constant.
+pub const UV_VERSION_LINE: &str = "uv 0.13.7";
+
+const UV_BIN_WHAT: &str = "the pinned uv 0.13.7 from @dx_tools//:uv";
+
+const UV_PYTHON_WHAT: &str = "a pinned Python interpreter";
+
+/// The yarn bin var constant.
+pub const YARN_BIN_VAR: &str = "DX_YARN_BIN";
+
+/// The npm bin var constant.
+pub const NPM_BIN_VAR: &str = "DX_NPM_BIN";
+
+/// The npm config env constant.
+pub const NPM_CONFIG_ENV: [&str; 2] = ["npm_config_globalconfig", "npm_config_userconfig"];
+
+const MAVEN_REPIN_ENV: [&str; 2] = ["REPIN", "RULES_JVM_EXTERNAL_REPIN"];
+
+const MAVEN_COURSIER_ENV: [&str; 5] = [
+    "COURSIER_MIRRORS",
+    "COURSIER_REPOSITORIES",
+    "COURSIER_CREDENTIALS",
+    "COURSIER_CONFIG_DIR",
+    "SCALA_CLI_CONFIG",
+];
+
+const GO_HOST_ENV_REASON: &str = "unset GOPROXY, GOPRIVATE, GONOPROXY, GONOSUMDB, GONOSUMCHECK, GOSUMDB, GOINSECURE, GOVCS and GOAUTH: go sets always use the default public proxy and checksum database, dx does not read go_deps.config(go_env=...), and private modules are not supported; host values can also weaken checksum verification";
+
+const MAVEN_ONE_PACKAGE: &str =
+    "maven pins are exact in MODULE.bazel; select the set without a package";
+
+const CARGO_CHECK_SELECTIVE: &str =
+    "crate_universe checks the whole lock file; select the set without a package";
+
+const CARGO_ONE_PACKAGE: &str = "crate_universe repins one crate per run; select one package per cargo set, or the set without a package";
+
+const CARGO_RESERVED: &str =
+    "crate_universe reads this crate name as a repin mode; select the set without a package";
+
+/// The downloader config env constant.
+pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
+
+const SWIFT_SCRIPT: &str = r#"dir=$1; apply=$2; shift 2; tmp=$(mktemp -d) || exit 1; cp -R "$dir"/. "$tmp"; (cd "$tmp" && "$@"); code=$?; if [ $code -eq 0 ] && ! cmp -s "$tmp/$state" "$dir/$state"; then if [ "$apply" = apply ]; then cp "$tmp/$state" "$dir/$state"; code=$?; else echo "$state is out of date; run dx update" >&2; code=1; fi; fi; rm -rf "$tmp"; exit $code"#;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+/// The backend plan type.
+pub enum BackendPlan {
+    /// The noop case.
+    Noop,
+    /// The run case.
+    Run {
+        /// The argv field.
+        argv: Vec<String>,
+        /// The env field.
+        env: Vec<(String, String)>,
+    },
+    /// The sequence case.
+    Sequence(Vec<Run>),
+    /// The staged case.
+    Staged(StagedRun),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+/// The run type.
+pub struct Run {
+    /// The argv field.
+    pub argv: Vec<String>,
+    /// The env field.
+    pub env: Vec<(String, String)>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// The staged tool type.
+pub enum StagedTool {
+    /// The go mod download case.
+    GoModDownload,
+    /// The mix deps case.
+    MixDeps,
+    /// The rebar3 case.
+    Rebar3,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+/// The staged run type.
+pub struct StagedRun {
+    /// The argv head field.
+    pub argv_head: Vec<String>,
+    /// The env field.
+    pub env: Vec<(String, String)>,
+    /// The inputs field.
+    pub inputs: Vec<String>,
+    /// The outputs field.
+    pub outputs: Vec<String>,
+    /// The tool field.
+    pub tool: StagedTool,
+}
+
 impl StagedRun {
+    /// Argv.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn argv(&self, scratch: &Path) -> Result<Vec<String>, BackendError> {
         let mut argv = self.argv_head.clone();
         match self.tool {
@@ -95,7 +182,7 @@ impl StagedRun {
                     .position(|arg| arg == "--")
                     .map_or(0, |at| at - 1);
                 let dir = scratch.join("out").to_string_lossy().into_owned();
-                let under = format!("--run_under=cd {} &&", dx_process::shell::quote(&dir));
+                let under = format!("--run_under=cd {} &&", shell::quote(&dir));
                 argv.insert(target, under);
             }
         }
@@ -103,6 +190,8 @@ impl StagedRun {
     }
 
     #[must_use]
+    /// Env.
+    #[inline]
     pub fn env(&self, scratch: &Path) -> Vec<(String, String)> {
         let mut env = self.env.clone();
         if self.tool == StagedTool::GoModDownload {
@@ -139,48 +228,179 @@ impl StagedRun {
     }
 
     #[must_use]
-    pub fn tool_name(&self) -> &'static str {
+    /// Inputs dir.
+    #[inline]
+    pub fn inputs_dir(&self, scratch: &Path) -> PathBuf {
+        scratch.join("out")
+    }
+
+    #[must_use]
+    /// Tool name.
+    #[inline]
+    pub const fn tool_name(&self) -> &'static str {
         match self.tool {
             StagedTool::GoModDownload => "go",
             StagedTool::MixDeps => "mix",
             StagedTool::Rebar3 => "rebar3",
         }
     }
-
-    #[must_use]
-    pub fn inputs_dir(&self, scratch: &Path) -> std::path::PathBuf {
-        scratch.join("out")
-    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// The backend error type.
 pub enum BackendError {
-    #[error("{detail}")]
-    Hubs { detail: String },
-    #[error("unsupported selective update for {set}: {reason}")]
-    Unsupported { set: String, reason: &'static str },
-    #[error(
-        "offline_required: cannot update {set} without network (re-run without --offline once connected)"
-    )]
-    OfflineRequired { set: String },
+    #[error("backend_unavailable: cannot run {tool} for {set}: set {var} to the absolute path of {what}; PATH is never searched{}", resolution_suffix(.detail))]
+    /// The backend unavailable case.
+    BackendUnavailable {
+        /// The set field.
+        set: String,
+        /// The tool field.
+        tool: &'static str,
+        /// The var field.
+        var: &'static str,
+        /// The what field.
+        what: &'static str,
+        /// The detail field.
+        detail: Option<String>,
+    },
     #[error(
         "frozen_locked: cannot change {set} resolution while frozen (re-run without --frozen to allow resolver changes)"
     )]
-    FrozenLocked { set: String },
-    #[error("invalid_path: cannot update {set}: {path} is not valid UTF-8")]
-    NonUtf8Path { set: String, path: String },
+    /// The frozen locked case.
+    FrozenLocked {
+        /// The set field.
+        set: String,
+    },
+    #[error("{detail}")]
+    /// The hubs case.
+    Hubs {
+        /// The detail field.
+        detail: String,
+    },
     #[error(
         "no_cache_dir: cannot run {tool} for {set}: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory"
     )]
-    NoCacheDir { set: String, tool: &'static str },
-    #[error("backend_unavailable: cannot run {tool} for {set}: set {var} to the absolute path of {what}; PATH is never searched{}", resolution_suffix(.detail))]
-    BackendUnavailable {
+    /// The no cache dir case.
+    NoCacheDir {
+        /// The set field.
         set: String,
+        /// The tool field.
         tool: &'static str,
-        var: &'static str,
-        what: &'static str,
-        detail: Option<String>,
     },
+    #[error("invalid_path: cannot update {set}: {path} is not valid UTF-8")]
+    /// The non utf8 path case.
+    NonUtf8Path {
+        /// The set field.
+        set: String,
+        /// The path field.
+        path: String,
+    },
+    #[error(
+        "offline_required: cannot update {set} without network (re-run without --offline once connected)"
+    )]
+    /// The offline required case.
+    OfflineRequired {
+        /// The set field.
+        set: String,
+    },
+    #[error("unsupported selective update for {set}: {reason}")]
+    /// The unsupported case.
+    Unsupported {
+        /// The set field.
+        set: String,
+        /// The reason field.
+        reason: &'static str,
+    },
+}
+
+impl BackendError {
+    #[must_use]
+    /// Code.
+    #[inline]
+    pub const fn code(&self) -> &'static str {
+        match *self {
+            Self::Unsupported { .. } => "unsupported",
+            Self::OfflineRequired { .. } => "offline_required",
+            Self::FrozenLocked { .. } => "frozen_locked",
+            Self::NonUtf8Path { .. } => "invalid_path",
+            Self::BackendUnavailable { .. } => "backend_unavailable",
+            Self::NoCacheDir { .. } => "no_cache_dir",
+            Self::Hubs { .. } => "setup_hubs",
+        }
+    }
+}
+
+impl From<BackendError> for DxError {
+    #[inline]
+    fn from(error: BackendError) -> Self {
+        match error {
+            BackendError::BackendUnavailable { .. } | BackendError::NoCacheDir { .. } => {
+                Self::infra(error.to_string())
+            }
+            BackendError::Hubs { .. }
+            | BackendError::Unsupported { .. }
+            | BackendError::OfflineRequired { .. }
+            | BackendError::FrozenLocked { .. }
+            | BackendError::NonUtf8Path { .. } => Self::failure(error.to_string()),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+/// The uv closure type.
+pub struct UvClosure {
+    /// The npm field.
+    pub npm: Option<String>,
+    /// The python field.
+    pub python: Option<String>,
+    /// The python detail field.
+    pub python_detail: Option<String>,
+    /// The uv field.
+    pub uv: Option<String>,
+    /// The uv detail field.
+    pub uv_detail: Option<String>,
+    /// The yarn field.
+    pub yarn: Option<String>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+/// The check plan type.
+pub enum CheckPlan {
+    /// The pinned case.
+    Pinned,
+    /// The run case.
+    Run {
+        /// The argv field.
+        argv: Vec<String>,
+        /// The env field.
+        env: Vec<(String, String)>,
+    },
+    /// The sequence case.
+    Sequence(Vec<Run>),
+    /// The staged case.
+    Staged(StagedRun),
+    /// The unavailable case.
+    Unavailable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+/// The dir run type.
+pub struct DirRun {
+    /// The argv field.
+    pub argv: Vec<String>,
+    /// The dir field.
+    pub dir: String,
+    /// The env field.
+    pub env: Vec<(String, String)>,
+}
+
+impl From<dx_adopt::AdoptError> for BackendError {
+    #[inline]
+    fn from(error: dx_adopt::AdoptError) -> Self {
+        Self::Hubs {
+            detail: error.to_string(),
+        }
+    }
 }
 
 fn resolution_suffix(detail: &Option<String>) -> String {
@@ -190,66 +410,12 @@ fn resolution_suffix(detail: &Option<String>) -> String {
         .unwrap_or_default()
 }
 
-impl BackendError {
-    #[must_use]
-    pub fn code(&self) -> &'static str {
-        match self {
-            BackendError::Unsupported { .. } => "unsupported",
-            BackendError::OfflineRequired { .. } => "offline_required",
-            BackendError::FrozenLocked { .. } => "frozen_locked",
-            BackendError::NonUtf8Path { .. } => "invalid_path",
-            BackendError::BackendUnavailable { .. } => "backend_unavailable",
-            BackendError::NoCacheDir { .. } => "no_cache_dir",
-            BackendError::Hubs { .. } => "setup_hubs",
-        }
-    }
-}
-
-impl From<BackendError> for DxError {
-    fn from(error: BackendError) -> Self {
-        match error {
-            BackendError::BackendUnavailable { .. } | BackendError::NoCacheDir { .. } => {
-                DxError::infra(error.to_string())
-            }
-            BackendError::Hubs { .. }
-            | BackendError::Unsupported { .. }
-            | BackendError::OfflineRequired { .. }
-            | BackendError::FrozenLocked { .. }
-            | BackendError::NonUtf8Path { .. } => DxError::failure(error.to_string()),
-        }
-    }
-}
-
-pub const UV_BIN_VAR: &str = "DX_UV_BIN";
-
-pub const UV_PYTHON_VAR: &str = "DX_UV_PYTHON";
-
-pub const UV_LABEL: &str = "@dx_tools//:uv";
-
 #[must_use]
+/// Uv python label.
+#[inline]
 pub fn uv_python_label() -> Option<&'static str> {
     dx_families::command("python", "python_interpreter")
 }
-
-pub const UV_VERSION_LINE: &str = "uv 0.13.7";
-
-const UV_BIN_WHAT: &str = "the pinned uv 0.13.7 from @dx_tools//:uv";
-
-const UV_PYTHON_WHAT: &str = "a pinned Python interpreter";
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct UvClosure {
-    pub uv: Option<String>,
-    pub python: Option<String>,
-    pub uv_detail: Option<String>,
-    pub python_detail: Option<String>,
-    pub yarn: Option<String>,
-    pub npm: Option<String>,
-}
-
-pub const YARN_BIN_VAR: &str = "DX_YARN_BIN";
-
-pub const NPM_BIN_VAR: &str = "DX_NPM_BIN";
 
 fn node_tool(
     set: &ResolvedSet,
@@ -258,8 +424,8 @@ fn node_tool(
     var: &'static str,
     what: &'static str,
 ) -> Result<String, BackendError> {
-    match path {
-        Some(path) if Path::new(path).is_absolute() => Ok(path.clone()),
+    match *path {
+        Some(ref path) if Path::new(path).is_absolute() => Ok(path.clone()),
         _ => Err(BackendError::BackendUnavailable {
             set: set.name.clone(),
             tool,
@@ -286,13 +452,15 @@ fn set_dir(workspace: &Path, set: &ResolvedSet) -> Result<String, BackendError> 
         "." => workspace.to_path_buf(),
         dir => workspace.join(dir),
     };
-    match path.to_str() {
-        Some(dir) => Ok(dir.to_owned()),
-        None => Err(BackendError::NonUtf8Path {
-            set: set.name.clone(),
-            path: path.display().to_string(),
-        }),
-    }
+    path.to_str().map_or_else(
+        || {
+            Err(BackendError::NonUtf8Path {
+                set: set.name.clone(),
+                path: path.display().to_string(),
+            })
+        },
+        |dir| Ok(dir.to_owned()),
+    )
 }
 
 fn configured_node_argv(
@@ -303,7 +471,7 @@ fn configured_node_argv(
 ) -> Result<Option<Vec<String>>, BackendError> {
     let dir = set_dir(workspace, set)?;
     match dependency_sets::npm_backend(set)? {
-        Some(dependency_sets::NpmBackend::Yarn) => {
+        Some(NpmBackend::Yarn) => {
             let yarn = node_tool(
                 set,
                 &closure.yarn,
@@ -317,7 +485,7 @@ fn configured_node_argv(
             argv.extend(command.iter().cloned());
             Ok(Some(argv))
         }
-        Some(dependency_sets::NpmBackend::Npm) => {
+        Some(NpmBackend::Npm) => {
             let npm = node_tool(set, &closure.npm, "npm", NPM_BIN_VAR, "an npm executable")?;
             let mut argv = vec![npm, "--prefix".to_owned(), dir];
             argv.extend(command.iter().cloned());
@@ -327,22 +495,10 @@ fn configured_node_argv(
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum CheckPlan {
-    Run {
-        argv: Vec<String>,
-        env: Vec<(String, String)>,
-    },
-    Pinned,
-    Unavailable,
-    Staged(StagedRun),
-    Sequence(Vec<Run>),
-}
-
-pub const NPM_CONFIG_ENV: [&str; 2] = ["npm_config_globalconfig", "npm_config_userconfig"];
-
 #[must_use]
-pub fn null_device() -> &'static str {
+/// Null device.
+#[inline]
+pub const fn null_device() -> &'static str {
     if cfg!(windows) { "NUL" } else { "/dev/null" }
 }
 
@@ -354,6 +510,8 @@ fn npm_env() -> Vec<(String, String)> {
 }
 
 #[must_use]
+/// Cargo env.
+#[inline]
 pub fn cargo_env(repin: &str, repository: &str) -> Vec<(String, String)> {
     let isolated = ("CARGO_BAZEL_ISOLATED".to_owned(), "true".to_owned());
     if repin == "false" {
@@ -371,6 +529,8 @@ pub fn cargo_env(repin: &str, repository: &str) -> Vec<(String, String)> {
 }
 
 #[must_use]
+/// Maven env.
+#[inline]
 pub fn maven_env(apply: bool) -> Vec<(String, String)> {
     if apply {
         vec![("RULES_JVM_EXTERNAL_REPIN".to_owned(), "1".to_owned())]
@@ -380,6 +540,8 @@ pub fn maven_env(apply: bool) -> Vec<(String, String)> {
 }
 
 #[must_use]
+/// Maven pin argv.
+#[inline]
 pub fn maven_pin_argv(head: &dx_process::BazelHead, repository: &str) -> Vec<String> {
     let pin_head = dx_process::BazelHead {
         settings: Vec::new(),
@@ -388,18 +550,8 @@ pub fn maven_pin_argv(head: &dx_process::BazelHead, repository: &str) -> Vec<Str
     bazel(&pin_head, "run", &[&format!("@{repository}//:pin")])
 }
 
-const MAVEN_REPIN_ENV: [&str; 2] = ["REPIN", "RULES_JVM_EXTERNAL_REPIN"];
-
-const MAVEN_COURSIER_ENV: [&str; 5] = [
-    "COURSIER_MIRRORS",
-    "COURSIER_REPOSITORIES",
-    "COURSIER_CREDENTIALS",
-    "COURSIER_CONFIG_DIR",
-    "SCALA_CLI_CONFIG",
-];
-
-const GO_HOST_ENV_REASON: &str = "unset GOPROXY, GOPRIVATE, GONOPROXY, GONOSUMDB, GONOSUMCHECK, GOSUMDB, GOINSECURE, GOVCS and GOAUTH: go sets always use the default public proxy and checksum database, dx does not read go_deps.config(go_env=...), and private modules are not supported; host values can also weaken checksum verification";
-
+/// Host env refusal.
+#[inline]
 pub fn host_env_refusal(
     set: &ResolvedSet,
     check: bool,
@@ -433,6 +585,8 @@ pub fn host_env_refusal(
 }
 
 #[must_use]
+/// Configured fetch argv.
+#[inline]
 pub fn configured_fetch_argv(
     head: &dx_process::BazelHead,
     repository: &str,
@@ -447,7 +601,10 @@ pub fn configured_fetch_argv(
     bazel(head, "fetch", &args)
 }
 
-fn set_repository<'a>(set: &'a ResolvedSet, reason: &'static str) -> Result<&'a str, BackendError> {
+fn set_repository<'input>(
+    set: &'input ResolvedSet,
+    reason: &'static str,
+) -> Result<&'input str, BackendError> {
     set.repository
         .as_deref()
         .ok_or_else(|| BackendError::Unsupported {
@@ -470,16 +627,9 @@ fn maven_repository(set: &ResolvedSet) -> Result<&str, BackendError> {
     )
 }
 
-const MAVEN_ONE_PACKAGE: &str =
-    "maven pins are exact in MODULE.bazel; select the set without a package";
-
-const CARGO_CHECK_SELECTIVE: &str =
-    "crate_universe checks the whole lock file; select the set without a package";
-const CARGO_ONE_PACKAGE: &str = "crate_universe repins one crate per run; select one package per cargo set, or the set without a package";
-const CARGO_RESERVED: &str =
-    "crate_universe reads this crate name as a repin mode; select the set without a package";
-
 #[must_use]
+/// Cargo reserved repin.
+#[inline]
 pub fn cargo_reserved_repin(name: &str) -> bool {
     const WORDS: [&str; 13] = [
         "eager",
@@ -512,12 +662,16 @@ fn configured_pnpm_argv(
 }
 
 #[must_use]
+/// Pnpm label.
+#[inline]
 pub fn pnpm_label() -> String {
     let hub = dx_families::hub("pnpm").map_or("", |hub| hub.hub.as_str());
     format!("@{hub}//:pnpm")
 }
 
 #[must_use]
+/// Pnpm run argv.
+#[inline]
 pub fn pnpm_run_argv(
     head: &dx_process::BazelHead,
     offline: bool,
@@ -546,22 +700,25 @@ pub fn pnpm_run_argv(
 }
 
 #[must_use]
+/// Resolver build argv.
+#[inline]
 pub fn resolver_build_argv(head: &dx_process::BazelHead, resolvers: &[&str]) -> Vec<String> {
     bazel(head, "build", resolvers)
 }
 
 #[must_use]
+/// Resolver run argv.
+#[inline]
 pub fn resolver_run_argv(head: &dx_process::BazelHead, resolver: &str, dir: &str) -> Vec<String> {
     bazel(head, "run", &[resolver, "--", "--dir", dir])
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DirRun {
-    pub argv: Vec<String>,
-    pub env: Vec<(String, String)>,
-    pub dir: String,
-}
-
+/// Plan configured bazel lock.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn plan_configured_bazel_lock(
     set: &ResolvedSet,
     offline: bool,
@@ -590,7 +747,7 @@ pub fn plan_configured_bazel_lock(
     }
     if set.dir == "." {
         return Ok(DirRun {
-            argv: dx_process::root_lock::argv(head),
+            argv: root_lock::argv(head),
             env: Vec::new(),
             dir: ".".to_owned(),
         });
@@ -610,6 +767,12 @@ pub fn plan_configured_bazel_lock(
     })
 }
 
+/// Plan ruby lock.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn plan_ruby_lock(
     workspace: &Path,
     set: &ResolvedSet,
@@ -644,14 +807,14 @@ pub fn plan_ruby_lock(
     })
 }
 
-pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
-
 #[must_use]
+/// Resolver env.
+#[inline]
 pub fn resolver_env(workspace: &Path, head: &dx_process::BazelHead) -> Vec<(String, String)> {
     dx_process::downloader_config(
         &|name| std::env::var(name).ok(),
         workspace,
-        &dx_process::rc::read_file,
+        &rc::read_file,
         dx_process::current().read_user_rc,
         &head.startup,
         &head.options,
@@ -670,10 +833,10 @@ fn with_env(env: &mut Vec<(String, String)>, extra: &[(String, String)]) {
 }
 
 fn plan_with_env(mut plan: BackendPlan, extra: &[(String, String)]) -> BackendPlan {
-    match &mut plan {
-        BackendPlan::Run { env, .. } => with_env(env, extra),
-        BackendPlan::Staged(run) => with_env(&mut run.env, extra),
-        BackendPlan::Sequence(runs) => runs
+    match plan {
+        BackendPlan::Run { ref mut env, .. } => with_env(env, extra),
+        BackendPlan::Staged(ref mut run) => with_env(&mut run.env, extra),
+        BackendPlan::Sequence(ref mut runs) => runs
             .iter_mut()
             .for_each(|run| with_env(&mut run.env, extra)),
         BackendPlan::Noop => {}
@@ -682,10 +845,10 @@ fn plan_with_env(mut plan: BackendPlan, extra: &[(String, String)]) -> BackendPl
 }
 
 fn check_with_env(mut plan: CheckPlan, extra: &[(String, String)]) -> CheckPlan {
-    match &mut plan {
-        CheckPlan::Run { env, .. } => with_env(env, extra),
-        CheckPlan::Staged(run) => with_env(&mut run.env, extra),
-        CheckPlan::Sequence(runs) => runs
+    match plan {
+        CheckPlan::Run { ref mut env, .. } => with_env(env, extra),
+        CheckPlan::Staged(ref mut run) => with_env(&mut run.env, extra),
+        CheckPlan::Sequence(ref mut runs) => runs
             .iter_mut()
             .for_each(|run| with_env(&mut run.env, extra)),
         CheckPlan::Pinned | CheckPlan::Unavailable => {}
@@ -693,6 +856,12 @@ fn check_with_env(mut plan: CheckPlan, extra: &[(String, String)]) -> CheckPlan 
     plan
 }
 
+/// Plan configured.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn plan_configured(
     workspace: &Path,
     set: &ResolvedSet,
@@ -736,6 +905,12 @@ fn plan_backend(
     }
 }
 
+/// Check configured.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn check_configured(
     workspace: &Path,
     set: &ResolvedSet,
@@ -796,49 +971,46 @@ fn no_backend(set: &ResolvedSet) -> BackendError {
 }
 
 fn hex_lock_missing() -> Result<&'static str, BackendError> {
-    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    static TEXT: OnceLock<String> = OnceLock::new();
     if let Some(text) = TEXT.get() {
         return Ok(text);
     }
     let text = format!(
         "a hex set must list {} in locks; rebar.lock sets are not refreshed",
-        dx_adopt::lock_hubs::lock_of("hex")?
+        lock_hubs::lock_of("hex")?
     );
     Ok(TEXT.get_or_init(|| text))
 }
 
 fn hex_whole_lock() -> Result<&'static str, BackendError> {
-    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    static TEXT: OnceLock<String> = OnceLock::new();
     if let Some(text) = TEXT.get() {
         return Ok(text);
     }
     let text = format!(
         "mix deps.get checks the whole {}; select the set without a package",
-        dx_adopt::lock_hubs::lock_of("hex")?
+        lock_hubs::lock_of("hex")?
     );
     Ok(TEXT.get_or_init(|| text))
 }
 
 fn go_sum_missing() -> Result<&'static str, BackendError> {
-    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    static TEXT: OnceLock<String> = OnceLock::new();
     if let Some(text) = TEXT.get() {
         return Ok(text);
     }
-    let text = format!(
-        "a go set must list {} in locks",
-        dx_adopt::lock_hubs::lock_of("go")?
-    );
+    let text = format!("a go set must list {} in locks", lock_hubs::lock_of("go")?);
     Ok(TEXT.get_or_init(|| text))
 }
 
 fn go_whole_graph() -> Result<&'static str, BackendError> {
-    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    static TEXT: OnceLock<String> = OnceLock::new();
     if let Some(text) = TEXT.get() {
         return Ok(text);
     }
     let text = format!(
         "go sums cover the whole module graph; edit the require in {} and run `dx update <set>`",
-        dx_adopt::lock_hubs::manifest_of("go")?
+        lock_hubs::manifest_of("go")?
     );
     Ok(TEXT.get_or_init(|| text))
 }
@@ -857,7 +1029,7 @@ fn go_staged(
         settings: Vec::new(),
         ..head.clone()
     };
-    let go_sum = dx_adopt::lock_hubs::lock_of("go")?;
+    let go_sum = lock_hubs::lock_of("go")?;
     let sum_missing = go_sum_missing()?;
     let sum = set
         .locks
@@ -880,7 +1052,7 @@ fn go_staged(
 }
 
 fn is_rebar(set: &ResolvedSet) -> Result<bool, BackendError> {
-    Ok(dependency_sets::hex_backend(set)? == Some(dependency_sets::HexBackend::Rebar3))
+    Ok(dependency_sets::hex_backend(set)? == Some(HexBackend::Rebar3))
 }
 
 fn hex_staged(
@@ -975,8 +1147,8 @@ fn closure_path(
     var: &'static str,
     what: &'static str,
 ) -> Result<String, BackendError> {
-    match path {
-        Some(path) if Path::new(path).is_absolute() => Ok(path.clone()),
+    match *path {
+        Some(ref path) if Path::new(path).is_absolute() => Ok(path.clone()),
         _ => Err(BackendError::BackendUnavailable {
             set: name.to_owned(),
             tool: "uv",
@@ -996,6 +1168,12 @@ fn configured_uv_argv(
     uv_lock_argv(&set.name, &set.dir, closure, check, offline)
 }
 
+/// Uv lock argv.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn uv_lock_argv(
     name: &str,
     dir: &str,
@@ -1037,6 +1215,8 @@ pub fn uv_lock_argv(
 }
 
 #[must_use]
+/// Runs bazel.
+#[inline]
 pub fn runs_bazel(argv: &[String]) -> bool {
     argv.first()
         .is_some_and(|program| program == dx_process::launcher_argv0())
@@ -1053,7 +1233,7 @@ fn carton_argv(
     command: &[&str],
 ) -> Result<Vec<String>, BackendError> {
     let dir = set_dir(workspace, set)?;
-    let under = format!("--run_under=cd {} &&", dx_process::shell::quote(&dir));
+    let under = format!("--run_under=cd {} &&", shell::quote(&dir));
     let mut argv = bazel(
         head,
         "run",
@@ -1071,7 +1251,7 @@ fn composer_argv(
     command: &[&str],
 ) -> Result<Vec<String>, BackendError> {
     let dir = set_dir(workspace, set)?;
-    let under = format!("--run_under=cd {} &&", dx_process::shell::quote(&dir));
+    let under = format!("--run_under=cd {} &&", shell::quote(&dir));
     let mut argv = bazel(head, "run", &[&under, label, "--"]);
     argv.extend(strings(command));
     Ok(argv)
@@ -1091,13 +1271,12 @@ fn composer_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError
 }
 
 fn tool_cache(set: &ResolvedSet, tool: &'static str, name: &str) -> Result<String, BackendError> {
-    let cache =
-        dx_process::rc::user_cache_dir(&|var| std::env::var(var).ok()).ok_or_else(|| {
-            BackendError::NoCacheDir {
-                set: set.name.clone(),
-                tool,
-            }
-        })?;
+    let cache = rc::user_cache_dir(&|var| std::env::var(var).ok()).ok_or_else(|| {
+        BackendError::NoCacheDir {
+            set: set.name.clone(),
+            tool,
+        }
+    })?;
     let path = cache.join("dx").join("update").join(tool).join(name);
     path.to_str()
         .map(str::to_owned)
@@ -1106,8 +1285,6 @@ fn tool_cache(set: &ResolvedSet, tool: &'static str, name: &str) -> Result<Strin
             path: path.to_string_lossy().into_owned(),
         })
 }
-
-const SWIFT_SCRIPT: &str = r#"dir=$1; apply=$2; shift 2; tmp=$(mktemp -d) || exit 1; cp -R "$dir"/. "$tmp"; (cd "$tmp" && "$@"); code=$?; if [ $code -eq 0 ] && ! cmp -s "$tmp/$state" "$dir/$state"; then if [ "$apply" = apply ]; then cp "$tmp/$state" "$dir/$state"; code=$?; else echo "$state is out of date; run dx update" >&2; code=1; fi; fi; rm -rf "$tmp"; exit $code"#;
 
 fn swift_identity(name: &str) -> String {
     name.rsplit('/').next().unwrap_or(name).to_ascii_lowercase()
@@ -1124,8 +1301,8 @@ fn swift_argv(
     let mode = if apply { "apply" } else { "check" };
     let under = format!(
         "--run_under=sh -c 'state={}; {SWIFT_SCRIPT}' sh {} {mode}",
-        dx_adopt::lock_hubs::state_of("swiftpm")?,
-        dx_process::shell::quote(&dir)
+        lock_hubs::state_of("swiftpm")?,
+        shell::quote(&dir)
     );
     let mut argv = bazel(
         head,
@@ -1157,7 +1334,7 @@ fn opam_argv(
     command: &[&str],
 ) -> Result<Vec<String>, BackendError> {
     let dir = set_dir(workspace, set)?;
-    let under = format!("--run_under=cd {} &&", dx_process::shell::quote(&dir));
+    let under = format!("--run_under=cd {} &&", shell::quote(&dir));
     let mut argv = bazel(
         head,
         "run",
@@ -1198,14 +1375,6 @@ fn bazel(head: &dx_process::BazelHead, verb: &str, args: &[&str]) -> Vec<String>
     let mut argv = head.argv(verb);
     argv.extend(strings(args));
     argv
-}
-
-impl From<dx_adopt::AdoptError> for BackendError {
-    fn from(error: dx_adopt::AdoptError) -> Self {
-        Self::Hubs {
-            detail: error.to_string(),
-        }
-    }
 }
 
 #[cfg(test)]

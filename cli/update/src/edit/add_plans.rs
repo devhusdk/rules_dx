@@ -1,6 +1,12 @@
+use core::fmt::Write as _;
 use dx_error::DxError;
 
 use crate::edit::request::plans::{JsonScan, NPM_SECTIONS, paket_tokens};
+use core::slice::SliceIndex;
+use serde_json::Map;
+use serde_json::Value;
+use toml_edit::Array;
+use toml_edit::Item;
 
 fn line_ending(content: &str) -> &'static str {
     if content.contains("\r\n") {
@@ -28,8 +34,10 @@ pub(super) fn insert_cargo_dependency(
         )));
     }
     let keys: Vec<String> = table.iter().map(|(key, _)| key.to_owned()).collect();
-    let sorted = keys.windows(2).all(|pair| matches!(pair, [a, b] if a <= b));
-    table.insert(package, toml_edit::value(version));
+    let sorted = keys
+        .windows(2)
+        .all(|pair| matches!(pair, [lhs, rhs] if lhs <= rhs));
+    drop(table.insert(package, toml_edit::value(version)));
     if sorted && !keys.is_empty() {
         table.sort_values();
     }
@@ -54,7 +62,7 @@ pub(super) fn insert_npm_dependency(
     version: &str,
 ) -> Result<String, DxError> {
     let bad = |_| DxError::failure("manifest is not valid JSON");
-    let root: serde_json::Value = serde_json::from_str(content).map_err(bad)?;
+    let root: Value = serde_json::from_str(content).map_err(bad)?;
     let Some(root_object) = root.as_object() else {
         return Err(DxError::failure("manifest root is not an object"));
     };
@@ -76,7 +84,7 @@ pub(super) fn insert_npm_dependency(
     };
     let unit = line_indent(content, last_root_value)?;
     let multiline = part(content, root_open..root_close)?.contains('\n');
-    let out = if let Some(&(_, at)) = members.iter().find(|(name, _)| name == "dependencies") {
+    let out = if let Some(&(_, at)) = members.iter().find(|member| member.0 == "dependencies") {
         if !part(content, at..)?.starts_with('{') {
             return Err(DxError::failure("dependency section is not an object"));
         }
@@ -107,7 +115,7 @@ pub(super) fn insert_npm_dependency(
             format!(
                 "{}{entry}{}",
                 part(content, ..at)?,
-                part(content, close + 1..)?
+                part(content, close.saturating_add(1)..)?
             )
         }
     } else {
@@ -118,12 +126,11 @@ pub(super) fn insert_npm_dependency(
         };
         let before_dev = members
             .iter()
-            .position(|(name, _)| name == "devDependencies")
+            .position(|member| member.0 == "devDependencies")
             .filter(|index| *index > 0);
-        let after = match before_dev.and_then(|index| members.get(index - 1)) {
-            Some(member) => member.1,
-            None => last_root_value,
-        };
+        let after = before_dev
+            .and_then(|index| members.get(index.saturating_sub(1)))
+            .map_or(last_root_value, |member| member.1);
         scan.at = after;
         scan.skip_value()
             .map_err(|error| DxError::failure(format!("manifest is not valid JSON: {error}")))?;
@@ -135,19 +142,16 @@ pub(super) fn insert_npm_dependency(
         };
         splice(content, end, &entry)?
     };
-    let reparsed: serde_json::Value = serde_json::from_str(&out)
+    let reparsed: Value = serde_json::from_str(&out)
         .map_err(|error| DxError::failure(format!("edit did not round-trip: {error}")))?;
     let mut expected = root_object.clone();
     let deps = expected
         .entry("dependencies")
-        .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
+        .or_insert_with(|| Value::Object(Map::new()));
     if let Some(deps) = deps.as_object_mut() {
-        deps.insert(
-            package.to_owned(),
-            serde_json::Value::String(version.to_owned()),
-        );
+        drop(deps.insert(package.to_owned(), Value::String(version.to_owned())));
     }
-    if reparsed != serde_json::Value::Object(expected) {
+    if reparsed != Value::Object(expected) {
         return Err(DxError::failure("edit did not round-trip"));
     }
     let declared = NPM_SECTIONS
@@ -155,7 +159,7 @@ pub(super) fn insert_npm_dependency(
         .filter(|section| {
             reparsed
                 .get(**section)
-                .and_then(|s| s.get(package))
+                .and_then(|text| text.get(package))
                 .is_some()
         })
         .count();
@@ -176,17 +180,17 @@ fn leading_whitespace(line: &str) -> Result<&str, DxError> {
         .ok_or_else(|| DxError::failure("line has no indent prefix"))
 }
 
-fn part<R: std::slice::SliceIndex<str, Output = str>>(
-    content: &str,
-    range: R,
-) -> Result<&str, DxError> {
+fn part<R>(content: &str, range: R) -> Result<&str, DxError>
+where
+    R: SliceIndex<str, Output = str>,
+{
     content
         .get(range)
         .ok_or_else(|| DxError::failure("edit offset is out of range"))
 }
 
 fn splice(content: &str, at: usize, text: &str) -> Result<String, DxError> {
-    let mut out = String::with_capacity(content.len() + text.len());
+    let mut out = String::with_capacity(content.len().saturating_add(text.len()));
     out.push_str(part(content, ..at)?);
     out.push_str(text);
     out.push_str(part(content, at..)?);
@@ -203,11 +207,12 @@ pub(super) fn insert_paket_dependency(
     let mut offset = 0usize;
     for line in content.split_inclusive('\n') {
         let start = offset;
-        offset += line.len();
+        offset = offset.saturating_add(line.len());
         let tokens = paket_tokens(line);
-        let Some((_, _, kind)) = tokens.first() else {
+        let Some(first) = tokens.first() else {
             continue;
         };
+        let kind = &first.2;
         if kind.eq_ignore_ascii_case("group") {
             break;
         }
@@ -222,7 +227,7 @@ pub(super) fn insert_paket_dependency(
     };
     let eol = line_ending(content);
     let indent = leading_whitespace(line)?;
-    let end = start + line.len();
+    let end = start.saturating_add(line.len());
     let mut entry = String::new();
     if !line.ends_with('\n') {
         entry.push_str(eol);
@@ -231,7 +236,7 @@ pub(super) fn insert_paket_dependency(
     if anchor.is_none() {
         entry.push_str(eol);
     }
-    entry.push_str(&format!("{indent}nuget {package} {version}{eol}"));
+    write!(entry, "{indent}nuget {package} {version}{eol}").unwrap_or_default();
     splice(content, end, &entry)
 }
 
@@ -245,11 +250,11 @@ pub(super) fn insert_pyproject_dependency(
         .map_err(|error| DxError::failure(format!("manifest is not valid TOML: {error}")))?;
     let project = doc
         .get_mut("project")
-        .and_then(toml_edit::Item::as_table_like_mut)
+        .and_then(Item::as_table_like_mut)
         .ok_or_else(|| DxError::failure("no [project] table"))?;
     let item = project
         .entry("dependencies")
-        .or_insert_with(|| toml_edit::value(toml_edit::Array::new()));
+        .or_insert_with(|| toml_edit::value(Array::new()));
     let Some(array) = item.as_array_mut() else {
         return Err(DxError::failure("[project].dependencies is not an array"));
     };
@@ -286,7 +291,7 @@ pub(super) fn insert_pyproject_dependency(
                 .map(|array| {
                     array
                         .iter()
-                        .any(|v| v.as_str() == Some(requirement.as_str()))
+                        .any(|value| value.as_str() == Some(requirement.as_str()))
                 })
         })
         .unwrap_or(false);
@@ -307,7 +312,7 @@ pub(super) fn insert_gem(content: &str, package: &str, version: &str) -> Result<
     let mut at = content.len();
     let mut offset = 0usize;
     for line in content.split_inclusive('\n') {
-        offset += line.len();
+        offset = offset.saturating_add(line.len());
         if line.starts_with("gem ") {
             at = offset;
         }
@@ -316,7 +321,7 @@ pub(super) fn insert_gem(content: &str, package: &str, version: &str) -> Result<
     if at == content.len() && !content.is_empty() && !content.ends_with('\n') {
         entry.push_str(eol);
     }
-    entry.push_str(&format!("gem \"{package}\", \"~> {requirement}\"{eol}"));
+    write!(entry, "gem \"{package}\", \"~> {requirement}\"{eol}").unwrap_or_default();
     if at < content.len() && !part(content, ..at)?.ends_with('\n') {
         entry.insert_str(0, eol);
     }

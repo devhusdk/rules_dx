@@ -1,13 +1,17 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
+use alloc::collections::BTreeMap;
+use core::cmp::Ordering;
 use dx_module_bazel::{ModuleFile, Value, compare_module_versions};
-use std::cmp::Ordering;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://bcr.bazel.build";
 
 const SKIPPED_OVERRIDES: [&str; 3] = ["local_path_override", "git_override", "archive_override"];
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     module: &ModuleFile,
@@ -18,10 +22,9 @@ pub fn outdated(
 ) -> Findings {
     let mut found = Findings::default();
     for call in module.calls_named("bazel_dep") {
-        let Some(Value::Str(name)) = call.arg("name") else {
+        let Some(name) = call.str("name") else {
             continue;
         };
-        let name = name.value.as_str();
         if !wanted(only, name) || is_skipped(module, name) {
             continue;
         }
@@ -64,6 +67,12 @@ pub fn outdated(
     found
 }
 
+/// Latest stable.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     newest(
         &fetch.get(&format!("{base}/modules/{name}/metadata.json"))?,
@@ -71,26 +80,31 @@ pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String
     )
 }
 
+/// Newest snapshot.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn newest_snapshot(
     module: &ModuleFile,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Result<String, DxError> {
-    let mut newest = std::collections::BTreeMap::new();
+    let mut newest = BTreeMap::new();
     for call in module.calls_named("bazel_dep") {
-        let Some(Value::Str(name)) = call.arg("name") else {
+        let Some(name) = call.str("name") else {
             continue;
         };
-        let name = name.value.as_str();
         if is_skipped(module, name) {
             continue;
         }
         let version = latest_stable(name, base, fetch)
             .map_err(|error| DxError::failure(format!("{name}: {error}")))?;
-        newest.insert(name.to_owned(), version);
+        drop(newest.insert(name.to_owned(), version));
     }
-    let mut text =
-        serde_json::to_string_pretty(&newest).map_err(|e| DxError::failure(e.to_string()))?;
+    let mut text = serde_json::to_string_pretty(&newest)
+        .map_err(|error| DxError::failure(error.to_string()))?;
     text.push('\n');
     Ok(text)
 }
@@ -115,7 +129,7 @@ fn is_skipped(module: &ModuleFile, name: &str) -> bool {
 
 fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
     let metadata: serde_json::Value =
-        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
+        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let versions = metadata
         .get("versions")
         .and_then(serde_json::Value::as_array)
@@ -123,9 +137,12 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
     let yanked = metadata.get("yanked_versions");
     versions
         .iter()
-        .filter_map(|v| v.as_str())
-        .filter(|v| (prereleases || !v.contains('-')) && yanked.and_then(|y| y.get(*v)).is_none())
-        .max_by(|a, b| compare_module_versions(a, b))
+        .filter_map(|value| value.as_str())
+        .filter(|value| {
+            (prereleases || !value.contains('-'))
+                && yanked.and_then(|other| other.get(*value)).is_none()
+        })
+        .max_by(|first, second| compare_module_versions(first, second))
         .map(str::to_owned)
         .ok_or_else(|| DxError::failure("no stable version"))
 }
@@ -191,7 +208,7 @@ mod tests {
                 tags: None,
             }]
         );
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
@@ -224,11 +241,11 @@ mod tests {
             found
                 .candidates
                 .iter()
-                .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+                .map(|ch| (ch.package.as_str(), ch.current.as_str(), ch.latest.as_str()))
                 .collect::<Vec<_>>(),
             [("rules_x", "1.0.0", "1.2.0")]
         );
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
@@ -267,7 +284,7 @@ mod tests {
             DEFAULT_BASE,
             &|_: &str| Err(DxError::failure("HTTP 404")),
         );
-        assert_eq!(found.candidates, [] as [crate::discover::Candidate; 0]);
+        assert_eq!(found.candidates, Vec::<Candidate>::new());
         assert_eq!(found.errors[0].package, "rules_x");
         assert_eq!(found.errors[0].reason, "HTTP 404");
     }

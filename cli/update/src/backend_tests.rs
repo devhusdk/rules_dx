@@ -1,4 +1,14 @@
 use super::*;
+use dx_process::BazelHead;
+use dx_process::rc;
+use std::env;
+use std::ffi::OsStr;
+
+const COMPOSER_LOCKS: [&str; 2] = ["php/composer.lock.json", "php/composer.lock"];
+
+const JULIA_BUILD: &str = "julia_pkg_resolve(name = \"resolve\")\njulia_pkg_resolve_test(name = \"resolve_test\", resolver = \":resolve\")\n";
+
+const FLUTTER_PUBSPEC: &str = "dependencies:\n  flutter:\n    sdk: flutter\n";
 
 fn ws() -> &'static Path {
     Path::new("/dx-workspace")
@@ -17,8 +27,8 @@ fn scratch_arg(rel: &str) -> String {
     path.to_string_lossy().into_owned()
 }
 
-fn no_head() -> dx_process::BazelHead {
-    dx_process::BazelHead::default()
+fn no_head() -> BazelHead {
+    BazelHead::default()
 }
 
 #[test]
@@ -155,8 +165,9 @@ fn assert_uv_argv(argv: &[String], check: bool, offline: bool) {
         "{argv:?}"
     );
     let paired = |flag: &str, value: String| {
-        argv.windows(2)
-            .any(|pair| pair.first().is_some_and(|f| f == flag) && pair.get(1) == Some(&value))
+        argv.windows(2).any(|pair| {
+            pair.first().is_some_and(|file| file == flag) && pair.get(1) == Some(&value)
+        })
     };
     assert!(
         paired("--directory", "apps/frontend".to_owned()),
@@ -269,7 +280,7 @@ fn configured_uv_without_a_pinned_closure_is_unavailable() {
 #[test]
 fn configured_bazel_lock_plans_a_nested_mod_deps() {
     let set = bazel_set("tools", "tools/MODULE.bazel.lock");
-    let head = dx_process::BazelHead {
+    let head = BazelHead {
         startup: vec!["--output_base=/x".to_owned()],
         options: vec!["--config=ci".to_owned()],
         settings: Vec::new(),
@@ -337,10 +348,7 @@ fn ruby_lock_runs_the_pinned_resolver_on_the_gemfile_dir() {
     )
     .expect("plan");
     assert_eq!(plan.dir, "app");
-    assert_eq!(
-        plan.env,
-        [] as [(std::string::String, std::string::String); 0]
-    );
+    assert_eq!(plan.env, Vec::<(String, String)>::new());
     let resolver = "@rules_dx//ruby/private/tools/lock";
     let tail = plan.argv.iter().position(|arg| arg == resolver);
     let tail = &plan.argv[tail.expect("resolver target")..];
@@ -410,8 +418,6 @@ fn composer_update(
         &UvClosure::default(),
     )
 }
-
-const COMPOSER_LOCKS: [&str; 2] = ["php/composer.lock.json", "php/composer.lock"];
 
 #[test]
 fn composer_update_runs_the_lock_step() {
@@ -491,8 +497,8 @@ fn composer_check_validates_the_lock() {
             "--no-check-publish"
         ]
     );
-    assert!(env.iter().any(|(name, _)| name == "COMPOSER_HOME"));
-    let cache = dx_process::rc::user_cache_dir(&|var| std::env::var(var).ok()).expect("cache");
+    assert!(env.iter().any(|entry| entry.0 == "COMPOSER_HOME"));
+    let cache = rc::user_cache_dir(&|var| env::var(var).ok()).expect("cache");
     for (name, value) in &env {
         assert!(Path::new(value).starts_with(&cache), "{name}={value}");
     }
@@ -564,7 +570,12 @@ fn cpan_update_runs_carton_then_the_lock_step() {
             "Try::Tiny"
         ]
     );
-    assert!(runs[0].env.iter().any(|(name, _)| name == "PERL_CARTON_PATH"));
+    assert!(
+        runs[0]
+            .env
+            .iter()
+            .any(|(name, _)| name == "PERL_CARTON_PATH")
+    );
     let step = &runs[1].argv;
     assert_eq!(
         step[step.len() - 4..step.len() - 1],
@@ -630,8 +641,6 @@ fn julia_set() -> ResolvedSet {
     }
 }
 
-const JULIA_BUILD: &str = "julia_pkg_resolve(name = \"resolve\")\njulia_pkg_resolve_test(name = \"resolve_test\", resolver = \":resolve\")\n";
-
 fn julia_workspace(build: &str) -> dx_test_scratch::TempDir {
     let dir = dx_test_scratch::scratch("julia_backend").unwrap();
     dx_test_scratch::write(dir.path(), "app/BUILD.bazel", build).unwrap();
@@ -675,7 +684,12 @@ fn julia_update_runs_pkg_update_then_the_resolver() {
             "JSON"
         ]
     );
-    assert!(runs[0].env.iter().any(|(name, _)| name == "JULIA_DEPOT_PATH"));
+    assert!(
+        runs[0]
+            .env
+            .iter()
+            .any(|(name, _)| name == "JULIA_DEPOT_PATH")
+    );
     assert_eq!(
         runs[1].argv.last().map(String::as_str),
         Some("//app:resolve")
@@ -1093,7 +1107,10 @@ fn cabal_update_runs_the_lock_step() {
         plan(&Selection::Full, false, true),
         Err(BackendError::FrozenLocked { .. })
     ));
-    assert!(plan(&Selection::Packages(vec!["safe".to_owned()]), false, false).is_err());
+    drop(
+        plan(&Selection::Packages(vec!["safe".to_owned()]), false, false)
+            .expect_err("expected an error"),
+    );
 }
 
 #[test]
@@ -1269,13 +1286,13 @@ fn opam_update_upgrades_then_relocks() {
         runs[2]
             .argv
             .iter()
-            .any(|a| a == "@rules_dx//ocaml/private/tools/lock")
+            .any(|first| first == "@rules_dx//ocaml/private/tools/lock")
     );
     assert!(
         runs[0]
             .argv
             .iter()
-            .any(|a| a.contains(&format!("cd '{}'", dir_arg("app"))))
+            .any(|first| first.contains(&format!("cd '{}'", dir_arg("app"))))
     );
     assert!(
         runs[1]
@@ -1422,8 +1439,6 @@ fn pub_update_refuses_frozen_and_offline() {
         Err(BackendError::FrozenLocked { .. })
     ));
 }
-
-const FLUTTER_PUBSPEC: &str = "dependencies:\n  flutter:\n    sdk: flutter\n";
 
 #[test]
 fn flutter_pub_update_runs_the_rules_flutter_pub_target() {
@@ -1737,7 +1752,7 @@ fn npm_env_expected() -> Vec<(String, String)> {
     ]
 }
 
-fn npm_run(head: &dx_process::BazelHead, run: &[&str], dir: &str, command: &[&str]) -> Vec<String> {
+fn npm_run(head: &BazelHead, run: &[&str], dir: &str, command: &[&str]) -> Vec<String> {
     [
         head.argv("run"),
         strings(run),
@@ -1751,8 +1766,8 @@ fn npm_run(head: &dx_process::BazelHead, run: &[&str], dir: &str, command: &[&st
 #[cfg(unix)]
 #[test]
 fn non_utf8_set_directory_is_refused_before_any_tool_runs() {
-    use std::os::unix::ffi::OsStrExt;
-    let workspace = Path::new(std::ffi::OsStr::from_bytes(b"/ws\xff"));
+    use std::os::unix::ffi::OsStrExt as _;
+    let workspace = Path::new(OsStr::from_bytes(b"/ws\xff"));
     let set = npm_set("frontend", "apps/web");
     let err = plan_configured(
         workspace,
@@ -1771,7 +1786,7 @@ fn non_utf8_set_directory_is_refused_before_any_tool_runs() {
 #[test]
 fn configured_npm_update_runs_the_consumer_pnpm_in_the_set_directory() {
     let set = npm_set("frontend", "apps/web");
-    let head = dx_process::BazelHead {
+    let head = BazelHead {
         startup: vec!["--output_base=/ob".to_owned()],
         options: vec![],
         settings: vec![],
@@ -1994,13 +2009,13 @@ fn cargo_env_expected(repin: &str, repository: &str) -> Vec<(String, String)> {
     ]
 }
 
-fn cargo_fetch(head: &dx_process::BazelHead, args: &[&str]) -> Vec<String> {
+fn cargo_fetch(head: &BazelHead, args: &[&str]) -> Vec<String> {
     [head.argv("fetch"), strings(args)].concat()
 }
 
 #[test]
 fn configured_cargo_update_repins_only_its_crate_universe_repository() {
-    let head = dx_process::BazelHead {
+    let head = BazelHead {
         startup: vec!["--output_base=/ob".to_owned()],
         options: vec!["--config=dx_build_dev".to_owned()],
         settings: vec![],
@@ -2222,7 +2237,7 @@ fn go_set() -> ResolvedSet {
 
 #[test]
 fn configured_go_stages_go_mod_download_with_forced_env() {
-    let head = dx_process::BazelHead {
+    let head = BazelHead {
         startup: vec!["--output_base=/ob".to_owned()],
         options: vec!["--config=dx_build_dev".to_owned()],
         settings: vec!["--@rules_dx//config:x=true".to_owned()],
@@ -2231,7 +2246,7 @@ fn configured_go_stages_go_mod_download_with_forced_env() {
     let expected = StagedRun {
         tool: StagedTool::GoModDownload,
         argv_head: [
-            dx_process::BazelHead {
+            BazelHead {
                 settings: Vec::new(),
                 ..head.clone()
             }
@@ -2660,7 +2675,7 @@ fn rules_jvm_external_pinned_catalog_set_keeps_the_pin_target() {
 
 #[test]
 fn configured_maven_update_runs_only_its_pin_target() {
-    let head = dx_process::BazelHead {
+    let head = BazelHead {
         startup: vec!["--output_base=/ob".to_owned()],
         options: vec!["--config=dx_build_dev".to_owned()],
         settings: vec!["--@rules_dx//config:x=true".to_owned()],
@@ -2680,9 +2695,9 @@ fn configured_maven_update_runs_only_its_pin_target() {
         plan,
         BackendPlan::Run {
             argv: [
-                dx_process::BazelHead {
+                BazelHead {
                     settings: Vec::new(),
-                    ..head.clone()
+                    ..head
                 }
                 .argv("run"),
                 strings(&["@tool_maven//:pin"])

@@ -1,11 +1,16 @@
-use dx_error::DxError;
-
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, release_cmp, wanted};
-use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
+use core::cmp::Ordering;
+use dx_error::DxError;
+use serde_json::Value;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://repo.packagist.org";
 
+type Release = (String, Option<String>, bool, Option<String>);
+
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     manifests: &[String],
@@ -59,7 +64,7 @@ pub fn outdated(
 }
 
 fn requires(text: &str) -> Vec<String> {
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(text) else {
+    let Ok(json) = serde_json::from_str::<Value>(text) else {
         return Vec::new();
     };
     ["require", "require-dev"]
@@ -74,13 +79,13 @@ fn requires(text: &str) -> Vec<String> {
 fn locked_versions(locks: &[String]) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for text in locks {
-        let Ok(json) = serde_json::from_str::<serde_json::Value>(text) else {
+        let Ok(json) = serde_json::from_str::<Value>(text) else {
             continue;
         };
         for key in ["packages", "packages-dev"] {
             for entry in json
                 .get(key)
-                .and_then(|v| v.as_array())
+                .and_then(|value| value.as_array())
                 .into_iter()
                 .flatten()
             {
@@ -89,7 +94,7 @@ fn locked_versions(locks: &[String]) -> BTreeMap<String, String> {
                 {
                     let version = version.strip_prefix('v').unwrap_or(version);
                     if !version.starts_with("dev-") && !version.ends_with("-dev") {
-                        out.insert(name.to_owned(), version.to_owned());
+                        drop(out.insert(name.to_owned(), version.to_owned()));
                     }
                 }
             }
@@ -105,15 +110,13 @@ fn is_prerelease(version: &str) -> bool {
         .any(|word| lower.contains(word))
 }
 
-type Release = (String, Option<String>, bool, Option<String>);
-
 fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError> {
-    let json: serde_json::Value =
-        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
+    let json: Value =
+        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let entries = json
         .get("packages")
         .and_then(|packages| packages.get(name))
-        .and_then(serde_json::Value::as_array)
+        .and_then(Value::as_array)
         .ok_or_else(|| DxError::failure("package not found"))?;
     entries
         .iter()
@@ -130,19 +133,16 @@ fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError>
             let repo = entry
                 .get("source")
                 .and_then(|source| source.get("url"))
-                .and_then(serde_json::Value::as_str)
+                .and_then(Value::as_str)
                 .and_then(github_repo);
             Some((
                 version.to_owned(),
-                entry
-                    .get("time")
-                    .and_then(serde_json::Value::as_str)
-                    .map(str::to_owned),
+                entry.get("time").and_then(Value::as_str).map(str::to_owned),
                 prerelease,
                 repo,
             ))
         })
-        .max_by(|a, b| release_cmp(&a.0, &b.0))
+        .max_by(|first, second| release_cmp(&first.0, &second.0))
         .ok_or_else(|| DxError::failure("no stable version"))
 }
 
@@ -151,6 +151,7 @@ mod tests {
     use super::*;
 
     const JSON: &str = r#"{"require":{"php":"^8.2","ext-json":"*","psr/log":"^1.0","acme/gone":"^1.0"},"require-dev":{"phpunit/phpunit":"^10.0","acme/fresh":"^2.0"}}"#;
+
     const LOCK: &str = r#"{"packages":[{"name":"psr/log","version":"1.1.3"},{"name":"acme/gone","version":"v1.0.0"},{"name":"acme/fresh","version":"2.0.0"},{"name":"psr/extra","version":"1.0.0"}],"packages-dev":[{"name":"phpunit/phpunit","version":"10.5.1"}]}"#;
 
     fn api(url: &str) -> Result<String, DxError> {
@@ -212,7 +213,7 @@ mod tests {
         let names: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| c.package.as_str())
+            .map(|cand| cand.package.as_str())
             .collect();
         assert_eq!(names, ["psr/log"]);
     }

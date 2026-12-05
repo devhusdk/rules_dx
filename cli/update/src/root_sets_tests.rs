@@ -2,6 +2,17 @@ use dx_adopt::dependency_sets::{DependencySet, Ecosystem, discover};
 
 const MODULE_BAZEL: &str = include_str!("../../../MODULE.bazel");
 
+const REQUIRED_NAMES: &[&str] = &[
+    "dx_crates",
+    "dx_npm",
+    "go",
+    "maven",
+    "nuget",
+    "dx_quality_pypi-python",
+    "dx_perl_cpan",
+    "swiftpkg",
+];
+
 fn sets() -> Vec<DependencySet> {
     let read = |rel: &str| Err(format!("{rel} is not a test input"));
     discover(MODULE_BAZEL, &read)
@@ -16,17 +27,6 @@ fn set(name: &str) -> DependencySet {
         .find(|set| set.name == name)
         .unwrap_or_else(|| panic!("set {name} is missing"))
 }
-
-const REQUIRED_NAMES: &[&str] = &[
-    "dx_crates",
-    "dx_npm",
-    "go",
-    "maven",
-    "nuget",
-    "dx_quality_pypi-python",
-    "dx_perl_cpan",
-    "swiftpkg",
-];
 
 #[test]
 fn root_module_declares_the_required_sets() {

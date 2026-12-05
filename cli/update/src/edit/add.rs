@@ -1,37 +1,67 @@
+#[path = "add_plans.rs"]
+mod plans;
+
 use super::request::{ConfiguredKind, DepTarget, EditError, UpdateRequest};
 use super::sets::UpdateSet;
 use super::version::WidenVersion;
+use dx_gomod::GoEditError;
+use dx_module_bazel::ModuleFile;
+
+const GITHUB_ACTIONS_HINT: &str = "add the `uses:` step to the workflow, then pin it with `dx update github-actions:<owner/repo> <tag-or-sha>`";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// Add request.
 pub struct AddRequest {
-    pub target: DepTarget,
-    pub version: WidenVersion,
-    pub selector: String,
+    /// The `raw_version` field.
     pub raw_version: String,
+    /// The selector field.
+    pub selector: String,
+    /// The target field.
+    pub target: DepTarget,
+    /// The version field.
+    pub version: WidenVersion,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// Add error.
 pub enum AddError {
-    #[error("add does not support {selector:?}: {hint}")]
-    UnsupportedSet {
-        selector: String,
-        hint: &'static str,
-    },
     #[error(
         "{selector} is already declared in {manifest}; use `dx update {selector} <version>` to change its version (nothing added)"
     )]
-    Declared { selector: String, manifest: String },
+    /// The Declared variant.
+    Declared {
+        /// The selector field.
+        selector: String,
+        /// The manifest field.
+        manifest: String,
+    },
     #[error("unsupported manifest shape in {manifest}: {reason} (nothing added)")]
-    UnsupportedManifest { manifest: String, reason: String },
+    /// The `UnsupportedManifest` variant.
+    UnsupportedManifest {
+        /// The manifest field.
+        manifest: String,
+        /// The reason field.
+        reason: String,
+    },
+    #[error("add does not support {selector:?}: {hint}")]
+    /// The `UnsupportedSet` variant.
+    UnsupportedSet {
+        /// The selector field.
+        selector: String,
+        /// The hint field.
+        hint: &'static str,
+    },
     #[error(transparent)]
+    /// The Update variant.
     Update(EditError),
 }
 
 impl From<EditError> for AddError {
-    fn from(error: EditError) -> AddError {
+    #[inline]
+    fn from(error: EditError) -> Self {
         match error {
             EditError::UnsupportedManifest { manifest, reason } => {
-                AddError::UnsupportedManifest { manifest, reason }
+                Self::UnsupportedManifest { manifest, reason }
             }
             other @ (EditError::Hubs { .. }
             | EditError::Empty
@@ -43,50 +73,15 @@ impl From<EditError> for AddError {
             | EditError::Ambiguous { .. }
             | EditError::NeedsSha { .. }
             | EditError::PinsUnresolved { .. }
-            | EditError::Version(_)) => AddError::Update(other),
+            | EditError::Version(_)) => Self::Update(other),
         }
     }
 }
 
-const GITHUB_ACTIONS_HINT: &str = "add the `uses:` step to the workflow, then pin it with `dx update github-actions:<owner/repo> <tag-or-sha>`";
-
 impl AddRequest {
     #[must_use]
-    pub fn from_request(request: &UpdateRequest) -> AddRequest {
-        AddRequest {
-            target: request.target(),
-            version: request.version.clone(),
-            selector: request.selector.clone(),
-            raw_version: request.raw_version.clone(),
-        }
-    }
-
-    #[must_use]
-    pub fn set(&self) -> UpdateSet {
-        self.target.set
-    }
-
-    #[must_use]
-    pub fn package(&self) -> &str {
-        &self.target.package
-    }
-
-    #[must_use]
-    pub fn needs_update_refresh(&self) -> bool {
-        self.target.needs_update_refresh()
-    }
-
-    #[must_use]
-    pub fn refresh_selector(&self) -> String {
-        self.target.refresh_selector()
-    }
-
-    #[must_use]
-    pub fn target_manifest(&self) -> &str {
-        self.target.target_manifest()
-    }
-
-    #[must_use]
+    /// As request.
+    #[inline]
     pub fn as_request(&self) -> UpdateRequest {
         UpdateRequest::for_target(
             &self.target,
@@ -95,7 +90,38 @@ impl AddRequest {
             &self.raw_version,
         )
     }
+    #[must_use]
+    /// From request.
+    #[inline]
+    pub fn from_request(request: &UpdateRequest) -> Self {
+        Self {
+            target: request.target(),
+            version: request.version.clone(),
+            selector: request.selector.clone(),
+            raw_version: request.raw_version.clone(),
+        }
+    }
 
+    #[must_use]
+    /// Needs update refresh.
+    #[inline]
+    pub fn needs_update_refresh(&self) -> bool {
+        self.target.needs_update_refresh()
+    }
+
+    #[must_use]
+    /// Package.
+    #[inline]
+    pub fn package(&self) -> &str {
+        &self.target.package
+    }
+
+    /// Plan insert.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn plan_insert(&self, content: &str) -> Result<String, AddError> {
         match self.as_request().plan_edit(content) {
             Ok(_) | Err(EditError::Ambiguous { .. }) => {
@@ -117,8 +143,8 @@ impl AddRequest {
             return plans::insert_gem(content, package, &self.version.display())
                 .map_err(|error| unsupported(error.to_string()));
         }
-        let version = match &self.version {
-            WidenVersion::Semver(version) => version.to_string(),
+        let version = match self.version {
+            WidenVersion::Semver(ref version) => version.to_string(),
             WidenVersion::GitTag(_)
             | WidenVersion::GitCommit(_)
             | WidenVersion::Gem(_)
@@ -135,30 +161,28 @@ impl AddRequest {
         }
         let package = self.package();
         match self.set() {
-            UpdateSet::Bazel => dx_module_bazel::ModuleFile::parse(content)
+            UpdateSet::Bazel => ModuleFile::parse(content)
                 .and_then(|module| module.insert_bazel_dep(package, &version))
                 .map_err(|error| unsupported(error.to_string())),
-            UpdateSet::Maven => dx_module_bazel::ModuleFile::parse(content)
+            UpdateSet::Maven => ModuleFile::parse(content)
                 .and_then(|module| {
                     let coordinate = format!("{package}:{version}");
-                    match self
-                        .target
+                    self.target
                         .configured
                         .as_ref()
-                        .and_then(|c| c.repository.as_deref())
-                    {
-                        Some(repository) => {
-                            module.insert_maven_artifact_in(repository, &coordinate)
-                        }
-                        None => module.insert_maven_artifact(&coordinate),
-                    }
+                        .and_then(|cand| cand.repository.as_deref())
+                        .map_or_else(
+                            || module.insert_maven_artifact(&coordinate),
+                            |repository| module.insert_maven_artifact_in(repository, &coordinate),
+                        )
                 })
                 .map_err(|error| unsupported(error.to_string())),
             UpdateSet::Go => dx_gomod::insert_require(content, package, &format!("v{version}"))
                 .map_err(|error| match error {
-                    dx_gomod::GoEditError::Invalid(reason) => unsupported(reason),
-                    other @ (dx_gomod::GoEditError::NotFound
-                    | dx_gomod::GoEditError::Ambiguous(_)) => unsupported(format!("{other:?}")),
+                    GoEditError::Invalid(reason) => unsupported(reason),
+                    other @ (GoEditError::NotFound | GoEditError::Ambiguous(_)) => {
+                        unsupported(format!("{other:?}"))
+                    }
                 }),
             UpdateSet::Cargo => plans::insert_cargo_dependency(content, package, &version)
                 .map_err(|error| unsupported(error.to_string())),
@@ -216,10 +240,28 @@ impl AddRequest {
             }),
         }
     }
-}
 
-#[path = "add_plans.rs"]
-mod plans;
+    #[must_use]
+    /// Refresh selector.
+    #[inline]
+    pub fn refresh_selector(&self) -> String {
+        self.target.refresh_selector()
+    }
+
+    #[must_use]
+    /// Set.
+    #[inline]
+    pub const fn set(&self) -> UpdateSet {
+        self.target.set
+    }
+
+    #[must_use]
+    /// Target manifest.
+    #[inline]
+    pub fn target_manifest(&self) -> &str {
+        self.target.target_manifest()
+    }
+}
 
 #[cfg(test)]
 #[path = "add_tests.rs"]

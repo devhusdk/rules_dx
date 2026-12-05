@@ -1,35 +1,53 @@
-use dx_module_bazel::{ModuleError, ModuleFile, Value, compare_module_versions};
-use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
+use core::cmp::Ordering;
+use dx_module_bazel::{ModuleError, ModuleFile, compare_module_versions};
 
+/// The upstream script constant.
 pub const UPSTREAM_SCRIPT: &str = "patches/upstream.py";
+
+/// The upstream target constant.
 pub const UPSTREAM_TARGET: &str = "//patches:upstream";
+
+/// The readme constant.
 pub const README: &str = "patches/README.md";
+
+/// The readme target constant.
 pub const README_TARGET: &str = "//patches:update_readme";
+
+/// The users constant.
 pub const USERS: &str = "patches/users.bzl";
+
 const MODULE_LIST: &str = "USER_MODULES";
+
 const BCR_MERGED: &str = "the BCR";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The patch type.
 pub struct Patch {
-    pub module: String,
+    /// The label field.
     pub label: String,
+    /// The module field.
+    pub module: String,
+    /// The path field.
     pub path: String,
 }
 
 impl Patch {
     #[must_use]
-    pub fn package(&self) -> &str {
-        self.path
-            .rsplit_once('/')
-            .map_or("", |(package, _)| package)
-    }
-
-    #[must_use]
+    /// File.
+    #[inline]
     pub fn file(&self) -> &str {
         self.path
             .rsplit_once('/')
             .map_or(&self.path, |(_, file)| file)
+    }
+    #[must_use]
+    /// Package.
+    #[inline]
+    pub fn package(&self) -> &str {
+        self.path
+            .rsplit_once('/')
+            .map_or("", |(package, _)| package)
     }
 }
 
@@ -52,6 +70,12 @@ fn patches(module: &ModuleFile) -> Vec<Patch> {
         .collect()
 }
 
+/// Parse released.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse_released(text: &str) -> Result<BTreeMap<String, Vec<String>>, String> {
     serde_json::from_str::<serde_json::Value>(text)
         .ok()
@@ -73,27 +97,45 @@ pub fn parse_released(text: &str) -> Result<BTreeMap<String, Vec<String>>, Strin
 }
 
 #[must_use]
+/// Fixed in.
+#[inline]
 pub fn fixed_in(tags: &[String], version: &str) -> bool {
     !tags.is_empty()
         && tags.iter().all(|tag| {
             tag == BCR_MERGED
-                || tag.find(|c: char| c.is_ascii_digit()).is_some_and(|start| {
-                    tag.get(start..).is_some_and(|tag| {
-                        compare_module_versions(tag, version) != Ordering::Greater
+                || tag
+                    .find(|ch: char| ch.is_ascii_digit())
+                    .is_some_and(|start| {
+                        tag.get(start..).is_some_and(|tag| {
+                            compare_module_versions(tag, version) != Ordering::Greater
+                        })
                     })
-                })
         })
 }
 
+/// Drop patch.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn drop_patch(module: &str, patch: &Patch) -> Result<String, ModuleError> {
     ModuleFile::parse(module)?.without_override_patch(&patch.module, &patch.label)
 }
 
+/// Drop export.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn drop_export(build: &str, patch: &Patch) -> Result<String, ModuleError> {
     ModuleFile::parse_build(build)?.without_exported_file(patch.file())
 }
 
 #[must_use]
+/// Drop readme row.
+#[inline]
 pub fn drop_readme_row(readme: &str, patch: &Patch) -> String {
     let module = format!("| `{}` |", patch.module);
     let file = format!("| `{}` |", patch.file());
@@ -104,6 +146,8 @@ pub fn drop_readme_row(readme: &str, patch: &Patch) -> String {
 }
 
 #[must_use]
+/// Drop users module.
+#[inline]
 pub fn drop_users_module(users: &str, module: &str) -> String {
     without_entry(users, &[MODULE_LIST], module)
 }
@@ -113,7 +157,7 @@ fn without_entry(text: &str, lists: &[&str], key: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut block: Option<(&str, &str, Vec<&str>)> = None;
     for line in text.split_inclusive('\n') {
-        if let Some((header, close, kept)) = &mut block {
+        if let Some((ref mut header, ref mut close, ref mut kept)) = block {
             if line.trim_end() == *close {
                 if kept.is_empty() {
                     let (name, _) = header.split_once(" = ").unwrap_or((header, ""));
@@ -121,7 +165,9 @@ fn without_entry(text: &str, lists: &[&str], key: &str) -> String {
                     out.push_str(if *close == "}" { " = {}\n" } else { " = []\n" });
                 } else {
                     out.push_str(header);
-                    kept.iter().for_each(|entry| out.push_str(entry));
+                    for entry in kept.iter() {
+                        out.push_str(entry);
+                    }
                     out.push_str(line);
                 }
                 block = None;
@@ -153,6 +199,8 @@ fn without_entry(text: &str, lists: &[&str], key: &str) -> String {
 }
 
 #[must_use]
+/// Overrides with patches.
+#[inline]
 pub fn overrides_with_patches(module: &ModuleFile) -> BTreeMap<String, Vec<Patch>> {
     let mut found: BTreeMap<String, Vec<Patch>> = BTreeMap::new();
     for patch in patches(module) {
@@ -162,14 +210,14 @@ pub fn overrides_with_patches(module: &ModuleFile) -> BTreeMap<String, Vec<Patch
 }
 
 #[must_use]
+/// Override versions.
+#[inline]
 pub fn override_versions(module: &ModuleFile) -> BTreeMap<String, String> {
     module
         .calls_named("single_version_override")
         .filter_map(|call| {
-            let Some(Value::Str(version)) = call.arg("version") else {
-                return None;
-            };
-            Some((call.str("module_name")?.to_owned(), version.value.clone()))
+            let version = call.str("version")?;
+            Some((call.str("module_name")?.to_owned(), version.to_owned()))
         })
         .collect()
 }
@@ -179,6 +227,8 @@ mod tests {
     use super::*;
 
     const MODULE: &str = "bazel_dep(name = \"m\", version = \"1.0.0\")\n\nsingle_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\n        \"//patches/m:a.patch\",\n        \"//patches/m:b.patch\",\n        \"@other//patches:c.patch\",\n    ],\n    version = \"1.0.0\",\n)\n\nsingle_version_override(\n    module_name = \"plain\",\n    version = \"2.0.0\",\n)\n";
+
+    const USERS_BZL: &str = "USER_MODULES = {\n    \"m\": \"m\",\n    \"mm\": \"mm\",\n}\n\ndef _impl(ctx):\n    \"m\",\n";
 
     fn module() -> ModuleFile {
         ModuleFile::parse(MODULE).expect("parses")
@@ -241,8 +291,6 @@ mod tests {
             "| Module | Version | Patches | Why |\n| `m` | 1.0.0 | `b.patch` | b |\n| `n` | 1.0.0 | `a.patch` | n |\n",
         );
     }
-
-    const USERS_BZL: &str = "USER_MODULES = {\n    \"m\": \"m\",\n    \"mm\": \"mm\",\n}\n\ndef _impl(ctx):\n    \"m\",\n";
 
     #[test]
     fn dropping_a_module_takes_it_off_the_users_list() {

@@ -1,53 +1,67 @@
+use core::ops::Range;
+use saphyr_parser::{Event, Parser, ScalarStyle};
+use serde_json::Value;
+use std::fs;
+use std::io;
+use std::path::Path;
+
+/// Workflow dir.
 pub const WORKFLOW_DIR: &str = ".github/workflows";
 
+/// Commit json env.
 pub const COMMIT_JSON_ENV: &str = "DX_BUMP_GITHUB_COMMIT_JSON";
 
-#[must_use]
-pub fn workflow_file(name: &str) -> bool {
-    std::path::Path::new(name)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("yml") || ext.eq_ignore_ascii_case("yaml"))
-}
-
-use saphyr_parser::{Event, Parser, ScalarStyle};
-use std::ops::Range;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Uses kind.
 pub enum UsesKind {
+    /// The Job variant.
     Job,
+    /// The Step variant.
     Step,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// Uses pin.
 pub struct UsesPin {
-    pub kind: UsesKind,
-    pub value: String,
-    pub style: ScalarStyle,
-    pub span: Range<usize>,
+    /// The comment field.
     pub comment: Option<String>,
+    /// The kind field.
+    pub kind: UsesKind,
+    /// The span field.
+    pub span: Range<usize>,
+    /// The style field.
+    pub style: ScalarStyle,
+    /// The value field.
+    pub value: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// Workflow pins.
 pub struct WorkflowPins {
-    pub pins: Vec<UsesPin>,
-    pub loose: Vec<String>,
+    /// The indirect field.
     pub indirect: bool,
+    /// The loose field.
+    pub loose: Vec<String>,
+    /// The pins field.
+    pub pins: Vec<UsesPin>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// Workflow yaml error.
 pub enum WorkflowYamlError {
     #[error("workflow is not valid YAML: {0}")]
+    /// The Parse variant.
     Parse(String),
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Role {
-    Root,
-    Jobs,
     Job,
-    Steps,
-    Step,
+    Jobs,
     Other,
+    Root,
+    Step,
+    Steps,
 }
 
 enum Shape {
@@ -60,11 +74,52 @@ struct Frame {
     shape: Shape,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// Gha resolve error.
+pub enum GhaResolveError {
+    #[error("empty GitHub commit response (nothing widened; never invent a SHA)")]
+    /// The Empty variant.
+    Empty,
+    #[error(
+        "invalid GitHub commit response: not a JSON object (nothing widened; never invent a SHA)"
+    )]
+    /// The `InvalidJson` variant.
+    InvalidJson,
+    #[error(
+        "GitHub commit response carries an invalid SHA {sha:?} (nothing widened; never invent a SHA)"
+    )]
+    /// The `InvalidSha` variant.
+    InvalidSha {
+        /// The sha field.
+        sha: String,
+    },
+    #[error("GitHub commit response carries no commit SHA (nothing widened; never invent a SHA)")]
+    /// The `MissingSha` variant.
+    MissingSha,
+    #[error(
+        "GitHub reported {message:?} for the requested ref (nothing widened; never invent a SHA)"
+    )]
+    /// The Upstream variant.
+    Upstream {
+        /// The message field.
+        message: String,
+    },
+}
+
+#[must_use]
+/// Workflow file.
+#[inline]
+pub fn workflow_file(name: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("yml") || ext.eq_ignore_ascii_case("yaml"))
+}
+
 fn child_role(parent: Option<&Frame>) -> (Role, bool, Option<String>) {
     let Some(frame) = parent else {
         return (Role::Root, false, None);
     };
-    match &frame.shape {
+    match frame.shape {
         Shape::Seq => (
             if frame.role == Role::Steps {
                 Role::Step
@@ -75,7 +130,7 @@ fn child_role(parent: Option<&Frame>) -> (Role, bool, Option<String>) {
             None,
         ),
         Shape::Map { key: None } => (Role::Other, true, None),
-        Shape::Map { key: Some(key) } => {
+        Shape::Map { key: Some(ref key) } => {
             let name = Some(key.as_str());
             let role = match (frame.role, name) {
                 (Role::Root, Some("jobs")) => Role::Jobs,
@@ -89,18 +144,22 @@ fn child_role(parent: Option<&Frame>) -> (Role, bool, Option<String>) {
 }
 
 fn advance(stack: &mut [Frame]) {
-    if let Some(Frame {
-        shape: Shape::Map { key },
-        ..
-    }) = stack.last_mut()
+    if let Some(frame) = stack.last_mut()
+        && let Shape::Map { ref mut key } = frame.shape
     {
-        *key = match key {
+        *key = match *key {
             None => Some(String::new()),
             Some(_) => None,
         };
     }
 }
 
+/// Parse workflow pins.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlError> {
     let mut offsets: Vec<usize> = content.char_indices().map(|(at, _)| at).collect();
     offsets.push(content.len());
@@ -130,10 +189,8 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
                     if value == "<<" {
                         found.indirect = true;
                     }
-                    if let Some(Frame {
-                        shape: Shape::Map { key },
-                        ..
-                    }) = stack.last_mut()
+                    if let Some(frame) = stack.last_mut()
+                        && let Shape::Map { ref mut key } = frame.shape
                     {
                         *key = Some(value.to_string());
                     }
@@ -186,7 +243,7 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
                 });
             }
             Event::MappingEnd | Event::SequenceEnd => {
-                stack.pop();
+                drop(stack.pop());
                 advance(&mut stack);
             }
             Event::Nothing | Event::StreamStart | Event::StreamEnd | Event::DocumentEnd => {}
@@ -206,6 +263,8 @@ fn trailing_comment(content: &str, end: usize) -> Option<String> {
 }
 
 #[must_use]
+/// Version numbers.
+#[inline]
 pub fn version_numbers(version: &str) -> Option<Vec<u64>> {
     let parts: Vec<u64> = version
         .strip_prefix('v')
@@ -216,6 +275,8 @@ pub fn version_numbers(version: &str) -> Option<Vec<u64>> {
     (1..=3).contains(&parts.len()).then_some(parts)
 }
 
+/// Replace version comment.
+#[inline]
 pub fn replace_version_comment(content: &str, pin: &UsesPin, tag: &str) -> Option<String> {
     let rest = content.get(pin.span.end..)?;
     let line = rest.split('\n').next()?;
@@ -225,21 +286,32 @@ pub fn replace_version_comment(content: &str, pin: &UsesPin, tag: &str) -> Optio
     let trimmed = line.trim_start();
     let after_hash = trimmed.strip_prefix('#')?;
     let word = after_hash.split_whitespace().next()?;
-    version_numbers(word)?;
-    let word_at = pin.span.end + (line.len() - trimmed.len()) + 1 + after_hash.find(word)?;
-    let mut out = String::with_capacity(content.len() + tag.len());
+    drop(version_numbers(word)?);
+    let word_at = pin
+        .span
+        .end
+        .saturating_add(line.len().saturating_sub(trimmed.len()))
+        .saturating_add(1)
+        .saturating_add(after_hash.find(word)?);
+    let mut out = String::with_capacity(content.len().saturating_add(tag.len()));
     out.push_str(content.get(..word_at)?);
     out.push_str(tag);
-    out.push_str(content.get(word_at + word.len()..)?);
+    out.push_str(content.get(word_at.saturating_add(word.len())..)?);
     Some(out)
 }
 
-pub fn list_workflows(workspace: &std::path::Path) -> std::io::Result<Vec<String>> {
-    let mut names: Vec<String> = std::fs::read_dir(workspace.join(WORKFLOW_DIR))?
+/// List workflows.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn list_workflows(workspace: &Path) -> io::Result<Vec<String>> {
+    let mut names: Vec<String> = fs::read_dir(workspace.join(WORKFLOW_DIR))?
         .filter_map(|entry| {
             let entry = entry.ok()?;
             let name = entry.file_name().into_string().ok()?;
-            let is_file = std::fs::metadata(entry.path()).is_ok_and(|meta| meta.is_file());
+            let is_file = fs::metadata(entry.path()).is_ok_and(|meta| meta.is_file());
             (workflow_file(&name) && is_file).then(|| format!("{WORKFLOW_DIR}/{name}"))
         })
         .collect();
@@ -259,18 +331,20 @@ fn scalar_span(content: &str, start: usize, end: usize, style: ScalarStyle) -> R
     let mut chars = rest.char_indices().skip(1).peekable();
     while let Some((at, ch)) = chars.next() {
         if quote == '"' && ch == '\\' {
-            chars.next();
+            let _escaped = chars.next();
         } else if ch == quote {
             if quote == '\'' && matches!(chars.peek(), Some((_, '\''))) {
-                chars.next();
+                let _doubled = chars.next();
             } else {
-                return start..start + at + 1;
+                return start..start.saturating_add(at).saturating_add(1);
             }
         }
     }
     start..end
 }
 
+/// Split pin.
+#[inline]
 pub fn split_pin(value: &str) -> Option<(&str, &str)> {
     let (action, reference) = value.split_once('@')?;
     if action.is_empty() || action.chars().any(char::is_whitespace) {
@@ -280,6 +354,8 @@ pub fn split_pin(value: &str) -> Option<(&str, &str)> {
 }
 
 #[must_use]
+/// Pin targets package.
+#[inline]
 pub fn pin_targets_package(kind: UsesKind, value: &str, package: &str) -> bool {
     let Some((action, _)) = split_pin(value) else {
         return false;
@@ -298,13 +374,15 @@ pub fn pin_targets_package(kind: UsesKind, value: &str, package: &str) -> bool {
         }
         (UsesKind::Job, Some(path)) => {
             path.starts_with(".github/workflows/")
-                && (std::path::Path::new(path).extension().is_some_and(|ext| {
+                && (Path::new(path).extension().is_some_and(|ext| {
                     ext.eq_ignore_ascii_case("yml") || ext.eq_ignore_ascii_case("yaml")
                 }))
         }
     }
 }
 
+/// Replace pin reference.
+#[inline]
 pub fn replace_pin_reference(content: &str, pin: &UsesPin, sha: &str) -> Option<String> {
     let (_, reference) = split_pin(&pin.value)?;
     if reference.is_empty() || reference.chars().any(char::is_whitespace) {
@@ -322,55 +400,47 @@ pub fn replace_pin_reference(content: &str, pin: &UsesPin, sha: &str) -> Option<
     if !prefix.ends_with('@') {
         return None;
     }
-    let tail_at = pin.span.start + open + prefix.len();
-    let mut out = String::with_capacity(content.len() + sha.len());
+    let tail_at = pin
+        .span
+        .start
+        .saturating_add(open)
+        .saturating_add(prefix.len());
+    let mut out = String::with_capacity(content.len().saturating_add(sha.len()));
     out.push_str(content.get(..tail_at)?);
     out.push_str(sha);
-    out.push_str(content.get(pin.span.start + inner_end..)?);
+    out.push_str(content.get(pin.span.start.saturating_add(inner_end)..)?);
     Some(out)
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-pub enum GhaResolveError {
-    #[error("empty GitHub commit response (nothing widened; never invent a SHA)")]
-    Empty,
-    #[error(
-        "invalid GitHub commit response: not a JSON object (nothing widened; never invent a SHA)"
-    )]
-    InvalidJson,
-    #[error(
-        "GitHub reported {message:?} for the requested ref (nothing widened; never invent a SHA)"
-    )]
-    Upstream { message: String },
-    #[error("GitHub commit response carries no commit SHA (nothing widened; never invent a SHA)")]
-    MissingSha,
-    #[error(
-        "GitHub commit response carries an invalid SHA {sha:?} (nothing widened; never invent a SHA)"
-    )]
-    InvalidSha { sha: String },
-}
-
+/// Resolve sha from commit response.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn resolve_sha_from_commit_response(text: &str) -> Result<String, GhaResolveError> {
     if text.trim().is_empty() {
         return Err(GhaResolveError::Empty);
     }
-    let value: serde_json::Value = serde_json::from_str(text)
+    let value: Value = serde_json::from_str(text)
         .ok()
         .ok_or(GhaResolveError::InvalidJson)?;
     let object = value.as_object().ok_or(GhaResolveError::InvalidJson)?;
-    match object.get("sha") {
-        Some(serde_json::Value::String(sha)) => {
+    match object.get("sha").and_then(Value::as_str) {
+        Some(sha) => {
             if dx_digest::is_commit_sha(sha) {
-                Ok(sha.clone())
+                Ok(sha.to_owned())
             } else {
-                Err(GhaResolveError::InvalidSha { sha: sha.clone() })
+                Err(GhaResolveError::InvalidSha {
+                    sha: sha.to_owned(),
+                })
             }
         }
-        _ => match object.get("message") {
-            Some(serde_json::Value::String(message)) => Err(GhaResolveError::Upstream {
-                message: message.clone(),
+        None => match object.get("message").and_then(Value::as_str) {
+            Some(message) => Err(GhaResolveError::Upstream {
+                message: message.to_owned(),
             }),
-            _ => Err(GhaResolveError::MissingSha),
+            None => Err(GhaResolveError::MissingSha),
         },
     }
 }
@@ -422,25 +492,28 @@ mod comment_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
+    use std::ffi::OsStr;
+    use std::fs;
 
     #[test]
     fn list_workflows_keeps_only_utf8_files() {
-        let root = std::env::temp_dir().join(format!("dx-gha-list-{}", std::process::id()));
+        let root = env::temp_dir().join(format!("dx-gha-list-{}", std::process::id()));
         dx_atomic_fs::discard_dir(&root);
         let dir = root.join(WORKFLOW_DIR);
-        std::fs::create_dir_all(dir.join("folder.yml")).unwrap();
-        std::fs::write(dir.join("ci.yml"), "name: ci\n").unwrap();
-        std::fs::write(dir.join("notes.txt"), "x").unwrap();
+        fs::create_dir_all(dir.join("folder.yml")).unwrap();
+        fs::write(dir.join("ci.yml"), "name: ci\n").unwrap();
+        fs::write(dir.join("notes.txt"), "x").unwrap();
         #[cfg(all(unix, not(target_os = "macos")))]
         {
-            use std::os::unix::ffi::OsStrExt;
-            let odd = dir.join(std::ffi::OsStr::from_bytes(b"bad\xff.yml"));
-            std::fs::write(odd, "name: odd\n").unwrap();
+            use std::os::unix::ffi::OsStrExt as _;
+            let odd = dir.join(OsStr::from_bytes(b"bad\xff.yml"));
+            fs::write(odd, "name: odd\n").unwrap();
         }
         assert_eq!(
             list_workflows(&root).unwrap(),
             vec![".github/workflows/ci.yml".to_owned()]
         );
-        std::fs::remove_dir_all(&root).unwrap();
+        fs::remove_dir_all(&root).unwrap();
     }
 }

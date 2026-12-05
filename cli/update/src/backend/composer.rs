@@ -26,7 +26,7 @@ pub(super) fn plan(
     let dir = workspace.join(&set.dir);
     let dir = dir.to_string_lossy();
     let mut args = vec![resolver(set)?, "--", "--dir", &dir];
-    if let Selection::Packages(packages) = request {
+    if let Selection::Packages(ref packages) = *request {
         for package in packages {
             args.extend(["--upgrade", package]);
         }
@@ -45,7 +45,7 @@ pub(super) fn check(
     head: &dx_process::BazelHead,
     _closure: &UvClosure,
 ) -> Result<CheckPlan, BackendError> {
-    match request {
+    match *request {
         Selection::Full => Ok(CheckPlan::Run {
             argv: composer_argv(
                 workspace,

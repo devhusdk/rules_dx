@@ -20,9 +20,9 @@ pub(super) fn plan(
                     set: set.name.clone(),
                 });
             }
-            let args = match request {
+            let args = match *request {
                 Selection::Full => vec!["upgrade".to_owned(), "--all".to_owned()],
-                Selection::Packages(packages) => {
+                Selection::Packages(ref packages) => {
                     vec!["upgrade".to_owned(), packages.join(",")]
                 }
             };
@@ -36,9 +36,9 @@ pub(super) fn plan(
                     set: set.name.clone(),
                 });
             }
-            let packages = match request {
+            let packages = match *request {
                 Selection::Full => vec!["--all".to_owned()],
-                Selection::Packages(packages) => packages.clone(),
+                Selection::Packages(ref packages) => packages.clone(),
             };
             Ok(BackendPlan::Staged(hex_staged(
                 set,
@@ -60,7 +60,7 @@ pub(super) fn check(
     _closure: &UvClosure,
 ) -> Result<CheckPlan, BackendError> {
     let rebar = is_rebar(set)?;
-    match request {
+    match *request {
         Selection::Full if rebar => Ok(CheckPlan::Staged(rebar_staged(
             set,
             head,

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 
 use super::outcome::{ReportedStatus, UpdateReport};
 
@@ -11,7 +11,7 @@ pub enum RetryMode {
 }
 
 impl RetryMode {
-    fn prefix(self) -> &'static str {
+    const fn prefix(self) -> &'static str {
         match self {
             RetryMode::Apply => "dx update --apply",
             RetryMode::Check => "dx update",

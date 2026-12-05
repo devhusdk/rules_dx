@@ -14,3 +14,7 @@ path = "src/lib.rs"
 [[bin]]
 name = "e2e_scope_bin"
 path = "src/main.rs"
+
+[[bin]]
+name = "e2e_expect_bin"
+path = "src/expect_main.rs"

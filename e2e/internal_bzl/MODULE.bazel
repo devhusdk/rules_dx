@@ -1,0 +1,8 @@
+module(name = "internal_bzl")
+
+bazel_dep(name = "rules_dx")
+include("//third_party/rules_dx:rules_dx.MODULE.bazel")
+local_path_override(
+    module_name = "rules_dx",
+    path = "../..",
+)

@@ -2,13 +2,16 @@ load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS)
 
 rust_library(
     name = "e2e_scope",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/expect.rs",
+        "src/lib.rs",
+    ],
     aliases = aliases(
         package_name = "tools/ci/ci_e2e_scope",
         normal = True,
@@ -35,6 +38,19 @@ rust_binary(
     deps = [":e2e_scope"],
 )
 
+rust_binary(
+    name = "e2e_expect_bin",
+    srcs = ["src/expect_main.rs"],
+    aliases = aliases(
+        package_name = "tools/ci/ci_e2e_scope",
+        normal = True,
+    ),
+    crate_name = "e2e_expect_bin",
+    crate_root = "src/expect_main.rs",
+    visibility = VIS_TOOLS_PUBLIC,
+    deps = [":e2e_scope"],
+)
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
@@ -49,6 +65,8 @@ real_source_target(
 
 exports_files(
     [
+        "src/expect.rs",
+        "src/expect_main.rs",
         "src/lib.rs",
         "src/main.rs",
     ],

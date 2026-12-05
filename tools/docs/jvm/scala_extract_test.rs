@@ -41,7 +41,7 @@ mod tests {
         ];
         for (suffix, kind) in &expected {
             let id = format!("{SHAPES}{suffix}");
-            assert_eq!(symbol(&shard, &id).unwrap().kind, *kind as i32, "{id}");
+            assert_eq!(symbol(&shard, &id).unwrap().kind, i32::from(*kind), "{id}");
         }
         let mut actual = ids(&shard);
         actual.sort_unstable();

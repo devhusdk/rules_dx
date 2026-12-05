@@ -26,6 +26,7 @@ pub fn server_idle(lock: &Path) -> Option<bool> {
     fs::write_locked(&file).ok().map(|busy| !busy)
 }
 
+/// The `server_idle` function.
 #[cfg(windows)]
 #[must_use]
 pub fn server_idle(lock: &Path) -> Option<bool> {

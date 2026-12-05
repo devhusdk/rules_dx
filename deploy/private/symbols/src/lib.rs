@@ -182,16 +182,16 @@ pub struct PeId {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct PdbId {
-    pub(crate) age: u32,
-    pub(crate) guid: [u8; 16],
-    pub(crate) machine: u16,
+    age: u32,
+    guid: [u8; 16],
+    machine: u16,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct PdbPair {
-    pub(crate) age: u32,
-    pub(crate) arch: String,
-    pub(crate) guid: String,
+    age: u32,
+    arch: String,
+    guid: String,
 }
 
 struct Elf {
@@ -234,7 +234,7 @@ impl fmt::Display for SymbolsError {
             Self::DwarfOutsideBundle {
                 ref bundle,
                 ref dwarf,
-                source: _,
+                ..
             } => {
                 write!(f, "{} is not inside {}", dwarf.display(), bundle.display())
             }
@@ -290,50 +290,44 @@ impl Error for SymbolsError {
         match *self {
             Self::Corrupt {
                 ref source,
-                what: _,
+                ..
             }
             | Self::Unreadable {
-                format: _,
                 ref source,
-                what: _,
+                ..
             } => Some(source),
             Self::DsymUnreadable {
-                bundle: _,
                 ref source,
+                ..
             } => Some(source),
             Self::Io(ref source) => Some(source),
             Self::DwarfOutsideBundle {
-                bundle: _,
-                dwarf: _,
                 ref source,
+                ..
             } => Some(source),
-            Self::AgeMismatch { binary: _, pdb: _ }
+            Self::AgeMismatch { .. }
             | Self::ArchMismatch {
-                binary: _,
-                debug: _,
-                other: _,
+                ..
             }
-            | Self::BadHeader { what: _ }
+            | Self::BadHeader { .. }
             | Self::BuildIdMismatch {
-                binary: _,
-                debug: _,
+                ..
             }
             | Self::DwarfCount {
-                bundle: _,
-                found: _,
+                ..
             }
-            | Self::GuidMismatch { binary: _, pdb: _ }
-            | Self::MachineMismatch { binary: _, pdb: _ }
-            | Self::NoBuildId { what: _ }
+            | Self::GuidMismatch { .. }
+            | Self::MachineMismatch { .. }
+            | Self::NoBuildId { .. }
             | Self::NoCodeView
             | Self::NoDbiStream
             | Self::NoInfoStream
             | Self::NoPdbName
-            | Self::NoUuid { what: _ }
+            | Self::NoUuid { .. }
             | Self::PdbCorrupt
-            | Self::Truncated { what: _ }
-            | Self::UuidMismatch { binary: _, dsym: _ }
-            | Self::WrongFormat { format: _, what: _ } => None,
+            | Self::Truncated { .. }
+            | Self::UuidMismatch { .. }
+            | Self::WrongFormat { .. } => None,
         }
     }
 }

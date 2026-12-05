@@ -28,53 +28,49 @@ final class Names {
 
   /** Prints a type with simple names and its type arguments. */
   String type(final TypeMirror mirror) {
+    if (mirror.getKind().isPrimitive()) {
+      return mirror.getKind().name().toLowerCase(Locale.ROOT);
+    }
     switch (mirror.getKind()) {
       case DECLARED:
-        {
-          final DeclaredType declared = (DeclaredType) mirror;
-          final StringBuilder out = new StringBuilder(declared.asElement().getSimpleName());
-          final List<? extends TypeMirror> arguments = declared.getTypeArguments();
-          if (!arguments.isEmpty()) {
-            out.append('<');
-            for (int index = 0; index < arguments.size(); index++) {
-              if (index > 0) {
-                out.append(", ");
-              }
-              out.append(type(arguments.get(index)));
-            }
-            out.append('>');
-          }
-          return out.toString();
-        }
+        return declared((DeclaredType) mirror);
       case ARRAY:
         return type(((ArrayType) mirror).getComponentType()) + "[]";
       case TYPEVAR:
         return mirror.toString();
       case WILDCARD:
-        {
-          final WildcardType wildcard = (WildcardType) mirror;
-          if (wildcard.getExtendsBound() != null) {
-            return "? extends " + type(wildcard.getExtendsBound());
-          }
-          if (wildcard.getSuperBound() != null) {
-            return "? super " + type(wildcard.getSuperBound());
-          }
-          return "?";
-        }
+        return wildcard((WildcardType) mirror);
       case VOID:
         return "void";
-      case BOOLEAN:
-      case BYTE:
-      case SHORT:
-      case INT:
-      case LONG:
-      case CHAR:
-      case FLOAT:
-      case DOUBLE:
-        return mirror.getKind().name().toLowerCase(Locale.ROOT);
       default:
         return mirror.toString();
     }
+  }
+
+  private String declared(final DeclaredType declared) {
+    final StringBuilder out = new StringBuilder(declared.asElement().getSimpleName());
+    final List<? extends TypeMirror> arguments = declared.getTypeArguments();
+    if (!arguments.isEmpty()) {
+      out.append('<');
+      for (int index = 0; index < arguments.size(); index++) {
+        if (index > 0) {
+          out.append(", ");
+        }
+        out.append(type(arguments.get(index)));
+      }
+      out.append('>');
+    }
+    return out.toString();
+  }
+
+  private String wildcard(final WildcardType wildcard) {
+    if (wildcard.getExtendsBound() != null) {
+      return "? extends " + type(wildcard.getExtendsBound());
+    }
+    if (wildcard.getSuperBound() != null) {
+      return "? super " + type(wildcard.getSuperBound());
+    }
+    return "?";
   }
 
   /** Prints the type parameters of a declaration, or an empty string. */

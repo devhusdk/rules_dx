@@ -14,36 +14,36 @@ fn shipped() -> LicensePolicy {
 
 fn tables() -> PolicyTables {
     PolicyTables {
+        allow: ["MIT"].iter().map(|item| (*item).to_owned()).collect(),
         blocked: ["AGPL-3.0-only"]
             .iter()
             .map(|item| (*item).to_owned())
             .collect(),
-        allow: ["MIT"].iter().map(|item| (*item).to_owned()).collect(),
-        review: ["MPL-2.0"].iter().map(|item| (*item).to_owned()).collect(),
         deny: ["GPL-3.0-only"]
             .iter()
             .map(|item| (*item).to_owned())
             .collect(),
+        review: ["MPL-2.0"].iter().map(|item| (*item).to_owned()).collect(),
     }
 }
 
 fn exception() -> LicenseException {
     LicenseException {
+        expires: "2027-03-01".to_owned(),
+        license: "GPL-3.0-only".to_owned(),
         line: 0,
         package: "some-copyleft-lib".to_owned(),
-        set: "cargo".to_owned(),
-        license: "GPL-3.0-only".to_owned(),
-        versions: ">=1.2.0, <2.0.0".to_owned(),
         reason: "Legal approved for internal fork; re-review on major bump.".to_owned(),
-        expires: "2027-03-01".to_owned(),
+        set: "cargo".to_owned(),
+        versions: ">=1.2.0, <2.0.0".to_owned(),
     }
 }
 
 fn finding() -> LicenseFinding {
     LicenseFinding {
+        license: "GPL-3.0-only".to_owned(),
         package: "some-copyleft-lib".to_owned(),
         set: "cargo".to_owned(),
-        license: "GPL-3.0-only".to_owned(),
         version: "1.2.0".to_owned(),
     }
 }
@@ -77,22 +77,22 @@ fn identity_in_two_lists_fails() {
 fn set_adjustments_merge_additively_and_conflicts_fail() {
     let tables = tables();
     let additive = SetAdjustment {
-        set: "npm-root".to_owned(),
         review: ["Unicode-3.0"]
             .iter()
             .map(|item| (*item).to_owned())
             .collect(),
+        set: "npm-root".to_owned(),
     };
     tables.validate_set(&additive).expect("additive merges");
     let conflicting = SetAdjustment {
-        set: "npm-root".to_owned(),
         review: ["MIT"].iter().map(|item| (*item).to_owned()).collect(),
+        set: "npm-root".to_owned(),
     };
     assert_eq!(
         tables.validate_set(&conflicting),
         Err(PolicyProblem::SetConflict {
-            set: "npm-root".to_owned(),
             identity: "MIT".to_owned(),
+            set: "npm-root".to_owned(),
         })
     );
 }
@@ -258,20 +258,20 @@ fn out_of_range_versions_do_not_inherit_acceptance() {
 }
 
 #[test]
-fn license_exceptions_narrow_per_set_like_vuln() {
+fn license_exceptions_narrow_per_set_cargo() {
     let cargo_exception = |versions: &str| LicenseException {
+        expires: "2027-03-01".to_owned(),
+        license: "GPL-3.0-only".to_owned(),
         line: 0,
         package: "serde".to_owned(),
-        set: "cargo".to_owned(),
-        license: "GPL-3.0-only".to_owned(),
-        versions: versions.to_owned(),
         reason: "Legal approved.".to_owned(),
-        expires: "2027-03-01".to_owned(),
+        set: "cargo".to_owned(),
+        versions: versions.to_owned(),
     };
     let cargo_finding = |version: &str| LicenseFinding {
+        license: "GPL-3.0-only".to_owned(),
         package: "serde".to_owned(),
         set: "cargo".to_owned(),
-        license: "GPL-3.0-only".to_owned(),
         version: version.to_owned(),
     };
     assert!(license_exception_covers(
@@ -290,19 +290,33 @@ fn license_exceptions_narrow_per_set_like_vuln() {
         &cargo_exception("1.0.0 || 2.0.0"),
         &cargo_finding("1.0.0")
     ));
+    let npm_finding = LicenseFinding {
+        license: "GPL-3.0-only".to_owned(),
+        package: "react".to_owned(),
+        set: "npm".to_owned(),
+        version: "1.5.0".to_owned(),
+    };
+    assert!(!license_exception_covers(
+        &cargo_exception(">=1.0.0, <2.0.0"),
+        &npm_finding
+    ));
+}
+
+#[test]
+fn license_exceptions_narrow_per_set_npm() {
     let npm_exception = |versions: &str| LicenseException {
+        expires: "2027-03-01".to_owned(),
+        license: "GPL-3.0-only".to_owned(),
         line: 0,
         package: "react".to_owned(),
-        set: "npm".to_owned(),
-        license: "GPL-3.0-only".to_owned(),
-        versions: versions.to_owned(),
         reason: "Legal approved.".to_owned(),
-        expires: "2027-03-01".to_owned(),
+        set: "npm".to_owned(),
+        versions: versions.to_owned(),
     };
     let npm_finding = |version: &str| LicenseFinding {
+        license: "GPL-3.0-only".to_owned(),
         package: "react".to_owned(),
         set: "npm".to_owned(),
-        license: "GPL-3.0-only".to_owned(),
         version: version.to_owned(),
     };
     assert!(license_exception_covers(
@@ -321,19 +335,23 @@ fn license_exceptions_narrow_per_set_like_vuln() {
         &npm_exception("1.2.3 - 2.3.4"),
         &npm_finding("2.3.5")
     ));
+}
+
+#[test]
+fn license_exceptions_narrow_per_set_go() {
     let go_exception = LicenseException {
+        expires: "2027-03-01".to_owned(),
+        license: "GPL-3.0-only".to_owned(),
         line: 0,
         package: "example.com/mod".to_owned(),
-        set: "go".to_owned(),
-        license: "GPL-3.0-only".to_owned(),
-        versions: ">=v1.0.0, <v2.0.0".to_owned(),
         reason: "Legal approved.".to_owned(),
-        expires: "2027-03-01".to_owned(),
+        set: "go".to_owned(),
+        versions: ">=v1.0.0, <v2.0.0".to_owned(),
     };
     let go_covered = LicenseFinding {
+        license: "GPL-3.0-only".to_owned(),
         package: "example.com/mod".to_owned(),
         set: "go".to_owned(),
-        license: "GPL-3.0-only".to_owned(),
         version: "v1.5.0".to_owned(),
     };
     let go_missed = LicenseFinding {
@@ -342,19 +360,23 @@ fn license_exceptions_narrow_per_set_like_vuln() {
     };
     assert!(license_exception_covers(&go_exception, &go_covered));
     assert!(!license_exception_covers(&go_exception, &go_missed));
+}
+
+#[test]
+fn license_exceptions_narrow_per_set_maven() {
     let maven_exception = |versions: &str| LicenseException {
+        expires: "2027-03-01".to_owned(),
+        license: "GPL-3.0-only".to_owned(),
         line: 0,
         package: "junit:junit".to_owned(),
-        set: "maven".to_owned(),
-        license: "GPL-3.0-only".to_owned(),
-        versions: versions.to_owned(),
         reason: "Legal approved.".to_owned(),
-        expires: "2027-03-01".to_owned(),
+        set: "maven".to_owned(),
+        versions: versions.to_owned(),
     };
     let maven_finding = |version: &str| LicenseFinding {
+        license: "GPL-3.0-only".to_owned(),
         package: "junit:junit".to_owned(),
         set: "maven".to_owned(),
-        license: "GPL-3.0-only".to_owned(),
         version: version.to_owned(),
     };
     assert!(license_exception_covers(
@@ -373,19 +395,23 @@ fn license_exceptions_narrow_per_set_like_vuln() {
         &maven_exception(">=1.0.0"),
         &maven_finding("1.2.0")
     ));
+}
+
+#[test]
+fn license_exceptions_narrow_per_set_nuget() {
     let nuget_exception = |versions: &str| LicenseException {
+        expires: "2027-03-01".to_owned(),
+        license: "GPL-3.0-only".to_owned(),
         line: 0,
         package: "Newtonsoft.Json".to_owned(),
-        set: "nuget".to_owned(),
-        license: "GPL-3.0-only".to_owned(),
-        versions: versions.to_owned(),
         reason: "Legal approved.".to_owned(),
-        expires: "2027-03-01".to_owned(),
+        set: "nuget".to_owned(),
+        versions: versions.to_owned(),
     };
     let nuget_finding = |version: &str| LicenseFinding {
+        license: "GPL-3.0-only".to_owned(),
         package: "Newtonsoft.Json".to_owned(),
         set: "nuget".to_owned(),
-        license: "GPL-3.0-only".to_owned(),
         version: version.to_owned(),
     };
     assert!(license_exception_covers(
@@ -404,13 +430,9 @@ fn license_exceptions_narrow_per_set_like_vuln() {
         &nuget_exception("1.*"),
         &nuget_finding("1.5.0")
     ));
-    assert!(!license_exception_covers(
-        &cargo_exception(">=1.0.0, <2.0.0"),
-        &npm_finding("1.5.0")
-    ));
 }
 
-fn doc_example() -> &'static str {
+const fn doc_example() -> &'static str {
     r#"
 [policy]
 blocked = ["AGPL-3.0-only", "AGPL-3.0-or-later", "SSPL-1.0"]
@@ -452,11 +474,11 @@ fn loader_converts_doc_shape_to_domain_records() {
     assert_eq!(
         policy.sets,
         vec![SetAdjustment {
-            set: "npm-root".to_owned(),
             review: ["Unicode-3.0"]
                 .iter()
                 .map(|item| (*item).to_owned())
                 .collect(),
+            set: "npm-root".to_owned(),
         }]
     );
     assert_eq!(
@@ -471,13 +493,13 @@ fn loader_converts_doc_shape_to_domain_records() {
     assert_eq!(
         policy.exceptions,
         vec![LicenseException {
+            expires: "2027-03-01".to_owned(),
+            license: "GPL-3.0-only".to_owned(),
             line: 17,
             package: "some-copyleft-lib".to_owned(),
-            set: "cargo".to_owned(),
-            license: "GPL-3.0-only".to_owned(),
-            versions: ">=1.2.0, <2.0.0".to_owned(),
             reason: "Legal approved for internal fork.".to_owned(),
-            expires: "2027-03-01".to_owned(),
+            set: "cargo".to_owned(),
+            versions: ">=1.2.0, <2.0.0".to_owned(),
         }]
     );
 }
@@ -528,8 +550,8 @@ fn loader_validates_tables_and_set_adjustments() {
     assert_eq!(
         load(conflict),
         Err(PolicyProblem::SetConflict {
-            set: "npm-root".to_owned(),
             identity: "MIT".to_owned(),
+            set: "npm-root".to_owned(),
         })
     );
 }
@@ -680,8 +702,8 @@ fn inventory_texts_parse_validate_and_imply_present() {
     assert_eq!(
         policy.inventory[0].texts,
         [InventoryText {
-            url: url.to_owned(),
             sha256: sha.clone(),
+            url: url.to_owned(),
         }]
     );
     assert_eq!(policy.inventory[0].texts[0].file_name(), "LICENSE");
@@ -745,8 +767,8 @@ expires = \"2000-01-01\"
     assert_eq!(
         found,
         vec![
-            (2, "MIT for alpha in cargo".to_owned(), true),
-            (10, "ISC for beta in npm".to_owned(), true),
+            (2_usize, "MIT for alpha in cargo".to_owned(), true),
+            (10_usize, "ISC for beta in npm".to_owned(), true),
         ]
     );
 }
@@ -799,8 +821,8 @@ fn set_overrides_and_the_distribution_come_from_the_root() {
     assert_eq!(
         policy.sets,
         vec![SetAdjustment {
-            set: "cargo".to_owned(),
             review: ["BSL-1.0".to_owned()].into(),
+            set: "cargo".to_owned(),
         }]
     );
     assert_eq!(policy.distribution.internal, ["//b/...".to_owned()].into());

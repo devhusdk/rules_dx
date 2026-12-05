@@ -16,19 +16,19 @@ mod tests {
 
     fn local() {
         dx_process::configure(RcPolicy {
-            read_user_rc: true,
-            disk_cache: Some("/c/dx/disk-cache".to_owned()),
             bazel_disk_cache: Some(PathBuf::from("/c/dx/disk-cache")),
+            contents_cache_gc: false,
+            disk_cache: Some("/c/dx/disk-cache".to_owned()),
+            disk_cache_gc: true,
+            gc_idle_delay_secs: None,
             local_cpu: dx_process::VerbMask::ALL,
             local_memory: dx_process::VerbMask::ALL,
-            disk_cache_gc: true,
-            contents_cache_gc: false,
-            gc_idle_delay_secs: None,
-            slot_idle_secs: None,
-            slot_heap_arg: None,
-            rc_color: dx_process::RcColor::NONE,
-            remote_cache_read_only: false,
             profile_dir: None,
+            rc_color: dx_process::RcColor::NONE,
+            read_user_rc: true,
+            remote_cache_read_only: false,
+            slot_heap_arg: None,
+            slot_idle_secs: None,
         });
     }
 
@@ -38,10 +38,10 @@ mod tests {
 
     fn resolved() -> ResolvedScope {
         ResolvedScope {
-            scope: Scope::Labels(vec!["//a:x".to_owned()]),
-            targets: vec!["//a:x".to_owned()],
             excluded: Vec::new(),
             kept: Vec::new(),
+            scope: Scope::Labels(vec!["//a:x".to_owned()]),
+            targets: vec!["//a:x".to_owned()],
         }
     }
 

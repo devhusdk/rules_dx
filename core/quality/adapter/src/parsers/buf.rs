@@ -9,18 +9,18 @@ const FINDINGS_EXIT: i32 = 100;
 
 #[derive(Debug, Deserialize)]
 struct BufLintRecord {
-    path: String,
-    #[serde(default)]
-    start_line: Option<u64>,
-    #[serde(default)]
-    start_column: Option<u64>,
-    #[serde(default)]
-    end_line: Option<u64>,
     #[serde(default)]
     end_column: Option<u64>,
+    #[serde(default)]
+    end_line: Option<u64>,
     #[serde(rename = "type")]
     kind: String,
     message: String,
+    path: String,
+    #[serde(default)]
+    start_column: Option<u64>,
+    #[serde(default)]
+    start_line: Option<u64>,
 }
 
 fn posix_directories(kind: &str, message: String) -> String {
@@ -36,11 +36,11 @@ fn require_findings_exit(code: Option<i32>) -> Result<(), ParseError> {
         return Ok(());
     }
     Err(ParseError::Shape {
-        tool: "buf",
         detail: format!(
             "findings with exit {} (want {FINDINGS_EXIT})",
             code_name(code)
         ),
+        tool: "buf",
     })
 }
 
@@ -53,16 +53,16 @@ fn record_positions(
         (Some(line), Some(column)) => {
             if line == 0 || column == 0 {
                 return Err(ParseError::Shape {
-                    tool: TOOL,
                     detail: format!("malformed start: {trimmed}"),
+                    tool: TOOL,
                 });
             }
             (line, column)
         }
         _ => {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("missing start: {trimmed}"),
+                tool: TOOL,
             });
         }
     };
@@ -70,8 +70,8 @@ fn record_positions(
         (Some(line), Some(column)) => {
             if line == 0 || column == 0 {
                 return Err(ParseError::Shape {
-                    tool: TOOL,
                     detail: format!("malformed end: {trimmed}"),
+                    tool: TOOL,
                 });
             }
             Some(TextPosition { line, column })
@@ -79,8 +79,8 @@ fn record_positions(
         (None, None) => None,
         _ => {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("partial end: {trimmed}"),
+                tool: TOOL,
             });
         }
     };
@@ -101,8 +101,8 @@ pub fn parse_buf_lint(
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "buf";
     let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Shape {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let mut findings = Vec::new();
     let mut broken = Vec::new();
@@ -113,18 +113,18 @@ pub fn parse_buf_lint(
         }
         let record: BufLintRecord =
             serde_json::from_str(trimmed).map_err(|err| ParseError::Json {
-                tool: TOOL,
                 detail: err.to_string(),
+                tool: TOOL,
             })?;
         if record.kind.is_empty() || record.message.is_empty() {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("malformed record: {trimmed}"),
+                tool: TOOL,
             });
         }
         let (start_line, start_column, end) = record_positions(&record, trimmed)?;
         if !files.contains(&record.path.as_str())
-            && let Some((_, shown)) = context.iter().find(|(path, _)| *path == record.path)
+            && let Some(&(_, shown)) = context.iter().find(|entry| entry.0 == record.path)
         {
             broken.push(format!(
                 "{shown}:{start_line}:{start_column}: {}",
@@ -161,15 +161,15 @@ pub fn parse_buf_lint(
         broken.sort();
         broken.dedup();
         return Err(ParseError::Incomplete {
-            tool: TOOL,
             detail: format!("imported file does not compile: {}", broken.join("; ")),
+            tool: TOOL,
         });
     }
     if findings.is_empty() {
         if code != Some(0i32) {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("exit {} with no findings", code_name(code)),
+                tool: TOOL,
             });
         }
     } else {
@@ -194,14 +194,14 @@ pub fn parse_buf_format(
     const TOOL: &str = "buf";
     as_text(TOOL, stdout)?;
     if code != Some(0i32) {
-        let cause = String::from_utf8_lossy(stderr);
-        let cause = cause.trim();
+        let stderr_text = String::from_utf8_lossy(stderr);
+        let cause = stderr_text.trim();
         let detail = if cause.is_empty() {
             format!("exit {} (want 0)", code_name(code))
         } else {
             format!("exit {} (want 0): {cause}", code_name(code))
         };
-        return Err(ParseError::Shape { tool: TOOL, detail });
+        return Err(ParseError::Shape { detail, tool: TOOL });
     }
     rewrite_format(TOOL, stdout, code, input, file, ColumnEncoding::Scalars)
 }
@@ -300,44 +300,44 @@ mod tests {
     fn buf_lint_names_an_imported_file_that_does_not_compile() {
         let context = [("/s/item/v1/item.proto", "item/v1/item.proto")];
         let files = ["/s/order/v1/order.proto"];
-        let err = parse_buf_lint(BROKEN.as_bytes(), Some(100i32), &files, &context)
+        let broken_err = parse_buf_lint(BROKEN.as_bytes(), Some(100i32), &files, &context)
             .expect_err("broken import");
         assert!(
-            matches!(err, ParseError::Incomplete { tool: _, detail: _ }),
-            "{err}"
+            matches!(broken_err, ParseError::Incomplete { .. }),
+            "{broken_err}"
         );
-        let text = err.to_string();
+        let text = broken_err.to_string();
         assert!(text.contains("item/v1/item.proto:5:19"), "{text}");
         assert!(!text.contains("/s/"), "{text}");
         let twice = format!("{BROKEN}{BROKEN}");
-        let err = parse_buf_lint(twice.as_bytes(), Some(100i32), &files, &context)
+        let twice_err = parse_buf_lint(twice.as_bytes(), Some(100i32), &files, &context)
             .expect_err("broken import");
         assert_eq!(
-            err.to_string().matches("item/v1/item.proto:5:19").count(),
+            twice_err.to_string().matches("item/v1/item.proto:5:19").count(),
             1
         );
         let both = format!(
             "{BROKEN}{{\"path\": \"/s/order/v1/order.proto\", \"start_line\": 1, \"start_column\": 1, \"type\": \"PACKAGE_DEFINED\", \"message\": \"Files must have a package defined.\"}}\n"
         );
-        let err = parse_buf_lint(both.as_bytes(), Some(100i32), &files, &context)
+        let both_err = parse_buf_lint(both.as_bytes(), Some(100i32), &files, &context)
             .expect_err("broken import");
         assert!(
-            matches!(err, ParseError::Incomplete { tool: _, detail: _ }),
-            "{err}"
+            matches!(both_err, ParseError::Incomplete { .. }),
+            "{both_err}"
         );
         for code in [Some(0i32), Some(1i32)] {
-            let err =
+            let wrong_exit_err =
                 parse_buf_lint(BROKEN.as_bytes(), code, &files, &context).expect_err("wrong exit");
             assert!(
-                !matches!(err, ParseError::Incomplete { tool: _, detail: _ }),
-                "{err}"
+                !matches!(wrong_exit_err, ParseError::Incomplete { .. }),
+                "{wrong_exit_err}"
             );
         }
-        let err =
+        let unknown_err =
             parse_buf_lint(BROKEN.as_bytes(), Some(100i32), &files, &[]).expect_err("unknown file");
         assert!(
-            matches!(err, ParseError::UnknownFile { tool: _, path: _ }),
-            "{err}"
+            matches!(unknown_err, ParseError::UnknownFile { .. }),
+            "{unknown_err}"
         );
         let linted = parse_buf_lint(
             BROKEN.as_bytes(),

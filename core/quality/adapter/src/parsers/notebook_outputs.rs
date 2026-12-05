@@ -8,12 +8,12 @@ use crate::{ColumnEncoding, Finding, ToolSeverity};
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct OutputLine {
-    path: String,
     cell: u64,
-    line: u64,
     column: u64,
-    rule: String,
+    line: u64,
     message: String,
+    path: String,
+    rule: String,
 }
 
 /// Parses notebook outputs.
@@ -31,13 +31,13 @@ pub fn parse_notebook_outputs(
     const RULES: &[&str] = &["cell-outputs", "execution-count"];
     if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {}: expected 0 or 1", code_name(code)),
+            tool: TOOL,
         });
     }
     let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let mut findings = Vec::new();
     for raw in text.lines() {
@@ -46,19 +46,19 @@ pub fn parse_notebook_outputs(
             continue;
         }
         let parsed: OutputLine = serde_json::from_str(line).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
         if !RULES.contains(&parsed.rule.as_str()) {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("unknown rule {:?}", parsed.rule),
+                tool: TOOL,
             });
         }
         if parsed.line == 0 || parsed.column == 0 || parsed.cell == 0 {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("zero position for {}", parsed.rule),
+                tool: TOOL,
             });
         }
         let checked = known_native(TOOL, files, &parsed.path)?;
@@ -80,14 +80,14 @@ pub fn parse_notebook_outputs(
     }
     if code == Some(0i32) && !findings.is_empty() {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: "findings on exit 0".to_owned(),
+            tool: TOOL,
         });
     }
     if code == Some(1i32) && findings.is_empty() {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: "exit 1 with no findings".to_owned(),
+            tool: TOOL,
         });
     }
     Ok(findings)

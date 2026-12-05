@@ -24,14 +24,14 @@ pub(super) fn diagnostic(line: &str) -> Option<(&str, u64, u64, Option<ToolSever
     let column = parts.next()?.parse().ok()?;
     let line_no = parts.next()?.parse().ok()?;
     let file = parts.next()?;
-    Some((file, line_no, column, severity, line.get(at + word..)?))
+    Some((file, line_no, column, severity, line.get(at.saturating_add(word)..)?))
 }
 
 pub(super) fn include_entry(line: &str) -> Option<(&str, u64)> {
-    let rest = line
+    let raw = line
         .strip_prefix("In file included from ")
         .or_else(|| line.trim_start().strip_prefix("from "))?;
-    let rest = rest.trim_end().trim_end_matches([':', ',']);
+    let rest = raw.trim_end().trim_end_matches([':', ',']);
     let (path, line_no) = rest.rsplit_once(':')?;
     Some((path, line_no.parse().ok()?))
 }
@@ -44,19 +44,19 @@ pub(super) fn locate<'input>(
     included_from: &[(&'input str, u64)],
     files: &[&'input str],
 ) -> Option<(&'input str, u64, u64, String)> {
-    let file = file.strip_prefix("./").unwrap_or(file);
-    if let Some(owned) = files.iter().copied().find(|f| *f == file) {
+    let relative = file.strip_prefix("./").unwrap_or(file);
+    if let Some(owned) = files.iter().copied().find(|f| *f == relative) {
         return Some((owned, line_no, column, message.to_owned()));
     }
     let (outer, outer_line) = included_from.iter().find_map(|(path, at)| {
-        let path = path.strip_prefix("./").unwrap_or(path);
-        files.iter().copied().find(|f| *f == path).map(|f| (f, *at))
+        let rel = path.strip_prefix("./").unwrap_or(path);
+        files.iter().copied().find(|f| *f == rel).map(|f| (f, *at))
     })?;
     Some((
         outer,
         outer_line,
         1,
-        format!("{file}:{line_no}:{column}: {message}"),
+        format!("{relative}:{line_no}:{column}: {message}"),
     ))
 }
 
@@ -90,24 +90,30 @@ pub fn parse_clang_syntax(
             chain.push(entry);
             continue;
         }
-        let Some((file, line_no, column, severity, message)) = diagnostic(line) else {
-            continue;
-        };
-        let included_from = core::mem::take(&mut chain);
-        let Some(severity) = severity else {
-            continue;
-        };
-        let Some((file, line_no, column, message)) =
-            locate(file, line_no, column, message, &included_from, files)
+        let Some((raw_file, raw_line_no, raw_column, raw_severity, raw_message)) = diagnostic(line)
         else {
             continue;
         };
-        let (message, rule_id) = split_rule(&message);
+        let included_from = core::mem::take(&mut chain);
+        let Some(severity) = raw_severity else {
+            continue;
+        };
+        let Some((file, line_no, column, message)) = locate(
+            raw_file,
+            raw_line_no,
+            raw_column,
+            raw_message,
+            &included_from,
+            files,
+        ) else {
+            continue;
+        };
+        let (split_message, rule_id) = split_rule(&message);
         findings.push(finding(
             TOOL,
             file,
             rule_id,
-            message,
+            split_message,
             severity,
             TextPosition {
                 line: line_no,
@@ -144,7 +150,7 @@ fn unplaced_stderr(text: &[&str]) -> String {
         .join(" | ");
     match kept.len() {
         0 => "empty".to_owned(),
-        n if n > SHOWN => format!("{shown} | ... {} more lines", n - SHOWN),
+        n if n > SHOWN => format!("{shown} | ... {} more lines", n.saturating_sub(SHOWN)),
         _ => shown,
     }
 }
@@ -232,8 +238,8 @@ mod tests {
         assert_eq!(found[0].finding.start.line, 7);
         assert!(found[0].finding.message.starts_with("dep/b.h:2:5: "));
         let gcc = "In file included from dep/b.h:1,\n                 from cc/a.c:7:\ndep/c.h:2:5: warning: w [-Wx]\n";
-        let found = parse_clang_syntax(gcc.as_bytes(), Some(0i32), &[FILE]).expect("parsed");
-        assert_eq!(found[0].finding.start.line, 7);
+        let found_gcc = parse_clang_syntax(gcc.as_bytes(), Some(0i32), &[FILE]).expect("parsed");
+        assert_eq!(found_gcc[0].finding.start.line, 7);
     }
 
     #[test]

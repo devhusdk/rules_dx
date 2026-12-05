@@ -9,7 +9,7 @@ use dx_output::{
     build_failure_event, notice_event,
 };
 use std::collections::HashMap;
-use std::fmt;
+use core::fmt;
 use std::fs::File;
 use std::io::{BufReader, Read as _, Write};
 use std::path::Path;
@@ -307,7 +307,7 @@ fn unavailable(
             let notice = NoticeEvent::warning(CODE_BUILD_EVENTS_INCOMPLETE, detail.to_owned());
             emit_built(out, notice_event(&notice))
         }
-        OutputMode::Text { quiet: _ } => {
+        OutputMode::Text { .. } => {
             dx_output::write_stderr(err, format_args!("dx: build_events_incomplete: {detail}\n"));
             Ok(())
         }
@@ -376,13 +376,13 @@ pub fn report_own_build_failures(
     for event in &mut events {
         add_skip_reason(event);
     }
-    let events = dedupe(events);
-    for event in &events {
+    let deduped = dedupe(events);
+    for event in &deduped {
         match output {
             OutputMode::Json => {
                 emit_built(out, build_failure_event(event))?;
             }
-            OutputMode::Text { quiet: _ } => {
+            OutputMode::Text { .. } => {
                 dx_output::write_stderr(err, format_args!("{}\n", Described(event)));
             }
             OutputMode::Diff => {}
@@ -398,15 +398,15 @@ pub fn report_own_build_failures(
     }
     let compiling = |event: &BuildFailureEvent| event.stage == FailureStage::Compilation.name();
     Ok(ReportedFailures {
-        count: events.len(),
-        build_stage: events.iter().any(|event| {
+        count: deduped.len(),
+        build_stage: deduped.iter().any(|event| {
             event.stage != FailureStage::Analysis.name() && event.category != NOT_BUILT
-        }) && !events
+        }) && !deduped
             .iter()
             .any(|event| event.stage == FailureStage::Analysis.name()),
         compile_only: collected.problem.is_none()
-            && events.iter().any(compiling)
-            && events
+            && deduped.iter().any(compiling)
+            && deduped
                 .iter()
                 .all(|event| compiling(event) || event.category == NOT_BUILT),
     })

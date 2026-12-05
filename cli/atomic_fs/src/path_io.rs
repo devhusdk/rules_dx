@@ -24,11 +24,11 @@ impl PathIoError {
     #[must_use]
     #[inline]
     pub fn path(&self) -> &Path {
-        match self {
-            Self::Read { path, source: _ }
-            | Self::Write { path, source: _ }
-            | Self::List { path, source: _ }
-            | Self::Create { path, source: _ } => path,
+        match *self {
+            Self::Read { ref path, .. }
+            | Self::Write { ref path, .. }
+            | Self::List { ref path, .. }
+            | Self::Create { ref path, .. } => path,
         }
     }
 }
@@ -98,7 +98,7 @@ pub fn read_dir(path: &Path) -> Result<Vec<PathBuf>, PathIoError> {
     };
     let mut paths = fs::read_dir(path)
         .map_err(list)?
-        .map(|entry| entry.map(|entry| entry.path()).map_err(list))
+        .map(|result| result.map(|entry| entry.path()).map_err(list))
         .collect::<Result<Vec<_>, _>>()?;
     paths.sort();
     Ok(paths)
@@ -115,17 +115,20 @@ mod tests {
         let error = read_to_string(&missing).expect_err("missing file");
         assert_eq!(error.path(), missing);
         assert!(
-            matches!(&error, PathIoError::Read { source, path: _ } if source.kind() == io::ErrorKind::NotFound)
+            matches!(error, PathIoError::Read { ref source, .. } if source.kind() == io::ErrorKind::NotFound)
         );
         assert!(error.to_string().starts_with("cannot read "), "{error}");
         assert!(error.to_string().contains("missing.txt"), "{error}");
-        let error = read_dir(&missing).expect_err("missing dir");
-        assert!(error.to_string().starts_with("cannot list "), "{error}");
+        let list_error = read_dir(&missing).expect_err("missing dir");
+        assert!(list_error.to_string().starts_with("cannot list "), "{list_error}");
         let file = dir.path().join("file");
         write_scratch(&file, b"x").expect("write file");
-        let error = create_dir_all(&file.join("sub")).expect_err("dir under a file");
-        assert_eq!(error.path(), file.join("sub"));
-        assert!(error.to_string().starts_with("cannot create "), "{error}");
+        let create_error = create_dir_all(&file.join("sub")).expect_err("dir under a file");
+        assert_eq!(create_error.path(), file.join("sub"));
+        assert!(
+            create_error.to_string().starts_with("cannot create "),
+            "{create_error}"
+        );
     }
 
     #[test]

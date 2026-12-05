@@ -15,8 +15,8 @@ const DEFAULT_TYPE: &str = "Object";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Settings {
-    pub(super) package: String,
     pub(super) config: String,
+    pub(super) package: String,
 }
 
 pub(super) fn convert(json: &str, settings: &Settings) -> Result<DocIr, PowershellExtractError> {

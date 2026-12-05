@@ -132,8 +132,8 @@ impl<'input> Relay<'input> {
         event: Result<Value, dx_output::OutputError>,
     ) -> Result<Value, dx_output::OutputError> {
         let correlation = phase_correlation(self.command, self.phase);
-        let event = event?;
-        nest_phase_event(event, self.command, self.phase, &correlation)
+        let event_2 = event?;
+        nest_phase_event(event_2, self.command, self.phase, &correlation)
     }
 
     pub(super) fn new(
@@ -143,18 +143,18 @@ impl<'input> Relay<'input> {
         phase: &'input str,
     ) -> Self {
         Relay {
+            command,
+            failed: None,
+            finished: false,
+            held: Vec::new(),
+            mode,
             out,
             output,
-            command,
-            mode,
-            phase,
             pending: Vec::new(),
-            held: Vec::new(),
-            started: false,
-            finished: false,
+            phase,
             readable: true,
             saw_error: false,
-            failed: None,
+            started: false,
         }
     }
 }
@@ -193,8 +193,8 @@ pub(super) struct Tee<'a> {
 impl<'input> Tee<'input> {
     pub(super) fn new(err: &'input mut dyn Write) -> Self {
         Tee {
-            err,
             copy: Vec::new(),
+            err,
         }
     }
 }

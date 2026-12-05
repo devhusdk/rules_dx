@@ -48,11 +48,11 @@ const DELIVERY_WORDS: [&[&str]; 2] = [
 ];
 
 struct Run {
-    scratch: dx_test_scratch::TempDir,
-    log: PathBuf,
-    stdout: PathBuf,
-    stderr: PathBuf,
     child: Child,
+    log: PathBuf,
+    scratch: dx_test_scratch::TempDir,
+    stderr: PathBuf,
+    stdout: PathBuf,
 }
 
 struct Pty {
@@ -65,65 +65,8 @@ struct Pty {
 }
 
 impl Run {
-    fn start(name: &str, words: &[&str], probe_args: &dyn Fn(&Path) -> String) -> Self {
-        Self::launch(name, words, probe_args, None)
-    }
-
-    fn query(name: &str, words: &[&str], query_args: &dyn Fn(&Path) -> String) -> Self {
-        let scratch = dx_test_scratch::scratch(name).unwrap();
-        let base = scratch.path().to_path_buf();
-        let mut command = dx_session(&base, words, "", &query_args(&base));
-        command.process_group(0);
-        Self::spawn(scratch, command)
-    }
-
-    fn launch(
-        name: &str,
-        words: &[&str],
-        probe_args: &dyn Fn(&Path) -> String,
-        tty: Option<&Pty>,
-    ) -> Self {
-        let scratch = dx_test_scratch::scratch(name).unwrap();
-        let base = scratch.path().to_path_buf();
-        let command = match tty {
-            Some(pty) => {
-                let mut command = dx_session(&base, words, &probe_args(&base), "");
-                spawn::in_terminal(&mut command, pty.slave.clone());
-                command
-            }
-            None => dx_command(&base, words, &probe_args(&base)),
-        };
-        Self::spawn(scratch, command)
-    }
-
-    fn spawn(scratch: dx_test_scratch::TempDir, mut command: Command) -> Self {
-        let base = scratch.path().to_path_buf();
-        let stdout = base.join("stdout");
-        let stderr = base.join("stderr");
-        let child = command
-            .stdout(fs::File::create(&stdout).expect("stdout file"))
-            .stderr(fs::File::create(&stderr).expect("stderr file"))
-            .spawn()
-            .expect("dx starts");
-        Self {
-            log: base.join("bazel.log"),
-            scratch,
-            stdout,
-            stderr,
-            child,
-        }
-    }
-
-    fn dir(&self) -> &Path {
-        self.scratch.path()
-    }
-
-    fn stdout(&self) -> Vec<u8> {
-        fs::read(&self.stdout).unwrap_or_default()
-    }
-
-    fn stderr(&self) -> Vec<u8> {
-        fs::read(&self.stderr).unwrap_or_default()
+    fn build_pid(&mut self) -> i32 {
+        self.logged_pid("start ")
     }
 
     fn context(&self) -> String {
@@ -134,12 +77,38 @@ impl Run {
         )
     }
 
-    fn build_pid(&mut self) -> i32 {
-        self.logged_pid("start ")
+    fn dir(&self) -> &Path {
+        self.scratch.path()
     }
 
-    fn query_pid(&mut self) -> i32 {
-        self.logged_pid("query ")
+    fn exit(&mut self) -> ExitStatus {
+        match dx_test_wait::child_exits(&mut self.child, Duration::from_secs(40)) {
+            Ok(status) => status,
+            Err(error) => {
+                drop(self.child.kill());
+                drop(self.child.wait());
+                panic!("dx did not exit: {error}\n{}", self.context());
+            }
+        }
+    }
+
+    fn launch(
+        name: &str,
+        words: &[&str],
+        probe_args: &dyn Fn(&Path) -> String,
+        tty: Option<&Pty>,
+    ) -> Self {
+        let scratch = dx_test_scratch::scratch(name).unwrap();
+        let base = scratch.path().to_path_buf();
+        let mut command = match tty {
+            Some(pty) => {
+                let mut session = dx_session(&base, words, &probe_args(&base), "");
+                spawn::in_terminal(&mut session, pty.slave.clone());
+                session
+            }
+            None => dx_command(&base, words, &probe_args(&base)),
+        };
+        Self::spawn(scratch, &mut command)
     }
 
     fn logged_pid(&mut self, prefix: &str) -> i32 {
@@ -174,20 +143,51 @@ impl Run {
         panic!("{waited:?}\n{}", self.context());
     }
 
-    fn signal(&mut self, signo: i32) {
+    fn query(name: &str, words: &[&str], query_args: &dyn Fn(&Path) -> String) -> Self {
+        let scratch = dx_test_scratch::scratch(name).unwrap();
+        let base = scratch.path().to_path_buf();
+        let mut command = dx_session(&base, words, "", &query_args(&base));
+        command.process_group(0);
+        Self::spawn(scratch, &mut command)
+    }
+
+    fn query_pid(&mut self) -> i32 {
+        self.logged_pid("query ")
+    }
+
+    fn signal(&self, signo: i32) {
         let pid = i32::try_from(self.child.id()).expect("pid fits i32");
         signal(pid, signo).expect("signal delivered");
     }
 
-    fn exit(&mut self) -> ExitStatus {
-        match dx_test_wait::child_exits(&mut self.child, Duration::from_secs(40)) {
-            Ok(status) => status,
-            Err(error) => {
-                drop(self.child.kill());
-                drop(self.child.wait());
-                panic!("dx did not exit: {error}\n{}", self.context());
-            }
+    fn spawn(scratch: dx_test_scratch::TempDir, command: &mut Command) -> Self {
+        let base = scratch.path().to_path_buf();
+        let stdout = base.join("stdout");
+        let stderr = base.join("stderr");
+        let child = command
+            .stdout(fs::File::create(&stdout).expect("stdout file"))
+            .stderr(fs::File::create(&stderr).expect("stderr file"))
+            .spawn()
+            .expect("dx starts");
+        Self {
+            child,
+            log: base.join("bazel.log"),
+            scratch,
+            stderr,
+            stdout,
         }
+    }
+
+    fn start(name: &str, words: &[&str], probe_args: &dyn Fn(&Path) -> String) -> Self {
+        Self::launch(name, words, probe_args, None)
+    }
+
+    fn stderr(&self) -> Vec<u8> {
+        fs::read(&self.stderr).unwrap_or_default()
+    }
+
+    fn stdout(&self) -> Vec<u8> {
+        fs::read(&self.stdout).unwrap_or_default()
     }
 }
 
@@ -203,10 +203,10 @@ impl Drop for Run {
 #[cfg(target_os = "linux")]
 #[derive(Debug, Clone, Copy)]
 enum Sender {
-    Tty,
-    Kill,
-    GroupKill,
     BuildGroup,
+    GroupKill,
+    Kill,
+    Tty,
     Unattributed,
 }
 
@@ -454,7 +454,7 @@ fn a_stop_signal_to_dx_alone_stops_a_hanging_query_and_its_descendants() {
     }
 }
 
-fn run_until(run: &mut Run, path: &Path, what: &str, done: impl Fn(&Run) -> bool) {
+fn run_until<F: Fn(&Run) -> bool>(run: &mut Run, path: &Path, what: &str, done: F) {
     let mut exited = None;
     let waited = dx_test_wait::watch_until(path, what, Duration::from_secs(30), || {
         if done(run) {
@@ -498,7 +498,7 @@ fn wait_for_lease(run: &mut Run, pgid: i32) {
         run,
         &groups,
         &format!("a lease recording group {pgid}"),
-        |run| recorded_groups(run).contains(&pgid),
+        |current| recorded_groups(current).contains(&pgid),
     );
 }
 
@@ -689,12 +689,12 @@ fn the_terminal_returns_to_dx_after_a_build() {
     command.current_dir(session.get_current_dir().expect("workspace"));
     command.env_clear();
     for (key, value) in session.get_envs() {
-        if let Some(value) = value {
-            command.env(key, value);
+        if let Some(env_value) = value {
+            command.env(key, env_value);
         }
     }
     spawn::in_terminal(&mut command, pty.slave);
-    let mut run = Run::spawn(scratch, command);
+    let mut run = Run::spawn(scratch, &mut command);
     let status = run.exit();
     assert_eq!(status.code(), Some(0i32), "{status:?}\n{}", run.context());
 }

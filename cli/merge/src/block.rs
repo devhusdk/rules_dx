@@ -7,14 +7,14 @@ pub fn span(text: &str, begin: &str, end: &str) -> Option<(usize, usize)> {
     let start = text.find(begin)?;
     let stop = start + text.get(start..)?.find(end)? + end.len();
     let after = text.get(stop..)?;
-    let stop = if after.starts_with("\r\n") {
+    let line_end = if after.starts_with("\r\n") {
         stop + 2
     } else if after.starts_with('\n') {
         stop + 1
     } else {
         stop
     };
-    Some((start, stop))
+    Some((start, line_end))
 }
 
 /// Orphaned.
@@ -45,13 +45,13 @@ pub fn merge(text: &str, begin: &str, end: &str, block: &str) -> Result<String, 
         });
     }
     let eol = eol(text);
-    let mut block = block.replace("\r\n", "\n").replace('\n', eol);
+    let mut body = block.replace("\r\n", "\n").replace('\n', eol);
     Ok(if let Some((start, stop)) = span(text, begin, end) {
         let rest = text.get(stop..).unwrap_or_default();
-        if !rest.is_empty() && !block.is_empty() && !block.ends_with('\n') {
-            block.push_str(eol);
+        if !rest.is_empty() && !body.is_empty() && !body.ends_with('\n') {
+            body.push_str(eol);
         }
-        format!("{}{}{}", text.get(..start).unwrap_or_default(), block, rest)
+        format!("{}{}{}", text.get(..start).unwrap_or_default(), body, rest)
     } else {
         let mut out = text.to_owned();
         if !out.is_empty() && !out.ends_with('\n') {
@@ -60,7 +60,7 @@ pub fn merge(text: &str, begin: &str, end: &str, block: &str) -> Result<String, 
         if !out.is_empty() && !out.ends_with("\n\n") && !out.ends_with("\n\r\n") {
             out.push_str(eol);
         }
-        out.push_str(&block);
+        out.push_str(&body);
         out
     })
 }
@@ -100,7 +100,7 @@ mod tests {
     #[test]
     fn a_begin_marker_alone_is_an_error() {
         let error = merge("x\n<!-- b -->\n", B, E, BLOCK).unwrap_err();
-        assert!(matches!(error, Error::OrphanedMarker { begin: _, end: _ }));
+        assert!(matches!(error, Error::OrphanedMarker { .. }));
     }
 
     #[test]

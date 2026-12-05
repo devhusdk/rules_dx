@@ -56,8 +56,8 @@ pub trait ArtifactReader {
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Collector config.
 pub struct CollectorConfig {
-    output_group: String,
     foreign: Foreign,
+    output_group: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -82,6 +82,13 @@ impl Foreign {
 }
 
 impl CollectorConfig {
+    #[must_use]
+    /// Is foreign.
+    #[inline]
+    pub fn is_foreign(&self, label: Option<&str>, aspect: Option<&str>) -> bool {
+        self.foreign.covers(label, aspect)
+    }
+
     /// New.
     ///
     /// # Errors
@@ -93,8 +100,8 @@ impl CollectorConfig {
             return Err(BepError::EmptyOutputGroup);
         }
         Ok(Self {
-            output_group: output_group.to_owned(),
             foreign: Foreign::default(),
+            output_group: output_group.to_owned(),
         })
     }
 
@@ -111,13 +118,6 @@ impl CollectorConfig {
     pub fn without(mut self, foreign: Foreign) -> Self {
         self.foreign = foreign;
         self
-    }
-
-    #[must_use]
-    /// Is foreign.
-    #[inline]
-    pub fn is_foreign(&self, label: Option<&str>, aspect: Option<&str>) -> bool {
-        self.foreign.covers(label, aspect)
     }
 }
 
@@ -147,34 +147,37 @@ pub fn aspect_key(aspect: &str) -> &str {
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Collected artifact.
 pub struct CollectedArtifact {
-    /// The exec path.
-    pub exec_path: PathBuf,
     /// The bytes.
     pub bytes: Vec<u8>,
+    /// The exec path.
+    pub exec_path: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Target output.
 pub struct TargetOutput {
-    /// The label.
-    pub label: String,
+    /// The artifacts.
+    pub artifacts: Vec<CollectedArtifact>,
     /// The aspect.
     pub aspect: Option<String>,
     /// The configuration.
     pub configuration: Option<String>,
-    /// The success.
-    pub success: bool,
     /// The declared.
     pub declared: bool,
     /// The incomplete.
     pub incomplete: bool,
-    /// The artifacts.
-    pub artifacts: Vec<CollectedArtifact>,
+    /// The label.
+    pub label: String,
+    /// The success.
+    pub success: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 /// Bep error.
 pub enum BepError {
+    #[error("unsupported artifact URI: {0}")]
+    /// The bad file uri case.
+    BadFileUri(dx_path::UriError),
     #[error("empty output group: want a non-empty output group name")]
     /// The empty output group case.
     EmptyOutputGroup,
@@ -186,15 +189,6 @@ pub enum BepError {
         /// The reason.
         reason: String,
     },
-    #[error("unsupported artifact URI {uri:?}: want a local file:// URI")]
-    /// The unsupported uri case.
-    UnsupportedUri {
-        /// The uri.
-        uri: String,
-    },
-    #[error("unsupported artifact URI: {0}")]
-    /// The bad file uri case.
-    BadFileUri(dx_path::UriError),
     #[error("missing named set {id:?} referenced at line {line}")]
     /// The missing named set case.
     MissingNamedSet {
@@ -203,37 +197,43 @@ pub enum BepError {
         /// The line.
         line: u64,
     },
-    #[error("unreadable artifact {path:?}: {message}")]
-    /// The unreadable artifact case.
-    UnreadableArtifact {
-        /// The path.
-        path: String,
-        /// The message.
-        message: String,
-    },
     #[error(
         "missing test output {name:?} for {label} (run {run}, shard {shard}, attempt {attempt}): {reason}"
     )]
     /// The missing test output case.
     MissingTestOutput {
+        /// The attempt.
+        attempt: u32,
         /// The label.
         label: String,
         /// The name.
         name: String,
+        /// The reason.
+        reason: String,
         /// The run.
         run: u32,
         /// The shard.
         shard: u32,
-        /// The attempt.
-        attempt: u32,
-        /// The reason.
-        reason: String,
     },
     #[error("non-UTF-8 artifact path {path:?}: want a UTF-8 exec path")]
     /// The non utf8 artifact path case.
     NonUtf8ArtifactPath {
         /// The path.
         path: String,
+    },
+    #[error("unreadable artifact {path:?}: {message}")]
+    /// The unreadable artifact case.
+    UnreadableArtifact {
+        /// The message.
+        message: String,
+        /// The path.
+        path: String,
+    },
+    #[error("unsupported artifact URI {uri:?}: want a local file:// URI")]
+    /// The unsupported uri case.
+    UnsupportedUri {
+        /// The uri.
+        uri: String,
     },
 }
 
@@ -416,25 +416,13 @@ fn test_output_segments(name: &str) -> Vec<String> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Output locations.
 pub struct OutputLocations {
-    workspace: PathBuf,
     execution_root: Option<PathBuf>,
-    testlogs: Option<PathBuf>,
     output_path: Option<PathBuf>,
+    testlogs: Option<PathBuf>,
+    workspace: PathBuf,
 }
 
 impl OutputLocations {
-    #[must_use]
-    /// New.
-    #[inline]
-    pub fn new(workspace: &Path) -> Self {
-        Self {
-            workspace: workspace.to_path_buf(),
-            execution_root: None,
-            testlogs: None,
-            output_path: None,
-        }
-    }
-
     /// Apply bazel info.
     #[inline]
     pub fn apply_bazel_info(&mut self, output: &[u8]) {
@@ -455,19 +443,24 @@ impl OutputLocations {
         }
     }
 
-    fn testlogs_root(&self) -> PathBuf {
-        self.testlogs.as_ref().map_or_else(
-            || dx_path::without_verbatim(&self.workspace).join("bazel-testlogs"),
-            PathBuf::clone,
-        )
-    }
-
     fn config_testlogs_root(&self, mnemonic: &str) -> PathBuf {
         let base = self.output_path.as_ref().map_or_else(
             || dx_path::without_verbatim(&self.workspace).join("bazel-out"),
             PathBuf::clone,
         );
         base.join(mnemonic).join("testlogs")
+    }
+
+    #[must_use]
+    /// New.
+    #[inline]
+    pub fn new(workspace: &Path) -> Self {
+        Self {
+            execution_root: None,
+            output_path: None,
+            testlogs: None,
+            workspace: workspace.to_path_buf(),
+        }
     }
 
     pub(crate) fn prefix_testlogs_root(&self, prefix: &[String]) -> Option<PathBuf> {
@@ -478,23 +471,30 @@ impl OutputLocations {
         root.extend(prefix);
         Some(root)
     }
+
+    fn testlogs_root(&self) -> PathBuf {
+        self.testlogs.as_ref().map_or_else(
+            || dx_path::without_verbatim(&self.workspace).join("bazel-testlogs"),
+            PathBuf::clone,
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// Test output identity.
 pub struct TestOutputIdentity {
-    /// The run.
-    pub run: u32,
-    /// The shard.
-    pub shard: u32,
     /// The attempt.
     pub attempt: u32,
-    /// The run total.
-    pub run_total: u32,
-    /// The shard total.
-    pub shard_total: u32,
     /// The attempt total.
     pub attempt_total: u32,
+    /// The run.
+    pub run: u32,
+    /// The run total.
+    pub run_total: u32,
+    /// The shard.
+    pub shard: u32,
+    /// The shard total.
+    pub shard_total: u32,
 }
 
 fn testlogs_label_parts(label: &str) -> Option<(Option<&str>, &str, &str)> {
@@ -514,12 +514,12 @@ fn missing_test_output(
     reason: &str,
 ) -> BepError {
     BepError::MissingTestOutput {
+        attempt: identity.attempt,
         label: label.to_owned(),
         name: name.to_owned(),
+        reason: reason.to_owned(),
         run: identity.run,
         shard: identity.shard,
-        attempt: identity.attempt,
-        reason: reason.to_owned(),
     }
 }
 
@@ -544,7 +544,7 @@ pub fn testlog_path(
         .filter(|segment| is_path_segment(segment))
         .map_or_else(
             || locations.testlogs_root(),
-            |name| locations.config_testlogs_root(name),
+            |segment| locations.config_testlogs_root(segment),
         );
     testlog_path_under(root, label, name, identity, false)
 }
@@ -573,7 +573,7 @@ pub(crate) fn testlog_path_under(
     })?;
     if !package.split('/').all(is_path_segment) && !package.is_empty()
         || !is_plain_relative(target)
-        || repo.is_some_and(|name| !is_path_segment(name))
+        || repo.is_some_and(|owner| !is_path_segment(owner))
     {
         return Err(missing_test_output(
             label,
@@ -1030,8 +1030,8 @@ mod tests {
         );
         let both = TestOutputIdentity {
             run: 2,
-            shard: 3,
             run_total: 4,
+            shard: 3,
             shard_total: 3,
             ..IDENTITY
         };
@@ -1048,6 +1048,24 @@ mod tests {
                 ]
             )
         );
+        assert_eq!(
+            testlog_path(&locations, None, "//a:t", "test.xml", both).expect("final attempt"),
+            want_path(
+                "/ws",
+                &[
+                    "bazel-testlogs",
+                    "a",
+                    "t",
+                    "shard_3_of_3_run_2_of_4",
+                    "test.xml"
+                ]
+            )
+        );
+    }
+
+    #[test]
+    fn testlogs_paths_cover_retries_and_zip_outputs() {
+        let locations = OutputLocations::new(Path::new("/ws"));
         let retried = TestOutputIdentity {
             attempt: 1,
             attempt_total: 2,
@@ -1065,19 +1083,6 @@ mod tests {
             want_path(
                 "/ws",
                 &["bazel-testlogs", "a", "t", "test_attempts", "coverage.dat"]
-            )
-        );
-        assert_eq!(
-            testlog_path(&locations, None, "//a:t", "test.xml", both).expect("final attempt"),
-            want_path(
-                "/ws",
-                &[
-                    "bazel-testlogs",
-                    "a",
-                    "t",
-                    "shard_3_of_3_run_2_of_4",
-                    "test.xml"
-                ]
             )
         );
         let zip = "test.outputs__outputs.zip";
@@ -1185,8 +1190,7 @@ mod tests {
                 run,
                 shard,
                 attempt,
-                name: _,
-                reason: _,
+                ..
             } = err
             else {
                 panic!("want MissingTestOutput, got {err:?}");
@@ -1247,12 +1251,12 @@ mod tests {
             );
         }
         let layout = TestOutputIdentity {
-            run: 2,
-            shard: 3,
             attempt: 1,
-            run_total: 4,
-            shard_total: 3,
             attempt_total: 2,
+            run: 2,
+            run_total: 4,
+            shard: 3,
+            shard_total: 3,
         };
         assert_eq!(
             testlog_path(&info, mnemonic, "@@dep+//pkg:t", "test.xml", layout).expect("layout"),

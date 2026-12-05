@@ -10,11 +10,11 @@ use dx_audit::secrets::BASE_CONFIG_PATH;
 use dx_audit::secrets::IGNORED_QUERY;
 use dx_audit::secrets::TOOL_ENV_VAR;
 use serde_sarif::sarif::Sarif;
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::io::ErrorKind;
-use std::iter;
+use core::iter;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -53,8 +53,8 @@ fn secrets_launch_failure_is_incomplete_without_a_clean_result() {
     let harness = Harness::new("audit-launch-failed");
     let bazel = dx_exec_reports::pinned_tool::QueryBazel {
         query_runner: &harness.query,
-        workspace: &harness.workspace,
         startup: &[],
+        workspace: &harness.workspace,
     };
     let (findings, incomplete, diagnostics) = dx_exec_audit::run_secrets(
         &harness.workspace,
@@ -180,8 +180,8 @@ fn an_inventory_texts_entry_needs_a_pinned_https_url() {
             &|harness| {
                 write_demo_license(harness, "MIT");
                 let mut policy = "schema_version = 1\n[[inventory]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"MIT\"\nversions = \"1.0.0\"\n".to_owned();
-                if let Some(texts) = texts.as_ref() {
-                    policy.push_str(&format!("texts = [{texts}]\n"));
+                if let Some(entries) = texts.as_ref() {
+                    policy = format!("{policy}texts = [{entries}]\n");
                 }
                 harness.write_source("license.toml", &policy);
             },
@@ -475,8 +475,8 @@ fn scan_secrets(harness: &Harness) -> (Vec<String>, Vec<dx_output::DiagnosticEve
     let runner = AuditRunner::with_sarif(Some(0i32), CLEAN_SARIF);
     let bazel = dx_exec_reports::pinned_tool::QueryBazel {
         query_runner: &harness.query,
-        workspace: &harness.workspace,
         startup: &[],
+        workspace: &harness.workspace,
     };
     let (findings, incomplete, diagnostics) = dx_exec_audit::run_secrets(
         &harness.workspace,
@@ -520,8 +520,8 @@ fn secrets_scan_skips_git_ignored_paths() {
     assert!(harness.query.calls.borrow().is_empty());
     let config = config_arg(&argv).expect("--config");
     let config_2 = PathBuf::from(config);
-    assert!(config_2.is_absolute(), "{config_2:?}");
-    assert!(config_2.starts_with(&harness.temp), "{config_2:?}");
+    assert!(config_2.is_absolute(), "{}", config_2.display());
+    assert!(config_2.starts_with(&harness.temp), "{}", config_2.display());
     let written = fs::read_to_string(&config_2).expect("config");
     let base =
         std::path::absolute(harness.workspace.join(BASE_CONFIG_PATH)).expect("absolute base");
@@ -581,8 +581,8 @@ fn secrets_scan_fails_on_an_allowlist_without_a_description() {
     let runner = AuditRunner::with_sarif(Some(0i32), CLEAN_SARIF);
     let bazel = dx_exec_reports::pinned_tool::QueryBazel {
         query_runner: &harness.query,
-        workspace: &harness.workspace,
         startup: &[],
+        workspace: &harness.workspace,
     };
     let (_, incomplete, _) = dx_exec_audit::run_secrets(
         &harness.workspace,
@@ -1288,6 +1288,11 @@ fn audit_errors_stay_typed_with_stable_display() {
             dx_ecosystems::Ecosystem::Npm.lockfiles()[0]
         )
     );
+}
+
+#[test]
+fn audit_security_and_offline_errors_are_typed() {
+    use dx_exec_audit::AuditError;
     let security = AuditError::SecurityInvalid(SecurityProblem::InvalidToml {
         message: "schema_version is missing".to_owned(),
     });

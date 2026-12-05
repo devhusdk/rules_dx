@@ -22,7 +22,7 @@ fn split_line<'input>(
         if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
             continue;
         }
-        let Ok(number) = number.parse::<u64>() else {
+        let Ok(parsed) = number.parse::<u64>() else {
             continue;
         };
         let Some(body) = tail.trim_end().strip_suffix(']') else {
@@ -35,7 +35,7 @@ fn split_line<'input>(
             continue;
         }
         if best.is_none_or(|(name, ..)| name.len() < file.len()) {
-            best = Some((file, number, message.trim(), category));
+            best = Some((file, parsed, message.trim(), category));
         }
     }
     best
@@ -53,17 +53,19 @@ pub fn parse_cmakelint(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let stderr = String::from_utf8_lossy(stderr);
+    let stderr_text = String::from_utf8_lossy(stderr);
     if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
-            format!("exit {}: {}", code_name(code), stderr.trim()),
+            format!("exit {}: {}", code_name(code), stderr_text.trim()),
         ));
     }
-    if stderr.contains("Traceback (most recent call last)") || stderr.contains("FATAL ERROR") {
+    if stderr_text.contains("Traceback (most recent call last)")
+        || stderr_text.contains("FATAL ERROR")
+    {
         return Err(ParseError::shape(
             TOOL,
-            format!("cmakelint crashed: {}", stderr.trim()),
+            format!("cmakelint crashed: {}", stderr_text.trim()),
         ));
     }
     let text = as_text(TOOL, stdout)?;
@@ -100,23 +102,23 @@ pub fn parse_cmakelint(
             },
         });
     }
-    let totals: Vec<&str> = stderr
+    let totals: Vec<&str> = stderr_text
         .lines()
         .filter_map(|line| line.strip_prefix(TOTAL))
         .collect();
-    let [total] = totals.as_slice() else {
+    let [total_text] = totals.as_slice() else {
         return Err(ParseError::shape(
             TOOL,
             format!(
                 "stderr must carry exactly one {TOTAL}N summary (stderr: {})",
-                stderr.trim().chars().take(200).collect::<String>()
+                stderr_text.trim().chars().take(200).collect::<String>()
             ),
         ));
     };
-    let total: usize = total.trim().parse().map_err(|error| {
+    let total: usize = total_text.trim().parse().map_err(|error| {
         ParseError::shape(
             TOOL,
-            format!("malformed {TOTAL}summary: {total:?}: {error}"),
+            format!("malformed {TOTAL}summary: {total_text:?}: {error}"),
         )
     })?;
     if total != findings.len() {

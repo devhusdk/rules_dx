@@ -79,14 +79,14 @@ pub fn parse_haskell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, 
                 &mut deps,
                 name.to_owned(),
                 DepInfo {
-                    spec: haskell_spec(spec),
                     category: section.to_owned(),
                     optional: false,
+                    package: String::new(),
+                    peer: false,
                     platform: false,
                     raw: name.to_owned(),
-                    peer: false,
                     sha256: String::new(),
-                    package: String::new(),
+                    spec: haskell_spec(spec),
                 },
             );
         }

@@ -8,7 +8,7 @@ use dx_exec_quality_testing::{LAST_EVENT, QualityWorkspace, diagnostic, result_f
 use dx_output::{DiagnosticEvent, Severity, Snapshot};
 use quality_result::decode_validated;
 use quality_result::{encode_validated, proto};
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -576,10 +576,10 @@ fn unused_deps_in_one_build_file_become_one_change() {
     let change = &collected.changes[0];
     assert_eq!(change.path, "p/BUILD.bazel");
     let after = apply_to_bytes(TWO_DEPS.as_bytes(), &change.edits).expect("applied");
-    let after = String::from_utf8(after).expect("utf8");
+    let after_text = String::from_utf8(after).expect("utf8");
     assert!(
-        !after.contains("//a:a") && !after.contains("//b:b"),
-        "{after}"
+        !after_text.contains("//a:a") && !after_text.contains("//b:b"),
+        "{after_text}"
     );
     assert!(
         collected
@@ -614,11 +614,11 @@ fn missing_dep_is_added_while_the_only_entry_is_removed() {
     assert_eq!(collected.changes.len(), 1);
     let change = &collected.changes[0];
     let after = apply_to_bytes(TWO_DEPS.as_bytes(), &change.edits).expect("applied");
-    let after = String::from_utf8(after).expect("utf8");
-    assert!(after.contains("deps = [\"//q:needed\"]"), "{after}");
+    let after_text = String::from_utf8(after).expect("utf8");
+    assert!(after_text.contains("deps = [\"//q:needed\"]"), "{after_text}");
     assert!(
-        !after.contains("//a:a") && after.contains("//b:b"),
-        "{after}"
+        !after_text.contains("//a:a") && after_text.contains("//b:b"),
+        "{after_text}"
     );
     let on_list = |event: &DiagnosticEvent| event.message.contains("@@x//:y");
     let external = collected

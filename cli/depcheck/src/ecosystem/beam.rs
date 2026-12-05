@@ -12,18 +12,18 @@ use super::normalize_lower;
 
 fn dep_info(raw: &str, spec: &str, category: &str, optional: bool) -> DepInfo {
     DepInfo {
+        category: category.to_owned(),
+        optional,
+        package: String::new(),
+        peer: false,
+        platform: false,
+        raw: raw.to_owned(),
+        sha256: String::new(),
         spec: if spec.trim().is_empty() || spec.contains(" or ") {
             "*".to_owned()
         } else {
             spec.trim().to_owned()
         },
-        category: category.to_owned(),
-        optional,
-        platform: false,
-        raw: raw.to_owned(),
-        peer: false,
-        sha256: String::new(),
-        package: String::new(),
     }
 }
 

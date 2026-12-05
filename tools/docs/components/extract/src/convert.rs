@@ -3,7 +3,7 @@ use documentation_ir::proto::{
     DocIr, Extension, Relations, SourceRef, Symbol, SymbolKind, Visibility,
 };
 use serde_json::Value;
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 
 use crate::ComponentExtractError;
 
@@ -40,8 +40,8 @@ pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, ComponentExtrac
     let framework = text(&root, "framework");
     if framework != settings.language {
         return Err(ComponentExtractError::WrongFramework {
-            found: framework.to_owned(),
             expected: settings.language.clone(),
+            found: framework.to_owned(),
         });
     }
     let components = root
@@ -83,8 +83,8 @@ fn text<'input>(node: &'input Value, key: &str) -> &'input str {
 fn check_name(what: &'static str, name: &str) -> Result<(), ComponentExtractError> {
     if name.is_empty() || name.chars().any(|ch| ch.is_control() || ch.is_whitespace()) {
         return Err(ComponentExtractError::BadName {
-            what,
             name: name.to_owned(),
+            what,
         });
     }
     Ok(())
@@ -115,13 +115,13 @@ fn component_symbols(
     out.push(symbol(
         settings,
         Draft {
+            display: display.clone(),
+            doc: doc(component),
             id: id.clone(),
             kind: SymbolKind::Component,
-            signature: format!("component {name}"),
-            doc: doc(component),
             node: component,
-            display: display.clone(),
             parent: None,
+            signature: format!("component {name}"),
         },
     ));
     let groups: [(&str, &str); 4] = [
@@ -137,9 +137,9 @@ fn component_symbols(
             check_name(prefix, member)?;
             if !seen.insert(member.to_owned()) {
                 return Err(ComponentExtractError::DuplicateMember {
-                    what: prefix,
-                    member: member.to_owned(),
                     component: name.to_owned(),
+                    member: member.to_owned(),
+                    what: prefix,
                 });
             }
             let ty = text(item, "type");
@@ -179,13 +179,13 @@ fn component_symbols(
             out.push(symbol(
                 settings,
                 Draft {
+                    display: format!("{display} {prefix}_{member}"),
+                    doc: doc(item),
                     id: format!("{id}.{prefix}_{}", escape_segment(member)),
                     kind,
-                    signature,
-                    doc: doc(item),
                     node: item,
-                    display: format!("{display} {prefix}_{member}"),
                     parent: Some(id.clone()),
+                    signature,
                 },
             ));
         }

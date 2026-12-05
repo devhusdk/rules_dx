@@ -19,16 +19,16 @@ const FORBIDDEN_CONFIG_KEYS: &[&str] = &["plugins", "resolve"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
-    pub rule: &'static str,
-    pub line: u64,
     pub column: u64,
+    pub line: u64,
     pub message: String,
+    pub rule: &'static str,
 }
 
 #[derive(Debug, Default)]
 struct Scanned {
-    root_keys: Vec<(String, Option<String>)>,
     refs: Vec<(String, u64, u64)>,
+    root_keys: Vec<(String, Option<String>)>,
 }
 
 enum Frame {
@@ -83,10 +83,10 @@ fn wants_key(stack: &[Frame]) -> bool {
 
 fn syntax(line: usize, col: usize, detail: &str) -> Problem {
     Problem {
-        rule: RULE_SYNTAX,
-        line: line.max(1) as u64,
         column: col as u64 + 1,
+        line: line.max(1) as u64,
         message: format!("not valid YAML or JSON: {detail}"),
+        rule: RULE_SYNTAX,
     }
 }
 
@@ -209,10 +209,10 @@ pub fn openapi_root_problem(text: &str) -> Option<Problem> {
         }
     };
     Some(Problem {
-        rule: RULE_ROOT,
-        line: 1,
         column: 1,
+        line: 1,
         message,
+        rule: RULE_ROOT,
     })
 }
 
@@ -270,13 +270,13 @@ pub fn check_root(root: &str, docs: &BTreeMap<String, String>) -> Vec<Problem> {
                 problem
             } else {
                 Problem {
-                    rule: problem.rule,
-                    line: 1,
                     column: 1,
+                    line: 1,
                     message: format!(
                         "{file}:{}:{}: {}",
                         problem.line, problem.column, problem.message
                     ),
+                    rule: problem.rule,
                 }
             }
         };
@@ -292,21 +292,21 @@ pub fn check_root(root: &str, docs: &BTreeMap<String, String>) -> Vec<Problem> {
         };
         if is_root && let Some(message) = root_problem(&scanned.root_keys) {
             problems.push(Problem {
-                rule: RULE_ROOT,
-                line: 1,
                 column: 1,
+                line: 1,
                 message,
+                rule: RULE_ROOT,
             });
         }
         for (reference, line, column) in scanned.refs {
             if is_remote(&reference) {
                 problems.push(place(Problem {
-                    rule: RULE_REMOTE_REF,
-                    line,
                     column,
+                    line,
                     message: format!(
                         "$ref {reference} names a remote document; dx lints API specs offline, so vendor it and list it in refs"
                     ),
+                    rule: RULE_REMOTE_REF,
                 }));
                 continue;
             }
@@ -318,18 +318,18 @@ pub fn check_root(root: &str, docs: &BTreeMap<String, String>) -> Vec<Problem> {
                     }
                 }
                 Ok(Some(target)) => problems.push(place(Problem {
-                    rule: RULE_UNRESOLVED_REF,
-                    line,
                     column,
+                    line,
                     message: format!(
                         "$ref {reference} names {target}, which is not a staged api_spec source, ref or dep"
                     ),
+                    rule: RULE_UNRESOLVED_REF,
                 })),
                 Err(message) => problems.push(place(Problem {
-                    rule: RULE_UNRESOLVED_REF,
-                    line,
                     column,
+                    line,
                     message,
+                    rule: RULE_UNRESOLVED_REF,
                 })),
             }
         }

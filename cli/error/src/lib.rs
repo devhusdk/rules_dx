@@ -5,6 +5,7 @@
     reason = "std::io::ErrorKind is non-exhaustive"
 )]
 
+/// Writes to the standard streams without panicking on a closed pipe.
 pub mod stdio;
 
 use core::error::Error;
@@ -152,6 +153,16 @@ impl fmt::Display for DxError {
 impl Error for DxError {
     #[inline]
     fn cause(&self) -> Option<&dyn Error> {
+        None
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         None
     }
 }

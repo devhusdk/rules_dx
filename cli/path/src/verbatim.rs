@@ -84,7 +84,7 @@ pub fn verbatim(absolute: &Path) -> PathBuf {
         || bytes.starts_with(br"\\.\")
         || bytes.starts_with(b"//./")
         || bytes
-            .split(|byte| matches!(byte, b'\\' | b'/'))
+            .split(|byte| matches!(*byte, b'\\' | b'/'))
             .any(|part| matches!(part, b"." | b".."))
     {
         return absolute.to_path_buf();
@@ -105,8 +105,8 @@ pub fn verbatim(absolute: &Path) -> PathBuf {
 }
 
 const fn is_absolute_spelling(bytes: &[u8]) -> bool {
-    matches!(bytes, [letter, b':', b'\\' | b'/', ..] if letter.is_ascii_alphabetic())
-        || matches!(bytes, [b'\\' | b'/', b'\\' | b'/', ..])
+    matches!(*bytes, [letter, b':', b'\\' | b'/', ..] if letter.is_ascii_alphabetic())
+        || matches!(*bytes, [b'\\' | b'/', b'\\' | b'/', ..])
 }
 
 #[cfg(test)]

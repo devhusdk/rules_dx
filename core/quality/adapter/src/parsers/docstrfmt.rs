@@ -24,8 +24,8 @@ pub fn parse_docstrfmt(
     let mut total: Option<usize> = None;
     let mut reported: Option<usize> = None;
     let mut done = false;
-    for line in out.lines().chain(err.lines()) {
-        let line = line.trim_end();
+    for raw in out.lines().chain(err.lines()) {
+        let line = raw.trim_end();
         if line.trim().is_empty() {
             continue;
         }
@@ -44,8 +44,8 @@ pub fn parse_docstrfmt(
             continue;
         }
         if let Some(summary) = line.strip_suffix(" could be reformatted.")
-            && let Some((count, all)) = summary.split_once(" out of ")
-            && let (Some(count), Some(all)) = (leading_number(count), leading_number(all))
+            && let Some((count_text, all_text)) = summary.split_once(" out of ")
+            && let (Some(count), Some(all)) = (leading_number(count_text), leading_number(all_text))
         {
             reported = Some(count);
             total = Some(all);

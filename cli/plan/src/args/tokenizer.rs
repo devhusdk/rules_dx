@@ -66,7 +66,7 @@ where
 }
 
 fn context_string(error: &clap::Error, kind: ContextKind) -> Option<String> {
-    if let ContextValue::String(ref text) = *error.get(kind)? {
+    if let ContextValue::String(text) = error.get(kind)? {
         Some(text.clone())
     } else {
         None

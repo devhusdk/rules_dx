@@ -69,7 +69,9 @@ impl RealBackend {
         };
         let mut findings = Vec::new();
         let mut linted: Vec<&Path> = Vec::new();
-        for (workspace, absolute) in &staged.pairs {
+        for pair in &staged.pairs {
+            let workspace = &pair.0;
+            let absolute = &pair.1;
             let bytes = std::fs::read(absolute)
                 .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
             match cloudformation_preflight::check_template(workspace, &bytes) {

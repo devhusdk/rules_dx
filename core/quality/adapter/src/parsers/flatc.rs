@@ -8,18 +8,18 @@ const TOOL: &str = "flatc";
 /// Flatc report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlatcReport {
-    /// The findings.
-    pub findings: Vec<FileFinding>,
     /// The dependencies.
     pub dependencies: Vec<String>,
+    /// The findings.
+    pub findings: Vec<FileFinding>,
 }
 
 struct Located<'input> {
-    path: &'input str,
-    line: u64,
     column: u64,
-    severity: ToolSeverity,
+    line: u64,
     message: &'input str,
+    path: &'input str,
+    severity: ToolSeverity,
 }
 
 fn number(text: &str) -> Option<u64> {
@@ -47,7 +47,7 @@ fn locate(line: &str) -> Option<Located<'_>> {
         };
         if let Some(open) = head.rfind('(')
             && let Some(inner) = head
-                .get(open + 1..)
+                .get(open.saturating_add(1)..)
                 .and_then(|after| after.strip_suffix(')'))
             && let Some((row, column)) = inner.split_once(", ")
             && let (Some(row), Some(column)) = (number(row), number(column))
@@ -140,13 +140,13 @@ pub fn parse_flatc(
             ));
         }
         if found.severity == ToolSeverity::Error {
-            errors += 1usize;
+            errors = errors.saturating_add(1usize);
         }
         let Some(file) = files.iter().find(|file| **file == found.path) else {
             continue;
         };
         if found.severity == ToolSeverity::Error {
-            own_errors += 1;
+            own_errors = own_errors.saturating_add(1);
         }
         let rule = if found.severity == ToolSeverity::Error {
             "error"

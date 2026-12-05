@@ -105,7 +105,7 @@ fn covers(app_identifier: &str, team: &str, bundle_id: &str) -> bool {
 #[inline]
 pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     private_files();
-    let [bundle_id, ipa, profile, flag_args @ ..] = args else {
+    let [bundle_id, ipa_arg, profile_arg, flag_args @ ..] = args else {
         return Err(usage("run the export launcher with bazel run"));
     };
     let flags = Flags::parse(flag_args, &["certificate", "password-file", "out"], HELP)?;
@@ -121,7 +121,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     let caller = caller(env);
     let cert = absolute(flags.get("certificate"), &caller);
     let password_file = absolute(flags.get("password-file"), &caller);
-    let out = absolute(flags.get("out"), &caller);
+    let requested_out = absolute(flags.get("out"), &caller);
     if !cert.is_file() {
         return Err(usage(format!(
             "--certificate {} is not a file",
@@ -134,11 +134,11 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
             password_file.display()
         )));
     }
-    let out = output_path(&out, env, ".ipa", "an .ipa file")?;
+    let out = output_path(&requested_out, env, ".ipa", "an .ipa file")?;
     if bundle_id.is_empty() {
         return Err(usage("the launcher names no bundle_id"));
     }
-    let (ipa, profile) = (PathBuf::from(ipa), PathBuf::from(profile));
+    let (ipa, profile) = (PathBuf::from(ipa_arg), PathBuf::from(profile_arg));
     if !ipa.is_file() {
         return Err(usage(format!("built IPA {} is missing", ipa.display())));
     }
@@ -342,7 +342,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         "--sign",
         sha1.as_str(),
     ];
-    if let Some(path) = &entitlements_text {
+    if let Some(path) = entitlements_text.as_deref() {
         sign.extend(["--entitlements", path]);
     }
     let app_text = text(&app);

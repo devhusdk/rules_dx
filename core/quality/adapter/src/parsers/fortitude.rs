@@ -16,9 +16,9 @@ struct Position {
 #[derive(Debug, Deserialize)]
 struct Diagnostic {
     code: String,
+    end_location: Position,
     filename: String,
     location: Position,
-    end_location: Position,
     message: String,
     severity: String,
 }
@@ -64,8 +64,8 @@ pub fn parse_fortitude(
     }
     let diagnostics: Vec<Diagnostic> =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     if diagnostics.is_empty() != (code == Some(0i32)) {
         return Err(ParseError::shape(

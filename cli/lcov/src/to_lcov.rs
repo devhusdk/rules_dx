@@ -18,14 +18,14 @@ struct Args {
 }
 
 fn parse_args(args: &[OsString]) -> Result<Args, DxError> {
-    let mut from = None;
+    let mut from_flag = None;
     let mut sources = None;
     let mut paths = Vec::new();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.to_str() {
             Some("--from") => {
-                from = iter
+                from_flag = iter
                     .next()
                     .map(|value| value.to_string_lossy().into_owned())
             }
@@ -33,7 +33,7 @@ fn parse_args(args: &[OsString]) -> Result<Args, DxError> {
             _ => paths.push(PathBuf::from(arg)),
         }
     }
-    let from = from.ok_or_else(|| DxError::usage(USAGE))?;
+    let from = from_flag.ok_or_else(|| DxError::usage(USAGE))?;
     let [input, output] = <[PathBuf; 2]>::try_from(paths).map_err(|paths: Vec<PathBuf>| {
         DxError::usage(format!(
             "{USAGE}: want <in> <out>, got {} path arguments",
@@ -62,19 +62,20 @@ fn convert(from: &str, xml: &str) -> Result<String, DxError> {
 }
 
 fn run(args: &[OsString]) -> Result<(), DxError> {
-    let args = parse_args(args)?;
-    let xml = fs::read_to_string(&args.input).map_err(|error| {
-        DxError::infra(format!("cannot read {}: {error}", args.input.display()))
+    let parsed = parse_args(args)?;
+    let xml = fs::read_to_string(&parsed.input).map_err(|error| {
+        DxError::infra(format!("cannot read {}: {error}", parsed.input.display()))
     })?;
-    let mut lcov = convert(&args.from, &xml)?;
-    if let Some(path) = &args.sources {
+    let mut lcov = convert(&parsed.from, &xml)?;
+    if let Some(path) = parsed.sources.as_ref() {
         let list = fs::read_to_string(path)
             .map_err(|error| DxError::infra(format!("cannot read {}: {error}", path.display())))?;
         let sources: Vec<&str> = list.lines().filter(|line| !line.is_empty()).collect();
         lcov = crate::keep_sources(&lcov, &sources);
     }
-    dx_atomic_fs::write_atomic(&args.output, lcov.as_bytes())
-        .map_err(|error| DxError::infra(format!("cannot write {}: {error}", args.output.display())))
+    dx_atomic_fs::write_atomic(&parsed.output, lcov.as_bytes()).map_err(|error| {
+        DxError::infra(format!("cannot write {}: {error}", parsed.output.display()))
+    })
 }
 
 // LCOV_EXCL_START - reason: process entry point that exits, issue: 8104
@@ -117,9 +118,9 @@ mod tests {
             args,
             Ok(Args {
                 from: "cobertura".into(),
-                sources: Some(PathBuf::from("list")),
                 input: PathBuf::from("in"),
                 output: PathBuf::from("out"),
+                sources: Some(PathBuf::from("list")),
             })
         );
     }
@@ -226,7 +227,7 @@ mod tests {
             "<coverage><project><file name=\"/w/a.php\"><line num=\"1\" type=\"stmt\" count=\"1\"/></file></project></coverage>",
         ).expect("write input");
         let missing = dir.join("missing").display().to_string();
-        let input = input.display().to_string();
+        let input_arg = input.display().to_string();
         let output = dir.join("clover.xml").join("out").display().to_string();
 
         let read = run(&strings(&["--from", "clover", &missing, &output]));
@@ -241,7 +242,7 @@ mod tests {
             "clover",
             "--sources",
             &missing,
-            &input,
+            &input_arg,
             &output,
         ]));
         assert!(
@@ -251,7 +252,7 @@ mod tests {
                 .starts_with("cannot read")
         );
 
-        let write = run(&strings(&["--from", "clover", &input, &output]));
+        let write = run(&strings(&["--from", "clover", &input_arg, &output]));
         let error = write.expect_err("output");
         let message = error.message();
         assert!(message.starts_with("cannot write"), "{message}");

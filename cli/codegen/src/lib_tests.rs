@@ -7,10 +7,10 @@ use dx_bep::CollectedArtifact;
 
 fn entry(logical_path: &str, import_root: &str, namespace: &str) -> CodegenEntry {
     CodegenEntry {
-        logical_path: logical_path.to_owned(),
-        import_root: import_root.to_owned(),
-        namespace: namespace.to_owned(),
         exec_path: String::new(),
+        import_root: import_root.to_owned(),
+        logical_path: logical_path.to_owned(),
+        namespace: namespace.to_owned(),
         replaces: String::new(),
     }
 }
@@ -22,10 +22,10 @@ fn entry_with_exec(
     exec_path: &str,
 ) -> CodegenEntry {
     CodegenEntry {
-        logical_path: logical_path.to_owned(),
-        import_root: import_root.to_owned(),
-        namespace: namespace.to_owned(),
         exec_path: exec_path.to_owned(),
+        import_root: import_root.to_owned(),
+        logical_path: logical_path.to_owned(),
+        namespace: namespace.to_owned(),
         replaces: String::new(),
     }
 }
@@ -38,19 +38,19 @@ fn entry_with_replaces(
     replaces: &str,
 ) -> CodegenEntry {
     CodegenEntry {
-        logical_path: logical_path.to_owned(),
-        import_root: import_root.to_owned(),
-        namespace: namespace.to_owned(),
         exec_path: exec_path.to_owned(),
+        import_root: import_root.to_owned(),
+        logical_path: logical_path.to_owned(),
+        namespace: namespace.to_owned(),
         replaces: replaces.to_owned(),
     }
 }
 
 fn record(producer: &str, language: &str, entries: Vec<CodegenEntry>) -> CodegenRecord {
     CodegenRecord {
-        producer: producer.to_owned(),
-        language: language.to_owned(),
         entries,
+        language: language.to_owned(),
+        producer: producer.to_owned(),
     }
 }
 
@@ -349,9 +349,9 @@ fn collect_records_rejects_missing_duplicate_and_unreported() {
     assert_eq!(
         collect_records(&missing),
         Err(CollectError::MissingArtifact {
-            producer: "//gen:beta".to_owned(),
-            logical_path: "gen/beta.rs".to_owned(),
             exec_path: "beta.lib.rs".to_owned(),
+            logical_path: "gen/beta.rs".to_owned(),
+            producer: "//gen:beta".to_owned(),
         })
     );
     let ambiguous = vec![output(
@@ -371,10 +371,7 @@ fn collect_records_rejects_missing_duplicate_and_unreported() {
     )];
     assert!(matches!(
         collect_records(&ambiguous),
-        Err(CollectError::DuplicateArtifact {
-            claimants: _,
-            exec_path: _,
-        })
+        Err(CollectError::DuplicateArtifact { .. })
     ));
     let unreported = vec![output(
         "//gen:beta",
@@ -415,10 +412,7 @@ fn collect_records_rejects_missing_duplicate_and_unreported() {
     )];
     assert!(matches!(
         collect_records(&duplicate),
-        Err(CollectError::DuplicateArtifact {
-            claimants: _,
-            exec_path: _,
-        })
+        Err(CollectError::DuplicateArtifact { .. })
     ));
 }
 
@@ -429,7 +423,7 @@ fn collect_records_rejects_invalid_shards_with_path() {
         vec![("/out/evil.dxcodegen.pb", vec![0xff, 0x00, 0x01])],
     )];
     let error = collect_records(&outputs).expect_err("invalid shard");
-    assert!(matches!(error, CollectError::Shard { error: _, path: _ }));
+    assert!(matches!(error, CollectError::Shard { .. }));
     assert!(error.to_string().contains("invalid shard"));
 }
 
@@ -538,15 +532,15 @@ fn fingerprint_matches_prost_fixture() {
 #[test]
 fn fingerprint_escapes_quotes_newlines_and_controls() {
     let records = vec![CodegenRecord {
-        producer: "//gen:\"a\"\n".to_owned(),
-        language: "rust".to_owned(),
         entries: vec![CodegenEntry {
-            logical_path: "a\"b\nc\u{1}d".to_owned(),
-            import_root: "src".to_owned(),
-            namespace: "ns\\q".to_owned(),
             exec_path: "out/a.rs".to_owned(),
+            import_root: "src".to_owned(),
+            logical_path: "a\"b\nc\u{1}d".to_owned(),
+            namespace: "ns\\q".to_owned(),
             replaces: String::new(),
         }],
+        language: "rust".to_owned(),
+        producer: "//gen:\"a\"\n".to_owned(),
     }];
     let rendered = fingerprint(&records).expect("fingerprint");
     assert!(rendered.contains("\\\""), "{rendered}");
@@ -872,11 +866,7 @@ fn projection_rejects_bad_indexes() {
     )];
     assert!(matches!(
         plan_projection(&missing_records, &[]),
-        Err(CollectError::MissingArtifact {
-            exec_path: _,
-            logical_path: _,
-            producer: _,
-        })
+        Err(CollectError::MissingArtifact { .. })
     ));
     let unreported_outputs = vec![output(
         "//gen:beta",
@@ -899,7 +889,7 @@ fn projection_rejects_bad_indexes() {
     )];
     assert!(matches!(
         plan_projection(&logical_records, &unreported_outputs),
-        Err(CollectError::UnreportedArtifact { path: _ })
+        Err(CollectError::UnreportedArtifact { .. })
     ));
 }
 

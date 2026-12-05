@@ -51,15 +51,15 @@ pub fn parse_keep_sorted(
 
 #[derive(Debug, Deserialize)]
 struct KeepSortedLines {
-    start: u64,
     end: u64,
+    start: u64,
 }
 
 #[derive(Debug, Deserialize)]
 struct KeepSortedReport {
-    path: String,
     lines: KeepSortedLines,
     message: String,
+    path: String,
 }
 
 /// Parses keep sorted lint.
@@ -80,21 +80,21 @@ pub fn parse_keep_sorted_lint(
     }
     let reports: Vec<KeepSortedReport> =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     let mut findings = Vec::new();
     for report in &reports {
         if report.message.trim().is_empty() {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: "finding with empty message".to_owned(),
+                tool: TOOL,
             });
         }
         if report.lines.start < 1 || report.lines.end < report.lines.start {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("bad lines {}:{}", report.lines.start, report.lines.end),
+                tool: TOOL,
             });
         }
         let checked = known(TOOL, files, &report.path)?;

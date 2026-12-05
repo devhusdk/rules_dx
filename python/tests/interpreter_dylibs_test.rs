@@ -70,8 +70,8 @@ fn rpaths(image: &Path) -> Vec<String> {
     for line in text.lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
         match words.as_slice() {
-            ["cmd", "LC_RPATH"] => want = true,
-            ["path", path, ..] if want => {
+            &["cmd", "LC_RPATH"] => want = true,
+            &["path", path, ..] if want => {
                 found.push((*path).to_owned());
                 want = false;
             }
@@ -105,7 +105,7 @@ fn resolve(image: &Path, dep: &str, rpaths: &[String]) -> Option<PathBuf> {
                 .strip_prefix("@loader_path")
                 .or_else(|| rpath.strip_prefix("@executable_path"))
             {
-                Some(rest) => dir.join(rest.trim_start_matches('/')),
+                Some(tail) => dir.join(tail.trim_start_matches('/')),
                 None => PathBuf::from(rpath),
             };
             let path = base.join(rest);

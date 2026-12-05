@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 
 use crate::GenerateError;
 use crate::tools_gen::ToolConfig;
@@ -37,10 +37,10 @@ pub fn dx_paths(text: &str) -> Vec<String> {
         let Some(token) = rest.get(start..end) else {
             break;
         };
-        let token = token.strip_prefix("./").unwrap_or(token);
-        let token = token.trim_end_matches(['/', '.']);
-        if token.starts_with(".dx/") && !out.iter().any(|path| path == token) {
-            out.push(token.to_owned());
+        let relative = token.strip_prefix("./").unwrap_or(token);
+        let bare = relative.trim_end_matches(['/', '.']);
+        if bare.starts_with(".dx/") && !out.iter().any(|path| path == bare) {
+            out.push(bare.to_owned());
         }
         rest = rest.get(end..).unwrap_or_default();
     }

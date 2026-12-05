@@ -1,6 +1,6 @@
+use alloc::collections::BTreeMap;
 use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::sqlfluff::parse_sqlfluff;
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use quality_adapter::{commands, sqlfluff_config, sqlfluff_preflight};
@@ -57,11 +57,11 @@ pub(super) fn plan_sqlfluff(
                 .or_default()
                 .push(file);
         }
-        for (dialect, files) in by_dialect {
+        for (dialect, dialect_files) in by_dialect {
             split.push(SqlfluffRun {
                 config: run.config.clone(),
                 dialect,
-                files,
+                files: dialect_files,
             });
         }
     }
@@ -79,7 +79,9 @@ fn plan_configs(
         .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
     sqlfluff_preflight::check_config(&text).map_err(|err| execution(tool_id, err))?;
     let mut nested = Vec::new();
-    for (rel, bytes) in &tool.tool_files {
+    for entry in &tool.tool_files {
+        let rel = &entry.0;
+        let bytes = &entry.1;
         let basename = rel.rsplit(['/', '\\']).next().unwrap_or(rel);
         if basename != ".sqlfluff" || tool.config_rel.as_deref() == Some(rel.as_str()) {
             continue;
@@ -117,7 +119,7 @@ fn plan_configs(
         .map_err(|err| execution(tool_id, format!("create {}: {err}", dir.display())))?;
     let mut runs = Vec::with_capacity(groups.len());
     for (index, group) in groups.iter().enumerate() {
-        let config = match &group.merged {
+        let config = match group.merged.as_ref() {
             None => bound.to_path_buf(),
             Some(merged) => {
                 sqlfluff_preflight::check_config(merged).map_err(|err| {
@@ -178,11 +180,7 @@ impl RealBackend {
                 "sqlfluff has no delegated mode".to_owned(),
             ));
         }
-        let files: Vec<&Path> = staged
-            .pairs
-            .iter()
-            .map(|(_, absolute)| absolute.as_path())
-            .collect();
+        let files: Vec<&Path> = staged.pairs.iter().map(|pair| pair.1.as_path()).collect();
         let runs = plan_sqlfluff(tool_id, tool, &staged.scratch, config, &files)?;
         for file in &files {
             if let Ok(text) = std::fs::read_to_string(file) {

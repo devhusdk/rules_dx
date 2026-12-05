@@ -77,16 +77,16 @@ impl Dialect {
 /// The `HookKind` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HookKind {
+    /// The `Bazel` variant.
+    Bazel,
     /// The `Create` variant.
     Create,
+    /// The `Guard` variant.
+    Guard,
     /// The `Remove` variant.
     Remove,
     /// The `Stop` variant.
     Stop,
-    /// The `Guard` variant.
-    Guard,
-    /// The `Bazel` variant.
-    Bazel,
 }
 
 impl HookKind {
@@ -98,26 +98,6 @@ impl HookKind {
         Self::Guard,
         Self::Bazel,
     ];
-
-    /// The `from_word` function.
-    #[must_use]
-    #[inline]
-    pub fn from_word(word: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|kind| kind.word() == word)
-    }
-
-    /// The `word` function.
-    #[must_use]
-    #[inline]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Create => "create",
-            Self::Remove => "remove",
-            Self::Stop => "stop",
-            Self::Guard => "guard",
-            Self::Bazel => "bazel",
-        }
-    }
 
     /// The `event` function.
     #[must_use]
@@ -132,10 +112,30 @@ impl HookKind {
         }
     }
 
+    /// The `from_word` function.
+    #[must_use]
+    #[inline]
+    pub fn from_word(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.word() == word)
+    }
+
     /// The `names` function.
     #[inline]
     pub fn names() -> String {
         Self::ALL.map(Self::word).join(", ")
+    }
+
+    /// The `word` function.
+    #[must_use]
+    #[inline]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Create => "create",
+            Self::Remove => "remove",
+            Self::Stop => "stop",
+            Self::Guard => "guard",
+            Self::Bazel => "bazel",
+        }
     }
 }
 
@@ -198,7 +198,7 @@ fn free_branch(
     remote: Option<&HashSet<String>>,
 ) -> String {
     let base = git::default_base(main).ok();
-    (1..)
+    (1_usize..)
         .map(|n| {
             if n == 1 {
                 stem.to_owned()
@@ -217,7 +217,7 @@ fn free_branch(
             if git::branch_exists(main, candidate) {
                 return base
                     .as_deref()
-                    .is_none_or(|base| !git::branch_behind(main, candidate, base));
+                    .is_none_or(|parent| !git::branch_behind(main, candidate, parent));
             }
             let on_origin = match remote {
                 Some(set) => set.contains(candidate),
@@ -411,14 +411,14 @@ struct Wrapper {
 fn wrapper_values(word: &str) -> Option<Wrapper> {
     let plain = |values: &'static [&'static str]| {
         Some(Wrapper {
-            values,
             positionals: 0,
+            values,
         })
     };
     match base(word) {
         "timeout" => Some(Wrapper {
-            values: &["-s", "-k", "--signal", "--kill-after"],
             positionals: 1,
+            values: &["-s", "-k", "--signal", "--kill-after"],
         }),
         "nice" => plain(&["-n", "--adjustment"]),
         "stdbuf" => plain(&["-i", "-o", "-e", "--input", "--output", "--error"]),
@@ -503,7 +503,7 @@ fn program<'life_a>(words: &'life_a [&'life_a str]) -> &'life_a [&'life_a str] {
             }
         }
         for _ in 0..positionals {
-            if words.get(i).is_some_and(|word| !word.starts_with('-')) {
+            if words.get(i).is_some_and(|arg| !arg.starts_with('-')) {
                 i += 1;
             }
         }
@@ -549,12 +549,12 @@ fn skip_heredoc(chars: &[char], mut i: usize, tag: &str, strip: bool) -> usize {
         }
         let line: String = chars.get(start..i).unwrap_or_default().iter().collect();
         i = (i + 1).min(chars.len());
-        let line = if strip {
+        let text = if strip {
             line.trim_start_matches('\t')
         } else {
             &line
         };
-        if line == tag {
+        if text == tag {
             break;
         }
     }
@@ -564,7 +564,7 @@ fn skip_heredoc(chars: &[char], mut i: usize, tag: &str, strip: bool) -> usize {
 fn closing_paren(chars: &[char], open: usize) -> usize {
     let mut depth = 0usize;
     for (i, ch) in chars.iter().enumerate().skip(open) {
-        match ch {
+        match *ch {
             '(' => depth += 1,
             ')' => {
                 depth -= 1;
@@ -579,7 +579,7 @@ fn closing_paren(chars: &[char], open: usize) -> usize {
 }
 
 fn substitution(chars: &[char], i: usize, cmds: &mut Commands) -> Option<usize> {
-    match chars.get(i)? {
+    match *chars.get(i)? {
         '$' if chars.get(i + 1) == Some(&'(') && chars.get(i + 2) == Some(&'(') => {
             Some(closing_paren(chars, i + 1) + 1)
         }
@@ -603,13 +603,70 @@ fn substitution(chars: &[char], i: usize, cmds: &mut Commands) -> Option<usize> 
                 }
                 close += 1;
             }
-            let close = close.min(chars.len());
-            let inner: String = chars.get(i + 1..close).unwrap_or_default().iter().collect();
+            let end = close.min(chars.len());
+            let inner: String = chars.get(i + 1..end).unwrap_or_default().iter().collect();
             cmds.done.extend(commands(&inner));
-            Some(close + 1)
+            Some(end + 1)
         }
         _ => None,
     }
+}
+
+fn single_quoted(chars: &[char], mut i: usize, cmds: &mut Commands) -> usize {
+    cmds.mark();
+    i += 1;
+    while let Some(&query) = chars.get(i)
+        && query != '\''
+    {
+        cmds.push(query);
+        i += 1;
+    }
+    i
+}
+
+fn double_quoted(chars: &[char], mut i: usize, cmds: &mut Commands) -> usize {
+    cmds.mark();
+    i += 1;
+    while let Some(&query) = chars.get(i)
+        && query != '"'
+    {
+        if let Some(next) = substitution(chars, i, cmds) {
+            i = next;
+            continue;
+        }
+        let mut pushed = query;
+        if query == '\\'
+            && let Some(&escaped) = chars.get(i + 1)
+        {
+            i += 1;
+            pushed = escaped;
+        }
+        cmds.push(pushed);
+        i += 1;
+    }
+    i
+}
+
+fn heredoc(chars: &[char], mut i: usize) -> (usize, Option<(String, bool)>) {
+    i += 2;
+    let strip = chars.get(i) == Some(&'-');
+    if strip {
+        i += 1;
+    }
+    while chars.get(i).is_some_and(|ch| *ch == ' ' || *ch == '\t') {
+        i += 1;
+    }
+    let mut tag = String::new();
+    while let Some(&item) = chars.get(i) {
+        match item {
+            '\'' | '"' | '\\' => {}
+            _ if item.is_whitespace() || ";&|()<>".contains(item) => break,
+            _ => tag.push(item),
+        }
+        i += 1;
+    }
+    let pending = (!tag.is_empty()).then_some((tag, strip));
+    (i, pending)
 }
 
 fn commands(script: &str) -> Vec<Vec<String>> {
@@ -623,37 +680,8 @@ fn commands(script: &str) -> Vec<Vec<String>> {
             continue;
         }
         match ch {
-            '\'' => {
-                cmds.mark();
-                i += 1;
-                while let Some(&query) = chars.get(i)
-                    && query != '\''
-                {
-                    cmds.push(query);
-                    i += 1;
-                }
-            }
-            '"' => {
-                cmds.mark();
-                i += 1;
-                while let Some(&query) = chars.get(i)
-                    && query != '"'
-                {
-                    if let Some(next) = substitution(&chars, i, &mut cmds) {
-                        i = next;
-                        continue;
-                    }
-                    let mut pushed = query;
-                    if query == '\\'
-                        && let Some(&escaped) = chars.get(i + 1)
-                    {
-                        i += 1;
-                        pushed = escaped;
-                    }
-                    cmds.push(pushed);
-                    i += 1;
-                }
-            }
+            '\'' => i = single_quoted(&chars, i, &mut cmds),
+            '"' => i = double_quoted(&chars, i, &mut cmds),
             '\\' => {
                 if let Some(&escaped) = chars.get(i + 1) {
                     i += 1;
@@ -675,26 +703,9 @@ fn commands(script: &str) -> Vec<Vec<String>> {
             }
             '<' if chars.get(i + 1) == Some(&'<') => {
                 cmds.end_word();
-                i += 2;
-                let strip = chars.get(i) == Some(&'-');
-                if strip {
-                    i += 1;
-                }
-                while chars.get(i).is_some_and(|ch| *ch == ' ' || *ch == '\t') {
-                    i += 1;
-                }
-                let mut tag = String::new();
-                while let Some(&item) = chars.get(i) {
-                    match item {
-                        '\'' | '"' | '\\' => {}
-                        _ if item.is_whitespace() || ";&|()<>".contains(item) => break,
-                        _ => tag.push(item),
-                    }
-                    i += 1;
-                }
-                if !tag.is_empty() {
-                    pending.push((tag, strip));
-                }
+                let (next, tag) = heredoc(&chars, i);
+                i = next;
+                pending.extend(tag);
                 continue;
             }
             '\n' => {
@@ -812,12 +823,12 @@ fn deploy_apply_deny(command: &str) -> String {
 pub enum Guard {
     /// The `Allow` variant.
     Allow,
+    /// The `Ask` variant.
+    Ask(Value),
     /// The `Block` variant.
     Block(String),
     /// The `Rewrite` variant.
     Rewrite(Value),
-    /// The `Ask` variant.
-    Ask(Value),
 }
 
 /// The `LeaseLookup` type.
@@ -969,9 +980,9 @@ fn foreign_slot(input: &Value, who: &Who, lease: LeaseLookup) -> Option<String> 
         return None;
     }
     let caller = Who {
-        session: who.session.clone().or_else(|| field(input, "session_id")),
         agent: field(input, "agent_id"),
         pid: who.pid,
+        session: who.session.clone().or_else(|| field(input, "session_id")),
     };
     dirs.iter().find_map(|dir| {
         let (path, record) = lease(dir)?;
@@ -998,7 +1009,7 @@ fn switching_dirs(command: &str, start: Option<PathBuf>) -> Vec<PathBuf> {
                 .iter()
                 .copied()
                 .find(|word| !matches!(*word, "--" | "-L" | "-P" | "-e" | "-@"));
-            current = target.and_then(|target| move_to(current.as_deref(), target));
+            current = target.and_then(|path| move_to(current.as_deref(), path));
             continue;
         }
         match base(first) {
@@ -1008,7 +1019,7 @@ fn switching_dirs(command: &str, start: Option<PathBuf>) -> Vec<PathBuf> {
             }
             "dx" | "dx.cmd" | "dx.exe" => {
                 let sub = words.iter().copied().find(|word| !word.starts_with('-'));
-                if sub.is_some_and(|sub| DX_MUTATING.contains(&sub)) {
+                if sub.is_some_and(|name| DX_MUTATING.contains(&name)) {
                     found.extend(current.clone());
                 }
                 continue;
@@ -1062,11 +1073,11 @@ fn blocked(input: &Value) -> Option<String> {
         let Some((first, tail)) = segment.split_first() else {
             continue;
         };
-        let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+        let words: Vec<&str> = tail.iter().map(String::as_str).collect();
         if !is_git(first) {
             continue;
         }
-        let mut rest = tail.iter().copied();
+        let mut rest = words.iter().copied();
         let mut next = rest.next();
         while let Some(option) = next {
             if GIT_VALUES.contains(&option) {

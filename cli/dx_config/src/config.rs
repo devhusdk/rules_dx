@@ -10,23 +10,29 @@ use crate::conventions::{self, ConventionProblem};
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DxConfig {
+    /// The branch or ref comparison and test selection settings.
+    #[serde(default)]
+    pub affected: AffectedConfig,
+    /// Commit checks run by `dx check --affected`.
+    #[serde(default)]
+    pub check: CheckConfig,
+    /// Coverage minimums to enforce.
+    #[serde(default)]
+    pub coverage: CoverageConfig,
+    /// Per-family overrides, keyed by family id.
+    #[serde(default)]
+    pub families: BTreeMap<String, FamilyConfig>,
+    /// Oversized files a change may keep.
+    #[serde(default)]
+    pub large_files: LargeFiles,
+    /// Bazel targets dx leaves out.
+    #[serde(default)]
+    pub scope: Scope,
+    /// The version of the dx.toml format.
     pub schema_version: u32,
     /// Tools dropped from every family.
     #[serde(default)]
     pub skip_tools: Vec<String>,
-    /// Per-family overrides, keyed by family id.
-    #[serde(default)]
-    pub families: BTreeMap<String, FamilyConfig>,
-    #[serde(default)]
-    pub scope: Scope,
-    #[serde(default)]
-    pub large_files: LargeFiles,
-    #[serde(default)]
-    pub check: CheckConfig,
-    #[serde(default)]
-    pub affected: AffectedConfig,
-    #[serde(default)]
-    pub coverage: CoverageConfig,
 }
 
 /// Coverage minimums to enforce.
@@ -73,6 +79,7 @@ pub struct AffectedConfig {
     pub whole_repo_tests: Option<String>,
 }
 
+/// Which commit subjects `dx check --affected` lints.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum CommitsPolicy {
@@ -84,19 +91,24 @@ pub enum CommitsPolicy {
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FamilyConfig {
-    #[serde(default)]
-    pub lint: Option<Vec<String>>,
-    #[serde(default)]
-    pub format: Option<Vec<String>>,
-    #[serde(default)]
-    pub typecheck: Option<Vec<String>>,
+    /// Tools the audit phase runs.
     #[serde(default)]
     pub audit: Option<Vec<String>>,
     /// Turns the whole family off.
     #[serde(default)]
     pub disabled: bool,
+    /// Tools the format phase runs.
+    #[serde(default)]
+    pub format: Option<Vec<String>>,
+    /// Tools the lint phase runs.
+    #[serde(default)]
+    pub lint: Option<Vec<String>>,
+    /// Tools the typecheck phase runs.
+    #[serde(default)]
+    pub typecheck: Option<Vec<String>>,
 }
 
+/// The Bazel targets a workspace check leaves out.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Scope {
@@ -105,20 +117,22 @@ pub struct Scope {
     pub exclude: Vec<String>,
 }
 
+/// Why dx.toml could not be loaded or validated.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum LoadProblem {
-    #[error("cannot read {path}: {message}")]
-    Read { path: String, message: String },
-    #[error("invalid TOML: {message}")]
-    InvalidToml { message: String },
-    #[error("`paths` is not supported yet")]
-    PathsNotSupported,
     #[error("{0}")]
     Convention(#[from] ConventionProblem),
     #[error("{message}")]
     Invalid { message: String },
+    #[error("invalid TOML: {message}")]
+    InvalidToml { message: String },
+    #[error("`paths` is not supported yet")]
+    PathsNotSupported,
+    #[error("cannot read {path}: {message}")]
+    Read { message: String, path: String },
 }
 
+/// Reads dx.toml from the workspace root, or returns None when the file is absent.
 pub fn load(workspace: &Path) -> Result<Option<DxConfig>, LoadProblem> {
     let path = workspace.join("dx.toml");
     let text = match std::fs::read_to_string(&path) {
@@ -131,8 +145,8 @@ pub fn load(workspace: &Path) -> Result<Option<DxConfig>, LoadProblem> {
         }
         Err(error) => {
             return Err(LoadProblem::Read {
-                path: path.display().to_string(),
                 message: error.to_string(),
+                path: path.display().to_string(),
             });
         }
     };
@@ -153,6 +167,7 @@ fn located(text: &str, error: &toml::de::Error, message: String) -> String {
     format!("dx.toml:{line}:{column}: {message}")
 }
 
+/// Parses dx.toml text and checks its values.
 pub fn parse(text: &str) -> Result<DxConfig, LoadProblem> {
     let table: toml::Table =
         text.parse()
@@ -167,13 +182,13 @@ pub fn parse(text: &str) -> Result<DxConfig, LoadProblem> {
         toml::from_str(text).map_err(|error: toml::de::Error| LoadProblem::Invalid {
             message: located(text, &error, error.message().to_owned()),
         })?;
-    for (key, value) in [
+    for (key, percent) in [
         ("min", config.coverage.min),
         ("min_changed_lines", config.coverage.min_changed_lines),
     ] {
-        if let Some(value) = value.filter(|value| *value > 100) {
+        if let Some(over) = percent.filter(|value| *value > 100) {
             return Err(LoadProblem::Invalid {
-                message: format!("[coverage] {key} = {value} is not a whole percent from 0 to 100"),
+                message: format!("[coverage] {key} = {over} is not a whole percent from 0 to 100"),
             });
         }
     }

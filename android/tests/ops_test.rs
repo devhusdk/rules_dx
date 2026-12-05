@@ -178,16 +178,16 @@ mod tests {
 
     #[test]
     fn check_rejects_a_bad_invocation_with_exit_code_two() {
-        let failure = check::run(&[]).unwrap_err();
-        assert_eq!(failure.code, 2);
+        let no_args = check::run(&[]).unwrap_err();
+        assert_eq!(no_args.code, 2);
         assert!(
-            failure.message.starts_with("usage: check "),
+            no_args.message.starts_with("usage: check "),
             "{}",
-            failure.message
+            no_args.message
         );
-        let failure = check::run(&strings(&["/nonexistent/bundletool", "a.apk"])).unwrap_err();
+        let no_bundletool = check::run(&strings(&["/nonexistent/bundletool", "a.apk"])).unwrap_err();
         assert_eq!(
-            (failure.code, failure.message.as_str()),
+            (no_bundletool.code, no_bundletool.message.as_str()),
             (2, "no bundletool at /nonexistent/bundletool")
         );
     }

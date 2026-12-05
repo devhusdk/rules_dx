@@ -47,8 +47,8 @@ fn lock(dir: &std::path::Path, archives: &FixtureFetch) -> Result<Outcome, Error
     run(
         &Cpan::spec(hub),
         &Args {
-            dir: dir.to_owned(),
             check: false,
+            dir: dir.to_owned(),
             upgrade: Vec::new(),
         },
         &Cpan::default(),
@@ -77,7 +77,7 @@ fn a_fresh_lock_downloads_nothing() {
     assert_eq!(lock(dir.path(), &archives()), Ok(Outcome::Written));
     let archives = archives();
     assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Fresh));
-    assert_eq!(archives.asked(), [] as [std::string::String; 0]);
+    assert_eq!(archives.asked(), [] as [String; 0]);
 }
 
 #[test]

@@ -56,8 +56,8 @@ mod tests {
         run(
             &Terraform::spec(hub),
             &Args {
-                dir: dir.to_owned(),
                 check: false,
+                dir: dir.to_owned(),
                 upgrade: Vec::new(),
             },
             &Terraform::new(site, hub),

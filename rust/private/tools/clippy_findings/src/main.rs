@@ -1,6 +1,7 @@
 //! The clippy findings crate.
 use std::env;
 use std::fs;
+use std::io::{self, Write as _};
 use std::process::ExitCode;
 
 use serde_json::Value;
@@ -13,19 +14,20 @@ fn main() -> ExitCode {
     match run() {
         Ok(0) => ExitCode::SUCCESS,
         Ok(count) => {
-            eprintln!("clippy_findings: {count} finding(s)");
+            let _ignored: io::Result<()> =
+                writeln!(io::stderr(), "clippy_findings: {count} finding(s)");
             ExitCode::FAILURE
         }
         Err(message) => {
-            eprintln!("clippy_findings: {message}");
+            let _ignored: io::Result<()> = writeln!(io::stderr(), "clippy_findings: {message}");
             ExitCode::from(2)
         }
     }
 }
 
 fn run() -> Result<usize, String> {
-    let keys = env::var(DIAGNOSTICS_ENV).map_err(|error| format!("{DIAGNOSTICS_ENV}: {error}"))?;
-    let keys: Vec<&str> = keys.split(' ').filter(|key| !key.is_empty()).collect();
+    let spec = env::var(DIAGNOSTICS_ENV).map_err(|error| format!("{DIAGNOSTICS_ENV}: {error}"))?;
+    let keys: Vec<&str> = spec.split(' ').filter(|key| !key.is_empty()).collect();
     if keys.is_empty() {
         return Err(format!("{DIAGNOSTICS_ENV} names no diagnostics file"));
     }
@@ -40,7 +42,7 @@ fn run() -> Result<usize, String> {
         let text =
             fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
         for finding in findings(&text).map_err(|error| format!("{key}: {error}"))? {
-            eprintln!("{finding}");
+            let _ignored: io::Result<()> = writeln!(io::stderr(), "{finding}");
             count += 1;
         }
     }

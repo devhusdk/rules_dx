@@ -106,17 +106,17 @@ fn parse_commit(hash: &str, subject: &str, body: &str) -> Commit {
         .any(|line| line.starts_with("BREAKING CHANGE:") || line.starts_with("BREAKING-CHANGE:"));
     match parse_subject(subject) {
         Some((kind, scope, bang, rest)) => Commit {
+            breaking: bang || footer,
             hash: hash.to_owned(),
             kind,
             scope,
-            breaking: bang || footer,
             subject: rest.to_owned(),
         },
         None => Commit {
+            breaking: footer,
             hash: hash.to_owned(),
             kind: Kind::Other,
             scope: None,
-            breaking: footer,
             subject: subject.to_owned(),
         },
     }

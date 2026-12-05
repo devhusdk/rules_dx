@@ -1,5 +1,6 @@
+use alloc::collections::BTreeMap;
 use core::cell::LazyCell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::io::BufRead;
 use std::path::PathBuf;
 
@@ -14,94 +15,94 @@ use super::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Test result file.
 pub struct TestResultFile {
-    /// The name.
-    pub name: String,
     /// The exec path.
     pub exec_path: PathBuf,
+    /// The name.
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Test result record.
 pub struct TestResultRecord {
-    /// The label.
-    pub label: String,
+    /// The attempt.
+    pub attempt: u32,
+    /// The cached locally.
+    pub cached_locally: Option<bool>,
     /// The configuration.
     pub configuration: Option<String>,
+    /// The duration millis.
+    pub duration_millis: Option<u64>,
+    /// The files.
+    pub files: Vec<TestResultFile>,
+    /// The label.
+    pub label: String,
     /// The run.
     pub run: u32,
     /// The shard.
     pub shard: u32,
-    /// The attempt.
-    pub attempt: u32,
     /// The status.
     pub status: Option<String>,
-    /// The cached locally.
-    pub cached_locally: Option<bool>,
-    /// The duration millis.
-    pub duration_millis: Option<u64>,
     /// The strategy.
     pub strategy: Option<String>,
-    /// The files.
-    pub files: Vec<TestResultFile>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Test summary record.
 pub struct TestSummaryRecord {
-    /// The label.
-    pub label: String,
-    /// The configuration.
-    pub configuration: Option<String>,
-    /// The overall status.
-    pub overall_status: Option<String>,
-    /// The total num cached.
-    pub total_num_cached: Option<u64>,
-    /// The run count.
-    pub run_count: Option<u64>,
     /// The attempt count.
     pub attempt_count: Option<u64>,
+    /// The configuration.
+    pub configuration: Option<String>,
+    /// The label.
+    pub label: String,
+    /// The overall status.
+    pub overall_status: Option<String>,
+    /// The run count.
+    pub run_count: Option<u64>,
+    /// The total num cached.
+    pub total_num_cached: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Unbuilt test.
 pub struct UnbuiltTest {
-    /// The label.
-    pub label: String,
     /// The configuration.
     pub configuration: Option<String>,
+    /// The label.
+    pub label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 /// Test events.
 pub struct TestEvents {
-    /// The results.
-    pub results: Vec<TestResultRecord>,
-    /// The summaries.
-    pub summaries: Vec<TestSummaryRecord>,
     /// The ended.
     pub ended: bool,
-    /// The gaps.
-    pub gaps: Vec<EventGap>,
-    /// The skipped.
-    pub skipped: Vec<EventGap>,
-    /// The unbuilt.
-    pub unbuilt: Vec<UnbuiltTest>,
     /// The filtered.
     pub filtered: Vec<UnbuiltTest>,
-    /// The problem.
-    pub problem: Option<String>,
+    /// The gaps.
+    pub gaps: Vec<EventGap>,
     /// The no coverage collector.
     pub no_coverage_collector: BTreeMap<String, String>,
+    /// The problem.
+    pub problem: Option<String>,
+    /// The results.
+    pub results: Vec<TestResultRecord>,
+    /// The skipped.
+    pub skipped: Vec<EventGap>,
+    /// The summaries.
+    pub summaries: Vec<TestSummaryRecord>,
+    /// The unbuilt.
+    pub unbuilt: Vec<UnbuiltTest>,
 }
 
 /// No coverage collector tag.
 pub const NO_COVERAGE_COLLECTOR_TAG: &str = "dx-no-coverage-collector";
 
 struct TestResultId<'input> {
+    attempt: u32,
     label: &'input str,
     run: u32,
     shard: u32,
-    attempt: u32,
 }
 
 impl<'input> TestResultId<'input> {
@@ -110,19 +111,22 @@ impl<'input> TestResultId<'input> {
             .get("label")
             .and_then(Value::as_str)
             .ok_or_else(|| malformed(line, "id.testResult.label", "test result without label"))?;
+        let run = test_index(id, "run", "id.testResult.run", line)?;
+        let shard = test_index(id, "shard", "id.testResult.shard", line)?;
+        let attempt = test_index(id, "attempt", "id.testResult.attempt", line)?;
         Ok(TestResultId {
+            attempt,
             label,
-            run: test_index(id, "run", "id.testResult.run", line)?,
-            shard: test_index(id, "shard", "id.testResult.shard", line)?,
-            attempt: test_index(id, "attempt", "id.testResult.attempt", line)?,
+            run,
+            shard,
         })
     }
 }
 
 struct TestActionOutput<'input> {
     name: &'input str,
-    uri: &'input str,
     path_prefix: Vec<String>,
+    uri: &'input str,
 }
 
 impl<'input> TestActionOutput<'input> {
@@ -145,10 +149,11 @@ impl<'input> TestActionOutput<'input> {
                 "test action output without uri",
             )
         })?;
+        let prefix = path_prefix(entry, line, &base)?;
         Ok(TestActionOutput {
             name,
+            path_prefix: prefix,
             uri,
-            path_prefix: path_prefix(entry, line, &base)?,
         })
     }
 }
@@ -180,30 +185,30 @@ fn path_prefix(
 
 struct PendingFile {
     name: String,
-    uri: String,
     path_prefix: Vec<String>,
+    uri: String,
 }
 
 struct PendingResult {
-    label: String,
+    attempt: u32,
+    cached_locally: Option<bool>,
     configuration: Option<String>,
+    duration_millis: Option<u64>,
+    files: Vec<PendingFile>,
+    label: String,
     run: u32,
     shard: u32,
-    attempt: u32,
     status: Option<String>,
-    cached_locally: Option<bool>,
-    duration_millis: Option<u64>,
     strategy: Option<String>,
-    files: Vec<PendingFile>,
 }
 
 struct PendingSummary {
-    label: String,
-    configuration: Option<String>,
-    overall_status: Option<String>,
-    total_num_cached: Option<u64>,
-    run_count: Option<u64>,
     attempt_count: Option<u64>,
+    configuration: Option<String>,
+    label: String,
+    overall_status: Option<String>,
+    run_count: Option<u64>,
+    total_num_cached: Option<u64>,
 }
 
 fn opt_string(object: &serde_json::Map<String, Value>, field: &str) -> Option<String> {
@@ -215,11 +220,10 @@ fn opt_bool(object: &serde_json::Map<String, Value>, field: &str) -> Option<bool
 }
 
 fn opt_count(object: &serde_json::Map<String, Value>, field: &str) -> Option<u64> {
-    match object.get(field) {
-        Some(Value::Number(raw)) => raw.as_u64(),
-        Some(Value::String(raw)) => raw.parse::<u64>().ok(),
-        _ => None,
-    }
+    let value = object.get(field)?;
+    value
+        .as_u64()
+        .or_else(|| value.as_str()?.parse::<u64>().ok())
 }
 
 fn opt_configuration(id: &serde_json::Map<String, Value>) -> Option<String> {
@@ -246,6 +250,19 @@ where
     Ok(events)
 }
 
+#[derive(Default)]
+struct TestScan {
+    failed_completions: Vec<UnbuiltTest>,
+    ledger: EventLedger,
+    mnemonics: HashMap<String, String>,
+    no_coverage_collector: BTreeMap<String, String>,
+    passed_completions: Vec<UnbuiltTest>,
+    pending: Vec<PendingResult>,
+    shard_counts: HashMap<String, u32>,
+    summaries: Vec<PendingSummary>,
+    test_labels: HashSet<String>,
+}
+
 fn read_test_events<R, L>(
     reader: R,
     locations: L,
@@ -254,107 +271,133 @@ where
     R: BufRead,
     L: FnOnce() -> Option<OutputLocations>,
 {
-    let locations = LazyCell::new(locations);
-    let mut pending: Vec<PendingResult> = Vec::new();
-    let mut summaries: Vec<PendingSummary> = Vec::new();
-    let mut shard_counts: HashMap<String, u32> = HashMap::new();
-    let mut ledger = EventLedger::default();
-    let mut test_labels: HashSet<String> = HashSet::new();
-    let mut no_coverage_collector: BTreeMap<String, String> = BTreeMap::new();
-    let mut failed_completions: Vec<UnbuiltTest> = Vec::new();
-    let mut passed_completions: Vec<UnbuiltTest> = Vec::new();
-    let mut mnemonics: HashMap<String, String> = HashMap::new();
+    let lazy_locations = LazyCell::new(locations);
+    let mut scan = TestScan::default();
     let mut lines = EventLines::new(reader);
     for next in lines.by_ref() {
         let (line_no, event) = next?;
-        let object = event.as_object().ok_or_else(|| BepError::MalformedEvent {
+        scan_event(&mut scan, &event, line_no)?;
+    }
+    let results = resolve_results(&scan, &lazy_locations)?;
+    let summaries = summary_records(&scan.summaries);
+    let events = finish_events(scan, results, summaries);
+    Ok((events, lines.tail))
+}
+
+fn scan_event(scan: &mut TestScan, event: &Value, line_no: u64) -> Result<(), BepError> {
+    let object = event.as_object().ok_or_else(|| BepError::MalformedEvent {
+        line: line_no,
+        reason: "event must be a JSON object".to_owned(),
+    })?;
+    let id = object.get("id").and_then(Value::as_object).ok_or_else(|| {
+        BepError::MalformedEvent {
             line: line_no,
-            reason: "event must be a JSON object".to_owned(),
-        })?;
-        let id = object.get("id").and_then(Value::as_object).ok_or_else(|| {
-            BepError::MalformedEvent {
-                line: line_no,
-                reason: "event without id".to_owned(),
-            }
-        })?;
-        ledger.observe(object);
-        if let Some((config, mnemonic)) = configuration_mnemonic(id, object) {
-            let _prev = mnemonics.insert(config.to_owned(), mnemonic.to_owned());
+            reason: "event without id".to_owned(),
         }
-        if object.contains_key("aborted") {
-            continue;
+    })?;
+    scan.ledger.observe(object);
+    if let Some((config, mnemonic)) = configuration_mnemonic(id, object) {
+        let _prev = scan.mnemonics.insert(config.to_owned(), mnemonic.to_owned());
+    }
+    if object.contains_key("aborted") {
+        return Ok(());
+    }
+    if let Some(label) = test_label(id, object) {
+        let _fresh = scan.test_labels.insert(label.to_owned());
+        if has_tag(object, NO_COVERAGE_COLLECTOR_TAG) {
+            let _prev = scan
+                .no_coverage_collector
+                .insert(label.to_owned(), rule_language(object));
         }
-        if let Some(label) = test_label(id, object) {
-            let _fresh = test_labels.insert(label.to_owned());
-            if has_tag(object, NO_COVERAGE_COLLECTOR_TAG) {
-                let _prev = no_coverage_collector.insert(label.to_owned(), rule_language(object));
-            }
+    }
+    if let Some((target, success)) = target_completion(id, object) {
+        if success {
+            scan.passed_completions.push(target);
+        } else {
+            scan.failed_completions.push(target);
         }
-        if let Some((target, success)) = target_completion(id, object) {
-            if success {
-                passed_completions.push(target);
-            } else {
-                failed_completions.push(target);
-            }
-        }
-        if let Some(summary_id) = id.get("testSummary").and_then(Value::as_object) {
-            record_shard_count(summary_id, object, line_no, &mut shard_counts)?;
-            summaries.push(parse_summary(summary_id, object));
-            continue;
-        }
-        let result_id = id.get("testResult").and_then(Value::as_object);
-        let Some(result_id) = result_id else {
-            continue;
-        };
-        let label = TestResultId::parse(result_id, line_no)?;
-        let result = object.get("testResult").and_then(Value::as_object);
-        let reported = result.and_then(|result| result.get("testActionOutput"));
-        let mut pending_files = Vec::new();
-        if let Some(reported) = reported {
-            let files = reported.as_array().ok_or_else(|| {
-                malformed(
-                    line_no,
-                    "testResult.testActionOutput",
-                    "testActionOutput must be an array",
-                )
-            })?;
-            pending_files.reserve(files.len());
-            for (index, file) in files.iter().enumerate() {
-                let entry = TestActionOutput::parse(file, index, line_no)?;
-                pending_files.push(PendingFile {
-                    name: entry.name.to_owned(),
-                    uri: entry.uri.to_owned(),
-                    path_prefix: entry.path_prefix,
-                });
-            }
-        }
-        let status = result.and_then(|body| opt_string(body, "status"));
-        let cached_locally = result.and_then(|body| opt_bool(body, "cachedLocally"));
-        let duration_millis = result.and_then(|body| opt_count(body, "testAttemptDurationMillis"));
-        let strategy = result
-            .and_then(|body| body.get("executionInfo"))
-            .and_then(Value::as_object)
-            .and_then(|info| opt_string(info, "strategy"));
-        pending.push(PendingResult {
-            label: label.label.to_owned(),
-            configuration: opt_configuration(result_id),
-            run: label.run,
-            shard: label.shard,
-            attempt: label.attempt,
-            status,
-            cached_locally,
-            duration_millis,
-            strategy,
-            files: pending_files,
+    }
+    if let Some(summary_id) = id.get("testSummary").and_then(Value::as_object) {
+        record_shard_count(summary_id, object, line_no, &mut scan.shard_counts)?;
+        scan.summaries.push(parse_summary(summary_id, object));
+        return Ok(());
+    }
+    let Some(result_id) = id.get("testResult").and_then(Value::as_object) else {
+        return Ok(());
+    };
+    scan_result(scan, result_id, object, line_no)
+}
+
+fn scan_result(
+    scan: &mut TestScan,
+    result_id: &serde_json::Map<String, Value>,
+    object: &serde_json::Map<String, Value>,
+    line_no: u64,
+) -> Result<(), BepError> {
+    let label = TestResultId::parse(result_id, line_no)?;
+    let result = object.get("testResult").and_then(Value::as_object);
+    let reported = result.and_then(|body| body.get("testActionOutput"));
+    let files = pending_files(reported, line_no)?;
+    let status = result.and_then(|body| opt_string(body, "status"));
+    let cached_locally = result.and_then(|body| opt_bool(body, "cachedLocally"));
+    let duration_millis = result.and_then(|body| opt_count(body, "testAttemptDurationMillis"));
+    let strategy = result
+        .and_then(|body| body.get("executionInfo"))
+        .and_then(Value::as_object)
+        .and_then(|info| opt_string(info, "strategy"));
+    scan.pending.push(PendingResult {
+        attempt: label.attempt,
+        cached_locally,
+        configuration: opt_configuration(result_id),
+        duration_millis,
+        files,
+        label: label.label.to_owned(),
+        run: label.run,
+        shard: label.shard,
+        status,
+        strategy,
+    });
+    Ok(())
+}
+
+fn pending_files(reported: Option<&Value>, line_no: u64) -> Result<Vec<PendingFile>, BepError> {
+    let Some(reported) = reported else {
+        return Ok(Vec::new());
+    };
+    let files = reported.as_array().ok_or_else(|| {
+        malformed(
+            line_no,
+            "testResult.testActionOutput",
+            "testActionOutput must be an array",
+        )
+    })?;
+    let mut pending = Vec::with_capacity(files.len());
+    for (index, file) in files.iter().enumerate() {
+        let entry = TestActionOutput::parse(file, index, line_no)?;
+        pending.push(PendingFile {
+            name: entry.name.to_owned(),
+            path_prefix: entry.path_prefix,
+            uri: entry.uri.to_owned(),
         });
     }
-    let run_totals = run_totals(&pending);
-    let attempt_totals = attempt_totals(&pending);
-    let shard_maxima = shard_maxima(&pending);
+    Ok(pending)
+}
+
+fn resolve_results<L>(
+    scan: &TestScan,
+    locations: &LazyCell<Option<OutputLocations>, L>,
+) -> Result<Vec<TestResultRecord>, BepError>
+where
+    L: FnOnce() -> Option<OutputLocations>,
+{
+    let run_totals = run_totals(&scan.pending);
+    let attempt_totals = attempt_totals(&scan.pending);
+    let shard_maxima = shard_maxima(&scan.pending);
     let mut results = Vec::new();
-    for result in &pending {
+    for result in &scan.pending {
         let run_total = run_totals.get(result.label.as_str()).copied().unwrap_or(1);
-        let shard_total = shard_counts
+        let shard_total = scan
+            .shard_counts
             .get(&result.label)
             .copied()
             .unwrap_or(0)
@@ -377,40 +420,18 @@ where
             shard_total,
             attempt_total,
         };
-        let mut files = Vec::with_capacity(result.files.len());
-        for file in &result.files {
-            let exec_path = if is_bytestream_uri(&file.uri) {
-                let mnemonic = result
-                    .configuration
-                    .as_deref()
-                    .and_then(|id| mnemonics.get(id))
-                    .map(String::as_str);
-                resolve_bytestream(
-                    LazyCell::force(&locations).as_ref(),
-                    mnemonic,
-                    &result.label,
-                    file,
-                    identity,
-                )?
-            } else {
-                file_uri_to_path(&file.uri)?
-            };
-            files.push(TestResultFile {
-                name: file.name.clone(),
-                exec_path,
-            });
-        }
+        let files = resolve_files(result, identity, &scan.mnemonics, locations)?;
         results.push(TestResultRecord {
-            label: result.label.clone(),
+            attempt: result.attempt,
+            cached_locally: result.cached_locally,
             configuration: result.configuration.clone(),
+            duration_millis: result.duration_millis,
+            files,
+            label: result.label.clone(),
             run: result.run,
             shard: result.shard,
-            attempt: result.attempt,
             status: result.status.clone(),
-            cached_locally: result.cached_locally,
-            duration_millis: result.duration_millis,
             strategy: result.strategy.clone(),
-            files,
         });
     }
     results.sort_by(|left, right| {
@@ -421,19 +442,74 @@ where
             .then(left.shard.cmp(&right.shard))
             .then(left.attempt.cmp(&right.attempt))
     });
-    let mut summary_records = Vec::with_capacity(summaries.len());
-    for summary in &summaries {
-        summary_records.push(TestSummaryRecord {
-            label: summary.label.clone(),
-            configuration: summary.configuration.clone(),
-            overall_status: summary.overall_status.clone(),
-            total_num_cached: summary.total_num_cached,
-            run_count: summary.run_count,
-            attempt_count: summary.attempt_count,
+    Ok(results)
+}
+
+fn resolve_files<L>(
+    result: &PendingResult,
+    identity: TestOutputIdentity,
+    mnemonics: &HashMap<String, String>,
+    locations: &LazyCell<Option<OutputLocations>, L>,
+) -> Result<Vec<TestResultFile>, BepError>
+where
+    L: FnOnce() -> Option<OutputLocations>,
+{
+    let mut files = Vec::with_capacity(result.files.len());
+    for file in &result.files {
+        let exec_path = if is_bytestream_uri(&file.uri) {
+            let mnemonic = result
+                .configuration
+                .as_deref()
+                .and_then(|id| mnemonics.get(id))
+                .map(String::as_str);
+            resolve_bytestream(
+                LazyCell::force(locations).as_ref(),
+                mnemonic,
+                &result.label,
+                file,
+                identity,
+            )?
+        } else {
+            file_uri_to_path(&file.uri)?
+        };
+        files.push(TestResultFile {
+            exec_path,
+            name: file.name.clone(),
         });
     }
-    summary_records.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
-    let skipped = ledger
+    Ok(files)
+}
+
+fn summary_records(summaries: &[PendingSummary]) -> Vec<TestSummaryRecord> {
+    let mut records: Vec<TestSummaryRecord> = summaries
+        .iter()
+        .map(|summary| TestSummaryRecord {
+            attempt_count: summary.attempt_count,
+            configuration: summary.configuration.clone(),
+            label: summary.label.clone(),
+            overall_status: summary.overall_status.clone(),
+            run_count: summary.run_count,
+            total_num_cached: summary.total_num_cached,
+        })
+        .collect();
+    records.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
+    records
+}
+
+fn finish_events(
+    scan: TestScan,
+    results: Vec<TestResultRecord>,
+    summaries: Vec<TestSummaryRecord>,
+) -> TestEvents {
+    let TestScan {
+        failed_completions,
+        ledger,
+        no_coverage_collector,
+        passed_completions,
+        test_labels,
+        ..
+    } = scan;
+    let skipped: Vec<EventGap> = ledger
         .gaps(&["targetCompleted"])
         .into_iter()
         .filter(|gap| {
@@ -454,7 +530,7 @@ where
     let accounted: HashSet<&str> = results
         .iter()
         .map(|result| result.label.as_str())
-        .chain(summary_records.iter().map(|summary| summary.label.as_str()))
+        .chain(summaries.iter().map(|summary| summary.label.as_str()))
         .chain(gaps.iter().filter_map(|gap| gap.label.as_deref()))
         .chain(unbuilt.iter().map(|other| other.label.as_str()))
         .collect();
@@ -466,18 +542,17 @@ where
         .collect();
     filtered.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
     filtered.dedup();
-    let events = TestEvents {
-        results,
-        summaries: summary_records,
+    TestEvents {
         ended: ledger.ended(),
-        gaps,
-        skipped,
-        unbuilt,
         filtered,
-        problem: None,
+        gaps,
         no_coverage_collector,
-    };
-    Ok((events, lines.tail))
+        problem: None,
+        results,
+        skipped,
+        summaries,
+        unbuilt,
+    }
 }
 
 fn target_completion(
@@ -494,8 +569,8 @@ fn target_completion(
         .and_then(|body| opt_bool(body, "success"))
         .unwrap_or(false);
     let target = UnbuiltTest {
-        label: completed.get("label").and_then(Value::as_str)?.to_owned(),
         configuration: opt_configuration(completed),
+        label: completed.get("label").and_then(Value::as_str)?.to_owned(),
     };
     Some((target, success))
 }
@@ -704,12 +779,12 @@ mod tests {
 
     #[derive(Debug, PartialEq, Eq)]
     struct Output {
+        attempt: u32,
+        exec_path: PathBuf,
         label: String,
         name: String,
-        exec_path: PathBuf,
         run: u32,
         shard: u32,
-        attempt: u32,
     }
 
     fn outputs<R, L>(reader: R, locations: L) -> Result<Vec<Output>, BepError>
@@ -724,12 +799,12 @@ mod tests {
             .iter()
             .flat_map(|result| {
                 result.files.iter().map(|file| Output {
+                    attempt: result.attempt,
+                    exec_path: file.exec_path.clone(),
                     label: result.label.clone(),
                     name: file.name.clone(),
-                    exec_path: file.exec_path.clone(),
                     run: result.run,
                     shard: result.shard,
-                    attempt: result.attempt,
                 })
             })
             .collect())
@@ -738,7 +813,7 @@ mod tests {
     fn test_result(label: &str, outputs: &[(&str, &str)]) -> String {
         let entries = outputs
             .iter()
-            .map(|(name, uri)| format!(r#"{{"name":{name:?},"uri":{uri:?}}}"#))
+            .map(|&(name, uri)| format!(r#"{{"name":{name:?},"uri":{uri:?}}}"#))
             .collect::<Vec<_>>()
             .join(",");
         format!(
@@ -820,7 +895,7 @@ mod tests {
     ) -> String {
         let entries = outputs
             .iter()
-            .map(|(name, uri)| format!(r#"{{"name":{name:?},"uri":{uri:?}}}"#))
+            .map(|&(name, uri)| format!(r#"{{"name":{name:?},"uri":{uri:?}}}"#))
             .collect::<Vec<_>>()
             .join(",");
         format!(
@@ -862,20 +937,20 @@ mod tests {
     #[test]
     fn test_outputs_reject_non_positive_identity() {
         for field in ["run", "shard", "attempt"] {
-            let stream = format!(
+            let zero = format!(
                 r#"{{"id":{{"testResult":{{"label":"//a:t","{field}":0}}}},"testResult":{{"status":"PASSED","testActionOutput":[{{"name":"test.xml","uri":"{}"}}]}}}}"#,
                 out_uri("a.xml")
             );
             assert!(
-                outputs(Cursor::new(stream), || None).is_err(),
+                outputs(Cursor::new(zero), || None).is_err(),
                 "{field}=0 must fail"
             );
-            let stream = format!(
+            let text = format!(
                 r#"{{"id":{{"testResult":{{"label":"//a:t","{field}":"one"}}}},"testResult":{{"status":"PASSED","testActionOutput":[{{"name":"test.xml","uri":"{}"}}]}}}}"#,
                 out_uri("a.xml")
             );
             assert!(
-                outputs(Cursor::new(stream), || None).is_err(),
+                outputs(Cursor::new(text), || None).is_err(),
                 "{field} string must fail"
             );
         }
@@ -1176,9 +1251,9 @@ mod tests {
         );
         let stream = [r#"{"id":{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1}},"testResult":{"status":"PASSED","testActionOutput":[{"name":"test.xml","uri":"bytestream://remote.buildbuddy.io/blobs/abc/10","pathPrefix":["bazel-out","k8-fastbuild","testlogs"]}]}}"#.to_owned()]
         .join("\n");
-        let got = outputs(Cursor::new(stream), || Some(locations.clone())).expect("path prefix");
+        let prefixed = outputs(Cursor::new(stream), || Some(locations.clone())).expect("path prefix");
         assert_eq!(
-            got[0].exec_path,
+            prefixed[0].exec_path,
             want_path(
                 "/out/execroot",
                 &[
@@ -1194,12 +1269,12 @@ mod tests {
         );
         let mut workspace_only = OutputLocations::new(Path::new("/ws"));
         workspace_only.apply_bazel_info(b"bazel-testlogs: /out/k8-fastbuild/testlogs\n");
-        let stream = [r#"{"id":{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1}},"testResult":{"status":"PASSED","testActionOutput":[{"name":"test.xml","uri":"bytestream://remote.buildbuddy.io/blobs/abc/10","pathPrefix":["bazel-out","k8-fastbuild","testlogs","a","t"]}]}}"#.to_owned()]
+        let unprefixed_stream = [r#"{"id":{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1}},"testResult":{"status":"PASSED","testActionOutput":[{"name":"test.xml","uri":"bytestream://remote.buildbuddy.io/blobs/abc/10","pathPrefix":["bazel-out","k8-fastbuild","testlogs","a","t"]}]}}"#.to_owned()]
         .join("\n");
-        let got =
-            outputs(Cursor::new(stream), || Some(workspace_only.clone())).expect("no execroot");
+        let unprefixed = outputs(Cursor::new(unprefixed_stream), || Some(workspace_only.clone()))
+            .expect("no execroot");
         assert_eq!(
-            got[0].exec_path,
+            unprefixed[0].exec_path,
             want_path("/out/k8-fastbuild/testlogs", &["a", "t", "test.xml"]),
             "without an execution root the testlogs root still resolves"
         );
@@ -1514,13 +1589,13 @@ mod tests {
             ),
         ]
         .join("\n");
-        let got = outputs(Cursor::new(stream), || Some(locations.clone())).expect("summary");
+        let summary_got = outputs(Cursor::new(stream), || Some(locations.clone())).expect("summary");
         assert_eq!(
-            got[0].exec_path,
+            summary_got[0].exec_path,
             want_path("/out/testlogs", &["a", "t", "shard_2_of_3", "test.xml"]),
             "testSummary.shardCount supplies the shard total"
         );
-        let stream = [
+        let run_stream = [
             test_result_with_identity(
                 "//a:t",
                 1,
@@ -1537,9 +1612,9 @@ mod tests {
             ),
         ]
         .join("\n");
-        let got = outputs(Cursor::new(stream), || Some(locations.clone())).expect("runs");
+        let run_got = outputs(Cursor::new(run_stream), || Some(locations.clone())).expect("runs");
         assert_eq!(
-            got[1].exec_path,
+            run_got[1].exec_path,
             want_path("/out/testlogs", &["a", "t", "run_3_of_3", "test.xml"]),
             "the highest reported run is the run total"
         );

@@ -268,7 +268,7 @@ fn dwarf_file_needs_exactly_one_file_in_the_bundle() {
         dwarf_file(&bundle),
         Err(SymbolsError::DwarfCount {
             found: 0,
-            bundle: _
+            ..
         })
     ));
     fs::write(dir.join("app"), b"x").unwrap();

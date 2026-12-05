@@ -1,5 +1,5 @@
+use core::fmt;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 
 use serde_json::Value;
 
@@ -15,70 +15,70 @@ pub struct WorkflowError {
 /// The `Problem` enum.
 #[derive(Debug)]
 pub enum Problem {
-    /// The `Yaml` variant.
-    Yaml(yaml_serde::Error),
-    /// The `NotString` variant.
-    NotString(&'static str),
-    /// The `NotList` variant.
-    NotList(&'static str),
     /// The `CheckList` variant.
     CheckList(serde_json::Error),
     /// The `HostLine` variant.
     HostLine(String),
+    /// The `MatrixExclude` variant.
+    MatrixExclude { job: String },
     /// The `MatrixPlatform` variant.
     MatrixPlatform { job: String },
     /// The `NoJobs` variant.
     NoJobs,
+    /// The `NoMatrixInclude` variant.
+    NoMatrixInclude { job: String },
     /// The `NoRunsOn` variant.
     NoRunsOn { job: String },
+    /// The `NotList` variant.
+    NotList(&'static str),
+    /// The `NotString` variant.
+    NotString(&'static str),
+    /// The `PlatformWithoutRunner` variant.
+    PlatformWithoutRunner { job: String, platform: String },
+    /// The `TagPattern` variant.
+    TagPattern { job: String, tag: String },
     /// The `UnknownRunner` variant.
     UnknownRunner { job: String, label: String },
     /// The `UnterminatedTag` variant.
     UnterminatedTag { job: String },
-    /// The `TagPattern` variant.
-    TagPattern { job: String, tag: String },
-    /// The `NoMatrixInclude` variant.
-    NoMatrixInclude { job: String },
-    /// The `MatrixExclude` variant.
-    MatrixExclude { job: String },
-    /// The `PlatformWithoutRunner` variant.
-    PlatformWithoutRunner { job: String, platform: String },
+    /// The `Yaml` variant.
+    Yaml(yaml_serde::Error),
 }
 
 impl fmt::Display for Problem {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Yaml(source) => write!(f, "not valid workflow YAML: {source}"),
+        match *self {
+            Self::Yaml(ref source) => write!(f, "not valid workflow YAML: {source}"),
             Self::NotString(field) => write!(f, "{field} is not a string"),
             Self::NotList(field) => write!(f, "{field} is not a list"),
-            Self::CheckList(source) => {
+            Self::CheckList(ref source) => {
                 write!(f, "a check platform list is not a JSON list: {source}")
             }
-            Self::HostLine(line) => write!(f, "host line {line:?} is not `platform runner`"),
-            Self::MatrixPlatform { job } => write!(
+            Self::HostLine(ref line) => write!(f, "host line {line:?} is not `platform runner`"),
+            Self::MatrixPlatform { ref job } => write!(
                 f,
                 "job {job} runs on matrix.platform, but its matrix.platform is neither {HOSTS_PLATFORMS} nor a list of hosts"
             ),
             Self::NoJobs => f.write_str("declares no jobs"),
-            Self::NoRunsOn { job } => write!(f, "job {job} has no string runs-on"),
-            Self::UnknownRunner { job, label } => write!(
+            Self::NoRunsOn { ref job } => write!(f, "job {job} has no string runs-on"),
+            Self::UnknownRunner { ref job, ref label } => write!(
                 f,
                 "job {job} runs on {label}, which no host in {HOSTS_TABLE} uses"
             ),
-            Self::UnterminatedTag { job } => {
+            Self::UnterminatedTag { ref job } => {
                 write!(f, "job {job} has an unterminated attr(tags,")
             }
-            Self::TagPattern { job, tag } => write!(
+            Self::TagPattern { ref job, ref tag } => write!(
                 f,
                 "job {job} selects tests by tag pattern {tag:?}, which the support matrix reader does not understand"
             ),
-            Self::NoMatrixInclude { job } => write!(f, "job {job} has no matrix.include"),
-            Self::MatrixExclude { job } => write!(
+            Self::NoMatrixInclude { ref job } => write!(f, "job {job} has no matrix.include"),
+            Self::MatrixExclude { ref job } => write!(
                 f,
                 "job {job} has matrix.exclude, so the reader cannot tell which cells run"
             ),
-            Self::PlatformWithoutRunner { job, platform } => write!(
+            Self::PlatformWithoutRunner { ref job, ref platform } => write!(
                 f,
                 "job {job} has platform {platform} with no matrix.include runner"
             ),
@@ -95,25 +95,32 @@ impl fmt::Display for WorkflowError {
 
 impl core::error::Error for WorkflowError {
     #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match &self.problem {
-            Problem::Yaml(source) => Some(source),
-            Problem::CheckList(source) => Some(source),
+        match self.problem {
+            Problem::Yaml(ref source) => Some(source),
+            Problem::CheckList(ref source) => Some(source),
             Problem::NotString(_)
             | Problem::NotList(_)
             | Problem::HostLine(_)
-            | Problem::MatrixPlatform { job: _ }
+            | Problem::MatrixPlatform { .. }
             | Problem::NoJobs
-            | Problem::NoRunsOn { job: _ }
-            | Problem::UnknownRunner { job: _, label: _ }
-            | Problem::UnterminatedTag { job: _ }
-            | Problem::TagPattern { job: _, tag: _ }
-            | Problem::NoMatrixInclude { job: _ }
-            | Problem::MatrixExclude { job: _ }
-            | Problem::PlatformWithoutRunner {
-                job: _,
-                platform: _,
-            } => None,
+            | Problem::NoRunsOn { .. }
+            | Problem::UnknownRunner { .. }
+            | Problem::UnterminatedTag { .. }
+            | Problem::TagPattern { .. }
+            | Problem::NoMatrixInclude { .. }
+            | Problem::MatrixExclude { .. }
+            | Problem::PlatformWithoutRunner { .. } => None,
         }
     }
 }
@@ -183,10 +190,10 @@ pub fn check_job(path: &str, text: &str) -> Result<CheckJob, WorkflowError> {
         .into_iter()
         .flat_map(|env| env.values())
     {
-        let Some(value) = value.as_str() else {
+        let Some(text) = value.as_str() else {
             continue;
         };
-        for filter in value.split("--test_tag_filters=").skip(1) {
+        for filter in text.split("--test_tag_filters=").skip(1) {
             let excluded: Vec<String> = filter
                 .split(|ch: char| ch.is_whitespace() || ch == '\'')
                 .next()
@@ -248,7 +255,7 @@ fn matrix_platforms(
     let axis = field(field(field(job, "strategy"), "matrix"), "platform");
     if axis
         .as_str()
-        .is_some_and(|axis| axis.contains(HOSTS_PLATFORMS))
+        .is_some_and(|text| text.contains(HOSTS_PLATFORMS))
     {
         return Ok(every_host(runners));
     }
@@ -361,9 +368,9 @@ pub fn tag_job_platforms(
                 if before.trim_end().ends_with("except") {
                     continue;
                 }
-                let tag = tag.trim();
-                if tag.is_empty()
-                    || !tag
+                let trimmed = tag.trim();
+                if trimmed.is_empty()
+                    || !trimmed
                         .chars()
                         .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
                 {
@@ -371,11 +378,11 @@ pub fn tag_job_platforms(
                         path,
                         Problem::TagPattern {
                             job: id.clone(),
-                            tag: tag.to_owned(),
+                            tag: trimmed.to_owned(),
                         },
                     ));
                 }
-                tags.push(tag.to_owned());
+                tags.push(trimmed.to_owned());
             }
         }
         if tags.is_empty() {
@@ -409,15 +416,15 @@ fn label_platforms(
     runs_on: &str,
     runners: &BTreeMap<String, String>,
 ) -> Result<Vec<String>, WorkflowError> {
-    let id = id.to_owned();
+    let job_id = id.to_owned();
     let labels: Vec<String> = if runs_on.trim() == "${{ matrix.runner }}" {
         let Some(include) = field(field(field(job, "strategy"), "matrix"), "include").as_array()
         else {
-            return Err(error(path, Problem::NoMatrixInclude { job: id }));
+            return Err(error(path, Problem::NoMatrixInclude { job: job_id }));
         };
         let matrix = field(field(job, "strategy"), "matrix");
         if !field(matrix, "exclude").is_null() {
-            return Err(error(path, Problem::MatrixExclude { job: id }));
+            return Err(error(path, Problem::MatrixExclude { job: job_id }));
         }
         if let Some(axis) = field(matrix, "platform").as_array() {
             for value in axis {
@@ -428,7 +435,7 @@ fn label_platforms(
                     return Err(error(
                         path,
                         Problem::PlatformWithoutRunner {
-                            job: id,
+                            job: job_id.clone(),
                             platform: value.to_string(),
                         },
                     ));
@@ -449,7 +456,7 @@ fn label_platforms(
                 error(
                     path,
                     Problem::UnknownRunner {
-                        job: id.clone(),
+                        job: job_id.clone(),
                         label,
                     },
                 )
@@ -521,12 +528,12 @@ jobs:
             "${{ fromJSON(needs.hosts.outputs.platforms) }}",
             "[macos_arm64]",
         );
-        let jobs = tag_job_platforms("ci.yml", &listed, &hosts()).expect("jobs");
-        assert_eq!(jobs["t_1"], ["macos_arm64"]);
+        let listed_jobs = tag_job_platforms("ci.yml", &listed, &hosts()).expect("jobs");
+        assert_eq!(listed_jobs["t_1"], ["macos_arm64"]);
         let unknown = listed.replace("[macos_arm64]", "[macos_powerpc]");
         let error = tag_job_platforms("ci.yml", &unknown, &hosts()).expect_err("unknown");
         assert!(
-            matches!(error.problem, Problem::MatrixPlatform { job: _ }),
+            matches!(error.problem, Problem::MatrixPlatform { .. }),
             "{error}"
         );
     }
@@ -613,7 +620,7 @@ jobs:
         let text = "jobs:\n  c:\n    runs-on: ${{ matrix.runner }}\n    strategy:\n      matrix:\n        shard: [0]\n        include:\n          - runner: ubuntu-latest\n        exclude:\n          - shard: 0\n    steps:\n      - run: bazel query 'attr(tags, t_1, //...)'\n";
         let error = tag_job_platforms("ci.yml", text, &runners).expect_err("exclude");
         assert!(
-            matches!(error.problem, Problem::MatrixExclude { job: _ }),
+            matches!(error.problem, Problem::MatrixExclude { .. }),
             "{error}"
         );
         assert_eq!(error.path, "ci.yml");

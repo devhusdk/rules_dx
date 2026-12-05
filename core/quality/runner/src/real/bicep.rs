@@ -27,16 +27,18 @@ impl RealBackend {
         }
         let scratch = &staged.scratch;
         let mut findings = Vec::new();
-        let mut known: Vec<String> = staged
+        let mut known_paths: Vec<String> = staged
             .pairs
             .iter()
             .chain(staged.resolve_pairs.iter())
-            .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+            .map(|pair| pair.1.to_string_lossy().into_owned())
             .collect();
-        known.dedup();
-        let known: Vec<&str> = known.iter().map(String::as_str).collect();
+        known_paths.dedup();
+        let known: Vec<&str> = known_paths.iter().map(String::as_str).collect();
         if capability == "format" {
-            for (workspace, absolute) in &staged.pairs {
+            for pair in &staged.pairs {
+                let workspace = &pair.0;
+                let absolute = &pair.1;
                 let invocation = commands::bicep_format_check(&tool.binary, absolute);
                 let out = self.run(tool_id, tool, &invocation, scratch)?;
                 let input = fs::read(absolute)
@@ -46,9 +48,12 @@ impl RealBackend {
                     tool_id,
                     parse_bicep_format(&out.stdout, &out.stderr, out.code, &input, &file),
                 )?);
-                let invocation = commands::bicep_lint_check(&tool.binary, absolute);
-                let out = self.run(tool_id, tool, &invocation, scratch)?;
-                let linted = parsed(tool_id, parse_bicep_lint(&out.stdout, out.code, &known))?;
+                let lint_invocation = commands::bicep_lint_check(&tool.binary, absolute);
+                let lint_out = self.run(tool_id, tool, &lint_invocation, scratch)?;
+                let linted = parsed(
+                    tool_id,
+                    parse_bicep_lint(&lint_out.stdout, lint_out.code, &known),
+                )?;
                 if let Some(error) = bicep_syntax_error(&linted, &file) {
                     let start = error.finding.start;
                     return Err(execution(
@@ -62,7 +67,9 @@ impl RealBackend {
             }
             return Ok(findings);
         }
-        for (workspace, absolute) in &staged.pairs {
+        for pair in &staged.pairs {
+            let workspace = &pair.0;
+            let absolute = &pair.1;
             let invocation = commands::bicep_lint_check(&tool.binary, absolute);
             let out = self.run(tool_id, tool, &invocation, scratch)?;
             let reported = parsed(tool_id, parse_bicep_lint(&out.stdout, out.code, &known))?;

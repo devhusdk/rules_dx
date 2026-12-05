@@ -29,8 +29,8 @@ def pop_ref_map(argv: list[str]) -> str | None:
         The map path, or None when the flag is absent.
 
     """
-    path = None
-    rest = []
+    path: str | None = None
+    rest: list[str] = []
     items = iter(argv)
     for item in items:
         if item == REF_MAP_FLAG:

@@ -20,7 +20,7 @@ fn verdict(facts: &Value) -> Result<(), String> {
     if facts["device"].is_null() {
         return Err(format!("facts name no device: {facts}"));
     }
-    let checks = facts["checks"].as_array().map_or(&[][..], Vec::as_slice);
+    let checks: &[Value] = facts["checks"].as_array().map_or(&[], Vec::as_slice);
     if checks.is_empty() || checks.iter().any(|check| check["ok"] != true) {
         return Err(format!("facts hold a failed or missing check: {facts}"));
     }

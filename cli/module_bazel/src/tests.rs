@@ -84,36 +84,36 @@ fn unsafe_edits_and_wrong_locations_fail() {
         (
             "bazel_dep(name = \"demo\", version = \"1.0.0\")\nbazel_dep(name = 'demo', version = '1.1.0', dev_dependency = True)\n",
             ModuleError::Ambiguous {
-                name: "demo".to_owned(),
                 count: 2,
+                name: "demo".to_owned(),
             },
         ),
         (
             "bazel_dep(name = \"demo\")\n",
             ModuleError::MissingVersion {
-                name: "demo".to_owned(),
                 line: 1,
+                name: "demo".to_owned(),
             },
         ),
         (
             "V = \"1.0.0\"\n\nbazel_dep(\n    name = \"demo\",\n    version = V,\n)\n",
             ModuleError::ComputedVersion {
-                name: "demo".to_owned(),
                 line: 3,
+                name: "demo".to_owned(),
             },
         ),
         (
             "bazel_dep(name = \"demo\", version = \"1.\" + \"0.0\")\n",
             ModuleError::ComputedVersion {
-                name: "demo".to_owned(),
                 line: 1,
+                name: "demo".to_owned(),
             },
         ),
         (
             "bazel_dep(name = \"demo\", **ARGS)\n",
             ModuleError::ComputedVersion {
-                name: "demo".to_owned(),
                 line: 1,
+                name: "demo".to_owned(),
             },
         ),
         (
@@ -192,13 +192,7 @@ fn module_file_grammar_matches_bazel() {
         "x = f\"{1}\"\n",
     ] {
         assert!(
-            matches!(
-                ModuleFile::parse(source),
-                Err(ModuleError::Syntax {
-                    line: _,
-                    message: _
-                })
-            ),
+            matches!(ModuleFile::parse(source), Err(ModuleError::Syntax { .. })),
             "{source}"
         );
     }
@@ -230,15 +224,15 @@ fn calls_read_literals_bindings_and_repo_aliases() {
     assert_eq!(toolchain.str("edition"), Some("2021"));
     assert_eq!(toolchain.str("versions"), None);
     assert_eq!(toolchain.str_list("versions"), ["1.98.0"]);
-    assert_eq!(toolchain.str_list("edition"), [] as [&str; 0]);
+    assert_eq!(toolchain.str_list("edition"), Vec::<&str>::new());
     let start = source.rfind("\"rust_toolchains\"").expect("repo");
     assert_eq!(
         file.calls()[5].positional,
         [
             Value::Ident("rust".to_owned()),
             Value::Str(Str {
-                value: "rust_toolchains".to_owned(),
                 span: start..start + "\"rust_toolchains\"".len(),
+                value: "rust_toolchains".to_owned(),
             }),
         ]
     );
@@ -279,7 +273,7 @@ fn maven_artifacts_follow_the_rules_jvm_external_extension() {
         keyword.maven_artifacts().expect("keyword")[0].value,
         "a:b:1"
     );
-    for (source, line) in [
+    for (text, line) in [
         (
             "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(artifacts = ARTIFACTS)\n",
             2,
@@ -294,9 +288,9 @@ fn maven_artifacts_follow_the_rules_jvm_external_extension() {
         ),
     ] {
         assert_eq!(
-            parse(source).maven_artifacts(),
+            parse(text).maven_artifacts(),
             Err(ModuleError::ComputedArtifacts { line }),
-            "{source}"
+            "{text}"
         );
     }
 }
@@ -314,7 +308,7 @@ fn maven_artifacts_of_returns_only_the_named_install() {
     };
     assert_eq!(values("maven"), ["junit:junit:4.13.2"]);
     assert_eq!(values("other"), ["junit:junit:4.12", "a:b:1"]);
-    assert_eq!(values("missing"), [] as [String; 0]);
+    assert_eq!(values("missing"), Vec::<String>::new());
     let computed = parse(
         "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = NAME, artifacts = [\"a:b:1\"])\n",
     );
@@ -331,7 +325,10 @@ fn load_labels_lists_plain_and_relative_loads_in_order() {
         load_labels(source).expect("parses"),
         ["//tools:defs.bzl", ":local.bzl", "@rules_cc//cc:defs.bzl"]
     );
-    assert_eq!(load_labels("x = 1\n").expect("no loads"), [] as [String; 0]);
+    assert_eq!(
+        load_labels("x = 1\n").expect("no loads"),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
@@ -418,8 +415,8 @@ ext = module_extension(
     tag_classes = {"pin": tag_class(attrs = {"name": attr.string(doc = ", ".join(DOC))})},
 )
 "#;
-    let needs = |source: &str, name: &str| {
-        globals(source)
+    let needs = |text: &str, name: &str| {
+        globals(text)
             .expect("parses")
             .needs(name)
             .into_iter()
@@ -452,10 +449,7 @@ ext = module_extension(
 fn loaded_calls_reports_syntax_errors() {
     assert!(matches!(
         loaded_calls("load(\"//a:b.bzl\", \"x\")\nx(\n"),
-        Err(ModuleError::StarlarkSyntax {
-            line: _,
-            message: _
-        })
+        Err(ModuleError::StarlarkSyntax { .. })
     ));
 }
 
@@ -463,10 +457,7 @@ fn loaded_calls_reports_syntax_errors() {
 fn load_labels_reports_syntax_errors() {
     assert!(matches!(
         load_labels("x = 1\nload(\"//a:b.bzl\"\n"),
-        Err(ModuleError::StarlarkSyntax {
-            line: _,
-            message: _
-        })
+        Err(ModuleError::StarlarkSyntax { .. })
     ));
 }
 
@@ -476,24 +467,22 @@ fn dict_arguments_keep_literal_keys_and_values() {
     let file = parse(source);
     let call = &file.calls()[0];
     let text = |value: &Value| match value {
-        Value::Str(literal) => literal.value.clone(),
-        other @ (Value::List(_)
-        | Value::Dict(_)
-        | Value::Ident(_)
-        | Value::Computed { line: _ }) => {
+        &Value::Str(ref literal) => literal.value.clone(),
+        other
+        @ (&Value::List(_) | &Value::Dict(_) | &Value::Ident(_) | &Value::Computed { .. }) => {
             panic!("not a string: {other:?}")
         }
     };
-    let Some(Value::Dict(settings)) = call.arg("target_settings") else {
+    let Some(&Value::Dict(ref settings)) = call.arg("target_settings") else {
         panic!("target_settings is not a dict");
     };
     assert_eq!(settings.len(), 1);
     assert_eq!(text(&settings[0].0), "");
-    let Value::List(items) = &settings[0].1 else {
+    let &Value::List(ref items) = &settings[0].1 else {
         panic!("value is not a list");
     };
     assert_eq!(items.iter().map(text).collect::<Vec<_>>(), ["@@//a:b"]);
-    let Some(Value::Dict(platforms)) = call.arg("requirements_by_platform") else {
+    let Some(&Value::Dict(ref platforms)) = call.arg("requirements_by_platform") else {
         panic!("requirements_by_platform is not a dict");
     };
     assert_eq!(text(&platforms[0].0), "//:r.txt");
@@ -666,11 +655,11 @@ fn insert_bazel_dep_rejects_declared_and_unsafe_names() {
     );
     assert!(matches!(
         insert_dep("bazel_dep(name = NAME, version = \"1.0.0\")\n"),
-        Err(ModuleError::ComputedName { line: _ })
+        Err(ModuleError::ComputedName { .. })
     ));
     assert!(matches!(
         parse("").insert_bazel_dep("de\"mo", "1.0.0"),
-        Err(ModuleError::UnsafeString { value: _ })
+        Err(ModuleError::UnsafeString { .. })
     ));
 }
 
@@ -843,7 +832,7 @@ fn cargo_hubs_follow_the_rules_rust_crate_extension() {
         parse("bazel_dep(name = \"rules_rust\", version = \"0.74.0\")\n").cargo_hubs(),
         Ok(Vec::new())
     );
-    for (source, line) in [
+    for (text, line) in [
         (
             "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"h\", manifests = MANIFESTS)\n",
             2,
@@ -866,9 +855,9 @@ fn cargo_hubs_follow_the_rules_rust_crate_extension() {
         ),
     ] {
         assert_eq!(
-            parse(source).cargo_hubs(),
+            parse(text).cargo_hubs(),
             Err(ModuleError::ComputedCargoHub { line }),
-            "{source}"
+            "{text}"
         );
     }
 }
@@ -932,7 +921,7 @@ fn maven_installs_follow_the_rules_jvm_external_extension() {
             ("d".to_owned(), None, RepinPolicy::True, 8),
         ]
     );
-    for (source, line) in [
+    for (text, line) in [
         (
             "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = N)\n",
             2,
@@ -947,9 +936,9 @@ fn maven_installs_follow_the_rules_jvm_external_extension() {
         ),
     ] {
         assert_eq!(
-            parse(source).maven_installs(),
+            parse(text).maven_installs(),
             Err(ModuleError::ComputedMavenHub { line }),
-            "{source}"
+            "{text}"
         );
     }
 }
@@ -997,8 +986,8 @@ fn single_version_override_is_found_missing_ambiguous_or_computed() {
     assert_eq!(
         twice.single_version_override("demo"),
         Err(ModuleError::OverrideAmbiguous {
-            name: "demo".to_owned(),
-            count: 2
+            count: 2,
+            name: "demo".to_owned()
         })
     );
     let computed =
@@ -1011,8 +1000,8 @@ fn single_version_override_is_found_missing_ambiguous_or_computed() {
     assert_eq!(
         patch_only.override_version("demo"),
         Err(ModuleError::OverrideMissingVersion {
-            name: "demo".to_owned(),
-            line: 1
+            line: 1,
+            name: "demo".to_owned()
         })
     );
     let computed_version =
@@ -1020,8 +1009,8 @@ fn single_version_override_is_found_missing_ambiguous_or_computed() {
     assert_eq!(
         computed_version.override_version("demo"),
         Err(ModuleError::OverrideComputedVersion {
-            name: "demo".to_owned(),
-            line: 2
+            line: 2,
+            name: "demo".to_owned()
         })
     );
 }
@@ -1117,7 +1106,7 @@ fn labeled_loader_pairs_files_with_include_labels() {
         load_with_includes_labeled("include(\"//:a.MODULE.bazel\")\n", &read).expect("loads");
     let labels: Vec<Option<&str>> = files
         .iter()
-        .map(|(line_value, _)| line_value.as_deref())
+        .map(|&(ref line_value, _)| line_value.as_deref())
         .collect();
     assert_eq!(
         labels,
@@ -1137,7 +1126,7 @@ fn extension_bindings_and_use_repos_follow_the_binding() {
     );
     assert_eq!(module.use_repos("rust"), [("a", 2), ("b", 2)]);
     assert_eq!(module.use_repos("other"), [("c", 5)]);
-    assert_eq!(module.use_repos("missing"), [] as [(&str, usize); 0]);
+    assert_eq!(module.use_repos("missing"), Vec::<(&str, usize)>::new());
 }
 
 #[test]
@@ -1149,14 +1138,14 @@ fn npm_translate_locks_follow_the_aspect_rules_js_extension() {
         file.npm_translate_locks().expect("locks"),
         [
             NpmLock {
+                line: 2,
                 name: "web",
                 pnpm_lock: Some("//apps/web:pnpm-lock.yaml"),
-                line: 2,
             },
             NpmLock {
+                line: 3,
                 name: "bare",
                 pnpm_lock: None,
-                line: 3,
             },
         ]
     );
@@ -1166,8 +1155,8 @@ fn npm_translate_locks_follow_the_aspect_rules_js_extension() {
     assert_eq!(
         computed.npm_translate_locks(),
         Err(ModuleError::ComputedHub {
-            tag: "npm.npm_translate_lock",
-            line: 2
+            line: 2,
+            tag: "npm.npm_translate_lock"
         })
     );
 }
@@ -1181,9 +1170,9 @@ fn uv_projects_follow_the_rules_py_extension() {
         file.uv_projects().expect("projects"),
         [UvProject {
             hub_name: "pypi",
-            pyproject: "//a:pyproject.toml",
-            lock: "//a:uv.lock",
             line: 3,
+            lock: "//a:uv.lock",
+            pyproject: "//a:pyproject.toml",
         }]
     );
     let missing = parse(
@@ -1613,10 +1602,7 @@ fn insert_extension_block_refuses_a_binding_bound_to_another_extension() {
             &["npm"],
         )
         .expect_err("binding taken");
-    assert!(
-        matches!(err, ModuleError::NoInsertPoint { reason: _ }),
-        "{err:?}"
-    );
+    assert!(matches!(err, ModuleError::NoInsertPoint { .. }), "{err:?}");
 }
 
 #[test]
@@ -1635,12 +1621,12 @@ fn insert_extension_block_refuses_unsafe_values() {
         let result =
             file.insert_extension_block("npm", NPM_BZL, "npm", &[tag("t", "name", bad)], &[]);
         assert!(
-            matches!(result, Err(ModuleError::UnsafeString { value: _ })),
+            matches!(result, Err(ModuleError::UnsafeString { .. })),
             "{bad:?}"
         );
-        let result = file.insert_extension_block("npm", NPM_BZL, "npm", &[], &[bad]);
+        let list_result = file.insert_extension_block("npm", NPM_BZL, "npm", &[], &[bad]);
         assert!(
-            matches!(result, Err(ModuleError::UnsafeString { value: _ })),
+            matches!(list_result, Err(ModuleError::UnsafeString { .. })),
             "{bad:?}"
         );
     }
@@ -1757,17 +1743,17 @@ fn flow_calls_read_their_arguments_and_the_control_around_them() {
         found.params,
         vec![
             flow::Param {
-                name: "mctx".to_owned(),
-                kind: flow::ParamKind::Normal,
                 default: None,
+                kind: flow::ParamKind::Normal,
+                name: "mctx".to_owned(),
             },
             flow::Param {
-                name: "extra".to_owned(),
-                kind: flow::ParamKind::Normal,
                 default: Some(flow::Arg {
                     reads: reads(&["D"], &[]),
                     value: flow::Value::Global("D".to_owned()),
                 }),
+                kind: flow::ParamKind::Normal,
+                name: "extra".to_owned(),
             },
         ]
     );
@@ -1777,7 +1763,6 @@ fn flow_calls_read_their_arguments_and_the_control_around_them() {
             flow::FlowCall {
                 callee: flow::Callee::Global("rule".to_owned()),
                 control: control.clone(),
-                positional: Vec::new(),
                 named: vec![
                     (
                         "name".to_owned(),
@@ -1794,12 +1779,12 @@ fn flow_calls_read_their_arguments_and_the_control_around_them() {
                         },
                     ),
                 ],
+                positional: Vec::new(),
                 unpacked: None,
             },
             flow::FlowCall {
                 callee: flow::Callee::Global("rule".to_owned()),
                 control: control.clone(),
-                positional: Vec::new(),
                 named: vec![
                     (
                         "name".to_owned(),
@@ -1816,16 +1801,17 @@ fn flow_calls_read_their_arguments_and_the_control_around_them() {
                         },
                     ),
                 ],
+                positional: Vec::new(),
                 unpacked: None,
             },
             flow::FlowCall {
                 callee: flow::Callee::Member("TEXT".to_owned(), "format".to_owned()),
                 control,
+                named: Vec::new(),
                 positional: vec![flow::Arg {
                     reads: reads(&[], &[]),
                     value: flow::Value::Unknown,
                 }],
-                named: Vec::new(),
                 unpacked: None,
             },
         ]

@@ -25,10 +25,9 @@ fn is_pattern(text: &str) -> bool {
     let Some(rest) = text.strip_prefix("//") else {
         return false;
     };
-    let (path, target) = match rest.split_once(':') {
-        Some((path, target)) => (path, Some(target)),
-        None => (rest, None),
-    };
+    let (path, target) = rest
+        .split_once(':')
+        .map_or((rest, None), |(path, target)| (path, Some(target)));
     path.chars().all(name_char)
         && target
             .is_none_or(|name| name == "*" || (!name.is_empty() && name.chars().all(name_char)))
@@ -38,18 +37,14 @@ fn is_flag(text: &str) -> bool {
     if let Some(name) = text.strip_prefix("--config=") {
         return !name.is_empty() && name.chars().all(name_char);
     }
-    match text
-        .strip_prefix("--//")
+    text.strip_prefix("--//")
         .and_then(|rest| rest.split_once('='))
-    {
-        Some((label, value)) => {
+        .is_some_and(|(label, value)| {
             !label.is_empty()
                 && label.chars().all(|ch| name_char(ch) || ch == ':')
                 && !value.is_empty()
                 && value.chars().all(name_char)
-        }
-        None => false,
-    }
+        })
 }
 
 const fn json_type(value: &Value) -> &'static str {
@@ -83,15 +78,13 @@ fn parse_platforms(text: &str) -> Result<Vec<String>, String> {
     }
     let mut platforms = Vec::new();
     for item in list {
-        match item.as_str() {
-            Some(name) => platforms.push(name.to_owned()),
-            None => {
-                return Err(format!(
-                    "platforms must hold strings, got a JSON {}",
-                    json_type(item)
-                ));
-            }
-        }
+        let Some(name) = item.as_str() else {
+            return Err(format!(
+                "platforms must hold strings, got a JSON {}",
+                json_type(item)
+            ));
+        };
+        platforms.push(name.to_owned());
     }
     let known: Vec<String> = input_validation::hosts()
         .into_iter()

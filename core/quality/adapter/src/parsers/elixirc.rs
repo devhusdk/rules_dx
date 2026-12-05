@@ -6,14 +6,14 @@ use crate::ColumnEncoding;
 use crate::ToolSeverity;
 
 const DIALECT: Dialect = Dialect {
-    tool: "elixirc",
+    bracket_rule: false,
     encoding: ColumnEncoding::Scalars,
     severity: |word| match word {
         "error" => Some(Disposition::Report(ToolSeverity::Error)),
         "warning" => Some(Disposition::Report(ToolSeverity::Warning)),
         _ => None,
     },
-    bracket_rule: false,
+    tool: "elixirc",
 };
 
 const LATIN1: &str = "native name encoding of latin1";

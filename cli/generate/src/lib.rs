@@ -11,10 +11,11 @@
 mod references;
 mod root_block;
 mod sync;
+extern crate alloc;
 use core::iter;
 pub use dx_tool_configs as tools_gen;
 
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 
 use dx_config::{DxConfig, SelectionProblem};
 

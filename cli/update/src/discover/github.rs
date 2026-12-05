@@ -125,9 +125,9 @@ pub fn bazelversion(text: &str, base: &str, fetch: &dyn Fetch) -> Findings {
 
 fn problem(set: &str, package: &str, reason: String) -> LookupError {
     LookupError {
-        set: set.to_owned(),
         package: package.to_owned(),
         reason,
+        set: set.to_owned(),
     }
 }
 
@@ -152,9 +152,9 @@ fn judge(
         Some(Ok(fresh)) => fresh,
         Some(Err(error)) => {
             let lookup_error = LookupError {
-                set: set.to_owned(),
                 package: package.to_owned(),
                 reason: error.reason.clone(),
+                set: set.to_owned(),
             };
             if lookup_error.reason == NO_RELEASE {
                 found.unknown.push(lookup_error);
@@ -175,13 +175,13 @@ fn judge(
         .is_some_and(|head| head > have.as_slice())
     {
         found.candidates.push(Candidate {
-            set: set.to_owned(),
-            package: package.to_owned(),
             current,
             latest: latest.tag.clone(),
-            published: latest.published.clone(),
+            package: package.to_owned(),
             prerelease: false,
+            published: latest.published.clone(),
             repo: super::github_repo(&format!("github.com/{package}")),
+            set: set.to_owned(),
             tags: None,
         });
     }
@@ -257,11 +257,11 @@ fn latest_release(
         return Err(fail(NO_RELEASE.to_owned()));
     }
     Ok(Release {
-        tag: tag.to_owned(),
         published: json
             .get("published_at")
             .and_then(Value::as_str)
             .map(str::to_owned),
+        tag: tag.to_owned(),
     })
 }
 
@@ -377,13 +377,13 @@ mod tests {
 
     #[test]
     fn missing_release_is_unknown_and_bad_json_is_an_error() {
-        let found = run("o/r@v1", Err(DxError::failure("HTTP 404")));
-        assert_eq!(found.unknown[0].reason, "no GitHub release");
-        assert_eq!(found.errors, Vec::<LookupError>::new());
-        let found_2 = run("o/r@v1", Ok("nope".into()));
-        assert_eq!(found_2.errors.len(), 1);
-        let found_3 = run("o/r@v1", Err(DxError::failure("HTTP 403")));
-        assert_eq!(found_3.errors.len(), 1);
+        let missing = run("o/r@v1", Err(DxError::failure("HTTP 404")));
+        assert_eq!(missing.unknown[0].reason, "no GitHub release");
+        assert_eq!(missing.errors, Vec::<LookupError>::new());
+        let bad_json = run("o/r@v1", Ok("nope".into()));
+        assert_eq!(bad_json.errors.len(), 1);
+        let forbidden = run("o/r@v1", Err(DxError::failure("HTTP 403")));
+        assert_eq!(forbidden.errors.len(), 1);
     }
 
     #[test]

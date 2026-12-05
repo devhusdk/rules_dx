@@ -3,8 +3,8 @@
 
 use std::env;
 use std::process;
-const SUBCOMMAND: &str = "lua_lock";
 const EXIT_USAGE: i32 = 2;
+const SUBCOMMAND: &str = "lua_lock";
 
 // LCOV_EXCL_START - reason: thin subcommand shim, issue: 6517
 fn main() {

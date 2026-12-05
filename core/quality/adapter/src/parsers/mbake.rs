@@ -22,26 +22,26 @@ pub fn parse_mbake(
 
     let mut dirty: Vec<&str> = Vec::new();
     for line in out.lines().chain(err.lines()) {
-        let line = line.trim_end();
-        if line.trim().is_empty()
-            || line.starts_with("Summary: Processed ")
-            || line.starts_with('\u{2713}')
+        let trimmed = line.trim_end();
+        if trimmed.trim().is_empty()
+            || trimmed.starts_with("Summary: Processed ")
+            || trimmed.starts_with('\u{2713}')
         {
             continue;
         }
-        if let Some(path) = line.strip_prefix("Would reformat: ") {
+        if let Some(path) = trimmed.strip_prefix("Would reformat: ") {
             let file = known_native(TOOL, files, path)?;
             if !dirty.contains(&file) {
                 dirty.push(file);
             }
             continue;
         }
-        if is_advisory(files, line) {
+        if is_advisory(files, trimmed) {
             continue;
         }
         return Err(ParseError::shape(
             TOOL,
-            format!("unrecognized output line: {line}"),
+            format!("unrecognized output line: {trimmed}"),
         ));
     }
 
@@ -87,10 +87,10 @@ mod tests {
 
     #[test]
     fn clean_run_has_no_findings() {
-        let actual = parse_mbake(CLEAN.as_bytes(), b"", Some(0i32), &FILES).expect("ok");
-        assert!(actual.is_empty(), "{actual:?}");
-        let actual = parse_mbake(b"", b"", Some(0i32), &FILES).expect("ok");
-        assert!(actual.is_empty(), "{actual:?}");
+        let summary = parse_mbake(CLEAN.as_bytes(), b"", Some(0i32), &FILES).expect("ok");
+        assert!(summary.is_empty(), "{summary:?}");
+        let empty = parse_mbake(b"", b"", Some(0i32), &FILES).expect("ok");
+        assert!(empty.is_empty(), "{empty:?}");
     }
 
     #[test]

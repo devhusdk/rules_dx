@@ -1,4 +1,4 @@
-use super::test_support::*;
+use super::test_support::Harness;
 use dx_plan::args;
 use dx_testing::cli;
 use std::fs;
@@ -142,8 +142,8 @@ fn seed_cargo_set(harness: &Harness) {
 }
 
 fn assert_unchanged(harness: &Harness, files: &[(&str, &str)]) {
-    for (rel, text) in files {
-        assert_eq!(read(harness, rel), *text, "{rel}");
+    for &(rel, text) in files {
+        assert_eq!(read(harness, rel), text, "{rel}");
     }
 }
 

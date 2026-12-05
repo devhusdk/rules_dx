@@ -5,10 +5,13 @@
     reason = "runs local tools that exit on their own"
 )]
 
+extern crate alloc;
+
+use alloc::collections::{BTreeMap, BTreeSet};
 use capnp::message::ReaderOptions;
 use capnp::serialize;
 use capnpc::codegen::CodeGenerationCommand;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -309,11 +312,11 @@ mod tests {
             .get_root_as_reader::<code_generator_request::Reader<'_>>()
             .unwrap();
         let own = files.iter().map(|(n, _)| n.to_string()).collect();
-        let provide = provide
+        let provided = provide
             .iter()
             .map(|(path_value, ch)| (path_value.to_string(), ch.to_string()))
             .collect();
-        resolve_provides(reader, &own, &provide)
+        resolve_provides(reader, &own, &provided)
     }
 
     #[test]

@@ -1,5 +1,7 @@
+/** Prints a greeting from the image demo. */
 public class Hello {
-    public static void main(String[] args) {
-        System.out.println("hello from java");
-    }
+  /** Prints the greeting. */
+  public static void main(final String[] args) {
+    System.out.println("hello from java");
+  }
 }

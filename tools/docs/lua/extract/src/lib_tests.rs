@@ -38,10 +38,10 @@ fn converts_modules_functions_and_methods() {
     assert_eq!(shard.language, "lua");
     assert_eq!(shard.symbols.len(), 5);
     let module = symbol(&shard, "geo");
-    assert_eq!(module.kind, SymbolKind::Module as i32);
+    assert_eq!(module.kind, i32::from(SymbolKind::Module));
     assert_eq!(module.doc_markdown, "Geometry.\n\nMore text.");
     let add = symbol(&shard, "geo.add");
-    assert_eq!(add.kind, SymbolKind::Function as i32);
+    assert_eq!(add.kind, i32::from(SymbolKind::Function));
     assert_eq!(add.signature_text, "function geo.add(a, b)");
     assert_eq!(add.params[0].name, "a");
     assert_eq!(add.returns.as_ref().unwrap().r#type, "number");
@@ -53,11 +53,11 @@ fn converts_modules_functions_and_methods() {
     assert_eq!(symbol(&shard, "geo.sub").display_name, "sub");
     assert_eq!(
         symbol(&shard, "geo.Shape~3Aarea").kind,
-        SymbolKind::Method as i32
+        i32::from(SymbolKind::Method)
     );
     assert_eq!(
         symbol(&shard, "geo.defaults").kind,
-        SymbolKind::Variable as i32
+        i32::from(SymbolKind::Variable)
     );
 }
 
@@ -87,23 +87,23 @@ fn rejects_unknown_formats_and_kinds() {
     let error = convert(&odd, "geo").unwrap_err();
     assert!(matches!(
         error,
-        LuaExtractError::UnknownItemType { at: _, kind: _ }
+        LuaExtractError::UnknownItemType { .. }
     ));
     assert_eq!(
         error.to_string(),
         "LDoc JSON module 'geo' item 'x' has unknown item type 'spaceship'"
     );
     let error = convert("[]", "geo").unwrap_err();
-    assert!(matches!(error, LuaExtractError::NotObject { at: _ }));
+    assert!(matches!(error, LuaExtractError::NotObject { .. }));
     assert_eq!(error.to_string(), "LDoc JSON is not an object");
     let error = convert(&document(vec![]), "bad package").unwrap_err();
     assert!(matches!(
         error,
-        LuaExtractError::InvalidPackage { package: _ }
+        LuaExtractError::InvalidPackage { .. }
     ));
     assert_eq!(error.to_string(), "invalid package 'bad package'");
     let error = convert(&document(vec![json!(1u64)]), "geo").unwrap_err();
-    assert!(matches!(error, LuaExtractError::NotObject { at: _ }));
+    assert!(matches!(error, LuaExtractError::NotObject { .. }));
     assert_eq!(
         error.to_string(),
         "LDoc JSON module 'geo' 'items' entry 0 is not an object"

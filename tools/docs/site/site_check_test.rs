@@ -73,6 +73,19 @@ mod tests {
     }
 
     impl Site {
+        fn check(&self, args: &[&str]) -> Run {
+            let output = Command::new(dx_testing::env_file("DX_SITE_CHECK"))
+                .arg("site_check")
+                .args(args)
+                .current_dir(&self.root)
+                .output()
+                .unwrap_or_else(|error| panic!("run site_check: {error}"));
+            Run {
+                code: output.status.code().unwrap_or(-1),
+                stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            }
+        }
+
         fn new(name: &str) -> Self {
             let root_tmp = dx_test_scratch::scratch(name).unwrap();
             let root = root_tmp.path().to_path_buf();
@@ -93,6 +106,19 @@ mod tests {
             site
         }
 
+        fn standard(&self) -> Run {
+            self.check(&[
+                "--book",
+                "book.toml",
+                "--api",
+                "api.md",
+                "--shard",
+                "shard.ir.pb",
+                "--prose",
+                "guide.md",
+            ])
+        }
+
         fn write(&self, rel: &str, text: &str) {
             self.write_bytes(rel, text.as_bytes());
         }
@@ -106,32 +132,6 @@ mod tests {
                 .unwrap_or_else(|error| panic!("create {}: {error}", parent.display()));
             fs::write(&path, bytes)
                 .unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
-        }
-
-        fn check(&self, args: &[&str]) -> Run {
-            let output = Command::new(dx_testing::env_file("DX_SITE_CHECK"))
-                .arg("site_check")
-                .args(args)
-                .current_dir(&self.root)
-                .output()
-                .unwrap_or_else(|error| panic!("run site_check: {error}"));
-            Run {
-                code: output.status.code().unwrap_or(-1),
-                stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-            }
-        }
-
-        fn standard(&self) -> Run {
-            self.check(&[
-                "--book",
-                "book.toml",
-                "--api",
-                "api.md",
-                "--shard",
-                "shard.ir.pb",
-                "--prose",
-                "guide.md",
-            ])
         }
     }
 

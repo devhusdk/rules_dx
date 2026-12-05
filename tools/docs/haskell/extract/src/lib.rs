@@ -51,6 +51,10 @@ impl Error for HaskellExtractError {
         self.source()
     }
 
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         if let Self::Read(ref error) = *self {
             return Some(error);
@@ -108,12 +112,17 @@ fn parse(args: &[String]) -> Result<Options, FlagError> {
         args,
         &["--hoogle", "--sources", "--out", "--package", "--config"],
     )?;
+    let hoogle = flags.one("--hoogle")?;
+    let sources = flags.one("--sources")?;
+    let out = flags.one("--out")?;
+    let package = flags.one("--package")?;
+    let config = flags.optional("--config")?.unwrap_or_default();
     Ok(Options {
-        hoogle: flags.one("--hoogle")?,
-        sources: flags.one("--sources")?,
-        out: flags.one("--out")?,
-        package: flags.one("--package")?,
-        config: flags.optional("--config")?.unwrap_or_default(),
+        config,
+        hoogle,
+        out,
+        package,
+        sources,
     })
 }
 
@@ -180,9 +189,9 @@ fn type_declaration(
     let symbol = symbol(context, current, &id, kind, line.to_owned(), docs, at);
     let parent = matches!(kind, SymbolKind::Class | SymbolKind::Interface).then(|| Parent {
         id,
-        name,
         is_class: first == "class",
         line: at,
+        name,
     });
     Some((symbol, parent))
 }
@@ -244,8 +253,8 @@ fn convert(
         write!(config_text, ";config={config}").unwrap_or_default();
     }
     let context = Context {
-        package,
         config: config_text,
+        package,
     };
     let mut symbols: Vec<Symbol> = Vec::new();
     let mut module: Option<Module<'_>> = None;
@@ -318,14 +327,7 @@ fn convert(
         }
     }
     symbols.sort_by(|left, right| left.id.cmp(&right.id));
-    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
-    for symbol in &mut symbols {
-        let count = seen.entry(symbol.id.clone()).or_insert(0);
-        *count = count.saturating_add(1);
-        if *count > 1 {
-            symbol.id = format!("{}@{}", symbol.id, count);
-        }
-    }
+    disambiguate_ids(&mut symbols);
     symbols.sort_by(|left, right| left.id.cmp(&right.id));
     let shard = DocIr {
         language: LANGUAGE.to_owned(),
@@ -334,6 +336,17 @@ fn convert(
     };
     documentation_ir::validate_shard(&shard).map_err(HaskellExtractError::InvalidIr)?;
     Ok(shard)
+}
+
+fn disambiguate_ids(symbols: &mut [Symbol]) {
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    for symbol in symbols {
+        let count = seen.entry(symbol.id.clone()).or_insert(0);
+        *count = count.saturating_add(1);
+        if *count > 1 {
+            symbol.id = format!("{}@{}", symbol.id, count);
+        }
+    }
 }
 
 fn find_source<'src>(

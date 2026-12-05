@@ -424,22 +424,16 @@ fn unavailable_message(name: &str) -> String {
 
 fn backend_error_status(error: &BackendError, verb: &str, name: &str) -> Status {
     match *error {
-        BackendError::Unsupported { set: _, reason: _ } => (
+        BackendError::Unsupported { .. } => (
             SetStatus::Unsupported,
             format!("cannot {verb} {name}: {error}"),
         ),
-        BackendError::OfflineRequired { set: _ }
-        | BackendError::FrozenLocked { set: _ }
-        | BackendError::NonUtf8Path { set: _, path: _ }
-        | BackendError::BackendUnavailable {
-            set: _,
-            tool: _,
-            var: _,
-            what: _,
-            detail: _,
-        }
-        | BackendError::NoCacheDir { set: _, tool: _ }
-        | BackendError::Hubs { detail: _ } => (
+        BackendError::OfflineRequired { .. }
+        | BackendError::FrozenLocked { .. }
+        | BackendError::NonUtf8Path { .. }
+        | BackendError::BackendUnavailable { .. }
+        | BackendError::NoCacheDir { .. }
+        | BackendError::Hubs { .. } => (
             SetStatus::Failed,
             format!("failed to {verb} {name}: {error}"),
         ),

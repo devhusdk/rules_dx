@@ -46,13 +46,13 @@ fn delegated_diagnostics_fail_closed_when_missing_or_malformed() {
             "{tool_id}: {error}"
         );
         let report = upstream_file(tool_id, "{<error malformed");
-        let backend = backend_for(
+        let report_backend = backend_for(
             tool_id,
             delegated_tool(report.path().to_path_buf()),
             must_not_spawn,
         );
         assert!(
-            backend
+            report_backend
                 .diagnose(tool_id, capability, &single("src/a.txt", "x\n"))
                 .is_err(),
             "{tool_id}"
@@ -411,7 +411,6 @@ pub(super) fn fortitude_reports_findings_skips_fixed_form_and_never_trusts_a_fai
     let warned = lint("a.f90", "program implicit\n").expect("check");
     assert_eq!(warned.len(), 1);
     assert_eq!(warned[0].rule_id, "C001");
-    // Fixed-form sources are not handed to the tool, so even a crash text is not run.
     assert_eq!(
         lint("a.f", "crash\n").expect("check"),
         [] as [quality_result::proto::Diagnostic; 0]
@@ -427,8 +426,8 @@ fn zanuda_behavior(
     assert_hermetic(env);
     let lib = env
         .iter()
-        .find(|(key, _)| key == "OCAMLLIB")
-        .map(|(_, value)| PathBuf::from(value))
+        .find(|entry| &entry.0 == "OCAMLLIB")
+        .map(|entry| PathBuf::from(&entry.1))
         .expect("OCAMLLIB is set");
     assert!(lib.is_absolute(), "OCAMLLIB must be absolute: {lib:?}");
     assert!(lib.ends_with("external/ocaml/lib/ocaml"), "{lib:?}");
@@ -496,12 +495,11 @@ pub(super) fn zanuda_reads_the_staged_typed_trees_and_never_trusts_a_failed_run(
     let backend = backend_for("zanuda", zanuda_tool(&entries), zanuda_behavior);
     let lint = |files: &[(&str, &str)]| {
         let mut map = BTreeMap::new();
-        for (name, text) in files {
+        for &(name, text) in files {
             map.insert((*name).to_owned(), (*text).to_owned());
         }
         backend.diagnose("zanuda", "lint", &map)
     };
-    // A clean run, and a finding mapped back onto the owned file.
     assert_eq!(
         lint(&[("pkg/a.ml", "let x = 1\n")]).expect("check"),
         [] as [quality_result::proto::Diagnostic; 0]
@@ -514,19 +512,16 @@ pub(super) fn zanuda_reads_the_staged_typed_trees_and_never_trusts_a_failed_run(
     assert_eq!(warned.len(), 1);
     assert_eq!(warned[0].rule_id, "if_bool");
     assert!(warned[0].path.ends_with("pkg/a.ml"), "{}", warned[0].path);
-    // A crash is an error and carries stderr.
     let err = lint(&[("pkg/a.ml", "crash\n")]).expect_err("crash fails closed");
     assert!(err.to_string().contains("cannot read cmt"), "{err}");
-    // An owned source with no typed tree is an error, not a clean result.
-    let err = lint(&[("pkg/missing.ml", "let y = 2\n")]).expect_err("missing cmt");
-    assert!(err.to_string().contains("-no-bin-annot"), "{err}");
+    let missing = lint(&[("pkg/missing.ml", "let y = 2\n")]).expect_err("missing cmt");
+    assert!(missing.to_string().contains("-no-bin-annot"), "{missing}");
 }
 
 #[test]
 pub(super) fn zanuda_skips_entries_outside_the_batch() {
     let entries = ["dx-zanuda/impl/pkg/a.ml.cmt", "dx-zanuda/impl/pkg/b.ml.cmt"];
     let backend = backend_for("zanuda", zanuda_tool(&entries), zanuda_behavior);
-    // b.ml is staged for the target but not in this batch, so its text is never read.
     let found = backend
         .diagnose("zanuda", "lint", &single("pkg/a.ml", "smells\n"))
         .expect("check");
@@ -590,7 +585,6 @@ fn zig_ast_check_behavior(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    // Exactly one file: `ast-check`, `--color`, `off`, then the file.
     assert_eq!(argv.len(), 5, "one file per process: {argv:?}");
     assert_eq!(argv[1], OsString::from("ast-check"));
     let file = last_file(argv);
@@ -728,17 +722,23 @@ fn pkl_lsp_behavior(
     _cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    // The launch points the JVM profile variables at the scratch home; the rest must stay hermetic.
     let profile = ["USERPROFILE", "APPDATA", "LOCALAPPDATA"];
     for name in profile {
-        let value = env.iter().find(|(key, _)| key == name).map(|(_, v)| v);
-        let value = value.unwrap_or_else(|| panic!("{name} is pinned"));
+        let pinned = env
+            .iter()
+            .find(|entry| &entry.0 == name)
+            .map(|entry| &entry.1);
+        let value = pinned.unwrap_or_else(|| panic!("{name} is pinned"));
         assert!(
             value.to_string_lossy().contains(".dx-pkl-lsp"),
             "{name} stays in the scratch home"
         );
     }
-    if let Some((_, path)) = env.iter().find(|(key, _)| key == "PATH") {
+    if let Some(path) = env
+        .iter()
+        .find(|entry| &entry.0 == "PATH")
+        .map(|entry| &entry.1)
+    {
         assert_eq!(
             std::env::split_paths(path).count(),
             1,
@@ -747,7 +747,7 @@ fn pkl_lsp_behavior(
     }
     let rest: Vec<(OsString, OsString)> = env
         .iter()
-        .filter(|(key, _)| !profile.iter().any(|name| key == name) && key != "PATH")
+        .filter(|entry| !profile.iter().any(|name| &entry.0 == name) && &entry.0 != "PATH")
         .cloned()
         .collect();
     assert_hermetic(&rest);
@@ -821,9 +821,9 @@ pub(super) fn pkl_lsp_maps_findings_and_needs_every_companion() {
             path_tools: vec![companion.clone()],
             ..plain_tool()
         };
-        let backend = backend_for("pkl_lsp", partial, pkl_lsp_behavior);
+        let partial_backend = backend_for("pkl_lsp", partial, pkl_lsp_behavior);
         assert!(
-            backend
+            partial_backend
                 .diagnose("pkl_lsp", "lint", &single("a.pkl", "x = 1\n"))
                 .is_err()
         );
@@ -846,8 +846,8 @@ fn dart_behavior(
     assert_eq!(argv[2], OsString::from("format"));
     let value = |key: &str| {
         env.iter()
-            .find(|(known, _)| known == key)
-            .map(|(_, value)| value.clone())
+            .find(|entry| &entry.0 == key)
+            .map(|entry| entry.1.clone())
     };
     assert_eq!(
         value("DART_SUPPRESS_ANALYTICS"),
@@ -1287,11 +1287,11 @@ pub(super) fn opa_format_reports_unformatted_files_and_parse_errors() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].message, "file is not formatted");
     let broken = single("a.rego", "package a\nx := := 1\n");
-    let findings = backend
+    let parse_findings = backend
         .diagnose("opa", "format", &broken)
         .expect("parse error");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].rule_id, "rego_parse_error");
+    assert_eq!(parse_findings.len(), 1);
+    assert_eq!(parse_findings[0].rule_id, "rego_parse_error");
 }
 
 #[test]
@@ -1403,14 +1403,14 @@ pub(super) fn regal_lint_reports_errors_and_warnings_and_never_counts_noise_as_c
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].rule_id, "style/use-assignment-operator");
     assert_eq!(findings[0].path, "p/a.rego");
-    let findings = backend
+    let warned = backend
         .diagnose(
             "regal",
             "lint",
             &single("p/a.rego", "package p\n\nwarnings = 1\n"),
         )
         .expect("warnings are findings");
-    assert_eq!(findings.len(), 1);
+    assert_eq!(warned.len(), 1);
     for body in ["package p\n\nexit0 = 1\n", "garbage\n", "crash\n"] {
         assert!(
             backend
@@ -1495,11 +1495,11 @@ pub(super) fn opa_typecheck_never_reports_clean_when_only_a_dependency_is_broken
         .expect_err("broken dependency is never clean");
     assert!(error.to_string().contains("lib/base.rego"), "{error}");
     let both = single("app/app.rego", "package app\nbroken\n");
-    let found = backend
+    let owned_error = backend
         .diagnose_with_resolve("opa", "typecheck", &both, &BTreeMap::new(), &broken)
         .expect("owned error");
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0].path, "app/app.rego");
+    assert_eq!(owned_error.len(), 1);
+    assert_eq!(owned_error[0].path, "app/app.rego");
 }
 
 fn mix_format_behavior(
@@ -1593,14 +1593,14 @@ pub(super) fn mix_format_reports_files_relative_to_its_working_directory() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].path, "lib/a.ex");
     assert_eq!(findings[0].message, "file is not formatted");
-    let findings = backend
+    let syntax = backend
         .diagnose("mix_format", "format", &single("lib/a.ex", "x = 1\ny *\n"))
         .expect("syntax error");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].path, "lib/a.ex");
-    assert_eq!(findings[0].rule_id, "syntax");
-    assert_eq!(findings[0].message, "syntax error before: '*'");
-    assert_eq!(findings[0].start_byte, Some(8));
+    assert_eq!(syntax.len(), 1);
+    assert_eq!(syntax[0].path, "lib/a.ex");
+    assert_eq!(syntax[0].rule_id, "syntax");
+    assert_eq!(syntax[0].message, "syntax error before: '*'");
+    assert_eq!(syntax[0].start_byte, Some(8));
 }
 
 #[test]
@@ -1666,12 +1666,12 @@ fn roslyn_pivots(scratch: &Path, pivots: &[(&str, &str, Option<&str>)]) -> RealT
     let mut tool = delegated_tool(PathBuf::new());
     tool.upstream_diagnostics.clear();
     tool.tool_files.clear();
-    for (tfm, sarif, exit) in pivots {
+    for &(tfm, sarif, exit) in pivots {
         let path = scratch.join(format!("{tfm}.sarif"));
         std::fs::write(&path, sarif).expect("write pivot SARIF");
-        if let Some(exit) = exit {
+        if let Some(text) = exit {
             tool.tool_files
-                .push((format!("dx-roslyn/{tfm}/exit"), exit.as_bytes().to_vec()));
+                .push((format!("dx-roslyn/{tfm}/exit"), text.as_bytes().to_vec()));
         }
         tool.upstream_diagnostics.push(path);
     }
@@ -1804,12 +1804,12 @@ fn fsc_pivots(scratch: &Path, pivots: &[(&str, &str, Option<&str>)]) -> RealTool
     let mut tool = delegated_tool(PathBuf::new());
     tool.upstream_diagnostics.clear();
     tool.tool_files.clear();
-    for (tfm, log, exit) in pivots {
+    for &(tfm, log, exit) in pivots {
         let path = scratch.join(format!("{tfm}.log"));
         std::fs::write(&path, log).expect("write fsc log");
-        if let Some(exit) = exit {
+        if let Some(text) = exit {
             tool.tool_files
-                .push((format!("dx-fsc/{tfm}/exit"), exit.as_bytes().to_vec()));
+                .push((format!("dx-fsc/{tfm}/exit"), text.as_bytes().to_vec()));
         }
         tool.upstream_diagnostics.push(path);
     }
@@ -1854,12 +1854,12 @@ fn delegated_fsc_merges_frameworks_and_fails_on_a_silent_failure() {
         .diagnose("fsc", "typecheck", &single("src/a.fs", ROSLYN_SOURCE))
         .expect("merged");
     assert_eq!(findings.len(), 1, "{findings:?}");
-    let tool = fsc_pivots(
+    let silent = fsc_pivots(
         scratch.path(),
         &[("net8.0", FSC_ERROR, Some("1")), ("net10.0", "", Some("1"))],
     );
     assert!(
-        backend_for("fsc", tool, must_not_spawn)
+        backend_for("fsc", silent, must_not_spawn)
             .diagnose("fsc", "typecheck", &single("src/a.fs", ROSLYN_SOURCE))
             .is_err()
     );
@@ -2037,15 +2037,15 @@ fn delegated_compile_check_reads_clean_and_owned_errors() {
         assert!(found.is_empty(), "{tool_id}");
 
         let dirty = upstream_file(tool_id, owned);
-        let found = backend_for(
+        let dirty_found = backend_for(
             tool_id,
             compile_check_tool(tool_id, dirty.path(), Some("1\n")),
             must_not_spawn,
         )
         .diagnose(tool_id, "typecheck", &single(path, COMPILE_CHECK_SOURCE))
         .expect("dirty");
-        assert_eq!(found.len(), 1, "{tool_id}");
-        assert_eq!(found[0].path, path);
+        assert_eq!(dirty_found.len(), 1, "{tool_id}");
+        assert_eq!(dirty_found[0].path, path);
     }
 }
 
@@ -2109,15 +2109,15 @@ fn delegated_clang_syntax_reads_clean_and_dirty_logs() {
         "clang_syntax",
         "src/a.c:1:1: error: unknown type name 'x'\n",
     );
-    let backend = backend_for(
+    let dirty_backend = backend_for(
         "clang_syntax",
         clang_syntax_tool(dirty.path(), Some("1\n")),
         must_not_spawn,
     );
-    let found = backend
+    let dirty_found = dirty_backend
         .diagnose("clang_syntax", "typecheck", &single("src/a.c", "x\n"))
         .expect("dirty");
-    assert_eq!(found.len(), 1);
+    assert_eq!(dirty_found.len(), 1);
 }
 
 #[test]
@@ -2187,15 +2187,15 @@ fn delegated_nvcc_syntax_reads_clean_and_dirty_logs() {
         "nvcc_syntax",
         "src/a.cu(1): error: identifier \"x\" is undefined\n",
     );
-    let backend = backend_for(
+    let dirty_backend = backend_for(
         "nvcc_syntax",
         nvcc_syntax_tool(dirty.path(), Some("1\n")),
         must_not_spawn,
     );
-    let found = backend
+    let dirty_found = dirty_backend
         .diagnose("nvcc_syntax", "typecheck", &single("src/a.cu", "x\n"))
         .expect("dirty");
-    assert_eq!(found.len(), 1);
+    assert_eq!(dirty_found.len(), 1);
 }
 
 #[test]
@@ -2224,12 +2224,12 @@ fn delegated_tsc_is_clean_on_exit_zero_and_reports_owned_findings() {
         .expect("clean");
     assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
     let dirty = upstream_file("tsc", TSC_OWNED);
-    let findings = backend_for("tsc", tsc_tool(dirty.path(), Some("2\n")), must_not_spawn)
+    let dirty_findings = backend_for("tsc", tsc_tool(dirty.path(), Some("2\n")), must_not_spawn)
         .diagnose("tsc", "typecheck", &single("src/a.ts", TSC_SOURCE))
         .expect("findings");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].path, "src/a.ts");
-    assert_eq!(findings[0].rule_id, "TS2322");
+    assert_eq!(dirty_findings.len(), 1);
+    assert_eq!(dirty_findings[0].path, "src/a.ts");
+    assert_eq!(dirty_findings[0].rule_id, "TS2322");
 }
 
 #[test]
@@ -2293,16 +2293,16 @@ fn delegated_javac_is_clean_and_reports_owned_errors() {
     .expect("clean");
     assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
     let dirty = upstream_file("javac", &javac_log(1, "j/A.java"));
-    let findings = backend_for(
+    let dirty_findings = backend_for(
         "javac",
         delegated_tool(dirty.path().to_path_buf()),
         must_not_spawn,
     )
     .diagnose("javac", "typecheck", &single("j/A.java", JAVAC_SOURCE))
     .expect("findings");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].path, "j/A.java");
-    assert_eq!(findings[0].rule_id, "compiler.err.prob.found.req");
+    assert_eq!(dirty_findings.len(), 1);
+    assert_eq!(dirty_findings[0].path, "j/A.java");
+    assert_eq!(dirty_findings[0].rule_id, "compiler.err.prob.found.req");
 }
 
 #[test]
@@ -2353,16 +2353,16 @@ fn delegated_kotlinc_is_clean_and_reports_owned_errors() {
     .expect("clean");
     assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
     let dirty = upstream_file("kotlinc", &kotlinc_log(1, "k/A.kt"));
-    let findings = backend_for(
+    let dirty_findings = backend_for(
         "kotlinc",
         delegated_tool(dirty.path().to_path_buf()),
         must_not_spawn,
     )
     .diagnose("kotlinc", "typecheck", &single("k/A.kt", KOTLINC_SOURCE))
     .expect("findings");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].path, "k/A.kt");
-    assert_eq!(findings[0].rule_id, "RETURN_TYPE_MISMATCH");
+    assert_eq!(dirty_findings.len(), 1);
+    assert_eq!(dirty_findings[0].path, "k/A.kt");
+    assert_eq!(dirty_findings[0].rule_id, "RETURN_TYPE_MISMATCH");
 }
 
 #[test]
@@ -2413,22 +2413,22 @@ fn delegated_scalac_is_clean_and_reports_owned_errors() {
     .expect("clean");
     assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
     let dirty = upstream_file("scalac", &scalac_log(1, "s/A.scala"));
-    let findings = backend_for(
+    let dirty_findings = backend_for(
         "scalac",
         delegated_tool(dirty.path().to_path_buf()),
         must_not_spawn,
     )
     .diagnose("scalac", "typecheck", &single("s/A.scala", SCALAC_SOURCE))
     .expect("findings");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].path, "s/A.scala");
-    assert_eq!(findings[0].rule_id, "scalac");
+    assert_eq!(dirty_findings.len(), 1);
+    assert_eq!(dirty_findings[0].path, "s/A.scala");
+    assert_eq!(dirty_findings[0].rule_id, "scalac");
 }
 
 #[test]
 fn delegated_scalac_reports_every_scala3_unused_warning() {
-    let log = r#"{"tool":"scalac","exit":0,"diagnostics":[{"file":"s/A.scala","line":1,"column":33,"severity":"warning","code":"scalac","message":"unused import"},{"file":"s/A.scala","line":5,"column":9,"severity":"warning","code":"scalac","message":"unused local definition"}]}"#;
-    let log = upstream_file("scalac", log);
+    let stream = r#"{"tool":"scalac","exit":0,"diagnostics":[{"file":"s/A.scala","line":1,"column":33,"severity":"warning","code":"scalac","message":"unused import"},{"file":"s/A.scala","line":5,"column":9,"severity":"warning","code":"scalac","message":"unused local definition"}]}"#;
+    let log = upstream_file("scalac", stream);
     let source = "import scala.collection.mutable.ListBuffer\n\n\n\n    val spare = n\n";
     let findings = backend_for(
         "scalac",
@@ -2491,13 +2491,13 @@ fn gotype_reports_findings_and_fails_closed_on_driver_errors() {
         "gotype",
         r#"{"p":{"typecheck":{"error":"no export data"}}}"#,
     );
-    let backend = backend_for(
+    let failed_backend = backend_for(
         "gotype",
         delegated_tool(failed.path().to_path_buf()),
         must_not_spawn,
     );
     assert!(
-        backend
+        failed_backend
             .diagnose("gotype", "typecheck", &single("a.txt", "x\n"))
             .is_err()
     );

@@ -72,7 +72,7 @@ impl AuditFamily {
     #[must_use]
     /// Views as str.
     #[inline]
-    pub fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::Security => SECURITY_FAMILY,
             Self::License => LICENSE_FAMILY,

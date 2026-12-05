@@ -2,8 +2,10 @@ package consumer;
 
 import android.app.Activity;
 
+/** Greeting for the Android consumer fixture. */
 public final class Greeting extends Activity {
-    public static String text() {
-        return "hello";
-    }
+  /** Returns the greeting text. */
+  public static String text() {
+    return "hello";
+  }
 }

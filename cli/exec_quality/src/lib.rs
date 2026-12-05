@@ -6,6 +6,8 @@
     clippy::wildcard_enum_match_arm
 )]
 
+extern crate alloc;
+
 mod breaking_base;
 /// The `check_build` module.
 pub mod check_build;
@@ -55,7 +57,7 @@ use dx_plan::resolve::{
     with_source_labels,
 };
 use quality_runner::entry;
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -541,7 +543,7 @@ pub(crate) fn run_build(
         argv,
         &[],
     );
-    let code = code.inspect_err(|_| {
+    let checked = code.inspect_err(|_| {
         remove_scratch(bep);
         *kind = PhaseKind::Host;
     })?;
@@ -549,7 +551,7 @@ pub(crate) fn run_build(
         (Some(before), Some(now)) => Some(before + now),
         (before, now) => before.or(now),
     };
-    Ok(code)
+    Ok(checked)
 }
 
 fn shared_build_run(

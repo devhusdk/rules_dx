@@ -41,13 +41,6 @@ pub struct PresetState {
 }
 
 impl PresetState {
-    /// Will import.
-    #[must_use]
-    #[inline]
-    pub fn will_import(&self) -> bool {
-        self.import == ImportState::Absent && !self.rc_symlink && self.collisions.is_empty()
-    }
-
     /// Notes.
     #[must_use]
     #[inline]
@@ -67,6 +60,13 @@ impl PresetState {
             }
         }
         notes
+    }
+
+    /// Will import.
+    #[must_use]
+    #[inline]
+    pub fn will_import(&self) -> bool {
+        self.import == ImportState::Absent && !self.rc_symlink && self.collisions.is_empty()
     }
 }
 
@@ -117,8 +117,8 @@ fn read_text(path: &Path, rel: &str) -> Result<Option<String>, AdoptError> {
         Ok(text) => Ok(Some(text)),
         Err(err) if err.kind() == ErrorKind::NotFound => Ok(None),
         Err(err) => Err(AdoptError::ReadFile {
-            path: rel.to_owned(),
             detail: err.to_string(),
+            path: rel.to_owned(),
         }),
     }
 }
@@ -135,11 +135,11 @@ pub fn inspect_preset(root: &Path) -> Result<PresetState, AdoptError> {
     let repo = rules_dx_repo(root);
     Ok(PresetState {
         collisions: owned_collisions_in_content(&rc_text, &render(&repo)),
+        ignore_text,
         import: import_state(&rc_text),
-        rc_text,
         rc_exists,
         rc_symlink,
-        ignore_text,
+        rc_text,
     })
 }
 
@@ -201,13 +201,13 @@ fn write(root: &Path, rel: &str, content: &str) -> Result<PathBuf, AdoptError> {
     let dest = scaffold_dest_within_root(root, rel)?;
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|err| AdoptError::CreateParent {
-            parent: parent.display().to_string(),
             detail: err.to_string(),
+            parent: parent.display().to_string(),
         })?;
     }
     write_atomic(&dest, content.as_bytes()).map_err(|err| AdoptError::WriteFile {
-        path: dest.display().to_string(),
         detail: err.to_string(),
+        path: dest.display().to_string(),
     })?;
     Ok(dest)
 }

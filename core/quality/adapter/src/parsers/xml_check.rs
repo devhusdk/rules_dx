@@ -28,8 +28,8 @@ pub fn parse_xml_check(
     let mut findings = Vec::new();
     for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
         let parsed: XmlFinding = serde_json::from_str(line).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
         if !RULES.contains(&parsed.rule.as_str()) {
             return Err(ParseError::shape(

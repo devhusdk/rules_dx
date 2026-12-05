@@ -129,13 +129,13 @@ impl Rewrites {
 fn host(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let authority = authority
+    let host_port = authority
         .rsplit_once('@')
         .map_or(authority, |(_, host)| host);
-    if let Some(bracketed) = authority.strip_prefix('[') {
+    if let Some(bracketed) = host_port.strip_prefix('[') {
         return bracketed.split(']').next().unwrap_or_default();
     }
-    authority.split(':').next().unwrap_or_default()
+    host_port.split(':').next().unwrap_or_default()
 }
 
 fn java_replacement(replacement: &str) -> String {

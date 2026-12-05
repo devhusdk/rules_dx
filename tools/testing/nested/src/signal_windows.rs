@@ -1,7 +1,9 @@
 use dx_os_sys::win32;
 use std::os::windows::io::AsHandle;
 
+/// Graceful termination signal number.
 pub const SIGTERM: i32 = 15;
+/// Forced kill signal number.
 pub const SIGKILL: i32 = 9;
 
 /// Terminates `pid`; Windows has no graceful signal for a console-less server, so both kill.
@@ -16,10 +18,12 @@ pub fn alive(pid: u32) -> bool {
         .unwrap_or(false)
 }
 
+/// Suspends `pid`.
 pub fn suspend(pid: u32) -> bool {
     win32::suspend(pid).is_ok()
 }
 
+/// Resumes `pid`.
 pub fn resume(pid: u32) -> bool {
     win32::resume(pid).is_ok()
 }

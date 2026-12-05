@@ -46,17 +46,17 @@ impl Pin {
 pub const PINS: [Pin; 2] = [
     Pin {
         arch: "x86_64",
-        version: "2.56.1.2",
-        tag: "v2.56.1.windows.2",
         asset: "PortableGit-2.56.1.2-64-bit.7z.exe",
         sha256: "61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391",
+        tag: "v2.56.1.windows.2",
+        version: "2.56.1.2",
     },
     Pin {
         arch: "aarch64",
-        version: "2.56.1.2",
-        tag: "v2.56.1.windows.2",
         asset: "PortableGit-2.56.1.2-arm64.7z.exe",
         sha256: "6f417e0941afd7fb2db81ffea2984bb77b8df23e595cb183bc38fb3b6d43e30e",
+        tag: "v2.56.1.windows.2",
+        version: "2.56.1.2",
     },
 ];
 
@@ -82,13 +82,6 @@ impl PortableGit {
         self.root.join("usr").join("bin").join("bash.exe")
     }
 
-    #[must_use]
-    /// Git.
-    #[inline]
-    pub fn git(&self) -> PathBuf {
-        self.root.join("cmd").join("git.exe")
-    }
-
     /// Bazel env.
     ///
     /// # Errors
@@ -108,6 +101,13 @@ impl PortableGit {
             ("BAZEL_SH", EnvChange::Set(self.bash().into_os_string())),
             ("PATH", EnvChange::Set(joined)),
         ])
+    }
+
+    #[must_use]
+    /// Git.
+    #[inline]
+    pub fn git(&self) -> PathBuf {
+        self.root.join("cmd").join("git.exe")
     }
 }
 

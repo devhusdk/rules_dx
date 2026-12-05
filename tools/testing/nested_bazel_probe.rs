@@ -67,7 +67,7 @@ fn run() -> Result<String, String> {
 fn main() -> ExitCode {
     match run() {
         Ok(report) => {
-            print!("{report}");
+            drop(write!(io::stdout(), "{report}"));
             ExitCode::SUCCESS
         }
         Err(error) => {

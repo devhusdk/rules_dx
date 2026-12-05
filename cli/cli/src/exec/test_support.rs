@@ -63,7 +63,7 @@ mod scope_exclude_tests {
             "schema_version = 1\n[scope]\nexclude = [\"oops\"]\n",
         );
         let (code, _, err) = harness.run(&["build", "--output=text"]);
-        assert_eq!(code, 2i32, "{err}");
+        assert_eq!(code, 2_i32, "{err}");
         assert!(err.contains("invalid dx.toml"), "{err}");
         assert!(harness.build_argv.borrow().is_empty());
     }
@@ -75,6 +75,8 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::rc::Rc;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use core::cell::{Cell, RefCell};
+#[cfg(unix)]
+use core::time::Duration;
 use dx_audit::secrets::BASE_CONFIG_PATH;
 use dx_exec_quality_testing as quality;
 pub(crate) use dx_exec_quality_testing::{FailingWrites, LAST_EVENT};
@@ -96,13 +98,13 @@ pub(crate) use dx_testing::cli::{
 };
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
-use std::io::{self};
+use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process;
 #[cfg(unix)]
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 pub(crate) const TEST_AUDIT_TODAY: &str = "2026-01-15";
 pub(crate) const RENDERED_E0308: &str =
@@ -126,72 +128,80 @@ pub(crate) const TYPECHECK_ASPECT: &str =
     reason = "each flag switches one fake behavior"
 )]
 pub(crate) struct Harness {
-    pub workspace: PathBuf,
-    pub temp: PathBuf,
-    pub cwd: PathBuf,
-    pub _workspace_guard: tempfile::TempDir,
     pub _temp_guard: tempfile::TempDir,
-    pub results: BTreeMap<String, Vec<u8>>,
+    pub _workspace_guard: tempfile::TempDir,
+    pub actions: ActionTally,
+    pub app_code: Option<i32>,
+    pub app_signal: Option<i32>,
+    pub audit_today: Option<String>,
     pub bazel_code: i32,
-    pub generate_code: Option<i32>,
+    pub build_argv: Rc<RefCell<Vec<Vec<String>>>>,
+    pub build_metrics: Option<String>,
+    pub cwd: PathBuf,
+    pub edit_commit_json: Option<String>,
     pub fail_target: bool,
     pub failed_labels: Vec<String>,
-    pub io_error: bool,
-    pub signalled: bool,
-    pub app_signal: Option<i32>,
-    pub app_code: Option<i32>,
-    pub skip_bep: bool,
-    pub raw_bep: Option<Vec<String>>,
-    pub unterminated_bep: bool,
-    pub build_metrics: Option<String>,
-    pub query: ScriptQuery,
+    pub free_disk_bytes: Option<u64>,
+    pub generate_code: Option<i32>,
     pub intended: Option<Vec<u8>>,
+    pub io_error: bool,
+    pub launch_codes: Vec<i32>,
     pub patch: Option<Vec<u8>>,
+    pub pinned_tools: BTreeMap<String, dx_process::PinnedVar>,
+    pub proc_root: PathBuf,
+    pub query: ScriptQuery,
+    pub raw_bep: Option<Vec<String>>,
+    pub recorded_lock: Option<Vec<u8>>,
+    pub results: BTreeMap<String, Vec<u8>>,
+    pub seen_cwd: Rc<RefCell<Vec<PathBuf>>>,
     #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
     pub seen_env: Rc<RefCell<Vec<Vec<(String, String)>>>>,
-    pub seen_cwd: Rc<RefCell<Vec<PathBuf>>>,
-    pub free_disk_bytes: Option<u64>,
-    pub audit_today: Option<String>,
-    pub actions: ActionTally,
-    pub proc_root: PathBuf,
-    pub edit_commit_json: Option<String>,
-    pub build_argv: Rc<RefCell<Vec<Vec<String>>>>,
-    pub launch_codes: Vec<i32>,
-    pub pinned_tools: BTreeMap<String, dx_process::PinnedVar>,
-    pub recorded_lock: Option<Vec<u8>>,
+    pub signalled: bool,
+    pub skip_bep: bool,
+    pub temp: PathBuf,
+    pub unterminated_bep: bool,
+    pub workspace: PathBuf,
 }
 
 #[derive(Default)]
 pub(crate) struct ScriptQuery {
     pub calls: RefCell<Vec<Vec<String>>>,
-    pub expressions: RefCell<Vec<String>>,
-    pub outputs: RefCell<Vec<QueryResult>>,
-    pub info_calls: RefCell<Vec<Vec<String>>>,
-    pub info: RefCell<Option<QueryResult>>,
-    pub free_disk_bytes: Cell<Option<u64>>,
-    pub git_outputs: RefCell<Vec<QueryResult>>,
-    pub git_calls: RefCell<Vec<Vec<String>>>,
     pub checkout_git_outputs: RefCell<Vec<QueryResult>>,
+    pub expressions: RefCell<Vec<String>>,
+    pub free_disk_bytes: Cell<Option<u64>>,
+    pub git_calls: RefCell<Vec<Vec<String>>>,
+    pub git_outputs: RefCell<Vec<QueryResult>>,
     pub images_outputs: RefCell<Vec<QueryResult>>,
-    pub test_support_outputs: RefCell<Vec<QueryResult>>,
-    pub test_support_expressions: RefCell<Vec<String>>,
+    pub info: RefCell<Option<QueryResult>>,
+    pub info_calls: RefCell<Vec<Vec<String>>>,
+    pub outputs: RefCell<Vec<QueryResult>>,
     pub standing_sources: RefCell<Option<QueryResult>>,
+    pub test_support_expressions: RefCell<Vec<String>>,
+    pub test_support_outputs: RefCell<Vec<QueryResult>>,
 }
 
 impl ScriptQuery {
-    pub(crate) fn script_stdout(&self, owners: &str) {
-        self.outputs.borrow_mut().push(QueryResult {
-            code: Some(0i32),
-            stdout: owners.as_bytes().to_vec(),
+    pub(crate) fn script_checkout_git(&self, code: i32, stdout: &str) {
+        self.checkout_git_outputs.borrow_mut().push(QueryResult {
+            code: Some(code),
             stderr: Vec::new(),
+            stdout: stdout.as_bytes().to_vec(),
         });
     }
 
     pub(crate) fn script_failure(&self, code: i32, stderr: &str) {
         self.outputs.borrow_mut().push(QueryResult {
             code: Some(code),
-            stdout: Vec::new(),
             stderr: stderr.as_bytes().to_vec(),
+            stdout: Vec::new(),
+        });
+    }
+
+    pub(crate) fn script_git(&self, code: i32, stdout: &str) {
+        self.git_outputs.borrow_mut().push(QueryResult {
+            code: Some(code),
+            stderr: Vec::new(),
+            stdout: stdout.as_bytes().to_vec(),
         });
     }
 
@@ -199,60 +209,65 @@ impl ScriptQuery {
         self.script_stdout(&cli::graph_stdout(rules));
     }
 
-    pub(crate) fn stand_sources(&self, code: i32, labels: &[&str]) {
-        *self.standing_sources.borrow_mut() = Some(QueryResult {
-            code: Some(code),
-            stdout: labels
-                .iter()
-                .map(|label| format!("{label}\n"))
-                .collect::<String>()
-                .into_bytes(),
-            stderr: Vec::new(),
-        });
-    }
-
-    pub(crate) fn script_git(&self, code: i32, stdout: &str) {
-        self.git_outputs.borrow_mut().push(QueryResult {
-            code: Some(code),
-            stdout: stdout.as_bytes().to_vec(),
-            stderr: Vec::new(),
-        });
-    }
-
-    pub(crate) fn script_checkout_git(&self, code: i32, stdout: &str) {
-        self.checkout_git_outputs.borrow_mut().push(QueryResult {
-            code: Some(code),
-            stdout: stdout.as_bytes().to_vec(),
-            stderr: Vec::new(),
-        });
-    }
-
     pub(crate) fn script_images(&self, stdout: &str) {
         self.images_outputs.borrow_mut().push(QueryResult {
-            code: Some(0i32),
-            stdout: stdout.as_bytes().to_vec(),
+            code: Some(0_i32),
             stderr: Vec::new(),
-        });
-    }
-
-    pub(crate) fn script_test_support(&self, stdout: &str) {
-        self.test_support_outputs.borrow_mut().push(QueryResult {
-            code: Some(0i32),
             stdout: stdout.as_bytes().to_vec(),
-            stderr: Vec::new(),
         });
     }
 
     pub(crate) fn script_info(&self, output: &str) {
         drop(self.info.replace(Some(QueryResult {
-            code: Some(0i32),
-            stdout: output.as_bytes().to_vec(),
+            code: Some(0_i32),
             stderr: Vec::new(),
+            stdout: output.as_bytes().to_vec(),
         })));
+    }
+
+    pub(crate) fn script_stdout(&self, owners: &str) {
+        self.outputs.borrow_mut().push(QueryResult {
+            code: Some(0_i32),
+            stderr: Vec::new(),
+            stdout: owners.as_bytes().to_vec(),
+        });
+    }
+
+    pub(crate) fn script_test_support(&self, stdout: &str) {
+        self.test_support_outputs.borrow_mut().push(QueryResult {
+            code: Some(0_i32),
+            stderr: Vec::new(),
+            stdout: stdout.as_bytes().to_vec(),
+        });
+    }
+
+    pub(crate) fn stand_sources(&self, code: i32, labels: &[&str]) {
+        *self.standing_sources.borrow_mut() = Some(QueryResult {
+            code: Some(code),
+            stderr: Vec::new(),
+            stdout: labels
+                .iter()
+                .map(|label| format!("{label}\n"))
+                .collect::<String>()
+                .into_bytes(),
+        });
     }
 }
 
 impl QueryRunner for ScriptQuery {
+    fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+        self.free_disk_bytes.get()
+    }
+
+    fn run_info(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        self.info_calls.borrow_mut().push(argv.to_vec());
+        Ok(self.info.borrow().clone().unwrap_or(QueryResult {
+            code: Some(0),
+            stderr: Vec::new(),
+            stdout: Vec::new(),
+        }))
+    }
+
     fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
         if argv.first().map(String::as_str) == Some("git")
             && argv.iter().any(|arg| {
@@ -292,8 +307,8 @@ impl QueryRunner for ScriptQuery {
             if outputs.is_empty() {
                 return Ok(QueryResult {
                     code: Some(0),
-                    stdout: Vec::new(),
                     stderr: Vec::new(),
+                    stdout: Vec::new(),
                 });
             }
             return Ok(outputs.remove(0));
@@ -307,8 +322,8 @@ impl QueryRunner for ScriptQuery {
             if outputs.is_empty() {
                 return Ok(QueryResult {
                     code: Some(0),
-                    stdout: Vec::new(),
                     stderr: Vec::new(),
+                    stdout: Vec::new(),
                 });
             }
             return Ok(outputs.remove(0));
@@ -325,117 +340,17 @@ impl QueryRunner for ScriptQuery {
             }) {
                 return Ok(QueryResult {
                     code: Some(0),
-                    stdout: Vec::new(),
                     stderr: Vec::new(),
+                    stdout: Vec::new(),
                 });
             }
             return Err(io::Error::other("unscripted query"));
         }
         Ok(outputs.remove(0))
     }
-
-    fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
-        self.free_disk_bytes.get()
-    }
-
-    fn run_info(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-        self.info_calls.borrow_mut().push(argv.to_vec());
-        Ok(self.info.borrow().clone().unwrap_or(QueryResult {
-            code: Some(0),
-            stdout: Vec::new(),
-            stderr: Vec::new(),
-        }))
-    }
 }
 
 impl Harness {
-    pub(crate) fn new(name: &str) -> Self {
-        let workspace_guard = temp_dir(&format!("{name}-ws"));
-        let temp_guard = temp_dir(&format!("{name}-tmp"));
-        let workspace = workspace_guard.path().to_path_buf();
-        let temp = temp_guard.path().to_path_buf();
-        let cwd = workspace.clone();
-        dx_testing::empty_git_repo(&workspace);
-        let base = workspace.join(BASE_CONFIG_PATH);
-        std::fs::create_dir_all(base.parent().expect("parent")).expect("base dir");
-        std::fs::write(base, "[extend]\nuseDefault = true\n").expect("write gitleaks base");
-        Self {
-            workspace,
-            temp,
-            cwd,
-            _workspace_guard: workspace_guard,
-            _temp_guard: temp_guard,
-            results: BTreeMap::new(),
-            bazel_code: 0,
-            generate_code: None,
-            fail_target: false,
-            failed_labels: Vec::new(),
-            io_error: false,
-            signalled: false,
-            app_signal: None,
-            app_code: None,
-            skip_bep: false,
-            raw_bep: None,
-            unterminated_bep: false,
-            build_metrics: None,
-            query: ScriptQuery {
-                calls: RefCell::new(Vec::new()),
-                expressions: RefCell::new(Vec::new()),
-                outputs: RefCell::new(Vec::new()),
-                info_calls: RefCell::new(Vec::new()),
-                info: RefCell::new(None),
-                free_disk_bytes: Cell::new(None),
-                git_outputs: RefCell::new(Vec::new()),
-                git_calls: RefCell::new(Vec::new()),
-                checkout_git_outputs: RefCell::new(Vec::new()),
-                images_outputs: RefCell::new(Vec::new()),
-                test_support_outputs: RefCell::new(Vec::new()),
-                test_support_expressions: RefCell::new(Vec::new()),
-                standing_sources: RefCell::new(None),
-            },
-            intended: None,
-            patch: None,
-            seen_env: Rc::new(RefCell::new(Vec::new())),
-            seen_cwd: Rc::new(RefCell::new(Vec::new())),
-            free_disk_bytes: None,
-            audit_today: Some(TEST_AUDIT_TODAY.to_owned()),
-            actions: ActionTally::default(),
-            proc_root: PathBuf::from("/proc"),
-            edit_commit_json: None,
-            build_argv: Rc::new(RefCell::new(Vec::new())),
-            launch_codes: Vec::new(),
-            pinned_tools: BTreeMap::new(),
-            recorded_lock: None,
-        }
-    }
-
-    pub(crate) fn write_source(&self, path: &str, text: &str) {
-        quality::write_source(&self.workspace, path, text);
-    }
-
-    pub(crate) fn valid_result(
-        &self,
-        initial: Vec<proto::Diagnostic>,
-        replacements: Vec<proto::FileEdits>,
-    ) -> Vec<u8> {
-        quality::valid_result(&self.workspace, initial, replacements)
-    }
-
-    pub(crate) fn paths_result(&self, paths: &[&str], changes: Vec<proto::FileEdits>) -> Vec<u8> {
-        quality::paths_result(&self.workspace, paths, changes)
-    }
-
-    #[expect(clippy::unused_self, reason = "Harness methods keep one call shape")]
-    pub(crate) fn result_full(
-        &self,
-        initial: Vec<proto::Diagnostic>,
-        terminal: Vec<proto::Diagnostic>,
-        replacements: Vec<proto::FileEdits>,
-        snapshots: Vec<FileSnapshot>,
-    ) -> Vec<u8> {
-        quality::result_full(initial, terminal, replacements, snapshots)
-    }
-
     pub(crate) fn diagnostic(message: &str, fixable: bool) -> proto::Diagnostic {
         quality::diagnostic(message, fixable)
     }
@@ -448,182 +363,6 @@ impl Harness {
         fixable: bool,
     ) -> proto::Diagnostic {
         quality::diagnostic_with(severity, tool, path, message, fixable)
-    }
-
-    pub(crate) fn replacement(&self, replacement: &[u8]) -> proto::FileEdits {
-        quality::replacement_in(&self.workspace, "src/a.py", replacement)
-    }
-
-    pub(crate) fn replacement_in(&self, path: &str, replacement: &[u8]) -> proto::FileEdits {
-        quality::replacement_in(&self.workspace, path, replacement)
-    }
-
-    #[expect(clippy::unused_self, reason = "Harness methods keep one call shape")]
-    pub(crate) fn replacement_at(
-        &self,
-        path: &str,
-        original_digest: Vec<u8>,
-        edits: Vec<proto::Edit>,
-    ) -> proto::FileEdits {
-        quality::replacement_at(path, original_digest, edits)
-    }
-
-    pub(crate) fn staged_artifacts(&self) -> Vec<(PathBuf, Vec<u8>)> {
-        let mut staged = Vec::new();
-        for (label, bytes) in &self.results {
-            let safe = label.replace(['/', ':'], "_");
-            staged.push((self.temp.join(format!("{safe}.pb")), bytes.clone()));
-        }
-        staged
-    }
-
-    fn last_event(&self) -> String {
-        self.build_metrics
-            .clone()
-            .unwrap_or_else(|| LAST_EVENT.to_owned())
-    }
-
-    pub(crate) fn runner(&self) -> FakeRunner {
-        if let Some(lines) = self.raw_bep.as_ref() {
-            let mut lines = lines.clone();
-            if !self.unterminated_bep {
-                lines.push(self.last_event());
-            }
-            return FakeRunner {
-                code: Some(self.bazel_code),
-                generate_code: self.generate_code,
-                app_signal: self.app_signal,
-                app_code: self.app_code,
-                bep_lines: lines,
-                io_error: self.io_error,
-                skip_bep: self.skip_bep,
-                intended: self.intended.clone(),
-                patch: self.patch.clone(),
-                seen_env: Rc::clone(&self.seen_env),
-                seen_cwd: Rc::clone(&self.seen_cwd),
-                free_disk_bytes: self.free_disk_bytes,
-                build_argv: Rc::clone(&self.build_argv),
-                launch_codes: self.launch_codes.clone(),
-                pinned_tools: self.pinned_tools.clone(),
-                recorded_lock: self.recorded_lock.clone(),
-            };
-        }
-        let staged = self.staged_artifacts();
-        for (artifact, bytes) in &staged {
-            std::fs::write(artifact, bytes).expect("artifact");
-        }
-        let mut lines = Vec::new();
-        if staged.is_empty() {
-            lines.push(
-                serde_json::json!({
-                    "id": {"targetCompleted": {"label": "//test:corpus"}},
-                    "completed": {"success": !self.fail_target, "outputGroup": [{"name": "dx_results", "fileSets": []}]},
-                })
-                .to_string(),
-            );
-        }
-        for (index, ((artifact, _), label)) in staged.iter().zip(self.results.keys()).enumerate() {
-            let id = index.to_string();
-            lines.push(
-                serde_json::json!({
-                    "id": {"namedSet": {"id": id}},
-                    "namedSetOfFiles": {"files": [
-                        {"uri": format!("file://{}", artifact.to_string_lossy())}
-                    ]},
-                })
-                .to_string(),
-            );
-            lines.push(
-                serde_json::json!({
-                    "id": {"targetCompleted": {"label": label}},
-                    "completed": {
-                        "success": !self.fail_target && !self.failed_labels.contains(label),
-                        "outputGroup": [{"name": "dx_results", "fileSets": [{"id": id}]}],
-                    },
-                })
-                .to_string(),
-            );
-        }
-        if !self.unterminated_bep {
-            lines.push(self.last_event());
-        }
-        FakeRunner {
-            code: if self.signalled {
-                None
-            } else {
-                Some(self.bazel_code)
-            },
-            generate_code: self.generate_code,
-            app_signal: self.app_signal,
-            app_code: self.app_code,
-            bep_lines: lines,
-            io_error: self.io_error,
-            skip_bep: self.skip_bep,
-            intended: self.intended.clone(),
-            patch: self.patch.clone(),
-            seen_env: Rc::clone(&self.seen_env),
-            seen_cwd: Rc::clone(&self.seen_cwd),
-            free_disk_bytes: self.free_disk_bytes,
-            build_argv: Rc::clone(&self.build_argv),
-            launch_codes: self.launch_codes.clone(),
-            pinned_tools: self.pinned_tools.clone(),
-            recorded_lock: self.recorded_lock.clone(),
-        }
-    }
-
-    pub(crate) fn run(&self, words: &[&str]) -> (i32, String, String) {
-        self.run_with_ci(words, false)
-    }
-
-    fn parse_words(&self, words: &[&str], ci: bool) -> Result<Invocation, String> {
-        let inv = args::parse_with_ci(&cli::strings(words), &|_| None, ci)
-            .map_err(|error| format!("dx: {error}\n{}\n", help::usage_banner()))?;
-        args::apply_here(&inv, &self.workspace, &self.cwd)
-            .map_err(|detail| format!("dx: {detail}\n"))
-    }
-
-    pub(crate) fn run_with_fs(
-        &self,
-        words: &[&str],
-        fs: &dyn dx_apply::FileSystem,
-    ) -> (i32, String, String) {
-        let inv = match self.parse_words(words, false) {
-            Ok(inv) => inv,
-            Err(detail) => return (2, String::new(), detail),
-        };
-        let request = inv.quality_request().expect("quality request");
-        let runner = self.runner();
-        let mut out = Vec::new();
-        let mut err = Vec::new();
-        let run = dx_exec_quality::execute_quality_phase_with_fs(
-            &request,
-            self.env(&runner, &mut out, &mut err),
-            fs,
-            None,
-        );
-        (
-            run.code,
-            String::from_utf8(out).expect("stdout"),
-            String::from_utf8(err).expect("stderr"),
-        )
-    }
-
-    pub(crate) fn run_with_ci(&self, words: &[&str], ci: bool) -> (i32, String, String) {
-        let inv = match self.parse_words(words, ci) {
-            Ok(inv) => inv,
-            Err(detail) => return (2, String::new(), detail),
-        };
-        let runner = self.runner();
-        let mut out = Vec::new();
-        let mut err = Vec::new();
-        let mut env = self.env(&runner, &mut out, &mut err);
-        env.ci = ci;
-        let code = execute(&inv, env);
-        (
-            code,
-            String::from_utf8(out).expect("stdout"),
-            String::from_utf8(err).expect("stderr"),
-        )
     }
 
     pub(crate) fn env<'input>(
@@ -663,21 +402,6 @@ impl Harness {
         }
     }
 
-    pub(crate) fn run_streams<R, O, E>(
-        &self,
-        inv: &Invocation,
-        runner: &R,
-        out: &mut O,
-        err: &mut E,
-    ) -> i32
-    where
-        R: Runner,
-        O: io::Write,
-        E: io::Write,
-    {
-        execute(inv, self.env_with(runner, out, err))
-    }
-
     pub(crate) fn execute_with<R>(&self, inv: &Invocation, runner: &R) -> (i32, String, String)
     where
         R: Runner,
@@ -692,11 +416,81 @@ impl Harness {
         )
     }
 
-    pub(crate) fn probe_with(&self, inv: &Invocation, codes: &[Option<i32>]) -> ProbeRun {
-        let mut out = Vec::new();
-        let mut run = self.probe_streams(inv, codes, &mut out, &mut Vec::new());
-        run.out = String::from_utf8(out).expect("stdout");
-        run
+    fn last_event(&self) -> String {
+        self.build_metrics
+            .clone()
+            .unwrap_or_else(|| LAST_EVENT.to_owned())
+    }
+
+    pub(crate) fn new(name: &str) -> Self {
+        let workspace_guard = temp_dir(&format!("{name}-ws"));
+        let temp_guard = temp_dir(&format!("{name}-tmp"));
+        let workspace = workspace_guard.path().to_path_buf();
+        let temp = temp_guard.path().to_path_buf();
+        let cwd = workspace.clone();
+        dx_testing::empty_git_repo(&workspace);
+        let base = workspace.join(BASE_CONFIG_PATH);
+        std::fs::create_dir_all(base.parent().expect("parent")).expect("base dir");
+        std::fs::write(base, "[extend]\nuseDefault = true\n").expect("write gitleaks base");
+        Self {
+            _temp_guard: temp_guard,
+            _workspace_guard: workspace_guard,
+            actions: ActionTally::default(),
+            app_code: None,
+            app_signal: None,
+            audit_today: Some(TEST_AUDIT_TODAY.to_owned()),
+            bazel_code: 0_i32,
+            build_argv: Rc::new(RefCell::new(Vec::new())),
+            build_metrics: None,
+            cwd,
+            edit_commit_json: None,
+            fail_target: false,
+            failed_labels: Vec::new(),
+            free_disk_bytes: None,
+            generate_code: None,
+            intended: None,
+            io_error: false,
+            launch_codes: Vec::new(),
+            patch: None,
+            pinned_tools: BTreeMap::new(),
+            proc_root: PathBuf::from("/proc"),
+            query: ScriptQuery {
+                calls: RefCell::new(Vec::new()),
+                checkout_git_outputs: RefCell::new(Vec::new()),
+                expressions: RefCell::new(Vec::new()),
+                free_disk_bytes: Cell::new(None),
+                git_calls: RefCell::new(Vec::new()),
+                git_outputs: RefCell::new(Vec::new()),
+                images_outputs: RefCell::new(Vec::new()),
+                info: RefCell::new(None),
+                info_calls: RefCell::new(Vec::new()),
+                outputs: RefCell::new(Vec::new()),
+                standing_sources: RefCell::new(None),
+                test_support_expressions: RefCell::new(Vec::new()),
+                test_support_outputs: RefCell::new(Vec::new()),
+            },
+            raw_bep: None,
+            recorded_lock: None,
+            results: BTreeMap::new(),
+            seen_cwd: Rc::new(RefCell::new(Vec::new())),
+            seen_env: Rc::new(RefCell::new(Vec::new())),
+            signalled: false,
+            skip_bep: false,
+            temp,
+            unterminated_bep: false,
+            workspace,
+        }
+    }
+
+    fn parse_words(&self, words: &[&str], ci: bool) -> Result<Invocation, String> {
+        let inv = args::parse_with_ci(&cli::strings(words), &|_| None, ci)
+            .map_err(|error| format!("dx: {error}\n{}\n", help::usage_banner()))?;
+        args::apply_here(&inv, &self.workspace, &self.cwd)
+            .map_err(|detail| format!("dx: {detail}\n"))
+    }
+
+    pub(crate) fn paths_result(&self, paths: &[&str], changes: Vec<proto::FileEdits>) -> Vec<u8> {
+        quality::paths_result(&self.workspace, paths, changes)
     }
 
     pub(crate) fn probe_streams<O, E>(
@@ -712,33 +506,243 @@ impl Harness {
     {
         let probe = ArgvProbe {
             codes: codes.to_vec(),
+            free_disk_bytes: self.free_disk_bytes,
             seen: Rc::new(RefCell::new(Vec::new())),
             seen_env: Rc::clone(&self.seen_env),
-            free_disk_bytes: self.free_disk_bytes,
         };
         let code = execute(inv, self.env_with(&probe, out, err));
         let argv = probe.seen.borrow().clone();
         ProbeRun {
+            argv,
             code,
             out: String::new(),
-            argv,
         }
+    }
+
+    pub(crate) fn probe_with(&self, inv: &Invocation, codes: &[Option<i32>]) -> ProbeRun {
+        let mut out = Vec::new();
+        let mut run = self.probe_streams(inv, codes, &mut out, &mut Vec::new());
+        run.out = String::from_utf8(out).expect("stdout");
+        run
+    }
+
+    pub(crate) fn replacement(&self, replacement: &[u8]) -> proto::FileEdits {
+        quality::replacement_in(&self.workspace, "src/a.py", replacement)
+    }
+
+    #[expect(clippy::unused_self, reason = "Harness methods keep one call shape")]
+    pub(crate) fn replacement_at(
+        &self,
+        path: &str,
+        original_digest: Vec<u8>,
+        edits: Vec<proto::Edit>,
+    ) -> proto::FileEdits {
+        quality::replacement_at(path, original_digest, edits)
+    }
+
+    pub(crate) fn replacement_in(&self, path: &str, replacement: &[u8]) -> proto::FileEdits {
+        quality::replacement_in(&self.workspace, path, replacement)
+    }
+
+    #[expect(clippy::unused_self, reason = "Harness methods keep one call shape")]
+    pub(crate) fn result_full(
+        &self,
+        initial: Vec<proto::Diagnostic>,
+        terminal: Vec<proto::Diagnostic>,
+        replacements: Vec<proto::FileEdits>,
+        snapshots: Vec<FileSnapshot>,
+    ) -> Vec<u8> {
+        quality::result_full(initial, terminal, replacements, snapshots)
+    }
+
+    pub(crate) fn run(&self, words: &[&str]) -> (i32, String, String) {
+        self.run_with_ci(words, false)
+    }
+
+    pub(crate) fn run_streams<R, O, E>(
+        &self,
+        inv: &Invocation,
+        runner: &R,
+        out: &mut O,
+        err: &mut E,
+    ) -> i32
+    where
+        R: Runner,
+        O: io::Write,
+        E: io::Write,
+    {
+        execute(inv, self.env_with(runner, out, err))
+    }
+
+    pub(crate) fn run_with_ci(&self, words: &[&str], ci: bool) -> (i32, String, String) {
+        let inv = match self.parse_words(words, ci) {
+            Ok(inv) => inv,
+            Err(detail) => return (2, String::new(), detail),
+        };
+        let runner = self.runner();
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let mut env = self.env(&runner, &mut out, &mut err);
+        env.ci = ci;
+        let code = execute(&inv, env);
+        (
+            code,
+            String::from_utf8(out).expect("stdout"),
+            String::from_utf8(err).expect("stderr"),
+        )
+    }
+
+    pub(crate) fn run_with_fs(
+        &self,
+        words: &[&str],
+        fs: &dyn dx_apply::FileSystem,
+    ) -> (i32, String, String) {
+        let inv = match self.parse_words(words, false) {
+            Ok(inv) => inv,
+            Err(detail) => return (2, String::new(), detail),
+        };
+        let request = inv.quality_request().expect("quality request");
+        let runner = self.runner();
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let run = dx_exec_quality::execute_quality_phase_with_fs(
+            &request,
+            self.env(&runner, &mut out, &mut err),
+            fs,
+            None,
+        );
+        (
+            run.code,
+            String::from_utf8(out).expect("stdout"),
+            String::from_utf8(err).expect("stderr"),
+        )
+    }
+
+    pub(crate) fn runner(&self) -> FakeRunner {
+        if let Some(raw) = self.raw_bep.as_ref() {
+            let mut bep_lines = raw.clone();
+            if !self.unterminated_bep {
+                bep_lines.push(self.last_event());
+            }
+            return FakeRunner {
+                app_code: self.app_code,
+                app_signal: self.app_signal,
+                bep_lines,
+                build_argv: Rc::clone(&self.build_argv),
+                code: Some(self.bazel_code),
+                free_disk_bytes: self.free_disk_bytes,
+                generate_code: self.generate_code,
+                intended: self.intended.clone(),
+                io_error: self.io_error,
+                launch_codes: self.launch_codes.clone(),
+                patch: self.patch.clone(),
+                pinned_tools: self.pinned_tools.clone(),
+                recorded_lock: self.recorded_lock.clone(),
+                seen_cwd: Rc::clone(&self.seen_cwd),
+                seen_env: Rc::clone(&self.seen_env),
+                skip_bep: self.skip_bep,
+            };
+        }
+        let staged = self.staged_artifacts();
+        for &(ref artifact, ref bytes) in &staged {
+            std::fs::write(artifact, bytes).expect("artifact");
+        }
+        let mut lines = Vec::new();
+        if staged.is_empty() {
+            lines.push(
+                serde_json::json!({
+                    "id": {"targetCompleted": {"label": "//test:corpus"}},
+                    "completed": {"success": !self.fail_target, "outputGroup": [{"name": "dx_results", "fileSets": []}]},
+                })
+                .to_string(),
+            );
+        }
+        for (index, (&(ref artifact, _), label)) in
+            staged.iter().zip(self.results.keys()).enumerate()
+        {
+            let id = index.to_string();
+            lines.push(
+                serde_json::json!({
+                    "id": {"namedSet": {"id": id}},
+                    "namedSetOfFiles": {"files": [
+                        {"uri": format!("file://{}", artifact.to_string_lossy())}
+                    ]},
+                })
+                .to_string(),
+            );
+            lines.push(
+                serde_json::json!({
+                    "id": {"targetCompleted": {"label": label}},
+                    "completed": {
+                        "success": !self.fail_target && !self.failed_labels.contains(label),
+                        "outputGroup": [{"name": "dx_results", "fileSets": [{"id": id}]}],
+                    },
+                })
+                .to_string(),
+            );
+        }
+        if !self.unterminated_bep {
+            lines.push(self.last_event());
+        }
+        FakeRunner {
+            app_code: self.app_code,
+            app_signal: self.app_signal,
+            bep_lines: lines,
+            build_argv: Rc::clone(&self.build_argv),
+            code: if self.signalled {
+                None
+            } else {
+                Some(self.bazel_code)
+            },
+            free_disk_bytes: self.free_disk_bytes,
+            generate_code: self.generate_code,
+            intended: self.intended.clone(),
+            io_error: self.io_error,
+            launch_codes: self.launch_codes.clone(),
+            patch: self.patch.clone(),
+            pinned_tools: self.pinned_tools.clone(),
+            recorded_lock: self.recorded_lock.clone(),
+            seen_cwd: Rc::clone(&self.seen_cwd),
+            seen_env: Rc::clone(&self.seen_env),
+            skip_bep: self.skip_bep,
+        }
+    }
+
+    pub(crate) fn staged_artifacts(&self) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut staged = Vec::new();
+        for (label, bytes) in &self.results {
+            let safe = label.replace(['/', ':'], "_");
+            staged.push((self.temp.join(format!("{safe}.pb")), bytes.clone()));
+        }
+        staged
+    }
+
+    pub(crate) fn valid_result(
+        &self,
+        initial: Vec<proto::Diagnostic>,
+        replacements: Vec<proto::FileEdits>,
+    ) -> Vec<u8> {
+        quality::valid_result(&self.workspace, initial, replacements)
+    }
+
+    pub(crate) fn write_source(&self, path: &str, text: &str) {
+        quality::write_source(&self.workspace, path, text);
     }
 }
 
 #[derive(Debug)]
 pub(crate) struct ProbeRun {
+    pub argv: Vec<Vec<String>>,
     pub code: i32,
     pub out: String,
-    pub argv: Vec<Vec<String>>,
 }
 
 struct ArgvProbe {
     codes: Vec<Option<i32>>,
+    free_disk_bytes: Option<u64>,
     seen: Rc<RefCell<Vec<Vec<String>>>>,
     #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
     seen_env: Rc<RefCell<Vec<Vec<(String, String)>>>>,
-    free_disk_bytes: Option<u64>,
 }
 
 impl Runner for ArgvProbe {
@@ -752,7 +756,7 @@ impl Runner for ArgvProbe {
         self.seen.borrow_mut().push(argv.to_vec());
         self.seen_env.borrow_mut().push(
             env.iter()
-                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .map(|&(key, value)| (key.to_owned(), value.to_owned()))
                 .collect(),
         );
         Ok(ChildStatus {
@@ -763,23 +767,23 @@ impl Runner for ArgvProbe {
 }
 
 pub(crate) struct FakeRunner {
-    pub code: Option<i32>,
-    pub generate_code: Option<i32>,
-    pub app_signal: Option<i32>,
     pub app_code: Option<i32>,
+    pub app_signal: Option<i32>,
     pub bep_lines: Vec<String>,
-    pub io_error: bool,
-    pub skip_bep: bool,
-    pub intended: Option<Vec<u8>>,
-    pub patch: Option<Vec<u8>>,
-    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-    pub seen_env: Rc<RefCell<Vec<Vec<(String, String)>>>>,
-    pub seen_cwd: Rc<RefCell<Vec<PathBuf>>>,
-    pub free_disk_bytes: Option<u64>,
     pub build_argv: Rc<RefCell<Vec<Vec<String>>>>,
+    pub code: Option<i32>,
+    pub free_disk_bytes: Option<u64>,
+    pub generate_code: Option<i32>,
+    pub intended: Option<Vec<u8>>,
+    pub io_error: bool,
     pub launch_codes: Vec<i32>,
+    pub patch: Option<Vec<u8>>,
     pub pinned_tools: BTreeMap<String, dx_process::PinnedVar>,
     pub recorded_lock: Option<Vec<u8>>,
+    pub seen_cwd: Rc<RefCell<Vec<PathBuf>>>,
+    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
+    pub seen_env: Rc<RefCell<Vec<Vec<(String, String)>>>>,
+    pub skip_bep: bool,
 }
 
 impl Runner for FakeRunner {
@@ -803,7 +807,7 @@ impl Runner for FakeRunner {
         self.seen_cwd.borrow_mut().push(cwd.to_path_buf());
         self.seen_env.borrow_mut().push(
             env.iter()
-                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .map(|&(key, value)| (key.to_owned(), value.to_owned()))
                 .collect(),
         );
         if !self.skip_bep
@@ -814,14 +818,14 @@ impl Runner for FakeRunner {
             std::fs::write(bep, self.bep_lines.join("\n"))?;
         }
         if let (Some(payload), Some(path)) = (
-            &self.patch,
+            self.patch.as_ref(),
             argv.iter().find_map(|arg| arg.strip_prefix("-patch=")),
         ) {
             std::fs::write(path, payload)?;
         }
         if let Some(path) = env
             .iter()
-            .find_map(|(key, value)| (*key == GENERATE_ENV_INTENDED).then_some(*value))
+            .find_map(|&(key, value)| (key == GENERATE_ENV_INTENDED).then_some(value))
         {
             if let Some(witness) = self.intended.as_ref() {
                 std::fs::write(path, witness)?;
@@ -863,10 +867,10 @@ impl Runner for FakeRunner {
 }
 
 pub(crate) struct ManagedStageFixture {
-    pub workspace_guard: tempfile::TempDir,
     pub _artifacts_guard: tempfile::TempDir,
     pub first: PathBuf,
     pub second: PathBuf,
+    pub workspace_guard: tempfile::TempDir,
 }
 
 impl ManagedStageFixture {
@@ -876,9 +880,9 @@ impl ManagedStageFixture {
 }
 
 pub(crate) struct AspectRunner<R> {
-    pub inner: R,
-    pub events: Vec<(Option<&'static str>, String)>,
     pub builds: RefCell<Vec<Vec<String>>>,
+    pub events: Vec<(Option<&'static str>, String)>,
+    pub inner: R,
 }
 
 impl<R: Runner> Runner for AspectRunner<R> {
@@ -906,17 +910,17 @@ impl<R: Runner> Runner for AspectRunner<R> {
                 .iter()
                 .find_map(|kind| event["id"][kind]["label"].as_str());
             scope.is_empty()
-                || label.is_none_or(|label| {
+                || label.is_none_or(|wanted| {
                     scope.iter().any(|arg| {
                         dx_bep::target_key(arg)
-                            .is_none_or(|key| Some(key) == dx_bep::target_key(label))
+                            .is_none_or(|key| Some(key) == dx_bep::target_key(wanted))
                     })
                 })
         };
         let mut lines = Vec::new();
         let mut failed = false;
-        for (owner, line) in &self.events {
-            if owner.is_none_or(|owner| passed.contains(dx_bep::aspect_key(owner))) && built(line) {
+        for &(owner, ref line) in &self.events {
+            if owner.is_none_or(|name| passed.contains(dx_bep::aspect_key(name))) && built(line) {
                 failed |= line.contains(r#""success":false"#);
                 lines.push(line.clone());
             }
@@ -994,10 +998,10 @@ pub(crate) fn intended_witness_with_result(
 pub(crate) fn intended_modify(path: &str, original: &[u8], candidate: &[u8]) -> String {
     serde_json::json!({
         "path": path,
-        "scope_index": 0,
+        "scope_index": 0_i32,
         "original_content": STANDARD.encode(original),
         "edits": [{
-            "start_byte": 0,
+            "start_byte": 0_i32,
             "end_byte": original.len(),
             "replacement": STANDARD.encode(candidate),
         }],
@@ -1008,7 +1012,7 @@ pub(crate) fn intended_modify(path: &str, original: &[u8], candidate: &[u8]) -> 
 pub(crate) fn intended_create(path: &str, content: &[u8]) -> String {
     serde_json::json!({
         "path": path,
-        "scope_index": 0,
+        "scope_index": 0_i32,
         "create_content": STANDARD.encode(content),
     })
     .to_string()
@@ -1019,7 +1023,7 @@ pub(crate) fn intended_ignored(path: &str, language: &str, import: &str) -> Stri
         "path": path,
         "language": language,
         "import": import,
-        "scope_index": 0,
+        "scope_index": 0_i32,
     })
     .to_string()
 }
@@ -1090,7 +1094,7 @@ pub(crate) fn test_result_identity_line(
 ) -> String {
     let outputs: Vec<serde_json::Value> = entries
         .iter()
-        .map(|(name, uri)| serde_json::json!({"name": name, "uri": uri}))
+        .map(|entry| serde_json::json!({"name": entry.0, "uri": entry.1}))
         .collect();
     serde_json::json!({
         "id": {"testResult": {"label": label, "run": run, "shard": shard, "attempt": attempt}},
@@ -1116,16 +1120,16 @@ pub(crate) fn test_result_full_line(
 ) -> String {
     let outputs: Vec<serde_json::Value> = entries
         .iter()
-        .map(|(name, uri)| serde_json::json!({"name": name, "uri": uri}))
+        .map(|entry| serde_json::json!({"name": entry.0, "uri": entry.1}))
         .collect();
     let mut id =
         serde_json::json!({"label": label, "run": run, "shard": shard, "attempt": attempt});
-    if let Some(configuration) = configuration {
-        id["configuration"] = serde_json::json!({"id": configuration});
+    if let Some(config_id) = configuration {
+        id["configuration"] = serde_json::json!({"id": config_id});
     }
     let mut body = serde_json::json!({"status": status, "testActionOutput": outputs});
-    if let Some(cached) = cached {
-        body["cachedLocally"] = serde_json::json!(cached);
+    if let Some(is_cached) = cached {
+        body["cachedLocally"] = serde_json::json!(is_cached);
     }
     if let Some(duration) = duration_millis {
         body["testAttemptDurationMillis"] = serde_json::json!(duration);
@@ -1144,7 +1148,7 @@ pub(crate) fn test_summary_line(label: &str, shard_count: u32) -> String {
 pub(crate) fn test_flaky_summary_line(label: &str) -> String {
     serde_json::json!({
         "id": {"testSummary": {"label": label}},
-        "testSummary": {"overallStatus": "FLAKY", "attemptCount": 2},
+        "testSummary": {"overallStatus": "FLAKY", "attemptCount": 2_i32},
     })
     .to_string()
 }
@@ -1223,18 +1227,18 @@ pub(crate) fn managed_stage_fixture(name: &str) -> ManagedStageFixture {
     std::fs::write(&first, "first").expect("artifact");
     std::fs::write(&second, "second").expect("artifact");
     ManagedStageFixture {
-        workspace_guard,
         _artifacts_guard: artifacts_guard,
         first,
         second,
+        workspace_guard,
     }
 }
 
 pub(crate) fn codegen_entry(logical: &str, artifact: &Path) -> dx_codegen::ProjectionEntry {
     dx_codegen::ProjectionEntry {
-        logical_path: logical.to_owned(),
         artifact: artifact.to_string_lossy().into_owned(),
         import_root: String::new(),
+        logical_path: logical.to_owned(),
         namespace: String::new(),
         replaces: String::new(),
     }
@@ -1245,9 +1249,9 @@ pub(crate) fn codegen_replacement_entry(
     artifact: &Path,
 ) -> dx_codegen::ProjectionEntry {
     dx_codegen::ProjectionEntry {
-        logical_path: logical.to_owned(),
         artifact: artifact.to_string_lossy().into_owned(),
         import_root: String::new(),
+        logical_path: logical.to_owned(),
         namespace: String::new(),
         replaces: logical.to_owned(),
     }
@@ -1255,9 +1259,9 @@ pub(crate) fn codegen_replacement_entry(
 
 pub(crate) fn env_entry(key: &str, value: &str, artifact: &Path) -> dx_env_plan::ProjectionEntry {
     dx_env_plan::ProjectionEntry {
+        artifact: artifact.to_string_lossy().into_owned(),
         key: key.to_owned(),
         value: value.to_owned(),
-        artifact: artifact.to_string_lossy().into_owned(),
     }
 }
 
@@ -1354,7 +1358,7 @@ pub(crate) fn failed_action(
         "action": {
             "success": false,
             "type": mnemonic,
-            "exitCode": 1,
+            "exitCode": 1_i32,
             "stderr": {"name": "stderr", "uri": uri},
             "label": label,
             "configuration": {"id": config},
@@ -1367,7 +1371,6 @@ pub(crate) fn failed_action(
     .to_string()
 }
 
-#[cfg(unix)]
 #[cfg(unix)]
 pub(crate) fn reader_gone(writer: &io::PipeWriter, wait: Duration) -> bool {
     fd::wait_readable(writer, wait).expect("poll")

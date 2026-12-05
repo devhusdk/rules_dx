@@ -134,17 +134,14 @@ impl Error for BeamExtractError {
             Self::Malformed(ref error) => Some(error),
             Self::Read(ref error) => Some(error),
             Self::Write(ref error) => Some(error),
-            Self::EmptyName { at: _ }
+            Self::EmptyName { .. }
             | Self::InvalidIr(_)
-            | Self::InvalidPackage { package: _ }
-            | Self::NoPublicApi {
-                language: _,
-                package: _,
-            }
-            | Self::NotObject { at: _ }
-            | Self::UnknownKind { at: _, kind: _ }
-            | Self::UnknownLanguage { language: _ }
-            | Self::UnsupportedFormat { found: _ } => None,
+            | Self::InvalidPackage { .. }
+            | Self::NoPublicApi { .. }
+            | Self::NotObject { .. }
+            | Self::UnknownKind { .. }
+            | Self::UnknownLanguage { .. }
+            | Self::UnsupportedFormat { .. } => None,
         }
     }
 }
@@ -164,11 +161,10 @@ impl From<JsonError> for BeamExtractError {
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
-    Ok(Options {
-        json: flags.one("--json")?,
-        package: flags.one("--package")?,
-        out: flags.one("--out")?,
-    })
+    let json = flags.one("--json")?;
+    let package = flags.one("--package")?;
+    let out = flags.one("--out")?;
+    Ok(Options { json, out, package })
 }
 
 /// Reads the driver JSON, converts it and writes the shard.

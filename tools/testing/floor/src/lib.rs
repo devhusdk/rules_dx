@@ -14,6 +14,7 @@ pub const OVERRIDES_ENV: &str = "DX_CONSUMER_OVERRIDES";
 /// Override value that selects every tested version.
 pub const TESTED_KEYWORD: &str = "tested";
 
+/// Floor and tested versions of one module.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Pins {
     /// The lowest supported version.
@@ -170,7 +171,7 @@ pub fn apply_overrides(module_bazel: &str, overrides: &Overrides) -> Result<Stri
         let file = ModuleFile::parse(&text).map_err(|error| error.to_string())?;
         match file.set_bazel_dep_version(module, version) {
             Ok(edited) => text = edited,
-            Err(ModuleError::NotFound { name: _ }) => {}
+            Err(ModuleError::NotFound { .. }) => {}
             Err(error) => return Err(error.to_string()),
         }
     }
@@ -219,7 +220,7 @@ pub fn check_graph(graph: &str, table: &Table, overrides: &Overrides) -> Vec<Str
                 {
                     requesters.extend(
                         by.iter()
-                            .filter_map(|value| value.as_str())
+                            .filter_map(serde_json::Value::as_str)
                             .map(str::to_owned),
                     );
                 }

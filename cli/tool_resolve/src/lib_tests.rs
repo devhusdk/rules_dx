@@ -48,8 +48,8 @@ impl Bazel for FailingBazel {
 fn fake_with(output_base: &str, cquery_stdout: &str) -> FakeBazel {
     FakeBazel {
         cquery_stdout: cquery_stdout.to_owned(),
-        output_base: output_base.to_owned(),
         execution_root: "/exec".to_owned(),
+        output_base: output_base.to_owned(),
     }
 }
 
@@ -65,12 +65,12 @@ fn context_dir_prefers_the_explicit_workspace() {
 
 #[test]
 fn context_dir_falls_back_to_the_invocation_root_then_cwd() {
-    let dir = context_dir(None, Some(OsStr::new("/invocation")), Path::new("/current"));
-    assert_eq!(dir, Path::new("/invocation"));
-    let dir = context_dir(None, None, Path::new("/current"));
-    assert_eq!(dir, Path::new("/current"));
-    let dir = context_dir(None, Some(OsStr::new("")), Path::new("/current"));
-    assert_eq!(dir, Path::new("/current"));
+    let invoked = context_dir(None, Some(OsStr::new("/invocation")), Path::new("/current"));
+    assert_eq!(invoked, Path::new("/invocation"));
+    let bare = context_dir(None, None, Path::new("/current"));
+    assert_eq!(bare, Path::new("/current"));
+    let empty = context_dir(None, Some(OsStr::new("")), Path::new("/current"));
+    assert_eq!(empty, Path::new("/current"));
 }
 
 #[test]
@@ -200,7 +200,7 @@ fn resolve_tells_the_user_to_build_a_missing_output() {
     let bazel = fake_with("/base", "bazel-out/k8-fastbuild/bin/tool\n");
     let error = resolve(&bazel, "//:tool", &[]).unwrap_err();
     assert!(
-        matches!(error, ResolveError::MissingOutput { label: _, path: _ }),
+        matches!(error, ResolveError::MissingOutput { .. }),
         "{error}"
     );
     let text = error.to_string();
@@ -227,19 +227,12 @@ fn resolve_refuses_a_missing_artifact_file() {
             assert_eq!(label, "@dx_tools//:gitleaks");
             assert!(Path::new(&path).ends_with("external/gone/tool"), "{path}");
         }
-        other @ (ResolveError::Usage { detail: _ }
-        | ResolveError::CqueryFailed {
-            label: _,
-            detail: _,
-        }
-        | ResolveError::NoArtifact { label: _ }
-        | ResolveError::InfoFailed { key: _, detail: _ }
-        | ResolveError::MissingOutput { label: _, path: _ }
-        | ResolveError::EnvWrite {
-            var: _,
-            path: _,
-            detail: _,
-        }) => {
+        other @ (ResolveError::Usage { .. }
+        | ResolveError::CqueryFailed { .. }
+        | ResolveError::NoArtifact { .. }
+        | ResolveError::InfoFailed { .. }
+        | ResolveError::MissingOutput { .. }
+        | ResolveError::EnvWrite { .. }) => {
             panic!("missing files must fail closed: {other}")
         }
     }
@@ -335,17 +328,17 @@ fn resolve_refuses_artifact_paths_that_leave_the_root() {
     fs::create_dir_all(&root).expect("root");
     fs::write(dir.path().join("secret"), "x").expect("fixture");
     let outside = dir.path().join("secret").display().to_string();
-    let root = root.display().to_string();
+    let root_text = root.display().to_string();
     for rel in [
         "../secret",
         "bazel-out/../../secret",
         outside.as_str(),
         "C:/Windows/x.exe",
     ] {
-        let fake = fake_with(&root, rel);
+        let base = fake_with(&root_text, rel);
         let fake = FakeBazel {
-            execution_root: root.clone(),
-            ..fake
+            execution_root: root_text.clone(),
+            ..base
         };
         assert!(resolve(&fake, "//pkg:tool", &[]).is_err(), "{rel}");
     }

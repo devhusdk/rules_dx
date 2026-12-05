@@ -132,24 +132,26 @@ impl Error for PerlExtractError {
     }
 
     #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Json(ref error) => Some(error),
             Self::Malformed(ref error) => Some(error),
             Self::Read(ref error) => Some(error),
             Self::Write(ref error) => Some(error),
-            Self::EmptyPath { at: _ }
+            Self::EmptyPath { .. }
             | Self::InvalidIr(_)
-            | Self::InvalidPackage { package: _ }
-            | Self::NoPublicApi { package: _ }
-            | Self::NotObject { at: _ }
+            | Self::InvalidPackage { .. }
+            | Self::NoPublicApi { .. }
+            | Self::NotObject { .. }
             | Self::ObjectsNotList
-            | Self::UnknownType { at: _, kind: _ }
-            | Self::UnknownVisibility {
-                at: _,
-                visibility: _,
-            }
-            | Self::UnsupportedFormat { found: _ } => None,
+            | Self::UnknownType { .. }
+            | Self::UnknownVisibility { .. }
+            | Self::UnsupportedFormat { .. } => None,
         }
     }
 }
@@ -272,11 +274,10 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, PerlExtractError> {
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
-    Ok(Options {
-        json: flags.one("--json")?,
-        package: flags.one("--package")?,
-        out: flags.one("--out")?,
-    })
+    let json = flags.one("--json")?;
+    let package = flags.one("--package")?;
+    let out = flags.one("--out")?;
+    Ok(Options { json, out, package })
 }
 
 /// Reads the POD JSON, converts it and writes the shard.

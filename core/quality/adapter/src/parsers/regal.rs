@@ -10,8 +10,8 @@ const TOOL: &str = "regal";
 
 #[derive(Debug, Deserialize)]
 struct Report {
-    violations: Option<Vec<Violation>>,
     summary: Option<Summary>,
+    violations: Option<Vec<Violation>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -22,18 +22,18 @@ struct Summary {
 
 #[derive(Debug, Deserialize)]
 struct Violation {
-    title: String,
-    description: String,
     category: String,
+    description: String,
     level: String,
     location: Option<Location>,
+    title: String,
 }
 
 #[derive(Debug, Deserialize)]
 struct Location {
+    col: u64,
     file: String,
     row: u64,
-    col: u64,
 }
 
 /// Parses regal.
@@ -65,8 +65,8 @@ pub fn parse_regal(
     }
     let report: Report =
         serde_json::from_str(as_text(TOOL, stdout)?).map_err(|source| ParseError::Json {
-            tool: TOOL,
             detail: source.to_string(),
+            tool: TOOL,
         })?;
     let (Some(violations), Some(summary)) = (report.violations, report.summary) else {
         return Err(ParseError::shape(TOOL, "missing violations or summary"));

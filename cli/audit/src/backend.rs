@@ -89,11 +89,11 @@ pub fn plan_secrets(
         EXIT_CODE_FLAG.to_owned(),
         SECRETS_ERROR_EXIT.to_owned(),
     ];
-    if let Some(config) = config
-        && !config.trim().is_empty()
+    if let Some(config_path) = config
+        && !config_path.trim().is_empty()
     {
         argv.push(CONFIG_FLAG.to_owned());
-        argv.push(config.to_owned());
+        argv.push(config_path.to_owned());
     }
     argv.push(IGNORE_PATH_FLAG.to_owned());
     argv.push(

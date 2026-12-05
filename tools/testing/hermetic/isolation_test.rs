@@ -60,7 +60,7 @@ mod tests {
         let dirs: Vec<PathBuf> = TOOL_DIRS.iter().map(PathBuf::from).collect();
         let (tool, _) = ambient_tools(&dirs, AMBIENT_TOOLS)
             .into_iter()
-            .find(|(_, path)| isolation.tools.contains(path))
+            .find(|pair| isolation.tools.contains(&pair.1))
             .expect("this host has an ambient tool to mask");
         let home_text = home.to_string_lossy();
         let macos = cfg!(target_os = "macos");

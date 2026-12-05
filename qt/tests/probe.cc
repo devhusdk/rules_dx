@@ -116,8 +116,10 @@ bool IsHostGlibc(const std::string &name) {
 
 #ifdef _WIN32
 std::set<std::string> MappedObjects() {
+  constexpr size_t kMaxModules = 1024;
+  constexpr DWORD kMaxPathChars = 32768;
   std::set<std::string> objects;
-  std::vector<HMODULE> modules(1024);
+  std::vector<HMODULE> modules(kMaxModules);
   DWORD needed = 0;
   if (!K32EnumProcessModules(
           GetCurrentProcess(), modules.data(),
@@ -127,9 +129,10 @@ std::set<std::string> MappedObjects() {
   const size_t count =
       std::min<size_t>(needed / sizeof(HMODULE), modules.size());
   for (size_t index = 0; index < count; ++index) {
-    wchar_t buffer[32768];
-    const DWORD length = GetModuleFileNameW(modules[index], buffer, 32768);
-    if (length == 0 || length >= 32768) {
+    wchar_t buffer[kMaxPathChars];
+    const DWORD length =
+        GetModuleFileNameW(modules[index], buffer, kMaxPathChars);
+    if (length == 0 || length >= kMaxPathChars) {
       continue;
     }
     QString path = QString::fromWCharArray(buffer, length);

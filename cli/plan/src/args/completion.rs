@@ -1,3 +1,563 @@
+use core::time::Duration;
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
+use alloc::sync::Arc;
+use std::sync::OnceLock;
+
+use dx_process::lifecycle::{
+    CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, Exit, SpawnSpec,
+};
+
+use clap_complete::engine::{ArgValueCompleter, CompletionCandidate, ValueCompleter};
+
+use super::ArgsError;
+use super::command::{COMMANDS, Command, FirstSlot};
+use super::grammar::option_at;
+use dx_adopt::dependency_sets;
+use dx_path::bazel_package;
+use dx_process::lifecycle;
+use dx_update::edit::UpdateSet;
+use std::env;
+use std::fs;
+use core::str;
+
+/// Completion shells.
+pub const COMPLETION_SHELLS: &[&str] = &["bash", "zsh", "fish", "powershell"];
+
+/// Complete var.
+pub const COMPLETE_VAR: &str = "COMPLETE";
+
+const COMPLETION_BIN: &str = "dx";
+
+const MAX_LABEL_CANDIDATES: usize = 100;
+
+const MAX_PACKAGE_DIRS: usize = 200;
+
+const MAX_VISITED_DIRS: usize = 2000;
+
+const QUERY_TIMEOUT: Duration = Duration::from_millis(1200);
+
+const QUERY_CLEANUP: CleanupBudget = CleanupBudget {
+    graceful: Duration::from_millis(100),
+    forced: Duration::from_millis(100),
+    drain: Duration::from_millis(100),
+};
+
+const QUERY_STARTUP_OPTS: &[&str] = &["--noblock_for_lock"];
+
+const QUERY_MAX_BYTES: usize = 256 * 1024;
+
+struct Request {
+    base: PathBuf,
+    start: PathBuf,
+    words: Vec<OsString>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Selection {
+    startup: Vec<String>,
+    workspace: PathBuf,
+}
+
+impl Request {
+    fn select(&self) -> Selection {
+        let (flag, tokens) =
+            super::tokenizer::selected_identity(typed_words(&self.words)).unwrap_or_default();
+        let flag_second = flag
+            .and_then(|value| value.into_string().ok())
+            .filter(|value| !value.is_empty());
+        let override_dir = flag_second
+            .map(|raw| dx_process::resolve_override_display(Path::new(&raw), &self.base));
+        let workspace = dx_process::discover_real(&self.start, override_dir.as_deref())
+            .unwrap_or_else(|_| dx_process::canonicalize_or_keep(&self.start));
+        dx_process::configure_real(&workspace);
+        let startup = tokens
+            .iter()
+            .filter_map(|token| dx_process::validate_startup_option(token).ok())
+            .collect();
+        Selection { startup, workspace }
+    }
+}
+
+#[derive(Clone)]
+struct ScopeCompleter {
+    command: Command,
+    prior: Vec<String>,
+    request: Arc<Request>,
+    selection: Arc<OnceLock<Selection>>,
+}
+
+impl ValueCompleter for ScopeCompleter {
+    fn complete(&self, current: &OsStr) -> Vec<CompletionCandidate> {
+        self.complete_at(0, current)
+    }
+
+    fn complete_at(&self, _index: usize, current: &OsStr) -> Vec<CompletionCandidate> {
+        let current_second = current.to_string_lossy();
+        let declared = if self.prior.is_empty()
+            && matches!(self.command.meta().first_slot, FirstSlot::UpdateSets)
+        {
+            let selection = self.selection.get_or_init(|| self.request.select());
+            declared_sets(&selection.workspace)
+        } else {
+            Vec::new()
+        };
+        let (mut names, allows_labels) =
+            slot_candidates(self.command, &self.prior, &current_second, &declared);
+        if allows_labels {
+            let selection = self.selection.get_or_init(|| self.request.select());
+            names.extend(label_hint(&current_second));
+            names.extend(label_candidates_from_workspace(
+                &selection.workspace,
+                &current_second,
+                MAX_LABEL_CANDIDATES,
+            ));
+            names.extend(target_candidates(
+                &selection.workspace,
+                &selection.startup,
+                &current_second,
+                MAX_LABEL_CANDIDATES,
+            ));
+        }
+        names.sort();
+        names.dedup();
+        names
+            .into_iter()
+            .map(CompletionCandidate::new)
+            .collect::<Vec<CompletionCandidate>>()
+    }
+}
+
+/// Try complete.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn try_complete() -> Result<bool, dx_error::DxError> {
+    clap_complete::CompleteEnv::with_factory(super::grammar::cli_command)
+        .try_complete(
+            env::args_os(),
+            dx_process::current_directory().ok().as_deref(),
+        )
+        .map_err(|error| dx_error::DxError::infra(error.to_string()))
+}
+
+/// With scope completers.
+#[must_use]
+#[inline]
+pub fn with_scope_completers<I>(
+    command: clap::Command,
+    words: I,
+    start: &Path,
+    base: &Path,
+) -> clap::Command
+where
+    I: IntoIterator<Item = OsString>,
+{
+    let request = Request {
+        words: words.into_iter().collect(),
+        start: start.to_path_buf(),
+        base: base.to_path_buf(),
+    };
+    with_request(command, request)
+}
+
+fn with_request(mut command: clap::Command, request: Request) -> clap::Command {
+    let prior = prior_scopes(&request.words);
+    let request_second = Arc::new(request);
+    let selection: Arc<OnceLock<Selection>> = Arc::new(OnceLock::new());
+    for entry in &COMMANDS {
+        let completer = ArgValueCompleter::new(ScopeCompleter {
+            command: entry.command,
+            prior: prior.clone(),
+            request: Arc::clone(&request_second),
+            selection: Arc::clone(&selection),
+        });
+        let mut attached = false;
+        command = command.mut_subcommand(entry.name, |sub| {
+            sub.mut_args(|arg| {
+                if arg.get_id() == "targets" {
+                    attached = true;
+                    arg.add(completer.clone())
+                } else {
+                    arg
+                }
+            })
+        });
+        assert!(attached, "dx {} must have a targets arg", entry.name);
+    }
+    command
+}
+
+/// Render completion.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn render_completion(shell: &str) -> Result<String, ArgsError> {
+    let unknown = || ArgsError::UnknownShell {
+        shell: shell.to_owned(),
+    };
+    if !COMPLETION_SHELLS.contains(&shell) {
+        return Err(unknown());
+    }
+    let shells = clap_complete::env::Shells::builtins();
+    let completer = shells.completer(shell).ok_or_else(unknown)?;
+    let mut script = Vec::new();
+    completer
+        .write_registration(
+            COMPLETE_VAR,
+            COMPLETION_BIN,
+            COMPLETION_BIN,
+            COMPLETION_BIN,
+            &mut script,
+        )
+        .ok()
+        .ok_or_else(unknown)?;
+    String::from_utf8(script).ok().ok_or_else(unknown)
+}
+
+/// Registers callback.
+#[must_use]
+#[inline]
+pub fn registers_callback(script: &str, shell: &str) -> bool {
+    !script.is_empty() && script.contains(COMPLETE_VAR) && script.contains(shell)
+}
+
+fn prior_scopes(words: &[OsString]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut index = words
+        .iter()
+        .position(|word| word == "--")
+        .map_or(0, |separator| separator.saturating_add(1));
+    while let Some(word) = words.get(index) {
+        let word_second = word.to_string_lossy().into_owned();
+        index = index.saturating_add(1);
+        if word_second == "--" {
+            break;
+        }
+        if word_second.starts_with('-') {
+            let next = words.get(index).map(|next| next.to_string_lossy());
+            if option_at(&word_second, next.as_deref()).is_some_and(|option| option.used_next) {
+                index = index.saturating_add(1);
+            }
+            continue;
+        }
+        out.push(word_second);
+    }
+    drop(out.pop());
+    if let Some(command) = out.iter().position(|word| Command::parse(word).is_some()) {
+        drop(out.drain(..=command));
+    } else {
+        out.clear();
+    }
+    out
+}
+
+fn typed_words(words: &[OsString]) -> &[OsString] {
+    let skip = if words.first().is_some_and(|first| first == "--") {
+        2
+    } else {
+        usize::from(words.first().is_some_and(|first| first == "dx"))
+    };
+    let typed = words.get(skip..).unwrap_or_default();
+    typed.split_last().map_or(typed, |(_, rest)| rest)
+}
+
+fn is_workspace_root(dir: &Path) -> bool {
+    dir.join("MODULE.bazel").is_file()
+}
+
+fn read_bazelignore(workspace: &Path) -> Vec<String> {
+    let Ok(text) = fs::read_to_string(workspace.join(".bazelignore")) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let line_second = line.trim();
+        if line_second.is_empty() || line_second.starts_with('#') {
+            continue;
+        }
+        let line_third = line_second.strip_prefix("./").unwrap_or(line_second);
+        let line_fourth = line_third.trim_end_matches('/');
+        if line_fourth.is_empty() || line_fourth == "." {
+            continue;
+        }
+        out.push(line_fourth.to_owned());
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+fn is_ignored(rel: &str, ignores: &[String]) -> bool {
+    ignores
+        .iter()
+        .any(|prefix| rel == prefix || rel.starts_with(&format!("{prefix}/")))
+}
+
+fn in_excluded_dir(workspace: &Path, package: &str) -> bool {
+    let rel = package.strip_prefix("//").unwrap_or(package);
+    if rel.is_empty() {
+        return false;
+    }
+    if is_ignored(rel, &read_bazelignore(workspace)) {
+        return true;
+    }
+    let mut prefix = PathBuf::new();
+    rel.split('/').any(|part| {
+        prefix.push(part);
+        is_workspace_root(&workspace.join(&prefix))
+    })
+}
+
+fn package_of_current(current: &str) -> Option<String> {
+    if current.starts_with('@') {
+        return None;
+    }
+    if !current.starts_with("//") {
+        return None;
+    }
+    let (package, _) = current.split_once(':')?;
+    if package.is_empty() || package == "//..." {
+        return None;
+    }
+    if package.contains("...") {
+        return None;
+    }
+    Some(package.to_owned())
+}
+
+fn query_expression(package: &str) -> String {
+    format!("kind(rule, {package}:*)")
+}
+
+fn query_spec(workspace: &Path, startup: &[String], package: &str) -> SpawnSpec {
+    let mut argv: Vec<OsString> = vec![OsString::from(dx_process::launcher_argv0())];
+    argv.extend(
+        dx_process::current()
+            .startup_opts()
+            .iter()
+            .chain(QUERY_STARTUP_OPTS)
+            .map(OsString::from),
+    );
+    argv.extend(startup.iter().map(OsString::from));
+    argv.extend(["query", "--output=label"].into_iter().map(OsString::from));
+    argv.push(OsString::from(query_expression(package)));
+    SpawnSpec {
+        argv,
+        cwd: workspace.to_path_buf(),
+        env: EnvPolicy::Inherited { extra: Vec::new() },
+        capture: CapturePolicy {
+            max_bytes: QUERY_MAX_BYTES,
+        },
+        timeout: QUERY_TIMEOUT,
+        descendants: Descendants::Detachable,
+    }
+}
+
+fn run_label_query(spec: &SpawnSpec) -> Vec<String> {
+    match lifecycle::run_within(spec, QUERY_CLEANUP) {
+        Ok(ChildOutcome::Finished {
+            exit: Exit::Code(0),
+            stdout,
+            stderr: _stderr,
+        }) => parse_labels(&stdout),
+        _ => Vec::new(),
+    }
+}
+
+fn parse_labels(stdout: &[u8]) -> Vec<String> {
+    let Ok(text) = str::from_utf8(stdout) else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("//") && !line.contains(char::is_whitespace))
+        .map(str::to_owned)
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+fn target_candidates(
+    workspace: &Path,
+    startup: &[String],
+    current: &str,
+    limit: usize,
+) -> Vec<String> {
+    target_candidates_with_query(workspace, current, limit, |root, package| {
+        run_label_query(&query_spec(root, startup, package))
+    })
+}
+
+fn target_candidates_with_query(
+    workspace: &Path,
+    current: &str,
+    limit: usize,
+    query: impl Fn(&Path, &str) -> Vec<String>,
+) -> Vec<String> {
+    let Some(package) = package_of_current(current) else {
+        return Vec::new();
+    };
+    if in_excluded_dir(workspace, &package) {
+        return Vec::new();
+    }
+    let mut out: Vec<String> = query(workspace, &package)
+        .into_iter()
+        .filter(|label| label.starts_with(current))
+        .collect();
+    out.sort();
+    out.dedup();
+    out.truncate(limit);
+    out
+}
+
+fn prefixed(names: &[&str], current: &str) -> Vec<String> {
+    let mut out: Vec<String> = names
+        .iter()
+        .filter(|name| name.starts_with(current))
+        .map(ToString::to_string)
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+fn declared_sets(workspace: &Path) -> Vec<String> {
+    match dependency_sets::load(workspace) {
+        Ok(Some(registry)) => registry.names().into_iter().map(String::from).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn update_set_hints(declared: &[String], current: &str) -> Vec<String> {
+    let names: Vec<&str> = declared
+        .iter()
+        .map(String::as_str)
+        .chain(UpdateSet::builtin_names())
+        .collect();
+    prefixed(&names, current)
+}
+
+fn slot_candidates(
+    command: Command,
+    prior: &[String],
+    current: &str,
+    declared: &[String],
+) -> (Vec<String>, bool) {
+    let meta = command.meta();
+    let fixed = if prior.is_empty() {
+        match meta.first_slot {
+            FirstSlot::None => Vec::new(),
+            FirstSlot::UpdateSets => update_set_hints(declared, current),
+            FirstSlot::WatchTasks => prefixed(dx_adopt::WATCHABLE_COMMANDS, current),
+            FirstSlot::CompletionShells => prefixed(COMPLETION_SHELLS, current),
+        }
+    } else {
+        Vec::new()
+    };
+    (fixed, command.allows_labels(prior.len()))
+}
+
+fn label_hint(current: &str) -> Vec<String> {
+    if current.starts_with('@') {
+        Vec::new()
+    } else if "//...".starts_with(current) {
+        vec!["//...".to_owned()]
+    } else {
+        Vec::new()
+    }
+}
+
+fn label_candidates_from_workspace(workspace: &Path, current: &str, limit: usize) -> Vec<String> {
+    if current.starts_with('@') {
+        return Vec::new();
+    }
+    if !current.is_empty() && !current.starts_with("//") {
+        return Vec::new();
+    }
+    if current.contains(':') {
+        return Vec::new();
+    }
+    let ignores = read_bazelignore(workspace);
+    let mut patterns: Vec<String> = Vec::new();
+    let mut stack: Vec<PathBuf> = vec![workspace.to_path_buf()];
+    let mut visited: usize = 0;
+    while let Some(dir) = stack.pop() {
+        if visited >= MAX_VISITED_DIRS || patterns.len() >= MAX_PACKAGE_DIRS {
+            break;
+        }
+        visited = visited.saturating_add(1);
+        if dir != workspace && is_workspace_root(&dir) {
+            continue;
+        }
+        if dir != workspace
+            && let Ok(rel) = dir.strip_prefix(workspace)
+        {
+            let rel_second = dx_path::posix(rel);
+            if !rel_second.is_empty() && is_ignored(&rel_second, &ignores) {
+                continue;
+            }
+        }
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut has_build = false;
+        let mut subdirs: Vec<PathBuf> = Vec::new();
+        for dir_entry in entries {
+            let Ok(entry) = dir_entry else {
+                continue;
+            };
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || name.starts_with("bazel-") {
+                continue;
+            }
+            if bazel_package::is_package_marker(&entry) {
+                has_build = true;
+                continue;
+            }
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if file_type.is_symlink() {
+                continue;
+            }
+            if file_type.is_dir() {
+                subdirs.push(entry.path());
+            }
+        }
+        if has_build {
+            match dir.strip_prefix(workspace) {
+                Ok(rel) if rel.as_os_str().is_empty() => {}
+                Ok(rel) => {
+                    let rel_third = dx_path::posix(rel);
+                    if is_ignored(&rel_third, &ignores) {
+                        continue;
+                    }
+                    let pattern = format!("//{rel_third}/...");
+                    if pattern.starts_with(current) {
+                        patterns.push(pattern);
+                    }
+                }
+                Err(_) => {}
+            }
+        }
+        subdirs.sort();
+        for sub in subdirs.into_iter().rev() {
+            stack.push(sub);
+        }
+    }
+    patterns.sort();
+    patterns.dedup();
+    patterns.truncate(limit);
+    patterns
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1035,561 +1595,4 @@ mod tests {
         assert_eq!(got, vec!["//a:one", "//a:two"]);
         assert_eq!(parse_labels(&[0xff, 0xfe]), Vec::<String>::new());
     }
-}
-use core::time::Duration;
-use std::ffi::{OsStr, OsString};
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
-
-use dx_process::lifecycle::{
-    CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, Exit, SpawnSpec,
-};
-
-use clap_complete::engine::{ArgValueCompleter, CompletionCandidate, ValueCompleter};
-
-use super::ArgsError;
-use super::command::{COMMANDS, Command, FirstSlot};
-use super::grammar::option_at;
-use dx_adopt::dependency_sets;
-use dx_path::bazel_package;
-use dx_process::lifecycle;
-use dx_update::edit::UpdateSet;
-use std::env;
-use std::fs;
-use std::str;
-
-/// Completion shells.
-pub const COMPLETION_SHELLS: &[&str] = &["bash", "zsh", "fish", "powershell"];
-
-/// Complete var.
-pub const COMPLETE_VAR: &str = "COMPLETE";
-
-const COMPLETION_BIN: &str = "dx";
-
-const MAX_LABEL_CANDIDATES: usize = 100;
-
-const MAX_PACKAGE_DIRS: usize = 200;
-
-const MAX_VISITED_DIRS: usize = 2000;
-
-const QUERY_TIMEOUT: Duration = Duration::from_millis(1200);
-
-const QUERY_CLEANUP: CleanupBudget = CleanupBudget {
-    graceful: Duration::from_millis(100),
-    forced: Duration::from_millis(100),
-    drain: Duration::from_millis(100),
-};
-
-const QUERY_STARTUP_OPTS: &[&str] = &["--noblock_for_lock"];
-
-const QUERY_MAX_BYTES: usize = 256 * 1024;
-
-struct Request {
-    base: PathBuf,
-    start: PathBuf,
-    words: Vec<OsString>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Selection {
-    startup: Vec<String>,
-    workspace: PathBuf,
-}
-
-impl Request {
-    fn select(&self) -> Selection {
-        let (flag, tokens) =
-            super::tokenizer::selected_identity(typed_words(&self.words)).unwrap_or_default();
-        let flag_second = flag
-            .and_then(|value| value.into_string().ok())
-            .filter(|value| !value.is_empty());
-        let override_dir = flag_second
-            .map(|raw| dx_process::resolve_override_display(Path::new(&raw), &self.base));
-        let workspace = dx_process::discover_real(&self.start, override_dir.as_deref())
-            .unwrap_or_else(|_| dx_process::canonicalize_or_keep(&self.start));
-        dx_process::configure_real(&workspace);
-        let startup = tokens
-            .iter()
-            .filter_map(|token| dx_process::validate_startup_option(token).ok())
-            .collect();
-        Selection { startup, workspace }
-    }
-}
-
-#[derive(Clone)]
-struct ScopeCompleter {
-    command: Command,
-    prior: Vec<String>,
-    request: Arc<Request>,
-    selection: Arc<OnceLock<Selection>>,
-}
-
-impl ValueCompleter for ScopeCompleter {
-    fn complete(&self, current: &OsStr) -> Vec<CompletionCandidate> {
-        self.complete_at(0, current)
-    }
-
-    fn complete_at(&self, _index: usize, current: &OsStr) -> Vec<CompletionCandidate> {
-        let current_second = current.to_string_lossy();
-        let declared = if self.prior.is_empty()
-            && matches!(self.command.meta().first_slot, FirstSlot::UpdateSets)
-        {
-            let selection = self.selection.get_or_init(|| self.request.select());
-            declared_sets(&selection.workspace)
-        } else {
-            Vec::new()
-        };
-        let (mut names, allows_labels) =
-            slot_candidates(self.command, &self.prior, &current_second, &declared);
-        if allows_labels {
-            let selection = self.selection.get_or_init(|| self.request.select());
-            names.extend(label_hint(&current_second));
-            names.extend(label_candidates_from_workspace(
-                &selection.workspace,
-                &current_second,
-                MAX_LABEL_CANDIDATES,
-            ));
-            names.extend(target_candidates(
-                &selection.workspace,
-                &selection.startup,
-                &current_second,
-                MAX_LABEL_CANDIDATES,
-            ));
-        }
-        names.sort();
-        names.dedup();
-        names
-            .into_iter()
-            .map(CompletionCandidate::new)
-            .collect::<Vec<CompletionCandidate>>()
-    }
-}
-
-/// Try complete.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn try_complete() -> Result<bool, dx_error::DxError> {
-    clap_complete::CompleteEnv::with_factory(super::grammar::cli_command)
-        .try_complete(
-            env::args_os(),
-            dx_process::current_directory().ok().as_deref(),
-        )
-        .map_err(|error| dx_error::DxError::infra(error.to_string()))
-}
-
-/// With scope completers.
-#[inline]
-pub fn with_scope_completers<I>(
-    command: clap::Command,
-    words: I,
-    start: &Path,
-    base: &Path,
-) -> clap::Command
-where
-    I: IntoIterator<Item = OsString>,
-{
-    let request = Request {
-        words: words.into_iter().collect(),
-        start: start.to_path_buf(),
-        base: base.to_path_buf(),
-    };
-    with_request(command, request)
-}
-
-fn with_request(mut command: clap::Command, request: Request) -> clap::Command {
-    let prior = prior_scopes(&request.words);
-    let request_second = Arc::new(request);
-    let selection: Arc<OnceLock<Selection>> = Arc::new(OnceLock::new());
-    for entry in &COMMANDS {
-        let completer = ArgValueCompleter::new(ScopeCompleter {
-            command: entry.command,
-            prior: prior.clone(),
-            request: Arc::clone(&request_second),
-            selection: Arc::clone(&selection),
-        });
-        let mut attached = false;
-        command = command.mut_subcommand(entry.name, |sub| {
-            sub.mut_args(|arg| {
-                if arg.get_id() == "targets" {
-                    attached = true;
-                    arg.add(completer.clone())
-                } else {
-                    arg
-                }
-            })
-        });
-        assert!(attached, "dx {} must have a targets arg", entry.name);
-    }
-    command
-}
-
-/// Render completion.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn render_completion(shell: &str) -> Result<String, ArgsError> {
-    let unknown = || ArgsError::UnknownShell {
-        shell: shell.to_owned(),
-    };
-    if !COMPLETION_SHELLS.contains(&shell) {
-        return Err(unknown());
-    }
-    let shells = clap_complete::env::Shells::builtins();
-    let completer = shells.completer(shell).ok_or_else(unknown)?;
-    let mut script = Vec::new();
-    completer
-        .write_registration(
-            COMPLETE_VAR,
-            COMPLETION_BIN,
-            COMPLETION_BIN,
-            COMPLETION_BIN,
-            &mut script,
-        )
-        .ok()
-        .ok_or_else(unknown)?;
-    String::from_utf8(script).ok().ok_or_else(unknown)
-}
-
-/// Registers callback.
-#[must_use]
-#[inline]
-pub fn registers_callback(script: &str, shell: &str) -> bool {
-    !script.is_empty() && script.contains(COMPLETE_VAR) && script.contains(shell)
-}
-
-fn prior_scopes(words: &[OsString]) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let mut index = words
-        .iter()
-        .position(|word| word == "--")
-        .map_or(0, |separator| separator.saturating_add(1));
-    while let Some(word) = words.get(index) {
-        let word_second = word.to_string_lossy().into_owned();
-        index = index.saturating_add(1);
-        if word_second == "--" {
-            break;
-        }
-        if word_second.starts_with('-') {
-            let next = words.get(index).map(|next| next.to_string_lossy());
-            if option_at(&word_second, next.as_deref()).is_some_and(|option| option.used_next) {
-                index = index.saturating_add(1);
-            }
-            continue;
-        }
-        out.push(word_second);
-    }
-    drop(out.pop());
-    if let Some(command) = out.iter().position(|word| Command::parse(word).is_some()) {
-        drop(out.drain(..=command));
-    } else {
-        out.clear();
-    }
-    out
-}
-
-fn typed_words(words: &[OsString]) -> &[OsString] {
-    let skip = if words.first().is_some_and(|first| first == "--") {
-        2
-    } else {
-        usize::from(words.first().is_some_and(|first| first == "dx"))
-    };
-    let typed = words.get(skip..).unwrap_or_default();
-    typed.split_last().map_or(typed, |(_, rest)| rest)
-}
-
-fn is_workspace_root(dir: &Path) -> bool {
-    dir.join("MODULE.bazel").is_file()
-}
-
-fn read_bazelignore(workspace: &Path) -> Vec<String> {
-    let Ok(text) = fs::read_to_string(workspace.join(".bazelignore")) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for line in text.lines() {
-        let line_second = line.trim();
-        if line_second.is_empty() || line_second.starts_with('#') {
-            continue;
-        }
-        let line_third = line_second.strip_prefix("./").unwrap_or(line_second);
-        let line_fourth = line_third.trim_end_matches('/');
-        if line_fourth.is_empty() || line_fourth == "." {
-            continue;
-        }
-        out.push(line_fourth.to_owned());
-    }
-    out.sort();
-    out.dedup();
-    out
-}
-
-fn is_ignored(rel: &str, ignores: &[String]) -> bool {
-    ignores
-        .iter()
-        .any(|prefix| rel == prefix || rel.starts_with(&format!("{prefix}/")))
-}
-
-fn in_excluded_dir(workspace: &Path, package: &str) -> bool {
-    let rel = package.strip_prefix("//").unwrap_or(package);
-    if rel.is_empty() {
-        return false;
-    }
-    if is_ignored(rel, &read_bazelignore(workspace)) {
-        return true;
-    }
-    let mut prefix = PathBuf::new();
-    rel.split('/').any(|part| {
-        prefix.push(part);
-        is_workspace_root(&workspace.join(&prefix))
-    })
-}
-
-fn package_of_current(current: &str) -> Option<String> {
-    if current.starts_with('@') {
-        return None;
-    }
-    if !current.starts_with("//") {
-        return None;
-    }
-    let (package, _) = current.split_once(':')?;
-    if package.is_empty() || package == "//..." {
-        return None;
-    }
-    if package.contains("...") {
-        return None;
-    }
-    Some(package.to_owned())
-}
-
-fn query_expression(package: &str) -> String {
-    format!("kind(rule, {package}:*)")
-}
-
-fn query_spec(workspace: &Path, startup: &[String], package: &str) -> SpawnSpec {
-    let mut argv: Vec<OsString> = vec![OsString::from(dx_process::launcher_argv0())];
-    argv.extend(
-        dx_process::current()
-            .startup_opts()
-            .iter()
-            .chain(QUERY_STARTUP_OPTS)
-            .map(OsString::from),
-    );
-    argv.extend(startup.iter().map(OsString::from));
-    argv.extend(["query", "--output=label"].into_iter().map(OsString::from));
-    argv.push(OsString::from(query_expression(package)));
-    SpawnSpec {
-        argv,
-        cwd: workspace.to_path_buf(),
-        env: EnvPolicy::Inherited { extra: Vec::new() },
-        capture: CapturePolicy {
-            max_bytes: QUERY_MAX_BYTES,
-        },
-        timeout: QUERY_TIMEOUT,
-        descendants: Descendants::Detachable,
-    }
-}
-
-fn run_label_query(spec: &SpawnSpec) -> Vec<String> {
-    match lifecycle::run_within(spec, QUERY_CLEANUP) {
-        Ok(ChildOutcome::Finished {
-            exit: Exit::Code(0),
-            stdout,
-            stderr: _stderr,
-        }) => parse_labels(&stdout),
-        _ => Vec::new(),
-    }
-}
-
-fn parse_labels(stdout: &[u8]) -> Vec<String> {
-    let Ok(text) = str::from_utf8(stdout) else {
-        return Vec::new();
-    };
-    let mut out: Vec<String> = text
-        .lines()
-        .map(str::trim)
-        .filter(|line| line.starts_with("//") && !line.contains(char::is_whitespace))
-        .map(str::to_owned)
-        .collect();
-    out.sort();
-    out.dedup();
-    out
-}
-
-fn target_candidates(
-    workspace: &Path,
-    startup: &[String],
-    current: &str,
-    limit: usize,
-) -> Vec<String> {
-    target_candidates_with_query(workspace, current, limit, |root, package| {
-        run_label_query(&query_spec(root, startup, package))
-    })
-}
-
-fn target_candidates_with_query(
-    workspace: &Path,
-    current: &str,
-    limit: usize,
-    query: impl Fn(&Path, &str) -> Vec<String>,
-) -> Vec<String> {
-    let Some(package) = package_of_current(current) else {
-        return Vec::new();
-    };
-    if in_excluded_dir(workspace, &package) {
-        return Vec::new();
-    }
-    let mut out: Vec<String> = query(workspace, &package)
-        .into_iter()
-        .filter(|label| label.starts_with(current))
-        .collect();
-    out.sort();
-    out.dedup();
-    out.truncate(limit);
-    out
-}
-
-fn prefixed(names: &[&str], current: &str) -> Vec<String> {
-    let mut out: Vec<String> = names
-        .iter()
-        .filter(|name| name.starts_with(current))
-        .map(ToString::to_string)
-        .collect();
-    out.sort();
-    out.dedup();
-    out
-}
-
-fn declared_sets(workspace: &Path) -> Vec<String> {
-    match dependency_sets::load(workspace) {
-        Ok(Some(registry)) => registry.names().into_iter().map(String::from).collect(),
-        _ => Vec::new(),
-    }
-}
-
-fn update_set_hints(declared: &[String], current: &str) -> Vec<String> {
-    let names: Vec<&str> = declared
-        .iter()
-        .map(String::as_str)
-        .chain(UpdateSet::builtin_names())
-        .collect();
-    prefixed(&names, current)
-}
-
-fn slot_candidates(
-    command: Command,
-    prior: &[String],
-    current: &str,
-    declared: &[String],
-) -> (Vec<String>, bool) {
-    let meta = command.meta();
-    let fixed = if prior.is_empty() {
-        match meta.first_slot {
-            FirstSlot::None => Vec::new(),
-            FirstSlot::UpdateSets => update_set_hints(declared, current),
-            FirstSlot::WatchTasks => prefixed(dx_adopt::WATCHABLE_COMMANDS, current),
-            FirstSlot::CompletionShells => prefixed(COMPLETION_SHELLS, current),
-        }
-    } else {
-        Vec::new()
-    };
-    (fixed, command.allows_labels(prior.len()))
-}
-
-fn label_hint(current: &str) -> Vec<String> {
-    if current.starts_with('@') {
-        Vec::new()
-    } else if "//...".starts_with(current) {
-        vec!["//...".to_owned()]
-    } else {
-        Vec::new()
-    }
-}
-
-fn label_candidates_from_workspace(workspace: &Path, current: &str, limit: usize) -> Vec<String> {
-    if current.starts_with('@') {
-        return Vec::new();
-    }
-    if !current.is_empty() && !current.starts_with("//") {
-        return Vec::new();
-    }
-    if current.contains(':') {
-        return Vec::new();
-    }
-    let ignores = read_bazelignore(workspace);
-    let mut patterns: Vec<String> = Vec::new();
-    let mut stack: Vec<PathBuf> = vec![workspace.to_path_buf()];
-    let mut visited: usize = 0;
-    while let Some(dir) = stack.pop() {
-        if visited >= MAX_VISITED_DIRS || patterns.len() >= MAX_PACKAGE_DIRS {
-            break;
-        }
-        visited = visited.saturating_add(1);
-        if dir != workspace && is_workspace_root(&dir) {
-            continue;
-        }
-        if dir != workspace
-            && let Ok(rel) = dir.strip_prefix(workspace)
-        {
-            let rel_second = dx_path::posix(rel);
-            if !rel_second.is_empty() && is_ignored(&rel_second, &ignores) {
-                continue;
-            }
-        }
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        let mut has_build = false;
-        let mut subdirs: Vec<PathBuf> = Vec::new();
-        for dir_entry in entries {
-            let Ok(entry) = dir_entry else {
-                continue;
-            };
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if name.starts_with('.') || name.starts_with("bazel-") {
-                continue;
-            }
-            if bazel_package::is_package_marker(&entry) {
-                has_build = true;
-                continue;
-            }
-            let Ok(file_type) = entry.file_type() else {
-                continue;
-            };
-            if file_type.is_symlink() {
-                continue;
-            }
-            if file_type.is_dir() {
-                subdirs.push(entry.path());
-            }
-        }
-        if has_build {
-            match dir.strip_prefix(workspace) {
-                Ok(rel) if rel.as_os_str().is_empty() => {}
-                Ok(rel) => {
-                    let rel_third = dx_path::posix(rel);
-                    if is_ignored(&rel_third, &ignores) {
-                        continue;
-                    }
-                    let pattern = format!("//{rel_third}/...");
-                    if pattern.starts_with(current) {
-                        patterns.push(pattern);
-                    }
-                }
-                Err(_) => {}
-            }
-        }
-        subdirs.sort();
-        for sub in subdirs.into_iter().rev() {
-            stack.push(sub);
-        }
-    }
-    patterns.sort();
-    patterns.dedup();
-    patterns.truncate(limit);
-    patterns
 }

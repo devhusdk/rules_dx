@@ -93,28 +93,32 @@ impl fmt::Display for RubyExtractError {
 
 impl Error for RubyExtractError {
     #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Read(ref error) => Some(error),
             Self::Malformed(ref error) => Some(error),
             Self::Json(ref error) => Some(error),
             Self::Write(ref error) => Some(error),
-            Self::InvalidPackage { package: _ }
-            | Self::NotObject { at: _ }
-            | Self::NotList { at: _, key: _ }
-            | Self::BadAttribute { at: _ }
-            | Self::UnsupportedFormat { found: _ }
-            | Self::UnknownType { at: _, kind: _ }
-            | Self::UnknownScope { at: _, scope: _ }
-            | Self::EmptyPathOrName { at: _ }
-            | Self::NoPublicApi { package: _ }
+            Self::InvalidPackage { .. }
+            | Self::NotObject { .. }
+            | Self::NotList { .. }
+            | Self::BadAttribute { .. }
+            | Self::UnsupportedFormat { .. }
+            | Self::UnknownType { .. }
+            | Self::UnknownScope { .. }
+            | Self::EmptyPathOrName { .. }
+            | Self::NoPublicApi { .. }
             | Self::InvalidIr(_) => None,
         }
-    }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
     }
 }
 
@@ -215,11 +219,10 @@ pub const fn usage() -> &'static str {
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(args, &["--json", "--package", "--out"])?;
-    Ok(Options {
-        json: flags.one("--json")?,
-        package: flags.one("--package")?,
-        out: flags.one("--out")?,
-    })
+    let json = flags.one("--json")?;
+    let package = flags.one("--package")?;
+    let out = flags.one("--out")?;
+    Ok(Options { json, out, package })
 }
 
 /// Reads the YARD JSON and writes the shard.
@@ -246,11 +249,15 @@ fn tags(object: &Map<String, Value>, at: &str) -> Result<Vec<Tag>, RubyExtractEr
         .map(|(index, tag)| {
             let tag_at = format!("{at} tag {index}");
             let fields = tag.as_object().ok_or_else(|| not_object(&tag_at))?;
+            let kind = string(fields, "tag", &tag_at)?;
+            let name = string(fields, "name", &tag_at)?;
+            let types = strings(fields, "types", &tag_at)?;
+            let text = string(fields, "text", &tag_at)?;
             Ok(Tag {
-                kind: string(fields, "tag", &tag_at)?,
-                name: string(fields, "name", &tag_at)?,
-                types: strings(fields, "types", &tag_at)?,
-                text: string(fields, "text", &tag_at)?,
+                kind,
+                name,
+                text,
+                types,
             })
         })
         .collect()
@@ -304,25 +311,38 @@ fn object(value: &Value, at: &str) -> Result<Object, RubyExtractError> {
     }
     let mut mixins = strings(object, "includes", at)?;
     mixins.extend(strings(object, "extends", at)?);
+    let namespace = string(object, "namespace", at)?;
+    let visibility = string(object, "visibility", at)?;
+    let signature = string(object, "signature", at)?;
+    let docstring = string(object, "docstring", at)?;
+    let tags = tags(object, at)?;
+    let file = string(object, "file", at)?;
+    let generated = boolean(object, "generated", at)?;
+    let line = number(object, "line", at)?;
+    let owner = string(object, "owner", at)?;
+    let superclass = string(object, "superclass", at)?;
+    let parameters = strings(object, "parameters", at)?;
+    let attribute = attribute(object, at)?;
+    let value = string(object, "value", at)?;
     Ok(Object {
-        path,
+        attribute,
+        docstring,
+        file,
+        generated,
         kind,
-        name,
-        namespace: string(object, "namespace", at)?,
-        singleton,
-        visibility: string(object, "visibility", at)?,
-        signature: string(object, "signature", at)?,
-        docstring: string(object, "docstring", at)?,
-        tags: tags(object, at)?,
-        file: string(object, "file", at)?,
-        generated: boolean(object, "generated", at)?,
-        line: number(object, "line", at)?,
-        owner: string(object, "owner", at)?,
-        superclass: string(object, "superclass", at)?,
+        line,
         mixins,
-        parameters: strings(object, "parameters", at)?,
-        attribute: attribute(object, at)?,
-        value: string(object, "value", at)?,
+        name,
+        namespace,
+        owner,
+        parameters,
+        path,
+        signature,
+        singleton,
+        superclass,
+        tags,
+        value,
+        visibility,
     })
 }
 
@@ -426,9 +446,9 @@ fn draft(object: &Object) -> Option<Draft<'_>> {
         }
     };
     Some(Draft {
-        object,
-        name,
         kind,
+        name,
+        object,
         signature,
     })
 }

@@ -152,9 +152,9 @@ fn format_source(lang: Lang, source: &str) -> Outcome {
 
 fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut parsed = Args {
-        write: false,
-        language: None,
         files: Vec::new(),
+        language: None,
+        write: false,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -244,7 +244,7 @@ mod tests {
         match format_source(Lang::Ocaml, "let   x=1\n") {
             Outcome::Changed(out) => assert_eq!(out, "let x = 1\n"),
             other @ (Outcome::Clean
-            | Outcome::Syntax { line: _, column: _ }
+            | Outcome::Syntax { .. }
             | Outcome::Error(_)) => {
                 panic!("unexpected {other:?}")
             }
@@ -264,7 +264,7 @@ mod tests {
     #[test]
     fn syntax_error_reports_position() {
         match format_source(Lang::Ocaml, "let x = 1\nlet = = 2\n") {
-            Outcome::Syntax { line, column: _ } => assert_eq!(line, 2),
+            Outcome::Syntax { line, .. } => assert_eq!(line, 2),
             other @ (Outcome::Clean | Outcome::Changed(_) | Outcome::Error(_)) => {
                 panic!("unexpected {other:?}")
             }

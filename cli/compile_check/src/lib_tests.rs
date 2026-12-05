@@ -29,14 +29,14 @@ fn parse_splits_options_and_steps() {
     assert_eq!(
         replay,
         Replay {
-            log: "l".to_owned(),
-            status: "s".to_owned(),
+            aliases: vec![("a".to_owned(), "b".to_owned())],
             append: Some(Append {
-                idx: 2,
                 dest: "d".to_owned(),
+                idx: 2,
                 lines: strings(&["-c", "-d e"]),
             }),
-            aliases: vec![("a".to_owned(), "b".to_owned())],
+            log: "l".to_owned(),
+            status: "s".to_owned(),
             steps: vec![strings(&["x", "1"]), strings(&["y"])],
         }
     );

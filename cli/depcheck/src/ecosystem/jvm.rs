@@ -66,14 +66,14 @@ pub fn parse_jvm_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depc
         let _previous = deps.insert(
             key,
             DepInfo {
-                spec: ver,
                 category: category.to_owned(),
                 optional: item.get("optional").is_some_and(toml_bool),
+                package: String::new(),
+                peer: false,
                 platform: item.get("platform").is_some_and(toml_bool),
                 raw: format!("{grp}:{art}"),
-                peer: false,
                 sha256: String::new(),
-                package: String::new(),
+                spec: ver,
             },
         );
     }
@@ -212,14 +212,14 @@ pub fn parse_maven_artifacts_list(path: &Path) -> Result<BTreeMap<String, DepInf
         let _previous = deps.insert(
             normalize_lower(&format!("{group}:{artifact}")),
             DepInfo {
-                spec: version.to_owned(),
                 category: "prod".to_owned(),
                 optional: false,
+                package: String::new(),
+                peer: false,
                 platform: false,
                 raw: format!("{group}:{artifact}"),
-                peer: false,
                 sha256: String::new(),
-                package: String::new(),
+                spec: version.to_owned(),
             },
         );
     }

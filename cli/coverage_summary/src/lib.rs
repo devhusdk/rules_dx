@@ -4,9 +4,6 @@ use clap as _;
 use core::fmt::Write as _;
 use serde_json::Value;
 
-#[cfg(test)]
-mod lib_tests;
-
 const MAX_SOURCE_LINES: usize = 200;
 
 /// Profile ids read from each cell.
@@ -252,3 +249,6 @@ pub fn render(inputs: &Inputs) -> String {
     body.push_str("Findings outside the diff stay in counts only; no invented review locations.\n");
     body
 }
+
+#[cfg(test)]
+mod lib_tests;

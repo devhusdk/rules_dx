@@ -2,11 +2,12 @@ use saphyr_parser::{Event, Parser};
 
 use crate::pointer_index::scan_yaml;
 
+/// Refuses buf config that needs network deps, aliases, merge keys or tags.
 pub fn check_config(text: &str) -> Result<(), String> {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    for item in Parser::new_from_str(text) {
+    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
+    for item in Parser::new_from_str(body) {
         let (event, _) = item.map_err(|err| format!("buf config is not valid YAML: {err}"))?;
-        let tagged = match &event {
+        let tagged = match event {
             Event::Alias(_) => {
                 return Err("buf config may not use YAML aliases".to_owned());
             }
@@ -25,7 +26,7 @@ pub fn check_config(text: &str) -> Result<(), String> {
             return Err("buf config may not use YAML tags".to_owned());
         }
     }
-    let documents = scan_yaml(text, &[]).map_err(|err| {
+    let documents = scan_yaml(body, &[]).map_err(|err| {
         format!(
             "buf config is not valid YAML at {}:{}: {}",
             err.line + 1,

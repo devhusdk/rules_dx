@@ -1,4 +1,4 @@
-use super::*;
+use super::sancov_to_lcov;
 
 const PCS: &str = "0x10 1\n0x20 0\n0x30 0\n0x40 1\n";
 

@@ -14,7 +14,9 @@ pub fn keep_sources(lcov: &str, sources: &[&str]) -> String {
             });
             keep = found.is_some();
             if let Some(src) = found {
-                out.push_str(&format!("SF:{src}\n"));
+                out.push_str("SF:");
+                out.push_str(src);
+                out.push('\n');
             }
             continue;
         }

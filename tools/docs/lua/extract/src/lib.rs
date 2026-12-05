@@ -21,28 +21,28 @@ const KEY_INCOMPLETE: &str = "lua.incomplete";
 #[derive(Debug)]
 /// The lua extract error.
 pub enum LuaExtractError {
-    /// The read case.
-    Read(PathIoError),
-    /// The invalid package.
-    InvalidPackage { package: String },
-    /// The malformed case.
-    Malformed(serde_json::Error),
-    /// The not object.
-    NotObject { at: String },
-    /// The json case.
-    Json(JsonError),
-    /// The unsupported format.
-    UnsupportedFormat { found: u64 },
-    /// The unknown module type.
-    UnknownModuleType { at: String, kind: String },
-    /// The unknown item type.
-    UnknownItemType { at: String, kind: String },
     /// The empty name.
     EmptyName { at: String },
-    /// The no public api.
-    NoPublicApi { package: String },
     /// The invalid ir case.
     InvalidIr(documentation_ir::Error),
+    /// The invalid package.
+    InvalidPackage { package: String },
+    /// The json case.
+    Json(JsonError),
+    /// The malformed case.
+    Malformed(serde_json::Error),
+    /// The no public api.
+    NoPublicApi { package: String },
+    /// The not object.
+    NotObject { at: String },
+    /// The read case.
+    Read(PathIoError),
+    /// The unknown item type.
+    UnknownItemType { at: String, kind: String },
+    /// The unknown module type.
+    UnknownModuleType { at: String, kind: String },
+    /// The unsupported format.
+    UnsupportedFormat { found: u64 },
     /// The write case.
     Write(WriteShardError),
 }
@@ -50,46 +50,57 @@ pub enum LuaExtractError {
 impl fmt::Display for LuaExtractError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(error) => error.fmt(f),
-            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed(error) => write!(f, "LDoc JSON is malformed: {error}"),
-            Self::NotObject { at } => write!(f, "{at} is not an object"),
-            Self::Json(error) => error.fmt(f),
+        match *self {
+            Self::Read(ref error) => error.fmt(f),
+            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
+            Self::Malformed(ref error) => write!(f, "LDoc JSON is malformed: {error}"),
+            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
+            Self::Json(ref error) => error.fmt(f),
             Self::UnsupportedFormat { found } => write!(
                 f,
                 "LDoc JSON format {found} is not supported, expected {FORMAT}"
             ),
-            Self::UnknownModuleType { at, kind } => {
+            Self::UnknownModuleType { ref at, ref kind } => {
                 write!(f, "{at} has unknown module type '{kind}'")
             }
-            Self::UnknownItemType { at, kind } => write!(f, "{at} has unknown item type '{kind}'"),
-            Self::EmptyName { at } => write!(f, "{at} has an empty name"),
-            Self::NoPublicApi { package } => write!(
+            Self::UnknownItemType { ref at, ref kind } => {
+                write!(f, "{at} has unknown item type '{kind}'")
+            }
+            Self::EmptyName { ref at } => write!(f, "{at} has an empty name"),
+            Self::NoPublicApi { ref package } => write!(
                 f,
                 "LDoc JSON lists no public Lua API of package '{package}'"
             ),
-            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(error) => error.fmt(f),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(ref error) => error.fmt(f),
         }
     }
 }
 
 impl Error for LuaExtractError {
     #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Read(error) => Some(error),
-            Self::Malformed(error) => Some(error),
-            Self::Json(error) => Some(error),
-            Self::Write(error) => Some(error),
-            Self::InvalidPackage { package: _ }
-            | Self::NotObject { at: _ }
-            | Self::UnsupportedFormat { found: _ }
-            | Self::UnknownModuleType { at: _, kind: _ }
-            | Self::UnknownItemType { at: _, kind: _ }
-            | Self::EmptyName { at: _ }
-            | Self::NoPublicApi { package: _ }
+        match *self {
+            Self::Read(ref error) => Some(error),
+            Self::Malformed(ref error) => Some(error),
+            Self::Json(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
+            Self::InvalidPackage { .. }
+            | Self::NotObject { .. }
+            | Self::UnsupportedFormat { .. }
+            | Self::UnknownModuleType { .. }
+            | Self::UnknownItemType { .. }
+            | Self::EmptyName { .. }
+            | Self::NoPublicApi { .. }
             | Self::InvalidIr(_) => None,
         }
     }
@@ -107,10 +118,10 @@ impl From<JsonError> for LuaExtractError {
 pub struct Options {
     /// The json.
     pub json: String,
-    /// The package.
-    pub package: String,
     /// The out.
     pub out: String,
+    /// The package.
+    pub package: String,
 }
 
 #[must_use]
@@ -135,11 +146,10 @@ pub const fn usage() -> &'static str {
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(args, &["--json", "--package", "--out"])?;
-    Ok(Options {
-        json: flags.one("--json")?,
-        package: flags.one("--package")?,
-        out: flags.one("--out")?,
-    })
+    let json = flags.one("--json")?;
+    let package = flags.one("--package")?;
+    let out = flags.one("--out")?;
+    Ok(Options { json, out, package })
 }
 
 /// Implements run.
@@ -237,23 +247,23 @@ fn local_name<'a>(module: &str, name: &'a str) -> &'a str {
 }
 
 struct Parent<'a> {
-    name: &'a str,
+    at: &'a str,
+    config: &'a str,
     file: &'a str,
     generated: bool,
     id: &'a str,
-    at: &'a str,
+    name: &'a str,
     prefix: &'a str,
-    config: &'a str,
 }
 
 fn member_symbol(
     item: &Map<String, Value>,
     parent: &Parent<'_>,
 ) -> Result<Option<Symbol>, LuaExtractError> {
-    let item_at = format!("{} item", parent.at);
-    let item_name = string(item, "name", &item_at)?;
+    let bare_at = format!("{} item", parent.at);
+    let item_name = string(item, "name", &bare_at)?;
     if item_name.is_empty() {
-        return Err(LuaExtractError::EmptyName { at: item_at });
+        return Err(LuaExtractError::EmptyName { at: bare_at });
     }
     let item_at = format!("{} item '{item_name}'", parent.at);
     let Some(item_kind) = item_kind(&string(item, "kind", &item_at)?, &item_name, &item_at)? else {
@@ -271,8 +281,8 @@ fn member_symbol(
             })
         })
         .collect::<Result<_, JsonError>>()?;
-    let returns = entries(item, "returns", &item_at)?;
-    let returns = match returns.as_slice() {
+    let return_entries = entries(item, "returns", &item_at)?;
+    let returns = match return_entries.as_slice() {
         [] => None,
         many => Some(Returns {
             r#type: many
@@ -354,9 +364,9 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, LuaExtractError> {
             package: package.to_owned(),
         });
     }
-    let root: Value = serde_json::from_str(json).map_err(LuaExtractError::Malformed)?;
+    let parsed: Value = serde_json::from_str(json).map_err(LuaExtractError::Malformed)?;
     let at = "LDoc JSON";
-    let root = root
+    let root = parsed
         .as_object()
         .ok_or_else(|| LuaExtractError::NotObject { at: at.to_owned() })?;
     match number(root, "format", at)? {
@@ -371,21 +381,23 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, LuaExtractError> {
     let prefix = format!("{LANGUAGE}:{package}:");
     let mut symbols = Vec::new();
     for module in entries(root, "modules", at)? {
-        let at = "LDoc JSON module";
-        let name = string(module, "name", at)?;
+        let module_at = "LDoc JSON module";
+        let name = string(module, "name", module_at)?;
         if name.is_empty() {
-            return Err(LuaExtractError::EmptyName { at: at.to_owned() });
+            return Err(LuaExtractError::EmptyName {
+                at: module_at.to_owned(),
+            });
         }
-        let at = format!("{at} '{name}'");
-        let Some(kind) = module_kind(&string(module, "kind", &at)?, &at)? else {
+        let named_at = format!("{module_at} '{name}'");
+        let Some(kind) = module_kind(&string(module, "kind", &named_at)?, &named_at)? else {
             continue;
         };
-        let file = string(module, "file", &at)?;
-        let generated = boolean(module, "generated", &at)?;
+        let file = string(module, "file", &named_at)?;
+        let generated = boolean(module, "generated", &named_at)?;
         let module_id = format!("{prefix}{}", qualified(&name));
         let doc = body(
-            &string(module, "summary", &at)?,
-            &string(module, "description", &at)?,
+            &string(module, "summary", &named_at)?,
+            &string(module, "description", &named_at)?,
         );
         symbols.push(symbol(
             module_id.clone(),
@@ -397,22 +409,22 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, LuaExtractError> {
             None,
             SourceRef {
                 file: file.clone(),
-                line: number(module, "line", &at)?,
+                line: number(module, "line", &named_at)?,
                 generated,
             },
             None,
             &config,
         ));
         let parent = Parent {
-            name: &name,
+            at: &named_at,
+            config: &config,
             file: &file,
             generated,
             id: &module_id,
-            at: &at,
+            name: &name,
             prefix: &prefix,
-            config: &config,
         };
-        for item in entries(module, "items", &at)? {
+        for item in entries(module, "items", &named_at)? {
             symbols.extend(member_symbol(item, &parent)?);
         }
     }
@@ -457,13 +469,13 @@ fn symbol(
     }
     Symbol {
         id,
-        kind: kind as i32,
+        kind: i32::from(kind),
         signature_text,
         doc_markdown: doc,
         params,
         returns,
         source: Some(source),
-        visibility: Visibility::Public as i32,
+        visibility: i32::from(Visibility::Public),
         relations: member_of.map(|parent| Relations {
             member_of: vec![parent],
             implements: Vec::new(),

@@ -27,9 +27,9 @@ use dx_exec_core::common::{
 use std::path::{Path, PathBuf};
 
 pub(crate) struct PreparedSync {
-    pub sides: dx_setup::PreparedSides,
-    pub leases: Vec<SharedLease>,
     pub artifacts: Vec<PathBuf>,
+    pub leases: Vec<SharedLease>,
+    pub sides: dx_setup::PreparedSides,
     pub sources: Vec<PathBuf>,
 }
 
@@ -38,12 +38,12 @@ pub(crate) fn map_commit_error(error: dx_setup::CommitError) -> dx_error::DxErro
         dx_setup::CommitError::NoCapability => dx_error::DxError::failure(
             "selected scope provides neither environment nor codegen capability",
         ),
-        other @ (dx_setup::CommitError::WorkspaceRoot { path: _ }
-        | dx_setup::CommitError::Busy { path: _, holder: _ }
-        | dx_setup::CommitError::LockFailed { path: _, reason: _ }
-        | dx_setup::CommitError::CurrentInvalid { reason: _ }
-        | dx_setup::CommitError::RecordMismatch { reason: _ }
-        | dx_setup::CommitError::Install { reason: _ }) => {
+        other @ (dx_setup::CommitError::WorkspaceRoot { .. }
+        | dx_setup::CommitError::Busy { .. }
+        | dx_setup::CommitError::LockFailed { .. }
+        | dx_setup::CommitError::CurrentInvalid { .. }
+        | dx_setup::CommitError::RecordMismatch { .. }
+        | dx_setup::CommitError::Install { .. }) => {
             dx_error::DxError::failure(other.to_string())
         }
     }
@@ -75,18 +75,18 @@ pub(crate) fn prepare_managed_sides(
     let (environment, env_lease) = stage_env_side(state_root, &env_plan)?;
     let (generated, codegen_lease) = stage_codegen_side(state_root, workspace, &codegen_plan)?;
     Ok(PreparedSync {
+        artifacts: codegen_plan
+            .projection
+            .iter()
+            .map(|entry| PathBuf::from(&entry.artifact))
+            .collect(),
+        leases: vec![env_lease, codegen_lease],
         sides: dx_setup::PreparedSides {
             prepared_environment: Some(environment),
             prepared_generated: Some(generated),
             empty_environment: empty_env_id(),
             empty_generated: empty_generated_id(),
         },
-        leases: vec![env_lease, codegen_lease],
-        artifacts: codegen_plan
-            .projection
-            .iter()
-            .map(|entry| PathBuf::from(&entry.artifact))
-            .collect(),
         sources: codegen_plan.sources.iter().map(PathBuf::from).collect(),
     })
 }

@@ -658,6 +658,7 @@ impl LauncherPins {
 
     /// The pin for a release asset, empty when unreleased.
     #[inline]
+    #[must_use]
     pub fn get(&self, asset: &str) -> Option<&str> {
         RELEASE_ASSETS
             .iter()
@@ -891,13 +892,13 @@ fn write_launcher(
     let dest = scaffold::scaffold_dest_within_root(root, rel)?;
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|error| AdoptError::CreateParent {
-            parent: parent.display().to_string(),
             detail: error.to_string(),
+            parent: parent.display().to_string(),
         })?;
     }
     let write_error = |error: &dyn fmt::Display| AdoptError::WriteFile {
-        path: dest.display().to_string(),
         detail: error.to_string(),
+        path: dest.display().to_string(),
     };
     dx_atomic_fs::write_atomic(&dest, content.as_bytes()).map_err(|error| write_error(&error))?;
     #[cfg(unix)]
@@ -1289,9 +1290,10 @@ mod tests {
                 };
                 dx_testing::executable_script(&curl, body);
                 write_launcher_files(&root, &mut Applied::default()).expect("launcher");
+                let base = dir.path().to_path_buf();
                 let fx = Self {
-                    base: dir.path().to_path_buf(),
                     _guard: Box::new(dir),
+                    base,
                 };
                 fx.stub("uname", UNAME_LINUX);
                 fx.stub("bazel", "#!/bin/sh\necho \"$@\" >> \"$STUB_LOG.bazel\"\n");
@@ -1924,10 +1926,10 @@ mod tests {
         }
 
         fn sysctl_stub(on: Option<&str>) -> String {
-            let on = on.unwrap_or("none");
+            let value = on.unwrap_or("none");
             format!(
                 r#"#!/bin/sh
-on='{on}'
+on='{value}'
 n=0
 if [ $# -eq 2 ] && [ "$1" = -n ]; then
   n=1
@@ -2101,11 +2103,63 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         }
 
         struct Fixture {
-            _guard: Box<dyn std::any::Any>,
+            _guard: Box<dyn core::any::Any>,
             base: std::path::PathBuf,
         }
 
         impl Fixture {
+            fn assert_via_bazel(&self, args: &[&str]) {
+                let (code, out, err) = self.run(args);
+                assert_eq!(code, Some(0_i32), "{out}{err}");
+                assert!(out.is_empty() && err.is_empty(), "{out}{err}");
+                let calls =
+                    std::fs::read_to_string(self.base.join("bazel.log")).unwrap_or_default();
+                let want = format!("run @rules_dx//dx/launch:dx -- {}", args.join(" "));
+                assert_eq!(calls.trim(), want);
+                assert!(self.cache_files().is_empty(), "{:?}", self.cache_files());
+            }
+
+            fn bazel_log(&self) -> String {
+                std::fs::read_to_string(self.base.join("bazel.log")).unwrap_or_default()
+            }
+
+            fn cache_files(&self) -> Vec<String> {
+                std::fs::read_dir(self.base.join("home/.cache/dx/bin/1.2.3"))
+                    .map(|entries| {
+                        entries
+                            .flatten()
+                            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            }
+
+            fn command(&self, args: &[&str]) -> Command {
+                let base = &self.base;
+                let system = std::env::var("SystemRoot").expect("SystemRoot");
+                let mut cmd = Command::new("cmd");
+                cmd.arg("/c")
+                    .arg(base.join("repo/tools/dx.cmd"))
+                    .args(args)
+                    .env(
+                        "PATH",
+                        format!("{};{system}\\System32", base.join("stub").display()),
+                    )
+                    .env("USERPROFILE", base.join("home"))
+                    .env("STUB_LOG", base.join("calls"))
+                    .env("STUB_BAZEL", base.join("bazel.log"))
+                    .env("STUB_PAYLOAD", base.join("payload"))
+                    .env_remove("DX_PART")
+                    .env_remove("DX_RELEASE_BASE_URL")
+                    .env_remove("STUB_NO_GUID")
+                    .env_remove("STUB_WAIT");
+                cmd
+            }
+
+            fn downloads(&self) -> usize {
+                self.part_names().len()
+            }
+
             fn new(name: &str, ps_ok: bool, sha: Option<&str>) -> Self {
                 let dir = dx_test_scratch::scratch(name).unwrap();
                 let base = dir.path().to_path_buf();
@@ -2149,54 +2203,9 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
                 .expect("bazel stub");
                 write_launcher_files(&root, &mut Applied::default()).expect("launcher");
                 Self {
-                    base,
                     _guard: Box::new(dir),
+                    base,
                 }
-            }
-
-            fn set_module(&self, text: &str) {
-                std::fs::write(self.base.join("repo/MODULE.bazel"), text).expect("module");
-            }
-
-            fn assert_via_bazel(&self, args: &[&str]) {
-                let (code, out, err) = self.run(args);
-                assert_eq!(code, Some(0_i32), "{out}{err}");
-                assert!(out.is_empty() && err.is_empty(), "{out}{err}");
-                let calls =
-                    std::fs::read_to_string(self.base.join("bazel.log")).unwrap_or_default();
-                let want = format!("run @rules_dx//dx/launch:dx -- {}", args.join(" "));
-                assert_eq!(calls.trim(), want);
-                assert!(self.cache_files().is_empty(), "{:?}", self.cache_files());
-            }
-
-            fn bazel_log(&self) -> String {
-                std::fs::read_to_string(self.base.join("bazel.log")).unwrap_or_default()
-            }
-
-            fn command(&self, args: &[&str]) -> Command {
-                let base = &self.base;
-                let system = std::env::var("SystemRoot").expect("SystemRoot");
-                let mut cmd = Command::new("cmd");
-                cmd.arg("/c")
-                    .arg(base.join("repo/tools/dx.cmd"))
-                    .args(args)
-                    .env(
-                        "PATH",
-                        format!("{};{system}\\System32", base.join("stub").display()),
-                    )
-                    .env("USERPROFILE", base.join("home"))
-                    .env("STUB_LOG", base.join("calls"))
-                    .env("STUB_BAZEL", base.join("bazel.log"))
-                    .env("STUB_PAYLOAD", base.join("payload"))
-                    .env_remove("DX_PART")
-                    .env_remove("DX_RELEASE_BASE_URL")
-                    .env_remove("STUB_NO_GUID")
-                    .env_remove("STUB_WAIT");
-                cmd
-            }
-
-            fn run(&self, args: &[&str]) -> (Option<i32>, String, String) {
-                run_captured(&mut self.command(args))
             }
 
             fn part_names(&self) -> Vec<String> {
@@ -2212,19 +2221,12 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
                     .collect()
             }
 
-            fn downloads(&self) -> usize {
-                self.part_names().len()
+            fn run(&self, args: &[&str]) -> (Option<i32>, String, String) {
+                run_captured(&mut self.command(args))
             }
 
-            fn cache_files(&self) -> Vec<String> {
-                std::fs::read_dir(self.base.join("home/.cache/dx/bin/1.2.3"))
-                    .map(|entries| {
-                        entries
-                            .flatten()
-                            .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                            .collect()
-                    })
-                    .unwrap_or_default()
+            fn set_module(&self, text: &str) {
+                std::fs::write(self.base.join("repo/MODULE.bazel"), text).expect("module");
             }
         }
 
@@ -2293,7 +2295,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         #[test]
         fn an_empty_sha256_pin_runs_through_bazel_before_download() {
             let fx = Fixture::new("dx-launcher-cmd-nosha-", true, Some(""));
-            let _: String = fx.assert_via_bazel(&["check"]);
+            fx.assert_via_bazel(&["check"]);
             assert_eq!(fx.downloads(), 0);
         }
 
@@ -2317,13 +2319,13 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         #[test]
         fn a_failing_powershell_runs_through_bazel_and_leaves_no_part_file() {
             let fx = Fixture::new("dx-launcher-cmd-offline-", false, None);
-            let _: String = fx.assert_via_bazel(&["check"]);
+            fx.assert_via_bazel(&["check"]);
         }
 
         #[test]
         fn concurrent_first_runs_use_distinct_part_files_and_all_succeed() {
             let fx = Fixture::new("dx-launcher-cmd-race-", true, None);
-            let commands: Vec<_> = (0..4)
+            let commands: Vec<_> = (0_i32..4_i32)
                 .map(|_| {
                     let mut cmd = fx.command(&["/c", "echo", "ran"]);
                     cmd.env("STUB_WAIT", "4");
@@ -2371,7 +2373,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         fn a_missing_pins_file_runs_through_bazel() {
             let fx = Fixture::new("dx-launcher-cmd-nopin-", true, None);
             std::fs::remove_file(fx.base.join("repo/.dx/pins")).expect("remove pin");
-            let _: String = fx.assert_via_bazel(&["version"]);
+            fx.assert_via_bazel(&["version"]);
             assert_eq!(fx.downloads(), 0);
         }
 
@@ -2379,7 +2381,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         fn a_module_bump_without_new_pins_runs_through_bazel() {
             let fx = Fixture::new("dx-launcher-cmd-bump-", true, None);
             fx.set_module("bazel_dep(name = \"rules_dx\", version = \"1.2.4\")\r\n");
-            let _: String = fx.assert_via_bazel(&["check"]);
+            fx.assert_via_bazel(&["check"]);
             assert_eq!(fx.downloads(), 0);
         }
 
@@ -2425,7 +2427,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
             {
                 let fx = Fixture::new(&format!("dx-launcher-cmd-module{i}-"), true, None);
                 fx.set_module(text);
-                let _: String = fx.assert_via_bazel(&["check"]);
+                fx.assert_via_bazel(&["check"]);
                 assert_eq!(fx.downloads(), 0, "{text}");
             }
         }
@@ -2710,7 +2712,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
             assert!(
                 matches!(
                     LauncherPins::from_pin_lines(iter::once(bad.as_str())),
-                    Err(AdoptError::LauncherPins { detail: _ })
+                    Err(AdoptError::LauncherPins { .. })
                 ),
                 "{bad:?}"
             );
@@ -2718,12 +2720,12 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         let twice = format!("1.2.3 {digest} dx-linux-x86_64\n1.2.3 {digest} dx-linux-x86_64");
         assert!(matches!(
             LauncherPins::from_pin_lines(twice.lines()),
-            Err(AdoptError::LauncherPins { detail: _ })
+            Err(AdoptError::LauncherPins { .. })
         ));
         let mixed = format!("1.2.3 {digest} dx-linux-x86_64\n1.2.4 {digest} dx-linux-arm64");
         assert!(matches!(
             LauncherPins::from_pin_lines(mixed.lines()),
-            Err(AdoptError::LauncherPins { detail: _ })
+            Err(AdoptError::LauncherPins { .. })
         ));
     }
 
@@ -2751,7 +2753,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         let unknown = format!("{MANIFEST}{digest}  dx-foo.tar.gz\n");
         assert!(matches!(
             LauncherPins::from_sha256sums(&unknown),
-            Err(AdoptError::LauncherPins { detail: _ })
+            Err(AdoptError::LauncherPins { .. })
         ));
     }
 
@@ -2768,7 +2770,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         let linux = format!("{MANIFEST}{digest}  dx-linux-x86_64-pdb.zip\n");
         assert!(matches!(
             LauncherPins::from_sha256sums(&linux),
-            Err(AdoptError::LauncherPins { detail: _ })
+            Err(AdoptError::LauncherPins { .. })
         ));
     }
 
@@ -2783,12 +2785,12 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         );
         assert!(matches!(
             LauncherPins::from_sha256sums(&format!("{combined}{sbom}")),
-            Err(AdoptError::LauncherPins { detail: _ })
+            Err(AdoptError::LauncherPins { .. })
         ));
         let unknown = format!("{MANIFEST}{digest}  dx-foo.tar.gz.spdx.json\n");
         assert!(matches!(
             LauncherPins::from_sha256sums(&unknown),
-            Err(AdoptError::LauncherPins { detail: _ })
+            Err(AdoptError::LauncherPins { .. })
         ));
     }
 
@@ -2819,7 +2821,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
             assert!(
                 matches!(
                     LauncherPins::from_sha256sums(&text),
-                    Err(AdoptError::LauncherPins { detail: _ })
+                    Err(AdoptError::LauncherPins { .. })
                 ),
                 "{text:?}"
             );
@@ -2879,7 +2881,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
     fn pins_from_bzl_rejects_malformed_values() {
         assert!(matches!(
             pins_from_bzl(&bzl("1.2.3", "XYZ"), "1.2.3"),
-            Err(AdoptError::LauncherPins { detail: _ })
+            Err(AdoptError::LauncherPins { .. })
         ));
     }
 

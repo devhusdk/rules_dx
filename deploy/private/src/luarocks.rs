@@ -105,22 +105,12 @@ impl Error for LuarocksError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Read(ref source) => Some(source),
-            Self::NotRockspec { file_name: _ }
-            | Self::NoPackage { file_name: _ }
-            | Self::NoVersion { file_name: _ }
-            | Self::FileName {
-                file_name: _,
-                package: _,
-                version: _,
-            }
-            | Self::PackageMismatch {
-                actual: _,
-                expected: _,
-            }
-            | Self::VersionMismatch {
-                actual: _,
-                expected: _,
-            } => None,
+            Self::NotRockspec { .. }
+            | Self::NoPackage { .. }
+            | Self::NoVersion { .. }
+            | Self::FileName { .. }
+            | Self::PackageMismatch { .. }
+            | Self::VersionMismatch { .. } => None,
         }
     }
 }
@@ -446,13 +436,7 @@ mod tests {
             luarocks_check_identity(&identity, "demo", version).expect("expected success");
         }
         let mismatch = luarocks_check_identity(&identity, "", "1.2.1").expect_err("version");
-        assert!(matches!(
-            mismatch,
-            LuarocksError::VersionMismatch {
-                actual: _,
-                expected: _
-            }
-        ));
+        assert!(matches!(mismatch, LuarocksError::VersionMismatch { .. }));
         assert_eq!(
             mismatch.to_string(),
             "version mismatch: rockspec declares 1.2.0-1, BUILD declares 1.2.1"
@@ -460,10 +444,7 @@ mod tests {
         let mismatch_next = luarocks_check_identity(&identity, "other", "").expect_err("package");
         assert!(matches!(
             mismatch_next,
-            LuarocksError::PackageMismatch {
-                actual: _,
-                expected: _
-            }
+            LuarocksError::PackageMismatch { .. }
         ));
         assert_eq!(
             mismatch_next.to_string(),
@@ -476,21 +457,14 @@ mod tests {
         let dir = scratch_dir();
         let wrong = write_rockspec(dir.path(), "demo-1.3.0-1.rockspec", ROCKSPEC);
         let name = luarocks_read_identity(&wrong).expect_err("name");
-        assert!(matches!(
-            name,
-            LuarocksError::FileName {
-                file_name: _,
-                package: _,
-                version: _
-            }
-        ));
+        assert!(matches!(name, LuarocksError::FileName { .. }));
         assert_eq!(
             name.to_string(),
             "demo-1.3.0-1.rockspec declares demo 1.2.0-1; the file must be named demo-1.2.0-1.rockspec"
         );
         let bare = write_rockspec(dir.path(), "demo-1.rockspec", "package = \"demo\"\n");
         let version = luarocks_read_identity(&bare).expect_err("version");
-        assert!(matches!(version, LuarocksError::NoVersion { file_name: _ }));
+        assert!(matches!(version, LuarocksError::NoVersion { .. }));
         assert_eq!(
             version.to_string(),
             "demo-1.rockspec has no top-level version string"
@@ -498,14 +472,11 @@ mod tests {
         let unnamed = write_rockspec(dir.path(), "demo-2.rockspec", "version = \"2\"\n");
         assert!(matches!(
             luarocks_read_identity(&unnamed).expect_err("package"),
-            LuarocksError::NoPackage { file_name: _ }
+            LuarocksError::NoPackage { .. }
         ));
         let other = write_rockspec(dir.path(), "demo.txt", ROCKSPEC);
         let suffix = luarocks_read_identity(&other).expect_err("suffix");
-        assert!(matches!(
-            suffix,
-            LuarocksError::NotRockspec { file_name: _ }
-        ));
+        assert!(matches!(suffix, LuarocksError::NotRockspec { .. }));
         assert_eq!(suffix.to_string(), "demo.txt is not a .rockspec file");
         let missing = dir.path().join("missing-1.0-1.rockspec");
         let error = luarocks_read_identity(&missing).expect_err("missing");

@@ -574,9 +574,9 @@ mod tests {
             classify(&destination).expect("destination"),
             EntryKind::Missing
         );
-        let err = materialize_file(scratch.path(), &destination, LinkPolicy::LinkOrCopy)
+        let dir_err = materialize_file(scratch.path(), &destination, LinkPolicy::LinkOrCopy)
             .expect_err("directory source");
-        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(dir_err.kind(), io::ErrorKind::InvalidInput);
         scratch.close().expect("cleanup");
     }
 
@@ -695,8 +695,8 @@ mod tests {
         let dir = scratch.path().join("tree");
         fs::create_dir_all(&dir).expect("tree");
         fs::write(dir.join("inner"), b"x\n").expect("inner");
-        let err = remove_managed(&dir).expect_err("a tree is never removed");
-        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        let tree_err = remove_managed(&dir).expect_err("a tree is never removed");
+        assert_eq!(tree_err.kind(), io::ErrorKind::InvalidInput);
         assert!(dir.join("inner").exists(), "the tree survives");
         scratch.close().expect("cleanup");
     }

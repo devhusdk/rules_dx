@@ -10,14 +10,14 @@ pub fn parse_hex_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
         .map_err(|error| DxError::failure(format!("invalid hex lock: {error}")))?;
     let packages = value
         .get("packages")
-        .and_then(|json| json.as_array())
+        .and_then(serde_json::Value::as_array)
         .ok_or_else(|| DxError::failure("invalid hex lock: missing packages"))?;
     let mut out = Vec::new();
     for package in packages {
         let field = |key: &str| {
             package
                 .get(key)
-                .and_then(|json| json.as_str())
+                .and_then(serde_json::Value::as_str)
                 .unwrap_or("")
                 .trim()
         };

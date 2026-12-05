@@ -33,7 +33,7 @@ pub fn parse_ghc(
             Some("Warning") => ToolSeverity::Warning,
             _ => continue,
         };
-        let message = object
+        let joined = object
             .get("message")
             .and_then(Value::as_array)
             .map(|lines| {
@@ -44,7 +44,7 @@ pub fn parse_ghc(
                     .join(" ")
             })
             .unwrap_or_default();
-        let message = message.split_whitespace().collect::<Vec<_>>().join(" ");
+        let message = joined.split_whitespace().collect::<Vec<_>>().join(" ");
         if message.is_empty() {
             return Err(ParseError::shape(TOOL, format!("malformed message: {raw}")));
         }
@@ -64,14 +64,14 @@ pub fn parse_ghc(
         let Some((path, line, column)) = located else {
             if severity == ToolSeverity::Error {
                 return Err(ParseError::UnknownFile {
-                    tool: TOOL,
                     path: "an error without a source span".to_owned(),
+                    tool: TOOL,
                 });
             }
             continue;
         };
-        let name = native_slashes(path);
-        let name = name.strip_prefix("./").unwrap_or(&name);
+        let native = native_slashes(path);
+        let name = native.strip_prefix("./").unwrap_or(&native);
         let Some(file) = files
             .iter()
             .copied()
@@ -79,8 +79,8 @@ pub fn parse_ghc(
         else {
             if severity == ToolSeverity::Error {
                 return Err(ParseError::UnknownFile {
-                    tool: TOOL,
                     path: name.to_owned(),
+                    tool: TOOL,
                 });
             }
             continue;
@@ -109,11 +109,11 @@ pub fn parse_ghc(
     Ok(found)
 }
 
-fn native_slashes(path: &str) -> std::borrow::Cow<'_, str> {
+fn native_slashes(path: &str) -> alloc::borrow::Cow<'_, str> {
     if cfg!(windows) && path.contains('\\') {
-        std::borrow::Cow::Owned(path.replace('\\', "/"))
+        alloc::borrow::Cow::Owned(path.replace('\\', "/"))
     } else {
-        std::borrow::Cow::Borrowed(path)
+        alloc::borrow::Cow::Borrowed(path)
     }
 }
 

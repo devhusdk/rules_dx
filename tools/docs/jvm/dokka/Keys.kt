@@ -47,18 +47,14 @@ internal object Keys {
 
     /** The key of a documentation link target, or null when it is not a declaration. */
     fun linkTarget(dri: DRI): String? {
-        if (dri.target !is PointingToDeclaration) {
-            return null
-        }
         val callable = dri.callable
-        if (callable == null) {
-            return classQualified(dri).ifEmpty { null }
+        return when {
+            dri.target !is PointingToDeclaration -> null
+            callable == null -> classQualified(dri).ifEmpty { null }
+            callable.isProperty ->
+                qualified(dri).let { base -> callable.receiver?.let { "$base@${erased(it)}" } ?: base }
+            else -> qualified(dri) + "(" + overload(callable).joinToString(",") + ")"
         }
-        val base = qualified(dri)
-        if (callable.isProperty) {
-            return callable.receiver?.let { "$base@${erased(it)}" } ?: base
-        }
-        return base + "(" + overload(callable).joinToString(",") + ")"
     }
 
     private fun join(left: String, right: String?): String =

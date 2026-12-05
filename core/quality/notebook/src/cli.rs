@@ -105,7 +105,7 @@ mod tests {
         let store: RefCell<HashMap<String, String>> = RefCell::new(
             files
                 .iter()
-                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .map(|&(key, value)| (key.to_owned(), value.to_owned()))
                 .collect(),
         );
         let mut out = Vec::new();
@@ -161,7 +161,7 @@ mod tests {
         ] {
             let (code, _, err, _) = run(&args, &[("bad.ipynb", "{")]);
             assert_eq!(code, 2, "{args:?}");
-            assert_ne!(err, [] as [std::string::String; 0]);
+            assert!(!err.is_empty(), "{args:?}");
         }
     }
 }

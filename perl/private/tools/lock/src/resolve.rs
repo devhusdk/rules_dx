@@ -194,15 +194,15 @@ pub fn packages(manifest: &str, snapshot: &str) -> Result<Vec<Package>, Error> {
                 .map(|dep| (*dep).to_owned())
                 .collect();
             Package {
-                name: name.to_owned(),
-                version: version.to_owned(),
                 archives: vec![Archive {
-                    urls: vec![format!("{SOURCE}{}", distribution.pathname)],
                     strip_prefix: distribution.key.clone(),
+                    urls: vec![format!("{SOURCE}{}", distribution.pathname)],
                     ..Archive::default()
                 }],
                 deps: deps.into_iter().collect(),
+                name: name.to_owned(),
                 provides: distribution.provides.clone(),
+                version: version.to_owned(),
                 ..Package::default()
             }
         })

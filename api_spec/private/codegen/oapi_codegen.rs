@@ -18,9 +18,9 @@ fn parse(args: &[String]) -> Result<Args, String> {
     };
     Ok(Args {
         go: PathBuf::from(go),
-        tool: PathBuf::from(tool),
         out: PathBuf::from(out),
         rest: rest.to_vec(),
+        tool: PathBuf::from(tool),
     })
 }
 
@@ -59,10 +59,10 @@ fn generate(args: &Args, cwd: &Path, scratch: &Path) -> Result<i32, String> {
 }
 
 fn run(args: &[String]) -> Result<i32, String> {
-    let args = parse(args)?;
+    let parsed = parse(args)?;
     let cwd = env::current_dir().map_err(|error| format!("current directory: {error}"))?;
-    let scratch = scratch_dir(&cwd, &args.out);
-    let result = generate(&args, &cwd, &scratch);
+    let scratch = scratch_dir(&cwd, &parsed.out);
+    let result = generate(&parsed, &cwd, &scratch);
     let removed = match fs::remove_dir_all(&scratch) {
         Err(error) if error.kind() != ErrorKind::NotFound => {
             Err(format!("{}: {error}", scratch.display()))
@@ -106,9 +106,9 @@ mod tests {
             args,
             Args {
                 go: PathBuf::from("sdk/bin/go"),
-                tool: PathBuf::from("tool"),
                 out: PathBuf::from("pkg/out.go"),
                 rest: strings(&["-package", "p"]),
+                tool: PathBuf::from("tool"),
             }
         );
     }

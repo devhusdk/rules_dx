@@ -186,8 +186,8 @@ pub fn graphql_url(api: &str) -> String {
 #[inline]
 pub fn repo_slug(remote: &str) -> Option<String> {
     let trimmed = remote.trim().trim_end_matches('/');
-    let trimmed = trimmed.strip_suffix(".git").unwrap_or(trimmed);
-    let mut parts = trimmed.rsplit(['/', ':']);
+    let without_git = trimmed.strip_suffix(".git").unwrap_or(trimmed);
+    let mut parts = without_git.rsplit(['/', ':']);
     let name = parts.next().filter(|part| !part.is_empty())?;
     let owner = parts.next().filter(|part| !part.is_empty())?;
     Some(format!("{owner}/{name}"))

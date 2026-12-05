@@ -20,12 +20,12 @@ pub fn outdated(
         let Ok(root) = serde_json::from_str::<Value>(text) else {
             continue;
         };
-        let pins = root
+        for pin in root
             .get("pins")
             .and_then(Value::as_array)
-            .map(Vec::as_slice)
-            .unwrap_or(&[]);
-        for pin in pins {
+            .into_iter()
+            .flatten()
+        {
             let (Some(location), Some(current)) = (
                 pin.get("location").and_then(Value::as_str),
                 pin.get("state")
@@ -42,9 +42,9 @@ pub fn outdated(
                 continue;
             };
             let error = |reason: String| LookupError {
-                set: set.to_owned(),
                 package: package.clone(),
                 reason,
+                set: set.to_owned(),
             };
             let Ok(current_version) = Version::parse(current) else {
                 found
@@ -67,13 +67,13 @@ pub fn outdated(
             }
             let prefix = if tag.starts_with('v') { "v" } else { "" };
             found.candidates.push(Candidate {
-                set: set.to_owned(),
-                package: package.clone(),
                 current: current.to_owned(),
                 latest: latest.to_string(),
-                published: None,
+                package: package.clone(),
                 prerelease: !latest.pre.is_empty(),
+                published: None,
                 repo: Some(repo),
+                set: set.to_owned(),
                 tags: Some((format!("{prefix}{current}"), tag)),
             });
         }
@@ -101,7 +101,7 @@ fn newest(body: &str, prereleases: bool) -> Option<(Version, String)> {
     let tags: Value = serde_json::from_str(body).ok()?;
     tags.as_array()?
         .iter()
-        .filter_map(|tag| tag["name"].as_str())
+        .filter_map(|tag| tag.get("name").and_then(Value::as_str))
         .filter_map(|tag| {
             let version = Version::parse(tag.strip_prefix('v').unwrap_or(tag)).ok()?;
             (prereleases || version.pre.is_empty()).then(|| (version, tag.to_owned()))

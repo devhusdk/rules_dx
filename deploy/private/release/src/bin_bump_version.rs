@@ -2,7 +2,7 @@
 
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process::capture::{DEFAULT_TIMEOUT, RunError, run_checked};
-use std::fmt;
+use core::fmt;
 use std::path::{Path, PathBuf};
 
 const USAGE: &str = "usage: bazel run //deploy/private/release:bump_version -- <version> [--workflow-ref <commit>]\n\nSets the rules_dx version, empties the PINS of the old version in cli/prebuilt/pins.bzl, sets the version in .dx/pins and in the rules_dx bazel_dep of every <dir>/tests/consumer/consumer.MODULE.bazel, sets the starter workflow pin and the assert-no-secret, remote-cache-helper and free-disk-report action pins in every file that carries them and refreshes tools/ci/starter_pin.sha256 from the workflows in the checkout, then refreshes MODULE.bazel.lock.\n--workflow-ref defaults to origin/main, must have the affected_on_pr input and must carry the assert-no-secret, remote-cache-helper and free-disk-report actions.";
@@ -164,11 +164,7 @@ impl fmt::Display for BumpError {
             Self::DigestInput(source) => write!(f, "{DIGEST_RECORD}: {source}"),
             Self::Io(source) => write!(f, "{source}"),
             Self::Git { args, source } => write!(f, "git {args}: {source}"),
-            Self::MissingInput {
-                commit,
-                file,
-                source: _,
-            } => write!(f, "{commit} has no {file}"),
+            Self::MissingInput { commit, file, .. } => write!(f, "{commit} has no {file}"),
             Self::NoAffectedOnPr { commit } => write!(
                 f,
                 "{commit} has no affected_on_pr input in {CONSUMER_WORKFLOW}"
@@ -185,22 +181,28 @@ impl fmt::Display for BumpError {
 }
 
 impl core::error::Error for BumpError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::DigestInput(source) | Self::Io(source) => Some(source),
-            Self::Git { source, args: _ }
-            | Self::MissingInput {
-                source,
-                commit: _,
-                file: _,
-            } => Some(source),
-            Self::Version { version: _ }
-            | Self::Commit { commit: _ }
-            | Self::NoMarker { file: _, marker: _ }
-            | Self::DigestLine { line: _ }
-            | Self::NoAffectedOnPr { commit: _ }
+            Self::Git { source, .. }
+            | Self::MissingInput { source, .. } => Some(source),
+            Self::Version { .. }
+            | Self::Commit { .. }
+            | Self::NoMarker { .. }
+            | Self::DigestLine { .. }
+            | Self::NoAffectedOnPr { .. }
             | Self::WorkflowRefValue
-            | Self::Unexpected { arg: _ }
+            | Self::Unexpected { .. }
             | Self::Usage
             | Self::Lock(_)
             | Self::Workspace => None,
@@ -639,7 +641,7 @@ mod tests {
         fixture(dir.path());
         for bad in ["1.2", "v1.2.3", "01.2.3", "1.2.x", "1.2.3-", ""] {
             let error = bump(dir.path(), bad, NEW).unwrap_err();
-            assert!(matches!(error, BumpError::Version { version: _ }), "{bad}");
+            assert!(matches!(error, BumpError::Version { .. }), "{bad}");
             assert_eq!(
                 error.to_string(),
                 format!("`{bad}` is not a version like 1.2.3")
@@ -647,7 +649,7 @@ mod tests {
         }
         assert!(valid_version("1.2.3-rc.1"));
         let error = bump(dir.path(), "1.2.3", "abc").unwrap_err();
-        assert!(matches!(error, BumpError::Commit { commit: _ }));
+        assert!(matches!(error, BumpError::Commit { .. }));
         assert_eq!(error.to_string(), "`abc` is not a 40 character commit");
         assert!(read(dir.path(), "cli/prebuilt/pins.bzl").contains("\"linux_x86_64\": \"00\""));
     }
@@ -669,7 +671,7 @@ mod tests {
         assert!(
             matches!(
                 error,
-                BumpError::Io(PathIoError::Read { path: _, source: _ })
+                BumpError::Io(PathIoError::Read { .. })
             ),
             "{error}"
         );
@@ -683,7 +685,7 @@ mod tests {
         fs::write(dir.path().join("cli/prebuilt/pins.bzl"), "x\n").unwrap();
         let error = bump(dir.path(), "1.2.3", NEW).unwrap_err();
         assert!(
-            matches!(error, BumpError::NoMarker { file: _, marker: _ }),
+            matches!(error, BumpError::NoMarker { .. }),
             "{error}"
         );
         assert_eq!(
@@ -711,7 +713,7 @@ mod tests {
         .unwrap();
         let error = bump(dir.path(), "1.2.3", NEW).unwrap_err();
         assert!(
-            matches!(error, BumpError::NoMarker { file: _, marker: _ }),
+            matches!(error, BumpError::NoMarker { .. }),
             "{error}"
         );
         assert_eq!(
@@ -727,7 +729,7 @@ mod tests {
         fs::write(dir.path().join(DIGEST_RECORD), "nospace\n").unwrap();
         let error = bump(dir.path(), "1.2.3", NEW).unwrap_err();
         assert!(
-            matches!(error, BumpError::DigestLine { line: _ }),
+            matches!(error, BumpError::DigestLine { .. }),
             "{error}"
         );
         assert_eq!(
@@ -744,7 +746,7 @@ mod tests {
         assert!(matches!(error, BumpError::WorkflowRefValue));
         assert_eq!(error.to_string(), "--workflow-ref needs a commit");
         let error = run(&args(&["--bogus"]), root.clone()).unwrap_err();
-        assert!(matches!(error, BumpError::Unexpected { arg: _ }));
+        assert!(matches!(error, BumpError::Unexpected { .. }));
         assert_eq!(
             error.to_string(),
             format!("unexpected argument `--bogus`\n{USAGE}")
@@ -759,7 +761,7 @@ mod tests {
             "BUILD_WORKSPACE_DIRECTORY must be an absolute path (run with bazel run)"
         );
         let error = run(&args(&["1.2"]), root).unwrap_err();
-        assert!(matches!(error, BumpError::Version { version: _ }));
+        assert!(matches!(error, BumpError::Version { .. }));
         assert_eq!(error.to_string(), "`1.2` is not a version like 1.2.3");
     }
 }

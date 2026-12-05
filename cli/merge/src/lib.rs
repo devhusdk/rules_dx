@@ -14,14 +14,12 @@ pub mod yaml_scalar;
 /// Error.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// `OrphanedMarker`.
-    /// `OrphanedMarker`.
-    /// `OrphanedMarker`.
-    #[error("found {begin} without {end}")]
-    OrphanedMarker { begin: String, end: String },
     /// Jsonc.
     #[error("not valid JSONC: {0}")]
     Jsonc(String),
+    /// `OrphanedMarker`.
+    #[error("found {begin} without {end}")]
+    OrphanedMarker { begin: String, end: String },
     /// `WrongType`.
     #[error("`{0}` has the wrong type")]
     WrongType(String),

@@ -19,16 +19,16 @@ struct Report {
 
 #[derive(Debug, Deserialize)]
 struct Problem {
-    message: String,
     code: String,
     location: Option<Location>,
+    message: String,
 }
 
 #[derive(Debug, Deserialize)]
 struct Location {
+    col: u64,
     file: String,
     row: u64,
-    col: u64,
 }
 
 /// Parses opa fmt.
@@ -85,13 +85,13 @@ pub fn parse_opa_fmt(
         let Some(rest) = line.strip_prefix(&prefix) else {
             continue;
         };
-        let Some((row, rest)) = rest.split_once(": ") else {
+        let Some((row, detail)) = rest.split_once(": ") else {
             continue;
         };
-        let Ok(row) = row.parse::<u64>() else {
+        let Ok(row_number) = row.parse::<u64>() else {
             continue;
         };
-        let Some(message) = rest.strip_prefix(&format!("{PARSE_RULE}: ")) else {
+        let Some(message) = detail.strip_prefix(&format!("{PARSE_RULE}: ")) else {
             continue;
         };
         findings.push(finding(
@@ -101,7 +101,7 @@ pub fn parse_opa_fmt(
             message.to_owned(),
             ToolSeverity::Error,
             TextPosition {
-                line: row,
+                line: row_number,
                 column: 1,
             },
             ColumnEncoding::Scalars,
@@ -143,8 +143,8 @@ pub fn parse_opa_check(
         }
         Some(1) => {
             let report: Report = serde_json::from_str(err).map_err(|source| ParseError::Json {
-                tool: TOOL,
                 detail: source.to_string(),
+                tool: TOOL,
             })?;
             if report.errors.is_empty() {
                 return Err(ParseError::shape(TOOL, "exit 1 without errors"));

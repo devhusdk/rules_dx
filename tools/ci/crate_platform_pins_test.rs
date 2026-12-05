@@ -190,7 +190,7 @@ mod tests {
                 .find(|&(name, _)| name == condition)
                 .map_or_else(
                     || panic!("{LOCKFILE} records no {condition} condition"),
-                    |(_, triples)| triples.as_slice(),
+                    |entry| entry.1.as_slice(),
                 );
             assert_eq!(
                 actual, expected,
@@ -205,7 +205,7 @@ mod tests {
         let msvc = "target_env = \"msvc\"";
         let matching: Vec<(String, Vec<String>)> = conditions()
             .into_iter()
-            .filter(|(condition, _)| condition.contains(arm) && condition.contains(msvc))
+            .filter(|entry| entry.0.contains(arm) && entry.0.contains(msvc))
             .collect();
         assert!(
             !matching.is_empty(),

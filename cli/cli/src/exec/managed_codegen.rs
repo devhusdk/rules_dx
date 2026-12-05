@@ -1,6 +1,9 @@
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::*;
+    use super::super::test_support::{
+        Harness, codegen_entry, codegen_replacement_entry, managed_shard_bep,
+        managed_stage_fixture, set_mode,
+    };
     use super::*;
     use dx_path::state;
     use dx_setup::{GENERATED_DIR_NAME, read_current_pair};

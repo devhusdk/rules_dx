@@ -2,7 +2,9 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::{self, Write as _};
 use std::fs;
+use std::io::{self, Write as _};
 
 use dx_lock::{
     Archive, Download as _, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
@@ -102,11 +104,11 @@ fn skip_line(chars: &mut impl Iterator<Item = char>, out: &mut String) {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Token {
-    Word(String),
-    Text(String),
-    Open,
     Close,
     Equals,
+    Open,
+    Text(String),
+    Word(String),
 }
 
 fn tokens(text: &str) -> Vec<Token> {
@@ -128,8 +130,8 @@ fn tokens(text: &str) -> Vec<Token> {
                 }
                 out.push(Token::Text(value));
             }
-            c if c.is_ascii_alphanumeric() || c == '_' || c == '-' => {
-                let mut word = c.to_string();
+            ch if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' => {
+                let mut word = ch.to_string();
                 while let Some(&next) = chars.peek() {
                     if next.is_ascii_alphanumeric() || next == '_' || next == '-' {
                         word.push(next);
@@ -149,21 +151,21 @@ fn tokens(text: &str) -> Vec<Token> {
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 /// The requirement.
 pub struct Requirement {
-    /// The source.
-    pub source: String,
     /// The constraint.
     pub constraint: String,
+    /// The source.
+    pub source: String,
 }
 
 fn source_address(name: &str, source: Option<&str>) -> Result<String, Error> {
-    let source = source.map_or_else(|| format!("hashicorp/{name}"), str::to_owned);
-    let parts: Vec<&str> = source.split('/').collect();
+    let declared = source.map_or_else(|| format!("hashicorp/{name}"), str::to_owned);
+    let parts: Vec<&str> = declared.split('/').collect();
     let full = match parts.as_slice() {
         [namespace, kind] => format!("{HOST}/{namespace}/{kind}"),
-        [host, _, _] if *host == HOST => source.clone(),
+        [host, _, _] if *host == HOST => declared.clone(),
         _ => {
             return Err(Error::new(format!(
-                "provider {name}: source {source:?} is not NAMESPACE/TYPE or {HOST}/NAMESPACE/TYPE"
+                "provider {name}: source {declared:?} is not NAMESPACE/TYPE or {HOST}/NAMESPACE/TYPE"
             )));
         }
     };
@@ -177,7 +179,7 @@ fn source_address(name: &str, source: Option<&str>) -> Result<String, Error> {
         Ok(full)
     } else {
         Err(Error::new(format!(
-            "provider {name}: source {source:?} has an invalid segment"
+            "provider {name}: source {declared:?} has an invalid segment"
         )))
     }
 }
@@ -199,12 +201,12 @@ pub fn requirements(text: &str) -> Result<Vec<Requirement>, Error> {
         if tokens.get(start) != Some(&Token::Open) {
             continue;
         }
-        let mut depth = 1;
+        let mut depth = 1_i32;
         let mut cursor = start + 1;
         let mut block = Vec::new();
         while let Some(token) = tokens.get(cursor) {
             cursor += 1;
-            match token {
+            match *token {
                 Token::Open => depth += 1,
                 Token::Close => depth -= 1,
                 Token::Word(_) | Token::Text(_) | Token::Equals => {}
@@ -223,30 +225,30 @@ pub fn requirements(text: &str) -> Result<Vec<Requirement>, Error> {
 fn entries(block: &[Token]) -> Result<Vec<Requirement>, Error> {
     let mut out = Vec::new();
     let mut cursor = 0;
-    while let Some(Token::Word(name)) = block.get(cursor) {
+    while let Some(&Token::Word(ref name)) = block.get(cursor) {
         if block.get(cursor + 1) != Some(&Token::Equals) {
             cursor += 1;
             continue;
         }
         match block.get(cursor + 2) {
-            Some(Token::Text(constraint)) => {
+            Some(&Token::Text(ref constraint)) => {
                 out.push(Requirement {
-                    source: source_address(name, None)?,
                     constraint: constraint.clone(),
+                    source: source_address(name, None)?,
                 });
                 cursor += 3;
             }
-            Some(Token::Open) => {
+            Some(&Token::Open) => {
                 let mut source = None;
                 let mut constraint = String::new();
-                let mut depth = 1;
+                let mut depth = 1_i32;
                 cursor += 3;
                 while let Some(token) = block.get(cursor) {
-                    match token {
+                    match *token {
                         Token::Open => depth += 1,
                         Token::Close => depth -= 1,
-                        Token::Word(key) if depth == 1 => {
-                            if let (Some(Token::Equals), Some(Token::Text(value))) =
+                        Token::Word(ref key) if depth == 1 => {
+                            if let (Some(&Token::Equals), Some(&Token::Text(ref value))) =
                                 (block.get(cursor + 1), block.get(cursor + 2))
                             {
                                 match key.as_str() {
@@ -264,8 +266,8 @@ fn entries(block: &[Token]) -> Result<Vec<Requirement>, Error> {
                     }
                 }
                 out.push(Requirement {
-                    source: source_address(name, source.as_deref())?,
                     constraint,
+                    source: source_address(name, source.as_deref())?,
                 });
             }
             _ => cursor += 1,
@@ -332,6 +334,11 @@ pub struct Terraform<'a> {
 }
 
 impl<'a> Terraform<'a> {
+    fn api(source: &str) -> String {
+        let path = source.strip_prefix(&format!("{HOST}/")).unwrap_or(source);
+        format!("https://{HOST}/v1/providers/{path}")
+    }
+
     #[must_use]
     /// Implements new.
     #[inline]
@@ -340,6 +347,41 @@ impl<'a> Terraform<'a> {
             registry,
             state: hub.state.clone().unwrap_or_default(),
         }
+    }
+
+    fn package(&self, source: &str, constraint: &str) -> Result<Package, Error> {
+        let (version, platforms) = self
+            .version(source, constraint)
+            .map_err(|error| Error::new(format!("{source}: {error}")))?;
+        let mut archives = Vec::new();
+        for (os, arch) in platforms {
+            let url = format!("{}/{version}/download/{os}/{arch}", Self::api(source));
+            let download = json(&self.registry.get(&url)?, &url)?;
+            let link = text(&download, "download_url", &url)?;
+            if !link.starts_with("https://") {
+                return Err(Error::new(format!(
+                    "{url}: download_url {link:?} is not https"
+                )));
+            }
+            let platform = PLATFORMS
+                .iter()
+                .find_map(|&(o, a, platform)| (o == os && a == arch).then_some(platform))
+                .unwrap_or_default();
+            archives.push(Archive {
+                platform: platform.to_owned(),
+                sha256: text(&download, "shasum", &url)?.to_owned(),
+                urls: vec![link.to_owned()],
+                ..Archive::default()
+            });
+        }
+        archives.sort_by(|a, b| a.platform.cmp(&b.platform));
+        Ok(Package {
+            archives,
+            name: source.to_owned(),
+            provides: vec![source.to_owned()],
+            version,
+            ..Package::default()
+        })
     }
 
     #[must_use]
@@ -351,11 +393,6 @@ impl<'a> Terraform<'a> {
             manifest: vec![hub.manifest.clone()],
             state: hub.state.iter().cloned().collect(),
         }
-    }
-
-    fn api(source: &str) -> String {
-        let path = source.strip_prefix(&format!("{HOST}/")).unwrap_or(source);
-        format!("https://{HOST}/v1/providers/{path}")
     }
 
     fn version(
@@ -388,11 +425,11 @@ impl<'a> Terraform<'a> {
                     let arch = platform.get("arch")?.as_str()?;
                     PLATFORMS
                         .iter()
-                        .any(|(o, a, _)| *o == os && *a == arch)
+                        .any(|&(o, a, _)| o == os && a == arch)
                         .then(|| (os.to_owned(), arch.to_owned()))
                 })
                 .collect();
-            if !platforms.is_empty() && best.as_ref().is_none_or(|(have, _, _)| parsed > *have) {
+            if !platforms.is_empty() && best.as_ref().is_none_or(|candidate| parsed > candidate.0) {
                 best = Some((parsed, version.to_owned(), platforms));
             }
         }
@@ -402,41 +439,6 @@ impl<'a> Terraform<'a> {
                     "{source}: no release satisfies {constraint:?} for a supported platform"
                 ))
             })
-    }
-
-    fn package(&self, source: &str, constraint: &str) -> Result<Package, Error> {
-        let (version, platforms) = self
-            .version(source, constraint)
-            .map_err(|error| Error::new(format!("{source}: {error}")))?;
-        let mut archives = Vec::new();
-        for (os, arch) in platforms {
-            let url = format!("{}/{version}/download/{os}/{arch}", Self::api(source));
-            let download = json(&self.registry.get(&url)?, &url)?;
-            let link = text(&download, "download_url", &url)?;
-            if !link.starts_with("https://") {
-                return Err(Error::new(format!(
-                    "{url}: download_url {link:?} is not https"
-                )));
-            }
-            let platform = PLATFORMS
-                .iter()
-                .find_map(|(o, a, platform)| (*o == os && *a == arch).then_some(*platform))
-                .unwrap_or_default();
-            archives.push(Archive {
-                urls: vec![link.to_owned()],
-                sha256: text(&download, "shasum", &url)?.to_owned(),
-                platform: platform.to_owned(),
-                ..Archive::default()
-            });
-        }
-        archives.sort_by(|a, b| a.platform.cmp(&b.platform));
-        Ok(Package {
-            archives,
-            provides: vec![source.to_owned()],
-            name: source.to_owned(),
-            version,
-            ..Package::default()
-        })
     }
 }
 
@@ -477,13 +479,15 @@ pub fn state(packages: &[Package], constraints: &BTreeMap<String, BTreeSet<Strin
     let mut out =
         String::from("# This file is maintained automatically by the terraform lock step.\n");
     for package in packages {
-        out.push_str(&format!(
+        let _provider: fmt::Result = write!(
+            out,
             "\nprovider \"{}\" {{\n  version = \"{}\"\n",
             package.name, package.version
-        ));
+        );
         if let Some(set) = constraints.get(&package.name).filter(|set| !set.is_empty()) {
             let joined: Vec<&str> = set.iter().map(String::as_str).collect();
-            out.push_str(&format!("  constraints = \"{}\"\n", joined.join(", ")));
+            let _constraints: fmt::Result =
+                write!(out, "  constraints = \"{}\"\n", joined.join(", "));
         }
         let hashes: BTreeSet<String> = package
             .archives
@@ -492,7 +496,7 @@ pub fn state(packages: &[Package], constraints: &BTreeMap<String, BTreeSet<Strin
             .collect();
         out.push_str("  hashes = [\n");
         for hash in hashes {
-            out.push_str(&format!("    \"{hash}\",\n"));
+            let _hash: fmt::Result = write!(out, "    \"{hash}\",\n");
         }
         out.push_str("  ]\n}\n");
     }
@@ -511,7 +515,7 @@ fn pinned(scratch: &Scratch, state: &str) -> BTreeMap<String, String> {
         if *token != Token::Word("provider".to_owned()) {
             continue;
         }
-        if let (Some(Token::Text(source)), Some(Token::Open)) =
+        if let (Some(&Token::Text(ref source)), Some(&Token::Open)) =
             (tokens.get(cursor), tokens.get(cursor + 1))
         {
             let mut probe = cursor + 2;
@@ -519,7 +523,7 @@ fn pinned(scratch: &Scratch, state: &str) -> BTreeMap<String, String> {
                 if *next == Token::Close {
                     break;
                 }
-                if let (Token::Word(key), Some(Token::Equals), Some(Token::Text(value))) =
+                if let (&Token::Word(ref key), Some(&Token::Equals), Some(&Token::Text(ref value))) =
                     (next, tokens.get(probe + 1), tokens.get(probe + 2))
                     && key == "version"
                 {
@@ -566,6 +570,11 @@ impl Resolver for Terraform<'_> {
             packages,
         })
     }
+
+    #[inline]
+    fn sources(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// Implements run process.
@@ -573,7 +582,7 @@ impl Resolver for Terraform<'_> {
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("terraform") else {
-        eprintln!("terraform has no registry entry");
+        drop(writeln!(io::stderr(), "terraform has no registry entry"));
         return 2;
     };
     let spec = Terraform::spec(hub);

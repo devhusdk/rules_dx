@@ -256,7 +256,9 @@ fn has_kwargs(params: &[FunctionParamInfo]) -> bool {
         .any(|param| param.role() == FunctionParamRole::ParamRoleKwargs)
 }
 
-fn forwards_by_function(forwards_json: &str) -> Result<BTreeMap<String, Forwards>, Box<dyn Error>> {
+fn forwards_by_function(
+    forwards_json: &str,
+) -> Result<BTreeMap<String, Forwards>, Box<dyn Error>> {
     let records: Vec<Forward> = serde_json::from_str(forwards_json)?;
     let mut forwards: BTreeMap<String, Forwards> = BTreeMap::new();
     for record in records {
@@ -407,7 +409,7 @@ fn lists_public(visibility: &Arg) -> bool {
         Arg::List(ref items) => items
             .iter()
             .any(|item| matches!(*item, Arg::Str(ref text) if text.value == PUBLIC)),
-        Arg::Str(_) | Arg::Dict(_) | Arg::Computed { line: _ } => false,
+        Arg::Str(_) | Arg::Dict(_) | Arg::Computed { .. } => false,
     }
 }
 
@@ -429,7 +431,7 @@ fn flag_row(package: &str, name: &str, call: &Call) -> String {
         .or_else(|| call.arg("actual"))
         .map_or_else(String::new, |value| {
             // Quoted so the page reader takes the whole note as the default.
-            if matches!(*value, Arg::Computed { line: _ }) {
+            if matches!(*value, Arg::Computed { .. }) {
                 format!("{:?}", literal(value))
             } else {
                 literal(value)

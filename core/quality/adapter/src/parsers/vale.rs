@@ -7,16 +7,16 @@ use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
 struct ValeAlert {
-    #[serde(rename = "Span")]
-    span: Vec<u64>,
     #[serde(rename = "Check")]
     check: String,
+    #[serde(rename = "Line")]
+    line: u64,
     #[serde(rename = "Message")]
     message: String,
     #[serde(rename = "Severity")]
     severity: String,
-    #[serde(rename = "Line")]
-    line: u64,
+    #[serde(rename = "Span")]
+    span: Vec<u64>,
 }
 
 fn vale_severity(level: &str) -> Result<ToolSeverity, ParseError> {
@@ -24,8 +24,8 @@ fn vale_severity(level: &str) -> Result<ToolSeverity, ParseError> {
         "error" | "warning" => Ok(ToolSeverity::Warning),
         "suggestion" => Ok(ToolSeverity::Info),
         _ => Err(ParseError::Shape {
-            tool: "vale",
             detail: format!("unknown severity: {level}"),
+            tool: "vale",
         }),
     }
 }
@@ -43,22 +43,22 @@ pub fn parse_vale(
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "vale";
     let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     if text.trim().is_empty() {
         return Err(ParseError::Json {
-            tool: TOOL,
             detail: "empty output".to_owned(),
+            tool: TOOL,
         });
     }
     let value: serde_json::Value = serde_json::from_str(text).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let report = value.as_object().ok_or_else(|| ParseError::Json {
-        tool: TOOL,
         detail: "top-level JSON is not an object".to_owned(),
+        tool: TOOL,
     })?;
     if let Some(code_value) = report.get("Code") {
         let detail = report
@@ -76,8 +76,8 @@ pub fn parse_vale(
                 .any(|converter| lowered.contains(converter))
         {
             return Err(ParseError::Incomplete {
-                tool: TOOL,
                 detail: format!("vale document converter failed: {}", detail.trim()),
+                tool: TOOL,
             });
         }
         return Err(ParseError::ValeConfig {
@@ -91,23 +91,23 @@ pub fn parse_vale(
         let checked = known(TOOL, files, path)?;
         let alerts: Vec<ValeAlert> =
             serde_json::from_value(report[path].clone()).map_err(|err| ParseError::Json {
-                tool: TOOL,
                 detail: err.to_string(),
+                tool: TOOL,
             })?;
         for alert in &alerts {
             let (start_column, end_column) = match alert.span.as_slice() {
                 [start, end] if *start >= 1 && *end >= *start => (*start, *end + 1),
                 _ => {
                     return Err(ParseError::Shape {
-                        tool: TOOL,
                         detail: format!("malformed span for {}: {:?}", alert.check, alert.span),
+                        tool: TOOL,
                     });
                 }
             };
             if alert.line == 0 {
                 return Err(ParseError::Shape {
-                    tool: TOOL,
                     detail: format!("zero line for {}", alert.check),
+                    tool: TOOL,
                 });
             }
             findings.push(FileFinding {
@@ -134,8 +134,8 @@ pub fn parse_vale(
     }
     if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {} with no parsed alerts", code_name(code)),
+            tool: TOOL,
         });
     }
     Ok(findings)
@@ -199,7 +199,7 @@ mod tests {
             &["/s/vale/doc.md"],
         )
         .expect_err("config error");
-        assert!(matches!(err, ParseError::ValeConfig { detail: _ }));
+        assert!(matches!(err, ParseError::ValeConfig { .. }));
         assert!(err.to_string().contains("nope.ini"));
         assert!(
             parse_vale(b"", Some(2i32), &["/s/vale/doc.md"])
@@ -220,7 +220,7 @@ mod tests {
             let err = parse_vale(envelope.as_bytes(), Some(2i32), &["/s/vale/doc.rst"])
                 .expect_err("converter failure");
             assert!(
-                matches!(err, ParseError::Incomplete { tool: _, detail: _ }),
+                matches!(err, ParseError::Incomplete { .. }),
                 "{err}"
             );
             assert!(err.to_string().contains(text.split(' ').next().unwrap()));
@@ -233,13 +233,13 @@ mod tests {
         let err = parse_vale(envelope.as_bytes(), Some(2i32), &["/s/vale/doc.rst"])
             .expect_err("converter failure");
         assert!(
-            matches!(err, ParseError::Incomplete { tool: _, detail: _ }),
+            matches!(err, ParseError::Incomplete { .. }),
             "{err}"
         );
         let config = r#"{"Code": "E100", "Text": "E100 [--config] Runtime error\n\npath '/s/nope.ini' does not exist"}"#;
         let err =
             parse_vale(config.as_bytes(), Some(2i32), &["/s/vale/doc.rst"]).expect_err("config");
-        assert!(matches!(err, ParseError::ValeConfig { detail: _ }), "{err}");
+        assert!(matches!(err, ParseError::ValeConfig { .. }), "{err}");
     }
 
     #[test]

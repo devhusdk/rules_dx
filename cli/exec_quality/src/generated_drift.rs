@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -27,16 +27,16 @@ pub(crate) fn findings(
     ) else {
         return Vec::new();
     };
-    let tracked: BTreeSet<String> = tracked
+    let tracked_paths: BTreeSet<String> = tracked
         .split(|byte| *byte == 0)
         .filter(|raw| !raw.is_empty())
         .map(|raw| String::from_utf8_lossy(raw).into_owned())
         .collect();
-    let mut found = pin_mismatch(workspace, &tracked);
+    let mut found = pin_mismatch(workspace, &tracked_paths);
     let Ok(planned) = dx_generate::plan(workspace, &mut dx_adopt::detected_families) else {
         return found;
     };
-    for path in &tracked {
+    for path in &tracked_paths {
         let Some(bytes) = planned.get(path) else {
             if rewritten.contains(path) {
                 found.push(drift(path, "is not rendered by the generator any more"));

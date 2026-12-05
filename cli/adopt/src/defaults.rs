@@ -34,6 +34,7 @@ pub enum BuildSlots {
 impl BuildSlots {
     /// Parse.
     #[inline]
+    #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         let lowered = text.trim().to_ascii_lowercase();
         match lowered.as_str() {
@@ -65,6 +66,7 @@ impl fmt::Display for BuildSlots {
 
 /// Parse wait.
 #[inline]
+#[must_use]
 pub fn parse_wait(value: &str) -> Option<Duration> {
     let lowered = value.trim().to_ascii_lowercase();
     let (digits, unit) = match lowered.chars().last()? {
@@ -82,6 +84,7 @@ pub fn parse_wait(value: &str) -> Option<Duration> {
 
 /// Env string.
 #[inline]
+#[must_use]
 pub fn env_string(get: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
     get(name).filter(|value| !value.is_empty())
 }

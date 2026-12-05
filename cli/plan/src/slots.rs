@@ -12,8 +12,10 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime};
+use alloc::sync::Arc;
+use std::sync::Mutex;
+use core::time::Duration;
+use std::time::{Instant, SystemTime};
 
 use crate::args::Command;
 use crate::args::tokenizer;
@@ -475,7 +477,11 @@ impl fmt::Display for Busy {
     }
 }
 
-impl error::Error for Busy {}
+impl error::Error for Busy {
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        None
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// The stop enum.

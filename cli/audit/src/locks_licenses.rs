@@ -28,10 +28,10 @@ pub fn cargo_licenses(cargo_bazel_text: &str, packages: &[LockedPackage]) -> Vec
                 .iter()
                 .filter(|package| package.set == "cargo")
                 .map(|package| LicensedPackage {
-                    name: package.name.clone(),
-                    version: package.version.clone(),
-                    set: package.set.clone(),
                     license: "UNKNOWN".to_owned(),
+                    name: package.name.clone(),
+                    set: package.set.clone(),
+                    version: package.version.clone(),
                 })
                 .collect();
         }
@@ -64,10 +64,10 @@ pub fn cargo_licenses(cargo_bazel_text: &str, packages: &[LockedPackage]) -> Vec
                 .cloned()
                 .unwrap_or_else(|| "UNKNOWN".to_owned());
             LicensedPackage {
-                name: package.name.clone(),
-                version: package.version.clone(),
-                set: package.set.clone(),
                 license,
+                name: package.name.clone(),
+                set: package.set.clone(),
+                version: package.version.clone(),
             }
         })
         .collect()
@@ -90,10 +90,10 @@ pub fn unknown_licenses(packages: &[LockedPackage], set: &str) -> Vec<LicensedPa
         .iter()
         .filter(|package| package.set == set)
         .map(|package| LicensedPackage {
-            name: package.name.clone(),
-            version: package.version.clone(),
-            set: package.set.clone(),
             license: "UNKNOWN".to_owned(),
+            name: package.name.clone(),
+            set: package.set.clone(),
+            version: package.version.clone(),
         })
         .collect()
 }
@@ -144,10 +144,10 @@ pub fn npm_licenses(package_lock_text: &str, packages: &[LockedPackage]) -> Vec<
                 .cloned()
                 .unwrap_or_else(|| "UNKNOWN".to_owned());
             LicensedPackage {
-                name: package.name.clone(),
-                version: package.version.clone(),
-                set: package.set.clone(),
                 license,
+                name: package.name.clone(),
+                set: package.set.clone(),
+                version: package.version.clone(),
             }
         })
         .collect()
@@ -176,10 +176,10 @@ pub fn inventory_licenses(
                 }
             }
             LicensedPackage {
-                name: package.name.clone(),
-                version: package.version.clone(),
-                set: package.set.clone(),
                 license,
+                name: package.name.clone(),
+                set: package.set.clone(),
+                version: package.version.clone(),
             }
         })
         .collect()

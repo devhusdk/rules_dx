@@ -1,8 +1,8 @@
 use super::*;
 
 const NO_XCODE: Placeholders<'_> = Placeholders {
-    execution_root: "/root",
     developer_dir: None,
+    execution_root: "/root",
     sdkroot: None,
 };
 
@@ -40,13 +40,13 @@ fn parse_reads_every_option_and_the_command() {
     assert_eq!(
         request,
         Request {
-            stdout: Some(PathBuf::from("o")),
-            stderr: Some(PathBuf::from("e")),
-            status: Some(PathBuf::from("s")),
-            ignore_exit: true,
+            command: strings(&["tool", "--stdout", "x"]),
             expand_bazel: true,
             fail: None,
-            command: strings(&["tool", "--stdout", "x"]),
+            ignore_exit: true,
+            status: Some(PathBuf::from("s")),
+            stderr: Some(PathBuf::from("e")),
+            stdout: Some(PathBuf::from("o")),
         }
     );
 }
@@ -78,8 +78,8 @@ fn parse_rejects_bad_arguments() {
 #[test]
 fn placeholders_expand_from_the_given_values() {
     let values = Placeholders {
-        execution_root: "/exec",
         developer_dir: Some("/dev"),
+        execution_root: "/exec",
         sdkroot: Some("/sdk"),
     };
     let args = strings(&[
@@ -97,8 +97,8 @@ fn placeholders_expand_from_the_given_values() {
 #[test]
 fn ampersands_are_not_special_in_replacements() {
     let values = Placeholders {
-        execution_root: "/a&b",
         developer_dir: Some("/d&v"),
+        execution_root: "/a&b",
         sdkroot: Some("/s&k"),
     };
     let args = strings(&[
@@ -120,8 +120,8 @@ fn xcode_placeholder_without_values_is_an_error() {
         Err("cannot expand an Xcode placeholder in '__BAZEL_XCODE_SDKROOT__': DEVELOPER_DIR and SDKROOT must both be set".to_owned())
     );
     let only_sdk = Placeholders {
-        execution_root: "/root",
         developer_dir: None,
+        execution_root: "/root",
         sdkroot: Some("/sdk"),
     };
     assert_eq!(
@@ -142,14 +142,14 @@ fn stderr_and_status_are_recorded_and_stdout_is_left_alone() {
     let log = dir.path().join("a.log");
     let status = dir.path().join("a.exit");
     let request = Request {
-        stderr: Some(log.clone()),
-        status: Some(status.clone()),
         command: vec![
             fake_tool(),
             "3".to_owned(),
             "boom".to_owned(),
             "x".to_owned(),
         ],
+        status: Some(status.clone()),
+        stderr: Some(log.clone()),
         ..Request::default()
     };
     assert_eq!(run(&request, &NO_XCODE), Ok(0i32));
@@ -162,15 +162,15 @@ fn one_file_for_both_streams_holds_both() {
     let dir = dx_test_scratch::scratch("capture-merged").unwrap();
     let log = dir.path().join("b.log");
     let request = Request {
-        stdout: Some(log.clone()),
-        stderr: Some(log.clone()),
-        ignore_exit: true,
         command: vec![
             fake_tool(),
             "1".to_owned(),
             "boom".to_owned(),
             "x".to_owned(),
         ],
+        ignore_exit: true,
+        stderr: Some(log.clone()),
+        stdout: Some(log.clone()),
         ..Request::default()
     };
     assert_eq!(run(&request, &NO_XCODE), Ok(0i32));
@@ -183,14 +183,14 @@ fn separate_files_split_the_streams() {
     let out = dir.path().join("c.out");
     let err = dir.path().join("c.err");
     let request = Request {
-        stdout: Some(out.clone()),
-        stderr: Some(err.clone()),
         command: vec![
             fake_tool(),
             "0".to_owned(),
             "boom".to_owned(),
             "x".to_owned(),
         ],
+        stderr: Some(err.clone()),
+        stdout: Some(out.clone()),
         ..Request::default()
     };
     assert_eq!(run(&request, &NO_XCODE), Ok(0i32));
@@ -212,16 +212,16 @@ fn expanded_arguments_reach_the_program() {
     let dir = dx_test_scratch::scratch("capture-expand").unwrap();
     let log = dir.path().join("d.log");
     let request = Request {
-        stdout: Some(log.clone()),
-        stderr: Some(log.clone()),
-        ignore_exit: true,
-        expand_bazel: true,
         command: vec![
             fake_tool(),
             "0".to_owned(),
             String::new(),
             "-I__BAZEL_EXECUTION_ROOT__/inc".to_owned(),
         ],
+        expand_bazel: true,
+        ignore_exit: true,
+        stderr: Some(log.clone()),
+        stdout: Some(log.clone()),
         ..Request::default()
     };
     assert_eq!(run(&request, &NO_XCODE), Ok(0i32));
@@ -233,16 +233,16 @@ fn unexpandable_placeholder_does_not_run_the_program() {
     let dir = dx_test_scratch::scratch("capture-unset").unwrap();
     let log = dir.path().join("e.log");
     let request = Request {
-        stdout: Some(log.clone()),
-        stderr: Some(log.clone()),
-        ignore_exit: true,
-        expand_bazel: true,
         command: vec![
             fake_tool(),
             "0".to_owned(),
             String::new(),
             "__BAZEL_XCODE_SDKROOT__".to_owned(),
         ],
+        expand_bazel: true,
+        ignore_exit: true,
+        stderr: Some(log.clone()),
+        stdout: Some(log.clone()),
         ..Request::default()
     };
     assert_eq!(
@@ -263,9 +263,9 @@ fn missing_program_is_status_127_with_the_error_in_the_log() {
         .to_string_lossy()
         .into_owned();
     let request = Request {
-        stderr: Some(log.clone()),
-        status: Some(status.clone()),
         command: vec![missing],
+        status: Some(status.clone()),
+        stderr: Some(log.clone()),
         ..Request::default()
     };
     assert_eq!(run(&request, &NO_XCODE), Ok(0i32));

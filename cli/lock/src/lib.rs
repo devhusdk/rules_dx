@@ -225,23 +225,23 @@ mod tests {
 
     fn package(name: &str, url: &str) -> Package {
         Package {
-            name: name.to_owned(),
-            version: "1.0.0".to_owned(),
             archives: vec![Archive {
                 urls: vec![url.to_owned()],
                 ..Archive::default()
             }],
+            name: name.to_owned(),
+            version: "1.0.0".to_owned(),
             ..Package::default()
         }
     }
 
     fn lock_of(packages: Vec<Package>, groups: BTreeMap<String, Vec<Package>>) -> Lock {
         Lock {
-            schema: SCHEMA,
             ecosystem: "fixture".to_owned(),
+            groups,
             inputs: BTreeMap::new(),
             packages,
-            groups,
+            schema: SCHEMA,
         }
     }
 
@@ -298,6 +298,7 @@ mod tests {
 
 extern crate alloc;
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::error;
 use core::fmt;
 use core::iter::repeat_n;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -309,7 +310,6 @@ use dx_error::stdio;
 pub use http::{DOWNLOADER_CONFIG_ENV, HttpFetch};
 pub use model::{Archive, Lock, Package, Resolution, SCHEMA, is_sha256};
 pub use scratch::{RESOLVER_TIMEOUT, Scratch};
-use std::error;
 use std::fs;
 use std::thread;
 
@@ -327,6 +327,7 @@ pub struct Error(String);
 
 impl Error {
     /// New.
+    #[must_use]
     #[inline]
     pub fn new<M>(message: M) -> Self
     where
@@ -343,7 +344,12 @@ impl fmt::Display for Error {
     }
 }
 
-impl error::Error for Error {}
+impl error::Error for Error {
+    #[inline]
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        None
+    }
+}
 
 /// Spec.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -497,12 +503,13 @@ impl Inputs {
                 spec.manifest.join(" or ")
             )));
         }
+        let extra: Vec<String> = all_named_files(dir, sources)?
+            .into_iter()
+            .filter(|name| !manifest.contains(name))
+            .collect();
         Ok(Self {
-            sources: all_named_files(dir, sources)?
-                .into_iter()
-                .filter(|name| !manifest.contains(name))
-                .collect(),
             manifest,
+            sources: extra,
             state: named_files(dir, &spec.state)?,
         })
     }
@@ -534,10 +541,10 @@ fn file_names(dir: &Path) -> Result<Vec<String>, Error> {
 fn named_files(dir: &Path, patterns: &[String]) -> Result<Vec<String>, Error> {
     let names = file_names(dir)?;
     for pattern in patterns {
-        let glob = glob(pattern)?.compile_matcher();
+        let matcher = glob(pattern)?.compile_matcher();
         let found: Vec<String> = names
             .iter()
-            .filter(|name| glob.is_match(name))
+            .filter(|name| matcher.is_match(name))
             .cloned()
             .collect();
         if !found.is_empty() {
@@ -588,7 +595,7 @@ fn fill_all_digests(lock: &mut Lock, old: Option<&Lock>, fetch: &dyn Fetch) -> R
     let mut jobs: Vec<Job> = Vec::new();
     let mut queued = BTreeSet::new();
     let mut queue = |packages: &mut [Package], previous: Option<&[Package]>| {
-        for entry in packages.iter_mut() {
+        for entry in packages {
             let snapshot = entry.clone();
             for wanted in &mut entry.archives {
                 if !wanted.sha256.is_empty() {
@@ -597,8 +604,8 @@ fn fill_all_digests(lock: &mut Lock, old: Option<&Lock>, fetch: &dyn Fetch) -> R
                 match kept(previous, &snapshot, wanted) {
                     Some(digest) => digest.clone_into(&mut wanted.sha256),
                     None if queued.insert(wanted.urls.clone()) => jobs.push(Job {
-                        package: snapshot.clone(),
                         archive: wanted.clone(),
+                        package: snapshot.clone(),
                     }),
                     None => {}
                 }
@@ -636,7 +643,7 @@ fn fetched_all(jobs: &[Job], fetch: &dyn Fetch) -> Result<BTreeMap<Vec<String>, 
     let next = AtomicUsize::new(0);
     let failed = AtomicBool::new(false);
     let worker = || {
-        let mut results = Vec::new();
+        let mut found = Vec::new();
         while !failed.load(Ordering::Relaxed) {
             let index = next.fetch_add(1, Ordering::Relaxed);
             let Some(job) = jobs.get(index) else {
@@ -646,24 +653,24 @@ fn fetched_all(jobs: &[Job], fetch: &dyn Fetch) -> Result<BTreeMap<Vec<String>, 
             if result.is_err() {
                 failed.store(true, Ordering::Relaxed);
             }
-            results.push((index, &job.archive.urls, result));
+            found.push((index, &job.archive.urls, result));
         }
-        results
+        found
     };
     let mut results = thread::scope(|scope| {
         let workers: Vec<_> = repeat_n(worker, jobs.len().min(FETCH_JOBS))
             .map(|work| scope.spawn(work))
             .collect();
-        let mut results = Vec::new();
+        let mut joined = Vec::new();
         for handle in workers {
-            results.extend(
+            joined.extend(
                 handle
                     .join()
                     .ok()
                     .ok_or_else(|| Error::new("an archive download thread panicked"))?,
             );
         }
-        Ok::<_, Error>(results)
+        Ok::<_, Error>(joined)
     })?;
     results.sort_by_key(|entry| entry.0);
     let mut digests = BTreeMap::new();
@@ -743,21 +750,21 @@ pub fn run(
             .collect()
     };
     let seed = old.as_ref().map(|lock| Lock {
-        packages: kept_packages(&lock.packages),
         groups: lock
             .groups
             .iter()
             .map(|(group, packages)| (group.clone(), kept_packages(packages)))
             .collect(),
+        packages: kept_packages(&lock.packages),
         ..lock.clone()
     });
     let resolution = resolver.resolve(&scratch, seed.as_ref())?;
     let mut lock = Lock {
-        schema: SCHEMA,
         ecosystem: spec.ecosystem.clone(),
+        groups: resolution.groups,
         inputs: BTreeMap::new(),
         packages: resolution.packages,
-        groups: resolution.groups,
+        schema: SCHEMA,
     };
     lock.normalize();
     let problems = lock.shape_problems();
@@ -797,6 +804,7 @@ pub fn missing_hub(ecosystem: &str) -> i32 {
 }
 
 /// Run process.
+#[must_use]
 #[inline]
 pub fn run_process(spec: &Spec, resolver: &dyn Resolver, args: &[String]) -> i32 {
     let outcome = Args::parse(args.iter().cloned()).and_then(|parsed| {

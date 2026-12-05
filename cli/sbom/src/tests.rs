@@ -46,12 +46,12 @@ fn builders_point_describes_from_the_document() {
     assert_eq!(rel.from, DOCUMENT_ID);
     assert_eq!(rel.rel_type, DESCRIBES);
     assert_eq!(rel.to, "SPDXRef-Package");
-    let rel = contains("SPDXRef-A", "SPDXRef-B");
+    let contained = contains("SPDXRef-A", "SPDXRef-B");
     assert_eq!(
-        (rel.from.as_str(), rel.rel_type.as_str()),
+        (contained.from.as_str(), contained.rel_type.as_str()),
         ("SPDXRef-A", CONTAINS)
     );
-    assert_eq!(rel.to, "SPDXRef-B");
+    assert_eq!(contained.to, "SPDXRef-B");
 }
 
 #[test]
@@ -63,11 +63,11 @@ fn serializes_none_as_absent() {
     assert!(!text.contains("creationInfo"), "{text}");
     assert!(!text.contains("filesAnalyzed"), "{text}");
     assert!(!text.contains("verificationCode"), "{text}");
-    let mut document = valid();
-    document.packages[0].files_analyzed = Some(false);
-    let text = serde_json::to_string(&document).expect("render");
-    assert!(text.contains("\"filesAnalyzed\":false"), "{text}");
-    assert!(!text.contains("null"), "{text}");
+    let mut analyzed = valid();
+    analyzed.packages[0].files_analyzed = Some(false);
+    let analyzed_text = serde_json::to_string(&analyzed).expect("render");
+    assert!(analyzed_text.contains("\"filesAnalyzed\":false"), "{analyzed_text}");
+    assert!(!analyzed_text.contains("null"), "{analyzed_text}");
 }
 
 #[test]
@@ -313,17 +313,17 @@ fn cyclonedx_reference_errors_reject_repeated_dependency_refs() {
         errors.iter().any(|e| e.contains("depends on 'a' twice")),
         "{errors:?}"
     );
-    let mut repeated = document;
-    repeated.dependencies.push(cyclonedx::CdxDependency {
+    let mut listed = document;
+    listed.dependencies.push(cyclonedx::CdxDependency {
         reference: "a".to_owned(),
         depends_on: Vec::new(),
     });
-    let errors = cyclonedx::reference_errors(&repeated);
+    let listed_errors = cyclonedx::reference_errors(&listed);
     assert!(
-        errors
+        listed_errors
             .iter()
             .any(|e| e.contains("dependency 'a' is listed twice")),
-        "{errors:?}"
+        "{listed_errors:?}"
     );
 }
 

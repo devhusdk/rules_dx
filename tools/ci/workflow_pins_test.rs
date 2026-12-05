@@ -28,7 +28,7 @@ mod tests {
                 .any(|name| path == format!(".github/workflows/{name}"));
             assert!(known, "{DIGEST_RECORD}: unexpected path {path:?}");
             assert!(
-                records.iter().all(|(seen, _)| seen != path),
+                records.iter().all(|record| record.0 != path),
                 "{DIGEST_RECORD}: duplicate path {path:?}"
             );
             records.push((path.to_owned(), digest.to_owned()));
@@ -39,7 +39,7 @@ mod tests {
     #[test]
     fn every_reusable_workflow_matches_the_digest_recorded_for_the_starter_pin() {
         let records = recorded_digests();
-        let mut recorded: Vec<&str> = records.iter().map(|(path, _)| path.as_str()).collect();
+        let mut recorded: Vec<&str> = records.iter().map(|record| record.0.as_str()).collect();
         recorded.sort_unstable();
         let mut expected: Vec<String> = REUSABLE
             .iter()
@@ -50,7 +50,9 @@ mod tests {
             recorded, expected,
             "{DIGEST_RECORD} must list every reusable workflow"
         );
-        for (path, digest) in &records {
+        for record in &records {
+            let path = &record.0;
+            let digest = &record.1;
             let actual = sha256_file(&runfiles_root().join(path)).expect("hash workflow");
             assert_eq!(
                 &actual, digest,

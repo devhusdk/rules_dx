@@ -1,34 +1,34 @@
 /// Junit case.
 #[derive(Debug, Clone, PartialEq)]
 pub struct JunitCase {
-    /// Name.
-    pub name: String,
-    /// Classname.
-    pub classname: Option<String>,
-    /// Time.
-    pub time: f64,
-    /// Failure.
-    pub failure: Option<JunitMessage>,
-    /// Error.
-    pub error: Option<JunitMessage>,
-    /// Skipped.
-    pub skipped: Option<JunitMessage>,
-    /// System out.
-    pub system_out: Option<String>,
-    /// System err.
-    pub system_err: Option<String>,
-    /// Shard.
-    pub shard: u32,
     /// Attempt.
     pub attempt: u32,
-    /// Run.
-    pub run: u32,
+    /// Classname.
+    pub classname: Option<String>,
     /// Configuration.
     pub configuration: Option<String>,
+    /// Error.
+    pub error: Option<JunitMessage>,
+    /// Failure.
+    pub failure: Option<JunitMessage>,
     /// File.
     pub file: Option<String>,
     /// Line.
     pub line: Option<u64>,
+    /// Name.
+    pub name: String,
+    /// Run.
+    pub run: u32,
+    /// Shard.
+    pub shard: u32,
+    /// Skipped.
+    pub skipped: Option<JunitMessage>,
+    /// System err.
+    pub system_err: Option<String>,
+    /// System out.
+    pub system_out: Option<String>,
+    /// Time.
+    pub time: f64,
 }
 
 /// Junit message.

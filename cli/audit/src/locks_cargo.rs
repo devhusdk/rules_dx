@@ -82,11 +82,11 @@ pub fn cargo_lock_graph(input: &str) -> Result<Vec<CargoLockEntry>, DxError> {
                 .collect();
             dependencies.sort();
             CargoLockEntry {
-                name: package.name.as_str().to_owned(),
-                version: package.version.to_string(),
-                source: package.source.as_ref().map(ToString::to_string),
                 checksum: package.checksum.as_ref().map(ToString::to_string),
                 dependencies,
+                name: package.name.as_str().to_owned(),
+                source: package.source.as_ref().map(ToString::to_string),
+                version: package.version.to_string(),
             }
         })
         .collect();

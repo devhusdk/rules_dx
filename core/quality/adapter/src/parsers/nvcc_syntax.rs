@@ -27,7 +27,7 @@ fn edg_diagnostic(line: &str) -> Option<(&str, u64, Option<ToolSeverity>, String
             ("note", None),
         ]
         .into_iter()
-        .find(|(word, _)| {
+        .find(|&(word, _)| {
             rest.strip_prefix(word)
                 .is_some_and(|tail| tail.starts_with(':') || tail.starts_with(" #"))
         })?;
@@ -91,31 +91,31 @@ pub fn parse_nvcc_syntax(
             chain.push(entry);
             continue;
         }
-        if let Some((file, line_no, severity, rule, message)) = edg_diagnostic(line) {
+        if let Some((file, line_no, level, rule, message)) = edg_diagnostic(line) {
             chain.clear();
-            let Some(severity) = severity else {
+            let Some(severity) = level else {
                 continue;
             };
-            let file = file.strip_prefix("./").unwrap_or(file);
-            if files.contains(&file) {
-                push(file, line_no, rule, message.trim().to_owned(), severity);
+            let relative = file.strip_prefix("./").unwrap_or(file);
+            if files.contains(&relative) {
+                push(relative, line_no, rule, message.trim().to_owned(), severity);
             }
             continue;
         }
-        let Some((file, line_no, column, severity, message)) = diagnostic(line) else {
+        let Some((path, row, column, level, text)) = diagnostic(line) else {
             continue;
         };
         let included_from = core::mem::take(&mut chain);
-        let Some(severity) = severity else {
+        let Some(severity) = level else {
             continue;
         };
-        let Some((file, line_no, _, message)) =
-            locate(file, line_no, column, message, &included_from, files)
+        let Some((located_file, located_line, _, located_message)) =
+            locate(path, row, column, text, &included_from, files)
         else {
             continue;
         };
-        let (message, rule) = split_rule(&message);
-        push(file, line_no, rule, message, severity);
+        let (message, rule) = split_rule(&located_message);
+        push(located_file, located_line, rule, message, severity);
     }
     require_findings(TOOL, &findings, code)?;
     Ok(findings)

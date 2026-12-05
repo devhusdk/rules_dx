@@ -1,6 +1,7 @@
 use crate::lifecycle::{base, nonempty};
 use crate::severity::Severity;
 use crate::validation::{OutputError, check_path};
+use core::cmp::Ordering;
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -36,8 +37,8 @@ impl Resolution {
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// The related event.
 pub struct RelatedEvent {
-    /// The role.
-    pub role: String,
+    /// The applicability.
+    pub applicability: Option<String>,
     /// The message.
     pub message: String,
     /// The path.
@@ -46,28 +47,46 @@ pub struct RelatedEvent {
     pub range: Option<(u64, u64)>,
     /// The replacement.
     pub replacement: Option<String>,
-    /// The applicability.
-    pub applicability: Option<String>,
+    /// The role.
+    pub role: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 /// The origin.
 pub struct Origin {
+    /// The configuration.
+    pub configuration: Option<String>,
     /// The producer.
     pub producer: String,
     /// The target.
     pub target: String,
-    /// The configuration.
-    pub configuration: Option<String>,
+}
+
+impl Ord for Origin {
+    #[inline]
+    fn cmp(&self, other: &Self) -> Ordering {
+        (&self.producer, &self.target, &self.configuration).cmp(&(
+            &other.producer,
+            &other.target,
+            &other.configuration,
+        ))
+    }
+}
+
+impl PartialOrd for Origin {
+    #[inline]
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// The position.
 pub struct Position {
-    /// The line.
-    pub line: u64,
     /// The column.
     pub column: u64,
+    /// The line.
+    pub line: u64,
 }
 
 /// The span.
@@ -76,14 +95,14 @@ pub type Span = (Position, Position);
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// The finding record.
 pub struct FindingRecord {
-    /// The diagnostic.
-    pub diagnostic: DiagnosticEvent,
-    /// The span.
-    pub span: Option<Span>,
-    /// The related spans.
-    pub related_spans: Vec<Option<Span>>,
     /// The count.
     pub count: u64,
+    /// The diagnostic.
+    pub diagnostic: DiagnosticEvent,
+    /// The related spans.
+    pub related_spans: Vec<Option<Span>>,
+    /// The span.
+    pub span: Option<Span>,
 }
 
 impl FindingRecord {
@@ -91,11 +110,12 @@ impl FindingRecord {
     /// Implements single.
     #[inline]
     pub fn single(diagnostic: DiagnosticEvent) -> Self {
+        let related_spans = vec![None; diagnostic.related.len()];
         Self {
-            related_spans: vec![None; diagnostic.related.len()],
-            diagnostic,
-            span: None,
             count: 1,
+            diagnostic,
+            related_spans,
+            span: None,
         }
     }
 }
@@ -103,65 +123,70 @@ impl FindingRecord {
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// The package ref.
 pub struct PackageRef {
-    /// The name.
-    pub name: String,
-    /// The version.
-    pub version: String,
     /// The fixed.
     pub fixed: Option<Vec<String>>,
     /// The license.
     pub license: Option<String>,
+    /// The name.
+    pub name: String,
+    /// The version.
+    pub version: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// The diagnostic event.
 pub struct DiagnosticEvent {
-    /// The severity.
-    pub severity: Severity,
-    /// The tool.
-    pub tool: String,
-    /// The message.
-    pub message: String,
-    /// The rule.
-    pub rule: Option<String>,
-    /// The path.
-    pub path: Option<String>,
-    /// The range.
-    pub range: Option<(u64, u64)>,
-    /// The snapshot.
-    pub snapshot: Snapshot,
     /// The fixable.
     pub fixable: bool,
-    /// The unfixable reason.
-    pub unfixable_reason: Option<String>,
-    /// The resolution.
-    pub resolution: Option<Resolution>,
-    /// The related.
-    pub related: Vec<RelatedEvent>,
+    /// The message.
+    pub message: String,
     /// The origins.
     pub origins: Vec<Origin>,
     /// The package.
     pub package: Option<PackageRef>,
+    /// The path.
+    pub path: Option<String>,
+    /// The range.
+    pub range: Option<(u64, u64)>,
+    /// The related.
+    pub related: Vec<RelatedEvent>,
+    /// The resolution.
+    pub resolution: Option<Resolution>,
+    /// The rule.
+    pub rule: Option<String>,
+    /// The severity.
+    pub severity: Severity,
+    /// The snapshot.
+    pub snapshot: Snapshot,
+    /// The tool.
+    pub tool: String,
+    /// The unfixable reason.
+    pub unfixable_reason: Option<String>,
 }
 
 impl DiagnosticEvent {
+    #[must_use]
     /// Implements new.
     #[inline]
-    pub fn new(severity: Severity, tool: impl Into<String>, message: impl Into<String>) -> Self {
+    pub fn new<T, M>(severity: Severity, tool: T, message: M) -> Self
+    where
+        T: Into<String>,
+        M: Into<String>,
+    {
         Self {
-            severity,
-            tool: tool.into(),
-            message: message.into(),
-            rule: None,
-            path: None,
-            range: None,
-            snapshot: Snapshot::Terminal,
             fixable: false,
-            unfixable_reason: None,
-            resolution: None,
-            related: Vec::new(),
+            message: message.into(),
             origins: Vec::new(),
             package: None,
+            path: None,
+            range: None,
+            related: Vec::new(),
+            resolution: None,
+            rule: None,
+            severity,
+            snapshot: Snapshot::Terminal,
+            tool: tool.into(),
+            unfixable_reason: None,
         }
     }
 }
@@ -180,7 +205,7 @@ pub fn diagnostic_event(diagnostic: &DiagnosticEvent) -> Result<Value, OutputErr
 fn check_diagnostic(diagnostic: &DiagnosticEvent) -> Result<(), OutputError> {
     nonempty("tool", &diagnostic.tool)?;
     nonempty("message", &diagnostic.message)?;
-    if let Some(path) = &diagnostic.path {
+    if let Some(path) = diagnostic.path.as_ref() {
         check_path(path)?;
     } else if diagnostic.range.is_some() {
         return Err(OutputError::RangeWithoutPath);
@@ -192,7 +217,7 @@ fn check_diagnostic(diagnostic: &DiagnosticEvent) -> Result<(), OutputError> {
     }
     for item in &diagnostic.related {
         nonempty("related role", &item.role)?;
-        if let Some(path) = &item.path {
+        if let Some(path) = item.path.as_ref() {
             check_path(path)?;
         } else if item.range.is_some() {
             return Err(OutputError::RangeWithoutPath);
@@ -205,13 +230,13 @@ fn check_diagnostic(diagnostic: &DiagnosticEvent) -> Result<(), OutputError> {
         nonempty("origin producer", &origin.producer)?;
         nonempty("origin target", &origin.target)?;
     }
-    if let Some(package) = &diagnostic.package {
+    if let Some(package) = diagnostic.package.as_ref() {
         nonempty("package name", &package.name)?;
         nonempty("package version", &package.version)?;
         for fixed in package.fixed.iter().flatten() {
             nonempty("package fixed", fixed)?;
         }
-        if let Some(license) = &package.license {
+        if let Some(license) = package.license.as_ref() {
             nonempty("package license", license)?;
         }
     }
@@ -264,7 +289,7 @@ pub fn finding_value(record: &FindingRecord) -> Value {
         "message".to_owned(),
         Value::String(diagnostic.message.clone()),
     );
-    if let Some(rule) = &diagnostic.rule {
+    if let Some(rule) = diagnostic.rule.as_ref() {
         let _unused4 = map.insert("rule".to_owned(), Value::String(rule.clone()));
     }
     let span = diagnostic.range.and(record.span);
@@ -272,13 +297,13 @@ pub fn finding_value(record: &FindingRecord) -> Value {
         "location".to_owned(),
         Value::String(location(diagnostic.path.as_ref(), diagnostic.range, span).to_owned()),
     );
-    if let Some(path) = &diagnostic.path {
+    if let Some(path) = diagnostic.path.as_ref() {
         let _unused6 = map.insert("path".to_owned(), Value::String(path.clone()));
     }
     if let Some(range) = diagnostic.range {
         let _unused7 = map.insert("range".to_owned(), range_value(range, span));
     }
-    if let Some(package) = &diagnostic.package {
+    if let Some(package) = diagnostic.package.as_ref() {
         let _unused8 = map.insert("package".to_owned(), package_value(package));
     }
     let _unused9 = map.insert(
@@ -292,7 +317,7 @@ pub fn finding_value(record: &FindingRecord) -> Value {
         ),
     );
     let _unused10 = map.insert("fixable".to_owned(), Value::Bool(diagnostic.fixable));
-    if let Some(reason) = &diagnostic.unfixable_reason {
+    if let Some(reason) = diagnostic.unfixable_reason.as_ref() {
         let _unused11 = map.insert("unfixable_reason".to_owned(), Value::String(reason.clone()));
     }
     if let Some(resolution) = diagnostic.resolution {
@@ -342,37 +367,37 @@ fn package_value(package: &PackageRef) -> Value {
     let mut map = serde_json::Map::new();
     let _unused16 = map.insert("name".to_owned(), Value::String(package.name.clone()));
     let _unused17 = map.insert("version".to_owned(), Value::String(package.version.clone()));
-    if let Some(fixed) = &package.fixed {
+    if let Some(fixed) = package.fixed.as_ref() {
         let _unused18 = map.insert(
             "fixed".to_owned(),
             Value::Array(fixed.iter().map(|v| Value::String(v.clone())).collect()),
         );
     }
-    if let Some(license) = &package.license {
+    if let Some(license) = package.license.as_ref() {
         let _unused19 = map.insert("license".to_owned(), Value::String(license.clone()));
     }
     Value::Object(map)
 }
 
 fn related_value(item: &RelatedEvent, span: Option<Span>) -> Value {
-    let span = item.range.and(span);
+    let item_span = item.range.and(span);
     let mut map = serde_json::Map::new();
     let _unused20 = map.insert("role".to_owned(), Value::String(item.role.clone()));
     let _unused21 = map.insert("message".to_owned(), Value::String(item.message.clone()));
     let _unused22 = map.insert(
         "location".to_owned(),
-        Value::String(location(item.path.as_ref(), item.range, span).to_owned()),
+        Value::String(location(item.path.as_ref(), item.range, item_span).to_owned()),
     );
-    if let Some(path) = &item.path {
+    if let Some(path) = item.path.as_ref() {
         let _unused23 = map.insert("path".to_owned(), Value::String(path.clone()));
     }
     if let Some(range) = item.range {
-        let _unused24 = map.insert("range".to_owned(), range_value(range, span));
+        let _unused24 = map.insert("range".to_owned(), range_value(range, item_span));
     }
-    if let Some(replacement) = &item.replacement {
+    if let Some(replacement) = item.replacement.as_ref() {
         let _unused25 = map.insert("replacement".to_owned(), Value::String(replacement.clone()));
     }
-    if let Some(applicability) = &item.applicability {
+    if let Some(applicability) = item.applicability.as_ref() {
         let _unused26 = map.insert(
             "applicability".to_owned(),
             Value::String(applicability.clone()),
@@ -449,48 +474,50 @@ fn related_key(event: &DiagnosticEvent) -> Vec<RelatedKey<'_>> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// The notice event.
 pub struct NoticeEvent {
-    /// The severity.
-    pub severity: String,
     /// The code.
     pub code: String,
+    /// The import.
+    pub import: Option<String>,
+    /// The language.
+    pub language: Option<String>,
     /// The message.
     pub message: String,
+    /// The path.
+    pub path: Option<String>,
     /// The related command.
     pub related_command: Option<String>,
     /// The scope.
     pub scope: Option<Vec<String>>,
-    /// The path.
-    pub path: Option<String>,
-    /// The language.
-    pub language: Option<String>,
-    /// The import.
-    pub import: Option<String>,
+    /// The severity.
+    pub severity: String,
 }
 
 impl NoticeEvent {
+    fn at_severity(severity: &str, code: &str, message: String) -> Self {
+        Self {
+            code: code.to_owned(),
+            import: None,
+            language: None,
+            message,
+            path: None,
+            related_command: None,
+            scope: None,
+            severity: severity.to_owned(),
+        }
+    }
+
+    #[must_use]
     /// Implements info.
     #[inline]
-    pub fn info(code: &str, message: impl Into<String>) -> Self {
+    pub fn info<M: Into<String>>(code: &str, message: M) -> Self {
         Self::at_severity("info", code, message.into())
     }
 
+    #[must_use]
     /// Implements warning.
     #[inline]
-    pub fn warning(code: &str, message: impl Into<String>) -> Self {
+    pub fn warning<M: Into<String>>(code: &str, message: M) -> Self {
         Self::at_severity("warning", code, message.into())
-    }
-
-    fn at_severity(severity: &str, code: &str, message: String) -> Self {
-        Self {
-            severity: severity.to_owned(),
-            code: code.to_owned(),
-            message,
-            related_command: None,
-            scope: None,
-            path: None,
-            language: None,
-            import: None,
-        }
     }
 }
 
@@ -521,13 +548,13 @@ fn check_notice(notice: &NoticeEvent) -> Result<(), OutputError> {
         check_path(path)?;
         nonempty("language", notice.language.as_deref().unwrap_or(""))?;
         nonempty("import", notice.import.as_deref().unwrap_or(""))?;
-        if let Some(related) = &notice.related_command {
+        if let Some(related) = notice.related_command.as_ref() {
             return Err(OutputError::BadValue {
                 field: "ignored_import related_command",
                 value: related.clone(),
             });
         }
-        if let Some(scope) = &notice.scope {
+        if let Some(scope) = notice.scope.as_ref() {
             return Err(OutputError::BadValue {
                 field: "ignored_import scope",
                 value: scope.join(" "),
@@ -548,22 +575,22 @@ pub fn notice_value(notice: &NoticeEvent) -> Value {
     );
     let _unused28 = map.insert("code".to_owned(), Value::String(notice.code.clone()));
     let _unused29 = map.insert("message".to_owned(), Value::String(notice.message.clone()));
-    if let Some(related) = &notice.related_command {
+    if let Some(related) = notice.related_command.as_ref() {
         let _unused30 = map.insert("related_command".to_owned(), Value::String(related.clone()));
     }
-    if let Some(scope) = &notice.scope {
+    if let Some(scope) = notice.scope.as_ref() {
         let _unused31 = map.insert(
             "scope".to_owned(),
             Value::Array(scope.iter().map(|s| Value::String(s.clone())).collect()),
         );
     }
-    if let Some(path) = &notice.path {
+    if let Some(path) = notice.path.as_ref() {
         let _unused32 = map.insert("path".to_owned(), Value::String(path.clone()));
     }
-    if let Some(language) = &notice.language {
+    if let Some(language) = notice.language.as_ref() {
         let _unused33 = map.insert("language".to_owned(), Value::String(language.clone()));
     }
-    if let Some(import) = &notice.import {
+    if let Some(import) = notice.import.as_ref() {
         let _unused34 = map.insert("import".to_owned(), Value::String(import.clone()));
     }
     Value::Object(map)
@@ -576,11 +603,11 @@ mod tests {
 
     fn finding() -> DiagnosticEvent {
         DiagnosticEvent {
-            rule: Some("F401".to_owned()),
+            fixable: true,
             path: Some("src/app.py".to_owned()),
             range: Some((18, 24)),
+            rule: Some("F401".to_owned()),
             snapshot: Snapshot::Initial,
-            fixable: true,
             ..DiagnosticEvent::new(Severity::Warning, "ruff", "Imported but unused")
         }
     }
@@ -615,21 +642,21 @@ mod tests {
     fn related_range_needs_a_path_and_package_fixed_is_nonempty() {
         let mut event = finding();
         event.related = vec![RelatedEvent {
-            role: "label".to_owned(),
+            applicability: None,
             message: "m".to_owned(),
             path: None,
             range: Some((1, 2)),
             replacement: None,
-            applicability: None,
+            role: "label".to_owned(),
         }];
         assert_eq!(
             diagnostic_event(&event).expect_err("related range without path"),
             OutputError::RangeWithoutPath
         );
-        let mut event = finding();
-        event.package = Some(package(Some(vec![String::new()]), None));
+        let mut package_event = finding();
+        package_event.package = Some(package(Some(vec![String::new()]), None));
         assert_eq!(
-            diagnostic_event(&event).expect_err("empty fixed"),
+            diagnostic_event(&package_event).expect_err("empty fixed"),
             OutputError::EmptyField {
                 field: "package fixed"
             }
@@ -645,10 +672,10 @@ mod tests {
 
     fn package(fixed: Option<Vec<String>>, license: Option<&str>) -> PackageRef {
         PackageRef {
-            name: "left-pad".to_owned(),
-            version: "1.0.0".to_owned(),
             fixed,
             license: license.map(str::to_owned),
+            name: "left-pad".to_owned(),
+            version: "1.0.0".to_owned(),
         }
     }
 
@@ -714,10 +741,10 @@ mod tests {
     fn diagnostics_that_differ_only_in_package_sort_the_same_either_way() {
         let make = |version: &str| DiagnosticEvent {
             package: Some(PackageRef {
-                name: "left-pad".to_owned(),
-                version: version.to_owned(),
                 fixed: None,
                 license: None,
+                name: "left-pad".to_owned(),
+                version: version.to_owned(),
             }),
             ..DiagnosticEvent::new(Severity::Error, "audit", "vulnerable")
         };
@@ -737,12 +764,12 @@ mod tests {
         let plain = DiagnosticEvent::new(Severity::Warning, "lint", "m");
         let related = DiagnosticEvent {
             related: vec![RelatedEvent {
-                role: "note".to_owned(),
+                applicability: None,
                 message: "n".to_owned(),
                 path: None,
                 range: None,
                 replacement: None,
-                applicability: None,
+                role: "note".to_owned(),
             }],
             ..DiagnosticEvent::new(Severity::Warning, "lint", "m")
         };
@@ -778,14 +805,14 @@ mod tests {
     #[test]
     fn ignored_import_notice_shape() {
         let notice = NoticeEvent {
-            severity: "warning".to_owned(),
             code: "ignored_import".to_owned(),
+            import: Some("optional_runtime_module".to_owned()),
+            language: Some("python".to_owned()),
             message: "ignored".to_owned(),
+            path: Some("src/plugin.py".to_owned()),
             related_command: None,
             scope: None,
-            path: Some("src/plugin.py".to_owned()),
-            language: Some("python".to_owned()),
-            import: Some("optional_runtime_module".to_owned()),
+            severity: "warning".to_owned(),
         };
         let event = notice_event(&notice).expect("notice");
         assert!(event.get("scope").is_none());
@@ -834,14 +861,14 @@ mod tests {
     #[test]
     fn notice_events_carry_every_field() {
         let notice = NoticeEvent {
-            severity: "warning".to_owned(),
             code: "ignored_import".to_owned(),
+            import: Some("optional_runtime_module".to_owned()),
+            language: Some("python".to_owned()),
             message: "ignored".to_owned(),
+            path: Some("src/plugin.py".to_owned()),
             related_command: None,
             scope: None,
-            path: Some("src/plugin.py".to_owned()),
-            language: Some("python".to_owned()),
-            import: Some("optional_runtime_module".to_owned()),
+            severity: "warning".to_owned(),
         };
         let event = notice_value(&notice);
         assert_eq!(event, notice_event(&notice).expect("ignored import"));
@@ -853,20 +880,20 @@ mod tests {
         assert!(event.get("scope").is_none());
 
         let plain = NoticeEvent {
-            severity: "info".to_owned(),
             code: "other".to_owned(),
+            import: None,
+            language: None,
             message: "m".to_owned(),
+            path: None,
             related_command: Some("lint".to_owned()),
             scope: Some(vec!["//src/...".to_owned()]),
-            path: None,
-            language: None,
-            import: None,
+            severity: "info".to_owned(),
         };
-        let event = notice_value(&plain);
-        assert_eq!(event, notice_event(&plain).expect("plain"));
-        assert_eq!(event["related_command"], Value::from("lint"));
-        assert_eq!(event["scope"][0], Value::from("//src/..."));
-        assert!(event.get("path").is_none());
+        let plain_event = notice_value(&plain);
+        assert_eq!(plain_event, notice_event(&plain).expect("plain"));
+        assert_eq!(plain_event["related_command"], Value::from("lint"));
+        assert_eq!(plain_event["scope"][0], Value::from("//src/..."));
+        assert!(plain_event.get("path").is_none());
     }
 
     #[test]
@@ -876,14 +903,14 @@ mod tests {
             ("warning", NoticeEvent::warning("other", "m")),
         ] {
             let literal = NoticeEvent {
-                severity: severity.to_owned(),
                 code: "other".to_owned(),
+                import: None,
+                language: None,
                 message: "m".to_owned(),
+                path: None,
                 related_command: None,
                 scope: None,
-                path: None,
-                language: None,
-                import: None,
+                severity: severity.to_owned(),
             };
             assert_eq!(notice, literal);
             assert_eq!(
@@ -932,14 +959,14 @@ mod tests {
     #[test]
     fn notice_level_and_scope_rules() {
         let mut bad_level = NoticeEvent {
-            severity: "debug".to_owned(),
             code: "other".to_owned(),
+            import: None,
+            language: None,
             message: "m".to_owned(),
+            path: None,
             related_command: None,
             scope: None,
-            path: None,
-            language: None,
-            import: None,
+            severity: "debug".to_owned(),
         };
         let _error2 = notice_event(&bad_level).expect_err("expected an error");
         bad_level.severity = "info".to_owned();
@@ -948,18 +975,24 @@ mod tests {
         let mut scoped = bad_level;
         scoped.related_command = Some("lint".to_owned());
         scoped.scope = Some(vec!["//src/...".to_owned()]);
-        let event = notice_event(&scoped).expect("scoped notice");
-        assert_eq!(event["related_command"], Value::String("lint".to_owned()));
-        assert_eq!(event["scope"][0], Value::String("//src/...".to_owned()));
+        let scoped_event = notice_event(&scoped).expect("scoped notice");
+        assert_eq!(
+            scoped_event["related_command"],
+            Value::String("lint".to_owned())
+        );
+        assert_eq!(
+            scoped_event["scope"][0],
+            Value::String("//src/...".to_owned())
+        );
         let mut import = NoticeEvent {
-            severity: "warning".to_owned(),
             code: "ignored_import".to_owned(),
+            import: Some("mod".to_owned()),
+            language: Some("python".to_owned()),
             message: "ignored".to_owned(),
+            path: Some("src/plugin.py".to_owned()),
             related_command: Some("lint".to_owned()),
             scope: None,
-            path: Some("src/plugin.py".to_owned()),
-            language: Some("python".to_owned()),
-            import: Some("mod".to_owned()),
+            severity: "warning".to_owned(),
         };
         assert_eq!(
             notice_event(&import).expect_err("scoped import"),
@@ -1017,20 +1050,20 @@ mod tests {
         let mut event = finding();
         event.related = vec![
             RelatedEvent {
-                role: "label".to_owned(),
+                applicability: None,
                 message: "expected `i32`".to_owned(),
                 path: Some("src/b.rs".to_owned()),
                 range: Some((1, 4)),
                 replacement: None,
-                applicability: None,
+                role: "label".to_owned(),
             },
             RelatedEvent {
-                role: "help".to_owned(),
+                applicability: Some("MaybeIncorrect".to_owned()),
                 message: "try".to_owned(),
                 path: None,
                 range: None,
                 replacement: Some("1".to_owned()),
-                applicability: Some("MaybeIncorrect".to_owned()),
+                role: "help".to_owned(),
             },
         ];
         let value = diagnostic_event(&event).expect("event");
@@ -1049,8 +1082,8 @@ mod tests {
         assert!(plain.get("related").is_none());
     }
 
-    fn at(line: u64, column: u64) -> Position {
-        Position { line, column }
+    const fn at(line: u64, column: u64) -> Position {
+        Position { column, line }
     }
 
     #[test]
@@ -1131,20 +1164,20 @@ mod tests {
         let mut diagnostic = finding();
         diagnostic.related = vec![
             RelatedEvent {
-                role: "label".to_owned(),
+                applicability: None,
                 message: "here".to_owned(),
                 path: Some("src/b.rs".to_owned()),
                 range: Some((1, 4)),
                 replacement: None,
-                applicability: None,
+                role: "label".to_owned(),
             },
             RelatedEvent {
-                role: "note".to_owned(),
+                applicability: None,
                 message: "plain".to_owned(),
                 path: None,
                 range: None,
                 replacement: None,
-                applicability: None,
+                role: "note".to_owned(),
             },
         ];
         let mut record = FindingRecord::single(diagnostic);
@@ -1157,7 +1190,7 @@ mod tests {
         );
         assert_eq!(event["related"][1]["location"], Value::from("unknown"));
         record.related_spans.clear();
-        let event = finding_value(&record);
-        assert_eq!(event["related"][0]["location"], Value::from("bytes"));
+        let cleared = finding_value(&record);
+        assert_eq!(cleared["related"][0]["location"], Value::from("bytes"));
     }
 }

@@ -39,7 +39,7 @@ pub fn parse_swift_lint(
 }
 
 fn shape(detail: String) -> ParseError {
-    ParseError::Shape { tool: TOOL, detail }
+    ParseError::Shape { detail, tool: TOOL }
 }
 
 fn diagnostic(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
@@ -49,25 +49,25 @@ fn diagnostic(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
     let (Some(row), Some(col), Some(tail)) = (parts.next(), parts.next(), parts.next()) else {
         return Err(bad("line outside swift-format's grammar"));
     };
-    let (Ok(row), Ok(col)) = (row.parse::<u64>(), col.parse::<u64>()) else {
+    let (Ok(row_no), Ok(col_no)) = (row.parse::<u64>(), col.parse::<u64>()) else {
         return Err(bad("position is not a number"));
     };
-    if row == 0 || col == 0 {
+    if row_no == 0 || col_no == 0 {
         return Err(bad("position is not 1-based"));
     }
-    let message = tail
+    let body = tail
         .trim()
         .strip_prefix("error:")
         .ok_or_else(|| bad("unknown severity"))?
         .trim();
-    let (rule, severity, message) = match message
+    let (rule, severity, message) = match body
         .strip_prefix('[')
         .and_then(|rest| rest.split_once("] "))
     {
         Some((rule, text)) if !rule.is_empty() => {
             (rule.to_owned(), ToolSeverity::Warning, text.to_owned())
         }
-        _ => ("syntax".to_owned(), ToolSeverity::Error, message.to_owned()),
+        _ => ("syntax".to_owned(), ToolSeverity::Error, body.to_owned()),
     };
     Ok(finding(
         TOOL,
@@ -76,8 +76,8 @@ fn diagnostic(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
         message,
         severity,
         TextPosition {
-            line: row,
-            column: col,
+            line: row_no,
+            column: col_no,
         },
         ColumnEncoding::Utf8,
     ))
@@ -172,7 +172,7 @@ mod tests {
         let err =
             parse_swift_lint(b"", line, Some(1i32), &["C:/s/a.swift"]).expect_err("unchecked");
         assert!(
-            matches!(&err, ParseError::UnknownFile { path, tool: _ } if path == "C:/s/c.swift"),
+            matches!(err, ParseError::UnknownFile { ref path, .. } if path == "C:/s/c.swift"),
             "{err:?}"
         );
     }

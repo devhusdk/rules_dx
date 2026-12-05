@@ -6,7 +6,7 @@ use crate::ColumnEncoding;
 use crate::ToolSeverity;
 
 const DIALECT: Dialect = Dialect {
-    tool: "swiftc",
+    bracket_rule: true,
     encoding: ColumnEncoding::Utf8,
     severity: |word| match word {
         "error" => Some(Disposition::Report(ToolSeverity::Error)),
@@ -14,7 +14,7 @@ const DIALECT: Dialect = Dialect {
         "note" | "remark" => Some(Disposition::Skip),
         _ => None,
     },
-    bracket_rule: true,
+    tool: "swiftc",
 };
 
 /// Parses swiftc.

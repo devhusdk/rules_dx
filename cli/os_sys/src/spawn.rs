@@ -7,7 +7,7 @@ use core::str;
 use rustix::fs;
 use rustix::fs::Mode;
 use rustix::fs::OFlags;
-use std::ffi::CString;
+use alloc::ffi::CString;
 use std::fs::File;
 use std::io;
 use std::io::Cursor;
@@ -34,6 +34,7 @@ pub fn die_with_parent(command: &mut Command, signo: i32) {
     };
 }
 
+/// The `die_with_parent` function.
 #[cfg(target_os = "macos")]
 pub fn die_with_parent(command: &mut Command, signo: i32) {
     let parent = rustix::process::getpid().as_raw_pid();
@@ -75,7 +76,7 @@ fn exit_event(pid: libc::pid_t) -> Option<libc::kevent> {
         flags: libc::EV_ADD | libc::EV_RECEIPT,
         fflags: libc::NOTE_EXIT,
         data: 0,
-        udata: std::ptr::null_mut(),
+        udata: core::ptr::null_mut(),
     })
 }
 
@@ -100,7 +101,7 @@ fn watch_parent(parent: libc::pid_t, child: libc::pid_t, signo: i32) -> ! {
                 2,
                 receipts.as_mut_ptr(),
                 2,
-                std::ptr::null(),
+                core::ptr::null(),
             ) != 2
         {
             libc::_exit(1);
@@ -122,11 +123,11 @@ fn watch_parent(parent: libc::pid_t, child: libc::pid_t, signo: i32) -> ! {
         loop {
             match libc::kevent(
                 queue,
-                std::ptr::null(),
+                core::ptr::null(),
                 0,
                 &raw mut fired,
                 1,
-                std::ptr::null(),
+                core::ptr::null(),
             ) {
                 1 => {
                     if fired.ident == on_parent.ident {

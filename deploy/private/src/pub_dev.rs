@@ -158,21 +158,14 @@ impl error::Error for PubError {
             Self::Stage(ref source) => Some(source),
             #[cfg(not(unix))]
             Self::FlutterUnsupported => None,
-            Self::BadFlutterDart { path: _ }
-            | Self::InvalidBaseline { baseline: _ }
-            | Self::NameMismatch {
-                found: _,
-                target: _,
-            }
+            Self::BadFlutterDart { .. }
+            | Self::InvalidBaseline { .. }
+            | Self::NameMismatch { .. }
             | Self::NoChangelog
-            | Self::NoChangelogHeading { version: _ }
+            | Self::NoChangelogHeading { .. }
             | Self::Refused(_)
-            | Self::ToolFailed {
-                lines: _,
-                status: _,
-                step: _,
-            }
-            | Self::ToolNotFound { tool: _ } => None,
+            | Self::ToolFailed { .. }
+            | Self::ToolNotFound { .. } => None,
         }
     }
 }
@@ -1175,8 +1168,7 @@ mod tests {
             error,
             PubError::ToolFailed {
                 step: "pub publish --dry-run",
-                lines: _,
-                status: _
+                ..
             }
         ));
         assert!(
@@ -1195,8 +1187,7 @@ mod tests {
             token_error,
             PubError::ToolFailed {
                 step: "pub token add",
-                lines: _,
-                status: _
+                ..
             }
         ));
         let message = token_error.to_string();

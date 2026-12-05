@@ -3,23 +3,56 @@ use std::sync::LazyLock;
 
 use crate::lang::{LineComment, has_suffix, line_comment_syntax};
 
-fn slash_scan() -> Option<&'static Regex> {
+pub(crate) fn comment_text(path: &str, line: &str) -> String {
+    match line_comment_syntax(path) {
+        Some(LineComment::SlashSlash) if has_suffix(path, ".rs") => {
+            rust_comment(line).unwrap_or_default().to_owned()
+        }
+        Some(LineComment::SlashSlash) => slash_comment(line).unwrap_or_default().to_owned(),
+        Some(LineComment::Hash) => hash_comment(line).unwrap_or_default().to_owned(),
+        Some(LineComment::Percent) => percent_comment(line).unwrap_or_default().to_owned(),
+        Some(LineComment::DashDash) => dash_comment(line).unwrap_or_default().to_owned(),
+        Some(LineComment::ParenStar) => paren_comment(line).unwrap_or_default().to_owned(),
+        None => String::new(),
+    }
+}
+
+fn dash_comment(line: &str) -> Option<&str> {
+    let end = scan_with(line, dash_scan())?;
+    line.get(end..)
+}
+
+fn dash_scan() -> Option<&'static Regex> {
     static SCAN: LazyLock<Option<Regex>> =
-        LazyLock::new(|| Regex::new(r#""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?P<marker>//)"#).ok());
+        LazyLock::new(|| Regex::new(r#""(?:\\.|[^"\\])*"|(?P<marker>--)"#).ok());
     SCAN.as_ref()
 }
 
-fn rust_scan() -> Option<&'static Regex> {
-    static SCAN: LazyLock<Option<Regex>> = LazyLock::new(|| {
-        Regex::new(r#""(?:\\.|[^"\\])*"|'(?:\\.[^']*|[^'\\])'|(?P<marker>//)"#).ok()
-    });
-    SCAN.as_ref()
+fn hash_comment(line: &str) -> Option<&str> {
+    let end = scan_with(line, hash_scan())?;
+    line.get(end..)
 }
 
 fn hash_scan() -> Option<&'static Regex> {
     static SCAN: LazyLock<Option<Regex>> =
         LazyLock::new(|| Regex::new(r#""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?P<marker>#)"#).ok());
     SCAN.as_ref()
+}
+
+fn paren_comment(line: &str) -> Option<&str> {
+    let end = scan_with(line, paren_scan())?;
+    line.get(end..)
+}
+
+fn paren_scan() -> Option<&'static Regex> {
+    static SCAN: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r#""(?:\\.|[^"\\])*"|(?P<marker>\(\*)"#).ok());
+    SCAN.as_ref()
+}
+
+fn percent_comment(line: &str) -> Option<&str> {
+    let end = scan_with(line, percent_scan())?;
+    line.get(end..)
 }
 
 fn percent_scan() -> Option<&'static Regex> {
@@ -29,15 +62,15 @@ fn percent_scan() -> Option<&'static Regex> {
     SCAN.as_ref()
 }
 
-fn dash_scan() -> Option<&'static Regex> {
-    static SCAN: LazyLock<Option<Regex>> =
-        LazyLock::new(|| Regex::new(r#""(?:\\.|[^"\\])*"|(?P<marker>--)"#).ok());
-    SCAN.as_ref()
+fn rust_comment(line: &str) -> Option<&str> {
+    let end = scan_with(line, rust_scan())?;
+    line.get(end..)
 }
 
-fn paren_scan() -> Option<&'static Regex> {
-    static SCAN: LazyLock<Option<Regex>> =
-        LazyLock::new(|| Regex::new(r#""(?:\\.|[^"\\])*"|(?P<marker>\(\*)"#).ok());
+fn rust_scan() -> Option<&'static Regex> {
+    static SCAN: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        Regex::new(r#""(?:\\.|[^"\\])*"|'(?:\\.[^']*|[^'\\])'|(?P<marker>//)"#).ok()
+    });
     SCAN.as_ref()
 }
 
@@ -56,48 +89,13 @@ fn slash_comment(line: &str) -> Option<&str> {
     line.get(end..)
 }
 
-fn rust_comment(line: &str) -> Option<&str> {
-    let end = scan_with(line, rust_scan())?;
-    line.get(end..)
-}
-
-fn hash_comment(line: &str) -> Option<&str> {
-    let end = scan_with(line, hash_scan())?;
-    line.get(end..)
-}
-
-fn percent_comment(line: &str) -> Option<&str> {
-    let end = scan_with(line, percent_scan())?;
-    line.get(end..)
-}
-
-fn dash_comment(line: &str) -> Option<&str> {
-    let end = scan_with(line, dash_scan())?;
-    line.get(end..)
-}
-
-fn paren_comment(line: &str) -> Option<&str> {
-    let end = scan_with(line, paren_scan())?;
-    line.get(end..)
-}
-
-pub(crate) fn comment_text(path: &str, line: &str) -> String {
-    match line_comment_syntax(path) {
-        Some(LineComment::SlashSlash) if has_suffix(path, ".rs") => {
-            rust_comment(line).unwrap_or_default().to_owned()
-        }
-        Some(LineComment::SlashSlash) => slash_comment(line).unwrap_or_default().to_owned(),
-        Some(LineComment::Hash) => hash_comment(line).unwrap_or_default().to_owned(),
-        Some(LineComment::Percent) => percent_comment(line).unwrap_or_default().to_owned(),
-        Some(LineComment::DashDash) => dash_comment(line).unwrap_or_default().to_owned(),
-        Some(LineComment::ParenStar) => paren_comment(line).unwrap_or_default().to_owned(),
-        None => String::new(),
-    }
+fn slash_scan() -> Option<&'static Regex> {
+    static SCAN: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r#""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?P<marker>//)"#).ok());
+    SCAN.as_ref()
 }
 
 pub(crate) fn take_word(rest: &str, word: &str) -> bool {
-    match rest.strip_prefix(word) {
-        Some(tail) => !tail.starts_with(|ch: char| ch == '_' || ch.is_alphanumeric()),
-        None => false,
-    }
+    rest.strip_prefix(word)
+        .is_some_and(|tail| !tail.starts_with(|ch: char| ch == '_' || ch.is_alphanumeric()))
 }

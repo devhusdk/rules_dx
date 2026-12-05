@@ -170,7 +170,7 @@ mod tests {
             entries[0].file
         );
         let (code, text) = tidy(&env, "legacy");
-        assert_eq!(code, Some(1i32), "{text}");
+        assert_eq!(code, Some(1_i32), "{text}");
         assert!(
             text.contains("readability-else-after-return"),
             "the checked-in policy check must run: {text}"
@@ -202,7 +202,7 @@ mod tests {
                 .contains(&"-DDX_ENABLE_LEGACY_BRANCH".to_owned())
         );
         let (code, text) = tidy(&env, "plain");
-        assert_eq!(code, Some(0i32), "{text}");
+        assert_eq!(code, Some(0_i32), "{text}");
         assert!(!text.contains("readability-else-after-return"), "{text}");
         assert!(!text.contains("file not found"), "{text}");
     }
@@ -225,7 +225,7 @@ mod tests {
                 .contains(&"-DDX_ZERO_RESULT=9".to_owned())
         );
         let (code, text) = tidy(&env, "consumer");
-        assert_eq!(code, Some(1i32), "{text}");
+        assert_eq!(code, Some(1_i32), "{text}");
         assert!(text.contains("readability-else-after-return"), "{text}");
         assert!(!text.contains("redefined"), "{text}");
     }
@@ -372,7 +372,7 @@ mod tests {
         let policy = fs::read_to_string(policy(&env)).expect("policy body");
         cc_context::write_bundle(&dir, &entries, &policy).expect("bundle");
         let (code, output) = tidy(&env, "response");
-        assert_eq!(code, Some(1i32), "{output}");
+        assert_eq!(code, Some(1_i32), "{output}");
         assert!(output.contains("readability-else-after-return"), "{output}");
         assert!(!output.contains("file not found"), "{output}");
     }
@@ -426,6 +426,6 @@ mod tests {
     #[test]
     fn an_unknown_cl_flag_makes_clang_tidy_fail() {
         let (code, text) = msvc_tidy("msvc_bad", r#","/Zbogus""#);
-        assert_ne!(code, Some(0i32), "{text}");
+        assert_ne!(code, Some(0_i32), "{text}");
     }
 }

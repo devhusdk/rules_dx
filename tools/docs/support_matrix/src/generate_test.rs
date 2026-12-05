@@ -27,10 +27,6 @@ mod tests {
 
     #[test]
     fn a_row_test_missing_from_every_platform_file_fails() {
-        let source = RunfilesSource::create().expect("runfiles");
-        let facts = source
-            .read("tools/docs/support_matrix/facts.json")
-            .expect("facts");
         struct Renamed<'input>(&'input RunfilesSource);
         impl Source for Renamed<'_> {
             fn read(&self, path: &str) -> Result<String, SupportMatrixError> {
@@ -44,9 +40,13 @@ mod tests {
                 ))
             }
         }
+        let source = RunfilesSource::create().expect("runfiles");
+        let facts = source
+            .read("tools/docs/support_matrix/facts.json")
+            .expect("facts");
         let error = generate(&facts, &Renamed(&source)).expect_err("an unqueried row test");
         assert!(
-            matches!(&error, SupportMatrixError::UnqueriedLabel { label, row: _ } if label == "//tools/testing/hermetic:not_queried"),
+            matches!(&error, SupportMatrixError::UnqueriedLabel { label, .. } if label == "//tools/testing/hermetic:not_queried"),
             "{error}"
         );
         assert!(
@@ -76,7 +76,7 @@ mod tests {
             .expect("facts");
         let error = generate(&facts, &WithRow(&source)).expect_err("a row tag naming no row");
         assert!(
-            matches!(&error, SupportMatrixError::UnknownRow { row, labels_path: _, tag: _ } if row == "no_such_row")
+            matches!(&error, SupportMatrixError::UnknownRow { row, .. } if row == "no_such_row")
                 && error.to_string().contains("support_matrix:row_tests"),
             "{error}"
         );

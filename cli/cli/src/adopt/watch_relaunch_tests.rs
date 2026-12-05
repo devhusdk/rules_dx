@@ -4,15 +4,15 @@ use std::fs;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::time::Duration;
+use core::time::Duration;
 
 const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
 struct Watch {
     _scratch: dx_test_scratch::TempDir,
-    workspace: PathBuf,
-    state: PathBuf,
     child: Child,
+    state: PathBuf,
+    workspace: PathBuf,
 }
 
 fn dx_binary() -> PathBuf {
@@ -20,6 +20,10 @@ fn dx_binary() -> PathBuf {
 }
 
 impl Watch {
+    fn launch(&self, count: usize) -> String {
+        fs::read_to_string(self.state.join(format!("start-{count}"))).unwrap_or_default()
+    }
+
     fn start() -> Self {
         Self::start_with(None)
     }
@@ -81,10 +85,14 @@ impl Watch {
         let child = command.spawn().expect("dx starts");
         Watch {
             _scratch: scratch,
-            workspace,
-            state,
             child,
+            state,
+            workspace,
         }
+    }
+
+    fn stderr(&self) -> String {
+        fs::read_to_string(self.state.with_file_name("stderr")).unwrap_or_default()
     }
 
     fn until(&mut self, what: &str, done: impl Fn(&Path) -> bool) {
@@ -108,14 +116,6 @@ impl Watch {
                 .map(|entry| entry.file_name())
                 .collect::<Vec<_>>())
         );
-    }
-
-    fn stderr(&self) -> String {
-        fs::read_to_string(self.state.with_file_name("stderr")).unwrap_or_default()
-    }
-
-    fn launch(&self, count: usize) -> String {
-        fs::read_to_string(self.state.join(format!("start-{count}"))).unwrap_or_default()
     }
 }
 
@@ -145,7 +145,7 @@ fn path_with(bin: &Path) -> OsString {
 fn watch_run_builds_then_runs_the_app_again_after_each_change() {
     let mut watch = Watch::start();
     watch.until("the first app", |state| state.join("alive-2").exists());
-    for round in 1..=2 {
+    for round in 1_i32..=2_i32 {
         let next = 2 * round + 2;
         fs::write(watch.workspace.join("src/main.rs"), format!("edit {round}")).expect("edit");
         watch.until("the relaunched app", |state| {
@@ -167,7 +167,7 @@ fn watch_run_builds_then_runs_the_app_again_after_each_change() {
             "launch {count} should be {verb}: {launch}"
         );
     }
-    for old in [2, 4] {
+    for old in [2_i32, 4_i32] {
         dx_testing::assert_alive_lock_released(&watch.state.join(format!("alive-{old}")));
     }
     assert!(dx_testing::alive_lock_held(&watch.state.join("alive-6")));

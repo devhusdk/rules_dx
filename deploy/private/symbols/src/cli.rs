@@ -61,14 +61,14 @@ impl Error for CliError {
             Self::Io(ref error) => Some(error),
             Self::Run {
                 ref source,
-                tool: _,
+                ..
             } => Some(source),
             Self::Symbols(ref error) => Some(error),
             Self::MissingFlag(_)
             | Self::MissingValue(_)
             | Self::NoInput(_)
             | Self::NotUtf8(_)
-            | Self::ToolFailed { stderr: _, tool: _ }
+            | Self::ToolFailed { .. }
             | Self::UnknownFlag(_) => None,
         }
     }

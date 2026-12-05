@@ -19,47 +19,47 @@ const FIXED_ARGS: usize = 13;
 /// Entry.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Entry {
-    /// Lib.
-    Lib(PathBuf),
-    /// Notice.
-    Notice(PathBuf),
     /// Data.
     /// Data.
     /// Data.
     Data { rel: String, src: PathBuf },
+    /// Lib.
+    Lib(PathBuf),
+    /// Notice.
+    Notice(PathBuf),
 }
 
 /// Request.
 #[derive(Debug)]
 pub struct Request {
-    /// Tools.
-    pub tools: PathBuf,
-    /// Runtime.
-    pub runtime: PathBuf,
-    /// Name.
-    pub name: String,
-    /// Version.
-    pub version: String,
-    /// Image.
-    pub image: PathBuf,
-    /// Identity.
-    pub identity: PathBuf,
+    /// Arch.
+    pub arch: String,
     /// Binary.
     pub binary: PathBuf,
     /// Desktop.
     pub desktop: PathBuf,
+    /// Entries.
+    pub entries: Vec<Entry>,
     /// Icon.
     pub icon: PathBuf,
-    /// Arch.
-    pub arch: String,
-    /// Tool version.
-    pub tool_version: String,
+    /// Identity.
+    pub identity: PathBuf,
+    /// Image.
+    pub image: PathBuf,
+    /// Name.
+    pub name: String,
+    /// Runtime.
+    pub runtime: PathBuf,
     /// Runtime version.
     pub runtime_version: String,
     /// Squashfs version.
     pub squashfs_version: String,
-    /// Entries.
-    pub entries: Vec<Entry>,
+    /// Tool version.
+    pub tool_version: String,
+    /// Tools.
+    pub tools: PathBuf,
+    /// Version.
+    pub version: String,
 }
 
 /// Parse.
@@ -96,20 +96,20 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
         .map(|entry| parse_entry(entry))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Request {
-        tools: tools.into(),
-        runtime: runtime.into(),
-        name: name.clone(),
-        version: version.clone(),
-        image: image.into(),
-        identity: identity.into(),
+        arch: arch.clone(),
         binary: binary.into(),
         desktop: desktop.into(),
+        entries,
         icon: icon.into(),
-        arch: arch.clone(),
-        tool_version: tool_version.clone(),
+        identity: identity.into(),
+        image: image.into(),
+        name: name.clone(),
+        runtime: runtime.into(),
         runtime_version: runtime_version.clone(),
         squashfs_version: squashfs_version.clone(),
-        entries,
+        tool_version: tool_version.clone(),
+        tools: tools.into(),
+        version: version.clone(),
     })
 }
 
@@ -246,8 +246,8 @@ fn base(path: &Path) -> Result<&OsStr, String> {
 }
 
 fn walk(dir: &Path, root: &Path, out: &mut BTreeMap<String, PathBuf>) -> Result<(), String> {
-    for item in fs::read_dir(dir).map_err(|e| format!("read {}: {e}", dir.display()))? {
-        let item = item.map_err(|e| format!("read {}: {e}", dir.display()))?;
+    for entry in fs::read_dir(dir).map_err(|e| format!("read {}: {e}", dir.display()))? {
+        let item = entry.map_err(|e| format!("read {}: {e}", dir.display()))?;
         let kind = item
             .file_type()
             .map_err(|e| format!("stat {}: {e}", item.path().display()))?;
@@ -311,14 +311,14 @@ fn pack_in(request: &Request, work: &Path) -> Result<(), String> {
 
     let mut libs = Vec::new();
     for entry in &request.entries {
-        match entry {
-            Entry::Lib(src) => {
+        match *entry {
+            Entry::Lib(ref src) => {
                 let dest = app.join("usr/lib").join(base(src)?);
                 copy(src, &dest)?;
                 libs.push(dest);
             }
-            Entry::Notice(src) => copy(src, &licenses.join(base(src)?))?,
-            Entry::Data { rel, src } => copy(src, &share.join(rel))?,
+            Entry::Notice(ref src) => copy(src, &licenses.join(base(src)?))?,
+            Entry::Data { ref rel, ref src } => copy(src, &share.join(rel))?,
         }
     }
 
@@ -413,8 +413,8 @@ fn tool_path(request: &Request, work: &Path) -> Result<PathBuf, String> {
     let dir = work.join("path");
     fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
     let entries = fs::read_dir(&tools).map_err(|e| format!("read {}: {e}", tools.display()))?;
-    for entry in entries {
-        let entry = entry.map_err(|e| e.to_string())?;
+    for listing in entries {
+        let entry = listing.map_err(|e| e.to_string())?;
         std::os::unix::fs::symlink(entry.path(), dir.join(entry.file_name()))
             .map_err(|e| format!("link {}: {e}", entry.path().display()))?;
     }
@@ -571,19 +571,9 @@ mod tests {
 
         fn request(&self) -> Request {
             Request {
-                tools: self.path("tools"),
-                runtime: self.path("runtime"),
-                name: "app".into(),
-                version: "1.0.0".into(),
-                image: self.path("out.AppImage"),
-                identity: self.path("identity.json"),
+                arch: "x86_64".into(),
                 binary: self.path("bin"),
                 desktop: self.path("app.desktop"),
-                icon: self.path("icon.svg"),
-                arch: "x86_64".into(),
-                tool_version: "13".into(),
-                runtime_version: "20240109".into(),
-                squashfs_version: "4.6".into(),
                 entries: vec![
                     Entry::Lib(self.path("liby.so")),
                     Entry::Notice(self.path("NOTICE")),
@@ -592,6 +582,16 @@ mod tests {
                         src: self.path("data.txt"),
                     },
                 ],
+                icon: self.path("icon.svg"),
+                identity: self.path("identity.json"),
+                image: self.path("out.AppImage"),
+                name: "app".into(),
+                runtime: self.path("runtime"),
+                runtime_version: "20240109".into(),
+                squashfs_version: "4.6".into(),
+                tool_version: "13".into(),
+                tools: self.path("tools"),
+                version: "1.0.0".into(),
             }
         }
     }
@@ -668,7 +668,7 @@ mod tests {
         request.binary = fixture.path("missing");
         fails(&request, "copy");
 
-        let mut request = fixture.request();
+        request = fixture.request();
         fs::write(fixture.path("app.desktop"), "Exec=other\n").unwrap();
         fails(&request, "must have Exec=app");
         fs::write(fixture.path("app.desktop"), "Exec=app\n").unwrap();
@@ -678,19 +678,19 @@ mod tests {
         request.entries = vec![Entry::Notice(PathBuf::from("/"))];
         fails(&request, "has no file name");
 
-        let mut request = fixture.request();
+        request = fixture.request();
         request.desktop = fixture.path("missing");
         fails(&request, "copy");
 
-        let mut request = fixture.request();
+        request = fixture.request();
         request.icon = fixture.path("missing");
         fails(&request, "copy");
 
-        let mut request = fixture.request();
+        request = fixture.request();
         request.runtime = fixture.path("missing");
         fails(&request, "open");
 
-        let mut request = fixture.request();
+        request = fixture.request();
         request.runtime = fixture.dir.path().to_path_buf();
         fails(&request, "read");
     }
@@ -716,11 +716,11 @@ mod tests {
         request.image = fixture.path("blocker/out.AppImage");
         fails(&request, "create");
 
-        let mut request = fixture.request();
+        request = fixture.request();
         request.identity = fixture.path("blocker/identity.json");
         fails(&request, "write identity");
 
-        let mut request = fixture.request();
+        request = fixture.request();
         request.identity = fixture.path("occupied");
         fs::create_dir_all(fixture.path("occupied/child")).unwrap();
         fails(&request, "write identity");

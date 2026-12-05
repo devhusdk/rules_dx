@@ -25,8 +25,8 @@ const EXIT_BITS: [(i32, &str); 6] = [
 fn failure(code: i32, stdout: &str, stderr: &[u8]) -> ParseError {
     let named: Vec<&str> = EXIT_BITS
         .iter()
-        .filter(|(bit, _)| code & bit != 0i32)
-        .map(|(_, name)| *name)
+        .filter(|&&(bit, _)| code & bit != 0i32)
+        .map(|&(_, name)| name)
         .collect();
     let stderr = String::from_utf8_lossy(stderr);
     let lines: Vec<&str> = stdout
@@ -45,28 +45,28 @@ fn failure(code: i32, stdout: &str, stderr: &[u8]) -> ParseError {
 }
 
 struct Lint<'input> {
-    path: &'input str,
-    line: u64,
     column: u64,
-    severity: ToolSeverity,
-    rule: &'input str,
+    line: u64,
     message: &'input str,
+    path: &'input str,
+    rule: &'input str,
+    severity: ToolSeverity,
 }
 
 fn lint_header(line: &str) -> Option<Lint<'_>> {
     let (start, marker, severity) = SEVERITIES
         .iter()
-        .filter_map(|(marker, severity)| line.find(marker).map(|at| (at, *marker, *severity)))
-        .min_by_key(|(at, _, _)| *at)?;
+        .filter_map(|&(marker, severity)| line.find(marker).map(|at| (at, marker, severity)))
+        .min_by_key(|&(at, _, _)| at)?;
     let (rule, message) = line.get(start + marker.len()..)?.split_once(']')?;
-    let (path, line, column) = path_row_col(line.get(..start)?)?;
+    let (path, row, col) = path_row_col(line.get(..start)?)?;
     Some(Lint {
-        path,
-        line,
-        column,
-        severity,
-        rule,
+        column: col,
+        line: row,
         message: message.trim(),
+        path,
+        rule,
+        severity,
     })
 }
 
@@ -120,9 +120,12 @@ fn hunk_span(header: &str, body: &[&str]) -> Result<Hunk, ParseError> {
             _ => old += 1,
         }
     }
-    let first =
+    let first_line =
         first.ok_or_else(|| ParseError::shape(TOOL, format!("hunk changes nothing: {header}")))?;
-    Ok(Hunk { first, last })
+    Ok(Hunk {
+        first: first_line,
+        last,
+    })
 }
 
 fn patch_finding(file: &str, hunk: &Hunk) -> FileFinding {
@@ -258,11 +261,11 @@ fn diff_findings(
 pub fn parse_scalafix(
     stdout: &[u8],
     stderr: &[u8],
-    code: Option<i32>,
+    status: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let text = as_text(TOOL, stdout)?;
-    let Some(code) = code else {
+    let Some(code) = status else {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {} (killed)", code_name(None)),

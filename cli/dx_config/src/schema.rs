@@ -4,6 +4,7 @@ use serde_json::{Map, Value, json};
 use crate::config::DxConfig;
 use crate::curated_defaults_gen::{FAMILIES, OPT_IN_FAMILIES, TOOLS};
 
+/// The dx.toml JSON schema as pretty-printed text.
 #[must_use]
 pub fn dx_schema() -> String {
     let generator = SchemaSettings::draft07().into_generator();
@@ -15,6 +16,7 @@ pub fn dx_schema() -> String {
     format!("{value:#}\n")
 }
 
+/// Sorted, deduplicated ids of the curated and opt-in families.
 #[must_use]
 pub fn family_ids() -> Vec<&'static str> {
     let mut ids: Vec<&str> = FAMILIES

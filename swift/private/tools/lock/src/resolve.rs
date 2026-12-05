@@ -1,6 +1,7 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::{self, Write as _};
 use std::path::PathBuf;
 
 use dx_lock::{
@@ -9,32 +10,33 @@ use dx_lock::{
 };
 use serde_json::{Map, Value, json};
 
+/// SwiftPM resolver.
 pub struct Swift<'a> {
-    swift: PathBuf,
+    download: &'a dyn Download,
     manifest: String,
     state: String,
-    download: &'a dyn Download,
+    swift: PathBuf,
 }
 
 struct Pin {
     identity: String,
-    version: String,
-    url: String,
     strip_prefix: String,
+    url: String,
+    version: String,
 }
 
 struct Described {
     pin: Pin,
-    sha256: String,
     products: BTreeMap<String, Vec<String>>,
-    targets: BTreeMap<String, Value>,
     settings: BTreeMap<String, Settings>,
+    sha256: String,
+    targets: BTreeMap<String, Value>,
 }
 
 #[derive(Default)]
 struct Settings {
-    defines: Vec<String>,
     c_defines: Vec<String>,
+    defines: Vec<String>,
     header_paths: Vec<String>,
     include: String,
 }
@@ -55,16 +57,130 @@ fn strings(value: &Value) -> Vec<String> {
 }
 
 impl<'a> Swift<'a> {
+    fn api(&self, url: &str) -> Result<Value, Error> {
+        let bytes = self
+            .download
+            .bytes(url)
+            .map_err(|error| Error::new(format!("{url}: {error}")))?;
+        serde_json::from_slice(&bytes).map_err(|error| Error::new(format!("{url}: {error}")))
+    }
+
+    fn describe(&self, scratch: &Scratch, pin: Pin) -> Result<Described, Error> {
+        let identity = &pin.identity;
+        let failed = |message: String| Error::new(format!("pin {identity}: {message}"));
+        let bytes = self
+            .download
+            .bytes(&pin.url)
+            .map_err(|error| failed(format!("{}: {error}", pin.url)))?;
+        let sha256 = dx_digest::sha256_hex(&bytes);
+        let root = scratch.tmp().join(identity);
+        std::fs::create_dir_all(&root).map_err(|error| failed(error.to_string()))?;
+        let source = root.join("source");
+        dx_archive::extract_bytes(
+            &bytes,
+            dx_archive::Format::TarGz,
+            &source,
+            dx_archive::Limits::default(),
+        )
+        .map_err(|error| failed(error.to_string()))?;
+        let package = source.join(&pin.strip_prefix);
+        let dumped = self
+            .package_json(scratch, &package, "dump-package", &[])
+            .map_err(failed)?;
+        if !elements(dumped.get("dependencies")).is_empty() {
+            return Err(failed("declares dependencies on other packages; only packages without dependencies are supported".to_owned()));
+        }
+        let described = self
+            .package_json(scratch, &package, "describe", &["--type", "json"])
+            .map_err(failed)?;
+        let (settings, conditional) = target_settings(&dumped).map_err(failed)?;
+        let (products, targets) = library_targets(&described, &conditional).map_err(failed)?;
+        Ok(Described {
+            pin,
+            products,
+            settings,
+            sha256,
+            targets,
+        })
+    }
+
+    /// Creates a resolver that runs `swift` and fetches through `download`.
     #[must_use]
     pub fn new(swift: PathBuf, spec: &Spec, download: &'a dyn Download) -> Self {
         Self {
-            swift,
+            download,
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
             state: spec.state.first().cloned().unwrap_or_default(),
-            download,
+            swift,
         }
     }
 
+    fn package_json(
+        &self,
+        scratch: &Scratch,
+        package: &std::path::Path,
+        command: &str,
+        args: &[&str],
+    ) -> Result<Value, String> {
+        let mut swift = scratch.command(&self.swift);
+        swift
+            .arg("package")
+            .arg("--disable-sandbox")
+            .arg(command)
+            .args(args)
+            .current_dir(package);
+        let stdout =
+            Scratch::run(&mut swift, RESOLVER_TIMEOUT).map_err(|error| error.to_string())?;
+        serde_json::from_slice(&stdout).map_err(|error| error.to_string())
+    }
+
+    fn pins(&self, scratch: &Scratch) -> Result<Vec<Pin>, Error> {
+        let path = scratch.set().join(&self.state);
+        if !path.exists() {
+            self.write_state(scratch)?;
+        }
+        let text = std::fs::read_to_string(&path)
+            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
+        let state: Value = serde_json::from_str(&text)
+            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
+        let version = state.get("version").and_then(Value::as_u64).unwrap_or(0);
+        if version != 2 && version != 3 {
+            return Err(Error::new(format!(
+                "{} has version {version}; want 2 or 3",
+                self.state
+            )));
+        }
+        let mut pins = Vec::new();
+        for pin in elements(state.get("pins")) {
+            let identity = field(pin, "identity")?.to_owned();
+            let location = field(pin, "location")?;
+            let pin_state = pin
+                .get("state")
+                .ok_or_else(|| Error::new(format!("pin {identity} has no state")))?;
+            let revision = field(pin_state, "revision")?;
+            let repository = github_repository(location).ok_or_else(|| {
+                Error::new(format!(
+                    "pin {identity} is at {location}; only github.com is supported"
+                ))
+            })?;
+            pins.push(Pin {
+                identity,
+                strip_prefix: format!("{}-{revision}", repository.1),
+                url: format!(
+                    "https://github.com/{}/{}/archive/{revision}.tar.gz",
+                    repository.0, repository.1
+                ),
+                version: pin_state
+                    .get("version")
+                    .and_then(Value::as_str)
+                    .unwrap_or(revision)
+                    .to_owned(),
+            });
+        }
+        Ok(pins)
+    }
+
+    /// The lock spec for a SwiftPM hub.
     #[must_use]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
         Spec {
@@ -116,10 +232,10 @@ impl<'a> Swift<'a> {
             })?;
             let reference =
                 format!("https://api.github.com/repos/{owner}/{repo}/git/ref/tags/{version}");
-            let object = self
+            let response = self
                 .api(&reference)
                 .map_err(|error| at(url, error.to_string()))?;
-            let mut object = object
+            let mut object = response
                 .get("object")
                 .cloned()
                 .ok_or_else(|| at(url, format!("{reference} has no object")))?;
@@ -141,7 +257,7 @@ impl<'a> Swift<'a> {
                 (url.to_owned(), version.to_owned(), revision.to_owned()),
             );
         }
-        let quoted = |text: &str| Value::from(text).to_string();
+        let quoted = |raw: &str| Value::from(raw).to_string();
         let entries: Vec<String> = pins
             .iter()
             .map(|(identity, (url, version, revision))| {
@@ -160,118 +276,6 @@ impl<'a> Swift<'a> {
         );
         std::fs::write(scratch.set().join(&self.state), state)
             .map_err(|error| Error::new(format!("{}: {error}", self.state)))
-    }
-
-    fn api(&self, url: &str) -> Result<Value, Error> {
-        let bytes = self
-            .download
-            .bytes(url)
-            .map_err(|error| Error::new(format!("{url}: {error}")))?;
-        serde_json::from_slice(&bytes).map_err(|error| Error::new(format!("{url}: {error}")))
-    }
-
-    fn pins(&self, scratch: &Scratch) -> Result<Vec<Pin>, Error> {
-        let path = scratch.set().join(&self.state);
-        if !path.exists() {
-            self.write_state(scratch)?;
-        }
-        let text = std::fs::read_to_string(&path)
-            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
-        let state: Value = serde_json::from_str(&text)
-            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
-        let version = state.get("version").and_then(Value::as_u64).unwrap_or(0);
-        if version != 2 && version != 3 {
-            return Err(Error::new(format!(
-                "{} has version {version}; want 2 or 3",
-                self.state
-            )));
-        }
-        let mut pins = Vec::new();
-        for pin in elements(state.get("pins")) {
-            let identity = field(pin, "identity")?.to_owned();
-            let location = field(pin, "location")?;
-            let pin_state = pin
-                .get("state")
-                .ok_or_else(|| Error::new(format!("pin {identity} has no state")))?;
-            let revision = field(pin_state, "revision")?;
-            let repository = github_repository(location).ok_or_else(|| {
-                Error::new(format!(
-                    "pin {identity} is at {location}; only github.com is supported"
-                ))
-            })?;
-            pins.push(Pin {
-                version: pin_state
-                    .get("version")
-                    .and_then(Value::as_str)
-                    .unwrap_or(revision)
-                    .to_owned(),
-                url: format!(
-                    "https://github.com/{}/{}/archive/{revision}.tar.gz",
-                    repository.0, repository.1
-                ),
-                strip_prefix: format!("{}-{revision}", repository.1),
-                identity,
-            });
-        }
-        Ok(pins)
-    }
-
-    fn package_json(
-        &self,
-        scratch: &Scratch,
-        package: &std::path::Path,
-        command: &str,
-        args: &[&str],
-    ) -> Result<Value, String> {
-        let mut swift = scratch.command(&self.swift);
-        swift
-            .arg("package")
-            .arg("--disable-sandbox")
-            .arg(command)
-            .args(args)
-            .current_dir(package);
-        let stdout =
-            Scratch::run(&mut swift, RESOLVER_TIMEOUT).map_err(|error| error.to_string())?;
-        serde_json::from_slice(&stdout).map_err(|error| error.to_string())
-    }
-
-    fn describe(&self, scratch: &Scratch, pin: Pin) -> Result<Described, Error> {
-        let identity = &pin.identity;
-        let failed = |message: String| Error::new(format!("pin {identity}: {message}"));
-        let bytes = self
-            .download
-            .bytes(&pin.url)
-            .map_err(|error| failed(format!("{}: {error}", pin.url)))?;
-        let sha256 = dx_digest::sha256_hex(&bytes);
-        let root = scratch.tmp().join(identity);
-        std::fs::create_dir_all(&root).map_err(|error| failed(error.to_string()))?;
-        let source = root.join("source");
-        dx_archive::extract_bytes(
-            &bytes,
-            dx_archive::Format::TarGz,
-            &source,
-            dx_archive::Limits::default(),
-        )
-        .map_err(|error| failed(error.to_string()))?;
-        let package = source.join(&pin.strip_prefix);
-        let dumped = self
-            .package_json(scratch, &package, "dump-package", &[])
-            .map_err(failed)?;
-        if !elements(dumped.get("dependencies")).is_empty() {
-            return Err(failed("declares dependencies on other packages; only packages without dependencies are supported".to_owned()));
-        }
-        let described = self
-            .package_json(scratch, &package, "describe", &["--type", "json"])
-            .map_err(failed)?;
-        let (settings, conditional) = target_settings(&dumped).map_err(failed)?;
-        let (products, targets) = library_targets(&described, &conditional).map_err(failed)?;
-        Ok(Described {
-            pin,
-            sha256,
-            products,
-            targets,
-            settings,
-        })
     }
 }
 
@@ -356,6 +360,7 @@ fn target_settings(
     Ok((all, conditional))
 }
 
+/// Targets and products of a described package.
 pub type LibraryTargets = (BTreeMap<String, Vec<String>>, BTreeMap<String, Value>);
 
 /// # Errors
@@ -387,7 +392,7 @@ pub fn library_targets(
             }
             let target = all
                 .get(target_name.as_str())
-                .ok_or(format!("target {target_name} is not described"))?;
+                .ok_or_else(|| format!("target {target_name} is not described"))?;
             let module_type = target["module_type"].as_str().unwrap_or_default();
             if !matches!(module_type, "SwiftTarget" | "ClangTarget")
                 || target["type"] != "library"
@@ -415,6 +420,168 @@ fn unchanged<'l>(old: &'l Lock, pin: &Pin) -> Option<&'l Package> {
     })
 }
 
+fn product_owners<'a>(
+    described: &'a [Described],
+    kept: &'a [Package],
+) -> BTreeMap<&'a str, Vec<&'a str>> {
+    let mut owners: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for entry in described {
+        for product in entry.products.keys() {
+            owners.entry(product).or_default().push(&entry.pin.identity);
+        }
+    }
+    for package in kept {
+        for product in package
+            .extra
+            .get("swift_products")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .map(|(name, _)| name)
+        {
+            owners.entry(product).or_default().push(&package.name);
+        }
+    }
+    owners
+}
+
+fn check_kept_products(
+    kept: &[Package],
+    owners: &BTreeMap<&str, Vec<&str>>,
+) -> Result<(), Error> {
+    for package in kept {
+        for target in package
+            .extra
+            .get("swift_targets")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flat_map(Map::values)
+        {
+            for dependency in strings(&target["product_deps"]) {
+                let found = dependency.split_once(':').is_some_and(|(owner, product)| {
+                    owners.get(product).is_some_and(|all| all.contains(&owner))
+                });
+                if !found {
+                    return Err(Error::new(format!(
+                        "pin {}: {dependency} is gone; delete the lock to resolve every pin again",
+                        package.name
+                    )));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn target_json(
+    identity: &str,
+    target: &Value,
+    setting: Option<&Settings>,
+    owners: &BTreeMap<&str, Vec<&str>>,
+) -> Result<(Value, Vec<String>), Error> {
+    let mut product_deps = Vec::new();
+    let mut deps = Vec::new();
+    for product in strings(&target["product_dependencies"]) {
+        let owner = match owners.get(product.as_str()).map(Vec::as_slice) {
+            Some([owner]) => *owner,
+            Some(many) => {
+                return Err(Error::new(format!(
+                    "pin {identity}: product {product} is in {}",
+                    many.join(" and ")
+                )));
+            }
+            None => {
+                return Err(Error::new(format!(
+                    "pin {identity}: product {product} is in no pin"
+                )));
+            }
+        };
+        product_deps.push(format!("{owner}:{product}"));
+        deps.push(owner.to_owned());
+    }
+    let path = field(target, "path")
+        .map_err(|error| Error::new(format!("pin {identity}: {error}")))?;
+    let srcs: Vec<String> = strings(&target["sources"])
+        .iter()
+        .map(|source| format!("{path}/{source}"))
+        .collect();
+    let mut value = json!({
+        "deps": strings(&target["target_dependencies"]),
+        "module": field(target, "c99name").map_err(|error| Error::new(format!("pin {identity}: {error}")))?,
+        "path": path,
+        "product_deps": product_deps,
+        "srcs": srcs,
+    });
+    if target["module_type"] == "ClangTarget" {
+        set_field(&mut value, "kind", json!("clang"));
+    }
+    if let Some(settings) = setting {
+        if target["module_type"] == "ClangTarget" {
+            set_field(
+                &mut value,
+                "include",
+                json!(format!("{path}/{}", settings.include)),
+            );
+        }
+        let defines = if target["module_type"] == "ClangTarget" {
+            &settings.c_defines
+        } else {
+            &settings.defines
+        };
+        if !defines.is_empty() {
+            set_field(&mut value, "defines", json!(defines));
+        }
+        if !settings.header_paths.is_empty() {
+            set_field(
+                &mut value,
+                "header_paths",
+                json!(
+                    settings
+                        .header_paths
+                        .iter()
+                        .map(|header| format!("{path}/{header}"))
+                        .collect::<Vec<_>>()
+                ),
+            );
+        }
+    }
+    Ok((value, deps))
+}
+
+fn package_of(entry: &Described, owners: &BTreeMap<&str, Vec<&str>>) -> Result<Package, Error> {
+    let identity = &entry.pin.identity;
+    let mut deps = Vec::new();
+    let mut targets = Map::new();
+    for (name, target) in &entry.targets {
+        let (value, target_deps) = target_json(identity, target, entry.settings.get(name), owners)?;
+        deps.extend(target_deps);
+        targets.insert(name.clone(), value);
+    }
+    let provides = entry
+        .targets
+        .values()
+        .filter_map(|target| target["c99name"].as_str().map(str::to_owned))
+        .collect();
+    let mut extra = BTreeMap::new();
+    extra.insert("swift_products".to_owned(), json!(entry.products));
+    extra.insert("swift_targets".to_owned(), Value::Object(targets));
+    Ok(Package {
+        archives: vec![Archive {
+            kind: String::new(),
+            platform: String::new(),
+            sha256: entry.sha256.clone(),
+            strip_prefix: entry.pin.strip_prefix.clone(),
+            urls: vec![entry.pin.url.clone()],
+        }],
+        deps,
+        dev: false,
+        extra,
+        name: identity.clone(),
+        provides,
+        version: entry.pin.version.clone(),
+    })
+}
+
 impl Resolver for Swift<'_> {
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let mut kept = Vec::new();
@@ -425,142 +592,11 @@ impl Resolver for Swift<'_> {
                 None => described.push(self.describe(scratch, pin)?),
             }
         }
-        let mut owners: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-        for entry in &described {
-            for product in entry.products.keys() {
-                owners.entry(product).or_default().push(&entry.pin.identity);
-            }
-        }
-        for package in &kept {
-            for product in package
-                .extra
-                .get("swift_products")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-                .map(|(name, _)| name)
-            {
-                owners.entry(product).or_default().push(&package.name);
-            }
-        }
-        for package in &kept {
-            for target in package
-                .extra
-                .get("swift_targets")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flat_map(Map::values)
-            {
-                for dependency in strings(&target["product_deps"]) {
-                    let found = dependency.split_once(':').is_some_and(|(owner, product)| {
-                        owners.get(product).is_some_and(|all| all.contains(&owner))
-                    });
-                    if !found {
-                        return Err(Error::new(format!(
-                            "pin {}: {dependency} is gone; delete the lock to resolve every pin again",
-                            package.name
-                        )));
-                    }
-                }
-            }
-        }
+        let owners = product_owners(&described, &kept);
+        check_kept_products(&kept, &owners)?;
         let mut packages = Vec::new();
         for entry in &described {
-            let identity = &entry.pin.identity;
-            let mut deps = Vec::new();
-            let mut targets = Map::new();
-            let entry_settings = &entry.settings;
-            for (name, target) in &entry.targets {
-                let mut product_deps = Vec::new();
-                for product in strings(&target["product_dependencies"]) {
-                    let owner = match owners.get(product.as_str()).map(Vec::as_slice) {
-                        Some([owner]) => *owner,
-                        Some(many) => {
-                            return Err(Error::new(format!(
-                                "pin {identity}: product {product} is in {}",
-                                many.join(" and ")
-                            )));
-                        }
-                        None => {
-                            return Err(Error::new(format!(
-                                "pin {identity}: product {product} is in no pin"
-                            )));
-                        }
-                    };
-                    product_deps.push(format!("{owner}:{product}"));
-                    deps.push(owner.to_owned());
-                }
-                let path = field(target, "path")
-                    .map_err(|error| Error::new(format!("pin {identity}: {error}")))?;
-                let srcs: Vec<String> = strings(&target["sources"])
-                    .iter()
-                    .map(|source| format!("{path}/{source}"))
-                    .collect();
-                let mut entry = json!({
-                    "deps": strings(&target["target_dependencies"]),
-                    "module": field(target, "c99name").map_err(|error| Error::new(format!("pin {identity}: {error}")))?,
-                    "path": path,
-                    "product_deps": product_deps,
-                    "srcs": srcs,
-                });
-                if target["module_type"] == "ClangTarget" {
-                    set_field(&mut entry, "kind", json!("clang"));
-                }
-                if let Some(settings) = entry_settings.get(name) {
-                    if target["module_type"] == "ClangTarget" {
-                        set_field(
-                            &mut entry,
-                            "include",
-                            json!(format!("{path}/{}", settings.include)),
-                        );
-                    }
-                    let defines = if target["module_type"] == "ClangTarget" {
-                        &settings.c_defines
-                    } else {
-                        &settings.defines
-                    };
-                    if !defines.is_empty() {
-                        set_field(&mut entry, "defines", json!(defines));
-                    }
-                    if !settings.header_paths.is_empty() {
-                        set_field(
-                            &mut entry,
-                            "header_paths",
-                            json!(
-                                settings
-                                    .header_paths
-                                    .iter()
-                                    .map(|header| format!("{path}/{header}"))
-                                    .collect::<Vec<_>>()
-                            ),
-                        );
-                    }
-                }
-                targets.insert(name.clone(), entry);
-            }
-            let provides = entry
-                .targets
-                .values()
-                .filter_map(|target| target["c99name"].as_str().map(str::to_owned))
-                .collect();
-            let mut extra = BTreeMap::new();
-            extra.insert("swift_products".to_owned(), json!(entry.products));
-            extra.insert("swift_targets".to_owned(), Value::Object(targets));
-            packages.push(Package {
-                name: identity.clone(),
-                version: entry.pin.version.clone(),
-                archives: vec![Archive {
-                    urls: vec![entry.pin.url.clone()],
-                    sha256: entry.sha256.clone(),
-                    strip_prefix: entry.pin.strip_prefix.clone(),
-                    kind: String::new(),
-                    platform: String::new(),
-                }],
-                deps,
-                provides,
-                dev: false,
-                extra,
-            });
+            packages.push(package_of(entry, &owners)?);
         }
         packages.extend(kept);
         Ok(Resolution {
@@ -568,14 +604,19 @@ impl Resolver for Swift<'_> {
             packages,
         })
     }
+
+    fn sources(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
+/// Runs the SwiftPM lock resolver for the given arguments.
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let (paths, rest) = match dx_lock::tool_paths(args, &["--swift"]) {
         Ok(split) => split,
         Err(error) => {
-            eprintln!("swift_lock: {error}");
+            drop(writeln!(io::stderr(), "swift_lock: {error}"));
             return 2;
         }
     };

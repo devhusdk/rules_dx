@@ -170,8 +170,9 @@ struct Parsed {
 }
 
 impl LoadGraph<'_> {
-    fn add(&mut self, rel: &str, package: &str) -> Result<(), DxError> {
-        let mut pending: Vec<(String, String)> = vec![(rel.to_owned(), package.to_owned())];
+    fn add(&mut self, start_rel: &str, start_package: &str) -> Result<(), DxError> {
+        let mut pending: Vec<(String, String)> =
+            vec![(start_rel.to_owned(), start_package.to_owned())];
         while let Some((rel, package)) = pending.pop() {
             if self.loads.contains_key(&rel) {
                 continue;
@@ -199,6 +200,22 @@ impl LoadGraph<'_> {
         Ok(())
     }
 
+    fn bindings_of(&self, rel: &str) -> Result<Rc<BTreeMap<String, Binding>>, DxError> {
+        if let Some(cached) = self.parsed.bindings.borrow().get(rel) {
+            return Ok(cached.clone());
+        }
+        let parsed = Rc::new(match read(self.workspace, rel)? {
+            Some(source) => flow::bindings(&source)
+                .map_err(|error| DxError::failure(format!("{rel}: {error}")))?,
+            None => BTreeMap::new(),
+        });
+        self.parsed
+            .bindings
+            .borrow_mut()
+            .insert(rel.to_owned(), parsed.clone());
+        Ok(parsed)
+    }
+
     fn closure(&self, roots: &[String]) -> BTreeSet<String> {
         let mut seen: BTreeSet<String> = BTreeSet::new();
         let mut pending: Vec<&str> = roots.iter().map(String::as_str).collect();
@@ -211,6 +228,23 @@ impl LoadGraph<'_> {
             }
         }
         seen
+    }
+
+    fn function_of(&self, rel: &str, name: &str) -> Result<Option<Rc<Function>>, DxError> {
+        let key = (rel.to_owned(), name.to_owned());
+        if let Some(cached) = self.parsed.functions.borrow().get(&key) {
+            return Ok(cached.clone());
+        }
+        let source = read(self.workspace, rel)?
+            .ok_or_else(|| DxError::failure(format!("{rel} is loaded but missing")))?;
+        let parsed = flow::function(&source, name)
+            .map_err(|error| DxError::failure(format!("{rel}: {error}")))?
+            .map(Rc::new);
+        self.parsed
+            .functions
+            .borrow_mut()
+            .insert(key, parsed.clone());
+        Ok(parsed)
     }
 
     fn globals_of(&self, rel: &str) -> Result<Option<Rc<Globals>>, DxError> {
@@ -231,39 +265,6 @@ impl LoadGraph<'_> {
         Ok(parsed)
     }
 
-    fn function_of(&self, rel: &str, name: &str) -> Result<Option<Rc<Function>>, DxError> {
-        let key = (rel.to_owned(), name.to_owned());
-        if let Some(cached) = self.parsed.functions.borrow().get(&key) {
-            return Ok(cached.clone());
-        }
-        let source = read(self.workspace, rel)?
-            .ok_or_else(|| DxError::failure(format!("{rel} is loaded but missing")))?;
-        let parsed = flow::function(&source, name)
-            .map_err(|error| DxError::failure(format!("{rel}: {error}")))?
-            .map(Rc::new);
-        self.parsed
-            .functions
-            .borrow_mut()
-            .insert(key, parsed.clone());
-        Ok(parsed)
-    }
-
-    fn bindings_of(&self, rel: &str) -> Result<Rc<BTreeMap<String, Binding>>, DxError> {
-        if let Some(cached) = self.parsed.bindings.borrow().get(rel) {
-            return Ok(cached.clone());
-        }
-        let parsed = Rc::new(match read(self.workspace, rel)? {
-            Some(source) => flow::bindings(&source)
-                .map_err(|error| DxError::failure(format!("{rel}: {error}")))?,
-            None => BTreeMap::new(),
-        });
-        self.parsed
-            .bindings
-            .borrow_mut()
-            .insert(rel.to_owned(), parsed.clone());
-        Ok(parsed)
-    }
-
     fn symbol_closure(
         &self,
         rel: &str,
@@ -277,17 +278,19 @@ impl LoadGraph<'_> {
         let mut files = BTreeSet::new();
         let mut seen = BTreeSet::new();
         let mut pending = vec![(rel.to_owned(), package.to_owned(), symbol.to_owned())];
-        while let Some((rel, package, symbol)) = pending.pop() {
-            if !seen.insert((rel.clone(), symbol.clone())) {
+        while let Some((cur_rel, cur_package, cur_symbol)) = pending.pop() {
+            if !seen.insert((cur_rel.clone(), cur_symbol.clone())) {
                 continue;
             }
-            let _inserted = files.insert(rel.clone());
-            let Some(globals) = self.globals_of(&rel)? else {
+            let _inserted = files.insert(cur_rel.clone());
+            let Some(globals) = self.globals_of(&cur_rel)? else {
                 continue;
             };
-            for (module, symbol) in globals.needs(&symbol) {
-                if let Some((target, package)) = label_path(module, &package, &self.names) {
-                    pending.push((target, package, symbol.to_owned()));
+            for (module, needed) in globals.needs(&cur_symbol) {
+                if let Some((target, target_package)) =
+                    label_path(module, &cur_package, &self.names)
+                {
+                    pending.push((target, target_package, needed.to_owned()));
                 }
             }
         }
@@ -297,22 +300,42 @@ impl LoadGraph<'_> {
 }
 
 impl ImpactGraph<'_> {
-    fn loading_packages(&self, starts: Vec<&str>) -> BTreeSet<String> {
-        let mut seen: BTreeSet<&str> = BTreeSet::new();
-        let mut pending = starts;
-        let mut selected = BTreeSet::new();
-        while let Some(rel) = pending.pop() {
-            if !seen.insert(rel) {
-                continue;
-            }
-            if let Some(package) = self.packages.get(rel) {
-                let _inserted = selected.insert(format!("//{package}:all"));
-            }
-            if let Some(from) = self.loaders.get(rel) {
-                pending.extend(from.iter().map(String::as_str));
-            }
+    fn effect(
+        &self,
+        extensions: &[&ExtensionClosure],
+        packages: BTreeSet<String>,
+        aspect: Option<(String, BTreeSet<String>)>,
+    ) -> BzlImpact {
+        let names: BTreeSet<String> = extensions
+            .iter()
+            .filter_map(|extension| extension.name.clone())
+            .collect();
+        let aspect_reason = aspect.or_else(|| {
+            extensions
+                .iter()
+                .filter(|extension| extension.aspect)
+                .find_map(|extension| extension.name.as_ref())
+                .map(|name| {
+                    (
+                        format!("aspects use repos of module extension {name}"),
+                        self.aspects.iter().cloned().collect(),
+                    )
+                })
+        });
+        let (named, all_packages) = self.with_extensions(names, packages);
+        match aspect_reason {
+            Some((reason, aspects)) => BzlImpact::Aspect {
+                reason,
+                aspects,
+                names: named,
+                packages: all_packages,
+            },
+            None if named.is_empty() => BzlImpact::Packages(all_packages),
+            None => BzlImpact::Extensions {
+                names: named,
+                packages: all_packages,
+            },
         }
-        selected
     }
 
     fn extensions_using(
@@ -326,68 +349,6 @@ impl ImpactGraph<'_> {
                 (extension.name.is_some() && !uses(&extension.global)).then_some(extension)
             })
             .collect()
-    }
-
-    fn effect(
-        &self,
-        extensions: &[&ExtensionClosure],
-        packages: BTreeSet<String>,
-        aspect: Option<(String, BTreeSet<String>)>,
-    ) -> BzlImpact {
-        let names: BTreeSet<String> = extensions
-            .iter()
-            .filter_map(|extension| extension.name.clone())
-            .collect();
-        let aspect = aspect.or_else(|| {
-            extensions
-                .iter()
-                .filter(|extension| extension.aspect)
-                .find_map(|extension| extension.name.as_ref())
-                .map(|name| {
-                    (
-                        format!("aspects use repos of module extension {name}"),
-                        self.aspects.iter().cloned().collect(),
-                    )
-                })
-        });
-        let (names, packages) = self.with_extensions(names, packages);
-        match aspect {
-            Some((reason, aspects)) => BzlImpact::Aspect {
-                reason,
-                aspects,
-                names,
-                packages,
-            },
-            None if names.is_empty() => BzlImpact::Packages(packages),
-            None => BzlImpact::Extensions { names, packages },
-        }
-    }
-
-    fn with_extensions(
-        &self,
-        names: BTreeSet<String>,
-        mut packages: BTreeSet<String>,
-    ) -> (BTreeSet<String>, BTreeSet<String>) {
-        if names.is_empty() {
-            return (names, packages);
-        }
-        let starts = self
-            .graph
-            .external
-            .iter()
-            .filter(|(_, repos)| {
-                repos.iter().any(|repo| {
-                    self.extensions.iter().any(|extension| {
-                        extension.name.as_ref().is_some_and(|name| {
-                            names.contains(name) && extension_repo(name, &extension.imports, repo)
-                        })
-                    })
-                })
-            })
-            .map(|(rel, _)| rel.as_str())
-            .collect();
-        packages.extend(self.loading_packages(starts));
-        (names, packages)
     }
 
     fn aspects_whose(&self, uses: impl Fn(&BTreeSet<String>) -> bool) -> BTreeSet<String> {
@@ -406,6 +367,51 @@ impl ImpactGraph<'_> {
                 .is_some_and(|repos| repos.iter().any(|name| repo_matches(name, repo)))
         })
     }
+
+    fn loading_packages(&self, starts: Vec<&str>) -> BTreeSet<String> {
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let mut pending = starts;
+        let mut selected = BTreeSet::new();
+        while let Some(rel) = pending.pop() {
+            if !seen.insert(rel) {
+                continue;
+            }
+            if let Some(package) = self.packages.get(rel) {
+                let _inserted = selected.insert(format!("//{package}:all"));
+            }
+            if let Some(from) = self.loaders.get(rel) {
+                pending.extend(from.iter().map(String::as_str));
+            }
+        }
+        selected
+    }
+
+    fn with_extensions(
+        &self,
+        names: BTreeSet<String>,
+        mut packages: BTreeSet<String>,
+    ) -> (BTreeSet<String>, BTreeSet<String>) {
+        if names.is_empty() {
+            return (names, packages);
+        }
+        let starts = self
+            .graph
+            .external
+            .iter()
+            .filter(|entry| {
+                entry.1.iter().any(|repo| {
+                    self.extensions.iter().any(|extension| {
+                        extension.name.as_ref().is_some_and(|name| {
+                            names.contains(name) && extension_repo(name, &extension.imports, repo)
+                        })
+                    })
+                })
+            })
+            .map(|entry| entry.0.as_str())
+            .collect();
+        packages.extend(self.loading_packages(starts));
+        (names, packages)
+    }
 }
 
 fn aspect_file(aspect: &str) -> &str {
@@ -423,7 +429,7 @@ pub fn bazelrc_flag_targets(workspace: &Path) -> Result<BTreeSet<String>, DxErro
     Ok(bazelrc_roots(workspace)?
         .flag_labels
         .iter()
-        .filter_map(|(_, label)| main_repo_label(label, &names))
+        .filter_map(|entry| main_repo_label(&entry.1, &names))
         .collect())
 }
 
@@ -431,9 +437,9 @@ fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
     let mut pending: Vec<String> = Vec::new();
     let entries = fs::read_dir(workspace)
         .map_err(|error| DxError::infra(format!("cannot read workspace: {error}")))?;
-    for entry in entries {
+    for item in entries {
         let entry =
-            entry.map_err(|error| DxError::infra(format!("cannot read workspace: {error}")))?;
+            item.map_err(|error| DxError::infra(format!("cannot read workspace: {error}")))?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if name.starts_with(".bazelrc") && workspace.join(&name).is_file() {
             pending.push(name);
@@ -453,9 +459,9 @@ fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
         let Some(text) = read(workspace, &rel)? else {
             continue;
         };
-        for line in text.lines() {
-            let line = line.split('#').next().unwrap_or_default();
-            let words: Vec<&str> = line.split_whitespace().collect();
+        for raw in text.lines() {
+            let code = raw.split('#').next().unwrap_or_default();
+            let words: Vec<&str> = code.split_whitespace().collect();
             if let [verb, path] = words.as_slice()
                 && matches!(*verb, "import" | "try-import")
             {
@@ -465,8 +471,8 @@ fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
                 continue;
             }
             for word in words.iter().skip(1) {
-                let word = word.strip_prefix("--").unwrap_or(word);
-                let named = word
+                let bare = word.strip_prefix("--").unwrap_or(word);
+                let named = bare
                     .split(['=', ','])
                     .map(|item| item.trim_matches(|c| c == '"' || c == '\''))
                     .filter_map(repo_of)
@@ -478,7 +484,7 @@ fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
                 let Some(flag) = word.strip_prefix("--") else {
                     continue;
                 };
-                let (flag, value) = match flag.split_once('=') {
+                let (name, value) = match flag.split_once('=') {
                     Some(pair) => pair,
                     None => match words.get(index + 1) {
                         Some(value) => (flag, *value),
@@ -490,9 +496,9 @@ fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
                         .split(',')
                         .map(|item| item.trim_matches(|c| c == '"' || c == '\''))
                         .filter(|item| item.starts_with("//") || item.starts_with('@'))
-                        .map(|item| (flag.to_owned(), item.to_owned())),
+                        .map(|item| (name.to_owned(), item.to_owned())),
                 );
-                let list = match flag {
+                let list = match name {
                     "aspects" => &mut roots.aspects,
                     "extra_toolchains"
                     | "extra_execution_platforms"
@@ -515,7 +521,7 @@ fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
 
 fn binding_arg(call: &Call, index: usize, key: &str) -> Option<String> {
     match call.positional.get(index).or_else(|| call.arg(key)) {
-        Some(Value::Str(literal)) => Some(literal.value.clone()),
+        Some(&Value::Str(ref literal)) => Some(literal.value.clone()),
         _ => None,
     }
 }
@@ -600,8 +606,8 @@ pub fn bzl_impact(
             Some(_) if graph.bazelrc_aspect_inputs.contains(path) => {
                 BzlImpact::Global(format!("bazelrc aspect input {path}"))
             }
-            Some(extensions) => graph.effect(
-                &extensions,
+            Some(matched) => graph.effect(
+                &matched,
                 graph.loading_packages(vec![path.as_str()]),
                 graph.aspect_inputs.contains(path).then(|| {
                     (
@@ -631,7 +637,7 @@ fn extension_slices(
 ) -> Result<Vec<ExtensionSlice>, DxError> {
     let mut tags: BTreeMap<(&str, &str), BTreeMap<String, Vec<&Call>>> = BTreeMap::new();
     for root in roots {
-        let Some(symbol) = &root.symbol else {
+        let Some(symbol) = root.symbol.as_ref() else {
             continue;
         };
         let classes = tags
@@ -647,10 +653,10 @@ fn extension_slices(
     roots
         .iter()
         .map(|root| {
-            let Some(symbol) = &root.symbol else {
+            let Some(symbol) = root.symbol.as_ref() else {
                 return Ok(ExtensionSlice {
-                    inputs: graph.closure(slice::from_ref(&root.rel)),
                     creators: None,
+                    inputs: graph.closure(slice::from_ref(&root.rel)),
                 });
             };
             let classes = tags
@@ -661,8 +667,8 @@ fn extension_slices(
                 &root.package,
                 symbol,
             )?;
-            let inputs = match &creators {
-                Some(creators) => creators
+            let inputs = match creators.as_ref() {
+                Some(found) => found
                     .iter()
                     .flat_map(|creator| creator.files.iter().cloned())
                     .collect(),
@@ -684,11 +690,11 @@ pub fn external_repos(
     roots: &[String],
 ) -> Result<BTreeMap<String, BTreeSet<String>>, DxError> {
     let mut graph = LoadGraph {
-        workspace,
-        names: module_roots(workspace)?.names,
-        loads: BTreeMap::new(),
         external: BTreeMap::new(),
+        loads: BTreeMap::new(),
+        names: module_roots(workspace)?.names,
         parsed: Parsed::default(),
+        workspace,
     };
     for rel in roots {
         let package = rel.rsplit_once('/').map_or("", |(package, _)| package);
@@ -698,7 +704,7 @@ pub fn external_repos(
     Ok(graph
         .external
         .into_iter()
-        .filter(|(rel, _)| reachable.contains(rel))
+        .filter(|entry| reachable.contains(&entry.0))
         .collect())
 }
 
@@ -707,9 +713,9 @@ fn global_inputs(
     root: &ExtensionRoot,
     name: &str,
     global_repos: &BTreeSet<String>,
-    creators: Option<&[creators::Creator]>,
+    slice_creators: Option<&[creators::Creator]>,
 ) -> Result<Option<BTreeSet<String>>, DxError> {
-    let Some(creators) = creators else {
+    let Some(creators) = slice_creators else {
         return Ok(None);
     };
     if root.aliased {
@@ -736,7 +742,7 @@ fn global_inputs(
     let mut literals: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     loop {
         let mut files = BTreeSet::new();
-        for (creator, _) in creators.iter().zip(&global).filter(|(_, global)| **global) {
+        for (creator, _) in creators.iter().zip(&global).filter(|pair| *pair.1) {
             files.extend(creator.files.iter().cloned());
         }
         let mut named = BTreeSet::new();
@@ -754,13 +760,13 @@ fn global_inputs(
             named.extend(literals.get(rel).into_iter().flatten().cloned());
         }
         let mut changed = false;
-        for (creator, global) in creators.iter().zip(global.iter_mut()) {
-            if *global {
+        for (creator, flag) in creators.iter().zip(global.iter_mut()) {
+            if *flag {
                 continue;
             }
             let names = creator.names.iter().flatten();
             if names.into_iter().any(|repo| names_repo(&named, repo)) {
-                *global = true;
+                *flag = true;
                 changed = true;
             }
         }
@@ -797,7 +803,7 @@ fn impact_graph<'a>(
         bazelrc
             .aspects
             .iter()
-            .chain(roots.toolchains.iter().map(|(pattern, _)| pattern))
+            .chain(roots.toolchains.iter().map(|entry| &entry.0))
             .chain(&bazelrc.toolchains)
             .filter_map(|label| repo_of(label.trim_start_matches('-')))
             .map(str::to_owned),
@@ -813,21 +819,7 @@ fn impact_graph<'a>(
     for (rel, package) in &builds {
         graph.add(rel, package)?;
     }
-    let mut toolchain_roots = Vec::new();
-    let patterns = roots
-        .toolchains
-        .iter()
-        .map(|(pattern, package)| (pattern.as_str(), package.as_str()))
-        .chain(
-            bazelrc
-                .toolchains
-                .iter()
-                .map(|pattern| (pattern.as_str(), "")),
-        );
-    for (pattern, package) in patterns {
-        toolchain_roots.extend(pattern_builds(pattern, package, &roots.names, &builds));
-    }
-    toolchain_roots.extend(implementation_roots(&mut graph, &toolchain_roots.clone())?);
+    let toolchain_roots = toolchain_build_roots(&mut graph, &roots, &bazelrc, &builds)?;
     let aspect_inputs = graph.closure(&aspect_roots);
     let aspect_closures = aspect_files
         .into_iter()
@@ -863,16 +855,11 @@ fn impact_graph<'a>(
     let toolchain_inputs = graph.closure(&toolchain_roots);
     let slices = extension_slices(&graph, &roots.extensions)?;
     let closures: Vec<BTreeSet<String>> = slices.iter().map(|slice| slice.inputs.clone()).collect();
-    let mut input_repos = BTreeSet::new();
-    for rel in closures.iter().flatten().chain(&toolchain_inputs) {
-        let Some(text) = read(workspace, rel)? else {
-            continue;
-        };
-        input_repos.extend(
-            repo_literals(&text, &graph.names)
-                .map_err(|error| DxError::failure(format!("{rel}: {error}")))?,
-        );
-    }
+    let input_repos = input_repos_of(
+        workspace,
+        &graph,
+        closures.iter().flatten().chain(&toolchain_inputs),
+    )?;
     global_repos.extend(
         closures
             .iter()
@@ -883,8 +870,44 @@ fn impact_graph<'a>(
             .flatten()
             .cloned(),
     );
-    let extensions = roots
-        .extensions
+    let extensions = extension_closures(
+        &graph,
+        roots.extensions,
+        slices,
+        &global_repos,
+        &aspect_used_repos,
+        module_repos.is_some(),
+    )?;
+    let loaders = loaders_of(&graph);
+    let packages = builds.into_iter().collect();
+    Ok(ImpactGraph {
+        aspect_closures,
+        aspect_inputs,
+        aspect_repos,
+        aspects,
+        bazelrc_aspect_inputs,
+        bazelrc_aspect_repos,
+        bazelrc_flag_labels: bazelrc.flag_labels,
+        bazelrc_repos: bazelrc.repos,
+        extensions,
+        graph,
+        input_repos,
+        loaders,
+        module_repos,
+        packages,
+        toolchain_inputs,
+    })
+}
+
+fn extension_closures(
+    graph: &LoadGraph<'_>,
+    roots: Vec<ExtensionRoot>,
+    slices: Vec<ExtensionSlice>,
+    global_repos: &BTreeSet<String>,
+    aspect_repos: &BTreeSet<String>,
+    named: bool,
+) -> Result<Vec<ExtensionClosure>, DxError> {
+    roots
         .into_iter()
         .zip(slices)
         .map(|(root, slice)| {
@@ -894,11 +917,11 @@ fn impact_graph<'a>(
                     .any(|repo| extension_repo(name, &root.imports, repo))
             };
             let global = match &root.name {
-                Some(name) if makes(&global_repos, name) => global_inputs(
-                    &graph,
+                Some(name) if makes(global_repos, name) => global_inputs(
+                    graph,
                     &root,
                     name,
-                    &global_repos,
+                    global_repos,
                     slice.creators.as_deref(),
                 )?
                 .unwrap_or_else(|| slice.inputs.clone()),
@@ -908,38 +931,62 @@ fn impact_graph<'a>(
                 aspect: root
                     .name
                     .as_ref()
-                    .is_some_and(|name| makes(&aspect_used_repos, name)),
-                name: root.name.clone().filter(|_| module_repos.is_some()),
+                    .is_some_and(|name| makes(aspect_repos, name)),
+                global,
                 imports: root.imports,
                 inputs: slice.inputs,
-                global,
+                name: root.name.clone().filter(|_| named),
             })
         })
-        .collect::<Result<Vec<_>, DxError>>()?;
+        .collect()
+}
+
+fn loaders_of(graph: &LoadGraph<'_>) -> BTreeMap<String, Vec<String>> {
     let mut loaders: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (rel, targets) in &graph.loads {
         for target in targets {
             loaders.entry(target.clone()).or_default().push(rel.clone());
         }
     }
-    let packages = builds.into_iter().collect();
-    Ok(ImpactGraph {
-        graph,
-        aspects,
-        bazelrc_repos: bazelrc.repos,
-        bazelrc_flag_labels: bazelrc.flag_labels,
-        aspect_repos,
-        bazelrc_aspect_repos,
-        module_repos,
-        input_repos,
-        extensions,
-        aspect_closures,
-        aspect_inputs,
-        bazelrc_aspect_inputs,
-        toolchain_inputs,
-        loaders,
-        packages,
-    })
+    loaders
+}
+
+fn toolchain_build_roots(
+    graph: &mut LoadGraph<'_>,
+    roots: &ModuleRoots,
+    bazelrc: &BazelrcRoots,
+    builds: &[(String, String)],
+) -> Result<Vec<String>, DxError> {
+    let patterns = roots
+        .toolchains
+        .iter()
+        .map(|(pattern, package)| (pattern.as_str(), package.as_str()))
+        .chain(bazelrc.toolchains.iter().map(|pattern| (pattern.as_str(), "")));
+    let mut found = Vec::new();
+    for (pattern, package) in patterns {
+        found.extend(pattern_builds(pattern, package, &roots.names, builds));
+    }
+    let implementation = implementation_roots(graph, &found)?;
+    found.extend(implementation);
+    Ok(found)
+}
+
+fn input_repos_of<'a>(
+    workspace: &Path,
+    graph: &LoadGraph<'_>,
+    inputs: impl Iterator<Item = &'a String>,
+) -> Result<BTreeSet<String>, DxError> {
+    let mut repos = BTreeSet::new();
+    for rel in inputs {
+        let Some(text) = read(workspace, rel)? else {
+            continue;
+        };
+        repos.extend(
+            repo_literals(&text, &graph.names)
+                .map_err(|error| DxError::failure(format!("{rel}: {error}")))?,
+        );
+    }
+    Ok(repos)
 }
 
 fn implementation_roots(
@@ -1087,7 +1134,7 @@ fn imports_of(file: &ModuleFile, referenced: &mut BTreeSet<String>) -> Imports {
             }
         }
         let (binding, found) = if call.name == "use_repo" {
-            let Some(Value::Ident(binding)) = call.positional.first() else {
+            let Some(&Value::Ident(ref binding)) = call.positional.first() else {
                 imports.complete = false;
                 continue;
             };
@@ -1171,7 +1218,7 @@ fn label_path(label: &str, package: &str, names: &[String]) -> Option<(String, S
 
 fn literal_arg<'a>(call: &'a Call, key: &str) -> Result<&'a str, DxError> {
     match call.positional.first().or_else(|| call.arg(key)) {
-        Some(Value::Str(literal)) => Ok(&literal.value),
+        Some(&Value::Str(ref literal)) => Ok(&literal.value),
         _ => Err(DxError::failure(format!(
             "{} at line {} has no literal file label",
             call.name, call.line
@@ -1183,9 +1230,9 @@ fn literal_names(call: &Call) -> Option<Vec<String>> {
     if call.unpacked {
         return None;
     }
-    let mut names: Vec<String> = call.named.iter().map(|(key, _)| key.clone()).collect();
+    let mut names: Vec<String> = call.named.iter().map(|entry| entry.0.clone()).collect();
     for value in call.positional.iter().skip(1) {
-        let Value::Str(literal) = value else {
+        let &Value::Str(ref literal) = value else {
             return None;
         };
         names.push(literal.value.clone());
@@ -1221,15 +1268,15 @@ pub fn module_inputs(workspace: &Path) -> Result<ModuleInputs, DxError> {
 
 fn module_roots(workspace: &Path) -> Result<ModuleRoots, DxError> {
     let mut roots = ModuleRoots {
-        names: Vec::new(),
         extensions: Vec::new(),
-        referenced: BTreeSet::new(),
-        passes_computed: false,
-        toolchains: Vec::new(),
         inputs: ModuleInputs {
-            files: Vec::new(),
             complete: true,
+            files: Vec::new(),
         },
+        names: Vec::new(),
+        passes_computed: false,
+        referenced: BTreeSet::new(),
+        toolchains: Vec::new(),
     };
     let mut modules: Vec<(String, String)> = vec![("MODULE.bazel".to_owned(), String::new())];
     let mut seen_modules: BTreeSet<String> = BTreeSet::new();
@@ -1257,72 +1304,93 @@ fn module_roots(workspace: &Path) -> Result<ModuleRoots, DxError> {
         let imports = imports_of(&file, &mut roots.referenced);
         roots.passes_computed |= imports.passes_computed;
         for call in file.calls() {
-            if matches!(
-                call.name.as_str(),
-                "register_toolchains" | "register_execution_platforms"
-            ) {
-                if call.unpacked {
-                    return Err(no_pattern(&rel, call));
-                }
-                for value in &call.positional {
-                    let Value::Str(pattern) = value else {
-                        return Err(no_pattern(&rel, call));
-                    };
-                    roots
-                        .toolchains
-                        .push((pattern.value.clone(), package.clone()));
-                }
-                continue;
-            }
-            let (key, name_key) = match call.name.as_str() {
-                "use_extension" => ("extension_bzl_file", "extension_name"),
-                "use_repo_rule" => ("repo_rule_bzl_file", "repo_rule_name"),
-                "include" => ("label", ""),
-                _ => continue,
-            };
-            let label = literal_arg(call, key)
-                .map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
-            let Some(target) = label_path(label, &package, &roots.names) else {
-                if call.name == "include" {
-                    return Err(DxError::failure(format!(
-                        "{rel}: include {label:?} is not in the main repository"
-                    )));
-                }
-                continue;
-            };
-            if call.name == "include" {
-                roots.inputs.files.push(ModuleInput {
-                    path: target.0.clone(),
-                    extension: None,
-                    tag: "include".to_owned(),
-                    hub: None,
-                });
-                modules.push(target);
-            } else {
-                let binding = call.binding.as_deref().unwrap_or_default();
-                let known = imports.complete
-                    && !imports.unknown.contains(binding)
-                    && call.arg("isolate").is_none();
-                let symbol = binding_arg(call, 1, name_key);
-                let prefix = format!("{binding}.");
-                roots.extensions.push(ExtensionRoot {
-                    rel: target.0,
-                    package: target.1,
-                    name: symbol.clone().filter(|_| known),
-                    symbol,
-                    imports: imports.by_binding.get(binding).cloned().unwrap_or_default(),
-                    aliased: imports.aliased.contains(binding),
-                    tags: file
-                        .calls()
-                        .iter()
-                        .filter(|call| call.name.starts_with(&prefix))
-                        .cloned()
-                        .collect(),
-                });
-            }
+            module_call(
+                &mut roots,
+                &mut modules,
+                &file,
+                &imports,
+                &rel,
+                &package,
+                call,
+            )?;
         }
     }
     Ok(roots)
+}
+
+fn module_call(
+    roots: &mut ModuleRoots,
+    modules: &mut Vec<(String, String)>,
+    file: &ModuleFile,
+    imports: &Imports,
+    rel: &str,
+    package: &str,
+    call: &Call,
+) -> Result<(), DxError> {
+    if matches!(
+        call.name.as_str(),
+        "register_toolchains" | "register_execution_platforms"
+    ) {
+        if call.unpacked {
+            return Err(no_pattern(rel, call));
+        }
+        for value in &call.positional {
+            let &Value::Str(ref pattern) = value else {
+                return Err(no_pattern(rel, call));
+            };
+            roots
+                .toolchains
+                .push((pattern.value.clone(), package.to_owned()));
+        }
+        return Ok(());
+    }
+    let (key, name_key) = match call.name.as_str() {
+        "use_extension" => ("extension_bzl_file", "extension_name"),
+        "use_repo_rule" => ("repo_rule_bzl_file", "repo_rule_name"),
+        "include" => ("label", ""),
+        _ => return Ok(()),
+    };
+    let label = literal_arg(call, key)
+        .map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
+    let Some(target) = label_path(label, package, &roots.names) else {
+        if call.name == "include" {
+            return Err(DxError::failure(format!(
+                "{rel}: include {label:?} is not in the main repository"
+            )));
+        }
+        return Ok(());
+    };
+    if call.name == "include" {
+        roots.inputs.files.push(ModuleInput {
+            extension: None,
+            hub: None,
+            path: target.0.clone(),
+            tag: "include".to_owned(),
+        });
+        modules.push(target);
+        return Ok(());
+    }
+    let binding = call.binding.as_deref().unwrap_or_default();
+    let known = imports.complete
+        && !imports.unknown.contains(binding)
+        && call.arg("isolate").is_none();
+    let symbol = binding_arg(call, 1, name_key);
+    let prefix = format!("{binding}.");
+    roots.extensions.push(ExtensionRoot {
+        aliased: imports.aliased.contains(binding),
+        imports: imports.by_binding.get(binding).cloned().unwrap_or_default(),
+        name: symbol.clone().filter(|_| known),
+        package: target.1,
+        rel: target.0,
+        symbol,
+        tags: file
+            .calls()
+            .iter()
+            .filter(|other| other.name.starts_with(&prefix))
+            .cloned()
+            .collect(),
+    });
+    Ok(())
 }
 
 fn named_repos(
@@ -1375,9 +1443,9 @@ fn passed_repos(call: &Call) -> Option<Vec<String>> {
     call.positional
         .iter()
         .skip(1)
-        .chain(call.named.iter().map(|(_, value)| value))
+        .chain(call.named.iter().map(|entry| &entry.1))
         .map(|value| {
-            if let Value::Str(literal) = value {
+            if let &Value::Str(ref literal) = value {
                 Some(literal.value.clone())
             } else {
                 None
@@ -1432,17 +1500,20 @@ fn pattern_builds(
     };
     builds
         .iter()
-        .filter(|(_, build_package)| match recursive {
-            Some("") => true,
-            Some(prefix) => {
-                build_package == prefix
-                    || build_package
-                        .strip_prefix(prefix)
-                        .is_some_and(|tail| tail.starts_with('/'))
+        .filter(|entry| {
+            let build_package = entry.1.as_str();
+            match recursive {
+                Some("") => true,
+                Some(prefix) => {
+                    build_package == prefix
+                        || build_package
+                            .strip_prefix(prefix)
+                            .is_some_and(|tail| tail.starts_with('/'))
+                }
+                None => build_package == spec,
             }
-            None => build_package == spec,
         })
-        .map(|(rel, _)| rel.clone())
+        .map(|entry| entry.0.clone())
         .collect()
 }
 
@@ -1539,7 +1610,7 @@ pub fn repo_impact(
                 .graph
                 .external
                 .iter()
-                .filter(|(_, names)| names.iter().any(|name| repo_matches(name, repo)))
+                .filter(|entry| entry.1.iter().any(|name| repo_matches(name, repo)))
                 .map(|(rel, _)| rel.as_str())
                 .collect();
             graph.effect(&extensions, graph.loading_packages(starts), aspect)
@@ -1605,7 +1676,7 @@ fn scan_inputs(file: &ModuleFile, package: &str, names: &[String], inputs: &mut 
         for value in call
             .positional
             .iter()
-            .chain(call.named.iter().map(|(_, value)| value))
+            .chain(call.named.iter().map(|entry| &entry.1))
         {
             value_labels(value, &mut labels, &mut inputs.complete);
         }

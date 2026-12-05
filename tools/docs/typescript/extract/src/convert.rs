@@ -64,14 +64,13 @@ pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, String> {
     }
     let mut names = BTreeMap::new();
     index_names(&root, "", &mut names);
-    let walker = Walker {
-        settings,
-        names,
-        symbols: Vec::new(),
-        pending: Vec::new(),
+    let mut walker = Walker {
         aliases: Vec::new(),
+        names,
+        pending: Vec::new(),
+        settings,
+        symbols: Vec::new(),
     };
-    let mut walker = walker;
     walker.children(&root, "")?;
     walker.references()?;
     if walker.symbols.is_empty() {
@@ -157,11 +156,11 @@ impl Walker<'_> {
         let commented = signature.unwrap_or(node);
         let comment = commented.get("comment").or_else(|| node.get("comment"));
         let mut doc = comment
-            .map(|comment| comment_text(list(comment, "summary")))
+            .map(|found| comment_text(list(found, "summary")))
             .unwrap_or_default();
         let mut examples = Vec::new();
-        if let Some(comment) = comment {
-            for tag in list(comment, "blockTags") {
+        if let Some(found) = comment {
+            for tag in list(found, "blockTags") {
                 let body = comment_text(list(tag, "content"));
                 match text(tag, "tag") {
                     "@example" => examples.push(body),
@@ -171,7 +170,7 @@ impl Walker<'_> {
                 }
             }
         }
-        let doc = doc.trim().to_owned();
+        let doc_markdown = doc.trim().to_owned();
         let source = signature
             .and_then(|text_value| list(text_value, "sources").first())
             .or_else(|| list(node, "sources").first())
@@ -183,7 +182,7 @@ impl Walker<'_> {
             id: self.id(&draft.qualified),
             kind: draft.kind as i32,
             signature_text: draft.signature,
-            doc_markdown: doc,
+            doc_markdown,
             params: Vec::new(),
             returns: None,
             examples,
@@ -241,10 +240,10 @@ impl Walker<'_> {
                 qualified.clone()
             };
             let draft = Draft {
-                qualified: suffixed,
                 kind: symbol_kind,
-                signature: line,
                 parent: parent.to_owned(),
+                qualified: suffixed,
+                signature: line,
             };
             let mut symbol = self.build(node, Some(signature), draft)?;
             if kind != KIND_CONSTRUCTOR
@@ -284,18 +283,29 @@ impl Walker<'_> {
     }
 
     fn declaration(&mut self, node: &Value, parent: &str) -> Result<(), String> {
+        let kind = node.get("kind").and_then(Value::as_u64).unwrap_or(0);
+        match kind {
+            KIND_FUNCTION | KIND_METHOD | KIND_CONSTRUCTOR => self.callable(node, parent, kind),
+            KIND_REFERENCE => {
+                self.pending.push((node.clone(), parent.to_owned()));
+                Ok(())
+            }
+            _ => self.declaration_named(node, parent, kind),
+        }
+    }
+
+    fn declaration_named(&mut self, node: &Value, parent: &str, kind: u64) -> Result<(), String> {
         let name = text(node, "name");
         let qualified = node
             .get("id")
             .and_then(Value::as_i64)
             .and_then(|id| self.names.get(&id).cloned())
             .unwrap_or_else(|| qualify(parent, name));
-        let kind = node.get("kind").and_then(Value::as_u64).unwrap_or(0);
-        let draft = |kind: SymbolKind, signature: String| Draft {
-            qualified: qualified.clone(),
-            kind,
-            signature,
+        let draft = |symbol_kind: SymbolKind, signature: String| Draft {
+            kind: symbol_kind,
             parent: parent.to_owned(),
+            qualified: qualified.clone(),
+            signature,
         };
         match kind {
             KIND_MODULE | KIND_NAMESPACE => {
@@ -371,17 +381,12 @@ impl Walker<'_> {
                 self.push(node, None, draft(SymbolKind::TypeAlias, text))?;
                 self.children(node, &qualified)
             }
-            KIND_FUNCTION | KIND_METHOD | KIND_CONSTRUCTOR => self.callable(node, parent, kind),
             KIND_ACCESSOR => {
                 let text = accessor_text(node)?;
                 let signature = node
                     .get("getSignature")
                     .or_else(|| node.get("setSignature"));
                 self.push(node, signature, draft(SymbolKind::Property, text))
-            }
-            KIND_REFERENCE => {
-                self.pending.push((node.clone(), parent.to_owned()));
-                Ok(())
             }
             other => Err(format!(
                 "unsupported TypeDoc reflection kind {other} for '{qualified}'"
@@ -453,8 +458,8 @@ impl Walker<'_> {
 
     fn references(&mut self) -> Result<(), String> {
         let pending = mem::take(&mut self.pending);
-        for (node, parent) in &pending {
-            self.reference(node, parent)?;
+        for (node, parent) in pending {
+            self.reference(&node, &parent)?;
         }
         self.link_aliases()?;
         Ok(())

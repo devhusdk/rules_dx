@@ -1,20 +1,24 @@
 //! Selects presubmit targets and flags for the host platform.
 
+/// Presubmit platform names that run on a host with this OS and architecture.
+#[must_use]
+#[inline]
+pub fn platforms_for(os: &str, arch: &str) -> &'static [&'static str] {
+    match (os, arch) {
+        ("linux", "x86_64") => &["debian11", "ubuntu2204"],
+        ("linux", "aarch64") => &["ubuntu2204_arm64"],
+        ("macos", "aarch64") => &["macos_arm64"],
+        ("macos", "x86_64") => &["macos"],
+        ("windows", _) => &["windows"],
+        _ => &[],
+    }
+}
+
 /// Presubmit platform names that run on this host.
 #[must_use]
 #[inline]
-pub const fn host_platforms() -> &'static [&'static str] {
-    if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-        &["debian11", "ubuntu2204"]
-    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
-        &["ubuntu2204_arm64"]
-    } else if cfg!(target_os = "macos") {
-        &["macos_arm64"]
-    } else if cfg!(target_os = "windows") {
-        &["windows"]
-    } else {
-        &[]
-    }
+pub fn host_platforms() -> &'static [&'static str] {
+    platforms_for(std::env::consts::OS, std::env::consts::ARCH)
 }
 
 /// Presubmit run, test and build targets for the host.

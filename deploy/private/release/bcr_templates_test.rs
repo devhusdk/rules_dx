@@ -1,7 +1,9 @@
 //! The crate.
 #[cfg(test)]
 mod tests {
-    use dx_release_tools::presubmit::{host_build_flags, host_run_flags, host_targets};
+    use dx_release_tools::presubmit::{
+        host_build_flags, host_run_flags, host_targets, platforms_for,
+    };
     use dx_release_tools::render_bcr_source_for_digest;
 
     fn template(name: &str) -> String {
@@ -87,14 +89,24 @@ mod tests {
     fn presubmit_linux_host_builds_qt_once_and_skips_apple() {
         let targets = host_targets(&template("presubmit.yml"), LINUX);
         assert_eq!(count(&targets, "//qt_hello"), 1);
-        assert_eq!(count(&targets, "//:macos_arm64_cc"), 0);
+        assert_eq!(count(&targets, "//phone:phone_app"), 0);
     }
 
     #[test]
     fn presubmit_macos_host_builds_apple_and_skips_qt() {
         let targets = host_targets(&template("presubmit.yml"), MACOS);
-        assert_eq!(count(&targets, "//:macos_arm64_cc"), 1);
+        assert_eq!(count(&targets, "//phone:phone_app"), 1);
         assert_eq!(count(&targets, "//qt_hello"), 0);
+    }
+
+    #[test]
+    fn presubmit_platforms_split_macos_by_architecture() {
+        assert_eq!(platforms_for("macos", "aarch64"), ["macos_arm64"]);
+        assert_eq!(platforms_for("macos", "x86_64"), ["macos"]);
+        assert_eq!(platforms_for("linux", "x86_64"), LINUX);
+        assert_eq!(platforms_for("linux", "aarch64"), ["ubuntu2204_arm64"]);
+        assert_eq!(platforms_for("windows", "aarch64"), ["windows"]);
+        assert!(platforms_for("freebsd", "x86_64").is_empty());
     }
 
     #[test]

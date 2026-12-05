@@ -44,6 +44,12 @@ const SELENE: Tool = Tool {
     id: "selene",
 };
 
+const NOTEBOOK_OUTPUTS: Tool = Tool {
+    class: "jupyter",
+    file: "n.ipynb",
+    id: "notebook_outputs",
+};
+
 struct Fixture {
     _dir: dx_test_scratch::TempDir,
     plan: PathBuf,
@@ -770,6 +776,29 @@ fn lychee_stages_markdown_siblings_as_context() {
         Vec::new(),
     )]);
     clean.runs[0].stdout = br#"{"fail_map":{}}"#.to_vec();
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new()
+    );
+}
+
+#[test]
+fn notebook_outputs_plans_an_outputs_only_fix_and_parses_a_clean_check() {
+    let clean_notebook =
+        "{\"cells\": [], \"metadata\": {}, \"nbformat\": 4, \"nbformat_minor\": 5}\n";
+    let fixture = batched_fixture(&NOTEBOOK_OUTPUTS, "lint", &[("n.ipynb", clean_notebook)]);
+    let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
+    let fix = planned.stages[0].fix.as_ref().unwrap();
+    assert!(fix.outputs_only);
+    assert!(!fix.cell_sources);
+    assert_eq!(fix.accept, vec![0i32]);
+    let mut clean = capture(vec![run(
+        batch_args(&fixture, &["n.ipynb"]),
+        0i32,
+        Vec::new(),
+    )]);
     clean.convergence = Convergence::Stable;
     clean.rounds = 1;
     assert_eq!(

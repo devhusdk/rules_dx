@@ -1,4 +1,4 @@
-use crate::engine::file_units;
+use crate::engine::{ExecError, file_units};
 use crate::schema::{
     Capture, Command, Convergence, FILE_DIRS, FILES, Fix, Plan, Run, SCRATCH, Stage,
 };
@@ -13,6 +13,8 @@ use std::io::ErrorKind;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::sync::{RwLock, RwLockReadGuard};
 use std::time::Instant;
+
+const DIRTY_NOTEBOOK: &str = "{\n \"cells\": [\n  {\n   \"cell_type\": \"code\",\n   \"execution_count\": 3,\n   \"metadata\": {},\n   \"outputs\": [{\"name\": \"stdout\", \"output_type\": \"stream\", \"text\": [\"hi\"]}],\n   \"source\": [\"x=1\"]\n  }\n ],\n \"metadata\": {},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}\n";
 
 /// Held for reading around every spawn and for writing while a test writes an executable, so no child forked mid-write keeps it open and makes exec fail with ETXTBSY.
 static SPAWNING: RwLock<()> = RwLock::new(());
@@ -77,6 +79,7 @@ fn fix(mode: &str, batch_budget: u64) -> Fix {
         batch_budget,
         cell_sources: false,
         command: command(mode),
+        outputs_only: false,
     }
 }
 
@@ -504,14 +507,15 @@ fn plan_and_capture_round_trip() {
     delegated.stages[0].placeholders = vec!["b.toml".to_owned()];
     if let Some(ref mut planned_fix) = delegated.stages[0].fix {
         planned_fix.cell_sources = true;
+        planned_fix.outputs_only = true;
         planned_fix.command.runfiles = true;
     }
     assert_eq!(
         Plan::from_json(delegated.to_json().as_bytes()).expect("delegated plan"),
         delegated
     );
-    let newer = Plan::from_json(br#"{"schema_version":5}"#).expect_err("newer schema");
-    assert_eq!(newer.0, "schema_version 5 is not 4");
+    let newer = Plan::from_json(br#"{"schema_version":6}"#).expect_err("newer schema");
+    assert_eq!(newer.0, "schema_version 6 is not 5");
 }
 
 #[test]
@@ -626,6 +630,44 @@ fn a_cell_source_fix_keeps_the_notebook_and_takes_the_cells() {
         BTreeMap::from([("n.ipynb".to_owned(), spliced)])
     );
     assert_eq!(capture.convergence, Convergence::Stable);
+}
+
+fn outputs_only_run(mode: &str) -> Result<Capture, ExecError> {
+    let root = temp(mode);
+    let mut strip = fix(mode, 24_000);
+    strip.outputs_only = true;
+    let mut only = stage(&["n.ipynb"], Some(strip));
+    only.check = None;
+    let planned = plan(&root, &[("n.ipynb", DIRTY_NOTEBOOK)], vec![only]);
+    let _spawning = spawning();
+    execute(&planned, &root, &root, Duration::from_secs(60))
+}
+
+#[test]
+fn an_outputs_only_fix_takes_the_stripped_notebook() {
+    let capture = outputs_only_run("nbstrip").expect("stripped");
+    assert_eq!(
+        capture.changed,
+        BTreeMap::from([(
+            "n.ipynb".to_owned(),
+            quality_notebook::strip_outputs(DIRTY_NOTEBOOK).expect("strip")
+        )])
+    );
+}
+
+#[test]
+fn an_outputs_only_fix_that_touches_a_source_fails() {
+    let err = outputs_only_run("nbfix").expect_err("source rewrite");
+    assert_eq!(
+        err.0,
+        "fake: n.ipynb: rewrite changed more than outputs and execution counts"
+    );
+}
+
+#[test]
+fn an_outputs_only_fix_that_exits_rejected_fails() {
+    let err = outputs_only_run("bogus").expect_err("rejected exit");
+    assert_eq!(err.0, "fake: fixer exited Some(64): ");
 }
 
 #[test]

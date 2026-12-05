@@ -5,7 +5,7 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 4;
+pub const SCHEMA_VERSION: u64 = 5;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
 /// An argv element that expands to the scratch paths of the files one spawn reads.
@@ -57,6 +57,8 @@ pub struct Fix {
     pub cell_sources: bool,
     /// The fix spawn.
     pub command: Command,
+    /// Whether the fixer may only strip notebook outputs and execution counts, so any other rewrite or a rejected exit fails the stage.
+    pub outputs_only: bool,
 }
 
 /// One tool stage.
@@ -186,6 +188,7 @@ impl Fix {
             batch_budget: unsigned(field(doc, "batch_budget")?, "batch_budget")?,
             cell_sources: flag(field(doc, "cell_sources")?, "cell_sources")?,
             command: Command::from_value(field(doc, "command")?)?,
+            outputs_only: flag(field(doc, "outputs_only")?, "outputs_only")?,
         })
     }
 
@@ -198,6 +201,7 @@ impl Fix {
             ("batch_budget", Value::from(self.batch_budget)),
             ("cell_sources", Value::Bool(self.cell_sources)),
             ("command", self.command.to_value()),
+            ("outputs_only", Value::Bool(self.outputs_only)),
         ])
     }
 }

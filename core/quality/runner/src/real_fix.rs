@@ -575,12 +575,13 @@ impl SessionScratch {
     }
 }
 
-/// The fixer a split plan runs: its invocation, the exit codes that mean it rewrote the files, its argv batch budget, the empty files it needs beside the fixed ones and whether it rewrites notebook cells only.
+/// The fixer a split plan runs: its invocation, the exit codes that mean it rewrote the files, its argv batch budget, the empty files it needs beside the fixed ones, whether it rewrites notebook cells only and whether it may only strip notebook outputs.
 pub(super) struct SplitFix {
     pub accept: Vec<i32>,
     pub batch_budget: usize,
     pub cell_sources: bool,
     pub invocation: Invocation,
+    pub outputs_only: bool,
     pub placeholders: Vec<String>,
 }
 
@@ -690,6 +691,9 @@ pub(super) fn split_fix(
     let (accept, extensions) = match route {
         Route::Keep => return Ok(None),
         Route::Rustfmt => (vec![0i32], route.placeholder_extensions()),
+        Route::Rewrite(_) if tool_id == "notebook_outputs" => {
+            (vec![0i32], route.placeholder_extensions())
+        }
         Route::Spec {
             format,
             placeholders,
@@ -730,6 +734,7 @@ pub(super) fn split_fix(
         batch_budget,
         cell_sources: splices_cells(tool_id),
         invocation,
+        outputs_only: tool_id == "notebook_outputs",
         placeholders: placeholders_except(&[], known, extensions)
             .into_keys()
             .collect(),

@@ -120,9 +120,10 @@ pub(super) fn cargo_inline_shape(table: &toml_edit::InlineTable) -> CargoDepShap
     {
         return CargoDepShape::Workspace;
     }
-    match table.get("version") {
-        Some(Value::String(_)) => CargoDepShape::Registry,
-        _ => CargoDepShape::NoVersion,
+    if table.get("version").is_some_and(Value::is_str) {
+        CargoDepShape::Registry
+    } else {
+        CargoDepShape::NoVersion
     }
 }
 
@@ -136,9 +137,10 @@ pub(super) fn cargo_table_shape(table: &toml_edit::Table) -> CargoDepShape {
     {
         return CargoDepShape::Workspace;
     }
-    match table.get("version") {
-        Some(Item::Value(Value::String(_))) => CargoDepShape::Registry,
-        _ => CargoDepShape::NoVersion,
+    if table.get("version").is_some_and(Item::is_str) {
+        CargoDepShape::Registry
+    } else {
+        CargoDepShape::NoVersion
     }
 }
 

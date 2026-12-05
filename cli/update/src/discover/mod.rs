@@ -471,7 +471,7 @@ mod tests {
     fn pairs(items: &[(&str, &str)]) -> Vec<(String, String)> {
         items
             .iter()
-            .map(|(path, value)| ((*path).to_owned(), (*value).to_owned()))
+            .map(|item| (item.0.to_owned(), item.1.to_owned()))
             .collect()
     }
 

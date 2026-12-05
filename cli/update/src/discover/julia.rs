@@ -22,7 +22,7 @@ pub fn outdated(
     let declared = manifests
         .iter()
         .flat_map(|text| locked_versions(text))
-        .filter(|(name, _)| direct.contains(name));
+        .filter(|entry| direct.contains(&entry.0));
     compare_declared(set, declared, only, release_cmp, |name| {
         let first = name.chars().next().unwrap_or('_');
         let url = format!("{base}/{first}/{name}/Versions.toml");

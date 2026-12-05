@@ -38,14 +38,15 @@ pub fn outdated(
 
 fn declaration(line: &str) -> Option<(String, String)> {
     let tokens = paket_tokens(line);
-    let [(_, _, ref kind), (_, _, ref id), ref rest @ ..] = *tokens.as_slice() else {
+    let [(_, _, kind), (_, _, id), ref rest @ ..] = *tokens.as_slice() else {
         return None;
     };
     if !kind.eq_ignore_ascii_case("nuget") {
         return None;
     }
     let mut best: Option<&str> = None;
-    for (_, _, token) in rest {
+    for entry in rest {
+        let token = entry.2;
         if token.contains(':') {
             break;
         }

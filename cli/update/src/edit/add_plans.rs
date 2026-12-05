@@ -84,7 +84,7 @@ pub(super) fn insert_npm_dependency(
     };
     let unit = line_indent(content, last_root_value)?;
     let multiline = part(content, root_open..root_close)?.contains('\n');
-    let out = if let Some(&(_, at)) = members.iter().find(|(name, _)| name == "dependencies") {
+    let out = if let Some(&(_, at)) = members.iter().find(|member| member.0 == "dependencies") {
         if !part(content, at..)?.starts_with('{') {
             return Err(DxError::failure("dependency section is not an object"));
         }
@@ -126,7 +126,7 @@ pub(super) fn insert_npm_dependency(
         };
         let before_dev = members
             .iter()
-            .position(|(name, _)| name == "devDependencies")
+            .position(|member| member.0 == "devDependencies")
             .filter(|index| *index > 0);
         let after = before_dev
             .and_then(|index| members.get(index.saturating_sub(1)))
@@ -209,9 +209,10 @@ pub(super) fn insert_paket_dependency(
         let start = offset;
         offset = offset.saturating_add(line.len());
         let tokens = paket_tokens(line);
-        let Some((_, _, kind)) = tokens.first() else {
+        let Some(first) = tokens.first() else {
             continue;
         };
+        let kind = &first.2;
         if kind.eq_ignore_ascii_case("group") {
             break;
         }

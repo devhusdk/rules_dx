@@ -54,9 +54,12 @@ fn declaration(line: &str) -> Option<(String, String)> {
 fn newest(body: &str) -> Result<(String, Option<String>, bool), DxError> {
     let json: Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
-    let version = match json.get("version") {
-        Some(Value::String(text)) => text.clone(),
-        Some(Value::Number(number)) => number.to_string(),
+    let Some(raw) = json.get("version") else {
+        return Err(DxError::failure("no version"));
+    };
+    let version = match *raw {
+        Value::String(ref text) => text.clone(),
+        Value::Number(ref number) => number.to_string(),
         _ => return Err(DxError::failure("no version")),
     };
     Ok((

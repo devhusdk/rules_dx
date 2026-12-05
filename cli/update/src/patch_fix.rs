@@ -216,10 +216,8 @@ pub fn override_versions(module: &ModuleFile) -> BTreeMap<String, String> {
     module
         .calls_named("single_version_override")
         .filter_map(|call| {
-            let Some(Value::Str(version)) = call.arg("version") else {
-                return None;
-            };
-            Some((call.str("module_name")?.to_owned(), version.value.clone()))
+            let version = call.str("version")?;
+            Some((call.str("module_name")?.to_owned(), version.to_owned()))
         })
         .collect()
 }

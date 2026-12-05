@@ -34,7 +34,7 @@ pub fn outdated(
     fetch: &dyn Fetch,
 ) -> Findings {
     let mut found = Findings::default();
-    let wanted_pins: Vec<_> = pins.iter().filter(|(name, _)| wanted(only, name)).collect();
+    let wanted_pins: Vec<_> = pins.iter().filter(|entry| wanted(only, &entry.0)).collect();
     if wanted_pins.is_empty() {
         return found;
     }
@@ -52,7 +52,8 @@ pub fn outdated(
             return found;
         }
     };
-    for (name, current) in wanted_pins {
+    for entry in wanted_pins {
+        let (name, current) = (&entry.0, &entry.1);
         let Some(versions) = manifest
             .get("repository")
             .and_then(|repository| repository.get(name.as_str()))

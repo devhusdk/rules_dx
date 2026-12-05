@@ -131,8 +131,8 @@ fn followed_archive(archive: &Value) -> Option<FollowedArchive<'_>> {
     let path = url.strip_prefix("https://github.com/")?;
     let parts: Vec<&str> = path.split('/').collect();
     let tag = match *parts.as_slice() {
-        [_, _, "releases", "download", ref tag, _] => *tag,
-        [_, _, "archive", "refs", "tags", ref file] | [_, _, "archive", ref file] => {
+        [_, _, "releases", "download", tag, _] => tag,
+        [_, _, "archive", "refs", "tags", file] | [_, _, "archive", file] => {
             [".tar.gz", ".tar.xz", ".tar.bz2", ".tgz", ".zip"]
                 .iter()
                 .find_map(|ext| file.strip_suffix(ext))?
@@ -327,7 +327,7 @@ fn version_of(pins: &Value) -> Result<&str, DxError> {
 fn first_cell(pins: &Value) -> Result<(&String, &Value), DxError> {
     pins.get("cells")
         .and_then(Value::as_object)
-        .and_then(|cells| cells.iter().find(|(_, cell)| cell.get("stub").is_none()))
+        .and_then(|cells| cells.iter().find(|entry| entry.1.get("stub").is_none()))
         .ok_or_else(|| DxError::failure("pins.json has no downloadable cell"))
 }
 

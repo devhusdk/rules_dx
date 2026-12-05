@@ -148,7 +148,7 @@ fn newest(
         {
             continue;
         }
-        if best.as_ref().is_none_or(|(second, _)| version > *second) {
+        if best.as_ref().is_none_or(|second| version > second.0) {
             best = Some((version, text.to_owned()));
         }
     }

@@ -497,7 +497,7 @@ fn composer_check_validates_the_lock() {
             "--no-check-publish"
         ]
     );
-    assert!(env.iter().any(|(name, _)| name == "COMPOSER_HOME"));
+    assert!(env.iter().any(|entry| entry.0 == "COMPOSER_HOME"));
     let cache = rc::user_cache_dir(&|var| env::var(var).ok()).expect("cache");
     for (name, value) in &env {
         assert!(Path::new(value).starts_with(&cache), "{name}={value}");

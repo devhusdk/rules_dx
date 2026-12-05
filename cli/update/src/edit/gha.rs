@@ -144,10 +144,8 @@ fn child_role(parent: Option<&Frame>) -> (Role, bool, Option<String>) {
 }
 
 fn advance(stack: &mut [Frame]) {
-    if let Some(Frame {
-        shape: Shape::Map { key },
-        ..
-    }) = stack.last_mut()
+    if let Some(frame) = stack.last_mut()
+        && let Shape::Map { ref mut key } = frame.shape
     {
         *key = match *key {
             None => Some(String::new()),
@@ -191,10 +189,8 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
                     if value == "<<" {
                         found.indirect = true;
                     }
-                    if let Some(Frame {
-                        shape: Shape::Map { key },
-                        ..
-                    }) = stack.last_mut()
+                    if let Some(frame) = stack.last_mut()
+                        && let Shape::Map { ref mut key } = frame.shape
                     {
                         *key = Some(value.to_string());
                     }
@@ -430,19 +426,21 @@ pub fn resolve_sha_from_commit_response(text: &str) -> Result<String, GhaResolve
         .ok()
         .ok_or(GhaResolveError::InvalidJson)?;
     let object = value.as_object().ok_or(GhaResolveError::InvalidJson)?;
-    match object.get("sha") {
-        Some(Value::String(sha)) => {
+    match object.get("sha").and_then(Value::as_str) {
+        Some(sha) => {
             if dx_digest::is_commit_sha(sha) {
-                Ok(sha.clone())
+                Ok(sha.to_owned())
             } else {
-                Err(GhaResolveError::InvalidSha { sha: sha.clone() })
+                Err(GhaResolveError::InvalidSha {
+                    sha: sha.to_owned(),
+                })
             }
         }
-        _ => match object.get("message") {
-            Some(Value::String(message)) => Err(GhaResolveError::Upstream {
-                message: message.clone(),
+        None => match object.get("message").and_then(Value::as_str) {
+            Some(message) => Err(GhaResolveError::Upstream {
+                message: message.to_owned(),
             }),
-            _ => Err(GhaResolveError::MissingSha),
+            None => Err(GhaResolveError::MissingSha),
         },
     }
 }

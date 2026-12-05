@@ -22,10 +22,9 @@ pub fn outdated(
 ) -> Findings {
     let mut found = Findings::default();
     for call in module.calls_named("bazel_dep") {
-        let Some(Value::Str(name)) = call.arg("name") else {
+        let Some(name) = call.str("name") else {
             continue;
         };
-        let name = name.value.as_str();
         if !wanted(only, name) || is_skipped(module, name) {
             continue;
         }
@@ -94,10 +93,9 @@ pub fn newest_snapshot(
 ) -> Result<String, DxError> {
     let mut newest = BTreeMap::new();
     for call in module.calls_named("bazel_dep") {
-        let Some(Value::Str(name)) = call.arg("name") else {
+        let Some(name) = call.str("name") else {
             continue;
         };
-        let name = name.value.as_str();
         if is_skipped(module, name) {
             continue;
         }

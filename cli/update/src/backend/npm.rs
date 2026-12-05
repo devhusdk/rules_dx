@@ -24,32 +24,25 @@ pub(super) fn plan(
         });
     }
     let backend = dependency_sets::npm_backend(set)?;
-    let command = match (backend, request) {
-        (Some(NpmBackend::Yarn), Selection::Full) => {
-            strings(&["install", "--mode=update-lockfile"])
+    let command = match *request {
+        Selection::Full => match backend {
+            Some(NpmBackend::Yarn) => strings(&["install", "--mode=update-lockfile"]),
+            Some(NpmBackend::Npm) => {
+                strings(&["install", "--package-lock-only", "--ignore-scripts"])
+            }
+            _ => strings(&["install", "--lockfile-only"]),
+        },
+        Selection::Packages(ref packages) => {
+            let (head, tail) = match backend {
+                Some(NpmBackend::Yarn) => (&["up"][..], &["--mode=update-lockfile"][..]),
+                Some(NpmBackend::Npm) => (
+                    &["update"][..],
+                    &["--package-lock-only", "--ignore-scripts"][..],
+                ),
+                _ => (&["update"][..], &["--lockfile-only"][..]),
+            };
+            [strings(head), packages.clone(), strings(tail)].concat()
         }
-        (Some(NpmBackend::Yarn), Selection::Packages(packages)) => [
-            strings(&["up"]),
-            packages.clone(),
-            strings(&["--mode=update-lockfile"]),
-        ]
-        .concat(),
-        (Some(NpmBackend::Npm), Selection::Full) => {
-            strings(&["install", "--package-lock-only", "--ignore-scripts"])
-        }
-        (Some(NpmBackend::Npm), Selection::Packages(packages)) => [
-            strings(&["update"]),
-            packages.clone(),
-            strings(&["--package-lock-only", "--ignore-scripts"]),
-        ]
-        .concat(),
-        (_, Selection::Full) => strings(&["install", "--lockfile-only"]),
-        (_, Selection::Packages(packages)) => [
-            strings(&["update"]),
-            packages.clone(),
-            strings(&["--lockfile-only"]),
-        ]
-        .concat(),
     };
     let argv = match configured_node_argv(workspace, set, closure, &command)? {
         Some(argv) => argv,

@@ -165,11 +165,11 @@ pub fn yanked_releases(body: &str) -> Result<Vec<String>, DxError> {
         .ok_or_else(|| DxError::failure("no releases"))?;
     Ok(releases
         .iter()
-        .filter(|(_, files)| {
-            let files = files.as_array().map(Vec::as_slice).unwrap_or_default();
+        .filter(|entry| {
+            let files = entry.1.as_array().map(Vec::as_slice).unwrap_or_default();
             !files.is_empty() && files.iter().all(is_yanked)
         })
-        .map(|(version, _)| version.clone())
+        .map(|entry| entry.0.clone())
         .collect())
 }
 
@@ -205,7 +205,7 @@ fn newest(body: &str, prereleases: bool) -> Result<(Version, Option<String>), Dx
         if live.is_empty() {
             continue;
         }
-        if best.as_ref().is_none_or(|(known, _)| version > *known) {
+        if best.as_ref().is_none_or(|known| version > known.0) {
             let published = live
                 .iter()
                 .filter_map(|file| file["upload_time_iso_8601"].as_str())

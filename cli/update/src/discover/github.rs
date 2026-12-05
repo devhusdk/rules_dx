@@ -42,7 +42,8 @@ pub fn actions(
 ) -> Findings {
     let mut found = Findings::default();
     let mut pins: BTreeMap<String, Vec<Option<String>>> = BTreeMap::new();
-    for (path, text) in workflows {
+    for entry in workflows {
+        let (path, text) = (&entry.0, &entry.1);
         let parsed = match parse_workflow_pins(text) {
             Ok(parsed) => parsed,
             Err(error) => {
@@ -147,7 +148,7 @@ fn judge(
     release: Option<&Result<Release, LookupError>>,
     found: &mut Findings,
 ) {
-    let release = match release {
+    let release = match release.map(Result::as_ref) {
         Some(Ok(release)) => release,
         Some(Err(error)) => {
             let error = LookupError {

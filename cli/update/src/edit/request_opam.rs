@@ -164,7 +164,7 @@ pub(super) fn plan_opam(
         })
         .filter_map(|word| word.get(2).copied())
         .collect();
-    let [ref constraint] = *constraints.as_slice() else {
+    let [constraint] = *constraints.as_slice() else {
         return Err(unsupported(
             "the dependency needs exactly one literal version constraint",
         ));

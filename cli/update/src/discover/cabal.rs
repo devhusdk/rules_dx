@@ -34,7 +34,7 @@ pub fn outdated(
     let pinned = freezes
         .iter()
         .flat_map(|text| frozen(text))
-        .filter(|(name, _)| declared.contains(name));
+        .filter(|entry| declared.contains(&entry.0));
     compare_declared(set, pinned, only, semver_cmp, |name| {
         let url = format!("{base}/package/{name}/preferred");
         let latest = fetch.get(&url).and_then(|body| newest(&body))?;
@@ -121,7 +121,7 @@ pub(crate) fn build_depends(text: &str) -> Vec<Depend> {
         }
         if field_indent.is_some() {
             let mut start = from;
-            for (at, ch) in content.char_indices().filter(|(at, _)| *at >= from) {
+            for (at, ch) in content.char_indices().filter(|entry| entry.0 >= from) {
                 if ch == ',' {
                     extend(
                         text,

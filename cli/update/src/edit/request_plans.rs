@@ -133,8 +133,8 @@ impl JsonScan<'_> {
         let mut index = self.at.saturating_add(1);
         while index < bytes.len() {
             match bytes.get(index) {
-                Some(b'\\') => index += 2,
-                Some(b'"') => {
+                Some(&b'\\') => index += 2,
+                Some(&b'"') => {
                     self.at = index.saturating_add(1);
                     return Ok(self.at);
                 }
@@ -255,7 +255,10 @@ pub(super) fn plan_oci_pull(
             });
         }
     };
-    let Some(Value::Str(literal)) = call.arg("digest") else {
+    let Some(literal) = call.arg("digest").and_then(|arg| match *arg {
+        Value::Str(ref literal) => Some(literal),
+        _ => None,
+    }) else {
         return Err(EditError::UnsupportedManifest {
             manifest: "MODULE.bazel".to_owned(),
             reason: format!("oci.pull {package} has no literal digest"),
@@ -438,8 +441,8 @@ pub(super) fn plan_gemfile(
     let hits: Vec<usize> = lines
         .iter()
         .enumerate()
-        .filter(|(_, line)| {
-            literals(line, "gem ")
+        .filter(|entry| {
+            literals(entry.1, "gem ")
                 .first()
                 .is_some_and(|left| left.text == package)
         })
@@ -526,7 +529,7 @@ pub(super) fn plan_composer_json(
                 package: package.to_owned(),
             });
         }
-        [ref section] => *section,
+        [section] => section,
         ref many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest.to_owned(),
@@ -639,8 +642,8 @@ pub(super) fn plan_cpanfile(
     let hits: Vec<usize> = lines
         .iter()
         .enumerate()
-        .filter(|(_, line)| {
-            literals(line, "requires ")
+        .filter(|entry| {
+            literals(entry.1, "requires ")
                 .first()
                 .is_some_and(|left| left.text == package)
         })
@@ -739,8 +742,8 @@ pub(super) fn plan_cabal(
         .ok_or_else(|| unsupported("the bound is out of range"))?;
     let parts: Vec<&str> = bound.split("&&").map(str::trim).collect();
     let replaced = match *parts.as_slice() {
-        [ref single] => single_bound(single, new),
-        [ref lower, ref upper]
+        [single] => single_bound(single, new),
+        [ref lower, upper]
             if lower.starts_with(">=") && upper.starts_with('<') && !upper.starts_with("<=") =>
         {
             let major = next_major(new)
@@ -1187,7 +1190,7 @@ pub(super) fn plan_maven_module_bazel(
             manifest: manifest.to_owned(),
             package: package.to_owned(),
         }),
-        [(ref literal, ref parts)] => {
+        [(literal, ref parts)] => {
             let Some((_, kept)) = parts.split_last() else {
                 return Err(EditError::UnsupportedManifest {
                     manifest: manifest.to_owned(),
@@ -1323,7 +1326,7 @@ pub(crate) fn paket_tokens(line: &str) -> Vec<(usize, usize, &str)> {
 fn paket_line_targets_package(line: &str, package: &str) -> bool {
     let tokens = paket_tokens(line);
     match *tokens.as_slice() {
-        [(_, _, ref kind), (_, _, ref id), ..] => {
+        [(_, _, kind), (_, _, id), ..] => {
             kind.eq_ignore_ascii_case("nuget") && id.eq_ignore_ascii_case(package)
         }
         _ => false,
@@ -1348,8 +1351,8 @@ fn is_paket_version(token: &str) -> bool {
 fn parse_paket_declaration(line: &str) -> Result<PaketDeclaration<'_>, DxError> {
     let tokens = paket_tokens(line);
     let (id, rest) = match *tokens.as_slice() {
-        [(_, _, ref kind), (_, _, ref id), ref rest @ ..] if kind.eq_ignore_ascii_case("nuget") => {
-            (*id, rest)
+        [(_, _, kind), (_, _, id), ref rest @ ..] if kind.eq_ignore_ascii_case("nuget") => {
+            (id, rest)
         }
         _ => return Err(DxError::failure("not a nuget declaration")),
     };
@@ -1446,7 +1449,7 @@ pub(super) fn plan_github_workflow(
                 .pins
                 .iter()
                 .enumerate()
-                .filter(|(_, pin)| targets_package(pin.kind, &pin.value))
+                .filter(|entry| targets_package(entry.1.kind, &entry.1.value))
                 .map(|(index, _)| index)
                 .collect();
             match *matched.as_slice() {
@@ -1474,8 +1477,8 @@ pub(super) fn plan_github_workflow(
                             |(at, (after, before))| {
                                 if at == *index {
                                     after.value == expected
-                                        && match (&renamed, tag) {
-                                            (Some(_), Some(tag)) => after
+                                        && match (renamed.is_some(), tag) {
+                                            (true, Some(tag)) => after
                                                 .comment
                                                 .as_deref()
                                                 .is_some_and(|cand| cand.starts_with(tag)),

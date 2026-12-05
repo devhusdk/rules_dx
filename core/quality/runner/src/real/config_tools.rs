@@ -31,8 +31,9 @@ use quality_adapter::{
 
 use super::check::{ToolDef, group_by_parent, without_scratch_url};
 use super::{
-    Path, PathBuf, RealBackend, RealTool, RunnerError, config_lines,
-    deadnix_reports, dependency_failure, lychee_online, execution, parsed, reanchor, staging, yamlfmt_document_start,
+    Path, PathBuf, RealBackend, RealTool, RunnerError, config_lines, deadnix_reports,
+    dependency_failure, execution, lychee_online, parsed, reanchor, staging,
+    yamlfmt_document_start,
 };
 
 pub(super) const TOOLS: &[ToolDef] = &[

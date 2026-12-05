@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use quality_adapter::exec::{MirrorContents, MirrorFile};
 
 use super::{
-    BICEP_CONFIG_REL, BICEP_HOME_REL, RealBackend, RealTool, RunnerError, Scratch, StagedPair, StagedScratch, execution, fresh_scratch, missing_base,
-    parent_rel, write_all,
+    BICEP_CONFIG_REL, BICEP_HOME_REL, RealBackend, RealTool, RunnerError, Scratch, StagedPair,
+    StagedScratch, execution, fresh_scratch, missing_base, parent_rel, write_all,
 };
 
 pub(super) const BASE_TOOLS: &[&str] = &[

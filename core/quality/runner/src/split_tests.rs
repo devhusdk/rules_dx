@@ -602,6 +602,7 @@ fn actionlint_puts_shellcheck_on_path_and_parses_a_clean_check() {
         0i32,
         Vec::new(),
     )]);
+    clean.runs[0].stdout = b"[]".to_vec();
     clean.convergence = Convergence::Stable;
     clean.rounds = 1;
     assert_eq!(
@@ -616,7 +617,9 @@ fn a_path_tool_not_named_by_its_binary_has_no_plan() {
     let output = root.join("plan.json");
     let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
     assert!(
-        error.to_string().contains("path tool shellcheck has no split plan"),
+        error
+            .to_string()
+            .contains("path tool shellcheck has no split plan"),
         "{error}"
     );
     assert!(!output.exists());
@@ -668,7 +671,8 @@ fn deadnix_parses_its_capture_with_the_bound_config() {
     edited(&request, |doc| {
         let entry = &mut doc["tools"]["deadnix"];
         entry["config"] = json!("cfg/deadnix.txt");
-        entry["files"] = json!([{"mirror_rel": "cfg/deadnix.txt", "exec": bound.to_str().unwrap()}]);
+        entry["files"] =
+            json!([{"mirror_rel": "cfg/deadnix.txt", "exec": bound.to_str().unwrap()}]);
     });
     let (plan_path, _planned) = planned_from(&root, &request);
     let fixture = Fixture {
@@ -701,11 +705,14 @@ fn selene_tool_files(user_std: Option<&str>) -> Vec<String> {
     let std = root.join("std.yml");
     fs::write(&std, "").unwrap();
     edited(&request, |doc| {
-        let mut files =
-            vec![json!({"mirror_rel": "dx-selene/lua54.yml", "exec": std.to_str().unwrap()})];
+        let mut files = vec![
+            json!({"mirror_rel": "cfg/selene.toml", "exec": std.to_str().unwrap()}),
+            json!({"mirror_rel": "dx-selene/lua54.yml", "exec": std.to_str().unwrap()}),
+        ];
         if let Some(rel) = user_std {
             files.push(json!({"mirror_rel": rel, "exec": std.to_str().unwrap()}));
         }
+        doc["tools"]["selene"]["config"] = json!("cfg/selene.toml");
         doc["tools"]["selene"]["files"] = json!(files);
     });
     let (_plan, planned) = planned_from(&root, &request);
@@ -722,8 +729,14 @@ fn selene_tool_files(user_std: Option<&str>) -> Vec<String> {
 
 #[test]
 fn selene_plans_the_shipped_std_at_the_root_unless_the_user_ships_one() {
-    assert_eq!(selene_tool_files(None), vec!["lua54.yml"]);
-    assert_eq!(selene_tool_files(Some("lua54.toml")), vec!["lua54.toml"]);
+    assert_eq!(
+        selene_tool_files(None),
+        vec!["cfg/selene.toml", "lua54.yml"]
+    );
+    assert_eq!(
+        selene_tool_files(Some("cfg/lua54.toml")),
+        vec!["cfg/selene.toml", "cfg/lua54.toml"]
+    );
 }
 
 #[test]
@@ -742,10 +755,7 @@ fn lychee_stages_markdown_siblings_as_context() {
     let (plan_path, planned) = planned_from(&root, &request);
     assert_eq!(
         planned.context,
-        BTreeMap::from([(
-            "docs/b.md".to_owned(),
-            sibling.to_str().unwrap().to_owned()
-        )])
+        BTreeMap::from([("docs/b.md".to_owned(), sibling.to_str().unwrap().to_owned())])
     );
     assert!(check_argv(&planned).contains(&SCRATCH.to_owned()));
     let fixture = Fixture {
@@ -754,7 +764,11 @@ fn lychee_stages_markdown_siblings_as_context() {
         request,
         root,
     };
-    let mut clean = capture(vec![run(tool_staged_args(&fixture, &tool), 0i32, Vec::new())]);
+    let mut clean = capture(vec![run(
+        tool_staged_args(&fixture, &tool),
+        0i32,
+        Vec::new(),
+    )]);
     clean.runs[0].stdout = br#"{"fail_map":{}}"#.to_vec();
     clean.convergence = Convergence::Stable;
     clean.rounds = 1;

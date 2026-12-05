@@ -291,7 +291,11 @@ fn a_check_budget_splits_the_check_into_batches_in_path_order() {
     };
     assert_eq!(
         runs,
-        vec![batch("a.toml", 1i32), batch("b.toml", 0i32), batch("c.toml", 1i32)]
+        vec![
+            batch("a.toml", 1i32),
+            batch("b.toml", 0i32),
+            batch("c.toml", 1i32)
+        ]
     );
 }
 

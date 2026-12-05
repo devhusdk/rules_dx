@@ -101,6 +101,17 @@ const SPLIT_CHECKS: &[SplitCheck] = &[
         per_file_on_failure: |_| false,
     },
     SplitCheck {
+        id: "selene",
+        invocation: Some(|input| {
+            Ok(commands::selene_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
         id: "taplo",
         invocation: Some(|input| {
             Ok(taplo_check_invocation(
@@ -296,7 +307,9 @@ fn path_dirs(tool_id: &str, tool: &RealTool) -> Result<Vec<String>, RunnerError>
             .binary
             .file_stem()
             .is_some_and(|stem| stem == helper.name.as_str());
-        if !named || !helper.args.is_empty() || !launcher_env(&helper.name, &helper.binary).is_empty()
+        if !named
+            || !helper.args.is_empty()
+            || !launcher_env(&helper.name, &helper.binary).is_empty()
         {
             return Err(execution(
                 tool_id,

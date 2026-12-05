@@ -127,6 +127,28 @@ root_p=$(cd -P -- "$root" && pwd -P) || root_p=
 if [ "$here" != / ] && [ "$here" != "$root_p" ] && [ -x "$here/tools/dx" ]; then
   exec "$here/tools/dx" "$@"
 fi
+# --help, <command> --help and version only print text, so they never wait on a build: they run the last built dx, and
+# without one the launcher prints its own text. Keep in sync with tools/dx.cmd.
+case ${1:-} in
+--help | -h | version) text_only=1 ;;
+*)
+  case ${2:-} in
+  --help | -h) text_only=1 ;;
+  *) text_only= ;;
+  esac
+  ;;
+esac
+if [ -n "$text_only" ]; then
+  [ -x "$state/dx$exe" ] && exec "$state/dx$exe" "$@"
+  [ -x "$bin" ] && exec "$bin" "$@"
+  if [ "${1:-}" = version ]; then
+    echo "dx: not built yet; run tools/dx --version to build it"
+  else
+    echo "usage: tools/dx <command> [args]"
+    echo "tools/dx builds dx from this checkout on first use; run tools/dx --version to build it, then tools/dx --help lists the commands."
+  fi
+  exit 0
+fi
 if [ -e "$root/.git" ] && command -v git >/dev/null 2>&1; then
   md_want='sh tools/lock-merge %O %A %B %P'
   md_have=$(git -C "$root" config --get merge.dx-module-lock.driver 2>/dev/null) || md_have=
@@ -170,12 +192,12 @@ bazelisk_pin() {
   bz_dir=$bz_cache/dx/bazelisk/$bz_v
   bz_name=bazel$exe
 }
-# Prints the sha256 line of the file $1.
+# Prints one sha256 line per file argument.
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1"
+    sha256sum "$@"
   elif command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$1"
+    shasum -a 256 "$@"
   else
     return 1
   fi
@@ -301,34 +323,91 @@ bazel_reachable() {
   bz_base_host=${bz_base_host%%/*}
   reachable "$BAZELISK_BASE_URL/$bz_ver/bazel-$bz_ver-$bz_bazel_arch.sha256"
 }
+cr=$(printf '\r')
+# Sets st_p to the checkout path of the inputs line $1, empty for a blank line.
+input_path() {
+  st_p=${1%"$cr"}
+  st_p=${st_p#//}
+  st_p=${st_p#:}
+  case $st_p in
+  *:*) st_p=${st_p%%:*}/${st_p#*:} ;;
+  *) ;;
+  esac
+}
+# True when the path $1 starts with one of the other arguments, or when there are none.
+under_prefix() {
+  up_p=$1
+  shift
+  [ $# -gt 0 ] || return 0
+  for up_x in "$@"; do
+    case $up_p in "$up_x"*) return 0 ;; *) ;; esac
+  done
+  return 1
+}
+# Files besides the inputs list that decide whether dx is stale.
+launcher_inputs=".bazelrc .bazelversion user.bazelrc .dx/bazelrc MODULE.bazel MODULE.bazel.lock cargo-bazel-lock.json"
 # True when an input of the last built dx is newer than that build. With arguments, only inputs under those path
-# prefixes count.
+# prefixes count. This is only the cheap gate: inputs_changed decides.
 input_newer() {
-  while IFS= read -r st_p || [ -n "$st_p" ]; do
-    st_p=${st_p#//}
-    st_p=${st_p#:}
-    case $st_p in
-    *:*) st_p=${st_p%%:*}/${st_p#*:} ;;
-    *) ;;
-    esac
+  while IFS= read -r st_l || [ -n "$st_l" ]; do
+    input_path "$st_l"
     [ -n "$st_p" ] || continue
-    if [ $# -gt 0 ]; then
-      st_m=
-      for st_x in "$@"; do
-        case $st_p in "$st_x"*) st_m=1 ;; *) ;; esac
-      done
-      [ -n "$st_m" ] || continue
-    fi
+    under_prefix "$st_p" "$@" || continue
     [ "$root/$st_p" -nt "$state/built" ] && return 0
   done <"$state/inputs"
   return 1
 }
-# Worktree add, release and --help must stay fast and must not wait on Bazel: run the last built dx without a stale
+# Prints one "<sha256>  <path>" line per input of the last built dx, then per launcher input, or "missing  <path>" for
+# a file that is gone. With arguments, only inputs under those path prefixes. Keep the format in sync with tools/dx.cmd.
+input_hashes() {
+  ih_pre=$*
+  {
+    cat "$state/inputs" || exit 1
+    [ -n "$ih_pre" ] || for ih_f in $launcher_inputs; do printf '%s\n' "$ih_f"; done
+  } | {
+    set -f
+    # shellcheck disable=SC2086 # ih_pre is a prefix list that must split
+    set -- $ih_pre
+    ih_keep=$*
+    set --
+    while IFS= read -r ih_l || [ -n "$ih_l" ]; do
+      input_path "$ih_l"
+      [ -n "$st_p" ] || continue
+      # shellcheck disable=SC2086
+      under_prefix "$st_p" $ih_keep || continue
+      if [ -f "$root/$st_p" ]; then
+        set -- "$@" "$st_p"
+        [ $# -ge 100 ] || continue
+      fi
+      if [ $# -gt 0 ]; then
+        (cd "$root" && sha256_of "$@") || exit 1
+        set --
+      fi
+      [ -f "$root/$st_p" ] || printf 'missing  %s\n' "$st_p"
+    done
+    [ $# -eq 0 ] || (cd "$root" && sha256_of "$@")
+  }
+}
+# True unless every input of the last built dx, limited to the prefixes in the arguments, hashes as it did when dx was
+# built. A file that is only newer, or touched, does not count.
+inputs_changed() {
+  ic_now=$(input_hashes "$@") || return 0
+  ic_old=
+  ic_nl='
+'
+  while IFS= read -r ic_l || [ -n "$ic_l" ]; do
+    ic_l=${ic_l%"$cr"}
+    under_prefix "${ic_l#*  }" "$@" || continue
+    ic_old=$ic_old${ic_old:+$ic_nl}$ic_l
+  done <"$state/hashes"
+  [ "$ic_now" != "$ic_old" ]
+}
+# Worktree add and release must stay fast and must not wait on Bazel: run the last built dx without a stale
 # check, unless a worktree source is newer than that dx. Keep this list and the prefixes in sync with tools/dx.cmd.
 if [ "${1:-}" = worktree ]; then
   case "${2:-}" in
-  add | release | --help | -h)
-    if [ -s "$state/inputs" ] && [ -f "$state/built" ] && input_newer cli/worktree/ cli/process/; then
+  add | release)
+    if [ -s "$state/hashes" ] && [ -f "$state/built" ] && input_newer cli/worktree/ cli/process/ && inputs_changed cli/worktree/ cli/process/; then
       echo "dx: worktree sources are newer than the built dx; rebuilding" >&2
     else
       [ -x "$state/dx$exe" ] && exec "$state/dx$exe" "$@"
@@ -464,11 +543,15 @@ tag_state() {
   { printf '%s\n%s\n' 'Signature: 8a477f597d28d172789f06886806bc55' '# Rebuildable copy of dx kept by tools/dx; see https://bford.info/cachedir/' >"$state/CACHEDIR.TAG.$$" && mv -f "$state/CACHEDIR.TAG.$$" "$state/CACHEDIR.TAG"; } 2>/dev/null || rm -f "$state/CACHEDIR.TAG.$$"
 }
 stale() {
-  [ -x "$bin" ] && [ -s "$state/inputs" ] && [ -f "$state/built" ] || return 0
-  input_newer && return 0
-  for st_p in .bazelrc .bazelversion user.bazelrc .dx/bazelrc MODULE.bazel MODULE.bazel.lock cargo-bazel-lock.json; do
-    [ "$root/$st_p" -nt "$state/built" ] && return 0
+  [ -x "$bin" ] && [ -s "$state/inputs" ] && [ -s "$state/hashes" ] && [ -f "$state/built" ] || return 0
+  st_gate=
+  input_newer && st_gate=1
+  for st_f in $launcher_inputs; do
+    [ "$root/$st_f" -nt "$state/built" ] && st_gate=1
   done
+  [ -n "$st_gate" ] || return 1
+  inputs_changed && return 0
+  : >"$state/built" 2>/dev/null || :
   return 1
 }
 # Keep in sync with DX_SYNC in tools/dx.cmd: a copy is current when size and mtime match bin's, and cp -p keeps the
@@ -482,7 +565,7 @@ copy_current() {
 }
 # A run killed before its trap ran leaves its pid's temp files behind. A pid that still answers kill -0 belongs to a live run.
 sweep_temps() {
-  for t in "$state/dx$exe".[0-9]* "$state/built".[0-9]* "$state/inputs".[0-9]* "$state/query".[0-9]* "$state/deps".[0-9]*; do
+  for t in "$state/dx$exe".[0-9]* "$state/built".[0-9]* "$state/inputs".[0-9]* "$state/hashes".[0-9]* "$state/query".[0-9]* "$state/deps".[0-9]*; do
     [ -e "$t" ] || continue
     kill -0 "${t##*.}" 2>/dev/null || rm -f "$t"
   done
@@ -552,7 +635,7 @@ wants_cargo_repin() {
   [ -n "$w_apply" ] && [ "$w_sel" -le 1 ]
 }
 cleanup() {
-  rm -f "$state/built.$$" "$state/inputs.$$" "$state/query.$$" "$state/deps.$$" "$state/dx$exe.$$"
+  rm -f "$state/built.$$" "$state/inputs.$$" "$state/hashes.$$" "$state/query.$$" "$state/deps.$$" "$state/dx$exe.$$"
 }
 on_signal() {
   cleanup
@@ -636,6 +719,8 @@ if stale; then
     done <"$state/query.$$"
     rm -f "$state/query.$$" "$state/deps.$$"
     mv "$state/inputs.$$" "$state/inputs" || exit
+    input_hashes >"$state/hashes.$$" || exit
+    mv "$state/hashes.$$" "$state/hashes" || exit
     mv "$state/built.$$" "$state/built" || exit
   else
     # The fresh dx is already stored. Leave built alone so the next call rebuilds and queries again.

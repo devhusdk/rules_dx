@@ -386,6 +386,14 @@ mod tests {
                 .expect("touch");
         }
 
+        fn edit_later(path: &Path) {
+            let mut text = fs::read_to_string(path).unwrap_or_default();
+            text.push_str("# edited\n");
+            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            fs::write(path, text).expect("edit");
+            touch_later(path);
+        }
+
         fn backdate(path: &Path, ago: Duration) {
             set_mtime(path, ago_from_now(ago));
         }
@@ -621,11 +629,11 @@ mod tests {
             }
 
             fn touch_build_file(&self) {
-                touch_later(&self.root().join("cli/cli/BUILD.bazel"));
+                edit_later(&self.root().join("cli/cli/BUILD.bazel"));
             }
 
             fn touch_root_build_file(&self) {
-                touch_later(&self.root().join("BUILD.bazel"));
+                edit_later(&self.root().join("BUILD.bazel"));
             }
         }
 
@@ -959,6 +967,74 @@ mod tests {
             assert_eq!(repo.state_files(), files);
             repo.run_ok();
             assert_eq!(repo.builds(), 2, "a plain run still rebuilds");
+        }
+
+        #[test]
+        fn help_and_version_never_build_dx() {
+            for args in [
+                &["--help"][..],
+                &["-h"],
+                &["check", "--help"],
+                &["worktree", "--help"],
+                &["version"],
+            ] {
+                let repo = source_repo("dx-launcher-text-only-");
+                let (code, out, err) = repo.run_in(&repo.root(), args);
+                assert_eq!(code, Some(0), "{args:?}: {err}");
+                assert!(out.contains("tools/dx"), "{args:?}: {out}");
+                assert!(!err.contains("dx: building"), "{args:?}: {err}");
+                assert_eq!(repo.builds(), 0, "{args:?}");
+                assert!(!state(&repo.root()).exists(), "{args:?}");
+            }
+        }
+
+        #[test]
+        fn help_and_version_run_the_last_built_dx_even_when_it_is_stale() {
+            let repo = source_repo("dx-launcher-text-only-built-");
+            repo.run_ok();
+            repo.touch_build_file();
+            for args in [&["--help"][..], &["check", "--help"], &["version"]] {
+                let (code, out, err) = repo.run_in(&repo.root(), args);
+                assert_eq!(
+                    (code, out.as_str()),
+                    (Some(0), format!("ran {}\n", args.join(" ")).as_str()),
+                    "{err}"
+                );
+            }
+            assert_eq!(repo.builds(), 1);
+        }
+
+        #[test]
+        fn touching_inputs_without_changing_them_does_not_rebuild_dx() {
+            let repo = source_repo("dx-launcher-touch-");
+            let root = repo.root();
+            fs::write(root.join("MODULE.bazel.lock"), "{}\n").expect("lock");
+            repo.run_ok();
+            for name in [
+                "MODULE.bazel.lock",
+                "MODULE.bazel",
+                ".dx/bazelrc",
+                "cli/cli/BUILD.bazel",
+            ] {
+                touch_later(&root.join(name));
+                repo.run_ok();
+                assert_eq!(repo.builds(), 1, "{name}");
+            }
+        }
+
+        #[test]
+        fn a_real_input_change_rebuilds_dx_once() {
+            let repo = source_repo("dx-launcher-real-edit-");
+            repo.run_ok();
+            for (i, name) in ["MODULE.bazel.lock", "cli/cli/BUILD.bazel"]
+                .into_iter()
+                .enumerate()
+            {
+                edit_later(&repo.root().join(name));
+                repo.run_ok();
+                repo.run_ok();
+                assert_eq!(repo.builds(), 2 + i, "{name}");
+            }
         }
 
         #[test]
@@ -1832,7 +1908,7 @@ mod tests {
         fn source_launcher_rebuilds_after_a_preset_edit() {
             let repo = source_repo("dx-launcher-preset-");
             repo.run_ok();
-            touch_later(&repo.root().join(".dx/bazelrc"));
+            edit_later(&repo.root().join(".dx/bazelrc"));
             repo.run_ok();
             assert_eq!(repo.builds(), 2);
         }

@@ -4,7 +4,8 @@ set "BIN=%~dp0..\bazel-bin\cli\cli\dx.exe"
 set "DX_ROOT=%~dp0.."
 set "DX_STATE=%~dp0..\.dx\local\launcher"
 set "DX_COPY="
-set "DX_SYNC=$c=[IO.Path]::Combine($env:DX_STATE, 'dx.exe'); function M { try { $x=[IO.FileInfo]::new($c); $y=[IO.FileInfo]::new($env:BIN); return ($x.Exists -and $y.Exists -and $x.Length -eq $y.Length -and $x.LastWriteTimeUtc -eq $y.LastWriteTimeUtc) } catch { return $false } }; function O { try { foreach ($f in [IO.Directory]::GetFiles($env:DX_STATE, 'dx.exe.old.*')) { try { [IO.File]::Delete($f) } catch { } } } catch { } }; O; $k=[datetime]::UtcNow.AddHours(-24); try { foreach ($f in [IO.Directory]::GetFiles($env:DX_STATE)) { if ([IO.Path]::GetFileName($f) -match '^(dx\.exe|built|inputs|query|deps|dc)\.[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' -and [IO.File]::GetLastWriteTimeUtc($f) -lt $k) { try { [IO.File]::Delete($f) } catch { } } } } catch { }; if (M) { exit 0 }; if (-not [IO.File]::Exists($env:BIN)) { exit 2 }; $g=[guid]::NewGuid().ToString(); $n=$c + '.' + $g; try { [IO.File]::Copy($env:BIN, $n); if (-not (M)) { if ([IO.File]::Exists($c)) { [IO.File]::Move($c, $c + '.old.' + $g) }; [IO.File]::Move($n, $c) } } catch { }; try { [IO.File]::Delete($n) } catch { }; O; if (M) { exit 0 }; exit 2"
+set "DX_SYNC=$c=[IO.Path]::Combine($env:DX_STATE, 'dx.exe'); function M { try { $x=[IO.FileInfo]::new($c); $y=[IO.FileInfo]::new($env:BIN); return ($x.Exists -and $y.Exists -and $x.Length -eq $y.Length -and $x.LastWriteTimeUtc -eq $y.LastWriteTimeUtc) } catch { return $false } }; function O { try { foreach ($f in [IO.Directory]::GetFiles($env:DX_STATE, 'dx.exe.old.*')) { try { [IO.File]::Delete($f) } catch { } } } catch { } }; O; $k=[datetime]::UtcNow.AddHours(-24); try { foreach ($f in [IO.Directory]::GetFiles($env:DX_STATE)) { if ([IO.Path]::GetFileName($f) -match '^(dx\.exe|built|inputs|hashes|query|deps|dc)\.[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' -and [IO.File]::GetLastWriteTimeUtc($f) -lt $k) { try { [IO.File]::Delete($f) } catch { } } } } catch { }; if (M) { exit 0 }; if (-not [IO.File]::Exists($env:BIN)) { exit 2 }; $g=[guid]::NewGuid().ToString(); $n=$c + '.' + $g; try { [IO.File]::Copy($env:BIN, $n); if (-not (M)) { if ([IO.File]::Exists($c)) { [IO.File]::Move($c, $c + '.old.' + $g) }; [IO.File]::Move($n, $c) } } catch { }; try { [IO.File]::Delete($n) } catch { }; O; if (M) { exit 0 }; exit 2"
+set "DX_HASH=function H($pre) { $o=New-Object System.Collections.Generic.List[string]; $ls=@([IO.File]::ReadAllLines([IO.Path]::Combine($env:DX_STATE, 'inputs'))); if (-not $pre) { $ls+=@('.bazelrc', '.bazelversion', 'user.bazelrc', '.dx/bazelrc', 'MODULE.bazel', 'MODULE.bazel.lock', 'cargo-bazel-lock.json') }; $a=[Security.Cryptography.SHA256]::Create(); foreach ($l in $ls) { $f=$l.TrimStart('/').TrimStart(':').Replace(':', '/'); if (-not $f) { continue }; if ($pre) { $m=$false; foreach ($x in $pre) { if ($f.StartsWith($x)) { $m=$true } }; if (-not $m) { continue } }; $p=[IO.Path]::Combine($env:DX_ROOT, $f); if ([IO.File]::Exists($p)) { $o.Add([BitConverter]::ToString($a.ComputeHash([IO.File]::ReadAllBytes($p))).Replace('-', '').ToLowerInvariant() + '  ' + $f) } else { $o.Add('missing  ' + $f) } }; return ,$o.ToArray() }; function C($pre) { $n=@(H $pre); $o=@(); foreach ($l in [IO.File]::ReadAllLines([IO.Path]::Combine($env:DX_STATE, 'hashes'))) { $f=$l.Substring($l.IndexOf('  ') + 2); $m=-not $pre; foreach ($x in $pre) { if ($f.StartsWith($x)) { $m=$true } }; if ($m) { $o+=$l } }; return ($n -join [char]10) -ceq ($o -join [char]10) }"
 if /i "%~1"=="worktree" if /i "%~2"=="hook" if /i "%~3"=="git" exit /b 0
 if /i "%~1"=="worktree" if /i "%~2"=="hook" if exist "%DX_STATE%\dx.exe" set "BIN=%DX_STATE%\dx.exe"
 if /i "%~1"=="worktree" if /i "%~2"=="hook" if exist "%BIN%" goto run
@@ -52,6 +53,25 @@ if /i "%CI%"=="yes" set "DX_KEYED="
 if not defined DX_KEYED if exist "%DX_RCACHE%" del /q "%DX_RCACHE%" 2>nul
 if defined DX_KEYED if not exist "%DX_ROOT%\.dx\local" mkdir "%DX_ROOT%\.dx\local" 2>nul
 if defined DX_KEYED if not exist "%DX_RCACHE%" (echo common --config=bb-ro)>"%DX_RCACHE%" 2>nul
+rem --help, <command> --help and version only print text, so they never wait on a build: they run the last built dx,
+rem and without one the launcher prints its own text. Keep in sync with tools/dx.
+set "DX_TEXT="
+if /i "%~1"=="--help" set "DX_TEXT=1"
+if /i "%~1"=="-h" set "DX_TEXT=1"
+if /i "%~1"=="version" set "DX_TEXT=1"
+if /i "%~2"=="--help" set "DX_TEXT=1"
+if /i "%~2"=="-h" set "DX_TEXT=1"
+if not defined DX_TEXT goto dxnotext
+if exist "%DX_STATE%\dx.exe" set "BIN=%DX_STATE%\dx.exe"
+if exist "%BIN%" goto run
+if /i "%~1"=="version" (
+  echo dx: not built yet; run tools\dx --version to build it
+) else (
+  echo usage: tools\dx ^<command^> [args]
+  echo tools\dx builds dx from this checkout on first use; run tools\dx --version to build it, then tools\dx --help lists the commands.
+)
+exit /b 0
+:dxnotext
 rem A release checkout pins the released dx in cli\prebuilt\pins.bzl. Run that dx instead of building one when the
 rem checkout is that release: a git checkout at its release tag with no tracked edits, or a release archive.
 rem DX_PIN prints "version url sha256 path" and fails when the checkout does not match. It spells a double quote
@@ -77,21 +97,19 @@ goto dxnopb
 set "BIN=%DX_PBB%"
 goto run
 :dxnopb
-rem Worktree add, release and --help run the last built dx without a stale check or a build, unless a worktree source
-rem is newer than that dx. Keep the list and the prefixes in sync with tools/dx.
+rem Worktree add and release run the last built dx without a stale check or a build, unless a worktree source
+rem has changed since that dx. Keep the list and the prefixes in sync with tools/dx.
 set "DX_FAST="
 if /i "%~1"=="worktree" if /i "%~2"=="add" set "DX_FAST=1"
 if /i "%~1"=="worktree" if /i "%~2"=="release" set "DX_FAST=1"
-if /i "%~1"=="worktree" if /i "%~2"=="--help" set "DX_FAST=1"
-if /i "%~1"=="worktree" if /i "%~2"=="-h" set "DX_FAST=1"
-if defined DX_FAST call powershell -NoProfile -NonInteractive -Command "try { $s=$env:DX_STATE; $b=[IO.Path]::Combine($s, 'built'); $i=[IO.Path]::Combine($s, 'inputs'); if (-not ([IO.File]::Exists($b) -and [IO.File]::Exists($i))) { exit 0 }; $t=[IO.File]::GetLastWriteTimeUtc($b); foreach ($l in [IO.File]::ReadAllLines($i)) { $f=$l.TrimStart('/').TrimStart(':').Replace(':', '/'); if (($f.StartsWith('cli/worktree/') -or $f.StartsWith('cli/process/')) -and [IO.File]::GetLastWriteTimeUtc([IO.Path]::Combine($env:DX_ROOT, $f)) -gt $t) { exit 1 } }; exit 0 } catch { exit 0 }"
+if defined DX_FAST call powershell -NoProfile -NonInteractive -Command "try { %DX_HASH%; $s=$env:DX_STATE; $b=[IO.Path]::Combine($s, 'built'); $i=[IO.Path]::Combine($s, 'inputs'); if (-not ([IO.File]::Exists($b) -and [IO.File]::Exists($i) -and [IO.File]::Exists([IO.Path]::Combine($s, 'hashes')))) { exit 0 }; $t=[IO.File]::GetLastWriteTimeUtc($b); $g=$false; foreach ($l in [IO.File]::ReadAllLines($i)) { $f=$l.TrimStart('/').TrimStart(':').Replace(':', '/'); if (($f.StartsWith('cli/worktree/') -or $f.StartsWith('cli/process/')) -and [IO.File]::GetLastWriteTimeUtc([IO.Path]::Combine($env:DX_ROOT, $f)) -gt $t) { $g=$true } }; if (-not $g) { exit 0 }; if (C @('cli/worktree/', 'cli/process/')) { exit 0 }; exit 1 } catch { exit 0 }"
 if defined DX_FAST if errorlevel 1 (
   echo dx: worktree sources are newer than the built dx; rebuilding 1>&2
   set "DX_FAST="
 )
 if defined DX_FAST if exist "%DX_STATE%\dx.exe" set "BIN=%DX_STATE%\dx.exe"
 if defined DX_FAST if exist "%BIN%" goto run
-call powershell -NoProfile -NonInteractive -Command "try { $s=$env:DX_STATE; $b=[IO.Path]::Combine($s, 'built'); $i=[IO.Path]::Combine($s, 'inputs'); if (-not ([IO.File]::Exists($env:BIN) -and [IO.File]::Exists($b) -and [IO.File]::Exists($i))) { exit 1 }; if ([IO.FileInfo]::new($i).Length -eq 0) { exit 1 }; $t=[IO.File]::GetLastWriteTimeUtc($b); $p=@([IO.File]::ReadAllLines($i) | ForEach-Object { $_.TrimStart('/').TrimStart(':').Replace(':', '/') }) + @('.bazelrc', '.bazelversion', 'user.bazelrc', '.dx/bazelrc', 'MODULE.bazel', 'MODULE.bazel.lock', 'cargo-bazel-lock.json'); foreach ($f in $p) { if ([IO.File]::GetLastWriteTimeUtc([IO.Path]::Combine($env:DX_ROOT, $f)) -gt $t) { exit 1 } } } catch { exit 1 }; %DX_SYNC%"
+call powershell -NoProfile -NonInteractive -Command "try { %DX_HASH%; $s=$env:DX_STATE; $b=[IO.Path]::Combine($s, 'built'); $i=[IO.Path]::Combine($s, 'inputs'); $h=[IO.Path]::Combine($s, 'hashes'); if (-not ([IO.File]::Exists($env:BIN) -and [IO.File]::Exists($b) -and [IO.File]::Exists($i) -and [IO.File]::Exists($h))) { exit 1 }; if (([IO.FileInfo]::new($i).Length -eq 0) -or ([IO.FileInfo]::new($h).Length -eq 0)) { exit 1 }; $t=[IO.File]::GetLastWriteTimeUtc($b); $p=@([IO.File]::ReadAllLines($i) | ForEach-Object { $_.TrimStart('/').TrimStart(':').Replace(':', '/') }) + @('.bazelrc', '.bazelversion', 'user.bazelrc', '.dx/bazelrc', 'MODULE.bazel', 'MODULE.bazel.lock', 'cargo-bazel-lock.json'); $g=$false; foreach ($f in $p) { if ([IO.File]::GetLastWriteTimeUtc([IO.Path]::Combine($env:DX_ROOT, $f)) -gt $t) { $g=$true } }; if ($g) { if (-not (C $null)) { exit 1 }; [IO.File]::SetLastWriteTimeUtc($b, [datetime]::UtcNow) } } catch { exit 1 }; %DX_SYNC%"
 set "DX_EC=%errorlevel%"
 if "%DX_EC%"=="2" goto run
 if not "%DX_EC%"=="0" goto dxbuild
@@ -172,6 +190,13 @@ popd
 findstr /b /c:"//" "%DX_STATE%\query.%DX_TAG%" > "%DX_STATE%\inputs.%DX_TAG%"
 del /q "%DX_STATE%\query.%DX_TAG%"
 move /y "%DX_STATE%\inputs.%DX_TAG%" "%DX_STATE%\inputs" >nul
+call powershell -NoProfile -NonInteractive -Command "try { %DX_HASH%; [IO.File]::WriteAllLines([IO.Path]::Combine($env:DX_STATE, 'hashes.' + $env:DX_TAG), (H $null)); exit 0 } catch { exit 1 }"
+if errorlevel 1 (
+  echo dx: cannot hash the inputs of //cli/cli:dx 1>&2
+  del /q "%DX_STATE%\*.%DX_TAG%" 2>nul
+  goto dxcopy
+)
+move /y "%DX_STATE%\hashes.%DX_TAG%" "%DX_STATE%\hashes" >nul
 move /y "%DX_STATE%\built.%DX_TAG%" "%DX_STATE%\built" >nul
 del /q "%DX_STATE%\*.%DX_TAG%" 2>nul
 :dxcopy

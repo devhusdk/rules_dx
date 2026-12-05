@@ -188,6 +188,29 @@ def objc_library_tests(name, target, **kwargs):
     """Asserts objc_library is the plain upstream rule: ObjcInfo and CcInfo, no forwarder provider."""
     _objc_library_test(name = name, target_under_test = target, **kwargs)
 
+def _objc_werror_impl(expected):
+    def impl(ctx):
+        env = analysistest.begin(ctx)
+        compiles = [a for a in analysistest.target_actions(env) if a.mnemonic in ("ObjcCompile", "CppCompile")]
+        asserts.true(env, len(compiles) > 0, "no objc compile actions")
+        for action in compiles:
+            asserts.equals(env, expected, "-Werror" in action.argv, "compile argv: " + " ".join(action.argv))
+        return analysistest.end(env)
+
+    return impl
+
+_objc_werror_on_test = analysistest.make(_objc_werror_impl(True))
+_objc_werror_off_test = analysistest.make(
+    _objc_werror_impl(False),
+    config_settings = {str(Label("//config:warnings_as_errors")): False},
+)
+
+def objc_warnings_tests(name, target, **kwargs):
+    """Asserts cc_objc_library compiles with -Werror, and without it under --@rules_dx//config:warnings_as_errors=false."""
+    _objc_werror_on_test(name = name + "_on", target_under_test = target, **kwargs)
+    _objc_werror_off_test(name = name + "_off", target_under_test = target, **kwargs)
+    native.test_suite(name = name, tests = [name + "_on", name + "_off"], **kwargs)
+
 def _build_id_impl(ctx):
     env = analysistest.begin(ctx)
     links = [a for a in analysistest.target_actions(env) if a.mnemonic == "CppLink"]

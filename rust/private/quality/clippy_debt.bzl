@@ -1,4 +1,4 @@
-"""Clippy findings per lint that each rules_dx Rust target may keep: linux_x86_64 counts must match exactly, every other host may add the findings only it sees."""
+"""Clippy findings per lint that each rules_dx Rust target may keep: linux_x86_64 counts must match exactly, every other host records the findings only it sees and its record must match exactly."""
 
 CLIPPY_DEBT = {
     "linux_x86_64": {

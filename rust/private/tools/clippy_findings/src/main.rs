@@ -6,7 +6,7 @@ mod table;
 use alloc::collections::BTreeMap;
 use std::env;
 use std::fs;
-use std::io::{self, Write as _};
+use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -28,11 +28,14 @@ const UNUSED_CRATE_DEPENDENCIES: &str = "unused_crate_dependencies";
 
 const DEBT_FILE: &str = "rust/private/quality/clippy_debt.bzl";
 
-const CANONICAL_HOST: &str = "linux_x86_64";
+const CANONICAL_HOST_ENV: &str = "DX_CLIPPY_CANONICAL_HOST";
+
+const BATCH_ENV: &str = "DX_CLIPPY_BATCH";
 
 const UPDATE: &str = "--update";
 
 struct Lint {
+    canonical_host: String,
     debt: BTreeMap<String, Counts>,
     host: String,
     key: String,
@@ -62,16 +65,17 @@ fn outcome(args: &[String]) -> Result<(bool, String), String> {
         _ => return Err(format!("usage: clippy_findings [{UPDATE}]")),
     };
     let lint = Lint {
+        canonical_host: required(CANONICAL_HOST_ENV)?,
         debt: debt(&env::var(DEBT_ENV).unwrap_or_default())?,
         host: required(HOST_ENV)?,
         key: env::var(DEBT_KEY_ENV).unwrap_or_default(),
     };
-    let counts = measure()?;
     if update {
-        record(&lint, counts).map(|message| (true, message))
-    } else {
-        Ok(verdict(&lint, &counts))
+        let batch = env::var(BATCH_ENV).unwrap_or_default();
+        return record_all(&lint, &batch).map(|message| (true, message));
     }
+    let counts = measure(&env::var(DIAGNOSTICS_ENV).map_err(|error| format!("{DIAGNOSTICS_ENV}: {error}"))?)?;
+    Ok(verdict(&lint, &counts))
 }
 
 fn required(name: &str) -> Result<String, String> {
@@ -105,20 +109,23 @@ fn command(key: &str) -> String {
 
 fn verdict(lint: &Lint, counts: &Counts) -> (bool, String) {
     let empty = Counts::new();
-    let canonical_host = lint.host == CANONICAL_HOST;
-    let canonical = lint.debt.get(CANONICAL_HOST).unwrap_or(&empty);
+    let canonical_host = lint.host == lint.canonical_host;
+    let canonical = lint.debt.get(&lint.canonical_host).unwrap_or(&empty);
     let extra = if canonical_host {
         &empty
     } else {
         lint.debt.get(&lint.host).unwrap_or(&empty)
     };
-    let mut problems = Vec::new();
-    for (name, &count) in counts {
-        let allowed = canonical
+    let allowed_for = |name: &String| {
+        canonical
             .get(name)
             .copied()
             .unwrap_or_default()
-            .saturating_add(extra.get(name).copied().unwrap_or_default());
+            .saturating_add(extra.get(name).copied().unwrap_or_default())
+    };
+    let mut problems = Vec::new();
+    for (name, &count) in counts {
+        let allowed = allowed_for(name);
         if count > allowed {
             problems.push(format!(
                 "{name}: {count} finding(s), {allowed} allowed by {DEBT_FILE}; fix the new ones"
@@ -133,15 +140,16 @@ fn verdict(lint: &Lint, counts: &Counts) -> (bool, String) {
             command(&lint.key)
         ));
     }
-    if canonical_host {
-        for (name, &allowed) in canonical {
-            let count = counts.get(name).copied().unwrap_or_default();
-            if count < allowed {
-                problems.push(format!(
-                    "{name}: {count} finding(s), {allowed} listed in {DEBT_FILE}; lower it with `{}`",
-                    command(&lint.key)
-                ));
-            }
+    let listed = if canonical_host { canonical } else { extra };
+    for name in listed.keys() {
+        let count = counts.get(name).copied().unwrap_or_default();
+        let allowed = allowed_for(name);
+        if count < allowed {
+            problems.push(format!(
+                "{name}: {count} finding(s), {allowed} listed in {DEBT_FILE} for {}; lower it with `{}`",
+                lint.host,
+                command(&lint.key)
+            ));
         }
     }
     if !problems.is_empty() {
@@ -155,44 +163,82 @@ fn verdict(lint: &Lint, counts: &Counts) -> (bool, String) {
     }
 }
 
-fn record(lint: &Lint, counts: Counts) -> Result<String, String> {
-    if lint.key.is_empty() {
-        return Err(format!(
-            "{DEBT_KEY_ENV} is not set; run {UPDATE} on a <name>_lint_test"
-        ));
-    }
-    let root = env::var(WORKSPACE_ENV)
-        .map_err(|error| format!("{WORKSPACE_ENV}: {error}; run `{}`", command(&lint.key)))?;
-    let path = PathBuf::from(root).join(DEBT_FILE);
-    let text = fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
-    let mut table = table::parse(&text).map_err(|error| format!("{}: {error}", path.display()))?;
-    let entry = if lint.host == CANONICAL_HOST {
-        counts
-    } else {
-        let empty = Counts::new();
-        let canonical = table
-            .get(CANONICAL_HOST)
-            .and_then(|targets| targets.get(&lint.key))
-            .unwrap_or(&empty);
-        counts
-            .into_iter()
-            .filter_map(|(name, count)| {
-                let extra = count.saturating_sub(canonical.get(&name).copied().unwrap_or_default());
-                (extra > 0).then_some((name, extra))
-            })
-            .collect()
-    };
-    table::set(&mut table, &lint.host, &lint.key, entry);
-    fs::write(&path, table::render(&table))
-        .map_err(|error| format!("{}: {error}", path.display()))?;
-    Ok(format!(
-        "recorded {} on {} in {DEBT_FILE}",
-        lint.key, lint.host
-    ))
+struct Target {
+    diagnostics: String,
+    key: String,
 }
 
-fn measure() -> Result<Counts, String> {
-    let spec = env::var(DIAGNOSTICS_ENV).map_err(|error| format!("{DIAGNOSTICS_ENV}: {error}"))?;
+fn targets(lint: &Lint, batch: &str) -> Result<Vec<Target>, String> {
+    if batch.is_empty() {
+        if lint.key.is_empty() {
+            return Err(format!("{DEBT_KEY_ENV} is not set; run {UPDATE} on a <name>_lint_test"));
+        }
+        let diagnostics = env::var(DIAGNOSTICS_ENV).map_err(|error| format!("{DIAGNOSTICS_ENV}: {error}"))?;
+        return Ok(vec![Target { diagnostics, key: lint.key.clone() }]);
+    }
+    batch
+        .split(' ')
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| {
+            let (key, files) = entry
+                .split_once('=')
+                .ok_or_else(|| format!("{BATCH_ENV}: {entry:?} is not key=files"))?;
+            Ok(Target { diagnostics: files.replace(',', " "), key: key.to_owned() })
+        })
+        .collect()
+}
+
+fn record_all(lint: &Lint, batch: &str) -> Result<String, String> {
+    let targets = targets(lint, batch)?;
+    let hint = targets.first().map_or_else(String::new, |target| command(&target.key));
+    let root = env::var(WORKSPACE_ENV)
+        .map_err(|error| format!("{WORKSPACE_ENV}: {error}; run `{hint}`"))?;
+    let path = PathBuf::from(root).join(DEBT_FILE);
+    let measured = targets
+        .iter()
+        .map(|target| measure(&target.diagnostics).map(|counts| (target.key.as_str(), counts)))
+        .collect::<Result<Vec<_>, String>>()?;
+    let mut file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&path)
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    file.lock().map_err(|error| format!("{}: {error}", path.display()))?;
+    let mut text = String::new();
+    let _read: usize = file
+        .read_to_string(&mut text)
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    let mut table = table::parse(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+    for &(key, ref counts) in &measured {
+        let entry = if lint.host == lint.canonical_host {
+            counts.clone()
+        } else {
+            let empty = Counts::new();
+            let canonical = table
+                .get(&lint.canonical_host)
+                .and_then(|hosts| hosts.get(key))
+                .unwrap_or(&empty);
+            counts
+                .iter()
+                .filter_map(|(name, &count)| {
+                    let extra = count.saturating_sub(canonical.get(name).copied().unwrap_or_default());
+                    (extra > 0).then(|| (name.clone(), extra))
+                })
+                .collect()
+        };
+        table::set(&mut table, &lint.host, key, entry);
+    }
+    let rendered = table::render(&table, &lint.canonical_host);
+    let _start: u64 = file
+        .seek(SeekFrom::Start(0))
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    file.set_len(0).map_err(|error| format!("{}: {error}", path.display()))?;
+    file.write_all(rendered.as_bytes())
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(format!("recorded {} lint target(s) on {} in {DEBT_FILE}", measured.len(), lint.host))
+}
+
+fn measure(spec: &str) -> Result<Counts, String> {
     let keys: Vec<&str> = spec.split(' ').filter(|key| !key.is_empty()).collect();
     if keys.is_empty() {
         return Err(format!("{DIAGNOSTICS_ENV} names no diagnostics file"));

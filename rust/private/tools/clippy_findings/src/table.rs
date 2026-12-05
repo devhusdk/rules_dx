@@ -2,7 +2,9 @@
 use alloc::collections::BTreeMap;
 use core::fmt::{self, Write as _};
 
-const HEADER: &str = "\"\"\"Clippy findings per lint that each rules_dx Rust target may keep: linux_x86_64 counts must match exactly, every other host may add the findings only it sees.\"\"\"\n\n";
+fn header(canonical_host: &str) -> String {
+    format!("\"\"\"Clippy findings per lint that each rules_dx Rust target may keep: {canonical_host} counts must match exactly, every other host records the findings only it sees and its record must match exactly.\"\"\"\n\n")
+}
 
 const OPEN: &str = "CLIPPY_DEBT = {";
 
@@ -15,8 +17,8 @@ pub(crate) type Counts = BTreeMap<String, u64>;
 pub(crate) type Table = BTreeMap<String, BTreeMap<String, Counts>>;
 
 /// Renders the table as the generated `clippy_debt.bzl`.
-pub(crate) fn render(table: &Table) -> String {
-    let mut text = String::from(HEADER);
+pub(crate) fn render(table: &Table, canonical_host: &str) -> String {
+    let mut text = header(canonical_host);
     if table.is_empty() {
         text.push_str(EMPTY);
         text.push('\n');
@@ -158,7 +160,7 @@ mod tests {
             "cli/a:a",
             counts(&[("clippy::indexing_slicing", 1)]),
         );
-        let text = render(&table);
+        let text = render(&table, "linux_x86_64");
         assert!(text.contains(
             "    \"linux_x86_64\": {\n        \"cli/a:a\": {\n            \"clippy::panic\": 1,\n            \"clippy::unwrap_used\": 2,\n        },\n    },\n"
         ));
@@ -176,7 +178,7 @@ mod tests {
         );
         set(&mut table, "linux_x86_64", "cli/a:a", Counts::new());
         assert_eq!(table, Table::new());
-        assert_eq!(parse(&render(&table)), Ok(Table::new()));
+        assert_eq!(parse(&render(&table, "linux_x86_64")), Ok(Table::new()));
     }
 
     #[test]
@@ -196,6 +198,7 @@ mod tests {
             .rlocation(&key)
             .expect("the clippy debt table must be in the runfiles");
         let text = fs::read_to_string(path).expect("the clippy debt table must be readable");
-        assert_eq!(parse(&text).map(|table| render(&table)), Ok(text));
+        let canonical = env::var("DX_CLIPPY_CANONICAL_HOST").expect("DX_CLIPPY_CANONICAL_HOST must be set");
+        assert_eq!(parse(&text).map(|table| render(&table, &canonical)), Ok(text));
     }
 }

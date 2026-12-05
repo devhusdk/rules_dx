@@ -7,7 +7,6 @@ pub struct Greeter {
 
 impl Greeter {
     /// Greets one name with the remembered salutation.
-    #[must_use]
     pub fn greet(&self, name: &str) -> String {
         format!("{}, {name}", self.salutation)
     }

@@ -11,7 +11,7 @@ public final class Square implements Shape {
    *
    * @param side the side length
    */
-  public Square(final double side) {
+  public Square(double side) {
     this.side = side;
   }
 

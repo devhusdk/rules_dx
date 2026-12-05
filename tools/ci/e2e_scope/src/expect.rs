@@ -1,5 +1,4 @@
 //! Judges the output of a consumer e2e workspace that is expected to fail or to warn.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 /// What a nested Bazel run must do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

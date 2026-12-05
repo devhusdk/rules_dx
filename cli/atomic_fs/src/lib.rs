@@ -1,5 +1,4 @@
 //! Atomic file writes, locks, leases and managed links.
-#![deny(clippy::indexing_slicing, clippy::panic, clippy::string_slice)]
 #![cfg_attr(
     test,
     expect(

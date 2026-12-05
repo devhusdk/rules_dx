@@ -1,7 +1,7 @@
 //! Bin swift extract.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::env;
+use std::io::{self, Write as _};
 use std::process;
 
 const SUBCOMMAND: &str = "swift_extract";
@@ -11,7 +11,10 @@ const EXIT_USAGE: i32 = 2;
 fn main() {
     let mut args = env::args_os().skip(1);
     if args.next().is_none_or(|arg| arg != SUBCOMMAND) {
-        eprintln!("{SUBCOMMAND}: the first argument must be {SUBCOMMAND}");
+        let _ignored: io::Result<()> = writeln!(
+            io::stderr(),
+            "{SUBCOMMAND}: the first argument must be {SUBCOMMAND}"
+        );
         process::exit(EXIT_USAGE);
     }
     let rest: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();

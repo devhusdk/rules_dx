@@ -1,5 +1,4 @@
 //! Commits and reads the setup pair that selects the current environment and generated trees.
-#![deny(clippy::indexing_slicing, clippy::panic, clippy::string_slice)]
 
 extern crate alloc;
 

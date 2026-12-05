@@ -17,6 +17,9 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "clippy_debt.bzl",
+        "lint_test.bzl",
+        "target_lint.bzl",
         "rust.bzl",
         "rust_clippy.bzl",
         "rust_tools.bzl",

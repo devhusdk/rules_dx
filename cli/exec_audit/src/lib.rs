@@ -1,10 +1,4 @@
 //! Crate root.
-#![deny(
-    clippy::indexing_slicing,
-    clippy::let_underscore_must_use,
-    clippy::string_slice,
-    clippy::wildcard_enum_match_arm
-)]
 extern crate alloc;
 
 mod advisory_live;

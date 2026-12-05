@@ -1,4 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::panic, clippy::string_slice)]
 #![cfg_attr(
     test,
     expect(

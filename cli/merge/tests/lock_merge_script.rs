@@ -19,7 +19,7 @@ mod tests {
 
     #[test]
     fn a_built_dx_receives_the_merge_arguments_and_decides_the_exit() {
-        for code in [0_i32, 1_i32] {
+        for code in [0i32, 1i32] {
             let scratch = dx_test_scratch::scratch("lock-merge-built").unwrap();
             let bin = scratch.path().join("bazel-bin/cli/cli");
             fs::create_dir_all(&bin).unwrap();

@@ -1,11 +1,10 @@
 //! Reads the architecture and packed executable out of an MSIX package.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::path::Path;
 
 const MANIFEST: &str = "AppxManifest.xml";
-const MANIFEST_MAX_BYTES: u64 = 1 << 20_i32;
-const EXE_MAX_BYTES: u64 = 512 << 20_i32;
+const MANIFEST_MAX_BYTES: u64 = 1 << 20i32;
+const EXE_MAX_BYTES: u64 = 512 << 20i32;
 
 /// Facts extracted from an MSIX package.
 #[derive(Debug)]

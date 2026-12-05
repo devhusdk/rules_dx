@@ -1,5 +1,7 @@
 //! The wasi test runner crate.
-use std::collections::BTreeMap;
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
 use std::env;
 use std::io::{self, Write as _};
 use std::path::PathBuf;

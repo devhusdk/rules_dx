@@ -1,5 +1,4 @@
 //! Validates the inputs of the evidence workflow.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use serde_json::{Value, json};
 

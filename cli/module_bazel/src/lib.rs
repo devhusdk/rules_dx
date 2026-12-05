@@ -1,5 +1,4 @@
 //! The crate.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::wildcard_enum_match_arm,
     reason = "the Starlark syntax tree has dozens of variants and each match names the few it reads"

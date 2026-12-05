@@ -1,5 +1,4 @@
 //! The crate.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::net::IpAddr;
 use core::net::Ipv4Addr;

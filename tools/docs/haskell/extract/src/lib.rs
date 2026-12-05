@@ -1,5 +1,4 @@
 //! Hoogle text to documentation IR shard converter for Haskell.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 
@@ -51,7 +50,7 @@ impl Error for HaskellExtractError {
         self.source()
     }
 
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 

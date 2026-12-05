@@ -1,5 +1,4 @@
 //! Validates and encodes codegen shards, the files that list what a generator produced.
-#![deny(clippy::indexing_slicing, clippy::panic, clippy::string_slice)]
 
 extern crate alloc;
 

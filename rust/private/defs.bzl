@@ -15,6 +15,7 @@ load("//core:platform.bzl", "msvc_crt_static_flag", "platforms_transition")
 load("//core:resources.bzl", "dx_test_resource_tags")
 load("//core:wrapper.bzl", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_test_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_symlink_executable", "dx_upstream", "dx_upstream_tags", "dx_warnings_flags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_forward_kwargs", "dx_wrap_test", "dx_wrap_upstream_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST")
+load("//rust/private/quality:target_lint.bzl", "rust_target_lint")
 load(":build_script_cc_env.bzl", "BUILD_SCRIPT_CC_ENV")
 load(":edition.bzl", "RUST_EDITION")
 
@@ -278,6 +279,7 @@ def rust_library(
         visibility = None,
         **kwargs):
     """Minimal wrapper over rust_library."""
+    rust_target_lint(name)
     dx_wrap(
         name,
         _rust_library,
@@ -307,6 +309,7 @@ def rust_binary(
     if wasm == "browser":
         _rust_browser_binary(name, srcs, crate_name, edition, visibility, **kwargs)
         return
+    rust_target_lint(name)
     dx_wrap_binary(
         name,
         _rust_binary,
@@ -420,6 +423,7 @@ def rust_test(
         forward_kwargs["runtime_dlls"] = runtime_dlls
     if sharded:
         forward_kwargs["shard_runner"] = Label("@dx_prebuilt//:runtime")
+    rust_target_lint(name)
     dx_wrap_test(name, _rust_test, _rust_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, extra_forward_kwargs = forward_kwargs, upstream_env = True, **kwargs)
 
 def rust_bench(
@@ -469,6 +473,7 @@ def rust_proc_macro(
         visibility = None,
         **kwargs):
     """Minimal wrapper over rust_proc_macro."""
+    rust_target_lint(name)
     dx_wrap(
         name,
         _rust_proc_macro,

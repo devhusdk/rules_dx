@@ -94,7 +94,7 @@ mod tests {
                 .to_owned();
             seen.push(line);
         }
-        assert_eq!(seen.len(), 2_usize);
+        assert_eq!(seen.len(), 2usize);
         assert_eq!(seen[0], seen[1], "the PATH followed the host");
         assert!(
             seen[0].contains(r"C:\\Program Files\\Git\\cmd"),

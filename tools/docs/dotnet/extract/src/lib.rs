@@ -1,5 +1,4 @@
 //! API JSON to documentation IR shard converter for C# and F#.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 
@@ -129,7 +128,7 @@ impl Error for DotnetExtractError {
         self.source()
     }
 
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 

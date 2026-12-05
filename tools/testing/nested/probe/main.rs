@@ -1,5 +1,4 @@
 //! Test probe that stands in for Bazel in nested-run tests.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::env;
 use std::fs::OpenOptions;

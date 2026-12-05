@@ -1,5 +1,4 @@
 //! The crate.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 /// The `cli` module.
 pub mod cli;

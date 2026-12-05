@@ -10,18 +10,45 @@ const DIAGNOSTICS_ENV: &str = "DX_CLIPPY_DIAGNOSTICS";
 
 const UNUSED_CRATE_DEPENDENCIES: &str = "unused_crate_dependencies";
 
+const DEBT_ENV: &str = "DX_CLIPPY_DEBT";
+
+const DEBT_FILE: &str = "rust/private/quality/clippy_debt.bzl";
+
 fn main() -> ExitCode {
-    match run() {
-        Ok(0) => ExitCode::SUCCESS,
-        Ok(count) => {
-            let _ignored: io::Result<()> =
-                writeln!(io::stderr(), "clippy_findings: {count} finding(s)");
-            ExitCode::FAILURE
+    let outcome = debt().and_then(|debt| run().map(|count| verdict(debt, count)));
+    match outcome {
+        Ok((code, message)) => {
+            let _ignored: io::Result<()> = writeln!(io::stderr(), "clippy_findings: {message}");
+            code
         }
         Err(message) => {
             let _ignored: io::Result<()> = writeln!(io::stderr(), "clippy_findings: {message}");
             ExitCode::from(2)
         }
+    }
+}
+
+fn debt() -> Result<bool, String> {
+    match env::var(DEBT_ENV).as_deref() {
+        Err(env::VarError::NotPresent) | Ok("0") => Ok(false),
+        Ok("1") => Ok(true),
+        Ok(other) => Err(format!("{DEBT_ENV} must be 0 or 1, got {other:?}")),
+        Err(error) => Err(format!("{DEBT_ENV}: {error}")),
+    }
+}
+
+fn verdict(debt: bool, count: usize) -> (ExitCode, String) {
+    match (debt, count) {
+        (false, 0) => (ExitCode::SUCCESS, "no findings".to_owned()),
+        (false, _) => (ExitCode::FAILURE, format!("{count} finding(s)")),
+        (true, 0) => (
+            ExitCode::FAILURE,
+            format!("no findings; remove this target from {DEBT_FILE}"),
+        ),
+        (true, _) => (
+            ExitCode::SUCCESS,
+            format!("{count} finding(s), allowed by {DEBT_FILE}"),
+        ),
     }
 }
 

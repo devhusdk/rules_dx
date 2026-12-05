@@ -22,8 +22,8 @@ fn main() -> ExitCode {
 }
 // LCOV_EXCL_STOP - reason: end thin man shim, issue: 1055
 
-fn run(out: Option<PathBuf>) -> Result<(), DxError> {
-    let out = out.ok_or_else(|| DxError::usage("usage: dx_man <output-file>"))?;
+fn run(requested: Option<PathBuf>) -> Result<(), DxError> {
+    let out = requested.ok_or_else(|| DxError::usage("usage: dx_man <output-file>"))?;
     let buffer = args::man_page()
         .map_err(|error| DxError::failure(format!("dx_man: render failed: {error}")))?;
     if let Some(parent) = out.parent()

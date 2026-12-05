@@ -1,5 +1,4 @@
 //! The crate.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
@@ -82,14 +81,9 @@ impl error::Error for RowTestsError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
             Self::Spawn { ref source, .. } => Some(source),
-            Self::QueryLine { ref source, .. } | Self::Serialize { ref source, .. } => {
-                Some(source)
-            }
+            Self::QueryLine { ref source, .. } | Self::Serialize { ref source, .. } => Some(source),
             Self::Write(ref source) => Some(source),
-            Self::Usage
-            | Self::NoWorkspace
-            | Self::Bazel { .. }
-            | Self::NoRule { .. } => None,
+            Self::Usage | Self::NoWorkspace | Self::Bazel { .. } | Self::NoRule { .. } => None,
         }
     }
 }
@@ -207,7 +201,8 @@ fn run() -> Result<(), RowTestsError> {
     let program = args.next().ok_or(RowTestsError::Usage)?;
     let platform = args.next().ok_or(RowTestsError::Usage)?;
     let flags: Vec<String> = args.collect();
-    let workspace_dir = env::var_os("BUILD_WORKSPACE_DIRECTORY").ok_or(RowTestsError::NoWorkspace)?;
+    let workspace_dir =
+        env::var_os("BUILD_WORKSPACE_DIRECTORY").ok_or(RowTestsError::NoWorkspace)?;
     let workspace = Path::new(&workspace_dir);
     let tagged = rules(&bazel(
         &program,

@@ -1,7 +1,5 @@
 //! Drives one Firefox over its Marionette control port to exercise a rendered site.
 
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use core::error::Error;
 use core::fmt::{self, Write as _};
 use core::num::ParseIntError;
@@ -155,10 +153,7 @@ impl fmt::Display for BrowserError {
                 f,
                 "browser: Firefox exited with {status} before opening its control port\n{report}"
             ),
-            Self::NoControlPort {
-                ref last,
-                ref tail,
-            } => write!(
+            Self::NoControlPort { ref last, ref tail } => write!(
                 f,
                 "browser: Firefox opened no control port ({last})\n{tail}"
             ),
@@ -507,11 +502,7 @@ impl Browser {
     /// Returns an error when the operation fails.
     #[inline]
     pub fn text(&mut self, source: &str) -> Result<String, BrowserError> {
-        Ok(self
-            .script(source)?
-            .as_str()
-            .unwrap_or_default()
-            .to_owned())
+        Ok(self.script(source)?.as_str().unwrap_or_default().to_owned())
     }
 
     /// Runs one script in the page and returns whether it produced a truthy value.

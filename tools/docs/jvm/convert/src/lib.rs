@@ -1,7 +1,5 @@
 //! JVM documentation JSON converter.
 
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};

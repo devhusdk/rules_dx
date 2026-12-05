@@ -1,5 +1,4 @@
 //! The crate.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 
@@ -108,12 +107,18 @@ impl fmt::Display for SupportMatrixError {
         match *self {
             Self::Runfiles(ref source) => write!(f, "cannot open runfiles: {source}"),
             Self::NotInRunfiles { ref path } => write!(f, "{path} is not in the runfiles"),
-            Self::Read { ref path, ref source } => write!(
+            Self::Read {
+                ref path,
+                ref source,
+            } => write!(
                 f,
                 "{source}; add {path} to the support_matrix data and export it"
             ),
             Self::Facts(ref source) => write!(f, "facts JSON is invalid: {source}"),
-            Self::Json { ref path, ref source } => write!(f, "{path} is invalid: {source}"),
+            Self::Json {
+                ref path,
+                ref source,
+            } => write!(f, "{path} is invalid: {source}"),
             Self::Workflow(ref source) => source.fmt(f),
             Self::UnknownPlatform { ref platform } => write!(
                 f,
@@ -128,7 +133,10 @@ impl fmt::Display for SupportMatrixError {
                 f,
                 "{labels_path} lists {tag}{row}, which names no row in languages.bzl; run `{ROW_TESTS_COMMAND}`"
             ),
-            Self::UnknownWorkflow { ref row, ref workflow } => {
+            Self::UnknownWorkflow {
+                ref row,
+                ref workflow,
+            } => {
                 write!(f, "row {row} names unknown workflow {workflow}")
             }
             Self::UnqueriedLabel { ref row, ref label } => write!(

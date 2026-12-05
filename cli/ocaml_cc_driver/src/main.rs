@@ -1,7 +1,7 @@
 //! The ocaml cc driver crate.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::env;
+use std::io::{self, Write as _};
 use std::process;
 const SUBCOMMAND: &str = "ocaml_dune";
 const EXIT_USAGE: i32 = 2;
@@ -14,7 +14,10 @@ fn main() {
         process::exit(ocaml_cc_driver::run_tool(&argv0, args.collect()));
     }
     if args.next().is_none_or(|arg| arg != SUBCOMMAND) {
-        eprintln!("{SUBCOMMAND}: the first argument must be {SUBCOMMAND}");
+        let _ignored: io::Result<()> = writeln!(
+            io::stderr(),
+            "{SUBCOMMAND}: the first argument must be {SUBCOMMAND}"
+        );
         process::exit(EXIT_USAGE);
     }
     let dune_args: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();

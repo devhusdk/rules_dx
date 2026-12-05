@@ -1,12 +1,4 @@
 //! The exec deploy crate.
-#![deny(
-    clippy::indexing_slicing,
-    clippy::let_underscore_must_use,
-    clippy::map_err_ignore,
-    clippy::string_slice,
-    clippy::unused_result_ok,
-    clippy::wildcard_enum_match_arm
-)]
 
 use dx_exec_core::common::{
     AppExit, CODE_DEPLOY_NEEDS_HUMAN, Env, Failure, app_signalled_line, pre_exec, report_failure,

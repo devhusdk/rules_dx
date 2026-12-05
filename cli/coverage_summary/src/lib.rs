@@ -25,7 +25,7 @@ pub struct Inputs {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Run {
     repository: String,
-    run_id: String,
+    id: String,
     server_url: String,
     sha: String,
 }
@@ -62,7 +62,7 @@ impl Run {
     pub const fn new(sha: String, server_url: String, repository: String, run_id: String) -> Self {
         Self {
             repository,
-            run_id,
+            id: run_id,
             server_url,
             sha,
         }
@@ -224,7 +224,7 @@ pub fn render(inputs: &Inputs) -> String {
     write!(
         body,
         "Analyzed revision: `{}` | Run: {}/{}/actions/runs/{} | Cell: `{cell}`.\n\n",
-        run.sha, run.server_url, run.repository, run.run_id
+        run.sha, run.server_url, run.repository, run.id
     )
     .unwrap_or_default();
     if let Some(line) = gate_line(&events) {
@@ -242,7 +242,7 @@ pub fn render(inputs: &Inputs) -> String {
     write!(
         body,
         "LCOV: Bazel-owned combined report for this cell (see workflow run {}).\n\n",
-        run.run_id
+        run.id
     )
     .unwrap_or_default();
     body.push_str("Scope: per-cell exact counts only; no cross-cell union, no averaged percentages, no rounding up. Codecov stays opt-in only, never required.\n\n");

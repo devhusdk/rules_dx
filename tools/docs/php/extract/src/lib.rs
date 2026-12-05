@@ -1,5 +1,4 @@
 //! Crate root.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 #[cfg(test)]
 mod lib_tests;
 

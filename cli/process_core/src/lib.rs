@@ -1,12 +1,6 @@
 //! Run child processes and capture what they write.
 
 #![forbid(unsafe_code)]
-#![deny(
-    clippy::indexing_slicing,
-    clippy::print_stderr,
-    clippy::print_stdout,
-    clippy::string_slice
-)]
 
 extern crate alloc;
 

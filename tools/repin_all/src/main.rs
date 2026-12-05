@@ -1,6 +1,5 @@
 //! Runs `dx update` from the workspace root with the shared output base.
 
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
@@ -65,10 +64,10 @@ fn names_output_base(args: &[OsString]) -> bool {
     let mut previous_is_flag = false;
     for arg in args {
         let text = arg.to_string_lossy();
-        let named = match text.strip_prefix("--bazel-startup-option=") {
-            Some(value) => value.contains("output_base"),
-            None => previous_is_flag && text.contains("output_base"),
-        };
+        let named = text.strip_prefix("--bazel-startup-option=").map_or_else(
+            || previous_is_flag && text.contains("output_base"),
+            |value| value.contains("output_base"),
+        );
         if named {
             return true;
         }

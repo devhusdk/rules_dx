@@ -1,5 +1,4 @@
 //! Renders unified diffs for file changes.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::fmt::Write as _;
 

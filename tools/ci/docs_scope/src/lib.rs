@@ -1,7 +1,5 @@
 //! Validates the docs scope input and builds the dx lint arguments for it.
 
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 /// Environment variable holding the space separated target patterns.
 pub const SCOPE_ENV: &str = "DX_DOCS_SCOPE";
 
@@ -23,7 +21,7 @@ fn is_pattern(pattern: &str) -> bool {
         .split_once(':')
         .map_or((label, None), |(package, name)| (package, Some(name)));
     package.chars().all(is_package_char)
-        && name.is_none_or(|name| !name.is_empty() && name.chars().all(is_package_char))
+        && name.is_none_or(|text| !text.is_empty() && text.chars().all(is_package_char))
 }
 
 /// Builds the lint command line for `scope`, passing `config` before and after the dx arguments.

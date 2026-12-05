@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 //! Validates SPDX and `CycloneDX` documents against their vendored schemas.
 
 use dx_sbom::cyclonedx::{self, CycloneDxDocument};

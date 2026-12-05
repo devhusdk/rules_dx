@@ -1,5 +1,4 @@
 //! Http.
-#![deny(clippy::indexing_slicing, clippy::panic, clippy::string_slice)]
 
 extern crate alloc;
 

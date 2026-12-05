@@ -1,12 +1,4 @@
 //! The `dx worktree` subcommand and its agent hooks.
-#![deny(
-    clippy::indexing_slicing,
-    clippy::let_underscore_must_use,
-    clippy::map_err_ignore,
-    clippy::string_slice,
-    clippy::unused_result_ok,
-    clippy::wildcard_enum_match_arm
-)]
 
 extern crate alloc;
 
@@ -26,6 +18,7 @@ use dx_output::{
 };
 use dx_plan::args::Invocation;
 use dx_plan::slots::{self, admit};
+use dx_process::rc;
 use dx_worktree::bazel;
 use dx_worktree::host::{Host, SystemHost};
 use dx_worktree::ops::{self, AddRequest, Added, Listing, PrunePlan, Released, Row, Warning, size};
@@ -857,7 +850,7 @@ pub fn run_worktree_hook(
         HookKind::Guard => return guard_hook(&stdin, &Who::from_env(&env_var), out, err),
         HookKind::Create | HookKind::Remove | HookKind::Stop | HookKind::Bazel => {}
     }
-    dx_process::rc::configure_real(workspace);
+    rc::configure_real(workspace);
     let who = Who::from_env(&env_var);
     run_hook(kind, &stdin, workspace, &SystemHost, &who, out, err)
 }

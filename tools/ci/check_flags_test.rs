@@ -33,10 +33,10 @@ mod tests {
             .env("PATH", env::var_os("PATH").unwrap_or_default())
             .env("DX_RECORD", &record);
         for &(key, value) in env {
-            let _unused = command.env(key, value);
+            let _with_env = command.env(key, value);
         }
         let script = recorder.to_str().expect("utf-8 path").to_owned();
-        let _unused = command.env("DX_CHECK_BIN", script);
+        let _with_bin = command.env("DX_CHECK_BIN", script);
         let done = command.output().expect("run check.sh");
         assert!(
             done.status.success(),

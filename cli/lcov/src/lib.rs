@@ -1,10 +1,4 @@
 //! Lcov crate.
-#![deny(
-    clippy::indexing_slicing,
-    clippy::print_stderr,
-    clippy::print_stdout,
-    clippy::string_slice
-)]
 
 extern crate alloc;
 

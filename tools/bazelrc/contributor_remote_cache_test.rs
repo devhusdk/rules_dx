@@ -5,6 +5,7 @@ mod tests {
     use std::net::TcpListener;
 
     use core::fmt::Write as _;
+    use core::time::Duration;
     use dx_nested as nested;
     use dx_testing::env_file;
     use std::fs;
@@ -12,7 +13,6 @@ mod tests {
     use std::path::Path;
     use std::process;
     use std::thread;
-    use std::time::Duration;
     use std::time::Instant;
     use std::time::SystemTime;
     use std::time::UNIX_EPOCH;

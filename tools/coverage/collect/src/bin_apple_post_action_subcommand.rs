@@ -1,5 +1,4 @@
 //! The `apple_post_action` subcommand entry point.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use collect_native::apple_post;
 use std::env;

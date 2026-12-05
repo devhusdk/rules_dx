@@ -1,5 +1,4 @@
 //! The fingerprint crate.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 /// The finding module.
 pub mod finding;

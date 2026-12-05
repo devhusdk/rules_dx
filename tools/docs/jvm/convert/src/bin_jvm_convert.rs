@@ -1,7 +1,5 @@
 //! JVM convert subcommand.
 
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use std::env;
 use std::io::{self, Write as _};
 use std::process;

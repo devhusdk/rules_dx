@@ -39,8 +39,8 @@ fn bazel(workspace: &Path, args: &[String]) -> Result<(), String> {
 
 fn fresh(workspace: &Path, record: &dyn Fn() -> Result<(), String>) -> Result<(), String> {
     let path = workspace.join(LOCK);
-    let read = |path: &Path| {
-        fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))
+    let read = |file: &Path| {
+        fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))
     };
     let kept = read(&path)?;
     fs::remove_file(&path).map_err(|error| format!("cannot remove {}: {error}", path.display()))?;

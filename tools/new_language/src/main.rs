@@ -1,4 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 //! Scaffolds a new language directory with the standard layout.
 
 use std::env;

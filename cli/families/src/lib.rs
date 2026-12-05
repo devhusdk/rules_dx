@@ -1,6 +1,5 @@
 //! The language and family tables shipped with the CLI: quality and docs aspect files, setup hubs,
 //! licenses, flags and the tool commands each language contributes.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 

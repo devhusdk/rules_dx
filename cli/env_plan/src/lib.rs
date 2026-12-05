@@ -1,5 +1,4 @@
 //! Collects env shards into one deterministic env plan.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 

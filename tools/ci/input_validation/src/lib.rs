@@ -1,7 +1,5 @@
 //! Validates the consumer workflow inputs and renders the job outputs the matrix reads.
 
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 extern crate alloc;
 
 use alloc::collections::BTreeMap;

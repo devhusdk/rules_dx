@@ -8,7 +8,10 @@ rust_binary(
     name = "clippy_findings",
     srcs = ["src/main.rs"],
     crate_root = "src/main.rs",
-    visibility = ["//rust/tests:__pkg__"],
+    visibility = [
+        "//rust/private/quality:__pkg__",
+        "//rust/tests:__pkg__",
+    ],
     deps = [
         "@crates//:serde_json",
         "@rules_rust//rust/runfiles",

@@ -62,7 +62,7 @@ mod tests {
             .env_remove("RUNFILES_MANIFEST_ONLY")
             .env_remove("COVERAGE_DIR");
         let with_coverage = match coverage {
-            Some(dir) => configured.env("COVERAGE_DIR", dir),
+            Some(coverage_dir) => configured.env("COVERAGE_DIR", coverage_dir),
             None => configured,
         };
         let output = with_coverage.output().expect("kcov_launcher runs");

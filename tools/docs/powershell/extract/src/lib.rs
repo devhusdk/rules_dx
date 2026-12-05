@@ -1,5 +1,4 @@
 //! PowerShell API JSON to documentation IR shard converter.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 

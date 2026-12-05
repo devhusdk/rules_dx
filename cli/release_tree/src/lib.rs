@@ -1,16 +1,10 @@
 //! Builds release directory trees.
-#![deny(
-    clippy::indexing_slicing,
-    clippy::print_stderr,
-    clippy::print_stdout,
-    clippy::string_slice
-)]
-
-use dx_error::stdio::eprint_line;
 
 mod tree;
 #[cfg(test)]
 mod tree_tests;
+
+use dx_error::stdio::eprint_line;
 
 /// Runs the release tree steps and returns the process exit code.
 #[inline]

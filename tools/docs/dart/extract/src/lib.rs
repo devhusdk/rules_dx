@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 extern crate alloc;
 
 pub mod doc;
@@ -101,7 +99,11 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let index = flags.one("--index")?;
     let package = flags.one("--package")?;
     let out = flags.one("--out")?;
-    Ok(Options { index, out, package })
+    Ok(Options {
+        index,
+        out,
+        package,
+    })
 }
 
 pub fn run(options: &Options) -> Result<(), DartExtractError> {

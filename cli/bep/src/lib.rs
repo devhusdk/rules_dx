@@ -1,5 +1,4 @@
 //! Bep crate.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::iter::Enumerate;
 use std::fs::File;

@@ -20,10 +20,11 @@ use dx_plan::args::Invocation;
 use dx_plan::slots::{self, admit};
 use dx_process::rc;
 use dx_worktree::bazel;
-use dx_worktree::host::{Host, SystemHost};
+use dx_worktree::hook::Kind;
+use dx_worktree::host::{Host, SYSTEM};
 use dx_worktree::ops::{self, AddRequest, Added, Listing, PrunePlan, Released, Row, Warning, size};
-use dx_worktree::pool::{Pool, Who, cache_base};
-use dx_worktree::{HookKind, WorktreeError, hook};
+use dx_worktree::pool::{Pool, Who, cache_base, lease_for_dir};
+use dx_worktree::{WorktreeError, hook};
 
 const CODE_WORKTREE_FAILED: &str = "worktree_failed";
 
@@ -143,7 +144,7 @@ pub fn execute_worktree(requested: &Invocation, env: Env<'_>) -> i32 {
     let workspace = env.workspace;
     let out = env.out;
     let err = env.err;
-    let host = SystemHost;
+    let host = SYSTEM;
     let who = Who::from_env(&env_var);
     let mut words: Vec<&str> = requested.targets.iter().map(String::as_str).collect();
     if words.is_empty() {
@@ -159,9 +160,9 @@ pub fn execute_worktree(requested: &Invocation, env: Env<'_>) -> i32 {
     }
     let invocation = &*path_only_output(requested);
     if let ["hook", word] = *words.as_slice()
-        && let Some(kind) = HookKind::from_word(word)
+        && let Some(kind) = Kind::from_word(word)
     {
-        if kind == HookKind::Bazel {
+        if kind == Kind::Bazel {
             return bazel_hook(workspace, &[], err);
         }
         let stdin = read_stdin();
@@ -232,12 +233,12 @@ fn add(
         &pool,
         host,
         who,
-        &AddRequest {
-            branch: branch.to_owned(),
-            create: invocation.create.clone(),
-            force: invocation.force,
-            unclaimed: false,
-        },
+        &AddRequest::new(
+            branch.to_owned(),
+            invocation.create.clone(),
+            invocation.force,
+            false,
+        ),
     )?;
     add_output(out, err, invocation, branch, &added)?;
     Ok(0)
@@ -543,23 +544,25 @@ fn prune_lines(plan: &PrunePlan) -> Vec<String> {
         ));
     }
     for base in &plan.bases {
-        lines.push(match base.owner {
-            ops::BaseOwner::Slot(slot) => format!(
+        lines.push(if let ops::BaseOwner::Slot(slot) = base.owner {
+            format!(
                 "output base of free slot {slot}, {}: {}",
                 size(base.bytes),
                 base.dir.display()
-            ),
-            ops::BaseOwner::Install => format!(
+            )
+        } else if base.owner == ops::BaseOwner::Install {
+            format!(
                 "install base used by no server, {}: {}",
                 size(base.bytes),
                 base.dir.display()
-            ),
-            ops::BaseOwner::Orphan => format!(
+            )
+        } else {
+            format!(
                 "output base of removed {}, {}: {}",
                 base.workspace.display(),
                 size(base.bytes),
                 base.dir.display()
-            ),
+            )
         });
     }
     for cache in &plan.caches {
@@ -597,23 +600,27 @@ fn skipped_lines(
             )
         })
         .collect();
-    lines.extend(bases.iter().map(|base| match base.owner {
-        ops::BaseOwner::Slot(slot) => format!(
-            "skipped output base of free slot {slot} ({}): {}",
-            base.reason,
-            base.dir.display()
-        ),
-        ops::BaseOwner::Install => format!(
-            "skipped install base ({}): {}",
-            base.reason,
-            base.dir.display()
-        ),
-        ops::BaseOwner::Orphan => format!(
-            "skipped output base of removed {} ({}): {}",
-            base.workspace.display(),
-            base.reason,
-            base.dir.display()
-        ),
+    lines.extend(bases.iter().map(|base| {
+        if let ops::BaseOwner::Slot(slot) = base.owner {
+            format!(
+                "skipped output base of free slot {slot} ({}): {}",
+                base.reason,
+                base.dir.display()
+            )
+        } else if base.owner == ops::BaseOwner::Install {
+            format!(
+                "skipped install base ({}): {}",
+                base.reason,
+                base.dir.display()
+            )
+        } else {
+            format!(
+                "skipped output base of removed {} ({}): {}",
+                base.workspace.display(),
+                base.reason,
+                base.dir.display()
+            )
+        }
     }));
     lines.extend(caches.iter().map(|cache| {
         format!(
@@ -695,10 +702,12 @@ fn prune_events(pruned: &ops::Pruned) -> Vec<serde_json::Value> {
         events.push(event);
     }
     for base in &plan.bases {
-        let state = match base.owner {
-            ops::BaseOwner::Slot(_) => "free",
-            ops::BaseOwner::Orphan => "orphaned",
-            ops::BaseOwner::Install => "unused",
+        let state = if matches!(base.owner, ops::BaseOwner::Slot(_)) {
+            "free"
+        } else if base.owner == ops::BaseOwner::Install {
+            "unused"
+        } else {
+            "orphaned"
         };
         let mut event = simple_event("prune_base", base.owner.slot(), &base.dir, None, state);
         set_field(&mut event, "disk_bytes", base.bytes);
@@ -808,7 +817,7 @@ fn read_stdin() -> String {
 /// Parses `worktree hook <kind> [-- bazel args]` into a hook kind and its bazel arguments.
 #[must_use]
 #[inline]
-pub fn hook_kind<S>(args: &[S]) -> Option<(HookKind, Vec<String>)>
+pub fn hook_kind<S>(args: &[S]) -> Option<(Kind, Vec<String>)>
 where
     S: AsRef<OsStr>,
 {
@@ -819,10 +828,10 @@ where
     if command.as_ref() != "worktree" || sub.as_ref() != "hook" {
         return None;
     }
-    let kind = word.as_ref().to_str().and_then(HookKind::from_word)?;
+    let kind = word.as_ref().to_str().and_then(Kind::from_word)?;
     match rest.split_first() {
         None => Some((kind, Vec::new())),
-        Some((dashes, tail)) if kind == HookKind::Bazel && dashes.as_ref() == "--" => {
+        Some((dashes, tail)) if kind == Kind::Bazel && dashes.as_ref() == "--" => {
             let owned = tail
                 .iter()
                 .map(|arg| arg.as_ref().to_string_lossy().into_owned())
@@ -836,23 +845,22 @@ where
 /// Runs one agent hook and returns the exit code.
 #[inline]
 pub fn run_worktree_hook(
-    kind: HookKind,
+    kind: Kind,
     bazel_args: &[String],
     workspace: &Path,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    if kind == HookKind::Bazel {
+    if kind == Kind::Bazel {
         return bazel_hook(workspace, bazel_args, err);
     }
     let stdin = read_stdin();
-    match kind {
-        HookKind::Guard => return guard_hook(&stdin, &Who::from_env(&env_var), out, err),
-        HookKind::Create | HookKind::Remove | HookKind::Stop | HookKind::Bazel => {}
+    if kind == Kind::Guard {
+        return guard_hook(&stdin, &Who::from_env(&env_var), out, err);
     }
     rc::configure_real(workspace);
     let who = Who::from_env(&env_var);
-    run_hook(kind, &stdin, workspace, &SystemHost, &who, out, err)
+    run_hook(kind, &stdin, workspace, &SYSTEM, &who, out, err)
 }
 
 fn bazel_hook(dir: &Path, bazel_args: &[String], err: &mut dyn Write) -> i32 {
@@ -896,7 +904,7 @@ fn remove_output(err: &mut dyn Write, released: Option<&Released>) -> i32 {
 }
 
 fn run_hook(
-    kind: HookKind,
+    kind: Kind,
     stdin: &str,
     workspace: &Path,
     host: &dyn Host,
@@ -904,19 +912,23 @@ fn run_hook(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    match kind {
-        HookKind::Guard => guard_hook(stdin, who, out, err),
-        HookKind::Bazel => bazel_hook(workspace, &[], err),
-        HookKind::Create => pool_hook(kind, stdin, workspace, err, |pool, input, sink| {
+    if kind == Kind::Guard {
+        guard_hook(stdin, who, out, err)
+    } else if kind == Kind::Create {
+        pool_hook(kind, stdin, workspace, err, |pool, input, sink| {
             hook::create(pool, host, who, input).map(|added| create_output(out, sink, &added))
-        }),
-        HookKind::Stop => pool_hook(kind, stdin, workspace, err, |pool, input, _| {
+        })
+    } else if kind == Kind::Stop {
+        pool_hook(kind, stdin, workspace, err, |pool, input, _| {
             hook::stop(pool, host, who, input).map(|_| 0i32)
-        }),
-        HookKind::Remove => pool_hook(kind, stdin, workspace, err, |pool, input, sink| {
+        })
+    } else if kind == Kind::Remove {
+        pool_hook(kind, stdin, workspace, err, |pool, input, sink| {
             hook::remove(pool, host, who, input)
                 .map(|released| remove_output(sink, released.as_ref()))
-        }),
+        })
+    } else {
+        bazel_hook(workspace, &[], err)
     }
 }
 
@@ -931,23 +943,19 @@ fn guard_hook(stdin: &str, who: &Who, out: &mut dyn Write, err: &mut dyn Write) 
             return 0;
         }
     };
-    match hook::guard(&input, who, &dx_worktree::lease_for_dir) {
-        hook::Guard::Block(line) => {
-            dx_output::write_stderr(err, format_args!("{line}\n"));
-            dx_process::pre_exec_code()
-        }
-        hook::Guard::Rewrite(output) | hook::Guard::Ask(output) => {
-            match write_line(out, &output.to_string()) {
-                Ok(()) => 0,
-                Err(exit) => exit,
-            }
-        }
-        hook::Guard::Allow => 0,
+    let verdict = hook::guard(&input, who, &lease_for_dir);
+    if let hook::Guard::Block(line) = verdict {
+        dx_output::write_stderr(err, format_args!("{line}\n"));
+        dx_process::pre_exec_code()
+    } else if let hook::Guard::Rewrite(output) | hook::Guard::Ask(output) = verdict {
+        write_line(out, &output.to_string()).map_or_else(|exit| exit, |()| 0i32)
+    } else {
+        0
     }
 }
 
 fn pool_hook(
-    kind: HookKind,
+    kind: Kind,
     stdin: &str,
     workspace: &Path,
     err: &mut dyn Write,
@@ -983,29 +991,41 @@ mod tests {
     use dx_worktree::setup;
     use std::fs;
 
+    fn with<T>(mut value: T, init: impl FnOnce(&mut T)) -> T {
+        init(&mut value);
+        value
+    }
+
+    fn built<T>(init: impl FnOnce(&mut T)) -> T
+    where
+        T: Default,
+    {
+        with(T::default(), init)
+    }
+
     fn parsed(words: &[&str]) -> Invocation {
         args::parse(&cli::strings(words)).expect("parse")
     }
 
     fn listing(disk: Option<u64>) -> Listing {
-        Listing {
-            rows: vec![Row {
-                slot: Some(1),
-                path: PathBuf::from("/path"),
-                branch: Some("b".to_owned()),
-                holder: None,
-                state: State::Free,
-                reason: None,
-                server: false,
-                busy: false,
-                disk_bytes: disk,
-                prunable: false,
-            }],
-            servers: 1,
-            servers_rss_bytes: 1024,
-            disk_bytes: disk,
-            disk_cache_bytes: None,
-        }
+        Listing::new(
+            disk,
+            None,
+            vec![built(|item1: &mut Row| {
+                item1.slot = Some(1);
+                item1.path = PathBuf::from("/path");
+                item1.branch = Some("b".to_owned());
+                item1.holder = None;
+                item1.state = State::Free;
+                item1.reason = None;
+                item1.server = false;
+                item1.busy = false;
+                item1.disk_bytes = disk;
+                item1.prunable = false;
+            })],
+            1,
+            1024,
+        )
     }
 
     #[test]
@@ -1084,16 +1104,16 @@ mod tests {
     }
 
     fn added() -> Added {
-        Added {
-            slot: 3,
-            path: PathBuf::from("/cache/slots/3"),
-            reused: false,
-            base: Some("origin/main".to_owned()),
-            warnings: vec![Warning {
-                code: "fetch_failed",
-                message: "cannot fetch origin, using local refs: offline".to_owned(),
-            }],
-        }
+        Added::new(
+            Some("origin/main".to_owned()),
+            PathBuf::from("/cache/slots/3"),
+            false,
+            3,
+            vec![Warning::new(
+                "fetch_failed",
+                "cannot fetch origin, using local refs: offline".to_owned(),
+            )],
+        )
     }
 
     fn render(words: &[&str]) -> (String, String) {
@@ -1133,12 +1153,11 @@ mod tests {
 
     #[test]
     fn add_without_a_new_branch_shows_no_base() {
-        let reused = Added {
-            reused: true,
-            base: None,
-            warnings: Vec::new(),
-            ..added()
-        };
+        let reused = with(added(), |item0: &mut Added| {
+            item0.reused = true;
+            item0.base = None;
+            item0.warnings = Vec::new();
+        });
         let mut out = Vec::new();
         let mut err = Vec::new();
         let invocation = parsed(&["worktree", "add", "x"]);
@@ -1209,10 +1228,10 @@ mod tests {
     fn add_path_writes_every_warning_to_stderr_in_order() {
         let invocation = parsed(&["worktree", "add", "x", "--path-only"]);
         let mut added = added();
-        added.warnings.push(Warning {
-            code: "disk_low",
-            message: "low disk: 1 GiB free; removed 2 output bases; 9 GiB free now".to_owned(),
-        });
+        added.warnings.push(Warning::new(
+            "disk_low",
+            "low disk: 1 GiB free; removed 2 output bases; 9 GiB free now".to_owned(),
+        ));
         let mut out = Vec::new();
         let mut err = Vec::new();
         add_output(&mut out, &mut err, &invocation, "x", &added).expect("output");
@@ -1255,23 +1274,17 @@ mod tests {
 
     #[test]
     fn hook_remove_writes_every_warning_in_order_and_none_without_warnings() {
-        let mut released = Released {
-            slot: Some(4),
-            path: PathBuf::from("/cache/slots/4"),
-            branch: Some("x".to_owned()),
-            already_free: false,
-            removed: false,
-            warnings: vec![
-                Warning {
-                    code: "disk_low",
-                    message: "low disk: 1 GiB free".to_owned(),
-                },
-                Warning {
-                    code: "disk_low",
-                    message: "second".to_owned(),
-                },
+        let mut released = Released::new(
+            false,
+            Some("x".to_owned()),
+            PathBuf::from("/cache/slots/4"),
+            false,
+            Some(4),
+            vec![
+                Warning::new("disk_low", "low disk: 1 GiB free".to_owned()),
+                Warning::new("disk_low", "second".to_owned()),
             ],
-        };
+        );
         let (code, stderr) = render_remove(Some(&released));
         assert_eq!(code, 0i32);
         assert_eq!(
@@ -1286,10 +1299,10 @@ mod tests {
     #[test]
     fn hook_create_writes_every_warning_in_order_and_none_without_warnings() {
         let mut warned = added();
-        warned.warnings.push(Warning {
-            code: "disk_low",
-            message: "low disk: 1 GiB free; removed 2 output bases; 9 GiB free now".to_owned(),
-        });
+        warned.warnings.push(Warning::new(
+            "disk_low",
+            "low disk: 1 GiB free; removed 2 output bases; 9 GiB free now".to_owned(),
+        ));
         let (code, text, stderr) = render_create(&warned);
         assert_eq!(code, 0i32);
         assert_eq!(text, "/cache/slots/3\n");
@@ -1298,10 +1311,9 @@ mod tests {
             "dx worktree: cannot fetch origin, using local refs: offline\n\
              dx worktree: low disk: 1 GiB free; removed 2 output bases; 9 GiB free now\n"
         );
-        let quiet = Added {
-            warnings: Vec::new(),
-            ..added()
-        };
+        let quiet = with(added(), |item0: &mut Added| {
+            item0.warnings = Vec::new();
+        });
         let (quiet_code, quiet_out, quiet_err) = render_create(&quiet);
         assert_eq!(quiet_code, 0i32);
         assert_eq!(quiet_out, "/cache/slots/3\n");
@@ -1375,17 +1387,7 @@ mod tests {
 
     fn render_release(words: &[&str]) -> String {
         let invocation = parsed(words);
-        let released = Released {
-            slot: Some(4),
-            path: PathBuf::from("/cache/slots/4"),
-            branch: Some("x".to_owned()),
-            already_free: false,
-            removed: false,
-            warnings: vec![Warning {
-                code: "disk_low",
-                message: "low disk: 5.0 GiB free; removed the output bases of free slot(s) 2; 30.0 GiB free now".to_owned(),
-            }],
-        };
+        let released = Released::new(false, Some("x".to_owned()), PathBuf::from("/cache/slots/4"), false, Some(4), vec![Warning::new("disk_low", "low disk: 5.0 GiB free; removed the output bases of free slot(s) 2; 30.0 GiB free now".to_owned())]);
         let mut out = Vec::new();
         release_output(&mut out, &invocation, &released).expect("output");
         String::from_utf8(out).expect("utf8")
@@ -1440,23 +1442,22 @@ mod tests {
 
     #[test]
     fn prune_lines_name_free_slot_and_orphaned_output_bases() {
-        let plan = PrunePlan {
-            bases: vec![
-                ops::PruneBase {
-                    dir: PathBuf::from("/bazel/aaa"),
-                    workspace: PathBuf::from("/gone"),
-                    bytes: 2048,
-                    owner: ops::BaseOwner::Orphan,
-                },
-                ops::PruneBase {
-                    dir: PathBuf::from("/bazel/bbb"),
-                    workspace: PathBuf::from("/cache/slots/2"),
-                    bytes: 1024,
-                    owner: ops::BaseOwner::Slot(2),
-                },
-            ],
-            ..PrunePlan::default()
-        };
+        let plan = built(|item0: &mut PrunePlan| {
+            item0.bases = vec![
+                ops::PruneBase::new(
+                    2048,
+                    PathBuf::from("/bazel/aaa"),
+                    ops::BaseOwner::Orphan,
+                    PathBuf::from("/gone"),
+                ),
+                ops::PruneBase::new(
+                    1024,
+                    PathBuf::from("/bazel/bbb"),
+                    ops::BaseOwner::Slot(2),
+                    PathBuf::from("/cache/slots/2"),
+                ),
+            ];
+        });
         assert_eq!(
             prune_lines(&plan),
             [
@@ -1468,23 +1469,22 @@ mod tests {
 
     #[test]
     fn caches_print_slot_size_and_skip_reason() {
-        let plan = PrunePlan {
-            caches: vec![ops::PruneCache {
-                slot: 2,
-                path: PathBuf::from("/cache/slots/2/.dx/c"),
-                bytes: 1024,
-            }],
-            ..PrunePlan::default()
-        };
+        let plan = built(|item0: &mut PrunePlan| {
+            item0.caches = vec![ops::PruneCache::new(
+                1024,
+                PathBuf::from("/cache/slots/2/.dx/c"),
+                2,
+            )];
+        });
         assert_eq!(
             prune_lines(&plan),
             ["cache of free slot 2, 1.0 KiB: /cache/slots/2/.dx/c"]
         );
-        let skipped = [ops::PruneSkippedCache {
-            slot: 2,
-            path: PathBuf::from("/cache/slots/2/.dx/c"),
-            reason: "held",
-        }];
+        let skipped = [ops::PruneSkippedCache::new(
+            PathBuf::from("/cache/slots/2/.dx/c"),
+            "held",
+            2,
+        )];
         assert_eq!(
             skipped_lines(&[], &[], &skipped),
             ["skipped cache of free slot 2 (held): /cache/slots/2/.dx/c"]
@@ -1493,12 +1493,12 @@ mod tests {
 
     #[test]
     fn skipped_bases_print_slot_and_reason() {
-        let skipped = [ops::PruneKeptBase {
-            dir: PathBuf::from("/bazel/bbb"),
-            workspace: PathBuf::from("/cache/slots/2"),
-            owner: ops::BaseOwner::Slot(2),
-            reason: "server",
-        }];
+        let skipped = [ops::PruneKeptBase::new(
+            PathBuf::from("/bazel/bbb"),
+            ops::BaseOwner::Slot(2),
+            "server",
+            PathBuf::from("/cache/slots/2"),
+        )];
         assert_eq!(
             skipped_lines(&[], &skipped, &[]),
             ["skipped output base of free slot 2 (server): /bazel/bbb",]
@@ -1507,17 +1507,17 @@ mod tests {
 
     #[test]
     fn skipped_slots_and_orphaned_bases_print_reason() {
-        let slots = [ops::PruneSkippedSlot {
-            slot: 4,
-            path: PathBuf::from("/cache/slots/4"),
-            reason: "busy",
-        }];
-        let bases = [ops::PruneKeptBase {
-            dir: PathBuf::from("/bazel/ooo"),
-            workspace: PathBuf::from("/gone"),
-            owner: ops::BaseOwner::Orphan,
-            reason: "busy",
-        }];
+        let slots = [ops::PruneSkippedSlot::new(
+            PathBuf::from("/cache/slots/4"),
+            "busy",
+            4,
+        )];
+        let bases = [ops::PruneKeptBase::new(
+            PathBuf::from("/bazel/ooo"),
+            ops::BaseOwner::Orphan,
+            "busy",
+            PathBuf::from("/gone"),
+        )];
         assert_eq!(
             skipped_lines(&slots, &bases, &[]),
             [
@@ -1528,87 +1528,81 @@ mod tests {
     }
 
     fn pruned() -> ops::Pruned {
-        ops::Pruned {
-            plan: PrunePlan {
-                slots: vec![ops::PruneSlot {
-                    slot: 3,
-                    path: PathBuf::from("/cache/slots/3"),
-                    idle_days: 40,
-                    bytes: 100,
-                }],
-                caches: Vec::new(),
-                releases: Vec::new(),
-                externals: vec![ops::PruneExternal {
-                    path: PathBuf::from("/ext"),
-                    branch: Some("e".to_owned()),
-                    bytes: 200,
-                }],
-                bases: vec![
-                    ops::PruneBase {
-                        dir: PathBuf::from("/bazel/bbb"),
-                        workspace: PathBuf::from("/cache/slots/2"),
-                        bytes: 1024,
-                        owner: ops::BaseOwner::Slot(2),
-                    },
-                    ops::PruneBase {
-                        dir: PathBuf::from("/bazel/aaa"),
-                        workspace: PathBuf::from("/gone"),
-                        bytes: 2048,
-                        owner: ops::BaseOwner::Orphan,
-                    },
-                ],
-                kept_bases: vec![ops::PruneKeptBase {
-                    dir: PathBuf::from("/bazel/kkk"),
-                    workspace: PathBuf::from("/moved"),
-                    owner: ops::BaseOwner::Orphan,
-                    reason: "locked",
-                }],
-                kept_externals: vec![
-                    ops::PruneKept {
-                        path: PathBuf::from("/agent"),
-                        branch: None,
-                        reason: "recent",
-                    },
-                    ops::PruneKept {
-                        path: PathBuf::from("/open"),
-                        branch: Some("o".to_owned()),
-                        reason: "unmerged",
-                    },
-                ],
-                downloads: vec![ops::PruneDownloads {
-                    cache: PathBuf::from("/bazel/cache/repos/v1/content_addressable"),
-                    entries: ["aaa", "bbb"]
+        ops::Pruned::new(
+            vec![ops::PruneKept::new(
+                Some("k".to_owned()),
+                PathBuf::from("/kept"),
+                "server",
+            )],
+            built(|item1: &mut PrunePlan| {
+                item1.slots = vec![ops::PruneSlot::new(
+                    100,
+                    40,
+                    PathBuf::from("/cache/slots/3"),
+                    3,
+                )];
+                item1.caches = Vec::new();
+                item1.releases = Vec::new();
+                item1.externals = vec![ops::PruneExternal::new(
+                    Some("e".to_owned()),
+                    200,
+                    PathBuf::from("/ext"),
+                )];
+                item1.bases = vec![
+                    ops::PruneBase::new(
+                        1024,
+                        PathBuf::from("/bazel/bbb"),
+                        ops::BaseOwner::Slot(2),
+                        PathBuf::from("/cache/slots/2"),
+                    ),
+                    ops::PruneBase::new(
+                        2048,
+                        PathBuf::from("/bazel/aaa"),
+                        ops::BaseOwner::Orphan,
+                        PathBuf::from("/gone"),
+                    ),
+                ];
+                item1.kept_bases = vec![ops::PruneKeptBase::new(
+                    PathBuf::from("/bazel/kkk"),
+                    ops::BaseOwner::Orphan,
+                    "locked",
+                    PathBuf::from("/moved"),
+                )];
+                item1.kept_externals = vec![
+                    ops::PruneKept::new(None, PathBuf::from("/agent"), "recent"),
+                    ops::PruneKept::new(Some("o".to_owned()), PathBuf::from("/open"), "unmerged"),
+                ];
+                item1.downloads = vec![ops::PruneDownloads::new(
+                    1024,
+                    PathBuf::from("/bazel/cache/repos/v1/content_addressable"),
+                    ["aaa", "bbb"]
                         .iter()
-                        .map(|key| Download {
-                            dir: PathBuf::from(format!(
-                                "/bazel/cache/repos/v1/content_addressable/sha256/{key}"
-                            )),
-                            cache: PathBuf::from("/bazel/cache/repos/v1/content_addressable"),
-                            used: 0,
-                            bytes: 512,
+                        .map(|key| {
+                            Download::new(
+                                512,
+                                PathBuf::from("/bazel/cache/repos/v1/content_addressable"),
+                                PathBuf::from(format!(
+                                    "/bazel/cache/repos/v1/content_addressable/sha256/{key}"
+                                )),
+                                0,
+                            )
                         })
                         .collect(),
-                    bytes: 1024,
-                }],
-            },
-            kept: vec![ops::PruneKept {
-                path: PathBuf::from("/kept"),
-                branch: Some("k".to_owned()),
-                reason: "server",
-            }],
-            skipped_slots: vec![ops::PruneSkippedSlot {
-                slot: 4,
-                path: PathBuf::from("/cache/slots/4"),
-                reason: "busy",
-            }],
-            skipped_bases: vec![ops::PruneKeptBase {
-                dir: PathBuf::from("/bazel/sss"),
-                workspace: PathBuf::from("/cache/slots/2"),
-                owner: ops::BaseOwner::Slot(2),
-                reason: "server",
-            }],
-            skipped_caches: Vec::new(),
-        }
+                )];
+            }),
+            vec![ops::PruneKeptBase::new(
+                PathBuf::from("/bazel/sss"),
+                ops::BaseOwner::Slot(2),
+                "server",
+                PathBuf::from("/cache/slots/2"),
+            )],
+            Vec::new(),
+            vec![ops::PruneSkippedSlot::new(
+                PathBuf::from("/cache/slots/4"),
+                "busy",
+                4,
+            )],
+        )
     }
 
     #[test]
@@ -1619,16 +1613,14 @@ mod tests {
         assert_eq!(prune_exit(false, &empty), 0i32);
         assert_eq!(prune_exit(true, &full), 0i32);
         assert_eq!(prune_exit(true, &empty), 0i32);
-        let only_kept = PrunePlan {
-            kept_bases: full.kept_bases.clone(),
-            kept_externals: full.kept_externals.clone(),
-            ..PrunePlan::default()
-        };
+        let only_kept = built(|item0: &mut PrunePlan| {
+            item0.kept_bases = full.kept_bases.clone();
+            item0.kept_externals = full.kept_externals.clone();
+        });
         assert_eq!(prune_exit(false, &only_kept), 0i32);
-        let only_downloads = PrunePlan {
-            downloads: full.downloads,
-            ..PrunePlan::default()
-        };
+        let only_downloads = built(|item0: &mut PrunePlan| {
+            item0.downloads = full.downloads;
+        });
         assert_eq!(prune_exit(false, &only_downloads), 1i32);
         assert_eq!(prune_exit(true, &only_downloads), 0i32);
     }
@@ -1636,16 +1628,16 @@ mod tests {
     #[test]
     fn cache_events_carry_slot_state_and_bytes() {
         let mut pruned = ops::Pruned::default();
-        pruned.plan.caches.push(ops::PruneCache {
-            slot: 2,
-            path: PathBuf::from("/cache/slots/2/.dx/c"),
-            bytes: 7,
-        });
-        pruned.skipped_caches.push(ops::PruneSkippedCache {
-            slot: 3,
-            path: PathBuf::from("/cache/slots/3/.dx/c"),
-            reason: "busy",
-        });
+        pruned.plan.caches.push(ops::PruneCache::new(
+            7,
+            PathBuf::from("/cache/slots/2/.dx/c"),
+            2,
+        ));
+        pruned.skipped_caches.push(ops::PruneSkippedCache::new(
+            PathBuf::from("/cache/slots/3/.dx/c"),
+            "busy",
+            3,
+        ));
         let events = prune_events(&pruned);
         assert_eq!(events[0]["action"], "prune_cache");
         assert_eq!(events[0]["state"], "skipped");
@@ -1832,13 +1824,11 @@ mod tests {
 
     #[test]
     fn prune_output_prints_kept_externals_with_nothing_to_prune() {
-        let only_kept = ops::Pruned {
-            plan: PrunePlan {
-                kept_externals: pruned().plan.kept_externals,
-                ..PrunePlan::default()
-            },
-            ..ops::Pruned::default()
-        };
+        let only_kept = built(|item0: &mut ops::Pruned| {
+            item0.plan = built(|item1: &mut PrunePlan| {
+                item1.kept_externals = pruned().plan.kept_externals;
+            });
+        });
         for words in [
             &["worktree", "prune"][..],
             &["worktree", "prune", "--apply"],
@@ -1859,18 +1849,10 @@ mod tests {
         Who::from_env(&|name: &str| (name == "CLAUDE_CODE_SESSION_ID").then(|| "s1".to_owned()))
     }
 
-    fn hook(kind: HookKind, stdin: &str, workspace: &Path) -> (i32, String, String) {
+    fn hook(kind: Kind, stdin: &str, workspace: &Path) -> (i32, String, String) {
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let code = run_hook(
-            kind,
-            stdin,
-            workspace,
-            &SystemHost,
-            &who(),
-            &mut out,
-            &mut err,
-        );
+        let code = run_hook(kind, stdin, workspace, &SYSTEM, &who(), &mut out, &mut err);
         (
             code,
             String::from_utf8(out).expect("utf8"),
@@ -1880,7 +1862,7 @@ mod tests {
 
     #[test]
     fn hook_kind_matches_only_the_bare_hook_argv() {
-        for kind in HookKind::ALL {
+        for kind in Kind::ALL {
             assert_eq!(
                 hook_kind(&["worktree", "hook", kind.word()]),
                 Some((kind, Vec::new()))
@@ -1888,10 +1870,7 @@ mod tests {
         }
         assert_eq!(
             hook_kind(&["worktree", "hook", "bazel", "--", "clean", "--async"]),
-            Some((
-                HookKind::Bazel,
-                vec!["clean".to_owned(), "--async".to_owned()]
-            ))
+            Some((Kind::Bazel, vec!["clean".to_owned(), "--async".to_owned()]))
         );
         assert_eq!(hook_kind(&["worktree", "hook", "bazel", "clean"]), None);
         assert_eq!(hook_kind(&["worktree", "hook", "guard", "--", "x"]), None);
@@ -1908,7 +1887,7 @@ mod tests {
         for file in setup::HOOK_FILES {
             let settings: serde_json::Value =
                 serde_json::from_str(&setup::settings_text(file)).expect("settings json");
-            let mut kinds: Vec<HookKind> = settings["hooks"]
+            let mut kinds: Vec<Kind> = settings["hooks"]
                 .as_object()
                 .expect("hooks object")
                 .values()
@@ -1938,7 +1917,7 @@ mod tests {
                 })
                 .collect();
             kinds.sort_by_key(|kind| kind.word());
-            let mut want: Vec<HookKind> = file.hooks.iter().map(|item| item.0).collect();
+            let mut want: Vec<Kind> = file.hooks.iter().map(|item| item.0).collect();
             want.sort_by_key(|kind| kind.word());
             assert_eq!(kinds, want, "{}", file.path);
         }
@@ -1948,7 +1927,7 @@ mod tests {
     fn guard_lets_unreadable_input_through_with_a_note() {
         let dir = tempfile::tempdir().expect("tempdir");
         for stdin in ["", "not json"] {
-            let (code, out, err) = hook(HookKind::Guard, stdin, dir.path());
+            let (code, out, err) = hook(Kind::Guard, stdin, dir.path());
             assert_eq!(code, 0i32, "{stdin:?}: {err}");
             assert_eq!(out, "");
             assert!(err.contains("command not checked"), "{err}");
@@ -1959,11 +1938,11 @@ mod tests {
     fn guard_blocks_only_git_worktree_commands() {
         let dir = tempfile::tempdir().expect("tempdir");
         let blocked = r#"{"tool_input":{"command":"git worktree add ../x"}}"#;
-        let (code, _, err) = hook(HookKind::Guard, blocked, dir.path());
+        let (code, _, err) = hook(Kind::Guard, blocked, dir.path());
         assert_eq!(code, 2i32, "{err}");
         assert!(!err.is_empty(), "expected non-empty");
         let (ls_code, ls_out, ls_err) = hook(
-            HookKind::Guard,
+            Kind::Guard,
             r#"{"tool_input":{"command":"ls"}}"#,
             dir.path(),
         );
@@ -1979,7 +1958,7 @@ mod tests {
             "tool_input": {"command": "git commit -m x"},
         })
         .to_string();
-        let (code, out, err) = hook(HookKind::Guard, &stdin, dir.path());
+        let (code, out, err) = hook(Kind::Guard, &stdin, dir.path());
         assert_eq!((code, err.as_str()), (0i32, ""), "{out}");
         let output: serde_json::Value = serde_json::from_str(&out).expect("json");
         assert_eq!(
@@ -1997,7 +1976,7 @@ mod tests {
     fn copilot_pre_tool_use_payload_is_blocked_like_claudes() {
         let dir = tempfile::tempdir().expect("tempdir");
         let payload = r#"{"hook_event_name":"PreToolUse","session_id":"c1","timestamp":"2026-11-05T00:00:00.000Z","cwd":"/r","tool_name":"Bash","tool_input":{"command":"git worktree remove ../x"}}"#;
-        let (code, _, err) = hook(HookKind::Guard, payload, dir.path());
+        let (code, _, err) = hook(Kind::Guard, payload, dir.path());
         assert_eq!(code, 2i32, "{err}");
         assert!(!err.is_empty(), "expected non-empty");
     }
@@ -2006,11 +1985,11 @@ mod tests {
     fn gemini_and_cursor_hooks_exit_with_the_codes_they_read() {
         let dir = tempfile::tempdir().expect("tempdir");
         let gemini = r#"{"session_id":"m1","hook_event_name":"BeforeTool","tool_name":"run_shell_command","tool_input":{"command":"git worktree add ../x"}}"#;
-        let (code, out, err) = hook(HookKind::Guard, gemini, dir.path());
+        let (code, out, err) = hook(Kind::Guard, gemini, dir.path());
         assert_eq!((code, out.as_str()), (2i32, ""), "{err}");
         assert!(err.contains("dx worktree add"), "{err}");
         let cursor = r#"{"conversation_id":"k1","cursor_version":"2.0","hook_event_name":"subagentStop","subagent_type":"explore","status":"completed"}"#;
-        let (stop_code, stop_out, stop_err) = hook(HookKind::Stop, cursor, dir.path());
+        let (stop_code, stop_out, stop_err) = hook(Kind::Stop, cursor, dir.path());
         assert_eq!(
             (stop_code, stop_out.as_str(), stop_err.as_str()),
             (0i32, "", "")
@@ -2022,13 +2001,13 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let named = serde_json::json!({ "name": "x", "cwd": dir.path() }).to_string();
         for (kind, stdin) in [
-            (HookKind::Create, ""),
-            (HookKind::Create, "not json"),
-            (HookKind::Create, named.as_str()),
-            (HookKind::Remove, "{}"),
-            (HookKind::Remove, ""),
-            (HookKind::Stop, "{}"),
-            (HookKind::Stop, ""),
+            (Kind::Create, ""),
+            (Kind::Create, "not json"),
+            (Kind::Create, named.as_str()),
+            (Kind::Remove, "{}"),
+            (Kind::Remove, ""),
+            (Kind::Stop, "{}"),
+            (Kind::Stop, ""),
         ] {
             let (code, out, err) = hook(kind, stdin, dir.path());
             assert_eq!(code, 1i32, "{kind:?} {stdin:?}: {err}");
@@ -2042,10 +2021,10 @@ mod tests {
 
     #[test]
     fn hook_names_list_every_kind() {
-        assert_eq!(HookKind::names(), "create, remove, stop, guard, bazel");
-        for kind in HookKind::ALL {
-            assert_eq!(HookKind::from_word(kind.word()), Some(kind));
+        assert_eq!(Kind::names(), "create, remove, stop, guard, bazel");
+        for kind in Kind::ALL {
+            assert_eq!(Kind::from_word(kind.word()), Some(kind));
         }
-        assert_eq!(HookKind::from_word("Guard"), None);
+        assert_eq!(Kind::from_word("Guard"), None);
     }
 }

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use dx_adopt::defaults::BuildSlots;
-use dx_worktree::host::{self, Host as _, Server, SystemHost};
+use dx_worktree::host::{self, Host as _, SYSTEM, Server};
 
 pub(crate) const HEADROOM: u64 = 2 << 30;
 
@@ -67,11 +67,11 @@ impl Machine for SystemMachine {
     }
 
     fn servers(&self) -> Vec<Server> {
-        SystemHost.servers()
+        SYSTEM.servers()
     }
 
     fn idle(&self, server: &Server) -> Option<bool> {
-        SystemHost.server_idle(server)
+        SYSTEM.server_idle(server)
     }
 
     fn age(&self, server: &Server) -> Option<Duration> {
@@ -85,7 +85,7 @@ impl Machine for SystemMachine {
     }
 
     fn footprint(&self, server: &Server) -> u64 {
-        SystemHost.server_footprint(server)
+        SYSTEM.server_footprint(server)
     }
 
     fn now(&self) -> SystemTime {
@@ -324,14 +324,7 @@ mod tests {
     }
 
     fn server(pid: u32, workspace: &str, rss: u64) -> Server {
-        Server {
-            install_base: None,
-            pid,
-            rss_bytes: rss,
-            workspace: Some(PathBuf::from(workspace)),
-            output_base: None,
-            output_user_root: None,
-        }
+        Server::new(pid, rss, Some(PathBuf::from(workspace)), None, None)
     }
 
     impl Fake {

@@ -120,6 +120,19 @@ mod tests {
     }
 
     #[test]
+    fn buildifier_lint_warnings_are_errors() {
+        assert_eq!(
+            resolve(
+                TOOL_SEVERITIES,
+                "buildifier",
+                "unused-variable",
+                ToolSeverity::Warning
+            ),
+            ToolSeverity::Error
+        );
+    }
+
+    #[test]
     fn fortitude_correctness_obsolescent_and_portability_are_errors() {
         let level = |rule| resolve(TOOL_SEVERITIES, "fortitude", rule, ToolSeverity::Info);
         assert_eq!(level("C001"), ToolSeverity::Error);
@@ -186,7 +199,7 @@ mod tests {
     /// Shared parsers whose callers pass the tool id, and why their `Info` is fine.
     const SHARED_PARSERS: &[(&str, &str)] = &[
         (
-            "mod.rs",
+            "common.rs",
             "the rubocop-style parser maps per tool through TOOL_SEVERITIES",
         ),
         ("jvm_diagnostics.rs", "compiler notes are not rule findings"),

@@ -8,10 +8,11 @@ load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 load(":clang_syntax_tests.bzl", "clang_syntax_unit_tests")
-load(":defs_tests.bzl", "cc_wrapper_contract_tests", "objc_library_tests")
+load(":defs_tests.bzl", "cc_wrapper_contract_tests", "objc_library_tests", "objc_warnings_tests")
 load(":failure_tests.bzl", "gcc_unsupported_tests")
 load(":header_language_tests.bzl", "header_language_analysis_tests")
 load(":hub_tests.bzl", "cc_hub_tests")
+load(":macos_link_flags.bzl", "macos_link_flags_tests")
 load(":msvc_repos_tests.bzl", "msvc_repos_tests", "msvc_unaccepted_directory_tests", "msvc_unavailable_tests", "msvc_unsupported_tests")
 load(":msvc_toolchain_tests.bzl", "msvc_toolchain_tests", "msvc_version_tests")
 load(":nvcc_syntax_tests.bzl", "nvcc_syntax_unit_tests")
@@ -235,6 +236,13 @@ cc_hub_tests(
 
 objc_library_tests(
     name = "objc_library_test",
+    size = "small",
+    target = "//cc/tests/fixtures/objc_forward:objc_library_fixture",
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+objc_warnings_tests(
+    name = "objc_warnings_test",
     size = "small",
     target = "//cc/tests/fixtures/objc_forward:objc_library_fixture",
     target_compatible_with = ["@platforms//os:macos"],
@@ -851,6 +859,7 @@ test_suite(
         ":llvm_asan_test",
         ":llvm_tsan_test",
         ":llvm_ubsan_test",
+        ":macos_link_flags",
         ":msvc_arm64_arm64_toolchain",
         ":msvc_arm64_c_test",
         ":msvc_arm64_hello_c_test",
@@ -884,6 +893,8 @@ test_suite(
     ],
 )
 
+macos_link_flags_tests(name = "macos_link_flags")
+
 msvc_toolchain_tests(name = "msvc")
 
 msvc_version_tests(name = "msvc_versions")
@@ -913,6 +924,7 @@ real_source_target(
         "nvcc_syntax_tests.bzl",
         "resolved_toolchain.bzl",
         "toolchain_tests.bzl",
+        "macos_link_flags.bzl",
     ],
     tags = ["corpus"],
 )

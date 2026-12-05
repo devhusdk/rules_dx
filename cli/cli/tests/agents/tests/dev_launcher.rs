@@ -14,6 +14,30 @@ mod tests {
         state::launcher_dir(root)
     }
 
+    const REMOTE_CACHE_ON: &str = "common --config=bb-ro\n";
+
+    const REMOTE_CACHE_CASES: &[(&[(&str, &str)], Option<&str>)] = &[
+        (&[], None),
+        (&[("BUILDBUDDY_API_KEY", "")], None),
+        (&[("BUILDBUDDY_API_KEY", "k")], Some(REMOTE_CACHE_ON)),
+        (
+            &[("REMOTE_CACHE_HEADER", "x-buildbuddy-api-key=k")],
+            Some(REMOTE_CACHE_ON),
+        ),
+        (&[("BUILDBUDDY_API_KEY", "k"), ("CI", "true")], None),
+        (&[("BUILDBUDDY_API_KEY", "k"), ("CI", "1")], None),
+    ];
+
+    fn remote_cache_rc(root: &Path) -> PathBuf {
+        root.join(".dx/local/remote_cache.bazelrc")
+    }
+
+    fn remote_cache_text(root: &Path) -> Option<String> {
+        fs::read_to_string(remote_cache_rc(root))
+            .ok()
+            .map(|text| text.replace("\r\n", "\n"))
+    }
+
     fn bazelisk_accepts_patched_version(version: &str) -> bool {
         let Some((base, suffix)) = version.split_once('-') else {
             return false;
@@ -633,6 +657,34 @@ mod tests {
                 cmd.envs(env.iter().copied());
                 let out = spawn(&mut cmd).wait_with_output().expect("launcher runs");
                 assert_eq!(String::from_utf8_lossy(&out.stdout), want, "{env:?}");
+            }
+        }
+
+        #[test]
+        fn source_launcher_reads_the_remote_cache_only_with_a_key_outside_ci() {
+            for (env, want) in REMOTE_CACHE_CASES {
+                for before in [None, Some(REMOTE_CACHE_ON)] {
+                    let repo = source_repo("remote-cache");
+                    let rc = remote_cache_rc(&repo.root());
+                    if let Some(text) = before {
+                        fs::create_dir_all(rc.parent().expect("rc dir")).expect("mkdir");
+                        fs::write(&rc, text).expect("earlier rc");
+                    }
+                    let mut cmd = repo.command();
+                    cmd.envs(env.iter().copied());
+                    let out = spawn(&mut cmd).wait_with_output().expect("launcher runs");
+                    assert_eq!(
+                        String::from_utf8_lossy(&out.stdout),
+                        "ran status\n",
+                        "{env:?}: {}",
+                        String::from_utf8_lossy(&out.stderr)
+                    );
+                    assert_eq!(
+                        remote_cache_text(&repo.root()).as_deref(),
+                        *want,
+                        "{env:?} {before:?}"
+                    );
+                }
             }
         }
 
@@ -2500,6 +2552,36 @@ mod tests {
                     .collect();
                 names.sort();
                 names
+            }
+        }
+
+        #[test]
+        fn cmd_launcher_reads_the_remote_cache_only_with_a_key_outside_ci() {
+            for (env, want) in REMOTE_CACHE_CASES {
+                for before in [None, Some(REMOTE_CACHE_ON)] {
+                    let repo = source_repo("dx-launcher-cmd-remote-cache-");
+                    let rc = remote_cache_rc(&repo.root());
+                    if let Some(text) = before {
+                        std::fs::create_dir_all(rc.parent().expect("rc dir")).expect("mkdir");
+                        std::fs::write(&rc, text).expect("earlier rc");
+                    }
+                    let mut cmd = repo.command(&[], &repo.base.join("calls"));
+                    cmd.env_remove("BUILDBUDDY_API_KEY")
+                        .env_remove("REMOTE_CACHE_HEADER")
+                        .envs(env.iter().copied());
+                    let out = cmd.output().expect("launcher runs");
+                    assert_eq!(
+                        out.status.code(),
+                        Some(0),
+                        "{env:?}: {}",
+                        String::from_utf8_lossy(&out.stderr)
+                    );
+                    assert_eq!(
+                        remote_cache_text(&repo.root()).as_deref(),
+                        *want,
+                        "{env:?} {before:?}"
+                    );
+                }
             }
         }
 

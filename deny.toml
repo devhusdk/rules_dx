@@ -9,10 +9,7 @@ ignore = [
   { id = "RUSTSEC-2024-0436", reason = "#15246" },
   { id = "RUSTSEC-2026-0344", reason = "#15246" },
   { id = "RUSTSEC-2026-0387", reason = "#15246" },
-  { id = "RUSTSEC-2026-0433", reason = "#15246" },
-  { id = "RUSTSEC-2026-0486", reason = "#15246" },
   { id = "RUSTSEC-2026-0543", reason = "#15246" },
-  { id = "RUSTSEC-2026-0592", reason = "#15246" },
   { id = "RUSTSEC-2026-0620", reason = "#15246" },
 ]
 

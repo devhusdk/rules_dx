@@ -19,6 +19,7 @@ load(
     _detekt_config = "detekt_config",
     _djlint_config = "djlint_config",
     _docstrfmt_config = "docstrfmt_config",
+    _dscanner_config = "dscanner_config",
     _elvis_config = "elvis_config",
     _errcheck_config = "errcheck_config",
     _eslint_config = "eslint_config",
@@ -127,6 +128,7 @@ detekt_config = _detekt_config
 djlint_config = _djlint_config
 docs_site = _docs_site
 docstrfmt_config = _docstrfmt_config
+dscanner_config = _dscanner_config
 dx_generated_policy = _dx_generated_policy
 elvis_config = _elvis_config
 errcheck_config = _errcheck_config

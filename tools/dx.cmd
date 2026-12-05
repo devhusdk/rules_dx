@@ -40,6 +40,18 @@ if /i "%DX_HERE%"=="%DX_SELF%" goto dxself
 if not exist "%DX_HERE%\tools\dx.cmd" goto dxself
 "%DX_HERE%\tools\dx.cmd" %*
 :dxself
+rem Outside CI, a BuildBuddy key in the environment turns on --config=bb-ro through this file, which .bazelrc imports.
+rem Without a key the file goes away, since BuildBuddy refuses a missing key. Keep in sync with tools/dx.
+set "DX_RCACHE=%DX_ROOT%\.dx\local\remote_cache.bazelrc"
+set "DX_KEYED="
+if defined BUILDBUDDY_API_KEY set "DX_KEYED=1"
+if defined REMOTE_CACHE_HEADER set "DX_KEYED=1"
+if /i "%CI%"=="true" set "DX_KEYED="
+if "%CI%"=="1" set "DX_KEYED="
+if /i "%CI%"=="yes" set "DX_KEYED="
+if not defined DX_KEYED if exist "%DX_RCACHE%" del /q "%DX_RCACHE%" 2>nul
+if defined DX_KEYED if not exist "%DX_ROOT%\.dx\local" mkdir "%DX_ROOT%\.dx\local" 2>nul
+if defined DX_KEYED if not exist "%DX_RCACHE%" (echo common --config=bb-ro)>"%DX_RCACHE%" 2>nul
 rem A release checkout pins the released dx in cli\prebuilt\pins.bzl. Run that dx instead of building one when the
 rem checkout is that release: a git checkout at its release tag with no tracked edits, or a release archive.
 rem DX_PIN prints "version url sha256 path" and fails when the checkout does not match. It spells a double quote

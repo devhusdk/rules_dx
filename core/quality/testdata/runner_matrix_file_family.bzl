@@ -250,6 +250,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/d_broken.d": "module d_broken;\n\nint = ;\n",
         },
+        config = "//core/quality/configs/dscanner:config.ini",
         platforms = ["linux_x86_64"],
     ),
     matrix_case(
@@ -2445,6 +2446,45 @@ FILE_FAMILY_CASES = [
         source_class = "sql",
         generated = {
             "matrix/sql_profile_strict/a.sql": "SELECT *\nFROM t\n",
+        },
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        config = ":sqlfluff_profile/.sqlfluff",
+        tool_env = ["sqlfluff=RUNFILES_DIR=$TEST_SRCDIR"],
+    ),
+    matrix_case(
+        name = "matrix_sql_lint_profile_noqa",
+        capability = "lint",
+        tool = "sqlfluff",
+        binary = "//core/quality/tools/python:sqlfluff",
+        source_class = "sql",
+        generated = {
+            "matrix/sql_profile_noqa/a.sql": "SELECT *  -- noqa\nFROM t\n",
+        },
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        config = ":sqlfluff_profile/.sqlfluff",
+        tool_env = ["sqlfluff=RUNFILES_DIR=$TEST_SRCDIR"],
+    ),
+    matrix_case(
+        name = "matrix_sql_lint_profile_null_compare",
+        capability = "lint",
+        tool = "sqlfluff",
+        binary = "//core/quality/tools/python:sqlfluff",
+        source_class = "sql",
+        generated = {
+            "matrix/sql_profile_null/a.sql": "SELECT a\nFROM t\nWHERE a = NULL\n",
+        },
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        config = ":sqlfluff_profile/.sqlfluff",
+        tool_env = ["sqlfluff=RUNFILES_DIR=$TEST_SRCDIR"],
+    ),
+    matrix_case(
+        name = "matrix_sql_lint_profile_clean",
+        capability = "lint",
+        tool = "sqlfluff",
+        binary = "//core/quality/tools/python:sqlfluff",
+        source_class = "sql",
+        generated = {
+            "matrix/sql_profile_clean/a.sql": "SELECT a\nFROM t\nWHERE a IS NULL\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_profile/.sqlfluff",

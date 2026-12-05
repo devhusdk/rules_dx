@@ -99,6 +99,7 @@ TOOLS = [
             ext = "json",
             ships_config = True,
         ),
+        severity = severity(default = "error"),
         support = [
             row(
                 capability = "lint",

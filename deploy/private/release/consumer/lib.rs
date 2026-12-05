@@ -3,8 +3,9 @@
 
 /// Adds two numbers.
 #[must_use]
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
+#[inline]
+pub const fn add(left: u64, right: u64) -> u64 {
+    left.saturating_add(right)
 }
 
 #[cfg(test)]

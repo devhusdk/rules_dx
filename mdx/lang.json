@@ -42,6 +42,7 @@
         "remark"
       ],
       "lint": [
+        "eslint",
         "lychee",
         "typos"
       ],

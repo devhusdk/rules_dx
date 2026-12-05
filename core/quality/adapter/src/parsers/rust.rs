@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, code_name, known};
+use super::common::{FileFinding, ParseError, code_name};
 use crate::{
     ColumnEncoding, Finding, FixApplicability, Related, RelatedLocation, Suggestion, TextPosition,
     ToolSeverity,
@@ -12,13 +12,13 @@ const MAX_RELATED: usize = 32;
 
 #[derive(Debug, Deserialize)]
 struct ClippyMessage {
-    #[serde(default)]
-    children: Vec<serde_json::Value>,
+    message: String,
     code: Option<ClippyCode>,
     level: String,
-    message: String,
     #[serde(default)]
     spans: Vec<ClippySpan>,
+    #[serde(default)]
+    children: Vec<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -28,18 +28,26 @@ struct ClippyCode {
 
 #[derive(Debug, Deserialize)]
 struct ClippySpan {
-    byte_end: u64,
-    byte_start: u64,
-    column_end: u64,
-    column_start: u64,
     file_name: String,
+    byte_start: u64,
+    byte_end: u64,
+    line_start: u64,
+    line_end: u64,
+    column_start: u64,
+    column_end: u64,
     is_primary: bool,
     #[serde(default)]
     label: Option<String>,
-    line_end: u64,
-    line_start: u64,
     suggested_replacement: Option<String>,
     suggestion_applicability: Option<String>,
+}
+
+fn placed<'input>(files: &[&'input str], name: &str) -> Option<&'input str> {
+    let wanted = dx_path::posix_str(name);
+    files
+        .iter()
+        .copied()
+        .find(|file| dx_path::posix_str(file) == wanted)
 }
 
 fn clippy_level(tool: &'static str, level: &str) -> Result<ToolSeverity, ParseError> {
@@ -47,8 +55,8 @@ fn clippy_level(tool: &'static str, level: &str) -> Result<ToolSeverity, ParseEr
         "warning" => Ok(ToolSeverity::Warning),
         "error" => Ok(ToolSeverity::Error),
         _ => Err(ParseError::Shape {
-            detail: format!("unknown level: {level}"),
             tool,
+            detail: format!("unknown level: {level}"),
         }),
     }
 }
@@ -88,8 +96,8 @@ fn parse_rust_diagnostics(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let stderr_text = core::str::from_utf8(stderr).map_err(|err| ParseError::Shape {
-        detail: err.to_string(),
         tool,
+        detail: err.to_string(),
     })?;
     let mut findings = Vec::new();
     let mut skipped: Vec<String> = Vec::new();
@@ -99,8 +107,8 @@ fn parse_rust_diagnostics(
         }
         let value: serde_json::Value =
             serde_json::from_str(line).map_err(|err| ParseError::Shape {
-                detail: format!("unparsable line: {err}"),
                 tool,
+                detail: format!("unparsable line: {err}"),
             })?;
         if value
             .get("$message_type")
@@ -111,19 +119,19 @@ fn parse_rust_diagnostics(
         }
         let diagnostic: ClippyMessage =
             serde_json::from_value(value).map_err(|err| ParseError::Shape {
-                detail: format!("malformed diagnostic: {err}"),
                 tool,
+                detail: format!("malformed diagnostic: {err}"),
             })?;
-        let Some(span) = diagnostic
+        let Some((span, checked)) = diagnostic
             .spans
             .iter()
-            .filter(|span| files.contains(&span.file_name.as_str()))
-            .find(|span| span.is_primary)
+            .filter_map(|span| placed(files, &span.file_name).map(|file| (span, file)))
+            .find(|(span, _)| span.is_primary)
             .or_else(|| {
                 diagnostic
                     .spans
                     .iter()
-                    .find(|span| files.contains(&span.file_name.as_str()))
+                    .find_map(|span| placed(files, &span.file_name).map(|file| (span, file)))
             })
         else {
             skipped.push(diagnostic.message);
@@ -135,15 +143,14 @@ fn parse_rust_diagnostics(
             || span.column_end == 0
         {
             return Err(ParseError::Shape {
-                detail: format!("zero position in {}", diagnostic.message),
                 tool,
+                detail: format!("zero position in {}", diagnostic.message),
             });
         }
         let children = lenient_children(&diagnostic.children);
         let mut suggestions = Vec::new();
-        collect_suggestions(tool, &children, &span.file_name, &mut suggestions)?;
+        collect_suggestions(tool, &children, checked, &mut suggestions)?;
         let related = collect_related(&diagnostic.spans, &children);
-        let checked = known(tool, files, &span.file_name)?;
         findings.push(FileFinding {
             file: checked.to_owned(),
             finding: Finding {
@@ -175,7 +182,7 @@ fn parse_rust_diagnostics(
                 )
             },
         );
-        return Err(ParseError::Shape { detail, tool });
+        return Err(ParseError::Shape { tool, detail });
     }
     Ok(findings)
 }
@@ -234,10 +241,10 @@ fn push_children(children: &[ClippyMessage], out: &mut Vec<Related>) {
                 .or_else(|| child.spans.first());
             let mut item = Related::new(&child.level, &child.message);
             item.location = span.and_then(related_location);
-            if let Some(chosen) = span {
-                item.replacement.clone_from(&chosen.suggested_replacement);
-                if chosen.suggested_replacement.is_some() {
-                    item.applicability = chosen.suggestion_applicability.clone().unwrap_or_default();
+            if let Some(span) = span {
+                item.replacement.clone_from(&span.suggested_replacement);
+                if span.suggested_replacement.is_some() {
+                    item.applicability = span.suggestion_applicability.clone().unwrap_or_default();
                 }
             }
             if !item.message.is_empty() {
@@ -264,23 +271,22 @@ fn collect_suggestions(
 ) -> Result<(), ParseError> {
     for message in messages {
         for span in &message.spans {
-            if let (Some(replacement), Some(applicability)) = (
-                span.suggested_replacement.as_ref(),
-                span.suggestion_applicability.as_deref(),
-            ) && let Some(fix) = fix_applicability(applicability)
-                && span.file_name == file
+            if let (Some(replacement), Some(applicability)) =
+                (&span.suggested_replacement, &span.suggestion_applicability)
+                && let Some(applicability) = fix_applicability(applicability)
+                && dx_path::posix_str(&span.file_name) == dx_path::posix_str(file)
             {
                 if span.byte_start > span.byte_end {
                     return Err(ParseError::Shape {
-                        detail: format!("inverted suggestion span in {}", message.message),
                         tool,
+                        detail: format!("inverted suggestion span in {}", message.message),
                     });
                 }
                 out.push(Suggestion {
                     start: span.byte_start,
                     end: span.byte_end,
                     replacement: replacement.as_bytes().to_vec(),
-                    applicability: fix,
+                    applicability,
                 });
             }
         }
@@ -329,6 +335,19 @@ mod tests {
         assert!(big.len() > 8 * 1024 * 1024);
         let findings = parse_clippy(big.as_bytes(), Some(0i32), &["/s/len.rs"]).expect("parsed");
         assert!(!findings.is_empty());
+    }
+
+    #[test]
+    fn clippy_places_backslash_paths_on_the_checked_file() {
+        let lint = CLIPPY_LINT.replace("/s/len.rs", r"src\\len.rs");
+        let findings =
+            parse_clippy(lint.as_bytes(), Some(0i32), &["src/len.rs"]).expect("parsed");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].file, "src/len.rs");
+        assert_eq!(findings[0].finding.suggestions.len(), 1);
+        let native = parse_clippy(lint.as_bytes(), Some(0i32), &[r"src\len.rs"]).expect("parsed");
+        assert_eq!(native[0].file, r"src\len.rs");
+        assert_eq!(native[0].finding.suggestions.len(), 1);
     }
 
     #[test]

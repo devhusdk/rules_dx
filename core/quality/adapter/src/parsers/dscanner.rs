@@ -120,7 +120,10 @@ mod tests {
 
     #[test]
     fn dscanner_is_clean_on_exit_zero_without_lines() {
-        assert!(run(b"", 0).expect("parsed").is_empty());
+        assert_eq!(
+            run(b"", 0).expect("parsed"),
+            [] as [FileFinding; 0]
+        );
     }
 
     #[test]

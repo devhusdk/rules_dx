@@ -9,6 +9,8 @@ KOTLINC_STRICT_FLAGS = ["-Wextra", "-Xreport-all-warnings", "-Werror"]
 
 # -Xlint:_ covers -Wself-implicit, which is deprecated as a separate option.
 SCALA2_STRICT_FLAGS = [
+    "-deprecation",
+    "-feature",
     "-Wdead-code",
     "-Wextra-implicit",
     "-Wnumeric-widen",
@@ -21,4 +23,4 @@ SCALA2_STRICT_FLAGS = [
     "-Werror",
 ]
 
-SCALA3_STRICT_FLAGS = ["-Ysafe-init", "-Wall", "-Werror"]
+SCALA3_STRICT_FLAGS = ["-deprecation", "-feature", "-explain", "-Ysafe-init", "-Wall", "-Werror"]

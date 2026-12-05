@@ -14,16 +14,13 @@ _PHP = PINS["dx_php"]
 
 PHP_VERSION = _PHP["version"]
 
-STATIC_PHP = "https://dl.static-php.dev/v3/php-bin/"
-
-MIRROR = "https://github.com/devhusdk/rules_dx/releases/download/mirror-php-" + PHP_VERSION + "/"
-
 def _checks():
     pins = [_PHP["pcov"]] + _PHP["tools"].values()
     cells = _PHP["cells"]
     cases = cell_cases("//php/private/toolchain", PHP_CELLS.keys(), "php")
     default = cases.pop("//conditions:default")
     return [
+        expect_true("php binaries come straight from the static-php download host", all([all([url.startswith("https://dl.static-php.dev/v3/php-bin/") for url in cells[c]["urls"]]) for c in cells])),
         expect_true("pinned tools name their version", all([all([pin["version"] in url for url in pin["urls"]]) for pin in pins])),
         expect_equal("one case per pinned cell", sorted([str(key) for key in cases]), sorted([str(cell_setting("//php/private/toolchain", cell)) for cell in PHP_CELLS])),
         expect_equal("pinned cells allow the target", cases.values(), [[] for _ in PHP_CELLS]),

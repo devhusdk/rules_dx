@@ -72,7 +72,6 @@ const FORTITUDE_CHECK_TAIL: &[&str] = &[
 pub const DSCANNER_FORMAT: &str =
     "dx\t{filepath}\t{line}\t{column}\t{endLine}\t{endColumn}\t{type}\t{name}\t{message}";
 const DSCANNER_CHECK_ARGS: &[&str] = &["--styleCheck", "--errorFormat", DSCANNER_FORMAT];
-const DSCANNER_NO_CONFIG: &str = "dscanner.ini";
 // dx_topiary takes only file arguments.
 const TOPIARY_FIX_ARGS: &[&str] = &["--write"];
 const TY_BASE: &[&str] = &[
@@ -1566,8 +1565,8 @@ pub fn capnp_check(binary: &Path, rel_file: &Path, root: &Path) -> Invocation {
     }
 }
 
-/// Validates one schema with `flatc -M --cpp`, which parses it, prints its
-/// dependency list and writes nothing. Includes resolve next to the schema
+/// Validates one schema with `flatc -M --cpp --warnings-as-errors`, which parses
+/// it, prints its dependency list and writes nothing. Includes resolve next to the schema
 /// first, then under `root`.
 #[must_use]
 pub fn flatc_check(binary: &Path, file: &Path, root: &Path, out: &Path) -> Invocation {
@@ -1576,6 +1575,7 @@ pub fn flatc_check(binary: &Path, file: &Path, root: &Path, out: &Path) -> Invoc
             binary.as_os_str().to_owned(),
             OsString::from("-M"),
             OsString::from("--cpp"),
+            OsString::from("--warnings-as-errors"),
             OsString::from("-o"),
             out.as_os_str().to_owned(),
             OsString::from("-I"),
@@ -1763,17 +1763,15 @@ pub fn fortitude_check(binary: &Path, files: &[&Path], config: Option<&Path>) ->
     )
 }
 
-/// One batched style check over explicit files with D-Scanner's built-in check set.
+/// One batched style check over explicit files. Always `--config <config>`: without it D-Scanner
+/// searches upward from the cwd for `dscanner.ini` and then needs `$HOME`, which the hermetic env
+/// never sets.
 #[must_use]
-pub fn dscanner_check(binary: &Path, files: &[&Path]) -> Invocation {
-    // Without `--config`, D-Scanner searches upward from the cwd for `dscanner.ini` and then
-    // needs `$HOME`, which the hermetic env never sets. A path below the binary, a regular file,
-    // never exists, so D-Scanner skips the read and keeps its built-in check set.
-    let none = binary.join(DSCANNER_NO_CONFIG);
+pub fn dscanner_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     let mut head = vec![binary.as_os_str().to_owned()];
     head.extend(DSCANNER_CHECK_ARGS.iter().map(OsString::from));
     head.push(OsString::from("--config"));
-    head.push(none.into_os_string());
+    head.push(config.as_os_str().to_owned());
     assemble(binary, head, files, "")
 }
 

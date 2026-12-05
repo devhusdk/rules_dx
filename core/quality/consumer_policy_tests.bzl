@@ -20,17 +20,23 @@ POLICY_CONFIG_TEST_CONFIGS = ["consumer_generated", "consumer_python_ruff", "def
 
 _ExecOsInfo = provider(
     doc = "The operating system of the execution platform.",
-    fields = {"windows": "Whether the execution platform runs Windows."},
+    fields = {
+        "windows": "Whether the execution platform runs Windows.",
+        "windows_arm64": "Whether the execution platform runs Windows on arm64.",
+    },
 )
 
 def _exec_os_impl(ctx):
-    return [_ExecOsInfo(windows = ctx.target_platform_has_constraint(ctx.attr._windows_os[platform_common.ConstraintValueInfo]))]
+    windows = ctx.target_platform_has_constraint(ctx.attr._windows_os[platform_common.ConstraintValueInfo])
+    arm64 = ctx.target_platform_has_constraint(ctx.attr._arm64_cpu[platform_common.ConstraintValueInfo])
+    return [_ExecOsInfo(windows = windows, windows_arm64 = windows and arm64)]
 
 _exec_os = rule(
     implementation = _exec_os_impl,
     doc = "Reports the operating system of the platform it is built for.",
     attrs = {
         "_windows_os": attr.label(default = "@platforms//os:windows"),
+        "_arm64_cpu": attr.label(default = "@platforms//cpu:arm64"),
     },
 )
 
@@ -62,7 +68,10 @@ def _consumer_policy_impl(ctx):
         for name in _output_group_names(subject, "dx_skips"):
             skips[name] = True
     results = sorted(results)
-    skipped = ctx.attr.windows_exec_skipped if ctx.attr.exec_os[_ExecOsInfo].windows else []
+    exec_os = ctx.attr.exec_os[_ExecOsInfo]
+    skipped = ctx.attr.windows_exec_skipped if exec_os.windows else []
+    if exec_os.windows_arm64:
+        skipped = skipped + ctx.attr.windows_arm64_exec_skipped
     expected = [name for name in ctx.attr.expected_dx_results if name not in skipped]
     if results != expected:
         fail("consumer policy config " + ctx.attr.config + " publishes " +
@@ -97,6 +106,9 @@ _consumer_policy_test = rule(
             ),
             "windows_exec_skipped": attr.string_list(
                 doc = "Expected results a Windows execution platform reports as skipped instead.",
+            ),
+            "windows_arm64_exec_skipped": attr.string_list(
+                doc = "Further expected results a Windows arm64 execution platform reports as skipped because a tool has no windows_arm64 build.",
             ),
             "_windows_os": attr.label(
                 default = "@platforms//os:windows",
@@ -267,7 +279,8 @@ def consumer_policy_tests(name, cases, **kwargs):
     _exec_os(name = exec_os, testonly = True)
     for case in cases:
         skipped = case.get("windows_exec_skipped", [])
-        unexpected = [result for result in skipped if result not in case["expected_dx_results"]]
+        arm64_skipped = case.get("windows_arm64_exec_skipped", [])
+        unexpected = [result for result in skipped + arm64_skipped if result not in case["expected_dx_results"]]
         if unexpected:
             fail("%s: case %s skips %s on Windows, which are not in its expected_dx_results" % (name, case["case"], unexpected))
         subjects = {_subject_attr(key): case["subject"] for key in _result_keys(case["expected_dx_results"], case.get("absent_keys", []))}
@@ -275,6 +288,7 @@ def consumer_policy_tests(name, cases, **kwargs):
             name = name + "_" + case["case"] + "_test",
             expected_dx_results = case["expected_dx_results"],
             windows_exec_skipped = skipped,
+            windows_arm64_exec_skipped = arm64_skipped,
             config = case["config"],
             exec_os = ":" + exec_os,
             **dict(kwargs, **subjects)

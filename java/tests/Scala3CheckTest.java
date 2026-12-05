@@ -83,6 +83,27 @@ public final class Scala3CheckTest {
         "object Clean { def f: Int = 1 }\n",
         "import scala.collection.mutable\nobject Dirty { def f: Int = 1 }\n",
         "nused");
+    final Path deprecated = write(dir, "strict_deprecated/D.scala", DEPRECATED);
+    final String log =
+        check(
+            CheckTestSupport.with(
+                List.of("source=" + deprecated), CheckTestSupport.strictFlags("scalacopt")));
+    expect(log.contains("\"exit\":1"), "strict flags fail deprecated use", log);
+    expect(log.contains("is deprecated"), "deprecated use is reported in full", log);
+    CheckTestSupport.strictFlagsCheck(
+        request -> {
+          try {
+            return check(request);
+          } catch (IOException err) {
+            throw new IllegalStateException(err);
+          }
+        },
+        "scalacopt",
+        dir.resolve("feature"),
+        "scala",
+        "object Clean { def f: Int = 1 }\n",
+        "object F:\n  implicit def asText(n: Int): String = n.toString\n",
+        "implicitConversions");
   }
 
   private static void clean(final Path dir) throws IOException {

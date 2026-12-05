@@ -286,10 +286,9 @@ mod tests {
         assert_eq!(found[0].finding.start.line, 12);
         assert_eq!(found[0].finding.start.column, 3);
         let clean = "warning: unknown argument ignored in clang-cl: '-std=c++17' [clang-diagnostic-unknown-argument]\n1 warning generated.\n";
-        assert!(
-            parse_clang_tidy(clean.as_bytes(), Some(0_i32), &[file])
-                .expect("parsed")
-                .is_empty()
+        assert_eq!(
+            parse_clang_tidy(clean.as_bytes(), Some(0_i32), &[file]).expect("parsed"),
+            [] as [FileFinding; 0]
         );
         for unplaced in [
             "error: unknown argument: '-foo' [clang-diagnostic-error]\n",

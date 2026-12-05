@@ -18,7 +18,7 @@ toolchain_type(name = "exec_toolchain_type")
 
 alias(
     name = "bisect_ppx_rewriter",
-    actual = "//ocaml/private/coverage:bisect_ppx_rewriter",
+    actual = "//ocaml/coverage:bisect_ppx_rewriter",
 )
 
 alias(

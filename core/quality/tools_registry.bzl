@@ -1491,7 +1491,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
       "id": "buildifier",
       "severity": {
         "categories": {},
-        "default": null,
+        "default": "error",
         "floor": null
       },
       "support": [
@@ -4517,25 +4517,29 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
-        "binds_base": false,
+        "binds_base": true,
         "comment": "",
         "config_dir": "",
         "config_source": "dx",
-        "ext": "",
+        "ext": "ini",
         "extends_syntax": "",
         "extensions": [],
         "extras": [],
         "family": "",
-        "files": [],
+        "files": [
+          "dscanner.ini"
+        ],
         "init_order": 0,
-        "kind": "none",
+        "kind": "file",
         "pyproject_table": "",
         "references": [],
         "rule_keys": [],
         "shared": false,
-        "ships_config": false,
+        "ships_config": true,
         "stage_native": false,
-        "suffixes": [],
+        "suffixes": [
+          ".ini"
+        ],
         "suppression_extensions": [],
         "suppressions": []
       },

@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-    use e2e_scope::needed;
+    use e2e_scope::{Expectation, judge, needed};
 
     fn started(affected: &str) -> String {
         format!(
@@ -89,5 +89,41 @@ mod tests {
             ));
             assert_eq!(needed(&events), Ok(false), "{path}");
         }
+    }
+
+    const NOT_VISIBLE: &str = "is not visible for loading";
+    const WARNING: &str = "module 'mid' sets python.toolchain(...), which is ignored";
+
+    #[test]
+    fn a_failing_run_that_names_the_error_meets_the_fails_expectation() {
+        let output = "ERROR: file is not visible for loading";
+        assert_eq!(judge(Expectation::Fails, false, NOT_VISIBLE, output), Ok(()));
+    }
+
+    #[test]
+    fn a_run_that_succeeds_or_fails_for_another_reason_breaks_the_fails_expectation() {
+        assert!(judge(Expectation::Fails, true, NOT_VISIBLE, NOT_VISIBLE).is_err());
+        assert!(judge(Expectation::Fails, false, NOT_VISIBLE, "ERROR: no such package").is_err());
+    }
+
+    #[test]
+    fn one_warning_on_a_successful_run_meets_the_warns_once_expectation() {
+        let output = format!("{WARNING} ignored\nINFO: done");
+        assert_eq!(judge(Expectation::WarnsOnce, true, WARNING, &output), Ok(()));
+    }
+
+    #[test]
+    fn no_warning_a_repeated_warning_or_a_failed_run_breaks_the_warns_once_expectation() {
+        let twice = format!("{WARNING}\n{WARNING}");
+        assert!(judge(Expectation::WarnsOnce, true, WARNING, "INFO: done").is_err());
+        assert!(judge(Expectation::WarnsOnce, true, WARNING, &twice).is_err());
+        assert!(judge(Expectation::WarnsOnce, false, WARNING, WARNING).is_err());
+    }
+
+    #[test]
+    fn the_mode_word_selects_the_expectation() {
+        assert_eq!(Expectation::parse("fails"), Ok(Expectation::Fails));
+        assert_eq!(Expectation::parse("warns-once"), Ok(Expectation::WarnsOnce));
+        assert!(Expectation::parse("warns").is_err());
     }
 }

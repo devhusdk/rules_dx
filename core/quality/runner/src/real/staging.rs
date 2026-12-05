@@ -16,6 +16,7 @@ pub(super) const BASE_TOOLS: &[&str] = &[
     "credo",
     "detekt",
     "docstrfmt",
+    "dscanner",
     "elvis",
     "gersemi",
     "gplint",

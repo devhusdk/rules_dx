@@ -1,7 +1,6 @@
 //! Ecosystems.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-#[cfg(test)]
 extern crate alloc;
 
 use core::iter;

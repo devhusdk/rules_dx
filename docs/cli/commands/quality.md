@@ -238,6 +238,7 @@ The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and 
 | `zig_fmt` | Format Zig | |
 | `zig_ast_check` | Lint Zig | |
 | `zig` | Typecheck Zig | |
+| `dscanner` | Lint D | |
 | `ldc` | Typecheck D | |
 | `fortitude` | Lint Fortran | |
 | `flang` | Typecheck Fortran (opt-in) | |
@@ -314,6 +315,8 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 `govet`, `errcheck` and `staticcheck` take their configs from `core/quality/configs/`. `govet` runs the `go vet` defaults plus `atomicalign`, `deepequalerrors`, `fieldalignment`, `forvar`, `httpmux`, `nilness`, `reflectvaluecompare`, `scannererr`, `shadow`, `sortslice`, `sqlrowserr` and `unusedwrite`, plus `bodyclose`, `errorlint`, `exhaustive`, `noctx` and `sqlclosecheck`. errcheck reports `_ = f()`, unchecked type assertions such as `v.(string)`, and errors from `Close` and `fmt.Fprint*`. staticcheck runs every check but `SA9003`. Its `SA` findings are errors; `S`, `ST` and `U1000` findings are warnings.
 
 `fortitude` takes its config from `core/quality/configs/fortitude/`. It runs every stable rule with a 100-column line limit and leaves out `C021`, `C022`, `C031`, `C032`, `C183`, `MOD001`, `MOD002`, `S082`, `S102` to `S105`, `S211`, `S212`, `S221`, `S251` to `S255`, `S271`, `S901` and `S902`. Its `C`, `OB` and `PORT` findings are errors; the rest are warnings.
+
+`dscanner` takes its config from `core/quality/configs/dscanner/`. It enables the bug checks (`exception_check`, `delete_check`, `trust_too_much`, `useless_assert_check`, `unused_variable_check`, `unused_parameter_check`, `auto_function_check`, `comma_expression_check`, `backwards_range_check`, `length_subtraction_check`, `if_else_same_check`, `logical_precedence_check`, `duplicate_attribute`, `asm_style_check` and `final_attribute_check`) next to the checks D-Scanner enables itself.
 
 `ruff` takes its config from `core/quality/configs/ruff/`. It selects every stable rule (`ALL`) except `COM812`, `COM819`, `CPY001`, `D203`, `D206`, `D213`, `D300`, `INP001`, `Q000` to `Q004`, `S603` and `W191`. Test files skip `S101` and `ARG`, and notebooks skip `T201`.
 

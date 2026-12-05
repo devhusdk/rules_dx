@@ -1,5 +1,7 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -148,16 +150,51 @@ rust_test(
     crate = ":lang_projections",
 )
 
+genquery(
+    name = "dx_quality_testdata_deps",
+    expression = "filter('^//core/quality/testdata:', deps(//cli/cli:dx))",
+    scope = ["//cli/cli:dx"],
+)
+
+write_file(
+    name = "no_quality_testdata_deps",
+    out = "no_quality_testdata_deps.txt",
+    content = [],
+)
+
+diff_test(
+    name = "dx_quality_testdata_deps_test",
+    size = "small",
+    file1 = ":dx_quality_testdata_deps",
+    file2 = ":no_quality_testdata_deps",
+)
+
+run_binary(
+    name = "all_languages_generated",
+    srcs = [
+        "//:lang_json",
+        "//core/quality:core_aspects.json",
+        "//core/quality/testdata:all_languages.bzl",
+    ],
+    outs = ["generated/all_languages.bzl"],
+    args = [
+        "all_languages.bzl=$(execpath generated/all_languages.bzl)",
+        "all_languages_src=$(execpath //core/quality/testdata:all_languages.bzl)",
+        "core_aspects=$(execpath //core/quality:core_aspects.json)",
+        "--",
+        "$(execpaths //:lang_json)",
+    ],
+    tool = ":lang_projections",
+)
+
 run_binary(
     name = "lang_projections_generated",
     srcs = [
         "//:lang_json",
         "//core/quality:core_aspects.json",
-        "//core/quality/testdata:all_languages.bzl",
         "//platforms:platforms.json",
     ],
     outs = [
-        "generated/all_languages.bzl",
         "generated/conformance_quality.bzl",
         "generated/ecosystems_languages.json",
         "generated/families_languages.json",
@@ -183,8 +220,6 @@ run_binary(
         "generated/toolchains_zig.BUILD.bazel",
     ],
     args = [
-        "all_languages.bzl=$(execpath generated/all_languages.bzl)",
-        "all_languages_src=$(execpath //core/quality/testdata:all_languages.bzl)",
         "conformance_quality.bzl=$(execpath generated/conformance_quality.bzl)",
         "core_aspects=$(execpath //core/quality:core_aspects.json)",
         "ecosystems_languages.json=$(execpath generated/ecosystems_languages.json)",

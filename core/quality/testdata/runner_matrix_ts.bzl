@@ -153,13 +153,15 @@ TS_CASES = [
             "core/quality/testdata/eslint_profile/c.tsx": "import { useState } from \"react\";\nexport function useThing(flag: boolean) {\n  if (flag) {\n    const [value] = useState(0);\n    return value;\n  }\n  return 0;\n}\n",
         },
         platforms = ["linux_x86_64"],
-        toolfile_tools = ["eslint", "eslint", "eslint"],
+        toolfile_tools = ["eslint", "eslint", "eslint", "eslint"],
         toolfile_srcs = [
+            ":eslint_cfg/profile.mjs",
             "//core/quality/configs/eslint:config.mjs",
             ":eslint_cfg/frameworks_react.mjs",
             "//core/quality/configs/eslint:frameworks/react.mjs",
         ],
         toolfile_rels = [
+            "eslint.config.mjs",
             ".dx/config/eslint/config.mjs",
             ".dx/config/eslint/frameworks.mjs",
             ".dx/config/eslint/frameworks/react.mjs",

@@ -144,6 +144,31 @@ public final class JavacCheckTest {
             dir,
             "ep_mockito/org/mockito/stubbing/OngoingStubbing.java",
             "package org.mockito.stubbing;\npublic interface OngoingStubbing<T> {}\n");
+    final Path runWith =
+        write(
+            dir,
+            "ep_mockito/org/junit/runner/RunWith.java",
+            "package org.junit.runner;\n"
+                + "import java.lang.annotation.Retention;\n"
+                + "import java.lang.annotation.RetentionPolicy;\n"
+                + "@Retention(RetentionPolicy.RUNTIME)\n"
+                + "public @interface RunWith {\n"
+                + "  Class<?> value();\n"
+                + "}\n");
+    final Path junit4 =
+        write(
+            dir,
+            "ep_mockito/org/junit/runners/JUnit4.java",
+            "package org.junit.runners;\npublic final class JUnit4 {}\n");
+    final Path mockAnnotation =
+        write(
+            dir,
+            "ep_mockito/org/mockito/Mock.java",
+            "package org.mockito;\n"
+                + "import java.lang.annotation.Retention;\n"
+                + "import java.lang.annotation.RetentionPolicy;\n"
+                + "@Retention(RetentionPolicy.RUNTIME)\n"
+                + "public @interface Mock {}\n");
     final Path mockito =
         write(
             dir,
@@ -164,8 +189,13 @@ public final class JavacCheckTest {
             dir,
             "ep_mockito/p/Mocked.java",
             "package p;\n"
+                + "import org.mockito.Mock;\n"
+                + "import org.junit.runner.RunWith;\n"
+                + "import org.junit.runners.JUnit4;\n"
                 + "import org.mockito.Mockito;\n"
+                + "@RunWith(JUnit4.class)\n"
                 + "final class Mocked {\n"
+                + "  @Mock Sealed field;\n"
                 + "  static final class Sealed {\n"
                 + "    final int value() {\n"
                 + "      return 1;\n"
@@ -176,7 +206,7 @@ public final class JavacCheckTest {
                 + "    return Mockito.when(sealed.value());\n"
                 + "  }\n"
                 + "}\n");
-    final List<Path> sources = List.of(stubbing, mockito, source);
+    final List<Path> sources = List.of(stubbing, runWith, junit4, mockAnnotation, mockito, source);
     final List<String> checks = List.of("CannotMockFinalClass", "CannotMockMethod");
     String log =
         errorProneCheck(

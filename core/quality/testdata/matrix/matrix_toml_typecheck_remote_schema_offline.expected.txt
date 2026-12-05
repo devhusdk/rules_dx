@@ -1,9 +1,11 @@
-producer //core/quality/testdata:matrix_toml_typecheck_remote_schema_pass
+producer //core/quality/testdata:matrix_toml_typecheck_remote_schema_offline
 capability TYPECHECK
 stages 1
 stage taplo classes=toml sources=matrix/toml_remote_schema.toml
 completed_rounds 1
 convergence STABLE
-initial 0
-terminal 0
+initial 1
+initial WARNING taplo schema-offline matrix/toml_remote_schema.toml 0 0 fixable=false "not validated: the #:schema https://schemas.invalid/never-fetched.json can't be fetched offline; declare json_schema(url = \"https://schemas.invalid/never-fetched.json\", src = ...) with a checked-in copy and bind it through json_schemas"
+terminal 1
+terminal WARNING taplo schema-offline matrix/toml_remote_schema.toml 0 0 fixable=false "not validated: the #:schema https://schemas.invalid/never-fetched.json can't be fetched offline; declare json_schema(url = \"https://schemas.invalid/never-fetched.json\", src = ...) with a checked-in copy and bind it through json_schemas"
 replacements 0

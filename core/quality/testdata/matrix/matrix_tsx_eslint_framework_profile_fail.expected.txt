@@ -4,10 +4,18 @@ stages 1
 stage eslint classes=tsx sources=core/quality/testdata/eslint_profile/c.tsx
 completed_rounds 1
 convergence STABLE
-initial 2
+initial 6
+initial WARNING eslint @typescript-eslint/explicit-function-return-type core/quality/testdata/eslint_profile/c.tsx 41 58 fixable=false "Missing return type on function."
+initial WARNING eslint @typescript-eslint/explicit-module-boundary-types core/quality/testdata/eslint_profile/c.tsx 41 58 fixable=false "Missing return type on function."
 initial WARNING eslint @eslint-react/rules-of-hooks core/quality/testdata/eslint_profile/c.tsx 110 118 fixable=false "React Hook \"useState\" is called conditionally. React Hooks must be called in the exact same order in every component render. Did you accidentally call a React Hook after an early return?"
 initial WARNING eslint react-hooks/rules-of-hooks core/quality/testdata/eslint_profile/c.tsx 110 118 fixable=false "React Hook \"useState\" is called conditionally. React Hooks must be called in the exact same order in every component render. Did you accidentally call a React Hook after an early return?"
-terminal 2
+initial WARNING eslint @typescript-eslint/no-magic-numbers core/quality/testdata/eslint_profile/c.tsx 119 120 fixable=false "No magic number: 0."
+initial WARNING eslint @typescript-eslint/no-magic-numbers core/quality/testdata/eslint_profile/c.tsx 154 155 fixable=false "No magic number: 0."
+terminal 6
+terminal WARNING eslint @typescript-eslint/explicit-function-return-type core/quality/testdata/eslint_profile/c.tsx 41 58 fixable=false "Missing return type on function."
+terminal WARNING eslint @typescript-eslint/explicit-module-boundary-types core/quality/testdata/eslint_profile/c.tsx 41 58 fixable=false "Missing return type on function."
 terminal WARNING eslint @eslint-react/rules-of-hooks core/quality/testdata/eslint_profile/c.tsx 110 118 fixable=false "React Hook \"useState\" is called conditionally. React Hooks must be called in the exact same order in every component render. Did you accidentally call a React Hook after an early return?"
 terminal WARNING eslint react-hooks/rules-of-hooks core/quality/testdata/eslint_profile/c.tsx 110 118 fixable=false "React Hook \"useState\" is called conditionally. React Hooks must be called in the exact same order in every component render. Did you accidentally call a React Hook after an early return?"
+terminal WARNING eslint @typescript-eslint/no-magic-numbers core/quality/testdata/eslint_profile/c.tsx 119 120 fixable=false "No magic number: 0."
+terminal WARNING eslint @typescript-eslint/no-magic-numbers core/quality/testdata/eslint_profile/c.tsx 154 155 fixable=false "No magic number: 0."
 replacements 0

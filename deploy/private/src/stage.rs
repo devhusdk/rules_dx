@@ -97,7 +97,8 @@ pub(crate) fn copy_verified(src: &Path, dest: &Path) -> io::Result<String> {
 }
 
 pub(crate) fn stage_mapped(mapped: &[(PathBuf, String)], staging: &Path) -> Result<(), StageError> {
-    for (src, rel) in mapped {
+    for src_row in mapped {
+        let (ref src, ref rel) = *src_row;
         let dest = staging.join(rel);
         dest.parent()
             .map_or(Ok(()), fs::create_dir_all)
@@ -288,7 +289,7 @@ pub(crate) fn package_relative_paths(
     }
     mapped.sort_by(|left, right| left.1.cmp(&right.1));
     for pair in mapped.windows(2) {
-        let [first_next, second] = pair else {
+        let [ref first_next, ref second] = *pair else {
             continue;
         };
         let (left, right) = (&first_next.1, &second.1);
@@ -382,7 +383,7 @@ mod tests {
 
     #[test]
     fn bin_shims_share_usage_and_failure_exit() {
-        assert_eq!(bin_usage("dx_archiver", "<src> <dst>"), 1);
+        assert_eq!(bin_usage("dx_archiver", "<src> <dst>"), 1_i32);
         assert_eq!(
             bin_cannot(
                 "dx_archiver",
@@ -390,7 +391,7 @@ mod tests {
                 Path::new("/tmp/out.tar.gz"),
                 "read-only filesystem"
             ),
-            1
+            1_i32
         );
     }
 

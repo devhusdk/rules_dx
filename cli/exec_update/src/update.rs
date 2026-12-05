@@ -1,3 +1,5 @@
+#[path = "update_consumer.rs"]
+mod update_consumer;
 use super::{update_add_missing, update_outdated, update_prune, update_unused};
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets;
@@ -32,7 +34,94 @@ use dx_update::recovery::RetryMode;
 use dx_update::report;
 use std::io;
 use std::io::Write;
+
 use std::path::Path;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RunMode {
+    Check,
+    Update,
+}
+
+impl RunMode {
+    fn command_text(self) -> &'static str {
+        match self {
+            Self::Update | Self::Check => "dx update",
+        }
+    }
+
+    fn mode_text(self) -> &'static str {
+        match self {
+            Self::Update => "default",
+            Self::Check => "check",
+        }
+    }
+
+    fn of(invocation: &Invocation) -> Self {
+        if invocation.applies() {
+            Self::Update
+        } else {
+            Self::Check
+        }
+    }
+
+    fn retry_mode(self) -> RetryMode {
+        match self {
+            Self::Update => RetryMode::Apply,
+            Self::Check => RetryMode::Check,
+        }
+    }
+
+    fn verb(self) -> &'static str {
+        match self {
+            Self::Update => "update",
+            Self::Check => "check",
+        }
+    }
+}
+
+struct FinishUpdate<'input> {
+    attempted: Vec<SetOutcome>,
+    details: BTreeMap<String, SetDetail>,
+    err: &'input mut dyn Write,
+    invocation: &'input Invocation,
+    locks: BTreeMap<String, Vec<String>>,
+    mode: RunMode,
+    out: &'input mut dyn Write,
+    refresh_failure: Option<String>,
+    selected: Vec<String>,
+    verbose: bool,
+}
+
+pub(super) struct SetDetail {
+    failure_code: Option<&'static str>,
+    message: String,
+}
+
+type Status = (SetStatus, String);
+
+struct SlotGate<'input> {
+    busy: Option<String>,
+    err: &'input mut dyn Write,
+    events: &'input mut dyn Write,
+    phase: Phase,
+}
+
+impl SlotGate<'_> {
+    fn before(&mut self, argv: &[String]) -> Result<(), i32> {
+        let taken = self
+            .phase
+            .need(backend::runs_bazel(argv), &mut *self.err, &mut *self.events);
+        match taken {
+            Ok(_) => Ok(()),
+            Err(Stop::Signal(signo)) => Err(signo),
+            Err(Stop::Busy(holder)) => {
+                self.busy = Some(holder);
+                Err(1)
+            }
+        }
+    }
+}
 
 pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
     debug_assert!(
@@ -235,62 +324,6 @@ fn report_added(
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum RunMode {
-    Update,
-    Check,
-}
-
-impl RunMode {
-    fn command_text(self) -> &'static str {
-        match self {
-            Self::Update | Self::Check => "dx update",
-        }
-    }
-
-    fn mode_text(self) -> &'static str {
-        match self {
-            Self::Update => "default",
-            Self::Check => "check",
-        }
-    }
-
-    fn of(invocation: &Invocation) -> Self {
-        if invocation.applies() {
-            Self::Update
-        } else {
-            Self::Check
-        }
-    }
-
-    fn retry_mode(self) -> RetryMode {
-        match self {
-            Self::Update => RetryMode::Apply,
-            Self::Check => RetryMode::Check,
-        }
-    }
-
-    fn verb(self) -> &'static str {
-        match self {
-            Self::Update => "update",
-            Self::Check => "check",
-        }
-    }
-}
-
-struct FinishUpdate<'input> {
-    attempted: Vec<SetOutcome>,
-    details: BTreeMap<String, SetDetail>,
-    err: &'input mut dyn Write,
-    invocation: &'input Invocation,
-    locks: BTreeMap<String, Vec<String>>,
-    mode: RunMode,
-    out: &'input mut dyn Write,
-    refresh_failure: Option<String>,
-    selected: Vec<String>,
-    verbose: bool,
-}
-
 fn finish_update(finish: FinishUpdate<'_>) -> i32 {
     let FinishUpdate {
         invocation,
@@ -368,11 +401,6 @@ pub(super) fn record_named(
     );
 }
 
-pub(super) struct SetDetail {
-    failure_code: Option<&'static str>,
-    message: String,
-}
-
 pub(super) fn record_backend_error(
     attempted: &mut Vec<SetOutcome>,
     details: &mut BTreeMap<String, SetDetail>,
@@ -394,10 +422,8 @@ fn unavailable_message(name: &str) -> String {
     )
 }
 
-type Status = (SetStatus, String);
-
 fn backend_error_status(error: &BackendError, verb: &str, name: &str) -> Status {
-    match error {
+    match *error {
         BackendError::Unsupported { .. } => (
             SetStatus::Unsupported,
             format!("cannot {verb} {name}: {error}"),
@@ -439,29 +465,6 @@ fn runner_status(
     }
 }
 
-struct SlotGate<'input> {
-    busy: Option<String>,
-    err: &'input mut dyn Write,
-    events: &'input mut dyn Write,
-    phase: Phase,
-}
-
-impl SlotGate<'_> {
-    fn before(&mut self, argv: &[String]) -> Result<(), i32> {
-        let taken = self
-            .phase
-            .need(backend::runs_bazel(argv), &mut *self.err, &mut *self.events);
-        match taken {
-            Ok(_) => Ok(()),
-            Err(Stop::Signal(signo)) => Err(signo),
-            Err(Stop::Busy(holder)) => {
-                self.busy = Some(holder);
-                Err(1)
-            }
-        }
-    }
-}
-
 fn emit_settled_json(
     out: &mut dyn Write,
     status: &ReportedStatus,
@@ -469,7 +472,7 @@ fn emit_settled_json(
     details: &BTreeMap<String, SetDetail>,
     correlation: &str,
 ) -> Result<(), i32> {
-    let (code, fallback) = match status {
+    let (code, fallback) = match *status {
         ReportedStatus::Current => (
             CODE_UPDATE_SET_CURRENT,
             format!("{set_name} lockfile current"),
@@ -705,12 +708,9 @@ fn status_summary(report: &UpdateReport, mode: RunMode) -> String {
     }
     format!("{}: {}", mode.command_text(), parts.join(", "))
 }
-
 #[cfg(test)]
 #[path = "update_check.rs"]
 mod update_check;
-#[path = "update_consumer.rs"]
-mod update_consumer;
 #[cfg(test)]
 mod tests {
     use super::*;

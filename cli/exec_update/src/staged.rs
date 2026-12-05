@@ -37,6 +37,24 @@ impl Drop for Scratch {
     }
 }
 
+pub(super) struct ToolRun {
+    pub launched: io::Result<dx_process::ChildStatus>,
+    pub wrote: Option<Vec<String>>,
+}
+
+pub(super) enum StagedError {
+    Exit(i32),
+    Failed {
+        message: String,
+        code: Option<&'static str>,
+    },
+}
+
+pub(super) type LaunchTool<'input> =
+    dyn FnMut(&[String], &[(String, String)]) -> Result<ToolRun, i32> + 'input;
+
+pub(super) type Differing = (String, Vec<u8>);
+
 fn open_up(dir: &Path) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -83,24 +101,6 @@ pub(super) fn file_name(rel: &str) -> &str {
     rel.rsplit('/').next().unwrap_or(rel)
 }
 
-pub(super) struct ToolRun {
-    pub launched: io::Result<dx_process::ChildStatus>,
-    pub wrote: Option<Vec<String>>,
-}
-
-pub(super) enum StagedError {
-    Failed {
-        message: String,
-        code: Option<&'static str>,
-    },
-    Exit(i32),
-}
-
-pub(super) type LaunchTool<'input> =
-    dyn FnMut(&[String], &[(String, String)]) -> Result<ToolRun, i32> + 'input;
-
-pub(super) type Differing = (String, Vec<u8>);
-
 pub(super) fn run_staged_core(
     run: &StagedRun,
     workspace: &Path,
@@ -143,7 +143,7 @@ pub(super) fn run_staged_core(
     match ran.launched {
         Err(error) => fail!("failed to launch updater: {error}"),
         Ok(status) => match status.code {
-            Some(0) => {}
+            Some(0_i32) => {}
             Some(code) => fail!("updater exited {code}"),
             None => fail!("updater terminated by signal"),
         },
@@ -238,7 +238,10 @@ fn check_generated(
     }
     let missing: Vec<&str> = declared
         .iter()
-        .filter(|(name, _)| !generated.contains_key(**name))
+        .filter(|name_row| {
+            let (name, _) = *name_row;
+            !generated.contains_key(*name)
+        })
         .map(|(_, rel)| rel.as_str())
         .collect();
     if !missing.is_empty() {

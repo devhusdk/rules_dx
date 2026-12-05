@@ -23,53 +23,82 @@ use std::io::{self, Write as _};
 use std::path;
 use std::path::{Path, PathBuf};
 
+const SIGNER_WORKFLOW: &str = "devhusdk/rules_dx/.github/workflows/reusable-release.yml";
+
+pub(crate) const GITHUB_GATE: OwnerGate = OwnerGate {
+    tool: "github_deploy",
+    action: "publish",
+    credentials: &[],
+    approved: "GITHUB_PUBLISH_APPROVED",
+};
+
+const GH_CHILD_ENV_EXTRA: &[&str] = &[
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_ENTERPRISE_TOKEN",
+    "GITHUB_ENTERPRISE_TOKEN",
+    "GH_HOST",
+    "GH_REPO",
+    "GH_CONFIG_DIR",
+    "GH_PROMPT_DISABLED",
+    "XDG_CONFIG_HOME",
+    "XDG_RUNTIME_DIR",
+    "DBUS_SESSION_BUS_ADDRESS",
+];
+
+const PREVIOUS_RELEASE_JQ: &str =
+    r#""tag\t\(.tagName)", (.assets[] | "asset\t\(.name)\t\(.size)")"#;
+
 #[derive(Debug)]
 pub(crate) enum GithubError {
-    Unresolved(String),
-    CrateVersion(crates::CratesError),
-    NoFileName(PathBuf),
-    UnknownRegistry(String),
-    Git(RunError),
-    NoTagAtHead,
-    Gh(RunError),
-    GhFailed(String),
     AssetSize {
         name: String,
         source: num::ParseIntError,
     },
-    UnexpectedGhOutput(String),
+    CrateVersion(crates::CratesError),
+    Gh(RunError),
+    GhFailed(String),
+    Git(RunError),
+    NoFileName(PathBuf),
     NoRelease,
+    NoTagAtHead,
     Notes(PathIoError),
+    UnexpectedGhOutput(String),
+    UnknownRegistry(String),
+    Unresolved(String),
 }
 
 impl fmt::Display for GithubError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Unresolved(rloc) => write!(f, "cannot resolve {rloc}"),
-            Self::CrateVersion(source) => write!(f, "{source}"),
-            Self::NoFileName(path) => write!(f, "{} has no file name", path.display()),
-            Self::UnknownRegistry(registry) => {
+        match *self {
+            Self::Unresolved(ref rloc) => write!(f, "cannot resolve {rloc}"),
+            Self::CrateVersion(ref source) => write!(f, "{source}"),
+            Self::NoFileName(ref path) => write!(f, "{} has no file name", path.display()),
+            Self::UnknownRegistry(ref registry) => {
                 write!(f, "unknown attestation registry '{registry}'")
             }
-            Self::Git(source) => write!(f, "{source}"),
+            Self::Git(ref source) => write!(f, "{source}"),
             Self::NoTagAtHead => f.write_str("tag = \"current\" but no tag points at HEAD"),
-            Self::Gh(source) => write!(f, "{source}"),
-            Self::GhFailed(exit) => write!(f, "gh release view failed with {exit}"),
-            Self::AssetSize { name, source } => write!(f, "asset {name} size: {source}"),
-            Self::UnexpectedGhOutput(line) => write!(f, "unexpected gh output: {line}"),
+            Self::Gh(ref source) => write!(f, "{source}"),
+            Self::GhFailed(ref exit) => write!(f, "gh release view failed with {exit}"),
+            Self::AssetSize {
+                ref name,
+                ref source,
+            } => write!(f, "asset {name} size: {source}"),
+            Self::UnexpectedGhOutput(ref line) => write!(f, "unexpected gh output: {line}"),
             Self::NoRelease => f.write_str("gh returned no release"),
-            Self::Notes(source) => write!(f, "release notes: {source}"),
+            Self::Notes(ref source) => write!(f, "release notes: {source}"),
         }
     }
 }
 
 impl error::Error for GithubError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match self {
-            Self::CrateVersion(source) => Some(source),
-            Self::Git(source) | Self::Gh(source) => Some(source),
-            Self::AssetSize { source, .. } => Some(source),
-            Self::Notes(source) => Some(source),
+        match *self {
+            Self::CrateVersion(ref source) => Some(source),
+            Self::Git(ref source) | Self::Gh(ref source) => Some(source),
+            Self::AssetSize { ref source, .. } => Some(source),
+            Self::Notes(ref source) => Some(source),
             Self::Unresolved(_)
             | Self::NoFileName(_)
             | Self::UnknownRegistry(_)
@@ -83,9 +112,9 @@ impl error::Error for GithubError {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Notes {
-    None,
     Commits(Vec<String>),
     File(String),
+    None,
 }
 
 impl Notes {
@@ -101,20 +130,41 @@ impl Notes {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Attestation {
+    #[serde(default)]
+    pub(crate) attach: bool,
+    #[serde(default)]
+    pub(crate) crate_name: String,
     pub(crate) registry: String,
     pub(crate) rlocs: Vec<String>,
     #[serde(default)]
-    pub(crate) crate_name: String,
-    #[serde(default)]
     pub(crate) version: String,
-    #[serde(default)]
-    pub(crate) attach: bool,
 }
 
 struct AttachedCrate {
+    files: Vec<PathBuf>,
     name: String,
     version: String,
-    files: Vec<PathBuf>,
+}
+
+pub(crate) struct ReleaseBody<'src> {
+    pub(crate) attestations: &'src [Attestation],
+    pub(crate) gh_rloc: &'src str,
+    pub(crate) notes: &'src Notes,
+}
+
+pub(crate) struct GoApi<'src> {
+    pub(crate) apidiff_rloc: &'src str,
+    pub(crate) baseline: &'src str,
+    pub(crate) go_rloc: &'src str,
+    pub(crate) mode: &'src str,
+    pub(crate) modules: &'src [String],
+}
+
+pub(crate) struct Signing<'src> {
+    pub(crate) cosign_rloc: &'src str,
+    pub(crate) cosign_sha256: &'src str,
+    pub(crate) cosign_version: &'src str,
+    pub(crate) mode: &'src str,
 }
 
 fn attached_crate_lines(crates: &[AttachedCrate]) -> Vec<String> {
@@ -185,8 +235,6 @@ fn attested_names(
     Ok(names)
 }
 
-const SIGNER_WORKFLOW: &str = "devhusdk/rules_dx/.github/workflows/reusable-release.yml";
-
 pub(crate) fn attestation_section(repo: &str, names: &[String]) -> String {
     let mut text = String::from("## Attestations\n\n```sh\n");
     for name in names {
@@ -211,12 +259,6 @@ fn with_attestations(notes: Option<String>, section: Option<&str>) -> Option<Str
             }
         }
     }
-}
-
-pub(crate) struct ReleaseBody<'src> {
-    pub(crate) notes: &'src Notes,
-    pub(crate) attestations: &'src [Attestation],
-    pub(crate) gh_rloc: &'src str,
 }
 
 #[cfg(test)]
@@ -281,8 +323,8 @@ pub(crate) fn commit_notes(
     .ok()
     .map(|out| out.trim().to_owned())
     .filter(|out| !out.is_empty());
-    let range = match &previous {
-        Some(previous_inner) => format!("{previous_inner}..{tag}"),
+    let range = match previous {
+        Some(ref previous_inner) => format!("{previous_inner}..{tag}"),
         None => tag.to_owned(),
     };
     let log = git_output(workspace, &["log", "--format=%H%x00%s%x00%b%x1e", &range])?;
@@ -394,30 +436,6 @@ pub(crate) fn github_build_staging_with_notes(
     Ok(staging)
 }
 
-pub(crate) const GITHUB_GATE: OwnerGate = OwnerGate {
-    tool: "github_deploy",
-    action: "publish",
-    credentials: &[],
-    approved: "GITHUB_PUBLISH_APPROVED",
-};
-
-const GH_CHILD_ENV_EXTRA: &[&str] = &[
-    "GH_TOKEN",
-    "GITHUB_TOKEN",
-    "GH_ENTERPRISE_TOKEN",
-    "GITHUB_ENTERPRISE_TOKEN",
-    "GH_HOST",
-    "GH_REPO",
-    "GH_CONFIG_DIR",
-    "GH_PROMPT_DISABLED",
-    "XDG_CONFIG_HOME",
-    "XDG_RUNTIME_DIR",
-    "DBUS_SESSION_BUS_ADDRESS",
-];
-
-const PREVIOUS_RELEASE_JQ: &str =
-    r#""tag\t\(.tagName)", (.assets[] | "asset\t\(.name)\t\(.size)")"#;
-
 fn previous_release(
     gh: &Path,
     workspace: Option<ffi::OsString>,
@@ -441,14 +459,14 @@ fn previous_release(
     let mut tag = None;
     let mut assets = Vec::new();
     for line in String::from_utf8_lossy(&out.stdout).lines() {
-        match line.split('\t').collect::<Vec<_>>().as_slice() {
-            ["tag", value] => tag = Some((*value).to_owned()),
+        match *line.split('\t').collect::<Vec<_>>().as_slice() {
+            ["tag", value] => tag = Some(value.to_owned()),
             ["asset", name, size] => {
                 let size_next = size.parse().map_err(|source| GithubError::AssetSize {
-                    name: (*name).to_owned(),
+                    name: name.to_owned(),
                     source,
                 })?;
-                assets.push(((*name).to_owned(), size_next));
+                assets.push((name.to_owned(), size_next));
             }
             _ => return Err(GithubError::UnexpectedGhOutput(line.to_owned())),
         }
@@ -468,8 +486,12 @@ fn previous_release_lines(gh: Option<&Path>, bases: &[String]) -> Vec<String> {
     };
     let mut lines = vec![format!("  previous release: {tag}")];
     for base in bases {
-        match assets.iter().find(|(name, _)| name == base) {
-            Some((_, size)) => {
+        match assets.iter().find(|name_row| {
+            let (ref name, _) = **name_row;
+            name == base
+        }) {
+            Some(found) => {
+                let (_, ref size) = *found;
                 lines.push(format!("  previous asset: {base} {size} bytes in {tag}"));
             }
             None => lines.push(format!("  previous asset: {base} not in {tag}")),
@@ -539,21 +561,6 @@ pub(crate) fn github_main_with_notes(
     )
 }
 
-pub(crate) struct GoApi<'src> {
-    pub(crate) mode: &'src str,
-    pub(crate) baseline: &'src str,
-    pub(crate) apidiff_rloc: &'src str,
-    pub(crate) go_rloc: &'src str,
-    pub(crate) modules: &'src [String],
-}
-
-pub(crate) struct Signing<'src> {
-    pub(crate) mode: &'src str,
-    pub(crate) cosign_rloc: &'src str,
-    pub(crate) cosign_version: &'src str,
-    pub(crate) cosign_sha256: &'src str,
-}
-
 pub(crate) fn github_main_checked(
     asset_rlocs: &[String],
     deploy_name: &str,
@@ -612,13 +619,13 @@ pub(crate) fn github_main_checked(
         }
     };
     let tag_text_ref = tag_text.as_str();
-    let notes_text: Result<Option<String>, GithubError> = match notes {
+    let notes_text: Result<Option<String>, GithubError> = match *notes {
         Notes::None => Ok(None),
-        Notes::Commits(diff) => match tag_error {
+        Notes::Commits(ref diff) => match tag_error {
             None => commit_notes(tag_text_ref, diff, workspace.as_ref()).map(Some),
             Some(error) => Err(error),
         },
-        Notes::File(rloc) => match run.resolve(rloc) {
+        Notes::File(ref rloc) => match run.resolve(rloc) {
             Some(path) => path_io::read_to_string(&path)
                 .map(Some)
                 .map_err(GithubError::Notes),
@@ -786,8 +793,8 @@ pub(crate) fn github_main_checked(
                 return 1;
             }
         };
-        let bundles = match &identity {
-            Some(identity_inner) => {
+        let bundles = match identity {
+            Some(ref identity_inner) => {
                 let Some(cosign) = run.resolve(signing.cosign_rloc) else {
                     return 1;
                 };
@@ -840,7 +847,7 @@ pub(crate) fn github_main_checked(
             };
         }
         cmd.arg("--draft").arg("--verify-tag");
-        if let Some(text) = &notes_text_next {
+        if let Some(ref text) = notes_text_next {
             let file = outdir.join("notes.md");
             if let Err(error) = fs::create_dir_all(outdir).and_then(|()| fs::write(&file, text)) {
                 drop(writeln!(
@@ -909,8 +916,8 @@ pub(crate) fn github_main_checked(
             for line in sbom_lines(&sorted, &bases) {
                 drop(writeln!(io::stdout(), "{line}"));
             }
-            match &identity {
-                Some(identity_next) => {
+            match identity {
+                Some(ref identity_next) => {
                     drop(writeln!(
                         io::stdout(),
                         "  sign: {}",
@@ -927,15 +934,15 @@ pub(crate) fn github_main_checked(
                 "  command: {}",
                 release_command(tag_text_ref, &bases, attached.is_some())
             ));
-            match &notes_text_ref {
-                Ok(Some(text)) => {
+            match notes_text_ref {
+                Ok(Some(ref text)) => {
                     drop(writeln!(io::stdout(), "  notes:"));
                     for line in text.lines() {
                         drop(writeln!(io::stdout(), "    {line}"));
                     }
                 }
                 Ok(None) => {}
-                Err(reason) => {
+                Err(ref reason) => {
                     drop(writeln!(io::stdout(), "  notes: unavailable ({reason})"));
                     for line in section.iter().flat_map(|text| text.lines()) {
                         drop(writeln!(io::stdout(), "    {line}"));

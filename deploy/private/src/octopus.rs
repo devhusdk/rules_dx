@@ -85,7 +85,7 @@ pub(crate) enum OctopusStep {
 
 impl fmt::Display for OctopusStep {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
+        f.write_str(match *self {
             Self::Space => "space lookup",
             Self::Push => "package upload",
             Self::Release => "release create",
@@ -127,48 +127,58 @@ pub(crate) enum OctopusError {
 
 impl OctopusError {
     pub(crate) fn step(&self) -> OctopusStep {
-        match self {
+        match *self {
             Self::NoFileName { .. } | Self::Read(_) => OctopusStep::Push,
             Self::BadSpaces { .. } | Self::NoSpace { .. } | Self::NoDefaultSpace => {
                 OctopusStep::Space
             }
-            Self::Transport { step, .. }
-            | Self::Rejected { step, .. }
-            | Self::Status { step, .. } => *step,
+            Self::Transport { ref step, .. }
+            | Self::Rejected { ref step, .. }
+            | Self::Status { ref step, .. } => *step,
         }
     }
 }
 
 impl fmt::Display for OctopusError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NoFileName { path } => {
+        match *self {
+            Self::NoFileName { ref path } => {
                 write!(f, "octopus_deploy: {} has no file name", path.display())
             }
-            Self::Read(source) => write!(f, "octopus_deploy: {source}"),
-            Self::Transport { step, url, message } => {
+            Self::Read(ref source) => write!(f, "octopus_deploy: {source}"),
+            Self::Transport {
+                ref step,
+                ref url,
+                ref message,
+            } => {
                 write!(f, "octopus_deploy: {step} at {url} failed: {message}")
             }
-            Self::Rejected { step, status } => write!(
+            Self::Rejected {
+                ref step,
+                ref status,
+            } => write!(
                 f,
                 "octopus_deploy: {step}: Octopus rejected OCTOPUS_API_TOKEN (HTTP {status})"
             ),
             Self::Status {
-                step,
-                url,
-                status,
-                detail,
+                ref step,
+                ref url,
+                ref status,
+                ref detail,
             } => write!(
                 f,
                 "octopus_deploy: {step} at {url} failed with HTTP {status}: {detail}"
             ),
-            Self::BadSpaces { url, message } => {
+            Self::BadSpaces {
+                ref url,
+                ref message,
+            } => {
                 write!(
                     f,
                     "octopus_deploy: cannot read the spaces from {url}: {message}"
                 )
             }
-            Self::NoSpace { space } => write!(
+            Self::NoSpace { ref space } => write!(
                 f,
                 "octopus_deploy: no Octopus space has the name or id '{}'",
                 space.escape_debug()
@@ -188,8 +198,8 @@ impl Error for OctopusError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Read(source) => Some(source),
+        match *self {
+            Self::Read(ref source) => Some(source),
             Self::NoFileName { .. }
             | Self::Transport { .. }
             | Self::Rejected { .. }
@@ -679,8 +689,14 @@ mod tests {
         fn header(&self, name: &str) -> Option<&str> {
             self.headers
                 .iter()
-                .find(|(key, _)| key == name)
-                .map(|(_, value)| value.as_str())
+                .find(|key_row| {
+                    let (ref key, _) = **key_row;
+                    key == name
+                })
+                .map(|value_row| {
+                    let (_, ref value) = *value_row;
+                    value.as_str()
+                })
         }
     }
 
@@ -706,7 +722,10 @@ mod tests {
             let seen = Arc::new(Mutex::new(Vec::new()));
             let routes_next: Vec<(String, u16, String)> = routes
                 .iter()
-                .map(|(route, status, body)| ((*route).to_owned(), *status, (*body).to_owned()))
+                .map(|route_row| {
+                    let (ref route, ref status, ref body) = *route_row;
+                    ((*route).to_owned(), *status, (*body).to_owned())
+                })
                 .collect();
             let record = seen.clone();
             let _unused1 = thread::spawn(move || {
@@ -718,8 +737,12 @@ mod tests {
                     let route = line.rsplit_once(' ').map_or(line.as_str(), |(r, _)| r);
                     let (status, reply) = routes_next
                         .iter()
-                        .find(|(want, _, _)| want == route)
-                        .map_or((404, "{}".to_owned()), |(_, status, body_owned)| {
+                        .find(|want_row| {
+                            let (ref want, _, _) = **want_row;
+                            want == route
+                        })
+                        .map_or((404, "{}".to_owned()), |status_row| {
+                            let (_, ref status, ref body_owned) = *status_row;
                             (*status, body_owned.clone())
                         });
                     record.lock().expect("seen").push(SeenRequest {

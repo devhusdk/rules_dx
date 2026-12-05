@@ -179,7 +179,10 @@ fn a_bumped_override_flags_the_patches_its_version_fixes() {
     let flagged = released_in_bumps(&runner, root, root, MODULE_TEXT).expect("checked");
     let flagged_next: Vec<_> = flagged
         .iter()
-        .map(|(patch, version)| (patch.path.as_str(), version.as_str()))
+        .map(|patch_row| {
+            let (ref patch, ref version) = *patch_row;
+            (patch.path.as_str(), version.as_str())
+        })
         .collect();
     assert_eq!(flagged_next, [("patches/m/a.patch", "1.1.0")]);
     let current = read(root, "MODULE.bazel");

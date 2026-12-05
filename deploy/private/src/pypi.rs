@@ -138,71 +138,80 @@ pub(crate) enum PypiError {
 
 impl fmt::Display for PypiError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::InvalidWheelName(base) => write!(
+        match *self {
+            Self::InvalidWheelName(ref base) => write!(
                 f,
                 "invalid wheel filename {base:?}: want name-version-python-abi-platform.whl"
             ),
-            Self::InvalidSdistName(base) => {
+            Self::InvalidSdistName(ref base) => {
                 write!(
                     f,
                     "invalid sdist filename {base:?}: want name-version.tar.gz"
                 )
             }
-            Self::UnsupportedArtifact(base) => {
+            Self::UnsupportedArtifact(ref base) => {
                 write!(f, "unsupported artifact {base:?}: want a .whl or .tar.gz")
             }
-            Self::InvalidIdentity(base) => {
+            Self::InvalidIdentity(ref base) => {
                 write!(f, "invalid distribution name or version in {base:?}")
             }
-            Self::Basename(source) => write!(f, "{source}"),
-            Self::OpenWheel { name, source } => write!(f, "cannot open wheel {name}: {source}"),
-            Self::NotZip { name, source } => {
+            Self::Basename(ref source) => write!(f, "{source}"),
+            Self::OpenWheel {
+                ref name,
+                ref source,
+            } => write!(f, "cannot open wheel {name}: {source}"),
+            Self::NotZip {
+                ref name,
+                ref source,
+            } => {
                 write!(f, "wheel {name} is not a zip file: {source}")
             }
-            Self::NoRecord(name) => write!(f, "wheel {name} has no .dist-info/RECORD"),
+            Self::NoRecord(ref name) => write!(f, "wheel {name} has no .dist-info/RECORD"),
             Self::ReadMember {
-                member,
-                name,
-                source,
+                ref member,
+                ref name,
+                ref source,
             } => write!(f, "cannot read {member} in wheel {name}: {source}"),
-            Self::MissingMember { member, name } => {
+            Self::MissingMember {
+                ref member,
+                ref name,
+            } => {
                 write!(f, "cannot read {member} in wheel {name}: no such member")
             }
             Self::MemberUtf8 {
-                member,
-                name,
-                source,
+                ref member,
+                ref name,
+                ref source,
             } => write!(f, "cannot read {member} in wheel {name}: {source}"),
-            Self::NativeInNoneAny { name, path } => {
+            Self::NativeInNoneAny { ref name, ref path } => {
                 write!(f, "wheel {name} is tagged none-any but contains {path}")
             }
-            Self::BuildOnlyFile { name, path } => {
+            Self::BuildOnlyFile { ref name, ref path } => {
                 write!(f, "wheel {name} ships build-only file {path}")
             }
-            Self::TagNotListed { name, tag } => write!(
+            Self::TagNotListed { ref name, ref tag } => write!(
                 f,
                 "wheel {name} is named {tag} but its WHEEL file does not list that tag"
             ),
-            Self::PurelibWithPlatform(name) => write!(
+            Self::PurelibWithPlatform(ref name) => write!(
                 f,
                 "wheel {name} has a platform tag but its WHEEL file says Root-Is-Purelib: true"
             ),
             Self::WrongPlatform {
-                name,
-                platforms,
-                path,
+                ref name,
+                ref platforms,
+                ref path,
             } => write!(f, "wheel {name} is tagged {platforms} but contains {path}"),
             Self::WrongAbi {
-                name,
-                abi,
-                path,
-                built,
+                ref name,
+                ref abi,
+                ref path,
+                ref built,
             } => write!(
                 f,
                 "wheel {name} is tagged {abi} but contains {path} built for {built}"
             ),
-            Self::PairMismatch(pair) => write!(
+            Self::PairMismatch(ref pair) => write!(
                 f,
                 "wheel {} is {} {} but sdist {} is {} {}",
                 pair.wheel,
@@ -212,44 +221,50 @@ impl fmt::Display for PypiError {
                 pair.sdist_project,
                 pair.sdist_version
             ),
-            Self::Wheelhouse(source) => write!(f, "{source}"),
-            Self::Copy { path, source } => {
+            Self::Wheelhouse(ref source) => write!(f, "{source}"),
+            Self::Copy {
+                ref path,
+                ref source,
+            } => {
                 write!(f, "cannot stage {}: {source}", path.display())
             }
-            Self::NoTrustedPublishing(url) => write!(
+            Self::NoTrustedPublishing(ref url) => write!(
                 f,
                 "trusted publishing is not available for {url}; set PYPI_API_TOKEN"
             ),
-            Self::HttpClient(source) => write!(f, "{source}"),
-            Self::IdentityRequest(source) => {
+            Self::HttpClient(ref source) => write!(f, "{source}"),
+            Self::IdentityRequest(ref source) => {
                 write!(f, "CI identity token request failed: {source}")
             }
             Self::IdentityNoValue => f.write_str("CI identity token response has no value"),
             Self::CrossRepo {
-                workflow_ref,
-                repository,
+                ref workflow_ref,
+                ref repository,
             } => write!(
                 f,
                 "PyPI trusted publishing does not accept a reusable workflow from another \
                  repository ({workflow_ref}); set PYPI_API_TOKEN or publish from a workflow in {repository}"
             ),
-            Self::Exchange(source) => write!(f, "token exchange failed: {source}"),
-            Self::ExchangeRefused { status, detail } => {
+            Self::Exchange(ref source) => write!(f, "token exchange failed: {source}"),
+            Self::ExchangeRefused {
+                ref status,
+                ref detail,
+            } => {
                 write!(f, "token exchange failed with HTTP {status}: {detail}")
             }
             Self::MissingCredentials => f.write_str(
                 "live upload needs PYPI_API_TOKEN or a trusted-publisher identity \
                  (ACTIONS_ID_TOKEN_REQUEST_URL and ACTIONS_ID_TOKEN_REQUEST_TOKEN); refusing",
             ),
-            Self::SignRun(source) => write!(f, "{source}"),
-            Self::SignFailed(exit) => write!(f, "pypi-attestations sign failed with {exit}"),
-            Self::NoAttestation(path) => {
+            Self::SignRun(ref source) => write!(f, "{source}"),
+            Self::SignFailed(ref exit) => write!(f, "pypi-attestations sign failed with {exit}"),
+            Self::NoAttestation(ref path) => {
                 write!(f, "pypi-attestations wrote no {}", path.display())
             }
-            Self::InvalidBaseline(baseline) => write!(f, "invalid api_baseline '{baseline}'"),
-            Self::TempDir(source) => write!(f, "{source}"),
-            Self::Griffe(source) => write!(f, "griffe: {source}"),
-            Self::ApiCheck(source) => write!(f, "{source}"),
+            Self::InvalidBaseline(ref baseline) => write!(f, "invalid api_baseline '{baseline}'"),
+            Self::TempDir(ref source) => write!(f, "{source}"),
+            Self::Griffe(ref source) => write!(f, "griffe: {source}"),
+            Self::ApiCheck(ref source) => write!(f, "{source}"),
         }
     }
 }
@@ -262,20 +277,20 @@ impl Error for PypiError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Basename(source)
-            | Self::OpenWheel { source, .. }
-            | Self::NotZip { source, .. }
-            | Self::ReadMember { source, .. }
-            | Self::Copy { source, .. }
-            | Self::TempDir(source) => Some(source),
-            Self::MemberUtf8 { source, .. } => Some(source),
-            Self::Wheelhouse(source) => Some(source),
-            Self::HttpClient(source) | Self::IdentityRequest(source) | Self::Exchange(source) => {
-                Some(source)
-            }
-            Self::SignRun(source) | Self::Griffe(source) => Some(source),
-            Self::ApiCheck(source) => Some(source),
+        match *self {
+            Self::Basename(ref source)
+            | Self::OpenWheel { ref source, .. }
+            | Self::NotZip { ref source, .. }
+            | Self::ReadMember { ref source, .. }
+            | Self::Copy { ref source, .. }
+            | Self::TempDir(ref source) => Some(source),
+            Self::MemberUtf8 { ref source, .. } => Some(source),
+            Self::Wheelhouse(ref source) => Some(source),
+            Self::HttpClient(ref source)
+            | Self::IdentityRequest(ref source)
+            | Self::Exchange(ref source) => Some(source),
+            Self::SignRun(ref source) | Self::Griffe(ref source) => Some(source),
+            Self::ApiCheck(ref source) => Some(source),
             Self::InvalidWheelName(_)
             | Self::InvalidSdistName(_)
             | Self::UnsupportedArtifact(_)
@@ -468,7 +483,7 @@ fn pypi_check_wheel_contents(wheel: &Path) -> Result<(), PypiError> {
         let lower = path.to_ascii_lowercase();
         let native = NATIVE_SUFFIXES.iter().any(|suffix| lower.ends_with(suffix));
         has_native |= native;
-        if native && let Some(tags_inner) = &tags {
+        if native && let Some(ref tags_inner) = tags {
             tags_inner.check_native(&name, path, &lower)?;
         }
         if none_any && NATIVE_SUFFIXES.iter().any(|suffix| lower.ends_with(suffix)) {
@@ -583,7 +598,8 @@ pub(crate) fn pypi_build_wheelhouse(
     let index_dir = house.join("simple-index").join(&project);
     path_io::create_dir_all(&index_dir).map_err(PypiError::Wheelhouse)?;
     let mut body = String::from("<!DOCTYPE html>\n<html><body>\n");
-    for (base, digest) in &entries {
+    for base_row in &entries {
+        let (ref base, ref digest) = *base_row;
         body.push_str(&format!(
             "<a href=\"../../{base}#sha256={digest}\">{base}</a><br/>\n"
         ));
@@ -1492,7 +1508,7 @@ mod tests {
         let (wheel, bad) = upload_fixture(dir, "pkg-2.0.tar.gz");
         assert_eq!(
             pypi_upload(&twine, &wheel, Some(&bad), &stage, "https://u", "tok", None),
-            1
+            1_i32
         );
         assert!(!argv.exists());
         let good = dir.join("pkg-1.0.tar.gz");
@@ -1507,7 +1523,7 @@ mod tests {
                 "tok",
                 None
             ),
-            0
+            0_i32
         );
         let lines = fs::read_to_string(&argv).expect("argv");
         let lines_next: Vec<&str> = lines.lines().collect();
@@ -1548,7 +1564,7 @@ mod tests {
             "tok",
             None,
         );
-        assert_eq!(code, 1);
+        assert_eq!(code, 1_i32);
         assert!(!marker.exists());
     }
 
@@ -1558,8 +1574,14 @@ mod tests {
             pypi_auth(|key| {
                 pairs
                     .iter()
-                    .find(|(name, _)| *name == key)
-                    .map_or(String::new(), |(_, value)| (*value).to_owned())
+                    .find(|name_row| {
+                        let (ref name, _) = **name_row;
+                        *name == key
+                    })
+                    .map_or(String::new(), |value_row| {
+                        let (_, ref value) = *value_row;
+                        (*value).to_owned()
+                    })
             })
         }
         let url = ("ACTIONS_ID_TOKEN_REQUEST_URL", "https://ci/token");
@@ -1609,7 +1631,7 @@ mod tests {
             "tok",
             Some(&signer),
         );
-        assert_eq!(code, 0);
+        assert_eq!(code, 0_i32);
         let lines = fs::read_to_string(&argv).expect("argv");
         let upload = lines.lines().nth(1).expect("upload line");
         let (files, attestations) = upload.split_once(" --attestations ").expect(upload);
@@ -1707,7 +1729,7 @@ mod tests {
             &token,
             None,
         );
-        assert_eq!(code, 0);
+        assert_eq!(code, 0_i32);
         let lines = fs::read_to_string(&argv).expect("argv");
         let upload = lines.lines().nth(1).expect("upload line");
         assert!(!upload.contains("--attestations"), "{upload}");

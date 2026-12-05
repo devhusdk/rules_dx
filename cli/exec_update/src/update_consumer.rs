@@ -31,6 +31,73 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+#[derive(Default)]
+struct Outcomes {
+    attempted: Vec<SetOutcome>,
+    details: BTreeMap<String, SetDetail>,
+}
+
+type GuardedFile = (String, Option<PathBuf>, Option<Vec<u8>>);
+
+struct CheckGuard {
+    files: Vec<GuardedFile>,
+}
+
+impl CheckGuard {
+    fn restore(self, workspace: &Path) -> Option<Vec<String>> {
+        let mut wrote = Vec::new();
+        for (rel, stored, before) in self.files {
+            let Some(stored_next) = stored else {
+                continue;
+            };
+            let now = workspace::resolve_target_in_workspace(workspace, &rel);
+            if now.as_ref().ok() != Some(&stored_next) {
+                let link = workspace.join(&rel);
+                if fs::symlink_metadata(&link)
+                    .is_ok_and(|metadata| metadata.file_type().is_symlink())
+                    && let Err(error) = fs::remove_file(&link)
+                {
+                    tracing::warn!(%error, path = %link.display(), "cannot remove the escaping link");
+                }
+                if let Some(ref bytes) = before
+                    && let Err(error) = dx_atomic_fs::write_atomic(&stored_next, bytes)
+                {
+                    tracing::warn!(%error, path = %stored_next.display(), "cannot restore the checked file");
+                }
+                wrote.push(rel);
+                continue;
+            }
+            if fs::read(&stored_next).ok() == before {
+                continue;
+            }
+            if let Err(error) = match before {
+                Some(ref bytes) => dx_atomic_fs::write_atomic(&stored_next, bytes),
+                None => fs::remove_file(&stored_next),
+            } {
+                tracing::warn!(%error, path = %stored_next.display(), "cannot restore the checked file");
+            }
+            wrote.push(rel);
+        }
+        (!wrote.is_empty()).then_some(wrote)
+    }
+
+    fn take(workspace: &Path, set: &ResolvedSet) -> Self {
+        let mut paths: Vec<&String> = set.manifests.iter().chain(set.locks.iter()).collect();
+        paths.sort();
+        paths.dedup();
+        Self {
+            files: paths
+                .into_iter()
+                .map(|rel| {
+                    let resolved = workspace::resolve_target_in_workspace(workspace, rel).ok();
+                    let before = resolved.as_ref().and_then(|path| fs::read(path).ok());
+                    (rel.clone(), resolved, before)
+                })
+                .collect(),
+        }
+    }
+}
+
 pub(super) fn execute_configured(
     invocation: &Invocation,
     env: Env<'_>,
@@ -128,12 +195,6 @@ pub(super) fn execute_configured(
     })
 }
 
-#[derive(Default)]
-struct Outcomes {
-    attempted: Vec<SetOutcome>,
-    details: BTreeMap<String, SetDetail>,
-}
-
 fn stop_of(gate: &mut SlotGate<'_>, code: i32) -> Stop {
     gate.busy.take().map_or(Stop::Signal(code), Stop::Busy)
 }
@@ -147,7 +208,10 @@ fn run_configured_target(
     invocation: &Invocation,
     gate: &mut SlotGate<'_>,
 ) -> Result<(), Stop> {
-    let Outcomes { attempted, details } = &mut *outcomes;
+    let Outcomes {
+        ref mut attempted,
+        ref mut details,
+    } = *outcomes;
     let mode = RunMode::of(invocation);
     let set = &target.set;
     let verb = mode.verb();
@@ -225,7 +289,7 @@ fn launch_all(
             return Err(stop_of(gate, code));
         }
         launched = launch(gate, runner, workspace, &run.argv, &run.env);
-        if !matches!(&launched, Ok(status) if status.code == Some(0)) {
+        if !matches!(&launched, Ok(status) if status.code == Some(0_i32)) {
             break;
         }
     }
@@ -322,7 +386,7 @@ fn precheck(
 }
 
 fn settings_status(error: &dependency_sets::DependencySetsError) -> SetStatus {
-    match error {
+    match *error {
         dependency_sets::DependencySetsError::UnsupportedSettings { .. }
         | dependency_sets::DependencySetsError::UnsupportedNpmLayout { .. }
         | dependency_sets::DependencySetsError::MissingPinnedLock { .. }
@@ -427,11 +491,15 @@ fn launch(
 ) -> io::Result<dx_process::ChildStatus> {
     let mut env_refs: Vec<(&str, &str)> = extra
         .iter()
-        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .map(|key_row| {
+            let (ref key, ref value) = *key_row;
+            (key.as_str(), value.as_str())
+        })
         .collect();
     let bazel = backend::runs_bazel(argv);
     let windows_env = if bazel { Vec::new() } else { windows_env() };
-    for (key, value) in &windows_env {
+    for key_row in &windows_env {
+        let (key, ref value) = *key_row;
         env_refs.push((key, value.as_str()));
     }
     if bazel {
@@ -454,7 +522,10 @@ fn run_staged(
     gate: &mut SlotGate<'_>,
 ) -> Result<(), Stop> {
     use dx_update::outcome::SetStatus;
-    let Outcomes { attempted, details } = outcomes;
+    let Outcomes {
+        ref mut attempted,
+        ref mut details,
+    } = *outcomes;
     let set = &target.set;
     let verb = mode.verb();
     let mut launch_tool = |argv: &[String], env: &[(String, String)]| {
@@ -490,7 +561,13 @@ fn run_staged(
                     current_line(set),
                 );
             } else {
-                let paths: Vec<&str> = differing.iter().map(|(rel, _)| rel.as_str()).collect();
+                let paths: Vec<&str> = differing
+                    .iter()
+                    .map(|rel_row| {
+                        let (ref rel, _) = *rel_row;
+                        rel.as_str()
+                    })
+                    .collect();
                 record_named(
                     attempted,
                     details,
@@ -525,67 +602,6 @@ fn run_staged(
     Ok(())
 }
 
-type GuardedFile = (String, Option<PathBuf>, Option<Vec<u8>>);
-
-struct CheckGuard {
-    files: Vec<GuardedFile>,
-}
-
-impl CheckGuard {
-    fn restore(self, workspace: &Path) -> Option<Vec<String>> {
-        let mut wrote = Vec::new();
-        for (rel, stored, before) in self.files {
-            let Some(stored_next) = stored else {
-                continue;
-            };
-            let now = workspace::resolve_target_in_workspace(workspace, &rel);
-            if now.as_ref().ok() != Some(&stored_next) {
-                let link = workspace.join(&rel);
-                if fs::symlink_metadata(&link)
-                    .is_ok_and(|metadata| metadata.file_type().is_symlink())
-                    && let Err(error) = fs::remove_file(&link)
-                {
-                    tracing::warn!(%error, path = %link.display(), "cannot remove the escaping link");
-                }
-                if let Some(bytes) = &before
-                    && let Err(error) = dx_atomic_fs::write_atomic(&stored_next, bytes)
-                {
-                    tracing::warn!(%error, path = %stored_next.display(), "cannot restore the checked file");
-                }
-                wrote.push(rel);
-                continue;
-            }
-            if fs::read(&stored_next).ok() == before {
-                continue;
-            }
-            if let Err(error) = match &before {
-                Some(bytes) => dx_atomic_fs::write_atomic(&stored_next, bytes),
-                None => fs::remove_file(&stored_next),
-            } {
-                tracing::warn!(%error, path = %stored_next.display(), "cannot restore the checked file");
-            }
-            wrote.push(rel);
-        }
-        (!wrote.is_empty()).then_some(wrote)
-    }
-
-    fn take(workspace: &Path, set: &ResolvedSet) -> Self {
-        let mut paths: Vec<&String> = set.manifests.iter().chain(set.locks.iter()).collect();
-        paths.sort();
-        paths.dedup();
-        Self {
-            files: paths
-                .into_iter()
-                .map(|rel| {
-                    let resolved = workspace::resolve_target_in_workspace(workspace, rel).ok();
-                    let before = resolved.as_ref().and_then(|path| fs::read(path).ok());
-                    (rel.clone(), resolved, before)
-                })
-                .collect(),
-        }
-    }
-}
-
 fn display_summary(resolved: &[ResolvedTarget], mode: RunMode) -> String {
     let command = match mode {
         RunMode::Update => "Running update for",
@@ -593,9 +609,9 @@ fn display_summary(resolved: &[ResolvedTarget], mode: RunMode) -> String {
     };
     let mut parts = Vec::new();
     for target in resolved {
-        match &target.request {
+        match target.request {
             Selection::Full => parts.push(target.set.name.clone()),
-            Selection::Packages(packages) => {
+            Selection::Packages(ref packages) => {
                 for package in packages {
                     parts.push(format!("{}:{package}", target.set.name));
                 }
@@ -614,9 +630,9 @@ fn pinned_line(set: &ResolvedSet) -> String {
 }
 
 fn success_line(set: &ResolvedSet, request: &Selection) -> String {
-    match request {
+    match *request {
         Selection::Full => format!("updated {} ({})", set.name, set.locks.join(", ")),
-        Selection::Packages(packages) => {
+        Selection::Packages(ref packages) => {
             let selections: Vec<String> = packages
                 .iter()
                 .map(|package| format!("{}:{package}", set.name))

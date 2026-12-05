@@ -66,8 +66,14 @@ impl Secrets {
     pub(crate) fn get(&self, key: &str) -> &str {
         self.0
             .iter()
-            .find(|(name, _)| *name == key)
-            .map_or("", |(_, value)| value.as_str())
+            .find(|name_row| {
+                let (name, _) = **name_row;
+                name == key
+            })
+            .map_or("", |value_row| {
+                let (_, ref value) = *value_row;
+                value.as_str()
+            })
     }
 }
 
@@ -261,8 +267,9 @@ fn minimal_env(keep: &[&str], extra: &[(&str, &str)]) -> BTreeMap<String, String
             let _unused4 = env.insert(key_next.to_owned(), value_next.to_owned());
         }
     }
-    for (key, value) in extra {
-        let _unused3 = env.insert((*key).to_owned(), (*value).to_owned());
+    for key_row in extra {
+        let (ref key, value) = *key_row;
+        let _unused3 = env.insert((*key).to_owned(), value.to_owned());
     }
     env
 }
@@ -488,7 +495,7 @@ mod tests {
     fn publisher_output_never_shows_the_secret() {
         let out = Captured {
             command: "publisher".to_owned(),
-            code: Some(0),
+            code: Some(0_i32),
             stdout: b"key-sekret\n".to_vec(),
             stderr: b"err key-sekret\n".to_vec(),
         };
@@ -601,8 +608,14 @@ mod tests {
     fn lookup<'src>(vars: &'src [(&'src str, &'src str)]) -> impl Fn(&str) -> String + 'src {
         move |key| {
             vars.iter()
-                .find(|(name, _)| *name == key)
-                .map(|(_, value)| (*value).to_owned())
+                .find(|name_row| {
+                    let (ref name, _) = **name_row;
+                    *name == key
+                })
+                .map(|value_row| {
+                    let (_, ref value) = *value_row;
+                    (*value).to_owned()
+                })
                 .unwrap_or_default()
         }
     }

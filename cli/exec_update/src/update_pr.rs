@@ -43,6 +43,17 @@ pub(crate) const CODE_UPDATE_PR_LOOKUP: &str = "update_pr_lookup_failed";
 pub(super) const BOT_NAME: &str = "github-actions[bot]";
 pub(super) const BOT_EMAIL: &str = "41898282+github-actions[bot]@users.noreply.github.com";
 
+const DEFAULT_MIN_AGE: u32 = 7;
+
+const DEFAULT_MAX_PRS: usize = 5;
+
+const NETWORK_TIMEOUT: Duration = Duration::from_secs(600);
+pub(super) const WORKFLOW_SKIP: &str = "skipped: token cannot push workflow files";
+
+pub(super) const ACTIONS_PR_REFUSAL: &str = "not permitted to create or approve pull requests";
+
+const AUTO_MERGE_HINT: &str = "turn on Allow auto-merge or pass --automerge=none";
+
 pub(crate) struct Tools {
     pub forge: Box<dyn Forge>,
     pub git: PathBuf,
@@ -58,9 +69,6 @@ impl Tools {
     }
 }
 
-const DEFAULT_MIN_AGE: u32 = 7;
-const DEFAULT_MAX_PRS: usize = 5;
-
 struct Rules {
     automerge: Option<Level>,
     max_prs: usize,
@@ -72,6 +80,59 @@ type Step<'input> = dyn FnMut(&[String]) -> Result<(), DxError> + 'input;
 struct Outcome {
     branch: String,
     result: Result<String, DxError>,
+}
+
+struct Advisories<'input> {
+    ecosystems: &'input BTreeMap<String, Ecosystem>,
+    errors: Vec<LookupError>,
+    loaded: BTreeMap<&'static str, Vec<Advisory>>,
+    today: String,
+    workspace: &'input Path,
+}
+
+impl Advisories<'_> {
+    fn fixed(&mut self, candidate: &Candidate) -> bool {
+        let Some(family) = self
+            .ecosystems
+            .get(&candidate.set)
+            .and_then(|ecosystem| ecosystem.advisory_family())
+        else {
+            return false;
+        };
+        let advisories = self.loaded.entry(family).or_insert_with(|| {
+            let base = advisory::source_base();
+            dx_exec_audit::load_advisories(
+                self.workspace,
+                family,
+                &candidate.set,
+                &self.today,
+                false,
+                base.as_deref(),
+            )
+            .unwrap_or_else(|error| {
+                self.errors.push(LookupError {
+                    set: candidate.set.clone(),
+                    package: candidate.package.clone(),
+                    reason: error.to_string(),
+                });
+                Vec::new()
+            })
+        });
+        vuln::fixes_advisory(
+            advisories,
+            &candidate.package,
+            &candidate.current,
+            &candidate.latest,
+        )
+    }
+}
+
+struct Target<'input> {
+    base: &'input str,
+    existing: Option<u64>,
+    locks: &'input [String],
+    rules: &'input Rules,
+    sha: &'input str,
 }
 
 pub(crate) fn execute_update_pr(
@@ -192,7 +253,7 @@ fn run(
                 edit_commit_json,
             },
         );
-        if code == 0 {
+        if code == 0_i32 {
             return Ok(());
         }
         Err(step_failure(words, code, &step_err, &step_out))
@@ -204,51 +265,6 @@ fn run(
         }
     };
     report_outcomes(out, err, &outcomes, &found.errors, json)
-}
-
-struct Advisories<'input> {
-    ecosystems: &'input BTreeMap<String, Ecosystem>,
-    errors: Vec<LookupError>,
-    loaded: BTreeMap<&'static str, Vec<Advisory>>,
-    today: String,
-    workspace: &'input Path,
-}
-
-impl Advisories<'_> {
-    fn fixed(&mut self, candidate: &Candidate) -> bool {
-        let Some(family) = self
-            .ecosystems
-            .get(&candidate.set)
-            .and_then(|ecosystem| ecosystem.advisory_family())
-        else {
-            return false;
-        };
-        let advisories = self.loaded.entry(family).or_insert_with(|| {
-            let base = advisory::source_base();
-            dx_exec_audit::load_advisories(
-                self.workspace,
-                family,
-                &candidate.set,
-                &self.today,
-                false,
-                base.as_deref(),
-            )
-            .unwrap_or_else(|error| {
-                self.errors.push(LookupError {
-                    set: candidate.set.clone(),
-                    package: candidate.package.clone(),
-                    reason: error.to_string(),
-                });
-                Vec::new()
-            })
-        });
-        vuln::fixes_advisory(
-            advisories,
-            &candidate.package,
-            &candidate.current,
-            &candidate.latest,
-        )
-    }
 }
 
 fn step_failure(words: &[String], code: i32, step_err: &[u8], step_out: &[u8]) -> DxError {
@@ -399,7 +415,7 @@ fn build_items(
         };
         let mut candidate_owned = candidate.clone();
         let mut untagged = false;
-        if let (Some(repo), None) = (&candidate_owned.repo, &candidate_owned.tags) {
+        if let (Some(repo), None) = (candidate_owned.repo.as_ref(), candidate_owned.tags.as_ref()) {
             let listing = listings.entry(repo.clone()).or_insert_with(|| {
                 let url = format!("https://github.com/{repo}");
                 program(
@@ -434,13 +450,12 @@ pub(super) fn tail(text: &str) -> String {
         .unwrap_or_default()
         .to_owned()
 }
-
 fn emit(out: &mut dyn Write, outcomes: &[Outcome], json: bool, exit: i32) -> Result<(), i32> {
     if outcomes.is_empty() && !json {
         return check_stdout_write(writeln!(out, "nothing is outdated"));
     }
     for outcome in outcomes {
-        match (&outcome.result, json) {
+        match (outcome.result.as_ref(), json) {
             (Ok(message), true) => emit_built(
                 out,
                 notice_event(&NoticeEvent {
@@ -472,7 +487,7 @@ fn emit(out: &mut dyn Write, outcomes: &[Outcome], json: bool, exit: i32) -> Res
             Ok(command_finished(
                 exit,
                 &FinishedCounts {
-                    results_complete: Some(exit == 0),
+                    results_complete: Some(exit == 0_i32),
                     ..FinishedCounts::default()
                 },
             )),
@@ -480,8 +495,6 @@ fn emit(out: &mut dyn Write, outcomes: &[Outcome], json: bool, exit: i32) -> Res
     }
     Ok(())
 }
-
-const NETWORK_TIMEOUT: Duration = Duration::from_secs(600);
 
 pub(super) fn program(program: &Path, root: &Path, args: &[&str]) -> Result<String, DxError> {
     let label = format!("{} {}", program.display(), args.join(" "));
@@ -503,11 +516,6 @@ pub(super) fn program(program: &Path, root: &Path, args: &[&str]) -> Result<Stri
         | RunError::OutputTooLarge { .. }) => DxError::infra(format!("{label}: {other}")),
     })
 }
-
-pub(super) const WORKFLOW_SKIP: &str = "skipped: token cannot push workflow files";
-
-pub(super) const ACTIONS_PR_REFUSAL: &str = "not permitted to create or approve pull requests";
-const AUTO_MERGE_HINT: &str = "turn on Allow auto-merge or pass --automerge=none";
 
 pub(super) fn enable_auto_merge(forge: &dyn Forge, number: u64) -> String {
     match forge.set_auto_merge(number, true) {
@@ -572,9 +580,16 @@ fn publish(
     }
     let sha = git(&["rev-parse", "HEAD"])?.trim().to_owned();
     let mut open = open_update_prs(tools, &base)?;
-    let heads: Vec<String> = open.iter().map(|(_, head)| head.clone()).collect();
+    let heads: Vec<String> = open
+        .iter()
+        .map(|head_row| {
+            let (_, ref head) = *head_row;
+            head.clone()
+        })
+        .collect();
     let plans_next = leave_out(plans, &heads);
-    let (stale, kept): (Vec<_>, Vec<_>) = open.drain(..).partition(|(_, head)| {
+    let (stale, kept): (Vec<_>, Vec<_>) = open.drain(..).partition(|head_row| {
+        let (_, ref head) = *head_row;
         scope.covers(head)
             && !plans_next
                 .iter()
@@ -585,8 +600,14 @@ fn publish(
     for group in &plans_next {
         let existing = open
             .iter()
-            .find(|(_, head)| *head == group.branch)
-            .map(|(number, _)| *number);
+            .find(|head_row| {
+                let (_, ref head) = **head_row;
+                *head == group.branch
+            })
+            .map(|number_row| {
+                let (ref number, _) = *number_row;
+                *number
+            });
         if existing.is_none() && open.len() >= rules.max_prs {
             outcomes.push(Outcome {
                 branch: group.branch.clone(),
@@ -629,14 +650,6 @@ fn publish(
         });
     }
     Ok(outcomes)
-}
-
-struct Target<'input> {
-    base: &'input str,
-    existing: Option<u64>,
-    locks: &'input [String],
-    rules: &'input Rules,
-    sha: &'input str,
 }
 
 pub(super) fn open_update_prs(tools: &Tools, base: &str) -> Result<Vec<(u64, String)>, DxError> {
@@ -817,10 +830,6 @@ mod tests {
     use std::fs::OpenOptions;
     use std::fs::Permissions;
 
-    fn manifest_of(ecosystem: Ecosystem) -> &'static str {
-        ecosystem.manifest_name()
-    }
-
     struct Recorder {
         fail: Option<(String, String)>,
         listing: serde_json::Value,
@@ -835,8 +844,10 @@ mod tests {
                 .open(&self.log)
                 .expect("log");
             writeln!(log, "{line}").expect("log line");
-            match &self.fail {
-                Some((failing, message)) if failing == sub => Err(DxError::failure(message)),
+            match self.fail {
+                Some((ref failing, ref message)) if failing == sub => {
+                    Err(DxError::failure(message))
+                }
                 Some(_) | None => Ok(()),
             }
         }
@@ -910,6 +921,10 @@ mod tests {
         origin: PathBuf,
         tools: Tools,
         work: PathBuf,
+    }
+
+    fn manifest_of(ecosystem: Ecosystem) -> &'static str {
+        ecosystem.manifest_name()
     }
 
     fn fixture(list_output: &str) -> Fixture {
@@ -1602,7 +1617,7 @@ mod tests {
     fn run_with_dir_registries_closes_stale_when_current() {
         let (code, out, err, argv) =
             run_crates_with_open_pr(Some("{\"vers\":\"1.0.0\",\"yanked\":false}\n"), false);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert!(out.contains("closed #5"), "{out}");
         assert!(argv.contains("pr close 5"));
     }
@@ -1610,7 +1625,7 @@ mod tests {
     #[test]
     fn a_failed_lookup_keeps_the_open_pull_request() {
         let (code, out, err, argv) = run_crates_with_open_pr(None, false);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(
             err.contains("update_pr_lookup_failed: crates:serde"),
             "{err}"
@@ -1625,7 +1640,7 @@ mod tests {
             Some("{\"vers\":\"1.0.0\",\"yanked\":false}\n{\"vers\":\"2.0.0\",\"yanked\":false}\n"),
             false,
         );
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert!(out.contains("skipped crates:serde"), "{out}");
         assert!(argv.contains("pr list"), "{argv}");
         assert!(!argv.contains("pr close"), "{argv}");
@@ -1643,13 +1658,15 @@ mod tests {
         let fx = fixture("[]");
         let harness = TestEnv::new("update-pr-all");
         let root = &harness.workspace;
-        for (name, text) in files {
+        for name_row in files {
+            let (ref name, ref text) = *name_row;
             let path = root.join(name);
             fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
             fs::write(path, text).expect("write");
         }
         let registry = harness.temp.join("registry");
-        for (name, text) in mirror {
+        for name_row in mirror {
+            let (ref name, ref text) = *name_row;
             let path = registry.join(name);
             fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
             fs::write(path, text).expect("write");

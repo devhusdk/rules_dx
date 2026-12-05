@@ -48,6 +48,16 @@ const PINS_SELECTOR: &str = pins::SET;
 const BCR_NEWEST_SELECTOR: &str = "bcr:newest";
 const BCR_NEWEST_FILE: &str = "core/modules/bcr_newest.json";
 
+const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
+
+const MANIFEST_ACCEPT: &str = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json";
+
+const ARCHIVE_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
+
+const DOCUMENT_LIMIT: u64 = 10 * 1024 * 1024;
+
+const COMMAND_MODE: &str = "default";
+
 #[derive(Debug, Default, Eq, PartialEq)]
 pub(super) struct Builtins {
     actions: Option<Vec<String>>,
@@ -68,6 +78,112 @@ impl Builtins {
 
     pub(super) fn selects_all_pins(&self) -> bool {
         self.pins.as_ref().is_some_and(Vec::is_empty)
+    }
+}
+
+pub(super) struct Collected {
+    pub ecosystems: BTreeMap<String, Ecosystem>,
+    pub found: Findings,
+    pub registries: BTreeMap<String, Registry>,
+    pub unsupported: Vec<String>,
+}
+
+#[derive(Default)]
+struct Acc {
+    ecosystems: BTreeMap<String, Ecosystem>,
+    found: Findings,
+    read_errors: Vec<LookupError>,
+    registries: BTreeMap<String, Registry>,
+    unsupported: Vec<String>,
+}
+
+#[derive(Clone, Copy)]
+struct Ctx<'src> {
+    fetch: &'src dyn Fetch,
+    name: &'src str,
+    only: &'src [String],
+    prereleases: bool,
+    target: &'src dependency_sets::ResolvedTarget,
+    workspace: &'src Path,
+}
+
+pub(super) struct DirFetch(pub PathBuf);
+
+impl Fetch for DirFetch {
+    fn digest(&self, url: &str) -> Result<String, DxError> {
+        self.get(url).map(|text| text.trim().to_owned())
+    }
+
+    fn download_sha256(&self, url: &str) -> Result<String, DxError> {
+        let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+        fs::read(self.0.join(rest))
+            .map(|bytes| dx_digest::sha256_hex(&bytes))
+            .map_err(|error| fixture_error(url, &error))
+    }
+
+    fn get(&self, url: &str) -> Result<String, DxError> {
+        let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+        let path: &Path = &self.0.join(rest);
+        fs::read_to_string(path).map_err(|error| fixture_error(url, &error))
+    }
+}
+
+struct HttpFetch(Result<dx_http::Client, dx_http::Error>, Option<String>);
+
+impl HttpFetch {
+    fn client(&self) -> Result<&dx_http::Client, DxError> {
+        self.0.as_ref().map_err(|error| http_error(error.clone()))
+    }
+
+    fn new() -> Self {
+        Self(
+            dx_http::Client::new(http_settings(true)),
+            dx_process::github_token(),
+        )
+    }
+}
+
+impl Fetch for HttpFetch {
+    fn digest(&self, url: &str) -> Result<String, DxError> {
+        let headers = self
+            .client()?
+            .head(url, &[("Accept", MANIFEST_ACCEPT)])
+            .map_err(http_error)?;
+        headers
+            .get("docker-content-digest")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned)
+            .ok_or_else(|| DxError::failure("no Docker-Content-Digest header"))
+    }
+
+    fn download_sha256(&self, url: &str) -> Result<String, DxError> {
+        self.client()?
+            .sha256(url, &[], ARCHIVE_LIMIT)
+            .map_err(|error| match error {
+                dx_http::Error::Status {
+                    code,
+                    url: url_next,
+                } => DxError::failure(format!("HTTP {code} for {url_next}")),
+                other @ (dx_http::Error::Config(_)
+                | dx_http::Error::Blocked(_)
+                | dx_http::Error::Transport { .. }
+                | dx_http::Error::TooLarge { .. }
+                | dx_http::Error::Write { .. }) => http_error(other),
+            })
+    }
+
+    fn get(&self, url: &str) -> Result<String, DxError> {
+        let auth = github_auth(url, self.1.as_deref());
+        let headers: Vec<(&str, &str)> = match auth {
+            Some((name, ref value)) => vec![
+                (name, value.as_str()),
+                ("Accept", "application/vnd.github+json"),
+            ],
+            None => Vec::new(),
+        };
+        self.client()?
+            .text(url, &headers, DOCUMENT_LIMIT)
+            .map_err(http_error)
     }
 }
 
@@ -245,8 +361,6 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &dyn Fetch) -> i32 {
     exit
 }
 
-const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
-
 fn opam_snapshot_dir(workspace: &Path) -> Result<PathBuf, DxError> {
     if let Some(dir) = env::var_os(OPAM_SNAPSHOT_ENV) {
         return Ok(PathBuf::from(dir));
@@ -288,13 +402,6 @@ fn opam_snapshot_dir(workspace: &Path) -> Result<PathBuf, DxError> {
     }
 }
 
-pub(super) struct Collected {
-    pub ecosystems: BTreeMap<String, Ecosystem>,
-    pub found: Findings,
-    pub registries: BTreeMap<String, Registry>,
-    pub unsupported: Vec<String>,
-}
-
 fn hub_name(
     lookup: Result<&'static str, dx_adopt::AdoptError>,
     set: &str,
@@ -313,25 +420,6 @@ fn hub_name(
     }
 }
 
-#[derive(Default)]
-struct Acc {
-    ecosystems: BTreeMap<String, Ecosystem>,
-    found: Findings,
-    read_errors: Vec<LookupError>,
-    registries: BTreeMap<String, Registry>,
-    unsupported: Vec<String>,
-}
-
-#[derive(Clone, Copy)]
-struct Ctx<'src> {
-    fetch: &'src dyn Fetch,
-    name: &'src str,
-    only: &'src [String],
-    prereleases: bool,
-    target: &'src dependency_sets::ResolvedTarget,
-    workspace: &'src Path,
-}
-
 pub(super) fn collect(
     workspace: &Path,
     resolved: &[dependency_sets::ResolvedTarget],
@@ -342,9 +430,9 @@ pub(super) fn collect(
     let mut acc = Acc::default();
     run_builtins(builtins, workspace, fetch, &mut acc.found);
     for target in resolved {
-        let only: &[String] = match &target.request {
+        let only: &[String] = match target.request {
             Selection::Full => &[],
-            Selection::Packages(names) => names,
+            Selection::Packages(ref names) => names,
         };
         let name = target.set.name.as_str();
         let _unused1 = acc.ecosystems.insert(name.to_owned(), target.set.ecosystem);
@@ -887,7 +975,7 @@ fn read_texts(
 }
 
 fn run_builtins(builtins: &Builtins, workspace: &Path, fetch: &dyn Fetch, found: &mut Findings) {
-    if let Some(only) = &builtins.actions {
+    if let Some(ref only) = builtins.actions {
         let mut flows = Vec::new();
         for path in gha::list_workflows(workspace).unwrap_or_default() {
             if let Ok(text) = fs::read_to_string(workspace.join(&path)) {
@@ -899,7 +987,7 @@ fn run_builtins(builtins: &Builtins, workspace: &Path, fetch: &dyn Fetch, found:
             github::actions(&flows, only, github::DEFAULT_BASE, fetch),
         );
     }
-    if let Some(only) = &builtins.containers
+    if let Some(ref only) = builtins.containers
         && let Ok(text) = fs::read_to_string(workspace.join("MODULE.bazel"))
     {
         match dx_module_bazel::ModuleFile::parse(&text) {
@@ -911,7 +999,7 @@ fn run_builtins(builtins: &Builtins, workspace: &Path, fetch: &dyn Fetch, found:
             }),
         }
     }
-    if let Some(only) = &builtins.pins {
+    if let Some(ref only) = builtins.pins {
         let listed = pins::listed(workspace);
         let paths: Vec<String> = if only.is_empty() {
             listed
@@ -1084,7 +1172,6 @@ fn emit_json(
         )),
     )
 }
-
 fn overridden_message(over: &Overridden) -> String {
     format!(
         "{} asks for {}, but the lock resolved {}",
@@ -1160,27 +1247,6 @@ fn emit_text(
     update_unused::emit_missing_text(out, missing)
 }
 
-pub(super) struct DirFetch(pub PathBuf);
-
-impl Fetch for DirFetch {
-    fn digest(&self, url: &str) -> Result<String, DxError> {
-        self.get(url).map(|text| text.trim().to_owned())
-    }
-
-    fn download_sha256(&self, url: &str) -> Result<String, DxError> {
-        let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-        fs::read(self.0.join(rest))
-            .map(|bytes| dx_digest::sha256_hex(&bytes))
-            .map_err(|error| fixture_error(url, &error))
-    }
-
-    fn get(&self, url: &str) -> Result<String, DxError> {
-        let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-        let path: &Path = &self.0.join(rest);
-        fs::read_to_string(path).map_err(|error| fixture_error(url, &error))
-    }
-}
-
 fn fixture_error(url: &str, error: &io::Error) -> DxError {
     if error.kind() == ErrorKind::NotFound {
         DxError::failure("HTTP 404")
@@ -1188,13 +1254,6 @@ fn fixture_error(url: &str, error: &io::Error) -> DxError {
         DxError::from_io(format!("cannot read the registry fixture for {url}"), error)
     }
 }
-
-struct HttpFetch(Result<dx_http::Client, dx_http::Error>, Option<String>);
-
-const MANIFEST_ACCEPT: &str = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json";
-
-const ARCHIVE_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
-const DOCUMENT_LIMIT: u64 = 10 * 1024 * 1024;
 
 fn http_settings(https_only: bool) -> dx_http::Settings {
     dx_http::Settings {
@@ -1215,65 +1274,6 @@ fn http_error(error: dx_http::Error) -> DxError {
         | dx_http::Error::Write { .. }) => DxError::infra(other.to_string()),
     }
 }
-
-impl HttpFetch {
-    fn client(&self) -> Result<&dx_http::Client, DxError> {
-        self.0.as_ref().map_err(|error| http_error(error.clone()))
-    }
-
-    fn new() -> Self {
-        Self(
-            dx_http::Client::new(http_settings(true)),
-            dx_process::github_token(),
-        )
-    }
-}
-
-impl Fetch for HttpFetch {
-    fn digest(&self, url: &str) -> Result<String, DxError> {
-        let headers = self
-            .client()?
-            .head(url, &[("Accept", MANIFEST_ACCEPT)])
-            .map_err(http_error)?;
-        headers
-            .get("docker-content-digest")
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned)
-            .ok_or_else(|| DxError::failure("no Docker-Content-Digest header"))
-    }
-
-    fn download_sha256(&self, url: &str) -> Result<String, DxError> {
-        self.client()?
-            .sha256(url, &[], ARCHIVE_LIMIT)
-            .map_err(|error| match error {
-                dx_http::Error::Status {
-                    code,
-                    url: url_next,
-                } => DxError::failure(format!("HTTP {code} for {url_next}")),
-                other @ (dx_http::Error::Config(_)
-                | dx_http::Error::Blocked(_)
-                | dx_http::Error::Transport { .. }
-                | dx_http::Error::TooLarge { .. }
-                | dx_http::Error::Write { .. }) => http_error(other),
-            })
-    }
-
-    fn get(&self, url: &str) -> Result<String, DxError> {
-        let auth = github_auth(url, self.1.as_deref());
-        let headers: Vec<(&str, &str)> = match &auth {
-            Some((name, value)) => vec![
-                (*name, value.as_str()),
-                ("Accept", "application/vnd.github+json"),
-            ],
-            None => Vec::new(),
-        };
-        self.client()?
-            .text(url, &headers, DOCUMENT_LIMIT)
-            .map_err(http_error)
-    }
-}
-
-const COMMAND_MODE: &str = "default";
 
 fn stack_lock_errors(set: &str, locks: &[String]) -> Vec<LookupError> {
     locks
@@ -1332,6 +1332,9 @@ mod tests {
     use std::process;
     use std::thread;
 
+    const NOT_FOUND: &str =
+        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
     fn serve_once(response: &'static str) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/x", listener.local_addr().unwrap());
@@ -1369,9 +1372,6 @@ mod tests {
         };
         HttpFetch(dx_http::Client::with_env(settings, |_| None), None)
     }
-
-    const NOT_FOUND: &str =
-        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 
     #[test]
     fn http_fetch_reports_404_as_http_404() {

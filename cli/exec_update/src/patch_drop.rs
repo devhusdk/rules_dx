@@ -15,10 +15,6 @@ pub(crate) struct PatchDrops {
     patched: BTreeSet<(String, String)>,
 }
 
-fn key(candidate: &Candidate) -> (String, String) {
-    (candidate.set.clone(), candidate.package.clone())
-}
-
 impl PatchDrops {
     pub(crate) fn drop_fixed(&self, root: &Path, candidate: &Candidate) -> Result<(), DxError> {
         for patch in self.fixed.get(&key(candidate)).into_iter().flatten() {
@@ -52,6 +48,10 @@ impl PatchDrops {
     pub(crate) fn urgent(&self, candidate: &Candidate) -> bool {
         self.fixed.contains_key(&key(candidate))
     }
+}
+
+fn key(candidate: &Candidate) -> (String, String) {
+    (candidate.set.clone(), candidate.package.clone())
 }
 
 fn edit(
@@ -99,11 +99,17 @@ pub(crate) fn find(
         .collect();
     drops.patched = patched
         .iter()
-        .map(|(candidate, _)| key(candidate))
+        .map(|candidate_row| {
+            let (candidate, _) = *candidate_row;
+            key(candidate)
+        })
         .collect();
     let paths: Vec<String> = patched
         .iter()
-        .flat_map(|(_, patches)| patches.iter().map(|patch| patch.path.clone()))
+        .flat_map(|patches_row| {
+            let (_, patches) = *patches_row;
+            patches.iter().map(|patch| patch.path.clone())
+        })
         .collect();
     if paths.is_empty() {
         return (drops, Ok(()));
@@ -161,11 +167,18 @@ pub fn released_in_bumps(
     if bumped.is_empty() {
         return Ok(bumped);
     }
-    let paths: Vec<String> = bumped.iter().map(|(patch, _)| patch.path.clone()).collect();
+    let paths: Vec<String> = bumped
+        .iter()
+        .map(|patch_row| {
+            let (ref patch, _) = *patch_row;
+            patch.path.clone()
+        })
+        .collect();
     let released = released_patches(runner, workspace, temp, &paths)?;
     Ok(bumped
         .into_iter()
-        .filter(|(patch, version)| {
+        .filter(|patch_row| {
+            let (ref patch, ref version) = *patch_row;
             released
                 .get(&patch.path)
                 .is_some_and(|tags| patch_fix::fixed_in(tags, version))
@@ -194,7 +207,7 @@ fn released_patches(
     let status = runner
         .run(&argv, workspace, &[])
         .map_err(|error| DxError::from_io(format!("cannot run {target}"), &error))?;
-    if status.code != Some(0) {
+    if status.code != Some(0_i32) {
         let how = status
             .code
             .map_or_else(|| "on a signal".to_owned(), |code| code.to_string());

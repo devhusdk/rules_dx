@@ -29,13 +29,16 @@ pub(crate) enum ScanError {
 
 impl fmt::Display for ScanError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Audit(source) => write!(f, "{source}"),
-            Self::Run { binary, source } => {
+        match *self {
+            Self::Audit(ref source) => write!(f, "{source}"),
+            Self::Run {
+                ref binary,
+                ref source,
+            } => {
                 write!(f, "cannot run {}: {source}", binary.display())
             }
-            Self::TrivyFailed { stderr } => write!(f, "trivy failed: {stderr}"),
-            Self::Policy(source) => write!(f, "{source}"),
+            Self::TrivyFailed { ref stderr } => write!(f, "trivy failed: {stderr}"),
+            Self::Policy(ref source) => write!(f, "{source}"),
         }
     }
 }
@@ -48,10 +51,10 @@ impl Error for ScanError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Audit(source) => Some(source),
-            Self::Run { source, .. } => Some(source),
-            Self::Policy(source) => Some(source),
+        match *self {
+            Self::Audit(ref source) => Some(source),
+            Self::Run { ref source, .. } => Some(source),
+            Self::Policy(ref source) => Some(source),
             Self::TrivyFailed { .. } => None,
         }
     }
@@ -335,20 +338,26 @@ mod tests {
         let layout = Path::new("layout");
         assert_eq!(
             scan_and_report(layout, &checks, |_| Ok(REPORT.to_owned())),
-            1
+            1_i32
         );
-        assert_eq!(scan_and_report(layout, &checks, |_| Ok("{}".to_owned())), 0);
+        assert_eq!(
+            scan_and_report(layout, &checks, |_| Ok("{}".to_owned())),
+            0_i32
+        );
         assert_eq!(
             scan_and_report(layout, &checks, |_| Err(ScanError::TrivyFailed {
                 stderr: "no trivy".to_owned()
             })),
-            1
+            1_i32
         );
         let warn = OciChecks {
             scan: ScanMode::Warn,
             ..checks
         };
-        assert_eq!(scan_and_report(layout, &warn, |_| Ok(REPORT.to_owned())), 0);
+        assert_eq!(
+            scan_and_report(layout, &warn, |_| Ok(REPORT.to_owned())),
+            0_i32
+        );
     }
 
     fn scan_recorded(security: Option<&str>) -> Vec<ImageFinding> {

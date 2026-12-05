@@ -26,6 +26,25 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 
+const EDIT_VERB: dep_edit::EditVerb = dep_edit::EditVerb {
+    command: "update",
+    noun: "widen",
+    notice_code: CODE_UPDATE_WIDENED,
+    failure_code: CODE_UPDATE_WIDEN_FAILED,
+    noop_note: "pinned module lock; no-op success",
+};
+
+enum WidenFailure {
+    Failed(DxError),
+    Missing(String),
+}
+
+impl From<DxError> for WidenFailure {
+    fn from(error: DxError) -> Self {
+        Self::Failed(error)
+    }
+}
+
 pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i32 {
     debug_assert!(
         invocation.edits_version(),
@@ -49,7 +68,7 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
         Ok(_) => {}
         Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
     }
-    let [selector, version] = invocation.targets.as_slice() else {
+    let [ref selector, ref version] = *invocation.targets.as_slice() else {
         return pre_exec(
             invocation.output,
             out,
@@ -120,7 +139,10 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
             );
         }
     };
-    if planned.iter().all(|(_, _, changed)| !changed) {
+    if planned.iter().all(|changed_row| {
+        let (_, _, ref changed) = *changed_row;
+        !changed
+    }) {
         return emit_update_no_change(invocation, out, &request, &planned, verbose);
     }
     apply_widen(
@@ -166,12 +188,18 @@ fn apply_widen(
     }
     let changed: Vec<(String, String)> = planned
         .into_iter()
-        .filter(|(_, _, changed)| *changed)
+        .filter(|changed_row| {
+            let (_, _, ref changed) = *changed_row;
+            *changed
+        })
         .map(|(manifest, text, _)| (manifest, text))
         .collect();
     let manifest = changed
         .iter()
-        .map(|(manifest, _)| manifest.as_str())
+        .map(|manifest_row| {
+            let (ref manifest, _) = *manifest_row;
+            manifest.as_str()
+        })
         .collect::<Vec<_>>()
         .join(", ");
     let edit = dep_edit::DepEdit {
@@ -246,14 +274,6 @@ fn build_request(
     Ok(request_inner)
 }
 
-const EDIT_VERB: dep_edit::EditVerb = dep_edit::EditVerb {
-    command: "update",
-    noun: "widen",
-    notice_code: CODE_UPDATE_WIDENED,
-    failure_code: CODE_UPDATE_WIDEN_FAILED,
-    noop_note: "pinned module lock; no-op success",
-};
-
 fn configured_request(
     invocation: &Invocation,
     out: &mut dyn Write,
@@ -265,7 +285,7 @@ fn configured_request(
     else {
         return Ok(None);
     };
-    let [selector, version] = invocation.targets.as_slice() else {
+    let [ref selector, ref version] = *invocation.targets.as_slice() else {
         return Ok(None);
     };
     UpdateRequest::parse_configured_set(
@@ -321,7 +341,8 @@ fn check_edit(
         }
     };
     let mut drifted: Vec<String> = Vec::new();
-    for (manifest, widened, _) in &planned {
+    for manifest_row in &planned {
+        let (ref manifest, ref widened, _) = *manifest_row;
         let current = workspace::resolve_in_workspace(workspace, manifest)
             .and_then(fs::read)
             .ok()
@@ -332,11 +353,17 @@ fn check_edit(
     }
     let manifest = planned
         .iter()
-        .map(|(manifest, _, _)| manifest.as_str())
+        .map(|manifest_row| {
+            let (ref manifest, _, _) = *manifest_row;
+            manifest.as_str()
+        })
         .collect::<Vec<_>>()
         .join(", ");
     if drifted.is_empty() {
-        if planned.iter().all(|(_, _, changed)| !changed) {
+        if planned.iter().all(|changed_row| {
+            let (_, _, ref changed) = *changed_row;
+            !changed
+        }) {
             return emit_update_no_change(invocation, out, request, &planned, verbose);
         }
         let message = format!(
@@ -401,17 +428,6 @@ fn widen_targets(request: &UpdateRequest, workspace: &Path) -> Result<Vec<String
             &error,
         )
     })
-}
-
-enum WidenFailure {
-    Missing(String),
-    Failed(DxError),
-}
-
-impl From<DxError> for WidenFailure {
-    fn from(error: DxError) -> Self {
-        Self::Failed(error)
-    }
 }
 
 fn plan_widens(
@@ -494,7 +510,7 @@ fn resolve_pins_request(
     workspace: &Path,
     offline: bool,
 ) -> Result<UpdateRequest, (&'static str, DxError)> {
-    let WidenVersion::Release(version) = &request.version else {
+    let WidenVersion::Release(ref version) = request.version else {
         return Ok(request.clone());
     };
     if request.set != UpdateSet::Pins {
@@ -535,7 +551,7 @@ fn resolve_gha_tag_request(
     offline: bool,
     fetch: &dyn Fetch,
 ) -> Result<UpdateRequest, (&'static str, DxError)> {
-    let WidenVersion::GitTag(tag) = &request.version else {
+    let WidenVersion::GitTag(ref tag) = request.version else {
         return Ok(request.clone());
     };
     if request.set != UpdateSet::GithubActions {
@@ -585,7 +601,10 @@ fn emit_update_no_change(
 ) -> i32 {
     let manifest = planned
         .iter()
-        .map(|(manifest, _, _)| manifest.as_str())
+        .map(|manifest_row| {
+            let (ref manifest, _, _) = *manifest_row;
+            manifest.as_str()
+        })
         .collect::<Vec<_>>()
         .join(", ");
     let message = format!(

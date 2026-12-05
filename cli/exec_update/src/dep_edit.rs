@@ -55,6 +55,19 @@ pub(crate) struct ConfiguredTarget {
     pub repository: Option<String>,
 }
 
+pub(crate) struct EditIo<'input> {
+    pub err: &'input mut dyn Write,
+    pub out: &'input mut dyn Write,
+    pub query_runner: &'input dyn QueryRunner,
+    pub runner: &'input dyn dx_process::Runner,
+    pub workspace: &'input Path,
+}
+
+enum RefreshPlan {
+    Backend(BackendPlan),
+    InDir(DirRun),
+}
+
 pub(crate) fn unknown_set_error(workspace: &Path, head: &str) -> String {
     let mut names: Vec<String> = match dependency_sets::load(workspace) {
         Ok(Some(registry)) => registry.names().into_iter().map(String::from).collect(),
@@ -291,14 +304,6 @@ fn hub_gate_refusal(workspace: &Path, target: &DepTarget) -> Option<String> {
         .map(|error| error.to_string())
 }
 
-pub(crate) struct EditIo<'input> {
-    pub err: &'input mut dyn Write,
-    pub out: &'input mut dyn Write,
-    pub query_runner: &'input dyn QueryRunner,
-    pub runner: &'input dyn dx_process::Runner,
-    pub workspace: &'input Path,
-}
-
 pub(crate) fn write_and_refresh(
     edit: &DepEdit<'_>,
     invocation: &Invocation,
@@ -315,7 +320,8 @@ pub(crate) fn write_and_refresh(
     } = io;
     let verb = edit.verb;
     let request = edit.target;
-    for (manifest, text) in planned {
+    for manifest_row in planned {
+        let (ref manifest, ref text) = *manifest_row;
         let written = workspace::resolve_target_in_workspace(workspace, manifest)
             .and_then(|target| dx_atomic_fs::write_atomic(&target, text.as_bytes()));
         if written.is_err() {
@@ -347,7 +353,10 @@ pub(crate) fn write_and_refresh(
     }
     let manifest = planned
         .iter()
-        .map(|(manifest, _)| manifest.as_str())
+        .map(|manifest_row| {
+            let (ref manifest, _) = *manifest_row;
+            manifest.as_str()
+        })
         .collect::<Vec<_>>()
         .join(", ");
     let manifest_ref = manifest.as_str();
@@ -553,7 +562,7 @@ fn run_refresh(
             verbose,
         )
         .err()
-        .unwrap_or(0),
+        .unwrap_or(0_i32),
         Err(failure) => refresh_failed(edit, invocation, out, err, manifest, &failure),
     };
     match plan {
@@ -657,7 +666,10 @@ fn refresh_staged(
     let mut launch = |argv: &[String], env: &[(String, String)]| {
         let env_refs: Vec<(&str, &str)> = env
             .iter()
-            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .map(|key_row| {
+                let (ref key, ref value) = *key_row;
+                (key.as_str(), value.as_str())
+            })
             .collect();
         Ok(super::staged::ToolRun {
             launched: runner.run(argv, workspace, &env_refs),
@@ -693,7 +705,10 @@ fn launch_refresh(
 ) -> Result<(), DxError> {
     let env_refs: Vec<(&str, &str)> = env
         .iter()
-        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .map(|key_row| {
+            let (ref key, ref value) = *key_row;
+            (key.as_str(), value.as_str())
+        })
         .collect();
     match runner.run(argv, cwd, &env_refs) {
         Err(error) => Err(DxError::failure(format!(
@@ -911,11 +926,6 @@ fn refresh_plan(
     Some((name, plan.map(RefreshPlan::Backend)))
 }
 
-enum RefreshPlan {
-    Backend(BackendPlan),
-    InDir(DirRun),
-}
-
 fn manifest_need(ecosystem: Ecosystem, kind: ConfiguredKind) -> String {
     use dx_adopt::dependency_sets::Ecosystem;
     use dx_update::edit::ConfiguredKind;
@@ -941,94 +951,6 @@ fn manifest_need(ecosystem: Ecosystem, kind: ConfiguredKind) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use dx_exec_core::common::{CODE_INVALID_RESULT, CODE_UPDATE_WIDEN_FAILED};
-    use dx_plan::args;
-    use dx_testing::cli;
-    use dx_update::edit::DepTarget;
-    use dx_update::edit::UpdateSet;
-    use std::io;
-    use std::io::ErrorKind;
-
-    const VERB: EditVerb = EditVerb {
-        command: "update",
-        noun: "widen",
-        notice_code: "update_widened",
-        failure_code: CODE_UPDATE_WIDEN_FAILED,
-        noop_note: "pinned module lock; no-op success",
-    };
-
-    fn json_invocation() -> Invocation {
-        args::parse(&cli::strings(&[
-            "update",
-            "cargo:anyhow",
-            "1.2.3",
-            "--output=json",
-        ]))
-        .expect("parse")
-    }
-
-    fn target() -> DepTarget {
-        DepTarget {
-            set: UpdateSet::Cargo,
-            package: "anyhow".to_owned(),
-            manifest: None,
-            configured: None,
-        }
-    }
-
-    fn edit(target: &DepTarget) -> DepEdit<'_> {
-        DepEdit {
-            verb: &VERB,
-            target,
-            selector: "cargo:anyhow",
-            edited: "widened cargo:anyhow to 1.2.3 in the manifest".to_owned(),
-            kept: "widen kept in the manifest".to_owned(),
-        }
-    }
-
-    #[test]
-    fn refresh_failed_with_an_empty_message_ends_the_stream_once() {
-        let target = target();
-        let mut out = Vec::new();
-        let mut err = Vec::new();
-        let code = refresh_failed(
-            &edit(&target),
-            &json_invocation(),
-            &mut out,
-            &mut err,
-            "manifest",
-            &DxError::failure(""),
-        );
-        assert_eq!(code, dx_process::operational_code());
-        let events: Vec<serde_json::Value> = String::from_utf8(out)
-            .unwrap()
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect();
-        let kinds: Vec<&str> = events
-            .iter()
-            .map(|event| event["event"].as_str().unwrap())
-            .collect();
-        assert_eq!(kinds, ["notice", "error", "command_finished"], "{events:?}");
-        assert_eq!(events[1]["code"], CODE_INVALID_RESULT);
-    }
-
-    #[test]
-    fn refresh_failed_returns_the_stdout_code_when_stdout_breaks() {
-        let target = target();
-        let mut err = Vec::new();
-        let code = refresh_failed(
-            &edit(&target),
-            &json_invocation(),
-            &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
-            &mut err,
-            "manifest",
-            &DxError::failure("failed to refresh cargo:anyhow"),
-        );
-        assert_eq!(code, dx_process::broken_pipe_code());
-    }
-
     #[cfg(unix)]
     mod pins_regeneration {
         use super::*;
@@ -1108,7 +1030,7 @@ mod tests {
                 seen: Default::default(),
                 code: 0,
             };
-            assert_eq!(bump(&env.workspace, &runner), 0);
+            assert_eq!(bump(&env.workspace, &runner), 0_i32);
             let seen = runner.seen.borrow();
             assert_eq!(seen.len(), 1, "{seen:?}");
             assert_eq!(
@@ -1153,8 +1075,96 @@ mod tests {
                 seen: Default::default(),
                 code: 0,
             };
-            assert_eq!(bump(&env.workspace, &runner), 0);
+            assert_eq!(bump(&env.workspace, &runner), 0_i32);
             assert!(runner.seen.borrow().is_empty());
         }
+    }
+    use super::*;
+    use dx_exec_core::common::{CODE_INVALID_RESULT, CODE_UPDATE_WIDEN_FAILED};
+    use dx_plan::args;
+    use dx_testing::cli;
+    use dx_update::edit::DepTarget;
+    use dx_update::edit::UpdateSet;
+    use std::io;
+
+    use std::io::ErrorKind;
+
+    const VERB: EditVerb = EditVerb {
+        command: "update",
+        noun: "widen",
+        notice_code: "update_widened",
+        failure_code: CODE_UPDATE_WIDEN_FAILED,
+        noop_note: "pinned module lock; no-op success",
+    };
+
+    fn json_invocation() -> Invocation {
+        args::parse(&cli::strings(&[
+            "update",
+            "cargo:anyhow",
+            "1.2.3",
+            "--output=json",
+        ]))
+        .expect("parse")
+    }
+
+    fn target() -> DepTarget {
+        DepTarget {
+            set: UpdateSet::Cargo,
+            package: "anyhow".to_owned(),
+            manifest: None,
+            configured: None,
+        }
+    }
+
+    fn edit(target: &DepTarget) -> DepEdit<'_> {
+        DepEdit {
+            verb: &VERB,
+            target,
+            selector: "cargo:anyhow",
+            edited: "widened cargo:anyhow to 1.2.3 in the manifest".to_owned(),
+            kept: "widen kept in the manifest".to_owned(),
+        }
+    }
+
+    #[test]
+    fn refresh_failed_with_an_empty_message_ends_the_stream_once() {
+        let target = target();
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let code = refresh_failed(
+            &edit(&target),
+            &json_invocation(),
+            &mut out,
+            &mut err,
+            "manifest",
+            &DxError::failure(""),
+        );
+        assert_eq!(code, dx_process::operational_code());
+        let events: Vec<serde_json::Value> = String::from_utf8(out)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let kinds: Vec<&str> = events
+            .iter()
+            .map(|event| event["event"].as_str().unwrap())
+            .collect();
+        assert_eq!(kinds, ["notice", "error", "command_finished"], "{events:?}");
+        assert_eq!(events[1]["code"], CODE_INVALID_RESULT);
+    }
+
+    #[test]
+    fn refresh_failed_returns_the_stdout_code_when_stdout_breaks() {
+        let target = target();
+        let mut err = Vec::new();
+        let code = refresh_failed(
+            &edit(&target),
+            &json_invocation(),
+            &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
+            &mut err,
+            "manifest",
+            &DxError::failure("failed to refresh cargo:anyhow"),
+        );
+        assert_eq!(code, dx_process::broken_pipe_code());
     }
 }

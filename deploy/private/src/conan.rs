@@ -79,6 +79,10 @@ impl fmt::Display for ConanError {
 }
 
 impl Error for ConanError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Paths(ref source) | Self::TempDir(ref source) | Self::Export(ref source) => {
@@ -97,10 +101,6 @@ impl Error for ConanError {
             } => None,
             Self::NoVersion | Self::Refused(_) | Self::NoConan => None,
         }
-    }
-
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
     }
 }
 

@@ -32,13 +32,13 @@ fn gha_tag_fetch_error_and_offline_resolve_nothing() {
         resolve_gha_tag_request(&tag_request(), None, false, &failing).expect_err("error");
     assert_eq!(code, CODE_UPDATE_WIDEN_FAILED);
     assert!(message.message().contains("HTTP 404"), "{message}");
-    let calls = Cell::new(0);
+    let calls = Cell::new(0_i32);
     let counting = |_: &str| {
-        calls.set(calls.get() + 1);
+        calls.set(calls.get() + 1_i32);
         Err(DxError::failure("unused"))
     };
     let (code_next, _) =
         resolve_gha_tag_request(&tag_request(), None, true, &counting).expect_err("error");
     assert_eq!(code_next, CODE_OFFLINE_REQUIRED);
-    assert_eq!(calls.get(), 0);
+    assert_eq!(calls.get(), 0_i32);
 }

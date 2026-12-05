@@ -1,4 +1,4 @@
-//! The fortran_lock subcommand entry point.
+//! The `fortran_lock` subcommand entry point.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::env;

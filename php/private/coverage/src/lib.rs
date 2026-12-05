@@ -1,13 +1,13 @@
-//! Runs PHPUnit under pcov and converts the clover report to lcov.
+//! Runs `PHPUnit` under pcov and converts the clover report to lcov.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
 
+use core::fmt::Write as _;
 use std::env;
 use std::ffi::{OsStr, OsString};
-use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -140,6 +140,7 @@ fn run(request: &Request) -> Result<i32, String> {
 
 /// Runs the coverage run described by the process arguments and exits with its status.
 #[inline]
+#[must_use]
 pub fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     let Some(request) = request(&args) else {

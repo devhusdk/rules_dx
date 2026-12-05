@@ -53,9 +53,12 @@ impl Error for ScanError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Audit(ref source) => Some(source),
-            Self::Run { ref source, .. } => Some(source),
+            Self::Run {
+                ref source,
+                binary: _,
+            } => Some(source),
             Self::Policy(ref source) => Some(source),
-            Self::TrivyFailed { .. } => None,
+            Self::TrivyFailed { stderr: _ } => None,
         }
     }
 }
@@ -77,7 +80,7 @@ impl ScanMode {
     /// Parses `off`, `warn` or `fail`.
     #[inline]
     #[must_use]
-    pub fn parse(text: &str) -> Option<Self> {
+    pub(crate) fn parse(text: &str) -> Option<Self> {
         match text {
             "off" => Some(Self::Off),
             "warn" => Some(Self::Warn),
@@ -338,17 +341,17 @@ mod tests {
         let layout = Path::new("layout");
         assert_eq!(
             scan_and_report(layout, &checks, |_| Ok(REPORT.to_owned())),
-            1_i32
+            1i32
         );
         assert_eq!(
             scan_and_report(layout, &checks, |_| Ok("{}".to_owned())),
-            0_i32
+            0i32
         );
         assert_eq!(
             scan_and_report(layout, &checks, |_| Err(ScanError::TrivyFailed {
                 stderr: "no trivy".to_owned()
             })),
-            1_i32
+            1i32
         );
         let warn = OciChecks {
             scan: ScanMode::Warn,
@@ -356,7 +359,7 @@ mod tests {
         };
         assert_eq!(
             scan_and_report(layout, &warn, |_| Ok(REPORT.to_owned())),
-            0_i32
+            0i32
         );
     }
 
@@ -391,7 +394,10 @@ mod tests {
             "{}\n[[exception]]\nadvisory = \"CVE-2023-0286\"\npackage = \"libssl1.1\"\nset = \"oci\"\nversions = \"1.1.1n-0+deb11u3\"\nreason = \"base image\"\nexpires = \"2999-01-01\"\n",
             exception("CVE-2022-3602", "libssl1.1", "2999-01-01")
         );
-        assert!(scan_recorded(Some(&toml)).is_empty());
+        assert_eq!(
+            scan_recorded(Some(&toml)),
+            [] as [dx_audit::image_scan::ImageFinding; 0]
+        );
     }
 
     #[cfg(unix)]

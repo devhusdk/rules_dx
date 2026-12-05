@@ -1,5 +1,5 @@
-use std::collections::BTreeMap;
 use dx_error::DxError;
+use std::collections::BTreeMap;
 
 use std::path::PathBuf;
 
@@ -11,7 +11,7 @@ use std::path::Path;
 
 const AQUERY: &str = r#"mnemonic("CppCompile|ObjcCompile", //...)"#;
 
-pub const PLUGIN: Plugin = Plugin {
+pub(crate) const PLUGIN: Plugin = Plugin {
     name: "cc",
     extensions: &["c", "cc", "cpp", "cxx", "h", "hh", "hpp", "m", "mm"],
     commands: &[

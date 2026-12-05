@@ -47,10 +47,7 @@ mod tests {
         for (scope, expected) in cases {
             let outputs =
                 run(scope, OK, "600").unwrap_or_else(|error| panic!("{scope:?}: {error}"));
-            let scope_out = outputs
-                .iter()
-                .find(|&&(ref key, _)| key == "scope")
-                .unwrap();
+            let scope_out = outputs.iter().find(|&(key, _)| key == "scope").unwrap();
             assert_eq!(scope_out.1, expected);
         }
     }
@@ -159,10 +156,7 @@ mod tests {
     #[test]
     fn accepts_label_and_config_flags() {
         let outputs = with_flags("--//cc:compiler=msvc  --config=ci").unwrap();
-        let flags = outputs
-            .iter()
-            .find(|&&(ref key, _)| key == "flags")
-            .unwrap();
+        let flags = outputs.iter().find(|&(key, _)| key == "flags").unwrap();
         assert_eq!(flags.1, "--//cc:compiler=msvc --config=ci");
     }
 
@@ -200,7 +194,7 @@ mod tests {
             ("test", "", "false"),
         ] {
             let outputs = relocate_result(task, value).unwrap();
-            let &(ref key, ref shown) = outputs.last().unwrap();
+            let (key, shown) = outputs.last().unwrap();
             assert_eq!((key.as_str(), shown.as_str()), ("relocate", expected));
         }
     }

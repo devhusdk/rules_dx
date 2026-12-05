@@ -48,13 +48,10 @@ impl SpawnCount {
     fn with<T>(&self, act: impl FnOnce(&mut usize) -> T) -> T {
         let me = thread::current().id();
         let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let at = all.iter().position(|&(id, _)| id == me).map_or_else(
-            || {
-                all.push((me, 0));
-                all.len().saturating_sub(1)
-            },
-            |at| at,
-        );
+        let at = all.iter().position(|&(id, _)| id == me).unwrap_or_else(|| {
+            all.push((me, 0));
+            all.len().saturating_sub(1)
+        });
         act(&mut all[at].1)
     }
 }

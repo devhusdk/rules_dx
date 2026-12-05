@@ -1,7 +1,7 @@
 use dx_shim::protocol;
 
 #[must_use]
-pub(in crate) fn canonical_cpu(raw: &str) -> Option<&'static str> {
+pub(crate) fn canonical_cpu(raw: &str) -> Option<&'static str> {
     let lowered = raw.to_lowercase();
     match lowered.as_str() {
         "x86_64" | "x64" | "amd64" => Some("x86_64"),
@@ -11,7 +11,7 @@ pub(in crate) fn canonical_cpu(raw: &str) -> Option<&'static str> {
 }
 
 #[must_use]
-pub(in crate) fn canonical_os(raw: &str) -> Option<&'static str> {
+pub(crate) fn canonical_os(raw: &str) -> Option<&'static str> {
     let lowered = raw.to_lowercase();
     match lowered.as_str() {
         "linux" => Some("linux"),
@@ -63,7 +63,7 @@ fn qualified_host_list() -> String {
 }
 
 #[must_use]
-pub(in crate) fn qualified_hosts() -> &'static [(&'static str, &'static str)] {
+pub(crate) fn qualified_hosts() -> &'static [(&'static str, &'static str)] {
     &[
         ("linux", "x86_64"),
         ("linux", "aarch64"),
@@ -88,7 +88,7 @@ pub fn refusal(os: &str, arch: &str) -> Option<String> {
 }
 
 #[must_use]
-pub(in crate) fn supported_execution_keys() -> Vec<String> {
+pub(crate) fn supported_execution_keys() -> Vec<String> {
     qualified_hosts()
         .iter()
         .filter_map(|&(os, arch)| platform_key(os, arch))

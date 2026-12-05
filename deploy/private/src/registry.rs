@@ -105,7 +105,7 @@ impl fmt::Display for RegistryError {
             Self::Transport { what, ref source } => write!(f, "registry: {what} failed: {source}"),
             Self::BadCredentials => f.write_str(OCI_BAD_CREDENTIALS),
             Self::Status { ref what, ref status } => write!(f, "registry: {what} returned HTTP {status}"),
-            Self::MalformedToken { .. } => f.write_str("registry auth: malformed token response"),
+            Self::MalformedToken { source: _ } => f.write_str("registry auth: malformed token response"),
             Self::NoToken => f.write_str("registry auth: token response has no token"),
             Self::NoLocation => f.write_str("registry: blob upload start returned no Location"),
             Self::RelativeLocation => {
@@ -147,32 +147,47 @@ impl fmt::Display for RegistryError {
 impl error::Error for RegistryError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
-            Self::Transport { ref source, .. } => Some(source),
-            Self::MalformedToken { ref source } | Self::MalformedLayout { ref source, .. } => {
-                Some(source)
+            Self::Transport {
+                ref source,
+                what: _,
+            } => Some(source),
+            Self::MalformedToken { ref source }
+            | Self::MalformedLayout {
+                ref source,
+                what: _,
+            } => Some(source),
+            Self::BlobOpen {
+                ref source,
+                digest: _,
             }
-            Self::BlobOpen { ref source, .. } | Self::BlobStat { ref source, .. } => Some(source),
+            | Self::BlobStat {
+                ref source,
+                digest: _,
+            } => Some(source),
             Self::ReadLayout { ref source } => Some(source),
-            Self::BadHost { .. }
-            | Self::BadRepository { .. }
-            | Self::BadTag { .. }
-            | Self::BadDigest { .. }
+            Self::BadHost { registry: _ }
+            | Self::BadRepository { name: _ }
+            | Self::BadTag { tag: _ }
+            | Self::BadDigest { digest: _ }
             | Self::UnsupportedChallenge
             | Self::NoRealm
             | Self::MalformedChallenge
             | Self::NoChallenge
             | Self::RefusedRealm
             | Self::BadCredentials
-            | Self::Status { .. }
+            | Self::Status { what: _, status: _ }
             | Self::NoToken
             | Self::NoLocation
             | Self::RelativeLocation
             | Self::NonHttpLocation
             | Self::WeakerScheme
-            | Self::DigestMismatch { .. }
-            | Self::ManifestMismatch { .. }
-            | Self::MediaType { .. }
-            | Self::ManifestCount { .. } => None,
+            | Self::DigestMismatch {
+                pushed: _,
+                staged: _,
+            }
+            | Self::ManifestMismatch { digest: _ }
+            | Self::MediaType { media_type: _ }
+            | Self::ManifestCount { count: _ } => None,
         }
     }
 }
@@ -332,7 +347,15 @@ impl<'src> Session<'src> {
         }
         let challenge = parsed
             .iter()
-            .find(|challenge| matches!(challenge, Challenge::Bearer { .. }))
+            .find(|challenge| {
+                matches!(
+                    challenge,
+                    Challenge::Bearer {
+                        realm: _,
+                        service: _
+                    }
+                )
+            })
             .or_else(|| parsed.first())
             .ok_or(last_error)?;
         let authorization = match *challenge {
@@ -733,10 +756,10 @@ fn staged_manifest(
         drop(blob_path(layout, blob)?);
     }
     Ok(StagedManifest {
+        blobs,
+        bytes,
         digest,
         media_type,
-        bytes,
-        blobs,
     })
 }
 
@@ -984,7 +1007,7 @@ mod tests {
         });
         assert_eq!(push(&fake, &layout).expect("push"), digest);
         let requests = fake.requests();
-        let basic = http::basic_auth(USER, SECRET);
+        let basic = basic_auth(USER, SECRET);
         let token: Vec<&FakeRequest> = requests
             .iter()
             .filter(|rest| rest.path.starts_with("/token"))
@@ -1024,7 +1047,7 @@ mod tests {
             ..FakeConfig::default()
         });
         assert_eq!(push(&fake, &layout).expect("push"), digest);
-        let basic = http::basic_auth(USER, SECRET);
+        let basic = basic_auth(USER, SECRET);
         let requests = fake.requests();
         assert!(requests.iter().all(|rest| !rest.path.starts_with("/token")));
         assert!(
@@ -1170,7 +1193,7 @@ mod tests {
         });
         let error = push(&fake, &layout).expect_err("mismatch");
         assert!(
-            matches!(&error, RegistryError::DigestMismatch { staged, .. } if *staged == digest),
+            matches!(&error, RegistryError::DigestMismatch { staged, pushed: _ } if *staged == digest),
             "{error}"
         );
         let error_owned = error.to_string();
@@ -1197,7 +1220,7 @@ mod tests {
             });
             let error = push(&fake, &layout).expect_err("blob failure");
             assert!(
-                matches!(&error, RegistryError::Status { status: got, .. } if *got == status),
+                matches!(&error, RegistryError::Status { status: got, what: _ } if *got == status),
                 "{error}"
             );
             assert!(
@@ -1223,7 +1246,7 @@ mod tests {
         };
         assert!(matches!(
             push_layout(&client(), &target, "bad tag", &layout, creds()),
-            Err(RegistryError::BadTag { .. })
+            Err(RegistryError::BadTag { tag: _ })
         ));
         let index = layout.join("index.json");
         let one = fs::read_to_string(&index).expect("index");
@@ -1246,7 +1269,7 @@ mod tests {
         let error_inner =
             push_layout(&client(), &target, "1.2.3", &layout, creds()).expect_err("tamper");
         assert!(
-            matches!(error_inner, RegistryError::ManifestMismatch { .. }),
+            matches!(error_inner, RegistryError::ManifestMismatch { digest: _ }),
             "{error_inner}"
         );
         assert!(

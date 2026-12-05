@@ -20,7 +20,8 @@ use std::path::{Path, PathBuf};
 use dx_archive::{Format, Limits};
 
 use dx_lock::{
-    Archive, Download as _, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
+    Archive, Download as _, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution,
+    Resolver, Scratch, Spec,
 };
 use serde_json::{Value, json};
 
@@ -236,10 +237,10 @@ pub fn index_state(project: &str) -> Result<String, Error> {
 /// # Errors
 /// Fails when the archive cannot be read.
 #[inline]
-pub fn revisions<R: Read>(
-    index: R,
-    wanted: &BTreeSet<(String, String)>,
-) -> Result<Revisions, Error> {
+pub fn revisions<R>(index: R, wanted: &BTreeSet<(String, String)>) -> Result<Revisions, Error>
+where
+    R: Read,
+{
     let fail = |error: io::Error| Error::new(format!("01-index.tar: {error}"));
     let paths: BTreeMap<String, &(String, String)> = wanted
         .iter()
@@ -281,7 +282,10 @@ fn is_separator(ch: char) -> bool {
     matches!(ch, ' ' | '\t' | ',' | '\r' | '\n')
 }
 
-fn map_packages<F: FnMut(&str) -> Option<String>>(project: &str, mut each: F) -> String {
+fn map_packages<F>(project: &str, mut each: F) -> String
+where
+    F: FnMut(&str) -> Option<String>,
+{
     let mut out = String::with_capacity(project.len());
     let mut field = false;
     for line in project.split_inclusive('\n') {
@@ -522,7 +526,7 @@ pub fn stack_lock(text: &str) -> Result<StackLock, Error> {
             "{STACK_LOCK} names no completed snapshot"
         )));
     }
-    for &(ref snapshot, ref pin) in &lock.snapshots {
+    for (snapshot, pin) in &lock.snapshots {
         if !is_url(snapshot) {
             return Err(Error::new(format!(
                 "{STACK_LOCK}: {snapshot} is not an https URL"
@@ -559,7 +563,7 @@ pub fn stack_pins(
     download: &dyn Fn(&str) -> Result<Vec<u8>, Error>,
 ) -> Result<BTreeMap<String, String>, Error> {
     let mut pins = BTreeMap::new();
-    for &(ref snapshot, ref pin) in &lock.snapshots {
+    for (snapshot, pin) in &lock.snapshots {
         let bytes =
             download(snapshot).map_err(|error| Error::new(format!("{snapshot}: {error}")))?;
         let sha256 = dx_digest::sha256_hex(&bytes);
@@ -854,12 +858,12 @@ pub fn run_process(args: &[String]) -> i32 {
         Ok(split) => split,
         Err(error) => {
             drop(writeln!(io::stderr(), "haskell_lock: {error}"));
-            return 2_i32;
+            return 2i32;
         }
     };
     let mut found = paths.into_iter();
     let (Some(cabal), Some(ghc)) = (found.next(), found.next()) else {
-        return 2_i32;
+        return 2i32;
     };
     let Some(hub) = dx_families::hub("cabal") else {
         return dx_lock::missing_hub("cabal");

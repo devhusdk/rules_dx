@@ -155,24 +155,22 @@ fn compare_go_versions(left: &str, right: &str) -> Ordering {
         (None, None) => left.cmp(right),
         (None, Some(_)) => Ordering::Less,
         (Some(_), None) => Ordering::Greater,
-        (Some(lhs), Some(rhs)) => {
-            lhs.numbers
-                .cmp(&rhs.numbers)
-                .then_with(|| match (lhs.pre.is_empty(), rhs.pre.is_empty()) {
-                    (true, true) => Ordering::Equal,
-                    (true, false) => Ordering::Greater,
-                    (false, true) => Ordering::Less,
-                    (false, false) => {
-                        for (left_part, right_part) in lhs.pre.iter().zip(&rhs.pre) {
-                            let order = compare_pre_part(left_part, right_part);
-                            if order != Ordering::Equal {
-                                return order;
-                            }
+        (Some(lhs), Some(rhs)) => lhs.numbers.cmp(&rhs.numbers).then_with(|| {
+            match (lhs.pre.is_empty(), rhs.pre.is_empty()) {
+                (true, true) => Ordering::Equal,
+                (true, false) => Ordering::Greater,
+                (false, true) => Ordering::Less,
+                (false, false) => {
+                    for (left_part, right_part) in lhs.pre.iter().zip(&rhs.pre) {
+                        let order = compare_pre_part(left_part, right_part);
+                        if order != Ordering::Equal {
+                            return order;
                         }
-                        lhs.pre.len().cmp(&rhs.pre.len())
                     }
-                })
-        }
+                    lhs.pre.len().cmp(&rhs.pre.len())
+                }
+            }
+        }),
     }
 }
 
@@ -525,12 +523,12 @@ fn requirement_markers(text: &str) -> BTreeMap<String, VecDeque<String>> {
         }
         if DIRECTIVES.contains(&keyword) {
             block = (tokens.get(1) == Some(&"(")).then_some(keyword);
-            if let ("require", &[_, ref name, _, ..]) = (keyword, tokens.as_slice()) {
+            if let ("require", [_, name, _, ..]) = (keyword, tokens.as_slice()) {
                 record_marker(&mut markers, name, comment);
             }
             continue;
         }
-        if let (Some("require"), &[ref name, _]) = (block, tokens.as_slice()) {
+        if let (Some("require"), [name, _]) = (block, tokens.as_slice()) {
             record_marker(&mut markers, name, comment);
         }
     }

@@ -11,11 +11,11 @@ mod rewrites;
 #[cfg(test)]
 mod lib_tests;
 
+use alloc::sync::Arc;
+use core::time::Duration;
 use std::fs::File;
 use std::io::{self, Read as _, Seek as _};
 use std::path::Path;
-use alloc::sync::Arc;
-use core::time::Duration;
 
 use dx_digest::Sha256Writer;
 use ureq::RequestBuilder;
@@ -365,7 +365,7 @@ impl Client {
                 .into_with_config()
                 .limit(limit)
                 .reader();
-            let mut buf = vec![0_u8; CHUNK];
+            let mut buf = vec![0u8; CHUNK];
             loop {
                 let read = match reader.read(&mut buf) {
                     Ok(0) => return Ok(()),
@@ -500,7 +500,8 @@ impl Response {
     #[must_use]
     #[inline]
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers.get(name).and_then(|value| value.to_str().ok())
+        let value = self.headers.get(name)?;
+        value.to_str().ok()
     }
 
     /// Text.
@@ -571,8 +572,9 @@ fn root_certs(env: &dyn Fn(&str) -> Option<String>) -> Result<RootCerts, Error> 
     let Some(path) = env(CA_BUNDLE_ENV) else {
         return Ok(RootCerts::PlatformVerifier);
     };
-    let unusable =
-        |reason: &dyn core::fmt::Display| Error::Config(format!("{CA_BUNDLE_ENV}={path}: {reason}"));
+    let unusable = |reason: &dyn core::fmt::Display| {
+        Error::Config(format!("{CA_BUNDLE_ENV}={path}: {reason}"))
+    };
     let pem = fs::read(&path).map_err(|error| unusable(&error))?;
     let mut certs = Vec::new();
     for item in tls::parse_pem(&pem) {

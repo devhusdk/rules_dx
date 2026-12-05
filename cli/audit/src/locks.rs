@@ -80,11 +80,11 @@ pub use locks_swift::*;
 pub use locks_uv::*;
 
 #[cfg(test)]
-pub(in crate) use locks_npm::package_lock_name;
+pub(crate) use locks_npm::package_lock_name;
 #[cfg(test)]
-pub(in crate) use locks_paket::split_paket_line;
+pub(crate) use locks_paket::split_paket_line;
 #[cfg(test)]
-pub(in crate) use locks_pnpm::{split_pnpm_scoped_fallback, split_pnpm_unscoped_fallback};
+pub(crate) use locks_pnpm::{split_pnpm_scoped_fallback, split_pnpm_unscoped_fallback};
 
 /// Go locked packages.
 #[inline]
@@ -171,20 +171,20 @@ pub fn parse_psgallery_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> 
     Ok(out)
 }
 
-pub(in crate) fn strip_bom(text: &str) -> &str {
+pub(crate) fn strip_bom(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
 }
 
-pub(in crate) fn sort_unique(out: &mut Vec<LockedPackage>) {
+pub(crate) fn sort_unique(out: &mut Vec<LockedPackage>) {
     out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
     out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
 }
 
-pub(in crate) fn indent_of(line: &str) -> usize {
+pub(crate) fn indent_of(line: &str) -> usize {
     line.len().saturating_sub(line.trim_start().len())
 }
 
-pub(in crate) fn split_paren_spec(line: &str) -> Option<(&str, &str)> {
+pub(crate) fn split_paren_spec(line: &str) -> Option<(&str, &str)> {
     for (open, _) in line.rmatch_indices('(') {
         let Some((name_part, tail)) = line.split_at_checked(open) else {
             continue;

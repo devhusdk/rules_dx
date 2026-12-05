@@ -263,11 +263,11 @@ fn quality_cell(facts: &Facts, row: &Row, capability: &str) -> String {
                 cell.push_str(" unsupported");
             }
             let declared = row.families.iter().find_map(|family| {
-                facts
+                let by_tool = facts
                     .tool_not_applicable
                     .get(family)
-                    .and_then(|by_capability| by_capability.get(capability))
-                    .and_then(|by_tool| by_tool.get(tool))
+                    .and_then(|by_capability| by_capability.get(capability))?;
+                by_tool.get(tool)
             });
             if let Some(declared) = declared {
                 cell.push_str(&not_on(facts, declared));

@@ -7,11 +7,11 @@ use std::io::ErrorKind;
 use std::path::Component;
 use std::path::PathBuf;
 extern crate alloc;
-use alloc::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 use crate::AdoptError;
 use crate::lock_hubs::{lock_of, manifest_of, pinned_by_rules_jvm_external, state_of};
+use alloc::collections::{BTreeMap, BTreeSet};
 pub use dx_ecosystems::{Ecosystem, SUPPORTED_ECOSYSTEMS};
+use std::path::Path;
 
 /// Module bazel.
 pub const MODULE_BAZEL: &str = "MODULE.bazel";
@@ -633,7 +633,7 @@ pub fn discover(
             };
             let lock = path(lock_label)?;
             let manifest = match from_tomls.iter().find(|entry| entry.0 == install.name) {
-                Some(entry) => path(&entry.1)?,
+                Some(entry) => path(entry.1)?,
                 None => MODULE_BAZEL.to_owned(),
             };
             sets.push(hub_set(
@@ -725,10 +725,7 @@ pub fn discover(
         }
         for fpm in module.fpm_locks().map_err(hub)? {
             let lock = path(fpm.lock)?;
-            let manifest = in_dir(
-                &manifest_dir(slice::from_ref(&lock)),
-                manifest_of("fpm")?,
-            );
+            let manifest = in_dir(&manifest_dir(slice::from_ref(&lock)), manifest_of("fpm")?);
             sets.push(hub_set(
                 fpm.name,
                 Ecosystem::Fpm,
@@ -949,25 +946,23 @@ fn escapes_workspace(path: &str) -> bool {
     if path.contains('\\') || path.starts_with('/') || has_drive_prefix(path) {
         return true;
     }
-    if Path::new(path).components().any(|component| {
-        matches!(
-            component,
-            Component::Prefix(_) | Component::RootDir
-        )
-    }) {
+    if Path::new(path)
+        .components()
+        .any(|component| matches!(component, Component::Prefix(_) | Component::RootDir))
+    {
         return true;
     }
-    let mut depth = 0_i32;
+    let mut depth = 0i32;
     for part in path.split('/') {
         match part {
             "" | "." => {}
             ".." => {
-                depth = depth.saturating_sub(1_i32);
-                if depth < 0_i32 {
+                depth = depth.saturating_sub(1i32);
+                if depth < 0i32 {
                     return true;
                 }
             }
-            _ => depth = depth.saturating_add(1_i32),
+            _ => depth = depth.saturating_add(1i32),
         }
     }
     false
@@ -1082,7 +1077,10 @@ fn validate_package(ecosystem: Ecosystem, package: &str) -> Result<(), &'static 
         Ecosystem::Go => identity::validate_go(package),
         Ecosystem::Cpan => {
             let word = |part: &str| {
-                !part.is_empty() && part.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                !part.is_empty()
+                    && part
+                        .chars()
+                        .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
             };
             if package.split("::").all(word) {
                 Ok(())
@@ -1278,9 +1276,10 @@ fn normalize_scope(text: &str) -> (String, bool) {
     if text == "..." || text == "//..." {
         return (String::new(), true);
     }
-    let (mut path, recursive) = text
-        .strip_suffix("/...")
-        .map_or_else(|| (text.to_owned(), false), |prefix| (prefix.to_owned(), true));
+    let (mut path, recursive) = text.strip_suffix("/...").map_or_else(
+        || (text.to_owned(), false),
+        |prefix| (prefix.to_owned(), true),
+    );
     let label = path.starts_with("//") || path.starts_with('@');
     if let Some(rest) = path.strip_prefix("//") {
         path = rest.to_owned();
@@ -2255,21 +2254,20 @@ fn check_uv_settings(workspace: &Path, set: &ResolvedSet) -> Result<(), Dependen
         };
     }
     for manifest in &set.manifests {
-        let resolved =
-            workspace::resolve_in_workspace(workspace, manifest).map_err(|error| {
-                if error.kind() == ErrorKind::InvalidInput {
-                    DependencySetsError::OutsideWorkspace {
-                        name: set.name.clone(),
-                        path: manifest.clone(),
-                        rel: MODULE_BAZEL.to_owned(),
-                    }
-                } else {
-                    DependencySetsError::Read {
-                        rel: manifest.clone(),
-                        detail: error.to_string(),
-                    }
+        let resolved = workspace::resolve_in_workspace(workspace, manifest).map_err(|error| {
+            if error.kind() == ErrorKind::InvalidInput {
+                DependencySetsError::OutsideWorkspace {
+                    name: set.name.clone(),
+                    path: manifest.clone(),
+                    rel: MODULE_BAZEL.to_owned(),
                 }
-            })?;
+            } else {
+                DependencySetsError::Read {
+                    rel: manifest.clone(),
+                    detail: error.to_string(),
+                }
+            }
+        })?;
         let bytes = fs::read(resolved).map_err(|error| DependencySetsError::Read {
             rel: manifest.clone(),
             detail: error.to_string(),

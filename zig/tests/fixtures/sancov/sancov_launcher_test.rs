@@ -2,13 +2,13 @@
 
 #[cfg(test)]
 mod tests {
+    use core::time::Duration;
     use std::path::{self, Path};
     use std::process::Command;
-    use std::time::Duration;
 
     fn launch(coverage: Option<&Path>) -> dx_testing::Run {
-        let launcher = path::absolute(dx_testing::env_file("DX_RUNTIME"))
-            .expect("the launcher path resolves");
+        let launcher =
+            path::absolute(dx_testing::env_file("DX_RUNTIME")).expect("the launcher path resolves");
         let mut envs = vec![
             (
                 "DX_LLVM_SYMBOLIZER",
@@ -27,10 +27,7 @@ mod tests {
         if let Some(dir) = coverage {
             envs.push(("COVERAGE_DIR", dx_testing::path_text(dir)));
         }
-        dx_testing::run_command(
-            Command::new(&launcher).envs(envs),
-            Duration::from_secs(120),
-        )
+        dx_testing::run_command(Command::new(&launcher).envs(envs), Duration::from_secs(120))
             .expect("the launcher runs")
     }
 
@@ -44,7 +41,10 @@ mod tests {
             report.starts_with("SF:zig/tests/conformance/greet.zig\n"),
             "{report}"
         );
-        let lines: Vec<&str> = report.lines().filter(|line| line.starts_with("DA:")).collect();
+        let lines: Vec<&str> = report
+            .lines()
+            .filter(|line| line.starts_with("DA:"))
+            .collect();
         assert!(!lines.is_empty(), "{report}");
         assert!(lines.iter().all(|line| !line.ends_with(",0")), "{report}");
         assert_eq!(report.matches("SF:").count(), 1, "{report}");

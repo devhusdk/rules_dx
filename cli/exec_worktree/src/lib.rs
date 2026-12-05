@@ -894,7 +894,7 @@ fn run_hook(
             hook::create(pool, host, who, input).map(|added| create_output(out, sink, &added))
         }),
         HookKind::Stop => pool_hook(kind, stdin, workspace, err, |pool, input, _| {
-            hook::stop(pool, host, who, input).map(|_| 0_i32)
+            hook::stop(pool, host, who, input).map(|_| 0i32)
         }),
         HookKind::Remove => pool_hook(kind, stdin, workspace, err, |pool, input, sink| {
             hook::remove(pool, host, who, input)
@@ -1059,7 +1059,7 @@ mod tests {
         let mut out = Vec::new();
         let mut err = Vec::new();
         let code = fail(&invocation, &mut out, &mut err, &WorktreeError::stopped(15));
-        assert_eq!(code, 143_i32);
+        assert_eq!(code, 143i32);
         assert_eq!(
             String::from_utf8(err).expect("utf8"),
             "dx: cancelled: stopped by signal 15\n"
@@ -1156,7 +1156,7 @@ mod tests {
         let mut err = Vec::new();
         start(&mut out, &invocation, "default").expect("start");
         add_output(&mut out, &mut err, &invocation, "x", &added()).expect("output");
-        assert_eq!(finish(&mut out, &invocation, 0_i32), 0_i32);
+        assert_eq!(finish(&mut out, &invocation, 0i32), 0i32);
         assert_eq!(String::from_utf8(out).expect("utf8"), "/cache/slots/3\n");
         assert_eq!(
             String::from_utf8(err).expect("utf8"),
@@ -1222,7 +1222,7 @@ mod tests {
     #[test]
     fn hook_create_prints_only_the_path_and_warns_on_stderr() {
         let (code, text, stderr) = render_create(&added());
-        assert_eq!(code, 0_i32);
+        assert_eq!(code, 0i32);
         assert_eq!(text, "/cache/slots/3\n");
         assert_eq!(
             stderr,
@@ -1256,14 +1256,14 @@ mod tests {
             ],
         };
         let (code, stderr) = render_remove(Some(&released));
-        assert_eq!(code, 0_i32);
+        assert_eq!(code, 0i32);
         assert_eq!(
             stderr,
             "dx worktree: low disk: 1 GiB free\ndx worktree: second\n"
         );
         released.warnings.clear();
-        assert_eq!(render_remove(Some(&released)), (0_i32, String::new()));
-        assert_eq!(render_remove(None), (0_i32, String::new()));
+        assert_eq!(render_remove(Some(&released)), (0i32, String::new()));
+        assert_eq!(render_remove(None), (0i32, String::new()));
     }
 
     #[test]
@@ -1274,7 +1274,7 @@ mod tests {
             message: "low disk: 1 GiB free; removed 2 output bases; 9 GiB free now".to_owned(),
         });
         let (code, text, stderr) = render_create(&warned);
-        assert_eq!(code, 0_i32);
+        assert_eq!(code, 0i32);
         assert_eq!(text, "/cache/slots/3\n");
         assert_eq!(
             stderr,
@@ -1286,7 +1286,7 @@ mod tests {
             ..added()
         };
         let (quiet_code, quiet_out, quiet_err) = render_create(&quiet);
-        assert_eq!(quiet_code, 0_i32);
+        assert_eq!(quiet_code, 0i32);
         assert_eq!(quiet_out, "/cache/slots/3\n");
         assert_eq!(quiet_err, "");
     }
@@ -1597,22 +1597,22 @@ mod tests {
     fn prune_exit_is_1_only_for_pending_work_without_apply() {
         let full = pruned().plan;
         let empty = PrunePlan::default();
-        assert_eq!(prune_exit(false, &full), 1_i32);
-        assert_eq!(prune_exit(false, &empty), 0_i32);
-        assert_eq!(prune_exit(true, &full), 0_i32);
-        assert_eq!(prune_exit(true, &empty), 0_i32);
+        assert_eq!(prune_exit(false, &full), 1i32);
+        assert_eq!(prune_exit(false, &empty), 0i32);
+        assert_eq!(prune_exit(true, &full), 0i32);
+        assert_eq!(prune_exit(true, &empty), 0i32);
         let only_kept = PrunePlan {
             kept_bases: full.kept_bases.clone(),
             kept_externals: full.kept_externals.clone(),
             ..PrunePlan::default()
         };
-        assert_eq!(prune_exit(false, &only_kept), 0_i32);
+        assert_eq!(prune_exit(false, &only_kept), 0i32);
         let only_downloads = PrunePlan {
             downloads: full.downloads,
             ..PrunePlan::default()
         };
-        assert_eq!(prune_exit(false, &only_downloads), 1_i32);
-        assert_eq!(prune_exit(true, &only_downloads), 0_i32);
+        assert_eq!(prune_exit(false, &only_downloads), 1i32);
+        assert_eq!(prune_exit(true, &only_downloads), 0i32);
     }
 
     #[test]
@@ -1633,8 +1633,8 @@ mod tests {
         assert_eq!(events[0]["state"], "skipped");
         assert_eq!(events[0]["reason"], "busy");
         assert_eq!(events[1]["state"], "free");
-        assert_eq!(events[1]["disk_bytes"], 7_u64);
-        assert_eq!(events[1]["slot"], 2_u64);
+        assert_eq!(events[1]["disk_bytes"], 7u64);
+        assert_eq!(events[1]["slot"], 2u64);
     }
 
     #[test]
@@ -1665,7 +1665,7 @@ mod tests {
                 ("prune_downloads", "stale"),
             ]
         );
-        assert_eq!(events[10]["entries"], 2_u64);
+        assert_eq!(events[10]["entries"], 2u64);
         #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
         let expected: [(&str, Option<u64>, Option<&str>, Option<u64>, Option<&str>); 11] = [
             ("/cache/slots/3", Some(3), None, Some(100), None),
@@ -1731,16 +1731,16 @@ mod tests {
     fn prune_output_exit_follows_apply_in_text_and_json() {
         let full = pruned();
         for (flags, code) in [
-            (&[][..], 1_i32),
-            (&["--apply"], 0_i32),
-            (&["--output=json"], 1_i32),
-            (&["--output=json", "--apply"], 0_i32),
+            (&[][..], 1i32),
+            (&["--apply"], 0i32),
+            (&["--output=json"], 1i32),
+            (&["--output=json", "--apply"], 0i32),
         ] {
             let words: Vec<&str> = ["worktree", "prune"].iter().chain(flags).copied().collect();
             assert_eq!(run_prune_output(&words, &full).0, code, "{flags:?}");
         }
         let (code, text) = run_prune_output(&["worktree", "prune"], &full);
-        assert_eq!(code, 1_i32);
+        assert_eq!(code, 1i32);
         assert_eq!(
             text,
             "kept output base of removed /moved (locked): /bazel/kkk\n\
@@ -1758,7 +1758,7 @@ mod tests {
         );
         let (applied_code, applied_text) =
             run_prune_output(&["worktree", "prune", "--apply"], &full);
-        assert_eq!(applied_code, 0_i32);
+        assert_eq!(applied_code, 0i32);
         assert!(
             applied_text.ends_with("dx worktree: pruned 4.3 KiB\n"),
             "{applied_text}"
@@ -1768,7 +1768,7 @@ mod tests {
             &["worktree", "prune", "--apply"],
         ] {
             let (empty_code, empty_text) = run_prune_output(words, &ops::Pruned::default());
-            assert_eq!(empty_code, 0_i32, "{words:?}");
+            assert_eq!(empty_code, 0i32, "{words:?}");
             assert_eq!(empty_text, "dx worktree: nothing to prune\n", "{words:?}");
         }
         for (words, mode) in [
@@ -1806,10 +1806,10 @@ mod tests {
     fn quiet_prune_prints_nothing_and_keeps_the_exit_code() {
         let (code, text) = run_prune_output(&["worktree", "prune", "-q"], &pruned());
         assert_eq!(text, "");
-        assert_eq!(code, 1_i32);
+        assert_eq!(code, 1i32);
         let (quiet_code, quiet_text) =
             run_prune_output(&["worktree", "prune", "--apply", "-q"], &pruned());
-        assert_eq!((quiet_code, quiet_text.as_str()), (0_i32, ""));
+        assert_eq!((quiet_code, quiet_text.as_str()), (0i32, ""));
     }
 
     #[test]
@@ -1826,7 +1826,7 @@ mod tests {
             &["worktree", "prune", "--apply"],
         ] {
             let (code, text) = run_prune_output(words, &only_kept);
-            assert_eq!(code, 0_i32, "{words:?}");
+            assert_eq!(code, 0i32, "{words:?}");
             assert_eq!(
                 text,
                 "kept external worktree (detached) (recent): /agent\n\
@@ -1931,7 +1931,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         for stdin in ["", "not json"] {
             let (code, out, err) = hook(HookKind::Guard, stdin, dir.path());
-            assert_eq!(code, 0_i32, "{stdin:?}: {err}");
+            assert_eq!(code, 0i32, "{stdin:?}: {err}");
             assert_eq!(out, "");
             assert!(err.contains("command not checked"), "{err}");
         }
@@ -1942,14 +1942,14 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let blocked = r#"{"tool_input":{"command":"git worktree add ../x"}}"#;
         let (code, _, err) = hook(HookKind::Guard, blocked, dir.path());
-        assert_eq!(code, 2_i32, "{err}");
+        assert_eq!(code, 2i32, "{err}");
         assert!(!err.is_empty(), "expected non-empty");
         let (ls_code, ls_out, ls_err) = hook(
             HookKind::Guard,
             r#"{"tool_input":{"command":"ls"}}"#,
             dir.path(),
         );
-        assert_eq!((ls_code, ls_out.as_str(), ls_err.as_str()), (0_i32, "", ""));
+        assert_eq!((ls_code, ls_out.as_str(), ls_err.as_str()), (0i32, "", ""));
     }
 
     #[test]
@@ -1962,7 +1962,7 @@ mod tests {
         })
         .to_string();
         let (code, out, err) = hook(HookKind::Guard, &stdin, dir.path());
-        assert_eq!((code, err.as_str()), (0_i32, ""), "{out}");
+        assert_eq!((code, err.as_str()), (0i32, ""), "{out}");
         let output: serde_json::Value = serde_json::from_str(&out).expect("json");
         assert_eq!(
             output,
@@ -1980,7 +1980,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let payload = r#"{"hook_event_name":"PreToolUse","session_id":"c1","timestamp":"2026-11-05T00:00:00.000Z","cwd":"/r","tool_name":"Bash","tool_input":{"command":"git worktree remove ../x"}}"#;
         let (code, _, err) = hook(HookKind::Guard, payload, dir.path());
-        assert_eq!(code, 2_i32, "{err}");
+        assert_eq!(code, 2i32, "{err}");
         assert!(!err.is_empty(), "expected non-empty");
     }
 
@@ -1989,13 +1989,13 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let gemini = r#"{"session_id":"m1","hook_event_name":"BeforeTool","tool_name":"run_shell_command","tool_input":{"command":"git worktree add ../x"}}"#;
         let (code, out, err) = hook(HookKind::Guard, gemini, dir.path());
-        assert_eq!((code, out.as_str()), (2_i32, ""), "{err}");
+        assert_eq!((code, out.as_str()), (2i32, ""), "{err}");
         assert!(err.contains("dx worktree add"), "{err}");
         let cursor = r#"{"conversation_id":"k1","cursor_version":"2.0","hook_event_name":"subagentStop","subagent_type":"explore","status":"completed"}"#;
         let (stop_code, stop_out, stop_err) = hook(HookKind::Stop, cursor, dir.path());
         assert_eq!(
             (stop_code, stop_out.as_str(), stop_err.as_str()),
-            (0_i32, "", "")
+            (0i32, "", "")
         );
     }
 
@@ -2013,7 +2013,7 @@ mod tests {
             (HookKind::Stop, ""),
         ] {
             let (code, out, err) = hook(kind, stdin, dir.path());
-            assert_eq!(code, 1_i32, "{kind:?} {stdin:?}: {err}");
+            assert_eq!(code, 1i32, "{kind:?} {stdin:?}: {err}");
             assert_eq!(out, "", "{kind:?} {stdin:?}");
             assert!(err.starts_with("dx worktree: "), "{err}");
             if matches!(stdin, "" | "not json") {

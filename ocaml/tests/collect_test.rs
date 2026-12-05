@@ -10,8 +10,7 @@ mod tests {
     use std::process::Command;
 
     fn collect(coverage: Option<&Path>) -> Option<i32> {
-        let collect =
-            path::absolute(dx_testing::env_file("DX_COLLECT")).expect("collect resolves");
+        let collect = path::absolute(dx_testing::env_file("DX_COLLECT")).expect("collect resolves");
         let mut command = Command::new(&collect);
         command
             .env(
@@ -30,12 +29,12 @@ mod tests {
 
     #[test]
     fn collect_passes_the_upstream_status_without_coverage() {
-        assert_eq!(collect(None), Some(3_i32));
+        assert_eq!(collect(None), Some(3i32));
     }
 
     #[test]
     fn collect_passes_the_upstream_status_with_no_data() {
         let coverage = dx_testing::scratch_dir("collect_test").join("cov");
-        assert_eq!(collect(Some(&coverage)), Some(3_i32));
+        assert_eq!(collect(Some(&coverage)), Some(3i32));
     }
 }

@@ -39,11 +39,11 @@ mod tests {
                 .unwrap_or_else(|error| panic!("run dx: {error}"))
         };
         let checked = invoke(&["init"]);
-        assert_eq!(checked.status.code(), Some(1_i32), "{checked:?}");
+        assert_eq!(checked.status.code(), Some(1i32), "{checked:?}");
         assert!(String::from_utf8_lossy(&checked.stderr).contains("init drift"));
         assert!(!dir.join(".dx/pins").exists());
         let applied = invoke(&["init", "--apply", "--no-generate"]);
-        assert_eq!(applied.status.code(), Some(0_i32), "{applied:?}");
+        assert_eq!(applied.status.code(), Some(0i32), "{applied:?}");
         for file in [".dx/pins", ".bazelignore", ".github/workflows/ci.yml"] {
             assert!(dir.join(file).is_file(), "{file} missing");
         }

@@ -7,7 +7,7 @@ use std::path::Path;
 const PACKAGE_LOCK_VERSION: u64 = 3;
 
 #[must_use]
-pub(in crate) fn is_npm_git_reference(text: &str) -> bool {
+pub(crate) fn is_npm_git_reference(text: &str) -> bool {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return false;
@@ -46,7 +46,7 @@ pub(in crate) fn is_npm_git_reference(text: &str) -> bool {
     false
 }
 
-pub(in crate) fn package_lock_name(path: &str) -> Option<String> {
+pub(crate) fn package_lock_name(path: &str) -> Option<String> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return None;
@@ -67,7 +67,7 @@ pub(in crate) fn package_lock_name(path: &str) -> Option<String> {
     }
     if last.contains('/') {
         let parts: Vec<&str> = last.split('/').collect();
-        if let &[ref scope, ref name] = parts.as_slice()
+        if let [scope, name] = parts.as_slice()
             && !scope.is_empty()
             && !name.is_empty()
         {
@@ -82,7 +82,7 @@ pub(in crate) fn package_lock_name(path: &str) -> Option<String> {
     Some(last.to_owned())
 }
 
-pub(in crate) fn valid_package_name(name: &str) -> bool {
+pub(crate) fn valid_package_name(name: &str) -> bool {
     let unscoped = |part: &str| {
         !part.is_empty()
             && !part.starts_with(['.', '_'])
@@ -97,7 +97,7 @@ pub(in crate) fn valid_package_name(name: &str) -> bool {
     }
 }
 
-pub(in crate) fn package_lock_identity(
+pub(crate) fn package_lock_identity(
     path: &str,
     detail: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<Option<String>, DxError> {

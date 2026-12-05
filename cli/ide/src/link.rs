@@ -29,7 +29,7 @@ pub fn link(dir: &Path, name: impl AsRef<OsStr>, target: &Path) -> io::Result<()
 
 #[cfg(unix)]
 pub(crate) fn make_executable(path: &Path) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(path, Permissions::from_mode(0o755))
 }
 

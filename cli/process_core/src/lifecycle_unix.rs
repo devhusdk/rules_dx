@@ -115,7 +115,7 @@ pub(crate) fn stream_target(child: &Child, group: Group) -> i32 {
 }
 
 pub(crate) fn send(target: i32, signo: i32) {
-    if target != 0_i32 {
+    if target != 0i32 {
         let _errno = errno::ErrnoGuard::save();
         drop(process::signal(target, signo));
     }
@@ -130,7 +130,7 @@ pub(crate) fn force_stream(_child: &mut Child, target: i32) {
 }
 
 pub(crate) fn tree_alive(target: i32) -> bool {
-    target != 0_i32 && process::probe(target) == Presence::Reachable
+    target != 0i32 && process::probe(target) == Presence::Reachable
 }
 
 pub(crate) fn terminal_foreground() -> bool {

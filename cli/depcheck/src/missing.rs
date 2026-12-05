@@ -97,7 +97,7 @@ pub fn find_missing(
     let found = usage::find_first_imports(eco, sources, nested, &candidates)?;
     Ok(found
         .into_iter()
-        .map(|(name, (file, line))| MissingDep { name, file, line })
+        .map(|(name, (file, line))| MissingDep { file, line, name })
         .collect())
 }
 

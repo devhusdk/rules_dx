@@ -71,7 +71,7 @@ pub fn parse_jvm_diagnostics(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     check_output_size(tool, bytes)?;
-    if code != Some(0_i32) {
+    if code != Some(0i32) {
         return Err(ParseError::shape(
             tool,
             format!("driver exit {}", code_name(code)),
@@ -141,7 +141,7 @@ pub fn parse_jvm_diagnostics(
     let failed = findings
         .iter()
         .any(|found| matches!(found.finding.severity, ToolSeverity::Error));
-    if log.exit != 0_i32 && !failed {
+    if log.exit != 0i32 && !failed {
         let detail = dropped.map_or_else(
             || format!("{tool} exit {} with no error diagnostic", log.exit),
             |first| {
@@ -179,7 +179,7 @@ mod tests {
             .replace("\"javac\"", "\"scalac\"")
             .into_bytes();
         let found =
-            parse_jvm_diagnostics("scalac", &scala_log, Some(0_i32), &["s/A.scala"]).unwrap();
+            parse_jvm_diagnostics("scalac", &scala_log, Some(0i32), &["s/A.scala"]).unwrap();
         assert!(found.is_empty(), "{found:?}");
     }
 
@@ -198,7 +198,7 @@ mod tests {
             "compiler.warn.error.prone",
             "[UnnamedVariable] Consider renaming",
         );
-        let found = parse_jvm_diagnostics("javac", &bytes, Some(0_i32), &["j/A.java"]).unwrap();
+        let found = parse_jvm_diagnostics("javac", &bytes, Some(0i32), &["j/A.java"]).unwrap();
         assert_eq!(found[0].finding.rule_id, "UnnamedVariable");
     }
 
@@ -211,7 +211,7 @@ mod tests {
             ("scalac", "scalac", "[Tagged] x"),
         ] {
             let bytes = named(tool, "j/A.java", code, message);
-            let found = parse_jvm_diagnostics(tool, &bytes, Some(0_i32), &["j/A.java"]).unwrap();
+            let found = parse_jvm_diagnostics(tool, &bytes, Some(0i32), &["j/A.java"]).unwrap();
             assert_eq!(found[0].finding.rule_id, code);
         }
     }
@@ -224,7 +224,7 @@ mod tests {
             "scalac",
             "[wartremover:Null] null is disabled",
         );
-        let found = parse_jvm_diagnostics("scalac", &bytes, Some(0_i32), &["s/A.scala"]).unwrap();
+        let found = parse_jvm_diagnostics("scalac", &bytes, Some(0i32), &["s/A.scala"]).unwrap();
         assert_eq!(found[0].finding.rule_id, "wartremover:Null");
     }
 
@@ -237,7 +237,7 @@ mod tests {
         ]
         .join(",");
         let found =
-            parse_jvm_diagnostics("javac", &log(1, &body), Some(0_i32), &["j/A.java"]).unwrap();
+            parse_jvm_diagnostics("javac", &log(1, &body), Some(0i32), &["j/A.java"]).unwrap();
         let shape: Vec<_> = found
             .iter()
             .map(|f| {
@@ -264,7 +264,7 @@ mod tests {
     fn column_encoding_expands_tabs_like_javac() {
         let body = entry("j/A.java", 4, "error", "compiler.err.x");
         let found =
-            parse_jvm_diagnostics("javac", &log(1, &body), Some(0_i32), &["j/A.java"]).unwrap();
+            parse_jvm_diagnostics("javac", &log(1, &body), Some(0i32), &["j/A.java"]).unwrap();
         assert_eq!(
             found[0].finding.encoding,
             ColumnEncoding::ScalarsTabs { width: 8 }
@@ -279,25 +279,25 @@ mod tests {
         ]
         .join(",");
         let found =
-            parse_jvm_diagnostics("javac", &log(1, &body), Some(0_i32), &["j/A.java"]).unwrap();
+            parse_jvm_diagnostics("javac", &log(1, &body), Some(0i32), &["j/A.java"]).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.severity, ToolSeverity::Error);
     }
 
     #[test]
     fn clean_log_is_clean_and_other_files_are_dropped() {
-        let actual = parse_jvm_diagnostics("javac", &log(0, ""), Some(0_i32), &[]).unwrap();
+        let actual = parse_jvm_diagnostics("javac", &log(0, ""), Some(0i32), &[]).unwrap();
         assert!(actual.is_empty(), "{actual:?}");
         let body = entry("gen/B.java", 2, "warning", "compiler.warn.y");
         let actual =
-            parse_jvm_diagnostics("javac", &log(0, &body), Some(0_i32), &["j/A.java"]).unwrap();
+            parse_jvm_diagnostics("javac", &log(0, &body), Some(0i32), &["j/A.java"]).unwrap();
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn failed_compile_with_nothing_kept_is_never_clean() {
         let body = entry("gen/B.java", 2, "error", "compiler.err.q");
-        let err = parse_jvm_diagnostics("javac", &log(1, &body), Some(0_i32), &["j/A.java"])
+        let err = parse_jvm_diagnostics("javac", &log(1, &body), Some(0i32), &["j/A.java"])
             .expect_err("dropped error")
             .to_string();
         assert!(
@@ -305,7 +305,7 @@ mod tests {
             "{err}"
         );
         assert!(
-            parse_jvm_diagnostics("javac", &log(1, ""), Some(0_i32), &[])
+            parse_jvm_diagnostics("javac", &log(1, ""), Some(0i32), &[])
                 .err()
                 .is_some()
         );
@@ -314,29 +314,29 @@ mod tests {
     #[test]
     fn malformed_and_foreign_logs_fail() {
         assert!(
-            parse_jvm_diagnostics("javac", b"not json", Some(0_i32), &[])
+            parse_jvm_diagnostics("javac", b"not json", Some(0i32), &[])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_jvm_diagnostics("javac", b"", Some(0_i32), &[])
+            parse_jvm_diagnostics("javac", b"", Some(0i32), &[])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_jvm_diagnostics("javac", &log(0, ""), Some(1_i32), &[])
+            parse_jvm_diagnostics("javac", &log(0, ""), Some(1i32), &[])
                 .err()
                 .is_some()
         );
         let other = br#"{"tool":"kotlinc","exit":0,"diagnostics":[]}"#;
         assert!(
-            parse_jvm_diagnostics("javac", other, Some(0_i32), &[])
+            parse_jvm_diagnostics("javac", other, Some(0i32), &[])
                 .err()
                 .is_some()
         );
         let sev = entry("j/A.java", 1, "fatal", "c");
         assert!(
-            parse_jvm_diagnostics("javac", &log(0, &sev), Some(0_i32), &["j/A.java"])
+            parse_jvm_diagnostics("javac", &log(0, &sev), Some(0i32), &["j/A.java"])
                 .err()
                 .is_some()
         );
@@ -358,7 +358,7 @@ mod tests {
         ]
         .join(",");
         let found =
-            parse_jvm_diagnostics("kotlinc", &kotlin_log(1, &body), Some(0_i32), &["k/A.kt"])
+            parse_jvm_diagnostics("kotlinc", &kotlin_log(1, &body), Some(0i32), &["k/A.kt"])
                 .unwrap();
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].finding.severity, ToolSeverity::Error);
@@ -366,7 +366,7 @@ mod tests {
         assert_eq!(found[1].finding.rule_id, "TYPE_MISMATCH");
         assert_eq!(found[1].finding.encoding, ColumnEncoding::Utf16);
         assert!(
-            parse_jvm_diagnostics("javac", &kotlin_log(0, ""), Some(0_i32), &[])
+            parse_jvm_diagnostics("javac", &kotlin_log(0, ""), Some(0i32), &[])
                 .err()
                 .is_some()
         );
@@ -385,13 +385,13 @@ mod tests {
             .replace("\"javac\"", "\"scalac\"")
             .into_bytes();
         let found =
-            parse_jvm_diagnostics("scalac", &scala_log, Some(0_i32), &["s/A.scala"]).unwrap();
+            parse_jvm_diagnostics("scalac", &scala_log, Some(0i32), &["s/A.scala"]).unwrap();
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].finding.tool_id, "scalac");
         assert_eq!(found[1].finding.rule_id, "scalac");
         assert_eq!(found[1].finding.encoding, ColumnEncoding::Utf16);
         assert!(
-            parse_jvm_diagnostics("javac", &scala_log, Some(0_i32), &[])
+            parse_jvm_diagnostics("javac", &scala_log, Some(0i32), &[])
                 .err()
                 .is_some()
         );

@@ -1,4 +1,4 @@
-//! Subcommand shim that runs the qt_rust_bridge generator.
+//! Subcommand shim that runs the `qt_rust_bridge` generator.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::env;

@@ -46,8 +46,8 @@ pub fn read(path: &Path) -> Result<Package, String> {
     let exe = member(path, &executable, EXE_MAX_BYTES)?;
     Ok(Package {
         arch,
-        executable,
         exe,
+        executable,
     })
 }
 
@@ -78,8 +78,8 @@ fn unescape(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
     use dx_archive_testing::RawZip;
+    use std::fs;
 
     fn manifest(arch: &str, exe: &str) -> String {
         format!(

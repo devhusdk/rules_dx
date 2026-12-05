@@ -677,19 +677,19 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             &github.asset_rlocs,
             &github.deploy_name,
             &github.tag,
-            &crate::github::ReleaseBody {
+            &github::ReleaseBody {
                 notes: &Notes::from_config(&github.notes, &github.notes_rloc, &github.notes_diff),
                 attestations: &github.attestations,
                 gh_rloc: &github.gh_rloc,
             },
-            &crate::github::GoApi {
+            &github::GoApi {
                 mode: &github.api_compat,
                 baseline: &github.api_baseline,
                 apidiff_rloc: &github.apidiff_rloc,
                 go_rloc: &github.go_rloc,
                 modules: &github.go_modules,
             },
-            &crate::github::Signing {
+            &github::Signing {
                 mode: &github.sign,
                 cosign_rloc: &github.cosign_rloc,
                 cosign_version: &github.cosign_version,

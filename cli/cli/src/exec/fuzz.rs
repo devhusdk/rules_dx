@@ -48,7 +48,14 @@ pub(crate) fn execute_fuzz(invocation: &Invocation, env: Env<'_>) -> i32 {
         query_runner,
         out,
         err,
-        ..
+        temp_dir: _,
+        pid: _,
+        nonce: _,
+        ci: _,
+        audit_today: _,
+        actions: _,
+        proc_root: _,
+        edit_commit_json: _,
     } = env;
     let json = invocation.output == OutputMode::Json;
     if json && let Err(exit) = emit_started(invocation, out) {
@@ -106,7 +113,7 @@ fn fuzz_targets(
         dx_output::write_stderr(err, format_args!("dx: no dx-fuzz targets in scope\n"));
         return 0;
     }
-    let mut status = 0_i32;
+    let mut status = 0i32;
     for label in &labels {
         let dir = out_dir(label);
         if let Err(error) = fs::create_dir_all(workspace.join(&dir)) {
@@ -137,11 +144,11 @@ fn fuzz_targets(
         match (exit.signal, exit.code) {
             (Some(signo), _) => {
                 app_signalled_line(err, &run, signo);
-                if status == 0_i32 {
-                    status = 128_i32.saturating_add(signo);
+                if status == 0i32 {
+                    status = 128i32.saturating_add(signo);
                 }
             }
-            (None, 0_i32) => {}
+            (None, 0i32) => {}
             (None, CRASH_EXIT) => {
                 let crash = newest_crash(workspace, &dir).unwrap_or_else(|| dir.clone());
                 let repro = [
@@ -165,8 +172,8 @@ fn fuzz_targets(
                         ),
                     );
                 }
-                if status == 0_i32 {
-                    status = 1_i32;
+                if status == 0i32 {
+                    status = 1i32;
                 }
             }
             (None, code) => {
@@ -174,7 +181,7 @@ fn fuzz_targets(
                     err,
                     format_args!("dx: fuzz_failed: {run} exited {code}\n"),
                 );
-                if status == 0_i32 {
+                if status == 0i32 {
                     status = code;
                 }
             }
@@ -215,9 +222,9 @@ mod tests {
         harness.write_source(".dx/local/fuzz/fixture/x/crash-abc", "boom");
         let inv = invocation(&["fuzz", "//fixture:x", "--budget", "1s"]);
         let mut err = Vec::new();
-        let run = harness.probe_streams(&inv, &[Some(77_i32)], &mut Vec::new(), &mut err);
+        let run = harness.probe_streams(&inv, &[Some(77i32)], &mut Vec::new(), &mut err);
         let err_3 = String::from_utf8(err).expect("stderr");
-        assert_eq!(run.code, 1_i32, "{err_3}");
+        assert_eq!(run.code, 1i32, "{err_3}");
         assert!(
             err_3.contains("dx: //fixture:x crashed; reproduce with: dx run //fixture:x_run -- --repro .dx/local/fuzz/fixture/x/crash-abc"),
             "{err_3}"
@@ -241,8 +248,8 @@ mod tests {
         let inv = invocation(&["fuzz", "//fixture:x", "--output", "json"]);
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let run = harness.probe_streams(&inv, &[Some(77_i32)], &mut out, &mut err);
-        assert_eq!(run.code, 1_i32);
+        let run = harness.probe_streams(&inv, &[Some(77i32)], &mut out, &mut err);
+        assert_eq!(run.code, 1i32);
         let out_2 = String::from_utf8(out).expect("stdout");
         let events: Vec<serde_json::Value> = out_2
             .lines()
@@ -274,12 +281,12 @@ mod tests {
             ])
         );
         assert!(!out_2.contains("bazel"), "{out_2}");
-        assert_eq!(events[2]["exit_code"], 1_i32);
+        assert_eq!(events[2]["exit_code"], 1i32);
     }
 
     #[test]
     fn a_clean_run_exits_0_and_a_tool_error_keeps_its_code() {
-        for (name, exit, want) in [("fuzz-clean", 0_i32, 0_i32), ("fuzz-tool", 3_i32, 3_i32)] {
+        for (name, exit, want) in [("fuzz-clean", 0i32, 0i32), ("fuzz-tool", 3i32, 3i32)] {
             let harness = Harness::new(name);
             harness
                 .query
@@ -303,7 +310,7 @@ mod tests {
         harness.query.outputs.borrow_mut().push(labels(""));
         let inv = invocation(&["fuzz", "//fixture:x"]);
         let run = harness.probe_with(&inv, &[]);
-        assert_eq!(run.code, 0_i32, "{run:?}");
+        assert_eq!(run.code, 0i32, "{run:?}");
         assert!(run.argv.is_empty(), "{run:?}");
     }
 }

@@ -18,13 +18,13 @@ pub fn parse_xml_check(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     check_output_size(TOOL, stdout)?;
-    if code != Some(0_i32) {
+    if code != Some(0i32) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {}: findings exist only on exit 0", code_name(code)),
         ));
     }
-    let text = std::str::from_utf8(stdout)
+    let text = core::str::from_utf8(stdout)
         .map_err(|err| ParseError::shape(TOOL, format!("stdout is not UTF-8: {err}")))?;
     let mut findings = Vec::new();
     for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
@@ -73,7 +73,7 @@ mod tests {
 
     #[test]
     fn xml_check_is_clean_on_exit_zero_and_empty_stdout() {
-        let actual = parse_xml_check(b"", Some(0_i32), &FILES).expect("parsed");
+        let actual = parse_xml_check(b"", Some(0i32), &FILES).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
@@ -83,7 +83,7 @@ mod tests {
             "{\"path\":\"/s/xml/a.xml\",\"line\":3,\"column\":1,\"rule\":\"syntax\",\"message\":\"m\"}\n",
             "{\"path\":\"C:\\\\s\\\\xml\\\\c.xml\",\"line\":1,\"column\":4,\"rule\":\"namespace\",\"message\":\"n\"}\r\n",
         );
-        let found = parse_xml_check(stdout.as_bytes(), Some(0_i32), &FILES).expect("parsed");
+        let found = parse_xml_check(stdout.as_bytes(), Some(0i32), &FILES).expect("parsed");
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].file, "/s/xml/a.xml");
         assert_eq!(found[0].finding.tool_id, "xml_check");
@@ -98,11 +98,11 @@ mod tests {
     fn xml_check_fails_closed() {
         let good = "{\"path\":\"/s/xml/a.xml\",\"line\":1,\"column\":1,\"rule\":\"syntax\",\"message\":\"m\"}";
         assert!(
-            parse_xml_check(good.as_bytes(), Some(0_i32), &FILES)
+            parse_xml_check(good.as_bytes(), Some(0i32), &FILES)
                 .ok()
                 .is_some()
         );
-        for code in [None, Some(1_i32), Some(2_i32)] {
+        for code in [None, Some(1i32), Some(2i32)] {
             assert!(
                 parse_xml_check(good.as_bytes(), code, &FILES)
                     .err()
@@ -121,14 +121,14 @@ mod tests {
             "{\"path\":\"/s/xml/a.xml\",\"line\":1,\"column\":1,\"rule\":\"syntax\",\"message\":\"m\",\"x\":1}",
         ] {
             assert!(
-                parse_xml_check(line.as_bytes(), Some(0_i32), &FILES)
+                parse_xml_check(line.as_bytes(), Some(0i32), &FILES)
                     .err()
                     .is_some(),
                 "{line}"
             );
         }
         assert!(
-            parse_xml_check(&[0xff, 0xfe], Some(0_i32), &FILES)
+            parse_xml_check(&[0xff, 0xfe], Some(0i32), &FILES)
                 .err()
                 .is_some()
         );

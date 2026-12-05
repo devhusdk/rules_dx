@@ -4,7 +4,6 @@ use std::process::{Command, Stdio};
 
 use dx_plan::disk::WARN_BELOW_ENV;
 use serde_json::{Value, json};
-use dx_plan::disk::WARN_BELOW_ENV;
 
 const MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
@@ -124,7 +123,7 @@ fn of_kind<'input>(events: &'input [Value], kind: &str) -> Vec<&'input Value> {
 #[test]
 fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
     let (code, events, err, report, results) = run("FAILED", false, 3);
-    assert_eq!(code, Some(3_i32), "{events:?}\n{err}");
+    assert_eq!(code, Some(3i32), "{events:?}\n{err}");
     assert!(of_kind(&events, "test_case").is_empty(), "{events:?}");
     let outcomes = of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{events:?}");
@@ -146,11 +145,11 @@ fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
     assert_eq!(finished["event"], json!("command_finished"));
     assert_eq!(finished["results_complete"], json!(true));
     for (count, want) in [
-        ("passed", 1_i32),
-        ("failed", 1_i32),
-        ("cached", 1_i32),
-        ("skipped", 0_i32),
-        ("no_cases", 0_i32),
+        ("passed", 1i32),
+        ("failed", 1i32),
+        ("cached", 1i32),
+        ("skipped", 0i32),
+        ("no_cases", 0i32),
     ] {
         assert_eq!(finished["tests"][count], json!(want), "{count}: {finished}");
     }
@@ -195,7 +194,7 @@ fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
 #[test]
 fn a_removed_report_in_a_renamed_consumer_is_incomplete() {
     let (code, events, err, _, _) = run("PASSED", true, 0);
-    assert_eq!(code, Some(1_i32), "{events:?}\n{err}");
+    assert_eq!(code, Some(1i32), "{events:?}\n{err}");
     let outcomes = of_kind(&events, "test_outcome");
     let warm = outcomes
         .iter()
@@ -212,5 +211,5 @@ fn a_removed_report_in_a_renamed_consumer_is_incomplete() {
     );
     let finished = events.last().expect("events");
     assert_eq!(finished["results_complete"], json!(false));
-    assert_eq!(finished["exit_code"], json!(1_i32));
+    assert_eq!(finished["exit_code"], json!(1i32));
 }

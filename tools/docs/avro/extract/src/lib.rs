@@ -4,26 +4,26 @@ use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 use std::path::Path;
 
+use core::error::Error;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
 use serde_json::Value;
-use std::error::Error;
 
 const LANGUAGE: &str = "avro";
 const KEY_INCOMPLETE: &str = "avro.incomplete";
 
-/// ArgsError.
+/// `ArgsError`.
 #[derive(Debug)]
 pub enum ArgsError {
     /// Flag.
     Flag(FlagError),
-    /// NotPair.
-    /// NotPair.
-    /// NotPair.
+    /// `NotPair`.
+    /// `NotPair`.
+    /// `NotPair`.
     NotPair { flag: String, value: String },
-    /// NoSchema.
+    /// `NoSchema`.
     NoSchema,
 }
 
@@ -43,7 +43,7 @@ impl Error for ArgsError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Flag(error) => Some(error),
-            Self::NotPair { .. } | Self::NoSchema => None,
+            Self::NotPair { flag: _, value: _ } | Self::NoSchema => None,
         }
     }
 }
@@ -55,29 +55,29 @@ impl From<FlagError> for ArgsError {
     }
 }
 
-/// AvroExtractError.
+/// `AvroExtractError`.
 #[derive(Debug)]
 pub enum AvroExtractError {
     /// Read.
     Read(PathIoError),
-    /// InvalidPackage.
+    /// `InvalidPackage`.
     InvalidPackage {
         /// Package.
         package: String,
     },
-    /// InvalidJson.
+    /// `InvalidJson`.
     InvalidJson {
         /// File.
         file: String,
         /// Source.
         source: serde_json::Error,
     },
-    /// NoNamedType.
+    /// `NoNamedType`.
     NoNamedType {
         /// Package.
         package: String,
     },
-    /// InvalidIr.
+    /// `InvalidIr`.
     InvalidIr(documentation_ir::Error),
     /// Write.
     Write(WriteShardError),
@@ -105,9 +105,11 @@ impl Error for AvroExtractError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
-            Self::InvalidJson { source, .. } => Some(source),
+            Self::InvalidJson { source, file: _ } => Some(source),
             Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. } | Self::NoNamedType { .. } | Self::InvalidIr(_) => None,
+            Self::InvalidPackage { package: _ }
+            | Self::NoNamedType { package: _ }
+            | Self::InvalidIr(_) => None,
         }
     }
 }

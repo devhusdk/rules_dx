@@ -35,7 +35,10 @@ struct Measurement {
 }
 
 impl Serialize for Document<'_> {
-    fn serialize<Ser: Serializer>(&self, serializer: Ser) -> Result<Ser::Ok, Ser::Error> {
+    fn serialize<Ser>(&self, serializer: Ser) -> Result<Ser::Ok, Ser::Error>
+    where
+        Ser: Serializer,
+    {
         let mut state = serializer.serialize_struct("Document", 2)?;
         state.serialize_field("schema", self.schema)?;
         state.serialize_field("results", &self.results)?;
@@ -44,7 +47,10 @@ impl Serialize for Document<'_> {
 }
 
 impl Serialize for Entry<'_> {
-    fn serialize<Ser: Serializer>(&self, serializer: Ser) -> Result<Ser::Ok, Ser::Error> {
+    fn serialize<Ser>(&self, serializer: Ser) -> Result<Ser::Ok, Ser::Error>
+    where
+        Ser: Serializer,
+    {
         let mut state = serializer.serialize_struct("Entry", 5)?;
         state.serialize_field("name", self.name)?;
         state.serialize_field("unit", self.unit)?;
@@ -146,10 +152,10 @@ mod tests {
         let got = parse_bencher(text);
         assert_eq!(got.len(), 2);
         assert_eq!(got[0].name, "parse_small");
-        assert_eq!(got[0].mean, 123.0_f64);
-        assert_eq!(got[0].stddev, 4.0_f64);
-        assert_eq!(got[1].mean, 1_234_567.0_f64);
-        assert_eq!(got[1].stddev, 8901.0_f64);
+        assert_eq!(got[0].mean, 123.0f64);
+        assert_eq!(got[0].stddev, 4.0f64);
+        assert_eq!(got[1].mean, 1_234_567.0f64);
+        assert_eq!(got[1].stddev, 8901.0f64);
     }
 
     #[test]

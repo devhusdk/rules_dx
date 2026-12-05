@@ -86,7 +86,12 @@ pub fn needed_licenses(root: &Path, platform: &str) -> BTreeSet<NeededLicense> {
             entry
                 .licenses
                 .iter()
-                .filter(|license| license.platforms.iter().any(|candidate| candidate == platform))
+                .filter(|license| {
+                    license
+                        .platforms
+                        .iter()
+                        .any(|candidate| candidate == platform)
+                })
                 .map(|license| NeededLicense {
                     id: license.id.clone(),
                     language: entry.language.clone(),
@@ -106,7 +111,7 @@ fn strip_comment(line: &str) -> &str {
 }
 
 fn call_body(text: &str) -> &str {
-    let mut depth = 1_usize;
+    let mut depth = 1usize;
     for (index, ch) in text.char_indices() {
         match ch {
             '(' => depth = depth.saturating_add(1),
@@ -262,7 +267,7 @@ mod tests {
             quoted(r#"'a"b', "c'd", 'e\'f', "g\\""#),
             ["a\"b", "c'd", "e'f", "g\\"]
         );
-        assert_eq!(strip_comment(r#"x = 'a#b' # c"#), "x = 'a#b' ");
+        assert_eq!(strip_comment("x = 'a#b' # c"), "x = 'a#b' ");
     }
 
     #[test]
@@ -328,8 +333,7 @@ mod tests {
     #[test]
     fn cuda_sources_need_no_license_on_linux() {
         let scratch = dx_test_scratch::scratch("dx-adopt-cuda-licenses-").unwrap();
-        std::fs::write(scratch.path().join("kernel.cu"), "__global__ void k() {}\n")
-            .expect("write");
+        fs::write(scratch.path().join("kernel.cu"), "__global__ void k() {}\n").expect("write");
         assert!(needed_licenses(scratch.path(), "linux_x86_64").is_empty());
     }
 }

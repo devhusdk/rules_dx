@@ -52,7 +52,7 @@ pub fn parse_trivy_image_config(
     name: &str,
     file: &str,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if code != Some(0_i32) {
+    if code != Some(0i32) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -178,7 +178,7 @@ mod tests {
             parse_trivy_image_config(
                 b"",
                 b"boom",
-                Some(1_i32),
+                Some(1i32),
                 "/out/image",
                 "image",
                 "BUILD.bazel"

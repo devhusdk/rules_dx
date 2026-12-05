@@ -64,14 +64,20 @@ pub struct Platform {
 }
 
 impl LaunchError {
-    pub(crate) fn failure<S: Into<String>>(message: S) -> Self {
+    pub(crate) fn failure<S>(message: S) -> Self
+    where
+        S: Into<String>,
+    {
         Self {
             code: EXIT_FAILURE,
             message: message.into(),
         }
     }
 
-    pub(crate) fn usage<S: Into<String>>(message: S) -> Self {
+    pub(crate) fn usage<S>(message: S) -> Self
+    where
+        S: Into<String>,
+    {
         Self {
             code: EXIT_USAGE,
             message: message.into(),

@@ -105,7 +105,7 @@ pub fn parse_nvcc_syntax(
         let Some((file, line_no, column, severity, message)) = diagnostic(line) else {
             continue;
         };
-        let included_from = std::mem::take(&mut chain);
+        let included_from = core::mem::take(&mut chain);
         let Some(severity) = severity else {
             continue;
         };
@@ -179,7 +179,7 @@ mod tests {
     fn a_header_in_the_target_set_is_reported() {
         let text = "cuda/b.cuh(2): error: expected a \";\"\n";
         let found =
-            parse_nvcc_syntax(text.as_bytes(), Some(1_i32), &[FILE, "cuda/b.cuh"]).expect("parsed");
+            parse_nvcc_syntax(text.as_bytes(), Some(1i32), &[FILE, "cuda/b.cuh"]).expect("parsed");
         assert_eq!(found[0].file, "cuda/b.cuh");
     }
 
@@ -203,7 +203,7 @@ mod tests {
     #[test]
     fn non_utf8_input_is_an_error() {
         assert!(
-            parse_nvcc_syntax(&[0xff], Some(1_i32), &[FILE])
+            parse_nvcc_syntax(&[0xff], Some(1i32), &[FILE])
                 .err()
                 .is_some()
         );

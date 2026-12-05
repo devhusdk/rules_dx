@@ -50,7 +50,7 @@ pub fn parse_sqlfluff(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if !matches!(code, Some(0_i32 | 1_i32)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         let reason = if stderr.iter().all(u8::is_ascii_whitespace) {
             first_line(stdout)
         } else {
@@ -69,7 +69,7 @@ pub fn parse_sqlfluff(
         })?;
     let mut reported: BTreeSet<&str> = BTreeSet::new();
     let mut findings = Vec::new();
-    let mut errors = 0_usize;
+    let mut errors = 0usize;
     for entry in &entries {
         let checked = known_spelled(TOOL, files, &entry.filepath)?;
         if !reported.insert(checked) {
@@ -88,7 +88,7 @@ pub fn parse_sqlfluff(
             let severity = if violation.warning {
                 ToolSeverity::Warning
             } else {
-                errors += 1_usize;
+                errors += 1usize;
                 ToolSeverity::Error
             };
             let end = match (violation.end_line_no, violation.end_line_pos) {
@@ -116,7 +116,7 @@ pub fn parse_sqlfluff(
             });
         }
     }
-    if (errors > 0_usize) != (code == Some(1_i32)) {
+    if (errors > 0usize) != (code == Some(1i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {} with {errors} error violations", code_name(code)),
@@ -147,13 +147,13 @@ mod tests {
 
     #[test]
     fn sqlfluff_is_clean_when_every_file_is_reported_without_violations() {
-        let actual = parse_sqlfluff(CLEAN.as_bytes(), b"", Some(0_i32), &FILES).expect("parsed");
+        let actual = parse_sqlfluff(CLEAN.as_bytes(), b"", Some(0i32), &FILES).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn sqlfluff_locates_each_violation_and_ignores_unknown_keys() {
-        let findings = parse_sqlfluff(DIRTY.as_bytes(), b"", Some(1_i32), &FILES).expect("parsed");
+        let findings = parse_sqlfluff(DIRTY.as_bytes(), b"", Some(1i32), &FILES).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "/s/sql/a.sql");
         assert_eq!(findings[0].finding.tool_id, "sqlfluff");
@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn sqlfluff_reports_an_unparsable_file_as_an_error_finding() {
-        let findings = parse_sqlfluff(PARSE.as_bytes(), b"", Some(1_i32), &FILES).expect("parsed");
+        let findings = parse_sqlfluff(PARSE.as_bytes(), b"", Some(1i32), &FILES).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "/s/sql/b.sql");
         assert_eq!(findings[0].finding.rule_id, "PRS");
@@ -190,7 +190,7 @@ mod tests {
             r#""violations":[{"start_line_no":2,"start_line_pos":3,"code":"AL01","description":"Implicit aliasing.","warning":true}]"#,
             1,
         );
-        let findings = parse_sqlfluff(report.as_bytes(), b"", Some(0_i32), &FILES).expect("parsed");
+        let findings = parse_sqlfluff(report.as_bytes(), b"", Some(0i32), &FILES).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
         assert_eq!(findings[0].finding.end, None);
@@ -199,19 +199,19 @@ mod tests {
     #[test]
     fn sqlfluff_fails_closed() {
         assert!(
-            parse_sqlfluff(CLEAN.as_bytes(), b"", Some(1_i32), &FILES)
+            parse_sqlfluff(CLEAN.as_bytes(), b"", Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_sqlfluff(DIRTY.as_bytes(), b"", Some(0_i32), &FILES)
+            parse_sqlfluff(DIRTY.as_bytes(), b"", Some(0i32), &FILES)
                 .err()
                 .is_some()
         );
         let err = parse_sqlfluff(
             b"",
             b"User Error: No dialect was specified.\n",
-            Some(2_i32),
+            Some(2i32),
             &FILES,
         )
         .expect_err("exit 2");
@@ -222,39 +222,35 @@ mod tests {
                 .is_some()
         );
         assert!(
-            parse_sqlfluff(&DIRTY.as_bytes()[..60], b"", Some(1_i32), &FILES)
+            parse_sqlfluff(&DIRTY.as_bytes()[..60], b"", Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_sqlfluff(b"error", b"", Some(1_i32), &FILES)
+            parse_sqlfluff(b"error", b"", Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(parse_sqlfluff(b"", b"", Some(0i32), &FILES).err().is_some());
+        assert!(
+            parse_sqlfluff(&[0xff, 0xfe], b"", Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_sqlfluff(b"", b"", Some(0_i32), &FILES)
-                .err()
-                .is_some()
-        );
-        assert!(
-            parse_sqlfluff(&[0xff, 0xfe], b"", Some(1_i32), &FILES)
-                .err()
-                .is_some()
-        );
-        assert!(
-            parse_sqlfluff(DIRTY.as_bytes(), b"", Some(1_i32), &["/s/other.sql"])
+            parse_sqlfluff(DIRTY.as_bytes(), b"", Some(1i32), &["/s/other.sql"])
                 .err()
                 .is_some()
         );
         let twice = CLEAN.replace("b.sql", "a.sql");
         assert!(
-            parse_sqlfluff(twice.as_bytes(), b"", Some(0_i32), &FILES)
+            parse_sqlfluff(twice.as_bytes(), b"", Some(0i32), &FILES)
                 .err()
                 .is_some()
         );
         let zero = DIRTY.replace(r#""start_line_pos":10"#, r#""start_line_pos":0"#);
         assert!(
-            parse_sqlfluff(zero.as_bytes(), b"", Some(1_i32), &FILES)
+            parse_sqlfluff(zero.as_bytes(), b"", Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
@@ -262,14 +258,14 @@ mod tests {
 
     #[test]
     fn sqlfluff_never_treats_a_skipped_file_as_clean() {
-        let err = parse_sqlfluff(b"[]", b"", Some(0_i32), &FILES).expect_err("both skipped");
+        let err = parse_sqlfluff(b"[]", b"", Some(0i32), &FILES).expect_err("both skipped");
         assert!(
             err.to_string().contains("large_file_skip_byte_limit"),
             "{err}"
         );
         let one = r#"[{"filepath":"/s/sql/a.sql","violations":[]}]"#;
         assert!(
-            parse_sqlfluff(one.as_bytes(), b"", Some(0_i32), &FILES)
+            parse_sqlfluff(one.as_bytes(), b"", Some(0i32), &FILES)
                 .err()
                 .is_some()
         );

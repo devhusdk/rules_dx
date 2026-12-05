@@ -3,9 +3,9 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use core::iter;
 use serde_json::Value;
 use std::fs;
-use std::iter;
 
 struct Toolchain {
     name: String,

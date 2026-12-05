@@ -47,7 +47,7 @@ fn live_exceptions_keep_only_unexpired_entries_of_the_set() {
     );
     assert_eq!(
         live_exceptions_for_set(&policy, "npm", "2026-09-14"),
-        Vec::<&exception::RiskException>::new()
+        Vec::<&RiskException>::new()
     );
 }
 
@@ -424,7 +424,7 @@ fn security_toml_loads_uncovered_acceptances() {
             expires: "2027-01-01".to_owned(),
         }]
     );
-    assert_eq!(policy.exceptions, Vec::<exception::RiskException>::new());
+    assert_eq!(policy.exceptions, Vec::<RiskException>::new());
     let text_3 = format!("{text}extra = 1\n");
     assert!(matches!(
         load(&text_3),

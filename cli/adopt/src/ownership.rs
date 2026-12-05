@@ -83,7 +83,7 @@ pub fn override_base(text: &str) -> Option<&str> {
 #[must_use]
 #[inline]
 pub fn split_override_header(text: &str) -> (&str, &str) {
-    let mut cut = 0_usize;
+    let mut cut = 0usize;
     for line in text.split_inclusive('\n') {
         let start = line.trim_start_matches('\u{feff}').trim_start();
         let comment = start.is_empty()

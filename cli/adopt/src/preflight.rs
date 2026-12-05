@@ -149,14 +149,7 @@ pub(crate) fn full_consumer_setup() -> String {
     use crate::DX_VERSION;
 
     format!(
-        "bazel_dep(name = \"rules_dx\", version = \"{dx}\")\nbazel_dep(name = \"rules_cc\", version = \"{cc}\")\nbazel_dep(name = \"llvm\", version = \"{llvm}\")\nbazel_dep(name = \"rules_rust\", version = \"{rules_rust}\")\n\nrust = use_extension(\"@rules_rust//rust:extensions.bzl\", \"rust\")\nrust.toolchain(\n    edition = \"{edition}\",\n    rustfmt_version = \"{rustfmt}\",\n    versions = [\"{rust}\"],\n)\nuse_repo(rust, \"rust_toolchains\")\n\nregister_toolchains(\"@llvm//toolchain:all\")\nregister_toolchains(\"@rust_toolchains//:all\")\n",
-        dx = DX_VERSION,
-        cc = RULES_CC_VERSION,
-        llvm = LLVM_VERSION,
-        rules_rust = RULES_RUST_VERSION,
-        edition = RUST_EDITION,
-        rustfmt = RUSTFMT_VERSION,
-        rust = RUST_VERSION,
+        "bazel_dep(name = \"rules_dx\", version = \"{DX_VERSION}\")\nbazel_dep(name = \"rules_cc\", version = \"{RULES_CC_VERSION}\")\nbazel_dep(name = \"llvm\", version = \"{LLVM_VERSION}\")\nbazel_dep(name = \"rules_rust\", version = \"{RULES_RUST_VERSION}\")\n\nrust = use_extension(\"@rules_rust//rust:extensions.bzl\", \"rust\")\nrust.toolchain(\n    edition = \"{RUST_EDITION}\",\n    rustfmt_version = \"{RUSTFMT_VERSION}\",\n    versions = [\"{RUST_VERSION}\"],\n)\nuse_repo(rust, \"rust_toolchains\")\n\nregister_toolchains(\"@llvm//toolchain:all\")\nregister_toolchains(\"@rust_toolchains//:all\")\n",
     )
 }
 
@@ -292,7 +285,7 @@ fn override_conflicts(sources: &[Source<'_>]) -> Vec<Finding> {
                 continue;
             }
             let before = match call.arg("version") {
-                Some(&Value::Str(ref version)) => format!("{} {}", call.name, version.value),
+                Some(Value::Str(version)) => format!("{} {}", call.name, version.value),
                 _ => call.name.clone(),
             };
             let after = format!("rules_dx floor {min}");
@@ -350,7 +343,7 @@ fn registered_labels(module: &ModuleFile) -> Vec<(&str, usize)> {
     let mut out = Vec::new();
     for call in module.calls_named("register_toolchains") {
         for value in &call.positional {
-            if let &Value::Str(ref label) = value {
+            if let Value::Str(label) = value {
                 out.push((label.value.as_str(), call.line));
             }
         }
@@ -370,7 +363,7 @@ fn rust_tags_adopted(sources: &[Source<'_>], snippet: &ModuleFile) -> bool {
         bindings
             .iter()
             .filter(|&&(_, eco)| eco == Eco::Rust)
-            .flat_map(|&(ref binding, _)| {
+            .flat_map(|(binding, _)| {
                 let name = format!("{binding}.toolchain");
                 module
                     .calls_named(&name)
@@ -399,7 +392,7 @@ fn toolchain_conflicts(sources: &[Source<'_>], snippet: Option<&ModuleFile>) -> 
             let repo = repo_of(label).unwrap_or_default();
             let found_eco = snippet_repos
                 .iter()
-                .find(|&&(ref name, _)| name == repo)
+                .find(|&(name, _)| name == repo)
                 .map(|&(_, kind)| kind)
                 .or_else(|| (repo == "llvm").then_some(Eco::Llvm));
             let Some(eco) = found_eco else { continue };
@@ -424,7 +417,7 @@ fn toolchain_conflicts(sources: &[Source<'_>], snippet: Option<&ModuleFile>) -> 
                 for (user_label, line) in registered_labels(source.module) {
                     let ours = repos
                         .iter()
-                        .find(|&&(ref name, _)| name == repo_of(user_label).unwrap_or_default())
+                        .find(|&(name, _)| name == repo_of(user_label).unwrap_or_default())
                         .map(|&(_, kind)| kind);
                     let same = matches!(
                         (eco, ours),
@@ -559,7 +552,7 @@ mod tests {
         let module = ModuleFile::parse(&text).expect("MODULE.bazel parses");
         let mut expected: Vec<(String, String)> = Vec::new();
         for call in module.calls_named("bazel_dep") {
-            if matches!(call.arg("dev_dependency"), Some(&Value::Ident(ref ident)) if ident == "True") {
+            if matches!(call.arg("dev_dependency"), Some(Value::Ident(ident)) if ident == "True") {
                 continue;
             }
             expected.push((
@@ -572,7 +565,7 @@ mod tests {
             .map(|&(name, version)| (name.to_owned(), version.to_owned()))
             .collect();
         let mut rows = String::new();
-        for &(ref name, ref version) in &expected {
+        for (name, version) in &expected {
             rows = format!("{rows}    (\"{name}\", \"{version}\"),\n");
         }
         assert_eq!(actual, expected, "update RULES_DX_DEPS to:\n{rows}");
@@ -606,7 +599,10 @@ mod tests {
         ]);
         let plan = preflight(dir.path(), &snippet());
         let finding = plan.findings.first().expect("finding");
-        assert_eq!((finding.file.as_str(), finding.line), ("tools/mine.MODULE.bazel", 2));
+        assert_eq!(
+            (finding.file.as_str(), finding.line),
+            ("tools/mine.MODULE.bazel", 2)
+        );
     }
 
     #[test]
@@ -832,7 +828,10 @@ mod tests {
             .iter()
             .find(|candidate| candidate.kind == Kind::ToolchainConflict)
             .expect("finding");
-        assert_eq!((finding.file.as_str(), finding.line), ("tc.MODULE.bazel", 2));
+        assert_eq!(
+            (finding.file.as_str(), finding.line),
+            ("tc.MODULE.bazel", 2)
+        );
     }
 
     #[test]
@@ -848,10 +847,7 @@ mod tests {
     #[test]
     fn adopted_repo_has_no_toolchain_findings() {
         let module = format!("module(name = \"app\")\n{}", snippet());
-        assert_eq!(
-            toolchain_findings(&module),
-            Vec::<Finding>::new()
-        );
+        assert_eq!(toolchain_findings(&module), Vec::<Finding>::new());
     }
 
     #[test]

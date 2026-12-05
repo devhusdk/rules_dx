@@ -13,7 +13,7 @@ pub fn module_deps(root: &Path) -> BTreeSet<String> {
     deps
 }
 
-/// True when the root module is rules_dx itself.
+/// True when the root module is `rules_dx` itself.
 #[inline]
 #[must_use]
 pub fn is_rules_dx_root(root: &Path) -> bool {

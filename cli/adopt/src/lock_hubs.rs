@@ -532,7 +532,7 @@ impl Planner<'_> {
                 .filter_map(|call| call.binding.as_deref())
                 .collect();
             if taken.contains(&eco.ecosystem.as_str()) {
-                (1_u32..=u32::MAX)
+                (1u32..=u32::MAX)
                     .map(|number| match number {
                         1 => format!("dx_{}", eco.ecosystem),
                         other => format!("dx_{}_{other}", eco.ecosystem),
@@ -557,7 +557,7 @@ fn binds_name(file: &ModuleFile, eco: &Hub) -> bool {
         .map(|(name, _)| name)
         .collect();
     file.calls_named("use_repo").any(|call| {
-        matches!(call.positional.first(), Some(&Value::Ident(ref ident)) if bindings.contains(&ident.as_str()))
+        matches!(call.positional.first(), Some(Value::Ident(ident)) if bindings.contains(&ident.as_str()))
             && (call.named.iter().any(|(alias, _)| *alias == eco.hub)
                 || call
                     .positional
@@ -619,6 +619,7 @@ fn dir_label(dir: &str, file: &str) -> String {
 
 /// Gazelle excludes.
 #[inline]
+#[must_use]
 pub fn gazelle_excludes(root: &Path, dir: &str) -> Vec<String> {
     let Some(build) = ["BUILD.bazel", "BUILD"]
         .iter()
@@ -731,7 +732,7 @@ fn plan_with(
     let Ok(text) = fs::read_to_string(root.join(MODULE_FILE)) else {
         return Ok(LockHubs::default());
     };
-    let read_include = |label: &str| -> Result<String, dx_error::DxError> {
+    let read_include = |label: &str| -> Result<String, DxError> {
         let rel = dx_module_bazel::include_rel("", label).map_err(DxError::failure)?;
         fs::read_to_string(root.join(&rel))
             .map_err(|error| DxError::failure(format!("cannot read {rel}: {error}")))

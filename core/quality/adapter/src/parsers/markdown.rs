@@ -31,13 +31,13 @@ pub fn parse_markdown_findings(
         "unclosed-code-fence",
     ];
     check_output_size(TOOL, stdout)?;
-    if code != Some(0_i32) {
+    if code != Some(0i32) {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: format!("exit {}: findings exist only on exit 0", code_name(code)),
         });
     }
-    let text = std::str::from_utf8(stdout).map_err(|err| ParseError::Json {
+    let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Json {
         tool: TOOL,
         detail: err.to_string(),
     })?;
@@ -94,7 +94,7 @@ mod tests {
             "{\"path\":\"doc/guide.md\",\"line\":3,\"kind\":\"heading-hierarchy\",\"message\":\"first heading must be h1\"}\n",
             "{\"path\":\"doc/guide.md\",\"line\":7,\"kind\":\"unclosed-code-fence\",\"message\":\"never closed\"}\n",
         );
-        let findings = parse_markdown_findings(stdout.as_bytes(), Some(0_i32), &["doc/guide.md"])
+        let findings = parse_markdown_findings(stdout.as_bytes(), Some(0i32), &["doc/guide.md"])
             .expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "doc/guide.md");
@@ -108,8 +108,7 @@ mod tests {
         assert_eq!(findings[1].finding.rule_id, "unclosed-code-fence");
         let actual = &findings[0].finding.suggestions;
         assert!(actual.is_empty(), "{actual:?}");
-        let actual =
-            parse_markdown_findings(b"\n", Some(0_i32), &["doc/guide.md"]).expect("parsed");
+        let actual = parse_markdown_findings(b"\n", Some(0i32), &["doc/guide.md"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
@@ -120,14 +119,14 @@ mod tests {
             "{\"path\":\"doc/guide.md\",\"line\":5,\"kind\":\"missing-code-fence-language\",\"message\":\"l\"}\n",
             "{\"path\":\"doc/guide.md\",\"line\":5,\"kind\":\"unclosed-code-fence\",\"message\":\"u\"}\n",
         );
-        let findings = parse_markdown_findings(stdout.as_bytes(), Some(0_i32), &["doc/guide.md"])
+        let findings = parse_markdown_findings(stdout.as_bytes(), Some(0i32), &["doc/guide.md"])
             .expect("parsed");
         assert_eq!(findings.len(), 3);
         assert_eq!(findings[0].finding.rule_id, "heading-hierarchy");
         let stale =
             "{\"path\":\"doc/guide.md\",\"line\":1,\"kind\":\"missing-heading\",\"message\":\"m\"}";
         assert!(
-            parse_markdown_findings(stale.as_bytes(), Some(0_i32), &["doc/guide.md"])
+            parse_markdown_findings(stale.as_bytes(), Some(0i32), &["doc/guide.md"])
                 .err()
                 .is_some()
         );
@@ -137,7 +136,7 @@ mod tests {
     fn markdown_rejects_exits_kinds_lines_and_files() {
         let clean = "{\"path\":\"doc/guide.md\",\"line\":1,\"kind\":\"heading-hierarchy\",\"message\":\"m\"}";
         assert!(
-            parse_markdown_findings(clean.as_bytes(), Some(1_i32), &["doc/guide.md"])
+            parse_markdown_findings(clean.as_bytes(), Some(1i32), &["doc/guide.md"])
                 .err()
                 .is_some()
         );
@@ -147,42 +146,42 @@ mod tests {
                 .is_some()
         );
         assert!(
-            parse_markdown_findings(b"", Some(2_i32), &["doc/guide.md"])
+            parse_markdown_findings(b"", Some(2i32), &["doc/guide.md"])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_markdown_findings(b"\xff", Some(0_i32), &["doc/guide.md"])
+            parse_markdown_findings(b"\xff", Some(0i32), &["doc/guide.md"])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_markdown_findings(b"{nope", Some(0_i32), &["doc/guide.md"])
+            parse_markdown_findings(b"{nope", Some(0i32), &["doc/guide.md"])
                 .err()
                 .is_some()
         );
         let missing_field = r#"{"path":"doc/guide.md","line":1,"kind":"missing-heading"}"#;
         assert!(
-            parse_markdown_findings(missing_field.as_bytes(), Some(0_i32), &["doc/guide.md"])
+            parse_markdown_findings(missing_field.as_bytes(), Some(0i32), &["doc/guide.md"])
                 .err()
                 .is_some()
         );
         let unknown_kind = r#"{"path":"doc/guide.md","line":1,"kind":"bad-kind","message":"m"}"#;
         assert!(
-            parse_markdown_findings(unknown_kind.as_bytes(), Some(0_i32), &["doc/guide.md"])
+            parse_markdown_findings(unknown_kind.as_bytes(), Some(0i32), &["doc/guide.md"])
                 .err()
                 .is_some()
         );
         let zero_line =
             r#"{"path":"doc/guide.md","line":0,"kind":"heading-hierarchy","message":"m"}"#;
         assert!(
-            parse_markdown_findings(zero_line.as_bytes(), Some(0_i32), &["doc/guide.md"])
+            parse_markdown_findings(zero_line.as_bytes(), Some(0i32), &["doc/guide.md"])
                 .err()
                 .is_some()
         );
         let elsewhere = r#"{"path":"other.md","line":1,"kind":"heading-hierarchy","message":"m"}"#;
         assert!(
-            parse_markdown_findings(elsewhere.as_bytes(), Some(0_i32), &["doc/guide.md"])
+            parse_markdown_findings(elsewhere.as_bytes(), Some(0i32), &["doc/guide.md"])
                 .err()
                 .is_some()
         );

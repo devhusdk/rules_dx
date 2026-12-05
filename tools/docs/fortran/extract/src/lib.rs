@@ -4,55 +4,55 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::path::Path;
 
+use core::error::Error;
 use documentation_ir::json::{JsonError, array, field, number, string};
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
 use serde_json::{Map, Value};
-use std::error::Error;
 
 const LANGUAGE: &str = "fortran";
 const FORMAT: u64 = 1;
 const KEY_CONFIG: &str = "fortran.config";
 const KEY_INCOMPLETE: &str = "fortran.incomplete";
 
-/// FortranExtractError.
+/// `FortranExtractError`.
 #[derive(Debug)]
 pub enum FortranExtractError {
     /// Read.
     Read(PathIoError),
-    /// InvalidPackage.
-    /// InvalidPackage.
+    /// `InvalidPackage`.
+    /// `InvalidPackage`.
     InvalidPackage { package: String },
     /// Malformed.
     Malformed(serde_json::Error),
-    /// NotObject.
-    /// NotObject.
+    /// `NotObject`.
+    /// `NotObject`.
     NotObject { at: String },
     /// Json.
     Json(JsonError),
-    /// UnsupportedFormat.
-    /// UnsupportedFormat.
+    /// `UnsupportedFormat`.
+    /// `UnsupportedFormat`.
     UnsupportedFormat { found: u64 },
-    /// UnknownKind.
-    /// UnknownKind.
-    /// UnknownKind.
+    /// `UnknownKind`.
+    /// `UnknownKind`.
+    /// `UnknownKind`.
     UnknownKind { at: String, kind: String },
-    /// ReturnsNotObject.
-    /// ReturnsNotObject.
+    /// `ReturnsNotObject`.
+    /// `ReturnsNotObject`.
     ReturnsNotObject { at: String },
-    /// EmptyPathOrName.
-    /// EmptyPathOrName.
+    /// `EmptyPathOrName`.
+    /// `EmptyPathOrName`.
     EmptyPathOrName { at: String },
-    /// RepeatedPath.
-    /// RepeatedPath.
-    /// RepeatedPath.
+    /// `RepeatedPath`.
+    /// `RepeatedPath`.
+    /// `RepeatedPath`.
     RepeatedPath { at: String, path: String },
-    /// NoPublicApi.
-    /// NoPublicApi.
+    /// `NoPublicApi`.
+    /// `NoPublicApi`.
     NoPublicApi { package: String },
-    /// InvalidIr.
+    /// `InvalidIr`.
     InvalidIr(documentation_ir::Error),
     /// Write.
     Write(WriteShardError),
@@ -95,14 +95,14 @@ impl Error for FortranExtractError {
             Self::Malformed(error) => Some(error),
             Self::Json(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotObject { .. }
-            | Self::UnsupportedFormat { .. }
-            | Self::UnknownKind { .. }
-            | Self::ReturnsNotObject { .. }
-            | Self::EmptyPathOrName { .. }
-            | Self::RepeatedPath { .. }
-            | Self::NoPublicApi { .. }
+            Self::InvalidPackage { package: _ }
+            | Self::NotObject { at: _ }
+            | Self::UnsupportedFormat { found: _ }
+            | Self::UnknownKind { at: _, kind: _ }
+            | Self::ReturnsNotObject { at: _ }
+            | Self::EmptyPathOrName { at: _ }
+            | Self::RepeatedPath { at: _, path: _ }
+            | Self::NoPublicApi { package: _ }
             | Self::InvalidIr(_) => None,
         }
     }

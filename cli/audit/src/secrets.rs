@@ -8,17 +8,17 @@ pub const TOOL_ENV_VAR: &str = "DX_GITLEAKS_BIN";
 /// The tool label.
 pub const TOOL_LABEL: &str = dx_families::GITLEAKS;
 
-pub(in crate) const SARIF_FORMAT: &str = "sarif";
+pub(crate) const SARIF_FORMAT: &str = "sarif";
 
-pub(in crate) const REDACT_FLAG: &str = "--redact";
+pub(crate) const REDACT_FLAG: &str = "--redact";
 
-pub(in crate) const REPORT_FORMAT_FLAG: &str = "--report-format";
+pub(crate) const REPORT_FORMAT_FLAG: &str = "--report-format";
 
-pub(in crate) const REPORT_PATH_FLAG: &str = "--report-path";
+pub(crate) const REPORT_PATH_FLAG: &str = "--report-path";
 
-pub(in crate) const EXIT_CODE_FLAG: &str = "--exit-code";
+pub(crate) const EXIT_CODE_FLAG: &str = "--exit-code";
 
-pub(in crate) const CONFIG_FLAG: &str = "--config";
+pub(crate) const CONFIG_FLAG: &str = "--config";
 
 /// The config file name.
 pub const CONFIG_FILE_NAME: &str = ".gitleaks.toml";
@@ -26,7 +26,7 @@ pub const CONFIG_FILE_NAME: &str = ".gitleaks.toml";
 /// The base config path.
 pub const BASE_CONFIG_PATH: &str = ".dx/config/gitleaks/base.toml";
 
-pub(in crate) const IGNORE_PATH_FLAG: &str = "--gitleaks-ignore-path";
+pub(crate) const IGNORE_PATH_FLAG: &str = "--gitleaks-ignore-path";
 
 /// The ignored query.
 pub const IGNORED_QUERY: [&str; 6] = [
@@ -97,7 +97,7 @@ pub fn scoped_config(
     };
     match table.get("extend") {
         None if user.is_none() => {}
-        Some(&toml::Value::Table(ref extend))
+        Some(toml::Value::Table(extend))
             if extend.get("path").and_then(toml::Value::as_str) == Some(BASE_CONFIG_PATH) => {}
         _ => {
             return Err(DxError::failure(format!(
@@ -154,7 +154,7 @@ fn require_descriptions(text: &str, allowlists: &[toml::Value]) -> Result<(), Dx
     let headers: Vec<usize> = text
         .lines()
         .enumerate()
-        .filter(|&(_, ref line)| {
+        .filter(|(_, line)| {
             let header = line.split('#').next().unwrap_or_default().trim();
             matches!(header, "[[allowlists]]" | "[allowlist]")
         })
@@ -201,9 +201,9 @@ pub fn triage_sarif(text: &str) -> Result<Vec<SecretFinding>, DxError> {
                 None => format!("{rule} detected"),
             };
             findings.push(SecretFinding {
-                rule,
                 message,
                 path,
+                rule,
             });
         }
     }
@@ -279,7 +279,7 @@ mod tests {
         assert_eq!(
             patterns,
             vec![
-                r"^ign(?:/|$)".to_owned(),
+                "^ign(?:/|$)".to_owned(),
                 r"^a\.b\+c\[d\]\.env$".to_owned(),
                 r"^out/x\.y(?:/|$)".to_owned(),
             ]
@@ -417,7 +417,7 @@ paths = ['''vendor/.*''']
         let clean = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "gitleaks"}}, "results": []}]}"#;
         assert_eq!(
             triage_sarif(clean).expect("clean"),
-            Vec::<secrets::SecretFinding>::new()
+            Vec::<SecretFinding>::new()
         );
         let leaks = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "gitleaks"}}, "results": [{"ruleId": "gitleaks/generic-api-key", "message": {"text": "Generic API Key"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/app.py"}}}]}, {"ruleId": "gitleaks/aws-key", "message": {"text": "AWS key"}, "fingerprint": "secret:AKIAIOSFODNN7EXAMPLE"}]}]}"#;
         let findings = triage_sarif(leaks).expect("leaks");
@@ -469,7 +469,7 @@ paths = ['''vendor/.*''']
             assert!(!finding.rule.contains(secret), "rule leaks {secret}");
             assert!(!finding.message.contains(secret), "message leaks {secret}");
             assert!(
-                finding.path.as_deref().unwrap_or("").find(secret).is_none(),
+                !finding.path.as_deref().unwrap_or("").contains(secret),
                 "path leaks {secret}"
             );
         }
@@ -508,7 +508,7 @@ paths = ['''vendor/.*''']
         assert_eq!(typed.runs, Vec::<sarif::Run>::new());
         assert_eq!(
             triage_sarif(empty_runs).expect("empty runs"),
-            Vec::<secrets::SecretFinding>::new()
+            Vec::<SecretFinding>::new()
         );
 
         let multi = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "gitleaks"}}, "results": [{"ruleId": "gitleaks/a", "message": {"text": "A"}}]}, {"tool": {"driver": {"name": "gitleaks"}}, "results": [{"ruleId": "gitleaks/b", "message": {"text": "B"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/b.py"}}}]}]}]}"#;

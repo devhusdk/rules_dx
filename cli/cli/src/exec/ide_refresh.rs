@@ -39,7 +39,7 @@ impl BazelBuild<'_> {
             .query_runner
             .run_query(argv, self.workspace)
             .map_err(|error| DxError::infra(format!("could not run bazel: {error}")))?;
-        if result.code != Some(0_i32) {
+        if result.code != Some(0i32) {
             return Err(DxError::failure(dx_tool_resolve::exit_detail(
                 result.code,
                 &result.stderr,
@@ -105,8 +105,8 @@ pub(crate) fn refresh(
 ) -> Option<DxError> {
     let bazel = BazelBuild {
         query_runner,
-        workspace,
         startup,
+        workspace,
     };
     match dx_ide::refresh(workspace, &bazel) {
         Ok(report) => report.warning().map(DxError::failure),

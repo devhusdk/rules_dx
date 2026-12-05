@@ -237,8 +237,8 @@ where
     Ok(Tokenized {
         command,
         flags,
-        targets,
         passthrough,
+        targets,
     })
 }
 

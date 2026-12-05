@@ -16,10 +16,10 @@ const REBAR_LOCK: &str = "rebar.lock";
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Term {
     Atom(String),
-    List(Vec<Term>),
-    Map(Vec<(Term, Term)>),
+    List(Vec<Self>),
+    Map(Vec<(Self, Self)>),
     Text(String),
-    Tuple(Vec<Term>),
+    Tuple(Vec<Self>),
 }
 
 impl Term {
@@ -313,7 +313,7 @@ fn mix_packages(text: &str) -> Result<Vec<Package>, Error> {
         return Err(Error::new("the lock must hold one map"));
     };
     let mut packages = Vec::new();
-    for &(ref key, ref entry) in &entries {
+    for (key, entry) in &entries {
         let name = key.text().unwrap_or_default();
         let items = entry.items().unwrap_or_default();
         let kind = items.first().and_then(Term::text).unwrap_or_default();
@@ -347,7 +347,7 @@ fn mix_packages(text: &str) -> Result<Vec<Package>, Error> {
 
 fn option<'term>(options: &'term [Term], key: &str) -> Option<&'term Term> {
     options.iter().find_map(|option| match option.items() {
-        Some(&[ref name, ref value]) if name.text() == Some(key) => Some(value),
+        Some([name, value]) if name.text() == Some(key) => Some(value),
         _ => None,
     })
 }
@@ -416,10 +416,10 @@ fn rebar_packages(text: &str) -> Result<Vec<Package>, Error> {
             "rebar.lock must be lock format 1.2.0: a versioned entry list followed by the hash tables",
         )
     };
-    let &[ref head, ref tables] = terms.as_slice() else {
+    let [head, tables] = terms.as_slice() else {
         return Err(shape());
     };
-    let Some(&[ref version, ref entries]) = head.items() else {
+    let Some([version, entries]) = head.items() else {
         return Err(shape());
     };
     if version.text() != Some("1.2.0") {
@@ -430,13 +430,13 @@ fn rebar_packages(text: &str) -> Result<Vec<Package>, Error> {
         .unwrap_or_default()
         .iter()
         .find_map(|table| match table.items() {
-            Some(&[ref name, ref list]) if name.text() == Some("pkg_hash_ext") => list.items(),
+            Some([name, list]) if name.text() == Some("pkg_hash_ext") => list.items(),
             _ => None,
         })
         .ok_or_else(|| Error::new("rebar.lock has no pkg_hash_ext table"))?
         .iter()
         .filter_map(|pair| match pair.items() {
-            Some(&[ref name, ref hash]) => Some((name.text()?, hash.text()?)),
+            Some([name, hash]) => Some((name.text()?, hash.text()?)),
             _ => None,
         })
         .collect();

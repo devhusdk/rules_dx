@@ -197,28 +197,34 @@ fn stdout_conflict(error: OutputError) -> ReportError {
         OutputError::ConflictingStdoutReport { mode } => {
             ReportError::StdoutReportConflictsMode { mode }
         }
-        unexpected @ (OutputError::UnknownOutputMode { .. }
-        | OutputError::EmptyField { .. }
-        | OutputError::BadCommandMode { .. }
-        | OutputError::BadSeverity { .. }
-        | OutputError::BadSource { .. }
-        | OutputError::BadAvailability { .. }
-        | OutputError::BadValue { .. }
-        | OutputError::BadThreshold { .. }
-        | OutputError::BadColor { .. }
-        | OutputError::BadPath { .. }
-        | OutputError::BadDigest { .. }
-        | OutputError::BadEdit { .. }
+        unexpected @ (OutputError::UnknownOutputMode { value: _ }
+        | OutputError::EmptyField { field: _ }
+        | OutputError::BadCommandMode { value: _ }
+        | OutputError::BadSeverity { value: _ }
+        | OutputError::BadSource { value: _ }
+        | OutputError::BadAvailability { value: _ }
+        | OutputError::BadValue { field: _, value: _ }
+        | OutputError::BadThreshold { value: _ }
+        | OutputError::BadColor { value: _ }
+        | OutputError::BadPath { path: _, reason: _ }
+        | OutputError::BadDigest { field: _, value: _ }
+        | OutputError::BadEdit {
+            index: _,
+            reason: _,
+        }
         | OutputError::RangeWithoutPath
         | OutputError::InvertedRange
         | OutputError::UnexpectedResolution
-        | OutputError::MissingReason { .. }
-        | OutputError::UnexpectedReason { .. }
+        | OutputError::MissingReason { path: _ }
+        | OutputError::UnexpectedReason { path: _ }
         | OutputError::NotAnEvent
-        | OutputError::UnregisteredEvent { .. }
-        | OutputError::UnsupportedSchema { .. }
-        | OutputError::Io { .. }
-        | OutputError::BadCorrelation { .. }) => ReportError::UnexpectedOutputConflict {
+        | OutputError::UnregisteredEvent { event: _ }
+        | OutputError::UnsupportedSchema { major: _, minor: _ }
+        | OutputError::Io {
+            kind: _,
+            message: _,
+        }
+        | OutputError::BadCorrelation { value: _ }) => ReportError::UnexpectedOutputConflict {
             detail: unexpected.to_string(),
         },
     }
@@ -301,8 +307,8 @@ pub fn plan_reports(
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
     use super::*;
+    use std::fs;
 
     fn requests(pairs: &[(&str, &str)]) -> Vec<ReportRequest> {
         pairs
@@ -848,7 +854,14 @@ mod tests {
         )
         .expect_err("symlink collision");
         assert!(
-            matches!(err, ReportError::ConflictingReports { .. }),
+            matches!(
+                err,
+                ReportError::ConflictingReports {
+                    first: _,
+                    second: _,
+                    destination: _
+                }
+            ),
             "symlink alias must collide: {err}"
         );
     }
@@ -862,11 +875,17 @@ mod tests {
             &requests(&[("sarif", "out.sarif"), ("sarif", "OUT.sarif")]),
             &text_mode(),
         );
-        let ignores_case =
-            directory_ignores_case(&fs::canonicalize(workspace.path()).unwrap());
+        let ignores_case = directory_ignores_case(&fs::canonicalize(workspace.path()).unwrap());
         if ignores_case {
             assert!(
-                matches!(result, Err(ReportError::ConflictingReports { .. })),
+                matches!(
+                    result,
+                    Err(ReportError::ConflictingReports {
+                        first: _,
+                        second: _,
+                        destination: _
+                    })
+                ),
                 "case variants collide on a case-insensitive directory"
             );
         } else {

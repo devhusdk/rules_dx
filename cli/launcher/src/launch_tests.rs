@@ -138,7 +138,7 @@ fn finds_the_exe_runfiles_for_an_extensionless_argv0() {
     fs::write(dir.join("app.launch"), "").unwrap();
     assert_eq!(descriptor_path(&dir.join("app")), dir.join("app.launch"));
     let resolver = Resolver::for_executable(&dir.join("app")).unwrap();
-    assert_eq!(runfiles_env(&resolver), ("RUNFILES_DIR", tree.clone()));
+    assert_eq!(runfiles_env(&resolver), ("RUNFILES_DIR", tree));
 }
 
 #[test]
@@ -170,7 +170,10 @@ fn names_the_runfiles_keys_of_the_descriptor() {
             "_main/pkg/app.run_upstream.launch"
         ]
     );
-    assert_eq!(descriptor_keys(Path::new("out/pkg/app")), Vec::<String>::new());
+    assert_eq!(
+        descriptor_keys(Path::new("out/pkg/app")),
+        Vec::<String>::new()
+    );
     assert_eq!(
         descriptor_keys(Path::new("bazel-out/cfg/bin")),
         Vec::<String>::new()
@@ -198,7 +201,7 @@ fn runs_from_the_descriptor_in_the_runfiles() {
         )
         .unwrap();
         let code = run(&dir.join(name), &[OsString::from("two")]).unwrap();
-        assert_eq!(code, 6_i32, "{name}");
+        assert_eq!(code, 6i32, "{name}");
     }
 }
 
@@ -328,7 +331,7 @@ fn runs_the_program_and_passes_the_exit_code() {
     dx_testing::executable_script(&script, ARG_COUNT_EXIT);
     fs::write(dir.join("app.launch"), "program=_main/prog\narg=one\n").unwrap();
     let code = run(&dir.join("app.exe"), &[OsString::from("two")]).unwrap();
-    assert_eq!(code, 6_i32);
+    assert_eq!(code, 6i32);
 }
 
 #[test]
@@ -388,7 +391,7 @@ fn run_scrubs_unset_variables() {
         .env("EXEC_LAUNCHER_UNSET_PROBE", "1")
         .status()
         .unwrap();
-    assert_eq!(status.code(), Some(0_i32));
+    assert_eq!(status.code(), Some(0i32));
 }
 
 #[test]
@@ -509,10 +512,10 @@ fn a_fail_descriptor_prints_its_message_and_exits_2_without_runfiles() {
             .as_deref(),
         Some("tool is unavailable here")
     );
-    assert_eq!(run(&dir.join("stub"), &[]).unwrap(), 2_i32);
+    assert_eq!(run(&dir.join("stub"), &[]).unwrap(), 2i32);
     assert_eq!(
         run(&dir.join("stub.exe"), &["--version".into()]).unwrap(),
-        2_i32
+        2i32
     );
 }
 
@@ -619,5 +622,5 @@ fn run_places_the_named_verb_before_the_listed_arguments() {
     )
     .unwrap();
     let code = run(&dir.join("app.exe"), &os(&["fix", "x"])).unwrap();
-    assert_eq!(code, 7_i32);
+    assert_eq!(code, 7i32);
 }

@@ -578,7 +578,7 @@ fn assemble_emits_replacements_only_when_stable() {
     assert_eq!(stable.replacements.len(), 1);
     let edits = &stable.replacements[0];
     assert_eq!(edits.path, "src/lib.rs");
-    assert_eq!(edits.original_digest, digest("BAD\n".as_bytes()));
+    assert_eq!(edits.original_digest, digest(b"BAD\n"));
     assert_eq!(edits.edits.len(), 1);
     assert_eq!(edits.edits[0].start_byte, 0);
     assert_eq!(edits.edits[0].end_byte, 2);

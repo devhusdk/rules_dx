@@ -1,5 +1,5 @@
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
-use unicode_properties::{GeneralCategory, UnicodeGeneralCategory};
+use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};
 
 use super::check::{CheckOutcome, FindingKind, push_finding};
 
@@ -63,7 +63,12 @@ pub(crate) fn headings(text: &str, starts: &[usize]) -> Vec<Heading> {
             Event::End(TagEnd::BlockQuote(_) | TagEnd::Item) => {
                 depth = depth.saturating_sub(1);
             }
-            Event::Start(Tag::Heading { level, .. }) => {
+            Event::Start(Tag::Heading {
+                level,
+                id: _,
+                classes: _,
+                attrs: _,
+            }) => {
                 open = Some((
                     level as usize,
                     line_of(starts, range.start),

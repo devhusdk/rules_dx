@@ -797,7 +797,7 @@ fn literal(
         .or_else(|| call.arg(key));
     match value {
         None => Ok(None),
-        Some(&Value::Str(ref literal)) => Ok(Some(literal.value.clone())),
+        Some(Value::Str(literal)) => Ok(Some(literal.value.clone())),
         Some(_) => Err(dx_error::DxError::failure(format!(
             "{} at MODULE.bazel line {} has a computed {key}",
             call.name, call.line
@@ -1068,7 +1068,7 @@ fn closure(base: &Nodes, head: &Nodes) -> ChangedCrates {
         }
     }
     let mut out = ChangedCrates::new();
-    for &(ref name, ref version) in changed {
+    for (name, version) in changed {
         let _inserted = out.entry(name.clone()).or_default().insert(version.clone());
     }
     out
@@ -1126,7 +1126,7 @@ fn collect_ids<'src>(value: &'src serde_json::Value, out: &mut Vec<&'src str>) {
 fn bazel_lock_nodes(
     lock: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<Nodes, dx_error::DxError> {
-    let Some(&serde_json::Value::Object(ref crates)) = lock.get("crates") else {
+    let Some(serde_json::Value::Object(crates)) = lock.get("crates") else {
         return Err(dx_error::DxError::failure(
             "crate_universe lockfile has no crates object".to_owned(),
         ));
@@ -1168,8 +1168,8 @@ fn json_object(
 
 fn id_set(lock: &serde_json::Map<String, serde_json::Value>, key: &str) -> BTreeSet<String> {
     match lock.get(key) {
-        Some(&serde_json::Value::Object(ref map)) => map.keys().cloned().collect(),
-        Some(&serde_json::Value::Array(ref items)) => items
+        Some(serde_json::Value::Object(map)) => map.keys().cloned().collect(),
+        Some(serde_json::Value::Array(items)) => items
             .iter()
             .filter_map(|item| item.as_str().map(str::to_owned))
             .collect(),
@@ -1206,7 +1206,7 @@ fn hub_aliases(
     lock: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<BTreeMap<String, BTreeSet<Key>>, dx_error::DxError> {
     let mut out: BTreeMap<String, BTreeSet<Key>> = BTreeMap::new();
-    let Some(&serde_json::Value::Object(ref crates)) = lock.get("crates") else {
+    let Some(serde_json::Value::Object(crates)) = lock.get("crates") else {
         return Err(dx_error::DxError::failure(
             "crate_universe lockfile has no crates object".to_owned(),
         ));
@@ -1227,13 +1227,13 @@ fn hub_aliases(
                 let _inserted_second = out.entry(alias.to_owned()).or_default().insert(dep_second);
             }
         }
-        if let Some(&serde_json::Value::Object(ref extra)) = entry.get("extra_aliased_targets") {
+        if let Some(serde_json::Value::Object(extra)) = entry.get("extra_aliased_targets") {
             for name in extra.keys() {
                 let _inserted = out.entry(name.clone()).or_default().insert(key.clone());
             }
         }
         if binaries.contains(id)
-            && let Some(&serde_json::Value::Array(ref targets)) = entry.get("targets")
+            && let Some(serde_json::Value::Array(targets)) = entry.get("targets")
         {
             for bin in targets
                 .iter()
@@ -1820,7 +1820,7 @@ fn changed_gems(base: &str, head: &str) -> Result<LockChange, dx_error::DxError>
     };
     let (base_parsed, head_parsed) = (gems(base)?, gems(head)?);
     let mut crates = ChangedCrates::new();
-    for &(ref name, ref version) in base_parsed.symmetric_difference(&head_parsed) {
+    for (name, version) in base_parsed.symmetric_difference(&head_parsed) {
         let _inserted = crates
             .entry(name.clone())
             .or_default()
@@ -1890,7 +1890,7 @@ pub(crate) fn changed_npm_packages(
     };
     let (base_parsed, head_parsed) = (packages(base)?, packages(head)?);
     let mut crates = ChangedCrates::new();
-    for &(ref name, ref version) in base_parsed.symmetric_difference(&head_parsed) {
+    for (name, version) in base_parsed.symmetric_difference(&head_parsed) {
         let _inserted = crates
             .entry(name.clone())
             .or_default()

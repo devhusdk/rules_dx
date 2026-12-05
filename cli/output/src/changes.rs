@@ -225,7 +225,7 @@ mod tests {
     fn change_shapes_validated() {
         let change = modify();
         let _unused9 = change_event(&change, ChangeEffect::Proposed, None, false).expect("change");
-        let mut no_digest = change.clone();
+        let mut no_digest = change;
         no_digest.source_digest = None;
         let _error1 = change_event(&no_digest, ChangeEffect::Proposed, None, false)
             .expect_err("expected an error");
@@ -252,7 +252,7 @@ mod tests {
         );
         assert_eq!(event["path"], Value::from("src/app.py"));
         assert_eq!(event["kind"], Value::from("modify"));
-        assert_eq!(event["edit_count"], Value::from(2_u64));
+        assert_eq!(event["edit_count"], Value::from(2u64));
         assert_eq!(event["effect"], Value::from("proposed"));
         let created = change_value(&create(), ChangeEffect::Applied, None, false);
         assert_eq!(created["kind"], Value::from("create"));
@@ -264,10 +264,10 @@ mod tests {
     fn include_edits_adds_the_full_payload() {
         let event = change_event(&modify(), ChangeEffect::Applied, None, true).expect("modify");
         assert_eq!(event["source_digest"], Value::from(DIGEST));
-        assert_eq!(event["edits"][0]["start_byte"], Value::from(0_u64));
+        assert_eq!(event["edits"][0]["start_byte"], Value::from(0u64));
         assert_eq!(event["edits"][0]["replacement"], Value::from("b"));
-        assert_eq!(event["edits"][1]["end_byte"], Value::from(24_u64));
-        assert_eq!(event["edit_count"], Value::from(2_u64));
+        assert_eq!(event["edits"][1]["end_byte"], Value::from(24u64));
+        assert_eq!(event["edit_count"], Value::from(2u64));
         let created = change_value(&create(), ChangeEffect::Proposed, None, true);
         assert!(created.get("source_digest").is_none());
         assert_eq!(
@@ -310,7 +310,7 @@ mod tests {
     #[test]
     fn refusals_without_edits() {
         let event = refusal_value("a.py", ChangeKind::Modify, "conflicting_candidates");
-        assert_eq!(event["edit_count"], Value::from(0_u64));
+        assert_eq!(event["edit_count"], Value::from(0u64));
         assert_eq!(event["effect"], Value::from("refused"));
         assert_eq!(event["reason"], Value::from("conflicting_candidates"));
     }

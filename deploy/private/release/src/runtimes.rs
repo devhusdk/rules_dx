@@ -1,4 +1,3 @@
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -42,7 +41,7 @@ mod tests {
         let build_only = runtime(dir.path(), "sdk", "build_only", false);
         let error = build(&[build_only]).expect_err("build_only");
         assert!(
-            matches!(error, RuntimesError::BuildOnly { .. }),
+            matches!(error, RuntimesError::BuildOnly { name: _ }),
             "{error:?}"
         );
         assert_eq!(
@@ -51,7 +50,10 @@ mod tests {
         );
         let no_notice = runtime(dir.path(), "vc", "app_local", false);
         let error = build(&[no_notice]).expect_err("no notice");
-        assert!(matches!(error, RuntimesError::NoNotice { .. }), "{error:?}");
+        assert!(
+            matches!(error, RuntimesError::NoNotice { name: _ }),
+            "{error:?}"
+        );
         assert_eq!(
             error.to_string(),
             "inventory: app_local runtime vc has no notice"
@@ -75,7 +77,10 @@ mod tests {
         assert!(error.source().is_some());
         let error = parse_records(r#"{"schema":"runtime-inventory/v0","runtimes":[]}"#)
             .expect_err("schema");
-        assert!(matches!(error, RuntimesError::Schema { .. }), "{error:?}");
+        assert!(
+            matches!(error, RuntimesError::Schema { found: _ }),
+            "{error:?}"
+        );
         assert_eq!(
             error.to_string(),
             "runtimes: schema \"runtime-inventory/v0\", want \"runtime-inventory/v1\""
@@ -107,8 +112,8 @@ mod tests {
         assert_eq!(render_section(&[]), "");
     }
 }
-use core::fmt::Write as _;
 use alloc::fmt;
+use core::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -238,7 +243,10 @@ impl fmt::Display for RuntimesError {
             Self::FileName { ref path } => {
                 write!(f, "inventory: runtime file {} has no name", path.display())
             }
-            Self::Hash { ref path, ref source } => {
+            Self::Hash {
+                ref path,
+                ref source,
+            } => {
                 write!(f, "inventory: hash {}: {source}", path.display())
             }
             Self::Notice(ref source) => write!(f, "inventory: {source}"),
@@ -253,14 +261,20 @@ impl core::error::Error for RuntimesError {
     #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match *self {
-            Self::Hash { ref source, path: _} => Some(source),
+            Self::Hash {
+                ref source,
+                path: _,
+            } => Some(source),
             Self::Notice(ref source) | Self::Io(ref source) => Some(source),
             Self::Json(ref source) => Some(source),
-            Self::BuildOnly { name: _}
-            | Self::NoNotice { name: _}
-            | Self::Redistribution { name: _, redistribution: _}
-            | Self::FileName { path: _}
-            | Self::Schema { found: _} => None,
+            Self::BuildOnly { name: _ }
+            | Self::NoNotice { name: _ }
+            | Self::Redistribution {
+                name: _,
+                redistribution: _,
+            }
+            | Self::FileName { path: _ }
+            | Self::Schema { found: _ } => None,
         }
     }
 
@@ -369,18 +383,22 @@ pub fn render_section(records: &[RuntimeRecord]) -> String {
     for record in sorted {
         match (&record.notice, record.redistribution.as_str()) {
             (Some(notice), "app_local") => {
-                write!(out, 
+                write!(
+                    out,
                     "=== {} {} (app_local) [runtime] ===\n{}\n",
                     record.name,
                     record.version,
                     notice.trim_end_matches('\n')
-                ).unwrap_or_default();
+                )
+                .unwrap_or_default();
             }
             _ => {
-                write!(out, 
-                    "{} {} ({})\n",
+                writeln!(
+                    out,
+                    "{} {} ({})",
                     record.name, record.version, record.redistribution
-                ).unwrap_or_default();
+                )
+                .unwrap_or_default();
             }
         }
     }

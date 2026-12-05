@@ -68,12 +68,14 @@ fn a_target_takes_the_families_of_the_sources_it_reads_from_other_packages() {
         ] {
             harness.write_source(path, text);
         }
-        drop(harness
-            .results
-            .insert(rule.to_owned(), harness.valid_result(vec![], vec![])));
+        drop(
+            harness
+                .results
+                .insert(rule.to_owned(), harness.valid_result(vec![], vec![])),
+        );
         harness.query.stand_sources(0, &[sources]);
         let (exit, out, err) = harness.run(&["lint", rule, "--output=text"]);
-        assert_eq!(exit, 0_i32, "{rule} {sources}: {out}{err}");
+        assert_eq!(exit, 0i32, "{rule} {sources}: {out}{err}");
         let builds = harness.build_argv.borrow();
         assert_eq!(builds.len(), 1, "{builds:?}");
         assert_eq!(
@@ -86,17 +88,19 @@ fn a_target_takes_the_families_of_the_sources_it_reads_from_other_packages() {
 
 #[test]
 fn a_label_scope_survives_a_broken_unrelated_package_only_as_a_partial_result() {
-    for (code, survives) in [(3_i32, true), (2_i32, false)] {
+    for (code, survives) in [(3i32, true), (2i32, false)] {
         let mut harness = Harness::new(&format!("broken-unrelated-{code}"));
         harness.write_source("app/BUILD.bazel", "");
         harness.write_source("app/x.py", "x = 1\n");
         harness.write_source("broken/BUILD.bazel", "nope(\n");
-        drop(harness
-            .results
-            .insert("//app:x".to_owned(), harness.valid_result(vec![], vec![])));
+        drop(
+            harness
+                .results
+                .insert("//app:x".to_owned(), harness.valid_result(vec![], vec![])),
+        );
         harness.query.stand_sources(code, &["//app:x.py"]);
         let (exit, out, err) = harness.run(&["lint", "//app:x", "--output=text"]);
-        assert_eq!(exit == 0_i32, survives, "{code}: {out}{err}");
+        assert_eq!(exit == 0i32, survives, "{code}: {out}{err}");
         let expressions = harness.query.expressions.borrow();
         assert!(
             expressions
@@ -112,7 +116,7 @@ fn each_quality_command_runs_one_build_over_the_families_in_scope() {
     for command in ["lint", "format", "typecheck"] {
         let harness = clean_harness(&format!("one-build-{command}"));
         let (code, out, err) = harness.run(&[command, "--output=text"]);
-        assert_eq!(code, 0_i32, "{command}: {out}{err}");
+        assert_eq!(code, 0i32, "{command}: {out}{err}");
         let builds = harness.build_argv.borrow();
         assert_eq!(builds.len(), 1, "{command}: {builds:?}");
         let sets: Vec<&String> = builds[0]
@@ -132,8 +136,8 @@ fn each_quality_command_runs_one_build_over_the_families_in_scope() {
 #[test]
 fn a_repeated_command_runs_the_same_single_build() {
     let harness = clean_harness("one-build-repeated");
-    assert_eq!(harness.run(&["lint", "--output=text"]).0, 0_i32);
-    assert_eq!(harness.run(&["lint", "--output=text"]).0, 0_i32);
+    assert_eq!(harness.run(&["lint", "--output=text"]).0, 0i32);
+    assert_eq!(harness.run(&["lint", "--output=text"]).0, 0i32);
     let builds = harness.build_argv.borrow();
     assert_eq!(builds.len(), 2, "{builds:?}");
     assert_eq!(aspects_of(&builds[0]), aspects_of(&builds[1]));
@@ -144,7 +148,7 @@ fn unsafe_reaches_the_build_argv_and_the_started_event() {
     const PARAMETER: &str = "--aspects_parameters=unsafe_fixes=true";
     let harness = clean_harness("build-unsafe");
     let (code, out, _) = harness.run(&["lint", "--apply", "--unsafe", "--output=json"]);
-    assert_eq!(code, 0_i32, "{out}");
+    assert_eq!(code, 0i32, "{out}");
     let started: serde_json::Value =
         serde_json::from_str(out.lines().next().expect("started line")).expect("json");
     assert_eq!(started["event"], "command_started");
@@ -157,9 +161,10 @@ fn unsafe_reaches_the_build_argv_and_the_started_event() {
 
     let harness_3 = clean_harness("build-safe");
     let (code_2, out_3, _) = harness_3.run(&["lint", "--apply", "--output=json"]);
-    assert_eq!(code_2, 0_i32, "{out_3}");
+    assert_eq!(code_2, 0i32, "{out_3}");
     assert!(
-        !out_3.lines()
+        !out_3
+            .lines()
             .next()
             .expect("started line")
             .contains("unsafe_fixes")
@@ -175,7 +180,7 @@ fn unsafe_reaches_the_build_argv_and_the_started_event() {
 fn unsafe_apply_prints_one_text_notice() {
     let harness = umbrella_findings("unsafe-notice");
     let (code, out, _) = harness.run(&["lint", "--apply", "--unsafe", "--output=text"]);
-    assert_eq!(code, 0_i32, "{out}");
+    assert_eq!(code, 0i32, "{out}");
     assert_eq!(
         out.matches("--unsafe: fixes the tools mark unsafe").count(),
         1,

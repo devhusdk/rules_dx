@@ -566,9 +566,10 @@ impl LauncherPins {
     /// # Errors
     /// Returns [`AdoptError`] when a line is malformed or the pins disagree.
     #[inline]
-    pub fn from_pin_lines<'line, I: Iterator<Item = &'line str>>(
-        lines: I,
-    ) -> Result<Self, AdoptError> {
+    pub fn from_pin_lines<'line, I>(lines: I) -> Result<Self, AdoptError>
+    where
+        I: Iterator<Item = &'line str>,
+    {
         let mut pins = Self::default();
         let mut version = None;
         for line in lines {
@@ -1106,7 +1107,7 @@ mod tests {
             let wrapped = Wrapped::new(0);
             let args = ["build", "", "--define=a=b c", "//x:y"];
             let (code, out, err) = wrapped.run(&[], &args);
-            assert_eq!((code, out.as_str()), (Some(0_i32), "bazel out\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "bazel out\n"), "{err}");
             assert_eq!(err, "hook out\n");
             assert_eq!(
                 wrapped.log("hook.log"),
@@ -1118,7 +1119,7 @@ mod tests {
         #[test]
         fn a_refusal_or_a_stop_from_the_hook_stops_bazel_with_its_code() {
             assert!(render_bazel_wrapper_sh().contains("77 | 130 | 143) exit"));
-            for hook_exit in [77_i32, 130_i32, 143_i32] {
+            for hook_exit in [77i32, 130i32, 143i32] {
                 let wrapped = Wrapped::new(hook_exit);
                 let (code, _, _) = wrapped.run(&[], &["clean"]);
                 assert_eq!(code, Some(hook_exit));
@@ -1128,10 +1129,10 @@ mod tests {
 
         #[test]
         fn any_other_hook_failure_warns_and_runs_bazel() {
-            for hook_exit in [1_i32, 2_i32, 3_i32, 126_i32] {
+            for hook_exit in [1i32, 2i32, 3i32, 126i32] {
                 let wrapped = Wrapped::new(hook_exit);
                 let (code, out, err) = wrapped.run(&[], &["build"]);
-                assert_eq!((code, out.as_str()), (Some(0_i32), "bazel out\n"), "{err}");
+                assert_eq!((code, out.as_str()), (Some(0i32), "bazel out\n"), "{err}");
                 assert_eq!(
                     err,
                     format!(
@@ -1146,12 +1147,12 @@ mod tests {
         fn a_bazel_child_of_dx_skips_the_hook_and_a_missing_dx_warns() {
             let wrapped = Wrapped::new(77);
             let (code, _, err) = wrapped.run(&[("DX_BAZEL_CHILD", "1")], &["info"]);
-            assert_eq!(code, Some(0_i32), "{err}");
+            assert_eq!(code, Some(0i32), "{err}");
             assert_eq!(wrapped.log("hook.log"), "");
             assert_eq!(wrapped.log("real.log"), "1|info|");
             fs::remove_file(wrapped.path("tools/dx")).expect("rm");
             let (code_after, _, err_after) = wrapped.run(&[], &["info"]);
-            assert_eq!(code_after, Some(0_i32), "{err_after}");
+            assert_eq!(code_after, Some(0i32), "{err_after}");
             assert!(
                 err_after.contains("failed (exit 127); running Bazel"),
                 "{err_after}"
@@ -1165,7 +1166,7 @@ mod tests {
             let mut cmd = Command::new("/bin/sh");
             cmd.arg(wrapped.path(BAZEL_WRAPPER_SH_REL));
             let (code, _, err) = run_captured(cmd.arg("info").env_remove("BAZEL_REAL"));
-            assert_ne!(code, Some(0_i32));
+            assert_ne!(code, Some(0i32));
             assert!(err.contains("Bazelisk"), "{err}");
             assert_eq!(wrapped.log("hook.log"), "");
         }
@@ -1219,7 +1220,7 @@ mod tests {
 
             fn assert_via_bazel(&self, args: &[&str]) -> String {
                 let (code, out, err) = self.run(args);
-                assert_eq!(code, Some(0_i32), "{out}{err}");
+                assert_eq!(code, Some(0i32), "{out}{err}");
                 assert!(out.is_empty(), "{out}{err}");
                 assert!(
                     err.starts_with("dx: ")
@@ -1374,11 +1375,7 @@ mod tests {
             let slot = fx.add_slot(true);
             fs::write(fx.base.join("repo/.dx/pins"), "0.0.1\n").expect("stale pin");
             let (code, out, err) = fx.run_in(&slot.join("sub"), &["status"]);
-            assert_eq!(
-                (code, out.as_str()),
-                (Some(0_i32), "slot status\n"),
-                "{err}"
-            );
+            assert_eq!((code, out.as_str()), (Some(0i32), "slot status\n"), "{err}");
             assert_eq!(fx.downloads(), 0);
         }
 
@@ -1391,12 +1388,12 @@ mod tests {
                 "#!/bin/sh\ncase \"$PWD\" in\n  */repo) echo .git ;;\n  *) echo \"$PWD/.git\" ;;\nesac\n",
             );
             let (code, out, err) = fx.run_in(&slot, &["status"]);
-            assert_eq!((code, out.as_str()), (Some(0_i32), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             fs::remove_file(fx.base.join("stub/git")).expect("rm git");
             let (code_after, out_after, err_after) = fx.run_in(&slot, &["status"]);
             assert_eq!(
                 (code_after, out_after.as_str()),
-                (Some(0_i32), "ran status\n"),
+                (Some(0i32), "ran status\n"),
                 "{err_after}"
             );
         }
@@ -1408,13 +1405,13 @@ mod tests {
             let (code, out, err) = fx.run_in(&slot, &["worktree", "hook", "guard"]);
             assert_eq!(
                 (code, out.as_str()),
-                (Some(0_i32), "ran worktree hook guard\n"),
+                (Some(0i32), "ran worktree hook guard\n"),
                 "{err}"
             );
             let (code_after, out_after, err_after) = fx.run_in(&fx.base.join("repo"), &["status"]);
             assert_eq!(
                 (code_after, out_after.as_str()),
-                (Some(0_i32), "ran status\n"),
+                (Some(0i32), "ran status\n"),
                 "{err_after}"
             );
             assert_eq!(fx.git_calls(), 0);
@@ -1428,7 +1425,7 @@ mod tests {
                 "#!/bin/sh\nprintf '#!/bin/sh\\necho raced \"$@\"\\nexit 7\\n' > \"$2\"\nchmod +x \"$2\"\nexit 1\n",
             );
             let (code, out, _) = fx.run(&["a"]);
-            assert_eq!((code, out.trim()), (Some(7_i32), "raced a"));
+            assert_eq!((code, out.trim()), (Some(7i32), "raced a"));
         }
 
         #[test]
@@ -1436,7 +1433,7 @@ mod tests {
             let fx = Fixture::new("sh-mv-fail", true, None);
             fx.stub("mv", "#!/bin/sh\nexit 1\n");
             let (code, _, _) = fx.run(&["a"]);
-            assert_ne!(code, Some(0_i32));
+            assert_ne!(code, Some(0i32));
         }
 
         #[test]
@@ -1444,7 +1441,7 @@ mod tests {
             let fx = Fixture::new("sh-musl", true, None);
             fx.stub_musl();
             let (code, _, err) = fx.run(&["status"]);
-            assert_eq!(code, Some(1_i32), "{err}");
+            assert_eq!(code, Some(1i32), "{err}");
             assert!(
                 err.contains("glibc 2.28 or newer") && err.contains("musl"),
                 "{err}"
@@ -1452,7 +1449,7 @@ mod tests {
             assert_eq!(fx.downloads(), 0);
             fx.stub("getconf", "#!/bin/sh\necho 'glibc 2.17'\n");
             let (code_after, _, err_after) = fx.run(&["status"]);
-            assert_eq!(code_after, Some(1_i32), "{err_after}");
+            assert_eq!(code_after, Some(1i32), "{err_after}");
             assert!(err_after.contains("glibc 2.28 or newer"), "{err_after}");
             assert_eq!(fx.downloads(), 0);
         }
@@ -1493,7 +1490,7 @@ mod tests {
             };
             let ran = |envs: &[(&str, &Path)], why: &str| {
                 let (code, out, err) = wrapper(envs);
-                assert_eq!((code, out.as_str()), (Some(0_i32), "ran info\n"), "{err}");
+                assert_eq!((code, out.as_str()), (Some(0i32), "ran info\n"), "{err}");
                 assert!(err.contains(why), "{err}");
                 assert!(
                     err.contains("failed (exit 1); running Bazel without it"),
@@ -1511,24 +1508,24 @@ mod tests {
             let fx = Fixture::new("sh-glibc-ok", true, None);
             fx.stub("getconf", "#!/bin/sh\necho 'glibc 2.31'\n");
             let (code, out, err) = fx.run(&["status"]);
-            assert_eq!((code, out.as_str()), (Some(0_i32), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             let fx_unknown = Fixture::new("sh-glibc-unknown", true, None);
             fx_unknown.stub("getconf", "#!/bin/sh\nexit 1\n");
             let (code_unknown, _, err_unknown) = fx_unknown.run(&["status"]);
-            assert_eq!(code_unknown, Some(0_i32), "{err_unknown}");
+            assert_eq!(code_unknown, Some(0i32), "{err_unknown}");
         }
 
         #[test]
         fn downloads_once_then_only_execs() {
             let fx = Fixture::new("dx-launcher-run-", true, None);
             let (code, out, err) = fx.run(&["status"]);
-            assert_eq!((code, out.as_str()), (Some(0_i32), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert_eq!(fx.downloads(), 1, "the sidecar is never fetched");
             assert_eq!(fx.cached(), vec!["dx-linux-x86_64"]);
             let (code_cached, out_cached, err_cached) = fx.run(&["status"]);
             assert_eq!(
                 (code_cached, out_cached.as_str()),
-                (Some(0_i32), "ran status\n"),
+                (Some(0i32), "ran status\n"),
                 "{err_cached}"
             );
             assert_eq!(fx.downloads(), 1, "cached run must not download");
@@ -1538,7 +1535,7 @@ mod tests {
         fn a_relative_xdg_cache_home_is_skipped() {
             let fx = Fixture::new("dx-launcher-rel-xdg-", true, None);
             let (code, out, err) = fx.run_env(&fx.base, &[("XDG_CACHE_HOME", "rel")], &["status"]);
-            assert_eq!((code, out.as_str()), (Some(0_i32), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert_eq!(fx.cached(), vec!["dx-linux-x86_64"]);
             assert!(!fx.base.join("rel").exists());
         }
@@ -1553,7 +1550,7 @@ mod tests {
                 ("XDG_CACHE_HOME", xdg.to_str().expect("utf8")),
             ];
             let (code, _, err) = fx.run_env(&fx.base, &envs, &["status"]);
-            assert_eq!(code, Some(0_i32), "{err}");
+            assert_eq!(code, Some(0i32), "{err}");
             assert!(dx_dir.join("bin/1.2.3/dx-linux-x86_64").exists());
             assert!(!xdg.exists());
             assert_eq!(fx.cached(), Vec::<String>::new());
@@ -1561,7 +1558,7 @@ mod tests {
             let xdg_only = fx_xdg.base.join("xdg");
             let envs_xdg = [("XDG_CACHE_HOME", xdg_only.to_str().expect("utf8"))];
             let (code_xdg, _, err_xdg) = fx_xdg.run_env(&fx_xdg.base, &envs_xdg, &["status"]);
-            assert_eq!(code_xdg, Some(0_i32), "{err_xdg}");
+            assert_eq!(code_xdg, Some(0i32), "{err_xdg}");
             assert!(xdg_only.join("dx/bin/1.2.3/dx-linux-x86_64").exists());
             assert_eq!(fx_xdg.cached(), Vec::<String>::new());
         }
@@ -1570,7 +1567,7 @@ mod tests {
         fn a_relative_dx_cache_dir_is_rejected() {
             let fx = Fixture::new("dx-launcher-rel-dir-", true, None);
             let (code, out, err) = fx.run_env(&fx.base, &[("DX_CACHE_DIR", "rel")], &["status"]);
-            assert_eq!(code, Some(1_i32), "{out}{err}");
+            assert_eq!(code, Some(1i32), "{out}{err}");
             assert!(
                 err.contains("DX_CACHE_DIR must be an absolute path, got 'rel'"),
                 "{err}"
@@ -1588,7 +1585,7 @@ mod tests {
             fs::write(&bin, PAYLOAD).expect("cached");
             fs::set_permissions(&bin, Permissions::from_mode(0o644)).expect("chmod");
             let (code, out, err) = fx.run(&["status"]);
-            assert_eq!(code, Some(1_i32), "{out}{err}");
+            assert_eq!(code, Some(1i32), "{out}{err}");
             assert!(out.is_empty(), "{out}");
             assert!(err.contains("noexec mount"), "{err}");
             assert!(err.contains("DX_CACHE_DIR"), "{err}");
@@ -1603,9 +1600,9 @@ mod tests {
         fn a_download_that_cannot_run_is_not_fetched_again() {
             let fx = Fixture::new("dx-launcher-noexec-mv-", true, None);
             fx.stub("mv", "#!/bin/sh\ncp \"$1\" \"$2\"\nchmod 644 \"$2\"\n");
-            for _ in 0_u8..2_u8 {
+            for _ in 0u8..2u8 {
                 let (code, out, err) = fx.run(&["status"]);
-                assert_eq!(code, Some(1_i32), "{out}{err}");
+                assert_eq!(code, Some(1i32), "{out}{err}");
                 assert!(err.contains("noexec mount"), "{err}");
             }
             assert_eq!(fx.downloads(), 1);
@@ -1619,7 +1616,7 @@ mod tests {
             let pin = sha_of(&original);
             fx.set_pin(&format!("1.2.3 {pin} dx-linux-x86_64\n"));
             let (code, out, err) = fx.run(&["version"]);
-            assert_eq!(code, Some(1_i32), "{out}{err}");
+            assert_eq!(code, Some(1i32), "{out}{err}");
             assert!(out.is_empty(), "{out}");
             assert!(err.contains("sha256 mismatch"), "{err}");
             assert!(err.contains(&pin), "{err}");
@@ -1630,7 +1627,7 @@ mod tests {
         #[test]
         fn an_empty_sha256_pin_runs_through_bazel_before_download() {
             let fx = Fixture::new("dx-launcher-nosha-", true, Some(""));
-            let _: String = fx.assert_via_bazel(&["check", "//..."]);
+            let _unused: String = fx.assert_via_bazel(&["check", "//..."]);
             assert_eq!(fx.downloads(), 0);
         }
 
@@ -1642,7 +1639,7 @@ mod tests {
             let bin = dir.join("dx-linux-x86_64");
             dx_testing::executable_script(&bin, PAYLOAD);
             let (code, out, err) = fx.run(&["status"]);
-            assert_eq!((code, out.as_str()), (Some(0_i32), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert_eq!(fx.downloads(), 0);
         }
 
@@ -1650,7 +1647,7 @@ mod tests {
         fn wrong_sha_refuses_to_run_and_caches_nothing() {
             let fx = Fixture::new("dx-launcher-sha-", true, Some(&"0".repeat(64)));
             let (code, out, err) = fx.run(&["version"]);
-            assert_eq!(code, Some(1_i32));
+            assert_eq!(code, Some(1i32));
             assert!(out.is_empty(), "{out}");
             assert!(err.contains("sha256 mismatch"), "{err}");
             assert!(err.contains("refusing to run"), "{err}");
@@ -1675,7 +1672,7 @@ mod tests {
             fs::write(fx.base.join("payload"), fake).expect("payload");
             without_bazel(&fx, &sha_of(&fx.base.join("payload")));
             let (code, out, err) = fx.run(&["check"]);
-            assert_eq!(code, Some(0_i32), "{out}{err}");
+            assert_eq!(code, Some(0i32), "{out}{err}");
             assert!(err.contains("fetching Bazelisk"), "{err}");
             assert_eq!(
                 fx.bazel_calls(),
@@ -1695,7 +1692,7 @@ mod tests {
             let fx = Fixture::new("dx-launcher-bazelisk-sha-", true, None);
             without_bazel(&fx, &"0".repeat(64));
             let (code, _, err) = fx.run(&["check"]);
-            assert_ne!(code, Some(0_i32), "{err}");
+            assert_ne!(code, Some(0i32), "{err}");
             assert!(err.contains("does not match its pinned sha256"), "{err}");
             assert_eq!(fx.bazel_calls(), Vec::<String>::new());
             let dir = fx.base.join("home/.cache/dx/bazelisk");
@@ -1723,7 +1720,7 @@ mod tests {
         #[test]
         fn offline_without_a_cached_binary_runs_through_bazel() {
             let fx = Fixture::new("dx-launcher-offline-", false, None);
-            let _: String = fx.assert_via_bazel(&["check", "//..."]);
+            let _unused: String = fx.assert_via_bazel(&["check", "//..."]);
             assert_eq!(fx.downloads(), 1);
         }
 
@@ -1731,7 +1728,7 @@ mod tests {
         fn a_module_bump_without_new_pins_runs_through_bazel() {
             let fx = Fixture::new("dx-launcher-bump-", true, None);
             fx.set_module("bazel_dep(name = \"rules_dx\", version = \"1.2.4\")\n");
-            let _: String = fx.assert_via_bazel(&["check", "//..."]);
+            let _unused: String = fx.assert_via_bazel(&["check", "//..."]);
             assert_eq!(fx.downloads(), 0);
         }
 
@@ -1739,11 +1736,11 @@ mod tests {
         fn a_module_bump_runs_direct_once_pins_are_refreshed() {
             let fx = Fixture::new("dx-launcher-refreshed-", true, None);
             fx.set_module("bazel_dep(name = \"rules_dx\", version = \"1.2.4\")\n");
-            let _: String = fx.assert_via_bazel(&["check", "//..."]);
+            let _unused: String = fx.assert_via_bazel(&["check", "//..."]);
             let sha = sha_of(&fx.base.join("payload"));
             fx.set_pin(&format!("1.2.4 {sha} dx-linux-x86_64\n"));
             let (code, out, err) = fx.run(&["status"]);
-            assert_eq!((code, out.as_str()), (Some(0_i32), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert_eq!(fx.downloads(), 1);
             assert_eq!(fx.bazel_calls().len(), 1, "no new Bazel call");
         }
@@ -1752,7 +1749,7 @@ mod tests {
         fn a_missing_module_file_runs_through_bazel() {
             let fx = Fixture::new("dx-launcher-nomodule-", true, None);
             fs::remove_file(fx.base.join("repo/MODULE.bazel")).expect("remove module");
-            let _: String = fx.assert_via_bazel(&["check", "//..."]);
+            let _unused: String = fx.assert_via_bazel(&["check", "//..."]);
             assert_eq!(fx.downloads(), 0);
         }
 
@@ -1773,7 +1770,7 @@ mod tests {
             {
                 let fx = Fixture::new(&format!("dx-launcher-module{i}-"), true, None);
                 fx.set_module(text);
-                let _: String = fx.assert_via_bazel(&["check", "//..."]);
+                let _unused: String = fx.assert_via_bazel(&["check", "//..."]);
                 assert_eq!(fx.downloads(), 0, "{text}");
             }
         }
@@ -1793,7 +1790,7 @@ mod tests {
                 let fx = Fixture::new(&format!("dx-launcher-moduleok{i}-"), true, None);
                 fx.set_module(text);
                 let (code, out, err) = fx.run(&["status"]);
-                assert_eq!((code, out.as_str()), (Some(0_i32), "ran status\n"), "{text}{err}");
+                assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{text}{err}");
                 assert_eq!(fx.bazel_calls(), Vec::<String>::new(), "{text}");
             }
         }
@@ -1804,7 +1801,7 @@ mod tests {
             let urls = fx.base.join("calls.url");
             let mirror = [("DX_RELEASE_BASE_URL", "https://mirror.example/dx//")];
             let (code, out, err) = fx.run_env(&fx.base, &mirror, &["status"]);
-            assert_eq!((code, out.as_str()), (Some(0_i32), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert_eq!(
                 fs::read_to_string(&urls).expect("urls"),
                 "https://mirror.example/dx/v1.2.3/dx-linux-x86_64\n"
@@ -1827,7 +1824,7 @@ mod tests {
                 let fx = Fixture::new(&format!("dx-launcher-badbase{i}-"), true, None);
                 let env = [("DX_RELEASE_BASE_URL", base)];
                 let (code, out, err) = fx.run_env(&fx.base, &env, &["status"]);
-                assert_eq!(code, Some(1_i32), "{base}: {out}{err}");
+                assert_eq!(code, Some(1i32), "{base}: {out}{err}");
                 assert!(
                     err.starts_with(&format!(
                         "dx: DX_RELEASE_BASE_URL must use https:// (http:// only to 127.0.0.1, [::1] or localhost), got '{base}'\n"
@@ -1851,7 +1848,7 @@ mod tests {
                     fx_local.run_env(&fx_local.base, &env_local, &["status"]);
                 assert_eq!(
                     (code_local, out_local.as_str()),
-                    (Some(0_i32), "ran status\n"),
+                    (Some(0i32), "ran status\n"),
                     "{base}: {err_local}"
                 );
             }
@@ -1862,7 +1859,7 @@ mod tests {
             let fx = Fixture::new("dx-launcher-modulenonl-", true, None);
             fx.set_module("bazel_dep(name = \"rules_dx\", version = \"1.2.3\")");
             let (code, out, err) = fx.run(&["status"]);
-            assert_eq!((code, out.as_str()), (Some(0_i32), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert_eq!(fx.bazel_calls(), Vec::<String>::new());
         }
 
@@ -1873,7 +1870,7 @@ mod tests {
                 "module(name = \"c\")\r\nbazel_dep(name = \"rules_dx\", version = \"1.2.3\")  \r\n",
             );
             let (code, out, err) = fx.run(&["status"]);
-            assert_eq!((code, out.as_str()), (Some(0_i32), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert_eq!(fx.bazel_calls(), Vec::<String>::new());
         }
 
@@ -1882,7 +1879,7 @@ mod tests {
             let fx = Fixture::new("dx-launcher-oldpins-", true, None);
             let pin = sha_of(&fx.base.join("payload"));
             fx.set_pin(&format!("1.2.2 {pin} dx-linux-x86_64\n"));
-            let _: String = fx.assert_via_bazel(&["check", "//..."]);
+            let _unused: String = fx.assert_via_bazel(&["check", "//..."]);
             assert_eq!(fx.downloads(), 0);
         }
 
@@ -1897,7 +1894,7 @@ mod tests {
                     args.display()
                 ),
             );
-            let _: String = fx.assert_via_bazel(&["version"]);
+            let _unused: String = fx.assert_via_bazel(&["version"]);
             let recorded = fs::read_to_string(&args).expect("curl args");
             let joined = recorded.lines().collect::<Vec<_>>().join(" ");
             assert!(
@@ -1920,7 +1917,7 @@ mod tests {
                     args.display()
                 ),
             );
-            let _: String = fx.assert_via_bazel(&["version"]);
+            let _unused: String = fx.assert_via_bazel(&["version"]);
             let recorded = fs::read_to_string(&args).expect("wget args");
             let joined = recorded.lines().collect::<Vec<_>>().join(" ");
             assert!(joined.contains("--timeout=30 --tries=3"), "{joined}");
@@ -1965,7 +1962,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
                 let (code, out, err) = fx.run(&["version"]);
                 assert_eq!(
                     (code, out.as_str()),
-                    (Some(0_i32), "ran version\n"),
+                    (Some(0i32), "ran version\n"),
                     "{key}: {err}"
                 );
                 assert_eq!(fx.cached(), vec!["dx-macos-arm64"], "{key}");
@@ -1987,7 +1984,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
                 let (code, out, err) = fx.run(&["version"]);
                 assert_eq!(
                     (code, out.as_str()),
-                    (Some(0_i32), "ran version\n"),
+                    (Some(0i32), "ran version\n"),
                     "{name}: {err}"
                 );
                 assert_eq!(fx.cached(), vec!["dx-macos-x86_64"], "{name}");
@@ -2009,7 +2006,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
                 let (code, out, err) = fx.run(&["version"]);
                 assert_eq!(
                     (code, out.as_str()),
-                    (Some(0_i32), "ran version\n"),
+                    (Some(0i32), "ran version\n"),
                     "{from} -> {to}: {err}"
                 );
                 assert_eq!(fx.cached(), vec!["dx-macos-x86_64"], "{from} -> {to}");
@@ -2028,7 +2025,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
             let (code, out, err) = fx.run(&["a&b", "c|d", "^e", "%PATH%"]);
             assert_eq!(
                 (code, out.as_str()),
-                (Some(0_i32), "ran a&b c|d ^e %PATH%\n"),
+                (Some(0i32), "ran a&b c|d ^e %PATH%\n"),
                 "{err}"
             );
             assert_eq!(fx.downloads(), 1);
@@ -2062,7 +2059,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         fn an_empty_pins_file_runs_through_bazel() {
             let fx = Fixture::new("dx-launcher-emptypin-", true, None);
             fx.set_pin("");
-            let _: String = fx.assert_via_bazel(&["version"]);
+            let _unused: String = fx.assert_via_bazel(&["version"]);
             assert_eq!(fx.downloads(), 0);
         }
 
@@ -2072,7 +2069,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
             let pin = sha_of(&fx.base.join("payload"));
             fx.set_pin(&format!("1.2.3 {pin} dx-linux-x86_64\r\n"));
             let (code, out, err) = fx.run(&["status"]);
-            assert_eq!((code, out.as_str()), (Some(0_i32), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert_eq!(fx.cached(), vec!["dx-linux-x86_64"]);
         }
     }
@@ -2555,7 +2552,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
                 .args(["--norc", "--shell=sh", "--severity=style"])
                 .arg(&script),
         );
-        assert_eq!(code, Some(0_i32), "{out}{err}");
+        assert_eq!(code, Some(0i32), "{out}{err}");
     }
 
     fn cmd() -> String {
@@ -3126,6 +3123,6 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
                 .args(["--norc", "--shell=sh", "--severity=style"])
                 .arg(&script),
         );
-        assert_eq!(code, Some(0_i32), "{out}{err}");
+        assert_eq!(code, Some(0i32), "{out}{err}");
     }
 }

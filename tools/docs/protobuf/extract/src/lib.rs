@@ -192,8 +192,14 @@ impl Builder<'_> {
                 .as_ref()
                 .is_some_and(MessageOptions::map_entry)
             {
-                let key_field = message.field.iter().find(|candidate| candidate.number() == 1_i32);
-                let value_field = message.field.iter().find(|candidate| candidate.number() == 2_i32);
+                let key_field = message
+                    .field
+                    .iter()
+                    .find(|candidate| candidate.number() == 1i32);
+                let value_field = message
+                    .field
+                    .iter()
+                    .find(|candidate| candidate.number() == 2i32);
                 if let (Some(key), Some(value)) = (key_field, value_field) {
                     drop(self.maps.insert(
                         full.trim_start_matches('.').to_owned(),
@@ -258,7 +264,7 @@ impl Builder<'_> {
             let mut field_segments = segments.clone();
             field_segments.push(field.name().to_owned());
             let ty = type_name(field);
-            let signature = if let Some(&(ref key, ref value)) = self.maps.get(&ty) {
+            let signature = if let Some((key, value)) = self.maps.get(&ty) {
                 format!("map<{key}, {value}> {} = {};", field.name(), field.number())
             } else {
                 let label = if field.label() == Label::Repeated {

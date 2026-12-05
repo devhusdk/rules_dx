@@ -4,6 +4,6 @@
 #[inline]
 #[must_use]
 pub fn edition_gate() -> i32 {
-    let async = 1_i32;
-    async.max(0_i32)
+    let r#async = 1i32;
+    r#async.max(0i32)
 }

@@ -191,10 +191,7 @@ pub fn parse_added_lines(diff: &str) -> AddedLines {
 /// All lines.
 #[inline]
 pub fn all_lines(text: &str) -> BTreeSet<u32> {
-    text.lines()
-        .zip(1_u32..)
-        .map(|(_, number)| number)
-        .collect()
+    text.lines().zip(1u32..).map(|(_, number)| number).collect()
 }
 
 fn find_key<'input, V>(map: &'input BTreeMap<String, V>, key: &str) -> Option<&'input V> {

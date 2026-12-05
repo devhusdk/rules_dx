@@ -93,8 +93,8 @@ pub fn run_process(args: &[OsString]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::iter;
     use std::env;
-    use std::iter;
     use std::path::PathBuf;
 
     fn text(old: &str, new: &str) -> String {
@@ -119,7 +119,7 @@ mod tests {
 
     #[test]
     fn distant_changes_are_separate_hunks() {
-        let old: String = (1_u32..=20_u32).fold(String::new(), |mut text, number| {
+        let old: String = (1u32..=20u32).fold(String::new(), |mut text, number| {
             text.push_str(&number.to_string());
             text.push('\n');
             text

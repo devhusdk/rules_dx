@@ -206,7 +206,7 @@ fn needs_of(table: Option<&Value>) -> Result<Vec<Need>, String> {
     let mut needs = Vec::new();
     for entry in table
         .and_then(Value::table)
-        .map_or(&[][..], |table| &table.list[..])
+        .map_or(&[][..], |table| &*table.list)
     {
         let text = entry.text().ok_or("a dependency is not a string")?;
         let need = parse_need(text)?;

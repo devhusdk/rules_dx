@@ -378,11 +378,7 @@ impl OutputEvents {
                         reason: "named set file without uri".to_owned(),
                     })?;
                     let _entry = seen.entry(uri).or_insert_with(|| {
-                        (
-                            file.line,
-                            file.name.clone(),
-                            file.path_prefix.clone(),
-                        )
+                        (file.line, file.name.clone(), file.path_prefix.clone())
                     });
                 }
                 for child in &set.children {
@@ -412,13 +408,12 @@ impl OutputEvents {
                 } else {
                     file_uri_to_path(uri)?
                 };
-                let bytes =
-                    artifacts
-                        .read_artifact(&path)
-                        .map_err(|error| BepError::UnreadableArtifact {
-                            path: path.display().to_string(),
-                            message: error.to_string(),
-                        })?;
+                let bytes = artifacts.read_artifact(&path).map_err(|error| {
+                    BepError::UnreadableArtifact {
+                        path: path.display().to_string(),
+                        message: error.to_string(),
+                    }
+                })?;
                 collected.push(CollectedArtifact {
                     exec_path: path,
                     bytes,
@@ -476,16 +471,16 @@ fn mentions_group(output_groups: Option<&Value>, group: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::{ArtifactReader, CollectorConfig};
     use core::cell::Cell;
+    use std::collections::HashMap;
     use std::fs;
     use std::io;
     use std::io::BufReader;
+    use std::io::Cursor;
     use std::io::ErrorKind;
     use std::io::Read;
-    use super::*;
-    use crate::{ArtifactReader, CollectorConfig};
-    use std::collections::HashMap;
-    use std::io::Cursor;
     use std::path::{Path, PathBuf};
 
     struct FakeArtifacts {
@@ -494,9 +489,10 @@ mod tests {
 
     impl ArtifactReader for FakeArtifacts {
         fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>> {
-            self.files.get(path).cloned().ok_or_else(|| {
-                io::Error::new(ErrorKind::NotFound, "missing artifact")
-            })
+            self.files
+                .get(path)
+                .cloned()
+                .ok_or_else(|| io::Error::new(ErrorKind::NotFound, "missing artifact"))
         }
     }
 
@@ -530,7 +526,10 @@ mod tests {
     }
 
     fn group_ref(name: &str, sets: &[&str]) -> String {
-        let refs: Vec<String> = sets.iter().map(|name| format!(r#"{{"id": "{name}"}}"#)).collect();
+        let refs: Vec<String> = sets
+            .iter()
+            .map(|name| format!(r#"{{"id": "{name}"}}"#))
+            .collect();
         format!(r#"{{"name": "{name}", "fileSets": [{}]}}"#, refs.join(","))
     }
 
@@ -711,14 +710,12 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
-        let err = collect_account(
-            BufReader::new(FailRead),
-            &config(),
-            &artifacts,
-            None,
-        )
-        .expect_err("unreadable line");
-        assert!(matches!(err, BepError::MalformedEvent { line: _, reason: _ }));
+        let err = collect_account(BufReader::new(FailRead), &config(), &artifacts, None)
+            .expect_err("unreadable line");
+        assert!(matches!(
+            err,
+            BepError::MalformedEvent { line: _, reason: _ }
+        ));
     }
 
     fn one_target_stream() -> String {
@@ -811,7 +808,10 @@ mod tests {
         };
         let err = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect_err("object files");
-        assert!(matches!(err, BepError::MalformedEvent { line: _, reason: _ }));
+        assert!(matches!(
+            err,
+            BepError::MalformedEvent { line: _, reason: _ }
+        ));
     }
 
     #[test]
@@ -916,7 +916,10 @@ mod tests {
         };
         let err = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect_err("child id");
-        assert!(matches!(err, BepError::MalformedEvent { line: _, reason: _ }));
+        assert!(matches!(
+            err,
+            BepError::MalformedEvent { line: _, reason: _ }
+        ));
     }
 
     #[test]
@@ -932,7 +935,7 @@ mod tests {
             err,
             BepError::MalformedEvent {
                 reason,
-                ..
+                line: _
             } if reason.contains("fileSets must be an array")
         ));
     }
@@ -1097,7 +1100,10 @@ mod tests {
         };
         let err = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect_err("uri missing");
-        assert!(matches!(err, BepError::MalformedEvent { line: _, reason: _ }));
+        assert!(matches!(
+            err,
+            BepError::MalformedEvent { line: _, reason: _ }
+        ));
     }
 
     #[test]
@@ -1202,7 +1208,10 @@ mod tests {
         );
         let err = collect_account(Cursor::new("[1,2]\n"), &config(), &artifacts, None)
             .expect_err("array");
-        assert!(matches!(err, BepError::MalformedEvent { line: _, reason: _ }));
+        assert!(matches!(
+            err,
+            BepError::MalformedEvent { line: _, reason: _ }
+        ));
         let err = collect_account(
             Cursor::new(r#"{"completed": {"success": true}}"#),
             &config(),
@@ -1210,7 +1219,10 @@ mod tests {
             None,
         )
         .expect_err("no id");
-        assert!(matches!(err, BepError::MalformedEvent { line: _, reason: _ }));
+        assert!(matches!(
+            err,
+            BepError::MalformedEvent { line: _, reason: _ }
+        ));
     }
 
     #[test]
@@ -1367,10 +1379,10 @@ mod tests {
             Some(dir.path()),
         )
         .expect_err("nameless bytestream must fail");
-        assert!(matches!(err, BepError::UnsupportedUri { .. }));
+        assert!(matches!(err, BepError::UnsupportedUri { uri: _ }));
         let err = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect_err("no workspace");
-        assert!(matches!(err, BepError::UnsupportedUri { .. }));
+        assert!(matches!(err, BepError::UnsupportedUri { uri: _ }));
     }
 
     #[test]
@@ -1385,7 +1397,13 @@ mod tests {
         };
         let err =
             collect_account(Cursor::new(stream), &config(), &artifacts, None).expect_err("missing");
-        assert!(matches!(err, BepError::UnreadableArtifact { .. }));
+        assert!(matches!(
+            err,
+            BepError::UnreadableArtifact {
+                path: _,
+                message: _
+            }
+        ));
     }
 
     #[test]
@@ -1519,7 +1537,7 @@ mod tests {
             assert!(problem.starts_with("line 5: invalid JSON"), "{problem}");
         }
         let links = account(&CollectorConfig::new("dx_links").expect("group"));
-        assert!(links.targets.is_empty());
+        assert_eq!(links.targets, [] as [TargetOutput; 0]);
         assert_eq!(links.no_work[0].label, "//a:x");
         let foreign = crate::Foreign {
             aspects: BTreeSet::new(),

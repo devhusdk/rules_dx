@@ -15,7 +15,7 @@ fn captures_both_streams_and_the_exit_code() {
         Duration::from_secs(30),
     )
     .expect("runs");
-    assert_eq!(captured.code, Some(3_i32));
+    assert_eq!(captured.code, Some(3i32));
     assert!(!captured.success());
     assert_eq!(captured.stdout_text(), "out");
     assert_eq!(captured.stderr_text(), "err");
@@ -58,7 +58,10 @@ fn a_sleeping_child_times_out_and_is_stopped() {
         Duration::from_millis(300),
     )
     .expect_err("a sleeping child must time out");
-    assert!(matches!(error, RunError::TimedOut { command: ref _command, timeout: ref _timeout }), "{error}");
+    assert!(
+        matches!(error, RunError::TimedOut { command: ref _command, timeout: ref _timeout }),
+        "{error}"
+    );
     assert!(
         error.to_string().contains("timed out after 300ms"),
         "{error}"
@@ -73,7 +76,10 @@ fn a_missing_program_is_a_spawn_error() {
         Duration::from_secs(5),
     )
     .expect_err("cannot spawn");
-    assert!(matches!(error, RunError::Spawn { command: ref _command, source: ref _source }), "{error}");
+    assert!(
+        matches!(error, RunError::Spawn { command: ref _command, source: ref _source }),
+        "{error}"
+    );
     assert!(
         error
             .to_string()
@@ -111,7 +117,7 @@ fn git_runs_in_the_given_directory() {
     let mut command = git(scratch.path());
     let _: &mut Command = command.args(["init", "-q"]);
     let _: &mut Command = dx_test_scratch::isolate_git(&mut command, scratch.path());
-    let _: Captured = run_checked(&mut command, DEFAULT_TIMEOUT).expect("init");
+    let _unused: Captured = run_checked(&mut command, DEFAULT_TIMEOUT).expect("init");
     assert!(scratch.path().join(".git").is_dir());
 }
 
@@ -122,7 +128,7 @@ fn input_reaches_stdin_of_the_child() {
     let mut init = git(scratch.path());
     let _: &mut Command = init.args(["init", "-q"]);
     let _: &mut Command = dx_test_scratch::isolate_git(&mut init, scratch.path());
-    let _: Captured = run_checked(&mut init, DEFAULT_TIMEOUT).expect("init");
+    let _unused: Captured = run_checked(&mut init, DEFAULT_TIMEOUT).expect("init");
     let mut hash = git(scratch.path());
     let _: &mut Command = hash.args(["hash-object", "--stdin"]);
     let _: &mut Command = dx_test_scratch::isolate_git(&mut hash, scratch.path());
@@ -149,7 +155,10 @@ fn a_foreground_child_still_times_out_and_is_stopped() {
         },
     )
     .expect_err("a sleeping child must time out");
-    assert!(matches!(error, RunError::TimedOut { command: ref _command, timeout: ref _timeout }), "{error}");
+    assert!(
+        matches!(error, RunError::TimedOut { command: ref _command, timeout: ref _timeout }),
+        "{error}"
+    );
 }
 
 #[test]
@@ -166,12 +175,15 @@ fn output_is_unbounded_unless_a_cap_is_set() {
         None,
         Duration::from_secs(60),
         RunOptions {
-            max_bytes: Some(1024_usize),
+            max_bytes: Some(1024usize),
             ..RunOptions::default()
         },
     )
     .expect_err("the cap rejects the output");
-    assert!(matches!(error, RunError::OutputTooLarge { command: ref _command, limit: ref _limit }), "{error}");
+    assert!(
+        matches!(error, RunError::OutputTooLarge { command: ref _command, limit: ref _limit }),
+        "{error}"
+    );
     assert!(error.to_string().contains("wrote more than"), "{error}");
 }
 

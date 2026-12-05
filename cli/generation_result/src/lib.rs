@@ -193,7 +193,7 @@ fn modification_text<'a>(
         });
     }
 
-    let mut previous_end = 0_u64;
+    let mut previous_end = 0u64;
     let mut previous_start = None;
     let mut edits = Vec::with_capacity(modification.edits.len());
     let mut ranges = Vec::with_capacity(modification.edits.len());
@@ -650,7 +650,17 @@ mod tests {
             m.errors[1].package = Some("/abs".into());
             m
         });
-        assert!(matches!(result, Err(Error::BadPath { .. })), "{result:?}");
+        assert!(
+            matches!(
+                result,
+                Err(Error::BadPath {
+                    at: _,
+                    path: _,
+                    reason: _
+                })
+            ),
+            "{result:?}"
+        );
         let mut m = failed(Mode::Default);
         m.errors[1].package = Some(String::new());
         assert_eq!(validate(&m), Ok(()));
@@ -727,7 +737,14 @@ mod tests {
         ] {
             let mut manifest = sample(Mode::Check);
             manifest.files[0].path = path.into();
-            assert!(matches!(validate(&manifest), Err(Error::BadPath { .. })));
+            assert!(matches!(
+                validate(&manifest),
+                Err(Error::BadPath {
+                    at: _,
+                    path: _,
+                    reason: _
+                })
+            ));
         }
         assert_error(
             sample(Mode::Check),
@@ -811,12 +828,12 @@ mod tests {
         manifest.files[0].change = Some(file_result::Change::CreateContent(vec![0xff]));
         assert!(matches!(
             validate(&manifest),
-            Err(Error::InvalidUtf8 { .. })
+            Err(Error::InvalidUtf8 { at: _, reason: _ })
         ));
         manifest.files[0].change = None;
         assert!(matches!(
             validate(&manifest),
-            Err(Error::MissingChange { .. })
+            Err(Error::MissingChange { path: _ })
         ));
     }
 
@@ -831,12 +848,12 @@ mod tests {
         manifest.files[0].change = Some(file_result::Change::CreateContent(vec![0xff]));
         assert!(matches!(
             file_text(&manifest.files[0]),
-            Err(Error::InvalidUtf8 { .. })
+            Err(Error::InvalidUtf8 { at: _, reason: _ })
         ));
         manifest.files[0].change = None;
         assert!(matches!(
             file_text(&manifest.files[0]),
-            Err(Error::MissingChange { .. })
+            Err(Error::MissingChange { path: _ })
         ));
 
         let mut inner = modification(b"abc\n");
@@ -872,13 +889,17 @@ mod tests {
         invalid.original_content = vec![0xff];
         assert!(matches!(
             file_text(&sample_with(Mode::Check, invalid).files[0]),
-            Err(Error::InvalidUtf8 { .. })
+            Err(Error::InvalidUtf8 { at: _, reason: _ })
         ));
         let mut invalid = modification(b"abc\n");
         invalid.edits[0].replacement = vec![0xff];
         assert!(matches!(
             file_text(&sample_with(Mode::Check, invalid).files[0]),
-            Err(Error::InvalidUtf8Replacement { .. })
+            Err(Error::InvalidUtf8Replacement {
+                path: _,
+                index: _,
+                reason: _
+            })
         ));
     }
 
@@ -890,7 +911,7 @@ mod tests {
         invalid.original_content = vec![0xff];
         assert!(matches!(
             validate(&sample_with(Mode::Check, invalid)),
-            Err(Error::InvalidUtf8 { .. })
+            Err(Error::InvalidUtf8 { at: _, reason: _ })
         ));
 
         let cases: Vec<(Box<dyn Fn(&mut Modification)>, Error)> = vec![
@@ -965,11 +986,11 @@ mod tests {
 
     #[test]
     fn utf8_order_overlap_and_candidate_rules() {
-        let mut split = modification("éx".as_bytes());
+        let mut split = modification("\u{e9}x".as_bytes());
         split.edits[0].end_byte = 1;
         assert!(matches!(
             validate(&sample_with(Mode::Check, split)),
-            Err(Error::EditNotUtf8Boundary { .. })
+            Err(Error::EditNotUtf8Boundary { path: _, index: _ })
         ));
 
         let mut overlapping = modification(b"abc\n");
@@ -987,7 +1008,7 @@ mod tests {
         ];
         assert!(matches!(
             validate(&sample_with(Mode::Check, overlapping)),
-            Err(Error::EditOrder { index: 1, .. })
+            Err(Error::EditOrder { index: 1, path: _ })
         ));
 
         let mut same_start = modification(b"abc\n");
@@ -1005,7 +1026,7 @@ mod tests {
         ];
         assert!(matches!(
             validate(&sample_with(Mode::Check, same_start)),
-            Err(Error::EditOrder { index: 1, .. })
+            Err(Error::EditOrder { index: 1, path: _ })
         ));
 
         let mut compensated = modification(b"abc\n");

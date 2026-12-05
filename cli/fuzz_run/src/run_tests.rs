@@ -116,5 +116,5 @@ fn go_rejects_a_seed_corpus_before_fuzzing() {
         "--corpus",
         &seeds.display().to_string(),
     ]));
-    assert_eq!(code, 2_i32);
+    assert_eq!(code, 2i32);
 }

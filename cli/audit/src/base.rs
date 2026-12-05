@@ -1,4 +1,4 @@
-pub(in crate) fn base_text(file: &str) -> Option<&'static str> {
+pub(crate) fn base_text(file: &str) -> Option<&'static str> {
     match file {
         "licenses" => Some(include_str!("../base/licenses.toml")),
         "security" => Some(include_str!("../base/security.toml")),

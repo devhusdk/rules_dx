@@ -290,8 +290,8 @@ fn read_references(scratch: &Scratch) -> Result<Vec<Reference>, Error> {
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        let text = fs::read_to_string(&file)
-            .map_err(|error| Error::new(format!("{shown}: {error}")))?;
+        let text =
+            fs::read_to_string(&file).map_err(|error| Error::new(format!("{shown}: {error}")))?;
         for reference in
             references(&text).map_err(|error| Error::new(format!("{shown}: {error}")))?
         {
@@ -320,7 +320,7 @@ fn read_references(scratch: &Scratch) -> Result<Vec<Reference>, Error> {
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("bicep") else {
         drop(writeln!(io::stderr(), "bicep has no registry entry"));
-        return 2_i32;
+        return 2i32;
     };
     let spec = Bicep::spec(hub);
     dx_lock::run_process(&spec, &Bicep::new(&Site::new()), args)

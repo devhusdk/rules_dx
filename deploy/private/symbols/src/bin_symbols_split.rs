@@ -1,4 +1,4 @@
-//! Runs the symbols_split subcommand.
+//! Runs the `symbols_split` subcommand.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::io::{self, Write as _};

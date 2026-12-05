@@ -16,7 +16,7 @@ mod tests {
     fn generate_runs_repo_wide_and_preserves_bazel_status() {
         let harness = generate_witness("xyz\n", "generate-text");
         let (code, out, err) = harness.run(&["generate", "--apply", "--output=text"]);
-        assert_eq!(code, 0_i32, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(out.contains("Running generate for //..."), "{out}");
         assert!(
             out.contains("Modified rust/tests/fixtures/hello/BUILD.bazel"),
@@ -29,9 +29,9 @@ mod tests {
         );
 
         let mut failing = generate_witness("xyz\n", "generate-fails");
-        failing.bazel_code = 2_i32;
+        failing.bazel_code = 2i32;
         let (code_9, _, _) = failing.run(&["generate", "--apply", "--output=text"]);
-        assert_eq!(code_9, 2_i32);
+        assert_eq!(code_9, 2i32);
     }
 
     #[test]
@@ -45,7 +45,7 @@ mod tests {
             &intended_ignored("rust/tests/fixtures/hello/BUILD.bazel", "rust", "serde"),
         ));
         let (code, out, err) = harness.run(&["generate", "--apply", "--output=json"]);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(out.contains("\"command_started\""), "{out}");
         assert!(out.contains("\"mode\":\"default\""), "{out}");
         assert!(out.contains("\"event\":\"change\""), "{out}");
@@ -77,7 +77,7 @@ mod tests {
     fn generate_apply_wires_the_root_lock_files() {
         let harness = lock_workspace("generate-lock-apply", "default");
         let (code, out, err) = harness.run(&["generate", "--apply"]);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
         assert!(
             module.contains(&format!("pnpm_lock = \"//:{}\"", Ecosystem::Npm.lockfile())),
@@ -93,7 +93,7 @@ mod tests {
     fn generate_check_only_reports_the_lock_stanzas() {
         let harness = lock_workspace("generate-lock-check", "check");
         let (code, out, err) = harness.run(&["generate"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(err.contains("run dx generate --apply"), "{err}");
         let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
         assert_eq!(module, "module(name = \"app\")\n");
@@ -116,11 +116,11 @@ mod tests {
     #[test]
     fn generate_check_fails_a_stale_module_lock_without_writing_it() {
         for (name, recorded, want, steps) in [
-            ("stale", "fresh\n", 1_i32, vec![vec!["deps"]]),
+            ("stale", "fresh\n", 1i32, vec![vec!["deps"]]),
             (
                 "current",
                 "kept\n",
-                0_i32,
+                0i32,
                 vec![
                     vec!["deps"],
                     vec!["tidy"],
@@ -134,7 +134,7 @@ mod tests {
             assert_eq!(code, want, "{name}: {out}{err}");
             assert_eq!(
                 err.contains("MODULE.bazel.lock is stale"),
-                want == 1_i32,
+                want == 1i32,
                 "{name}: {err}"
             );
             assert_eq!(module_lock(&harness), "kept\n", "{name}");
@@ -175,7 +175,7 @@ mod tests {
             );
             harness.write_source("sub/BUILD.bazel", "");
             let (code, out, err) = harness.run(&["generate", "--apply", scope]);
-            assert_eq!(code, 0_i32, "{name}: {out}{err}");
+            assert_eq!(code, 0i32, "{name}: {out}{err}");
             let argvs = harness.build_argv.borrow();
             let mods: Vec<_> = argvs
                 .iter()
@@ -225,7 +225,7 @@ mod tests {
             }
             args.push(scope);
             let (code, out, err) = harness.run(&args);
-            assert_eq!(code, 0_i32, "{name}: {out}{err}");
+            assert_eq!(code, 0i32, "{name}: {out}{err}");
             let argvs = harness.build_argv.borrow();
             let mods: Vec<_> = argvs
                 .iter()
@@ -265,7 +265,7 @@ mod tests {
     fn generate_apply_seeds_cargo_lock_and_repins_crates() {
         let harness = cargo_workspace("generate-seed-cargo", "default");
         let (code, out, err) = harness.run(&["generate", "--apply"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
         assert!(
             module.contains(&format!(
@@ -302,7 +302,7 @@ mod tests {
         harness.write_source("BUILD.bazel", "");
         harness.intended = Some(intended_witness("default", true, "", ""));
         let (code, out, err) = harness.run(&["generate", "--apply"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         let resolver = hub.resolver.as_deref().expect("resolver");
         let builds = harness.build_argv.borrow();
         let run = builds
@@ -339,7 +339,7 @@ mod tests {
         harness.write_source(&format!("php/{}", hub.manifest), manifest);
         harness.write_source("BUILD.bazel", "");
         harness.intended = Some(intended_witness("check", true, "", ""));
-        harness.generate_code = Some(0_i32);
+        harness.generate_code = Some(0i32);
         (harness, hub)
     }
 
@@ -467,7 +467,7 @@ mod tests {
     #[test]
     fn check_skips_a_resolver_that_is_incompatible_with_the_platform() {
         let (mut harness, hub) = composer_set("check-lock-incompatible");
-        harness.app_code = Some(1_i32);
+        harness.app_code = Some(1i32);
         let resolver = hub.resolver.as_deref().expect("resolver");
         harness
             .query
@@ -490,10 +490,10 @@ mod tests {
     #[test]
     fn a_crashed_lock_tools_probe_fails_the_check() {
         for (code, args) in [
-            (33_i32, &["check"][..]),
-            (37_i32, &["check"][..]),
-            (33_i32, &["check", "--apply"][..]),
-            (37_i32, &["check", "--apply"][..]),
+            (33i32, &["check"][..]),
+            (37i32, &["check"][..]),
+            (33i32, &["check", "--apply"][..]),
+            (37i32, &["check", "--apply"][..]),
         ] {
             let (harness, hub) = composer_set(&format!("check-lock-probe-{code}-{}", args.len()));
             let resolver = hub.resolver.as_deref().expect("resolver");
@@ -501,7 +501,7 @@ mod tests {
                 .query
                 .script_failure(code, "FATAL: bazel ran out of memory and crashed\n");
             let (exit, out, err) = harness.run(args);
-            assert_ne!(exit, 0_i32, "{args:?} probe exit {code}\n{out}{err}");
+            assert_ne!(exit, 0i32, "{args:?} probe exit {code}\n{out}{err}");
             assert!(
                 err.contains(&format!(
                     "lock of web not {}: {resolver} has no probe answer: bazel cquery exited {code}",
@@ -527,7 +527,7 @@ mod tests {
             .collect();
         harness.query.script_stdout(&lines);
         *harness.query.info.borrow_mut() = Some(QueryResult {
-            code: Some(0_i32),
+            code: Some(0i32),
             stdout: b"/exec/root\n".to_vec(),
             stderr: Vec::new(),
         });
@@ -542,11 +542,11 @@ mod tests {
     #[test]
     fn check_runs_the_built_launcher_without_bazel_run() {
         let (mut harness, hub) = composer_set("check-lock-launcher");
-        harness.app_code = Some(1_i32);
+        harness.app_code = Some(1i32);
         let resolver = hub.resolver.as_deref().expect("resolver");
         script_launchers(&harness, &[resolver]);
         let (code, out, err) = harness.run(&["check"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(err.contains("dx: lock of web is stale"), "{err}");
         let dir = harness.workspace.join("php").to_string_lossy().into_owned();
         let launcher = launcher_of(resolver);
@@ -594,7 +594,7 @@ mod tests {
         harness.write_source("MODULE.bazel", &module);
         harness.write_source("BUILD.bazel", "");
         harness.intended = Some(intended_witness("check", true, "", ""));
-        harness.generate_code = Some(0_i32);
+        harness.generate_code = Some(0i32);
         harness
     }
 
@@ -659,9 +659,9 @@ mod tests {
             .position(|argv| argv.ends_with(&resolvers.map(str::to_owned)))
             .expect("batch build");
         let mut harness = two_sets("check-lock-batch-unbuilt");
-        harness.launch_codes = [vec![0_i32; batch], vec![1_i32, 0_i32, 1_i32, 0_i32]].concat();
+        harness.launch_codes = [vec![0i32; batch], vec![1i32, 0i32, 1i32, 0i32]].concat();
         let (code, out, err) = harness.run(&["check"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(
             err.contains(&format!("{broken} did not build: bazel exited 1")),
             "{err}"
@@ -678,9 +678,9 @@ mod tests {
     #[test]
     fn check_fails_on_a_stale_lock_and_names_the_set() {
         let (mut harness, hub) = composer_set("check-lock-stale");
-        harness.app_code = Some(1_i32);
+        harness.app_code = Some(1i32);
         let (code, out, err) = harness.run(&["check"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(
             err.contains("dx: lock of web is stale; run dx generate --apply"),
             "{err}"
@@ -692,9 +692,9 @@ mod tests {
     #[test]
     fn check_fails_on_a_stale_pub_lock_and_names_the_set() {
         let (mut harness, hub) = lock_set("check-pub-lock-stale", "pub", "name: app\n");
-        harness.app_code = Some(1_i32);
+        harness.app_code = Some(1i32);
         let (code, out, err) = harness.run(&["check"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(
             err.contains("dx: lock of web is stale; run dx generate --apply"),
             "{err}"
@@ -729,9 +729,9 @@ mod tests {
     #[test]
     fn a_resolver_that_breaks_fails_the_check() {
         let (mut harness, _) = composer_set("generate-lock-broken");
-        harness.app_code = Some(2_i32);
+        harness.app_code = Some(2i32);
         let (code, out, err) = harness.run(&["generate"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(err.contains("lock of web not checked:"), "{err}");
         assert!(err.contains("exited 2"), "{err}");
     }
@@ -739,11 +739,11 @@ mod tests {
     #[test]
     fn a_resolver_that_does_not_build_fails_the_check_instead_of_calling_the_lock_stale() {
         let (mut harness, hub) = composer_set("generate-lock-unbuilt");
-        harness.bazel_code = 1_i32;
-        harness.app_code = Some(1_i32);
+        harness.bazel_code = 1i32;
+        harness.app_code = Some(1i32);
         let (code, out, err) = harness.run(&["check"]);
         let resolver = hub.resolver.as_deref().expect("resolver");
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(!err.contains("stale"), "{err}");
         assert!(
             err.contains(&format!(
@@ -758,7 +758,7 @@ mod tests {
     fn generate_check_says_which_lock_it_would_create() {
         let harness = cargo_workspace("generate-seed-check", "check");
         let (code, out, err) = harness.run(&["generate"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(
             err.contains(&format!(
                 "dx: would create {}; run dx generate --apply",
@@ -768,7 +768,7 @@ mod tests {
         );
         assert!(!harness.workspace.join(Ecosystem::Cargo.lockfile()).exists());
         let (code_8, out_4, _) = harness.run(&["generate", "--output=json"]);
-        assert_eq!(code_8, 1_i32, "{out_4}");
+        assert_eq!(code_8, 1i32, "{out_4}");
         assert!(out_4.contains("\"code\":\"wiring_pending\""), "{out_4}");
         assert!(
             out_4.contains(&format!("would create {}", Ecosystem::Cargo.lockfile())),
@@ -792,14 +792,14 @@ mod tests {
         harness.write_source(Ecosystem::Cargo.lockfile(), "version = 4\n");
         harness.intended = Some(intended_witness("default", true, "", ""));
         let (code, out, err) = harness.run(&["generate", "--apply"]);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(err.contains("run dx init --apply"), "{err}");
         assert!(
             !err.contains(&format!("{} not written", Ecosystem::Cargo.lockfile())),
             "{err}"
         );
-        let lock = fs::read_to_string(harness.workspace.join(Ecosystem::Cargo.lockfile()))
-            .expect("read");
+        let lock =
+            fs::read_to_string(harness.workspace.join(Ecosystem::Cargo.lockfile())).expect("read");
         assert_eq!(lock, "version = 4\n");
     }
 
@@ -810,7 +810,7 @@ mod tests {
         harness.write_source(manifest_of(Ecosystem::Uv), "[project]\nname = \"app\"\n");
         harness.intended = Some(intended_witness("default", true, "", ""));
         let (code, out, err) = harness.run(&["generate", "--apply"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(
             err.contains(&format!("dx: {} not created:", Ecosystem::Uv.lockfile())),
             "{err}"
@@ -827,7 +827,7 @@ mod tests {
         harness.write_source("app.sh", "");
         harness.intended = Some(intended_witness("default", true, "", ""));
         let (code, out, err) = harness.run(&["generate", "--apply"]);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         let after = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
         assert_eq!(user_patches::without_include(&after), module);
     }
@@ -843,7 +843,7 @@ mod tests {
         harness.write_source("app.sh", "");
         harness.intended = Some(intended_witness("default", true, "", ""));
         let (code, out, err) = harness.run(&["generate", "--apply"]);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(
             harness
                 .workspace
@@ -870,7 +870,7 @@ mod tests {
     fn generate_apply_declares_the_rule_sets_build_files_load() {
         let harness = loading_workspace("generate-loaded-apply", "default");
         let (code, out, err) = harness.run(&["generate", "--apply"]);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
         let version = RULES_DX_DEPS
             .iter()
@@ -888,7 +888,7 @@ mod tests {
             "{module}"
         );
         let (code_7, out_3, err_6) = harness.run(&["generate", "--apply"]);
-        assert_eq!(code_7, 0_i32, "{out_3}{err_6}");
+        assert_eq!(code_7, 0i32, "{out_3}{err_6}");
         let again = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
         assert_eq!(again, module);
     }
@@ -936,7 +936,7 @@ mod tests {
         };
         let inv = invocation(&["generate", "--apply"]);
         let code = harness.run_streams(&inv, &runner, &mut Vec::new(), &mut Vec::new());
-        assert_eq!(code, 0_i32);
+        assert_eq!(code, 0i32);
         let seen = runner.seen.borrow();
         assert_eq!(seen.len(), 1, "{seen:?}");
         assert!(
@@ -949,7 +949,7 @@ mod tests {
     fn generate_check_reports_an_undeclared_loaded_rule_set() {
         let harness = loading_workspace("generate-loaded-check", "check");
         let (code, out, err) = harness.run(&["generate"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(err.contains("aspect_rules_ts"), "{err}");
         let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
         assert!(!module.contains("aspect_rules_ts"), "{module}");
@@ -970,13 +970,13 @@ mod tests {
             } else {
                 "check"
             };
-            harness.bazel_code = 1_i32;
+            harness.bazel_code = 1i32;
             harness.intended = Some(intended_witness_failed(
                 mode,
                 r#"{"language":"cc","message":"boom"},{"language":"go","package":"pkg","message":"bad"}"#,
             ));
             let (code, out, err) = harness.run(&args);
-            assert_eq!(code, 1_i32, "{out}{err}");
+            assert_eq!(code, 1i32, "{out}{err}");
             let events: Vec<serde_json::Value> = out
                 .lines()
                 .map(|line| serde_json::from_str(line).unwrap())
@@ -1000,21 +1000,22 @@ mod tests {
     #[test]
     fn generate_text_with_generation_errors_exits_1() {
         let mut harness = Harness::new("generate-errors-text");
-        harness.bazel_code = 1_i32;
+        harness.bazel_code = 1i32;
         harness.intended = Some(intended_witness_failed(
             "default",
             r#"{"language":"cc","message":"boom"}"#,
         ));
         let (code, out, err) = harness.run(&["generate", "--apply", "--output=text"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(!out.contains("boom"), "{out}");
     }
 
     #[test]
     fn generate_failure_without_witness_stays_incomplete() {
-        for (name, bazel_code, exit_code) in
-            [("generate-json-ok", 0_i32, 1_i32), ("generate-json-fail", 2_i32, 2_i32)]
-        {
+        for (name, bazel_code, exit_code) in [
+            ("generate-json-ok", 0i32, 1i32),
+            ("generate-json-fail", 2i32, 2i32),
+        ] {
             let mut harness = Harness::new(name);
             harness.bazel_code = bazel_code;
             let (code, out, _) = harness.run(&["generate", "--output=json"]);
@@ -1026,7 +1027,7 @@ mod tests {
             assert!(!out.contains("\"mutations\""), "{out}");
             assert!(!out.contains("\"event\":\"change\""), "{out}");
             assert!(!out.contains("\"event\":\"mutation\""), "{out}");
-            if bazel_code == 0_i32 {
+            if bazel_code == 0i32 {
                 assert!(out.contains("\"code\":\"invalid_result\""), "{out}");
             }
         }
@@ -1036,7 +1037,7 @@ mod tests {
     fn generate_success_without_witness_fails_closed_in_text() {
         let harness = Harness::new("generate-no-witness");
         let (code, out, err) = harness.run(&["generate", "--output=text"]);
-        assert_eq!(code, 1_i32, "{out}");
+        assert_eq!(code, 1i32, "{out}");
         assert!(err.contains("invalid_result"), "{err}");
         assert!(err.contains("without a result manifest"), "{err}");
         assert!(!out.contains("Modified"), "{out}");
@@ -1047,7 +1048,7 @@ mod tests {
         let mut harness = Harness::new("generate-malformed");
         harness.intended = Some(b"not json".to_vec());
         let (code, out, err) = harness.run(&["generate", "--output=json"]);
-        assert_eq!(code, 1_i32, "{out}");
+        assert_eq!(code, 1i32, "{out}");
         assert!(err.contains("invalid_result"), "{err}");
         assert!(out.contains("\"code\":\"invalid_result\""), "{out}");
         assert!(!out.contains("\"event\":\"change\""), "{out}");
@@ -1060,16 +1061,16 @@ mod tests {
         let mut harness = Harness::new("generate-invalid");
         harness.intended = Some(intended_witness("check", false, "", ""));
         let (code, _, err) = harness.run(&["generate", "--output=text"]);
-        assert_eq!(code, 1_i32, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(err.contains("invalid_result"), "{err}");
     }
 
     #[test]
     fn generate_partial_default_reports_attempted_prefix() {
         let mut harness = generate_witness("xyz\n", "generate-partial");
-        harness.bazel_code = 2_i32;
+        harness.bazel_code = 2i32;
         let (code, out, _) = harness.run(&["generate", "--apply", "--output=json"]);
-        assert_eq!(code, 2_i32, "{out}");
+        assert_eq!(code, 2i32, "{out}");
         assert!(out.contains("\"event\":\"change\""), "{out}");
         assert!(!out.contains("\"effect\":\"proposed\""), "{out}");
         assert!(out.contains("\"results_complete\":false"), "{out}");
@@ -1084,17 +1085,17 @@ mod tests {
         let finished: serde_json::Value =
             serde_json::from_str(out.lines().last().expect("last line")).expect("json");
         assert_eq!(finished["event"], "command_finished", "{out}");
-        assert_eq!(finished["changes"]["applied"], 1_i32, "{out}");
-        assert_eq!(finished["changes"]["refused"], 0_i32, "{out}");
-        assert_eq!(finished["changes"]["modify"], 1_i32, "{out}");
+        assert_eq!(finished["changes"]["applied"], 1i32, "{out}");
+        assert_eq!(finished["changes"]["refused"], 0i32, "{out}");
+        assert_eq!(finished["changes"]["modify"], 1i32, "{out}");
     }
 
     #[test]
     fn generate_partial_default_text_lists_written_files() {
         let mut harness = generate_witness("xyz\n", "generate-partial-text");
-        harness.bazel_code = 2_i32;
+        harness.bazel_code = 2i32;
         let (code, out, err) = harness.run(&["generate", "--apply", "--output=text"]);
-        assert_eq!(code, 2_i32, "{out}{err}");
+        assert_eq!(code, 2i32, "{out}{err}");
         assert!(
             out.contains("Modified rust/tests/fixtures/hello/BUILD.bazel"),
             "{out}"
@@ -1105,7 +1106,7 @@ mod tests {
     fn generate_not_applied_text_reports_refused_on_stderr() {
         let harness = generate_witness("stale\n", "generate-not-applied-text");
         let (code, out, err) = harness.run(&["generate", "--apply", "--output=text"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(!out.contains("Modified"), "{out}");
         assert!(
             err.contains("Not applied: rust/tests/fixtures/hello/BUILD.bazel (write_mismatch)"),
@@ -1117,7 +1118,7 @@ mod tests {
     fn generate_not_applied_mutation_fails() {
         let harness = generate_witness("stale\n", "generate-not-applied");
         let (code, out, err) = harness.run(&["generate", "--apply", "--output=json"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(out.contains("\"effect\":\"refused\""), "{out}");
         assert!(out.contains("\"reason\":\"write_mismatch\""), "{out}");
         assert!(out.contains("\"exit_code\":1"), "{out}");
@@ -1147,7 +1148,7 @@ mod tests {
 
     fn diff_exit_harness(name: &str, patch: Option<&[u8]>) -> Harness {
         let mut harness = Harness::new(name);
-        harness.generate_code = Some(1_i32);
+        harness.generate_code = Some(1i32);
         harness.patch = patch.map(<[u8]>::to_vec);
         harness.intended = Some(intended_witness(
             "check",
@@ -1174,7 +1175,7 @@ mod tests {
     fn generate_check_exit_one_with_a_patch_is_findings() {
         let harness = diff_exit_harness("generate-patch", Some(b"--- a\n+++ b\n"));
         let (code, out, err) = harness.run(&["generate", "--output=json"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(!out.contains("bazel_failed"), "{out}");
         assert!(out.contains("\"event\":\"change\""), "{out}");
     }
@@ -1182,9 +1183,9 @@ mod tests {
     #[test]
     fn generate_check_failure_after_a_diff_reports_bazel_failed() {
         let mut harness = diff_exit_harness("generate-diff-exit-two", Some(b"--- a\n+++ b\n"));
-        harness.generate_code = Some(2_i32);
+        harness.generate_code = Some(2i32);
         let (code, out, err) = harness.run(&["generate", "--output=json"]);
-        assert_eq!(code, 2_i32, "{out}{err}");
+        assert_eq!(code, 2i32, "{out}{err}");
         assert!(out.contains("\"exit_code\":2"), "{out}");
         let error_at = out.find("\"code\":\"bazel_failed\"").expect("bazel_failed");
         let finished_at = out
@@ -1196,11 +1197,11 @@ mod tests {
     #[test]
     fn generate_check_exit_one_with_a_clean_witness_is_a_failure() {
         let mut harness = Harness::new("generate-clean-exit-one");
-        harness.generate_code = Some(1_i32);
+        harness.generate_code = Some(1i32);
         harness.patch = Some(b"--- a\n+++ b\n".to_vec());
         harness.intended = Some(intended_witness("check", true, "", ""));
         let (code, out, err) = harness.run(&["generate", "--output=json"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(out.contains("\"code\":\"bazel_failed\""), "{out}");
         assert!(out.contains("\"exit_code\":1"), "{out}");
     }
@@ -1216,7 +1217,7 @@ mod tests {
             "",
         ));
         let (code, out, err) = harness.run(&["generate", "--output=json"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(out.contains("\"code\":\"invalid_result\""), "{out}");
         assert!(!out.contains("\"event\":\"change\""), "{out}");
     }
@@ -1231,7 +1232,7 @@ mod tests {
             &intended_ignored("rust/tests/fixtures/hello/BUILD.bazel", "rust", "serde"),
         ));
         let (code, out, err) = harness.run(&["generate", "--output=json"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(out.contains("\"mode\":\"check\""), "{out}");
         assert!(out.contains("\"event\":\"change\""), "{out}");
         assert!(!out.contains("\"event\":\"mutation\""), "{out}");
@@ -1249,10 +1250,10 @@ mod tests {
             &intended_modify("rust/tests/fixtures/hello/BUILD.bazel", b"abc\n", b"xyz\n"),
             &intended_ignored("rust/tests/fixtures/hello/BUILD.bazel", "rust", "serde"),
         ));
-        harness.bazel_code = 1_i32;
+        harness.bazel_code = 1i32;
         harness.patch = Some(b"--- a\n+++ b\n".to_vec());
         let (code, out, err) = harness.run(&["generate", "--output=json"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(!out.contains("bazel_failed"), "{out}");
         assert!(out.contains("\"mode\":\"check\""), "{out}");
         assert!(out.contains("\"event\":\"change\""), "{out}");
@@ -1272,7 +1273,7 @@ mod tests {
             "",
         ));
         let (code, out, err) = harness.run(&["generate", "--output=text"]);
-        assert_eq!(code, 1_i32, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(out.contains("Running generate for //..."), "{out}");
         assert!(
             out.contains("Modified rust/tests/fixtures/hello/BUILD.bazel"),
@@ -1282,7 +1283,7 @@ mod tests {
         let mut clean = Harness::new("generate-check-clean");
         clean.intended = Some(intended_witness("check", true, "", ""));
         let (code_6, out_2, err_5) = clean.run(&["generate", "--output=text"]);
-        assert_eq!(code_6, 0_i32, "{out_2}{err_5}");
+        assert_eq!(code_6, 0i32, "{out_2}{err_5}");
         assert!(out_2.contains("Running generate for //..."), "{out_2}");
         assert!(!out_2.contains("Modified"), "{out_2}");
     }
@@ -1297,9 +1298,9 @@ mod tests {
             &intended_modify("rust/tests/fixtures/hello/BUILD.bazel", b"abc\n", b"xyz\n"),
             "",
         ));
-        harness.bazel_code = 2_i32;
+        harness.bazel_code = 2i32;
         let (code, out, _) = harness.run(&["generate", "--output=json"]);
-        assert_eq!(code, 2_i32, "{out}");
+        assert_eq!(code, 2i32, "{out}");
         assert!(!out.contains("\"event\":\"change\""), "{out}");
         assert!(!out.contains("\"event\":\"mutation\""), "{out}");
         assert!(out.contains("\"results_complete\":false"), "{out}");
@@ -1310,7 +1311,7 @@ mod tests {
     fn generate_diff_renders_validated_patch_only() {
         let harness = generate_witness("xyz\n", "generate-diff");
         let (code, out, err) = harness.run(&["generate", "--apply", "--diff"]);
-        assert_eq!(code, 0_i32, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(
             out.contains("rust/tests/fixtures/hello/BUILD.bazel"),
             "{out}"
@@ -1332,7 +1333,7 @@ mod tests {
             "",
         ));
         let (code, out, err) = harness.run(&["generate", "--apply", "--diff"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert_eq!(out, "", "{out}");
         assert!(
             err.contains("cannot create empty \"new/BUILD.bazel\""),
@@ -1352,7 +1353,7 @@ mod tests {
             "",
         ));
         let (code, out, err) = harness.run(&["generate", "--apply", "--diff"]);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(
             out,
             "--- /dev/null\n+++ b/new/BUILD.bazel\n@@ -0,0 +1,1 @@\n+# created\n"
@@ -1364,7 +1365,7 @@ mod tests {
     fn generate_dispatch_env_carries_scope_mode_and_witness() {
         let harness = generate_witness("xyz\n", "generate-dispatch");
         let (code, out, err) = harness.run(&["generate", "--apply", "//a:one", "--output=text"]);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         let seen = harness.seen_env.borrow();
         assert_eq!(seen.len(), 1, "{seen:?}");
         let env: HashMap<&str, &str> = seen[0]
@@ -1396,7 +1397,7 @@ mod tests {
         let mut check = Harness::new("generate-dispatch-check");
         check.intended = Some(intended_witness("check", true, "", ""));
         let (code_5, _, err_4) = check.run(&["generate", "--output=text"]);
-        assert_eq!(code_5, 0_i32, "{err_4}");
+        assert_eq!(code_5, 0i32, "{err_4}");
         let seen_2 = check.seen_env.borrow();
         assert_eq!(
             seen_2[0]
@@ -1412,7 +1413,7 @@ mod tests {
         let mut quiet = Harness::new("generate-quiet");
         quiet.intended = Some(intended_witness("default", true, "", ""));
         let (code, out, _) = quiet.run(&["generate", "--apply", "--quiet"]);
-        assert_eq!(code, 0_i32, "{out}");
+        assert_eq!(code, 0i32, "{out}");
         assert_eq!(out, "", "{out:?}");
     }
 
@@ -1420,7 +1421,7 @@ mod tests {
     fn generate_scoped_run_resolves_labels_without_queries() {
         let harness = generate_witness("xyz\n", "generate-scoped");
         let (code, out, err) = harness.run(&["generate", "--apply", "//a:one", "--output=text"]);
-        assert_eq!(code, 0_i32, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(out.contains("Running generate for //a:one"), "{out}");
         assert!(
             harness.query.calls.borrow().is_empty(),
@@ -1432,19 +1433,19 @@ mod tests {
     fn generate_unresolvable_scope_fails_pre_exec() {
         let harness = Harness::new("generate-bad-scope");
         let (code, _, err) = harness.run(&["generate", "no/such/dir"]);
-        assert_eq!(code, 2_i32, "{err}");
+        assert_eq!(code, 2i32, "{err}");
     }
 
     #[test]
     fn generate_reports_and_conflicts_fail_pre_exec() {
         let harness = Harness::new("generate-report");
         let (code, _, err) = harness.run(&["generate", "--report=sarif=out.sarif"]);
-        assert_eq!(code, 2_i32, "{err}");
+        assert_eq!(code, 2i32, "{err}");
         assert!(err.contains("is not supported by dx generate"), "{err}");
 
         let harness_2 = Harness::new("generate-conflict");
         let (code_4, _, err_3) = harness_2.run(&["generate", "--", "--home_rc"]);
-        assert_eq!(code_4, 2_i32, "{err_3}");
+        assert_eq!(code_4, 2i32, "{err_3}");
     }
 
     #[test]
@@ -1452,13 +1453,13 @@ mod tests {
         let mut harness = Harness::new("generate-launchfail");
         harness.io_error = true;
         let (code, out, err) = harness.run(&["generate", "--output=json"]);
-        assert_eq!(code, 1_i32, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(out.contains("launch_failed"), "{out}");
 
         let mut harness = Harness::new("generate-signalled");
         harness.signalled = true;
         let (code_3, _, err_2) = harness.run(&["generate", "--output=text"]);
-        assert_eq!(code_3, 1_i32, "{err_2}");
+        assert_eq!(code_3, 1i32, "{err_2}");
         assert!(err_2.contains("bazel_signalled"), "{err_2}");
     }
 
@@ -1473,7 +1474,7 @@ mod tests {
             "",
         ));
         let (code, out, err) = harness.run(&["generate", "--output=text"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(out.contains("Running generate for //..."), "{out}");
         assert!(
             out.contains("Modified rust/tests/fixtures/hello/BUILD.bazel"),
@@ -1502,7 +1503,7 @@ mod tests {
             "",
         ));
         let (code, out, err) = harness.run(&["generate", "--output=json"]);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(out.contains("\"mode\":\"check\""), "{out}");
         assert!(out.contains("\"event\":\"change\""), "{out}");
         assert!(!out.contains("\"event\":\"mutation\""), "{out}");
@@ -1524,7 +1525,7 @@ mod tests {
     fn generate_apply_phase_reports_its_modify_as_touched() {
         let harness = generate_witness("xyz\n", "generate-phase-effects");
         let run = generate_phase(&harness, &["generate", "--apply", "--output=text"]);
-        assert_eq!(run.code, 0_i32);
+        assert_eq!(run.code, 0i32);
         assert_eq!(run.effects.changes, 1);
         assert_eq!(run.effects.applied, 1);
         assert_eq!(run.effects.not_applied, 0);
@@ -1539,7 +1540,7 @@ mod tests {
         signalled.signalled = true;
         for harness in [launch_failed, signalled] {
             let run = generate_phase(&harness, &["generate", "--output=text"]);
-            assert_eq!(run.code, 1_i32);
+            assert_eq!(run.code, 1i32);
             assert_eq!(run.kind, PhaseKind::Host);
         }
     }
@@ -1547,7 +1548,7 @@ mod tests {
     #[test]
     fn generate_interrupted_without_manifest_ends_the_phase_as_cancelled() {
         let mut harness = Harness::new("generate-phase-interrupted");
-        harness.generate_code = Some(8_i32);
+        harness.generate_code = Some(8i32);
         let run = generate_phase(&harness, &["generate", "--output=text"]);
         assert_eq!(run.kind, PhaseKind::Cancelled);
     }
@@ -1557,7 +1558,7 @@ mod tests {
         let mut harness = generate_witness("xyz\n", "generate-phase-untouched");
         harness.intended = Some(intended_witness("default", true, "", ""));
         let run = generate_phase(&harness, &["generate", "--apply", "--output=text"]);
-        assert_eq!(run.code, 0_i32);
+        assert_eq!(run.code, 0i32);
         assert_eq!(run.kind, PhaseKind::Clean);
         assert_eq!(run.effects, PhaseEffects::default());
         assert!(!run.effects.touched());
@@ -1577,7 +1578,7 @@ mod tests {
         harness.write_source("rust/tests/fixtures/hello/BUILD.bazel", "xyz\n");
         harness.intended = Some(witness());
         let (code, _, _) = harness.run(&["generate", "--output=text"]);
-        assert_eq!(code, 1_i32);
+        assert_eq!(code, 1i32);
         harness.intended = Some(intended_witness(
             "default",
             true,
@@ -1585,7 +1586,7 @@ mod tests {
             "",
         ));
         let (code_2, out, err) = harness.run(&["generate", "--apply", "--output=text"]);
-        assert_eq!(code_2, 0_i32, "{out}{err}");
+        assert_eq!(code_2, 0i32, "{out}{err}");
         assert!(
             out.contains("Modified rust/tests/fixtures/hello/BUILD.bazel"),
             "{out}"
@@ -1596,15 +1597,19 @@ mod tests {
 #[path = "generate_delivery_tests.rs"]
 mod generate_delivery_tests;
 
+use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
+use dx_exec_core::common;
 use dx_exec_core::common::{
     CODE_DIFF_FAILED, CODE_GENERATION_FAILED, CODE_INVALID_RESULT, Env, PhaseEffects, PhaseKind,
     PhaseRun, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built, emit_event,
     kept_child, operational_output, pre_exec, resolve_failed, run_bazel_output,
 };
+use dx_exec_reports::uv_tools;
 use dx_output::{
     FinishedCounts, OutputMode, change_value, command_finished, command_started, notice_value,
 };
+use dx_plan::args::Command;
 use dx_plan::args::{GenerateRequest, Invocation};
 use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, apply_within, finalize};
 use dx_plan::generate::{ProjectedManifest, project, refused_lines, render_diff, text_lines};
@@ -1614,15 +1619,11 @@ use dx_plan::plan::{
 };
 use dx_plan::reports::plan_reports;
 use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
-use std::io::Write;
-use std::path::Path;
-use dx_adopt::dependency_sets;
-use dx_exec_core::common;
-use dx_exec_reports::uv_tools;
-use dx_plan::args::Command;
 use dx_update::backend;
 use std::fs;
 use std::io;
+use std::io::Write;
+use std::path::Path;
 
 #[derive(Default)]
 struct Wiring {
@@ -1679,7 +1680,7 @@ fn finish_incomplete_generate(
     code: i32,
 ) -> i32 {
     if output == OutputMode::Json {
-        if code != 0_i32
+        if code != 0i32
             && let Err(exit) = emit_bazel_exit(
                 out,
                 bazel_failure_code(code),
@@ -1928,8 +1929,8 @@ fn lock_sets(
             set_env.extend(super::lock_tools::launcher_env(workspace));
         }
         match env.runner.run(&argv, env.workspace, &set_env) {
-            Ok(status) if status.code == Some(0_i32) => {}
-            Ok(status) if !apply && status.code == Some(1_i32) => wiring.pending(
+            Ok(status) if status.code == Some(0i32) => {}
+            Ok(status) if !apply && status.code == Some(1i32) => wiring.pending(
                 env.err,
                 format!("lock of {} is stale; run dx generate --apply", set.name),
             ),
@@ -2121,13 +2122,7 @@ fn seed_uv_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wirin
         &request.bazel_startup_options,
         false,
     );
-    let argv = match backend::uv_lock_argv(
-        Ecosystem::Uv.lockfile(),
-        ".",
-        &closure,
-        false,
-        false,
-    ) {
+    let argv = match backend::uv_lock_argv(Ecosystem::Uv.lockfile(), ".", &closure, false, false) {
         Ok(argv) => argv,
         Err(error) => {
             wiring.failed(
@@ -2220,10 +2215,10 @@ fn report_seed(
 ) {
     let written = fs::metadata(workspace.join(lock)).is_ok_and(|meta| meta.len() > 0);
     match status {
-        Ok(status_inner) if status_inner.code == Some(0_i32) && written => {
+        Ok(status_inner) if status_inner.code == Some(0i32) && written => {
             wiring.info(err, format!("wrote {lock}"));
         }
-        Ok(status_inner) if status_inner.code == Some(0_i32) => wiring.failed(
+        Ok(status_inner) if status_inner.code == Some(0i32) => wiring.failed(
             err,
             format!("{lock} is still empty after {tool}; run dx generate --apply again"),
         ),
@@ -2278,7 +2273,21 @@ pub(crate) fn execute_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     let request = match invocation.generate_request() {
         Ok(request) => request,
         Err(message) => {
-            let Env { out, err, .. } = env;
+            let Env {
+                out,
+                err,
+                workspace: _,
+                runner: _,
+                query_runner: _,
+                temp_dir: _,
+                pid: _,
+                nonce: _,
+                ci: _,
+                audit_today: _,
+                actions: _,
+                proc_root: _,
+                edit_commit_json: _,
+            } = env;
             return pre_exec(invocation.output, out, err, message.message());
         }
     };
@@ -2352,8 +2361,8 @@ fn run_generate_request(
         GazelleStatus::Failed(failed) => failed,
         GazelleStatus::Completed => 0,
     });
-    if code == 0_i32 && wiring.dirty(apply) {
-        code = 1_i32;
+    if code == 0i32 && wiring.dirty(apply) {
+        code = 1i32;
     }
     let next_kind = generate_kind(code, gazelle, projected.results_complete);
     *effects = PhaseEffects {
@@ -2464,7 +2473,7 @@ fn read_generated(
 ) -> Result<Generated, i32> {
     let apply = gazelle_writes(request);
     let Some(witness) = fs::read(intended).ok() else {
-        if bazel_code != 0_i32 {
+        if bazel_code != 0i32 {
             *kind = PhaseKind::from_bazel_exit(bazel_code, false);
             return Err(finish_incomplete_generate(
                 request.common.output,
@@ -2503,7 +2512,7 @@ fn read_generated(
     let (projected, gazelle) = match finalized {
         Ok(result) => result,
         Err(FinalizeError::IncompleteCheck) => {
-            *kind = if bazel_code == 0_i32 {
+            *kind = if bazel_code == 0i32 {
                 PhaseKind::Incomplete
             } else {
                 failed_generate(PhaseKind::from_bazel_exit(bazel_code, false))

@@ -109,11 +109,11 @@ mod tests {
         )
         .expect("write");
         let (old_code, old_stderr) = run_extract(&dir, &old);
-        assert_eq!(old_code, 1_i32, "{old_stderr}");
+        assert_eq!(old_code, 1i32, "{old_stderr}");
         assert!(old_stderr.contains("schemaVersion '1.0'"), "{old_stderr}");
         assert!(!dir.join("shard.ir.pb").exists());
         let (code, stderr) = run_extract(&dir, &dx_testing::env_file("DX_FIXTURE_TYPEDOC"));
-        assert_eq!(code, 0_i32, "{stderr}");
+        assert_eq!(code, 0i32, "{stderr}");
         assert!(dir.join("shard.ir.pb").exists());
     }
 

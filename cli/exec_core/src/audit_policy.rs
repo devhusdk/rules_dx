@@ -15,8 +15,10 @@ pub const AUDIT_TODAY_ENV: &str = "DX_AUDIT_TODAY";
 pub fn today_utc(pinned: Option<&str>) -> String {
     pinned
         .filter(|date| date.len() == 10 && date.bytes().all(|b| b.is_ascii_digit() || b == b'-'))
-        .map(str::to_owned)
-        .unwrap_or_else(|| chrono::Utc::now().format("%Y-%m-%d").to_string())
+        .map_or_else(
+            || chrono::Utc::now().format("%Y-%m-%d").to_string(),
+            str::to_owned,
+        )
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -67,7 +69,7 @@ pub fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, Policy
 #[inline]
 pub fn read_policy_text(workspace: &Path, rel: &str) -> Result<Option<String>, PolicyError> {
     match read_workspace_text(workspace, rel) {
-        Err(PolicyError::Read { error, .. }) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(PolicyError::Read { error, rel: _ }) if error.kind() == ErrorKind::NotFound => Ok(None),
         other => other.map(Some),
     }
 }

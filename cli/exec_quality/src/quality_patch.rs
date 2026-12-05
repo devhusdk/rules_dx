@@ -88,7 +88,7 @@ mod tests {
             FileChange {
                 path: "src/long.py".to_owned(),
                 original_digest: dx_digest::blake3(b"old\n"),
-                edits: vec![(0, 4, long_body.clone())],
+                edits: vec![(0, 4, long_body)],
             },
         ];
         let first = render_diff_patch(&sources, &changes).expect("render patch");

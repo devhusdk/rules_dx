@@ -41,7 +41,7 @@ mod tests {
             &[("/assets", "NOTES"), ("/board", "BOARD")],
         );
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(output.status.code(), Some(0_i32), "stderr: {stderr}");
+        assert_eq!(output.status.code(), Some(0i32), "stderr: {stderr}");
         let expected = [
             "ok:added 5",
             "ok:done 2",
@@ -62,7 +62,7 @@ mod tests {
     fn unknown_task_exits_1() {
         let output = run(&["/board/board.txt", "done 9"], &[("/board", "BOARD")]);
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(output.status.code(), Some(1_i32), "stderr: {stderr}");
+        assert_eq!(output.status.code(), Some(1i32), "stderr: {stderr}");
         assert!(stderr.contains("err:no_such_task: no task 9"), "{stderr}");
     }
 
@@ -70,7 +70,7 @@ mod tests {
     fn board_is_unreadable_without_a_preopen() {
         let output = run(&["/board/board.txt"], &[]);
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(output.status.code(), Some(2_i32), "stderr: {stderr}");
+        assert_eq!(output.status.code(), Some(2i32), "stderr: {stderr}");
         assert!(
             stderr.contains("err:unreadable: /board/board.txt"),
             "{stderr}"

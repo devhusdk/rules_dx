@@ -124,7 +124,7 @@ mod tests {
     fn the_defines_select_the_members() {
         let base = shard("DX_FIXTURE_FSHARP_SHARD").unwrap();
         let extra = shard("DX_FIXTURE_FSHARP_EXTRA_SHARD").unwrap();
-        assert_eq!(symbols(&base, "Amounts.extra").len(), 0_usize);
+        assert_eq!(symbols(&base, "Amounts.extra").len(), 0usize);
         let found = symbol(&extra, "Amounts.extra");
         assert!(
             extension(found, "fsharp.config")

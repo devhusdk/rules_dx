@@ -1,16 +1,16 @@
 use core::fmt::Debug;
 use std::time::{Duration, Instant};
 
-pub(in crate) const PSI_HIGH: f64 = 10.0;
+pub(crate) const PSI_HIGH: f64 = 10.0;
 
-pub(in crate) const PRESSURE_WAIT: Duration = Duration::from_secs(30);
+pub(crate) const PRESSURE_WAIT: Duration = Duration::from_secs(30);
 
 pub trait Pressure: Debug + Send + Sync {
     fn high(&self) -> Option<bool>;
 }
 
 #[derive(Debug, Clone, Copy, Default)]
-pub(in crate) struct NoSignal;
+pub(crate) struct NoSignal;
 
 impl Pressure for NoSignal {
     fn high(&self) -> Option<bool> {
@@ -19,13 +19,13 @@ impl Pressure for NoSignal {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(in crate) struct HostPressure {
+pub(crate) struct HostPressure {
     low_available: u64,
 }
 
 impl HostPressure {
     #[must_use]
-    pub fn new(low_available: u64) -> Self {
+    pub(crate) fn new(low_available: u64) -> Self {
         Self { low_available }
     }
 }
@@ -60,7 +60,7 @@ fn macos_level() -> Option<i32> {
 
 #[cfg(any(target_os = "macos", test))]
 #[must_use]
-pub(in crate) fn judge_level(level: i32) -> Option<bool> {
+pub(crate) fn judge_level(level: i32) -> Option<bool> {
     match level {
         1 => Some(false),
         2 | 4 => Some(true),
@@ -77,7 +77,7 @@ pub fn judge(psi: Option<&str>, meminfo: Option<&str>, low_available: u64) -> Op
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(in crate) struct PressurePause {
+pub(crate) struct PressurePause {
     cap: Duration,
     since: Option<Instant>,
     expired: bool,
@@ -85,7 +85,7 @@ pub(in crate) struct PressurePause {
 
 impl PressurePause {
     #[must_use]
-    pub fn new(cap: Duration) -> Self {
+    pub(crate) fn new(cap: Duration) -> Self {
         Self {
             cap,
             since: None,
@@ -93,7 +93,7 @@ impl PressurePause {
         }
     }
 
-    pub fn hold_back(&mut self, high: Option<bool>, now: Instant) -> bool {
+    pub(crate) fn hold_back(&mut self, high: Option<bool>, now: Instant) -> bool {
         if self.expired || high != Some(true) {
             return false;
         }
@@ -106,13 +106,13 @@ impl PressurePause {
     }
 
     #[must_use]
-    pub fn expired(&self) -> bool {
+    pub(crate) fn expired(&self) -> bool {
         self.expired
     }
 }
 
 #[must_use]
-pub(in crate) fn parse_psi(text: &str) -> Option<f64> {
+pub(crate) fn parse_psi(text: &str) -> Option<f64> {
     let line = text.lines().find(|line| line.starts_with("some "))?;
     line.split_whitespace()
         .find_map(|field| field.strip_prefix("avg10="))?

@@ -81,7 +81,7 @@ pub enum ArgsError {
     },
 }
 
-impl fmt::Display for ArgsError {
+impl Display for ArgsError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -249,7 +249,7 @@ pub enum CheckError {
     },
 }
 
-impl fmt::Display for CheckError {
+impl Display for CheckError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -276,15 +276,15 @@ impl Error for CheckError {
         match self {
             Self::Read(error) => Some(error),
             Self::NoBookTitle
-            | Self::ProseTitle { .. }
-            | Self::InvalidShard { .. }
+            | Self::ProseTitle { path: _ }
+            | Self::InvalidShard { path: _, error: _ }
             | Self::NoSymbols
-            | Self::MissingApiPage { .. }
-            | Self::RecordUrl { .. }
+            | Self::MissingApiPage { id: _ }
+            | Self::RecordUrl { url: _ }
             | Self::EmptyLinkTarget
-            | Self::DanglingAnchor { .. }
-            | Self::DanglingLink { .. }
-            | Self::DanglingFragment { .. } => None,
+            | Self::DanglingAnchor { target: _ }
+            | Self::DanglingLink { target: _ }
+            | Self::DanglingFragment { target: _ } => None,
         }
     }
 }
@@ -479,8 +479,8 @@ impl Site {
         for path in api_paths {
             let _unused5 = pages.insert(path.clone(), BTreeSet::new());
         }
-        let _unused6 = pages.insert("api.md".to_string(), text_anchors(api_text, "## "));
-        let _unused7 = pages.insert("SUMMARY.md".to_string(), BTreeSet::new());
+        let _unused6 = pages.insert("api.md".to_owned(), text_anchors(api_text, "## "));
+        let _unused7 = pages.insert("SUMMARY.md".to_owned(), BTreeSet::new());
         Self { root, prose, pages }
     }
 
@@ -523,7 +523,7 @@ fn route_under(root: &str, path: &str) -> String {
     }
     path.strip_prefix(root)
         .map_or(path, |rest| rest.trim_start_matches('/'))
-        .to_string()
+        .to_owned()
 }
 
 fn resolve_route(from: &str, target: &str) -> Option<String> {

@@ -18,7 +18,7 @@ pub fn parse_dialyzer(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let out = as_text(TOOL, stdout)?;
-    if !matches!(code, Some(0_i32 | 2_i32)) {
+    if !matches!(code, Some(0i32 | 2i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {}: {}", code_name(code), failure(out)),
@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn dialyzer_reports_owned_warnings_with_rules_and_continuations() {
-        let found = parse_dialyzer(WARNINGS.as_bytes(), Some(2_i32), &["bad.erl"]).expect("parsed");
+        let found = parse_dialyzer(WARNINGS.as_bytes(), Some(2i32), &["bad.erl"]).expect("parsed");
         let seen: Vec<_> = found
             .iter()
             .map(|f| {
@@ -229,7 +229,7 @@ mod tests {
     #[test]
     fn dialyzer_reports_unknown_types() {
         let out = "  Proceeding with analysis...\nUnknown types:\n  foo:t/0 (and.erl:3:14)\n done in 0m0.05s\n";
-        let found = parse_dialyzer(out.as_bytes(), Some(2_i32), &["and.erl"]).expect("parsed");
+        let found = parse_dialyzer(out.as_bytes(), Some(2i32), &["and.erl"]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.rule_id, "unknown_type");
         assert_eq!(found[0].finding.start.column, 14);
@@ -238,7 +238,7 @@ mod tests {
     #[test]
     fn dialyzer_reads_line_only_locations_and_call_rules() {
         let out = "a.erl:7: The call lists:map(1,2) breaks the contract (fun(),[any()]) -> [any()]\na.erl:8:3: Expression produces a value of type x, but this value is unmatched\n";
-        let found = parse_dialyzer(out.as_bytes(), Some(2_i32), &["a.erl"]).expect("parsed");
+        let found = parse_dialyzer(out.as_bytes(), Some(2i32), &["a.erl"]).expect("parsed");
         assert_eq!(found[0].finding.rule_id, "call");
         assert_eq!(found[0].finding.start.column, 1);
         assert_eq!(found[1].finding.rule_id, "unmatched_return");
@@ -247,14 +247,14 @@ mod tests {
     #[test]
     fn dialyzer_clean_run_has_no_findings() {
         let out = "  Proceeding with analysis...\n done in 0m0.03s\ndone (passed successfully)\n";
-        let actual = parse_dialyzer(out.as_bytes(), Some(0_i32), &["a.erl"]).expect("clean");
+        let actual = parse_dialyzer(out.as_bytes(), Some(0i32), &["a.erl"]).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn dialyzer_failure_names_the_beam() {
         let out = "  Proceeding with analysis...\ndialyzer: Analysis failed with error:\nCould not scan the following file(s):\n  Could not get Core Erlang code for: /s/nd.beam\n\nLast messages in the log cache:\n  Reading files and computing callgraph... \n";
-        let err = parse_dialyzer(out.as_bytes(), Some(1_i32), &["and.erl"]).expect_err("failed");
+        let err = parse_dialyzer(out.as_bytes(), Some(1i32), &["and.erl"]).expect_err("failed");
         assert!(err.to_string().contains("/s/nd.beam"), "{err}");
         assert!(!err.to_string().contains("log cache"), "{err}");
         assert!(parse_dialyzer(b"", None, &[]).err().is_some());
@@ -264,7 +264,7 @@ mod tests {
     fn dialyzer_resolves_reported_paths_to_owned_sources() {
         let out = "/b/execroot/pkg/lib/b/worker.ex:3:2: Function f/0 has no local return\npkg/lib/a/worker.ex:4:1: Function g/0 has no local return\n/b/execroot/dep/lib/worker.ex:9:1: Function x/0 has no local return\nUnknown functions:\n  'Elixir.Foo':bar/1 (/b/execroot/pkg/lib/a/worker.ex:7:5)\n  'Elixir.Baz':q/0 (/b/external/dep/lib/other.ex:1:1)\n";
         let owned = ["pkg/lib/b/worker.ex", "pkg/lib/a/worker.ex"];
-        let found = parse_dialyzer(out.as_bytes(), Some(2_i32), &owned).expect("parsed");
+        let found = parse_dialyzer(out.as_bytes(), Some(2i32), &owned).expect("parsed");
         let seen: Vec<_> = found
             .iter()
             .map(|f| (f.file.as_str(), f.finding.start.line))
@@ -287,7 +287,7 @@ mod tests {
     fn dialyzer_bare_basenames_resolve_to_the_first_owned_path() {
         let out = "bad.erl:3:2: Function f/0 has no local return\ndep.erl:9:1: Function x/0 has no local return\n";
         let owned = ["z/bad.erl", "a/bad.erl"];
-        let found = parse_dialyzer(out.as_bytes(), Some(2_i32), &owned).expect("parsed");
+        let found = parse_dialyzer(out.as_bytes(), Some(2i32), &owned).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "a/bad.erl");
     }

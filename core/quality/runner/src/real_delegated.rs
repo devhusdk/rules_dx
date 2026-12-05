@@ -5,7 +5,7 @@
 
 use super::real_fixtures::*;
 use super::*;
-use std::fmt::Write as _;
+use core::fmt::Write as _;
 
 #[test]
 fn delegated_diagnostics_fail_closed_when_missing_or_malformed() {
@@ -137,7 +137,7 @@ fn empty_report(
 }
 
 fn empty_report_unchecked(argv: &[OsString], _cwd: &Path) -> io::Result<ChildOutput> {
-    let _: String = last_file(argv);
+    let _unused: String = last_file(argv);
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -1899,7 +1899,7 @@ fn delegated_erlc_requires_the_exit_status() {
 }
 
 const ELIXIRC_SOURCE: &str = "defmodule A do\n  def f(x), do: :ok\nend\n";
-const ELIXIRC_LOG: &str = "    warning: variable \"x\" is unused (if the variable is not meant to be used, prefix it with an underscore)\n    │\n  2 │   def f(x), do: :ok\n    │         ~\n    │\n    └─ lib/a.ex:2:9: A.f/1\n";
+const ELIXIRC_LOG: &str = "    warning: variable \"x\" is unused (if the variable is not meant to be used, prefix it with an underscore)\n    \u{2502}\n  2 \u{2502}   def f(x), do: :ok\n    \u{2502}         ~\n    \u{2502}\n    \u{2514}\u{2500} lib/a.ex:2:9: A.f/1\n";
 
 #[test]
 fn delegated_elixirc_reports_warnings_reanchored_to_the_staged_source() {

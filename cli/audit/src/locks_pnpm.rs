@@ -68,7 +68,7 @@ fn check_pnpm_lockfile_version(value: &yaml_serde::Value) -> Result<(), DxError>
     } else {
         version
             .as_f64()
-            .filter(|number| number.is_finite() && *number >= 0.0_f64)
+            .filter(|number| number.is_finite() && *number >= 0.0f64)
             .and_then(|number| number.floor().to_string().parse::<u64>().ok())
     };
     if major == Some(PNPM_LOCKFILE_MAJOR) {
@@ -299,20 +299,20 @@ fn yarn_entry_package(entry: &yarn_lock_parser::Entry) -> Option<LockedPackage> 
     let is_workspace = entry
         .descriptors
         .iter()
-        .any(|&(_, ref range)| range.trim().starts_with("workspace:"));
+        .any(|(_, range)| range.trim().starts_with("workspace:"));
     if yarn_is_local_protocol(version) || yarn_is_local_protocol(resolved) || is_workspace {
         return None;
     }
     let is_git = entry
         .descriptors
         .iter()
-        .any(|&(_, ref range)| is_npm_git_reference(range))
+        .any(|(_, range)| is_npm_git_reference(range))
         || is_npm_git_reference(version)
         || is_npm_git_reference(yarn_resolution_spec(resolved));
     let alias = entry
         .descriptors
         .iter()
-        .find_map(|&(_, ref range)| yarn_alias_target(range))
+        .find_map(|(_, range)| yarn_alias_target(range))
         .filter(|real| real != name);
     let mut package = LockedPackage {
         is_git,
@@ -387,17 +387,17 @@ pub fn parse_yarn_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
 
 fn scoped_pnpm_re() -> Option<&'static Regex> {
     static RE: LazyLock<Option<Regex>> =
-        LazyLock::new(|| Regex::new(r"^@(?P<scope>[^/]+)/(?P<name>.+)@(?P<version>[^@]+)$").ok());
+        LazyLock::new(|| Regex::new("^@(?P<scope>[^/]+)/(?P<name>.+)@(?P<version>[^@]+)$").ok());
     RE.as_ref()
 }
 
 fn unscoped_pnpm_re() -> Option<&'static Regex> {
     static RE: LazyLock<Option<Regex>> =
-        LazyLock::new(|| Regex::new(r"^(?P<name>.+)@(?P<version>[^@]+)$").ok());
+        LazyLock::new(|| Regex::new("^(?P<name>.+)@(?P<version>[^@]+)$").ok());
     RE.as_ref()
 }
 
-pub(in crate) fn split_pnpm_key(key: &str) -> Option<(String, String)> {
+pub(crate) fn split_pnpm_key(key: &str) -> Option<(String, String)> {
     let base = key.split_once('(').map_or(key, |(stem, _)| stem).trim();
     if base.is_empty() {
         return None;
@@ -432,7 +432,7 @@ pub(in crate) fn split_pnpm_key(key: &str) -> Option<(String, String)> {
     split_pnpm_unscoped_fallback(base)
 }
 
-pub(in crate) fn split_pnpm_scoped_fallback(base: &str) -> Option<(String, String)> {
+pub(crate) fn split_pnpm_scoped_fallback(base: &str) -> Option<(String, String)> {
     let slash = base.find('/')?;
     let scope = base.get(..slash)?;
     let rest = base.get(slash.saturating_add(1)..)?;
@@ -447,7 +447,7 @@ pub(in crate) fn split_pnpm_scoped_fallback(base: &str) -> Option<(String, Strin
     Some((name, version_trimmed))
 }
 
-pub(in crate) fn split_pnpm_unscoped_fallback(base: &str) -> Option<(String, String)> {
+pub(crate) fn split_pnpm_unscoped_fallback(base: &str) -> Option<(String, String)> {
     let at = base.rfind('@')?;
     let name = base.get(..at)?.trim().to_owned();
     let version = base.get(at.saturating_add(1)..)?.trim().to_owned();

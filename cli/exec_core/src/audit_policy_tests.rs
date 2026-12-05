@@ -38,12 +38,12 @@ fn security_policy_read_failures_and_absent_file_are_explicit() {
     fs::write(&path, [0xff]).expect("invalid utf8");
     assert!(matches!(
         load_security_policy(workspace),
-        Err(PolicyError::NotUtf8 { .. })
+        Err(PolicyError::NotUtf8 { rel: _ })
     ));
     fs::remove_file(&path).expect("remove");
     fs::create_dir_all(&path).expect("directory");
     assert!(matches!(
         load_security_policy(workspace),
-        Err(PolicyError::Read { .. })
+        Err(PolicyError::Read { rel: _, error: _ })
     ));
 }

@@ -14,11 +14,11 @@ fn json_clean_check_succeeds() {
         harness.valid_result(vec![], vec![]),
     ));
     let (code, out, _) = harness.run(&["lint", "--output=json"]);
-    assert_eq!(code, 0_i32);
+    assert_eq!(code, 0i32);
     let events = json_events(&out);
     assert_eq!(
         event(&events, "command_finished")["exit_code"],
-        serde_json::json!(0_i32)
+        serde_json::json!(0i32)
     );
 }
 
@@ -32,7 +32,7 @@ fn sarif_unreadable_snapshot_fails_report() {
     ));
     fs::remove_file(harness.workspace.join("src/a.py")).expect("remove");
     let (code, _, err) = harness.run(&["lint", "--output=text", "--report=sarif=out.sarif"]);
-    assert_eq!(code, 1_i32);
+    assert_eq!(code, 1i32);
     assert!(err.contains("dx: report_failed: failed to render SARIF report"));
 }
 
@@ -46,7 +46,7 @@ fn sarif_stale_snapshot_fails_report() {
     ));
     harness.write_source("src/a.py", "changed = true\n");
     let (code, _, err) = harness.run(&["lint", "--output=text", "--report=sarif=out.sarif"]);
-    assert_eq!(code, 1_i32);
+    assert_eq!(code, 1i32);
     assert!(err.contains("dx: report_failed: failed to render SARIF report"));
 }
 
@@ -60,7 +60,7 @@ fn sarif_non_utf8_snapshot_fails_report() {
         harness.valid_result(vec![Harness::diagnostic("unused", false)], vec![]),
     ));
     let (code, _, err) = harness.run(&["lint", "--output=text", "--report=sarif=out.sarif"]);
-    assert_eq!(code, 1_i32);
+    assert_eq!(code, 1i32);
     assert!(err.contains("dx: report_failed: failed to render SARIF report"));
 }
 
@@ -73,7 +73,7 @@ fn sarif_stdout_report_owns_stdout() {
         harness.valid_result(vec![Harness::diagnostic("unused", false)], vec![]),
     ));
     let (code, out, err) = harness.run(&["lint", "--output=text", "--report=sarif=-"]);
-    assert_eq!(code, 1_i32);
+    assert_eq!(code, 1i32);
     assert!(out.contains("2.1.0"));
     assert!(!out.contains("Running lint"));
     assert!(!err.contains("Running lint"));
@@ -90,7 +90,7 @@ fn json_report_write_failure_emits_error() {
     ));
     let (code, out, err) =
         harness.run(&["lint", "--output=json", "--report=sarif=nodir/out.sarif"]);
-    assert_eq!(code, 1_i32);
+    assert_eq!(code, 1i32);
     assert!(
         err.contains("dx: report_failed: failed to write sarif report to "),
         "{err}"
@@ -115,7 +115,7 @@ fn json_file_report_emits_report_event() {
         harness.valid_result(vec![], vec![]),
     ));
     let (code, out, _) = harness.run(&["lint", "--output=json", "--report=sarif=out.sarif"]);
-    assert_eq!(code, 0_i32);
+    assert_eq!(code, 0i32);
     let events = json_events(&out);
     let report = event(&events, "report");
     assert_eq!(report["format"], serde_json::json!("sarif"));
@@ -131,7 +131,7 @@ fn diff_file_report_notes_to_stderr() {
         harness.valid_result(vec![], vec![]),
     ));
     let (code, _, err) = harness.run(&["lint", "--diff", "--report=sarif=out.sarif"]);
-    assert_eq!(code, 0_i32);
+    assert_eq!(code, 0i32);
     assert!(err.contains("Wrote sarif report to out.sarif."));
     assert!(harness.workspace.join("out.sarif").exists());
 }
@@ -154,7 +154,7 @@ fn unknown_tool_finding_fails_sarif_render() {
         ),
     ));
     let (code, out, err) = harness.run(&["lint", "--output=json", "--report=sarif=out.sarif"]);
-    assert_eq!(code, 1_i32);
+    assert_eq!(code, 1i32);
     assert!(err.contains("dx: report_failed: failed to render SARIF report"));
     let events = json_events(&out);
     assert_eq!(
@@ -173,7 +173,7 @@ fn json_check_and_default_emit_identical_change_with_byte_equality() {
     }
     let check = umbrella_findings("json-change-check");
     let (check_code, check_out, _) = check.run(&["lint", "--output=json", "--include-edits"]);
-    assert_eq!(check_code, 1_i32);
+    assert_eq!(check_code, 1i32);
     assert_eq!(
         fs::read(check.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
@@ -182,7 +182,7 @@ fn json_check_and_default_emit_identical_change_with_byte_equality() {
     assert_eq!(check_changes.len(), 1);
     let default = umbrella_findings("json-change-default");
     let (default_code, default_out, _) = default.run(&["lint", "--output=json", "--include-edits"]);
-    assert_eq!(default_code, 1_i32);
+    assert_eq!(default_code, 1i32);
     assert_eq!(
         fs::read(default.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
@@ -192,7 +192,7 @@ fn json_check_and_default_emit_identical_change_with_byte_equality() {
     let applied = umbrella_findings("json-change-apply");
     let (apply_code, apply_out, _) =
         applied.run(&["lint", "--apply", "--output=json", "--include-edits"]);
-    assert_eq!(apply_code, 0_i32);
+    assert_eq!(apply_code, 0i32);
     assert_eq!(
         fs::read(applied.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n"
@@ -205,8 +205,8 @@ fn json_check_and_default_emit_identical_change_with_byte_equality() {
     assert_eq!(change["source_digest"], serde_json::json!(expected_digest));
     let edits = change["edits"].as_array().expect("edits");
     assert_eq!(edits.len(), 1);
-    assert_eq!(edits[0]["start_byte"], serde_json::json!(0_i32));
-    assert_eq!(edits[0]["end_byte"], serde_json::json!(1_i32));
+    assert_eq!(edits[0]["start_byte"], serde_json::json!(0i32));
+    assert_eq!(edits[0]["end_byte"], serde_json::json!(1i32));
     assert_eq!(edits[0]["replacement"], serde_json::json!("y"));
     assert_eq!(change["effect"], serde_json::json!("proposed"));
     let mut applied_change = changes(&apply_out).remove(0);
@@ -215,7 +215,7 @@ fn json_check_and_default_emit_identical_change_with_byte_equality() {
     assert_eq!(&applied_change, change, "apply only changes the effect");
     let (_, compact_out, _) = check.run(&["lint", "--output=json"]);
     let compact = changes(&compact_out);
-    assert_eq!(compact[0]["edit_count"], serde_json::json!(1_i32));
+    assert_eq!(compact[0]["edit_count"], serde_json::json!(1i32));
     assert!(compact[0].get("edits").is_none());
     assert!(compact[0].get("source_digest").is_none());
     assert!(!compact_out.contains("replacement"), "{compact_out}");
@@ -225,7 +225,7 @@ fn json_check_and_default_emit_identical_change_with_byte_equality() {
 fn diff_check_and_default_emit_identical_patch_with_byte_equality() {
     let check = umbrella_findings("diff-patch-check");
     let (check_code, check_out, _) = check.run(&["lint", "--diff"]);
-    assert_eq!(check_code, 1_i32);
+    assert_eq!(check_code, 1i32);
     assert_eq!(
         fs::read(check.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
@@ -237,7 +237,7 @@ fn diff_check_and_default_emit_identical_patch_with_byte_equality() {
     );
     let default = umbrella_findings("diff-patch-default");
     let (default_code, default_out, _) = default.run(&["lint", "--diff"]);
-    assert_eq!(default_code, 1_i32);
+    assert_eq!(default_code, 1i32);
     assert_eq!(
         fs::read(default.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
@@ -330,7 +330,7 @@ fn apply_mode_applies_in_sorted_path_order_despite_reversed_arrival() {
     );
     drop(harness.results.insert("//test:corpus".to_owned(), bytes));
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
-    assert_eq!(code, 0_i32);
+    assert_eq!(code, 0i32);
     assert_eq!(
         fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n"
@@ -376,7 +376,7 @@ fn apply_depends_on_bytes_not_git_status() {
             ),
         ));
         let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
-        assert_eq!(code, 0_i32, "{status}");
+        assert_eq!(code, 0i32, "{status}");
         assert_eq!(
             fs::read(harness.workspace.join("src/a.py")).expect("source"),
             b"y = 1\n",
@@ -415,7 +415,7 @@ fn apply_depends_on_bytes_not_git_status() {
     drop(stale.results.insert("//test:corpus".to_owned(), bytes));
     stale.write_source("src/a.py", "z = 2\n");
     let (code, _, err) = stale.run(&["lint", "--apply", "--output=text"]);
-    assert_eq!(code, 1_i32);
+    assert_eq!(code, 1i32);
     assert!(err.contains("Not applied: src/a.py (stale_source)"));
     assert_eq!(
         fs::read(stale.workspace.join("src/a.py")).expect("source"),
@@ -474,7 +474,7 @@ fn invalid_edits_in_one_file_do_not_block_valid_sibling() {
     );
     drop(harness.results.insert("//test:corpus".to_owned(), bytes));
     let (code, out, err) = harness.run(&["lint", "--apply", "--output=text"]);
-    assert_eq!(code, 1_i32);
+    assert_eq!(code, 1i32);
     assert_eq!(
         fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n"
@@ -506,7 +506,7 @@ fn alias_reports_are_rejected_before_any_write() {
         "--report=sarif=out.sarif",
         "--report=sarif=./out.sarif",
     ]);
-    assert_eq!(code, 2_i32, "{err}");
+    assert_eq!(code, 2i32, "{err}");
     assert!(err.contains("same file"), "{err}");
     assert!(!harness.workspace.join("out.sarif").exists());
     assert_eq!(
@@ -527,7 +527,7 @@ fn unwritable_report_destination_fails_with_cause() {
     ));
     let name = format!("{}.sarif", "x".repeat(300));
     let (code, _, err) = harness.run(&["lint", "--output=text", &format!("--report=sarif={name}")]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(
         err.contains("dx: report_failed: failed to write sarif report to "),
         "{err}"
@@ -558,14 +558,13 @@ fn failed_report_write_keeps_stale_report_bytes() {
     )]
     permissions.set_readonly(false);
     fs::set_permissions(&reports, permissions).expect("writable");
-    let report =
-        fs::read_to_string(harness.workspace.join("reports/out.sarif")).expect("report");
+    let report = fs::read_to_string(harness.workspace.join("reports/out.sarif")).expect("report");
     if dx_test_scratch::running_as_root() {
-        assert_eq!(code, 0_i32, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert_ne!(report, "stale\n");
         return;
     }
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(
         err.contains("dx: report_failed: failed to write sarif report to "),
         "{err}"

@@ -1,7 +1,7 @@
 //! Prints the consumer report and exits with `DX_WASI_EXIT` when set.
 
 use std::env;
-use std::io::{self, Write};
+use std::io::{self, Write as _};
 use std::process;
 
 fn main() -> io::Result<()> {

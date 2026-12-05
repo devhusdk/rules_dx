@@ -283,9 +283,8 @@ pub fn create(
             Err(_) => {
                 if let Some(signo) = host.interrupted() {
                     return Err(WorktreeError::stopped(signo));
-                } else {
-                    None
                 }
+                None
             }
         }
     } else {
@@ -809,7 +808,7 @@ fn deploy_apply_deny(command: &str) -> String {
 }
 
 /// The `Guard` enum.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Guard {
     /// The `Allow` variant.
     Allow,

@@ -22,11 +22,11 @@ fn main() -> ExitCode {
     let Some(workspace) = env::var_os("BUILD_WORKSPACE_DIRECTORY").filter(|dir| !dir.is_empty())
     else {
         warn("BUILD_WORKSPACE_DIRECTORY is unset; run it with `bazel run //tools/repin_all`");
-        return ExitCode::from(2_u8);
+        return ExitCode::from(2u8);
     };
     let Some(dx) = resolve_dx() else {
         warn("cannot locate dx in runfiles; run it with `bazel run //tools/repin_all`");
-        return ExitCode::from(2_u8);
+        return ExitCode::from(2u8);
     };
     let user_args: Vec<OsString> = env::args_os().skip(1).collect();
     let mut args: Vec<OsString> = vec![OsString::from("update")];
@@ -46,13 +46,13 @@ fn main() -> ExitCode {
         .env_remove("JAVA_RUNFILES")
         .status();
     let code = match status {
-        Ok(done) => done.code().unwrap_or(1_i32),
+        Ok(done) => done.code().unwrap_or(1i32),
         Err(error) => {
             warn(&format!("cannot run {}: {error}", dx.display()));
-            1_i32
+            1i32
         }
     };
-    ExitCode::from(u8::try_from(code).unwrap_or(1_u8))
+    ExitCode::from(u8::try_from(code).unwrap_or(1u8))
 }
 
 fn resolve_dx() -> Option<PathBuf> {

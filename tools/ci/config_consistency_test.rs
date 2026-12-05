@@ -96,7 +96,7 @@ mod tests {
                 .find('{')
                 .unwrap_or_else(|| panic!("{key} is no object")),
         );
-        let mut depth = 0_usize;
+        let mut depth = 0usize;
         for (offset, ch) in text
             .get(open..)
             .expect("string slice within bounds")
@@ -656,7 +656,7 @@ mod tests {
         }
         sections
             .iter()
-            .any(|&(ref scope, ref name)| name == config && scopes.contains(scope))
+            .any(|(scope, name)| name == config && scopes.contains(scope))
     }
 
     fn bazel_config_values(value: &serde_json::Value, found: &mut Vec<String>) {
@@ -785,14 +785,14 @@ mod tests {
         let sections = bazelrc_sections(&rc);
         let documents = ci_documents();
         let mut shared = Vec::new();
-        for &(_, ref document) in &documents {
+        for (_, document) in &documents {
             bazel_config_values(document, &mut shared);
         }
         shared.sort();
         shared.dedup();
-        let mut checked = 0_usize;
+        let mut checked = 0usize;
         let mut undefined = Vec::new();
-        for &(ref name, _) in &documents {
+        for (name, _) in &documents {
             for script in ci_workflow::strings(name).unwrap() {
                 let carriers = bazel_config_carriers(&script);
                 let lines = bazel_invocations(&script)
@@ -861,7 +861,7 @@ mod tests {
     fn only_rc_sections_do_not_change_the_configuration() {
         let rc = format!("{}\n{}", read_runfiles(".bazelrc"), preset_text());
         let mut offenders = test_only_configuration_options(&rc);
-        for &(ref name, _) in &ci_documents() {
+        for (name, _) in &ci_documents() {
             for script in ci_workflow::strings(name).unwrap() {
                 for (_, line) in user_bazelrc_lines(&script) {
                     offenders.extend(test_only_configuration_options(&line));

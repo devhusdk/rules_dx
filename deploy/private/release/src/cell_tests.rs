@@ -68,18 +68,18 @@ struct Fixture {
     inputs: QualifyInputs,
 }
 
-pub(in crate) struct Release {
+pub(crate) struct Release {
     dir: tempfile::TempDir,
     pub expected: Expected,
     pub matrix: Vec<Cell>,
 }
 
 impl Release {
-    pub(in crate) fn archives(&self) -> PathBuf {
+    pub(crate) fn archives(&self) -> PathBuf {
         self.dir.path().join("archives")
     }
 
-    pub(in crate) fn edit(&self, name: &str, edit: impl FnOnce(&mut serde_json::Value)) {
+    pub(crate) fn edit(&self, name: &str, edit: impl FnOnce(&mut serde_json::Value)) {
         let path = self.records().join(name);
         let mut value: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&path).expect("read")).expect("json");
@@ -91,7 +91,7 @@ impl Release {
         self.verify().expect_err("must fail").join("\n")
     }
 
-    pub(in crate) fn records(&self) -> PathBuf {
+    pub(crate) fn records(&self) -> PathBuf {
         self.dir.path().join("records")
     }
 
@@ -109,18 +109,24 @@ fn wide(len: usize) -> u64 {
     u64::try_from(len).expect("u64")
 }
 
-fn le<T: Into<u64>>(value: T) -> Vec<u8> {
+fn le<T>(value: T) -> Vec<u8>
+where
+    T: Into<u64>,
+{
     let mut remaining: u64 = value.into();
     (0..size_of::<T>())
         .map(|_| {
             let byte = u8::try_from(remaining & 0xff).expect("byte");
-            remaining >>= 8_u32;
+            remaining >>= 8u32;
             byte
         })
         .collect()
 }
 
-fn be<T: Into<u64>>(value: T) -> Vec<u8> {
+fn be<T>(value: T) -> Vec<u8>
+where
+    T: Into<u64>,
+{
     let mut bytes = le(value);
     bytes.reverse();
     bytes
@@ -131,7 +137,7 @@ fn le32_at(bytes: &[u8], at: usize) -> u32 {
     bytes[at..end]
         .iter()
         .rev()
-        .fold(0_u32, |acc, byte| (acc << 8_u32) | u32::from(*byte))
+        .fold(0u32, |acc, byte| (acc << 8u32) | u32::from(*byte))
 }
 
 fn put(image: &mut Vec<u8>, at: usize, bytes: &[u8]) {
@@ -143,22 +149,22 @@ fn put(image: &mut Vec<u8>, at: usize, bytes: &[u8]) {
 }
 
 fn elf(machine: u16, needed: &[&str]) -> Vec<u8> {
-    let mut image = vec![0_u8; 64];
+    let mut image = vec![0u8; 64];
     put(&mut image, 0, &[0x7f, b'E', b'L', b'F', 2, 1, 1, 0]);
-    put(&mut image, 16, &le(2_u16));
+    put(&mut image, 16, &le(2u16));
     put(&mut image, 18, &le(machine));
-    put(&mut image, 20, &le(1_u32));
-    put(&mut image, 52, &le(64_u16));
-    put(&mut image, 54, &le(56_u16));
-    put(&mut image, 58, &le(64_u16));
-    let mut strings = vec![0_u8];
+    put(&mut image, 20, &le(1u32));
+    put(&mut image, 52, &le(64u16));
+    put(&mut image, 54, &le(56u16));
+    put(&mut image, 58, &le(64u16));
+    let mut strings = vec![0u8];
     let mut offsets = Vec::new();
     for name in needed {
         offsets.push(wide(strings.len()));
         strings.extend_from_slice(name.as_bytes());
         strings.push(0);
     }
-    let strings_at = 256_usize;
+    let strings_at = 256usize;
     let dynamic_at = strings_at
         .saturating_add(strings.len())
         .div_ceil(8)
@@ -166,26 +172,26 @@ fn elf(machine: u16, needed: &[&str]) -> Vec<u8> {
     put(&mut image, strings_at, &strings);
     let mut dynamic = Vec::new();
     for offset in &offsets {
-        dynamic.extend_from_slice(&le(1_u64));
+        dynamic.extend_from_slice(&le(1u64));
         dynamic.extend_from_slice(&le(*offset));
     }
-    for (tag, value) in [(5_u64, wide(strings_at)), (10, wide(strings.len()))] {
+    for (tag, value) in [(5u64, wide(strings_at)), (10, wide(strings.len()))] {
         dynamic.extend_from_slice(&le(tag));
         dynamic.extend_from_slice(&le(value));
     }
-    dynamic.extend_from_slice(&[0_u8; 16]);
+    dynamic.extend_from_slice(&[0u8; 16]);
     put(&mut image, dynamic_at, &dynamic);
     let file_end = wide(dynamic_at.saturating_add(dynamic.len()));
-    put(&mut image, 32, &le(64_u64));
-    put(&mut image, 56, &le(2_u16));
+    put(&mut image, 32, &le(64u64));
+    put(&mut image, 56, &le(2u16));
     for (index, (kind, at, size)) in [
-        (1_u32, 0_u64, file_end),
+        (1u32, 0u64, file_end),
         (2, wide(dynamic_at), wide(dynamic.len())),
     ]
     .into_iter()
     .enumerate()
     {
-        let base = 64_usize.saturating_add(index.saturating_mul(56));
+        let base = 64usize.saturating_add(index.saturating_mul(56));
         put(&mut image, base, &le(kind));
         put(&mut image, base.saturating_add(8), &le(at));
         put(&mut image, base.saturating_add(16), &le(at));
@@ -197,7 +203,7 @@ fn elf(machine: u16, needed: &[&str]) -> Vec<u8> {
         .div_ceil(8)
         .saturating_mul(8);
     let sections = [
-        (0_u32, 0_usize, 0_usize, 0_u32, 0_u64),
+        (0u32, 0usize, 0usize, 0u32, 0u64),
         (3, strings_at, strings.len(), 0, 0),
         (6, dynamic_at, dynamic.len(), 1, 16),
     ];
@@ -207,19 +213,19 @@ fn elf(machine: u16, needed: &[&str]) -> Vec<u8> {
         put(&mut image, base.saturating_add(24), &le(wide(at)));
         put(&mut image, base.saturating_add(32), &le(wide(size)));
         put(&mut image, base.saturating_add(40), &le(link));
-        put(&mut image, base.saturating_add(48), &le(8_u64));
+        put(&mut image, base.saturating_add(48), &le(8u64));
         put(&mut image, base.saturating_add(56), &le(entsize));
     }
     put(&mut image, 40, &le(wide(headers_at)));
-    put(&mut image, 60, &le(3_u16));
-    put(&mut image, 62, &le(1_u16));
+    put(&mut image, 60, &le(3u16));
+    put(&mut image, 62, &le(1u16));
     image
 }
 
 fn macho(cputype: u32) -> Vec<u8> {
     let mut image = Vec::new();
     for word in [
-        0xfeed_facf_u32,
+        0xfeed_facfu32,
         cputype,
         0,
         2,
@@ -241,14 +247,14 @@ fn macho(cputype: u32) -> Vec<u8> {
 
 fn fat(slices: &[Vec<u8>]) -> Vec<u8> {
     let mut image = Vec::new();
-    image.extend_from_slice(&be(0xcafe_babe_u32));
+    image.extend_from_slice(&be(0xcafe_babeu32));
     image.extend_from_slice(&be(u32::try_from(slices.len()).expect("slices")));
     for (index, slice) in slices.iter().enumerate() {
         let cputype = le32_at(slice, 4);
         for word in [
             cputype,
             0,
-            4096_u32.saturating_mul(u32::try_from(index).expect("index").saturating_add(1)),
+            4096u32.saturating_mul(u32::try_from(index).expect("index").saturating_add(1)),
             u32::try_from(slice.len()).expect("len"),
             12,
         ] {
@@ -258,7 +264,7 @@ fn fat(slices: &[Vec<u8>]) -> Vec<u8> {
     for (index, slice) in slices.iter().enumerate() {
         put(
             &mut image,
-            4096_usize.saturating_mul(index.saturating_add(1)),
+            4096usize.saturating_mul(index.saturating_add(1)),
             slice,
         );
     }
@@ -266,9 +272,9 @@ fn fat(slices: &[Vec<u8>]) -> Vec<u8> {
 }
 
 fn pe_head(machine: u16) -> Vec<u8> {
-    let mut image = vec![0_u8; 0x80];
+    let mut image = vec![0u8; 0x80];
     put(&mut image, 0, b"MZ");
-    put(&mut image, 0x3c, &le(0x40_u32));
+    put(&mut image, 0x3c, &le(0x40u32));
     put(&mut image, 0x40, b"PE\0\0");
     put(&mut image, 0x44, &le(machine));
     image
@@ -488,7 +494,7 @@ fn qualify_passes_the_host_binary_in_tar_gz_and_zip() {
         assert_eq!(record.archive.name, cell.archive_name());
         assert_eq!(
             record.members.len(),
-            4_usize.saturating_add(cell.runtime.len())
+            4usize.saturating_add(cell.runtime.len())
         );
         let exe_name = cell.exe.clone();
         let accept = if cell.os == "windows" {
@@ -740,7 +746,7 @@ fn qualify_rejects_format_name_digest_and_rebuild_mismatches() {
     let record_5 = qualify(
         &QualifyInputs {
             work: fixture_2.inputs.work.join("again"),
-            ..fixture.inputs.clone()
+            ..fixture.inputs
         },
         &FakeRunner::new(),
     );
@@ -758,7 +764,7 @@ fn qualify_blocks_every_later_check_when_extraction_fails() {
         assert_failed(&record, name, "blocked: extract failed");
     }
     assert_eq!(check_names(&record), CHECKS);
-    assert!(record.members.is_empty());
+    assert_eq!(record.members, [] as [cell::Member; 0]);
     fs::remove_file(&fixture.inputs.archive).expect("rm");
     let record_2 = qualify(
         &QualifyInputs {
@@ -816,7 +822,7 @@ fn qualify_marks_a_missing_consumer_skipped_and_not_ok() {
     let fixture = synthetic("tar.gz", |_| {});
     let inputs = QualifyInputs {
         consumer: None,
-        ..fixture.inputs.clone()
+        ..fixture.inputs
     };
     let record = qualify(&inputs, &FakeRunner::new());
     assert_eq!(
@@ -826,7 +832,7 @@ fn qualify_marks_a_missing_consumer_skipped_and_not_ok() {
     assert_eq!(record.result, Verdict::Failed);
 }
 
-pub(in crate) fn matrix_json(cells: &[Cell]) -> String {
+pub(crate) fn matrix_json(cells: &[Cell]) -> String {
     serde_json::json!({"schema": MATRIX_SCHEMA, "cells": cells}).to_string()
 }
 
@@ -885,7 +891,7 @@ fn parse_matrix_reads_cells_and_rejects_bad_ones() {
     );
 }
 
-pub(in crate) fn release() -> Release {
+pub(crate) fn release() -> Release {
     let dir = tempfile::TempDir::new().expect("tempdir");
     fs::create_dir_all(dir.path().join("records")).expect("records");
     fs::create_dir_all(dir.path().join("archives")).expect("archives");
@@ -1036,7 +1042,7 @@ fn verify_rejects_missing_duplicate_unknown_and_malformed_records() {
         value["schema"] = "release-cell/v0".into();
     });
     assert_error(&release, "want \"release-cell/v1\"");
-    release.edit("unknown.json", |value| value["extra"] = 1_u64.into());
+    release.edit("unknown.json", |value| value["extra"] = 1u64.into());
     assert_error(&release, "unknown field");
     fs::create_dir_all(records.join("dir.json")).expect("dir");
     assert_error(&release, "cannot read");

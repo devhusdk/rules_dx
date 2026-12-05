@@ -1,9 +1,9 @@
 use super::managed_staging::{ensure_generation_dir, symlink_leaf};
+use alloc::collections::BTreeMap;
 use dx_atomic_fs::lease::SharedLease;
 use dx_exec_core::common::{ExecError, collect_targets};
-use alloc::collections::BTreeMap;
-use std::path::Path;
 use std::fs;
+use std::path::Path;
 
 pub(crate) const ENV_ARTIFACTS_DIR: &str = "artifacts";
 
@@ -127,9 +127,9 @@ pub(crate) fn stage_env_side(
 mod tests {
     use super::super::test_support::*;
     use super::*;
-    use dx_setup::{ENVIRONMENTS_DIR_NAME, read_current_pair};
     use dx_atomic_fs::lease::GenerationUse;
     use dx_path::state;
+    use dx_setup::{ENVIRONMENTS_DIR_NAME, read_current_pair};
     use std::fs;
     use std::time::Duration;
 
@@ -140,7 +140,7 @@ mod tests {
         fs::write(&shard, b"not an env shard").expect("shard");
         harness.raw_bep = Some(managed_shard_bep(&shard, dx_env_plan::OUTPUT_GROUP));
         let (code, _, err) = harness.run(&["sync"]);
-        assert_eq!(code, 1_i32, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(
             err.contains("dx: invalid_result: invalid env plan"),
             "{err}"
@@ -281,18 +281,20 @@ mod tests {
             ensure_generation_dir(&workspace, ENVIRONMENTS_DIR_NAME, blocked_id.as_str())
                 .expect("gen dir");
         fs::write(blocked_dir.join("artifacts"), "file").expect("blocking file");
-        let message_4 = stage_env_generation(&workspace, &blocked_id, &[env_entry("k", "v", &first)])
-            .expect_err("artifacts creation")
-            .to_string();
+        let message_4 =
+            stage_env_generation(&workspace, &blocked_id, &[env_entry("k", "v", &first)])
+                .expect_err("artifacts creation")
+                .to_string();
         assert!(message_4.contains("cannot create"), "{message_4}");
         let publish_id = dx_setup::GenerationId::new(&"7".repeat(64)).expect("fixture id");
         let (publish_dir, _published) =
             ensure_generation_dir(&workspace, ENVIRONMENTS_DIR_NAME, publish_id.as_str())
                 .expect("gen dir");
         fs::create_dir_all(publish_dir.join("values.json")).expect("blocking dir");
-        let message_3 = stage_env_generation(&workspace, &publish_id, &[env_entry("k", "v", &first)])
-            .expect_err("values publish")
-            .to_string();
+        let message_3 =
+            stage_env_generation(&workspace, &publish_id, &[env_entry("k", "v", &first)])
+                .expect_err("values publish")
+                .to_string();
         assert!(message_3.contains("cannot publish"), "{message_3}");
     }
 

@@ -1,9 +1,9 @@
-//! Process shim for the cloudflare_verify subcommand.
+//! Process shim for the `cloudflare_verify` subcommand.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::iter;
 use std::env;
 use std::io::{self, Write as _};
-use std::iter;
 use std::process;
 
 const SUBCOMMAND: &str = "cloudflare_verify";

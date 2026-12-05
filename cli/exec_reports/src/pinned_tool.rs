@@ -16,11 +16,7 @@ pub struct QueryBazel<'input> {
 
 impl dx_tool_resolve::Bazel for QueryBazel<'_> {
     #[inline]
-    fn cquery_files(
-        &self,
-        label: &str,
-        args: &[String],
-    ) -> Result<String, dx_tool_resolve::ResolveError> {
+    fn cquery_files(&self, label: &str, args: &[String]) -> Result<String, ResolveError> {
         let failed = |detail: String| ResolveError::CqueryFailed {
             label: label.to_owned(),
             detail,
@@ -50,19 +46,19 @@ impl dx_tool_resolve::Bazel for QueryBazel<'_> {
     }
 
     #[inline]
-    fn output_base(&self) -> Result<String, dx_tool_resolve::ResolveError> {
+    fn output_base(&self) -> Result<String, ResolveError> {
         self.info("output_base")
     }
 
     #[inline]
-    fn execution_root(&self) -> Result<String, dx_tool_resolve::ResolveError> {
+    fn execution_root(&self) -> Result<String, ResolveError> {
         self.info("execution_root")
     }
 }
 
 impl QueryBazel<'_> {
     #[expect(clippy::disallowed_methods, reason = "info takes no build settings")]
-    fn info(&self, key: &str) -> Result<String, dx_tool_resolve::ResolveError> {
+    fn info(&self, key: &str) -> Result<String, ResolveError> {
         let mut argv = dx_process::startup_argv(self.startup);
         argv.push("info".to_owned());
         argv.push(key.to_owned());
@@ -258,7 +254,7 @@ mod tests {
     fn a_generated_output_resolves_under_the_execution_root() {
         let (_dir, base) = base();
         let bazel = FakeBazel {
-            base: base.clone(),
+            base: base,
             generated: true,
             ..FakeBazel::default()
         };

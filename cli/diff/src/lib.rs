@@ -1,7 +1,7 @@
 //! Renders unified diffs for file changes.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::fmt::Write as _;
+use core::fmt::Write as _;
 
 const CONTEXT: usize = 3;
 
@@ -168,10 +168,7 @@ fn render_file(out: &mut String, file: &FilePatch<'_>) {
         } else {
             new_start.saturating_add(1)
         };
-        let _header = writeln!(
-            out,
-            "@@ -{old_head},{old_len} +{new_head},{new_len} @@"
-        );
+        let _header = writeln!(out, "@@ -{old_head},{old_len} +{new_head},{new_len} @@");
         for change in hunk.iter_changes() {
             let tag = match change.tag() {
                 similar::ChangeTag::Equal => ' ',
@@ -339,7 +336,7 @@ mod tests {
 
     #[test]
     fn distant_changes_split_hunks() {
-        let old: String = (0..20_i32).fold(String::new(), |mut acc, index| {
+        let old: String = (0..20i32).fold(String::new(), |mut acc, index| {
             let _line = writeln!(acc, "line {index}");
             acc
         });
@@ -347,7 +344,7 @@ mod tests {
         new = new.replacen("line 1\n", "LINE 1\n", 1);
         new = new.replacen("line 18\n", "LINE 18\n", 1);
         let got = render_patch(&[modify("a.txt", &old, &new)]).expect("patch");
-        assert_eq!(got.matches("@@ ").count(), 2_usize);
+        assert_eq!(got.matches("@@ ").count(), 2usize);
         assert!(got.contains("-line 1\n+LINE 1\n"));
         assert!(got.contains("-line 18\n+LINE 18\n"));
     }
@@ -438,7 +435,7 @@ mod tests {
 
     #[test]
     fn many_distinct_paths_render() {
-        let paths: Vec<String> = (0..10_000_u32)
+        let paths: Vec<String> = (0..10_000u32)
             .map(|index| format!("d/f{index}.txt"))
             .collect();
         let files: Vec<FilePatch<'_>> = paths
@@ -446,14 +443,12 @@ mod tests {
             .map(|name| modify(name, "a\n", "b\n"))
             .collect();
         let got = render_patch(&files).expect("patch");
-        assert_eq!(got.matches("@@ ").count(), 10_000_usize);
+        assert_eq!(got.matches("@@ ").count(), 10_000usize);
     }
 
     #[test]
     fn duplicate_is_found_among_many_paths() {
-        let paths: Vec<String> = (0..1000_u32)
-            .map(|index| format!("f{index}.txt"))
-            .collect();
+        let paths: Vec<String> = (0..1000u32).map(|index| format!("f{index}.txt")).collect();
         let mut files: Vec<FilePatch<'_>> = paths
             .iter()
             .map(|name| modify(name, "a\n", "b\n"))

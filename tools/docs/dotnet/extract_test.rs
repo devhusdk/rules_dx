@@ -109,7 +109,7 @@ mod tests {
     fn the_defines_select_the_members() {
         let base = shard("DX_FIXTURE_SHARD").unwrap();
         let extra = shard("DX_FIXTURE_EXTRA_SHARD").unwrap();
-        assert_eq!(symbols(&base, "Account.Freeze").len(), 0_usize);
+        assert_eq!(symbols(&base, "Account.Freeze").len(), 0usize);
         assert_eq!(symbols(&extra, "Account.Freeze").len(), 1);
         assert_ne!(
             fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("read"),

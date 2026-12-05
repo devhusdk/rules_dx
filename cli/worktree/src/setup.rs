@@ -767,7 +767,10 @@ mod tests {
             json!({ "matcher": "Bash", "hooks": [{ "type": "command", "command": "mine" }] });
         let own = json!({ "hooks": { "PreToolUse": [old, mine] } }).to_string();
         fs::write(dir.path().join(CLAUDE.path), &own).expect("settings");
-        assert!(!missing_entries(&CLAUDE, &own).is_empty());
+        assert_ne!(
+            missing_entries(&CLAUDE, &own),
+            [] as [std::string::String; 0]
+        );
         let _unused10 = apply(dir.path(), &ALL).expect("apply");
         let text = fs::read_to_string(dir.path().join(CLAUDE.path)).expect("read");
         assert_eq!(missing_entries(&CLAUDE, &text), [] as [String; 0]);

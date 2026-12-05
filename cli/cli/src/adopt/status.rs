@@ -1,6 +1,6 @@
 use std::io::Write;
 
-use clap::ValueEnum;
+use clap::ValueEnum as _;
 
 use dx_exec_core::common::{check_stdout_write, emit_built, emit_event};
 use dx_output::{
@@ -593,12 +593,11 @@ mod tests {
     #[test]
     fn owned_list_covers_launcher_preset_and_override_paths() {
         let scratch = dx_test_scratch::scratch("dx-status-owned-").unwrap();
-        let owned: Vec<String> =
-            crate::adopt::init_files::plan(scratch.path(), "my_project", true, &Agent::ALL)
-                .expect("plan")
-                .into_iter()
-                .map(|file| file.path)
-                .collect();
+        let owned: Vec<String> = init_files::plan(scratch.path(), "my_project", true, &Agent::ALL)
+            .expect("plan")
+            .into_iter()
+            .map(|file| file.path)
+            .collect();
         for path in [
             dx_adopt::LAUNCHER_SH_REL,
             dx_adopt::LAUNCHER_CMD_REL,
@@ -1048,7 +1047,7 @@ mod tests {
         assert_eq!(code, 0, "{err}");
         let (code, out, err) = run(&invocation(&["status", "--files"]), &root);
         assert_eq!(code, 0, "{err}");
-        let planned = crate::adopt::init_files::plan(&root, "refresh", false, &[]).expect("plan");
+        let planned = init_files::plan(&root, "refresh", false, &[]).expect("plan");
         for file in &planned {
             let state = state_of(&out, &file.path);
             let expected = if file.ownership() == Ownership::Once {

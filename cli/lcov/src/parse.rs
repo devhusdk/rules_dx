@@ -82,7 +82,7 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
         if !line.contains(':') {
             continue;
         }
-        match line.parse::<lcov::Record>() {
+        match line.parse::<Record>() {
             Ok(Record::SourceFile { path }) => {
                 let path_str = path.to_string_lossy().into_owned();
                 if path_str.is_empty() {
@@ -96,14 +96,14 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
             Ok(Record::LineData {
                 line: lineno,
                 count: hits,
-                ..
+                checksum: _,
             }) => {
                 let path = current.clone().ok_or_else(|| LcovError::DaOutsideSf {
                     line: line.to_owned(),
                 })?;
                 if lineno == 0 {
                     return Err(LcovError::MalformedLineNumber {
-                        path: path.clone(),
+                        path: path,
                         line: line.to_owned(),
                     });
                 }
@@ -148,7 +148,7 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
                 files.entry(path).or_default().branch_data = true;
                 branch_declared = Some(found);
             }
-            Ok(Record::BranchesHit { .. }) => {
+            Ok(Record::BranchesHit { hit: _ }) => {
                 let path = current.clone().ok_or_else(|| LcovError::BranchOutsideSf {
                     line: line.to_owned(),
                 })?;
@@ -171,13 +171,13 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
                     });
                 }
                 if kind == "BRDA" {
-                    let path = current.clone().unwrap_or_default();
+                    let path = current.unwrap_or_default();
                     return Err(LcovError::MalformedBranch {
                         path,
                         line: line.to_owned(),
                     });
                 }
-                let path = current.clone().unwrap_or_default();
+                let path = current.unwrap_or_default();
                 match err {
                     ParseRecordError::ParseIntError("line", _)
                     | ParseRecordError::FieldNotFound("line") => {
@@ -250,7 +250,7 @@ pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
         if !line.contains(':') {
             continue;
         }
-        match line.parse::<lcov::Record>() {
+        match line.parse::<Record>() {
             Ok(Record::SourceFile { path }) => {
                 let path_str = path.to_string_lossy().into_owned();
                 if path_str.is_empty() {
@@ -265,7 +265,11 @@ pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
                 branch_recorded = 0;
                 branch_declared = None;
             }
-            Ok(Record::LineData { line: lineno, .. }) => {
+            Ok(Record::LineData {
+                line: lineno,
+                count: _,
+                checksum: _,
+            }) => {
                 if !open {
                     return Err(LcovError::DaOutsideSf {
                         line: line.to_owned(),
@@ -279,7 +283,12 @@ pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
                     });
                 }
             }
-            Ok(Record::BranchData { line: lineno, .. }) => {
+            Ok(Record::BranchData {
+                line: lineno,
+                block: _,
+                branch: _,
+                taken: _,
+            }) => {
                 if !open {
                     return Err(LcovError::BranchOutsideSf {
                         line: line.to_owned(),
@@ -302,7 +311,7 @@ pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
                 }
                 branch_declared = Some(found);
             }
-            Ok(Record::BranchesHit { .. }) => {
+            Ok(Record::BranchesHit { hit: _ }) => {
                 if !open {
                     return Err(LcovError::BranchOutsideSf {
                         line: line.to_owned(),
@@ -329,13 +338,13 @@ pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
                     });
                 }
                 if kind == "BRDA" {
-                    let path = current.clone().unwrap_or_default();
+                    let path = current.unwrap_or_default();
                     return Err(LcovError::MalformedBranch {
                         path,
                         line: line.to_owned(),
                     });
                 }
-                let path = current.clone().unwrap_or_default();
+                let path = current.unwrap_or_default();
                 match err {
                     ParseRecordError::ParseIntError("line", _)
                     | ParseRecordError::FieldNotFound("line") => {

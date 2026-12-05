@@ -1,8 +1,8 @@
+use crate::locks;
 use crate::locks::split_paren_spec;
+use crate::vuln;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
-use crate::locks;
-use crate::vuln;
 
 /// Parse paket lock.
 #[inline]
@@ -65,7 +65,7 @@ pub fn parse_paket_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     Ok(out)
 }
 
-pub(in crate) fn split_paket_line(trimmed: &str) -> Option<(String, String)> {
+pub(crate) fn split_paket_line(trimmed: &str) -> Option<(String, String)> {
     let (name, version) = split_paren_spec(trimmed)?;
     if name.contains("remote") {
         return None;

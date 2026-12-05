@@ -160,13 +160,13 @@ mod tests {
 
     #[test]
     fn clean_run_has_no_findings() {
-        let actual = parse_stylua(b"", b"", Some(0_i32), &FILES).expect("ok");
+        let actual = parse_stylua(b"", b"", Some(0i32), &FILES).expect("ok");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn mismatch_reports_the_first_line() {
-        let findings = parse_stylua(DIRTY.as_bytes(), b"", Some(1_i32), &FILES).expect("ok");
+        let findings = parse_stylua(DIRTY.as_bytes(), b"", Some(1i32), &FILES).expect("ok");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "b.lua");
         assert_eq!(findings[0].finding.start.line, 3);
@@ -175,7 +175,7 @@ mod tests {
 
     #[test]
     fn syntax_errors_exit_zero_but_are_findings() {
-        let findings = parse_stylua(b"", BROKEN.as_bytes(), Some(0_i32), &FILES).expect("ok");
+        let findings = parse_stylua(b"", BROKEN.as_bytes(), Some(0i32), &FILES).expect("ok");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "bad.lua");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
@@ -186,7 +186,7 @@ mod tests {
     #[test]
     fn mismatches_and_syntax_errors_mix() {
         let findings =
-            parse_stylua(DIRTY.as_bytes(), BROKEN.as_bytes(), Some(1_i32), &FILES).expect("ok");
+            parse_stylua(DIRTY.as_bytes(), BROKEN.as_bytes(), Some(1i32), &FILES).expect("ok");
         assert_eq!(findings.len(), 2);
     }
 
@@ -195,31 +195,31 @@ mod tests {
         let tool_error =
             br#"{"message":"no file or directory found matching 'x.lua'","type":"error"}"#;
         assert!(
-            parse_stylua(tool_error, b"", Some(2_i32), &FILES)
+            parse_stylua(tool_error, b"", Some(2i32), &FILES)
                 .err()
                 .is_some()
         );
-        assert!(parse_stylua(b"", b"", Some(1_i32), &FILES).err().is_some());
-        assert!(parse_stylua(b"", b"", Some(2_i32), &FILES).err().is_some());
+        assert!(parse_stylua(b"", b"", Some(1i32), &FILES).err().is_some());
+        assert!(parse_stylua(b"", b"", Some(2i32), &FILES).err().is_some());
         assert!(parse_stylua(b"", b"", None, &FILES).err().is_some());
         assert!(
-            parse_stylua(DIRTY.as_bytes(), b"", Some(0_i32), &FILES)
+            parse_stylua(DIRTY.as_bytes(), b"", Some(0i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_stylua(b"garbage\n", b"", Some(1_i32), &FILES)
+            parse_stylua(b"garbage\n", b"", Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_stylua(b"", b"warning: boom\n", Some(0_i32), &FILES)
+            parse_stylua(b"", b"warning: boom\n", Some(0i32), &FILES)
                 .err()
                 .is_some()
         );
         let stranger = DIRTY.replace("b.lua", "other.lua");
         assert!(
-            parse_stylua(stranger.as_bytes(), b"", Some(1_i32), &FILES)
+            parse_stylua(stranger.as_bytes(), b"", Some(1i32), &FILES)
                 .err()
                 .is_some()
         );

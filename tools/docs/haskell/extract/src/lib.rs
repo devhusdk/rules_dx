@@ -92,7 +92,7 @@ struct Parent {
     name: String,
 }
 
-/// Run the haskell_extract tool with command line arguments and return its exit code.
+/// Run the `haskell_extract` tool with command line arguments and return its exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

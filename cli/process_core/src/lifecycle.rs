@@ -222,7 +222,7 @@ impl ProcessTree {
     /// Stops the child and everything it started.
     #[inline]
     pub fn kill(&mut self) {
-        backend::terminate_forced(&mut self.owned);
+        backend::terminate_forced(&self.owned);
         let _: Option<ExitStatus> = poll_exit(
             &mut self.owned,
             after(Instant::now(), CleanupBudget::STANDARD.forced),
@@ -377,10 +377,10 @@ impl Forwarding {
         if let Some(slot) = self.slot.take() {
             let _: i32 = slot
                 .target
-                .compare_exchange(self.target, 0_i32, Ordering::SeqCst, Ordering::SeqCst)
+                .compare_exchange(self.target, 0i32, Ordering::SeqCst, Ordering::SeqCst)
                 .unwrap_or_else(|current| current);
         }
-        self.target = 0_i32;
+        self.target = 0i32;
     }
 
     fn register(target: i32) -> Self {
@@ -389,10 +389,10 @@ impl Forwarding {
 
     fn register_in(slots: &'static [Slot], target: i32) -> Self {
         let mut slot = None;
-        if target != 0_i32 {
+        if target != 0i32 {
             let _guard = REGISTER.lock().unwrap_or_else(PoisonError::into_inner);
             for candidate in slots {
-                if candidate.target.load(Ordering::SeqCst) == 0_i32 {
+                if candidate.target.load(Ordering::SeqCst) == 0i32 {
                     candidate.claimed.store(false, Ordering::SeqCst);
                     candidate.target.store(target, Ordering::SeqCst);
                     slot = Some(candidate);
@@ -574,18 +574,18 @@ pub fn run_command_with_input(
     }
     // LCOV_EXCL_START - reason: try_wait failing on a live child cannot be provoked, issue: 8104
     if let Some(err) = wait_error {
-        backend::terminate_forced(&mut owned);
+        backend::terminate_forced(&owned);
         let _: Option<ExitStatus> = poll_exit(&mut owned, hard);
         return Err(err);
     }
     // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     if let Some(exit) = status {
-        backend::end_owned_descendants(&mut owned);
+        backend::end_owned_descendants(&owned);
         let out_drain = collect(&stdout_rx, hard);
         let err_drain = collect(&stderr_rx, hard);
         if let (Drain::Ready(stdout), Drain::Ready(stderr)) = (out_drain, err_drain) {
             if stdout.len() > limit || stderr.len() > limit {
-                backend::terminate_forced(&mut owned);
+                backend::terminate_forced(&owned);
                 Ok(ChildOutcome::OutputTooLarge { limit })
             } else {
                 Ok(ChildOutcome::Finished {
@@ -595,16 +595,16 @@ pub fn run_command_with_input(
                 })
             }
         } else {
-            backend::terminate_forced(&mut owned);
+            backend::terminate_forced(&owned);
             Ok(ChildOutcome::TimedOut)
         }
     } else {
-        backend::terminate_graceful(&mut owned);
+        backend::terminate_graceful(&owned);
         let _: Option<ExitStatus> = poll_exit(
             &mut owned,
             hard.min(after(Instant::now(), cleanup.graceful)),
         );
-        backend::terminate_forced(&mut owned);
+        backend::terminate_forced(&owned);
         let _: Option<ExitStatus> =
             poll_exit(&mut owned, hard.min(after(Instant::now(), cleanup.forced)));
         drop(collect(&stdout_rx, hard));
@@ -674,7 +674,7 @@ where
         Some(mut reader) => {
             drop(thread::spawn(move || {
                 let mut buf = Vec::new();
-                let mut chunk = [0_u8; 0x4000];
+                let mut chunk = [0u8; 0x4000];
                 loop {
                     match reader.read(&mut chunk) {
                         Ok(0) => break,
@@ -715,17 +715,17 @@ pub fn forward_stop(signo: i32) {
 // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 
 fn forward_from(slots: &[Slot], signo: i32, record: fn(i32), send: fn(i32, i32)) {
-    let mut targets = [0_i32; FORWARD_SLOTS];
+    let mut targets = [0i32; FORWARD_SLOTS];
     for (copy, slot) in targets.iter_mut().zip(slots) {
         let target = slot.target.load(Ordering::SeqCst);
-        if target != 0_i32 {
+        if target != 0i32 {
             slot.claimed.store(true, Ordering::SeqCst);
             *copy = target;
         }
     }
     record(signo);
     for target in targets {
-        if target != 0_i32 {
+        if target != 0i32 {
             send(target, signo);
         }
     }
@@ -816,9 +816,7 @@ pub(crate) fn run_streamed_in(
     apply_env(&mut command, &spec.env);
     crate::apply_bazel_env(&mut command);
     let owned = spec.group == StreamGroup::Owned;
-    let lease = lease_dir
-        .filter(|_| owned)
-        .and_then(GroupLease::acquire_in);
+    let lease = lease_dir.filter(|_| owned).and_then(GroupLease::acquire_in);
     let held = spec.held;
     let mut job = if owned {
         None

@@ -81,7 +81,7 @@ mod tests {
             convergence: Convergence::Stable as i32,
             ..QualityResult::default()
         };
-        assert!(findings(&clean).is_empty());
+        assert_eq!(findings(&clean), [] as [std::string::String; 0]);
         let unsettled = QualityResult {
             convergence: Convergence::Oscillation as i32,
             ..clean.clone()

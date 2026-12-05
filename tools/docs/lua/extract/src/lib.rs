@@ -83,13 +83,13 @@ impl Error for LuaExtractError {
             Self::Malformed(error) => Some(error),
             Self::Json(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotObject { .. }
-            | Self::UnsupportedFormat { .. }
-            | Self::UnknownModuleType { .. }
-            | Self::UnknownItemType { .. }
-            | Self::EmptyName { .. }
-            | Self::NoPublicApi { .. }
+            Self::InvalidPackage { package: _ }
+            | Self::NotObject { at: _ }
+            | Self::UnsupportedFormat { found: _ }
+            | Self::UnknownModuleType { at: _, kind: _ }
+            | Self::UnknownItemType { at: _, kind: _ }
+            | Self::EmptyName { at: _ }
+            | Self::NoPublicApi { package: _ }
             | Self::InvalidIr(_) => None,
         }
     }

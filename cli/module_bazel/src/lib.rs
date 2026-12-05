@@ -107,9 +107,10 @@ impl Call {
                 .iter()
                 .filter_map(|item| match item {
                     Value::Str(literal) => Some(literal.value.as_str()),
-                    Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. } => {
-                        None
-                    }
+                    Value::List(_)
+                    | Value::Dict(_)
+                    | Value::Ident(_)
+                    | Value::Computed { line: _ } => None,
                 })
                 .collect(),
             _ => Vec::new(),
@@ -716,7 +717,7 @@ impl ModuleFile {
                             Value::List(_)
                             | Value::Dict(_)
                             | Value::Ident(_)
-                            | Value::Computed { .. } => return Err(computed),
+                            | Value::Computed { line: _ } => return Err(computed),
                         }
                     }
                 }
@@ -1062,12 +1063,12 @@ impl ModuleFile {
             check_safe(value)?;
         }
         match self.bazel_dep(name) {
-            Ok(_) | Err(ModuleError::Ambiguous { .. }) => {
+            Ok(_) | Err(ModuleError::Ambiguous { name: _, count: _ }) => {
                 return Err(ModuleError::AlreadyDeclared {
                     name: name.to_owned(),
                 });
             }
-            Err(ModuleError::NotFound { .. }) => {}
+            Err(ModuleError::NotFound { name: _ }) => {}
             Err(other) => return Err(other),
         }
         let eol = line_ending(&self.source);
@@ -1264,7 +1265,7 @@ impl ModuleFile {
         for item in items {
             match item {
                 Value::Str(literal) => last = Some(literal),
-                Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. } => {
+                Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { line: _ } => {
                     return Err(ModuleError::ComputedArtifacts { line: call.line });
                 }
             }
@@ -1414,7 +1415,7 @@ impl ModuleFile {
                             Value::List(_)
                             | Value::Dict(_)
                             | Value::Ident(_)
-                            | Value::Computed { .. } => {
+                            | Value::Computed { line: _ } => {
                                 return Err(ModuleError::ComputedArtifacts { line: call.line });
                             }
                         }
@@ -1937,7 +1938,9 @@ impl ModuleFile {
         let call = self.single_version_override(name)?;
         let items = match call.arg("patches") {
             Some(Value::List(items)) => items.as_slice(),
-            Some(Value::Str(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. })
+            Some(
+                Value::Str(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { line: _ },
+            )
             | None => &[],
         };
         let item = listed(items, label).ok_or_else(|| ModuleError::ItemNotListed {
@@ -2083,7 +2086,7 @@ fn listed<'life_a>(items: &'life_a [Value], value: &str) -> Option<&'life_a Str>
         | Value::List(_)
         | Value::Dict(_)
         | Value::Ident(_)
-        | Value::Computed { .. } => None,
+        | Value::Computed { line: _ } => None,
     })
 }
 

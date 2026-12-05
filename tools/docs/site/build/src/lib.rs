@@ -286,24 +286,31 @@ impl Error for BuildError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Io(error) => Some(error),
-            Self::OutsideApiTree { source, .. } => Some(source),
+            Self::OutsideApiTree { source, path: _ } => Some(source),
             Self::Staging(source)
-            | Self::Stage { source, .. }
-            | Self::RunMdbook { source, .. }
-            | Self::Alias { source, .. } => Some(source),
+            | Self::Stage {
+                source,
+                from: _,
+                to: _,
+            }
+            | Self::RunMdbook { source, mdbook: _ }
+            | Self::Alias { source, target: _ } => Some(source),
             Self::EmptyRoute
-            | Self::NotMarkdown { .. }
-            | Self::NotClean { .. }
-            | Self::BadSegment { .. }
-            | Self::NoSource { .. }
-            | Self::DuplicateRoute { .. }
-            | Self::ManifestLine { .. }
-            | Self::ManifestPath { .. }
-            | Self::EmptyManifest { .. }
-            | Self::EmptyApiTree { .. }
-            | Self::MdbookReported { .. }
-            | Self::MdbookExit { .. }
-            | Self::NoRenderedIndex { .. } => None,
+            | Self::NotMarkdown { route: _ }
+            | Self::NotClean { route: _ }
+            | Self::BadSegment { route: _ }
+            | Self::NoSource { route: _ }
+            | Self::DuplicateRoute { route: _ }
+            | Self::ManifestLine { line: _ }
+            | Self::ManifestPath { route: _ }
+            | Self::EmptyManifest { path: _ }
+            | Self::EmptyApiTree { tree: _ }
+            | Self::MdbookReported { line: _ }
+            | Self::MdbookExit {
+                mdbook: _,
+                status: _,
+            }
+            | Self::NoRenderedIndex { index: _, route: _ } => None,
         }
     }
 }

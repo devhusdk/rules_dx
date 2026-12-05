@@ -10,7 +10,7 @@ use crate::exception::{
 };
 
 #[must_use]
-pub(in crate) fn version_assess(set: &str, scope: &str, version: &str) -> VersionScope {
+pub(crate) fn version_assess(set: &str, scope: &str, version: &str) -> VersionScope {
     match set {
         "cargo" => cargo_assess(scope, version),
         "npm" => npm_assess(scope, version),
@@ -52,7 +52,7 @@ pub fn exact_scope(set: &str, version: &str) -> String {
 }
 
 #[must_use]
-pub(in crate) fn version_affected(set: &str, scope: &str, version: &str) -> bool {
+pub(crate) fn version_affected(set: &str, scope: &str, version: &str) -> bool {
     version_assess(set, scope, version) == VersionScope::Affected
 }
 
@@ -86,7 +86,7 @@ fn is_nuget_set(set: &str) -> bool {
 }
 
 #[must_use]
-pub(in crate) fn same_package(set: &str, left: &str, right: &str) -> bool {
+pub(crate) fn same_package(set: &str, left: &str, right: &str) -> bool {
     if (is_nuget_set(set) || set == "uv") && (left.trim().is_empty() || right.trim().is_empty()) {
         return false;
     }

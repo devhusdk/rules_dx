@@ -50,7 +50,7 @@ fn a_rust_compile_error_names_the_action_and_its_diagnostics() {
     let line = failed_action("//app:bin", "c1", "Rustc", "bazel-out/bin/app/bin", &uri);
     let harness_20 = with_bep("bf-compile", 1, vec![line]);
     let (code, out, _) = harness_20.run(&["build", "--output=json"]);
-    assert_eq!(code, 1_i32, "{out}");
+    assert_eq!(code, 1i32, "{out}");
     let failures = failures_of(&out);
     assert_eq!(failures.len(), 1, "{out}");
     let failure = &failures[0];
@@ -60,17 +60,17 @@ fn a_rust_compile_error_names_the_action_and_its_diagnostics() {
     assert_eq!(failure["configuration"], "c1");
     assert_eq!(failure["tool"], "rustc");
     assert_eq!(failure["action"]["mnemonic"], "Rustc");
-    assert_eq!(failure["action"]["exit_code"], 1_i32);
+    assert_eq!(failure["action"]["exit_code"], 1i32);
     assert_eq!(failure["diagnostics"]["status"], "parsed");
     let item = &failure["diagnostics"]["items"][0];
     assert_eq!(item["code"], "E0425");
     assert_eq!(item["path"], "app/src/main.rs");
-    assert_eq!(item["line"], 3_i32);
-    assert_eq!(item["column"], 5_i32);
+    assert_eq!(item["line"], 3i32);
+    assert_eq!(item["column"], 5i32);
     let related = &item["related"];
     assert_eq!(related[0]["role"], "label");
     assert_eq!(related[0]["message"], "not found in this scope");
-    assert_eq!(related[0]["line"], 3_i32);
+    assert_eq!(related[0]["line"], 3i32);
     assert_eq!(related[1]["role"], "help");
     assert_eq!(related[1]["replacement"], "x");
     assert_eq!(related[1]["applicability"], "MaybeIncorrect");
@@ -90,8 +90,8 @@ fn a_cc_compile_error_reports_structured_diagnostics() {
     assert_eq!(failures[0]["diagnostics"]["status"], "parsed");
     let first = &failures[0]["diagnostics"]["items"][0];
     assert_eq!(first["path"], "src/a.c", "{out}");
-    assert_eq!(first["line"], 3_i32);
-    assert_eq!(first["column"], 5_i32);
+    assert_eq!(first["line"], 3i32);
+    assert_eq!(first["column"], 5i32);
 }
 
 #[test]
@@ -129,13 +129,13 @@ fn a_failed_clippy_action_reads_rendered_rustc_errors() {
     assert_eq!(item["code"], "E0308");
     assert_eq!(item["message"], "mismatched types");
     assert_eq!(item["path"], "app/src/main.rs");
-    assert_eq!(item["line"], 4_i32);
-    assert_eq!(item["column"], 26_i32);
+    assert_eq!(item["line"], 4i32);
+    assert_eq!(item["column"], 26i32);
     let related = &item["related"];
     assert_eq!(related[0]["role"], "label");
     assert_eq!(related[0]["message"], "expected `u32`, found `&str`");
     assert_eq!(related[0]["path"], "app/src/main.rs");
-    assert_eq!(related[0]["line"], 4_i32);
+    assert_eq!(related[0]["line"], 4i32);
     assert!(related[0].get("column").is_none());
 }
 
@@ -184,7 +184,7 @@ fn a_test_target_that_fails_to_build_emits_no_test_case() {
     let action = failed_action("//app:unit", "c1", "Rustc", "bazel-out/bin/app/unit", &uri);
     let harness_14 = with_bep("bf-test-build", 1, vec![configured, action]);
     let (code, out, _) = harness_14.run(&["test", "--output=json"]);
-    assert_eq!(code, 1_i32, "{out}");
+    assert_eq!(code, 1i32, "{out}");
     let failures = failures_of(&out);
     assert_eq!(failures.len(), 1, "{out}");
     assert_eq!(failures[0]["target_kind"], "test");
@@ -200,7 +200,7 @@ fn a_failed_test_build_writes_no_infrastructure_case_to_junit() {
     let action = failed_action("//app:unit", "c1", "Rustc", "out/unit", &uri);
     let harness_13 = with_bep("bf-junit", 1, vec![action]);
     let (code, _, _) = harness_13.run(&["test", "--report=junit=out.xml"]);
-    assert_eq!(code, 1_i32);
+    assert_eq!(code, 1i32);
     let text = fs::read_to_string(harness_13.workspace.join("out.xml")).expect("junit");
     assert!(!text.contains("<testcase"), "{text}");
 }
@@ -212,7 +212,7 @@ fn coverage_reports_build_failures_too() {
     let action = failed_action("//app:unit", "c1", "Rustc", "out/unit", &uri);
     let harness_12 = with_bep("bf-coverage", 3, vec![action]);
     let (code, out, _) = harness_12.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 3_i32, "{out}");
+    assert_eq!(code, 3i32, "{out}");
     assert_eq!(failures_of(&out).len(), 1, "{out}");
 }
 
@@ -254,7 +254,7 @@ fn identical_failures_across_targets_and_configurations_are_counted_once() {
     let failures = failures_of(&out);
     assert_eq!(failures.len(), 3, "{out}");
     assert_eq!(failures[0]["target"], "//a:lib");
-    assert_eq!(failures[0]["count"], 3_i32);
+    assert_eq!(failures[0]["count"], 3i32);
     assert_eq!(failures[0]["targets"], json!(["//b:lib"]));
     assert!(failures[1].get("count").is_none());
     assert_eq!(failures[1]["target"], "//c:bin");
@@ -298,7 +298,13 @@ fn text_output_for_one_target_in_two_configurations_has_no_comma() {
 fn non_ascii_paths_reach_the_record() {
     let harness = Harness::new("bf-unicode");
     let uri = stderr_file(&harness, "e1", &format!("{ERROR_LINE}\n"));
-    let line = failed_action("//\u{fc}n\u{ef}:bin", "c1", "Rustc", "bazel-out/\u{fc}n\u{ef}/\u{65e5}\u{672c}", &uri);
+    let line = failed_action(
+        "//\u{fc}n\u{ef}:bin",
+        "c1",
+        "Rustc",
+        "bazel-out/\u{fc}n\u{ef}/\u{65e5}\u{672c}",
+        &uri,
+    );
     let harness_7 = with_bep("bf-unicode", 1, vec![line]);
     let (_, out, _) = harness_7.run(&["build", "--output=json"]);
     let failures = failures_of(&out);
@@ -318,7 +324,7 @@ fn analysis_failure_has_no_action_and_leaves_unknown_facts_out() {
     .to_string();
     let harness = with_bep("bf-analysis", 1, vec![line]);
     let (code, out, _) = harness.run(&["build", "--output=json"]);
-    assert_eq!(code, 1_i32);
+    assert_eq!(code, 1i32);
     let failures = failures_of(&out);
     assert_eq!(failures.len(), 1, "{out}");
     assert_eq!(failures[0]["stage"], "analysis");
@@ -339,7 +345,7 @@ fn a_truncated_stream_keeps_the_status_and_says_it_is_incomplete() {
         vec![good, r#"{"id":{"actionCompleted":{"prim"#.to_owned()],
     );
     let (code, out, _) = harness_6.run(&["build", "--output=json"]);
-    assert_eq!(code, 7_i32, "{out}");
+    assert_eq!(code, 7i32, "{out}");
     assert_eq!(failures_of(&out).len(), 1, "{out}");
     let events = json_events(&out);
     let notices = events_of_kind(&events, "notice");
@@ -350,19 +356,19 @@ fn a_truncated_stream_keeps_the_status_and_says_it_is_incomplete() {
 fn a_malformed_stream_never_changes_the_bazel_status() {
     let harness = with_bep("bf-malformed", 9, vec!["not json".to_owned()]);
     let (code, out, _) = harness.run(&["build", "--output=json"]);
-    assert_eq!(code, 9_i32, "{out}");
+    assert_eq!(code, 9i32, "{out}");
     assert!(failures_of(&out).is_empty(), "{:?}", failures_of(&out));
     let events = json_events(&out);
-    assert_eq!(event(&events, "command_finished")["exit_code"], 9_i32);
+    assert_eq!(event(&events, "command_finished")["exit_code"], 9i32);
 }
 
 #[test]
 fn a_missing_event_file_is_said_not_guessed() {
     let mut harness = Harness::new("bf-missing");
-    harness.bazel_code = 2_i32;
+    harness.bazel_code = 2i32;
     harness.skip_bep = true;
     let (code, out, _) = harness.run(&["build", "--output=json"]);
-    assert_eq!(code, 2_i32, "{out}");
+    assert_eq!(code, 2i32, "{out}");
     assert!(failures_of(&out).is_empty(), "{:?}", failures_of(&out));
     let events = json_events(&out);
     assert_eq!(
@@ -380,7 +386,7 @@ fn an_interrupted_build_is_a_cancellation_record() {
     .to_string();
     let harness = with_bep("bf-cancel", 8, vec![line]);
     let (code, out, _) = harness.run(&["build", "--output=json"]);
-    assert_eq!(code, 8_i32);
+    assert_eq!(code, 8i32);
     assert_eq!(failures_of(&out)[0]["category"], "cancelled");
 }
 
@@ -396,7 +402,7 @@ fn a_signalled_bazel_reports_no_failures() {
 fn a_successful_build_reports_no_failures() {
     let harness = Harness::new("bf-ok");
     let (code, out, _) = harness.run(&["build", "--output=json"]);
-    assert_eq!(code, 0_i32);
+    assert_eq!(code, 0i32);
     assert!(failures_of(&out).is_empty(), "{:?}", failures_of(&out));
 }
 
@@ -418,7 +424,7 @@ fn text_output_lists_the_failure_on_stderr() {
     let line = failed_action("//a:lib", "c1", "Rustc", "out/a", &uri);
     let harness_4 = with_bep("bf-text", 1, vec![line]);
     let (code, _, err) = harness_4.run(&["build", "--output=text"]);
-    assert_eq!(code, 1_i32);
+    assert_eq!(code, 1i32);
     assert!(
         err.contains("build failure: //a:lib (compilation/compile_failed, Rustc)"),
         "{err}"
@@ -451,7 +457,7 @@ fn a_broken_stdout_keeps_the_bazel_status() {
         &mut BrokenPipe { writes: 0 },
         &mut Vec::new(),
     );
-    assert_eq!(code, 5_i32);
+    assert_eq!(code, 5i32);
 }
 
 #[test]
@@ -485,7 +491,7 @@ fn the_event_file_reaches_bazel_for_every_workflow_verb() {
     for verb in ["build", "test", "coverage"] {
         let harness = Harness::new("bf-flag");
         let inv = invocation(&[verb]);
-        let run = harness.probe_with(&inv, &[Some(0_i32)]);
+        let run = harness.probe_with(&inv, &[Some(0i32)]);
         assert!(
             run.argv[0]
                 .iter()
@@ -508,7 +514,7 @@ fn and_coverage_leave_testonly_support_targets_out_of_the_top_level() {
     for verb in ["test", "coverage"] {
         let harness = Harness::new("bf-support");
         harness.query.script_test_support("//fixture:dirty_bin\n");
-        let run = harness.probe_with(&invocation(&[verb]), &[Some(0_i32)]);
+        let run = harness.probe_with(&invocation(&[verb]), &[Some(0i32)]);
         let argv = &run.argv[0];
         let scope = argv.iter().position(|arg| arg == "//...").expect("scope");
         assert_eq!(argv[scope + 1], "-//fixture:dirty_bin", "{verb}: {argv:?}");

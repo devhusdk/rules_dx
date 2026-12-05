@@ -76,7 +76,7 @@ fn library(name: &str) -> String {
 fn tokens(text: &str) -> Result<Vec<Token>, Error> {
     let chars: Vec<char> = text.chars().collect();
     let mut out = Vec::new();
-    let mut idx = 0_usize;
+    let mut idx = 0usize;
     while let Some(&ch) = chars.get(idx) {
         if ch.is_whitespace() {
             idx = idx.saturating_add(1);
@@ -150,7 +150,7 @@ fn tokens(text: &str) -> Result<Vec<Token>, Error> {
 }
 
 fn field(all: &[Token], key: &str) -> Option<Vec<Token>> {
-    let mut depth = 0_usize;
+    let mut depth = 0usize;
     let wanted = format!("{key}:");
     for (idx, token) in all.iter().enumerate() {
         match token.kind {
@@ -166,7 +166,7 @@ fn field(all: &[Token], key: &str) -> Option<Vec<Token>> {
 }
 
 fn value(rest: &[Token]) -> Vec<Token> {
-    let mut depth = 0_usize;
+    let mut depth = 0usize;
     for (idx, token) in rest.iter().enumerate() {
         match token.kind {
             Kind::Open => depth = depth.saturating_add(1),
@@ -209,7 +209,7 @@ fn depends(text: &str) -> Result<Vec<(String, String)>, Error> {
         list.as_slice()
     };
     let mut out: Vec<(String, String)> = Vec::new();
-    let mut idx = 0_usize;
+    let mut idx = 0usize;
     while let Some(token) = inner.get(idx) {
         let rest = inner.get(idx..).unwrap_or_default();
         match token.kind {
@@ -351,8 +351,7 @@ impl<'src> Opam<'src> {
             .download
             .bytes(&url)
             .map_err(|error| Error::new(format!("{url}: {error}")))?;
-        String::from_utf8(bytes)
-            .map_err(|error| Error::new(format!("{url} is not UTF-8: {error}")))
+        String::from_utf8(bytes).map_err(|error| Error::new(format!("{url} is not UTF-8: {error}")))
     }
 
     /// Builds the packages for the pinned versions.

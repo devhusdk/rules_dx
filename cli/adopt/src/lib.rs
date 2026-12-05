@@ -1,4 +1,4 @@
-//! Adopt planning for rules_dx.
+//! Adopt planning for `rules_dx`.
 
 #![deny(
     clippy::indexing_slicing,

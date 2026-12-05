@@ -70,7 +70,7 @@ mod tests {
             format!("--resolver-jar={}", runfile("DX_MAVEN_RESOLVER").display()),
             format!("--dir={}", dir.path().display()),
         ];
-        assert_eq!(run_process(&args), 2_i32);
+        assert_eq!(run_process(&args), 2i32);
     }
 
     #[test]

@@ -56,13 +56,20 @@ impl From<ResolveError> for dx_error::DxError {
     fn from(error: ResolveError) -> Self {
         let message = error.to_string();
         match error {
-            ResolveError::Usage { .. } => Self::usage(message),
-            ResolveError::CqueryFailed { .. }
-            | ResolveError::NoArtifact { .. }
-            | ResolveError::InfoFailed { .. }
-            | ResolveError::MissingArtifact { .. }
-            | ResolveError::MissingOutput { .. }
-            | ResolveError::EnvWrite { .. } => Self::infra(message),
+            ResolveError::Usage { detail: _ } => Self::usage(message),
+            ResolveError::CqueryFailed {
+                label: _,
+                detail: _,
+            }
+            | ResolveError::NoArtifact { label: _ }
+            | ResolveError::InfoFailed { key: _, detail: _ }
+            | ResolveError::MissingArtifact { label: _, path: _ }
+            | ResolveError::MissingOutput { label: _, path: _ }
+            | ResolveError::EnvWrite {
+                var: _,
+                path: _,
+                detail: _,
+            } => Self::infra(message),
         }
     }
 }
@@ -100,12 +107,22 @@ const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
 
 fn run_detail(bin: &Path, error: &RunError) -> String {
     match error {
-        RunError::Spawn { source, .. } => {
+        RunError::Spawn { source, command: _ } => {
             format!("could not run {}: {source}", bin.display())
         }
-        other @ (RunError::TimedOut { .. }
-        | RunError::OutputTooLarge { .. }
-        | RunError::Failed { .. }) => other.to_string(),
+        other @ (RunError::TimedOut {
+            command: _,
+            timeout: _,
+        }
+        | RunError::OutputTooLarge {
+            command: _,
+            limit: _,
+        }
+        | RunError::Failed {
+            code: _,
+            command: _,
+            stderr: _,
+        }) => other.to_string(),
     }
 }
 
@@ -289,7 +306,7 @@ pub fn join_under(root: &str, rel: &str) -> PathBuf {
 
 fn stays_under_root(rel: &str) -> bool {
     !rel.starts_with(['/', '\\'])
-        && !rel.as_bytes().get(1).is_some_and(|second| *second == b':')
+        && rel.as_bytes().get(1).is_none_or(|second| *second != b':')
         && rel.split(['/', '\\']).all(|part| part != "..")
 }
 
@@ -335,7 +352,7 @@ pub fn append_env_file(env_file: &Path, line: &str) -> io::Result<()> {
         .open(env_file)?;
     let mut entry = String::with_capacity(line.len() + 1);
     if handle.metadata()?.len() > 0 {
-        let mut last = [0_u8; 1];
+        let mut last = [0u8; 1];
         let _unused1 = handle.seek(SeekFrom::End(-1))?;
         handle.read_exact(&mut last)?;
         if last != *b"\n" {

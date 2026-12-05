@@ -51,7 +51,7 @@ mod tests {
         let (sandbox, root) = repo();
         dx_test_scratch::write(&root, "e2e/.dx/bazelrc", "").expect("write");
         let (code, output) = run(sandbox.path(), &root);
-        assert_eq!(code, 0_i32, "{output}");
+        assert_eq!(code, 0i32, "{output}");
     }
 
     #[test]
@@ -59,7 +59,7 @@ mod tests {
         let (sandbox, root) = repo();
         dx_test_scratch::write(&root, "e2e/MODULE.bazel", "changed\n").expect("write");
         let (code, output) = run(sandbox.path(), &root);
-        assert_eq!(code, 1_i32, "{output}");
+        assert_eq!(code, 1i32, "{output}");
         assert!(output.contains("::error::e2e changed"), "{output}");
         assert!(output.contains("MODULE.bazel"), "{output}");
     }
@@ -69,7 +69,7 @@ mod tests {
         let (sandbox, root) = repo();
         dx_test_scratch::write(&root, "e2e/third_party/new.patch", "").expect("write");
         let (code, output) = run(sandbox.path(), &root);
-        assert_eq!(code, 1_i32, "{output}");
+        assert_eq!(code, 1i32, "{output}");
         assert!(output.contains("third_party/new.patch"), "{output}");
     }
 
@@ -78,6 +78,6 @@ mod tests {
         let (sandbox, root) = repo();
         dx_test_scratch::write(&root, "elsewhere.txt", "").expect("write");
         let (code, output) = run(sandbox.path(), &root);
-        assert_eq!(code, 0_i32, "{output}");
+        assert_eq!(code, 0i32, "{output}");
     }
 }

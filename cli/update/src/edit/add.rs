@@ -63,16 +63,27 @@ impl From<EditError> for AddError {
             EditError::UnsupportedManifest { manifest, reason } => {
                 Self::UnsupportedManifest { manifest, reason }
             }
-            other @ (EditError::Hubs { .. }
+            other @ (EditError::Hubs { detail: _ }
             | EditError::Empty
-            | EditError::UnknownSelector { .. }
-            | EditError::InvalidPackage { .. }
-            | EditError::BareSet { .. }
-            | EditError::NotAPackage { .. }
-            | EditError::NotFound { .. }
-            | EditError::Ambiguous { .. }
-            | EditError::NeedsSha { .. }
-            | EditError::PinsUnresolved { .. }
+            | EditError::UnknownSelector { selector: _ }
+            | EditError::InvalidPackage {
+                set: _,
+                package: _,
+                reason: _,
+            }
+            | EditError::BareSet { set: _ }
+            | EditError::NotAPackage { target: _ }
+            | EditError::NotFound {
+                manifest: _,
+                package: _,
+            }
+            | EditError::Ambiguous {
+                manifest: _,
+                package: _,
+                count: _,
+            }
+            | EditError::NeedsSha { package: _, tag: _ }
+            | EditError::PinsUnresolved { package: _ }
             | EditError::Version(_)) => Self::Update(other),
         }
     }
@@ -124,13 +135,21 @@ impl AddRequest {
     #[inline]
     pub fn plan_insert(&self, content: &str) -> Result<String, AddError> {
         match self.as_request().plan_edit(content) {
-            Ok(_) | Err(EditError::Ambiguous { .. }) => {
+            Ok(_)
+            | Err(EditError::Ambiguous {
+                manifest: _,
+                package: _,
+                count: _,
+            }) => {
                 return Err(AddError::Declared {
                     selector: self.selector.clone(),
                     manifest: self.target_manifest().to_owned(),
                 });
             }
-            Err(EditError::NotFound { .. }) => {}
+            Err(EditError::NotFound {
+                manifest: _,
+                package: _,
+            }) => {}
             Err(other) => return Err(other.into()),
         }
         let manifest = self.target_manifest();

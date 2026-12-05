@@ -104,7 +104,13 @@ mod tests {
     fn spdx_collects_lock_flags() {
         let go_manifest = Ecosystem::Go.manifest_name();
         let Ok(Invocation::Spdx {
-            inventory, locks, ..
+            inventory,
+            locks,
+            dst: _,
+            package: _,
+            runtimes: _,
+            src: _,
+            supplier: _,
         }) = parse(&argv_of(&[
             PROG,
             "spdx",
@@ -179,7 +185,13 @@ mod tests {
                 runtimes: None,
             })
         );
-        let Ok(Invocation::Notice { texts, .. }) = parse(&argv_of(&[
+        let Ok(Invocation::Notice {
+            texts,
+            dst: _,
+            manifest: _,
+            root: _,
+            runtimes: _,
+        }) = parse(&argv_of(&[
             PROG,
             "notice",
             "manifest",
@@ -187,7 +199,8 @@ mod tests {
             "//demo:root",
             "a.txt",
             "b.txt",
-        ])) else {
+        ]))
+        else {
             panic!("multi-text notice argv parses");
         };
         assert_eq!(texts, vec![PathBuf::from("a.txt"), PathBuf::from("b.txt")]);
@@ -398,7 +411,10 @@ mod tests {
         assert!(
             matches!(
                 error,
-                ToolError::Bcr(crate::BcrError::Io(PathIoError::Write { .. }))
+                ToolError::Bcr(crate::BcrError::Io(PathIoError::Write {
+                    path: _,
+                    source: _
+                }))
             ),
             "got {error:?}"
         );
@@ -540,8 +556,21 @@ impl Invocation {
                 module: _,
                 version: _,
             }
-            | Self::Notice { ref dst, .. }
-            | Self::Inventory { ref dst, .. } => dst,
+            | Self::Notice {
+                ref dst,
+                manifest: _,
+                root: _,
+                runtimes: _,
+                texts: _,
+            }
+            | Self::Inventory {
+                ref dst,
+                licenses: _,
+                lock: _,
+                runtimes: _,
+                shipped: _,
+                texts: _,
+            } => dst,
         }
     }
 }
@@ -745,11 +774,40 @@ fn usage_for(error: &ParseError) -> i32 {
 
 fn kind_name(invocation: &Invocation) -> &'static str {
     match invocation {
-        Invocation::Spdx { .. } => "spdx",
-        Invocation::Provenance { .. } => "provenance",
-        Invocation::BcrSource { .. } => "bcr-source",
-        Invocation::Notice { .. } => "notice",
-        Invocation::Inventory { .. } => "inventory",
+        Invocation::Spdx {
+            dst: _,
+            inventory: _,
+            locks: _,
+            package: _,
+            runtimes: _,
+            src: _,
+            supplier: _,
+        } => "spdx",
+        Invocation::Provenance {
+            builder: _,
+            dst: _,
+            src: _,
+        } => "provenance",
+        Invocation::BcrSource {
+            dst: _,
+            module: _,
+            version: _,
+        } => "bcr-source",
+        Invocation::Notice {
+            dst: _,
+            manifest: _,
+            root: _,
+            runtimes: _,
+            texts: _,
+        } => "notice",
+        Invocation::Inventory {
+            dst: _,
+            licenses: _,
+            lock: _,
+            runtimes: _,
+            shipped: _,
+            texts: _,
+        } => "inventory",
     }
 }
 

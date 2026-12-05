@@ -309,7 +309,7 @@ pub(super) fn execute_config(
 
 #[cfg(test)]
 mod tests {
-    use super::super;
+
     use super::*;
     use crate::adopt::test_support::{env, events_of_kind, invocation, json_events};
     use dx_adopt::ownership;
@@ -445,8 +445,8 @@ mod tests {
         assert_ne!(run(scratch.path(), &["config", "override", "hlint"]).0, 0);
     }
 
-    fn assert_json_lines(out: &str) -> Vec<serde_json::Value> {
-        let lines: Vec<serde_json::Value> = out
+    fn assert_json_lines(out: &str) -> Vec<Value> {
+        let lines: Vec<Value> = out
             .lines()
             .map(|line| {
                 serde_json::from_str(line).unwrap_or_else(|error| panic!("{line:?}: {error}"))

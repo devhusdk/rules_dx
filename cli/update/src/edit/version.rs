@@ -294,11 +294,11 @@ mod tests {
             assert!(matches!(parse(set, ""), Err(VersionError::Empty)));
             assert!(matches!(
                 parse(set, "not-a-version!!!"),
-                Err(VersionError::InvalidSemver { .. })
+                Err(VersionError::InvalidSemver { set: _, version: _ })
             ));
             assert!(matches!(
                 parse(set, "1.2"),
-                Err(VersionError::InvalidSemver { .. })
+                Err(VersionError::InvalidSemver { set: _, version: _ })
             ));
         }
     }
@@ -350,11 +350,11 @@ mod tests {
         ));
         assert!(matches!(
             parse(UpdateSet::GithubActions, "bad tag"),
-            Err(VersionError::InvalidGit { .. })
+            Err(VersionError::InvalidGit { set: _, version: _ })
         ));
         assert!(matches!(
             parse(UpdateSet::GithubActions, "owner/repo"),
-            Err(VersionError::InvalidGit { .. })
+            Err(VersionError::InvalidGit { set: _, version: _ })
         ));
     }
 

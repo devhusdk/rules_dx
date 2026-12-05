@@ -66,7 +66,8 @@ mod tests {
     }
 
     fn dynamic(path: &Path) -> Dynamic {
-        let data = fs::read(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+        let data =
+            fs::read(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
         let file = ElfFile64::<object::Endianness>::parse(&*data).expect("parse ELF");
         let endian = file.endian();
         let sections = file
@@ -112,9 +113,9 @@ mod tests {
             .map(|symbol| symbol.name().expect("symbol name").to_owned())
             .collect();
         Dynamic {
-            soname,
-            needed,
             exports,
+            needed,
+            soname,
             versions,
         }
     }
@@ -221,7 +222,8 @@ mod tests {
         let (Some(path), 1) = (loaded.first(), loaded.len()) else {
             panic!("expected one libjulia-internal, loaded {loaded:?}");
         };
-        let resolved = fs::canonicalize(path).unwrap_or_else(|error| panic!("resolve {path}: {error}"));
+        let resolved =
+            fs::canonicalize(path).unwrap_or_else(|error| panic!("resolve {path}: {error}"));
         let julia_exe = fs::canonicalize(&julia).expect("resolve toolchain julia");
         let root = julia_exe
             .parent()

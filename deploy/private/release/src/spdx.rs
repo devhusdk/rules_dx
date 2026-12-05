@@ -1,4 +1,4 @@
-pub use dx_sbom::{
+pub(crate) use dx_sbom::{
     DOCUMENT_ID, Document, NOASSERTION, SHA256, SPDX_VERSION, SpdxChecksum, SpdxDocument,
     SpdxExternalRef, SpdxFile, SpdxPackage, contains, describes, license_error, purl_name,
     purl_version, sha256_of,
@@ -41,9 +41,13 @@ impl fmt::Display for SpdxError {
     }
 }
 
-impl std::error::Error for SpdxError {}
+impl core::error::Error for SpdxError {}
 
-pub fn document_error(document: &SpdxDocument, base: &str, digest: &str) -> Result<(), SpdxError> {
+pub(crate) fn document_error(
+    document: &SpdxDocument,
+    base: &str,
+    digest: &str,
+) -> Result<(), SpdxError> {
     if document.version != SPDX_VERSION {
         return Err(SpdxError::Version);
     }
@@ -170,13 +174,16 @@ mod tests {
         let doc = document("artifact.bin", digest);
         assert!(document_error(&doc, "artifact.bin", digest).is_ok());
         let err = document_error(&doc, "artifact.bin", "0").expect_err("wrong digest");
-        assert!(matches!(err, SpdxError::FileDigest { .. }), "{err:?}");
+        assert!(
+            matches!(err, SpdxError::FileDigest { digest: _, base: _ }),
+            "{err:?}"
+        );
         assert_eq!(
             err.to_string(),
             "sbom SPDX missing artifact digest 0 for file artifact.bin"
         );
         let err = document_error(&doc, "other.bin", digest).expect_err("wrong file");
-        assert!(matches!(err, SpdxError::NoFile { .. }), "{err:?}");
+        assert!(matches!(err, SpdxError::NoFile { base: _ }), "{err:?}");
         assert_eq!(
             err.to_string(),
             "sbom SPDX does not name artifact other.bin"

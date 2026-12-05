@@ -132,7 +132,7 @@ impl RealBackend {
                 Some(KubeconformTarget {
                     reported,
                     file: absolute,
-                    documents: std::slice::from_ref(document),
+                    documents: core::slice::from_ref(document),
                 })
             })
             .collect();

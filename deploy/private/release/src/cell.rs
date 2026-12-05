@@ -1023,10 +1023,7 @@ fn note_layout(
     exe: &Path,
     verdicts: &mut Verdicts,
 ) {
-    let have: BTreeSet<String> = listing
-        .iter()
-        .map(|&(ref entry, _, _)| entry.clone())
-        .collect();
+    let have: BTreeSet<String> = listing.iter().map(|(entry, _, _)| entry.clone()).collect();
     let want: BTreeSet<String> = ["LICENSE", "NOTICE", "IDENTITY.txt", cell.exe.as_str()]
         .into_iter()
         .chain(cell.runtime.iter().map(String::as_str))
@@ -1267,7 +1264,7 @@ fn rename_with_retry(
     first_backoff: Duration,
 ) -> io::Result<()> {
     let mut backoff = first_backoff;
-    let mut attempt = 1_u32;
+    let mut attempt = 1u32;
     loop {
         match fs::rename(from, to) {
             Err(_) if attempt < attempts && !to.exists() => {
@@ -1294,7 +1291,7 @@ fn differing_members(inputs: &QualifyInputs) -> String {
     };
     let mut names = Vec::new();
     for &(ref member, mode, ref digest) in &first {
-        match second.iter().find(|&&(ref other, _, _)| other == member) {
+        match second.iter().find(|&(other, _, _)| other == member) {
             None => names.push(format!("{member} (missing from rebuild)")),
             Some(&(_, other_mode, ref other)) if other != digest || other_mode != mode => {
                 names.push(member.clone());
@@ -1302,8 +1299,8 @@ fn differing_members(inputs: &QualifyInputs) -> String {
             Some(_) => {}
         }
     }
-    for &(ref member, _, _) in &second {
-        if !first.iter().any(|&(ref other, _, _)| other == member) {
+    for (member, _, _) in &second {
+        if !first.iter().any(|(other, _, _)| other == member) {
             names.push(format!("{member} (only in rebuild)"));
         }
     }
@@ -1796,8 +1793,8 @@ pub fn qualify_main(args: &[String], runner: &dyn Runner) -> Result<CellRecord, 
 pub fn render_verification(verification: &Verification) -> String {
     let mut lines: Vec<String> = Vec::new();
     for outcome in &verification.cells {
-        match outcome.record.as_ref().filter(|_| outcome.qualified()) {
-            Some(record) => lines.push(format!(
+        if let Some(record) = outcome.record.as_ref().filter(|_| outcome.qualified()) {
+            lines.push(format!(
                 "{} qualified {} sha256 {} sha {} version {} job {} run {}\n",
                 record.cell,
                 record.archive.name,
@@ -1806,12 +1803,11 @@ pub fn render_verification(verification: &Verification) -> String {
                 record.version,
                 record.job,
                 record.run_id
-            )),
-            None => {
-                lines.push(format!("{} rejected\n", outcome.cell));
-                for reason in &outcome.reasons {
-                    lines.push(format!("  {reason}\n"));
-                }
+            ))
+        } else {
+            lines.push(format!("{} rejected\n", outcome.cell));
+            for reason in &outcome.reasons {
+                lines.push(format!("  {reason}\n"));
             }
         }
     }
@@ -1868,4 +1864,4 @@ pub fn version_main(args: &[String], runner: &dyn Runner) -> Result<String, Cell
 
 #[cfg(test)]
 #[path = "cell_tests.rs"]
-pub(in crate) mod tests;
+pub(crate) mod tests;

@@ -1,6 +1,6 @@
 use crate::vuln::VersionScope;
+use core::str::FromStr as _;
 use pep440_rs::Version;
-use core::str::FromStr;
 
 fn clause(part: &str) -> Option<(&str, Version)> {
     let part_trimmed = part.trim();
@@ -18,7 +18,7 @@ fn single_exact_clause(scope: &str) -> bool {
 }
 
 #[must_use]
-pub(in crate) fn pypi_assess(scope: &str, version: &str) -> VersionScope {
+pub(crate) fn pypi_assess(scope: &str, version: &str) -> VersionScope {
     let scope_trimmed = scope.trim();
     if scope_trimmed.is_empty() {
         return VersionScope::Unaffected;
@@ -58,6 +58,6 @@ pub(in crate) fn pypi_assess(scope: &str, version: &str) -> VersionScope {
 #[must_use]
 /// Pypi in scope.
 #[inline]
-pub fn pypi_in_scope(scope: &str, version: &str) -> bool {
+pub(crate) fn pypi_in_scope(scope: &str, version: &str) -> bool {
     pypi_assess(scope, version) == VersionScope::Affected
 }

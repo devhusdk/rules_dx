@@ -179,8 +179,7 @@ pub fn plan_fresh_files(module: &str) -> Vec<ScaffoldFile> {
                 Ownership::Lines,
                 "MODULE.bazel",
                 &format!(
-                    "module(name = \"{module}\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n",
-                    DX_VERSION
+                    "module(name = \"{module}\")\n\nbazel_dep(name = \"rules_dx\", version = \"{DX_VERSION}\")\n"
                 ),
             ),
             kind: FileKind::WriteOnce,
@@ -330,8 +329,7 @@ mod tests {
         assert_eq!(module.path, "MODULE.bazel");
         assert!(!module.content.contains("include("));
         assert!(module.content.contains(&format!(
-            "bazel_dep(name = \"rules_dx\", version = \"{}\")",
-            DX_VERSION
+            "bazel_dep(name = \"rules_dx\", version = \"{DX_VERSION}\")"
         )));
         assert!(
             module

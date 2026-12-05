@@ -503,7 +503,7 @@ fn a_broken_archive_fails() {
     );
     let left: Vec<_> = std::fs::read_dir(&out_dir).unwrap().collect();
     assert!(left.is_empty(), "left {left:?}");
-    assert_eq!(fake.log(), [] as [std::string::String; 0]);
+    assert_eq!(fake.log(), [] as [String; 0]);
 }
 
 #[test]

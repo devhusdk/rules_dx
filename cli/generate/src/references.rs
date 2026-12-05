@@ -3,12 +3,12 @@ use std::collections::BTreeSet;
 use crate::GenerateError;
 use crate::tools_gen::ToolConfig;
 
-pub struct Reference {
+pub(crate) struct Reference {
     pub export: Option<String>,
     pub label: String,
 }
 
-pub fn targets(config: &ToolConfig, text: &str) -> Vec<String> {
+pub(crate) fn targets(config: &ToolConfig, text: &str) -> Vec<String> {
     config
         .references
         .iter()
@@ -47,7 +47,7 @@ pub fn dx_paths(text: &str) -> Vec<String> {
     out
 }
 
-pub fn resolve(
+pub(crate) fn resolve(
     config: &ToolConfig,
     file: &str,
     text: &str,
@@ -177,7 +177,7 @@ mod tests {
     fn dx_paths_finds_each_dx_token_once() {
         let text = "export { default } from \"./.dx/config/eslint/extra.mjs\";\n\
                     extend = '.dx/config/ruff/base.toml' # .dx/config/ruff/base.toml\n\
-                    other.dx/x ../.dx/up é.dx/pins";
+                    other.dx/x ../.dx/up \u{e9}.dx/pins";
         assert_eq!(
             super::dx_paths(text),
             [

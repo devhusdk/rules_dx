@@ -3,7 +3,6 @@
 #[cfg(test)]
 mod tests {
 
-    use Path;
     use core::cell::RefCell;
     use std::fs;
 

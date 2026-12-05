@@ -31,7 +31,7 @@ pub(crate) fn print(args: &[String]) -> Result<(), String> {
         .or_else(|| env::current_dir().ok())
         .unwrap_or_default();
     let mut failures = Vec::new();
-    let mut without_log = 0_usize;
+    let mut without_log = 0usize;
     for pair in pairs {
         let [kind, location] = pair.each_ref();
         let bep_path = Path::new(location);
@@ -85,7 +85,7 @@ fn bep_failures(path: &Path, workspace: &Path) -> Result<(Vec<Failure>, usize), 
         .filter(|result| result.status.as_deref() != Some("PASSED"))
         .collect();
     let mut found = Vec::new();
-    let mut without_log = 0_usize;
+    let mut without_log = 0usize;
     for result in &failing {
         let Some(log) = result.files.iter().find(|output| output.name == "test.log") else {
             without_log = without_log.saturating_add(1);
@@ -245,7 +245,7 @@ mod tests {
     fn render_groups_the_tail_and_fences_workflow_commands() {
         let dir = dx_test_scratch::scratch("test_log_tails").expect("scratch");
         let log = dir.path().join("test.log");
-        let lines: Vec<String> = (1_u32..=100_u32).map(|n| format!("line {n}")).collect();
+        let lines: Vec<String> = (1u32..=100u32).map(|n| format!("line {n}")).collect();
         fs::write(&log, format!("{}\n::endgroup::\n", lines.join("\n"))).expect("log");
         let text = rendered(
             &[Failure {

@@ -3,19 +3,19 @@ use std::ffi::{OsStr, OsString};
 use std::path::Path;
 use std::process::Command;
 
-pub const PREFIX: &str = "conda-ocaml-";
+pub(crate) const PREFIX: &str = "conda-ocaml-";
 
 const LINKING: [&str; 3] = ["cc", "mkdll", "mkexe"];
 
-pub const TOOLS: [&str; 7] = ["ar", "as", "cc", "ld", "mkdll", "mkexe", "ranlib"];
+pub(crate) const TOOLS: [&str; 7] = ["ar", "as", "cc", "ld", "mkdll", "mkexe", "ranlib"];
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Plan {
+pub(crate) struct Plan {
     pub program: String,
     pub args: Vec<OsString>,
 }
 
-pub fn tool_of(program: &str) -> Result<&'static str, String> {
+pub(crate) fn tool_of(program: &str) -> Result<&'static str, String> {
     let stem = Path::new(program)
         .file_stem()
         .and_then(|stem| stem.to_str())
@@ -30,7 +30,7 @@ fn set(env: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
     env(name).filter(|value| !value.trim().is_empty())
 }
 
-pub fn plan(
+pub(crate) fn plan(
     tool: &str,
     env: &dyn Fn(&str) -> Option<String>,
     args: Vec<OsString>,
@@ -78,7 +78,7 @@ pub fn plan(
     })
 }
 
-pub fn run(program: &OsStr, args: Vec<OsString>) -> Result<i32, String> {
+pub(crate) fn run(program: &OsStr, args: Vec<OsString>) -> Result<i32, String> {
     let tool = tool_of(&program.to_string_lossy())?;
     let planned = plan(tool, &|name| env::var(name).ok(), args)?;
     let status = Command::new(&planned.program)

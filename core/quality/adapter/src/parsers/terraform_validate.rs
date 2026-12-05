@@ -141,7 +141,10 @@ pub fn parse_terraform_init(
                 }
             }
             Diagnostic::Unlocated { error: true, text } => unlocated.push(text),
-            Diagnostic::Unlocated { error: false, .. } => {}
+            Diagnostic::Unlocated {
+                error: false,
+                text: _,
+            } => {}
         }
     }
     match code {
@@ -212,12 +215,12 @@ pub fn parse_terraform_validate(
         ));
     }
     let mut findings = Vec::new();
-    let mut errors = 0_u64;
+    let mut errors = 0u64;
     for diag in diagnostics {
         match diagnostic(diag, "validate", dir, known)? {
             Diagnostic::Located(found) => {
                 if found.finding.severity == ToolSeverity::Error {
-                    errors += 1_u64;
+                    errors += 1u64;
                 }
                 findings.push(found);
             }
@@ -227,7 +230,10 @@ pub fn parse_terraform_validate(
                     format!("validate failed outside any file: {}", clip(&text)),
                 ));
             }
-            Diagnostic::Unlocated { error: false, .. } => {}
+            Diagnostic::Unlocated {
+                error: false,
+                text: _,
+            } => {}
         }
     }
     if errors != error_count {
@@ -267,7 +273,7 @@ mod tests {
     #[test]
     fn clean_validate_is_empty() {
         let out = validate_json(true, 0, "");
-        let found = parse_terraform_validate(out.as_bytes(), Some(0_i32), dir(), KNOWN).unwrap();
+        let found = parse_terraform_validate(out.as_bytes(), Some(0i32), dir(), KNOWN).unwrap();
         assert!(found.is_empty(), "{found:?}");
     }
 
@@ -282,7 +288,7 @@ mod tests {
                 Some("main.tf"),
             ),
         );
-        let found = parse_terraform_validate(out.as_bytes(), Some(1_i32), dir(), KNOWN).unwrap();
+        let found = parse_terraform_validate(out.as_bytes(), Some(1i32), dir(), KNOWN).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "/s/main.tf");
         assert_eq!(found[0].finding.start, TextPosition { line: 3, column: 5 });
@@ -307,7 +313,7 @@ mod tests {
             1,
             &diag("error", "Unsupported argument", Some("main.tf")),
         );
-        let found = parse_terraform_validate(out.as_bytes(), Some(1_i32), dir(), KNOWN).unwrap();
+        let found = parse_terraform_validate(out.as_bytes(), Some(1i32), dir(), KNOWN).unwrap();
         assert_eq!(found[0].finding.message, "Unsupported argument: more");
     }
 
@@ -315,7 +321,7 @@ mod tests {
     fn parent_relative_filename_is_normalised() {
         let out = validate_json(false, 1, &diag("error", "bad", Some("../child/main.tf")));
         let found =
-            parse_terraform_validate(out.as_bytes(), Some(1_i32), Path::new("/s/other"), KNOWN)
+            parse_terraform_validate(out.as_bytes(), Some(1i32), Path::new("/s/other"), KNOWN)
                 .unwrap();
         assert_eq!(found[0].file, "/s/child/main.tf");
     }
@@ -324,8 +330,8 @@ mod tests {
     fn unknown_file_is_rejected() {
         let out = validate_json(false, 1, &diag("error", "bad", Some("nope.tf")));
         assert!(matches!(
-            parse_terraform_validate(out.as_bytes(), Some(1_i32), dir(), KNOWN),
-            Err(ParseError::UnknownFile { .. })
+            parse_terraform_validate(out.as_bytes(), Some(1i32), dir(), KNOWN),
+            Err(ParseError::UnknownFile { tool: _, path: _ })
         ));
     }
 
@@ -333,7 +339,7 @@ mod tests {
     fn rangeless_error_fails_the_run() {
         let out = validate_json(false, 1, &diag("error", "Module not installed", None));
         assert!(
-            parse_terraform_validate(out.as_bytes(), Some(1_i32), dir(), KNOWN)
+            parse_terraform_validate(out.as_bytes(), Some(1i32), dir(), KNOWN)
                 .err()
                 .is_some()
         );
@@ -342,7 +348,7 @@ mod tests {
     #[test]
     fn rangeless_warning_is_dropped() {
         let out = validate_json(true, 0, &diag("warning", "Deprecated", None));
-        let found = parse_terraform_validate(out.as_bytes(), Some(0_i32), dir(), KNOWN).unwrap();
+        let found = parse_terraform_validate(out.as_bytes(), Some(0i32), dir(), KNOWN).unwrap();
         assert!(found.is_empty(), "{found:?}");
     }
 
@@ -350,13 +356,13 @@ mod tests {
     fn exit_code_must_agree_with_valid() {
         let out = validate_json(true, 0, "");
         assert!(
-            parse_terraform_validate(out.as_bytes(), Some(1_i32), dir(), KNOWN)
+            parse_terraform_validate(out.as_bytes(), Some(1i32), dir(), KNOWN)
                 .err()
                 .is_some()
         );
         let out = validate_json(false, 1, &diag("error", "bad", Some("main.tf")));
         assert!(
-            parse_terraform_validate(out.as_bytes(), Some(0_i32), dir(), KNOWN)
+            parse_terraform_validate(out.as_bytes(), Some(0i32), dir(), KNOWN)
                 .err()
                 .is_some()
         );
@@ -371,7 +377,7 @@ mod tests {
     fn unknown_major_version_is_rejected() {
         let out = validate_json(true, 0, "").replace("\"1.0\"", "\"2.0\"");
         assert!(
-            parse_terraform_validate(out.as_bytes(), Some(0_i32), dir(), KNOWN)
+            parse_terraform_validate(out.as_bytes(), Some(0i32), dir(), KNOWN)
                 .err()
                 .is_some()
         );
@@ -380,7 +386,7 @@ mod tests {
     #[test]
     fn non_json_validate_output_is_rejected() {
         assert!(
-            parse_terraform_validate(b"Success!", Some(0_i32), dir(), KNOWN)
+            parse_terraform_validate(b"Success!", Some(0i32), dir(), KNOWN)
                 .err()
                 .is_some()
         );
@@ -400,14 +406,14 @@ mod tests {
     #[test]
     fn clean_init_ignores_other_line_types() {
         let out = r#"{"@level":"info","@message":"Terraform has been successfully initialized!","type":"init_output"}"#;
-        let found = parse_terraform_init(out.as_bytes(), b"", Some(0_i32), dir(), KNOWN).unwrap();
+        let found = parse_terraform_init(out.as_bytes(), b"", Some(0i32), dir(), KNOWN).unwrap();
         assert!(found.is_empty(), "{found:?}");
     }
 
     #[test]
     fn init_syntax_error_is_a_finding() {
         let out = init_line("Argument or block definition required", Some("main.tf"));
-        let found = parse_terraform_init(out.as_bytes(), b"", Some(1_i32), dir(), KNOWN).unwrap();
+        let found = parse_terraform_init(out.as_bytes(), b"", Some(1i32), dir(), KNOWN).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "/s/main.tf");
         assert_eq!(found[0].finding.rule_id, "init");
@@ -420,14 +426,14 @@ mod tests {
             init_line("Invalid expression", Some("main.tf")),
             init_line("Terraform encountered problems during initialisation", None)
         );
-        let found = parse_terraform_init(out.as_bytes(), b"", Some(1_i32), dir(), KNOWN).unwrap();
+        let found = parse_terraform_init(out.as_bytes(), b"", Some(1i32), dir(), KNOWN).unwrap();
         assert_eq!(found.len(), 1);
     }
 
     #[test]
     fn init_missing_provider_fails_the_run() {
         let out = init_line("Failed to query available provider packages", None);
-        let err = parse_terraform_init(out.as_bytes(), b"", Some(1_i32), dir(), KNOWN).unwrap_err();
+        let err = parse_terraform_init(out.as_bytes(), b"", Some(1i32), dir(), KNOWN).unwrap_err();
         assert!(
             err.to_string()
                 .contains("Failed to query available provider")
@@ -436,14 +442,14 @@ mod tests {
 
     #[test]
     fn init_failure_without_diagnostics_reports_stderr() {
-        let err = parse_terraform_init(b"", b"boom\n", Some(1_i32), dir(), KNOWN).unwrap_err();
+        let err = parse_terraform_init(b"", b"boom\n", Some(1i32), dir(), KNOWN).unwrap_err();
         assert!(err.to_string().contains("boom"));
     }
 
     #[test]
     fn init_non_json_line_is_rejected() {
         assert!(
-            parse_terraform_init(b"not json\n", b"", Some(0_i32), dir(), KNOWN)
+            parse_terraform_init(b"not json\n", b"", Some(0i32), dir(), KNOWN)
                 .err()
                 .is_some()
         );

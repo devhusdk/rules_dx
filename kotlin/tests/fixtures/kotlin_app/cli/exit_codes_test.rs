@@ -44,14 +44,14 @@ mod tests {
     #[test]
     fn bundled_grades_are_found_from_any_directory() {
         let run = grades().run(&["ranks"], None);
-        assert_eq!(run.status.code(), Some(0_i32), "{}", stderr(&run));
+        assert_eq!(run.status.code(), Some(0i32), "{}", stderr(&run));
         assert_eq!(stdout(&run), "1 cy 96.7 A\n2 ada 91.7 A\n3 bo 72.3 C\n");
     }
 
     #[test]
     fn relative_file_resolves_against_the_invoking_directory() {
         let run = grades().run_beside("GRADES_JSON", &["--file", "grades.json", "letters"]);
-        assert_eq!(run.status.code(), Some(0_i32), "{}", stderr(&run));
+        assert_eq!(run.status.code(), Some(0i32), "{}", stderr(&run));
         assert_eq!(stdout(&run), "A cy ada\nC bo\n");
     }
 }

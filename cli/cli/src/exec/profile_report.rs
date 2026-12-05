@@ -121,16 +121,16 @@ mod tests {
     #[test]
     fn report_json_carries_the_same_numbers() {
         let value = build(TRACE, Some(cache()), None).expect("report").json();
-        assert_eq!(value["cache"]["hit_percent"], 80_i32);
-        assert_eq!(value["cache"]["actions"], 10_i32);
+        assert_eq!(value["cache"]["hit_percent"], 80i32);
+        assert_eq!(value["cache"]["actions"], 10i32);
         assert_eq!(value["bytes_downloaded"], Value::Null);
-        assert_eq!(value["slowest_actions"][0]["micros"], 2_500_000_i32);
+        assert_eq!(value["slowest_actions"][0]["micros"], 2_500_000i32);
         assert_eq!(value["critical_path"][0]["mnemonic"], "CppCompile");
     }
 
     #[test]
     fn report_keeps_only_the_top_items() {
-        let events: Vec<String> = (0_i32..20_i32)
+        let events: Vec<String> = (0i32..20i32)
             .map(|n| format!(r#"{{"cat":"action processing","name":"a{n}","ts":0,"dur":{n}}}"#))
             .collect();
         let trace = format!(r#"{{"traceEvents":[{}]}}"#, events.join(","));
@@ -156,13 +156,13 @@ mod tests {
         });
         let text = report.text();
         assert!(text.contains("wall time 4.2s"), "{text}");
-        assert_eq!(report.json()["wall_micros"], 4_200_000_i32);
-        assert_eq!(report.json()["build_metrics"]["critical_path_ms"], 900_i32);
+        assert_eq!(report.json()["wall_micros"], 4_200_000i32);
+        assert_eq!(report.json()["build_metrics"]["critical_path_ms"], 900i32);
         assert!(text.contains("peak heap 3.0 MB"), "{text}");
         assert!(text.contains("1.5s  CppCompile x7"), "{text}");
         assert_eq!(
             report.json()["build_metrics"]["mnemonics"][0]["cpu_ms"],
-            1500_i32
+            1500i32
         );
     }
 
@@ -203,16 +203,16 @@ mod tests {
     }
 }
 
-use serde::Deserialize;
-use serde_json::{Value, json};
-use std::io::Read as _;
-use std::path::{Path, PathBuf};
 use dx_path::state;
 use dx_path::state::TIMINGS;
 use flate2::read::GzDecoder;
+use serde::Deserialize;
+use serde_json::{Value, json};
 use std::fs;
 use std::io::Error;
 use std::io::ErrorKind;
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 pub(crate) const CODE_PROFILE_REPORT: &str = "timings_report";
@@ -446,8 +446,7 @@ pub(crate) fn prune(workspace: &Path) {
 pub(crate) fn read_trace(path: &Path) -> std::io::Result<String> {
     let bytes = fs::read(path)?;
     if !bytes.starts_with(&[0x1f, 0x8b]) {
-        return String::from_utf8(bytes)
-            .map_err(|error| Error::new(ErrorKind::InvalidData, error));
+        return String::from_utf8(bytes).map_err(|error| Error::new(ErrorKind::InvalidData, error));
     }
     let mut text = String::new();
     GzDecoder::new(bytes.as_slice()).read_to_string(&mut text)?;

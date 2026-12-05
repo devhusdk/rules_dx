@@ -69,7 +69,7 @@ fn good_binary_installs() {
     assert_eq!(std::fs::read(&dest).expect("read"), b"binary");
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let mode = std::fs::metadata(&dest).expect("meta").permissions().mode();
         assert_eq!(mode & 0o777, 0o755);
     }
@@ -308,7 +308,7 @@ fn names(dir: &Path) -> Vec<String> {
 #[cfg(unix)]
 #[test]
 fn read_only_cache_names_the_path() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let server = Server::start();
     server.release(VERSION, ASSET, b"binary", b"binary");
     let cache = tempfile::tempdir().expect("tempdir");
@@ -345,7 +345,7 @@ fn old_staging_files_are_swept_and_fresh_ones_kept() {
     for path in [&old, &fresh, &other] {
         std::fs::write(path, b"partial").expect("write");
     }
-    let two_hours_ago = std::time::SystemTime::now() - std::time::Duration::from_hours(2);
+    let two_hours_ago = std::time::SystemTime::now() - core::time::Duration::from_hours(2);
     for path in [&old, &other] {
         std::fs::File::options()
             .write(true)

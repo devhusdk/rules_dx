@@ -81,15 +81,18 @@ fn colliding_names_stay_unique_and_undocumented_items_are_incomplete() {
 fn rejects_bad_input() {
     assert!(matches!(
         convert(&pages(), "a b", ""),
-        Err(OcamlExtractError::InvalidPackage { .. })
+        Err(OcamlExtractError::InvalidPackage { package: _ })
     ));
     assert!(matches!(
         convert(&[], "geo", ""),
-        Err(OcamlExtractError::NoPublicApi { .. })
+        Err(OcamlExtractError::NoPublicApi { package: _ })
     ));
     let bad = vec![("geo/M".to_owned(), "{".to_owned())];
     let error = convert(&bad, "geo", "").unwrap_err();
-    assert!(matches!(error, OcamlExtractError::Malformed { .. }));
+    assert!(matches!(
+        error,
+        OcamlExtractError::Malformed { key: _, source: _ }
+    ));
     assert!(
         error
             .to_string()

@@ -5,7 +5,7 @@ use std::env;
 use std::fs;
 use std::fs::OpenOptions;
 use std::fs::Permissions;
-use std::io::{self, Write};
+use std::io::{self, Write as _};
 use std::path::Component;
 use std::path::{Path, PathBuf};
 
@@ -15,7 +15,7 @@ pub(crate) struct StageError {
     source: io::Error,
 }
 
-impl fmt::Display for StageError {
+impl Display for StageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "cannot stage {}", self.path.display())
     }
@@ -383,7 +383,7 @@ mod tests {
 
     #[test]
     fn bin_shims_share_usage_and_failure_exit() {
-        assert_eq!(bin_usage("dx_archiver", "<src> <dst>"), 1_i32);
+        assert_eq!(bin_usage("dx_archiver", "<src> <dst>"), 1i32);
         assert_eq!(
             bin_cannot(
                 "dx_archiver",
@@ -391,7 +391,7 @@ mod tests {
                 Path::new("/tmp/out.tar.gz"),
                 "read-only filesystem"
             ),
-            1_i32
+            1i32
         );
     }
 

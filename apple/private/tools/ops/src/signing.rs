@@ -178,7 +178,7 @@ pub fn descendants(dir: &Path) -> Vec<PathBuf> {
 /// Implements macho.
 #[inline]
 pub fn macho(path: &Path) -> bool {
-    use std::io::Read;
+    use std::io::Read as _;
     if is_link(path) || !path.is_file() {
         return false;
     }
@@ -274,11 +274,11 @@ pub fn base64_decode(encoded: &str) -> Option<Vec<u8>> {
             '/' => 63,
             _ => return None,
         };
-        bits = bits << 6 | digit;
+        bits = (bits << 6) | digit;
         count += 6;
         if count >= 8 {
             count -= 8;
-            bytes.push((bits >> count & 0xff) as u8);
+            bytes.push(((bits >> count) & 0xff) as u8);
         }
     }
     Some(bytes)

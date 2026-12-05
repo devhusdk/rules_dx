@@ -25,7 +25,7 @@ pub fn parse_trivy_config(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if code != Some(0_i32) {
+    if code != Some(0i32) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -110,19 +110,18 @@ mod tests {
 
     #[test]
     fn a_clean_run_has_no_results() {
-        let clean = parse_trivy_config(b"{\"SchemaVersion\":2}", b"", Some(0_i32), &["Dockerfile"])
+        let clean = parse_trivy_config(b"{\"SchemaVersion\":2}", b"", Some(0i32), &["Dockerfile"])
             .expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
         let passing = br#"{"Results":[{"Target":"Dockerfile","Misconfigurations":null}]}"#;
-        let actual =
-            parse_trivy_config(passing, b"", Some(0_i32), &["Dockerfile"]).expect("parsed");
+        let actual = parse_trivy_config(passing, b"", Some(0i32), &["Dockerfile"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn misconfigurations_become_findings_with_mapped_severity() {
-        let findings = parse_trivy_config(DIRTY.as_bytes(), b"", Some(0_i32), &["Dockerfile"])
-            .expect("parsed");
+        let findings =
+            parse_trivy_config(DIRTY.as_bytes(), b"", Some(0i32), &["Dockerfile"]).expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "Dockerfile");
         assert_eq!(findings[0].finding.tool_id, "trivy_config");
@@ -138,7 +137,7 @@ mod tests {
     #[test]
     fn medium_is_a_warning() {
         let medium = DIRTY.replace("HIGH", "MEDIUM");
-        let findings = parse_trivy_config(medium.as_bytes(), b"", Some(0_i32), &["Dockerfile"])
+        let findings = parse_trivy_config(medium.as_bytes(), b"", Some(0i32), &["Dockerfile"])
             .expect("parsed");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
     }
@@ -146,23 +145,23 @@ mod tests {
     #[test]
     fn unknown_files_severities_and_exits_are_errors() {
         assert!(
-            parse_trivy_config(DIRTY.as_bytes(), b"", Some(0_i32), &["other"])
+            parse_trivy_config(DIRTY.as_bytes(), b"", Some(0i32), &["other"])
                 .err()
                 .is_some()
         );
         let odd = DIRTY.replace("HIGH", "SEVERE");
         assert!(
-            parse_trivy_config(odd.as_bytes(), b"", Some(0_i32), &["Dockerfile"])
+            parse_trivy_config(odd.as_bytes(), b"", Some(0i32), &["Dockerfile"])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_trivy_config(b"", b"boom", Some(1_i32), &["Dockerfile"])
+            parse_trivy_config(b"", b"boom", Some(1i32), &["Dockerfile"])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_trivy_config(b"not json", b"", Some(0_i32), &["Dockerfile"])
+            parse_trivy_config(b"not json", b"", Some(0i32), &["Dockerfile"])
                 .err()
                 .is_some()
         );

@@ -64,15 +64,13 @@ mod tests {
     }
 
     fn rewrite_cmt(list: &Path, cmt: &str, out: &Path) {
-        let text: String = read(list)
-            .lines()
-            .fold(String::new(), |mut acc, line| {
-                let mut fields = line.split('\t');
-                let kind = fields.next().expect("kind");
-                let source = fields.next().expect("source");
-                let _unused = writeln!(acc, "{kind}\t{source}\t{cmt}");
-                acc
-            });
+        let text: String = read(list).lines().fold(String::new(), |mut acc, line| {
+            let mut fields = line.split('\t');
+            let kind = fields.next().expect("kind");
+            let source = fields.next().expect("source");
+            let _unused = writeln!(acc, "{kind}\t{source}\t{cmt}");
+            acc
+        });
         write(out, &text);
     }
 
@@ -83,7 +81,7 @@ mod tests {
         assert!(
             out.stdout.split_whitespace().last().is_some_and(|token| {
                 let parts: Vec<&str> = token.split('.').collect();
-                parts.len() >= 2_usize && parts.iter().all(|part| part.parse::<u32>().is_ok())
+                parts.len() >= 2usize && parts.iter().all(|part| part.parse::<u32>().is_ok())
             }),
             "unexpected version: {}",
             out.combined()
@@ -177,7 +175,7 @@ mod tests {
     #[test]
     fn config_is_every_lint_of_the_pinned_zanuda_minus_the_documented_exclusions() {
         let all = real_lints();
-        assert!(all.len() > 20_usize, "the lint list did not parse: {all:?}");
+        assert!(all.len() > 20usize, "the lint list did not parse: {all:?}");
         let excluded: BTreeSet<String> = EXCLUDED.iter().map(|entry| entry.0.to_owned()).collect();
         let config = config();
         assert_eq!(

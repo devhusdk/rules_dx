@@ -44,7 +44,7 @@ pub const CONTAINS: &str = "CONTAINS";
 /// CREATED.
 pub const CREATED: &str = "1970-01-01T00:00:00Z";
 
-/// SpdxChecksum.
+/// `SpdxChecksum`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxChecksum {
     /// Algorithm.
@@ -54,7 +54,7 @@ pub struct SpdxChecksum {
     pub value: String,
 }
 
-/// SpdxExternalRef.
+/// `SpdxExternalRef`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxExternalRef {
     /// Category.
@@ -68,7 +68,7 @@ pub struct SpdxExternalRef {
     pub locator: String,
 }
 
-/// SpdxFile.
+/// `SpdxFile`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxFile {
     /// Id.
@@ -82,7 +82,7 @@ pub struct SpdxFile {
     pub checksums: Vec<SpdxChecksum>,
 }
 
-/// SpdxRelationship.
+/// `SpdxRelationship`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxRelationship {
     #[serde(
@@ -108,7 +108,7 @@ pub struct SpdxRelationship {
     pub to: String,
 }
 
-/// SpdxCreationInfo.
+/// `SpdxCreationInfo`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxCreationInfo {
     /// Created.
@@ -117,7 +117,7 @@ pub struct SpdxCreationInfo {
     pub creators: Vec<String>,
 }
 
-/// SpdxPackage.
+/// `SpdxPackage`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxPackage {
     /// Id.
@@ -186,7 +186,7 @@ pub struct SpdxPackage {
     pub external_refs: Vec<SpdxExternalRef>,
 }
 
-/// SpdxDocument.
+/// `SpdxDocument`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxDocument {
     /// Version.

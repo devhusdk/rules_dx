@@ -1,8 +1,8 @@
+use crate::locks;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
-use crate::locks;
 
-pub(in crate) const DUB_SET: &str = "dub";
+pub(crate) const DUB_SET: &str = "dub";
 
 /// Parse dub selections.
 #[inline]

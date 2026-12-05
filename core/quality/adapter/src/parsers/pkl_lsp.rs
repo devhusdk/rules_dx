@@ -42,7 +42,7 @@ pub fn parse_pkl_lsp(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     check_output_size(TOOL, stdout)?;
-    if !matches!(code, Some(0_i32 | 1_i32)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("unexpected exit {}", code_name(code)),
@@ -77,7 +77,7 @@ pub fn parse_pkl_lsp(
             },
         });
     }
-    if findings.is_empty() != (code == Some(0_i32)) {
+    if findings.is_empty() != (code == Some(0i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -100,7 +100,7 @@ mod tests {
 
     #[test]
     fn pkl_lsp_is_clean_on_no_output_and_exit_zero() {
-        let actual = parse_pkl_lsp(b"", Some(0_i32), &FILES).expect("parsed");
+        let actual = parse_pkl_lsp(b"", Some(0i32), &FILES).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
@@ -112,7 +112,7 @@ mod tests {
                 .replace("a.pkl", "b.pkl")
                 .replace("\"severity\":2", "\"severity\":1")
         );
-        let findings = parse_pkl_lsp(two.as_bytes(), Some(1_i32), &FILES).expect("parsed");
+        let findings = parse_pkl_lsp(two.as_bytes(), Some(1i32), &FILES).expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "/s/pkl/a.pkl");
         assert_eq!(findings[0].finding.tool_id, "pkl_lsp");
@@ -129,54 +129,54 @@ mod tests {
 
     #[test]
     fn pkl_lsp_fails_closed() {
-        assert!(parse_pkl_lsp(b"", Some(1_i32), &FILES).err().is_some());
+        assert!(parse_pkl_lsp(b"", Some(1i32), &FILES).err().is_some());
         assert!(
-            parse_pkl_lsp(DIRTY.as_bytes(), Some(0_i32), &FILES)
+            parse_pkl_lsp(DIRTY.as_bytes(), Some(0i32), &FILES)
                 .err()
                 .is_some()
         );
-        assert!(parse_pkl_lsp(b"", Some(2_i32), &FILES).err().is_some());
+        assert!(parse_pkl_lsp(b"", Some(2i32), &FILES).err().is_some());
         assert!(
-            parse_pkl_lsp(DIRTY.as_bytes(), Some(2_i32), &FILES)
+            parse_pkl_lsp(DIRTY.as_bytes(), Some(2i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(parse_pkl_lsp(b"", None, &FILES).err().is_some());
         assert!(
-            parse_pkl_lsp(&DIRTY.as_bytes()[..40], Some(1_i32), &FILES)
+            parse_pkl_lsp(&DIRTY.as_bytes()[..40], Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_pkl_lsp(b"lsp_check: boom", Some(1_i32), &FILES)
+            parse_pkl_lsp(b"lsp_check: boom", Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_pkl_lsp(&[0xff, 0xfe], Some(1_i32), &FILES)
+            parse_pkl_lsp(&[0xff, 0xfe], Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_pkl_lsp(DIRTY.as_bytes(), Some(1_i32), &["/s/other.pkl"])
+            parse_pkl_lsp(DIRTY.as_bytes(), Some(1i32), &["/s/other.pkl"])
                 .err()
                 .is_some()
         );
         let zero = DIRTY.replace("\"col\":5", "\"col\":0");
         assert!(
-            parse_pkl_lsp(zero.as_bytes(), Some(1_i32), &FILES)
+            parse_pkl_lsp(zero.as_bytes(), Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
         let odd = DIRTY.replace("\"severity\":2", "\"severity\":9");
         assert!(
-            parse_pkl_lsp(odd.as_bytes(), Some(1_i32), &FILES)
+            parse_pkl_lsp(odd.as_bytes(), Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
         let extra = DIRTY.replace('}', ",\"x\":1}");
         assert!(
-            parse_pkl_lsp(extra.as_bytes(), Some(1_i32), &FILES)
+            parse_pkl_lsp(extra.as_bytes(), Some(1i32), &FILES)
                 .err()
                 .is_some()
         );

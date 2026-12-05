@@ -9,15 +9,15 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-pub(in crate) const FAILURE_MISSING_FILE: &str = "missing_file";
+pub(crate) const FAILURE_MISSING_FILE: &str = "missing_file";
 
-pub(in crate) const FAILURE_OUTSIDE_SCOPE: &str = "outside_scope";
+pub(crate) const FAILURE_OUTSIDE_SCOPE: &str = "outside_scope";
 
-pub(in crate) const FAILURE_UNREADABLE_FILE: &str = "unreadable_file";
+pub(crate) const FAILURE_UNREADABLE_FILE: &str = "unreadable_file";
 
-pub(in crate) const FAILURE_WRITE_FAILED: &str = "write_failed";
+pub(crate) const FAILURE_WRITE_FAILED: &str = "write_failed";
 
-pub(in crate) const FAILURE_WRITE_MISMATCH: &str = "write_mismatch";
+pub(crate) const FAILURE_WRITE_MISMATCH: &str = "write_mismatch";
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -160,7 +160,7 @@ struct IntendedPayload {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(in crate) enum IntendedResult {
+pub(crate) enum IntendedResult {
     Clean,
     DiffFound,
     Failed,
@@ -289,7 +289,7 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
         }
         _ => {}
     }
-    if !payload.errors.is_empty() && input.bazel_code == 0_i32 {
+    if !payload.errors.is_empty() && input.bazel_code == 0i32 {
         return Err(FinalizeError::Malformed(
             "generation errors reported but gazelle exited successfully".to_owned(),
         ));
@@ -332,7 +332,7 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
                     file.path,
                 )));
             }
-            (&Some(ref content), &None) => file_result::Change::CreateContent(content.clone()),
+            (Some(content), &None) => file_result::Change::CreateContent(content.clone()),
             (&None, original) => {
                 let content = original.clone().unwrap_or_default();
                 let edits = file
@@ -433,7 +433,7 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
         ancestor_owned,
     };
     generation_result::validate(&manifest).map_err(FinalizeError::Invalid)?;
-    Ok(Finalized { manifest, gazelle })
+    Ok(Finalized { gazelle, manifest })
 }
 
 fn gazelle_status(
@@ -442,11 +442,11 @@ fn gazelle_status(
     witnessed_complete: bool,
 ) -> GazelleStatus {
     let explained_diff = input.check
-        && input.bazel_code == 1_i32
+        && input.bazel_code == 1i32
         && input.patch_written
         && result == IntendedResult::DiffFound
         && witnessed_complete;
-    if input.bazel_code == 0_i32 || explained_diff {
+    if input.bazel_code == 0i32 || explained_diff {
         GazelleStatus::Completed
     } else {
         GazelleStatus::Failed(input.bazel_code)
@@ -471,7 +471,7 @@ fn write_checked(workspace: &Path, file: &FileResult) -> (WriteOutcome, &'static
     };
     let unchanged = match (&file.change, &current) {
         (&Some(file_result::Change::CreateContent(_)), &None) => true,
-        (&Some(file_result::Change::Modification(ref modification)), &Some(ref bytes)) => {
+        (&Some(file_result::Change::Modification(ref modification)), Some(bytes)) => {
             *bytes == modification.original_content
         }
         _ => false,
@@ -918,17 +918,17 @@ mod tests {
             .gazelle
         };
         for (mode, result, code, patch, want) in [
-            ("check", "diff_found", 1_i32, true, Completed),
-            ("check", "diff_found", 1_i32, false, Failed(1)),
-            ("check", "clean", 1_i32, true, Failed(1)),
-            ("check", "diff_found", 2_i32, true, Failed(2)),
-            ("check", "diff_found", 2_i32, false, Failed(2)),
-            ("default", "diff_found", 1_i32, true, Failed(1)),
-            ("default", "diff_found", 1_i32, false, Failed(1)),
-            ("check", "clean", 0_i32, false, Completed),
-            ("check", "diff_found", 0_i32, true, Completed),
-            ("default", "clean", 0_i32, false, Completed),
-            ("default", "diff_found", 0_i32, false, Completed),
+            ("check", "diff_found", 1i32, true, Completed),
+            ("check", "diff_found", 1i32, false, Failed(1)),
+            ("check", "clean", 1i32, true, Failed(1)),
+            ("check", "diff_found", 2i32, true, Failed(2)),
+            ("check", "diff_found", 2i32, false, Failed(2)),
+            ("default", "diff_found", 1i32, true, Failed(1)),
+            ("default", "diff_found", 1i32, false, Failed(1)),
+            ("check", "clean", 0i32, false, Completed),
+            ("check", "diff_found", 0i32, true, Completed),
+            ("default", "clean", 0i32, false, Completed),
+            ("default", "diff_found", 0i32, false, Completed),
         ] {
             assert_eq!(
                 status(mode, result, code, patch),
@@ -1022,14 +1022,14 @@ mod tests {
         let applied = generation_result::candidate(file).unwrap();
         assert_ne!(applied, Vec::<u8>::new());
         assert_ne!(applied, modification.original_content);
-        assert!(manifest.files.iter().any(|entry| entry.scope_index > 0_u32));
+        assert!(manifest.files.iter().any(|entry| entry.scope_index > 0u32));
         let first = manifest.ignored_imports.first().expect("ignored imports");
         assert_ne!(first.import, "");
         assert!(
             manifest
                 .ignored_imports
                 .iter()
-                .any(|ignored| ignored.scope_index > 0_u32)
+                .any(|ignored| ignored.scope_index > 0u32)
         );
     }
 

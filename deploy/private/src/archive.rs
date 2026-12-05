@@ -99,7 +99,7 @@ impl<R: BufRead> Read for ZstdFrames<R> {
                 }
                 Err(FrameDecoderError::ReadFrameHeaderError(ReadFrameHeaderError::SkipFrame {
                     length,
-                    ..
+                    magic_number: _,
                 })) => {
                     let skipped = io::copy(
                         &mut (&mut self.source).take(u64::from(length)),
@@ -279,7 +279,7 @@ pub fn archive_tree(members: &[(&str, &[u8], u32)], dst: &Path) -> io::Result<()
 pub(crate) fn zip_archive(members: &[(&str, &[u8], u32)]) -> io::Result<Vec<u8>> {
     let mut writer = dx_archive::ZipWriter::new();
     for name_row in members {
-        let (ref name, data, ref mode) = *name_row;
+        let (name, data, ref mode) = *name_row;
         writer.add_file(name, data, *mode)?;
     }
     writer.finish()
@@ -641,7 +641,10 @@ pub(crate) fn oci_compression(head: &[u8]) -> OciCompression {
     }
 }
 
-pub(crate) fn zstd_multi_frame_reader<R: BufRead>(source: R) -> impl Read {
+pub(crate) fn zstd_multi_frame_reader<R>(source: R) -> impl Read
+where
+    R: BufRead,
+{
     ZstdFrames {
         source,
         decoder: FrameDecoder::new(),
@@ -676,7 +679,7 @@ mod tests {
             &gz[0..10],
             &[0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff]
         );
-        let mut gunzip = GzDecoder::new(&gz[..]);
+        let mut gunzip = GzDecoder::new((&*gz));
         let mut tar = Vec::new();
         let _unused5 = gunzip.read_to_end(&mut tar).expect("decode");
         assert_eq!(tar.len(), RECORDSIZE);
@@ -699,7 +702,7 @@ mod tests {
         archive_file(&plain, &plain_out).expect("archive plain");
         for path in [&exe_out, &plain_out] {
             let gz = fs::read(path).expect("read gz");
-            let mut decoder = GzDecoder::new(&gz[..]);
+            let mut decoder = GzDecoder::new((&*gz));
             let mut tar = Vec::new();
             let _unused4 = decoder.read_to_end(&mut tar).expect("decode");
             let mode = String::from_utf8_lossy(&tar[100..107]).into_owned();
@@ -713,7 +716,7 @@ mod tests {
             let link_out = scratch.path().join("link.tar.gz");
             archive_file(&link, &link_out).expect("archive link");
             let gz = fs::read(&link_out).expect("read link gz");
-            let mut decoder = GzDecoder::new(&gz[..]);
+            let mut decoder = GzDecoder::new((&*gz));
             let mut tar = Vec::new();
             use std::io::Read as _;
             let _unused3 = decoder.read_to_end(&mut tar).expect("decode link");

@@ -279,12 +279,12 @@ pub(super) fn collect_lcov(
         "no coverage.dat artifacts were reported",
     );
     Collected {
-        lcov_documents,
-        sources,
-        reported,
-        gap,
-        no_collector,
         empty_coverage,
+        gap,
+        lcov_documents,
+        no_collector,
+        reported,
+        sources,
         ..Collected::default()
     }
 }

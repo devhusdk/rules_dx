@@ -1,9 +1,9 @@
+use crate::locks;
 use crate::locks::sort_unique;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
-use crate::locks;
 
-pub(in crate) const COMPOSER_SET: &str = "packagist";
+pub(crate) const COMPOSER_SET: &str = "packagist";
 
 /// Parse composer lock.
 #[inline]

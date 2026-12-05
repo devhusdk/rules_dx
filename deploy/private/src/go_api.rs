@@ -384,7 +384,10 @@ mod tests {
             incompatible_changes(text),
             vec!["Gone: removed", "Other: changed"]
         );
-        assert!(incompatible_changes("Compatible changes:\n- New: added\n").is_empty());
+        assert_eq!(
+            incompatible_changes("Compatible changes:\n- New: added\n"),
+            [] as [std::string::String; 0]
+        );
     }
 
     #[test]

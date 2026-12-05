@@ -109,6 +109,7 @@ struct Emitted {
 
 /// Execute test reports.
 #[inline]
+#[must_use]
 pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
     let TestReportsRequest {
         invocation,
@@ -130,14 +131,14 @@ pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
         streamed,
     } = request;
     let ctx = Ctx {
-        invocation,
-        workspace,
-        verb,
-        bep,
         bazel_code,
+        bep,
+        invocation,
         query_runner,
-        whole_repo,
         streamed,
+        verb,
+        whole_repo,
+        workspace,
     };
     let (failure_count, failure_reports_ok) = match failure_phase(
         invocation,
@@ -156,12 +157,12 @@ pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
         Err(code) => return code,
     };
     let run = RunInputs {
-        stdout_report,
+        actions,
+        failure_reports_ok,
         planned_reports,
         results_reports,
         run_id,
-        failure_reports_ok,
-        actions,
+        stdout_report,
     };
     let emitted = match emit_phase(&ctx, &run, &mut gathered, out, err) {
         Ok(emitted) => emitted,
@@ -248,15 +249,15 @@ fn gather(
     }
     mark_superseded_attempts(&mut reported);
     Ok(Gathered {
-        events,
-        suites,
-        lcov_documents,
-        sources,
-        reported,
-        no_collector,
-        empty_coverage,
         complete,
         detail,
+        empty_coverage,
+        events,
+        lcov_documents,
+        no_collector,
+        reported,
+        sources,
+        suites,
     })
 }
 
@@ -619,7 +620,7 @@ fn coverage_gates(
             runner: query_runner,
             output: invocation.output,
         };
-        crate::changed_coverage::changed_line_threshold(&gate, out, err)?
+        changed_coverage::changed_line_threshold(&gate, out, err)?
     } else {
         true
     };

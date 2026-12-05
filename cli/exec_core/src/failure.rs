@@ -116,6 +116,7 @@ impl Cause {
 
     /// Implements of.
     #[inline]
+    #[must_use]
     pub fn of(code: &str) -> Self {
         match code {
             "invalid_arguments"
@@ -214,44 +215,64 @@ impl Failure {
     pub fn resolve(error: &ResolveError) -> Self {
         let (code, exit) = match error {
             ResolveError::QueryFailed {
-                failure: QueryFailure::Launch { .. },
-                ..
+                failure: QueryFailure::Launch { detail: _ },
+                label: _,
             } => (CODE_QUERY_LAUNCH_FAILED, operational_code()),
             ResolveError::QueryFailed {
-                failure: QueryFailure::Prepare { .. },
-                ..
+                failure: QueryFailure::Prepare { detail: _ },
+                label: _,
             }
             | ResolveError::EmptyScope
-            | ResolveError::RelativeLabel { .. }
-            | ResolveError::ExternalScope { .. }
-            | ResolveError::OutsideWorkspace { .. }
-            | ResolveError::PathNotFound { .. }
-            | ResolveError::NoTargets { .. }
-            | ResolveError::NotFileOrDir { .. }
-            | ResolveError::NotAPackage { .. }
-            | ResolveError::UnsupportedName { .. }
-            | ResolveError::ChooseRunnable { .. }
-            | ResolveError::DeployCount { .. }
-            | ResolveError::DeployScope { .. }
-            | ResolveError::AllExcluded { .. } => (CODE_INVALID_SCOPE, pre_exec_code()),
+            | ResolveError::RelativeLabel { scope: _ }
+            | ResolveError::ExternalScope { scope: _ }
+            | ResolveError::OutsideWorkspace { scope: _ }
+            | ResolveError::PathNotFound { scope: _ }
+            | ResolveError::NoTargets {
+                scope: _,
+                suggestions: _,
+            }
+            | ResolveError::NotFileOrDir { scope: _ }
+            | ResolveError::NotAPackage { scope: _ }
+            | ResolveError::UnsupportedName { scope: _ }
+            | ResolveError::ChooseRunnable {
+                candidates: _,
+                total: _,
+            }
+            | ResolveError::DeployCount { count: _ }
+            | ResolveError::DeployScope { scope: _ }
+            | ResolveError::AllExcluded { scopes: _ } => (CODE_INVALID_SCOPE, pre_exec_code()),
             ResolveError::QueryFailed {
-                failure: QueryFailure::DiskFull { status, .. },
-                ..
+                failure:
+                    QueryFailure::DiskFull {
+                        status,
+                        path: _,
+                        free: _,
+                        excerpt: _,
+                    },
+                label: _,
             } => (CODE_DISK_FULL, *status),
-            ResolveError::QueryFailed { .. } => (CODE_QUERY_FAILED, pre_exec_code()),
-            ResolveError::NoOwner { .. } => (CODE_NO_OWNER, pre_exec_code()),
-            ResolveError::NoTests { .. } => (CODE_NO_TESTS, operational_code()),
-            ResolveError::NoRunnable { .. } => ("no_runnable", operational_code()),
-            ResolveError::AmbiguousRunnable { .. } => ("ambiguous_runnable", operational_code()),
-            ResolveError::NotDeployable { .. } => (CODE_NOT_DEPLOYABLE, pre_exec_code()),
-            ResolveError::Config { .. } => ("invalid_config", pre_exec_code()),
+            ResolveError::QueryFailed {
+                label: _,
+                failure: _,
+            } => (CODE_QUERY_FAILED, pre_exec_code()),
+            ResolveError::NoOwner {
+                files: _,
+                labels: _,
+            } => (CODE_NO_OWNER, pre_exec_code()),
+            ResolveError::NoTests { owners: _ } => (CODE_NO_TESTS, operational_code()),
+            ResolveError::NoRunnable { scopes: _ } => ("no_runnable", operational_code()),
+            ResolveError::AmbiguousRunnable { candidates: _ } => {
+                ("ambiguous_runnable", operational_code())
+            }
+            ResolveError::NotDeployable { label: _ } => (CODE_NOT_DEPLOYABLE, pre_exec_code()),
+            ResolveError::Config { message: _ } => ("invalid_config", pre_exec_code()),
         };
         let mut failure = Self::new(code, &error.to_string(), exit);
         failure.phase = Some("resolve");
         match error {
             ResolveError::QueryFailed {
                 failure: QueryFailure::Exit { status, excerpt },
-                ..
+                label: _,
             } => {
                 failure.status = *status;
                 failure.excerpt.clone_from(excerpt);
@@ -259,33 +280,48 @@ impl Failure {
             ResolveError::QueryFailed {
                 failure:
                     QueryFailure::DiskFull {
-                        status, excerpt, ..
+                        status,
+                        excerpt,
+                        path: _,
+                        free: _,
                     },
-                ..
+                label: _,
             } => {
                 failure.status = Some(*status);
                 failure.excerpt.clone_from(excerpt);
             }
             ResolveError::EmptyScope
-            | ResolveError::RelativeLabel { .. }
-            | ResolveError::ExternalScope { .. }
-            | ResolveError::OutsideWorkspace { .. }
-            | ResolveError::PathNotFound { .. }
-            | ResolveError::NoTargets { .. }
-            | ResolveError::NotFileOrDir { .. }
-            | ResolveError::NotAPackage { .. }
-            | ResolveError::UnsupportedName { .. }
-            | ResolveError::NoOwner { .. }
-            | ResolveError::NoTests { .. }
-            | ResolveError::NoRunnable { .. }
-            | ResolveError::AmbiguousRunnable { .. }
-            | ResolveError::ChooseRunnable { .. }
-            | ResolveError::DeployCount { .. }
-            | ResolveError::DeployScope { .. }
-            | ResolveError::NotDeployable { .. }
-            | ResolveError::Config { .. }
-            | ResolveError::AllExcluded { .. }
-            | ResolveError::QueryFailed { .. } => {}
+            | ResolveError::RelativeLabel { scope: _ }
+            | ResolveError::ExternalScope { scope: _ }
+            | ResolveError::OutsideWorkspace { scope: _ }
+            | ResolveError::PathNotFound { scope: _ }
+            | ResolveError::NoTargets {
+                scope: _,
+                suggestions: _,
+            }
+            | ResolveError::NotFileOrDir { scope: _ }
+            | ResolveError::NotAPackage { scope: _ }
+            | ResolveError::UnsupportedName { scope: _ }
+            | ResolveError::NoOwner {
+                files: _,
+                labels: _,
+            }
+            | ResolveError::NoTests { owners: _ }
+            | ResolveError::NoRunnable { scopes: _ }
+            | ResolveError::AmbiguousRunnable { candidates: _ }
+            | ResolveError::ChooseRunnable {
+                candidates: _,
+                total: _,
+            }
+            | ResolveError::DeployCount { count: _ }
+            | ResolveError::DeployScope { scope: _ }
+            | ResolveError::NotDeployable { label: _ }
+            | ResolveError::Config { message: _ }
+            | ResolveError::AllExcluded { scopes: _ }
+            | ResolveError::QueryFailed {
+                label: _,
+                failure: _,
+            } => {}
         }
         failure
     }
@@ -803,7 +839,7 @@ mod tests {
         assert_eq!(events[0]["event"], "error");
         assert_eq!(events[0]["code"], "query_failed");
         assert_eq!(events[0]["cause"], "query");
-        assert_eq!(events[0]["status"], 7_u64);
+        assert_eq!(events[0]["status"], 7u64);
         assert_eq!(events[0]["phase"], "resolve");
         assert_eq!(events[0]["excerpt"], "Loading: 1 package\nERROR: boom");
         assert_eq!(events[0]["truncated"], false);

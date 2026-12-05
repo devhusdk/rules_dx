@@ -199,9 +199,10 @@ fn stderr_ref(action: &Map<String, Value>) -> StderrRef {
 
 fn exit_code_of(action: &Map<String, Value>) -> Option<i64> {
     let value = action.get("exitCode")?;
-    value
-        .as_i64()
-        .or_else(|| value.as_str().and_then(|text| text.parse().ok()))
+    value.as_i64().or_else(|| {
+        let text = value.as_str()?;
+        text.parse().ok()
+    })
 }
 
 fn classify_mnemonic(mnemonic: Option<&str>) -> (FailureStage, &'static str) {
@@ -303,8 +304,7 @@ where
                 continue;
             }
             let identity = id.get("actionCompleted").and_then(Value::as_object);
-            let label = string_of(action, "label")
-                .or_else(|| string_of(identity?, "label"));
+            let label = string_of(action, "label").or_else(|| string_of(identity?, "label"));
             actions.push(ActionFailure {
                 label,
                 configuration: configuration_of(action)
@@ -534,7 +534,12 @@ mod tests {
 
     #[test]
     fn non_ascii_paths_survive() {
-        let line = action_line("//\u{fc}:\u{df}", "c", "Rustc", "bazel-out/\u{fc}/\u{65e5}\u{672c}.rlib");
+        let line = action_line(
+            "//\u{fc}:\u{df}",
+            "c",
+            "Rustc",
+            "bazel-out/\u{fc}/\u{65e5}\u{672c}.rlib",
+        );
         let found = collect(&[&line]);
         assert_eq!(
             found.failures[0].primary_output.as_deref(),
@@ -586,10 +591,7 @@ mod tests {
     fn successful_actions_and_targets_report_nothing() {
         let ok = r#"{"id":{"targetCompleted":{"label":"//a:t"}},"completed":{"success":true}}"#;
         let action = r#"{"id":{"actionCompleted":{"label":"//a:t"}},"action":{"success":true,"type":"Rustc"}}"#;
-        assert_eq!(
-            collect(&[ok, action]).failures,
-            Vec::<BuildFailure>::new()
-        );
+        assert_eq!(collect(&[ok, action]).failures, Vec::<BuildFailure>::new());
     }
 
     #[test]
@@ -751,9 +753,6 @@ mod tests {
         let found = collect(&[blank]);
         assert_eq!(found.failures[0].message, None);
         let other_id = r#"{"id":{"progress":{}},"configured":{"targetKind":"rust_test rule"}}"#;
-        assert_eq!(
-            collect(&[other_id]).failures,
-            Vec::<BuildFailure>::new()
-        );
+        assert_eq!(collect(&[other_id]).failures, Vec::<BuildFailure>::new());
     }
 }

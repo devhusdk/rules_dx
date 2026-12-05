@@ -72,7 +72,7 @@ pub fn parse_hlint(
                 .to_owned(),
         ));
     }
-    if !matches!(code, Some(0_i32 | 1_i32)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("unexpected exit {}", code_name(code)),
@@ -82,7 +82,7 @@ pub fn parse_hlint(
         tool: TOOL,
         detail: err.to_string(),
     })?;
-    if hints.is_empty() != (code == Some(0_i32)) {
+    if hints.is_empty() != (code == Some(0i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {} with {} hints", code_name(code), hints.len()),
@@ -216,13 +216,13 @@ mod tests {
         assert!(parse("", 1).err().is_some());
         assert!(parse("Couldn't find file: x.hs", 1).err().is_some());
         assert!(
-            parse_hlint(&[0xff, 0xfe], b"", Some(1_i32), &FILES)
+            parse_hlint(&[0xff, 0xfe], b"", Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(matches!(SYNTAX.get(..60), Some(cut) if parse(cut, 1).is_err()));
         assert!(
-            parse_hlint(SYNTAX.as_bytes(), b"", Some(1_i32), &["/s/other.hs"])
+            parse_hlint(SYNTAX.as_bytes(), b"", Some(1i32), &["/s/other.hs"])
                 .err()
                 .is_some()
         );
@@ -246,7 +246,7 @@ mod tests {
         let err = parse_hlint(
             b"",
             b"hlint: error while loading shared libraries: libgmp.so.10: cannot open",
-            Some(127_i32),
+            Some(127i32),
             &FILES,
         )
         .expect_err("loader failure");

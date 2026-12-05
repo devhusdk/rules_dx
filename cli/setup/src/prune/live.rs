@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::{ENVIRONMENTS_DIR_NAME, GENERATED_DIR_NAME, GenerationId, SETUPS_DIR_NAME};
 use dx_atomic_fs::lease::{self, GenerationUse};
 
-use crate::prune::PruneError;
+use crate::prune::Failure;
 use crate::prune::inventory::{CollectedInventory, collect_inventory};
 use crate::prune::planning::GenerationView;
 use dx_path::state;
@@ -265,13 +265,13 @@ fn scan_with(proc: &dyn ProcFs, proc_root: &Path, dx_dir: &Path) -> LiveObservat
 fn leased_generation_hexes(
     workspace_root: &Path,
     generations: &[GenerationView],
-) -> Result<Vec<String>, PruneError> {
+) -> Result<Vec<String>, Failure> {
     let dx_dir = state::local_dir(workspace_root);
     let mut leased = Vec::new();
     for generation in generations {
         let held =
             lease::shared_held(&dx_dir, generation.kind, &generation.hex).map_err(|error| {
-                PruneError::Install {
+                Failure::Install {
                     reason: format!(
                         "cannot probe the lease for .dx/local/{}/{}: {error}",
                         generation.kind.dir_name(),
@@ -298,7 +298,7 @@ pub fn collect_inventory_with_scan_from(
     workspace_root: &Path,
     proc_root: &Path,
     previous: Option<&str>,
-) -> Result<CollectedInventory, PruneError> {
+) -> Result<CollectedInventory, Failure> {
     collect_inventory_with(&RealProcFs, workspace_root, proc_root, previous)
 }
 
@@ -307,7 +307,7 @@ fn collect_inventory_with(
     workspace_root: &Path,
     proc_root: &Path,
     previous: Option<&str>,
-) -> Result<CollectedInventory, PruneError> {
+) -> Result<CollectedInventory, Failure> {
     let dx_dir = state::local_dir(workspace_root);
     let (live, observation_unknown, previous) = match scan_with(proc, proc_root, &dx_dir) {
         LiveObservation::Known(live) => (live, false, previous),

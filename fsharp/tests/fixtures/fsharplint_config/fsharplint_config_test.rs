@@ -13,8 +13,15 @@ fn rules(env: &str) -> Vec<String> {
 fn the_config_reports_every_default_rule_and_more() {
     let default = rules("DX_DEFAULT_LINT");
     let config = rules("DX_CONFIG_LINT");
-    let missing: Vec<&String> = default.iter().filter(|rule| !config.contains(rule)).collect();
-    assert_eq!(missing, Vec::<&String>::new(), "default {default:?} config {config:?}");
+    let missing: Vec<&String> = default
+        .iter()
+        .filter(|rule| !config.contains(rule))
+        .collect();
+    assert_eq!(
+        missing,
+        Vec::<&String>::new(),
+        "default {default:?} config {config:?}"
+    );
     assert!(
         config.iter().any(|rule| !default.contains(rule)),
         "default {default:?} config {config:?}"

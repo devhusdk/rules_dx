@@ -2,8 +2,11 @@ use std::path::Path;
 
 use super::graph_cache::GraphCache;
 use super::{QueryFailure, QueryRunner, ResolveError, parse_owners};
+use std::io::Write;
 
+/// Quote set.
 #[must_use]
+#[inline]
 pub fn quote_set(items: &[String]) -> String {
     let mut sorted: Vec<&String> = items.iter().collect();
     sorted.sort();
@@ -38,7 +41,13 @@ pub(crate) fn run_label_query(
     parse_owners(&result.stdout, expression)
 }
 
+/// Run label query file.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[expect(clippy::disallowed_methods, reason = "query takes no build settings")]
+#[inline]
 pub fn run_label_query_file(
     expression: &str,
     label: &str,
@@ -78,7 +87,7 @@ fn write_query_file(
     let prepare = |detail: String| ResolveError::query(label, QueryFailure::Prepare { detail });
     let mut file = tempfile::NamedTempFile::new()
         .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
-    std::io::Write::write_all(&mut file, expression.as_bytes())
+    Write::write_all(&mut file, expression.as_bytes())
         .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
     Ok(file)
 }
@@ -89,17 +98,17 @@ pub(crate) fn run_query_file(
     workspace: &Path,
     runner: &dyn QueryRunner,
     cache: Option<&GraphCache>,
-    argv: impl FnOnce(&Path) -> Result<Vec<String>, ResolveError>,
+    build_argv: impl FnOnce(&Path) -> Result<Vec<String>, ResolveError>,
 ) -> Result<Vec<String>, ResolveError> {
     if let Some(stdout) = cache.and_then(GraphCache::read) {
         return parse_owners(&stdout, label);
     }
     let file = write_query_file(expression, label)?;
-    let argv = argv(file.path())?;
+    let argv = build_argv(file.path())?;
     let result = ResolveError::run(runner, &argv, workspace, label)?;
     let owners = parse_owners(&result.stdout, label)?;
-    if let Some(cache) = cache {
-        cache.write(&result.stdout);
+    if let Some(graph_cache) = cache {
+        graph_cache.write(&result.stdout);
     }
     Ok(owners)
 }
@@ -108,9 +117,10 @@ pub(crate) fn run_query_file(
 mod tests {
     use super::*;
     use crate::resolve::{FakeQuery, QueryFailure, QueryResult, first_line, resolve};
+    use core::cell::RefCell;
     use dx_test_scratch::write;
     use dx_testing::cli::strings;
-    use std::cell::RefCell;
+    use std::io::{self, Error, ErrorKind};
 
     #[test]
     fn randomized_query_order_yields_identical_argv() {
@@ -119,7 +129,16 @@ mod tests {
             seen: RefCell<Vec<Vec<String>>>,
         }
         impl QueryRunner for Capturing {
-            fn run_query(&self, argv: &[String], cwd: &Path) -> std::io::Result<QueryResult> {
+            fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
+                None
+            }
+            fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+                None
+            }
+            fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+                self.run_query(argv, cwd)
+            }
+            fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
                 self.seen.borrow_mut().push(argv.to_vec());
                 let _: &Path = cwd;
                 Ok(QueryResult {
@@ -155,7 +174,7 @@ mod tests {
         for stdout in shuffled_outputs {
             let runner = Capturing {
                 output: QueryResult {
-                    code: Some(0),
+                    code: Some(0i32),
                     stdout: stdout.as_bytes().to_vec(),
                     stderr: Vec::new(),
                 },
@@ -178,7 +197,7 @@ mod tests {
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         let label = "kind('rule', //...)";
         let query = FakeQuery::new(vec![QueryResult {
-            code: Some(7),
+            code: Some(7i32),
             stdout: b"//pkg:partial\n".to_vec(),
             stderr: b"Loading: 0 packages loaded\nERROR: no such package 'pkg'\nERROR: Evaluation of query failed\n".to_vec(),
         }]);
@@ -197,14 +216,15 @@ mod tests {
             err.to_string(),
             format!("query {label} failed: Bazel exited 7")
         );
-        let query = FakeQuery::new(vec![QueryResult {
+        let signal_query = FakeQuery::new(vec![QueryResult {
             code: None,
             stdout: Vec::new(),
             stderr: Vec::new(),
         }]);
-        let err = resolve(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("signal");
+        let signal_err =
+            resolve(&strings(&["pkg/a.py"]), &workspace, &signal_query, &[]).expect_err("signal");
         assert_eq!(
-            err,
+            signal_err,
             ResolveError::QueryFailed {
                 label: label.to_owned(),
                 failure: QueryFailure::Exit {
@@ -214,19 +234,20 @@ mod tests {
             }
         );
         assert!(
-            err.to_string().ends_with(
+            signal_err.to_string().ends_with(
                 "Bazel terminated by signal; cause unknown: Bazel printed no diagnostic"
             ),
-            "{err}"
+            "{signal_err}"
         );
-        let query = FakeQuery::new(vec![QueryResult {
-            code: Some(0),
+        let utf8_query = FakeQuery::new(vec![QueryResult {
+            code: Some(0i32),
             stdout: vec![0xff, 0xfe],
             stderr: Vec::new(),
         }]);
-        let err = resolve(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("non-utf8");
+        let utf8_err =
+            resolve(&strings(&["pkg/a.py"]), &workspace, &utf8_query, &[]).expect_err("non-utf8");
         assert_eq!(
-            err,
+            utf8_err,
             ResolveError::QueryFailed {
                 label: label.to_owned(),
                 failure: QueryFailure::Output {
@@ -240,11 +261,17 @@ mod tests {
     fn a_query_that_cannot_launch_is_typed_as_a_launch_failure() {
         struct Missing;
         impl QueryRunner for Missing {
-            fn run_query(&self, _argv: &[String], _cwd: &Path) -> std::io::Result<QueryResult> {
-                Err(std::io::Error::new(
-                    std::io::ErrorKind::NotFound,
-                    "bazel: not found",
-                ))
+            fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
+                None
+            }
+            fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+                None
+            }
+            fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+                self.run_query(argv, cwd)
+            }
+            fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+                Err(Error::new(ErrorKind::NotFound, "bazel: not found"))
             }
         }
         let scratch = dx_test_scratch::scratch("dx-resolve-test-query-launch-").unwrap();
@@ -279,7 +306,7 @@ mod tests {
     #[test]
     fn a_wide_character_on_the_truncation_edge_is_not_split() {
         let mut stderr = "x".repeat(298);
-        stderr.push('€');
+        stderr.push('\u{20ac}');
         stderr.push_str("ERROR: /home/u/pkg/BUILD.bazel");
         let got = first_line(stderr.as_bytes());
         assert_eq!(got, format!("{}...", "x".repeat(298)));

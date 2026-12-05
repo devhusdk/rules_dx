@@ -1,19 +1,16 @@
 [
   {
-    "label": "//android/tests/consumer:my_project",
-    "kind": "android_library",
-    "function": "android_java_library",
     "attrs": [
       "custom_package",
       "srcs",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "android_java_library",
+    "kind": "android_library",
+    "label": "//android/tests/consumer:my_project"
   },
   {
-    "label": "//appimage/tests/consumer:hello_appimage",
-    "kind": "_appimage_package",
-    "function": "appimage_package",
     "attrs": [
       "app_name",
       "binary",
@@ -22,32 +19,32 @@
       "notice",
       "target_compatible_with",
       "version"
-    ]
+    ],
+    "function": "appimage_package",
+    "kind": "_appimage_package",
+    "label": "//appimage/tests/consumer:hello_appimage"
   },
   {
-    "label": "//appimage/tests/consumer:my_project",
-    "kind": "_go_binary_forward",
-    "function": "go_binary",
     "attrs": [
       "cgo",
       "srcs",
       "upstream"
-    ]
+    ],
+    "function": "go_binary",
+    "kind": "_go_binary_forward",
+    "label": "//appimage/tests/consumer:my_project"
   },
   {
-    "label": "//appimage/tests/consumer:my_project_upstream",
-    "kind": "go_binary",
-    "function": "go_binary",
     "attrs": [
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "go_binary",
+    "kind": "go_binary",
+    "label": "//appimage/tests/consumer:my_project_upstream"
   },
   {
-    "label": "//apple/tests/consumer/desk:desk",
-    "kind": "_swift_library_forward",
-    "function": "swift_library",
     "attrs": [
       "platforms",
       "srcs",
@@ -55,12 +52,12 @@
       "target_compatible_with",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "swift_library",
+    "kind": "_swift_library_forward",
+    "label": "//apple/tests/consumer/desk:desk"
   },
   {
-    "label": "//apple/tests/consumer/desk:desk_app",
-    "kind": "_macos_app_check",
-    "function": "apple_macos_app",
     "attrs": [
       "app",
       "deployment",
@@ -74,12 +71,12 @@
       "upstream",
       "version",
       "xcode_version"
-    ]
+    ],
+    "function": "apple_macos_app",
+    "kind": "_macos_app_check",
+    "label": "//apple/tests/consumer/desk:desk_app"
   },
   {
-    "label": "//apple/tests/consumer/desk:desk_app_bundle",
-    "kind": "macos_application",
-    "function": "apple_macos_app",
     "attrs": [
       "additional_contents",
       "bundle_id",
@@ -94,12 +91,12 @@
       "target_compatible_with",
       "version",
       "visibility"
-    ]
+    ],
+    "function": "apple_macos_app",
+    "kind": "macos_application",
+    "label": "//apple/tests/consumer/desk:desk_app_bundle"
   },
   {
-    "label": "//apple/tests/consumer/desk:desk_app_entry",
-    "kind": "objc_library",
-    "function": "apple_macos_app",
     "attrs": [
       "deps",
       "hdrs",
@@ -107,24 +104,24 @@
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "apple_macos_app",
+    "kind": "objc_library",
+    "label": "//apple/tests/consumer/desk:desk_app_entry"
   },
   {
-    "label": "//apple/tests/consumer/desk:desk_app_infoplist",
-    "kind": "_write_file",
-    "function": "apple_macos_app",
     "attrs": [
       "content",
       "newline",
       "out",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "apple_macos_app",
+    "kind": "_write_file",
+    "label": "//apple/tests/consumer/desk:desk_app_infoplist"
   },
   {
-    "label": "//apple/tests/consumer/desk:desk_app_selection",
-    "kind": "_macos_selection",
-    "function": "apple_macos_app",
     "attrs": [
       "bundle_id",
       "deployment",
@@ -141,23 +138,23 @@
       "version",
       "visibility",
       "xcode_version"
-    ]
+    ],
+    "function": "apple_macos_app",
+    "kind": "_macos_selection",
+    "label": "//apple/tests/consumer/desk:desk_app_selection"
   },
   {
-    "label": "//apple/tests/consumer/desk:desk_app_version",
-    "kind": "apple_bundle_version",
-    "function": "apple_macos_app",
     "attrs": [
       "build_version",
       "short_version_string",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "apple_macos_app",
+    "kind": "apple_bundle_version",
+    "label": "//apple/tests/consumer/desk:desk_app_version"
   },
   {
-    "label": "//apple/tests/consumer/desk:desk_upstream",
-    "kind": "swift_library",
-    "function": "swift_library",
     "attrs": [
       "copts",
       "features",
@@ -166,12 +163,12 @@
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "swift_library",
+    "kind": "swift_library",
+    "label": "//apple/tests/consumer/desk:desk_upstream"
   },
   {
-    "label": "//apple/tests/consumer/phone:phone",
-    "kind": "_swift_library_forward",
-    "function": "swift_library",
     "attrs": [
       "platforms",
       "srcs",
@@ -179,12 +176,12 @@
       "target_compatible_with",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "swift_library",
+    "kind": "_swift_library_forward",
+    "label": "//apple/tests/consumer/phone:phone"
   },
   {
-    "label": "//apple/tests/consumer/phone:phone_app",
-    "kind": "_simulator_app",
-    "function": "apple_ios_app",
     "attrs": [
       "arch",
       "bundle",
@@ -196,12 +193,12 @@
       "target_compatible_with",
       "testonly",
       "xcode_version"
-    ]
+    ],
+    "function": "apple_ios_app",
+    "kind": "_simulator_app",
+    "label": "//apple/tests/consumer/phone:phone_app"
   },
   {
-    "label": "//apple/tests/consumer/phone:phone_app_bundle",
-    "kind": "ios_application",
-    "function": "apple_ios_app",
     "attrs": [
       "bundle_id",
       "deps",
@@ -213,12 +210,12 @@
       "target_compatible_with",
       "testonly",
       "version"
-    ]
+    ],
+    "function": "apple_ios_app",
+    "kind": "ios_application",
+    "label": "//apple/tests/consumer/phone:phone_app_bundle"
   },
   {
-    "label": "//apple/tests/consumer/phone:phone_app_infoplist",
-    "kind": "_write_file",
-    "function": "apple_ios_app",
     "attrs": [
       "content",
       "newline",
@@ -226,12 +223,12 @@
       "tags",
       "testonly",
       "visibility"
-    ]
+    ],
+    "function": "apple_ios_app",
+    "kind": "_write_file",
+    "label": "//apple/tests/consumer/phone:phone_app_infoplist"
   },
   {
-    "label": "//apple/tests/consumer/phone:phone_app_library",
-    "kind": "_library_cell",
-    "function": "apple_ios_app",
     "attrs": [
       "arch",
       "environment",
@@ -240,12 +237,12 @@
       "testonly",
       "visibility",
       "xcode_version"
-    ]
+    ],
+    "function": "apple_ios_app",
+    "kind": "_library_cell",
+    "label": "//apple/tests/consumer/phone:phone_app_library"
   },
   {
-    "label": "//apple/tests/consumer/phone:phone_app_selection",
-    "kind": "_app_selection",
-    "function": "apple_ios_app",
     "attrs": [
       "arch",
       "bundle_id",
@@ -263,24 +260,24 @@
       "version",
       "visibility",
       "xcode_version"
-    ]
+    ],
+    "function": "apple_ios_app",
+    "kind": "_app_selection",
+    "label": "//apple/tests/consumer/phone:phone_app_selection"
   },
   {
-    "label": "//apple/tests/consumer/phone:phone_app_version",
-    "kind": "apple_bundle_version",
-    "function": "apple_ios_app",
     "attrs": [
       "build_version",
       "short_version_string",
       "tags",
       "testonly",
       "visibility"
-    ]
+    ],
+    "function": "apple_ios_app",
+    "kind": "apple_bundle_version",
+    "label": "//apple/tests/consumer/phone:phone_app_version"
   },
   {
-    "label": "//apple/tests/consumer/phone:phone_upstream",
-    "kind": "swift_library",
-    "function": "swift_library",
     "attrs": [
       "copts",
       "features",
@@ -289,44 +286,44 @@
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "swift_library",
+    "kind": "swift_library",
+    "label": "//apple/tests/consumer/phone:phone_upstream"
   },
   {
-    "label": "//astro/tests/consumer:greeting",
-    "kind": "_astro_library_forward",
-    "function": "astro_library",
     "attrs": [
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "astro_library",
+    "kind": "_astro_library_forward",
+    "label": "//astro/tests/consumer:greeting"
   },
   {
-    "label": "//astro/tests/consumer:greeting_upstream",
-    "kind": "js_library",
-    "function": "astro_library",
     "attrs": [
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "astro_library",
+    "kind": "js_library",
+    "label": "//astro/tests/consumer:greeting_upstream"
   },
   {
-    "label": "//cc/tests/consumer:greet_test",
-    "kind": "_cc_forward_test",
-    "function": "cc_test",
     "attrs": [
       "env",
       "size",
       "srcs",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "cc_test",
+    "kind": "_cc_forward_test",
+    "label": "//cc/tests/consumer:greet_test"
   },
   {
-    "label": "//cc/tests/consumer:greet_test_upstream",
-    "kind": "cc_test",
-    "function": "cc_test",
     "attrs": [
       "conlyopts",
       "copts",
@@ -338,23 +335,23 @@
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "cc_test",
+    "kind": "cc_test",
+    "label": "//cc/tests/consumer:greet_test_upstream"
   },
   {
-    "label": "//cc/tests/consumer:my_project",
-    "kind": "_cc_library_forward",
-    "function": "cc_library",
     "attrs": [
       "hdrs",
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "cc_library",
+    "kind": "_cc_library_forward",
+    "label": "//cc/tests/consumer:my_project"
   },
   {
-    "label": "//cc/tests/consumer:my_project_upstream",
-    "kind": "cc_library",
-    "function": "cc_library",
     "attrs": [
       "conlyopts",
       "copts",
@@ -364,23 +361,23 @@
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "cc_library",
+    "kind": "cc_library",
+    "label": "//cc/tests/consumer:my_project_upstream"
   },
   {
-    "label": "//csharp/tests/consumer:greet_test",
-    "kind": "_csharp_forward_test",
-    "function": "csharp_test",
     "attrs": [
       "size",
       "srcs",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "csharp_test",
+    "kind": "_csharp_forward_test",
+    "label": "//csharp/tests/consumer:greet_test"
   },
   {
-    "label": "//csharp/tests/consumer:greet_test_upstream",
-    "kind": "csharp_test",
-    "function": "csharp_test",
     "attrs": [
       "deps",
       "embed_sources",
@@ -390,22 +387,22 @@
       "target_frameworks",
       "treat_warnings_as_errors",
       "visibility"
-    ]
+    ],
+    "function": "csharp_test",
+    "kind": "csharp_test",
+    "label": "//csharp/tests/consumer:greet_test_upstream"
   },
   {
-    "label": "//csharp/tests/consumer:my_project",
-    "kind": "_csharp_library_forward",
-    "function": "csharp_library",
     "attrs": [
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "csharp_library",
+    "kind": "_csharp_library_forward",
+    "label": "//csharp/tests/consumer:my_project"
   },
   {
-    "label": "//csharp/tests/consumer:my_project_upstream",
-    "kind": "csharp_library",
-    "function": "csharp_library",
     "attrs": [
       "embed_sources",
       "out",
@@ -414,12 +411,12 @@
       "target_frameworks",
       "treat_warnings_as_errors",
       "visibility"
-    ]
+    ],
+    "function": "csharp_library",
+    "kind": "csharp_library",
+    "label": "//csharp/tests/consumer:my_project_upstream"
   },
   {
-    "label": "//cuda/tests/consumer:my_project_cuda",
-    "kind": "_cuda_library_forward",
-    "function": "cuda_library",
     "attrs": [
       "check",
       "hdrs",
@@ -428,24 +425,24 @@
       "target_compatible_with",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "cuda_library",
+    "kind": "_cuda_library_forward",
+    "label": "//cuda/tests/consumer:my_project_cuda"
   },
   {
-    "label": "//cuda/tests/consumer:my_project_cuda_cuda_check",
-    "kind": "cuda_check",
-    "function": "cuda_library",
     "attrs": [
       "archs",
       "copts",
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "cuda_library",
+    "kind": "cuda_check",
+    "label": "//cuda/tests/consumer:my_project_cuda_cuda_check"
   },
   {
-    "label": "//cuda/tests/consumer:my_project_cuda_upstream",
-    "kind": "cuda_library",
-    "function": "cuda_library",
     "attrs": [
       "archs",
       "copts",
@@ -456,24 +453,24 @@
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "cuda_library",
+    "kind": "cuda_library",
+    "label": "//cuda/tests/consumer:my_project_cuda_upstream"
   },
   {
-    "label": "//d/tests/consumer:my_project",
-    "kind": "_d_library_forward",
-    "function": "d_library",
     "attrs": [
       "srcs",
       "tags",
       "target_compatible_with",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "d_library",
+    "kind": "_d_library_forward",
+    "label": "//d/tests/consumer:my_project"
   },
   {
-    "label": "//d/tests/consumer:my_project_test",
-    "kind": "_d_forward_test",
-    "function": "d_test",
     "attrs": [
       "deps",
       "size",
@@ -482,12 +479,12 @@
       "target_compatible_with",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "d_test",
+    "kind": "_d_forward_test",
+    "label": "//d/tests/consumer:my_project_test"
   },
   {
-    "label": "//d/tests/consumer:my_project_test_upstream",
-    "kind": "d_test",
-    "function": "d_test",
     "attrs": [
       "dopts",
       "size",
@@ -495,48 +492,48 @@
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "d_test",
+    "kind": "d_test",
+    "label": "//d/tests/consumer:my_project_test_upstream"
   },
   {
-    "label": "//d/tests/consumer:my_project_upstream",
-    "kind": "d_library",
-    "function": "d_library",
     "attrs": [
       "dopts",
       "srcs",
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "d_library",
+    "kind": "d_library",
+    "label": "//d/tests/consumer:my_project_upstream"
   },
   {
-    "label": "//dart/tests/consumer:consumer",
-    "kind": "_dart_library_forward",
-    "function": "dart_library",
     "attrs": [
       "srcs",
       "tags",
       "target_compatible_with",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "dart_library",
+    "kind": "_dart_library_forward",
+    "label": "//dart/tests/consumer:consumer"
   },
   {
-    "label": "//dart/tests/consumer:consumer_upstream",
-    "kind": "dart_library",
-    "function": "dart_library",
     "attrs": [
       "package",
       "srcs",
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "dart_library",
+    "kind": "dart_library",
+    "label": "//dart/tests/consumer:consumer_upstream"
   },
   {
-    "label": "//dart/tests/consumer:greet_test",
-    "kind": "_dart_forward_test",
-    "function": "dart_test",
     "attrs": [
       "size",
       "srcs",
@@ -544,12 +541,12 @@
       "target_compatible_with",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "dart_test",
+    "kind": "_dart_forward_test",
+    "label": "//dart/tests/consumer:greet_test"
   },
   {
-    "label": "//dart/tests/consumer:greet_test_upstream",
-    "kind": "dart_test",
-    "function": "dart_test",
     "attrs": [
       "deps",
       "main",
@@ -557,24 +554,24 @@
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "dart_test",
+    "kind": "dart_test",
+    "label": "//dart/tests/consumer:greet_test_upstream"
   },
   {
-    "label": "//elixir/tests/consumer:my_project",
-    "kind": "_elixir_app_forward",
-    "function": "elixir_app",
     "attrs": [
       "srcs",
       "tags",
       "target_compatible_with",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "elixir_app",
+    "kind": "_elixir_app_forward",
+    "label": "//elixir/tests/consumer:my_project"
   },
   {
-    "label": "//elixir/tests/consumer:my_project_test",
-    "kind": "_ex_unit_forward_test",
-    "function": "elixir_test",
     "attrs": [
       "apps",
       "size",
@@ -583,12 +580,12 @@
       "target_compatible_with",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "elixir_test",
+    "kind": "_ex_unit_forward_test",
+    "label": "//elixir/tests/consumer:my_project_test"
   },
   {
-    "label": "//elixir/tests/consumer:my_project_test_upstream",
-    "kind": "ex_unit_test",
-    "function": "elixir_test",
     "attrs": [
       "deps",
       "elixir_opts",
@@ -598,12 +595,12 @@
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "elixir_test",
+    "kind": "ex_unit_test",
+    "label": "//elixir/tests/consumer:my_project_test_upstream"
   },
   {
-    "label": "//elixir/tests/consumer:my_project_upstream",
-    "kind": "erlang_app_info",
-    "function": "elixir_app",
     "attrs": [
       "app_name",
       "beam",
@@ -617,12 +614,12 @@
       "target_compatible_with",
       "testonly",
       "visibility"
-    ]
+    ],
+    "function": "elixir_app",
+    "kind": "erlang_app_info",
+    "label": "//elixir/tests/consumer:my_project_upstream"
   },
   {
-    "label": "//elixir/tests/consumer:my_project_upstream_app_file",
-    "kind": "app_file",
-    "function": "elixir_app",
     "attrs": [
       "app_file_tool",
       "app_name",
@@ -635,12 +632,12 @@
       "tags",
       "target_compatible_with",
       "testonly"
-    ]
+    ],
+    "function": "elixir_app",
+    "kind": "app_file",
+    "label": "//elixir/tests/consumer:my_project_upstream_app_file"
   },
   {
-    "label": "//elixir/tests/consumer:my_project_upstream_beam_files",
-    "kind": "elixir_bytecode",
-    "function": "elixir_app",
     "attrs": [
       "data",
       "deps",
@@ -651,12 +648,12 @@
       "tags",
       "target_compatible_with",
       "testonly"
-    ]
+    ],
+    "function": "elixir_app",
+    "kind": "elixir_bytecode",
+    "label": "//elixir/tests/consumer:my_project_upstream_beam_files"
   },
   {
-    "label": "//elixir/tests/consumer:my_project_upstream_ebin",
-    "kind": "elixir_ebin_dir",
-    "function": "elixir_app",
     "attrs": [
       "app_file",
       "beam_files_dir",
@@ -664,12 +661,12 @@
       "tags",
       "target_compatible_with",
       "testonly"
-    ]
+    ],
+    "function": "elixir_app",
+    "kind": "elixir_ebin_dir",
+    "label": "//elixir/tests/consumer:my_project_upstream_ebin"
   },
   {
-    "label": "//elixir/tests/consumer:my_project_upstream_elixir_without_app_overlap",
-    "kind": "erlang_app_filter_module_conflicts",
-    "function": "elixir_app",
     "attrs": [
       "dest",
       "src",
@@ -677,12 +674,12 @@
       "target_compatible_with",
       "testonly",
       "without"
-    ]
+    ],
+    "function": "elixir_app",
+    "kind": "erlang_app_filter_module_conflicts",
+    "label": "//elixir/tests/consumer:my_project_upstream_elixir_without_app_overlap"
   },
   {
-    "label": "//erlang/tests/consumer:app_file",
-    "kind": "app_file",
-    "function": "erlang_app",
     "attrs": [
       "app_description",
       "app_env",
@@ -702,12 +699,12 @@
       "tags",
       "target_compatible_with",
       "testonly"
-    ]
+    ],
+    "function": "erlang_app",
+    "kind": "app_file",
+    "label": "//erlang/tests/consumer:app_file"
   },
   {
-    "label": "//erlang/tests/consumer:beam_files",
-    "kind": "erlang_bytecode",
-    "function": "erlang_app",
     "attrs": [
       "app_name",
       "compile_first",
@@ -719,24 +716,24 @@
       "tags",
       "target_compatible_with",
       "testonly"
-    ]
+    ],
+    "function": "erlang_app",
+    "kind": "erlang_bytecode",
+    "label": "//erlang/tests/consumer:beam_files"
   },
   {
-    "label": "//erlang/tests/consumer:erlang_app",
-    "kind": "_erlang_app_forward",
-    "function": "erlang_app",
     "attrs": [
       "srcs",
       "tags",
       "target_compatible_with",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "erlang_app",
+    "kind": "_erlang_app_forward",
+    "label": "//erlang/tests/consumer:erlang_app"
   },
   {
-    "label": "//erlang/tests/consumer:erlang_app_upstream",
-    "kind": "erlang_app_info",
-    "function": "erlang_app",
     "attrs": [
       "app",
       "app_name",
@@ -751,12 +748,12 @@
       "target_compatible_with",
       "testonly",
       "visibility"
-    ]
+    ],
+    "function": "erlang_app",
+    "kind": "erlang_app_info",
+    "label": "//erlang/tests/consumer:erlang_app_upstream"
   },
   {
-    "label": "//erlang/tests/consumer:my_project_test",
-    "kind": "_erlang_forward_test",
-    "function": "erlang_eunit_test",
     "attrs": [
       "apps",
       "size",
@@ -765,12 +762,12 @@
       "target_compatible_with",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "erlang_eunit_test",
+    "kind": "_erlang_forward_test",
+    "label": "//erlang/tests/consumer:my_project_test"
   },
   {
-    "label": "//erlang/tests/consumer:my_project_test_upstream",
-    "kind": "eunit_test",
-    "function": "erlang_eunit_test",
     "attrs": [
       "compiled_suites",
       "coverdata_to_lcov",
@@ -780,12 +777,12 @@
       "target",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "erlang_eunit_test",
+    "kind": "eunit_test",
+    "label": "//erlang/tests/consumer:my_project_test_upstream"
   },
   {
-    "label": "//erlang/tests/consumer:test_beam_files",
-    "kind": "erlang_bytecode",
-    "function": "erlang_test_app",
     "attrs": [
       "app_name",
       "compile_first",
@@ -797,24 +794,24 @@
       "tags",
       "target_compatible_with",
       "testonly"
-    ]
+    ],
+    "function": "erlang_test_app",
+    "kind": "erlang_bytecode",
+    "label": "//erlang/tests/consumer:test_beam_files"
   },
   {
-    "label": "//erlang/tests/consumer:test_erlang_app",
-    "kind": "_erlang_app_forward",
-    "function": "erlang_test_app",
     "attrs": [
       "srcs",
       "tags",
       "target_compatible_with",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "erlang_test_app",
+    "kind": "_erlang_app_forward",
+    "label": "//erlang/tests/consumer:test_erlang_app"
   },
   {
-    "label": "//erlang/tests/consumer:test_erlang_app_upstream",
-    "kind": "erlang_app_info",
-    "function": "erlang_test_app",
     "attrs": [
       "app",
       "app_name",
@@ -829,44 +826,44 @@
       "target_compatible_with",
       "testonly",
       "visibility"
-    ]
+    ],
+    "function": "erlang_test_app",
+    "kind": "erlang_app_info",
+    "label": "//erlang/tests/consumer:test_erlang_app_upstream"
   },
   {
-    "label": "//erlang/tests/consumer:test_erlc_opts",
-    "kind": "erlc_opts",
-    "function": "erlc_opts",
     "attrs": [
       "values"
-    ]
+    ],
+    "function": "erlc_opts",
+    "kind": "erlc_opts",
+    "label": "//erlang/tests/consumer:test_erlc_opts"
   },
   {
-    "label": "//erlang/tests/consumer:test_modules",
-    "kind": "_erlang_bytecode_forward",
-    "function": "erlang_bytecode",
     "attrs": [
       "srcs",
       "tags",
       "target_compatible_with",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "erlang_bytecode",
+    "kind": "_erlang_bytecode_forward",
+    "label": "//erlang/tests/consumer:test_modules"
   },
   {
-    "label": "//erlang/tests/consumer:test_modules_erlc_opts",
-    "kind": "_warning_erlc_opts",
-    "function": "erlang_bytecode",
     "attrs": [
       "base",
       "tags",
       "testonly",
       "values",
       "visibility"
-    ]
+    ],
+    "function": "erlang_bytecode",
+    "kind": "_warning_erlc_opts",
+    "label": "//erlang/tests/consumer:test_modules_erlc_opts"
   },
   {
-    "label": "//erlang/tests/consumer:test_modules_upstream",
-    "kind": "erlang_bytecode",
-    "function": "erlang_bytecode",
     "attrs": [
       "deps",
       "erlc_opts",
@@ -876,97 +873,97 @@
       "target_compatible_with",
       "testonly",
       "visibility"
-    ]
+    ],
+    "function": "erlang_bytecode",
+    "kind": "erlang_bytecode",
+    "label": "//erlang/tests/consumer:test_modules_upstream"
   },
   {
-    "label": "//flutter/tests/consumer:consumer",
-    "kind": "_flutter_library_forward",
-    "function": "flutter_library",
     "attrs": [
       "srcs",
       "tags",
       "target_compatible_with",
       "upstream"
-    ]
+    ],
+    "function": "flutter_library",
+    "kind": "_flutter_library_forward",
+    "label": "//flutter/tests/consumer:consumer"
   },
   {
-    "label": "//flutter/tests/consumer:consumer_upstream",
-    "kind": "flutter_library",
-    "function": "flutter_library",
     "attrs": [
       "package",
       "srcs",
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "flutter_library",
+    "kind": "flutter_library",
+    "label": "//flutter/tests/consumer:consumer_upstream"
   },
   {
-    "label": "//fortran/tests/consumer:fortran",
-    "kind": "_library_forward",
-    "function": "fortran_library",
     "attrs": [
       "srcs",
       "tags",
       "target_compatible_with",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "fortran_library",
+    "kind": "_library_forward",
+    "label": "//fortran/tests/consumer:fortran"
   },
   {
-    "label": "//fortran/tests/consumer:fortran_upstream",
-    "kind": "fortran_library",
-    "function": "fortran_library",
     "attrs": [
       "copts",
       "srcs",
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "fortran_library",
+    "kind": "fortran_library",
+    "label": "//fortran/tests/consumer:fortran_upstream"
   },
   {
-    "label": "//fsharp/tests/consumer:greet_test",
+    "attrs": [
+      "size",
+      "srcs",
+      "target_frameworks",
+      "testonly",
+      "upstream"
+    ],
+    "function": "fsharp_test",
     "kind": "_fsharp_forward_test",
-    "function": "fsharp_test",
-    "attrs": [
-      "size",
-      "srcs",
-      "target_frameworks",
-      "testonly",
-      "upstream"
-    ]
+    "label": "//fsharp/tests/consumer:greet_test"
   },
   {
-    "label": "//fsharp/tests/consumer:greet_test_upstream",
+    "attrs": [
+      "deps",
+      "embed_sources",
+      "size",
+      "srcs",
+      "tags",
+      "target_frameworks",
+      "treat_warnings_as_errors",
+      "visibility"
+    ],
+    "function": "fsharp_test",
     "kind": "fsharp_test",
-    "function": "fsharp_test",
-    "attrs": [
-      "deps",
-      "embed_sources",
-      "size",
-      "srcs",
-      "tags",
-      "target_frameworks",
-      "treat_warnings_as_errors",
-      "visibility"
-    ]
+    "label": "//fsharp/tests/consumer:greet_test_upstream"
   },
   {
-    "label": "//fsharp/tests/consumer:my_project",
-    "kind": "_fsharp_library_forward",
-    "function": "fsharp_library",
     "attrs": [
       "srcs",
       "target_frameworks",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "fsharp_library",
+    "kind": "_fsharp_library_forward",
+    "label": "//fsharp/tests/consumer:my_project"
   },
   {
-    "label": "//fsharp/tests/consumer:my_project_upstream",
-    "kind": "fsharp_library",
-    "function": "fsharp_library",
     "attrs": [
       "deps",
       "embed_sources",
@@ -975,70 +972,70 @@
       "target_frameworks",
       "treat_warnings_as_errors",
       "visibility"
-    ]
+    ],
+    "function": "fsharp_library",
+    "kind": "fsharp_library",
+    "label": "//fsharp/tests/consumer:my_project_upstream"
   },
   {
-    "label": "//go/tests/consumer:my_project",
-    "kind": "_go_library_forward",
-    "function": "go_library",
     "attrs": [
       "cgo",
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "go_library",
+    "kind": "_go_library_forward",
+    "label": "//go/tests/consumer:my_project"
   },
   {
-    "label": "//go/tests/consumer:my_project_test",
-    "kind": "_go_forward_test",
-    "function": "go_test",
     "attrs": [
       "cgo",
       "size",
       "srcs",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "go_test",
+    "kind": "_go_forward_test",
+    "label": "//go/tests/consumer:my_project_test"
   },
   {
-    "label": "//go/tests/consumer:my_project_test_upstream",
-    "kind": "go_test",
-    "function": "go_test",
     "attrs": [
       "embed",
       "size",
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "go_test",
+    "kind": "go_test",
+    "label": "//go/tests/consumer:my_project_test_upstream"
   },
   {
-    "label": "//go/tests/consumer:my_project_upstream",
-    "kind": "go_library",
-    "function": "go_library",
     "attrs": [
       "importpath",
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "go_library",
+    "kind": "go_library",
+    "label": "//go/tests/consumer:my_project_upstream"
   },
   {
-    "label": "//haskell/tests/consumer/src:src",
-    "kind": "_haskell_library_forward",
-    "function": "haskell_library",
     "attrs": [
       "srcs",
       "tags",
       "target_compatible_with",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "haskell_library",
+    "kind": "_haskell_library_forward",
+    "label": "//haskell/tests/consumer/src:src"
   },
   {
-    "label": "//haskell/tests/consumer/src:src_upstream",
-    "kind": "_haskell_library",
-    "function": "haskell_library",
     "attrs": [
       "data",
       "deps",
@@ -1064,12 +1061,12 @@
       "tools",
       "version",
       "visibility"
-    ]
+    ],
+    "function": "haskell_library",
+    "kind": "_haskell_library",
+    "label": "//haskell/tests/consumer/src:src_upstream"
   },
   {
-    "label": "//haskell/tests/consumer/src:src_upstream@repl",
-    "kind": "_haskell_repl",
-    "function": "haskell_library",
     "attrs": [
       "collect_data",
       "data",
@@ -1081,22 +1078,22 @@
       "repl_ghci_commands",
       "tags",
       "testonly"
-    ]
+    ],
+    "function": "haskell_library",
+    "kind": "_haskell_repl",
+    "label": "//haskell/tests/consumer/src:src_upstream@repl"
   },
   {
-    "label": "//haskell/tests/consumer/src:src_upstream@repl@bios",
-    "kind": "sh_binary",
-    "function": "haskell_library",
     "attrs": [
       "srcs",
       "tags",
       "testonly"
-    ]
+    ],
+    "function": "haskell_library",
+    "kind": "sh_binary",
+    "label": "//haskell/tests/consumer/src:src_upstream@repl@bios"
   },
   {
-    "label": "//haskell/tests/consumer/src:src_upstream@repl@bios-script",
-    "kind": "_hie_bios",
-    "function": "haskell_library",
     "attrs": [
       "collect_data",
       "data",
@@ -1108,23 +1105,23 @@
       "repl_ghci_commands",
       "tags",
       "testonly"
-    ]
+    ],
+    "function": "haskell_library",
+    "kind": "_hie_bios",
+    "label": "//haskell/tests/consumer/src:src_upstream@repl@bios-script"
   },
   {
-    "label": "//java/tests/consumer:greet_test",
-    "kind": "_java_forward_test",
-    "function": "java_test",
     "attrs": [
       "size",
       "srcs",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "java_test",
+    "kind": "_java_forward_test",
+    "label": "//java/tests/consumer:greet_test"
   },
   {
-    "label": "//java/tests/consumer:greet_test_upstream",
-    "kind": "java_test",
-    "function": "java_test",
     "attrs": [
       "deps",
       "javacopts",
@@ -1134,127 +1131,127 @@
       "tags",
       "test_class",
       "visibility"
-    ]
+    ],
+    "function": "java_test",
+    "kind": "java_test",
+    "label": "//java/tests/consumer:greet_test_upstream"
   },
   {
-    "label": "//java/tests/consumer:my_project",
-    "kind": "_java_library_forward",
-    "function": "java_library",
     "attrs": [
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "java_library",
+    "kind": "_java_library_forward",
+    "label": "//java/tests/consumer:my_project"
   },
   {
-    "label": "//java/tests/consumer:my_project_upstream",
-    "kind": "java_library",
-    "function": "java_library",
     "attrs": [
       "javacopts",
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "java_library",
+    "kind": "java_library",
+    "label": "//java/tests/consumer:my_project_upstream"
   },
   {
-    "label": "//javascript/tests/consumer:greet",
-    "kind": "_javascript_library_forward",
-    "function": "javascript_library",
     "attrs": [
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "javascript_library",
+    "kind": "_javascript_library_forward",
+    "label": "//javascript/tests/consumer:greet"
   },
   {
-    "label": "//javascript/tests/consumer:greet_upstream",
-    "kind": "js_library",
-    "function": "javascript_library",
     "attrs": [
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "javascript_library",
+    "kind": "js_library",
+    "label": "//javascript/tests/consumer:greet_upstream"
   },
   {
-    "label": "//javascript/tests/consumer:main",
-    "kind": "_javascript_library_forward",
-    "function": "javascript_library",
     "attrs": [
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "javascript_library",
+    "kind": "_javascript_library_forward",
+    "label": "//javascript/tests/consumer:main"
   },
   {
-    "label": "//javascript/tests/consumer:main_bin",
-    "kind": "_javascript_binary_forward",
-    "function": "javascript_binary",
     "attrs": [
       "srcs",
       "upstream"
-    ]
+    ],
+    "function": "javascript_binary",
+    "kind": "_javascript_binary_forward",
+    "label": "//javascript/tests/consumer:main_bin"
   },
   {
-    "label": "//javascript/tests/consumer:main_bin_upstream",
-    "kind": "js_binary",
-    "function": "javascript_binary",
     "attrs": [
       "data",
       "enable_runfiles",
       "entry_point",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "javascript_binary",
+    "kind": "js_binary",
+    "label": "//javascript/tests/consumer:main_bin_upstream"
   },
   {
-    "label": "//javascript/tests/consumer:main_upstream",
-    "kind": "js_library",
-    "function": "javascript_library",
     "attrs": [
       "deps",
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "javascript_library",
+    "kind": "js_library",
+    "label": "//javascript/tests/consumer:main_upstream"
   },
   {
-    "label": "//javascript/tests/consumer:package_json",
-    "kind": "_javascript_library_forward",
-    "function": "javascript_library",
     "attrs": [
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "javascript_library",
+    "kind": "_javascript_library_forward",
+    "label": "//javascript/tests/consumer:package_json"
   },
   {
-    "label": "//javascript/tests/consumer:package_json_upstream",
-    "kind": "js_library",
-    "function": "javascript_library",
     "attrs": [
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "javascript_library",
+    "kind": "js_library",
+    "label": "//javascript/tests/consumer:package_json_upstream"
   },
   {
-    "label": "//julia/tests/consumer:Greet",
-    "kind": "_julia_library_forward",
-    "function": "julia_library",
     "attrs": [
       "srcs",
       "tags",
       "target_compatible_with",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "julia_library",
+    "kind": "_julia_library_forward",
+    "label": "//julia/tests/consumer:Greet"
   },
   {
-    "label": "//julia/tests/consumer:Greet_test",
-    "kind": "_julia_forward_test",
-    "function": "julia_test",
     "attrs": [
       "size",
       "srcs",
@@ -1262,12 +1259,12 @@
       "target_compatible_with",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "julia_test",
+    "kind": "_julia_forward_test",
+    "label": "//julia/tests/consumer:Greet_test"
   },
   {
-    "label": "//julia/tests/consumer:Greet_test_upstream",
-    "kind": "julia_test",
-    "function": "julia_test",
     "attrs": [
       "deps",
       "julia_flags",
@@ -1277,12 +1274,12 @@
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "julia_test",
+    "kind": "julia_test",
+    "label": "//julia/tests/consumer:Greet_test_upstream"
   },
   {
-    "label": "//julia/tests/consumer:Greet_upstream",
-    "kind": "julia_library",
-    "function": "julia_library",
     "attrs": [
       "data",
       "entry",
@@ -1290,23 +1287,23 @@
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "julia_library",
+    "kind": "julia_library",
+    "label": "//julia/tests/consumer:Greet_upstream"
   },
   {
-    "label": "//kotlin/tests/consumer:greet_test",
-    "kind": "_kotlin_forward_test",
-    "function": "kotlin_test",
     "attrs": [
       "size",
       "srcs",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "kotlin_test",
+    "kind": "_kotlin_forward_test",
+    "label": "//kotlin/tests/consumer:greet_test"
   },
   {
-    "label": "//kotlin/tests/consumer:greet_test_upstream",
-    "kind": "kt_jvm_test",
-    "function": "kotlin_test",
     "attrs": [
       "deps",
       "kotlinc_opts",
@@ -1316,44 +1313,44 @@
       "tags",
       "test_class",
       "visibility"
-    ]
+    ],
+    "function": "kotlin_test",
+    "kind": "kt_jvm_test",
+    "label": "//kotlin/tests/consumer:greet_test_upstream"
   },
   {
-    "label": "//kotlin/tests/consumer:my_project",
-    "kind": "_kotlin_library_forward",
-    "function": "kotlin_library",
     "attrs": [
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "kotlin_library",
+    "kind": "_kotlin_library_forward",
+    "label": "//kotlin/tests/consumer:my_project"
   },
   {
-    "label": "//kotlin/tests/consumer:my_project_upstream",
-    "kind": "kt_jvm_library",
-    "function": "kotlin_library",
     "attrs": [
       "kotlinc_opts",
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "kotlin_library",
+    "kind": "kt_jvm_library",
+    "label": "//kotlin/tests/consumer:my_project_upstream"
   },
   {
-    "label": "//lua/tests/consumer:hello_test",
-    "kind": "_lua_forward_test",
-    "function": "lua_test",
     "attrs": [
       "size",
       "srcs",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "lua_test",
+    "kind": "_lua_forward_test",
+    "label": "//lua/tests/consumer:hello_test"
   },
   {
-    "label": "//lua/tests/consumer:hello_test_upstream",
-    "kind": "lua_test",
-    "function": "lua_test",
     "attrs": [
       "deps",
       "main",
@@ -1361,62 +1358,62 @@
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "lua_test",
+    "kind": "lua_test",
+    "label": "//lua/tests/consumer:hello_test_upstream"
   },
   {
-    "label": "//lua/tests/consumer:my_project",
+    "attrs": [
+      "srcs",
+      "upstream",
+      "visibility"
+    ],
+    "function": "lua_library",
     "kind": "_lua_library_forward",
-    "function": "lua_library",
-    "attrs": [
-      "srcs",
-      "upstream",
-      "visibility"
-    ]
+    "label": "//lua/tests/consumer:my_project"
   },
   {
-    "label": "//lua/tests/consumer:my_project_upstream",
+    "attrs": [
+      "srcs",
+      "tags",
+      "visibility"
+    ],
+    "function": "lua_library",
     "kind": "lua_library",
-    "function": "lua_library",
-    "attrs": [
-      "srcs",
-      "tags",
-      "visibility"
-    ]
+    "label": "//lua/tests/consumer:my_project_upstream"
   },
   {
-    "label": "//mdx/tests/consumer:greeting",
-    "kind": "_mdx_library_forward",
-    "function": "mdx_library",
     "attrs": [
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "mdx_library",
+    "kind": "_mdx_library_forward",
+    "label": "//mdx/tests/consumer:greeting"
   },
   {
-    "label": "//mdx/tests/consumer:greeting_upstream",
-    "kind": "js_library",
-    "function": "mdx_library",
     "attrs": [
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "mdx_library",
+    "kind": "js_library",
+    "label": "//mdx/tests/consumer:greeting_upstream"
   },
   {
-    "label": "//msix/tests/consumer:my_project",
-    "kind": "_go_binary_forward",
-    "function": "go_binary",
     "attrs": [
       "cgo",
       "srcs",
       "upstream"
-    ]
+    ],
+    "function": "go_binary",
+    "kind": "_go_binary_forward",
+    "label": "//msix/tests/consumer:my_project"
   },
   {
-    "label": "//msix/tests/consumer:my_project_msix",
-    "kind": "_msix_package",
-    "function": "msix_package",
     "attrs": [
       "binary",
       "display_name",
@@ -1426,22 +1423,22 @@
       "publisher",
       "target_compatible_with",
       "version"
-    ]
+    ],
+    "function": "msix_package",
+    "kind": "_msix_package",
+    "label": "//msix/tests/consumer:my_project_msix"
   },
   {
-    "label": "//msix/tests/consumer:my_project_upstream",
-    "kind": "go_binary",
+    "attrs": [
+      "srcs",
+      "tags",
+      "visibility"
+    ],
     "function": "go_binary",
-    "attrs": [
-      "srcs",
-      "tags",
-      "visibility"
-    ]
+    "kind": "go_binary",
+    "label": "//msix/tests/consumer:my_project_upstream"
   },
   {
-    "label": "//ocaml/tests/consumer/src:greet",
-    "kind": "_module_forward",
-    "function": "ocaml_module",
     "attrs": [
       "instrument_coverage",
       "srcs",
@@ -1449,12 +1446,12 @@
       "target_compatible_with",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "ocaml_module",
+    "kind": "_module_forward",
+    "label": "//ocaml/tests/consumer/src:greet"
   },
   {
-    "label": "//ocaml/tests/consumer/src:greet_upstream",
-    "kind": "ocaml_module",
-    "function": "ocaml_module",
     "attrs": [
       "deps",
       "module_name",
@@ -1465,12 +1462,12 @@
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "ocaml_module",
+    "kind": "ocaml_module",
+    "label": "//ocaml/tests/consumer/src:greet_upstream"
   },
   {
-    "label": "//ocaml/tests/consumer/test:greet_test",
-    "kind": "_module_forward",
-    "function": "ocaml_module",
     "attrs": [
       "instrument_coverage",
       "srcs",
@@ -1478,12 +1475,12 @@
       "target_compatible_with",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "ocaml_module",
+    "kind": "_module_forward",
+    "label": "//ocaml/tests/consumer/test:greet_test"
   },
   {
-    "label": "//ocaml/tests/consumer/test:greet_test_upstream",
-    "kind": "ocaml_module",
-    "function": "ocaml_module",
     "attrs": [
       "deps",
       "module_name",
@@ -1494,12 +1491,12 @@
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "ocaml_module",
+    "kind": "ocaml_module",
+    "label": "//ocaml/tests/consumer/test:greet_test_upstream"
   },
   {
-    "label": "//perl/tests/consumer:greet_test",
-    "kind": "_perl_forward_test",
-    "function": "perl_test",
     "attrs": [
       "deps",
       "size",
@@ -1508,21 +1505,21 @@
       "target_compatible_with",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "perl_test",
+    "kind": "_perl_forward_test",
+    "label": "//perl/tests/consumer:greet_test"
   },
   {
-    "label": "//perl/tests/consumer:greet_test_dx_pod",
-    "kind": "perl_pod_dep",
-    "function": "perl_test",
     "attrs": [
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "perl_test",
+    "kind": "perl_pod_dep",
+    "label": "//perl/tests/consumer:greet_test_dx_pod"
   },
   {
-    "label": "//perl/tests/consumer:greet_test_upstream",
-    "kind": "perl_test",
-    "function": "perl_test",
     "attrs": [
       "deps",
       "main",
@@ -1531,158 +1528,158 @@
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "perl_test",
+    "kind": "perl_test",
+    "label": "//perl/tests/consumer:greet_test_upstream"
   },
   {
-    "label": "//perl/tests/consumer:my_project",
+    "attrs": [
+      "srcs",
+      "tags",
+      "target_compatible_with",
+      "upstream",
+      "visibility"
+    ],
+    "function": "perl_library",
     "kind": "_perl_library_forward",
-    "function": "perl_library",
-    "attrs": [
-      "srcs",
-      "tags",
-      "target_compatible_with",
-      "upstream",
-      "visibility"
-    ]
+    "label": "//perl/tests/consumer:my_project"
   },
   {
-    "label": "//perl/tests/consumer:my_project_dx_pod",
+    "attrs": [
+      "tags",
+      "visibility"
+    ],
+    "function": "perl_library",
     "kind": "perl_pod_dep",
-    "function": "perl_library",
-    "attrs": [
-      "tags",
-      "visibility"
-    ]
+    "label": "//perl/tests/consumer:my_project_dx_pod"
   },
   {
-    "label": "//perl/tests/consumer:my_project_upstream",
+    "attrs": [
+      "deps",
+      "srcs",
+      "tags",
+      "target_compatible_with",
+      "visibility"
+    ],
+    "function": "perl_library",
     "kind": "perl_library",
-    "function": "perl_library",
+    "label": "//perl/tests/consumer:my_project_upstream"
+  },
+  {
     "attrs": [
-      "deps",
+      "size",
       "srcs",
       "tags",
       "target_compatible_with",
-      "visibility"
-    ]
-  },
-  {
-    "label": "//php/tests/consumer:greet_test",
+      "testonly",
+      "upstream"
+    ],
+    "function": "php_test",
     "kind": "_php_forward_test",
-    "function": "php_test",
+    "label": "//php/tests/consumer:greet_test"
+  },
+  {
     "attrs": [
+      "deps",
       "size",
       "srcs",
       "tags",
       "target_compatible_with",
-      "testonly",
-      "upstream"
-    ]
-  },
-  {
-    "label": "//php/tests/consumer:greet_test_upstream",
+      "visibility"
+    ],
+    "function": "php_test",
     "kind": "php_test",
-    "function": "php_test",
-    "attrs": [
-      "deps",
-      "size",
-      "srcs",
-      "tags",
-      "target_compatible_with",
-      "visibility"
-    ]
+    "label": "//php/tests/consumer:greet_test_upstream"
   },
   {
-    "label": "//php/tests/consumer:my_project",
-    "kind": "_php_library_forward",
-    "function": "php_library",
     "attrs": [
       "srcs",
       "tags",
       "target_compatible_with",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "php_library",
+    "kind": "_php_library_forward",
+    "label": "//php/tests/consumer:my_project"
   },
   {
-    "label": "//php/tests/consumer:my_project_upstream",
-    "kind": "php_library",
-    "function": "php_library",
     "attrs": [
       "srcs",
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "php_library",
+    "kind": "php_library",
+    "label": "//php/tests/consumer:my_project_upstream"
   },
   {
-    "label": "//powershell/tests/consumer:hello_test",
-    "kind": "_pwsh_forward_test",
-    "function": "powershell_test",
     "attrs": [
       "size",
       "srcs",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "powershell_test",
+    "kind": "_pwsh_forward_test",
+    "label": "//powershell/tests/consumer:hello_test"
   },
   {
-    "label": "//powershell/tests/consumer:hello_test_upstream",
-    "kind": "pwsh_test",
-    "function": "powershell_test",
     "attrs": [
       "deps",
       "size",
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "powershell_test",
+    "kind": "pwsh_test",
+    "label": "//powershell/tests/consumer:hello_test_upstream"
   },
   {
-    "label": "//powershell/tests/consumer:my_project",
-    "kind": "_pwsh_library_forward",
-    "function": "powershell_library",
     "attrs": [
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "powershell_library",
+    "kind": "_pwsh_library_forward",
+    "label": "//powershell/tests/consumer:my_project"
   },
   {
-    "label": "//powershell/tests/consumer:my_project_upstream",
-    "kind": "pwsh_library",
-    "function": "powershell_library",
     "attrs": [
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "powershell_library",
+    "kind": "pwsh_library",
+    "label": "//powershell/tests/consumer:my_project_upstream"
   },
   {
-    "label": "//python/tests/consumer:greet",
-    "kind": "_python_library_forward",
-    "function": "python_library",
     "attrs": [
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "python_library",
+    "kind": "_python_library_forward",
+    "label": "//python/tests/consumer:greet"
   },
   {
-    "label": "//python/tests/consumer:greet_upstream",
-    "kind": "py_library",
-    "function": "python_library",
     "attrs": [
       "imports",
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "python_library",
+    "kind": "py_library",
+    "label": "//python/tests/consumer:greet_upstream"
   },
   {
-    "label": "//qt/tests/consumer:my_project_test",
-    "kind": "_qt_forward_test",
-    "function": "qt_cc_test",
     "attrs": [
       "aspect_hints",
       "deps",
@@ -1697,12 +1694,12 @@
       "target_compatible_with",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "qt_cc_test",
+    "kind": "_qt_forward_test",
+    "label": "//qt/tests/consumer:my_project_test"
   },
   {
-    "label": "//qt/tests/consumer:my_project_test_qt",
-    "kind": "qt_generate",
-    "function": "qt_cc_test",
     "attrs": [
       "base",
       "copts",
@@ -1726,48 +1723,48 @@
       "uri",
       "version",
       "visibility"
-    ]
+    ],
+    "function": "qt_cc_test",
+    "kind": "qt_generate",
+    "label": "//qt/tests/consumer:my_project_test_qt"
   },
   {
-    "label": "//qt/tests/consumer:my_project_test_qt_frameworks",
-    "kind": "qt_frameworks",
-    "function": "qt_cc_test",
     "attrs": [
       "deps",
       "tags",
       "target_compatible_with",
       "testonly",
       "visibility"
-    ]
+    ],
+    "function": "qt_cc_test",
+    "kind": "qt_frameworks",
+    "label": "//qt/tests/consumer:my_project_test_qt_frameworks"
   },
   {
-    "label": "//qt/tests/consumer:my_project_test_qt_hdrs",
-    "kind": "filegroup",
-    "function": "qt_cc_test",
     "attrs": [
       "output_group",
       "srcs",
       "tags",
       "testonly",
       "visibility"
-    ]
+    ],
+    "function": "qt_cc_test",
+    "kind": "filegroup",
+    "label": "//qt/tests/consumer:my_project_test_qt_hdrs"
   },
   {
-    "label": "//qt/tests/consumer:my_project_test_qt_srcs",
-    "kind": "filegroup",
-    "function": "qt_cc_test",
     "attrs": [
       "output_group",
       "srcs",
       "tags",
       "testonly",
       "visibility"
-    ]
+    ],
+    "function": "qt_cc_test",
+    "kind": "filegroup",
+    "label": "//qt/tests/consumer:my_project_test_qt_srcs"
   },
   {
-    "label": "//qt/tests/consumer:my_project_test_upstream",
-    "kind": "cc_test",
-    "function": "qt_cc_test",
     "attrs": [
       "aspect_hints",
       "copts",
@@ -1779,65 +1776,65 @@
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "qt_cc_test",
+    "kind": "cc_test",
+    "label": "//qt/tests/consumer:my_project_test_upstream"
   },
   {
-    "label": "//rego/tests/consumer:greet_test",
-    "kind": "_rego_test",
-    "function": "rego_test",
     "attrs": [
       "deps",
       "size",
       "srcs"
-    ]
+    ],
+    "function": "rego_test",
+    "kind": "_rego_test",
+    "label": "//rego/tests/consumer:greet_test"
   },
   {
-    "label": "//ruby/tests/consumer:greet_test",
-    "kind": "_ruby_forward_test",
-    "function": "ruby_test",
     "attrs": [
       "size",
       "srcs",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "ruby_test",
+    "kind": "_ruby_forward_test",
+    "label": "//ruby/tests/consumer:greet_test"
   },
   {
-    "label": "//ruby/tests/consumer:greet_test_upstream",
-    "kind": "rb_test",
-    "function": "ruby_test",
     "attrs": [
       "deps",
       "size",
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "ruby_test",
+    "kind": "rb_test",
+    "label": "//ruby/tests/consumer:greet_test_upstream"
   },
   {
-    "label": "//ruby/tests/consumer:my_project",
-    "kind": "_ruby_library_forward",
-    "function": "ruby_library",
     "attrs": [
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "ruby_library",
+    "kind": "_ruby_library_forward",
+    "label": "//ruby/tests/consumer:my_project"
   },
   {
-    "label": "//ruby/tests/consumer:my_project_upstream",
-    "kind": "rb_library",
-    "function": "ruby_library",
     "attrs": [
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "ruby_library",
+    "kind": "rb_library",
+    "label": "//ruby/tests/consumer:my_project_upstream"
   },
   {
-    "label": "//rust/tests/consumer:my_project",
-    "kind": "_rust_forward",
-    "function": "rust_library",
     "attrs": [
       "crt_static",
       "libstdcxx",
@@ -1845,12 +1842,12 @@
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "rust_library",
+    "kind": "_rust_forward",
+    "label": "//rust/tests/consumer:my_project"
   },
   {
-    "label": "//rust/tests/consumer:my_project_test",
-    "kind": "_rust_forward_test",
-    "function": "rust_test",
     "attrs": [
       "crate",
       "crt_static",
@@ -1860,12 +1857,12 @@
       "srcs",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "rust_test",
+    "kind": "_rust_forward_test",
+    "label": "//rust/tests/consumer:my_project_test"
   },
   {
-    "label": "//rust/tests/consumer:my_project_test_upstream",
-    "kind": "rust_test",
-    "function": "rust_test",
     "attrs": [
       "compile_data",
       "crate",
@@ -1877,12 +1874,12 @@
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "rust_test",
+    "kind": "rust_test",
+    "label": "//rust/tests/consumer:my_project_test_upstream"
   },
   {
-    "label": "//rust/tests/consumer:my_project_upstream",
-    "kind": "rust_library",
-    "function": "rust_library",
     "attrs": [
       "crate_name",
       "crate_root",
@@ -1892,23 +1889,23 @@
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "rust_library",
+    "kind": "rust_library",
+    "label": "//rust/tests/consumer:my_project_upstream"
   },
   {
-    "label": "//scala/tests/consumer:greet_test",
-    "kind": "_scala_forward_test",
-    "function": "scala_test",
     "attrs": [
       "size",
       "srcs",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "scala_test",
+    "kind": "_scala_forward_test",
+    "label": "//scala/tests/consumer:greet_test"
   },
   {
-    "label": "//scala/tests/consumer:greet_test_upstream",
-    "kind": "scala_test",
-    "function": "scala_test",
     "attrs": [
       "deps",
       "scalacopts",
@@ -1916,53 +1913,53 @@
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "scala_test",
+    "kind": "scala_test",
+    "label": "//scala/tests/consumer:greet_test_upstream"
   },
   {
-    "label": "//scala/tests/consumer:my_project",
-    "kind": "_scala_library_forward",
-    "function": "scala_library",
     "attrs": [
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "scala_library",
+    "kind": "_scala_library_forward",
+    "label": "//scala/tests/consumer:my_project"
   },
   {
-    "label": "//scala/tests/consumer:my_project_upstream",
-    "kind": "scala_library",
-    "function": "scala_library",
     "attrs": [
       "scalacopts",
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "scala_library",
+    "kind": "scala_library",
+    "label": "//scala/tests/consumer:my_project_upstream"
   },
   {
-    "label": "//svelte/tests/consumer:greeting",
-    "kind": "_svelte_library_forward",
-    "function": "svelte_library",
     "attrs": [
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "svelte_library",
+    "kind": "_svelte_library_forward",
+    "label": "//svelte/tests/consumer:greeting"
   },
   {
-    "label": "//svelte/tests/consumer:greeting_upstream",
-    "kind": "js_library",
-    "function": "svelte_library",
     "attrs": [
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "svelte_library",
+    "kind": "js_library",
+    "label": "//svelte/tests/consumer:greeting_upstream"
   },
   {
-    "label": "//swift/tests/consumer:greet_tests",
-    "kind": "_swift_forward_test",
-    "function": "swift_test",
     "attrs": [
       "data",
       "platforms",
@@ -1973,12 +1970,12 @@
       "target_compatible_with",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "swift_test",
+    "kind": "_swift_forward_test",
+    "label": "//swift/tests/consumer:greet_tests"
   },
   {
-    "label": "//swift/tests/consumer:greet_tests_upstream",
-    "kind": "swift_test",
-    "function": "swift_test",
     "attrs": [
       "copts",
       "deps",
@@ -1989,12 +1986,12 @@
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "swift_test",
+    "kind": "swift_test",
+    "label": "//swift/tests/consumer:greet_tests_upstream"
   },
   {
-    "label": "//swift/tests/consumer:my_project",
-    "kind": "_swift_library_forward",
-    "function": "swift_library",
     "attrs": [
       "platforms",
       "srcs",
@@ -2002,12 +1999,12 @@
       "target_compatible_with",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "swift_library",
+    "kind": "_swift_library_forward",
+    "label": "//swift/tests/consumer:my_project"
   },
   {
-    "label": "//swift/tests/consumer:my_project_upstream",
-    "kind": "swift_library",
-    "function": "swift_library",
     "attrs": [
       "copts",
       "features",
@@ -2016,22 +2013,22 @@
       "tags",
       "target_compatible_with",
       "visibility"
-    ]
+    ],
+    "function": "swift_library",
+    "kind": "swift_library",
+    "label": "//swift/tests/consumer:my_project_upstream"
   },
   {
-    "label": "//typescript/tests/consumer:greet",
-    "kind": "_typescript_library_forward",
-    "function": "typescript_library",
     "attrs": [
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "typescript_library",
+    "kind": "_typescript_library_forward",
+    "label": "//typescript/tests/consumer:greet"
   },
   {
-    "label": "//typescript/tests/consumer:greet_upstream",
-    "kind": "ts_project",
-    "function": "typescript_library",
     "attrs": [
       "allow_js",
       "args",
@@ -2063,120 +2060,120 @@
       "validate",
       "validator",
       "visibility"
-    ]
+    ],
+    "function": "typescript_library",
+    "kind": "ts_project",
+    "label": "//typescript/tests/consumer:greet_upstream"
   },
   {
-    "label": "//typescript/tests/consumer:greet_upstream_transitive_typecheck",
-    "kind": "filegroup",
-    "function": "typescript_library",
     "attrs": [
       "output_group",
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "typescript_library",
+    "kind": "filegroup",
+    "label": "//typescript/tests/consumer:greet_upstream_transitive_typecheck"
   },
   {
-    "label": "//typescript/tests/consumer:greet_upstream_transitive_typecheck_test",
-    "kind": "_build_test",
-    "function": "typescript_library",
     "attrs": [
       "size",
       "tags",
       "targets",
       "visibility"
-    ]
+    ],
+    "function": "typescript_library",
+    "kind": "_build_test",
+    "label": "//typescript/tests/consumer:greet_upstream_transitive_typecheck_test"
   },
   {
-    "label": "//typescript/tests/consumer:greet_upstream_tsc",
-    "kind": "alias",
-    "function": "typescript_library",
     "attrs": [
       "actual",
       "tags",
       "testonly",
       "visibility"
-    ]
+    ],
+    "function": "typescript_library",
+    "kind": "alias",
+    "label": "//typescript/tests/consumer:greet_upstream_tsc"
   },
   {
-    "label": "//typescript/tests/consumer:greet_upstream_tsc_windows",
-    "kind": "windows_js_tool_launcher",
-    "function": "typescript_library",
     "attrs": [
       "tags",
       "testonly",
       "tool",
       "visibility"
-    ]
+    ],
+    "function": "typescript_library",
+    "kind": "windows_js_tool_launcher",
+    "label": "//typescript/tests/consumer:greet_upstream_tsc_windows"
   },
   {
-    "label": "//typescript/tests/consumer:greet_upstream_typecheck",
-    "kind": "filegroup",
-    "function": "typescript_library",
     "attrs": [
       "output_group",
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "typescript_library",
+    "kind": "filegroup",
+    "label": "//typescript/tests/consumer:greet_upstream_typecheck"
   },
   {
-    "label": "//typescript/tests/consumer:greet_upstream_typecheck_test",
-    "kind": "_build_test",
-    "function": "typescript_library",
     "attrs": [
       "size",
       "tags",
       "targets",
       "visibility"
-    ]
+    ],
+    "function": "typescript_library",
+    "kind": "_build_test",
+    "label": "//typescript/tests/consumer:greet_upstream_typecheck_test"
   },
   {
-    "label": "//typescript/tests/consumer:greet_upstream_types",
-    "kind": "filegroup",
-    "function": "typescript_library",
     "attrs": [
       "output_group",
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "typescript_library",
+    "kind": "filegroup",
+    "label": "//typescript/tests/consumer:greet_upstream_types"
   },
   {
-    "label": "//typescript/tests/consumer:greet_upstream_validator",
-    "kind": "alias",
-    "function": "typescript_library",
     "attrs": [
       "actual",
       "tags",
       "testonly",
       "visibility"
-    ]
+    ],
+    "function": "typescript_library",
+    "kind": "alias",
+    "label": "//typescript/tests/consumer:greet_upstream_validator"
   },
   {
-    "label": "//typescript/tests/consumer:greet_upstream_validator_windows",
-    "kind": "windows_js_tool_launcher",
-    "function": "typescript_library",
     "attrs": [
       "tags",
       "testonly",
       "tool",
       "visibility"
-    ]
+    ],
+    "function": "typescript_library",
+    "kind": "windows_js_tool_launcher",
+    "label": "//typescript/tests/consumer:greet_upstream_validator_windows"
   },
   {
-    "label": "//typescript/tests/consumer:main_bin",
-    "kind": "_typescript_binary_forward",
-    "function": "typescript_binary",
     "attrs": [
       "srcs",
       "upstream"
-    ]
+    ],
+    "function": "typescript_binary",
+    "kind": "_typescript_binary_forward",
+    "label": "//typescript/tests/consumer:main_bin"
   },
   {
-    "label": "//typescript/tests/consumer:main_bin_ts",
-    "kind": "ts_project",
-    "function": "typescript_binary",
     "attrs": [
       "allow_js",
       "args",
@@ -2208,131 +2205,131 @@
       "validate",
       "validator",
       "visibility"
-    ]
+    ],
+    "function": "typescript_binary",
+    "kind": "ts_project",
+    "label": "//typescript/tests/consumer:main_bin_ts"
   },
   {
-    "label": "//typescript/tests/consumer:main_bin_ts_transitive_typecheck",
-    "kind": "filegroup",
-    "function": "typescript_binary",
     "attrs": [
       "output_group",
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "typescript_binary",
+    "kind": "filegroup",
+    "label": "//typescript/tests/consumer:main_bin_ts_transitive_typecheck"
   },
   {
-    "label": "//typescript/tests/consumer:main_bin_ts_transitive_typecheck_test",
-    "kind": "_build_test",
-    "function": "typescript_binary",
     "attrs": [
       "size",
       "tags",
       "targets",
       "visibility"
-    ]
+    ],
+    "function": "typescript_binary",
+    "kind": "_build_test",
+    "label": "//typescript/tests/consumer:main_bin_ts_transitive_typecheck_test"
   },
   {
-    "label": "//typescript/tests/consumer:main_bin_ts_tsc",
-    "kind": "alias",
-    "function": "typescript_binary",
     "attrs": [
       "actual",
       "tags",
       "testonly",
       "visibility"
-    ]
+    ],
+    "function": "typescript_binary",
+    "kind": "alias",
+    "label": "//typescript/tests/consumer:main_bin_ts_tsc"
   },
   {
-    "label": "//typescript/tests/consumer:main_bin_ts_tsc_windows",
-    "kind": "windows_js_tool_launcher",
-    "function": "typescript_binary",
     "attrs": [
       "tags",
       "testonly",
       "tool",
       "visibility"
-    ]
+    ],
+    "function": "typescript_binary",
+    "kind": "windows_js_tool_launcher",
+    "label": "//typescript/tests/consumer:main_bin_ts_tsc_windows"
   },
   {
-    "label": "//typescript/tests/consumer:main_bin_ts_typecheck",
-    "kind": "filegroup",
-    "function": "typescript_binary",
     "attrs": [
       "output_group",
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "typescript_binary",
+    "kind": "filegroup",
+    "label": "//typescript/tests/consumer:main_bin_ts_typecheck"
   },
   {
-    "label": "//typescript/tests/consumer:main_bin_ts_typecheck_test",
-    "kind": "_build_test",
-    "function": "typescript_binary",
     "attrs": [
       "size",
       "tags",
       "targets",
       "visibility"
-    ]
+    ],
+    "function": "typescript_binary",
+    "kind": "_build_test",
+    "label": "//typescript/tests/consumer:main_bin_ts_typecheck_test"
   },
   {
-    "label": "//typescript/tests/consumer:main_bin_ts_types",
-    "kind": "filegroup",
-    "function": "typescript_binary",
     "attrs": [
       "output_group",
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "typescript_binary",
+    "kind": "filegroup",
+    "label": "//typescript/tests/consumer:main_bin_ts_types"
   },
   {
-    "label": "//typescript/tests/consumer:main_bin_ts_validator",
-    "kind": "alias",
-    "function": "typescript_binary",
     "attrs": [
       "actual",
       "tags",
       "testonly",
       "visibility"
-    ]
+    ],
+    "function": "typescript_binary",
+    "kind": "alias",
+    "label": "//typescript/tests/consumer:main_bin_ts_validator"
   },
   {
-    "label": "//typescript/tests/consumer:main_bin_ts_validator_windows",
-    "kind": "windows_js_tool_launcher",
-    "function": "typescript_binary",
     "attrs": [
       "tags",
       "testonly",
       "tool",
       "visibility"
-    ]
+    ],
+    "function": "typescript_binary",
+    "kind": "windows_js_tool_launcher",
+    "label": "//typescript/tests/consumer:main_bin_ts_validator_windows"
   },
   {
-    "label": "//typescript/tests/consumer:main_bin_typecheck",
-    "kind": "tsc_gate",
-    "function": "typescript_binary",
     "attrs": [
       "project",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "typescript_binary",
+    "kind": "tsc_gate",
+    "label": "//typescript/tests/consumer:main_bin_typecheck"
   },
   {
-    "label": "//typescript/tests/consumer:main_bin_typecheck_test",
-    "kind": "_empty_test",
-    "function": "typescript_binary",
     "attrs": [
       "data",
       "size",
       "tags"
-    ]
+    ],
+    "function": "typescript_binary",
+    "kind": "_empty_test",
+    "label": "//typescript/tests/consumer:main_bin_typecheck_test"
   },
   {
-    "label": "//typescript/tests/consumer:main_bin_typecheck_test_0__deps",
-    "kind": "genrule",
-    "function": "typescript_binary",
     "attrs": [
       "cmd",
       "cmd_bat",
@@ -2341,65 +2338,65 @@
       "tags",
       "testonly",
       "visibility"
-    ]
+    ],
+    "function": "typescript_binary",
+    "kind": "genrule",
+    "label": "//typescript/tests/consumer:main_bin_typecheck_test_0__deps"
   },
   {
-    "label": "//typescript/tests/consumer:main_bin_upstream",
-    "kind": "js_binary",
-    "function": "typescript_binary",
     "attrs": [
       "data",
       "enable_runfiles",
       "entry_point",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "typescript_binary",
+    "kind": "js_binary",
+    "label": "//typescript/tests/consumer:main_bin_upstream"
   },
   {
-    "label": "//typescript/tests/consumer:package_json",
-    "kind": "_javascript_library_forward",
-    "function": "javascript_library",
     "attrs": [
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "javascript_library",
+    "kind": "_javascript_library_forward",
+    "label": "//typescript/tests/consumer:package_json"
   },
   {
-    "label": "//typescript/tests/consumer:package_json_upstream",
-    "kind": "js_library",
-    "function": "javascript_library",
     "attrs": [
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "javascript_library",
+    "kind": "js_library",
+    "label": "//typescript/tests/consumer:package_json_upstream"
   },
   {
-    "label": "//typescript/tests/consumer:tsconfig",
-    "kind": "ts_config",
-    "function": "typescript_config",
     "attrs": [
       "src",
       "visibility"
-    ]
+    ],
+    "function": "typescript_config",
+    "kind": "ts_config",
+    "label": "//typescript/tests/consumer:tsconfig"
   },
   {
-    "label": "//typescript/tests/consumer:tsconfig_greet",
-    "kind": "_dx_tsconfig",
-    "function": "typescript_library",
     "attrs": [
       "declaration",
       "extends",
       "files",
       "out",
       "visibility"
-    ]
+    ],
+    "function": "typescript_library",
+    "kind": "_dx_tsconfig",
+    "label": "//typescript/tests/consumer:tsconfig_greet"
   },
   {
-    "label": "//typescript/tests/consumer:tsconfig_main_bin_ts",
-    "kind": "_dx_tsconfig",
-    "function": "typescript_binary",
     "attrs": [
       "declaration",
       "extends",
@@ -2407,32 +2404,32 @@
       "out",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "typescript_binary",
+    "kind": "_dx_tsconfig",
+    "label": "//typescript/tests/consumer:tsconfig_main_bin_ts"
   },
   {
-    "label": "//vue/tests/consumer:greeting",
-    "kind": "_vue_library_forward",
-    "function": "vue_library",
     "attrs": [
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "vue_library",
+    "kind": "_vue_library_forward",
+    "label": "//vue/tests/consumer:greeting"
   },
   {
-    "label": "//vue/tests/consumer:greeting_upstream",
-    "kind": "js_library",
-    "function": "vue_library",
     "attrs": [
       "srcs",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "vue_library",
+    "kind": "js_library",
+    "label": "//vue/tests/consumer:greeting_upstream"
   },
   {
-    "label": "//zig/tests/consumer:greet_test",
-    "kind": "_zig_forward_test",
-    "function": "zig_test",
     "attrs": [
       "allow_release_fast",
       "deps",
@@ -2440,12 +2437,12 @@
       "srcs",
       "testonly",
       "upstream"
-    ]
+    ],
+    "function": "zig_test",
+    "kind": "_zig_forward_test",
+    "label": "//zig/tests/consumer:greet_test"
   },
   {
-    "label": "//zig/tests/consumer:greet_test_upstream",
-    "kind": "zig_test",
-    "function": "zig_test",
     "attrs": [
       "deps",
       "main",
@@ -2454,27 +2451,30 @@
       "test_runner",
       "visibility",
       "zigopts"
-    ]
+    ],
+    "function": "zig_test",
+    "kind": "zig_test",
+    "label": "//zig/tests/consumer:greet_test_upstream"
   },
   {
-    "label": "//zig/tests/consumer:my_project",
-    "kind": "_zig_library_forward",
-    "function": "zig_library",
     "attrs": [
       "srcs",
       "upstream",
       "visibility"
-    ]
+    ],
+    "function": "zig_library",
+    "kind": "_zig_library_forward",
+    "label": "//zig/tests/consumer:my_project"
   },
   {
-    "label": "//zig/tests/consumer:my_project_upstream",
-    "kind": "zig_library",
-    "function": "zig_library",
     "attrs": [
       "import_name",
       "main",
       "tags",
       "visibility"
-    ]
+    ],
+    "function": "zig_library",
+    "kind": "zig_library",
+    "label": "//zig/tests/consumer:my_project_upstream"
   }
 ]

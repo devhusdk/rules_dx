@@ -2,10 +2,14 @@
 
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::{self, Write as _};
+extern crate alloc;
+
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::fmt::{self, Write as _};
+use core::error::Error;
+use core::iter;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use documentation_ir::decode_shard;
@@ -15,144 +19,207 @@ use documentation_ir::tool::{PathIoError, path_io};
 /// The inputs and outputs of one aggregation.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    pub shards: Vec<String>,
-    pub source_url: String,
-    pub summary: String,
+    /// Path of the API index output.
     pub api: String,
+    /// Directory the API pages are written under.
     pub api_tree: String,
+    /// Path of the search records output.
     pub records: String,
+    /// Paths of the input shards.
+    pub shards: Vec<String>,
+    /// Base URL of the source browser, or empty for none.
+    pub source_url: String,
+    /// Path of the SUMMARY fragment output.
+    pub summary: String,
 }
 
 /// One rendered output: a path relative to its output root and its text.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Rendered {
-    pub summary: String,
+    /// The API index page.
     pub api: String,
+    /// The API pages by path relative to the API tree.
     pub pages: BTreeMap<String, String>,
+    /// The search records as JSON.
     pub records: String,
+    /// The SUMMARY fragment.
+    pub summary: String,
 }
 
+/// A rejected command line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ArgsError {
+    MissingValue { flag: String },
+    Required { flag: String },
+    Unknown { flag: String },
+}
+
+impl fmt::Display for ArgsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::MissingValue { ref flag } => write!(f, "{flag} needs a value"),
+            Self::Required { ref flag } => write!(f, "{flag} is required"),
+            Self::Unknown { ref flag } => write!(f, "unknown argument '{flag}'"),
+        }
+    }
+}
+
+/// Why the docs site pages cannot be written.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum AggregateError {
+    /// Two pages differ only in case.
+    CaseCollision {
+        /// The first page ID.
+        first: String,
+        /// The second page ID.
+        second: String,
+    },
+    /// An output directory could not be created.
+    CreateDir {
+        /// The directory.
+        path: PathBuf,
+        /// The underlying error.
+        source: io::Error,
+    },
+    /// Two shards define the same page.
+    DuplicatePage {
+        /// The duplicated symbol ID.
+        id: String,
+    },
+    /// The search records could not be encoded.
+    EncodeRecords(serde_json::Error),
+    /// A shard does not decode.
+    InvalidShard {
+        /// The underlying error.
+        error: documentation_ir::Error,
+        /// The shard path.
+        path: String,
+    },
+    /// The shards name no symbols.
+    NoSymbols,
+    /// A shard could not be read.
+    Read(PathIoError),
+    /// An output could not be written.
+    Write(PathIoError),
+}
+
+impl fmt::Display for AggregateError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::CaseCollision {
+                ref first,
+                ref second,
+            } => write!(
+                f,
+                "API pages for '{first}' and '{second}' differ only in case and would collide on case-insensitive file systems"
+            ),
+            Self::CreateDir {
+                ref path,
+                ref source,
+            } => {
+                write!(f, "cannot create '{}': {source}", path.display())
+            }
+            Self::DuplicatePage { ref id } => {
+                write!(f, "two shards define the API page for '{id}'")
+            }
+            Self::EncodeRecords(ref error) => write!(f, "cannot encode search records: {error}"),
+            Self::InvalidShard {
+                ref error,
+                ref path,
+            } => {
+                write!(f, "shard '{path}' is not a valid DocIr shard: ")?;
+                fmt::Debug::fmt(error, f)
+            }
+            Self::NoSymbols => f.write_str("the shards name no symbols"),
+            Self::Read(ref error) | Self::Write(ref error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for AggregateError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::CreateDir {
+                path: _,
+                ref source,
+            } => Some(source),
+            Self::EncodeRecords(ref error) => Some(error),
+            Self::Read(ref error) | Self::Write(ref error) => Some(error),
+            Self::CaseCollision {
+                first: _,
+                second: _,
+            }
+            | Self::DuplicatePage { id: _ }
+            | Self::InvalidShard { error: _, path: _ }
+            | Self::NoSymbols => None,
+        }
+    }
+}
+
+struct Titles<'titles> {
+    kinds: BTreeMap<&'titles str, i32>,
+    names: BTreeMap<&'titles str, &'titles str>,
+}
+
+impl Titles<'_> {
+    fn of(&self, id: &str) -> String {
+        self.names
+            .get(id)
+            .map_or_else(|| title(id), |name| (*name).to_owned())
+    }
+}
+
+struct Page<'page> {
+    canonical: Option<String>,
+    id: String,
+    symbol: &'page Symbol,
+}
+
+type PageGroups<'page> = (BTreeMap<String, Page<'page>>, BTreeMap<String, Vec<String>>);
+
 /// Runs `site_aggregate` with the arguments after its name and returns the exit code.
+#[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("{}", usage());
+    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
+        let _ignored: io::Result<()> = writeln!(io::stdout(), "{}", usage());
         return 0;
     }
     let options = match parse(args) {
         Ok(options) => options,
         Err(detail) => {
-            eprintln!("site_aggregate: {detail}\n{}", usage());
+            let _ignored: io::Result<()> =
+                writeln!(io::stderr(), "site_aggregate: {detail}\n{}", usage());
             return 2;
         }
     };
     match run(&options) {
         Ok(()) => 0,
         Err(error) => {
-            eprintln!("docs_site: {error}");
+            let _ignored: io::Result<()> = writeln!(io::stderr(), "docs_site: {error}");
             1
         }
     }
 }
 
-/// The usage line shown for a rejected invocation.
-#[must_use]
-pub fn usage() -> &'static str {
+const fn usage() -> &'static str {
     "usage: site_aggregate --shard FILE [--shard FILE] [--source-url URL] --summary FILE --api FILE --api-tree DIR --records FILE"
 }
 
-/// A rejected command line.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ArgsError {
-    MissingValue { flag: String },
-    Unknown { flag: String },
-    Required { flag: String },
-}
-
-impl fmt::Display for ArgsError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::MissingValue { flag } => write!(f, "{flag} needs a value"),
-            Self::Unknown { flag } => write!(f, "unknown argument '{flag}'"),
-            Self::Required { flag } => write!(f, "{flag} is required"),
-        }
-    }
-}
-
-impl core::error::Error for ArgsError {}
-
-/// Why the docs site pages cannot be written.
-#[derive(Debug)]
-pub enum AggregateError {
-    Read(PathIoError),
-    InvalidShard {
-        path: String,
-        error: documentation_ir::Error,
-    },
-    DuplicatePage {
-        id: String,
-    },
-    NoSymbols,
-    CaseCollision {
-        first: String,
-        second: String,
-    },
-    EncodeRecords(serde_json::Error),
-    CreateDir {
-        path: PathBuf,
-        source: io::Error,
-    },
-    Write(PathIoError),
-}
-
-impl fmt::Display for AggregateError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(error) | Self::Write(error) => error.fmt(f),
-            Self::InvalidShard { path, error } => {
-                write!(f, "shard '{path}' is not a valid DocIr shard: {error:?}")
-            }
-            Self::DuplicatePage { id } => write!(f, "two shards define the API page for '{id}'"),
-            Self::NoSymbols => f.write_str("the shards name no symbols"),
-            Self::CaseCollision { first, second } => write!(
-                f,
-                "API pages for '{first}' and '{second}' differ only in case and would collide on case-insensitive file systems"
-            ),
-            Self::EncodeRecords(error) => write!(f, "cannot encode search records: {error}"),
-            Self::CreateDir { path, source } => {
-                write!(f, "cannot create '{}': {source}", path.display())
-            }
-        }
-    }
-}
-
-impl core::error::Error for AggregateError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Read(error) | Self::Write(error) => Some(error),
-            Self::EncodeRecords(error) => Some(error),
-            Self::CreateDir { source, path: _ } => Some(source),
-            Self::InvalidShard { path: _, error: _ }
-            | Self::DuplicatePage { id: _ }
-            | Self::NoSymbols
-            | Self::CaseCollision {
-                first: _,
-                second: _,
-            } => None,
-        }
-    }
-}
-
-/// Parses argv into inputs.
-///
-/// # Errors
-///
-/// Returns an error for an unknown flag, a flag without a value or a missing required flag.
-pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
+fn parse(args: &[String]) -> Result<Options, ArgsError> {
     let mut options = Options::default();
-    let mut index = 0;
+    let mut index = 0_usize;
     while let Some(flag) = args.get(index).map(String::as_str) {
-        let Some(value) = args.get(index + 1) else {
+        let Some(value) = args.get(index.saturating_add(1)) else {
             return Err(ArgsError::MissingValue {
                 flag: flag.to_owned(),
             });
@@ -170,7 +237,7 @@ pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
                 });
             }
         }
-        index += 2;
+        index = index.saturating_add(2);
     }
     if options.shards.is_empty() {
         return Err(ArgsError::Required {
@@ -192,24 +259,21 @@ pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
     Ok(options)
 }
 
-/// Returns the API page path of one symbol ID, relative to the book source root.
-#[must_use]
-pub fn api_path(id: &str) -> String {
+fn api_path(id: &str) -> String {
     format!("api/{}.md", id.replace(':', "/"))
 }
 
-/// Returns the reader-facing title of one symbol ID.
-pub fn title(id: &str) -> String {
+fn title(id: &str) -> String {
     let mut parts = id.splitn(3, ':');
     let language = parts.next().unwrap_or_default();
     let package = parts.next().unwrap_or_default();
     let qualified = parts.next().unwrap_or_default();
     if language == "rust" {
-        let (qualified, note) = match qualified.rsplit_once('@') {
+        let (name, note) = match qualified.rsplit_once('@') {
             Some((name, tag)) => {
                 let note = match tag.rsplit_once('-') {
-                    Some((tag, n)) if n.bytes().all(|b| b.is_ascii_digit()) => {
-                        format!(" ({tag} {n})")
+                    Some((base, number)) if number.bytes().all(|byte| byte.is_ascii_digit()) => {
+                        format!(" ({base} {number})")
                     }
                     _ => format!(" ({tag})"),
                 };
@@ -218,22 +282,20 @@ pub fn title(id: &str) -> String {
             None => (qualified, String::new()),
         };
         let mut path = vec![package.to_owned()];
-        path.extend(qualified.split('.').map(str::to_owned));
+        path.extend(name.split('.').map(str::to_owned));
         return format!("{}{note}", path.join("::"));
     }
     format!("{package}.{qualified}")
 }
 
-/// Returns one inline code span of `text`, fenced with more backticks than the text holds.
-#[must_use]
-pub fn code(text: &str) -> String {
-    let mut longest = 0;
-    let mut run = 0;
-    for c in text.chars() {
-        run = if c == '`' { run + 1 } else { 0 };
+fn code(text: &str) -> String {
+    let mut longest = 0_usize;
+    let mut run = 0_usize;
+    for ch in text.chars() {
+        run = if ch == '`' { run.saturating_add(1) } else { 0 };
         longest = longest.max(run);
     }
-    let fence = "`".repeat(longest + 1);
+    let fence = "`".repeat(longest.saturating_add(1));
     if longest > 0 && (text.starts_with('`') || text.ends_with('`')) {
         format!("{fence} {text} {fence}")
     } else {
@@ -243,27 +305,13 @@ pub fn code(text: &str) -> String {
 
 fn link_text(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        if matches!(c, '\\' | '[' | ']' | '<' | '>' | '`') {
+    for ch in text.chars() {
+        if matches!(ch, '\\' | '[' | ']' | '<' | '>' | '`') {
             out.push('\\');
         }
-        out.push(c);
+        out.push(ch);
     }
     out
-}
-
-struct Titles<'a> {
-    names: BTreeMap<&'a str, &'a str>,
-    kinds: BTreeMap<&'a str, i32>,
-}
-
-impl Titles<'_> {
-    fn of(&self, id: &str) -> String {
-        match self.names.get(id) {
-            Some(name) => (*name).to_owned(),
-            None => title(id),
-        }
-    }
 }
 
 /// Reads, renders and writes every output.
@@ -271,6 +319,7 @@ impl Titles<'_> {
 /// # Errors
 ///
 /// Returns an error when a shard cannot be read or decoded, the shards do not render or an output cannot be written.
+#[inline]
 pub fn run(options: &Options) -> Result<(), AggregateError> {
     let mut shards = Vec::new();
     for path in &options.shards {
@@ -303,14 +352,6 @@ pub fn run(options: &Options) -> Result<(), AggregateError> {
     Ok(())
 }
 
-struct Page<'a> {
-    id: String,
-    symbol: &'a Symbol,
-    canonical: Option<String>,
-}
-
-type PageGroups<'a> = (BTreeMap<String, Page<'a>>, BTreeMap<String, Vec<String>>);
-
 fn collect_pages(shards: &[DocIr]) -> Result<PageGroups<'_>, AggregateError> {
     let mut pages: BTreeMap<String, Page<'_>> = BTreeMap::new();
     let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -320,10 +361,13 @@ fn collect_pages(shards: &[DocIr]) -> Result<PageGroups<'_>, AggregateError> {
             let aliases = symbol
                 .relations
                 .as_ref()
-                .map(|r| r.reexported_as.clone())
+                .map(|relations| relations.reexported_as.clone())
                 .unwrap_or_default();
-            let entries = core::iter::once((symbol.id.clone(), None))
-                .chain(aliases.into_iter().map(|a| (a, Some(symbol.id.clone()))));
+            let entries = iter::once((symbol.id.clone(), None)).chain(
+                aliases
+                    .into_iter()
+                    .map(|alias| (alias, Some(symbol.id.clone()))),
+            );
             for (id, canonical) in entries {
                 let page = Page {
                     id: id.clone(),
@@ -345,6 +389,7 @@ fn collect_pages(shards: &[DocIr]) -> Result<PageGroups<'_>, AggregateError> {
 /// # Errors
 ///
 /// Returns an error when two pages collide, no page exists or the search records do not encode.
+#[inline]
 pub fn render(shards: &[DocIr], source_url: &str) -> Result<Rendered, AggregateError> {
     let (pages, groups) = collect_pages(shards)?;
     if pages.is_empty() {
@@ -386,9 +431,9 @@ pub fn render(shards: &[DocIr], source_url: &str) -> Result<Rendered, AggregateE
     let mut records = Vec::new();
     for (group, ids) in &groups {
         write!(rendered.api, "\n## {}\n\n", group_title(group)).unwrap_or_default();
-        let mut ids = ids.clone();
-        ids.sort();
-        for id in ids {
+        let mut sorted = ids.clone();
+        sorted.sort();
+        for id in sorted {
             let Some(page) = pages.get(&id) else {
                 continue;
             };
@@ -406,7 +451,7 @@ pub fn render(shards: &[DocIr], source_url: &str) -> Result<Rendered, AggregateE
                 }
             }
             let rel = path.strip_prefix("api/").unwrap_or(&path).to_owned();
-            rendered
+            let _previous: Option<String> = rendered
                 .pages
                 .insert(rel, page_text(page, &known, &titles, source_url));
             records.push(serde_json::json!({
@@ -474,7 +519,7 @@ fn page_text(
     let symbol = page.symbol;
     let from = api_path(&page.id);
     let mut text = format!("# {}\n\n", code(&titles.of(&page.id)));
-    if let Some(canonical) = &page.canonical {
+    if let Some(canonical) = page.canonical.as_ref() {
         writeln!(
             text,
             "Re-export of {}.\n",
@@ -493,7 +538,7 @@ fn page_text(
         text.push_str(&rewrite_dx_links(&doc, &from, known, titles));
         text.push_str("\n\n");
     }
-    if let Some(source) = &symbol.source {
+    if let Some(source) = symbol.source.as_ref() {
         let place = format!("{}:{}", source.file, source.line);
         if source.generated || source_url.is_empty() {
             let note = if source.generated { " (generated)" } else { "" };
@@ -507,7 +552,7 @@ fn page_text(
             .unwrap_or_default();
         }
     }
-    if let Some(relations) = &symbol.relations {
+    if let Some(relations) = symbol.relations.as_ref() {
         for (label, ids) in [
             ("Member of", &relations.member_of),
             ("Implements", &relations.implements),
@@ -541,7 +586,7 @@ fn page_text(
                 .collect::<Vec<_>>()
                 .join(", ")
         };
-        if symbol.kind == SymbolKind::Component as i32 {
+        if symbol.kind == i32::from(SymbolKind::Component) {
             let groups: [(&str, &[SymbolKind]); 4] = [
                 ("Props", &[SymbolKind::Property]),
                 ("Events", &[SymbolKind::Event]),
@@ -553,10 +598,9 @@ fn page_text(
                     .iter()
                     .copied()
                     .filter(|id| {
-                        titles
-                            .kinds
-                            .get(id)
-                            .is_some_and(|kind| kinds.iter().any(|k| *k as i32 == *kind))
+                        titles.kinds.get(id).is_some_and(|kind| {
+                            kinds.iter().any(|candidate| i32::from(*candidate) == *kind)
+                        })
                     })
                     .collect();
                 if !ids.is_empty() {
@@ -580,19 +624,17 @@ fn link(from: &str, id: &str, known: &BTreeSet<&str>, titles: &Titles<'_>) -> St
     format!("[{name}]({})", relative(from, &api_path(id)))
 }
 
-/// Returns the link from one book page to another, relative to the first page's folder.
-#[must_use]
-pub fn relative(from: &str, to: &str) -> String {
+fn relative(from: &str, to: &str) -> String {
     let mut from_dirs: Vec<&str> = from.split('/').collect();
-    from_dirs.pop();
+    let _popped: Option<&str> = from_dirs.pop();
     let to_parts: Vec<&str> = to.split('/').collect();
     let common = from_dirs
         .iter()
         .zip(&to_parts)
-        .take_while(|(a, b)| a == b)
+        .take_while(|pair| pair.0 == pair.1)
         .count()
         .min(to_parts.len().saturating_sub(1));
-    let mut parts: Vec<&str> = vec![".."; from_dirs.len() - common];
+    let mut parts: Vec<&str> = vec![".."; from_dirs.len().saturating_sub(common)];
     parts.extend(to_parts.iter().skip(common));
     parts.join("/")
 }
@@ -620,12 +662,14 @@ fn rewrite_dx_line(line: &str, from: &str, known: &BTreeSet<&str>, titles: &Titl
     let mut rest = line;
     while !rest.is_empty() {
         if rest.starts_with('`') {
-            let ticks = rest.bytes().take_while(|b| *b == b'`').count();
+            let ticks = rest.bytes().take_while(|byte| *byte == b'`').count();
             let Some((marker, after)) = rest.split_at_checked(ticks) else {
                 out.push_str(rest);
                 break;
             };
-            let total = after.find(marker).map(|end| ticks + end + ticks);
+            let total = after
+                .find(marker)
+                .map(|end| ticks.saturating_add(end).saturating_add(ticks));
             let Some((kept, tail)) = rest.split_at_checked(total.unwrap_or(ticks)) else {
                 out.push_str(rest);
                 break;

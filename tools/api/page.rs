@@ -1,101 +1,7 @@
+use core::error::Error;
+use core::fmt::Write as _;
+
 use serde::Deserialize;
-
-#[derive(Deserialize)]
-struct Cli {
-    commands: Vec<Command>,
-    environment: Vec<Env>,
-}
-
-#[derive(Deserialize)]
-struct Command {
-    command: String,
-    flags: Vec<Flag>,
-    positionals: Vec<Positional>,
-    exit_codes: Vec<String>,
-}
-
-#[derive(Deserialize)]
-struct Flag {
-    name: String,
-    aliases: Vec<String>,
-    values: Vec<String>,
-    defaults: Vec<String>,
-}
-
-#[derive(Deserialize)]
-struct Positional {
-    name: String,
-    required: bool,
-    multiple: bool,
-    values: Vec<String>,
-    defaults: Vec<String>,
-}
-
-#[derive(Deserialize)]
-struct Env {
-    name: String,
-    shape: String,
-    default_for: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct Module {
-    load: String,
-    rules: Vec<Rule>,
-    macros: Vec<Named>,
-    functions: Vec<Function>,
-    providers: Vec<Provider>,
-    aspects: Vec<Named>,
-    extensions: Vec<Extension>,
-    repository_rules: Vec<Named>,
-}
-
-#[derive(Deserialize)]
-struct Rule {
-    name: String,
-    executable: bool,
-    test: bool,
-    attrs: Vec<Attr>,
-}
-
-#[derive(Deserialize)]
-struct Named {
-    name: String,
-    attrs: Vec<Attr>,
-}
-
-#[derive(Deserialize)]
-struct Attr {
-    name: String,
-    r#type: String,
-    default: String,
-    mandatory: bool,
-}
-
-#[derive(Deserialize)]
-struct Function {
-    name: String,
-    params: Vec<Param>,
-}
-
-#[derive(Deserialize)]
-struct Param {
-    name: String,
-    default: String,
-    mandatory: bool,
-}
-
-#[derive(Deserialize)]
-struct Provider {
-    name: String,
-    fields: Vec<String>,
-}
-
-#[derive(Deserialize)]
-struct Extension {
-    name: String,
-    tag_classes: Vec<Named>,
-}
 
 const HEADER: &str = "# Supported surface
 
@@ -118,12 +24,116 @@ setting it forwards to.
 
 const MODULE: &str = "@rules_dx";
 
+#[derive(Deserialize)]
+struct Cli {
+    commands: Vec<Command>,
+    environment: Vec<Env>,
+}
+
+#[derive(Deserialize)]
+struct Command {
+    command: String,
+    exit_codes: Vec<String>,
+    flags: Vec<Flag>,
+    positionals: Vec<Positional>,
+}
+
+#[derive(Deserialize)]
+struct Flag {
+    aliases: Vec<String>,
+    defaults: Vec<String>,
+    name: String,
+    values: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Positional {
+    defaults: Vec<String>,
+    multiple: bool,
+    name: String,
+    required: bool,
+    values: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Env {
+    default_for: Option<String>,
+    name: String,
+    shape: String,
+}
+
+#[derive(Deserialize)]
+struct Module {
+    aspects: Vec<Named>,
+    extensions: Vec<Extension>,
+    functions: Vec<Function>,
+    load: String,
+    macros: Vec<Named>,
+    providers: Vec<Provider>,
+    repository_rules: Vec<Named>,
+    rules: Vec<Rule>,
+}
+
+#[derive(Deserialize)]
+struct Rule {
+    attrs: Vec<Attr>,
+    executable: bool,
+    name: String,
+    test: bool,
+}
+
+#[derive(Deserialize)]
+struct Named {
+    attrs: Vec<Attr>,
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct Attr {
+    default: String,
+    mandatory: bool,
+    name: String,
+    r#type: String,
+}
+
+#[derive(Deserialize)]
+struct Function {
+    name: String,
+    params: Vec<Param>,
+}
+
+#[derive(Deserialize)]
+struct Param {
+    default: String,
+    mandatory: bool,
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct Provider {
+    fields: Vec<String>,
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct Extension {
+    name: String,
+    tag_classes: Vec<Named>,
+}
+
+struct LabelRow<'label> {
+    default: String,
+    label: &'label str,
+    rule: &'label str,
+    values: Vec<String>,
+}
+
 pub(crate) fn render(
     cli_json: &str,
     starlark_json: &str,
     labels_txt: &str,
     schemas_txt: &str,
-) -> Result<String, Box<dyn core::error::Error>> {
+) -> Result<String, Box<dyn Error>> {
     let cli: Cli = serde_json::from_str(cli_json)?;
     let modules: Vec<Module> = serde_json::from_str(starlark_json)?;
     let mut page = String::from(HEADER);
@@ -151,11 +161,11 @@ pub(crate) fn render(
 }
 
 fn command_section(page: &mut String, command: &Command) {
-    page.push_str(&format!("\n### `{}`\n\n", command.command));
+    writeln!(page, "\n### `{}`\n", command.command).unwrap_or_default();
     if !command.exit_codes.is_empty() {
         let mut codes = command.exit_codes.clone();
         codes.sort_unstable();
-        page.push_str(&format!("Exit codes: {}.\n\n", list(&codes, "")));
+        writeln!(page, "Exit codes: {}.\n", list(&codes, "")).unwrap_or_default();
     }
     if !command.positionals.is_empty() {
         page.push_str("| Argument | Required | Repeats | Values | Default |\n| --- | --- | --- | --- | --- |\n");
@@ -195,7 +205,7 @@ fn starlark_sections(page: &mut String, modules: &[Module]) {
     page.push_str("\n## Starlark files\n\nLoad a symbol in a `BUILD` or `.bzl` file with `load(\"<file>\", \"<symbol>\")`. \
 Use a module extension in `MODULE.bazel` with `use_extension(\"<file>\", \"<extension>\")`.\n");
     for module in modules {
-        page.push_str(&format!("\n### `{}`\n", module.load));
+        writeln!(page, "\n### `{}`", module.load).unwrap_or_default();
         for rule in &module.rules {
             let kind = match (rule.test, rule.executable) {
                 (true, _) => "Test rule. Run it with `bazel test`.",
@@ -232,7 +242,7 @@ Use a module extension in `MODULE.bazel` with `use_extension(\"<file>\", \"<exte
             if provider.fields.is_empty() {
                 page.push_str("No fields.\n");
             } else {
-                page.push_str(&format!("Fields: {}.\n", list(&provider.fields, "")));
+                writeln!(page, "Fields: {}.", list(&provider.fields, "")).unwrap_or_default();
             }
         }
         for aspect in &module.aspects {
@@ -252,7 +262,7 @@ Use a module extension in `MODULE.bazel` with `use_extension(\"<file>\", \"<exte
                 if index > 0 {
                     page.push('\n');
                 }
-                page.push_str(&format!("Tag `{}.{}`:\n\n", extension.name, tag.name));
+                writeln!(page, "Tag `{}.{}`:\n", extension.name, tag.name).unwrap_or_default();
                 attrs_table(page, &tag.attrs);
             }
         }
@@ -260,7 +270,7 @@ Use a module extension in `MODULE.bazel` with `use_extension(\"<file>\", \"<exte
 }
 
 fn symbol_heading(page: &mut String, name: &str, kind: &str) {
-    page.push_str(&format!("\n#### `{name}`\n\n{kind}\n\n"));
+    writeln!(page, "\n#### `{name}`\n\n{kind}\n").unwrap_or_default();
 }
 
 fn attrs_table(page: &mut String, attrs: &[Attr]) {
@@ -288,13 +298,6 @@ fn optional_default(text: &str) -> String {
     } else {
         default_cell(text)
     }
-}
-
-struct LabelRow<'a> {
-    label: &'a str,
-    rule: &'a str,
-    default: String,
-    values: Vec<String>,
 }
 
 fn labels_sections(page: &mut String, labels_txt: &str) -> Result<(), String> {
@@ -360,10 +363,10 @@ fn labels_sections(page: &mut String, labels_txt: &str) -> Result<(), String> {
 
 fn label_row(line: &str) -> Result<LabelRow<'_>, String> {
     let broken = || format!("labels.txt: cannot read {line:?}");
-    let (label, rest) = line.split_once(' ').ok_or_else(broken)?;
-    let (rule, rest) = rest.split_once(' ').unwrap_or((rest, ""));
-    let (default, rest) = take_literal(rest.trim_start()).ok_or_else(broken)?;
-    let values = match rest.trim() {
+    let (label, after_label) = line.split_once(' ').ok_or_else(broken)?;
+    let (rule, after_rule) = after_label.split_once(' ').unwrap_or((after_label, ""));
+    let (default, tail) = take_literal(after_rule.trim_start()).ok_or_else(broken)?;
+    let values = match tail.trim() {
         "" => Vec::new(),
         list => list
             .strip_prefix('[')
@@ -375,9 +378,9 @@ fn label_row(line: &str) -> Result<LabelRow<'_>, String> {
             .collect::<Result<_, _>>()?,
     };
     Ok(LabelRow {
+        default,
         label,
         rule,
-        default,
         values,
     })
 }
@@ -392,7 +395,7 @@ fn take_literal(text: &str) -> Option<(String, &str)> {
         match ch {
             '\\' if !escaped => escaped = true,
             '"' if !escaped => {
-                let end = index + ch.len_utf8();
+                let end = index.saturating_add(ch.len_utf8());
                 let (literal, rest) = text.split_at_checked(end)?;
                 return Some((unquote(literal)?, rest));
             }
@@ -427,18 +430,18 @@ fn setting_value(label: &str, value: &str) -> String {
 
 fn bullets(page: &mut String, items: &[String]) {
     for item in items {
-        page.push_str(&format!("- {}\n", code(item)));
+        writeln!(page, "- {}", code(item)).unwrap_or_default();
     }
 }
 
 fn row(page: &mut String, cells: &[String]) {
-    page.push_str(&format!("| {} |\n", cells.join(" | ")));
+    writeln!(page, "| {} |", cells.join(" | ")).unwrap_or_default();
 }
 
 fn default_cell(value: &str) -> String {
     let private = value.match_indices("/private").any(|(at, word)| {
         value
-            .get(at + word.len()..)
+            .get(at.saturating_add(word.len())..)
             .and_then(|rest| rest.chars().next())
             .is_none_or(|next| !(next.is_ascii_alphanumeric() || "_-.".contains(next)))
     });
@@ -471,6 +474,10 @@ fn yes_no(value: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::render;
+
+    fn is_refused(cli: &str, starlark: &str, labels: &str) -> bool {
+        render(cli, starlark, labels, "").is_err()
+    }
 
     #[test]
     fn the_page_lists_commands_flags_environment_and_formats() {
@@ -571,16 +578,20 @@ mod tests {
 
     #[test]
     fn a_broken_snapshot_is_an_error() {
-        assert!(render("{}", "[]", "", "").is_err());
+        assert!(is_refused("{}", "[]", ""));
         let cli = r#"{"commands":[],"environment":[]}"#;
-        assert!(render(cli, "[{}]", "", "").is_err());
+        assert!(is_refused(cli, "[{}]", ""));
     }
 
     #[test]
     fn a_broken_labels_line_is_an_error() {
         let cli = r#"{"commands":[],"environment":[]}"#;
-        assert!(render(cli, "[]", "//config:x\n", "").is_err());
-        assert!(render(cli, "[]", "//config:x string_flag \"open\n", "").is_err());
-        assert!(render(cli, "[]", "//config:x string_flag \"a\" not-a-list\n", "").is_err());
+        assert!(is_refused(cli, "[]", "//config:x\n"));
+        assert!(is_refused(cli, "[]", "//config:x string_flag \"open\n"));
+        assert!(is_refused(
+            cli,
+            "[]",
+            "//config:x string_flag \"a\" not-a-list\n"
+        ));
     }
 }

@@ -82,7 +82,7 @@ fn an_external_repo_target_is_never_excluded() {
     )
     .expect("apply");
     assert_eq!(got.targets, strings(&["@dep//:lib"]));
-    assert_eq!(got.excluded, [] as [String; 0]);
+    assert_eq!(got.excluded, Vec::<String>::new());
 }
 
 #[test]
@@ -120,7 +120,7 @@ fn bazel_labels_put_negatives_before_kept_targets() {
 }
 
 #[test]
-fn test_support_query_spares_tests_suites_and_named_labels() {
+fn support_query_spares_tests_suites_and_named_labels() {
     assert_eq!(test_support_query(&scope(&["//a:b", "//a:c"])), None);
     assert_eq!(
         test_support_query(&scope(&["//app/..."])).as_deref(),

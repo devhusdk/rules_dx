@@ -73,7 +73,7 @@ pub fn first_line(bytes: &[u8]) -> String {
 }
 
 pub(crate) fn parse_owners(stdout: &[u8], label: &str) -> Result<Vec<String>, ResolveError> {
-    let text = std::str::from_utf8(stdout).ok().ok_or_else(|| {
+    let text = core::str::from_utf8(stdout).ok().ok_or_else(|| {
         ResolveError::query(
             label,
             QueryFailure::Output {

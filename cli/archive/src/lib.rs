@@ -1,45 +1,58 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+mod write;
 
+#[cfg(test)]
+mod tests;
+
+use core::fmt::Display;
+use flate2::read::GzDecoder;
 use std::collections::{HashMap, HashSet};
+use std::fs;
 use std::fs::File;
+use std::fs::OpenOptions;
+use std::fs::Permissions;
 use std::io::{self, Read, Seek, Write as _};
 use std::path::Path;
-
-mod write;
 pub use write::{TarStream, TarWriter, ZipWriter, fits_ustar, gzip};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Format {
-    Tar,
-    TarGz,
-    Zip,
-}
+use zip::result::ZipError;
 
 const GZIP_MAGIC: &[u8] = &[0x1f, 0x8b];
 const ZIP_MAGIC: &[u8] = b"PK\x03\x04";
 const ZIP_EMPTY_MAGIC: &[u8] = b"PK\x05\x06";
 
+const MAX_LINK_HOPS: usize = 40;
+
+#[cfg(windows)]
+const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
+
+const MAX_LINK_TARGET: u64 = 4096;
+
+/// Format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    /// Tar.
+    Tar,
+    /// Tar gz.
+    TarGz,
+    /// Zip.
+    Zip,
+}
+
 impl Format {
+    /// From name.
     #[must_use]
+    #[inline]
     pub fn from_name(name: &str) -> Option<Self> {
-        let name = name.to_ascii_lowercase();
-        if name.ends_with(".tar.gz") {
+        let lowered = name.to_ascii_lowercase();
+        if lowered.strip_suffix(".tar.gz").is_some() {
             Some(Self::TarGz)
-        } else if name.ends_with(".tar") {
+        } else if lowered.strip_suffix(".tar").is_some() {
             Some(Self::Tar)
-        } else if name.ends_with(".zip") {
+        } else if lowered.strip_suffix(".zip").is_some() {
             Some(Self::Zip)
         } else {
             None
-        }
-    }
-
-    #[must_use]
-    pub fn suffix(self) -> &'static str {
-        match self {
-            Self::Tar => ".tar",
-            Self::TarGz => ".tar.gz",
-            Self::Zip => ".zip",
         }
     }
 
@@ -50,16 +63,32 @@ impl Format {
             Self::Zip => head.starts_with(ZIP_MAGIC) || head.starts_with(ZIP_EMPTY_MAGIC),
         }
     }
+
+    /// Suffix.
+    #[must_use]
+    #[inline]
+    pub const fn suffix(self) -> &'static str {
+        match self {
+            Self::Tar => ".tar",
+            Self::TarGz => ".tar.gz",
+            Self::Zip => ".zip",
+        }
+    }
 }
 
+/// Limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
+    /// Max entries.
     pub max_entries: usize,
+    /// Max entry bytes.
     pub max_entry_bytes: u64,
+    /// Max total bytes.
     pub max_total_bytes: u64,
 }
 
 impl Default for Limits {
+    #[inline]
     fn default() -> Self {
         Self {
             max_entries: 4096,
@@ -69,11 +98,304 @@ impl Default for Limits {
     }
 }
 
+/// Member.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
-    pub name: String,
-    pub size: u64,
+    /// Executable.
     pub executable: bool,
+    /// Name.
+    pub name: String,
+    /// Size.
+    pub size: u64,
+}
+
+enum Kind {
+    Dir,
+    File { mode: Option<u32> },
+    Other,
+    Symlink { target: String },
+}
+
+struct Link {
+    name: String,
+    target: String,
+}
+
+struct Extraction<'ext> {
+    dest: &'ext Path,
+    entries: usize,
+    keep: &'ext dyn Fn(&str) -> bool,
+    limits: Limits,
+    links: HashMap<String, usize>,
+    members: Vec<Member>,
+    pending: Vec<Link>,
+    seen: HashSet<String>,
+    total: u64,
+}
+
+impl<'ext> Extraction<'ext> {
+    fn add(&mut self, raw_name: String, kind: Kind, body: &mut dyn Read) -> io::Result<()> {
+        if !(self.keep)(&raw_name) {
+            return Ok(());
+        }
+        if self.entries >= self.limits.max_entries {
+            return Err(invalid(format!(
+                "archive has more than {} entries",
+                self.limits.max_entries
+            )));
+        }
+        self.entries = self.entries.saturating_add(1);
+        let name = match (&kind, raw_name.strip_suffix('/')) {
+            (&Kind::Dir, Some(dir)) => dir.to_owned(),
+            _ => raw_name,
+        };
+        if let Some(reason) = member_name_error(&name) {
+            return Err(invalid(reason));
+        }
+        let key = name.to_lowercase();
+        if self.below_link(&key) {
+            return Err(invalid(format!(
+                "archive member {name:?} lies below an archive symlink"
+            )));
+        }
+        if !self.seen.insert(key.clone()) {
+            return Err(invalid(format!("archive has duplicate member {name:?}")));
+        }
+        let path = self.dest.join(&name);
+        match kind {
+            Kind::File { mode } => self.write_file(name, &path, mode, body),
+            Kind::Dir => fs::create_dir_all(&path).map_err(context(format!("create {name:?}"))),
+            Kind::Symlink { target } => {
+                if let Some(reason) = link_target_error(&name, &target) {
+                    return Err(invalid(reason));
+                }
+                let _previous = self.links.insert(key, self.pending.len());
+                self.pending.push(Link { name, target });
+                Ok(())
+            }
+            Kind::Other => Err(invalid(format!(
+                "archive member {name:?} is not a regular file, directory or symlink"
+            ))),
+        }
+    }
+
+    fn below_link(&self, key: &str) -> bool {
+        key.match_indices('/').any(|(at, _)| {
+            key.get(..at)
+                .is_some_and(|parent| self.links.contains_key(parent))
+        })
+    }
+
+    fn create_links(&self) -> io::Result<()> {
+        for link in &self.pending {
+            let what = format!("create {:?}", link.name);
+            let path = self.dest.join(&link.name);
+            create_parent(&path).map_err(context(&what))?;
+            let dir = self
+                .resolve(&link.name, &link.target)
+                .is_some_and(|member| self.dest.join(member).is_dir());
+            symlink(&link.target, &path, dir).map_err(context(&what))?;
+        }
+        Ok(())
+    }
+
+    fn follow<'link>(
+        &'link self,
+        parts: &mut Vec<&'link str>,
+        target: &'link str,
+        hops: &mut usize,
+    ) -> Option<()> {
+        for segment in target.split('/') {
+            match segment {
+                "" | "." => {}
+                ".." => {
+                    let _parent = parts.pop()?;
+                }
+                _ => {
+                    parts.push(segment);
+                    let key = parts.join("/").to_lowercase();
+                    if let Some(link) = self.links.get(&key).and_then(|&at| self.pending.get(at)) {
+                        *hops = hops.saturating_add(1);
+                        if *hops > MAX_LINK_HOPS {
+                            return None;
+                        }
+                        let _parent = parts.pop();
+                        self.follow(parts, &link.target, hops)?;
+                    }
+                }
+            }
+        }
+        Some(())
+    }
+    fn new(dest: &'ext Path, keep: &'ext dyn Fn(&str) -> bool, limits: Limits) -> Self {
+        Extraction {
+            dest,
+            keep,
+            limits,
+            entries: 0,
+            seen: HashSet::new(),
+            links: HashMap::new(),
+            pending: Vec::new(),
+            total: 0,
+            members: Vec::new(),
+        }
+    }
+
+    fn resolve(&self, name: &str, target: &str) -> Option<String> {
+        let mut parts: Vec<&str> = name.split('/').collect();
+        let _parent = parts.pop();
+        let mut hops = 0;
+        self.follow(&mut parts, target, &mut hops)?;
+        Some(parts.join("/"))
+    }
+
+    fn write_file(
+        &mut self,
+        name: String,
+        path: &Path,
+        mode: Option<u32>,
+        body: &mut dyn Read,
+    ) -> io::Result<()> {
+        let what = format!("write {name:?}");
+        create_parent(path).map_err(context(&what))?;
+        let mut out = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(context(&what))?;
+        let cap = self
+            .limits
+            .max_entry_bytes
+            .min(self.limits.max_total_bytes.saturating_sub(self.total));
+        let written =
+            io::copy(&mut body.take(cap.saturating_add(1)), &mut out).map_err(context(&what))?;
+        if written > cap {
+            return Err(invalid(format!(
+                "archive member {name:?} exceeds the extraction size cap"
+            )));
+        }
+        out.flush().map_err(context(&what))?;
+        self.total = self.total.saturating_add(written);
+        let executable = mode.is_some_and(|bits| bits & 0o111 != 0);
+        set_mode(&out, executable).map_err(context(&what))?;
+        self.members.push(Member {
+            name,
+            size: written,
+            executable,
+        });
+        Ok(())
+    }
+}
+
+/// Entry kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryKind {
+    /// Dir.
+    Dir,
+    /// File.
+    File,
+    /// Hard link.
+    HardLink,
+    /// Other.
+    Other,
+    /// Symlink.
+    Symlink,
+}
+
+/// Entry.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Entry<'entry> {
+    /// Kind.
+    pub kind: EntryKind,
+    /// Link target.
+    pub link_target: Option<&'entry str>,
+    /// Mode.
+    pub mode: Option<u32>,
+    /// Name.
+    pub name: &'entry str,
+}
+
+struct Visit<F> {
+    callback: F,
+    entries: usize,
+    limits: Limits,
+    total: u64,
+}
+
+impl<F: FnMut(&Entry<'_>, &mut dyn Read) -> io::Result<()>> Visit<F> {
+    fn entry(
+        &mut self,
+        raw_name: &str,
+        kind: EntryKind,
+        mode: Option<u32>,
+        link_target: Option<&str>,
+        body: &mut dyn Read,
+    ) -> io::Result<()> {
+        if self.entries >= self.limits.max_entries {
+            return Err(invalid(format!(
+                "archive has more than {} entries",
+                self.limits.max_entries
+            )));
+        }
+        self.entries = self.entries.saturating_add(1);
+        let unprefixed = raw_name.strip_prefix("./").unwrap_or(raw_name);
+        let trimmed = match (kind, unprefixed.strip_suffix('/')) {
+            (EntryKind::Dir, Some(dir)) => dir,
+            _ => unprefixed,
+        };
+        if kind == EntryKind::Dir && (trimmed.is_empty() || trimmed == ".") {
+            return Ok(());
+        }
+        let name = trimmed.to_owned();
+        if let Some(reason) = member_name_error(&name) {
+            return Err(invalid(reason));
+        }
+        let mut capped = Capped {
+            inner: body,
+            left: self
+                .limits
+                .max_entry_bytes
+                .min(self.limits.max_total_bytes.saturating_sub(self.total)),
+            read: 0,
+            name: &name,
+        };
+        let entry = Entry {
+            name: &name,
+            kind,
+            mode,
+            link_target,
+        };
+        (self.callback)(&entry, &mut capped)?;
+        self.total = self.total.saturating_add(capped.read);
+        Ok(())
+    }
+}
+
+struct Capped<'cap> {
+    inner: &'cap mut dyn Read,
+    left: u64,
+    name: &'cap str,
+    read: u64,
+}
+
+impl Read for Capped<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let want = usize::try_from(self.left.saturating_add(1))
+            .unwrap_or(usize::MAX)
+            .min(buf.len());
+        let count = self.inner.read(buf.get_mut(..want).unwrap_or_default())?;
+        let n64 = u64::try_from(count).unwrap_or(u64::MAX);
+        if n64 > self.left {
+            return Err(invalid(format!(
+                "archive member {:?} exceeds the read size cap",
+                self.name
+            )));
+        }
+        self.left = self.left.saturating_sub(n64);
+        self.read = self.read.saturating_add(n64);
+        Ok(count)
+    }
 }
 
 fn invalid(message: String) -> io::Error {
@@ -84,11 +406,13 @@ fn invalid_input(message: String) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
 
-fn context(what: impl core::fmt::Display) -> impl FnOnce(io::Error) -> io::Error {
-    move |e| io::Error::new(e.kind(), format!("{what}: {e}"))
+fn context(what: impl Display) -> impl FnOnce(io::Error) -> io::Error {
+    move |error| io::Error::new(error.kind(), format!("{what}: {error}"))
 }
 
+/// Member name error.
 #[must_use]
+#[inline]
 pub fn member_name_error(name: &str) -> Option<String> {
     if name.is_empty() {
         return Some("archive member name must not be empty".to_owned());
@@ -132,7 +456,9 @@ pub fn member_name_error(name: &str) -> Option<String> {
     None
 }
 
+/// Link target error.
 #[must_use]
+#[inline]
 pub fn link_target_error(name: &str, target: &str) -> Option<String> {
     let outside = || {
         Some(format!(
@@ -171,206 +497,18 @@ fn is_device_name(segment: &str) -> bool {
     matches!(
         stem.as_str(),
         "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) || matches!(numbered, Some(n) if n.len() == 1 && n.bytes().all(|b| b.is_ascii_digit()))
-}
-
-enum Kind {
-    File { mode: Option<u32> },
-    Dir,
-    Symlink { target: String },
-    Other,
-}
-
-struct Link {
-    name: String,
-    target: String,
-}
-
-const MAX_LINK_HOPS: usize = 40;
-
-struct Extraction<'a> {
-    dest: &'a Path,
-    keep: &'a dyn Fn(&str) -> bool,
-    limits: Limits,
-    entries: usize,
-    seen: HashSet<String>,
-    links: HashMap<String, usize>,
-    pending: Vec<Link>,
-    total: u64,
-    members: Vec<Member>,
-}
-
-impl<'a> Extraction<'a> {
-    fn new(dest: &'a Path, keep: &'a dyn Fn(&str) -> bool, limits: Limits) -> Self {
-        Extraction {
-            dest,
-            keep,
-            limits,
-            entries: 0,
-            seen: HashSet::new(),
-            links: HashMap::new(),
-            pending: Vec::new(),
-            total: 0,
-            members: Vec::new(),
-        }
-    }
-
-    fn add(&mut self, name: String, kind: Kind, body: &mut dyn Read) -> io::Result<()> {
-        if !(self.keep)(&name) {
-            return Ok(());
-        }
-        if self.entries >= self.limits.max_entries {
-            return Err(invalid(format!(
-                "archive has more than {} entries",
-                self.limits.max_entries
-            )));
-        }
-        self.entries += 1;
-        let name = match (&kind, name.strip_suffix('/')) {
-            (Kind::Dir, Some(dir)) => dir.to_owned(),
-            _ => name,
-        };
-        if let Some(reason) = member_name_error(&name) {
-            return Err(invalid(reason));
-        }
-        let key = name.to_lowercase();
-        if self.below_link(&key) {
-            return Err(invalid(format!(
-                "archive member {name:?} lies below an archive symlink"
-            )));
-        }
-        if !self.seen.insert(key.clone()) {
-            return Err(invalid(format!("archive has duplicate member {name:?}")));
-        }
-        let path = self.dest.join(&name);
-        match kind {
-            Kind::File { mode } => self.write_file(name, &path, mode, body),
-            Kind::Dir => {
-                std::fs::create_dir_all(&path).map_err(context(format!("create {name:?}")))
-            }
-            Kind::Symlink { target } => {
-                if let Some(reason) = link_target_error(&name, &target) {
-                    return Err(invalid(reason));
-                }
-                self.links.insert(key, self.pending.len());
-                self.pending.push(Link { name, target });
-                Ok(())
-            }
-            Kind::Other => Err(invalid(format!(
-                "archive member {name:?} is not a regular file, directory or symlink"
-            ))),
-        }
-    }
-
-    fn below_link(&self, key: &str) -> bool {
-        key.match_indices('/').any(|(at, _)| {
-            key.get(..at)
-                .is_some_and(|parent| self.links.contains_key(parent))
-        })
-    }
-
-    fn create_links(&self) -> io::Result<()> {
-        for link in &self.pending {
-            let what = format!("create {:?}", link.name);
-            let path = self.dest.join(&link.name);
-            create_parent(&path).map_err(context(&what))?;
-            let dir = self
-                .resolve(&link.name, &link.target)
-                .is_some_and(|member| self.dest.join(member).is_dir());
-            symlink(&link.target, &path, dir).map_err(context(&what))?;
-        }
-        Ok(())
-    }
-
-    fn resolve(&self, name: &str, target: &str) -> Option<String> {
-        let mut parts: Vec<&str> = name.split('/').collect();
-        parts.pop();
-        let mut hops = 0;
-        self.follow(&mut parts, target, &mut hops)?;
-        Some(parts.join("/"))
-    }
-
-    fn follow<'s>(
-        &'s self,
-        parts: &mut Vec<&'s str>,
-        target: &'s str,
-        hops: &mut usize,
-    ) -> Option<()> {
-        for segment in target.split('/') {
-            match segment {
-                "" | "." => {}
-                ".." => {
-                    parts.pop()?;
-                }
-                _ => {
-                    parts.push(segment);
-                    let key = parts.join("/").to_lowercase();
-                    if let Some(link) = self.links.get(&key).and_then(|&at| self.pending.get(at)) {
-                        *hops += 1;
-                        if *hops > MAX_LINK_HOPS {
-                            return None;
-                        }
-                        parts.pop();
-                        self.follow(parts, &link.target, hops)?;
-                    }
-                }
-            }
-        }
-        Some(())
-    }
-
-    fn write_file(
-        &mut self,
-        name: String,
-        path: &Path,
-        mode: Option<u32>,
-        body: &mut dyn Read,
-    ) -> io::Result<()> {
-        let what = format!("write {name:?}");
-        create_parent(path).map_err(context(&what))?;
-        let mut out = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(path)
-            .map_err(context(&what))?;
-        let cap = self
-            .limits
-            .max_entry_bytes
-            .min(self.limits.max_total_bytes.saturating_sub(self.total));
-        let written =
-            io::copy(&mut body.take(cap.saturating_add(1)), &mut out).map_err(context(&what))?;
-        if written > cap {
-            return Err(invalid(format!(
-                "archive member {name:?} exceeds the extraction size cap"
-            )));
-        }
-        out.flush().map_err(context(&what))?;
-        self.total += written;
-        let executable = mode.is_some_and(|mode| mode & 0o111 != 0);
-        set_mode(&out, executable).map_err(context(&what))?;
-        self.members.push(Member {
-            name,
-            size: written,
-            executable,
-        });
-        Ok(())
-    }
+    ) || matches!(numbered, Some(digits) if digits.len() == 1 && digits.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 fn create_parent(path: &Path) -> io::Result<()> {
-    match path.parent() {
-        Some(parent) => std::fs::create_dir_all(parent),
-        None => Ok(()),
-    }
+    path.parent().map_or(Ok(()), fs::create_dir_all)
 }
 
 #[cfg(unix)]
 fn symlink(target: &str, path: &Path, _dir: bool) -> io::Result<()> {
-    std::os::unix::fs::symlink(target, path)
+    use std::os::unix::fs::symlink as make_link;
+    make_link(target, path)
 }
-
-#[cfg(windows)]
-const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
 
 #[cfg(windows)]
 fn symlink(target: &str, path: &Path, dir: bool) -> io::Result<()> {
@@ -380,14 +518,14 @@ fn symlink(target: &str, path: &Path, dir: bool) -> io::Result<()> {
     } else {
         std::os::windows::fs::symlink_file(&target, path)
     };
-    made.map_err(|e| {
-        if e.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD) {
+    made.map_err(|error| {
+        if error.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD) {
             io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "Windows may not create symlinks for this user; turn on Developer Mode (Settings > System > For developers)",
             )
         } else {
-            e
+            error
         }
     })
 }
@@ -407,7 +545,7 @@ fn symlink(_target: &str, path: &Path, _dir: bool) -> io::Result<()> {
 fn set_mode(file: &File, executable: bool) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
     let mode = if executable { 0o755 } else { 0o644 };
-    file.set_permissions(std::fs::Permissions::from_mode(mode))
+    file.set_permissions(Permissions::from_mode(mode))
 }
 
 #[cfg(not(unix))]
@@ -416,15 +554,15 @@ fn set_mode(_file: &File, _executable: bool) -> io::Result<()> {
 }
 
 fn prepare_dest(dest: &Path) -> io::Result<()> {
-    match std::fs::symlink_metadata(dest) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => std::fs::create_dir_all(dest),
-        Err(e) => Err(e),
+    match fs::symlink_metadata(dest) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => fs::create_dir_all(dest),
+        Err(error) => Err(error),
         Ok(meta) if !meta.file_type().is_dir() => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("extraction target {} is not a directory", dest.display()),
         )),
         Ok(_) => {
-            if std::fs::read_dir(dest)?.next().is_some() {
+            if fs::read_dir(dest)?.next().is_some() {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     format!("extraction target {} is not empty", dest.display()),
@@ -435,6 +573,12 @@ fn prepare_dest(dest: &Path) -> io::Result<()> {
     }
 }
 
+/// Extract.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn extract(
     archive: &Path,
     format: Format,
@@ -444,13 +588,22 @@ pub fn extract(
     extract_matching(archive, format, dest, limits, |_| true)
 }
 
-pub fn extract_matching(
+/// Extract matching.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn extract_matching<Keep>(
     archive: &Path,
     format: Format,
     dest: &Path,
     limits: Limits,
-    keep: impl Fn(&str) -> bool,
-) -> io::Result<Vec<Member>> {
+    keep: Keep,
+) -> io::Result<Vec<Member>>
+where
+    Keep: Fn(&str) -> bool,
+{
     let file = File::open(archive).map_err(context(archive.display()))?;
     unpack(
         file,
@@ -462,6 +615,12 @@ pub fn extract_matching(
     )
 }
 
+/// Extract bytes.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn extract_bytes(
     bytes: &[u8],
     format: Format,
@@ -492,9 +651,9 @@ fn unpack(
     match format {
         Format::Tar => extract_tar(source, &mut run)?,
         Format::TarGz => {
-            let mut gz = flate2::read::GzDecoder::new(source);
+            let mut gz = GzDecoder::new(source);
             extract_tar(&mut gz, &mut run)?;
-            io::copy(
+            let _drained = io::copy(
                 &mut gz.by_ref().take(limits.max_total_bytes),
                 &mut io::sink(),
             )?;
@@ -518,54 +677,56 @@ fn check_magic(source: &mut (impl Read + Seek), label: &str, format: Format) -> 
     Ok(())
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EntryKind {
-    File,
-    Dir,
-    Symlink,
-    HardLink,
-    Other,
-}
-
-#[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Entry<'a> {
-    pub name: &'a str,
-    pub kind: EntryKind,
-    pub mode: Option<u32>,
-    pub link_target: Option<&'a str>,
-}
-
-pub fn visit(
-    source: impl Read + Seek,
+/// Visit.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn visit<Source, Callback>(
+    source: Source,
     format: Format,
     limits: Limits,
-    mut f: impl FnMut(&str, EntryKind, &mut dyn Read) -> io::Result<()>,
-) -> io::Result<()> {
+    mut callback: Callback,
+) -> io::Result<()>
+where
+    Source: Read + Seek,
+    Callback: FnMut(&str, EntryKind, &mut dyn Read) -> io::Result<()>,
+{
     visit_entries(source, format, limits, |entry, body| {
-        f(entry.name, entry.kind, body)
+        callback(entry.name, entry.kind, body)
     })
 }
 
-pub fn visit_entries(
-    mut source: impl Read + Seek,
+/// Visit entries.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn visit_entries<Source, Callback>(
+    mut source: Source,
     format: Format,
     limits: Limits,
-    f: impl FnMut(&Entry, &mut dyn Read) -> io::Result<()>,
-) -> io::Result<()> {
+    callback: Callback,
+) -> io::Result<()>
+where
+    Source: Read + Seek,
+    Callback: FnMut(&Entry<'_>, &mut dyn Read) -> io::Result<()>,
+{
     check_magic(&mut source, "the archive", format)?;
     let mut run = Visit {
         limits,
         entries: 0,
         total: 0,
-        f,
+        callback,
     };
     match format {
         Format::Tar => walk_tar(source, &mut run),
         Format::TarGz => {
-            let mut gz = flate2::read::GzDecoder::new(source);
+            let mut gz = GzDecoder::new(source);
             walk_tar(&mut gz, &mut run)?;
-            io::copy(
+            let _drained = io::copy(
                 &mut gz.by_ref().take(limits.max_total_bytes),
                 &mut io::sink(),
             )?;
@@ -575,130 +736,77 @@ pub fn visit_entries(
     }
 }
 
-pub fn visit_tar(
-    source: impl Read,
+/// Visit tar.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn visit_tar<Source, Callback>(
+    source: Source,
     limits: Limits,
-    mut f: impl FnMut(&str, EntryKind, &mut dyn Read) -> io::Result<()>,
-) -> io::Result<()> {
+    mut callback: Callback,
+) -> io::Result<()>
+where
+    Source: Read,
+    Callback: FnMut(&str, EntryKind, &mut dyn Read) -> io::Result<()>,
+{
     visit_tar_entries(source, limits, |entry, body| {
-        f(entry.name, entry.kind, body)
+        callback(entry.name, entry.kind, body)
     })
 }
 
-pub fn visit_tar_entries(
-    source: impl Read,
+/// Visit tar entries.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn visit_tar_entries<Source, Callback>(
+    source: Source,
     limits: Limits,
-    f: impl FnMut(&Entry, &mut dyn Read) -> io::Result<()>,
-) -> io::Result<()> {
+    callback: Callback,
+) -> io::Result<()>
+where
+    Source: Read,
+    Callback: FnMut(&Entry<'_>, &mut dyn Read) -> io::Result<()>,
+{
     let mut run = Visit {
         limits,
         entries: 0,
         total: 0,
-        f,
+        callback,
     };
     walk_tar(source, &mut run)
 }
 
-pub fn gunzip(source: impl Read, max_bytes: u64) -> io::Result<Vec<u8>> {
+/// Gunzip.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn gunzip<Source>(source: Source, max_bytes: u64) -> io::Result<Vec<u8>>
+where
+    Source: Read,
+{
     let mut bytes = Vec::new();
-    flate2::read::GzDecoder::new(source)
+    let _read = GzDecoder::new(source)
         .take(max_bytes.saturating_add(1))
         .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > max_bytes {
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max_bytes {
         return Err(invalid(format!("gzip stream exceeds {max_bytes} bytes")));
     }
     Ok(bytes)
 }
 
-struct Visit<F> {
-    limits: Limits,
-    entries: usize,
-    total: u64,
-    f: F,
-}
-
-impl<F: FnMut(&Entry, &mut dyn Read) -> io::Result<()>> Visit<F> {
-    fn entry(
-        &mut self,
-        name: String,
-        kind: EntryKind,
-        mode: Option<u32>,
-        link_target: Option<&str>,
-        body: &mut dyn Read,
-    ) -> io::Result<()> {
-        if self.entries >= self.limits.max_entries {
-            return Err(invalid(format!(
-                "archive has more than {} entries",
-                self.limits.max_entries
-            )));
-        }
-        self.entries += 1;
-        let name = name.strip_prefix("./").unwrap_or(&name);
-        let name = match (kind, name.strip_suffix('/')) {
-            (EntryKind::Dir, Some(dir)) => dir,
-            _ => name,
-        };
-        if kind == EntryKind::Dir && (name.is_empty() || name == ".") {
-            return Ok(());
-        }
-        let name = name.to_owned();
-        if let Some(reason) = member_name_error(&name) {
-            return Err(invalid(reason));
-        }
-        let mut capped = Capped {
-            inner: body,
-            left: self
-                .limits
-                .max_entry_bytes
-                .min(self.limits.max_total_bytes.saturating_sub(self.total)),
-            read: 0,
-            name: &name,
-        };
-        let entry = Entry {
-            name: &name,
-            kind,
-            mode,
-            link_target,
-        };
-        (self.f)(&entry, &mut capped)?;
-        self.total += capped.read;
-        Ok(())
-    }
-}
-
-struct Capped<'a> {
-    inner: &'a mut dyn Read,
-    left: u64,
-    read: u64,
-    name: &'a str,
-}
-
-impl Read for Capped<'_> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let want = usize::try_from(self.left.saturating_add(1))
-            .unwrap_or(usize::MAX)
-            .min(buf.len());
-        let n = self.inner.read(buf.get_mut(..want).unwrap_or_default())?;
-        let n64 = n as u64;
-        if n64 > self.left {
-            return Err(invalid(format!(
-                "archive member {:?} exceeds the read size cap",
-                self.name
-            )));
-        }
-        self.left -= n64;
-        self.read += n64;
-        Ok(n)
-    }
-}
-
 fn walk_tar<F>(source: impl Read, run: &mut Visit<F>) -> io::Result<()>
 where
-    F: FnMut(&Entry, &mut dyn Read) -> io::Result<()>,
+    F: FnMut(&Entry<'_>, &mut dyn Read) -> io::Result<()>,
 {
     let mut tar = tar::Archive::new(source);
-    for entry in tar.entries()? {
-        let mut entry = entry?;
+    for item in tar.entries()? {
+        let mut entry = item?;
         let entry_type = entry.header().entry_type();
         if entry_type.is_pax_global_extensions() {
             continue;
@@ -723,23 +831,23 @@ where
             )?),
             EntryKind::File | EntryKind::Dir | EntryKind::Other => None,
         };
-        run.entry(name, kind, mode, link_target.as_deref(), &mut entry)?;
+        run.entry(&name, kind, mode, link_target.as_deref(), &mut entry)?;
     }
     Ok(())
 }
 
 fn walk_zip<F>(source: impl Read + Seek, run: &mut Visit<F>) -> io::Result<()>
 where
-    F: FnMut(&Entry, &mut dyn Read) -> io::Result<()>,
+    F: FnMut(&Entry<'_>, &mut dyn Read) -> io::Result<()>,
 {
-    let mut zip = zip::ZipArchive::new(source).map_err(|e| invalid(format!("zip: {e}")))?;
+    let mut zip = zip::ZipArchive::new(source).map_err(|error| invalid(format!("zip: {error}")))?;
     for index in 0..zip.len() {
         let mut entry = zip
             .by_index(index)
-            .map_err(|e| invalid(format!("zip: {e}")))?;
+            .map_err(|error| invalid(format!("zip: {error}")))?;
         let name = entry
             .name()
-            .map_err(|e| invalid(format!("zip: {e}")))?
+            .map_err(|error| invalid(format!("zip: {error}")))?
             .into_owned();
         let kind = if entry.is_symlink() {
             EntryKind::Symlink
@@ -754,24 +862,30 @@ where
             .unix_mode()
             .filter(|_| entry.system() == zip::System::Unix)
             .map(|mode| mode & 0o7777);
-        run.entry(name, kind, mode, None, &mut entry)?;
+        run.entry(&name, kind, mode, None, &mut entry)?;
     }
     Ok(())
 }
 
+/// Read zip member.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn read_zip_member(archive: &Path, name: &str, max_bytes: u64) -> io::Result<Option<Vec<u8>>> {
     let file = File::open(archive).map_err(context(archive.display()))?;
-    let mut zip = zip::ZipArchive::new(file).map_err(|e| invalid(format!("zip: {e}")))?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|error| invalid(format!("zip: {error}")))?;
     let entry = match zip.by_name(name) {
         Ok(entry) => entry,
-        Err(zip::result::ZipError::FileNotFound) => return Ok(None),
-        Err(e) => return Err(invalid(format!("zip: {e}"))),
+        Err(ZipError::FileNotFound) => return Ok(None),
+        Err(error) => return Err(invalid(format!("zip: {error}"))),
     };
     let mut bytes = Vec::new();
-    entry
+    let _read = entry
         .take(max_bytes.saturating_add(1))
         .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > max_bytes {
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max_bytes {
         return Err(invalid(format!(
             "archive member {name:?} exceeds {max_bytes} bytes"
         )));
@@ -779,20 +893,40 @@ pub fn read_zip_member(archive: &Path, name: &str, max_bytes: u64) -> io::Result
     Ok(Some(bytes))
 }
 
-pub fn zip_names(source: impl Read + Seek) -> io::Result<Vec<String>> {
-    let mut zip = zip::ZipArchive::new(source).map_err(|e| invalid(format!("zip: {e}")))?;
+/// Zip names.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn zip_names<Source>(source: Source) -> io::Result<Vec<String>>
+where
+    Source: Read + Seek,
+{
+    let mut zip = zip::ZipArchive::new(source).map_err(|error| invalid(format!("zip: {error}")))?;
     (0..zip.len())
         .map(|index| {
             let entry = zip
                 .by_index_raw(index)
-                .map_err(|e| invalid(format!("zip: {e}")))?;
-            let name = entry.name().map_err(|e| invalid(format!("zip: {e}")))?;
+                .map_err(|error| invalid(format!("zip: {error}")))?;
+            let name = entry
+                .name()
+                .map_err(|error| invalid(format!("zip: {error}")))?;
             Ok(name.into_owned())
         })
         .collect()
 }
 
-pub fn check_zip(source: impl Read + Seek, limits: Limits) -> io::Result<()> {
+/// Check zip.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn check_zip<Source>(source: Source, limits: Limits) -> io::Result<()>
+where
+    Source: Read + Seek,
+{
     visit(source, Format::Zip, limits, |_, _, body| {
         io::copy(body, &mut io::sink()).map(drop)
     })
@@ -801,26 +935,28 @@ pub fn check_zip(source: impl Read + Seek, limits: Limits) -> io::Result<()> {
 fn read_head(file: &mut impl Read, head: &mut [u8]) -> io::Result<usize> {
     let mut filled = 0;
     while let Some(rest) = head.get_mut(filled..).filter(|rest| !rest.is_empty()) {
-        let n = file.read(rest)?;
-        if n == 0 {
+        let count = file.read(rest)?;
+        if count == 0 {
             break;
         }
-        filled += n;
+        filled = filled.saturating_add(count);
     }
     Ok(filled)
 }
 
-const MAX_LINK_TARGET: u64 = 4096;
-
 fn utf8(bytes: Vec<u8>, what: &str) -> io::Result<String> {
-    String::from_utf8(bytes)
-        .map_err(|e| invalid(format!("archive {what} is not UTF-8: {}", e.utf8_error())))
+    String::from_utf8(bytes).map_err(|error| {
+        invalid(format!(
+            "archive {what} is not UTF-8: {}",
+            error.utf8_error()
+        ))
+    })
 }
 
 fn extract_tar(source: impl Read, run: &mut Extraction<'_>) -> io::Result<()> {
     let mut tar = tar::Archive::new(source);
-    for entry in tar.entries()? {
-        let mut entry = entry?;
+    for item in tar.entries()? {
+        let mut entry = item?;
         let entry_type = entry.header().entry_type();
         if entry_type.is_pax_global_extensions() {
             continue;
@@ -833,10 +969,7 @@ fn extract_tar(source: impl Read, run: &mut Extraction<'_>) -> io::Result<()> {
         } else if entry_type.is_dir() {
             Kind::Dir
         } else if entry_type.is_symlink() {
-            let target = entry
-                .link_name_bytes()
-                .map(|bytes| bytes.into_owned())
-                .unwrap_or_default();
+            let target = entry.link_name_bytes().unwrap_or_default().into_owned();
             Kind::Symlink {
                 target: utf8(target, "symlink target")?,
             }
@@ -849,21 +982,21 @@ fn extract_tar(source: impl Read, run: &mut Extraction<'_>) -> io::Result<()> {
 }
 
 fn extract_zip(source: impl Read + Seek, run: &mut Extraction<'_>) -> io::Result<()> {
-    let mut zip = zip::ZipArchive::new(source).map_err(|e| invalid(format!("zip: {e}")))?;
+    let mut zip = zip::ZipArchive::new(source).map_err(|error| invalid(format!("zip: {error}")))?;
     for index in 0..zip.len() {
         let mut entry = zip
             .by_index(index)
-            .map_err(|e| invalid(format!("zip: {e}")))?;
+            .map_err(|error| invalid(format!("zip: {error}")))?;
         let name = entry
             .name()
-            .map_err(|e| invalid(format!("zip: {e}")))?
+            .map_err(|error| invalid(format!("zip: {error}")))?
             .into_owned();
         let kind = if entry.is_symlink() {
             let mut target = Vec::new();
-            (&mut entry)
+            let _read = (&mut entry)
                 .take(MAX_LINK_TARGET + 1)
                 .read_to_end(&mut target)?;
-            if target.len() as u64 > MAX_LINK_TARGET {
+            if u64::try_from(target.len()).unwrap_or(u64::MAX) > MAX_LINK_TARGET {
                 return Err(invalid(format!(
                     "archive symlink {name:?} has a target over {MAX_LINK_TARGET} bytes"
                 )));
@@ -886,6 +1019,3 @@ fn extract_zip(source: impl Read + Seek, run: &mut Extraction<'_>) -> io::Result
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

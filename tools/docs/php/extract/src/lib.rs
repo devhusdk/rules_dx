@@ -1,7 +1,12 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+#[cfg(test)]
+mod lib_tests;
 
-use std::collections::BTreeSet;
-use std::fmt::{self, Write as _};
+extern crate alloc;
+use alloc::collections::BTreeSet;
+use core::error::Error;
+use core::fmt::{self, Write as _};
 use std::path::Path;
 
 use documentation_ir::json::{JsonError, boolean, field, number, string, strings};
@@ -11,100 +16,182 @@ use documentation_ir::proto::{
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
 use serde_json::{Map, Value};
 
+use documentation_ir::tool;
+
 const LANGUAGE: &str = "php";
 const FORMAT: u64 = 1;
 const KEY_CONFIG: &str = "php.config";
 const KEY_INCOMPLETE: &str = "php.incomplete";
 
+/// Php extract error.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum PhpExtractError {
-    Read(PathIoError),
-    InvalidPackage { package: String },
-    Malformed(serde_json::Error),
-    NotObject { at: String },
-    NotList { at: String, key: &'static str },
-    Json(JsonError),
-    UnsupportedFormat { found: u64 },
-    UnknownType { at: String, kind: String },
-    EmptyFqsenOrName { at: String },
-    NoPublicApi { package: String },
+    /// Empty fqsen or name.
+    EmptyFqsenOrName(String),
+    /// Invalid ir.
     InvalidIr(documentation_ir::Error),
+    /// Invalid package.
+    InvalidPackage(String),
+    /// Json.
+    Json(JsonError),
+    /// Malformed.
+    Malformed(serde_json::Error),
+    /// No public api.
+    NoPublicApi(String),
+    /// Str.
+    NotList(String, &'static str),
+    /// Not object.
+    NotObject(String),
+    /// Read.
+    Read(PathIoError),
+    /// Unknown type.
+    UnknownType(String, String),
+    /// Unsupported format.
+    UnsupportedFormat(u64),
+    /// Write.
     Write(WriteShardError),
 }
 
 impl fmt::Display for PhpExtractError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(error) => error.fmt(f),
-            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed(error) => write!(f, "php_dump JSON is malformed: {error}"),
-            Self::NotObject { at } => write!(f, "{at} is not an object"),
-            Self::NotList { at, key } => write!(f, "{at} '{key}' is not a list"),
-            Self::Json(error) => error.fmt(f),
-            Self::UnsupportedFormat { found } => write!(
+        match *self {
+            Self::Read(ref error) => error.fmt(f),
+            Self::InvalidPackage(ref package) => write!(f, "invalid package '{package}'"),
+            Self::Malformed(ref error) => write!(f, "php_dump JSON is malformed: {error}"),
+            Self::NotObject(ref at) => write!(f, "{at} is not an object"),
+            Self::NotList(ref at, key) => write!(f, "{at} '{key}' is not a list"),
+            Self::Json(ref error) => error.fmt(f),
+            Self::UnsupportedFormat(found) => write!(
                 f,
                 "php_dump JSON format {found} is not supported, expected {FORMAT}"
             ),
-            Self::UnknownType { at, kind } => write!(f, "{at} has unknown type '{kind}'"),
-            Self::EmptyFqsenOrName { at } => write!(f, "{at} has an empty fqsen or name"),
-            Self::NoPublicApi { package } => write!(
+            Self::UnknownType(ref at, ref kind) => write!(f, "{at} has unknown type '{kind}'"),
+            Self::EmptyFqsenOrName(ref at) => write!(f, "{at} has an empty fqsen or name"),
+            Self::NoPublicApi(ref package) => write!(
                 f,
                 "php_dump JSON lists no public PHP API of package '{package}'"
             ),
-            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(error) => error.fmt(f),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(ref error) => error.fmt(f),
         }
     }
 }
 
-impl core::error::Error for PhpExtractError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Read(error) => Some(error),
-            Self::Malformed(error) => Some(error),
-            Self::Json(error) => Some(error),
-            Self::Write(error) => Some(error),
-            Self::InvalidPackage { package: _ }
-            | Self::NotObject { at: _ }
-            | Self::NotList { at: _, key: _ }
-            | Self::UnsupportedFormat { found: _ }
-            | Self::UnknownType { at: _, kind: _ }
-            | Self::EmptyFqsenOrName { at: _ }
-            | Self::NoPublicApi { package: _ }
+impl Error for PhpExtractError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Read(ref error) => Some(error),
+            Self::Malformed(ref error) => Some(error),
+            Self::Json(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
+            Self::InvalidPackage(_)
+            | Self::NotObject(_)
+            | Self::NotList(..)
+            | Self::UnsupportedFormat(_)
+            | Self::UnknownType(..)
+            | Self::EmptyFqsenOrName(_)
+            | Self::NoPublicApi(_)
             | Self::InvalidIr(_) => None,
         }
     }
 }
 
 impl From<JsonError> for PhpExtractError {
+    #[inline]
     fn from(error: JsonError) -> Self {
         Self::Json(error)
     }
 }
 
-fn not_object(at: &str) -> PhpExtractError {
-    PhpExtractError::NotObject { at: at.to_owned() }
+/// Options.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Options {
+    /// Json.
+    pub json: String,
+    /// Out.
+    pub out: String,
+    /// Package.
+    pub package: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    pub json: String,
-    pub package: String,
-    pub out: String,
+struct Tag {
+    kind: String,
+    name: String,
+    text: String,
+    types: String,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Argument {
+    by_ref: bool,
+    default: String,
+    name: String,
+    r#type: String,
+    variadic: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Element {
+    description: String,
+    file: String,
+    fqsen: String,
+    generated: bool,
+    interfaces: Vec<String>,
+    is_abstract: bool,
+    is_final: bool,
+    is_readonly: bool,
+    is_static: bool,
+    kind: String,
+    line: u64,
+    name: String,
+    params: Vec<Argument>,
+    parent: String,
+    return_type: String,
+    summary: String,
+    superclass: String,
+    tags: Vec<Tag>,
+    traits: Vec<String>,
+    value: String,
+    value_type: String,
+    visibility: String,
+}
+
+fn not_object(at: &str) -> PhpExtractError {
+    PhpExtractError::NotObject(at.to_owned())
+}
+
+/// Run process.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("php_extract", usage(), parse, run, args)
+    tool::run_process("php_extract", usage(), parse, run, args)
 }
 
+/// Usage.
 #[must_use]
-pub fn usage() -> &'static str {
+#[inline]
+pub const fn usage() -> &'static str {
     "usage: php_extract --json FILE --package NAME --out FILE"
 }
 
+/// Parse.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
+    let mut flags = tool::flags(args, &["--json", "--package", "--out"])?;
     Ok(Options {
         json: flags.one("--json")?,
         package: flags.one("--package")?,
@@ -112,74 +199,32 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
+/// Run.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn run(options: &Options) -> Result<(), PhpExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(PhpExtractError::Read)?;
     let shard = convert(&json, &options.package)?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(PhpExtractError::Write)
-}
-
-pub use documentation_ir::escape_segment;
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Tag {
-    tag: String,
-    name: String,
-    types: String,
-    text: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Argument {
-    name: String,
-    r#type: String,
-    default: String,
-    variadic: bool,
-    by_ref: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Element {
-    kind: String,
-    fqsen: String,
-    name: String,
-    parent: String,
-    file: String,
-    generated: bool,
-    line: u64,
-    summary: String,
-    description: String,
-    tags: Vec<Tag>,
-    visibility: String,
-    is_abstract: bool,
-    is_final: bool,
-    is_static: bool,
-    is_readonly: bool,
-    superclass: String,
-    interfaces: Vec<String>,
-    traits: Vec<String>,
-    params: Vec<Argument>,
-    return_type: String,
-    value_type: String,
-    value: String,
+    tool::write_shard(&options.out, &shard).map_err(PhpExtractError::Write)
 }
 
 fn tags(object: &Map<String, Value>, at: &str) -> Result<Vec<Tag>, PhpExtractError> {
     let list = field(object, "tags", at)?
         .as_array()
-        .ok_or_else(|| PhpExtractError::NotList {
-            at: at.to_owned(),
-            key: "tags",
-        })?;
+        .ok_or_else(|| PhpExtractError::NotList(at.to_owned(), "tags"))?;
     list.iter()
         .enumerate()
-        .map(|(index, tag)| {
-            let at = format!("{at} tag {index}");
-            let tag = tag.as_object().ok_or_else(|| not_object(&at))?;
+        .map(|(index, entry)| {
+            let place = format!("{at} tag {index}");
+            let tag = entry.as_object().ok_or_else(|| not_object(&place))?;
             Ok(Tag {
-                tag: string(tag, "tag", &at)?,
-                name: string(tag, "name", &at)?,
-                types: string(tag, "type", &at)?,
-                text: string(tag, "text", &at)?,
+                kind: string(tag, "tag", &place)?,
+                name: string(tag, "name", &place)?,
+                types: string(tag, "type", &place)?,
+                text: string(tag, "text", &place)?,
             })
         })
         .collect()
@@ -188,21 +233,18 @@ fn tags(object: &Map<String, Value>, at: &str) -> Result<Vec<Tag>, PhpExtractErr
 fn arguments(object: &Map<String, Value>, at: &str) -> Result<Vec<Argument>, PhpExtractError> {
     let list = field(object, "params", at)?
         .as_array()
-        .ok_or_else(|| PhpExtractError::NotList {
-            at: at.to_owned(),
-            key: "params",
-        })?;
+        .ok_or_else(|| PhpExtractError::NotList(at.to_owned(), "params"))?;
     list.iter()
         .enumerate()
-        .map(|(index, argument)| {
-            let at = format!("{at} param {index}");
-            let argument = argument.as_object().ok_or_else(|| not_object(&at))?;
+        .map(|(index, entry)| {
+            let place = format!("{at} param {index}");
+            let argument = entry.as_object().ok_or_else(|| not_object(&place))?;
             Ok(Argument {
-                name: string(argument, "name", &at)?,
-                r#type: string(argument, "type", &at)?,
-                default: string(argument, "default", &at)?,
-                variadic: boolean(argument, "variadic", &at)?,
-                by_ref: boolean(argument, "by_ref", &at)?,
+                name: string(argument, "name", &place)?,
+                r#type: string(argument, "type", &place)?,
+                default: string(argument, "default", &place)?,
+                variadic: boolean(argument, "variadic", &place)?,
+                by_ref: boolean(argument, "by_ref", &place)?,
             })
         })
         .collect()
@@ -223,15 +265,12 @@ fn element(value: &Value, at: &str) -> Result<Element, PhpExtractError> {
             | "property"
             | "constant"
     ) {
-        return Err(PhpExtractError::UnknownType {
-            at: at.to_owned(),
-            kind,
-        });
+        return Err(PhpExtractError::UnknownType(at.to_owned(), kind));
     }
     let fqsen = string(object, "fqsen", at)?;
     let name = string(object, "name", at)?;
     if fqsen.is_empty() || name.is_empty() {
-        return Err(PhpExtractError::EmptyFqsenOrName { at: at.to_owned() });
+        return Err(PhpExtractError::EmptyFqsenOrName(at.to_owned()));
     }
     Ok(Element {
         kind,
@@ -280,7 +319,7 @@ fn is_hidden_itself(element: &Element) -> bool {
         || element
             .tags
             .iter()
-            .any(|tag| tag.tag == "internal" || tag.tag == "ignore")
+            .any(|tag| tag.kind == "internal" || tag.kind == "ignore")
 }
 
 fn normalize(text: &str) -> String {
@@ -342,8 +381,8 @@ fn list(prefix: &str, names: &[String]) -> String {
     if names.is_empty() {
         String::new()
     } else {
-        let names: Vec<String> = names.iter().map(|n| format!("\\{n}")).collect();
-        format!(" {prefix} {}", names.join(", "))
+        let escaped: Vec<String> = names.iter().map(|name| format!("\\{name}")).collect();
+        format!(" {prefix} {}", escaped.join(", "))
     }
 }
 
@@ -441,12 +480,12 @@ fn params_and_incomplete(element: &Element, incomplete: &mut Vec<String>) -> Vec
         let tag = element
             .tags
             .iter()
-            .find(|tag| tag.tag == "param" && tag.name == argument.name);
+            .find(|tag| tag.kind == "param" && tag.name == argument.name);
         if tag.is_none() {
             undocumented.push(argument.name.clone());
         }
         let declared = &argument.r#type;
-        let documented = tag.map(|t| t.types.as_str()).unwrap_or_default();
+        let documented = tag.map(|found| found.types.as_str()).unwrap_or_default();
         if declared.is_empty() && documented.is_empty() {
             untyped.push(argument.name.clone());
         }
@@ -457,7 +496,7 @@ fn params_and_incomplete(element: &Element, incomplete: &mut Vec<String>) -> Vec
             } else {
                 declared.clone()
             },
-            doc: tag.map(|t| normalize(&t.text)).unwrap_or_default(),
+            doc: tag.map(|found| normalize(&found.text)).unwrap_or_default(),
         });
     }
     if !undocumented.is_empty() {
@@ -473,8 +512,8 @@ fn returns_and_incomplete(element: &Element, incomplete: &mut Vec<String>) -> Op
     if !matches!(element.kind.as_str(), "function" | "method") || is_constructor(element) {
         return None;
     }
-    let tag = element.tags.iter().find(|tag| tag.tag == "return");
-    let documented = tag.map(|t| t.types.as_str()).unwrap_or_default();
+    let tag = element.tags.iter().find(|tag| tag.kind == "return");
+    let documented = tag.map(|found| found.types.as_str()).unwrap_or_default();
     if element.return_type.is_empty() && documented.is_empty() {
         incomplete.push("return_type".to_owned());
     }
@@ -485,7 +524,7 @@ fn returns_and_incomplete(element: &Element, incomplete: &mut Vec<String>) -> Op
     };
     Some(Returns {
         r#type: kind,
-        doc: tag.map(|t| normalize(&t.text)).unwrap_or_default(),
+        doc: tag.map(|found| normalize(&found.text)).unwrap_or_default(),
     })
 }
 
@@ -525,7 +564,7 @@ fn symbol(
         .iter()
         .chain(element.traits.iter())
         .map(|name| format!("{prefix}{}", qualified_name(name)))
-        .filter(|id| known.contains(id))
+        .filter(|candidate| known.contains(candidate))
         .collect();
     implements.sort();
     implements.dedup();
@@ -544,7 +583,7 @@ fn symbol(
     }
     Symbol {
         id,
-        kind: kind_of(element) as i32,
+        kind: i32::from(kind_of(element)),
         signature_text: signature(element),
         doc_markdown: doc,
         params,
@@ -554,7 +593,7 @@ fn symbol(
             line: element.line,
             generated: element.generated,
         }),
-        visibility: Visibility::Public as i32,
+        visibility: i32::from(Visibility::Public),
         relations,
         extensions,
         display_name: if element.parent.is_empty() {
@@ -575,18 +614,22 @@ fn symbol(
     }
 }
 
+/// Convert.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn convert(json: &str, package: &str) -> Result<DocIr, PhpExtractError> {
     if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
-        return Err(PhpExtractError::InvalidPackage {
-            package: package.to_owned(),
-        });
+        return Err(PhpExtractError::InvalidPackage(package.to_owned()));
     }
-    let root: Value = serde_json::from_str(json).map_err(PhpExtractError::Malformed)?;
+    let parsed: Value = serde_json::from_str(json).map_err(PhpExtractError::Malformed)?;
     let at = "php_dump JSON";
-    let root = root.as_object().ok_or_else(|| not_object(at))?;
+    let root = parsed.as_object().ok_or_else(|| not_object(at))?;
     match number(root, "format", at)? {
         FORMAT => {}
-        found => return Err(PhpExtractError::UnsupportedFormat { found }),
+        found => return Err(PhpExtractError::UnsupportedFormat(found)),
     }
     let config = format!(
         "php={};phpdocumentor={};format={FORMAT}",
@@ -595,10 +638,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, PhpExtractError> {
     );
     let elements: Vec<Element> = field(root, "objects", at)?
         .as_array()
-        .ok_or_else(|| PhpExtractError::NotList {
-            at: at.to_owned(),
-            key: "objects",
-        })?
+        .ok_or_else(|| PhpExtractError::NotList(at.to_owned(), "objects"))?
         .iter()
         .enumerate()
         .map(|(index, value)| element(value, &format!("php_dump JSON object {index}")))
@@ -640,11 +680,9 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, PhpExtractError> {
         symbols.push(symbol(element, id_of(element), &known, &prefix, &config));
     }
     if symbols.is_empty() {
-        return Err(PhpExtractError::NoPublicApi {
-            package: package.to_owned(),
-        });
+        return Err(PhpExtractError::NoPublicApi(package.to_owned()));
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|left, right| left.id.cmp(&right.id));
     let shard = DocIr {
         language: LANGUAGE.to_owned(),
         package: package.to_owned(),
@@ -653,6 +691,3 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, PhpExtractError> {
     documentation_ir::validate_shard(&shard).map_err(PhpExtractError::InvalidIr)?;
     Ok(shard)
 }
-
-#[cfg(test)]
-mod lib_tests;

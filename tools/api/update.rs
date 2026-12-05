@@ -1,7 +1,12 @@
+//! Regenerates or checks the public API snapshot under `api/`.
+
 mod forwards;
 mod page;
 mod snapshot;
 
+use core::error::Error;
+use std::env;
+use std::fs;
 use std::path::PathBuf;
 
 const FORWARDS: &str = "api/forwards.json";
@@ -14,30 +19,29 @@ struct Args {
     page: Option<PathBuf>,
 }
 
-fn parse_args(argv: impl Iterator<Item = String>) -> Result<Args, String> {
-    let mut args = Args {
+fn parse_args(mut argv: impl Iterator<Item = String>) -> Result<Args, String> {
+    let mut parsed = Args {
         check: false,
         page: None,
     };
-    let mut argv = argv;
     while let Some(arg) = argv.next() {
         match arg.as_str() {
-            "--check" => args.check = true,
+            "--check" => parsed.check = true,
             "--page" => {
-                args.page = Some(PathBuf::from(argv.next().ok_or("--page needs a path")?));
+                parsed.page = Some(PathBuf::from(argv.next().ok_or("--page needs a path")?));
             }
             other => return Err(format!("unknown argument {other}")),
         }
     }
-    Ok(args)
+    Ok(parsed)
 }
 
 fn sync(files: &[(PathBuf, String)], check: bool) -> Result<(), String> {
     if check {
         let stale: Vec<String> = files
             .iter()
-            .filter(|(path, text)| std::fs::read_to_string(path).ok().as_ref() != Some(text))
-            .map(|(path, _)| path.display().to_string())
+            .filter(|entry| fs::read_to_string(&entry.0).ok().as_ref() != Some(&entry.1))
+            .map(|entry| entry.0.display().to_string())
             .collect();
         return if stale.is_empty() {
             Ok(())
@@ -48,63 +52,66 @@ fn sync(files: &[(PathBuf, String)], check: bool) -> Result<(), String> {
             ))
         };
     }
-    for (path, text) in files {
-        std::fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))?;
+    for entry in files {
+        fs::write(&entry.0, &entry.1).map_err(|error| format!("{}: {error}", entry.0.display()))?;
     }
     Ok(())
 }
 
-fn main() -> Result<(), Box<dyn core::error::Error>> {
-    let args = parse_args(std::env::args().skip(1))?;
+fn main() -> Result<(), Box<dyn Error>> {
+    let args = parse_args(env::args().skip(1))?;
     let root = if args.page.is_some() {
         PathBuf::from(".")
     } else {
-        let root = std::env::var("BUILD_WORKSPACE_DIRECTORY")
+        let root = env::var("BUILD_WORKSPACE_DIRECTORY")
             .map_err(|error| format!("run with `bazel run //tools/api:update`: {error}"))?;
         PathBuf::from(root)
     };
     let dir = root.join("api");
-    let builds = |paths: Vec<String>| -> Result<Vec<(String, String)>, String> {
+    let read_builds = |paths: Vec<String>| -> Result<Vec<(String, String)>, String> {
         paths
             .into_iter()
             .map(|path| {
                 let file = root.join(&path);
-                let text = std::fs::read_to_string(&file)
+                let text = fs::read_to_string(&file)
                     .map_err(|error| format!("{}: {error}", file.display()))?;
                 Ok((snapshot::package_of(&path)?, text))
             })
             .collect()
     };
     let builds = snapshot::Builds {
-        langs: builds(snapshot::lang_build_paths()?)?,
-        commands: builds(snapshot::command_build_paths()?)?,
-        packages: builds(snapshot::package_build_paths()?)?,
+        commands: read_builds(snapshot::command_build_paths()?)?,
+        langs: read_builds(snapshot::lang_build_paths()?)?,
+        packages: read_builds(snapshot::package_build_paths()?)?,
     };
     let runfiles = runfiles::Runfiles::create()?;
     let mut starlark = Vec::new();
-    for key in std::env::var("DX_API_STARLARK")?.split_whitespace() {
-        let file =
-            runfiles::rlocation!(runfiles, key).ok_or(format!("{key} is not in the runfiles"))?;
-        starlark
-            .push(std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))?);
+    for key in env::var("DX_API_STARLARK")?.split_whitespace() {
+        let file = runfiles::rlocation!(runfiles, key)
+            .ok_or_else(|| format!("{key} is not in the runfiles"))?;
+        starlark.push(fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))?);
     }
     let forwards_path = root.join(FORWARDS);
-    let query = std::env::var("DX_API_FORWARDS_QUERY")?;
-    let query =
-        runfiles::rlocation!(runfiles, &query).ok_or(format!("{query} is not in the runfiles"))?;
-    let query =
-        std::fs::read_to_string(&query).map_err(|error| format!("{}: {error}", query.display()))?;
+    let query_key = env::var("DX_API_FORWARDS_QUERY")?;
+    let query_path = runfiles::rlocation!(runfiles, &query_key)
+        .ok_or_else(|| format!("{query_key} is not in the runfiles"))?;
+    let query = fs::read_to_string(&query_path)
+        .map_err(|error| format!("{}: {error}", query_path.display()))?;
     let forwards = forwards::forwards_json(&query)?;
     let files = snapshot::render(&builds, &starlark, &forwards)?;
-    let snapshot_file = |name: &str| files.get(name).ok_or(format!("the snapshot has no {name}"));
+    let snapshot_file = |name: &str| {
+        files
+            .get(name)
+            .ok_or_else(|| format!("the snapshot has no {name}"))
+    };
     let surface = page::render(
         snapshot_file("cli.json")?,
         snapshot_file("starlark.json")?,
         snapshot_file("labels.txt")?,
         &snapshot::schemas_txt(),
     )?;
-    if let Some(out) = &args.page {
-        std::fs::write(out, surface).map_err(|error| format!("{}: {error}", out.display()))?;
+    if let Some(out) = args.page.as_ref() {
+        fs::write(out, surface).map_err(|error| format!("{}: {error}", out.display()))?;
         return Ok(());
     }
     let mut outputs: Vec<(PathBuf, String)> = files
@@ -156,13 +163,13 @@ mod tests {
     #[test]
     fn check_fails_on_an_edited_file_and_leaves_it() {
         let path = dx_testing::scratch_dir("check").join("forwards.json");
-        std::fs::write(&path, "[]\n").expect("write");
+        fs::write(&path, "[]\n").expect("write");
         let files = [(path.clone(), "[]\n".to_owned())];
         assert_eq!(sync(&files, true), Ok(()));
-        std::fs::write(&path, "[{}]\n").expect("write");
+        fs::write(&path, "[{}]\n").expect("write");
         let error = sync(&files, true).expect_err("the file was edited");
         assert!(error.contains(&path.display().to_string()), "{error}");
-        assert_eq!(std::fs::read_to_string(&path).expect("read"), "[{}]\n");
+        assert_eq!(fs::read_to_string(&path).expect("read"), "[{}]\n");
         sync(&files, false).expect("write mode rewrites the file");
         assert_eq!(sync(&files, true), Ok(()));
     }

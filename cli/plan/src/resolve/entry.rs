@@ -7,7 +7,14 @@ use super::{
     SelectionContext, classify_generate_scopes, classify_scopes, exclude, owners_in_graph,
     query::run_query_file, tests_for_owners,
 };
+use dx_path::state::TEST_SUPPORT;
 
+/// Resolve.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn resolve(
     scopes: &[String],
     workspace: &Path,
@@ -19,6 +26,12 @@ pub fn resolve(
     exclude::apply(resolved, &excludes, scopes)
 }
 
+/// Resolve for generate.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn resolve_for_generate(
     scopes: &[String],
     workspace: &Path,
@@ -34,6 +47,12 @@ pub fn resolve_for_generate(
     exclude::apply(resolved, &excludes, scopes)
 }
 
+/// Resolve for test with selection.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn resolve_for_test_with_selection(
     scopes: &[String],
     workspace: &Path,
@@ -55,13 +74,15 @@ fn test_support_cache(
         .selection_query_file_argv("query", &[], Path::new("<query-file>"))
         .ok()?;
     key.push(expression.to_owned());
-    Some(GraphCache::new(
-        workspace,
-        dx_path::state::TEST_SUPPORT,
-        &key,
-    ))
+    Some(GraphCache::new(workspace, TEST_SUPPORT, &key))
 }
 
+/// Exclude test support.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn exclude_test_support(
     mut resolved: ResolvedScope,
     workspace: &Path,
@@ -185,9 +206,62 @@ fn expand_for_test(
 mod tests {
     use super::*;
     use crate::resolve::{FakeQuery, NeverQuery, QueryResult};
+    use core::cell::RefCell;
     use dx_test_scratch::write;
     use dx_testing::cli::{graph_rule, graph_rule_of_kind, graph_stdout, strings};
-    use std::cell::RefCell;
+    use std::fs;
+    use std::io;
+
+    struct Routed {
+        expressions: RefCell<Vec<String>>,
+    }
+
+    impl QueryRunner for Routed {
+        fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
+            None
+        }
+        fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+            None
+        }
+        fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+            self.run_query(argv, cwd)
+        }
+        fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            let expression = match argv
+                .iter()
+                .find_map(|arg| arg.strip_prefix("--query_file="))
+            {
+                Some(path) => fs::read_to_string(path)?,
+                None => argv.last().cloned().unwrap_or_default(),
+            };
+            self.expressions.borrow_mut().push(expression.clone());
+            let (code, stdout) =
+                if expression.contains("rdeps(//...") || expression.contains("@@android") {
+                    (7i32, String::new())
+                } else if expression == "kind('rule', //...)" {
+                    (
+                        0i32,
+                        graph_stdout(&[
+                            graph_rule("//pkg:lib", &["//pkg:a.py", "//pkg:b.py"], &[]),
+                            graph_rule_of_kind("//pkg:unit", "py_test", &["//pkg:lib"], &[]),
+                            graph_rule_of_kind(
+                                "//pkg:e2e",
+                                "sh_test",
+                                &["//pkg:lib", "@@android+sdk//:core"],
+                                &[],
+                            ),
+                        ]),
+                    )
+                } else {
+                    (2i32, String::new())
+                };
+            Ok(QueryResult {
+                code: Some(code),
+                stdout: stdout.into_bytes(),
+                stderr: b"ERROR: no such package '@@android+sdk//'\n".to_vec(),
+            })
+        }
+    }
 
     #[test]
     fn generate_scope_maps_new_files_and_dirs_without_a_query() {
@@ -198,17 +272,21 @@ mod tests {
         write(&workspace, "fresh/deep/a.txt", "x").unwrap();
         let got = resolve_for_generate(&strings(&["svc/new.py"]), &workspace).expect("file");
         assert_eq!(got.targets, strings(&["//svc:all"]));
-        let got = resolve_for_generate(&strings(&["top.py"]), &workspace).expect("root file");
-        assert_eq!(got.targets, strings(&["//:all"]));
-        let got = resolve_for_generate(&strings(&["fresh", "//other/..."]), &workspace)
+        let got_second =
+            resolve_for_generate(&strings(&["top.py"]), &workspace).expect("root file");
+        assert_eq!(got_second.targets, strings(&["//:all"]));
+        let got_third = resolve_for_generate(&strings(&["fresh", "//other/..."]), &workspace)
             .expect("dir and label");
-        assert_eq!(got.targets, strings(&["//fresh/...", "//other/..."]));
+        assert_eq!(got_third.targets, strings(&["//fresh/...", "//other/..."]));
         let err = resolve_for_generate(&strings(&["missing.py"]), &workspace).unwrap_err();
-        assert!(matches!(err, ResolveError::PathNotFound { .. }), "{err:?}");
+        assert!(
+            matches!(err, ResolveError::PathNotFound { scope: ref _scope }),
+            "{err:?}"
+        );
     }
 
     #[test]
-    fn test_scope_maps_files_to_tests_and_keeps_patterns() {
+    fn scope_maps_files_to_tests_and_keeps_patterns() {
         let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
@@ -239,7 +317,7 @@ mod tests {
     }
 
     #[test]
-    fn test_scope_with_orphan_file_reports_no_owner() {
+    fn scope_with_orphan_file_reports_no_owner() {
         let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-orphan-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
@@ -268,48 +346,6 @@ mod tests {
         assert_eq!(query.calls().len(), 1);
     }
 
-    struct Routed {
-        expressions: RefCell<Vec<String>>,
-    }
-
-    impl QueryRunner for Routed {
-        fn run_query(&self, argv: &[String], _cwd: &Path) -> std::io::Result<QueryResult> {
-            let expression = match argv
-                .iter()
-                .find_map(|arg| arg.strip_prefix("--query_file="))
-            {
-                Some(path) => std::fs::read_to_string(path)?,
-                None => argv.last().cloned().unwrap_or_default(),
-            };
-            self.expressions.borrow_mut().push(expression.clone());
-            let (code, stdout) =
-                if expression.contains("rdeps(//...") || expression.contains("@@android") {
-                    (7, String::new())
-                } else if expression == "kind('rule', //...)" {
-                    (
-                        0,
-                        graph_stdout(&[
-                            graph_rule("//pkg:lib", &["//pkg:a.py", "//pkg:b.py"], &[]),
-                            graph_rule_of_kind("//pkg:unit", "py_test", &["//pkg:lib"], &[]),
-                            graph_rule_of_kind(
-                                "//pkg:e2e",
-                                "sh_test",
-                                &["//pkg:lib", "@@android+sdk//:core"],
-                                &[],
-                            ),
-                        ]),
-                    )
-                } else {
-                    (2, String::new())
-                };
-            Ok(QueryResult {
-                code: Some(code),
-                stdout: stdout.into_bytes(),
-                stderr: b"ERROR: no such package '@@android+sdk//'\n".to_vec(),
-            })
-        }
-    }
-
     fn selections() -> [SelectionContext; 2] {
         [
             SelectionContext::unconfigured(&[]),
@@ -327,14 +363,16 @@ mod tests {
             let query = Routed {
                 expressions: RefCell::new(Vec::new()),
             };
-            resolve_for_test_with_selection(
-                &strings(&["pkg/a.py"]),
-                &workspace,
-                &query,
-                &[],
-                &selection,
-            )
-            .expect("resolve");
+            drop(
+                resolve_for_test_with_selection(
+                    &strings(&["pkg/a.py"]),
+                    &workspace,
+                    &query,
+                    &[],
+                    &selection,
+                )
+                .expect("resolve"),
+            );
             let expressions = query.expressions.borrow();
             assert_eq!(*expressions, ["kind('rule', //...)"]);
         }
@@ -384,7 +422,7 @@ mod tests {
     }
 
     #[test]
-    fn test_scope_without_files_matches_plain_resolve() {
+    fn scope_without_files_matches_plain_resolve() {
         let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-labels-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = NeverQuery;
@@ -402,10 +440,10 @@ mod tests {
     }
 
     #[test]
-    fn test_scope_dir_only_resolves_without_query() {
+    fn scope_dir_only_resolves_without_query() {
         let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-dir-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        std::fs::create_dir_all(workspace.join("app")).expect("dir");
+        fs::create_dir_all(workspace.join("app")).expect("dir");
         let query = NeverQuery;
         let got = resolve_for_test_with_selection(
             &strings(&["app"]),
@@ -419,7 +457,7 @@ mod tests {
     }
 
     #[test]
-    fn test_support_targets_join_the_negative_patterns() {
+    fn support_targets_join_the_negative_patterns() {
         let query = FakeQuery::new(vec![FakeQuery::ok(
             "//pkg:fixture_bin\n//pkg:support_lib\n",
         )]);
@@ -452,7 +490,8 @@ mod tests {
                 "-//pkg:support_lib",
             ])
         );
-        let (argv, _) = &query.calls()[0];
+        let calls = query.calls();
+        let argv = &calls[0].0;
         assert!(
             argv.contains(&"--override_repository=foo=/x".to_owned()),
             "{argv:?}"

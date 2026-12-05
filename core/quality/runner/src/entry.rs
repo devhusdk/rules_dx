@@ -145,12 +145,10 @@ fn listed_resolves(request: &RealRequest) -> Result<Vec<(String, String)>, Runne
 }
 
 fn parse_args(args: &[String]) -> Result<Cli, RunnerError> {
-    Cli::try_parse_from(
-        iter::once("quality_runner").chain(args.iter().map(|arg| arg.as_str())),
-    )
-    .map_err(|error| RunnerError::Args {
-        message: dx_output::parse_error(&error, args),
-    })
+    Cli::try_parse_from(iter::once("quality_runner").chain(args.iter().map(|arg| arg.as_str())))
+        .map_err(|error| RunnerError::Args {
+            message: dx_output::parse_error(&error, args),
+        })
 }
 
 fn read_inputs(

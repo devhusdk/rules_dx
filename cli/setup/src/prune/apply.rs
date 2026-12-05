@@ -7,15 +7,15 @@ use crate::{GenerationId, SETUPS_DIR_NAME, read_current_pair};
 use dx_atomic_fs::commit::{LockError, ManagedRoot, acquire_commit_lock};
 use dx_atomic_fs::lease::{self, GenerationUse};
 
-use crate::prune::PruneError;
+use crate::prune::Failure;
 use crate::prune::inventory::collect_inventory;
 use crate::prune::planning::{GenerationView, PrunePlan};
 use dx_path::state;
 
-pub(crate) fn map_lock_error(error: LockError) -> PruneError {
+pub(crate) fn map_lock_error(error: LockError) -> Failure {
     match error {
-        LockError::Busy { path, holder } => PruneError::Busy { path, holder },
-        LockError::LockFailed { path, reason } => PruneError::LockFailed { path, reason },
+        LockError::Busy { path, holder } => Failure::Busy { path, holder },
+        LockError::LockFailed { path, reason } => Failure::LockFailed { path, reason },
     }
 }
 
@@ -36,7 +36,7 @@ pub struct PruneOutcome {
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn apply_plan(workspace_root: &Path, plan: &PrunePlan) -> Result<PruneOutcome, PruneError> {
+pub fn apply_plan(workspace_root: &Path, plan: &PrunePlan) -> Result<PruneOutcome, Failure> {
     apply_plan_with_timeout(workspace_root, plan, crate::COMMIT_LOCK_TIMEOUT)
 }
 
@@ -50,14 +50,14 @@ pub fn apply_plan_with_timeout(
     workspace_root: &Path,
     plan: &PrunePlan,
     timeout: Duration,
-) -> Result<PruneOutcome, PruneError> {
+) -> Result<PruneOutcome, Failure> {
     if !workspace_root.is_dir() {
-        return Err(PruneError::WorkspaceRoot {
+        return Err(Failure::WorkspaceRoot {
             path: workspace_root.to_path_buf(),
         });
     }
     let dx_dir = state::local_dir(workspace_root);
-    fs::create_dir_all(&dx_dir).map_err(|e| PruneError::Install {
+    fs::create_dir_all(&dx_dir).map_err(|e| Failure::Install {
         reason: format!("cannot create {}: {e}", dx_dir.display()),
     })?;
     let _lock =
@@ -67,7 +67,7 @@ pub fn apply_plan_with_timeout(
     let live_pair = match read_current_pair(workspace_root) {
         Ok(pair) => pair,
         Err(e) => {
-            return Err(PruneError::CurrentInvalid {
+            return Err(Failure::CurrentInvalid {
                 reason: e.to_string(),
             });
         }
@@ -85,13 +85,13 @@ pub fn apply_plan_with_timeout(
         match fs::symlink_metadata(&record) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
             Err(e) => {
-                return Err(PruneError::Install {
+                return Err(Failure::Install {
                     reason: format!("cannot inspect {}: {e}", record.display()),
                 });
             }
             Ok(_) => {}
         }
-        fs::remove_dir_all(&record).map_err(|e| PruneError::Install {
+        fs::remove_dir_all(&record).map_err(|e| Failure::Install {
             reason: format!("cannot prune {}: {e}", record.display()),
         })?;
         outcome.removed_setup_records.push(hex.clone());
@@ -121,7 +121,7 @@ pub fn apply_plan_with_timeout(
                 continue;
             }
             Err(error) => {
-                return Err(PruneError::Install {
+                return Err(Failure::Install {
                     reason: format!(
                         "cannot probe the lease for .dx/local/{}/{}: {error}",
                         generation.kind.dir_name(),
@@ -136,13 +136,13 @@ pub fn apply_plan_with_timeout(
         match fs::symlink_metadata(&dir) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
             Err(e) => {
-                return Err(PruneError::Install {
+                return Err(Failure::Install {
                     reason: format!("cannot inspect {}: {e}", dir.display()),
                 });
             }
             Ok(_) => {}
         }
-        fs::remove_dir_all(&dir).map_err(|e| PruneError::Install {
+        fs::remove_dir_all(&dir).map_err(|e| Failure::Install {
             reason: format!("cannot prune {}: {e}", dir.display()),
         })?;
         drop(lease);
@@ -223,7 +223,7 @@ mod tests {
         fs::write(&current, "not a symlink").expect("file pointer");
         assert!(matches!(
             collect_inventory(&workspace, &[], &[]),
-            Err(PruneError::CurrentInvalid { .. })
+            Err(Failure::CurrentInvalid { .. })
         ));
         let plan = PrunePlan {
             prune_setup_records: Vec::new(),
@@ -236,7 +236,7 @@ mod tests {
         };
         assert!(matches!(
             apply_plan(&workspace, &plan),
-            Err(PruneError::CurrentInvalid { .. })
+            Err(Failure::CurrentInvalid { .. })
         ));
         dx_atomic_fs::discard_dir(&root);
     }
@@ -468,7 +468,7 @@ mod tests {
         };
         let error =
             apply_plan_with_timeout(&workspace, &plan, Duration::from_millis(1)).unwrap_err();
-        assert!(matches!(error, PruneError::Busy { .. }));
+        assert!(matches!(error, Failure::Busy { .. }));
         let pid = format!("pid {}", process::id());
         let text = error.to_string();
         assert!(text.contains(&pid), "{text}");
@@ -491,7 +491,7 @@ mod tests {
         let missing = root.join("no-such-dir");
         assert!(matches!(
             collect_inventory(&missing, &[], &[]),
-            Err(PruneError::WorkspaceRoot { .. })
+            Err(Failure::WorkspaceRoot { .. })
         ));
         let plan = PrunePlan {
             prune_setup_records: Vec::new(),
@@ -504,7 +504,7 @@ mod tests {
         };
         assert!(matches!(
             apply_plan(&missing, &plan),
-            Err(PruneError::WorkspaceRoot { .. })
+            Err(Failure::WorkspaceRoot { .. })
         ));
         dx_atomic_fs::discard_dir(&root);
     }
@@ -512,21 +512,21 @@ mod tests {
     #[test]
     fn clean_errors_display() {
         let errors = [
-            PruneError::WorkspaceRoot {
+            Failure::WorkspaceRoot {
                 path: PathBuf::from("/ws"),
             },
-            PruneError::Busy {
+            Failure::Busy {
                 path: PathBuf::from("/ws/.dx/local/.commit.lock"),
                 holder: None,
             },
-            PruneError::LockFailed {
+            Failure::LockFailed {
                 path: PathBuf::from("/ws/.dx/local/.commit.lock"),
                 reason: "r".to_owned(),
             },
-            PruneError::CurrentInvalid {
+            Failure::CurrentInvalid {
                 reason: "r".to_owned(),
             },
-            PruneError::Install {
+            Failure::Install {
                 reason: "r".to_owned(),
             },
         ];

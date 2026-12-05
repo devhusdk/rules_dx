@@ -1,1299 +1,14 @@
-use std::collections::{BTreeMap, BTreeSet};
-
-use dx_adopt::dependency_sets::Ecosystem;
-use dx_module_bazel::{Call, ModuleFile, Value};
-use dx_path::label::{Label, Repo};
-
-use super::extension_scope::Scope;
-use super::rule_graph::apparent_repo_matches;
-
-pub(crate) type ChangedCrates = BTreeMap<String, BTreeSet<String>>;
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(crate) struct LockChange {
-    pub(crate) crates: ChangedCrates,
-    pub(crate) aliases: BTreeSet<String>,
-    pub(crate) pip: bool,
-    pub(crate) maven: bool,
-    pub(crate) go: bool,
-    pub(crate) npm: bool,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent on/off options, one per command line flag"
-)]
-pub(crate) struct Hub {
-    pub(crate) name: String,
-    pub(crate) cargo_lockfile: String,
-    pub(crate) lockfile: Option<String>,
-    pub(crate) pip: bool,
-    pub(crate) maven: bool,
-    pub(crate) go: bool,
-    pub(crate) pnpm_lockfile: Option<String>,
-    pub(crate) gems: bool,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum LockKind {
-    Cargo(Vec<String>),
-    CrateBazelLock(Vec<String>),
-    Pip(Vec<String>),
-    Maven(Vec<String>),
-    Go(Vec<String>),
-    Pnpm(Vec<String>),
-    Ruby(Vec<String>),
-    Unknown,
-}
-
-impl LockKind {
-    pub(crate) fn hubs(&self) -> &[String] {
-        match self {
-            LockKind::Cargo(hubs)
-            | LockKind::CrateBazelLock(hubs)
-            | LockKind::Pip(hubs)
-            | LockKind::Maven(hubs)
-            | LockKind::Go(hubs)
-            | LockKind::Pnpm(hubs)
-            | LockKind::Ruby(hubs) => hubs,
-            LockKind::Unknown => &[],
-        }
-    }
-
-    pub(crate) fn changed(&self, base: &str, head: &str) -> Result<LockChange, dx_error::DxError> {
-        match self {
-            LockKind::Cargo(_) => Ok(LockChange {
-                crates: changed_crates(base, head)?,
-                aliases: BTreeSet::new(),
-                pip: false,
-                maven: false,
-                go: false,
-                npm: false,
-            }),
-            LockKind::Pip(_) => Ok(LockChange {
-                crates: changed_requirements(base, head)?,
-                aliases: BTreeSet::new(),
-                pip: true,
-                maven: false,
-                go: false,
-                npm: false,
-            }),
-            LockKind::Maven(_) => Ok(LockChange {
-                crates: changed_maven_artifacts(base, head)?,
-                aliases: BTreeSet::new(),
-                pip: false,
-                maven: true,
-                go: false,
-                npm: false,
-            }),
-            LockKind::CrateBazelLock(_) => changed_crates_from_bazel_lock(base, head),
-            LockKind::Go(_) => Err(dx_error::DxError::failure("use changed_go".to_owned())),
-            LockKind::Pnpm(_) => changed_npm_packages(base, head),
-            LockKind::Ruby(_) => changed_gems(base, head),
-            LockKind::Unknown => Err(dx_error::DxError::failure("unknown lock format".to_owned())),
-        }
-    }
-}
-
-const CRATE_EXTENSION_BZL: &str = "crate_universe:extensions.bzl";
-const NPM_EXTENSION_BZL: &str = "npm:extensions.bzl";
-const CARGO_HUB_BZL: &str = "//rust:extensions.bzl";
-const NPM_HUB_BZL: &str = "//javascript:extensions.bzl";
-
-pub(crate) fn is_crate_extension(bzl: &str, name: &str) -> bool {
-    (bzl.ends_with(CRATE_EXTENSION_BZL) && name == "crate")
-        || (bzl.ends_with(CARGO_HUB_BZL) && name == "cargo")
-}
-
-fn is_npm_extension(bzl: &str, name: &str) -> bool {
-    name == "npm" && (bzl.ends_with(NPM_EXTENSION_BZL) || bzl.ends_with(NPM_HUB_BZL))
-}
-
-type Key = (String, String);
-
-#[derive(Debug, PartialEq, Eq)]
-struct Node {
-    content: String,
-    deps: Vec<Key>,
-}
-
-type Nodes = BTreeMap<Key, Node>;
-
-fn literal(
-    call: &Call,
-    key: &str,
-    index: Option<usize>,
-) -> Result<Option<String>, dx_error::DxError> {
-    let value = index
-        .and_then(|index| call.positional.get(index))
-        .or_else(|| call.arg(key));
-    match value {
-        None => Ok(None),
-        Some(Value::Str(literal)) => Ok(Some(literal.value.clone())),
-        Some(_) => Err(dx_error::DxError::failure(format!(
-            "{} at MODULE.bazel line {} has a computed {key}",
-            call.name, call.line
-        ))),
-    }
-}
-
-fn workspace_path(label: &str) -> Result<String, dx_error::DxError> {
-    let parsed = Label::parse(label).filter(|parsed| {
-        matches!(
-            parsed.repo,
-            Repo::Local | Repo::Apparent("") | Repo::Canonical("")
-        )
-    });
-    let Some(parsed) = parsed else {
-        return Err(dx_error::DxError::failure(format!(
-            "label {label} is not in the main repository"
-        )));
-    };
-    if !parsed.relative && !label.contains(':') {
-        return Err(dx_error::DxError::failure(format!(
-            "label {label} names no file"
-        )));
-    }
-    Ok(parsed.file_path())
-}
-
-#[expect(
-    clippy::too_many_lines,
-    reason = "one linear sequence of steps read top to bottom"
-)]
-pub(crate) fn crate_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError> {
-    let module = ModuleFile::parse(module_text)
-        .map_err(|error| dx_error::DxError::failure(error.to_string()))?;
-    let mut bindings: BTreeSet<&str> = BTreeSet::new();
-    let mut npm_bindings: BTreeSet<&str> = BTreeSet::new();
-    for call in module.calls_named("use_extension") {
-        if call.unpacked {
-            return Err(dx_error::DxError::failure(format!(
-                "use_extension at MODULE.bazel line {} unpacks its arguments",
-                call.line
-            )));
-        }
-        let bzl = literal(call, "extension_bzl_file", Some(0))?.unwrap_or_default();
-        let name = literal(call, "extension_name", Some(1))?.unwrap_or_default();
-        if is_crate_extension(&bzl, &name)
-            && let Some(binding) = &call.binding
-        {
-            bindings.insert(binding);
-        }
-        if is_npm_extension(&bzl, &name)
-            && let Some(binding) = &call.binding
-        {
-            npm_bindings.insert(binding);
-        }
-    }
-    let mut hubs = Vec::new();
-    for call in module.calls() {
-        if let Some((binding, "npm_translate_lock")) = call.name.split_once('.') {
-            if npm_bindings.contains(binding) {
-                if call.unpacked {
-                    return Err(dx_error::DxError::failure(format!(
-                        "{} at MODULE.bazel line {} unpacks its arguments",
-                        call.name, call.line
-                    )));
-                }
-                let name = literal(call, "name", Some(0))?.ok_or_else(|| {
-                    dx_error::DxError::failure({
-                        format!(
-                            "{} at MODULE.bazel line {} has no name",
-                            call.name, call.line
-                        )
-                    })
-                })?;
-                let pnpm_lock = literal(call, "pnpm_lock", None)?.ok_or_else(|| {
-                    dx_error::DxError::failure({
-                        format!(
-                            "{} at MODULE.bazel line {} has no pnpm_lock",
-                            call.name, call.line
-                        )
-                    })
-                })?;
-                hubs.push(Hub {
-                    name,
-                    cargo_lockfile: String::new(),
-                    lockfile: None,
-                    pip: false,
-                    maven: false,
-                    go: false,
-                    gems: false,
-                    pnpm_lockfile: Some(workspace_path(&pnpm_lock)?),
-                });
-            }
-            continue;
-        }
-        let Some((binding, "from_cargo")) = call.name.split_once('.') else {
-            continue;
-        };
-        if !bindings.contains(binding) {
-            continue;
-        }
-        if call.unpacked {
-            return Err(dx_error::DxError::failure(format!(
-                "{} at MODULE.bazel line {} unpacks its arguments",
-                call.name, call.line
-            )));
-        }
-        let name = match literal(call, "name", None)? {
-            Some(name) => name,
-            None => dx_families::hub("cargo")
-                .ok_or_else(|| {
-                    dx_error::DxError::failure("cargo has no setup.hubs entry".to_owned())
-                })?
-                .hub
-                .clone(),
-        };
-        let cargo_lockfile = literal(call, "cargo_lockfile", None)?.ok_or_else(|| {
-            dx_error::DxError::failure({
-                format!(
-                    "{} at MODULE.bazel line {} has no cargo_lockfile",
-                    call.name, call.line
-                )
-            })
-        })?;
-        let lockfile = literal(call, "lockfile", None)?
-            .map(|label| workspace_path(&label))
-            .transpose()?;
-        hubs.push(Hub {
-            name,
-            cargo_lockfile: workspace_path(&cargo_lockfile)?,
-            lockfile,
-            pip: false,
-            maven: false,
-            go: false,
-            gems: false,
-            pnpm_lockfile: None,
-        });
-    }
-    hubs.extend(go_hubs(&module));
-    Ok(hubs)
-}
-
-fn go_hubs(module: &ModuleFile) -> Vec<Hub> {
-    let mut bindings: BTreeMap<&str, String> = BTreeMap::new();
-    for call in module.calls_named("use_extension") {
-        let bzl = literal(call, "extension_bzl_file", Some(0)).ok().flatten();
-        let name = literal(call, "extension_name", Some(1)).ok().flatten();
-        let hub_extension = match name.as_deref() {
-            Some("go_deps") => bzl.is_some_and(|bzl| bzl.ends_with("extensions.bzl")),
-            Some("go") => bzl.is_some_and(|bzl| bzl.ends_with("//go:extensions.bzl")),
-            _ => false,
-        };
-        if hub_extension && let (Some(binding), Some(name)) = (&call.binding, name) {
-            bindings.insert(binding, name);
-        }
-    }
-    let mut hubs = Vec::new();
-    for call in module.calls() {
-        let Some((binding, "from_file")) = call.name.split_once('.') else {
-            continue;
-        };
-        let Some(extension) = bindings.get(binding).filter(|_| !call.unpacked) else {
-            continue;
-        };
-        let Some(go_mod) = literal(call, "go_mod", None)
-            .ok()
-            .flatten()
-            .and_then(|label| workspace_path(&label).ok())
-        else {
-            continue;
-        };
-        let manifest = Ecosystem::Go.manifest_name();
-        let dir = go_mod.strip_suffix(manifest).unwrap_or("");
-        if dir.len() + manifest.len() != go_mod.len() {
-            continue;
-        }
-        hubs.push(Hub {
-            name: extension.clone(),
-            lockfile: Some(format!("{dir}{}", Ecosystem::Go.lockfile())),
-            cargo_lockfile: go_mod,
-            pip: false,
-            maven: false,
-            go: true,
-            gems: false,
-            pnpm_lockfile: None,
-        });
-    }
-    hubs
-}
-
-fn go_mod_directives(text: &str) -> BTreeSet<String> {
-    text.lines()
-        .map(|line| {
-            let line = line.split("//").next().unwrap_or_default().trim();
-            line.strip_prefix("require ").unwrap_or(line).trim()
-        })
-        .filter(|line| {
-            let words: Vec<&str> = line.split_whitespace().collect();
-            let requirement = matches!(words.as_slice(), [module, version] if version.starts_with('v') && *module != "go");
-            !requirement && !line.is_empty() && *line != "require (" && *line != ")"
-        })
-        .map(str::to_owned)
-        .collect()
-}
-
-pub(crate) fn changed_go(
-    path: &str,
-    base: &str,
-    head: &str,
-) -> Result<LockChange, dx_error::DxError> {
-    if path.ends_with(Ecosystem::Go.manifest_name())
-        && go_mod_directives(base) != go_mod_directives(head)
-    {
-        return Err(dx_error::DxError::failure(format!(
-            "{} changed beyond its requirements",
-            Ecosystem::Go.manifest_name()
-        )));
-    }
-    Ok(LockChange {
-        go: true,
-        ..LockChange::default()
-    })
-}
-
-pub(crate) fn go_seeds<'a>(labels: impl Iterator<Item = &'a str>, extension: &str) -> Vec<String> {
-    let in_extension = |repo: &str| {
-        let base = repo
-            .split_once("++")
-            .map_or_else(String::new, |(module, _)| format!("{module}+"));
-        Scope::extension(&base, extension).matches(repo)
-    };
-    let mut out: Vec<String> = labels
-        .filter(|label| {
-            label
-                .strip_prefix("@@")
-                .and_then(|rest| rest.split_once("//"))
-                .is_some_and(|(repo, _)| in_extension(repo))
-        })
-        .map(str::to_owned)
-        .collect();
-    out.sort();
-    out.dedup();
-    out
-}
-
-fn closure(base: &Nodes, head: &Nodes) -> ChangedCrates {
-    let mut changed: BTreeSet<&Key> = BTreeSet::new();
-    for (key, node) in base {
-        if head.get(key) != Some(node) {
-            changed.insert(key);
-        }
-    }
-    changed.extend(head.keys().filter(|key| !base.contains_key(*key)));
-    loop {
-        let before = changed.len();
-        for nodes in [base, head] {
-            for (key, node) in nodes {
-                if !changed.contains(key) && node.deps.iter().any(|dep| changed.contains(dep)) {
-                    changed.insert(key);
-                }
-            }
-        }
-        if changed.len() == before {
-            break;
-        }
-    }
-    let mut out = ChangedCrates::new();
-    for (name, version) in changed {
-        out.entry(name.clone()).or_default().insert(version.clone());
-    }
-    out
-}
-
-fn cargo_nodes(text: &str) -> Result<Nodes, dx_error::DxError> {
-    let mut nodes = Nodes::new();
-    for entry in dx_audit::locks::cargo_lock_graph(text)? {
-        let content = format!(
-            "{:?} {:?} {:?}",
-            entry.source, entry.checksum, entry.dependencies
-        );
-        let node = nodes.entry((entry.name, entry.version)).or_insert(Node {
-            content: String::new(),
-            deps: Vec::new(),
-        });
-        node.content.push_str(&content);
-        node.deps.extend(entry.dependencies);
-    }
-    Ok(nodes)
-}
-
-pub(crate) fn changed_crates(base: &str, head: &str) -> Result<ChangedCrates, dx_error::DxError> {
-    Ok(closure(&cargo_nodes(base)?, &cargo_nodes(head)?))
-}
-
-fn crate_key(id: &str) -> Result<Key, dx_error::DxError> {
-    id.split_once(' ')
-        .map(|(name, version)| (name.to_owned(), version.to_owned()))
-        .ok_or_else(|| dx_error::DxError::failure(format!("crate id {id:?} has no version")))
-}
-
-fn collect_ids<'a>(value: &'a serde_json::Value, out: &mut Vec<&'a str>) {
-    match value {
-        serde_json::Value::Object(map) => {
-            for (key, item) in map {
-                match (key.as_str(), item.as_str()) {
-                    ("id", Some(id)) => out.push(id),
-                    _ => collect_ids(item, out),
-                }
-            }
-        }
-        serde_json::Value::Array(items) => {
-            for item in items {
-                collect_ids(item, out);
-            }
-        }
-        serde_json::Value::Null
-        | serde_json::Value::Bool(_)
-        | serde_json::Value::Number(_)
-        | serde_json::Value::String(_) => {}
-    }
-}
-
-fn bazel_lock_nodes(
-    lock: &serde_json::Map<String, serde_json::Value>,
-) -> Result<Nodes, dx_error::DxError> {
-    let Some(serde_json::Value::Object(crates)) = lock.get("crates") else {
-        return Err(dx_error::DxError::failure(
-            "crate_universe lockfile has no crates object".to_owned(),
-        ));
-    };
-    let mut nodes = Nodes::new();
-    for (id, entry) in crates {
-        let mut ids = Vec::new();
-        collect_ids(entry, &mut ids);
-        let mut deps = ids
-            .into_iter()
-            .map(crate_key)
-            .collect::<Result<Vec<Key>, dx_error::DxError>>()?;
-        deps.sort();
-        deps.dedup();
-        nodes.insert(
-            crate_key(id)?,
-            Node {
-                content: entry.to_string(),
-                deps,
-            },
-        );
-    }
-    Ok(nodes)
-}
-
-fn json_object(
-    text: &str,
-) -> Result<serde_json::Map<String, serde_json::Value>, dx_error::DxError> {
-    match serde_json::from_str(text) {
-        Ok(serde_json::Value::Object(map)) => Ok(map),
-        Ok(_) => Err(dx_error::DxError::failure(
-            "crate_universe lockfile is not a JSON object".to_owned(),
-        )),
-        Err(error) => Err(dx_error::DxError::failure(format!(
-            "invalid crate_universe lockfile: {error}"
-        ))),
-    }
-}
-
-const ID_LIST_KEYS: [&str; 4] = [
-    "direct_deps",
-    "direct_dev_deps",
-    "workspace_members",
-    "binary_crates",
-];
-
-fn id_set(lock: &serde_json::Map<String, serde_json::Value>, key: &str) -> BTreeSet<String> {
-    match lock.get(key) {
-        Some(serde_json::Value::Object(map)) => map.keys().cloned().collect(),
-        Some(serde_json::Value::Array(items)) => items
-            .iter()
-            .filter_map(|item| item.as_str().map(str::to_owned))
-            .collect(),
-        _ => BTreeSet::new(),
-    }
-}
-
-fn collect_aliases<'a>(value: &'a serde_json::Value, out: &mut Vec<(&'a str, &'a str)>) {
-    match value {
-        serde_json::Value::Object(map) => {
-            if let (Some(id), Some(alias)) = (
-                map.get("id").and_then(serde_json::Value::as_str),
-                map.get("alias").and_then(serde_json::Value::as_str),
-            ) {
-                out.push((id, alias));
-            }
-            for item in map.values() {
-                collect_aliases(item, out);
-            }
-        }
-        serde_json::Value::Array(items) => {
-            for item in items {
-                collect_aliases(item, out);
-            }
-        }
-        serde_json::Value::Null
-        | serde_json::Value::Bool(_)
-        | serde_json::Value::Number(_)
-        | serde_json::Value::String(_) => {}
-    }
-}
-
-fn hub_aliases(
-    lock: &serde_json::Map<String, serde_json::Value>,
-) -> Result<BTreeMap<String, BTreeSet<Key>>, dx_error::DxError> {
-    let mut out: BTreeMap<String, BTreeSet<Key>> = BTreeMap::new();
-    let Some(serde_json::Value::Object(crates)) = lock.get("crates") else {
-        return Err(dx_error::DxError::failure(
-            "crate_universe lockfile has no crates object".to_owned(),
-        ));
-    };
-    let members = id_set(lock, "workspace_members");
-    let binaries = id_set(lock, "binary_crates");
-    for (id, entry) in crates {
-        let key = crate_key(id)?;
-        if members.contains(id) {
-            let mut found = Vec::new();
-            collect_aliases(entry, &mut found);
-            for (dep, alias) in found {
-                let dep = crate_key(dep)?;
-                out.entry(format!("{alias}-{}", dep.1))
-                    .or_default()
-                    .insert(dep.clone());
-                out.entry(alias.to_owned()).or_default().insert(dep);
-            }
-        }
-        if let Some(serde_json::Value::Object(extra)) = entry.get("extra_aliased_targets") {
-            for name in extra.keys() {
-                out.entry(name.clone()).or_default().insert(key.clone());
-            }
-        }
-        if binaries.contains(id)
-            && let Some(serde_json::Value::Array(targets)) = entry.get("targets")
-        {
-            for bin in targets
-                .iter()
-                .filter_map(|target| target.get("Binary")?.get("crate_name")?.as_str())
-            {
-                out.entry(format!("{}__{bin}", key.0))
-                    .or_default()
-                    .insert(key.clone());
-                out.entry(format!("{}-{}__{bin}", key.0, key.1))
-                    .or_default()
-                    .insert(key.clone());
-            }
-        }
-    }
-    Ok(out)
-}
-
-pub(crate) fn changed_crates_from_bazel_lock(
-    base: &str,
-    head: &str,
-) -> Result<LockChange, dx_error::DxError> {
-    let base = json_object(base)?;
-    let head = json_object(head)?;
-    let keys: BTreeSet<&String> = base.keys().chain(head.keys()).collect();
-    for key in keys {
-        if key != "checksum"
-            && key != "crates"
-            && !ID_LIST_KEYS.contains(&key.as_str())
-            && base.get(key) != head.get(key)
-        {
-            return Err(dx_error::DxError::failure(format!(
-                "crate_universe lockfile changed {key}"
-            )));
-        }
-    }
-    let mut crates = closure(&bazel_lock_nodes(&base)?, &bazel_lock_nodes(&head)?);
-    let (base_aliases, head_aliases) = (hub_aliases(&base)?, hub_aliases(&head)?);
-    let in_closure = |key: &Key| crates.get(&key.0).is_some_and(|v| v.contains(&key.1));
-    let names: BTreeSet<&String> = base_aliases.keys().chain(head_aliases.keys()).collect();
-    let aliases = names
-        .into_iter()
-        .filter(|name| {
-            let (b, h) = (base_aliases.get(*name), head_aliases.get(*name));
-            b != h || b.into_iter().chain(h).flatten().any(in_closure)
-        })
-        .cloned()
-        .collect();
-    for member in id_set(&base, "workspace_members")
-        .into_iter()
-        .chain(id_set(&head, "workspace_members"))
-    {
-        let (name, version) = crate_key(&member)?;
-        if let Some(versions) = crates.get_mut(&name) {
-            versions.remove(&version);
-            if versions.is_empty() {
-                crates.remove(&name);
-            }
-        }
-    }
-    Ok(LockChange {
-        crates,
-        aliases,
-        pip: false,
-        maven: false,
-        go: false,
-        npm: false,
-    })
-}
-
-pub(crate) fn seeds<'a>(
-    labels: impl Iterator<Item = &'a str>,
-    hub: &str,
-    crates: &ChangedCrates,
-    aliases: &BTreeSet<String>,
-) -> Vec<String> {
-    let mut names: BTreeSet<String> = aliases.clone();
-    let mut prefixes: Vec<String> = Vec::new();
-    let mut spokes: BTreeSet<String> = BTreeSet::new();
-    for (name, versions) in crates {
-        names.insert(name.clone());
-        prefixes.push(format!("{name}__"));
-        for version in versions {
-            names.insert(format!("{name}-{version}"));
-            prefixes.push(format!("{name}-{version}__"));
-            spokes.insert(format!("{hub}__{name}-{version}"));
-        }
-    }
-    let mut out: Vec<String> = labels
-        .filter(|label| {
-            let Some(Label {
-                repo: Repo::Canonical(repo),
-                name,
-                ..
-            }) = Label::parse(label)
-            else {
-                return false;
-            };
-            if apparent_repo_matches(repo, hub) {
-                return names.contains(name)
-                    || prefixes.iter().any(|prefix| name.starts_with(prefix));
-            }
-            spokes
-                .iter()
-                .any(|spoke| apparent_repo_matches(repo, spoke))
-        })
-        .map(str::to_owned)
-        .collect();
-    out.sort();
-    out.dedup();
-    out
-}
-
-const PIP_EXTENSION_BZL: &str = "python/extensions:pip.bzl";
-const PIP_REQUIREMENT_ARGS: &[&str] = &[
-    "requirements_lock",
-    "requirements_linux",
-    "requirements_darwin",
-    "requirements_windows",
-];
-
-pub(crate) fn pip_hubs(module_text: &str) -> Vec<Hub> {
-    let Ok(module) = ModuleFile::parse(module_text) else {
-        return Vec::new();
-    };
-    let mut bindings: BTreeSet<&str> = BTreeSet::new();
-    for call in module.calls_named("use_extension") {
-        if call.unpacked {
-            continue;
-        }
-        let bzl = literal(call, "extension_bzl_file", Some(0))
-            .ok()
-            .flatten()
-            .unwrap_or_default();
-        let name = literal(call, "extension_name", Some(1))
-            .ok()
-            .flatten()
-            .unwrap_or_default();
-        if bzl.ends_with(PIP_EXTENSION_BZL)
-            && name == "pip"
-            && let Some(binding) = &call.binding
-        {
-            bindings.insert(binding);
-        }
-    }
-    let mut hubs = Vec::new();
-    for call in module.calls() {
-        let Some((binding, "parse")) = call.name.split_once('.') else {
-            continue;
-        };
-        if !bindings.contains(binding) || call.unpacked {
-            continue;
-        }
-        let Ok(Some(name)) = literal(call, "hub_name", None) else {
-            continue;
-        };
-        for arg in PIP_REQUIREMENT_ARGS {
-            let Ok(Some(label)) = literal(call, arg, None) else {
-                continue;
-            };
-            if let Ok(path) = workspace_path(&label) {
-                hubs.push(Hub {
-                    name: name.clone(),
-                    cargo_lockfile: path,
-                    lockfile: None,
-                    pip: true,
-                    maven: false,
-                    go: false,
-                    gems: false,
-                    pnpm_lockfile: None,
-                });
-            }
-        }
-    }
-    hubs
-}
-
-#[derive(Default)]
-struct Requirements {
-    named: BTreeMap<String, String>,
-    options: BTreeSet<String>,
-}
-
-fn leading_name(text: &str) -> (String, &str) {
-    let end = text
-        .find(|ch: char| !(ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.')))
-        .unwrap_or(text.len());
-    (
-        dx_ecosystems::pep503_name(text.get(..end).unwrap_or_default()),
-        text.get(end..).unwrap_or_default(),
-    )
-}
-
-fn editable_name(target: &str) -> Option<String> {
-    if let Some((_, fragment)) = target.split_once("#egg=") {
-        let (name, _) = leading_name(fragment);
-        return (!name.is_empty()).then_some(name);
-    }
-    let (name, rest) = leading_name(target);
-    let rest = rest.trim_start();
-    let rest = match rest.strip_prefix('[') {
-        Some(extras) => extras.split_once(']').map_or("", |(_, after)| after),
-        None => rest,
-    };
-    (!name.is_empty() && rest.trim_start().starts_with('@')).then_some(name)
-}
-
-fn editable_target(line: &str) -> Option<&str> {
-    ["--editable", "-e"].iter().find_map(|flag| {
-        let rest = line.strip_prefix(flag)?;
-        rest.strip_prefix('=')
-            .or_else(|| rest.strip_prefix(' '))
-            .or_else(|| (*flag == "-e" && !rest.is_empty()).then_some(rest))
-    })
-}
-
-fn requirement_lines(text: &str) -> Requirements {
-    let mut out = Requirements::default();
-    let mut logical = String::new();
-    let mut flush = |logical: &mut String| {
-        let line = logical.split_whitespace().collect::<Vec<_>>().join(" ");
-        logical.clear();
-        if line.is_empty() {
-            return;
-        }
-        if line.starts_with('-') {
-            match editable_target(&line).and_then(editable_name) {
-                Some(name) => out
-                    .named
-                    .entry(name)
-                    .or_default()
-                    .push_str(&format!("{line}\n")),
-                None => {
-                    out.options.insert(line);
-                }
-            }
-            return;
-        }
-        let (name, rest) = leading_name(&line);
-        if !name.is_empty() {
-            let entry = out.named.entry(name.clone()).or_default();
-            entry.push_str(&format!("{name}{rest}\n"));
-        }
-    };
-    for raw in text.lines() {
-        let line = raw.trim();
-        if line.starts_with('#') {
-            continue;
-        }
-        if let Some(rest) = line.strip_suffix('\\') {
-            logical.push_str(rest);
-            logical.push(' ');
-        } else {
-            logical.push_str(line);
-            flush(&mut logical);
-        }
-    }
-    flush(&mut logical);
-    out
-}
-
-pub(crate) fn changed_requirements(
-    base: &str,
-    head: &str,
-) -> Result<ChangedCrates, dx_error::DxError> {
-    let (base, head) = (requirement_lines(base), requirement_lines(head));
-    if let Some(line) = base.options.symmetric_difference(&head.options).next() {
-        return Err(dx_error::DxError::failure(format!(
-            "changed option line names no package: {line}"
-        )));
-    }
-    let mut out = ChangedCrates::new();
-    for name in base.named.keys().chain(head.named.keys()) {
-        if base.named.get(name) != head.named.get(name) {
-            out.entry(name.clone()).or_default();
-        }
-    }
-    Ok(out)
-}
-
-pub(crate) fn pip_seeds<'a>(
-    labels: impl Iterator<Item = &'a str>,
-    hub: &str,
-    packages: &ChangedCrates,
-) -> Vec<String> {
-    let forms: BTreeSet<String> = packages
-        .keys()
-        .flat_map(|name| [name.clone(), name.replace('-', "_")])
-        .collect();
-    let mut out: Vec<String> = labels
-        .filter(|label| {
-            let Some(Label {
-                repo: Repo::Canonical(repo),
-                package,
-                ..
-            }) = Label::parse(label)
-            else {
-                return false;
-            };
-            if apparent_repo_matches(repo, hub) {
-                let top = package.split('/').next().unwrap_or_default();
-                return forms.contains(&dx_ecosystems::pep503_name(top)) || forms.contains(top);
-            }
-            let last = repo.rsplit('+').next().unwrap_or(repo);
-            last.strip_prefix(&format!("{hub}_")).is_some_and(|rest| {
-                forms
-                    .iter()
-                    .any(|form| rest.ends_with(&format!("_{form}")) || rest == form)
-            })
-        })
-        .map(str::to_owned)
-        .collect();
-    out.sort();
-    out.dedup();
-    out
-}
-
-const MAVEN_EXTENSION: &str = "extensions.bzl";
-
-pub(crate) fn maven_hubs(module_text: &str) -> Vec<Hub> {
-    let Ok(module) = ModuleFile::parse(module_text) else {
-        return Vec::new();
-    };
-    let mut bindings: BTreeSet<&str> = BTreeSet::new();
-    for call in module.calls_named("use_extension") {
-        if call.unpacked {
-            continue;
-        }
-        let bzl = literal(call, "extension_bzl_file", Some(0))
-            .ok()
-            .flatten()
-            .unwrap_or_default();
-        let name = literal(call, "extension_name", Some(1))
-            .ok()
-            .flatten()
-            .unwrap_or_default();
-        if bzl.contains("rules_jvm_external")
-            && bzl.ends_with(MAVEN_EXTENSION)
-            && name == "maven"
-            && let Some(binding) = &call.binding
-        {
-            bindings.insert(binding);
-        }
-    }
-    let mut hubs = Vec::new();
-    for call in module.calls() {
-        let Some((binding, "install")) = call.name.split_once('.') else {
-            continue;
-        };
-        if !bindings.contains(binding) || call.unpacked {
-            continue;
-        }
-        let Ok(name) = literal(call, "name", None) else {
-            continue;
-        };
-        let Ok(Some(label)) = literal(call, "lock_file", None) else {
-            continue;
-        };
-        if let Ok(path) = workspace_path(&label) {
-            hubs.push(Hub {
-                name: name.unwrap_or_else(|| "maven".to_owned()),
-                cargo_lockfile: path,
-                lockfile: None,
-                pip: false,
-                maven: true,
-                go: false,
-                gems: false,
-                pnpm_lockfile: None,
-            });
-        }
-    }
-    hubs
-}
-
-fn maven_name(coordinate: &str) -> String {
-    coordinate.replace(['.', '-', ':'], "_")
-}
-
-fn maven_artifacts(text: &str) -> Result<BTreeMap<String, String>, dx_error::DxError> {
-    let value: serde_json::Value = serde_json::from_str(text)
-        .map_err(|error| dx_error::DxError::failure(format!("invalid JSON: {error}")))?;
-    let artifacts = value
-        .get("artifacts")
-        .and_then(serde_json::Value::as_object)
-        .ok_or_else(|| dx_error::DxError::failure("no artifacts table".to_owned()))?;
-    Ok(artifacts
-        .iter()
-        .map(|(key, entry)| (maven_name(key), entry.to_string()))
-        .collect())
-}
-
-pub(crate) fn changed_maven_artifacts(
-    base: &str,
-    head: &str,
-) -> Result<ChangedCrates, dx_error::DxError> {
-    let (base, head) = (maven_artifacts(base)?, maven_artifacts(head)?);
-    let mut out = ChangedCrates::new();
-    for name in base.keys().chain(head.keys()) {
-        if base.get(name) != head.get(name) {
-            out.entry(name.clone()).or_default();
-        }
-    }
-    Ok(out)
-}
-
-pub(crate) fn maven_seeds<'a>(
-    labels: impl Iterator<Item = &'a str>,
-    hub: &str,
-    artifacts: &ChangedCrates,
-) -> Vec<String> {
-    let mut out: Vec<String> = labels
-        .filter(|label| {
-            let Some(Label {
-                repo: Repo::Canonical(repo),
-                name,
-                ..
-            }) = Label::parse(label)
-            else {
-                return false;
-            };
-            if apparent_repo_matches(repo, hub) {
-                return artifacts.contains_key(name);
-            }
-            let last = repo.rsplit('+').next().unwrap_or(repo);
-            last.strip_prefix(&format!("{hub}_"))
-                .is_some_and(|rest| artifacts.contains_key(rest))
-        })
-        .map(str::to_owned)
-        .collect();
-    out.sort();
-    out.dedup();
-    out
-}
-
-pub(crate) fn classify(path: &str, hubs: &[Hub]) -> LockKind {
-    let gems: Vec<String> = hubs
-        .iter()
-        .filter(|hub| hub.gems && hub.cargo_lockfile == path)
-        .map(|hub| hub.name.clone())
-        .collect();
-    if !gems.is_empty() {
-        return LockKind::Ruby(gems);
-    }
-    let maven: Vec<String> = hubs
-        .iter()
-        .filter(|hub| hub.maven && hub.cargo_lockfile == path)
-        .map(|hub| hub.name.clone())
-        .collect();
-    if !maven.is_empty() {
-        return LockKind::Maven(maven);
-    }
-    let pip: Vec<String> = hubs
-        .iter()
-        .filter(|hub| hub.pip && hub.cargo_lockfile == path)
-        .map(|hub| hub.name.clone())
-        .collect();
-    if !pip.is_empty() {
-        return LockKind::Pip(pip);
-    }
-    let go: Vec<String> = hubs
-        .iter()
-        .filter(|hub| {
-            hub.go && (hub.cargo_lockfile == path || hub.lockfile.as_deref() == Some(path))
-        })
-        .map(|hub| hub.name.clone())
-        .collect();
-    if !go.is_empty() {
-        return LockKind::Go(go);
-    }
-    let hubs: Vec<Hub> = hubs.iter().filter(|hub| !hub.go).cloned().collect();
-    let cargo: Vec<String> = hubs
-        .iter()
-        .filter(|hub| !hub.pip && !hub.maven && hub.cargo_lockfile == path)
-        .map(|hub| hub.name.clone())
-        .collect();
-    if !cargo.is_empty() {
-        return LockKind::Cargo(cargo);
-    }
-    let bazel: Vec<String> = hubs
-        .iter()
-        .filter(|hub| !hub.pip && !hub.maven && hub.lockfile.as_deref() == Some(path))
-        .map(|hub| hub.name.clone())
-        .collect();
-    if !bazel.is_empty() {
-        return LockKind::CrateBazelLock(bazel);
-    }
-    let pnpm: Vec<String> = hubs
-        .iter()
-        .filter(|hub| hub.pnpm_lockfile.as_deref() == Some(path))
-        .map(|hub| hub.name.clone())
-        .collect();
-    if !pnpm.is_empty() {
-        return LockKind::Pnpm(pnpm);
-    }
-    LockKind::Unknown
-}
-
-pub(crate) fn gem_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError> {
-    let module = ModuleFile::parse(module_text)
-        .map_err(|error| dx_error::DxError::failure(error.to_string()))?;
-    let mut bindings: BTreeSet<&str> = BTreeSet::new();
-    for call in module.calls_named("use_extension") {
-        if call.unpacked {
-            return Err(dx_error::DxError::failure(format!(
-                "use_extension at MODULE.bazel line {} unpacks its arguments",
-                call.line
-            )));
-        }
-        let bzl = literal(call, "extension_bzl_file", Some(0))?.unwrap_or_default();
-        let name = literal(call, "extension_name", Some(1))?.unwrap_or_default();
-        if bzl.contains("rules_dx")
-            && name == "ruby"
-            && let Some(binding) = &call.binding
-        {
-            bindings.insert(binding);
-        }
-    }
-    let mut hubs = Vec::new();
-    for call in module.calls() {
-        let Some((binding, "lock")) = call.name.split_once('.') else {
-            continue;
-        };
-        if !bindings.contains(binding) {
-            continue;
-        }
-        if call.unpacked {
-            return Err(dx_error::DxError::failure(format!(
-                "{} at MODULE.bazel line {} unpacks its arguments",
-                call.name, call.line
-            )));
-        }
-        let name = literal(call, "name", None)?.ok_or_else(|| {
-            dx_error::DxError::failure({
-                format!(
-                    "{} at MODULE.bazel line {} has no name",
-                    call.name, call.line
-                )
-            })
-        })?;
-        let lock = literal(call, "lock", None)?.ok_or_else(|| {
-            dx_error::DxError::failure({
-                format!(
-                    "{} at MODULE.bazel line {} has no lock",
-                    call.name, call.line
-                )
-            })
-        })?;
-        let lock = workspace_path(&lock)?;
-        let state = dx_adopt::dependency_sets::gemfile_lock()
-            .map_err(|error| dx_error::DxError::failure(error.to_string()))?;
-        let gemfile_lock = match lock.rsplit_once('/') {
-            Some((dir, _)) => format!("{dir}/{state}"),
-            None => state.to_owned(),
-        };
-        hubs.push(Hub {
-            name,
-            cargo_lockfile: gemfile_lock,
-            lockfile: None,
-            pip: false,
-            maven: false,
-            go: false,
-            pnpm_lockfile: None,
-            gems: true,
-        });
-    }
-    Ok(hubs)
-}
-
-fn changed_gems(base: &str, head: &str) -> Result<LockChange, dx_error::DxError> {
-    let gems = |text: &str| -> Result<BTreeSet<(String, String)>, dx_error::DxError> {
-        Ok(dx_audit::locks::parse_gemfile_lock(text)?
-            .into_iter()
-            .map(|package| {
-                let version = match package.platform {
-                    Some(platform) => format!("{}-{platform}", package.version),
-                    None => package.version,
-                };
-                (package.name, version)
-            })
-            .collect())
-    };
-    let (base, head) = (gems(base)?, gems(head)?);
-    let mut crates = ChangedCrates::new();
-    for (name, version) in base.symmetric_difference(&head) {
-        crates
-            .entry(name.clone())
-            .or_default()
-            .insert(version.clone());
-    }
-    Ok(LockChange {
-        crates,
-        aliases: BTreeSet::new(),
-        pip: false,
-        maven: false,
-        go: false,
-        npm: false,
-    })
-}
-
-pub(crate) fn gem_seeds<'a>(labels: impl Iterator<Item = &'a str>, hub: &str) -> Vec<String> {
-    let mut out: Vec<String> = labels
-        .filter(|label| {
-            label
-                .strip_prefix("@@")
-                .and_then(|rest| rest.split_once("//"))
-                .is_some_and(|(repo, _)| apparent_repo_matches(repo, hub))
-        })
-        .map(str::to_owned)
-        .collect();
-    out.sort();
-    out.dedup();
-    out
-}
-
-fn pnpm_settings(text: &str) -> BTreeMap<String, String> {
-    let mut out: BTreeMap<String, String> = BTreeMap::new();
-    let mut key: Option<String> = None;
-    for line in text.lines() {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if !line.starts_with(' ') && !line.starts_with('-') {
-            let name = line.split(':').next().unwrap_or(line).to_owned();
-            key = Some(name);
-        }
-        if let Some(key) = &key
-            && !matches!(key.as_str(), "importers" | "packages" | "snapshots")
-        {
-            let entry = out.entry(key.clone()).or_default();
-            entry.push_str(line);
-            entry.push('\n');
-        }
-    }
-    out
-}
-
-pub(crate) fn changed_npm_packages(
-    base: &str,
-    head: &str,
-) -> Result<LockChange, dx_error::DxError> {
-    if pnpm_settings(base) != pnpm_settings(head) {
-        return Err(dx_error::DxError::failure(
-            "pnpm lock settings changed".to_owned(),
-        ));
-    }
-    let packages = |text: &str| -> Result<BTreeSet<(String, String)>, dx_error::DxError> {
-        Ok(dx_audit::locks::parse_pnpm_lock(text)?
-            .into_iter()
-            .map(|package| (package.name, package.version))
-            .collect())
-    };
-    let (base, head) = (packages(base)?, packages(head)?);
-    let mut crates = ChangedCrates::new();
-    for (name, version) in base.symmetric_difference(&head) {
-        crates
-            .entry(name.clone())
-            .or_default()
-            .insert(version.clone());
-    }
-    Ok(LockChange {
-        crates,
-        aliases: BTreeSet::new(),
-        pip: false,
-        maven: false,
-        go: false,
-        npm: true,
-    })
-}
-
-fn npm_repo_name(name: &str) -> String {
-    match name.strip_prefix('@') {
-        Some(scoped) => format!("at_{}", scoped.replace('/', "_")),
-        None => name.to_owned(),
-    }
-}
-
-pub(crate) fn npm_seeds<'a>(
-    labels: impl Iterator<Item = &'a str>,
-    hub: &str,
-    packages: &ChangedCrates,
-) -> Vec<String> {
-    let mut packages_dirs: BTreeSet<&str> = BTreeSet::new();
-    let mut prefixes: Vec<String> = Vec::new();
-    for (name, versions) in packages {
-        packages_dirs.insert(name);
-        let repo = npm_repo_name(name);
-        for version in versions {
-            prefixes.push(format!("{hub}__{repo}__{version}"));
-        }
-    }
-    let mut out: Vec<String> = labels
-        .filter(|label| {
-            let Some(Label {
-                repo: Repo::Canonical(repo),
-                package,
-                ..
-            }) = Label::parse(label)
-            else {
-                return false;
-            };
-            if apparent_repo_matches(repo, hub) {
-                let package = package.strip_prefix("node_modules/").unwrap_or(package);
-                return packages_dirs.contains(package);
-            }
-            prefixes.iter().any(|prefix| {
-                let local = repo.rsplit('+').next().unwrap_or(repo);
-                local.starts_with(prefix.as_str())
-            })
-        })
-        .map(str::to_owned)
-        .collect();
-    out.sort();
-    out.dedup();
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use dx_adopt::dependency_sets::Ecosystem;
 
+    use super::*;
+
+    const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
+
     fn manifest_of(ecosystem: Ecosystem) -> &'static str {
         ecosystem.manifest_name()
     }
-
-    use super::*;
 
     fn module() -> String {
         format!(
@@ -1318,11 +33,9 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
         )
     }
 
-    const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
-
     fn lock(packages: &[(&str, &str, &[&str])]) -> String {
         let mut out = String::from("version = 3\n");
-        for (name, version, deps) in packages {
+        for &(name, version, deps) in packages {
             out.push_str(&format!("\n[[package]]\nname = \"{name}\"\nversion = \"{version}\"\nsource = \"{REGISTRY}\"\n"));
             if !deps.is_empty() {
                 let list: Vec<String> = deps.iter().map(|dep| format!(" \"{dep}\",")).collect();
@@ -1335,7 +48,7 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
     fn crates(entries: &[(&str, &[&str])]) -> ChangedCrates {
         entries
             .iter()
-            .map(|(name, versions)| {
+            .map(|&(name, versions)| {
                 (
                     (*name).to_owned(),
                     versions.iter().map(ToString::to_string).collect(),
@@ -1419,7 +132,7 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
             [
                 Hub {
                     name: "crates".to_owned(),
-                    cargo_lockfile: Ecosystem::Cargo.lockfile().to_string(),
+                    cargo_lockfile: Ecosystem::Cargo.lockfile().to_owned(),
                     lockfile: Some("cargo-bazel-lock.json".to_owned()),
                     pip: false,
                     maven: false,
@@ -1616,8 +329,8 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
 
     fn bazel_lock_with(serde: &str, direct: &[&str], rename: Option<&str>) -> serde_json::Value {
         let mut dep = serde_json::json!({"id": format!("serde {serde}"), "target": "serde"});
-        if let Some(rename) = rename {
-            dep["alias"] = rename.into();
+        if let Some(alias) = rename {
+            dep["alias"] = alias.into();
         }
         serde_json::json!({
             "checksum": format!("sum-{serde}"),
@@ -1691,17 +404,17 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
         head["direct_deps"] = serde_json::json!(["serde 1.0.1"]);
         head["workspace_members"] = serde_json::json!({});
         assert_eq!(change(&base, &head), Ok(LockChange::default()));
-        let mut head = base.clone();
-        head["conditions"] = serde_json::json!({});
+        let mut head_second = base.clone();
+        head_second["conditions"] = serde_json::json!({});
         assert_eq!(
-            change(&base, &head),
+            change(&base, &head_second),
             Err(dx_error::DxError::failure(
                 "crate_universe lockfile changed conditions"
             ))
         );
-        let mut head = base.clone();
-        head["mystery"] = serde_json::json!(1);
-        assert!(change(&base, &head).is_err());
+        let mut head_third = base.clone();
+        head_third["mystery"] = serde_json::json!(1i32);
+        assert!(change(&base, &head_third).is_err());
         assert!(changed_crates_from_bazel_lock("[]", &bazel_lock("1.0.1", "")).is_err());
         assert!(changed_crates_from_bazel_lock("{", &bazel_lock("1.0.1", "")).is_err());
     }
@@ -1716,12 +429,12 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
             names(&["serde1", "serde1-1.0.1", "serde1-1.0.2", "serde_extra"])
         );
         let dropped = bazel_lock_with("1.0.1", &[], None);
-        let aliases = change(&base, &dropped).expect("change").aliases;
-        assert_eq!(aliases, names(&["serde1", "serde1-1.0.1"]));
-        let mut head = base.clone();
-        head["crates"]["tool 0.2.0"]["version"] = "x".into();
-        let aliases = change(&base, &head).expect("change").aliases;
-        assert_eq!(aliases, names(&["tool__tool", "tool-0.2.0__tool"]));
+        let aliases_second = change(&base, &dropped).expect("change").aliases;
+        assert_eq!(aliases_second, names(&["serde1", "serde1-1.0.1"]));
+        let mut head_second = base.clone();
+        head_second["crates"]["tool 0.2.0"]["version"] = "x".into();
+        let aliases_third = change(&base, &head_second).expect("change").aliases;
+        assert_eq!(aliases_third, names(&["tool__tool", "tool-0.2.0__tool"]));
     }
 
     #[test]
@@ -1844,7 +557,7 @@ npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:{}")
 
     fn pnpm_lock(packages: &[(&str, &str)], settings: &str) -> String {
         let mut out = format!("lockfileVersion: '9.0'\n\nsettings:\n  {settings}\n\npackages:\n");
-        for (name, version) in packages {
+        for &(name, version) in packages {
             out.push_str(&format!(
                 "\n  {name}@{version}:\n    resolution: {{integrity: sha512-abc}}\n"
             ));
@@ -1867,7 +580,7 @@ npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:{}")
         assert_ne!(dx, upstream);
         assert!(!dx.contains("@rules_rust//") && !dx.contains("@aspect_rules_js//"));
         let hubs = crate_hubs(&dx).expect("hubs");
-        assert_ne!(hubs, [] as [Hub; 0]);
+        assert_ne!(hubs.len(), 0);
         assert_eq!(hubs, crate_hubs(&upstream).expect("hubs"));
         assert!(is_crate_extension("//rust:extensions.bzl", "cargo"));
         assert!(!is_crate_extension(
@@ -1925,4 +638,1318 @@ npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:{}")
             ]
         );
     }
+}
+extern crate alloc;
+
+use alloc::collections::{BTreeMap, BTreeSet};
+
+use dx_adopt::dependency_sets::Ecosystem;
+use dx_module_bazel::{Call, ModuleFile, Value};
+use dx_path::label::{Label, Repo};
+
+use super::extension_scope::Scope;
+use super::rule_graph::apparent_repo_matches;
+use dx_adopt::dependency_sets;
+use dx_audit::locks;
+
+const CRATE_EXTENSION_BZL: &str = "crate_universe:extensions.bzl";
+const NPM_EXTENSION_BZL: &str = "npm:extensions.bzl";
+const CARGO_HUB_BZL: &str = "//rust:extensions.bzl";
+const NPM_HUB_BZL: &str = "//javascript:extensions.bzl";
+
+const ID_LIST_KEYS: [&str; 4] = [
+    "direct_deps",
+    "direct_dev_deps",
+    "workspace_members",
+    "binary_crates",
+];
+
+const PIP_EXTENSION_BZL: &str = "python/extensions:pip.bzl";
+const PIP_REQUIREMENT_ARGS: &[&str] = &[
+    "requirements_lock",
+    "requirements_linux",
+    "requirements_darwin",
+    "requirements_windows",
+];
+
+const MAVEN_EXTENSION: &str = "extensions.bzl";
+
+pub(crate) type ChangedCrates = BTreeMap<String, BTreeSet<String>>;
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct LockChange {
+    pub aliases: BTreeSet<String>,
+    pub crates: ChangedCrates,
+    pub go: bool,
+    pub maven: bool,
+    pub npm: bool,
+    pub pip: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent on/off options, one per command line flag"
+)]
+pub(crate) struct Hub {
+    pub cargo_lockfile: String,
+    pub gems: bool,
+    pub go: bool,
+    pub lockfile: Option<String>,
+    pub maven: bool,
+    pub name: String,
+    pub pip: bool,
+    pub pnpm_lockfile: Option<String>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum LockKind {
+    Cargo(Vec<String>),
+    CrateBazelLock(Vec<String>),
+    Go(Vec<String>),
+    Maven(Vec<String>),
+    Pip(Vec<String>),
+    Pnpm(Vec<String>),
+    Ruby(Vec<String>),
+    Unknown,
+}
+
+impl LockKind {
+    pub(crate) fn changed(&self, base: &str, head: &str) -> Result<LockChange, dx_error::DxError> {
+        match *self {
+            Self::Cargo(_) => Ok(LockChange {
+                crates: changed_crates(base, head)?,
+                aliases: BTreeSet::new(),
+                pip: false,
+                maven: false,
+                go: false,
+                npm: false,
+            }),
+            Self::Pip(_) => Ok(LockChange {
+                crates: changed_requirements(base, head)?,
+                aliases: BTreeSet::new(),
+                pip: true,
+                maven: false,
+                go: false,
+                npm: false,
+            }),
+            Self::Maven(_) => Ok(LockChange {
+                crates: changed_maven_artifacts(base, head)?,
+                aliases: BTreeSet::new(),
+                pip: false,
+                maven: true,
+                go: false,
+                npm: false,
+            }),
+            Self::CrateBazelLock(_) => changed_crates_from_bazel_lock(base, head),
+            Self::Go(_) => Err(dx_error::DxError::failure("use changed_go".to_owned())),
+            Self::Pnpm(_) => changed_npm_packages(base, head),
+            Self::Ruby(_) => changed_gems(base, head),
+            Self::Unknown => Err(dx_error::DxError::failure("unknown lock format".to_owned())),
+        }
+    }
+    pub(crate) fn hubs(&self) -> &[String] {
+        match *self {
+            Self::Cargo(ref hubs)
+            | Self::CrateBazelLock(ref hubs)
+            | Self::Pip(ref hubs)
+            | Self::Maven(ref hubs)
+            | Self::Go(ref hubs)
+            | Self::Pnpm(ref hubs)
+            | Self::Ruby(ref hubs) => hubs,
+            Self::Unknown => &[],
+        }
+    }
+}
+
+type Key = (String, String);
+
+#[derive(Debug, PartialEq, Eq)]
+struct Node {
+    content: String,
+    deps: Vec<Key>,
+}
+
+type Nodes = BTreeMap<Key, Node>;
+
+#[derive(Default)]
+struct Requirements {
+    named: BTreeMap<String, String>,
+    options: BTreeSet<String>,
+}
+
+pub(crate) fn is_crate_extension(bzl: &str, name: &str) -> bool {
+    (bzl.ends_with(CRATE_EXTENSION_BZL) && name == "crate")
+        || (bzl.ends_with(CARGO_HUB_BZL) && name == "cargo")
+}
+
+fn is_npm_extension(bzl: &str, name: &str) -> bool {
+    name == "npm" && (bzl.ends_with(NPM_EXTENSION_BZL) || bzl.ends_with(NPM_HUB_BZL))
+}
+
+fn literal(
+    call: &Call,
+    key: &str,
+    index: Option<usize>,
+) -> Result<Option<String>, dx_error::DxError> {
+    let value = index
+        .and_then(|position| call.positional.get(position))
+        .or_else(|| call.arg(key));
+    match value {
+        None => Ok(None),
+        Some(&Value::Str(ref literal)) => Ok(Some(literal.value.clone())),
+        Some(_) => Err(dx_error::DxError::failure(format!(
+            "{} at MODULE.bazel line {} has a computed {key}",
+            call.name, call.line
+        ))),
+    }
+}
+
+fn workspace_path(label: &str) -> Result<String, dx_error::DxError> {
+    let parsed = Label::parse(label).filter(|parsed| {
+        matches!(
+            parsed.repo,
+            Repo::Local | Repo::Apparent("") | Repo::Canonical("")
+        )
+    });
+    let Some(label_parsed) = parsed else {
+        return Err(dx_error::DxError::failure(format!(
+            "label {label} is not in the main repository"
+        )));
+    };
+    if !label_parsed.relative && !label.contains(':') {
+        return Err(dx_error::DxError::failure(format!(
+            "label {label} names no file"
+        )));
+    }
+    Ok(label_parsed.file_path())
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one linear sequence of steps read top to bottom"
+)]
+pub(crate) fn crate_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError> {
+    let module = ModuleFile::parse(module_text)
+        .map_err(|error| dx_error::DxError::failure(error.to_string()))?;
+    let mut bindings: BTreeSet<&str> = BTreeSet::new();
+    let mut npm_bindings: BTreeSet<&str> = BTreeSet::new();
+    for call in module.calls_named("use_extension") {
+        if call.unpacked {
+            return Err(dx_error::DxError::failure(format!(
+                "use_extension at MODULE.bazel line {} unpacks its arguments",
+                call.line
+            )));
+        }
+        let bzl = literal(call, "extension_bzl_file", Some(0))?.unwrap_or_default();
+        let name = literal(call, "extension_name", Some(1))?.unwrap_or_default();
+        if is_crate_extension(&bzl, &name)
+            && let Some(ref binding) = call.binding
+        {
+            let _inserted = bindings.insert(binding);
+        }
+        if is_npm_extension(&bzl, &name)
+            && let Some(ref binding) = call.binding
+        {
+            let _inserted = npm_bindings.insert(binding);
+        }
+    }
+    let mut hubs = Vec::new();
+    for call in module.calls() {
+        if let Some((binding, "npm_translate_lock")) = call.name.split_once('.') {
+            if npm_bindings.contains(binding) {
+                if call.unpacked {
+                    return Err(dx_error::DxError::failure(format!(
+                        "{} at MODULE.bazel line {} unpacks its arguments",
+                        call.name, call.line
+                    )));
+                }
+                let name = literal(call, "name", Some(0))?.ok_or_else(|| {
+                    dx_error::DxError::failure({
+                        format!(
+                            "{} at MODULE.bazel line {} has no name",
+                            call.name, call.line
+                        )
+                    })
+                })?;
+                let pnpm_lock = literal(call, "pnpm_lock", None)?.ok_or_else(|| {
+                    dx_error::DxError::failure({
+                        format!(
+                            "{} at MODULE.bazel line {} has no pnpm_lock",
+                            call.name, call.line
+                        )
+                    })
+                })?;
+                hubs.push(Hub {
+                    name,
+                    cargo_lockfile: String::new(),
+                    lockfile: None,
+                    pip: false,
+                    maven: false,
+                    go: false,
+                    gems: false,
+                    pnpm_lockfile: Some(workspace_path(&pnpm_lock)?),
+                });
+            }
+            continue;
+        }
+        let Some((binding, "from_cargo")) = call.name.split_once('.') else {
+            continue;
+        };
+        if !bindings.contains(binding) {
+            continue;
+        }
+        if call.unpacked {
+            return Err(dx_error::DxError::failure(format!(
+                "{} at MODULE.bazel line {} unpacks its arguments",
+                call.name, call.line
+            )));
+        }
+        let name = match literal(call, "name", None)? {
+            Some(name) => name,
+            None => dx_families::hub("cargo")
+                .ok_or_else(|| {
+                    dx_error::DxError::failure("cargo has no setup.hubs entry".to_owned())
+                })?
+                .hub
+                .clone(),
+        };
+        let cargo_lockfile = literal(call, "cargo_lockfile", None)?.ok_or_else(|| {
+            dx_error::DxError::failure({
+                format!(
+                    "{} at MODULE.bazel line {} has no cargo_lockfile",
+                    call.name, call.line
+                )
+            })
+        })?;
+        let lockfile = literal(call, "lockfile", None)?
+            .map(|label| workspace_path(&label))
+            .transpose()?;
+        hubs.push(Hub {
+            name,
+            cargo_lockfile: workspace_path(&cargo_lockfile)?,
+            lockfile,
+            pip: false,
+            maven: false,
+            go: false,
+            gems: false,
+            pnpm_lockfile: None,
+        });
+    }
+    hubs.extend(go_hubs(&module));
+    Ok(hubs)
+}
+
+fn go_hubs(module: &ModuleFile) -> Vec<Hub> {
+    let mut bindings: BTreeMap<&str, String> = BTreeMap::new();
+    for call in module.calls_named("use_extension") {
+        let bzl = literal(call, "extension_bzl_file", Some(0)).ok().flatten();
+        let name = literal(call, "extension_name", Some(1)).ok().flatten();
+        let hub_extension = match name.as_deref() {
+            Some("go_deps") => bzl.is_some_and(|file| file.ends_with("extensions.bzl")),
+            Some("go") => bzl.is_some_and(|file| file.ends_with("//go:extensions.bzl")),
+            _ => false,
+        };
+        if hub_extension && let (Some(binding), Some(extension)) = (call.binding.as_ref(), name) {
+            drop(bindings.insert(binding, extension));
+        }
+    }
+    let mut hubs = Vec::new();
+    for call in module.calls() {
+        let Some((binding, "from_file")) = call.name.split_once('.') else {
+            continue;
+        };
+        let Some(extension) = bindings.get(binding).filter(|_| !call.unpacked) else {
+            continue;
+        };
+        let Some(go_mod) = literal(call, "go_mod", None)
+            .ok()
+            .flatten()
+            .and_then(|label| workspace_path(&label).ok())
+        else {
+            continue;
+        };
+        let manifest = Ecosystem::Go.manifest_name();
+        let dir = go_mod.strip_suffix(manifest).unwrap_or("");
+        if dir.len().saturating_add(manifest.len()) != go_mod.len() {
+            continue;
+        }
+        hubs.push(Hub {
+            name: extension.clone(),
+            lockfile: Some(format!("{dir}{}", Ecosystem::Go.lockfile())),
+            cargo_lockfile: go_mod,
+            pip: false,
+            maven: false,
+            go: true,
+            gems: false,
+            pnpm_lockfile: None,
+        });
+    }
+    hubs
+}
+
+fn go_mod_directives(text: &str) -> BTreeSet<String> {
+    text.lines()
+        .map(|line| {
+            let line_second = line.split("//").next().unwrap_or_default().trim();
+            line_second.strip_prefix("require ").unwrap_or(line_second).trim()
+        })
+        .filter(|line| {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let requirement = matches!(words.as_slice(), [module, version] if version.starts_with('v') && *module != "go");
+            !requirement && !line.is_empty() && *line != "require (" && *line != ")"
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+pub(crate) fn changed_go(
+    path: &str,
+    base: &str,
+    head: &str,
+) -> Result<LockChange, dx_error::DxError> {
+    if path.ends_with(Ecosystem::Go.manifest_name())
+        && go_mod_directives(base) != go_mod_directives(head)
+    {
+        return Err(dx_error::DxError::failure(format!(
+            "{} changed beyond its requirements",
+            Ecosystem::Go.manifest_name()
+        )));
+    }
+    Ok(LockChange {
+        go: true,
+        ..LockChange::default()
+    })
+}
+
+pub(crate) fn go_seeds<'src>(
+    labels: impl Iterator<Item = &'src str>,
+    extension: &str,
+) -> Vec<String> {
+    let in_extension = |repo: &str| {
+        let base = repo
+            .split_once("++")
+            .map_or_else(String::new, |(module, _)| format!("{module}+"));
+        Scope::extension(&base, extension).matches(repo)
+    };
+    let mut out: Vec<String> = labels
+        .filter(|label| {
+            label
+                .strip_prefix("@@")
+                .and_then(|rest| rest.split_once("//"))
+                .is_some_and(|(repo, _)| in_extension(repo))
+        })
+        .map(str::to_owned)
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+fn closure(base: &Nodes, head: &Nodes) -> ChangedCrates {
+    let mut changed: BTreeSet<&Key> = BTreeSet::new();
+    for (key, node) in base {
+        if head.get(key) != Some(node) {
+            let _inserted = changed.insert(key);
+        }
+    }
+    changed.extend(head.keys().filter(|key| !base.contains_key(*key)));
+    loop {
+        let before = changed.len();
+        for nodes in [base, head] {
+            for (key, node) in nodes {
+                if !changed.contains(key) && node.deps.iter().any(|dep| changed.contains(dep)) {
+                    let _inserted = changed.insert(key);
+                }
+            }
+        }
+        if changed.len() == before {
+            break;
+        }
+    }
+    let mut out = ChangedCrates::new();
+    for &(ref name, ref version) in changed {
+        let _inserted = out.entry(name.clone()).or_default().insert(version.clone());
+    }
+    out
+}
+
+fn cargo_nodes(text: &str) -> Result<Nodes, dx_error::DxError> {
+    let mut nodes = Nodes::new();
+    for entry in locks::cargo_lock_graph(text)? {
+        let content = format!(
+            "{:?} {:?} {:?}",
+            entry.source, entry.checksum, entry.dependencies
+        );
+        let node = nodes.entry((entry.name, entry.version)).or_insert(Node {
+            content: String::new(),
+            deps: Vec::new(),
+        });
+        node.content.push_str(&content);
+        node.deps.extend(entry.dependencies);
+    }
+    Ok(nodes)
+}
+
+pub(crate) fn changed_crates(base: &str, head: &str) -> Result<ChangedCrates, dx_error::DxError> {
+    Ok(closure(&cargo_nodes(base)?, &cargo_nodes(head)?))
+}
+
+fn crate_key(id: &str) -> Result<Key, dx_error::DxError> {
+    id.split_once(' ')
+        .map(|(name, version)| (name.to_owned(), version.to_owned()))
+        .ok_or_else(|| dx_error::DxError::failure(format!("crate id {id:?} has no version")))
+}
+
+fn collect_ids<'src>(value: &'src serde_json::Value, out: &mut Vec<&'src str>) {
+    match *value {
+        serde_json::Value::Object(ref map) => {
+            for (key, item) in map {
+                match (key.as_str(), item.as_str()) {
+                    ("id", Some(id)) => out.push(id),
+                    _ => collect_ids(item, out),
+                }
+            }
+        }
+        serde_json::Value::Array(ref items) => {
+            for item in items {
+                collect_ids(item, out);
+            }
+        }
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_) => {}
+    }
+}
+
+fn bazel_lock_nodes(
+    lock: &serde_json::Map<String, serde_json::Value>,
+) -> Result<Nodes, dx_error::DxError> {
+    let Some(&serde_json::Value::Object(ref crates)) = lock.get("crates") else {
+        return Err(dx_error::DxError::failure(
+            "crate_universe lockfile has no crates object".to_owned(),
+        ));
+    };
+    let mut nodes = Nodes::new();
+    for (id, entry) in crates {
+        let mut ids = Vec::new();
+        collect_ids(entry, &mut ids);
+        let mut deps = ids
+            .into_iter()
+            .map(crate_key)
+            .collect::<Result<Vec<Key>, dx_error::DxError>>()?;
+        deps.sort();
+        deps.dedup();
+        drop(nodes.insert(
+            crate_key(id)?,
+            Node {
+                content: entry.to_string(),
+                deps,
+            },
+        ));
+    }
+    Ok(nodes)
+}
+
+fn json_object(
+    text: &str,
+) -> Result<serde_json::Map<String, serde_json::Value>, dx_error::DxError> {
+    match serde_json::from_str(text) {
+        Ok(serde_json::Value::Object(map)) => Ok(map),
+        Ok(_) => Err(dx_error::DxError::failure(
+            "crate_universe lockfile is not a JSON object".to_owned(),
+        )),
+        Err(error) => Err(dx_error::DxError::failure(format!(
+            "invalid crate_universe lockfile: {error}"
+        ))),
+    }
+}
+
+fn id_set(lock: &serde_json::Map<String, serde_json::Value>, key: &str) -> BTreeSet<String> {
+    match lock.get(key) {
+        Some(&serde_json::Value::Object(ref map)) => map.keys().cloned().collect(),
+        Some(&serde_json::Value::Array(ref items)) => items
+            .iter()
+            .filter_map(|item| item.as_str().map(str::to_owned))
+            .collect(),
+        _ => BTreeSet::new(),
+    }
+}
+
+fn collect_aliases<'src>(value: &'src serde_json::Value, out: &mut Vec<(&'src str, &'src str)>) {
+    match *value {
+        serde_json::Value::Object(ref map) => {
+            if let (Some(id), Some(alias)) = (
+                map.get("id").and_then(serde_json::Value::as_str),
+                map.get("alias").and_then(serde_json::Value::as_str),
+            ) {
+                out.push((id, alias));
+            }
+            for item in map.values() {
+                collect_aliases(item, out);
+            }
+        }
+        serde_json::Value::Array(ref items) => {
+            for item in items {
+                collect_aliases(item, out);
+            }
+        }
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_) => {}
+    }
+}
+
+fn hub_aliases(
+    lock: &serde_json::Map<String, serde_json::Value>,
+) -> Result<BTreeMap<String, BTreeSet<Key>>, dx_error::DxError> {
+    let mut out: BTreeMap<String, BTreeSet<Key>> = BTreeMap::new();
+    let Some(&serde_json::Value::Object(ref crates)) = lock.get("crates") else {
+        return Err(dx_error::DxError::failure(
+            "crate_universe lockfile has no crates object".to_owned(),
+        ));
+    };
+    let members = id_set(lock, "workspace_members");
+    let binaries = id_set(lock, "binary_crates");
+    for (id, entry) in crates {
+        let key = crate_key(id)?;
+        if members.contains(id) {
+            let mut found = Vec::new();
+            collect_aliases(entry, &mut found);
+            for (dep, alias) in found {
+                let dep_second = crate_key(dep)?;
+                let _inserted = out
+                    .entry(format!("{alias}-{}", dep_second.1))
+                    .or_default()
+                    .insert(dep_second.clone());
+                let _inserted_second = out.entry(alias.to_owned()).or_default().insert(dep_second);
+            }
+        }
+        if let Some(&serde_json::Value::Object(ref extra)) = entry.get("extra_aliased_targets") {
+            for name in extra.keys() {
+                let _inserted = out.entry(name.clone()).or_default().insert(key.clone());
+            }
+        }
+        if binaries.contains(id)
+            && let Some(&serde_json::Value::Array(ref targets)) = entry.get("targets")
+        {
+            for bin in targets
+                .iter()
+                .filter_map(|target| target.get("Binary")?.get("crate_name")?.as_str())
+            {
+                let _inserted = out
+                    .entry(format!("{}__{bin}", key.0))
+                    .or_default()
+                    .insert(key.clone());
+                let _inserted_third = out
+                    .entry(format!("{}-{}__{bin}", key.0, key.1))
+                    .or_default()
+                    .insert(key.clone());
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub(crate) fn changed_crates_from_bazel_lock(
+    base: &str,
+    head: &str,
+) -> Result<LockChange, dx_error::DxError> {
+    let base_second = json_object(base)?;
+    let head_second = json_object(head)?;
+    let keys: BTreeSet<&String> = base_second.keys().chain(head_second.keys()).collect();
+    for key in keys {
+        if key != "checksum"
+            && key != "crates"
+            && !ID_LIST_KEYS.contains(&key.as_str())
+            && base_second.get(key) != head_second.get(key)
+        {
+            return Err(dx_error::DxError::failure(format!(
+                "crate_universe lockfile changed {key}"
+            )));
+        }
+    }
+    let mut crates = closure(
+        &bazel_lock_nodes(&base_second)?,
+        &bazel_lock_nodes(&head_second)?,
+    );
+    let (base_aliases, head_aliases) = (hub_aliases(&base_second)?, hub_aliases(&head_second)?);
+    let in_closure = |key: &Key| {
+        crates
+            .get(&key.0)
+            .is_some_and(|versions| versions.contains(&key.1))
+    };
+    let names: BTreeSet<&String> = base_aliases.keys().chain(head_aliases.keys()).collect();
+    let aliases = names
+        .into_iter()
+        .filter(|name| {
+            let (base_hub, head_hub) = (base_aliases.get(*name), head_aliases.get(*name));
+            base_hub != head_hub
+                || base_hub
+                    .into_iter()
+                    .chain(head_hub)
+                    .flatten()
+                    .any(in_closure)
+        })
+        .cloned()
+        .collect();
+    for member in id_set(&base_second, "workspace_members")
+        .into_iter()
+        .chain(id_set(&head_second, "workspace_members"))
+    {
+        let (name, version) = crate_key(&member)?;
+        if let Some(versions) = crates.get_mut(&name) {
+            let _inserted = versions.remove(&version);
+            if versions.is_empty() {
+                drop(crates.remove(&name));
+            }
+        }
+    }
+    Ok(LockChange {
+        crates,
+        aliases,
+        pip: false,
+        maven: false,
+        go: false,
+        npm: false,
+    })
+}
+
+pub(crate) fn seeds<'src>(
+    labels: impl Iterator<Item = &'src str>,
+    hub: &str,
+    crates: &ChangedCrates,
+    aliases: &BTreeSet<String>,
+) -> Vec<String> {
+    let mut names: BTreeSet<String> = aliases.clone();
+    let mut prefixes: Vec<String> = Vec::new();
+    let mut spokes: BTreeSet<String> = BTreeSet::new();
+    for (name, versions) in crates {
+        let _inserted = names.insert(name.clone());
+        prefixes.push(format!("{name}__"));
+        for version in versions {
+            let _inserted_second = names.insert(format!("{name}-{version}"));
+            prefixes.push(format!("{name}-{version}__"));
+            let _inserted_third = spokes.insert(format!("{hub}__{name}-{version}"));
+        }
+    }
+    let mut out: Vec<String> = labels
+        .filter(|label| {
+            let Some(Label {
+                repo: Repo::Canonical(repo),
+                name,
+                package: _package,
+                relative: _relative,
+            }) = Label::parse(label)
+            else {
+                return false;
+            };
+            if apparent_repo_matches(repo, hub) {
+                return names.contains(name)
+                    || prefixes.iter().any(|prefix| name.starts_with(prefix));
+            }
+            spokes
+                .iter()
+                .any(|spoke| apparent_repo_matches(repo, spoke))
+        })
+        .map(str::to_owned)
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+pub(crate) fn pip_hubs(module_text: &str) -> Vec<Hub> {
+    let Ok(module) = ModuleFile::parse(module_text) else {
+        return Vec::new();
+    };
+    let mut bindings: BTreeSet<&str> = BTreeSet::new();
+    for call in module.calls_named("use_extension") {
+        if call.unpacked {
+            continue;
+        }
+        let bzl = literal(call, "extension_bzl_file", Some(0))
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let name = literal(call, "extension_name", Some(1))
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        if bzl.ends_with(PIP_EXTENSION_BZL)
+            && name == "pip"
+            && let Some(ref binding) = call.binding
+        {
+            let _inserted = bindings.insert(binding);
+        }
+    }
+    let mut hubs = Vec::new();
+    for call in module.calls() {
+        let Some((binding, "parse")) = call.name.split_once('.') else {
+            continue;
+        };
+        if !bindings.contains(binding) || call.unpacked {
+            continue;
+        }
+        let Ok(Some(name)) = literal(call, "hub_name", None) else {
+            continue;
+        };
+        for arg in PIP_REQUIREMENT_ARGS {
+            let Ok(Some(label)) = literal(call, arg, None) else {
+                continue;
+            };
+            if let Ok(path) = workspace_path(&label) {
+                hubs.push(Hub {
+                    name: name.clone(),
+                    cargo_lockfile: path,
+                    lockfile: None,
+                    pip: true,
+                    maven: false,
+                    go: false,
+                    gems: false,
+                    pnpm_lockfile: None,
+                });
+            }
+        }
+    }
+    hubs
+}
+
+fn leading_name(text: &str) -> (String, &str) {
+    let end = text
+        .find(|ch: char| !(ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.')))
+        .unwrap_or(text.len());
+    (
+        dx_ecosystems::pep503_name(text.get(..end).unwrap_or_default()),
+        text.get(end..).unwrap_or_default(),
+    )
+}
+
+fn editable_name(target: &str) -> Option<String> {
+    if let Some((_, fragment)) = target.split_once("#egg=") {
+        let (name, _) = leading_name(fragment);
+        return (!name.is_empty()).then_some(name);
+    }
+    let (name, rest) = leading_name(target);
+    let rest_second = rest.trim_start();
+    let rest_third = rest_second.strip_prefix('[').map_or(rest_second, |extras| {
+        extras.split_once(']').map_or("", |(_, after)| after)
+    });
+    (!name.is_empty() && rest_third.trim_start().starts_with('@')).then_some(name)
+}
+
+fn editable_target(line: &str) -> Option<&str> {
+    ["--editable", "-e"].iter().find_map(|flag| {
+        let rest = line.strip_prefix(flag)?;
+        rest.strip_prefix('=')
+            .or_else(|| rest.strip_prefix(' '))
+            .or_else(|| (*flag == "-e" && !rest.is_empty()).then_some(rest))
+    })
+}
+
+fn requirement_lines(text: &str) -> Requirements {
+    let mut out = Requirements::default();
+    let mut logical = String::new();
+    let mut flush = |buffer: &mut String| {
+        let line = buffer.split_whitespace().collect::<Vec<_>>().join(" ");
+        buffer.clear();
+        if line.is_empty() {
+            return;
+        }
+        if line.starts_with('-') {
+            match editable_target(&line).and_then(editable_name) {
+                Some(name) => out
+                    .named
+                    .entry(name)
+                    .or_default()
+                    .push_str(&format!("{line}\n")),
+                None => {
+                    let _inserted = out.options.insert(line);
+                }
+            }
+            return;
+        }
+        let (name, rest) = leading_name(&line);
+        if !name.is_empty() {
+            let entry = out.named.entry(name.clone()).or_default();
+            entry.push_str(&format!("{name}{rest}\n"));
+        }
+    };
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.starts_with('#') {
+            continue;
+        }
+        if let Some(rest) = line.strip_suffix('\\') {
+            logical.push_str(rest);
+            logical.push(' ');
+        } else {
+            logical.push_str(line);
+            flush(&mut logical);
+        }
+    }
+    flush(&mut logical);
+    out
+}
+
+pub(crate) fn changed_requirements(
+    base: &str,
+    head: &str,
+) -> Result<ChangedCrates, dx_error::DxError> {
+    let (base_parsed, head_parsed) = (requirement_lines(base), requirement_lines(head));
+    if let Some(line) = base_parsed
+        .options
+        .symmetric_difference(&head_parsed.options)
+        .next()
+    {
+        return Err(dx_error::DxError::failure(format!(
+            "changed option line names no package: {line}"
+        )));
+    }
+    let mut out = ChangedCrates::new();
+    for name in base_parsed.named.keys().chain(head_parsed.named.keys()) {
+        if base_parsed.named.get(name) != head_parsed.named.get(name) {
+            let _entry = out.entry(name.clone()).or_default();
+        }
+    }
+    Ok(out)
+}
+
+pub(crate) fn pip_seeds<'src>(
+    labels: impl Iterator<Item = &'src str>,
+    hub: &str,
+    packages: &ChangedCrates,
+) -> Vec<String> {
+    let forms: BTreeSet<String> = packages
+        .keys()
+        .flat_map(|name| [name.clone(), name.replace('-', "_")])
+        .collect();
+    let mut out: Vec<String> = labels
+        .filter(|label| {
+            let Some(Label {
+                repo: Repo::Canonical(repo),
+                package,
+                name: _name,
+                relative: _relative,
+            }) = Label::parse(label)
+            else {
+                return false;
+            };
+            if apparent_repo_matches(repo, hub) {
+                let top = package.split('/').next().unwrap_or_default();
+                return forms.contains(&dx_ecosystems::pep503_name(top)) || forms.contains(top);
+            }
+            let last = repo.rsplit('+').next().unwrap_or(repo);
+            last.strip_prefix(&format!("{hub}_")).is_some_and(|rest| {
+                forms
+                    .iter()
+                    .any(|form| rest.ends_with(&format!("_{form}")) || rest == form)
+            })
+        })
+        .map(str::to_owned)
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+pub(crate) fn maven_hubs(module_text: &str) -> Vec<Hub> {
+    let Ok(module) = ModuleFile::parse(module_text) else {
+        return Vec::new();
+    };
+    let mut bindings: BTreeSet<&str> = BTreeSet::new();
+    for call in module.calls_named("use_extension") {
+        if call.unpacked {
+            continue;
+        }
+        let bzl = literal(call, "extension_bzl_file", Some(0))
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let name = literal(call, "extension_name", Some(1))
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        if bzl.contains("rules_jvm_external")
+            && bzl.ends_with(MAVEN_EXTENSION)
+            && name == "maven"
+            && let Some(ref binding) = call.binding
+        {
+            let _inserted = bindings.insert(binding);
+        }
+    }
+    let mut hubs = Vec::new();
+    for call in module.calls() {
+        let Some((binding, "install")) = call.name.split_once('.') else {
+            continue;
+        };
+        if !bindings.contains(binding) || call.unpacked {
+            continue;
+        }
+        let Ok(name) = literal(call, "name", None) else {
+            continue;
+        };
+        let Ok(Some(label)) = literal(call, "lock_file", None) else {
+            continue;
+        };
+        if let Ok(path) = workspace_path(&label) {
+            hubs.push(Hub {
+                name: name.unwrap_or_else(|| "maven".to_owned()),
+                cargo_lockfile: path,
+                lockfile: None,
+                pip: false,
+                maven: true,
+                go: false,
+                gems: false,
+                pnpm_lockfile: None,
+            });
+        }
+    }
+    hubs
+}
+
+fn maven_name(coordinate: &str) -> String {
+    coordinate.replace(['.', '-', ':'], "_")
+}
+
+fn maven_artifacts(text: &str) -> Result<BTreeMap<String, String>, dx_error::DxError> {
+    let value: serde_json::Value = serde_json::from_str(text)
+        .map_err(|error| dx_error::DxError::failure(format!("invalid JSON: {error}")))?;
+    let artifacts = value
+        .get("artifacts")
+        .and_then(serde_json::Value::as_object)
+        .ok_or_else(|| dx_error::DxError::failure("no artifacts table".to_owned()))?;
+    Ok(artifacts
+        .iter()
+        .map(|(key, entry)| (maven_name(key), entry.to_string()))
+        .collect())
+}
+
+pub(crate) fn changed_maven_artifacts(
+    base: &str,
+    head: &str,
+) -> Result<ChangedCrates, dx_error::DxError> {
+    let (base_parsed, head_parsed) = (maven_artifacts(base)?, maven_artifacts(head)?);
+    let mut out = ChangedCrates::new();
+    for name in base_parsed.keys().chain(head_parsed.keys()) {
+        if base_parsed.get(name) != head_parsed.get(name) {
+            let _entry = out.entry(name.clone()).or_default();
+        }
+    }
+    Ok(out)
+}
+
+pub(crate) fn maven_seeds<'src>(
+    labels: impl Iterator<Item = &'src str>,
+    hub: &str,
+    artifacts: &ChangedCrates,
+) -> Vec<String> {
+    let mut out: Vec<String> = labels
+        .filter(|label| {
+            let Some(Label {
+                repo: Repo::Canonical(repo),
+                name,
+                package: _package,
+                relative: _relative,
+            }) = Label::parse(label)
+            else {
+                return false;
+            };
+            if apparent_repo_matches(repo, hub) {
+                return artifacts.contains_key(name);
+            }
+            let last = repo.rsplit('+').next().unwrap_or(repo);
+            last.strip_prefix(&format!("{hub}_"))
+                .is_some_and(|rest| artifacts.contains_key(rest))
+        })
+        .map(str::to_owned)
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+pub(crate) fn classify(path: &str, hubs: &[Hub]) -> LockKind {
+    let gems: Vec<String> = hubs
+        .iter()
+        .filter(|hub| hub.gems && hub.cargo_lockfile == path)
+        .map(|hub| hub.name.clone())
+        .collect();
+    if !gems.is_empty() {
+        return LockKind::Ruby(gems);
+    }
+    let maven: Vec<String> = hubs
+        .iter()
+        .filter(|hub| hub.maven && hub.cargo_lockfile == path)
+        .map(|hub| hub.name.clone())
+        .collect();
+    if !maven.is_empty() {
+        return LockKind::Maven(maven);
+    }
+    let pip: Vec<String> = hubs
+        .iter()
+        .filter(|hub| hub.pip && hub.cargo_lockfile == path)
+        .map(|hub| hub.name.clone())
+        .collect();
+    if !pip.is_empty() {
+        return LockKind::Pip(pip);
+    }
+    let go: Vec<String> = hubs
+        .iter()
+        .filter(|hub| {
+            hub.go && (hub.cargo_lockfile == path || hub.lockfile.as_deref() == Some(path))
+        })
+        .map(|hub| hub.name.clone())
+        .collect();
+    if !go.is_empty() {
+        return LockKind::Go(go);
+    }
+    let hubs_second: Vec<Hub> = hubs.iter().filter(|hub| !hub.go).cloned().collect();
+    let cargo: Vec<String> = hubs_second
+        .iter()
+        .filter(|hub| !hub.pip && !hub.maven && hub.cargo_lockfile == path)
+        .map(|hub| hub.name.clone())
+        .collect();
+    if !cargo.is_empty() {
+        return LockKind::Cargo(cargo);
+    }
+    let bazel: Vec<String> = hubs_second
+        .iter()
+        .filter(|hub| !hub.pip && !hub.maven && hub.lockfile.as_deref() == Some(path))
+        .map(|hub| hub.name.clone())
+        .collect();
+    if !bazel.is_empty() {
+        return LockKind::CrateBazelLock(bazel);
+    }
+    let pnpm: Vec<String> = hubs_second
+        .iter()
+        .filter(|hub| hub.pnpm_lockfile.as_deref() == Some(path))
+        .map(|hub| hub.name.clone())
+        .collect();
+    if !pnpm.is_empty() {
+        return LockKind::Pnpm(pnpm);
+    }
+    LockKind::Unknown
+}
+
+pub(crate) fn gem_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError> {
+    let module = ModuleFile::parse(module_text)
+        .map_err(|error| dx_error::DxError::failure(error.to_string()))?;
+    let mut bindings: BTreeSet<&str> = BTreeSet::new();
+    for call in module.calls_named("use_extension") {
+        if call.unpacked {
+            return Err(dx_error::DxError::failure(format!(
+                "use_extension at MODULE.bazel line {} unpacks its arguments",
+                call.line
+            )));
+        }
+        let bzl = literal(call, "extension_bzl_file", Some(0))?.unwrap_or_default();
+        let name = literal(call, "extension_name", Some(1))?.unwrap_or_default();
+        if bzl.contains("rules_dx")
+            && name == "ruby"
+            && let Some(ref binding) = call.binding
+        {
+            let _inserted = bindings.insert(binding);
+        }
+    }
+    let mut hubs = Vec::new();
+    for call in module.calls() {
+        let Some((binding, "lock")) = call.name.split_once('.') else {
+            continue;
+        };
+        if !bindings.contains(binding) {
+            continue;
+        }
+        if call.unpacked {
+            return Err(dx_error::DxError::failure(format!(
+                "{} at MODULE.bazel line {} unpacks its arguments",
+                call.name, call.line
+            )));
+        }
+        let name = literal(call, "name", None)?.ok_or_else(|| {
+            dx_error::DxError::failure({
+                format!(
+                    "{} at MODULE.bazel line {} has no name",
+                    call.name, call.line
+                )
+            })
+        })?;
+        let lock = literal(call, "lock", None)?.ok_or_else(|| {
+            dx_error::DxError::failure({
+                format!(
+                    "{} at MODULE.bazel line {} has no lock",
+                    call.name, call.line
+                )
+            })
+        })?;
+        let lock_second = workspace_path(&lock)?;
+        let state = dependency_sets::gemfile_lock()
+            .map_err(|error| dx_error::DxError::failure(error.to_string()))?;
+        let gemfile_lock = match lock_second.rsplit_once('/') {
+            Some((dir, _)) => format!("{dir}/{state}"),
+            None => state.to_owned(),
+        };
+        hubs.push(Hub {
+            name,
+            cargo_lockfile: gemfile_lock,
+            lockfile: None,
+            pip: false,
+            maven: false,
+            go: false,
+            pnpm_lockfile: None,
+            gems: true,
+        });
+    }
+    Ok(hubs)
+}
+
+fn changed_gems(base: &str, head: &str) -> Result<LockChange, dx_error::DxError> {
+    let gems = |text: &str| -> Result<BTreeSet<(String, String)>, dx_error::DxError> {
+        Ok(locks::parse_gemfile_lock(text)?
+            .into_iter()
+            .map(|package| {
+                let version = match package.platform {
+                    Some(platform) => format!("{}-{platform}", package.version),
+                    None => package.version,
+                };
+                (package.name, version)
+            })
+            .collect())
+    };
+    let (base_parsed, head_parsed) = (gems(base)?, gems(head)?);
+    let mut crates = ChangedCrates::new();
+    for &(ref name, ref version) in base_parsed.symmetric_difference(&head_parsed) {
+        let _inserted = crates
+            .entry(name.clone())
+            .or_default()
+            .insert(version.clone());
+    }
+    Ok(LockChange {
+        crates,
+        aliases: BTreeSet::new(),
+        pip: false,
+        maven: false,
+        go: false,
+        npm: false,
+    })
+}
+
+pub(crate) fn gem_seeds<'src>(labels: impl Iterator<Item = &'src str>, hub: &str) -> Vec<String> {
+    let mut out: Vec<String> = labels
+        .filter(|label| {
+            label
+                .strip_prefix("@@")
+                .and_then(|rest| rest.split_once("//"))
+                .is_some_and(|(repo, _)| apparent_repo_matches(repo, hub))
+        })
+        .map(str::to_owned)
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+fn pnpm_settings(text: &str) -> BTreeMap<String, String> {
+    let mut out: BTreeMap<String, String> = BTreeMap::new();
+    let mut key: Option<String> = None;
+    for line in text.lines() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if !line.starts_with(' ') && !line.starts_with('-') {
+            let name = line.split(':').next().unwrap_or(line).to_owned();
+            key = Some(name);
+        }
+        if let Some(ref section) = key
+            && !matches!(section.as_str(), "importers" | "packages" | "snapshots")
+        {
+            let entry = out.entry(section.clone()).or_default();
+            entry.push_str(line);
+            entry.push('\n');
+        }
+    }
+    out
+}
+
+pub(crate) fn changed_npm_packages(
+    base: &str,
+    head: &str,
+) -> Result<LockChange, dx_error::DxError> {
+    if pnpm_settings(base) != pnpm_settings(head) {
+        return Err(dx_error::DxError::failure(
+            "pnpm lock settings changed".to_owned(),
+        ));
+    }
+    let packages = |text: &str| -> Result<BTreeSet<(String, String)>, dx_error::DxError> {
+        Ok(locks::parse_pnpm_lock(text)?
+            .into_iter()
+            .map(|package| (package.name, package.version))
+            .collect())
+    };
+    let (base_parsed, head_parsed) = (packages(base)?, packages(head)?);
+    let mut crates = ChangedCrates::new();
+    for &(ref name, ref version) in base_parsed.symmetric_difference(&head_parsed) {
+        let _inserted = crates
+            .entry(name.clone())
+            .or_default()
+            .insert(version.clone());
+    }
+    Ok(LockChange {
+        crates,
+        aliases: BTreeSet::new(),
+        pip: false,
+        maven: false,
+        go: false,
+        npm: true,
+    })
+}
+
+fn npm_repo_name(name: &str) -> String {
+    name.strip_prefix('@').map_or_else(
+        || name.to_owned(),
+        |scoped| format!("at_{}", scoped.replace('/', "_")),
+    )
+}
+
+pub(crate) fn npm_seeds<'src>(
+    labels: impl Iterator<Item = &'src str>,
+    hub: &str,
+    packages: &ChangedCrates,
+) -> Vec<String> {
+    let mut packages_dirs: BTreeSet<&str> = BTreeSet::new();
+    let mut prefixes: Vec<String> = Vec::new();
+    for (name, versions) in packages {
+        let _inserted = packages_dirs.insert(name);
+        let repo = npm_repo_name(name);
+        for version in versions {
+            prefixes.push(format!("{hub}__{repo}__{version}"));
+        }
+    }
+    let mut out: Vec<String> = labels
+        .filter(|label| {
+            let Some(Label {
+                repo: Repo::Canonical(repo),
+                package,
+                name: _name,
+                relative: _relative,
+            }) = Label::parse(label)
+            else {
+                return false;
+            };
+            if apparent_repo_matches(repo, hub) {
+                let package_second = package.strip_prefix("node_modules/").unwrap_or(package);
+                return packages_dirs.contains(package_second);
+            }
+            prefixes.iter().any(|prefix| {
+                let local = repo.rsplit('+').next().unwrap_or(repo);
+                local.starts_with(prefix.as_str())
+            })
+        })
+        .map(str::to_owned)
+        .collect();
+    out.sort();
+    out.dedup();
+    out
 }

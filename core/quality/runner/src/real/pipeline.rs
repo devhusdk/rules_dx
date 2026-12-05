@@ -191,11 +191,10 @@ fn run_stages(
                 path: sibling.path.clone(),
             });
         }
-        let text =
-            str::from_utf8(&sibling.bytes).map_err(|error| RunnerError::InvalidUtf8 {
-                path: sibling.path.clone(),
-                reason: error.to_string(),
-            })?;
+        let text = str::from_utf8(&sibling.bytes).map_err(|error| RunnerError::InvalidUtf8 {
+            path: sibling.path.clone(),
+            reason: error.to_string(),
+        })?;
         let _unused = sibling_texts.insert(sibling.path.clone(), text.to_owned());
     }
     let mut resolve_texts = BTreeMap::new();

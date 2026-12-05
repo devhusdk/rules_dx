@@ -1,85 +1,132 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+#[cfg(test)]
+mod lib_tests;
 
+extern crate alloc;
+use alloc::collections::BTreeSet;
+use core::error::Error;
+use core::fmt::{self, Write as _};
 use documentation_ir::proto::{
     DocIr, Extension, Param, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
+use documentation_ir::tool;
 use documentation_ir::tool::{
     FlagError, PathIoError, Source, SourcesError, WriteShardError, parse_sources, path_io,
 };
 use serde_json::Value;
-use std::collections::BTreeSet;
-use std::fmt::{self, Write as _};
 use std::path::Path;
 
 const LANGUAGE: &str = "zig";
 const KEY_CONFIG: &str = "zig.config";
 const SCHEMA: u64 = 1;
 
+/// Zig extract error.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum ZigExtractError {
-    Read(PathIoError),
-    Sources(SourcesError),
-    Malformed(serde_json::Error),
-    UnsupportedSchema,
-    NoFiles,
-    NotInManifest { path: String },
+    /// Invalid ir.
     InvalidIr(documentation_ir::Error),
+    /// Malformed.
+    Malformed(serde_json::Error),
+    /// No files.
+    NoFiles,
+    /// Not in manifest.
+    NotInManifest(String),
+    /// Read.
+    Read(PathIoError),
+    /// Sources.
+    Sources(SourcesError),
+    /// Unsupported schema.
+    UnsupportedSchema,
+    /// Write.
     Write(WriteShardError),
 }
 
 impl fmt::Display for ZigExtractError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(error) => error.fmt(f),
-            Self::Sources(error) => error.fmt(f),
-            Self::Malformed(error) => write!(f, "bad JSON: {error}"),
+        match *self {
+            Self::Read(ref error) => error.fmt(f),
+            Self::Sources(ref error) => error.fmt(f),
+            Self::Malformed(ref error) => write!(f, "bad JSON: {error}"),
             Self::UnsupportedSchema => write!(f, "dump schema is not {SCHEMA}"),
             Self::NoFiles => f.write_str("dump has no files"),
-            Self::NotInManifest { path } => {
+            Self::NotInManifest(ref path) => {
                 write!(f, "dumped file '{path}' is not in the srcs manifest")
             }
-            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(error) => error.fmt(f),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(ref error) => error.fmt(f),
         }
     }
 }
 
-impl core::error::Error for ZigExtractError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Read(error) => Some(error),
-            Self::Sources(error) => Some(error),
-            Self::Malformed(error) => Some(error),
-            Self::Write(error) => Some(error),
+impl Error for ZigExtractError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Read(ref error) => Some(error),
+            Self::Sources(ref error) => Some(error),
+            Self::Malformed(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
             Self::UnsupportedSchema
             | Self::NoFiles
-            | Self::NotInManifest { path: _ }
+            | Self::NotInManifest(_)
             | Self::InvalidIr(_) => None,
         }
     }
 }
 
+/// Options.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Options {
-    pub dump: String,
-    pub sources: String,
-    pub out: String,
-    pub package: String,
+    /// Config.
     pub config: String,
+    /// Dump.
+    pub dump: String,
+    /// Out.
+    pub out: String,
+    /// Package.
+    pub package: String,
+    /// Sources.
+    pub sources: String,
 }
 
+struct Context<'ctx> {
+    config: String,
+    files: &'ctx [Value],
+    package: &'ctx str,
+    sources: &'ctx [Source],
+}
+
+/// Run process.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("zig_extract", usage(), parse, run, args)
+    tool::run_process("zig_extract", usage(), parse, run, args)
 }
 
+/// Usage.
 #[must_use]
-pub fn usage() -> &'static str {
+#[inline]
+pub const fn usage() -> &'static str {
     "usage: zig_extract --dump FILE --sources FILE --out FILE --package NAME [--config TEXT]"
 }
 
+/// Parse.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags = documentation_ir::tool::flags(
+    let mut flags = tool::flags(
         args,
         &["--dump", "--sources", "--out", "--package", "--config"],
     )?;
@@ -92,21 +139,26 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
+/// Run.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn run(options: &Options) -> Result<(), ZigExtractError> {
     let read = |path: &str| path_io::read_to_string(Path::new(path)).map_err(ZigExtractError::Read);
     let json = read(&options.dump)?;
     let sources = parse_sources(&read(&options.sources)?).map_err(ZigExtractError::Sources)?;
     let shard = convert(&json, &sources, &options.package, &options.config)?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(ZigExtractError::Write)
+    tool::write_shard(&options.out, &shard).map_err(ZigExtractError::Write)
 }
 
-struct Context<'a> {
-    package: &'a str,
-    config: String,
-    sources: &'a [Source],
-    files: &'a [Value],
-}
-
+/// Convert.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn convert(
     json: &str,
     sources: &[Source],
@@ -143,7 +195,7 @@ pub fn convert(
         &mut visited,
         &mut symbols,
     )?;
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|left, right| left.id.cmp(&right.id));
     let shard = DocIr {
         language: LANGUAGE.to_owned(),
         package: package.to_owned(),
@@ -153,26 +205,28 @@ pub fn convert(
     Ok(shard)
 }
 
-fn text_of<'a>(value: &'a Value, key: &str) -> &'a str {
+fn text_of<'val>(value: &'val Value, key: &str) -> &'val str {
     value.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
+fn list<'val>(value: &'val Value, key: &str) -> &'val [Value] {
     value
         .get(key)
         .and_then(Value::as_array)
         .map_or(&[], Vec::as_slice)
 }
 
+/// Resolve.
 #[must_use]
+#[inline]
 pub fn resolve(from: &str, target: &str) -> String {
     let mut parts: Vec<&str> = from.split('/').collect();
-    parts.pop();
+    parts.truncate(parts.len().saturating_sub(1));
     for part in target.split('/') {
         match part {
             "" | "." => {}
             ".." => {
-                parts.pop();
+                parts.truncate(parts.len().saturating_sub(1));
             }
             other => parts.push(other),
         }
@@ -209,20 +263,21 @@ fn module(
     fields(context, file, source, id, false, out);
     for decl in list(file, "decls")
         .iter()
-        .filter(|d| d.get("public") == Some(&Value::Bool(true)))
+        .filter(|decl| decl.get("public") == Some(&Value::Bool(true)))
     {
         if text_of(decl, "kind") == "import" {
             let wanted = resolve(path, text_of(decl, "import"));
-            let target = context
-                .files
-                .iter()
-                .skip(1)
-                .find(|f| normalized(text_of(f, "path")) == normalized(&wanted));
-            if let Some(target) = target {
-                let child = qualified(id, text_of(decl, "name"));
-                module(context, target, &child, visited, out)?;
-            } else if let Some(dep) = dependency(text_of(decl, "import")) {
-                dependency_module(context, decl, source, id, dep, out);
+            let found =
+                context.files.iter().skip(1).find(|candidate| {
+                    normalized(text_of(candidate, "path")) == normalized(&wanted)
+                });
+            match (found, dependency(text_of(decl, "import"))) {
+                (Some(target), _) => {
+                    let child = qualified(id, text_of(decl, "name"));
+                    module(context, target, &child, visited, out)?;
+                }
+                (None, Some(dep)) => dependency_module(context, decl, source, id, dep, out),
+                (None, None) => {}
             }
             continue;
         }
@@ -255,11 +310,11 @@ fn dependency_module(
         "Re-exports [`{dep}`](dx:{LANGUAGE}:{dep}:{target}).",
         dep = dep.replace(['`', '[', ']'], "")
     );
-    let doc = text_of(decl, "doc").trim();
-    let doc = if doc.is_empty() {
+    let own_doc = text_of(decl, "doc").trim();
+    let doc = if own_doc.is_empty() {
         link
     } else {
-        format!("{doc}\n\n{link}")
+        format!("{own_doc}\n\n{link}")
     };
     out.push(symbol(
         context,
@@ -272,14 +327,15 @@ fn dependency_module(
     ));
 }
 
-fn source_of<'a>(context: &'a Context<'_>, path: &str) -> Result<&'a Source, ZigExtractError> {
+fn source_of<'ctx>(
+    context: &'ctx Context<'_>,
+    path: &str,
+) -> Result<&'ctx Source, ZigExtractError> {
     context
         .sources
         .iter()
-        .find(|s| s.exec_path == path)
-        .ok_or_else(|| ZigExtractError::NotInManifest {
-            path: path.to_owned(),
-        })
+        .find(|source| source.exec_path == path)
+        .ok_or_else(|| ZigExtractError::NotInManifest(path.to_owned()))
 }
 
 fn qualified(parent: &str, name: &str) -> String {
@@ -392,7 +448,7 @@ fn declaration(
         );
         for member in list(decl, "members")
             .iter()
-            .filter(|m| m.get("public") == Some(&Value::Bool(true)))
+            .filter(|member| member.get("public") == Some(&Value::Bool(true)))
         {
             if text_of(member, "kind") != "import" {
                 declaration(context, member, source, &id, true, out);
@@ -418,7 +474,7 @@ fn symbol(
 ) -> Symbol {
     Symbol {
         id: format!("{LANGUAGE}:{}:{id}", context.package),
-        kind: kind as i32,
+        kind: i32::from(kind),
         signature_text: signature.to_owned(),
         doc_markdown: doc.trim().to_owned(),
         source: Some(SourceRef {
@@ -426,7 +482,7 @@ fn symbol(
             line,
             generated: source.generated,
         }),
-        visibility: Visibility::Public as i32,
+        visibility: i32::from(Visibility::Public),
         relations: None,
         extensions: vec![Extension {
             key: KEY_CONFIG.to_owned(),
@@ -435,6 +491,3 @@ fn symbol(
         ..Symbol::default()
     }
 }
-
-#[cfg(test)]
-mod lib_tests;

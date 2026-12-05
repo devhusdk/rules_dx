@@ -90,9 +90,12 @@ fn aliased_replaces_fixed_strings_on_every_line() {
 #[test]
 fn run_step_reports_a_missing_program() {
     let mut raw = Vec::new();
-    assert_eq!(run_step(&strings(&["/dx/no/such/program"]), &mut raw), 127);
+    assert_eq!(
+        run_step(&strings(&["/dx/no/such/program"]), &mut raw),
+        127i32
+    );
     assert!(String::from_utf8_lossy(&raw).contains("cannot run /dx/no/such/program"));
     raw.clear();
-    assert_eq!(run_step(&[], &mut raw), 2);
+    assert_eq!(run_step(&[], &mut raw), 2i32);
     assert_eq!(String::from_utf8_lossy(&raw), "compile_check: empty step\n");
 }

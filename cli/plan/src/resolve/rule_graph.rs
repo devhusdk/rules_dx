@@ -124,7 +124,7 @@ fn source_edge_labels(rule: &Value) -> Vec<String> {
                 .flatten()
                 .filter_map(|select| select.get("entries").and_then(Value::as_array))
                 .flatten();
-            std::iter::once(attribute).chain(branches)
+            core::iter::once(attribute).chain(branches)
         })
         .flat_map(|value| {
             let lists = value
@@ -750,8 +750,8 @@ pub(crate) fn apparent_repo_matches(repo: &str, name: &str) -> bool {
 mod tests {
     use super::*;
     use crate::resolve::QueryResult;
+    use core::cell::RefCell;
     use dx_testing::cli::{graph_rule as rule, graph_rule_of_kind, graph_stdout, strings};
-    use std::cell::RefCell;
 
     pub(crate) struct Answer {
         pub(crate) code: Option<i32>,

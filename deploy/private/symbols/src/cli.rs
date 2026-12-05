@@ -1,5 +1,8 @@
+use alloc::fmt;
+use core::array;
+use core::error::Error;
 use core::time::Duration;
-use std::fmt;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -9,51 +12,64 @@ use dx_process::capture::{Captured, RunError};
 use crate::SymbolsError;
 
 #[derive(Debug)]
-pub enum CliError {
-    UnknownFlag(String),
-    MissingValue(String),
+pub(crate) enum CliError {
+    Encode(serde_json::Error),
+    Io(PathIoError),
     MissingFlag(&'static str),
+    MissingValue(String),
     NoInput(PathBuf),
     NotUtf8(PathBuf),
-    Run { tool: PathBuf, source: RunError },
-    ToolFailed { tool: PathBuf, stderr: String },
-    Encode(serde_json::Error),
+    Run { source: RunError, tool: PathBuf },
     Symbols(SymbolsError),
-    Io(PathIoError),
+    ToolFailed { stderr: String, tool: PathBuf },
+    UnknownFlag(String),
 }
 
 impl fmt::Display for CliError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::UnknownFlag(flag) => write!(f, "unknown flag {flag}"),
-            Self::MissingValue(flag) => write!(f, "{flag} needs a value"),
+        match *self {
+            Self::Encode(ref error) => write!(f, "cannot encode manifest: {error}"),
+            Self::Io(ref error) => error.fmt(f),
             Self::MissingFlag(flag) => write!(f, "{flag} is required"),
-            Self::NoInput(path) => write!(f, "{}: no such file", path.display()),
-            Self::NotUtf8(path) => write!(f, "{} is not UTF-8", path.display()),
-            Self::Run { tool, source } => write!(f, "cannot run {}: {source}", tool.display()),
-            Self::ToolFailed { tool, stderr } => {
+            Self::MissingValue(ref flag) => write!(f, "{flag} needs a value"),
+            Self::NoInput(ref path) => write!(f, "{}: no such file", path.display()),
+            Self::NotUtf8(ref path) => write!(f, "{} is not UTF-8", path.display()),
+            Self::Run {
+                ref source,
+                ref tool,
+            } => write!(f, "cannot run {}: {source}", tool.display()),
+            Self::Symbols(ref error) => error.fmt(f),
+            Self::ToolFailed {
+                ref stderr,
+                ref tool,
+            } => {
                 write!(f, "{} failed: {stderr}", tool.display())
             }
-            Self::Encode(error) => write!(f, "cannot encode manifest: {error}"),
-            Self::Symbols(error) => error.fmt(f),
-            Self::Io(error) => error.fmt(f),
+            Self::UnknownFlag(ref flag) => write!(f, "unknown flag {flag}"),
         }
     }
 }
 
-impl core::error::Error for CliError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Run { source, tool: _ } => Some(source),
-            Self::Encode(error) => Some(error),
-            Self::Symbols(error) => Some(error),
-            Self::Io(error) => Some(error),
-            Self::UnknownFlag(_)
+impl Error for CliError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Encode(ref error) => Some(error),
+            Self::Io(ref error) => Some(error),
+            Self::Run {
+                ref source,
+                tool: _,
+            } => Some(source),
+            Self::Symbols(ref error) => Some(error),
+            Self::MissingFlag(_)
             | Self::MissingValue(_)
-            | Self::MissingFlag(_)
             | Self::NoInput(_)
             | Self::NotUtf8(_)
-            | Self::ToolFailed { tool: _, stderr: _ } => None,
+            | Self::ToolFailed { stderr: _, tool: _ }
+            | Self::UnknownFlag(_) => None,
         }
     }
 }
@@ -70,52 +86,54 @@ impl From<PathIoError> for CliError {
     }
 }
 
-pub fn parse_flags<const N: usize>(
+pub(crate) fn parse_flags<const N: usize>(
     args: &[String],
     names: [&'static str; N],
 ) -> Result<[PathBuf; N], CliError> {
-    let mut found: [Option<PathBuf>; N] = core::array::from_fn(|_| None);
-    let mut it = args.iter();
-    while let Some(flag) = it.next() {
+    let mut found: [Option<PathBuf>; N] = array::from_fn(|_| None);
+    let mut remaining = args.iter();
+    while let Some(flag) = remaining.next() {
         let slot = names
             .iter()
             .position(|name| name == flag)
             .and_then(|at| found.get_mut(at))
             .ok_or_else(|| CliError::UnknownFlag(flag.clone()))?;
-        let value = it
+        let value = remaining
             .next()
             .ok_or_else(|| CliError::MissingValue(flag.clone()))?;
         *slot = Some(PathBuf::from(value));
     }
-    if let Some((name, _)) = names.iter().zip(&found).find(|(_, value)| value.is_none()) {
+    if let Some((name, _)) = names
+        .iter()
+        .zip(&found)
+        .find(|&(_, value)| value.is_none())
+    {
         return Err(CliError::MissingFlag(name));
     }
     Ok(found.map(Option::unwrap_or_default))
 }
 
-pub fn run_tool(
+pub(crate) fn run_tool(
     tool: &Path,
-    args: &[&std::ffi::OsStr],
+    args: &[&OsStr],
     timeout: Duration,
 ) -> Result<Captured, CliError> {
-    let mut command = Command::new(tool);
-    command.args(args);
-    let out = dx_process::capture::run_captured(&mut command, timeout).map_err(|source| {
-        CliError::Run {
-            tool: tool.to_path_buf(),
+    let out = dx_process::capture::run_captured(Command::new(tool).args(args), timeout).map_err(
+        |source| CliError::Run {
             source,
-        }
-    })?;
+            tool: tool.to_path_buf(),
+        },
+    )?;
     if !out.success() {
         return Err(CliError::ToolFailed {
-            tool: tool.to_path_buf(),
             stderr: out.stderr_text(),
+            tool: tool.to_path_buf(),
         });
     }
     Ok(out)
 }
 
-pub fn write_manifest(path: &Path, manifest: &serde_json::Value) -> Result<(), CliError> {
+pub(crate) fn write_manifest(path: &Path, manifest: &serde_json::Value) -> Result<(), CliError> {
     let mut text = serde_json::to_string_pretty(manifest).map_err(CliError::Encode)?;
     text.push('\n');
     path_io::write_scratch(path, text.as_bytes())?;
@@ -132,19 +150,21 @@ mod tests {
 
     #[test]
     fn flags_come_back_in_name_order() {
-        let [a, b] = parse_flags(&args(&["--b", "2", "--a", "1"]), ["--a", "--b"]).expect("flags");
-        assert_eq!((a, b), (PathBuf::from("1"), PathBuf::from("2")));
+        let [first, second] =
+            parse_flags(&args(&["--b", "2", "--a", "1"]), ["--a", "--b"]).expect("flags");
+        assert_eq!(first, PathBuf::from("1"));
+        assert_eq!(second, PathBuf::from("2"));
     }
 
     #[test]
     fn bad_flags_are_typed_errors() {
         let names = ["--a", "--b"];
-        let error = parse_flags(&args(&["--c", "1"]), names).expect_err("unknown");
-        assert!(matches!(&error, CliError::UnknownFlag(flag) if flag == "--c"));
-        let error = parse_flags(&args(&["--a"]), names).expect_err("no value");
-        assert!(matches!(&error, CliError::MissingValue(flag) if flag == "--a"));
-        let error = parse_flags(&args(&["--a", "1"]), names).expect_err("missing");
-        assert!(matches!(error, CliError::MissingFlag("--b")));
-        assert_eq!(error.to_string(), "--b is required");
+        let unknown = parse_flags(&args(&["--c", "1"]), names).expect_err("unknown");
+        assert!(matches!(&unknown, CliError::UnknownFlag(flag) if flag == "--c"));
+        let no_value = parse_flags(&args(&["--a"]), names).expect_err("no value");
+        assert!(matches!(&no_value, CliError::MissingValue(flag) if flag == "--a"));
+        let missing = parse_flags(&args(&["--a", "1"]), names).expect_err("missing");
+        assert!(matches!(missing, CliError::MissingFlag("--b")));
+        assert_eq!(missing.to_string(), "--b is required");
     }
 }

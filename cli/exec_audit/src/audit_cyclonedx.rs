@@ -2,6 +2,7 @@ use dx_audit::locks::LicensedPackage;
 use dx_sbom::cyclonedx::{CdxComponent, CycloneDxDocument, license_choices};
 
 use super::audit_spdx::{id_part, license_value, purl};
+use dx_sbom::cyclonedx;
 
 pub(super) fn license_cyclonedx(
     scopes: &[String],
@@ -24,7 +25,7 @@ pub(super) fn license_cyclonedx(
             licenses: license_choices(&license_value(&package.license)),
         });
     }
-    let errors = dx_sbom::cyclonedx::reference_errors(&document);
+    let errors = cyclonedx::reference_errors(&document);
     if !errors.is_empty() {
         return Err(dx_error::DxError::failure(errors.join("; ")));
     }

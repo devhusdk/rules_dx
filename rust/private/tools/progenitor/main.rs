@@ -1,4 +1,4 @@
-//! Generates a Rust API client from an OpenAPI spec with progenitor.
+//! Generates a Rust API client from an `OpenAPI` spec with progenitor.
 
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 

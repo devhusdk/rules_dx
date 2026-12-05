@@ -1,4 +1,4 @@
-//! Runs the native_call binary and checks its output.
+//! Runs the `native_call` binary and checks its output.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"

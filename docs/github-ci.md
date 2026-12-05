@@ -102,7 +102,7 @@ Every check runs on every call. A skipped required job fails `dx-ci`. To turn a 
 
 On pull requests, `check` and `build` run with `--affected`, which picks only the targets your change reaches. Other events use `//...`.
 
-- With `--affected`, `check` runs the affected tests in its `test` phase and collects their coverage with `--coverage`, so the `test` and `coverage` checks are skipped. The run uploads no `dx-reports-test-<platform>`, and `dx-reports-coverage-<platform>` holds the `coverage.lcov` from `check`. `build` still runs: `check` builds only what its phases and the tests need, not every affected target.
+- `check` runs the tests in its `test` phase and collects their coverage with `--coverage`, over the affected targets with `--affected` and over `//...` otherwise, so the `test` and `coverage` checks are skipped. The run uploads no `dx-reports-test-<platform>`, and `dx-reports-coverage-<platform>` holds the `coverage.lcov` from `check`. `build` still runs: `check` builds only what its phases and the tests need, not every affected target.
 - Set `affected_on_pr: false` to use `//...` on pull requests.
 - When the checkout is not a merge commit, scoped checks warn and run `//...`.
 - When nothing is affected, the check passes and uploads no reports.
@@ -114,16 +114,16 @@ On pull requests, `check` and `build` run with `--affected`, which picks only th
 3. Download the reports with the GitHub CLI:
 
    ```sh
-   gh run download <run-id> -n dx-reports-test-linux_x86_64
+   gh run download <run-id> -n dx-reports-check-linux_x86_64
    gh run download <run-id> -p 'dx-reports-*'
    ```
 
 Report artifacts:
 
-- Names: `dx-reports-check-<platform>`, `dx-reports-test-<platform>`, `dx-reports-build-<platform>` and `dx-reports-coverage-<platform>`. With `invocation_id` set, the name ends in `-<invocation_id>`.
+- Names: `dx-reports-check-<platform>`, `dx-reports-build-<platform>` and `dx-reports-coverage-<platform>`. With `invocation_id` set, the name ends in `-<invocation_id>`.
 - They are kept 3 days.
 - They carry test output and log tails. Treat them like logs.
-- The test and build artifacts also carry `profile-<check>.json`, the `--timings` report.
+- The build artifact also carries `profile-build.json`, the `--timings` report.
 - `dx-profiles-checks-<platform>` and `dx-profiles-security-audit-<platform>` hold a Bazel JSON profile and a compact execution log (`.execlog.zst`) for each Bazel call inside dx. The execution log shows which actions ran and which hit the cache. They upload even when the job is cancelled or times out; open one in `chrome://tracing` or [Perfetto](https://ui.perfetto.dev) to see where the time went.
 
 On a pull request from the same repository, each platform posts a summary comment. It shows coverage, cache hit rate, wall time and critical path. Pull requests from forks get the job summary only.

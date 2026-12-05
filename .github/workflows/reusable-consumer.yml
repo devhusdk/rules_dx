@@ -9,7 +9,7 @@ on:
         default: ""
         type: string
       affected_on_pr:
-        description: "On pull_request events, run check --coverage and build with --affected; check then runs the affected tests under coverage and applies the dx.toml [coverage] minimums, so the separate test and coverage steps are skipped. Push and merge_group events keep //... ."
+        description: "On pull_request events, run check --coverage and build with --affected; Every event runs check --coverage, which runs the tests once under coverage and applies the dx.toml [coverage] minimums, so there is no separate test or coverage step. Push and merge_group events keep //... ."
         required: false
         default: true
         type: boolean
@@ -251,6 +251,7 @@ jobs:
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
           set -o pipefail
           failed=0
+          check_ran_tests=false
           bazel build "$@" @rules_dx//dx/launch:dx
           built="$(bazel cquery "$@" --output=files @rules_dx//dx/launch:dx | grep -v '\.pdb$' | head -n 1)"
           built="$(bazel info execution_root)/$built"
@@ -276,8 +277,8 @@ jobs:
                 if [ "$DX_AFFECTED" = "true" ]; then scope='--affected'; fi
                 ;;
             esac
-            if [ "$id" = "test" ] && [ "$scope" = --affected ]; then
-              echo "test: skipped, check --affected ran the affected tests" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$id" = "test" ] && [ "$check_ran_tests" = true ]; then
+              echo "test: skipped, check --coverage ran the tests" >> "$GITHUB_STEP_SUMMARY"
               continue
             fi
             reports="${RUNNER_TEMP:-/tmp}/dx-reports/$id"
@@ -290,8 +291,9 @@ jobs:
               args+=(--report "${token%%=*}=$reports/${token#*=}")
             done
             coverage=false
-            if [ "$id" = check ] && [ "$scope" = --affected ]; then
+            if [ "$id" = check ]; then
               coverage=true
+              check_ran_tests=true
               covreports="${RUNNER_TEMP:-/tmp}/dx-reports/coverage"
               mkdir -p "$covreports"
               args+=(--coverage --report "lcov=$covreports/coverage.lcov")
@@ -382,20 +384,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 3
       - name: Check the upload holds no secret
-        id: scan-test
-        if: ${{ always() && env.DX_AFFECTED != 'true' && contains(needs.validate.outputs.checks, '"id":"test"') }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@bc34dc821bd34f237c54ec29b4ef85b0e5c2f800 # main
-        with:
-          path: ${{ runner.temp }}/dx-reports/test
-      - name: Upload the test reports
-        if: ${{ always() && steps.scan-test.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dx-reports-test-${{ matrix.platform }}${{ needs.validate.outputs.artifact_suffix }}
-          path: ${{ runner.temp }}/dx-reports/test
-          if-no-files-found: warn
-          retention-days: 3
-      - name: Check the upload holds no secret
         id: scan-build
         if: ${{ always() && contains(needs.validate.outputs.checks, '"id":"build"') }}
         uses: devhusdk/rules_dx/.github/actions/assert-no-secret@bc34dc821bd34f237c54ec29b4ef85b0e5c2f800 # main
@@ -417,20 +405,6 @@ jobs:
           inner=()
           for flag in "$@"; do inner+=("--bazel-option=$flag"); done
           bazel run "$@" @rules_dx//dx/launch:dx -- run "${inner[@]}" @rules_dx//dx/launch:dx -- --version
-      - name: Run coverage with the dx.toml minimums
-        if: ${{ always() && env.DX_AFFECTED != 'true' }}
-        env:
-          DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
-        run: |
-          set +e
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          reports="${RUNNER_TEMP:-/tmp}/dx-reports/coverage"
-          mkdir -p "$reports"
-          bazel run "$@" @rules_dx//dx/launch:dx -- coverage --output=json --report "failures=$reports/failures.json" --report "results=$reports/results.json" //... -- "$@" > "$reports/coverage.ndjson"
-          rc=$?
-          echo "$rc" > "${RUNNER_TEMP:-/tmp}"/dx_coverage.rc
-          exit "$rc"
       - name: Check the upload holds no secret
         id: scan-coverage
         if: ${{ always() }}

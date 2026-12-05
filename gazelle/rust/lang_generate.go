@@ -840,6 +840,14 @@ func importsForEdition(tree map[string]*FileFacts, edition, crateRoot string) ta
 				localModules[file+"\x00"+ext.Scope+"\x00"+ext.As] = true
 			}
 		}
+		if edition == "2015" {
+			continue
+		}
+		for _, use := range facts.Uses {
+			if name := usedName(use); name != "" {
+				localModules[file+"\x00"+use.Scope+"\x00"+name] = true
+			}
+		}
 	}
 	for file, facts := range tree {
 		for _, use := range facts.Uses {
@@ -926,6 +934,17 @@ var primitiveTypes = map[string]bool{
 	"u8": true, "u16": true, "u32": true, "u64": true, "u128": true, "usize": true,
 	"i8": true, "i16": true, "i32": true, "i64": true, "i128": true, "isize": true,
 	"f32": true, "f64": true,
+}
+
+func usedName(use UseDecl) string {
+	if use.Glob || strings.HasPrefix(use.Path, "::") {
+		return ""
+	}
+	parts := strings.Split(use.Path, "::")
+	if len(parts) < 2 {
+		return ""
+	}
+	return parts[len(parts)-1]
 }
 
 func useRoot(raw string) string {

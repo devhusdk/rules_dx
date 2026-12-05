@@ -2,7 +2,6 @@
 
 #[cfg(test)]
 mod tests {
-    use super::*;
 
     use consumer_network::prebuilt_guard_test;
 

@@ -2,7 +2,6 @@
 
 #[cfg(test)]
 mod tests {
-    use super::*;
 
 #[test]
 fn the_root_lock_records_no_cc_windows_facts() {

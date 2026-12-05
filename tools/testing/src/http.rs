@@ -1,4 +1,5 @@
-use alloc::sync::{Arc, Mutex};
+use alloc::sync::Arc;
+use std::sync::Mutex;
 use std::io::Result as IoResult;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};

@@ -27,8 +27,8 @@ fn expression_requires_notice(expr: &license_expr::LicenseExpr) -> bool {
         }
         LicenseExpr::With {
             ref base,
-            exception: _exception,
-            text: _text,
+            exception: ref _exception,
+            text: ref _text,
         } => expression_requires_notice(base),
         LicenseExpr::Unknown => false,
     }

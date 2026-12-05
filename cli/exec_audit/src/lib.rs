@@ -248,7 +248,6 @@ impl From<&AuditError> for DxError {
             AuditError::AdvisoryFetch { .. } | AuditError::OfflineRequired { .. } => {
                 Self::infra(message)
             }
-            AuditError::OfflineRequired { set: _, detail: _ } => Self::infra(message),
             AuditError::NoOwningSet { scope: _, sets: _ }
             | AuditError::NotUtf8 { rel: _ }
             | AuditError::AdvisoryUnsupported { set: _ }

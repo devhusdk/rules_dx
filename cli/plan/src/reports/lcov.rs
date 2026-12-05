@@ -1,5 +1,4 @@
 use super::ReportError;
-use std::str;
 
 /// Validate lcov.
 ///

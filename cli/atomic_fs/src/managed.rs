@@ -675,7 +675,7 @@ mod tests {
             fs::set_permissions(&parent, fs::Permissions::from_mode(0o755)).expect("chmod back");
         }
         if dx_test_scratch::running_as_root() {
-            drop(result.expect("root writes through the mode"));
+            result.expect("root writes through the mode");
         } else {
             let err = result.expect_err("a read-only parent is not forced");
             assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);

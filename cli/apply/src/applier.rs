@@ -205,7 +205,7 @@ mod tests {
     use std::collections::HashMap;
     use std::fs::{create_dir_all, read_dir, remove_file};
     #[cfg(unix)]
-    use symlink;
+    use std::os::unix::fs::symlink;
     use std::path::PathBuf;
     use std::sync::{Mutex, MutexGuard};
 

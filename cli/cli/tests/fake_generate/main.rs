@@ -24,7 +24,7 @@ fn gazelle(args: &[String]) -> Result<Option<i32>, String> {
     };
     let Some(target) = args
         .iter()
-        .find(|arg| arg.ends_with("dx:generate") || a.ends_with("dx:generate_check"))
+        .find(|arg| arg.ends_with("dx:generate") || arg.ends_with("dx:generate_check"))
     else {
         return Ok(None);
     };

@@ -49,7 +49,6 @@ pub struct ProjectedFile {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
 /// The projected manifest type.
 #[non_exhaustive]
 pub struct ProjectedManifest {

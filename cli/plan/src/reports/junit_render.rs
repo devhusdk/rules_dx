@@ -1,5 +1,4 @@
 use super::junit_types::{JunitCase, JunitMessage};
-use std::time::Duration;
 
 fn junit_display_name(case: &JunitCase, show_run: bool, show_configuration: bool) -> String {
     let mut parts: Vec<String> = Vec::new();
@@ -157,7 +156,6 @@ pub fn junit_infrastructure_case(detail: &str) -> (String, Vec<JunitCase>) {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
     use super::super::junit_parse::parse_test_xml;
     use super::*;
 

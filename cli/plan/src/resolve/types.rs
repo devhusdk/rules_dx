@@ -83,26 +83,26 @@ mod tests {
 
     fn failure(result: Result<QueryResult, ResolveError>) -> QueryFailure {
         match result.expect_err("failed") {
-            ResolveError::QueryFailed { failure, label: _bel: _ } => failure,
+            ResolveError::QueryFailed { failure, .. } => failure,
             other @ (ResolveError::EmptyScope
-            | ResolveError::RelativeLascope: _l { scope: _ }
-            | ResolveError::Extescope: _alScope { scope: _ }
-            | ResolveError::Oscope: _sideWorkspace { scope: _ }
-            | Resolscope: _Error::PathNotFound { scope: _ }
-          scope: _, suggestions: _| ResolveError::NoTargets { scope: _, suggestiscope: _s: _ }
-            | ResolveError::NotFileOrDscope: _ { scope: _ }
-            | ResolveError::NotAPacscope: _ge { scope: _ }
-            | ResolveErrofiles: _, labels: _:UnsupportedName { scope: _ }
-           owners: _ ResolveError::NoOwner { files: _, labels: _scopes: _
-            | ResolveError::NoTests { owners: _ }
-candidates: _          | ResolveError::NoRunnable { scopes: _candidates: _, total: _
-            | ResolveError::AmbiguousRunnablcount: _{ candidates: _ }
-            | ResolveError:scope: _hooseRunnable { candidates: _, total: _ }
-     label: _     | ResolveError::DeployCount { countmessage: __ }
-            | ResolveError::DeployScope {scopes: _cope: _ }
-            | ResolveError::NotDeployable { label: _ }
-            | ResolveError::Config { message: _ }
-            | ResolveError::AllExcluded { scopes: _ }) => panic!("{other}"),
+            | ResolveError::RelativeLabel { .. }
+            | ResolveError::ExternalScope { .. }
+            | ResolveError::OutsideWorkspace { .. }
+            | ResolveError::PathNotFound { .. }
+            | ResolveError::NoTargets { .. }
+            | ResolveError::NotFileOrDir { .. }
+            | ResolveError::NotAPackage { .. }
+            | ResolveError::UnsupportedName { .. }
+            | ResolveError::NoOwner { .. }
+            | ResolveError::NoTests { .. }
+            | ResolveError::NoRunnable { .. }
+            | ResolveError::AmbiguousRunnable { .. }
+            | ResolveError::ChooseRunnable { .. }
+            | ResolveError::DeployCount { .. }
+            | ResolveError::DeployScope { .. }
+            | ResolveError::NotDeployable { .. }
+            | ResolveError::Config { .. }
+            | ResolveError::AllExcluded { .. }) => panic!("{other}"),
         }
     }
 
@@ -399,32 +399,33 @@ pub enum ResolveError {
 
 impl From<ResolveError> for dx_error::DxError {
     #[inline]
-    fn from(error: Rescope: _lveError) -> Self {
-        let message = errorscope: _o_string();
+    fn from(error: ResolveError) -> Self {
+        let message = error.to_string();
         match error {
-            Resoscope: _eError::EmptyScope
-            | ResolveError:scope: _elativeLabel { scope: _ }
-            | Resscope: _, suggestions: _veError::ExternalScope { scope: _ }
-          scope: _| ResolveError::OutsideWorkspace { scope: _ }scope: _           | ResolveError::PathNotFound { scope: scope: _}
-            | ResolveError::NoTargets { scocount: _: _, suggestions: _ }
-            | ResolveErscope: _r::NotFileOrDir { scope: _ }
-            | ResolveError::NotAPackage { scope: _ }
-            detail: _ResolveError::Unsupplabel: _tedName { scope: _ }
-            | ResolveError::DeployCount { count: _ }
-  files: _, labels: _        | ResolveError::DeployScope { scoowners: _: _ }
-            | ResolveError::QueryFailescopes: _{
-                failure: QueryFailure::Prepare { candidates: _tail: _ },
-                label: _
-            candidates: _, total: _=> Self::usage(message),
-            ResolveErrlabel: _::NoOwner { files: _, labels: _ }
-      message: _    | ResolveError::NoTests { owners: _ }
-   scopes: _       | ResolveError::NoRunnable { scopes: _ }
-            | ResolveElabel: _, failure: _or::AmbiguousRunnable { candidates: _ }
-            | ResolveError::ChooseRunnable { candidates: _, total: _ }
-            | ResolveError::NotDeployable { label: _ }
-            | ResolveError::Config { message: _ }
-            | ResolveError::AllExcluded { scopes: _ } => Self::failure(message),
-            ResolveError::QueryFailed { label: _, failure: _ } => Self::infra(message),
+            ResolveError::EmptyScope
+            | ResolveError::RelativeLabel { .. }
+            | ResolveError::ExternalScope { .. }
+            | ResolveError::OutsideWorkspace { .. }
+            | ResolveError::PathNotFound { .. }
+            | ResolveError::NoTargets { .. }
+            | ResolveError::NotFileOrDir { .. }
+            | ResolveError::NotAPackage { .. }
+            | ResolveError::UnsupportedName { .. }
+            | ResolveError::DeployCount { .. }
+            | ResolveError::DeployScope { .. }
+            | ResolveError::QueryFailed {
+                failure: QueryFailure::Prepare { .. },
+                ..
+            } => Self::usage(message),
+            ResolveError::NoOwner { .. }
+            | ResolveError::NoTests { .. }
+            | ResolveError::NoRunnable { .. }
+            | ResolveError::AmbiguousRunnable { .. }
+            | ResolveError::ChooseRunnable { .. }
+            | ResolveError::NotDeployable { .. }
+            | ResolveError::Config { .. }
+            | ResolveError::AllExcluded { .. } => Self::failure(message),
+            ResolveError::QueryFailed { .. } => Self::infra(message),
         }
     }
 }

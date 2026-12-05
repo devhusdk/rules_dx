@@ -751,9 +751,8 @@ mod tests {
         dir_sync_outcome(Ok(())).expect("sync outcome is ok");
         dir_sync_outcome(Err(io::ErrorKind::InvalidInput.into())).expect("sync outcome is ok");
         dir_sync_outcome(Err(io::ErrorKind::Unsupported.into())).expect("sync outcome is ok");
-        let failed = drop(
-            dir_sync_outcome(Err(io::ErrorKind::Other.into())).expect_err("other errors stay"),
-        );
+        let failed =
+            dir_sync_outcome(Err(io::ErrorKind::Other.into())).expect_err("other errors stay");
         assert_eq!(failed.kind(), io::ErrorKind::Other);
     }
 

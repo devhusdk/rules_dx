@@ -82,11 +82,7 @@ fn every_broken_entry_is_reported_with_its_name() {
         assert!(
             matches!(
                 error,
-                FetchError::BadEntryJson {
-                    family: _family,
-                    name: _name,
-                    detail: _detail
-                }
+                FetchError::BadEntryJson { .. }
             ),
             "{body:?}: {error}"
         );
@@ -97,11 +93,7 @@ fn every_broken_entry_is_reported_with_its_name() {
         assert!(
             matches!(
                 error,
-                FetchError::BadEntry {
-                    family: _family,
-                    name: _name,
-                    detail: _detail
-                }
+                FetchError::BadEntry { .. }
             ),
             "{body:?}: {error}"
         );

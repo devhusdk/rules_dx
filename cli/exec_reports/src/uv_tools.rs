@@ -1,5 +1,6 @@
 use crate::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
 use dx_update::backend::UvClosure;
+use std::path::Path;
 
 /// Configured uv closure.
 #[inline]

@@ -37,7 +37,7 @@ mod tests {
                 dir: dir.to_owned(),
                 upgrade: Vec::new(),
             },
-            &Powershell,
+            &Powershell::default(),
             archives,
         )
     }

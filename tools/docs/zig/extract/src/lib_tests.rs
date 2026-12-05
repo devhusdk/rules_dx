@@ -19,14 +19,11 @@ const DUMP: &str = r#"{"schema":1,"files":[
   {"name":"nope","public":true,"kind":"fn","doc":"","line":1,"signature":"pub fn nope() void"}]}]}"#;
 
 fn sources() -> Vec<Source> {
-    ["geometry", "shapes", "unused"]
+    let manifest: String = ["geometry", "shapes", "unused"]
         .iter()
-        .map(|name| Source {
-            exec_path: format!("src/{name}.zig"),
-            generated: false,
-            rel: format!("lib/src/{name}.zig"),
-        })
-        .collect()
+        .map(|name| format!("src/{name}.zig\tlib/src/{name}.zig\t0\n"))
+        .collect();
+    tool::parse_sources(&manifest).expect("sources")
 }
 
 fn shard(config: &str) -> DocIr {

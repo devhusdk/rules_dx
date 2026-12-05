@@ -5,6 +5,7 @@ use dx_ecosystems::Language;
 use dx_error::DxError;
 use std::env;
 use std::ffi::OsString;
+use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -70,12 +71,8 @@ struct Cli {
 // LCOV_EXCL_STOP - reason: end clap schema, issue: 1055
 
 fn emit(out: &str, err: &str) {
-    if !out.is_empty() {
-        print!("{out}");
-    }
-    if !err.is_empty() {
-        eprint!("{err}");
-    }
+    let _stdout: io::Result<()> = io::stdout().lock().write_all(out.as_bytes());
+    let _stderr: io::Result<()> = io::stderr().lock().write_all(err.as_bytes());
 }
 
 // LCOV_EXCL_START - reason: process shim, issue: 1055

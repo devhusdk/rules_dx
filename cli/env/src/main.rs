@@ -112,10 +112,10 @@ fn run() -> Result<(), DxError> {
         Err(error) => return Err(usage_error(error.message())),
     };
     let cwd = dx_process::current_directory().unwrap_or_else(|_| PathBuf::from("."));
-    let start = match workspace {
-        Some(dir) => dx_process::resolve_override_display(Path::new(&dir), &cwd),
-        None => dx_process::workspace_start(&cwd),
-    };
+    let start = workspace.map_or_else(
+        || dx_process::workspace_start(&cwd),
+        |dir| dx_process::resolve_override_display(Path::new(&dir), &cwd),
+    );
     let (staged_bin, metadata) = if let (Some(bin), Some(meta)) = (bin_arg, metadata_arg) {
         (PathBuf::from(bin), PathBuf::from(meta))
     } else {

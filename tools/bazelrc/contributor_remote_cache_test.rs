@@ -12,7 +12,7 @@ mod tests {
     use std::path::Path;
     use std::process;
     use std::thread;
-    use std::time::Duration;
+    use core::time::Duration;
     use std::time::Instant;
     use std::time::SystemTime;
     use std::time::UNIX_EPOCH;

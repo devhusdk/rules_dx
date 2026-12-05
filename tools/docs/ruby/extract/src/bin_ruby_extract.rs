@@ -1,3 +1,5 @@
+//! Command-line entry point for the Ruby documentation extractor.
+
 use std::env;
 use std::io::{self, Write as _};
 use std::process;

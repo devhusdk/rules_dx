@@ -56,7 +56,7 @@ mod tests {
             } else {
                 key
             };
-            let _unused = command.env(name, value);
+            let _with_env = command.env(name, value);
         }
         let done = command.output().expect("run node");
         let mut output = String::from_utf8_lossy(&done.stdout).into_owned();
@@ -234,7 +234,7 @@ mod tests {
             .env("GITHUB_ENV", &github_env);
         keep_system_vars(&mut command);
         for &(key, value) in env {
-            let _unused = command.env(key, value);
+            let _with_env = command.env(key, value);
         }
         let done = command.output().expect("run node");
         let mut output = String::from_utf8_lossy(&done.stdout).into_owned();

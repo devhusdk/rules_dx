@@ -1,10 +1,10 @@
 //! Builds release directory trees.
 
-use dx_error::stdio::eprint_line;
-
 mod tree;
 #[cfg(test)]
 mod tree_tests;
+
+use dx_error::stdio::eprint_line;
 
 /// Runs the release tree steps and returns the process exit code.
 #[inline]

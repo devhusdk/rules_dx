@@ -187,7 +187,7 @@ mod tests {
         for (condition, expected) in PLATFORM_CONDITIONS {
             let actual = resolved
                 .iter()
-                .find(|&(name, _)| name == condition)
+                .find(|entry| entry.0 == condition)
                 .map_or_else(
                     || panic!("{LOCKFILE} records no {condition} condition"),
                     |entry| entry.1.as_slice(),

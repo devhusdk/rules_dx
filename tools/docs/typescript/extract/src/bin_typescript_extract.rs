@@ -17,7 +17,7 @@ fn main() {
         .unwrap_or_default();
         process::exit(EXIT_USAGE);
     }
-    let args: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
-    process::exit(dx_docs_typescript_extract::run_process(&args));
+    let rest: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
+    process::exit(dx_docs_typescript_extract::run_process(&rest));
 }
 // LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517

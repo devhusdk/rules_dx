@@ -128,7 +128,7 @@ impl Error for DotnetExtractError {
         self.source()
     }
 
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 

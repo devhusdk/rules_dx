@@ -76,7 +76,8 @@ fn an_empty_runner_temp_renders_unknown_and_not_run() {
 
 #[test]
 fn every_required_flag_is_required() {
-    Cli::try_parse_from(["coverage_summary", "--platform", "x"]).unwrap_err();
+    let error = Cli::try_parse_from(["coverage_summary", "--platform", "x"]).unwrap_err();
+    assert_eq!(error.kind(), clap::error::ErrorKind::MissingRequiredArgument);
 }
 
 #[test]

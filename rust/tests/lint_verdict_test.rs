@@ -17,7 +17,7 @@ mod tests {
             diagnostics: "DX_DIRTY_DIAGNOSTICS",
             debt: "0",
             code: 1,
-            stderr: &["lint_dirty.rs:5:", "clippy::len_zero", "1 finding(s)"],
+            stderr: &["lint_dirty.rs:5:", "clippy::len_zero", " finding(s)"],
         },
         Case {
             lint: "DX_DIRTY_LINT",

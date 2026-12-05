@@ -27,10 +27,10 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let mut workspace = env::var_os("BUILD_WORKING_DIRECTORY")
+    let workspace = env::var_os("BUILD_WORKING_DIRECTORY")
         .map(PathBuf::from)
-        .unwrap_or_default();
-    workspace.push(&dir);
+        .unwrap_or_default()
+        .join(&dir);
     let mut bazel_args: Vec<String> = args.collect();
     for name in ["BAZEL_CONFIG", "BB_ARGS"] {
         let value = env::var(name).unwrap_or_default();

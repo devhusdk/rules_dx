@@ -593,7 +593,7 @@ fn walk_module<'val>(module: &'val Value, package: &str) -> Walker<'val> {
         walked: BTreeSet::new(),
     };
     walker.record(module, package.to_owned(), "");
-    walker.walked.insert(package.to_owned());
+    let _first: bool = walker.walked.insert(package.to_owned());
     walker.walk(module, package);
     loop {
         let next = walker
@@ -604,7 +604,7 @@ fn walk_module<'val>(module: &'val Value, package: &str) -> Walker<'val> {
         let Some((def, Some(path))) = next else {
             break;
         };
-        walker.walked.insert(def.clone());
+        let _fresh: bool = walker.walked.insert(def.clone());
         if let Some(container) = walker.defs.get(&def).copied() {
             walker.walk(container, &path);
         }

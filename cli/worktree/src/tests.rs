@@ -31,7 +31,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time;
 
-use super::host::{DiskSpace, Host, Server, same_path};
+use super::host::{DiskSpace, Host, Processes, Seen, Server, resolved, same_path};
 use super::ops::{self, AddRequest, State};
 use super::pool::{BusyHold, Pool, Who, hold_busy_at};
 
@@ -50,15 +50,18 @@ struct FakeHost {
     disk_cache: Mutex<Option<PathBuf>>,
     disk_calls: Mutex<Vec<PathBuf>>,
     disks: Mutex<Vec<(PathBuf, DiskSpace)>>,
+    doubted: Mutex<Vec<PathBuf>>,
     edit_on_scan: Mutex<Option<PathBuf>>,
     footprint: Mutex<BTreeMap<u32, u64>>,
     idle: Mutex<BTreeMap<u32, Option<bool>>>,
     max_slots: AtomicUsize,
     occupied: Mutex<Vec<PathBuf>>,
+    on_remove: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     probed: Mutex<Vec<bool>>,
     ps_missing: AtomicBool,
     root_scans: AtomicU64,
     roots: Mutex<Vec<PathBuf>>,
+    scans: AtomicU64,
     servers: Mutex<Vec<Server>>,
     shutdown_fails: AtomicBool,
     shutdowns: Mutex<Vec<PathBuf>>,
@@ -110,6 +113,8 @@ impl FakeHost {
             shutdowns: Mutex::new(Vec::new()),
             space: Mutex::new(Vec::new()),
             disks: Mutex::new(Vec::new()),
+            doubted: Mutex::new(Vec::new()),
+            scans: AtomicU64::new(0),
             roots: Mutex::new(Vec::new()),
             servers: Mutex::new(Vec::new()),
             disk_calls: Mutex::new(Vec::new()),
@@ -127,6 +132,7 @@ impl FakeHost {
             stopped: Mutex::new(Vec::new()),
             edit_on_scan: Mutex::new(None),
             occupied: Mutex::new(Vec::new()),
+            on_remove: Mutex::new(None),
             max_slots: AtomicUsize::new(24),
         }
     }
@@ -304,16 +310,23 @@ impl Host for FakeHost {
         self.alive.lock().expect("alive").contains(&pid)
     }
 
-    fn process_in(&self, dir: &Path) -> Option<bool> {
+    fn processes(&self) -> Processes {
+        let _unused = self.scans.fetch_add(1, Ordering::SeqCst);
         if self.blind.load(Ordering::SeqCst) {
-            return None;
+            return Processes::unknown();
         }
-        Some(
-            self.occupied
-                .lock()
-                .expect("occupied")
+        let occupied = self.occupied.lock().expect("occupied");
+        let doubted = self.doubted.lock().expect("doubted");
+        Processes::known(
+            occupied
                 .iter()
-                .any(|busy| busy.starts_with(dir)),
+                .map(|path| Seen::Paths(vec![resolved(path)]))
+                .chain(
+                    doubted
+                        .iter()
+                        .map(|path| Seen::Unknown(Some(resolved(path)))),
+                )
+                .collect(),
         )
     }
 
@@ -323,6 +336,10 @@ impl Host for FakeHost {
 
     fn remove_tree(&self, path: &Path) -> bool {
         self.probe_busy();
+        let pending = self.on_remove.lock().expect("hook").take();
+        if let Some(hook) = pending {
+            hook();
+        }
         if self.stuck.lock().expect("stuck").contains(path) {
             fs::create_dir_all(path).expect("stuck path");
             return false;
@@ -1501,6 +1518,8 @@ fn add_never_deletes_a_slot_that_is_still_held() {
     host.live(10);
     let me = who("s1", 10);
     let held = ops::add(&pool, &host, &me, &create("feature/h")).expect("h");
+    let spare = ops::add(&pool, &host, &me, &create("feature/s")).expect("s");
+    let _unused = ops::release(&pool, &host, &me, &spare.path, true).expect("release");
     host.max_slots.store(1, Ordering::SeqCst);
     host.advance(10);
     let other = who("s2", 10);
@@ -7440,7 +7459,7 @@ fn a_process_holding_a_file_open_in_a_slot_is_found() {
     let slot = tempfile::tempdir().expect("slot");
     let elsewhere = tempfile::tempdir().expect("elsewhere");
     let host = super::host::SystemHost;
-    assert_ne!(host.process_in(slot.path()), Some(true));
+    assert_ne!(host.processes().inside(slot.path()), Some(true));
     let log = File::create(slot.path().join("out.log")).expect("log");
     let mut child = Command::new("sleep")
         .arg("60")
@@ -7449,9 +7468,167 @@ fn a_process_holding_a_file_open_in_a_slot_is_found() {
         .stdout(log)
         .spawn()
         .expect("spawn");
-    let found = host.process_in(slot.path());
+    let found = host.processes().inside(slot.path());
     child.kill().expect("kill");
     let _unused = child.wait().expect("wait");
     assert_eq!(found, Some(true));
-    assert_ne!(host.process_in(slot.path()), Some(true));
+    assert_ne!(host.processes().inside(slot.path()), Some(true));
+}
+
+#[test]
+fn add_reuses_the_callers_released_slot_and_never_grows_past_the_limit() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _second = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    let _unused = ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    host.max_slots.store(2, Ordering::SeqCst);
+    host.occupy(&first.path.join("src"));
+    let full = ops::add(&pool, &host, &me, &create("feature/c")).expect_err("full");
+    assert_eq!(full.code, "pool_full");
+    assert_eq!(pool.records().len(), 2);
+    assert!(!pool.slot_path(3).exists());
+    host.vacate();
+    let again = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
+    assert_eq!(again.slot, first.slot);
+    assert_eq!(pool.records().len(), 2);
+}
+
+#[test]
+fn add_scans_the_processes_once() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    for name in ["feature/a", "feature/b", "feature/c"] {
+        let added = ops::add(&pool, &host, &me, &create(name)).expect("add");
+        let _unused = ops::release(&pool, &host, &me, &added.path, true).expect("release");
+        host.occupy(&added.path);
+    }
+    host.scans.store(0, Ordering::SeqCst);
+    let added = ops::add(&pool, &host, &me, &create("feature/d")).expect("d");
+    assert_eq!(added.slot, 4);
+    assert_eq!(host.scans.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn prune_doubts_only_the_slot_an_unreadable_process_was_started_from() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (doubted, _) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    let (idle, _) = held_slot_with_base(&fixture, &host, &pool, "feature/b", "s2", 20);
+    host.kill(10);
+    host.kill(20);
+    host.advance(ops::RELEASE_IDLE_SECS);
+    host.doubted
+        .lock()
+        .expect("doubted")
+        .push(doubted.join("sub"));
+    let pruned = ops::prune(&pool, &host, true, false).expect("prune");
+    assert_eq!(released_paths(&pruned), vec![idle]);
+    assert!(slot_held(&pool, &doubted));
+}
+
+#[test]
+fn prune_keeps_the_base_of_a_slot_leased_after_the_plan() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    host.script_disk(&fixture.cache, OK);
+    let me = who("s1", 10);
+    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused = ops::release(&pool, &host, &me, &added.path, true).expect("release");
+    let base = output_base(&roots, "a", &added.path);
+    let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
+    assert_eq!(plan.bases.len(), 1);
+    let mut leased = pool.record(added.slot).expect("record");
+    leased.lease_to(&me);
+    leased.held = true;
+    pool.write(&leased).expect("lease");
+    let lock = pool.lock().expect("lock");
+    let applied = ops::prune_apply(&pool, &host, &plan, &lock).expect("apply");
+    let reasons: Vec<&str> = applied
+        .skipped_bases
+        .iter()
+        .map(|kept| kept.reason)
+        .collect();
+    assert_eq!(reasons, vec!["held"]);
+    assert!(base.exists());
+}
+
+#[test]
+fn an_add_during_a_slot_deletion_waits_for_the_pool() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    host.script_disk(&fixture.cache, OK);
+    let me = who("s1", 10);
+    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused = ops::release(&pool, &host, &me, &added.path, true).expect("release");
+    let base = output_base(&roots, "a", &added.path);
+    let mut racer = pool.clone();
+    racer.lock_wait = Duration::ZERO;
+    let (sender, receiver) = mpsc::channel();
+    *host.on_remove.lock().expect("hook") = Some(Box::new(move || {
+        let other = FakeHost::new();
+        other.live(20);
+        let outcome = ops::add(&racer, &other, &who("s2", 20), &create("feature/b"))
+            .map(|lease| lease.slot)
+            .map_err(|error| error.code);
+        sender.send(outcome).expect("send");
+    }));
+    let applied = ops::prune(&pool, &host, true, true).expect("apply");
+    assert!(
+        applied.skipped_bases.is_empty(),
+        "{:?}",
+        applied.skipped_bases
+    );
+    assert!(!base.exists());
+    assert_eq!(receiver.recv().expect("raced"), Err("pool_busy"));
+    assert!(!slot_held(&pool, &added.path));
+}
+
+#[test]
+fn a_dx_command_waiting_on_the_slot_gate_refuses_once_the_slot_is_released() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, _base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    let slot = pool.slot_of(&path).expect("slot");
+    let seen = pool.record(slot).expect("record");
+    let base = path.parent().expect("pool base").to_path_buf();
+    let released = format!(
+        "slot {slot} at {} was released; run dx worktree add <branch> to lease a slot",
+        base.join(slot.to_string()).display()
+    );
+    let gate = pool.busy_path(slot);
+    let quiet = pool.try_quiet(slot).expect("quiet").expect("free");
+    let (ready_tx, ready) = mpsc::channel();
+    let waiter = thread::spawn(move || {
+        let locked = lease::acquire_shared_at(&gate, Duration::ZERO).is_err();
+        ready_tx.send(locked).expect("ready");
+        hold_busy_at(&base, &seen, Duration::from_secs(60), command_clock)
+            .err()
+            .map(|error| error.message().to_owned())
+    });
+    assert!(
+        ready.recv().expect("ready"),
+        "the command found the gate held"
+    );
+    let mut freed = pool.record(slot).expect("record");
+    freed.free();
+    pool.write(&freed).expect("free");
+    drop(quiet);
+    assert_eq!(waiter.join().expect("waiter"), Some(released));
 }

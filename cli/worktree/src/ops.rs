@@ -12,8 +12,8 @@ use super::WorktreeError;
 use super::cache;
 use super::git;
 use super::host::{
-    DiskSpace, Download, Host, OutputBase, Server, download_used, same_path, scan_downloads,
-    scan_install_bases, scan_output_bases,
+    DiskSpace, Download, Host, MAX_SLOTS_ENV, OutputBase, Server, Snapshot, download_used,
+    same_path, scan_downloads, scan_install_bases, scan_output_bases,
 };
 use super::pool::{Pool, Record, Who};
 
@@ -418,16 +418,28 @@ enum Hold {
     Waiting(&'static str),
 }
 
-fn hold(pool: &Pool, host: &dyn Host, record: &Record) -> Hold {
-    hold_known(pool, host, record, record.held && pool.busy(record.slot))
+fn hold(pool: &Pool, host: &dyn Host, record: &Record, procs: &Snapshot<'_>) -> Hold {
+    hold_known(
+        pool,
+        host,
+        record,
+        record.held && pool.busy(record.slot),
+        procs,
+    )
 }
 
-fn hold_known(pool: &Pool, host: &dyn Host, record: &Record, busy: bool) -> Hold {
+fn hold_known(
+    pool: &Pool,
+    host: &dyn Host,
+    record: &Record,
+    busy: bool,
+    procs: &Snapshot<'_>,
+) -> Hold {
     if !record.held {
         return Hold::Free;
     }
     let path = pool.slot_path(record.slot);
-    if busy || holder_alive(host, record) || host.process_in(&path) == Some(true) {
+    if busy || holder_alive(host, record) || procs.inside(&path) == Some(true) {
         return Hold::Alive;
     }
     if !matches!(git::dirty(&path, &|| host.interrupted()), Ok(false)) {
@@ -452,6 +464,7 @@ fn surplus_slots(
     host: &dyn Host,
     records: &[Record],
     limit: &SurplusLimit,
+    procs: &Snapshot<'_>,
 ) -> Vec<u32> {
     let max = host.max_slots();
     if max == 0 {
@@ -474,19 +487,19 @@ fn surplus_slots(
         if picked.len() == want || host.interrupted().is_some() {
             break;
         }
-        if deletable(pool, host, record) {
+        if deletable(pool, host, record, procs) {
             picked.push(record.slot);
         }
     }
     picked
 }
 
-fn deletable(pool: &Pool, host: &dyn Host, record: &Record) -> bool {
+fn deletable(pool: &Pool, host: &dyn Host, record: &Record, procs: &Snapshot<'_>) -> bool {
     if record.held || record.broken {
         return false;
     }
     let path = pool.slot_path(record.slot);
-    if pool.busy(record.slot) || host.process_in(&path) == Some(true) {
+    if pool.busy(record.slot) || procs.inside(&path) == Some(true) {
         return false;
     }
     let stop = || host.interrupted();
@@ -507,6 +520,7 @@ fn delete_surplus(pool: &Pool, host: &dyn Host, keep: u32, low_disk: bool) {
             low_disk,
             total,
         },
+        &Snapshot::new(host),
     );
     if picked.is_empty() {
         return;
@@ -515,18 +529,19 @@ fn delete_surplus(pool: &Pool, host: &dyn Host, keep: u32, low_disk: bool) {
         return;
     };
     let bases = scan_output_bases(&host.output_roots(&host.servers()));
+    let procs = Snapshot::new(host);
     for slot in picked {
         let Some(record) = pool.record(slot) else {
             continue;
         };
-        if slot != keep && deletable(pool, host, &record) {
+        if slot != keep && deletable(pool, host, &record, &procs) {
             drop(delete_slot(pool, host, slot, &bases));
         }
     }
 }
 
-fn reclaimable(pool: &Pool, host: &dyn Host, record: &Record) -> bool {
-    matches!(hold(pool, host, record), Hold::Reclaimable)
+fn reclaimable(pool: &Pool, host: &dyn Host, record: &Record, procs: &Snapshot<'_>) -> bool {
+    matches!(hold(pool, host, record, procs), Hold::Reclaimable)
 }
 
 fn describe_holder(pool: &Pool, host: &dyn Host, record: &Record) -> String {
@@ -846,7 +861,7 @@ fn held_branch(
             warnings: core::mem::take(warnings),
         }));
     }
-    let held = hold(pool, host, record);
+    let held = hold(pool, host, record, &Snapshot::new(host));
     stop_check(host)?;
     if !matches!(held, Hold::Reclaimable) {
         let mut message = format!(
@@ -901,6 +916,7 @@ fn choose<'life_a>(
     skip: &[u32],
     takeover: Option<&'life_a Record>,
 ) -> Result<Choice<'life_a>, WorktreeError> {
+    let procs = Snapshot::new(host);
     let mut guard = None;
     let mut free: Vec<&Record> = records
         .iter()
@@ -910,13 +926,15 @@ fn choose<'life_a>(
     let mut reclaimed = takeover.is_some();
     let mut chosen = takeover;
     if chosen.is_none() {
-        let vacant = |record: &Record| host.process_in(&pool.slot_path(record.slot)) != Some(true);
+        let vacant = |record: &Record| procs.inside(&pool.slot_path(record.slot)) != Some(true);
         chosen = first_quiet(pool, &free, &mut guard, &vacant)?;
     }
     if chosen.is_none() {
         let mut candidates: Vec<&Record> = records
             .iter()
-            .filter(|record| !skip.contains(&record.slot) && reclaimable(pool, host, record))
+            .filter(|record| {
+                !skip.contains(&record.slot) && reclaimable(pool, host, record, &procs)
+            })
             .collect();
         stop_check(host)?;
         rank(&mut candidates, branch, digest);
@@ -928,6 +946,23 @@ fn choose<'life_a>(
         record: chosen,
         reclaimed,
     })
+}
+
+fn pool_room(host: &dyn Host, records: &[Record], stale: &[u32]) -> Result<(), WorktreeError> {
+    let max = host.max_slots();
+    let kept = records
+        .iter()
+        .filter(|record| !record.broken && !stale.contains(&record.slot))
+        .count();
+    if max == 0 || kept < max {
+        return Ok(());
+    }
+    Err(WorktreeError::refused(
+        "pool_full",
+        &format!(
+            "all {kept} slots are held or in use and {MAX_SLOTS_ENV} is {max}; release a slot with `dx worktree release`, or raise {MAX_SLOTS_ENV}"
+        ),
+    ))
 }
 
 fn stale_slots(records: &[Record], chosen: Option<&Record>, now: u64) -> Vec<u32> {
@@ -1102,6 +1137,9 @@ fn lease_once(
     let chosen = choice.record;
     let reclaimed = choice.reclaimed;
     let stale = stale_slots(&records, chosen, now);
+    if chosen.is_none() {
+        pool_room(host, &records, &stale)?;
+    }
     let slot = chosen.map_or_else(|| pool.next_slot(&records), |record| record.slot);
     let fresh = chosen.is_none();
     if fresh {
@@ -1533,7 +1571,10 @@ fn release_locked(
     };
     let reclaimable = force
         || record.held_by(who)
-        || matches!(hold_known(pool, host, &record, false), Hold::Reclaimable);
+        || matches!(
+            hold_known(pool, host, &record, false, &Snapshot::new(host)),
+            Hold::Reclaimable
+        );
     stop_check(host)?;
     if !reclaimable {
         return Err(WorktreeError::usage(
@@ -1837,6 +1878,7 @@ fn prunable_slots(pool: &Pool, host: &dyn Host, records: &[Record], disk: bool) 
                     .filter(|record| !record.broken && !prunable.contains(&record.slot))
                     .count(),
             },
+            &Snapshot::new(host),
         );
         for number in surplus {
             if !prunable.contains(&number) {
@@ -1858,10 +1900,11 @@ fn slot_rows(
 ) -> Result<(Vec<Row>, u64), WorktreeError> {
     let mut rows = Vec::new();
     let mut slot_disk = 0;
+    let procs = Snapshot::new(host);
     for record in records {
         let path = pool.slot_path(record.slot);
         let busy = pool.busy(record.slot);
-        let held = hold_known(pool, host, &record, record.held && busy);
+        let held = hold_known(pool, host, &record, record.held && busy, &procs);
         stop_check(host)?;
         let state = match held {
             Hold::Free => State::Free,
@@ -2184,6 +2227,7 @@ fn idle_releasable(
     servers: &[Server],
     bases: &[OutputBase],
     record: &Record,
+    procs: &Snapshot<'_>,
 ) -> bool {
     let path = pool.slot_path(record.slot);
     let idle = host
@@ -2196,7 +2240,7 @@ fn idle_releasable(
     };
     record.held
         && idle >= limit
-        && host.process_in(&path) == Some(false)
+        && procs.inside(&path) == Some(false)
         && matches!(git::dirty(&path, &|| host.interrupted()), Ok(false))
         && matches!(git::unpushed(&path, &|| host.interrupted()), Ok(0))
 }
@@ -2208,10 +2252,11 @@ fn plan_releases(
     bases: &[OutputBase],
 ) -> Result<Vec<PruneRelease>, WorktreeError> {
     let mut releases = Vec::new();
+    let procs = Snapshot::new(host);
     for record in pool.records() {
         if !record.held
             || pool.busy(record.slot)
-            || !idle_releasable(pool, host, servers, bases, &record)
+            || !idle_releasable(pool, host, servers, bases, &record, &procs)
         {
             continue;
         }
@@ -2458,7 +2503,7 @@ fn release_idle(
     };
     let servers = host.servers();
     let bases = scan_output_bases(&host.output_roots(&servers));
-    if !idle_releasable(pool, host, &servers, &bases, &record) {
+    if !idle_releasable(pool, host, &servers, &bases, &record, &Snapshot::new(host)) {
         return Ok(Some("in use"));
     }
     free_held(pool, host, &record)?;

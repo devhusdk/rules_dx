@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use quality_adapter::commands::{self, Invocation};
 use quality_adapter::exec::{self, ChildOutput, MirrorFile, Scratch};
 use quality_adapter::launch;
+use quality_exec::launcher;
 use quality_exec::schema::Run;
 
 use crate::RunnerError;
@@ -127,7 +128,7 @@ fn own_runfiles_env(binary: &Path) -> Vec<(OsString, OsString)> {
     } else {
         std::env::current_dir().unwrap_or_default().join(binary)
     };
-    quality_exec::launcher::own_runfiles_env(&path)
+    launcher::own_runfiles_env(&path)
 }
 
 const ALWAYS_OWN_MANIFEST: &[&str] = &["pydoclint", "rst2html"];

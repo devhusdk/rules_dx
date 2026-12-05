@@ -29,8 +29,8 @@ fn list(files: &[String]) -> io::Result<i32> {
             .parent()
             .ok_or_else(|| io::Error::other("file has no parent"))?;
         let mut names = Vec::new();
-        for entry in fs::read_dir(dir)? {
-            let entry = entry?;
+        for listed in fs::read_dir(dir)? {
+            let entry = listed?;
             names.push(format!(
                 "{}:{}",
                 entry.file_name().to_string_lossy(),

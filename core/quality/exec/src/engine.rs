@@ -1,7 +1,9 @@
-use crate::{launcher, replaced};
-use crate::schema::{Capture, Command, Convergence, FILES, Fix, Plan, Run, SCRATCH, Stage};
+use crate::schema::{
+    Capture, Command, Convergence, FILE_DIRS, FILES, Fix, Plan, Run, SCRATCH, Stage,
+};
 use crate::scratch::Scratch;
 use crate::spawn::{self, Output};
+use crate::{launcher, quoted_parent_dirs, replaced};
 use alloc::collections::btree_map::Entry;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
@@ -53,12 +55,13 @@ impl Engine<'_> {
     ) -> Result<Vec<Vec<usize>>, ExecError> {
         let budget = usize::try_from(budget).unwrap_or(usize::MAX);
         let (head_bytes, head_units) = argv_units(&self.expand(command, root, &[])?);
+        let lists_dirs = command.argv.iter().any(|item| item.contains(FILE_DIRS));
         let mut batches: Vec<Vec<usize>> = Vec::new();
         let mut current: Vec<usize> = Vec::new();
         let mut bytes = head_bytes;
         let mut units = head_units;
         for (index, file) in files.iter().enumerate() {
-            let (one_bytes, one_units) = argv_units(slice::from_ref(file));
+            let (one_bytes, one_units) = file_units(file, lists_dirs);
             let fits = current.is_empty()
                 || (bytes.saturating_add(one_bytes) <= budget
                     && units.saturating_add(one_units) <= budget);
@@ -177,6 +180,9 @@ impl Engine<'_> {
         for item in &command.argv {
             if item == FILES {
                 argv.extend(files.iter().cloned());
+            } else if item.contains(FILE_DIRS) {
+                let dirs = quoted_parent_dirs(files.iter().map(Path::new)).unwrap_or_default();
+                argv.push(item.replace(FILE_DIRS, &dirs).replace(SCRATCH, root));
             } else {
                 argv.push(item.replace(SCRATCH, root));
             }
@@ -272,7 +278,11 @@ impl Engine<'_> {
             fs::read(absolute).map_err(|err| failed(tool, format!("re-read fixed file: {err}")))?;
         let text = String::from_utf8(bytes)
             .map_err(|err| failed(tool, format!("fixed file is not UTF-8: {err}")))?;
-        if fix.cell_sources && Path::new(path).extension().is_some_and(|ext| ext == "ipynb") {
+        if fix.cell_sources
+            && Path::new(path)
+                .extension()
+                .is_some_and(|ext| ext == "ipynb")
+        {
             return quality_notebook::splice_sources(before, &text)
                 .map_err(|err| failed(tool, format!("{path}: {err}")));
         }
@@ -486,6 +496,20 @@ fn path_text(path: &Path) -> Result<String, ExecError> {
     path.to_str()
         .map(str::to_owned)
         .ok_or_else(|| ExecError(format!("path is not UTF-8: {}", path.display())))
+}
+
+/// The argv bytes and UTF-16 units one more file adds to a spawn, counting its directory in a `FILE_DIRS` list.
+pub(crate) fn file_units(file: &str, lists_dirs: bool) -> (usize, usize) {
+    let (bytes, units) = argv_units(&[file.to_owned()]);
+    if !lists_dirs {
+        return (bytes, units);
+    }
+    let quoted = quoted_parent_dirs([Path::new(file)]).unwrap_or_default();
+    let (dir_bytes, dir_units) = argv_units(&[format!("{quoted}, ")]);
+    (
+        bytes.saturating_add(dir_bytes),
+        units.saturating_add(dir_units),
+    )
 }
 
 fn argv_units(argv: &[String]) -> (usize, usize) {

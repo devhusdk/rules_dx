@@ -43,8 +43,8 @@ pub fn own_runfiles_env(program: &Path) -> Vec<(OsString, OsString)> {
     {
         return vec![(OsString::from("RUNFILES_DIR"), tree.into_os_string())];
     }
-    let manifest = manifest_beside(program)
-        .unwrap_or_else(|| with_suffix(program, ".runfiles_manifest"));
+    let manifest =
+        manifest_beside(program).unwrap_or_else(|| with_suffix(program, ".runfiles_manifest"));
     vec![(
         OsString::from("RUNFILES_MANIFEST_FILE"),
         manifest.into_os_string(),

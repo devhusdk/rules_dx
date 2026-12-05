@@ -1,6 +1,9 @@
-use crate::schema::{Capture, Command, Convergence, FILES, Fix, Plan, Run, SCRATCH, Stage};
+use crate::engine::file_units;
+use crate::schema::{
+    Capture, Command, Convergence, FILE_DIRS, FILES, Fix, Plan, Run, SCRATCH, Stage,
+};
 use crate::scratch::Scratch;
-use crate::{execute, launcher, run_cli, spawn};
+use crate::{execute, launcher, quoted_parent_dirs, run_cli, spawn};
 use alloc::collections::BTreeMap;
 use core::time::Duration;
 use std::env;
@@ -8,7 +11,15 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
+use std::sync::{RwLock, RwLockReadGuard};
 use std::time::Instant;
+
+/// Held for reading around every spawn and for writing while a test writes an executable, so no child forked mid-write keeps it open and makes exec fail with ETXTBSY.
+static SPAWNING: RwLock<()> = RwLock::new(());
+
+fn spawning() -> RwLockReadGuard<'static, ()> {
+    SPAWNING.read().expect("spawn lock")
+}
 
 fn fake_tool() -> String {
     let rel = env::var("DX_FAKE_TOOL").expect("DX_FAKE_TOOL");
@@ -39,11 +50,11 @@ fn command(mode: &str) -> Command {
     }
 }
 
-fn running(argv: Vec<String>) -> Option<Command> {
-    Some(Command {
+fn running(argv: Vec<String>) -> Command {
+    Command {
         argv,
         ..command("check")
-    })
+    }
 }
 
 fn stage(files: &[&str], fix: Option<Fix>) -> Stage {
@@ -87,7 +98,10 @@ fn plan(root: &Path, texts: &[(&str, &str)], stages: Vec<Stage>) -> Plan {
 fn run_plan(root: &Path, plan: &Plan) -> Capture {
     let scratch = root.join("scratch");
     fs::create_dir_all(&scratch).expect("scratch parent");
-    let capture = execute(plan, root, &scratch, Duration::from_secs(60)).expect("execute");
+    let capture = {
+        let _spawning = spawning();
+        execute(plan, root, &scratch, Duration::from_secs(60)).expect("execute")
+    };
     assert_eq!(
         fs::read_dir(&scratch).expect("scratch parent").count(),
         0,
@@ -133,7 +147,11 @@ fn check_only_records_the_run_with_scratch_tokens() {
 fn env_templates_expand_the_scratch_root() {
     let root = temp("env_template");
     let mut only = stage(&["a.toml"], None);
-    only.check = running(vec![fake_tool(), "env".to_owned(), "TMPDIR".to_owned()]);
+    only.check = Some(running(vec![
+        fake_tool(),
+        "env".to_owned(),
+        "TMPDIR".to_owned(),
+    ]));
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run")
@@ -258,6 +276,59 @@ fn a_check_budget_splits_the_check_into_batches_in_path_order() {
 }
 
 #[test]
+fn file_dirs_expand_to_the_parents_of_each_spawn() {
+    let root = temp("file_dirs");
+    let mut only = stage(&["a/x.toml", "a/y.toml", "b.toml"], None);
+    only.check = Some(running(vec![
+        fake_tool(),
+        "args".to_owned(),
+        format!("src = [{FILE_DIRS}]"),
+        FILES.to_owned(),
+    ]));
+    let texts = [("a/x.toml", "x"), ("a/y.toml", "y"), ("b.toml", "b")];
+    let sep = MAIN_SEPARATOR;
+    let scratch = |rel: &str| format!("{SCRATCH}{sep}{}", rel.replace('/', &sep.to_string()));
+    let whole = run_plan(&root, &plan(&root, &texts, vec![only]));
+    let [ref run] = *whole.runs.as_slice() else {
+        panic!("one run: {:?}", whole.runs)
+    };
+    assert_eq!(
+        run.args,
+        vec![
+            "args".to_owned(),
+            format!("src = ['{SCRATCH}', '{}']", scratch("a")),
+            scratch("a/x.toml"),
+            scratch("a/y.toml"),
+            scratch("b.toml"),
+        ]
+    );
+}
+
+#[test]
+fn a_file_counts_its_listed_directory_against_the_budget() {
+    let file = "/r/a/x.toml";
+    let alone = file.len() + 1;
+    assert_eq!(file_units(file, false), (alone, alone));
+    let listed = alone + "'/r/a', ".len() + 1;
+    assert_eq!(file_units(file, true), (listed, listed));
+}
+
+#[test]
+fn quoted_parent_dirs_are_sorted_unique_and_literal_unless_quoted() {
+    let files = [
+        Path::new("/s/it's \"q\"/w.py"),
+        Path::new("/s/b/x.py"),
+        Path::new("top.py"),
+        Path::new("/s/b/z.py"),
+    ];
+    assert_eq!(
+        quoted_parent_dirs(files),
+        Some(r#"'/s/b', "/s/it's \"q\"""#.to_owned())
+    );
+    assert_eq!(quoted_parent_dirs([Path::new("top.py")]), None);
+}
+
+#[test]
 fn a_check_budget_keeps_files_that_fit_in_one_spawn() {
     let root = temp("check_one_batch");
     let mut only = stage(&["a.toml", "b.toml"], None);
@@ -280,12 +351,12 @@ fn context_and_tool_files_are_staged() {
     let schema = root.join("schema.json");
     fs::write(&schema, "s").expect("schema");
     let mut only = stage(&["a.toml"], None);
-    only.check = running(vec![
+    only.check = Some(running(vec![
         fake_tool(),
         "check".to_owned(),
         "${scratch}/cfg/taplo.toml".to_owned(),
         "${scratch}/schema.json".to_owned(),
-    ]);
+    ]));
     only.tool_files = vec![(
         "cfg/taplo.toml".to_owned(),
         config.to_str().expect("utf8").to_owned(),
@@ -314,7 +385,10 @@ fn a_missing_source_is_an_error() {
         "gone.toml".to_owned(),
         root.join("gone").to_str().expect("utf8").to_owned(),
     ));
-    let err = execute(&planned, &root, &root, Duration::from_secs(60)).expect_err("missing");
+    let err = {
+        let _spawning = spawning();
+        execute(&planned, &root, &root, Duration::from_secs(60)).expect_err("missing")
+    };
     assert!(err.0.contains("gone.toml"));
 }
 
@@ -322,9 +396,12 @@ fn a_missing_source_is_an_error() {
 fn a_hung_tool_times_out() {
     let root = temp("timeout");
     let mut only = stage(&["a.toml"], None);
-    only.check = running(vec![fake_tool(), "sleep".to_owned()]);
+    only.check = Some(running(vec![fake_tool(), "sleep".to_owned()]));
     let planned = plan(&root, &[("a.toml", "A")], vec![only]);
-    let err = execute(&planned, &root, &root, Duration::from_millis(200)).expect_err("timeout");
+    let err = {
+        let _spawning = spawning();
+        execute(&planned, &root, &root, Duration::from_millis(200)).expect_err("timeout")
+    };
     assert_eq!(err.0, "fake: spawn: tool timed out after 0s");
 }
 
@@ -337,7 +414,10 @@ fn a_timeout_kills_the_grandchild_that_holds_stdout_open() {
         .map(|value| (OsString::from("SystemRoot"), value))
         .into_iter()
         .collect();
-    let err = spawn::run(&argv, &root, &env, Duration::from_millis(200)).expect_err("timeout");
+    let err = {
+        let _spawning = spawning();
+        spawn::run(&argv, &root, &env, Duration::from_millis(200)).expect_err("timeout")
+    };
     assert_eq!(err.kind(), ErrorKind::TimedOut);
     assert!(
         started.elapsed() < Duration::from_secs(30),
@@ -426,7 +506,11 @@ fn placeholders_hold_the_files_a_fix_spawn_does_not_rewrite() {
     let root = temp("placeholders");
     let mut only = stage(&["a.toml", "b.toml"], Some(fix("list", 0)));
     only.check = None;
-    only.placeholders = vec!["a.toml".to_owned(), "b.toml".to_owned(), "c.toml".to_owned()];
+    only.placeholders = vec![
+        "a.toml".to_owned(),
+        "b.toml".to_owned(),
+        "c.toml".to_owned(),
+    ];
     let mut planned = plan(&root, &[("a.toml", "A"), ("b.toml", "BB")], vec![only]);
     planned.max_rounds = 1;
     let capture = run_plan(&root, &planned);
@@ -446,7 +530,10 @@ fn a_runfiles_command_points_the_program_at_the_tree_beside_it() {
     let name = tool.file_name().expect("tool name").to_owned();
     let copied = root.join("bin").join(&name);
     fs::create_dir_all(root.join("bin")).expect("bin");
-    let _bytes = fs::copy(&tool, &copied).expect("copy tool");
+    let _bytes = {
+        let _writing = SPAWNING.write().expect("spawn lock");
+        fs::copy(&tool, &copied).expect("copy tool")
+    };
     let mut tree_name = name;
     tree_name.push(".runfiles");
     let tree = root.join("bin").join(tree_name);
@@ -534,7 +621,11 @@ fn cli_writes_the_capture() {
     argv.extend(utf8_args(&[&plan_path]));
     argv.push("--capture".to_owned());
     argv.extend(utf8_args(&[&capture_path]));
-    assert_eq!(run_cli(&argv), 0i32);
+    let code = {
+        let _spawning = spawning();
+        run_cli(&argv)
+    };
+    assert_eq!(code, 0i32);
     let capture = Capture::from_json(&fs::read(&capture_path).expect("capture")).expect("parse");
     assert_eq!(capture.runs.len(), 1usize);
     assert_eq!(run_cli(&["--plan".to_owned()]), 1i32);

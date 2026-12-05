@@ -589,17 +589,16 @@ pub(super) fn splices_cells(tool_id: &str) -> bool {
     tool_id == "ruff"
 }
 
-/// The files one fixer spawn rewrites, and the whole stage they belong to.
+/// The files one fixer spawn rewrites; `dirs` stands in for the source roots a fixer otherwise derives from `batch`.
 #[derive(Clone, Copy)]
 pub(super) struct FixFiles<'a> {
     pub batch: &'a [&'a Path],
-    pub scope: &'a [&'a Path],
+    pub dirs: Option<&'a str>,
 }
 
 struct FixCall<'a> {
     backend: &'a RealBackend,
     route: Route,
-    scope: &'a [&'a Path],
     tool: &'a RealTool,
     tool_id: &'a str,
 }
@@ -615,7 +614,6 @@ fn run_batches(
     let FixCall {
         backend,
         route,
-        scope,
         tool,
         tool_id,
     } = *call;
@@ -629,7 +627,7 @@ fn run_batches(
         session.stage(current, batch_targets)?;
         let files = FixFiles {
             batch: &batch,
-            scope,
+            dirs: None,
         };
         let outcome = backend.spawn_fix(route, tool_id, tool, files, &session.scratch, names)?;
         match outcome {
@@ -659,7 +657,7 @@ fn run_batches(
                         tool,
                         FixFiles {
                             batch: &alone,
-                            scope,
+                            dirs: None,
                         },
                         &session.scratch,
                         names,
@@ -809,32 +807,18 @@ impl<'a> FixSession<'a> {
                     .into_owned()
             })
             .collect();
-        let mut staged = Vec::with_capacity(stage.source_paths.len());
-        for path in &stage.source_paths {
-            staged.push(
-                session
-                    .scratch
-                    .resolve(Path::new(path))
-                    .map_err(|err| execution(tool_id, format!("scratch file: {err}")))?,
-            );
-        }
-        let scope: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
         let refs: Vec<&Path> = absolute.iter().map(PathBuf::as_path).collect();
         let batches = if SINGLE_FILE_FIXERS.contains(&tool_id) {
             refs.iter().map(|file| vec![*file]).collect()
         } else {
             commands::plan_invocation_batches(&refs, |batch| {
-                let files = FixFiles {
-                    batch,
-                    scope: &scope,
-                };
+                let files = FixFiles { batch, dirs: None };
                 backend.fix_invocation(route, tool_id, tool, files, &session.scratch)
             })?
         };
         let call = FixCall {
             backend,
             route,
-            scope: &scope,
             tool,
             tool_id,
         };
@@ -1127,13 +1111,13 @@ impl RealBackend {
             "ruff" => {
                 let cwd_rel = Self::cwd_rel(tool_id, tool.config_rel.as_deref());
                 Ok(if format {
-                    commands::ruff_format_fix(&tool.binary, refs, files.scope, config, &cwd_rel)
+                    commands::ruff_format_fix(&tool.binary, refs, config, files.dirs, &cwd_rel)
                 } else {
                     commands::ruff_fix(
                         &tool.binary,
                         refs,
-                        files.scope,
                         config,
+                        files.dirs,
                         &cwd_rel,
                         self.unsafe_fixes,
                     )

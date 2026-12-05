@@ -290,29 +290,28 @@ fn lychee_check_is_offline_and_rooted_in_the_scratch() {
 }
 
 #[test]
-fn ruff_src_override_covers_the_whole_scope_in_every_batch() {
-    let first = Path::new("/scratch/a/x.py");
-    let second = Path::new("/scratch/b/y.py");
-    let batch = ruff_check(Path::new(BIN), &[first], &[first, second], None, "");
-    assert_argv(
-        &batch,
-        &["check", "--isolated"],
-        &[("--config", "src = [\"/scratch/a\", \"/scratch/b\"]")],
+fn ruff_src_takes_a_given_dir_list_over_the_batch() {
+    let file = Path::new("/scratch/a/x.py");
+    let given = ruff_check(Path::new(BIN), &[file], None, Some("${dirs}"), "");
+    assert_argv(&given, &["--isolated"], &[("--config", "src = [${dirs}]")]);
+    let configured = ruff_format_fix(
+        Path::new(BIN),
+        &[file],
+        Some(Path::new("/s/r.toml")),
+        Some("${dirs}"),
+        "",
     );
-    assert_eq!(batch.argv.last().map(OsString::as_os_str), Some(first.as_os_str()));
-    let other = ruff_check(Path::new(BIN), &[second], &[first, second], None, "");
-    let head = |invocation: &Invocation| {
-        let mut argv = argv_strings(invocation);
-        argv.pop();
-        argv
-    };
-    assert_eq!(head(&batch), head(&other));
+    assert!(
+        !argv_strings(&configured)
+            .iter()
+            .any(|arg| arg.contains("${dirs}"))
+    );
 }
 
 #[test]
 fn ruff_check_is_hermetic_and_config_explicit() {
     let file = Path::new("/scratch/a.py");
-    let bare = ruff_check(Path::new(BIN), &[file], &[file], None, "");
+    let bare = ruff_check(Path::new(BIN), &[file], None, None, "");
     assert_argv(
         &bare,
         &[
@@ -322,7 +321,7 @@ fn ruff_check_is_hermetic_and_config_explicit() {
             "--no-respect-gitignore",
         ],
         &[
-            ("--config", "src = [\"/scratch\"]"),
+            ("--config", "src = ['/scratch']"),
             ("--output-format", "json"),
         ],
     );
@@ -330,8 +329,8 @@ fn ruff_check_is_hermetic_and_config_explicit() {
     let hinted = ruff_check(
         Path::new(BIN),
         &[file],
-        &[file],
         Some(Path::new("/scratch/r.toml")),
+        None,
         "services/api",
     );
     assert_eq!(hinted.cwd_rel, "services/api");
@@ -346,15 +345,15 @@ fn ruff_check_is_hermetic_and_config_explicit() {
 #[test]
 fn ruff_fix_and_format_shapes() {
     let file = Path::new("/scratch/a.py");
-    let fix = ruff_fix(Path::new(BIN), &[file], &[file], None, "a", false);
+    let fix = ruff_fix(Path::new(BIN), &[file], None, None, "a", false);
     assert_eq!(fix.cwd_rel, "a");
     assert!(argv_strings(&fix).contains(&"--fix".to_owned()));
     assert!(!argv_strings(&fix).contains(&"--output-format".to_owned()));
     assert!(!argv_strings(&fix).contains(&"--unsafe-fixes".to_owned()));
-    let unsafe_fix = ruff_fix(Path::new(BIN), &[file], &[file], None, "a", true);
+    let unsafe_fix = ruff_fix(Path::new(BIN), &[file], None, None, "a", true);
     assert!(argv_strings(&unsafe_fix).contains(&"--fix".to_owned()));
     assert!(argv_strings(&unsafe_fix).contains(&"--unsafe-fixes".to_owned()));
-    let check = ruff_format_check(Path::new(BIN), &[file], &[file], None, "b");
+    let check = ruff_format_check(Path::new(BIN), &[file], None, None, "b");
     assert_eq!(check.cwd_rel, "b");
     assert_argv(
         &check,
@@ -366,11 +365,17 @@ fn ruff_fix_and_format_shapes() {
             "--check",
         ],
         &[
-            ("--config", "src = [\"/scratch\"]"),
+            ("--config", "src = ['/scratch']"),
             ("--output-format", "json"),
         ],
     );
-    let fix_fmt = ruff_format_fix(Path::new(BIN), &[file], &[file], Some(Path::new("/s/r.toml")), "c");
+    let fix_fmt = ruff_format_fix(
+        Path::new(BIN),
+        &[file],
+        Some(Path::new("/s/r.toml")),
+        None,
+        "c",
+    );
     assert_eq!(fix_fmt.cwd_rel, "c");
     assert!(argv_strings(&fix_fmt).contains(&"format".to_owned()));
     assert!(!argv_strings(&fix_fmt).contains(&"--check".to_owned()));

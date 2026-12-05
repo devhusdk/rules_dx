@@ -10,6 +10,8 @@ pub const SCHEMA_VERSION: u64 = 3;
 pub const SCRATCH: &str = "${scratch}";
 /// An argv element that expands to the scratch paths of the files one spawn reads.
 pub const FILES: &str = "${files}";
+/// Expands inside an argv element to the quoted parent directories of the files one spawn reads.
+pub const FILE_DIRS: &str = "${file_dirs}";
 
 /// A malformed plan or capture.
 #[derive(Debug, Clone, PartialEq, Eq)]

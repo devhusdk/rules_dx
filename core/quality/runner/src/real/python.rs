@@ -23,7 +23,6 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let config_ref = call.config;
                 let format = capability == "format";
                 let notebooks = RealBackend::read_notebooks(tool_id, pairs)?;
-                let scope: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
                 let notebook_refs: Vec<(&str, &str)> = notebooks
                     .iter()
                     .map(|known| (known.0.as_str(), known.1.as_str()))
@@ -33,9 +32,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     tool,
                     scratch,
                     pairs,
-                    |files| {
-                        Ok(ruff_check_invocation(tool, format, files, &scope, config_ref))
-                    },
+                    |files| Ok(ruff_check_invocation(tool, format, files, config_ref, None)),
                     |out, names| {
                         if format {
                             parsed(
@@ -101,19 +98,19 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
 ];
 
-/// The ruff check or format check for `files`, with `scope` naming every file the stage checks so each batch sees the same first-party roots.
+/// The ruff check or format check for `files`; `dirs` stands in for the first-party roots ruff otherwise derives from `files`.
 pub(super) fn ruff_check_invocation(
     tool: &RealTool,
     format: bool,
     files: &[&Path],
-    scope: &[&Path],
     config: Option<&Path>,
+    dirs: Option<&str>,
 ) -> Invocation {
     let cwd_rel = RealBackend::cwd_rel("ruff", tool.config_rel.as_deref());
     if format {
-        commands::ruff_format_check(&tool.binary, files, scope, config, &cwd_rel)
+        commands::ruff_format_check(&tool.binary, files, config, dirs, &cwd_rel)
     } else {
-        commands::ruff_check(&tool.binary, files, scope, config, &cwd_rel)
+        commands::ruff_check(&tool.binary, files, config, dirs, &cwd_rel)
     }
 }
 

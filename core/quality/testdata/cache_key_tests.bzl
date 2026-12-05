@@ -13,6 +13,8 @@ _TOML_TYPECHECK = dict(_SHARED, **{str(Label("//config:workspace")): str(Label("
 
 _WORKSPACE = {str(Label(flag)): value for flag, value in TEST_CONFIGS["workspace"].items()}
 
+_DEFAULT = {str(Label(flag)): value for flag, value in TEST_CONFIGS["default"].items()}
+
 _VOLATILE = ["/home/", "/Users/", "/tmp/", "/var/", "execroot", "sandbox"]
 
 def _volatile(text):
@@ -69,7 +71,8 @@ def _exec_key_impl(ctx):
     actions = analysistest.target_under_test(env).actions
     plans = [a for a in actions if a.mnemonic == "DxQualityPlan"]
     parses = [a for a in actions if a.mnemonic == "DxQualityParse"]
-    asserts.equals(env, ["DxQualityPlan"] * ctx.attr.plans, [a.mnemonic for a in plans], "each split shard plans once")
+    shards = sorted([_basenames(a.outputs)[0] for a in actions if a.mnemonic in ["DxQualityPlan", "DxRealQualityFormat", "DxRealQualityLint"]])
+    asserts.equals(env, ["DxQualityPlan"] * ctx.attr.plans, [a.mnemonic for a in plans], "each split shard plans once: %s" % shards)
     asserts.equals(env, len(plans), len(parses), "every plan has one parse")
     for plan in plans:
         plan_file = _basenames(plan.outputs)[0]
@@ -101,18 +104,32 @@ quality_exec_key_family_test = analysistest.make(
     config_settings = _SHARED,
 )
 
-quality_exec_key_python_test = analysistest.make(
+quality_exec_key_python_format_test = analysistest.make(
     _exec_key_impl,
     attrs = {"plans": attr.int(mandatory = True)},
-    extra_target_under_test_aspects = [real_python_format_aspect, real_python_lint_aspect],
-    config_settings = _SHARED,
+    extra_target_under_test_aspects = [real_python_format_aspect],
+    config_settings = _DEFAULT,
 )
 
-quality_exec_key_rust_test = analysistest.make(
+quality_exec_key_python_lint_test = analysistest.make(
     _exec_key_impl,
     attrs = {"plans": attr.int(mandatory = True)},
-    extra_target_under_test_aspects = [real_rust_format_aspect, real_rust_lint_aspect],
-    config_settings = _SHARED,
+    extra_target_under_test_aspects = [real_python_lint_aspect],
+    config_settings = _DEFAULT,
+)
+
+quality_exec_key_rust_format_test = analysistest.make(
+    _exec_key_impl,
+    attrs = {"plans": attr.int(mandatory = True)},
+    extra_target_under_test_aspects = [real_rust_format_aspect],
+    config_settings = _DEFAULT,
+)
+
+quality_exec_key_rust_lint_test = analysistest.make(
+    _exec_key_impl,
+    attrs = {"plans": attr.int(mandatory = True)},
+    extra_target_under_test_aspects = [real_rust_lint_aspect],
+    config_settings = _DEFAULT,
 )
 
 quality_exec_key_workspace_test = analysistest.make(

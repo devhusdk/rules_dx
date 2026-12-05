@@ -712,32 +712,12 @@ pub fn lychee_check(
     assemble(binary, head, files, "")
 }
 
-/// Inline `src` override so sibling modules next to the checked files classify as
-/// first party even though `--isolated` disables config discovery.
-fn ruff_src_override(scope: &[&Path]) -> Option<OsString> {
-    let mut dirs: Vec<String> = scope
-        .iter()
-        .filter_map(|file| file.parent())
-        .map(|dir| dir.to_string_lossy().into_owned())
-        .filter(|dir| !dir.is_empty())
-        .collect();
-    dirs.sort();
-    dirs.dedup();
-    if dirs.is_empty() {
-        return None;
-    }
-    let quoted: Vec<String> = dirs
-        .iter()
-        .map(|dir| format!("\"{}\"", dir.replace('\\', "\\\\").replace('"', "\\\"")))
-        .collect();
-    Some(OsString::from(format!("src = [{}]", quoted.join(", "))))
-}
-
 fn ruff_base(
     binary: &Path,
     subcommand: &str,
     config: Option<&Path>,
-    scope: &[&Path],
+    files: &[&Path],
+    dirs: Option<&str>,
 ) -> Vec<OsString> {
     let mut argv = vec![binary.as_os_str().to_owned(), OsString::from(subcommand)];
     if let Some(path) = config {
@@ -745,9 +725,12 @@ fn ruff_base(
         argv.push(path.as_os_str().to_owned());
     } else {
         argv.push(OsString::from("--isolated"));
-        if let Some(src) = ruff_src_override(scope) {
+        if let Some(list) = dirs
+            .map(str::to_owned)
+            .or_else(|| quality_exec::quoted_parent_dirs(files.iter().copied()))
+        {
             argv.push(OsString::from("--config"));
-            argv.push(src);
+            argv.push(OsString::from(format!("src = [{list}]")));
         }
     }
     argv.extend(RUFF_HERMETIC_TAIL.iter().map(OsString::from));
@@ -757,11 +740,11 @@ fn ruff_base(
 pub fn ruff_check(
     binary: &Path,
     files: &[&Path],
-    scope: &[&Path],
     config: Option<&Path>,
+    dirs: Option<&str>,
     cwd_rel: &str,
 ) -> Invocation {
-    let mut head = ruff_base(binary, RUFF_CHECK_SUBCOMMAND, config, scope);
+    let mut head = ruff_base(binary, RUFF_CHECK_SUBCOMMAND, config, files, dirs);
     head.extend(RUFF_CHECK_TAIL.iter().map(OsString::from));
     assemble(binary, head, files, cwd_rel)
 }
@@ -769,12 +752,12 @@ pub fn ruff_check(
 pub fn ruff_fix(
     binary: &Path,
     files: &[&Path],
-    scope: &[&Path],
     config: Option<&Path>,
+    dirs: Option<&str>,
     cwd_rel: &str,
     unsafe_fixes: bool,
 ) -> Invocation {
-    let mut head = ruff_base(binary, RUFF_CHECK_SUBCOMMAND, config, scope);
+    let mut head = ruff_base(binary, RUFF_CHECK_SUBCOMMAND, config, files, dirs);
     head.extend(RUFF_FIX_TAIL.iter().map(OsString::from));
     if unsafe_fixes {
         head.extend(RUFF_UNSAFE_FIX_TAIL.iter().map(OsString::from));
@@ -785,11 +768,11 @@ pub fn ruff_fix(
 pub fn ruff_format_check(
     binary: &Path,
     files: &[&Path],
-    scope: &[&Path],
     config: Option<&Path>,
+    dirs: Option<&str>,
     cwd_rel: &str,
 ) -> Invocation {
-    let mut head = ruff_base(binary, RUFF_FORMAT_SUBCOMMAND, config, scope);
+    let mut head = ruff_base(binary, RUFF_FORMAT_SUBCOMMAND, config, files, dirs);
     head.extend(RUFF_FORMAT_CHECK_TAIL.iter().map(OsString::from));
     assemble(binary, head, files, cwd_rel)
 }
@@ -798,11 +781,11 @@ pub fn ruff_format_check(
 pub fn ruff_format_fix(
     binary: &Path,
     files: &[&Path],
-    scope: &[&Path],
     config: Option<&Path>,
+    dirs: Option<&str>,
     cwd_rel: &str,
 ) -> Invocation {
-    let head = ruff_base(binary, RUFF_FORMAT_SUBCOMMAND, config, scope);
+    let head = ruff_base(binary, RUFF_FORMAT_SUBCOMMAND, config, files, dirs);
     assemble(binary, head, files, cwd_rel)
 }
 

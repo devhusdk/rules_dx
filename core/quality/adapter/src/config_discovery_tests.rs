@@ -165,7 +165,10 @@ fn table_tail() -> Vec<(&'static str, How)> {
         ("yamllint", Arg(|b, f, c| yamllint_check(b, &[f], Some(c)))),
         ("zanuda", Staged),
         ("zizmor", Staged),
-        ("ruff", Arg(|b, f, c| ruff_check(b, &[f], &[f], Some(c), ""))),
+        (
+            "ruff",
+            Arg(|b, f, c| ruff_check(b, &[f], Some(c), None, "")),
+        ),
     ]
 }
 

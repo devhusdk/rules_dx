@@ -7,16 +7,16 @@ use super::{
     execution, fresh_scratch, launcher_env, reads_own_manifest,
 };
 use alloc::collections::{BTreeSet, VecDeque};
-use quality_exec::schema::{Command, FILES, Fix, Run, SCRATCH, Stage};
+use quality_exec::schema::{Command, FILE_DIRS, FILES, Fix, Run, SCRATCH, Stage};
 use std::ffi::{OsStr, OsString};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-/// What a split check row builds its invocation from: `refs` are the files of one spawn, `scope` every file the stage checks.
+/// What a split check row builds its invocation from: `refs` stands for the files of one spawn and `dirs` for their parent directories.
 struct CheckInput<'a> {
     capability: &'a str,
     config: Option<&'a Path>,
+    dirs: &'a str,
     refs: &'a [&'a Path],
-    scope: &'a [&'a Path],
     scratch_root: &'a Path,
     tool: &'a RealTool,
 }
@@ -43,12 +43,7 @@ const SPLIT_CHECKS: &[SplitCheck] = &[
     },
     SplitCheck {
         id: "jsonnet_lint",
-        invocation: Some(|input| {
-            Ok(commands::jsonnet_lint_check(
-                &input.tool.binary,
-                input.refs,
-            ))
-        }),
+        invocation: Some(|input| Ok(commands::jsonnet_lint_check(&input.tool.binary, input.refs))),
         per_file_on_failure: |_| false,
     },
     SplitCheck {
@@ -79,8 +74,8 @@ const SPLIT_CHECKS: &[SplitCheck] = &[
                 input.tool,
                 input.capability == "format",
                 input.refs,
-                input.scope,
                 input.config,
+                Some(input.dirs),
             ))
         }),
         per_file_on_failure: |_| false,
@@ -165,7 +160,10 @@ impl Replay {
         let mut batches = Vec::new();
         while !rest.is_empty() {
             let run = runs.next().ok_or_else(|| {
-                execution(tool_id, "capture has no run for the remaining files".to_owned())
+                execution(
+                    tool_id,
+                    "capture has no run for the remaining files".to_owned(),
+                )
             })?;
             let mut taken = 0usize;
             for file in rest {
@@ -344,34 +342,24 @@ fn split_stage_in(
     let tool_id = check.id;
     let root = text(tool_id, scratch.root().as_os_str())?;
     let config = backend.config_abs(tool_id, tool, scratch)?;
-    let mut staged: Vec<PathBuf> = Vec::with_capacity(files.len());
-    for path in &files {
-        staged.push(
-            scratch
-                .resolve(Path::new(path))
-                .map_err(|err| execution(tool_id, format!("scratch file: {err}")))?,
-        );
-    }
-    let scope: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
     let refs = [Path::new(FILES)];
     let input = CheckInput {
         capability,
         config: config.as_deref(),
+        dirs: FILE_DIRS,
         refs: &refs,
-        scope: &scope,
         scratch_root: scratch.root(),
         tool,
     };
-    let invocation = check
-        .invocation
-        .map(|build| build(&input))
-        .transpose()?;
+    let invocation = check.invocation.map(|build| build(&input)).transpose()?;
     let fix_files = FixFiles {
         batch: &refs,
-        scope: &scope,
+        dirs: Some(FILE_DIRS),
     };
     let mut placeholders = Vec::new();
-    let fix = match split_fix(backend, tool_id, tool, capability, fix_files, known, scratch)? {
+    let fix = match split_fix(
+        backend, tool_id, tool, capability, fix_files, known, scratch,
+    )? {
         Some(fixer) => {
             let mut fix = Fix::default();
             fix.accept = fixer.accept;

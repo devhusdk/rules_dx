@@ -152,10 +152,7 @@ impl fmt::Display for InventoryError {
                 name,
                 second,
                 version,
-            } => write!(
-                formatter,
-                "inventory: {name}@{version} is listed twice ({first} and {second})"
-            ),
+            } => write_duplicate(formatter, first, name, second, version),
             Self::TextName {
                 name,
                 path,
@@ -190,11 +187,7 @@ impl fmt::Display for InventoryError {
                 label,
                 name,
                 version,
-            } => write!(
-                formatter,
-                "inventory: {name}@{version} ({label}) is not in cargo-bazel-lock.json and its {} declares no license",
-                Ecosystem::Cargo.manifest_name()
-            ),
+            } => write_no_manifest_license(formatter, label, name, version),
             Self::LockJson(source) => {
                 write!(formatter, "inventory: cargo-bazel-lock.json: {source}")
             }
@@ -210,10 +203,7 @@ impl fmt::Display for InventoryError {
                 license,
                 name,
                 version,
-            } => write!(
-                formatter,
-                "inventory: missing-notice-text: {name}@{version} ({license}) ships no LICENSE*/COPYING*/NOTICE* file; add a license.toml [[inventory]] texts entry or exception"
-            ),
+            } => write_missing_notice(formatter, license, name, version),
             Self::InventoryTextMissing { name, url, version } => write!(
                 formatter,
                 "inventory: {name}@{version} license.toml [[inventory]] text {url} is not among the inventory_texts inputs"
@@ -224,21 +214,13 @@ impl fmt::Display for InventoryError {
                 url,
                 version,
                 want,
-            } => write!(
-                formatter,
-                "inventory: {name}@{version} license.toml [[inventory]] text {url} has sha256 {got}, want {want}"
-            ),
+            } => write_text_digest(formatter, got, name, url, version, want),
             Self::InventoryLicense {
                 inventory,
                 license,
                 name,
                 version,
-            } => write!(
-                formatter,
-                "inventory: {name}@{version} license.toml [[inventory]] license {} differs from the declared license {}",
-                quoted(inventory),
-                quoted(license)
-            ),
+            } => write_inventory_license(formatter, inventory, license, name, version),
             Self::Manifest(source) => write!(formatter, "inventory: {source}"),
             Self::Runtimes(source) => write!(formatter, "{source}"),
             Self::Io(source) => write!(formatter, "{source}"),
@@ -246,10 +228,82 @@ impl fmt::Display for InventoryError {
     }
 }
 
+fn write_duplicate(
+    formatter: &mut fmt::Formatter<'_>,
+    first: &str,
+    name: &str,
+    second: &str,
+    version: &str,
+) -> fmt::Result {
+    write!(
+        formatter,
+        "inventory: {name}@{version} is listed twice ({first} and {second})"
+    )
+}
+
+fn write_no_manifest_license(
+    formatter: &mut fmt::Formatter<'_>,
+    label: &str,
+    name: &str,
+    version: &str,
+) -> fmt::Result {
+    write!(
+        formatter,
+        "inventory: {name}@{version} ({label}) is not in cargo-bazel-lock.json and its {} declares no license",
+        Ecosystem::Cargo.manifest_name()
+    )
+}
+
+fn write_missing_notice(
+    formatter: &mut fmt::Formatter<'_>,
+    license: &str,
+    name: &str,
+    version: &str,
+) -> fmt::Result {
+    write!(
+        formatter,
+        "inventory: missing-notice-text: {name}@{version} ({license}) ships no LICENSE*/COPYING*/NOTICE* file; add a license.toml [[inventory]] texts entry or exception"
+    )
+}
+
+fn write_text_digest(
+    formatter: &mut fmt::Formatter<'_>,
+    got: &str,
+    name: &str,
+    url: &str,
+    version: &str,
+    want: &str,
+) -> fmt::Result {
+    write!(
+        formatter,
+        "inventory: {name}@{version} license.toml [[inventory]] text {url} has sha256 {got}, want {want}"
+    )
+}
+
+fn write_inventory_license(
+    formatter: &mut fmt::Formatter<'_>,
+    inventory: &str,
+    license: &str,
+    name: &str,
+    version: &str,
+) -> fmt::Result {
+    write!(
+        formatter,
+        "inventory: {name}@{version} license.toml [[inventory]] license {} differs from the declared license {}",
+        quoted(inventory),
+        quoted(license)
+    )
+}
+
 impl Error for InventoryError {
     #[inline]
     fn cause(&self) -> Option<&dyn Error> {
         self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
     }
 
     #[inline]
@@ -689,7 +743,7 @@ mod tests {
         let wrong = r#"{"schema":"shipped-inventory/v0","crates":[]}"#;
         let error = parse_shipped(wrong).expect_err("schema");
         assert!(
-            matches!(error, InventoryError::Schema { found: _ }),
+            matches!(error, InventoryError::Schema { .. }),
             "{error:?}"
         );
         assert_eq!(
@@ -716,12 +770,7 @@ mod tests {
         assert!(
             matches!(
                 error_third,
-                InventoryError::Duplicate {
-                    first: _,
-                    name: _,
-                    second: _,
-                    version: _
-                }
+                InventoryError::Duplicate { .. }
             ),
             "{error_third:?}"
         );
@@ -987,11 +1036,7 @@ mod tests {
         assert!(
             matches!(
                 error,
-                InventoryError::NoManifestLicense {
-                    label: _,
-                    name: _,
-                    version: _
-                }
+                InventoryError::NoManifestLicense { .. }
             ),
             "{error:?}"
         );
@@ -1007,11 +1052,7 @@ mod tests {
         assert!(
             matches!(
                 error_fourth,
-                InventoryError::Read {
-                    name: _,
-                    source: _,
-                    version: _
-                }
+                InventoryError::Read { .. }
             ),
             "{error_fourth:?}"
         );
@@ -1130,11 +1171,7 @@ expires = "2099-01-01"
         assert!(
             matches!(
                 error,
-                InventoryError::InventoryTextMissing {
-                    name: _,
-                    url: _,
-                    version: _
-                }
+                InventoryError::InventoryTextMissing { .. }
             ),
             "{error:?}"
         );
@@ -1156,13 +1193,7 @@ expires = "2099-01-01"
         assert!(
             matches!(
                 error_second,
-                InventoryError::InventoryTextDigest {
-                    got: _,
-                    name: _,
-                    url: _,
-                    version: _,
-                    want: _
-                }
+                InventoryError::InventoryTextDigest { .. }
             ),
             "{error_second:?}"
         );
@@ -1172,12 +1203,7 @@ expires = "2099-01-01"
         assert!(
             matches!(
                 error_third,
-                InventoryError::InventoryLicense {
-                    inventory: _,
-                    license: _,
-                    name: _,
-                    version: _
-                }
+                InventoryError::InventoryLicense { .. }
             ),
             "{error_third:?}"
         );
@@ -1197,11 +1223,7 @@ expires = "2099-01-01"
         assert!(
             matches!(
                 error_fourth,
-                InventoryError::EmptyText {
-                    name: _,
-                    text: _,
-                    version: _
-                }
+                InventoryError::EmptyText { .. }
             ),
             "{error_fourth:?}"
         );
@@ -1211,11 +1233,7 @@ expires = "2099-01-01"
         assert!(
             matches!(
                 error_fifth,
-                InventoryError::MissingNotice {
-                    license: _,
-                    name: _,
-                    version: _
-                }
+                InventoryError::MissingNotice { .. }
             ),
             "{error_fifth:?}"
         );
@@ -1291,11 +1309,7 @@ expires = "2099-01-01"
         assert!(
             matches!(
                 error_fourth,
-                InventoryError::NoManifestLicense {
-                    label: _,
-                    name: _,
-                    version: _
-                }
+                InventoryError::NoManifestLicense { .. }
             ),
             "{error_fourth:?}"
         );

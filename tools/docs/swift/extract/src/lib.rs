@@ -13,7 +13,7 @@ use documentation_ir::tool::{
     FlagError, PathIoError, Source, SourcesError, WriteShardError, parse_sources, path_io,
 };
 use serde_json::Value;
-use std::fmt::{self, Write as _};
+use core::fmt::{self, Write as _};
 use std::path::Path;
 
 const KEY_CONFIG: &str = "swift.config";
@@ -105,45 +105,51 @@ pub struct Options {
 impl fmt::Display for SwiftExtractError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(error) => error.fmt(f),
-            Self::Sources(error) => error.fmt(f),
-            Self::BadGraph(error) => write!(f, "bad symbol graph: {error}"),
+        match *self {
+            Self::Io(ref error) => error.fmt(f),
+            Self::Sources(ref error) => error.fmt(f),
+            Self::BadGraph(ref error) => write!(f, "bad symbol graph: {error}"),
             Self::BadExtensionGraph {
-                module,
-                other,
-                source,
+                ref module,
+                ref other,
+                ref source,
             } => write!(f, "bad symbol graph for {module}@{other}: {source}"),
-            Self::WrongModule { found, module } => {
+            Self::WrongModule {
+                ref found,
+                ref module,
+            } => {
                 write!(f, "symbol graph is for module '{found}', not '{module}'")
             }
             Self::EmptyPath => f.write_str("a symbol has an empty path"),
             Self::SourceOutOfRange { index } => write!(f, "source index {index} is out of range"),
-            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(error) => error.fmt(f),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(ref error) => error.fmt(f),
         }
     }
 }
 
 impl Error for SwiftExtractError {
     #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Io(error) => Some(error),
-            Self::Sources(error) => Some(error),
-            Self::BadGraph(error) => Some(error),
-            Self::BadExtensionGraph {
-                source,
-                module: _,
-                other: _,
-            } => Some(source),
-            Self::Write(error) => Some(error),
-            Self::WrongModule {
-                found: _,
-                module: _,
-            }
+        match *self {
+            Self::Io(ref error) => Some(error),
+            Self::Sources(ref error) => Some(error),
+            Self::BadGraph(ref error) => Some(error),
+            Self::BadExtensionGraph { ref source, .. } => Some(source),
+            Self::Write(ref error) => Some(error),
+            Self::WrongModule { .. }
             | Self::EmptyPath
-            | Self::SourceOutOfRange { index: _ }
+            | Self::SourceOutOfRange { .. }
             | Self::InvalidIr(_) => None,
         }
     }
@@ -166,10 +172,10 @@ impl Assembly<'_> {
         if *count > 1 {
             id = format!("{id}@{count}");
         }
-        let Some((name, parent_path)) = entry.path.split_last() else {
+        let Some((last, parent_path)) = entry.path.split_last() else {
             return Err(SwiftExtractError::EmptyPath);
         };
-        let name = name.as_str();
+        let name = last.as_str();
         let parent_id = match entry.other {
             Some(_) => None,
             None => self.ids_by_path.get(parent_path).cloned(),
@@ -185,7 +191,7 @@ impl Assembly<'_> {
         let base = name.split('(').next().unwrap_or(name);
         let parent_place = parent_id
             .as_ref()
-            .and_then(|id| self.places.get(id))
+            .and_then(|key| self.places.get(key))
             .copied();
         let place = locate(
             source_lines,
@@ -195,9 +201,9 @@ impl Assembly<'_> {
             parent_place,
             &self.used,
         );
-        if let Some(place) = place {
-            let _unused = self.used.insert(place);
-            let _unused = self.places.insert(id.clone(), place);
+        if let Some(found) = place {
+            let _unused1 = self.used.insert(found);
+            let _unused2 = self.places.insert(id.clone(), found);
         }
 
         let signature = fragments(entry.node.get("declarationFragments"));
@@ -209,7 +215,7 @@ impl Assembly<'_> {
             name,
             Some(&format!("{LANGUAGE}:{package}:{member_of}")),
             doc,
-            place.map(|place| source_ref(sources, place)).transpose()?,
+            place.map(|spot| source_ref(sources, spot)).transpose()?,
             config_text,
         );
         if let Some(target) = &entry.extends {
@@ -316,13 +322,13 @@ fn collect<'a>(root: &'a Value, other: Option<&str>, entries: &mut Vec<Entry<'a>
             .and_then(|_| extended.get(precise.as_str()))
             .map(|target| (*target).to_owned());
         entries.push(Entry {
-            other: other.map(str::to_owned),
             extends,
-            precise,
-            path,
-            kind,
             keywords,
+            kind,
             node,
+            other: other.map(str::to_owned),
+            path,
+            precise,
         });
     }
 }
@@ -375,18 +381,18 @@ pub fn convert(
     collect(&root, None, &mut entries);
     let extension_roots: Vec<(&str, Value)> = extension_graphs
         .iter()
-        .map(|(other, text)| {
-            serde_json::from_str(text)
-                .map(|value| (other.as_str(), value))
+        .map(|extension| {
+            serde_json::from_str(&extension.1)
+                .map(|value| (extension.0.as_str(), value))
                 .map_err(|source| SwiftExtractError::BadExtensionGraph {
                     module: module.to_owned(),
-                    other: other.clone(),
+                    other: extension.0.clone(),
                     source,
                 })
         })
         .collect::<Result<_, _>>()?;
-    for (other, value) in &extension_roots {
-        collect(value, Some(other), &mut entries);
+    for extension in &extension_roots {
+        collect(&extension.1, Some(extension.0), &mut entries);
     }
     entries.sort_by(|left, right| {
         left.path
@@ -398,16 +404,16 @@ pub fn convert(
 
     let module_id = documentation_ir::escape_id_segment(module);
     let mut assembly = Assembly {
-        sources,
-        source_lines: &source_lines,
-        order: &order,
-        module_id: &module_id,
-        package,
         config_text: &config_text,
-        taken_ids: BTreeMap::new(),
         ids_by_path: BTreeMap::new(),
-        used: BTreeSet::new(),
+        module_id: &module_id,
+        order: &order,
+        package,
         places: BTreeMap::new(),
+        source_lines: &source_lines,
+        sources,
+        taken_ids: BTreeMap::new(),
+        used: BTreeSet::new(),
     };
     let mut symbols: Vec<Symbol> = Vec::new();
 
@@ -477,8 +483,9 @@ fn declares(line: &str, keywords: &[&str], name: &str) -> bool {
             }
             let hit = if *keyword == "case" {
                 rest.split(',').any(|part| {
-                    let part = part.trim_start();
-                    part.strip_prefix(name)
+                    let trimmed = part.trim_start();
+                    trimmed
+                        .strip_prefix(name)
                         .is_some_and(|tail| !tail.starts_with(is_ident))
                 })
             } else {
@@ -577,8 +584,8 @@ fn link_symbols(text: &str, module: &str, links: &BTreeMap<String, String>) -> S
             .count();
         let key = name
             .strip_prefix(module)
-            .and_then(|tail| tail.strip_prefix('/'))
-            .filter(|tail| !links.contains_key(name) && !tail.is_empty())
+            .and_then(|sub| sub.strip_prefix('/'))
+            .filter(|sub| !links.contains_key(name) && !sub.is_empty())
             .unwrap_or(name);
         let target = links.get(key);
         match (closing, target, key.rsplit('/').next()) {
@@ -587,18 +594,18 @@ fn link_symbols(text: &str, module: &str, links: &BTreeMap<String, String>) -> S
             {
                 out.truncate(out.len() - 2);
                 write!(out, "[{last}](dx:{id})").unwrap_or_default();
-                let Some(remainder) = from_close.get(2..) else {
+                let Some(after_close) = from_close.get(2..) else {
                     break;
                 };
-                rest = remainder;
+                rest = after_close;
             }
             _ => {
-                let Some((ticks, remainder)) = from_close.split_at_checked(closing) else {
+                let Some((closing_ticks, after)) = from_close.split_at_checked(closing) else {
                     break;
                 };
                 out.push_str(name);
-                out.push_str(ticks);
-                rest = remainder;
+                out.push_str(closing_ticks);
+                rest = after;
             }
         }
     }
@@ -621,7 +628,7 @@ fn locate(
             .enumerate()
             .skip(from.saturating_sub(1))
             .map(|(at, line)| (at + 1, *line))
-            .find(|(at, line)| !used.contains(&(file, *at)) && declares(line, keywords, name))
+            .find(|&(at, line)| !used.contains(&(file, at)) && declares(line, keywords, name))
             .map(|(at, _)| (file, at))
     };
     if let Some((file, line)) = parent
@@ -650,13 +657,19 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
             "--config",
         ],
     )?;
+    let graphs = flags.one("--graphs")?;
+    let sources = flags.one("--sources")?;
+    let module = flags.one("--module")?;
+    let out = flags.one("--out")?;
+    let package = flags.one("--package")?;
+    let config = flags.optional("--config")?.unwrap_or_default();
     Ok(Options {
-        graphs: flags.one("--graphs")?,
-        sources: flags.one("--sources")?,
-        module: flags.one("--module")?,
-        out: flags.one("--out")?,
-        package: flags.one("--package")?,
-        config: flags.optional("--config")?.unwrap_or_default(),
+        config,
+        graphs,
+        module,
+        out,
+        package,
+        sources,
     })
 }
 
@@ -667,10 +680,10 @@ fn read_extension_graphs(
     let prefix = format!("{module}@");
     let mut found: Vec<(String, String)> = Vec::new();
     for path in path_io::read_dir(Path::new(dir)).map_err(SwiftExtractError::Io)? {
-        let Some(name) = path.file_name() else {
+        let Some(file_name) = path.file_name() else {
             continue;
         };
-        let name = name.to_string_lossy();
+        let name = file_name.to_string_lossy();
         let Some(other) = name
             .strip_prefix(&prefix)
             .and_then(|rest| rest.strip_suffix(".symbols.json"))
@@ -739,7 +752,7 @@ fn signature_params(node: &Value, documented: &mut Vec<(String, String)>) -> Vec
             .map_or(String::new(), |(_, ty)| ty.to_owned());
         let doc = documented
             .iter()
-            .position(|(name, _)| name == internal || name == label)
+            .position(|entry| entry.0 == internal || entry.0 == label)
             .map(|at| documented.remove(at).1)
             .unwrap_or_default();
         out.push(Param {
@@ -779,10 +792,10 @@ fn source_ref(sources: &[Source], place: Place) -> Result<SourceRef, SwiftExtrac
 fn split_doc(lines: &[String]) -> (String, Vec<(String, String)>, Option<String>) {
     #[derive(PartialEq)]
     enum Open {
+        Block,
         None,
         Param,
         Returns,
-        Block,
     }
     let mut kept: Vec<&str> = Vec::new();
     let mut params: Vec<(String, String)> = Vec::new();

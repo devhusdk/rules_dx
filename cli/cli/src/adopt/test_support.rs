@@ -4,8 +4,8 @@ use super::{AdoptEnv, Invocation, execute_adoption};
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{ChildStatus, Runner};
 use io::ErrorKind;
-use std::cell::RefCell;
-use std::collections::VecDeque;
+use alloc::collections::VecDeque;
+use core::cell::RefCell;
 use std::io::{self, Write};
 use std::path::Path;
 
@@ -35,7 +35,7 @@ impl Runner for NoRunner {
 #[derive(Default)]
 pub(crate) struct Recorder {
     pub(crate) calls: RefCell<Vec<Vec<String>>>,
-    pub(crate) codes: RefCell<VecDeque<i32>>,
+    codes: RefCell<VecDeque<i32>>,
 }
 
 impl Recorder {
@@ -61,11 +61,11 @@ pub(crate) fn env<'a>(
     err: &'a mut dyn Write,
 ) -> AdoptEnv<'a> {
     AdoptEnv {
-        workspace: root,
-        runner: &NoRunner,
-        query_runner: None,
-        out,
         err,
+        out,
+        query_runner: None,
+        runner: &NoRunner,
+        workspace: root,
     }
 }
 
@@ -126,6 +126,10 @@ impl Truncated {
 }
 
 impl Write for Truncated {
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+
     #[expect(clippy::naive_bytecount, reason = "no bytecount dependency")]
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         if self.remaining == 0 {
@@ -140,10 +144,6 @@ impl Write for Truncated {
             Unit::Bytes => spent,
             Unit::Lines => bytes.len(),
         })
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
     }
 }
 

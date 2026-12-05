@@ -39,6 +39,16 @@ struct Runner {
 }
 
 impl Runner {
+    fn bazel(&mut self, verb: &[&str], extra: &[String]) -> Result<String, Error> {
+        let bazel = self.bazel.clone();
+        let args: Vec<String> = verb
+            .iter()
+            .map(ToString::to_string)
+            .chain(extra.iter().cloned())
+            .collect();
+        Ok(self.exec(&bazel, &args)?.0)
+    }
+
     fn exec(&mut self, program: &str, args: &[String]) -> Result<(String, String), Error> {
         self.log.push(format!("{program} {}", args.join(" ")));
         let out = Command::new(program)
@@ -56,23 +66,17 @@ impl Runner {
         }
         Ok((stdout, stderr))
     }
-
-    fn bazel(&mut self, verb: &[&str], extra: &[String]) -> Result<String, Error> {
-        let bazel = self.bazel.clone();
-        let args: Vec<String> = verb
-            .iter()
-            .map(ToString::to_string)
-            .chain(extra.iter().cloned())
-            .collect();
-        Ok(self.exec(&bazel, &args)?.0)
-    }
 }
 
-fn run(args: Vec<String>) -> Result<(), Error> {
-    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
-        println!("{USAGE}");
-        return Ok(());
-    }
+struct Options {
+    targets: Vec<String>,
+    flags: Vec<String>,
+    output: Option<String>,
+    bazel: String,
+    compiler: Option<String>,
+}
+
+fn parse(args: Vec<String>) -> Result<Options, Error> {
     let mut targets = Vec::new();
     let mut flags =
         vec!["--modify_execution_info=CppCompile=+no-remote,CppCompile=+no-cache".to_owned()];
@@ -102,6 +106,27 @@ fn run(args: Vec<String>) -> Result<(), Error> {
     if targets.is_empty() {
         return Err(Error::Usage("'--target' is required".to_owned()));
     }
+    Ok(Options {
+        targets,
+        flags,
+        output,
+        bazel,
+        compiler,
+    })
+}
+
+fn run(args: Vec<String>) -> Result<(), Error> {
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        println!("{USAGE}");
+        return Ok(());
+    }
+    let Options {
+        targets,
+        flags,
+        output,
+        bazel,
+        compiler,
+    } = parse(args)?;
     let cwd = env::var("BUILD_WORKSPACE_DIRECTORY")
         .map(PathBuf::from)
         .map_err(|err| Error::Usage(format!("run through 'bazel run' (no workspace): {err}")))?;

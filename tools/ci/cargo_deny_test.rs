@@ -57,8 +57,8 @@ mod tests {
 
     fn selected(attr: Option<&Value>) -> Vec<(Value, &Value)> {
         match attr {
-            Some(Value::Array(items)) => items.iter().map(|item| (Value::Null, item)).collect(),
-            Some(Value::Object(split)) => {
+            Some(&Value::Array(ref items)) => items.iter().map(|item| (Value::Null, item)).collect(),
+            Some(&Value::Object(ref split)) => {
                 let common = split
                     .get("common")
                     .and_then(Value::as_array)
@@ -79,7 +79,7 @@ mod tests {
                     });
                 common.chain(selects).collect()
             }
-            _ => Vec::new(),
+            None | Some(_) => Vec::new(),
         }
     }
 
@@ -100,9 +100,9 @@ mod tests {
                 selected(attrs.and_then(|group| group.get(field)))
                     .into_iter()
                     .map(move |(target, dep)| Edge {
+                        dep,
                         kind: kind.clone(),
                         target,
-                        dep,
                     })
             })
             .collect()
@@ -200,7 +200,7 @@ mod tests {
         }));
             let deps: Vec<Value> = resolved
             .iter()
-            .map(|(dep_key, (name, kinds))| json!({"name": name, "pkg": ids[dep_key], "dep_kinds": kinds}))
+            .map(|(dep_key, &(ref name, ref kinds))| json!({"name": name, "pkg": ids[dep_key], "dep_kinds": kinds}))
             .collect();
             nodes.push(json!({
                 "id": ids[key.as_str()],
@@ -217,7 +217,7 @@ mod tests {
             "resolve": {"nodes": nodes, "root": null},
             "workspace_root": root,
             "target_directory": root.join("target"),
-            "version": 1,
+            "version": 1_i32,
             "metadata": null,
         })
     }

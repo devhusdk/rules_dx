@@ -188,29 +188,29 @@ pub(super) const TOOLS: &[ToolDef] = &[
 type LogParser = fn(&[u8], Option<i32>, &[&str]) -> Result<Vec<FileFinding>, ParseError>;
 
 struct DotnetLog {
-    what: &'static str,
     aspect: &'static str,
     compiler: &'static str,
     exit_prefix: &'static str,
     parse: LogParser,
+    what: &'static str,
 }
 
 impl DotnetLog {
     fn csc_sarif(parse: LogParser) -> Self {
         Self {
-            what: "SARIF log",
             aspect: "C#",
             compiler: "csc",
             exit_prefix: "dx-roslyn",
             parse,
+            what: "SARIF log",
         }
     }
 }
 
 #[derive(Clone, Copy)]
 enum ReplayParser {
-    One(LogParser),
     ByDriver { gnu: LogParser, msvc: LogParser },
+    One(LogParser),
 }
 
 pub(super) fn build_dep_diagnostics(
@@ -384,12 +384,12 @@ fn csharp_unused(
             continue;
         };
         let key = format!("dx-roslyn/{tfm}/deps.json");
-        let Some((_, map)) = tool.tool_files.iter().find(|(rel, _)| *rel == key) else {
+        let Some(entry) = tool.tool_files.iter().find(|candidate| candidate.0 == key) else {
             continue;
         };
         let sarif = std::fs::read(path)
             .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-        let unused = parsed(tool_id, parse_unused_references(&sarif, map))?;
+        let unused = parsed(tool_id, parse_unused_references(&sarif, &entry.1))?;
         common = Some(match common {
             None => unused,
             Some(kept) => kept
@@ -406,436 +406,6 @@ impl RealBackend {
         clippy::unused_self,
         reason = "same receiver shape as the sibling tool methods"
     )]
-    pub(super) fn check_clippy_delegated(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|(workspace, _)| workspace.as_str())
-            .collect();
-        let mut findings = Vec::new();
-        for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
-                .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-            findings.extend(parsed(tool_id, parse_clippy(&bytes, Some(0), &workspaces))?);
-        }
-        for found in &mut findings {
-            let absolute = reanchor(tool_id, pairs, &found.file)?;
-            found.file = absolute.to_string_lossy().into_owned();
-        }
-        Ok(findings)
-    }
-
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
-    pub(super) fn check_rustc_delegated(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|(workspace, _)| workspace.as_str())
-            .collect();
-        let mut findings = Vec::new();
-        for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
-                .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-            findings.extend(parsed(tool_id, parse_rustc(&bytes, Some(0), &workspaces))?);
-        }
-        for found in &mut findings {
-            let absolute = reanchor(tool_id, pairs, &found.file)?;
-            found.file = absolute.to_string_lossy().into_owned();
-        }
-        Ok(findings)
-    }
-
-    pub(super) fn check_roslyn_delegated(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        self.check_dotnet_log(tool_id, tool, pairs, &DotnetLog::csc_sarif(parse_roslyn))
-    }
-
-    pub(super) fn check_csc_delegated(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        self.check_dotnet_log(tool_id, tool, pairs, &DotnetLog::csc_sarif(parse_csc))
-    }
-
-    pub(super) fn check_fsc_delegated(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let source = DotnetLog {
-            what: "fsc output",
-            aspect: "F#",
-            compiler: "fsc",
-            exit_prefix: "dx-fsc",
-            parse: parse_fsc,
-        };
-        self.check_dotnet_log(tool_id, tool, pairs, &source)
-    }
-
-    pub(super) fn check_erlc_delegated(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let source = DotnetLog {
-            what: "erlc output",
-            aspect: "Erlang",
-            compiler: "erlc",
-            exit_prefix: "dx-erlc",
-            parse: parse_erlc,
-        };
-        self.check_dotnet_log(tool_id, tool, pairs, &source)
-    }
-
-    pub(super) fn check_elixirc_delegated(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let source = DotnetLog {
-            what: "elixirc output",
-            aspect: "Elixir",
-            compiler: "elixirc",
-            exit_prefix: "dx-elixirc",
-            parse: parse_elixirc,
-        };
-        self.check_dotnet_log(tool_id, tool, pairs, &source)
-    }
-
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
-    fn check_dotnet_log(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        pairs: &[(String, PathBuf)],
-        source: &DotnetLog,
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let DotnetLog {
-            what,
-            aspect,
-            compiler,
-            exit_prefix,
-            parse,
-        } = source;
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|(workspace, _)| workspace.as_str())
-            .collect();
-        if tool.upstream_diagnostics.is_empty() {
-            return Err(execution(
-                tool_id,
-                format!(
-                    "{tool_id} needs the {what} of the target compilation; the {aspect} aspect did not supply it"
-                ),
-            ));
-        }
-        let mut pivots = Vec::with_capacity(tool.upstream_diagnostics.len());
-        for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
-                .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-            let tfm = path
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .ok_or_else(|| {
-                    execution(
-                        tool_id,
-                        format!(
-                            "{tool_id} {what} {} names no target framework",
-                            path.display()
-                        ),
-                    )
-                })?;
-            let key = format!("{exit_prefix}/{tfm}/exit");
-            let code = tool
-                .tool_files
-                .iter()
-                .find(|(rel, _)| *rel == key)
-                .and_then(|(_, bytes)| core::str::from_utf8(bytes).ok())
-                .and_then(|text| text.trim().parse::<i32>().ok())
-                .ok_or_else(|| {
-                    execution(
-                        tool_id,
-                        format!(
-                            "{tool_id} needs the {compiler} exit status for {tfm}; the {aspect} aspect did not supply it"
-                        ),
-                    )
-                })?;
-            let found = parsed(tool_id, (parse)(&bytes, Some(code), &workspaces))?;
-            pivots.push((tfm.to_owned(), found));
-        }
-        let mut findings = merge_pivot_findings(pivots);
-        for found in &mut findings {
-            let absolute = reanchor(tool_id, pairs, &found.file)?;
-            found.file = absolute.to_string_lossy().into_owned();
-        }
-        Ok(findings)
-    }
-
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
-    pub(super) fn check_jvm_log_delegated(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let owned: Vec<&str> = pairs
-            .iter()
-            .map(|(workspace, _)| workspace.as_str())
-            .collect();
-        let name: &'static str = match tool_id {
-            "javac" => "javac",
-            "kotlinc" => "kotlinc",
-            "scalac" => "scalac",
-            other => {
-                return Err(execution(
-                    other,
-                    "no JVM check log parser is registered for this tool".to_owned(),
-                ));
-            }
-        };
-        let is_extra = |path: &&PathBuf| {
-            let name = path.to_string_lossy();
-            name.ends_with(".unused_deps.jsonl") || name.ends_with(".jdeps")
-        };
-        let logs: Vec<&PathBuf> = tool
-            .upstream_diagnostics
-            .iter()
-            .filter(|path| !is_extra(path))
-            .collect();
-        let [path] = logs.as_slice() else {
-            return Err(execution(
-                tool_id,
-                format!(
-                    "{tool_id} needs the check log of the target; the JVM aspect did not supply it"
-                ),
-            ));
-        };
-        let bytes = std::fs::read(path)
-            .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-        let mut findings = parsed(
-            tool_id,
-            parse_jvm_diagnostics(name, &bytes, Some(0), &owned),
-        )?;
-        for found in &mut findings {
-            let absolute = reanchor(tool_id, pairs, &found.file)?;
-            found.file = absolute.to_string_lossy().into_owned();
-        }
-        Ok(findings)
-    }
-
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
-    pub(super) fn check_go_analysis_delegated(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|(workspace, _)| workspace.as_str())
-            .collect();
-        let [path] = tool.upstream_diagnostics.as_slice() else {
-            return Err(execution(
-                tool_id,
-                format!(
-                    "{tool_id} needs the report of the target package; the Go aspect did not supply it"
-                ),
-            ));
-        };
-        let bytes = std::fs::read(path)
-            .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-        let mut findings = parsed(
-            tool_id,
-            match tool_id {
-                "gotype" => parse_gotype("gotype", &bytes, Some(0), &workspaces),
-                "errcheck" => parse_go_analysis("errcheck", &bytes, Some(0), &workspaces),
-                _ => parse_go_analysis("govet", &bytes, Some(0), &workspaces),
-            },
-        )?;
-        for found in &mut findings {
-            let absolute = reanchor(tool_id, pairs, &found.file)?;
-            found.file = absolute.to_string_lossy().into_owned();
-        }
-        Ok(findings)
-    }
-
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
-    pub(super) fn check_tsc_delegated(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|(workspace, _)| workspace.as_str())
-            .collect();
-        if tool.upstream_diagnostics.is_empty() {
-            return Err(execution(
-                tool_id,
-                "tsc needs the diagnostics of the target project; the TypeScript aspect did not supply them"
-                    .to_owned(),
-            ));
-        }
-        let codes: Vec<i32> = tool
-            .tool_files
-            .iter()
-            .filter(|(rel, _)| rel.starts_with("dx-tsc/exit/"))
-            .filter_map(|(_, bytes)| {
-                core::str::from_utf8(bytes)
-                    .ok()
-                    .and_then(|text| text.trim().parse::<i32>().ok())
-            })
-            .collect();
-        let code = codes
-            .iter()
-            .copied()
-            .max()
-            .filter(|_| codes.len() == tool.upstream_diagnostics.len())
-            .ok_or_else(|| {
-                execution(
-                    tool_id,
-                    "tsc needs its exit status; the TypeScript aspect did not supply it".to_owned(),
-                )
-            })?;
-        let mut bytes = Vec::new();
-        for path in &tool.upstream_diagnostics {
-            bytes.extend(
-                std::fs::read(path)
-                    .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?,
-            );
-        }
-        let mut findings = parsed(tool_id, parse_tsc(&bytes, Some(code), &workspaces))?;
-        for found in &mut findings {
-            let absolute = reanchor(tool_id, pairs, &found.file)?;
-            found.file = absolute.to_string_lossy().into_owned();
-        }
-        Ok(findings)
-    }
-
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
-    pub(super) fn check_fsharplint_delegated(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|(workspace, _)| workspace.as_str())
-            .collect();
-        let mut findings = Vec::new();
-        for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
-                .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-            findings.extend(parsed(
-                tool_id,
-                parse_fsharplint(&bytes, Some(0), &workspaces),
-            )?);
-        }
-        for found in &mut findings {
-            let absolute = reanchor(tool_id, pairs, &found.file)?;
-            found.file = absolute.to_string_lossy().into_owned();
-        }
-        Ok(findings)
-    }
-
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
-    pub(super) fn check_qmllint_delegated(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        pairs: &[(String, PathBuf)],
-        view: QmllintView,
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|(workspace, _)| workspace.as_str())
-            .collect();
-        let mut findings = Vec::new();
-        for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
-                .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-            findings.extend(parsed(
-                tool_id,
-                parse_qmllint_report(&bytes, &workspaces, view),
-            )?);
-        }
-        for found in &mut findings {
-            let absolute = reanchor(tool_id, pairs, &found.file)?;
-            found.file = absolute.to_string_lossy().into_owned();
-        }
-        Ok(findings)
-    }
-
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
-    pub(super) fn check_clang_tidy_delegated(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let workspaces: Vec<&str> = pairs
-            .iter()
-            .map(|(workspace, _)| workspace.as_str())
-            .collect();
-        let mut findings = Vec::new();
-        for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
-                .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-            findings.extend(parsed(
-                tool_id,
-                parse_clang_tidy(&bytes, Some(0), &workspaces),
-            )?);
-        }
-        for found in &mut findings {
-            let absolute = reanchor(tool_id, pairs, &found.file)?;
-            found.file = absolute.to_string_lossy().into_owned();
-        }
-        Ok(findings)
-    }
-
     pub(super) fn check_clang_syntax_delegated(
         &self,
         tool_id: &str,
@@ -854,106 +424,55 @@ impl RealBackend {
         )
     }
 
-    pub(super) fn check_nvcc_syntax_delegated(
+    #[expect(
+        clippy::unused_self,
+        reason = "same receiver shape as the sibling tool methods"
+    )]
+    pub(super) fn check_clang_tidy_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        self.check_compile_replay_delegated(
-            tool_id,
-            tool,
-            pairs,
-            "dx-nvcc-syntax",
-            ReplayParser::One(parse_nvcc_syntax),
-        )
+        let workspaces: Vec<&str> = pairs
+            .iter()
+            .map(|pair| pair.0.as_str())
+            .collect();
+        let mut findings = Vec::new();
+        for path in &tool.upstream_diagnostics {
+            let bytes = std::fs::read(path)
+                .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
+            findings.extend(parsed(
+                tool_id,
+                parse_clang_tidy(&bytes, Some(0), &workspaces),
+            )?);
+        }
+        for found in &mut findings {
+            let absolute = reanchor(tool_id, pairs, &found.file)?;
+            found.file = absolute.to_string_lossy().into_owned();
+        }
+        Ok(findings)
     }
 
     #[expect(
         clippy::unused_self,
         reason = "same receiver shape as the sibling tool methods"
     )]
-    fn check_compile_replay_delegated(
+    pub(super) fn check_clippy_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
-        prefix: &str,
-        replay: ReplayParser,
     ) -> Result<Vec<FileFinding>, RunnerError> {
         let workspaces: Vec<&str> = pairs
             .iter()
-            .map(|(workspace, _)| workspace.as_str())
+            .map(|pair| pair.0.as_str())
             .collect();
-        if tool.upstream_diagnostics.is_empty() {
-            return Err(execution(
-                tool_id,
-                format!(
-                    "{tool_id} requires upstream diagnostics from a declared delegated action: direct execution without the authoritative compilation context is rejected"
-                ),
-            ));
-        }
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
             let bytes = std::fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-            let stem = path
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .ok_or_else(|| {
-                    execution(
-                        tool_id,
-                        format!("{tool_id} log {} has no name", path.display()),
-                    )
-                })?;
-            let key = format!("{prefix}/{stem}/exit");
-            let code = tool
-                .tool_files
-                .iter()
-                .find(|(rel, _)| *rel == key)
-                .and_then(|(_, bytes)| core::str::from_utf8(bytes).ok())
-                .and_then(|text| text.trim().parse::<i32>().ok())
-                .ok_or_else(|| {
-                    execution(
-                        tool_id,
-                        format!(
-                            "{tool_id} needs the compiler exit status for {stem}; the {tool_id} aspect did not supply it"
-                        ),
-                    )
-                })?;
-            let parse = match replay {
-                ReplayParser::One(parse) => parse,
-                ReplayParser::ByDriver { gnu, msvc } => {
-                    let key = format!("{prefix}/{stem}/driver");
-                    let driver = tool
-                        .tool_files
-                        .iter()
-                        .find(|(rel, _)| *rel == key)
-                        .and_then(|(_, bytes)| core::str::from_utf8(bytes).ok())
-                        .map(str::trim);
-                    match driver {
-                        Some("gnu" | "unknown") => gnu,
-                        Some("msvc") => msvc,
-                        Some(other) => {
-                            return Err(execution(
-                                tool_id,
-                                format!(
-                                    "{tool_id} does not know the compiler driver {other:?} for {stem}"
-                                ),
-                            ));
-                        }
-                        None => {
-                            return Err(execution(
-                                tool_id,
-                                format!(
-                                    "{tool_id} needs the compiler driver for {stem}; the {tool_id} aspect did not supply it"
-                                ),
-                            ));
-                        }
-                    }
-                }
-            };
-            findings.extend(parsed(tool_id, parse(&bytes, Some(code), &workspaces))?);
+            findings.extend(parsed(tool_id, parse_clippy(&bytes, Some(0), &workspaces))?);
         }
         for found in &mut findings {
             let absolute = reanchor(tool_id, pairs, &found.file)?;
@@ -995,32 +514,206 @@ impl RealBackend {
         clippy::unused_self,
         reason = "same receiver shape as the sibling tool methods"
     )]
-    pub(super) fn check_staticcheck_delegated(
+    fn check_compile_replay_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
+        prefix: &str,
+        replay: ReplayParser,
     ) -> Result<Vec<FileFinding>, RunnerError> {
         let workspaces: Vec<&str> = pairs
             .iter()
-            .map(|(workspace, _)| workspace.as_str())
+            .map(|pair| pair.0.as_str())
             .collect();
+        if tool.upstream_diagnostics.is_empty() {
+            return Err(execution(
+                tool_id,
+                format!(
+                    "{tool_id} requires upstream diagnostics from a declared delegated action: direct execution without the authoritative compilation context is rejected"
+                ),
+            ));
+        }
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
             let bytes = std::fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-            let report = if is_unit_report(&bytes) {
-                parse_go_analysis("staticcheck", &bytes, Some(0), &workspaces)
-            } else {
-                parse_staticcheck(&bytes, Some(0), &workspaces)
+            let stem = path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .ok_or_else(|| {
+                    execution(
+                        tool_id,
+                        format!("{tool_id} log {} has no name", path.display()),
+                    )
+                })?;
+            let key = format!("{prefix}/{stem}/exit");
+            let code = tool
+                .tool_files
+                .iter()
+                .find(|candidate| candidate.0 == key)
+                .and_then(|candidate| core::str::from_utf8(&candidate.1).ok())
+                .and_then(|text| text.trim().parse::<i32>().ok())
+                .ok_or_else(|| {
+                    execution(
+                        tool_id,
+                        format!(
+                            "{tool_id} needs the compiler exit status for {stem}; the {tool_id} aspect did not supply it"
+                        ),
+                    )
+                })?;
+            let parse = match replay {
+                ReplayParser::One(parse) => parse,
+                ReplayParser::ByDriver { gnu, msvc } => {
+                    let driver_key = format!("{prefix}/{stem}/driver");
+                    let driver = tool
+                        .tool_files
+                        .iter()
+                        .find(|candidate| candidate.0 == driver_key)
+                        .and_then(|candidate| core::str::from_utf8(&candidate.1).ok())
+                        .map(str::trim);
+                    match driver {
+                        Some("gnu" | "unknown") => gnu,
+                        Some("msvc") => msvc,
+                        Some(other) => {
+                            return Err(execution(
+                                tool_id,
+                                format!(
+                                    "{tool_id} does not know the compiler driver {other:?} for {stem}"
+                                ),
+                            ));
+                        }
+                        None => {
+                            return Err(execution(
+                                tool_id,
+                                format!(
+                                    "{tool_id} needs the compiler driver for {stem}; the {tool_id} aspect did not supply it"
+                                ),
+                            ));
+                        }
+                    }
+                }
             };
-            findings.extend(parsed(tool_id, report)?);
+            findings.extend(parsed(tool_id, parse(&bytes, Some(code), &workspaces))?);
         }
         for found in &mut findings {
             let absolute = reanchor(tool_id, pairs, &found.file)?;
             found.file = absolute.to_string_lossy().into_owned();
         }
         Ok(findings)
+    }
+
+    pub(super) fn check_csc_delegated(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        pairs: &[(String, PathBuf)],
+    ) -> Result<Vec<FileFinding>, RunnerError> {
+        self.check_dotnet_log(tool_id, tool, pairs, &DotnetLog::csc_sarif(parse_csc))
+    }
+
+    #[expect(
+        clippy::unused_self,
+        reason = "same receiver shape as the sibling tool methods"
+    )]
+    fn check_dotnet_log(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        pairs: &[(String, PathBuf)],
+        source: &DotnetLog,
+    ) -> Result<Vec<FileFinding>, RunnerError> {
+        let &DotnetLog {
+            aspect,
+            compiler,
+            exit_prefix,
+            parse,
+            what,
+        } = source;
+        let workspaces: Vec<&str> = pairs
+            .iter()
+            .map(|pair| pair.0.as_str())
+            .collect();
+        if tool.upstream_diagnostics.is_empty() {
+            return Err(execution(
+                tool_id,
+                format!(
+                    "{tool_id} needs the {what} of the target compilation; the {aspect} aspect did not supply it"
+                ),
+            ));
+        }
+        let mut pivots = Vec::with_capacity(tool.upstream_diagnostics.len());
+        for path in &tool.upstream_diagnostics {
+            let bytes = std::fs::read(path)
+                .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
+            let tfm = path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .ok_or_else(|| {
+                    execution(
+                        tool_id,
+                        format!(
+                            "{tool_id} {what} {} names no target framework",
+                            path.display()
+                        ),
+                    )
+                })?;
+            let key = format!("{exit_prefix}/{tfm}/exit");
+            let code = tool
+                .tool_files
+                .iter()
+                .find(|candidate| candidate.0 == key)
+                .and_then(|candidate| core::str::from_utf8(&candidate.1).ok())
+                .and_then(|text| text.trim().parse::<i32>().ok())
+                .ok_or_else(|| {
+                    execution(
+                        tool_id,
+                        format!(
+                            "{tool_id} needs the {compiler} exit status for {tfm}; the {aspect} aspect did not supply it"
+                        ),
+                    )
+                })?;
+            let found = parsed(tool_id, (parse)(&bytes, Some(code), &workspaces))?;
+            pivots.push((tfm.to_owned(), found));
+        }
+        let mut findings = merge_pivot_findings(pivots);
+        for found in &mut findings {
+            let absolute = reanchor(tool_id, pairs, &found.file)?;
+            found.file = absolute.to_string_lossy().into_owned();
+        }
+        Ok(findings)
+    }
+
+    pub(super) fn check_elixirc_delegated(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        pairs: &[(String, PathBuf)],
+    ) -> Result<Vec<FileFinding>, RunnerError> {
+        let source = DotnetLog {
+            aspect: "Elixir",
+            compiler: "elixirc",
+            exit_prefix: "dx-elixirc",
+            parse: parse_elixirc,
+            what: "elixirc output",
+        };
+        self.check_dotnet_log(tool_id, tool, pairs, &source)
+    }
+
+    pub(super) fn check_erlc_delegated(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        pairs: &[(String, PathBuf)],
+    ) -> Result<Vec<FileFinding>, RunnerError> {
+        let source = DotnetLog {
+            aspect: "Erlang",
+            compiler: "erlc",
+            exit_prefix: "dx-erlc",
+            parse: parse_erlc,
+            what: "erlc output",
+        };
+        self.check_dotnet_log(tool_id, tool, pairs, &source)
     }
 
     #[expect(
@@ -1035,7 +728,7 @@ impl RealBackend {
     ) -> Result<Vec<FileFinding>, RunnerError> {
         let workspaces: Vec<&str> = pairs
             .iter()
-            .map(|(workspace, _)| workspace.as_str())
+            .map(|pair| pair.0.as_str())
             .collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
@@ -1081,6 +774,317 @@ impl RealBackend {
         }
         Ok(findings)
     }
+
+    pub(super) fn check_fsc_delegated(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        pairs: &[(String, PathBuf)],
+    ) -> Result<Vec<FileFinding>, RunnerError> {
+        let source = DotnetLog {
+            aspect: "F#",
+            compiler: "fsc",
+            exit_prefix: "dx-fsc",
+            parse: parse_fsc,
+            what: "fsc output",
+        };
+        self.check_dotnet_log(tool_id, tool, pairs, &source)
+    }
+
+    #[expect(
+        clippy::unused_self,
+        reason = "same receiver shape as the sibling tool methods"
+    )]
+    pub(super) fn check_fsharplint_delegated(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        pairs: &[(String, PathBuf)],
+    ) -> Result<Vec<FileFinding>, RunnerError> {
+        let workspaces: Vec<&str> = pairs
+            .iter()
+            .map(|pair| pair.0.as_str())
+            .collect();
+        let mut findings = Vec::new();
+        for path in &tool.upstream_diagnostics {
+            let bytes = std::fs::read(path)
+                .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
+            findings.extend(parsed(
+                tool_id,
+                parse_fsharplint(&bytes, Some(0), &workspaces),
+            )?);
+        }
+        for found in &mut findings {
+            let absolute = reanchor(tool_id, pairs, &found.file)?;
+            found.file = absolute.to_string_lossy().into_owned();
+        }
+        Ok(findings)
+    }
+
+    #[expect(
+        clippy::unused_self,
+        reason = "same receiver shape as the sibling tool methods"
+    )]
+    pub(super) fn check_go_analysis_delegated(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        pairs: &[(String, PathBuf)],
+    ) -> Result<Vec<FileFinding>, RunnerError> {
+        let workspaces: Vec<&str> = pairs
+            .iter()
+            .map(|pair| pair.0.as_str())
+            .collect();
+        let &[ref path] = tool.upstream_diagnostics.as_slice() else {
+            return Err(execution(
+                tool_id,
+                format!(
+                    "{tool_id} needs the report of the target package; the Go aspect did not supply it"
+                ),
+            ));
+        };
+        let bytes = std::fs::read(path)
+            .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
+        let mut findings = parsed(
+            tool_id,
+            match tool_id {
+                "gotype" => parse_gotype("gotype", &bytes, Some(0), &workspaces),
+                "errcheck" => parse_go_analysis("errcheck", &bytes, Some(0), &workspaces),
+                _ => parse_go_analysis("govet", &bytes, Some(0), &workspaces),
+            },
+        )?;
+        for found in &mut findings {
+            let absolute = reanchor(tool_id, pairs, &found.file)?;
+            found.file = absolute.to_string_lossy().into_owned();
+        }
+        Ok(findings)
+    }
+
+    #[expect(
+        clippy::unused_self,
+        reason = "same receiver shape as the sibling tool methods"
+    )]
+    pub(super) fn check_jvm_log_delegated(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        pairs: &[(String, PathBuf)],
+    ) -> Result<Vec<FileFinding>, RunnerError> {
+        let owned: Vec<&str> = pairs
+            .iter()
+            .map(|pair| pair.0.as_str())
+            .collect();
+        let name: &'static str = match tool_id {
+            "javac" => "javac",
+            "kotlinc" => "kotlinc",
+            "scalac" => "scalac",
+            other => {
+                return Err(execution(
+                    other,
+                    "no JVM check log parser is registered for this tool".to_owned(),
+                ));
+            }
+        };
+        let is_extra = |path: &&PathBuf| {
+            let text = path.to_string_lossy();
+            text.ends_with(".unused_deps.jsonl") || text.ends_with(".jdeps")
+        };
+        let logs: Vec<&PathBuf> = tool
+            .upstream_diagnostics
+            .iter()
+            .filter(|path| !is_extra(path))
+            .collect();
+        let &[path] = logs.as_slice() else {
+            return Err(execution(
+                tool_id,
+                format!(
+                    "{tool_id} needs the check log of the target; the JVM aspect did not supply it"
+                ),
+            ));
+        };
+        let bytes = std::fs::read(path)
+            .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
+        let mut findings = parsed(
+            tool_id,
+            parse_jvm_diagnostics(name, &bytes, Some(0), &owned),
+        )?;
+        for found in &mut findings {
+            let absolute = reanchor(tool_id, pairs, &found.file)?;
+            found.file = absolute.to_string_lossy().into_owned();
+        }
+        Ok(findings)
+    }
+
+    #[expect(
+        clippy::unused_self,
+        reason = "same receiver shape as the sibling tool methods"
+    )]
+    pub(super) fn check_nvcc_syntax_delegated(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        pairs: &[(String, PathBuf)],
+    ) -> Result<Vec<FileFinding>, RunnerError> {
+        self.check_compile_replay_delegated(
+            tool_id,
+            tool,
+            pairs,
+            "dx-nvcc-syntax",
+            ReplayParser::One(parse_nvcc_syntax),
+        )
+    }
+
+    #[expect(
+        clippy::unused_self,
+        reason = "same receiver shape as the sibling tool methods"
+    )]
+    pub(super) fn check_qmllint_delegated(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        pairs: &[(String, PathBuf)],
+        view: QmllintView,
+    ) -> Result<Vec<FileFinding>, RunnerError> {
+        let workspaces: Vec<&str> = pairs
+            .iter()
+            .map(|pair| pair.0.as_str())
+            .collect();
+        let mut findings = Vec::new();
+        for path in &tool.upstream_diagnostics {
+            let bytes = std::fs::read(path)
+                .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
+            findings.extend(parsed(
+                tool_id,
+                parse_qmllint_report(&bytes, &workspaces, view),
+            )?);
+        }
+        for found in &mut findings {
+            let absolute = reanchor(tool_id, pairs, &found.file)?;
+            found.file = absolute.to_string_lossy().into_owned();
+        }
+        Ok(findings)
+    }
+
+    pub(super) fn check_roslyn_delegated(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        pairs: &[(String, PathBuf)],
+    ) -> Result<Vec<FileFinding>, RunnerError> {
+        self.check_dotnet_log(tool_id, tool, pairs, &DotnetLog::csc_sarif(parse_roslyn))
+    }
+
+    pub(super) fn check_rustc_delegated(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        pairs: &[(String, PathBuf)],
+    ) -> Result<Vec<FileFinding>, RunnerError> {
+        let workspaces: Vec<&str> = pairs
+            .iter()
+            .map(|pair| pair.0.as_str())
+            .collect();
+        let mut findings = Vec::new();
+        for path in &tool.upstream_diagnostics {
+            let bytes = std::fs::read(path)
+                .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
+            findings.extend(parsed(tool_id, parse_rustc(&bytes, Some(0), &workspaces))?);
+        }
+        for found in &mut findings {
+            let absolute = reanchor(tool_id, pairs, &found.file)?;
+            found.file = absolute.to_string_lossy().into_owned();
+        }
+        Ok(findings)
+    }
+
+    #[expect(
+        clippy::unused_self,
+        reason = "same receiver shape as the sibling tool methods"
+    )]
+    pub(super) fn check_staticcheck_delegated(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        pairs: &[(String, PathBuf)],
+    ) -> Result<Vec<FileFinding>, RunnerError> {
+        let workspaces: Vec<&str> = pairs
+            .iter()
+            .map(|pair| pair.0.as_str())
+            .collect();
+        let mut findings = Vec::new();
+        for path in &tool.upstream_diagnostics {
+            let bytes = std::fs::read(path)
+                .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
+            let report = if is_unit_report(&bytes) {
+                parse_go_analysis("staticcheck", &bytes, Some(0), &workspaces)
+            } else {
+                parse_staticcheck(&bytes, Some(0), &workspaces)
+            };
+            findings.extend(parsed(tool_id, report)?);
+        }
+        for found in &mut findings {
+            let absolute = reanchor(tool_id, pairs, &found.file)?;
+            found.file = absolute.to_string_lossy().into_owned();
+        }
+        Ok(findings)
+    }
+
+    #[expect(
+        clippy::unused_self,
+        reason = "same receiver shape as the sibling tool methods"
+    )]
+    pub(super) fn check_tsc_delegated(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        pairs: &[(String, PathBuf)],
+    ) -> Result<Vec<FileFinding>, RunnerError> {
+        let workspaces: Vec<&str> = pairs
+            .iter()
+            .map(|pair| pair.0.as_str())
+            .collect();
+        if tool.upstream_diagnostics.is_empty() {
+            return Err(execution(
+                tool_id,
+                "tsc needs the diagnostics of the target project; the TypeScript aspect did not supply them"
+                    .to_owned(),
+            ));
+        }
+        let codes: Vec<i32> = tool
+            .tool_files
+            .iter()
+            .filter(|candidate| candidate.0.starts_with("dx-tsc/exit/"))
+            .filter_map(|candidate| {
+                core::str::from_utf8(&candidate.1)
+                    .ok()
+                    .and_then(|text| text.trim().parse::<i32>().ok())
+            })
+            .collect();
+        let code = codes
+            .iter()
+            .copied()
+            .max()
+            .filter(|_| codes.len() == tool.upstream_diagnostics.len())
+            .ok_or_else(|| {
+                execution(
+                    tool_id,
+                    "tsc needs its exit status; the TypeScript aspect did not supply it".to_owned(),
+                )
+            })?;
+        let mut bytes = Vec::new();
+        for path in &tool.upstream_diagnostics {
+            bytes.extend(
+                std::fs::read(path)
+                    .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?,
+            );
+        }
+        let mut findings = parsed(tool_id, parse_tsc(&bytes, Some(code), &workspaces))?;
+        for found in &mut findings {
+            let absolute = reanchor(tool_id, pairs, &found.file)?;
+            found.file = absolute.to_string_lossy().into_owned();
+        }
+        Ok(findings)
+    }
 }
 
 pub(super) fn merge_pivot_findings(pivots: Vec<(String, Vec<FileFinding>)>) -> Vec<FileFinding> {
@@ -1088,11 +1092,11 @@ pub(super) fn merge_pivot_findings(pivots: Vec<(String, Vec<FileFinding>)>) -> V
     let mut merged: Vec<(FileFinding, Vec<String>)> = Vec::new();
     for (pivot, findings) in pivots {
         for found in findings {
-            let existing = merged
-                .iter_mut()
-                .find(|(seen, seen_in)| !seen_in.contains(&pivot) && same_finding(seen, &found));
+            let existing = merged.iter_mut().find(|candidate| {
+                !candidate.1.contains(&pivot) && same_finding(&candidate.0, &found)
+            });
             match existing {
-                Some((_, seen_in)) => seen_in.push(pivot.clone()),
+                Some(candidate) => candidate.1.push(pivot.clone()),
                 None => merged.push((found, vec![pivot.clone()])),
             }
         }

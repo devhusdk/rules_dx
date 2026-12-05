@@ -6,11 +6,12 @@ use core::mem;
 use dx_bep::{OutputLocations, collect_test_events};
 use dx_exec_core::common::FsArtifacts;
 use serde_json::Value;
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 use std::fs::File;
 use std::io;
 use std::io::{Read as _, Seek as _, SeekFrom};
-use std::time::{Duration, Instant};
+use core::time::Duration;
+use std::time::Instant;
 
 pub(crate) const PROGRESS_EVERY: Duration = Duration::from_secs(60);
 const READ_EVERY: Duration = Duration::from_secs(1);

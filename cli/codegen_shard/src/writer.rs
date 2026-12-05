@@ -205,7 +205,7 @@ mod tests {
         ];
         let error = utf8_args(&argv).expect_err("non-UTF-8 is rejected");
         assert!(
-            matches!(&error, WriterError::Usage(text) if text.contains("is not valid UTF-8")),
+            matches!(&error, &WriterError::Usage(ref text) if text.contains("is not valid UTF-8")),
             "got {error:?}"
         );
     }
@@ -224,7 +224,7 @@ mod tests {
         let error = run::<CodegenKind>(&argv).expect_err("writing over a directory fails");
         let named = format!("cannot write {}: ", blocked.display());
         assert!(
-            matches!(&error, WriterError::Io(detail) if detail.starts_with(&named)),
+            matches!(&error, &WriterError::Io(ref detail) if detail.starts_with(&named)),
             "want an io error naming the directory, got {error:?}"
         );
     }

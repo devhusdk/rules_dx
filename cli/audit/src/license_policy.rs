@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -49,26 +49,6 @@ pub struct Distribution {
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 /// The policy problem enum.
 pub enum PolicyProblem {
-    #[error("license {identity:?} is listed in more than one policy list")]
-    /// The multi listed variant.
-    MultiListed {
-        /// The identity.
-        identity: String,
-    },
-    #[error("license {identity:?} for set {set:?} conflicts with the global policy table")]
-    /// The set conflict variant.
-    SetConflict {
-        /// The set.
-        set: String,
-        /// The identity.
-        identity: String,
-    },
-    #[error("invalid license.toml: {message}")]
-    /// The invalid licenses toml variant.
-    InvalidLicensesToml {
-        /// The message.
-        message: String,
-    },
     #[error("license exception invalid: {0}")]
     /// The exception variant.
     Exception(
@@ -76,6 +56,12 @@ pub enum PolicyProblem {
         #[from]
         ExceptionProblem,
     ),
+    #[error("license exception missing {field}")]
+    /// The exception missing field variant.
+    ExceptionMissingField {
+        /// The field.
+        field: &'static str,
+    },
     #[error(
         "license exception for {license} on {package} matches no finding; remove it explicitly"
     )]
@@ -86,19 +72,33 @@ pub enum PolicyProblem {
         /// The package.
         package: String,
     },
-    #[error("license exception missing {field}")]
-    /// The exception missing field variant.
-    ExceptionMissingField {
-        /// The field.
-        field: &'static str,
+    #[error("invalid license.toml: {message}")]
+    /// The invalid licenses toml variant.
+    InvalidLicensesToml {
+        /// The message.
+        message: String,
     },
     #[error("inventory text for package {package:?} is invalid: {message}")]
     /// The inventory text variant.
     InventoryText {
-        /// The package.
-        package: String,
         /// The message.
         message: String,
+        /// The package.
+        package: String,
+    },
+    #[error("license {identity:?} is listed in more than one policy list")]
+    /// The multi listed variant.
+    MultiListed {
+        /// The identity.
+        identity: String,
+    },
+    #[error("license {identity:?} for set {set:?} conflicts with the global policy table")]
+    /// The set conflict variant.
+    SetConflict {
+        /// The identity.
+        identity: String,
+        /// The set.
+        set: String,
     },
 }
 
@@ -133,8 +133,8 @@ impl PolicyTables {
                 || self.deny.contains(identity)
             {
                 return Err(PolicyProblem::SetConflict {
-                    set: adjustment.set.clone(),
                     identity: identity.clone(),
+                    set: adjustment.set.clone(),
                 });
             }
         }
@@ -164,21 +164,21 @@ impl Distribution {
 /// The license exception type.
 #[non_exhaustive]
 pub struct LicenseException {
-    /// The package.
-    pub package: String,
-    /// The set.
-    pub set: String,
-    /// The license.
-    pub license: String,
-    /// The versions.
-    pub versions: String,
-    /// The reason.
-    pub reason: String,
     /// The expires.
     pub expires: String,
+    /// The license.
+    pub license: String,
     #[serde(skip)]
     /// The line.
     pub line: usize,
+    /// The package.
+    pub package: String,
+    /// The reason.
+    pub reason: String,
+    /// The set.
+    pub set: String,
+    /// The versions.
+    pub versions: String,
 }
 
 impl LicenseException {
@@ -213,33 +213,33 @@ pub struct LicenseFinding {
 #[serde(deny_unknown_fields)]
 /// The license inventory type.
 pub struct LicenseInventory {
+    #[serde(default)]
+    /// The copyright.
+    pub copyright: Vec<String>,
+    /// The license.
+    pub license: String,
     /// The package.
     pub package: String,
     /// The set.
     pub set: String,
-    /// The license.
-    pub license: String,
-    /// The versions.
-    pub versions: String,
     #[serde(default)]
     /// The text present.
     pub text_present: bool,
     #[serde(default)]
-    /// The copyright.
-    pub copyright: Vec<String>,
-    #[serde(default)]
     /// The texts.
     pub texts: Vec<InventoryText>,
+    /// The versions.
+    pub versions: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 /// The inventory text type.
 pub struct InventoryText {
-    /// The url.
-    pub url: String,
     /// The sha256.
     pub sha256: String,
+    /// The url.
+    pub url: String,
 }
 
 impl InventoryText {
@@ -269,13 +269,6 @@ pub struct LicensePolicy {
 #[derive(Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct LicensesFile {
-    #[expect(
-        dead_code,
-        reason = "`parse_file` checks it before the rest of the file"
-    )]
-    schema_version: u32,
-    #[serde(default)]
-    policy: PolicyFile,
     #[serde(default)]
     distribution: Option<Distribution>,
     #[serde(default)]
@@ -283,6 +276,13 @@ pub(crate) struct LicensesFile {
     exception: Vec<toml::Spanned<LicenseException>>,
     #[serde(default)]
     inventory: Vec<LicenseInventory>,
+    #[serde(default)]
+    policy: PolicyFile,
+    #[expect(
+        dead_code,
+        reason = "`parse_file` checks it before the rest of the file"
+    )]
+    schema_version: u32,
 }
 
 #[derive(Default, Deserialize, JsonSchema)]
@@ -302,9 +302,9 @@ pub(crate) struct PolicyLists {
     #[serde(default)]
     allow: Option<Vec<String>>,
     #[serde(default)]
-    review: Option<Vec<String>>,
-    #[serde(default)]
     deny: Option<Vec<String>>,
+    #[serde(default)]
+    review: Option<Vec<String>>,
 }
 
 #[derive(Default, Deserialize, JsonSchema)]
@@ -318,13 +318,13 @@ pub(crate) struct SetReview {
 impl LicenseException {
     pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
-            package,
-            set,
-            license,
-            versions,
-            reason,
             expires,
-            line
+            license,
+            line,
+            package,
+            reason,
+            set,
+            versions
         })
         .into_iter()
         .filter(|key| *key != "line")
@@ -336,13 +336,13 @@ impl LicenseException {
 impl LicenseInventory {
     pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
+            copyright,
+            license,
             package,
             set,
-            license,
-            versions,
             text_present,
-            copyright,
-            texts
+            texts,
+            versions
         })
     }
 }
@@ -358,11 +358,11 @@ impl Distribution {
 impl LicensesFile {
     pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
-            schema_version,
-            policy,
             distribution,
             exception,
-            inventory
+            inventory,
+            policy,
+            schema_version
         })
     }
 }
@@ -383,8 +383,8 @@ impl PolicyLists {
     pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
             allow,
-            review,
-            deny
+            deny,
+            review
         })
     }
 }
@@ -478,8 +478,8 @@ pub fn validate_license_inventory(entry: &LicenseInventory) -> Result<(), Policy
         });
     }
     let problem = |message: String| PolicyProblem::InventoryText {
-        package: entry.package.clone(),
         message,
+        package: entry.package.clone(),
     };
     if entry.texts.is_empty() && !entry.copyright.is_empty() {
         return Err(problem(
@@ -526,7 +526,7 @@ pub fn load_licenses(text: Option<&str>) -> Result<LicensePolicy, PolicyProblem>
     })?;
     let base = parse_file(base_text)?;
     match text.filter(|body| !body.trim().is_empty()) {
-        Some(text) => build_policy(text, parse_file(text)?, base),
+        Some(found) => build_policy(found, parse_file(found)?, base),
         None => build_policy("", LicensesFile::default(), base),
     }
 }
@@ -542,22 +542,6 @@ fn build_policy(
     let mut sets = base.policy.sets;
     sets.extend(file.policy.sets);
     let policy = LicensePolicy {
-        tables: PolicyTables {
-            blocked: list(file.policy.blocked, base.policy.blocked),
-            allow: list(file.policy.distributed.allow, base.policy.distributed.allow),
-            review: list(
-                file.policy.distributed.review,
-                base.policy.distributed.review,
-            ),
-            deny: list(file.policy.distributed.deny, base.policy.distributed.deny),
-        },
-        sets: sets
-            .into_iter()
-            .map(|(set, adjustment)| SetAdjustment {
-                set,
-                review: adjustment.review.into_iter().collect(),
-            })
-            .collect(),
         distribution: file.distribution.or(base.distribution).unwrap_or_default(),
         exceptions: file
             .exception
@@ -571,6 +555,22 @@ fn build_policy(
             })
             .collect(),
         inventory: file.inventory,
+        sets: sets
+            .into_iter()
+            .map(|(set, adjustment)| SetAdjustment {
+                review: adjustment.review.into_iter().collect(),
+                set,
+            })
+            .collect(),
+        tables: PolicyTables {
+            allow: list(file.policy.distributed.allow, base.policy.distributed.allow),
+            blocked: list(file.policy.blocked, base.policy.blocked),
+            deny: list(file.policy.distributed.deny, base.policy.distributed.deny),
+            review: list(
+                file.policy.distributed.review,
+                base.policy.distributed.review,
+            ),
+        },
     };
     if let Some(bad) = policy
         .distribution

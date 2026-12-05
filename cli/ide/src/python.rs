@@ -89,7 +89,7 @@ fn locked_labels(lock: &Path) -> Vec<String> {
     let hub = hub_name();
     names
         .into_iter()
-        .map(|name| format!("@{hub}//{name}"))
+        .map(|package| format!("@{hub}//{package}"))
         .collect()
 }
 

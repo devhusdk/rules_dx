@@ -1,11 +1,15 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+/// The dx.toml model and loader.
 pub mod config;
+/// Naming and pattern conventions for dx.toml values.
 pub mod conventions;
 mod curated_defaults_gen {
     include!(env!("DX_CURATED_DEFAULTS_GEN"));
 }
+/// The JSON schema generated from the config types.
 pub mod schema;
+/// Tool and family selection from a loaded config.
 pub mod select;
 
 pub use config::{

@@ -1,5 +1,7 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
 mod cc;
 mod dotnet;
 mod go;
@@ -9,8 +11,8 @@ mod python;
 mod rust_analyzer;
 mod typescript;
 
+use alloc::collections::BTreeMap;
 use dx_error::DxError;
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub use link::link;
@@ -34,24 +36,24 @@ pub const OUTPUTS: [&str; 9] = [
 
 /// Ctx.
 pub struct Ctx<'a> {
-    /// Workspace.
-    pub workspace: &'a Path,
     /// Dir.
     pub dir: &'a Path,
     /// Outputs.
     pub outputs: &'a [PathBuf],
     /// Runner.
     pub runner: &'a dyn Runner,
+    /// Workspace.
+    pub workspace: &'a Path,
 }
 
 /// Plugin.
 pub struct Plugin {
     /// Str.
-    pub name: &'static str,
+    pub commands: &'static [(&'static str, &'static str)],
     /// Str.
     pub extensions: &'static [&'static str],
     /// Str.
-    pub commands: &'static [(&'static str, &'static str)],
+    pub name: &'static str,
     /// Str.
     pub outputs: &'static [&'static str],
     /// Write.
@@ -68,7 +70,7 @@ impl Plugin {
     pub fn labels(&self) -> Result<Vec<&'static str>, DxError> {
         self.commands
             .iter()
-            .map(|(lang, tool)| {
+            .map(|&(lang, tool)| {
                 dx_families::command(lang, tool)
                     .map(dx_families::repo_relative)
                     .ok_or_else(|| {
@@ -81,6 +83,12 @@ impl Plugin {
 
 /// Runner.
 pub trait Runner {
+    /// Aquery.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    fn aquery(&self, expr: &str) -> Result<String, DxError>;
     /// Build.
     ///
     /// # Errors
@@ -93,12 +101,6 @@ pub trait Runner {
     ///
     /// Returns an error when the operation fails.
     fn build_group(&self, labels: &[String], group: &str) -> Result<Vec<PathBuf>, DxError>;
-    /// Aquery.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    fn aquery(&self, expr: &str) -> Result<String, DxError>;
     /// Execution root.
     ///
     /// # Errors
@@ -110,10 +112,10 @@ pub trait Runner {
 /// Report.
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct Report {
-    /// Ran.
-    pub ran: bool,
     /// Failed.
     pub failed: Vec<(String, String)>,
+    /// Ran.
+    pub ran: bool,
 }
 
 impl Report {
@@ -127,7 +129,7 @@ impl Report {
         let list: Vec<String> = self
             .failed
             .iter()
-            .map(|(name, error)| format!("{name}: {error}"))
+            .map(|item| format!("{}: {}", item.0, item.1))
             .collect();
         Some(format!("ide refresh failed: {}", list.join("; ")))
     }
@@ -195,19 +197,19 @@ fn refresh_with(
         runner.build(&labels)
     };
     let mut report = Report {
-        ran: true,
         failed: Vec::new(),
+        ran: true,
     };
     let mut results = BTreeMap::new();
     for plugin in &active {
-        let result = match &built {
+        let result = match built.as_ref() {
             Ok(outputs) => {
                 let dir = workspace.join(IDE_DIR).join(plugin.name);
                 (plugin.write)(&Ctx {
-                    workspace,
                     dir: &dir,
                     outputs,
                     runner,
+                    workspace,
                 })
             }
             Err(error) => Err(error.clone()),
@@ -264,9 +266,9 @@ fn walk(root: &Path, dir: &Path, ignored: &[PathBuf], found: &mut Vec<String>) {
                 walk(root, &path, ignored, found);
             }
         } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-            let ext = ext.to_ascii_lowercase();
-            if !found.contains(&ext) {
-                found.push(ext);
+            let lower = ext.to_ascii_lowercase();
+            if !found.contains(&lower) {
+                found.push(lower);
             }
         }
     }
@@ -307,13 +309,13 @@ fn read_state(path: &Path) -> Option<State> {
     let plugins = value.get("plugins")?.as_object()?;
     let errors = plugins
         .values()
-        .filter_map(|v| v.as_str())
+        .filter_map(serde_json::Value::as_str)
         .filter(|v| *v != "ok")
         .map(str::to_owned)
         .collect();
     let ok = plugins
         .iter()
-        .filter(|(_, v)| v.as_str() == Some("ok"))
+        .filter(|&(_, v)| v.as_str() == Some("ok"))
         .map(|(name, _)| name.clone())
         .collect();
     Some(State { digest, errors, ok })
@@ -351,7 +353,7 @@ pub fn failed_plugins(workspace: &Path) -> Option<Vec<(String, String)>> {
         plugins
             .iter()
             .filter_map(|(name, v)| Some((name.clone(), v.as_str()?.to_owned())))
-            .filter(|(_, v)| v != "ok")
+            .filter(|entry| entry.1 != "ok")
             .collect(),
     )
 }
@@ -395,7 +397,7 @@ mod tests {
     #[test]
     fn every_plugin_command_resolves() {
         for plugin in PLUGINS {
-            for (lang, tool) in plugin.commands {
+            for &(lang, tool) in plugin.commands {
                 assert!(
                     dx_families::command(lang, tool).is_some(),
                     "{}: {lang}/lang.json has no {tool} command",
@@ -412,13 +414,17 @@ mod tests {
     }
 
     struct Fake {
-        calls: Cell<usize>,
-        lib: PathBuf,
         aquery: String,
+        calls: Cell<usize>,
         groups: Vec<PathBuf>,
+        lib: PathBuf,
     }
 
     impl Runner for Fake {
+        fn aquery(&self, _expr: &str) -> Result<String, DxError> {
+            Ok(self.aquery.clone())
+        }
+
         fn build(&self, _labels: &[String]) -> Result<Vec<PathBuf>, DxError> {
             self.calls.set(self.calls.get() + 1);
             Ok(vec![
@@ -433,10 +439,6 @@ mod tests {
             Ok(self.groups.clone())
         }
 
-        fn aquery(&self, _expr: &str) -> Result<String, DxError> {
-            Ok(self.aquery.clone())
-        }
-
         fn execution_root(&self) -> Result<PathBuf, DxError> {
             Ok(self.lib.clone())
         }
@@ -446,10 +448,10 @@ mod tests {
         let lib = root.join("store").join("typescript");
         std::fs::create_dir_all(lib.join("lib")).expect("lib");
         Fake {
-            calls: Cell::new(0),
-            lib,
             aquery: String::new(),
+            calls: Cell::new(0),
             groups: Vec::new(),
+            lib,
         }
     }
 
@@ -503,20 +505,20 @@ mod tests {
         let runner = fake(root);
         let dir = root.join("out");
         let not_built = (typescript::PLUGIN.write)(&Ctx {
-            workspace: root,
             dir: &dir,
             outputs: &[],
             runner: &runner,
+            workspace: root,
         })
         .unwrap_err();
         assert_eq!(not_built.kind(), dx_error::ErrorKind::Failure);
         let built = vec![PathBuf::from("typescript")];
         std::fs::write(&dir, "").expect("file in the way");
         let link_failed = (typescript::PLUGIN.write)(&Ctx {
-            workspace: root,
             dir: &dir,
             outputs: &built,
             runner: &runner,
+            workspace: root,
         })
         .unwrap_err();
         assert_eq!(link_failed.kind(), dx_error::ErrorKind::Infra);
@@ -527,10 +529,9 @@ mod tests {
     fn an_aquery_failure_fails_only_cc() {
         let scratch = dx_test_scratch::scratch("dx-ide-cc-fail-").unwrap();
         let root = scratch.path();
-        let runner = cc_runner(root);
+        let mut runner = cc_runner(root);
         std::fs::write(root.join("a.cc"), "").expect("cc");
         std::fs::write(root.join("b.ts"), "").expect("ts");
-        let mut runner = runner;
         runner.aquery = "not json".to_owned();
         let report = refresh(root, &runner).expect("refresh");
         assert_eq!(report.failed.len(), 1);
@@ -565,9 +566,9 @@ mod tests {
         std::fs::write(root.join("b.bad"), "").expect("bad");
         let runner = fake(root);
         let bad = Plugin {
-            name: "bad",
-            extensions: &["bad"],
             commands: &[],
+            extensions: &["bad"],
+            name: "bad",
             outputs: &[],
             write: fail,
         };
@@ -636,10 +637,10 @@ mod tests {
         std::fs::create_dir_all(root.join("store")).expect("store");
         std::fs::write(&interpreter, "").expect("interpreter");
         let runner = Fake {
-            calls: Cell::new(0),
-            lib: interpreter.clone(),
             aquery: String::new(),
+            calls: Cell::new(0),
             groups: Vec::new(),
+            lib: interpreter.clone(),
         };
         assert!(refresh(root, &runner).expect("first").ran);
         assert_eq!(
@@ -669,10 +670,10 @@ mod tests {
         let interpreter = root.join("store").join("python3");
         std::fs::write(&interpreter, "").expect("interpreter");
         let runner = Fake {
-            calls: Cell::new(0),
-            lib: interpreter,
             aquery: String::new(),
+            calls: Cell::new(0),
             groups: vec![install],
+            lib: interpreter,
         };
         let report = refresh(root, &runner).expect("refresh");
         assert_eq!(report.failed, []);
@@ -808,9 +809,9 @@ mod tests {
         let root = scratch.path();
         std::fs::write(root.join("app.ts"), "").expect("ts");
         let plugin = Plugin {
-            name: "bogus",
-            extensions: &["ts"],
             commands: &[("nope", "nope")],
+            extensions: &["ts"],
+            name: "bogus",
             outputs: &[],
             write: fail,
         };
@@ -882,10 +883,10 @@ mod tests {
         let interpreter = root.join("store").join("python3");
         std::fs::write(&interpreter, "").expect("interpreter");
         let runner = Fake {
-            calls: Cell::new(0),
-            lib: interpreter,
             aquery: String::new(),
+            calls: Cell::new(0),
             groups: vec![root.join("store/requests.install")],
+            lib: interpreter,
         };
         let report = refresh(root, &runner).expect("refresh");
         assert_eq!(report.failed, []);
@@ -905,10 +906,10 @@ mod tests {
         std::fs::create_dir_all(root.join("store")).expect("store");
         std::fs::write(&interpreter, "").expect("interpreter");
         let runner = Fake {
-            calls: Cell::new(0),
-            lib: interpreter,
             aquery: String::new(),
+            calls: Cell::new(0),
             groups: Vec::new(),
+            lib: interpreter,
         };
         assert!(refresh(root, &runner).expect("first").ran);
         assert!(!refresh(root, &runner).expect("second").ran);
@@ -924,16 +925,16 @@ mod tests {
 
     #[cfg(unix)]
     impl Runner for RustRunner {
+        fn aquery(&self, _expr: &str) -> Result<String, DxError> {
+            Ok(String::new())
+        }
+
         fn build(&self, _labels: &[String]) -> Result<Vec<PathBuf>, DxError> {
             Ok(self.files.clone())
         }
 
         fn build_group(&self, _labels: &[String], _group: &str) -> Result<Vec<PathBuf>, DxError> {
             Ok(Vec::new())
-        }
-
-        fn aquery(&self, _expr: &str) -> Result<String, DxError> {
-            Ok(String::new())
         }
 
         fn execution_root(&self) -> Result<PathBuf, DxError> {

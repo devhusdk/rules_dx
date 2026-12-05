@@ -105,10 +105,7 @@ fn execute_checked(
         out,
         err,
         actions,
-        ci: _,
-        audit_today: _,
-        proc_root: _,
-        edit_commit_json: _,
+        ..
     } = env;
     let run_id = run_id(pid, nonce, temp_dir);
     let reports = match plan_report_set(invocation, workspace) {
@@ -127,7 +124,7 @@ fn execute_checked(
         Ok(resolved) => resolved,
         Err(exit) => return exit,
     };
-    let Some(verb) = invocation.command.workflow_verb() else {
+    let Some(base_verb) = invocation.command.workflow_verb() else {
         return pre_exec(
             invocation.output,
             out,
@@ -135,9 +132,9 @@ fn execute_checked(
             &dx_process::unsupported_command(invocation.command.name()).to_string(),
         );
     };
-    let verb = match (verb, &invocation.vendor) {
-        (WorkflowVerb::Fetch, Some(_)) => WorkflowVerb::Vendor,
-        (verb, _) => verb,
+    let verb = match (base_verb, &invocation.vendor) {
+        (WorkflowVerb::Fetch, &Some(_)) => WorkflowVerb::Vendor,
+        (other, _) => other,
     };
     let bep = bep_path(temp_dir, pid, nonce);
     let Some(bep_text) = bep.to_str().map(str::to_owned) else {
@@ -150,12 +147,12 @@ fn execute_checked(
         );
     };
     let scope = OptionScope {
-        verb,
-        selection: selection.as_ref(),
-        resolved: &resolved,
-        workspace,
         query_runner,
+        resolved: &resolved,
         run_id: &run_id,
+        selection: selection.as_ref(),
+        verb,
+        workspace,
     };
     let (bazel_options, trace) = match workflow_options(invocation, &scope, out, err) {
         Ok(parts) => parts,
@@ -172,33 +169,33 @@ fn execute_checked(
         return exit;
     }
     let launch = Launch {
-        workspace,
-        runner,
-        query_runner,
-        tally: actions,
-        verb,
+        argv: &plan.argv,
         bep: &bep,
-        trace: trace.as_deref(),
+        query_runner,
         reports: &reports,
         run_id: &run_id,
+        runner,
+        tally: actions,
+        trace: trace.as_deref(),
+        verb,
         whole_repo: resolved.targets == ["//..."],
-        argv: &plan.argv,
+        workspace,
     };
     launch_plan(invocation, &launch, out, err, complete, host)
 }
 
 struct Launch<'a> {
-    workspace: &'a Path,
-    runner: &'a dyn dx_process::Runner,
-    query_runner: &'a dyn QueryRunner,
-    tally: &'a ActionTally,
-    verb: WorkflowVerb,
+    argv: &'a [String],
     bep: &'a Path,
-    trace: Option<&'a str>,
+    query_runner: &'a dyn QueryRunner,
     reports: &'a ReportSet,
     run_id: &'a str,
+    runner: &'a dyn dx_process::Runner,
+    tally: &'a ActionTally,
+    trace: Option<&'a str>,
+    verb: WorkflowVerb,
     whole_repo: bool,
-    argv: &'a [String],
+    workspace: &'a Path,
 }
 
 fn launch_plan(
@@ -233,10 +230,10 @@ fn launch_plan(
             workspace,
             runner,
             argv,
-            &mut |out, err| {
+            &mut |stdout, stderr| {
                 live.poll(
-                    out,
-                    err,
+                    stdout,
+                    stderr,
                     Instant::now(),
                     dx_process::interrupted().is_some(),
                 );
@@ -256,13 +253,13 @@ fn launch_plan(
         }
     };
     let action_counts = read_actions(bep, tally);
-    if let Some(trace) = trace
+    if let Some(profile) = trace
         && let Err(exit) = announce_profile(
             invocation,
             workspace,
             out,
             err,
-            trace,
+            profile,
             Some(bep),
             action_counts,
         )
@@ -275,33 +272,33 @@ fn launch_plan(
         WorkflowVerb::Build | WorkflowVerb::Fetch | WorkflowVerb::Vendor
     ) {
         let tail = BuildTail {
-            workspace,
-            query_runner,
-            bep,
-            bazel_code,
             actions: action_counts,
+            bazel_code,
+            bep,
             failure_reports: &reports.failure,
+            query_runner,
+            workspace,
         };
         return finish_build(invocation, out, err, &tail);
     }
     execute_test_reports(TestReportsRequest {
-        invocation,
-        workspace,
-        out,
-        err,
-        verb,
+        actions: action_counts,
+        bazel_code,
         bep,
-        planned_reports: &reports.planned,
+        err,
         failure_reports: &reports.failure,
+        invocation,
+        out,
+        planned_reports: &reports.planned,
+        query_runner,
+        results_complete: complete,
         results_reports: &reports.results,
         run_id,
         stdout_report: reports.stdout,
-        bazel_code,
-        query_runner,
-        results_complete: complete,
-        actions: action_counts,
-        whole_repo,
         streamed: &streamed,
+        verb,
+        whole_repo,
+        workspace,
     })
 }
 
@@ -322,7 +319,7 @@ fn plan_report_set(invocation: &Invocation, workspace: &Path) -> Result<ReportSe
     if results_default {
         super::remove_scratch(&results_path(workspace));
     }
-    let planned_reports = match plan_reports(
+    let all_reports = match plan_reports(
         workspace,
         invocation.command,
         &invocation.reports,
@@ -331,10 +328,10 @@ fn plan_report_set(invocation: &Invocation, workspace: &Path) -> Result<ReportSe
         Ok(planned) => planned,
         Err(error) => return Err(error.to_string()),
     };
-    let (failure_reports, planned_reports): (Vec<_>, Vec<_>) = planned_reports
+    let (failure_reports, rest_reports): (Vec<_>, Vec<_>) = all_reports
         .into_iter()
         .partition(|report| report.format == StandardFormat::Failures);
-    let (mut results_reports, planned_reports): (Vec<_>, Vec<_>) = planned_reports
+    let (mut results_reports, planned_reports): (Vec<_>, Vec<_>) = rest_reports
         .into_iter()
         .partition(|report| report.format == StandardFormat::Results);
     let stdout_report = planned_reports
@@ -349,8 +346,8 @@ fn plan_report_set(invocation: &Invocation, workspace: &Path) -> Result<ReportSe
             tracing::info!(%error, path = %local.display(), "cannot create the local state dir");
         }
         results_reports.push(PlannedReport {
-            format: StandardFormat::Results,
             destination: Destination::File(path.to_string_lossy().into_owned()),
+            format: StandardFormat::Results,
             path: Some(path),
         });
     }
@@ -389,18 +386,18 @@ fn plan_for(
     } else {
         Some(invocation.build_mode())
     };
-    let mut bazel_options = bazel_options.to_vec();
+    let mut options = bazel_options.to_vec();
     if let Some(dir) = invocation
         .vendor
         .as_deref()
         .filter(|_| verb == WorkflowVerb::Vendor)
     {
-        bazel_options.push(format!("--vendor_dir={dir}"));
+        options.push(format!("--vendor_dir={dir}"));
     }
     plan_workflow(
         verb,
         resolved,
-        &bazel_options,
+        &options,
         Some(bep_text),
         build_mode,
         &invocation.bazel_startup_options,
@@ -408,12 +405,12 @@ fn plan_for(
 }
 
 struct OptionScope<'a> {
-    verb: WorkflowVerb,
-    selection: Option<&'a SelectionContext>,
-    resolved: &'a ResolvedScope,
-    workspace: &'a Path,
     query_runner: &'a dyn QueryRunner,
+    resolved: &'a ResolvedScope,
     run_id: &'a str,
+    selection: Option<&'a SelectionContext>,
+    verb: WorkflowVerb,
+    workspace: &'a Path,
 }
 
 fn workflow_options(
@@ -431,13 +428,13 @@ fn workflow_options(
         run_id,
     } = *scope;
     let mut bazel_options = invocation.quiet_bazel_options();
-    if let Some(selection) = selection.filter(|_| verb != WorkflowVerb::Build)
+    if let Some(active) = selection.filter(|_| verb != WorkflowVerb::Build)
         && let Err(error) = test_filter::rust_filter_args(
             invocation.raw_bazel_options(),
             &resolved.targets,
             workspace,
             query_runner,
-            selection,
+            active,
         )
         .map(|extra| bazel_options.extend(extra))
     {
@@ -501,14 +498,14 @@ fn resolve_scope(
             query_runner,
             &invocation.bazel_startup_options,
         ),
-        (Command::Test | Command::Coverage, Some(selection)) => resolve_for_test_with_selection(
+        (Command::Test | Command::Coverage, Some(active)) => resolve_for_test_with_selection(
             &invocation.targets,
             workspace,
             query_runner,
             &invocation.bazel_startup_options,
-            selection,
+            active,
         )
-        .and_then(|resolved| exclude_test_support(resolved, workspace, query_runner, selection)),
+        .and_then(|resolved| exclude_test_support(resolved, workspace, query_runner, active)),
         _ => {
             return Err(pre_exec(
                 invocation.output,
@@ -549,12 +546,12 @@ fn start_profile(
 }
 
 struct BuildTail<'a> {
-    workspace: &'a Path,
-    query_runner: &'a dyn QueryRunner,
-    bep: &'a Path,
-    bazel_code: i32,
     actions: Option<ActionCounts>,
+    bazel_code: i32,
+    bep: &'a Path,
     failure_reports: &'a [PlannedReport],
+    query_runner: &'a dyn QueryRunner,
+    workspace: &'a Path,
 }
 
 fn finish_build(
@@ -644,11 +641,11 @@ pub(super) fn announce_profile(
     bep: Option<&Path>,
     counts: Option<ActionCounts>,
 ) -> Result<(), i32> {
-    let cache = counts.map(|counts| profile_report::CacheUse {
-        executed: counts.executed,
-        disk: counts.disk,
-        remote: counts.remote,
-        local: counts.local,
+    let cache = counts.map(|count| profile_report::CacheUse {
+        executed: count.executed,
+        disk: count.disk,
+        remote: count.remote,
+        local: count.local,
     });
     let bytes = bep
         .and_then(open_bep)
@@ -656,13 +653,13 @@ pub(super) fn announce_profile(
     let totals = bep
         .and_then(open_bep)
         .and_then(|file| dx_bep::collect_build_totals(BufReader::new(file)));
-    let report = profile_report::read_trace(Path::new(trace))
+    let parsed = profile_report::read_trace(Path::new(trace))
         .map_err(|error| error.to_string())
         .and_then(|text| {
             profile_report::build(&text, cache, bytes).map_err(|error| error.to_string())
         })
         .map(|report| profile_report::Report { totals, ..report });
-    let report = match report {
+    let report = match parsed {
         Ok(report) => report,
         Err(error) => {
             let message = format!("could not read the build profile {trace}: {error}");
@@ -743,7 +740,11 @@ fn emit_build_completion(
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::*;
+    use super::super::test_support::{
+        Harness, build_metrics_line, coverage_minimums, finished_actions, graph_rule,
+        graph_rule_of_kind, invocation, test_result_full_line, test_result_line,
+        write_bep_artifact,
+    };
     use dx_config::CoverageConfig;
     use dx_plan::args;
     use dx_plan::args::AGENT_QUIET_FLAGS;
@@ -771,8 +772,8 @@ mod tests {
             whole_repo_tests: true,
             ..AffectedHandoff::default()
         });
-        let configured = super::with_coverage_minimums(&coverage, dir.path()).expect("config");
-        assert_eq!(configured.coverage_minimums, CoverageConfig::default());
+        let exempt = super::with_coverage_minimums(&coverage, dir.path()).expect("config");
+        assert_eq!(exempt.coverage_minimums, CoverageConfig::default());
     }
 
     #[test]
@@ -789,29 +790,32 @@ mod tests {
         let phase = super::execute_workflow_phase(&inv, harness.env(&runner, &mut out, &mut err));
         assert_eq!(phase, (0, false, false));
 
-        let harness = Harness::new("workflow-phase-test");
+        let fresh = Harness::new("workflow-phase-test");
         let uri = write_bep_artifact(
-            &harness,
+            &fresh,
             "test.xml",
             br#"<testsuites><testsuite name="s"><testcase name="passes" classname="c"/></testsuite></testsuites>"#,
         );
-        let harness = Harness {
+        let test_harness = Harness {
             raw_bep: Some(vec![test_result_line(
                 "//a:t",
                 &[(String::from("test.xml"), uri)],
             )]),
-            ..harness
+            ..fresh
         };
-        let inv = args::apply_here(
+        let test_inv = args::apply_here(
             &invocation(&["test", "--output=text"]),
-            &harness.workspace,
-            &harness.cwd,
+            &test_harness.workspace,
+            &test_harness.cwd,
         )
         .expect("resolve workspace");
-        let runner = harness.runner();
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        let phase = super::execute_workflow_phase(&inv, harness.env(&runner, &mut out, &mut err));
-        assert_eq!(phase, (0, true, false));
+        let test_runner = test_harness.runner();
+        let (mut test_out, mut test_err) = (Vec::new(), Vec::new());
+        let test_phase = super::execute_workflow_phase(
+            &test_inv,
+            test_harness.env(&test_runner, &mut test_out, &mut test_err),
+        );
+        assert_eq!(test_phase, (0, true, false));
     }
 
     #[test]
@@ -833,12 +837,12 @@ mod tests {
         let (code, out, _) = harness.run(&["build", "--output=text"]);
         assert_eq!(code, 0);
         assert!(out.contains("Running build for //..."), "{out}");
-        let harness = Harness {
+        let failing = Harness {
             bazel_code: 3,
             ..Harness::new("build-fails")
         };
-        let (code, _, _) = harness.run(&["build", "--output=text"]);
-        assert_eq!(code, 3);
+        let (exit, _, _) = failing.run(&["build", "--output=text"]);
+        assert_eq!(exit, 3);
     }
 
     #[test]
@@ -858,13 +862,13 @@ mod tests {
             assert!(argv.contains(&flag.to_owned()), "{flag}: {argv:?}");
         }
         let plain = Harness::new("agent-off");
-        let inv = invocation(&["test", "--output=json"]);
-        let run = plain.probe_with(&inv, &[Some(0)]);
-        assert!(!run.argv[0].contains(&"--noshow_progress".to_owned()));
-        let mut inv = invocation(&["test", "--output=text"]);
-        inv.agent = true;
-        let run = plain.probe_with(&inv, &[Some(0)]);
-        assert!(!run.argv[0].contains(&"--noshow_progress".to_owned()));
+        let json_inv = invocation(&["test", "--output=json"]);
+        let json_run = plain.probe_with(&json_inv, &[Some(0)]);
+        assert!(!json_run.argv[0].contains(&"--noshow_progress".to_owned()));
+        let mut text_inv = invocation(&["test", "--output=text"]);
+        text_inv.agent = true;
+        let text_run = plain.probe_with(&text_inv, &[Some(0)]);
+        assert!(!text_run.argv[0].contains(&"--noshow_progress".to_owned()));
     }
 
     #[test]
@@ -886,7 +890,7 @@ mod tests {
             br#"<testsuites><testsuite name="s"><testcase name="ok"/></testsuite></testsuites>"#,
         );
         let mut lines = Vec::new();
-        for index in 0..200 {
+        for index in 0..200_i32 {
             lines.push(test_result_line(
                 &format!("//pkg:pass{index}"),
                 &[(String::from("test.xml"), ok_uri.clone())],
@@ -908,17 +912,17 @@ mod tests {
             None,
             &[(String::from("test.xml"), uri)],
         ));
-        let harness = Harness {
+        let failing = Harness {
             bazel_code: 3,
             raw_bep: Some(lines),
             ..harness
         };
-        let (_, out, err) = harness.execute_with(&inv, &harness.runner());
+        let (_, out, err) = failing.execute_with(&inv, &failing.runner());
         assert!(out.lines().count() < 30, "{out}");
         assert!(err.is_empty(), "{err}");
         assert!(out.contains("\"failing_cases\""), "{out}");
         assert!(out.contains("boom"), "{out}");
-        assert!(harness.workspace.join(".dx/local/results.json").is_file());
+        assert!(failing.workspace.join(".dx/local/results.json").is_file());
     }
 
     #[test]
@@ -963,8 +967,8 @@ mod tests {
         let (code, _, err) = harness.run(&["build", "--timings"]);
         assert_eq!(code, 0);
         assert!(err.contains("dx: timings, wall time 2.0s"), "{err}");
-        let run = harness.probe_with(&invocation(&["build"]), &[Some(0)]);
-        assert!(!run.argv[0].iter().any(|arg| arg.starts_with("--profile")));
+        let untimed = harness.probe_with(&invocation(&["build"]), &[Some(0)]);
+        assert!(!untimed.argv[0].iter().any(|arg| arg.starts_with("--profile")));
     }
 
     #[test]
@@ -978,7 +982,7 @@ mod tests {
         let mut gz = GzEncoder::new(Vec::new(), Compression::fast());
         Write::write_all(&mut gz, json.as_bytes()).expect("gzip");
         fs::write(&trace, gz.finish().expect("finish")).expect("trace");
-        let trace = trace.to_str().expect("utf8");
+        let trace_text = trace.to_str().expect("utf8");
         let bep = harness.workspace.join("missing-bep.json");
         let mut out = Vec::new();
         let mut err = Vec::new();
@@ -988,7 +992,7 @@ mod tests {
             &harness.workspace,
             &mut out,
             &mut err,
-            trace,
+            trace_text,
             Some(&bep),
             None,
         )
@@ -1006,20 +1010,23 @@ mod tests {
                 .contains("slow")
         );
         assert!(dir.join("report.json").is_file());
-        let mut err = Vec::new();
-        let inv = invocation(&["build", "--timings"]);
+        let mut timing_err = Vec::new();
+        let timing_inv = invocation(&["build", "--timings"]);
         super::announce_profile(
-            &inv,
+            &timing_inv,
             &harness.workspace,
             &mut Vec::new(),
-            &mut err,
-            trace,
+            &mut timing_err,
+            trace_text,
             Some(&bep),
             None,
         )
         .expect("announce");
-        let err = String::from_utf8(err).expect("utf8");
-        assert!(err.contains("dx: timings, wall time 2.0s"), "{err}");
+        let timing_text = String::from_utf8(timing_err).expect("utf8");
+        assert!(
+            timing_text.contains("dx: timings, wall time 2.0s"),
+            "{timing_text}"
+        );
     }
 
     #[test]
@@ -1074,8 +1081,8 @@ mod tests {
             .position(|arg| arg == "--config=sanitizer")
             .expect("consumer config reaches bazel");
         assert!(dev < ci && ci < sanitizer, "{argv:?}");
-        let harness = Harness::new("build-conflicting-config");
-        let (code, _, err) = harness.run(&["build", "--", "--config=dx_build_release"]);
+        let conflicting = Harness::new("build-conflicting-config");
+        let (code, _, err) = conflicting.run(&["build", "--", "--config=dx_build_release"]);
         assert_eq!(code, 2, "{err}");
         assert!(err.contains("config"), "{err}");
     }
@@ -1083,14 +1090,14 @@ mod tests {
     fn queried_rules(rules: &[(&str, &str, Option<&str>, Option<bool>)]) -> String {
         rules
             .iter()
-            .map(|(name, class, upstream, harness)| {
+            .map(|&(name, class, upstream, harness)| {
                 let mut attributes = Vec::new();
-                if let Some(upstream) = upstream {
-                    attributes.push(serde_json::json!({"name": "upstream", "stringValue": upstream}));
+                if let Some(upstream_name) = upstream {
+                    attributes.push(serde_json::json!({"name": "upstream", "stringValue": upstream_name}));
                 }
-                if let Some(harness) = harness {
+                if let Some(libtest) = harness {
                     attributes
-                        .push(serde_json::json!({"name": "use_libtest_harness", "booleanValue": harness}));
+                        .push(serde_json::json!({"name": "use_libtest_harness", "booleanValue": libtest}));
                 }
                 let target = serde_json::json!({"type": "RULE", "rule": {"name": name, "ruleClass": class, "attribute": attributes}});
                 format!("{target}\n")
@@ -1239,9 +1246,9 @@ mod tests {
             let harness = Harness::new("wf-rust-filter-fails");
             harness.query.script_failure(7, "ERROR: no such package\n");
             let inv = invocation(&[command, "--", "--test_filter=slots"]);
-            let mut err = Vec::new();
-            let run = harness.probe_streams(&inv, &[Some(0)], &mut Vec::new(), &mut err);
-            let err = String::from_utf8(err).expect("stderr");
+            let mut stderr_bytes = Vec::new();
+            let run = harness.probe_streams(&inv, &[Some(0)], &mut Vec::new(), &mut stderr_bytes);
+            let err = String::from_utf8(stderr_bytes).expect("stderr");
             assert_ne!(run.code, 0, "{command}: {err}");
             assert!(run.argv.is_empty(), "{command}: {run:?}");
             assert!(err.contains("query"), "{command}: {err}");
@@ -1298,9 +1305,9 @@ mod tests {
     fn test_filter_with_a_conflicting_build_mode_still_exits_usage() {
         let harness = Harness::new("wf-rust-filter-conflict");
         let inv = invocation(&["test", "--", "--test_filter=x", "--config=dx_build_release"]);
-        let mut err = Vec::new();
-        let run = harness.probe_streams(&inv, &[Some(0)], &mut Vec::new(), &mut err);
-        let err = String::from_utf8(err).expect("stderr");
+        let mut stderr_bytes = Vec::new();
+        let run = harness.probe_streams(&inv, &[Some(0)], &mut Vec::new(), &mut stderr_bytes);
+        let err = String::from_utf8(stderr_bytes).expect("stderr");
         assert_eq!(run.code, 2, "{err}");
         assert!(run.argv.is_empty(), "{run:?}");
     }
@@ -1382,10 +1389,10 @@ mod tests {
         assert_eq!(code, 0, "{out}");
         assert_eq!(finished_actions(&out), None, "{out}");
         harness.build_metrics = Some(build_metrics_line(10, 9, 2, 3, 5));
-        let (code, out, _) = harness.run(&["build", "--output=json"]);
-        assert_eq!(code, 0, "{out}");
+        let (second_code, second_out, _) = harness.run(&["build", "--output=json"]);
+        assert_eq!(second_code, 0, "{second_out}");
         assert_eq!(
-            finished_actions(&out),
+            finished_actions(&second_out),
             Some(
                 serde_json::json!({"created": 10, "executed": 4, "cache_hits": {"disk": 2, "remote": 3, "local": 5}})
             )
@@ -1400,21 +1407,21 @@ mod tests {
             "test.xml",
             br#"<testsuites><testsuite name="s"><testcase name="passes" classname="c"/></testsuite></testsuites>"#,
         );
-        let mut harness = Harness {
+        let mut counted = Harness {
             raw_bep: Some(vec![test_result_line(
                 "//a:t",
                 &[(String::from("test.xml"), uri)],
             )]),
             ..harness
         };
-        let (code, out, _) = harness.run(&["test", "--output=json"]);
+        let (code, out, _) = counted.run(&["test", "--output=json"]);
         assert_eq!(code, 0, "{out}");
         assert_eq!(finished_actions(&out), None, "{out}");
-        harness.build_metrics = Some(build_metrics_line(10, 9, 2, 3, 5));
-        let (code, out, _) = harness.run(&["test", "--output=json"]);
-        assert_eq!(code, 0, "{out}");
+        counted.build_metrics = Some(build_metrics_line(10, 9, 2, 3, 5));
+        let (second_code, second_out, _) = counted.run(&["test", "--output=json"]);
+        assert_eq!(second_code, 0, "{second_out}");
         assert_eq!(
-            finished_actions(&out),
+            finished_actions(&second_out),
             Some(
                 serde_json::json!({"created": 10, "executed": 4, "cache_hits": {"disk": 2, "remote": 3, "local": 5}})
             )
@@ -1480,11 +1487,12 @@ mod tests {
             stale.exists(),
             "results report run must keep the file: {out}"
         );
-        let (code, out, _) = harness.run(&["test", "--output=json", "--report=results=-"]);
-        assert_eq!(code, 2, "{out}");
+        let (second_code, second_out, _) =
+            harness.run(&["test", "--output=json", "--report=results=-"]);
+        assert_eq!(second_code, 2, "{second_out}");
         assert!(
             stale.exists(),
-            "stdout results report must keep the file: {out}"
+            "stdout results report must keep the file: {second_out}"
         );
     }
 

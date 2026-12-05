@@ -217,39 +217,39 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         license.contains("audit_license_clean"),
         "license passes with no packages: {license}"
     );
-    let edit = read("DX_SETS_EDIT");
+    let uv_edit = read("DX_SETS_EDIT");
     assert!(
-        edit.contains("update needs one package, not a whole set"),
-        "edit asks for a package of the configured uv set: {edit}"
+        uv_edit.contains("update needs one package, not a whole set"),
+        "edit asks for a package of the configured uv set: {uv_edit}"
     );
     let update = read("DX_SETS_UPDATE_RUBY");
     assert!(
         update.contains("offline_required"),
         "configured ruby sets check through the lock step: {update}"
     );
-    let edit = read("DX_SETS_EDIT_PINNED");
+    let gems_edit = read("DX_SETS_EDIT_PINNED");
     assert!(
-        edit.contains("update pending: gems:rack 1.0 is not declared in apps/rb/Gemfile"),
-        "edit leaves the configured ruby set undeclared: {edit}"
+        gems_edit.contains("update pending: gems:rack 1.0 is not declared in apps/rb/Gemfile"),
+        "edit leaves the configured ruby set undeclared: {gems_edit}"
     );
-    let edit = read("DX_SETS_EDIT_CARGO");
+    let cargo_edit = read("DX_SETS_EDIT_CARGO");
     assert!(
-        edit.contains("update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml"),
-        "edit plans an undeclared cargo package without writing: {edit}"
+        cargo_edit.contains("update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml"),
+        "edit plans an undeclared cargo package without writing: {cargo_edit}"
     );
     assert!(
-        edit.contains("cannot resolve cargo hub \"crates\""),
-        "update refuses a cargo hub missing from use_repo: {edit}"
+        cargo_edit.contains("cannot resolve cargo hub \"crates\""),
+        "update refuses a cargo hub missing from use_repo: {cargo_edit}"
     );
-    let edit = read("DX_SETS_EDIT_COMPOSER");
+    let composer_edit = read("DX_SETS_EDIT_COMPOSER");
     assert!(
-        edit.contains("acme/other"),
-        "update refuses an undeclared composer package: {edit}"
+        composer_edit.contains("acme/other"),
+        "update refuses an undeclared composer package: {composer_edit}"
     );
-    let edit = read("DX_SETS_EDIT_OPAM");
+    let opam_edit = read("DX_SETS_EDIT_OPAM");
     assert!(
-        edit.contains("lwt"),
-        "update refuses an undeclared opam package: {edit}"
+        opam_edit.contains("lwt"),
+        "update refuses an undeclared opam package: {opam_edit}"
     );
 }
 

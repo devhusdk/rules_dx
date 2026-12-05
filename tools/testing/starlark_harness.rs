@@ -19,15 +19,22 @@ pub const MANIFEST_VERSION: u64 = 2;
 /// Report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
+    /// Failed.
+    pub failed: usize,
     /// Lines.
     pub lines: Vec<String>,
     /// Passed.
     pub passed: usize,
-    /// Failed.
-    pub failed: usize,
 }
 
 impl Report {
+    /// Ok.
+    #[must_use]
+    #[inline]
+    pub fn ok(&self) -> bool {
+        self.failed == 0
+    }
+
     /// Text.
     #[must_use]
     #[inline]
@@ -35,13 +42,6 @@ impl Report {
         let mut out = self.lines.join("\n");
         out.push('\n');
         out
-    }
-
-    /// Ok.
-    #[must_use]
-    #[inline]
-    pub fn ok(&self) -> bool {
-        self.failed == 0
     }
 }
 
@@ -327,9 +327,9 @@ pub fn evaluate(manifest: &serde_json::Value) -> Result<Report> {
         return Err(bad(format!("manifest for {name} carries no evidence")));
     }
     let mut report = Report {
+        failed: 0,
         lines: Vec::new(),
         passed: 0,
-        failed: 0,
     };
     for check in checks {
         evaluate_check(check, &mut report)?;
@@ -537,9 +537,9 @@ mod tests {
 
     fn empty_report() -> Report {
         Report {
+            failed: 0,
             lines: Vec::new(),
             passed: 0,
-            failed: 0,
         }
     }
 
@@ -1088,9 +1088,9 @@ mod tests {
     #[test]
     fn finish_fails_when_stdout_cannot_be_written() {
         let report = Report {
+            failed: 0,
             lines: vec!["starlark_test: 0 passed, 0 failed".to_owned()],
             passed: 0,
-            failed: 0,
         };
         let mut err = Vec::new();
         assert!(finish(&Ok(report), &mut Broken, &mut err).is_err());

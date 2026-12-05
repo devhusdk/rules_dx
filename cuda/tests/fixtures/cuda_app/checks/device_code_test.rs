@@ -9,16 +9,16 @@ mod tests {
     fn expected() -> Vec<Entry> {
         vec![
             Entry {
+                arch: 80,
                 kind: Kind::Ptx,
-                arch: 80,
             },
             Entry {
-                kind: Kind::Elf,
                 arch: 80,
+                kind: Kind::Elf,
             },
             Entry {
-                kind: Kind::Elf,
                 arch: 90,
+                kind: Kind::Elf,
             },
         ]
     }

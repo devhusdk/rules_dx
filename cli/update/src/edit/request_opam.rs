@@ -62,6 +62,88 @@ fn tokens(text: &str) -> Vec<Token> {
     out
 }
 
+fn token_text<'a>(content: &'a str, base: usize, tok: &Token) -> Option<&'a str> {
+    content.get(base.saturating_add(tok.start)..base.saturating_add(tok.end))
+}
+
+fn dependency_list(all: &[Token]) -> Option<&[Token]> {
+    if all.first().map(|tok| tok.kind) != Some(Kind::Other('[')) {
+        return None;
+    }
+    let mut depth = 0i32;
+    let mut list_end = all.len();
+    for (idx, token) in all.iter().enumerate() {
+        match token.kind {
+            Kind::Open => depth = depth.saturating_add(1),
+            Kind::Close => depth = depth.saturating_sub(1),
+            Kind::Other(']') if depth == 0i32 => {
+                list_end = idx;
+                break;
+            }
+            Kind::Str | Kind::Op | Kind::Other(_) => {}
+        }
+    }
+    all.get(1..list_end)
+}
+
+fn package_index(
+    manifest: &str,
+    package: &str,
+    content: &str,
+    base: usize,
+    list: &[Token],
+) -> Result<usize, EditError> {
+    let mut hits = Vec::new();
+    let mut nesting = 0i32;
+    for (idx, token) in list.iter().enumerate() {
+        match token.kind {
+            Kind::Open => nesting = nesting.saturating_add(1),
+            Kind::Close => nesting = nesting.saturating_sub(1),
+            Kind::Str
+                if nesting == 0i32
+                    && token_text(content, base, token)
+                        .is_some_and(|text| text.trim_matches('"') == package) =>
+            {
+                hits.push(idx);
+            }
+            Kind::Str | Kind::Op | Kind::Other(_) => {}
+        }
+    }
+    match *hits.as_slice() {
+        [] => Err(EditError::NotFound {
+            manifest: manifest.to_owned(),
+            package: package.to_owned(),
+        }),
+        [ref index] => Ok(*index),
+        ref many => Err(EditError::Ambiguous {
+            manifest: manifest.to_owned(),
+            package: package.to_owned(),
+            count: many.len(),
+        }),
+    }
+}
+
+fn constraint_tokens(list: &[Token], index: usize) -> Vec<&Token> {
+    let open = index.saturating_add(1);
+    if list.get(open).map(|tok| tok.kind) != Some(Kind::Open) {
+        return Vec::new();
+    }
+    let mut block_depth = 0i32;
+    let mut block = Vec::new();
+    for token in list.iter().skip(open) {
+        match token.kind {
+            Kind::Open => block_depth = block_depth.saturating_add(1),
+            Kind::Close => block_depth = block_depth.saturating_sub(1),
+            Kind::Str | Kind::Op | Kind::Other(_) => {}
+        }
+        block.push(token);
+        if block_depth == 0i32 {
+            break;
+        }
+    }
+    block
+}
+
 pub(super) fn plan_opam(
     manifest: &str,
     content: &str,
@@ -85,78 +167,15 @@ pub(super) fn plan_opam(
     let start = content.find("depends:").ok_or_else(not_found)?;
     let base = start.saturating_add("depends:".len());
     let all = tokens(content.get(base..).ok_or_else(not_found)?);
-    if all.first().map(|tok| tok.kind) != Some(Kind::Other('[')) {
-        return Err(unsupported("depends is not a list"));
-    }
-    let mut depth = 0i32;
-    let mut list_end = all.len();
-    for (idx, token) in all.iter().enumerate() {
-        match token.kind {
-            Kind::Open => depth = depth.saturating_add(1),
-            Kind::Close => depth = depth.saturating_sub(1),
-            Kind::Other(']') if depth == 0i32 => {
-                list_end = idx;
-                break;
-            }
-            Kind::Str | Kind::Op | Kind::Other(_) => {}
-        }
-    }
-    let list = all
-        .get(1..list_end)
-        .ok_or_else(|| unsupported("depends is not a list"))?;
-    let text_of =
-        |tok: &Token| content.get(base.saturating_add(tok.start)..base.saturating_add(tok.end));
-    let mut hits = Vec::new();
-    let mut nesting = 0i32;
-    for (idx, token) in list.iter().enumerate() {
-        match token.kind {
-            Kind::Open => nesting = nesting.saturating_add(1),
-            Kind::Close => nesting = nesting.saturating_sub(1),
-            Kind::Str
-                if nesting == 0i32
-                    && text_of(token).is_some_and(|text| text.trim_matches('"') == package) =>
-            {
-                hits.push(idx);
-            }
-            Kind::Str | Kind::Op | Kind::Other(_) => {}
-        }
-    }
-    let index = match *hits.as_slice() {
-        [] => return Err(not_found()),
-        [ref index] => *index,
-        ref many => {
-            return Err(EditError::Ambiguous {
-                manifest: manifest.to_owned(),
-                package: package.to_owned(),
-                count: many.len(),
-            });
-        }
-    };
-    let block: Vec<&Token> =
-        if list.get(index.saturating_add(1)).map(|tok| tok.kind) == Some(Kind::Open) {
-            let mut block_depth = 0i32;
-            let mut block = Vec::new();
-            for token in list.iter().skip(index.saturating_add(1)) {
-                match token.kind {
-                    Kind::Open => block_depth = block_depth.saturating_add(1),
-                    Kind::Close => block_depth = block_depth.saturating_sub(1),
-                    Kind::Str | Kind::Op | Kind::Other(_) => {}
-                }
-                block.push(token);
-                if block_depth == 0i32 {
-                    break;
-                }
-            }
-            block
-        } else {
-            Vec::new()
-        };
+    let list = dependency_list(&all).ok_or_else(|| unsupported("depends is not a list"))?;
+    let index = package_index(manifest, package, content, base, list)?;
+    let block = constraint_tokens(list, index);
     let constraints: Vec<&Token> = block
         .windows(3)
         .filter(|word| {
             matches!(
                 word,
-                [prev, op, val]
+                &&[prev, op, val]
                     if op.kind == Kind::Op
                         && matches!(prev.kind, Kind::Open | Kind::Other('&' | '|' | '('))
                         && val.kind == Kind::Str

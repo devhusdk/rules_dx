@@ -38,72 +38,83 @@ enum PowershellExtractError {
     MalformedApi(serde_json::Error),
     NoExports,
     NoSchema,
-    UndefinedExport { rel: String, pattern: String },
+    UndefinedExport { pattern: String, rel: String },
     UnsupportedSchema { schema: String },
     Write(WriteShardError),
 }
 
 impl fmt::Display for PowershellExtractError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(error) => error.fmt(f),
-            Self::MalformedApi(error) => write!(f, "API JSON is malformed: {error}"),
-            Self::UnsupportedSchema { schema } => write!(
+        match *self {
+            Self::Io(ref error) => error.fmt(f),
+            Self::MalformedApi(ref error) => write!(f, "API JSON is malformed: {error}"),
+            Self::UnsupportedSchema { ref schema } => write!(
                 f,
                 "API JSON schema '{schema}' is not supported, expected '{SCHEMA}'"
             ),
             Self::NoSchema => f.write_str("API JSON has no schema"),
-            Self::ApiShape(error) => write!(f, "API JSON does not match {SCHEMA}: {error}"),
-            Self::BinaryRootModule { rel, root } => write!(
+            Self::ApiShape(ref error) => write!(f, "API JSON does not match {SCHEMA}: {error}"),
+            Self::BinaryRootModule { ref rel, ref root } => write!(
                 f,
                 "{rel}: RootModule '{root}' is a binary module, which is not supported"
             ),
-            Self::BadFunctionsToExport { rel, value } => write!(
+            Self::BadFunctionsToExport { ref rel, ref value } => write!(
                 f,
                 "{rel}: FunctionsToExport '{value}' must be '*' or a list"
             ),
-            Self::DynamicExport { rel } => write!(
+            Self::DynamicExport { ref rel } => write!(
                 f,
                 "{rel}: Export-ModuleMember -Function is not a literal list"
             ),
-            Self::UndefinedExport { rel, pattern } => write!(
+            Self::UndefinedExport {
+                ref pattern,
+                ref rel,
+            } => write!(
                 f,
                 "{rel}: exports '{pattern}' but no source file defines it"
             ),
             Self::NoExports => f.write_str("the module exports no functions"),
-            Self::DuplicateFunction(duplicate) => {
-                let Duplicate {
-                    rel,
-                    line,
-                    name,
-                    reason,
-                    first,
-                    first_rel,
-                    first_line,
+            Self::DuplicateFunction(ref duplicate) => {
+                let &Duplicate {
+                    ref first,
+                    ref first_line,
+                    ref first_rel,
+                    ref line,
+                    ref name,
+                    ref reason,
+                    ref rel,
                 } = duplicate.as_ref();
                 write!(
                     f,
                     "{rel}:{line}: function '{name}' {reason} '{first}' at {first_rel}:{first_line}"
                 )
             }
-            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(error) => error.fmt(f),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(ref error) => error.fmt(f),
         }
     }
 }
 
 impl Error for PowershellExtractError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Io(error) => Some(error),
-            Self::MalformedApi(error) | Self::ApiShape(error) => Some(error),
-            Self::Write(error) => Some(error),
-            Self::UnsupportedSchema { schema: _ }
+        match *self {
+            Self::Io(ref error) => Some(error),
+            Self::MalformedApi(ref error) | Self::ApiShape(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
+            Self::UnsupportedSchema { .. }
             | Self::NoSchema
-            | Self::BinaryRootModule { rel: _, root: _ }
-            | Self::BadFunctionsToExport { rel: _, value: _ }
-            | Self::DynamicExport { rel: _ }
-            | Self::UndefinedExport { rel: _, pattern: _ }
+            | Self::BinaryRootModule { .. }
+            | Self::BadFunctionsToExport { .. }
+            | Self::DynamicExport { .. }
+            | Self::UndefinedExport { .. }
             | Self::NoExports
             | Self::DuplicateFunction(_)
             | Self::InvalidIr(_) => None,
@@ -132,11 +143,15 @@ const fn usage() -> &'static str {
 
 fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(args, &["--api", "--out", "--package", "--config"])?;
+    let api = flags.one("--api")?;
+    let out = flags.one("--out")?;
+    let package = flags.one("--package")?;
+    let config = flags.optional("--config")?.unwrap_or_default();
     Ok(Options {
-        api: flags.one("--api")?,
-        out: flags.one("--out")?,
-        package: flags.one("--package")?,
-        config: flags.optional("--config")?.unwrap_or_default(),
+        api,
+        config,
+        out,
+        package,
     })
 }
 
@@ -146,8 +161,8 @@ fn run(options: &Options) -> Result<(), PowershellExtractError> {
     let shard = convert(
         &json,
         &Settings {
-            package: options.package.clone(),
             config: options.config.clone(),
+            package: options.package.clone(),
         },
     )?;
     tool::write_shard(&options.out, &shard).map_err(PowershellExtractError::Write)

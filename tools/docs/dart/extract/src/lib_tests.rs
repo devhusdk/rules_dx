@@ -150,7 +150,7 @@ fn rejects_bad_input() {
     let empty = convert("[]", "ledger").unwrap_err();
     assert!(matches!(
         empty,
-        DartExtractError::NoPublicApi { package: _ }
+        DartExtractError::NoPublicApi { .. }
     ));
     assert_eq!(
         empty.to_string(),
@@ -160,7 +160,7 @@ fn rejects_bad_input() {
     assert_eq!(bad_name.to_string(), "invalid package 'bad name'");
     assert!(matches!(
         convert("[1]", "ledger"),
-        Err(DartExtractError::NotAnObject { at: _ })
+        Err(DartExtractError::NotAnObject { .. })
     ));
     let nameless = convert(r#"[{"kind":3,"href":"x.html"}]"#, "ledger").unwrap_err();
     assert!(matches!(nameless, DartExtractError::Json(_)));
@@ -169,7 +169,7 @@ fn rejects_bad_input() {
     let error = convert(&orphan, "ledger").unwrap_err();
     assert!(matches!(
         error,
-        DartExtractError::UnknownParent { name: _, href: _ }
+        DartExtractError::UnknownParent { .. }
     ));
     assert_eq!(error.to_string(), "'a' is enclosed by unknown 'missing/'");
 }

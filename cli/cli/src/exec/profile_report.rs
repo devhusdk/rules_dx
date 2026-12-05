@@ -1,11 +1,333 @@
+use dx_path::state;
+use dx_path::state::TIMINGS;
+use flate2::read::GzDecoder;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::fs;
+use std::io::Error;
+use std::io::ErrorKind;
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+pub(crate) const CODE_PROFILE_REPORT: &str = "timings_report";
+pub(crate) const CODE_PROFILE_UNREADABLE: &str = "timings_unreadable";
+const TRACE_SUFFIX: &str = ".json.gz";
+const KEPT_TRACES: usize = 5;
+const CRITICAL_SHOWN: usize = 5;
+const SLOWEST_SHOWN: usize = 10;
+
+#[derive(Deserialize)]
+struct Trace {
+    #[serde(rename = "traceEvents", default)]
+    events: Vec<Event>,
+}
+
+#[derive(Deserialize)]
+struct Event {
+    #[serde(default)]
+    args: Option<EventArgs>,
+    #[serde(default)]
+    cat: Option<String>,
+    #[serde(default)]
+    dur: Option<u64>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    ts: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct EventArgs {
+    #[serde(default)]
+    mnemonic: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Timed {
+    pub micros: u64,
+    pub mnemonic: Option<String>,
+    pub name: String,
+}
+
+impl Timed {
+    fn label(&self) -> String {
+        match self.mnemonic.as_ref() {
+            Some(mnemonic) => format!("[{mnemonic}] {}", self.name),
+            None => self.name.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CacheUse {
+    pub disk: u64,
+    pub executed: u64,
+    pub local: u64,
+    pub remote: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Report {
+    pub bytes_downloaded: Option<u64>,
+    pub cache: Option<CacheUse>,
+    pub critical: Vec<Timed>,
+    pub critical_micros: u64,
+    pub fetch_micros: u64,
+    pub fetches: u64,
+    pub slowest: Vec<Timed>,
+    pub totals: Option<dx_bep::BuildTotals>,
+    pub wall_micros: u64,
+}
+
+impl CacheUse {
+    const fn hit_percent(&self) -> u64 {
+        percent(
+            self.disk
+                .saturating_add(self.remote)
+                .saturating_add(self.local),
+            self.total(),
+        )
+    }
+
+    const fn total(&self) -> u64 {
+        self.executed
+            .saturating_add(self.disk)
+            .saturating_add(self.remote)
+            .saturating_add(self.local)
+    }
+}
+
+impl Report {
+    pub(crate) fn json(&self) -> Value {
+        let timed = |items: &[Timed]| -> Vec<Value> {
+            items
+                .iter()
+                .map(|item| json!({ "name": item.name, "mnemonic": item.mnemonic, "micros": item.micros }))
+                .collect()
+        };
+        let cache = self.cache.map(|cache| {
+            json!({
+                "actions": cache.total(),
+                "executed": cache.executed,
+                "disk_hits": cache.disk,
+                "remote_hits": cache.remote,
+                "local_hits": cache.local,
+                "hit_percent": cache.hit_percent(),
+            })
+        });
+        let totals = self.totals.as_ref().map(|totals| {
+            json!({
+                "wall_ms": totals.wall_ms,
+                "peak_heap_bytes": totals.peak_heap_bytes,
+                "critical_path_ms": totals.critical_path_ms,
+                "mnemonics": totals.mnemonics.iter().map(|row| json!({
+                    "mnemonic": row.mnemonic,
+                    "executed": row.executed,
+                    "cpu_ms": row.cpu_ms,
+                })).collect::<Vec<_>>(),
+            })
+        });
+        json!({
+            "build_metrics": totals,
+            "wall_micros": self.wall_micros(),
+            "critical_path_micros": self.critical_micros,
+            "critical_path": timed(&self.critical),
+            "slowest_actions": timed(&self.slowest),
+            "repository_fetch_micros": self.fetch_micros,
+            "repository_fetches": self.fetches,
+            "cache": cache,
+            "bytes_downloaded": self.bytes_downloaded,
+        })
+    }
+
+    pub(crate) fn text(&self) -> String {
+        let mut lines = vec![format!(
+            "dx: timings, wall time {}",
+            seconds(self.wall_micros())
+        )];
+        lines.push(format!(
+            "dx: critical path {}",
+            seconds(self.critical_micros)
+        ));
+        for item in &self.critical {
+            lines.push(format!(
+                "dx:   {:>8}  {}",
+                seconds(item.micros),
+                item.label()
+            ));
+        }
+        match self.cache.as_ref() {
+            Some(cache) => lines.push(format!(
+                "dx: cache hits {}% ({}% disk, {}% remote, {}% local action cache) of {} actions",
+                cache.hit_percent(),
+                percent(cache.disk, cache.total()),
+                percent(cache.remote, cache.total()),
+                percent(cache.local, cache.total()),
+                cache.total()
+            )),
+            None => lines.push("dx: cache hits unknown (no action summary)".to_owned()),
+        }
+        match self.bytes_downloaded {
+            Some(bytes) => lines.push(format!("dx: downloaded {}", megabytes(bytes))),
+            None => {
+                lines.push("dx: downloaded unknown (Bazel reported no network usage)".to_owned());
+            }
+        }
+        if let Some(totals) = self.totals.as_ref() {
+            if let Some(heap) = totals.peak_heap_bytes {
+                lines.push(format!("dx: peak heap {}", megabytes(heap)));
+            }
+            if !totals.mnemonics.is_empty() {
+                lines.push("dx: executed actions by mnemonic (cpu time)".to_owned());
+            }
+            for row in totals.mnemonics.iter().take(CRITICAL_SHOWN) {
+                lines.push(format!(
+                    "dx:   {:>8}  {} x{}",
+                    seconds(row.cpu_ms.saturating_mul(1000)),
+                    row.mnemonic,
+                    row.executed
+                ));
+            }
+        }
+        lines.push("dx: slowest actions".to_owned());
+        for item in &self.slowest {
+            lines.push(format!(
+                "dx:   {:>8}  {}",
+                seconds(item.micros),
+                item.label()
+            ));
+        }
+        lines.push(format!(
+            "dx: repository fetches {} in {}",
+            self.fetches,
+            seconds(self.fetch_micros)
+        ));
+        lines.join("\n")
+    }
+
+    fn wall_micros(&self) -> u64 {
+        match self.totals.as_ref().and_then(|totals| totals.wall_ms) {
+            Some(ms) => ms.saturating_mul(1000),
+            None => self.wall_micros,
+        }
+    }
+}
+
+pub(crate) fn dir(workspace: &Path) -> PathBuf {
+    state::local_dir(workspace).join(TIMINGS)
+}
+
+pub(crate) fn profile_path(workspace: &Path, run_id: &str) -> PathBuf {
+    dir(workspace).join(format!("{run_id}{TRACE_SUFFIX}"))
+}
+
+pub(crate) fn prune(workspace: &Path) {
+    let Ok(entries) = fs::read_dir(dir(workspace)) else {
+        return;
+    };
+    let mut traces: Vec<(SystemTime, PathBuf)> = entries
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().ends_with(TRACE_SUFFIX))
+        .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
+        .collect();
+    traces.sort();
+    let surplus = (traces.len() + 1).saturating_sub(KEPT_TRACES);
+    for (_, path) in traces.into_iter().take(surplus) {
+        dx_atomic_fs::discard_file(path);
+    }
+}
+
+pub(crate) fn read_trace(path: &Path) -> std::io::Result<String> {
+    let bytes = fs::read(path)?;
+    if !bytes.starts_with(&[0x1f, 0x8b]) {
+        return String::from_utf8(bytes).map_err(|error| Error::new(ErrorKind::InvalidData, error));
+    }
+    let mut text = String::new();
+    GzDecoder::new(bytes.as_slice()).read_to_string(&mut text)?;
+    Ok(text)
+}
+
+pub(crate) fn report_path(workspace: &Path) -> PathBuf {
+    dir(workspace).join("report.json")
+}
+
+pub(crate) fn build(
+    trace: &str,
+    cache: Option<CacheUse>,
+    bytes_downloaded: Option<u64>,
+) -> Result<Report, serde_json::Error> {
+    let trace_2: Trace = serde_json::from_str(trace)?;
+    let mut report = Report {
+        bytes_downloaded,
+        cache,
+        critical: Vec::new(),
+        critical_micros: 0,
+        fetch_micros: 0,
+        fetches: 0,
+        slowest: Vec::new(),
+        totals: None,
+        wall_micros: 0,
+    };
+    for event in trace_2.events {
+        let (Some(cat), Some(micros)) = (event.cat.as_deref(), event.dur) else {
+            continue;
+        };
+        let end = u64::try_from(event.ts.unwrap_or(0).saturating_add_unsigned(micros).max(0))
+            .unwrap_or(0);
+        report.wall_micros = report.wall_micros.max(end);
+        let timed = || Timed {
+            micros,
+            mnemonic: event
+                .args
+                .as_ref()
+                .and_then(|args| args.mnemonic.clone())
+                .filter(|mnemonic| !mnemonic.is_empty()),
+            name: event.name.clone().unwrap_or_default(),
+        };
+        match cat {
+            "critical path component" => {
+                report.critical_micros = report.critical_micros.saturating_add(micros);
+                report.critical.push(timed());
+            }
+            "action processing" => report.slowest.push(timed()),
+            "Fetching repository" => {
+                report.fetch_micros = report.fetch_micros.saturating_add(micros);
+                report.fetches += 1;
+            }
+            _ => {}
+        }
+    }
+    for list in [&mut report.critical, &mut report.slowest] {
+        list.sort_by(|a, b| b.micros.cmp(&a.micros).then_with(|| a.name.cmp(&b.name)));
+    }
+    report.critical.truncate(CRITICAL_SHOWN);
+    report.slowest.truncate(SLOWEST_SHOWN);
+    Ok(report)
+}
+
+#[expect(clippy::cast_precision_loss, reason = "display only")]
+fn seconds(micros: u64) -> String {
+    format!("{:.1}s", micros as f64 / 1_000_000.0_f64)
+}
+
+const fn percent(part: u64, total: u64) -> u64 {
+    part.saturating_mul(100).checked_div(total).unwrap_or(0)
+}
+
+#[expect(clippy::cast_precision_loss, reason = "display only")]
+fn megabytes(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / 1_000_000.0_f64)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::time::Duration;
     use flate2::write::GzEncoder;
     use std::fs;
     use std::fs::File;
     use std::io::Write;
-    use std::time::Duration;
     use std::time::SystemTime;
 
     const TRACE: &str = r#"{"otherData":{},"traceEvents":[
@@ -18,12 +340,12 @@ mod tests {
         {"ph":"M","name":"thread_name"}
     ]}"#;
 
-    fn cache() -> CacheUse {
+    const fn cache() -> CacheUse {
         CacheUse {
-            executed: 2,
             disk: 1,
-            remote: 5,
+            executed: 2,
             local: 2,
+            remote: 5,
         }
     }
 
@@ -108,10 +430,10 @@ mod tests {
     #[test]
     fn local_hits_outnumbering_executed_actions_stay_under_100_percent() {
         let cache = CacheUse {
-            executed: 10,
             disk: 0,
-            remote: 0,
+            executed: 10,
             local: 500,
+            remote: 0,
         };
         assert_eq!(cache.total(), 510);
         assert_eq!(cache.hit_percent(), 98);
@@ -193,334 +515,12 @@ mod tests {
                 .iter()
                 .all(|row| row.cpu_ms <= totals.mnemonics[0].cpu_ms)
         );
-        assert!(totals.mnemonics[0].cpu_ms > 0, "{totals:?}");
+        assert!(totals.mnemonics[0].cpu_ms > 0);
         assert!(report.text().contains("critical path"), "{}", report.text());
     }
 
     #[test]
     fn report_rejects_a_truncated_trace() {
-        assert!(build(r#"{"traceEvents":[{"cat":"#, None, None).is_err());
+        build(r#"{"traceEvents":[{"cat":"#, None, None).expect_err("truncated trace");
     }
-}
-
-use dx_path::state;
-use dx_path::state::TIMINGS;
-use flate2::read::GzDecoder;
-use serde::Deserialize;
-use serde_json::{Value, json};
-use std::fs;
-use std::io::Error;
-use std::io::ErrorKind;
-use std::io::Read as _;
-use std::path::{Path, PathBuf};
-use std::time::SystemTime;
-
-pub(crate) const CODE_PROFILE_REPORT: &str = "timings_report";
-pub(crate) const CODE_PROFILE_UNREADABLE: &str = "timings_unreadable";
-const TRACE_SUFFIX: &str = ".json.gz";
-const KEPT_TRACES: usize = 5;
-const CRITICAL_SHOWN: usize = 5;
-const SLOWEST_SHOWN: usize = 10;
-
-#[derive(Deserialize)]
-struct Trace {
-    #[serde(rename = "traceEvents", default)]
-    events: Vec<Event>,
-}
-
-#[derive(Deserialize)]
-struct Event {
-    #[serde(default)]
-    cat: Option<String>,
-    #[serde(default)]
-    name: Option<String>,
-    #[serde(default)]
-    ts: Option<i64>,
-    #[serde(default)]
-    dur: Option<u64>,
-    #[serde(default)]
-    args: Option<EventArgs>,
-}
-
-#[derive(Deserialize)]
-struct EventArgs {
-    #[serde(default)]
-    mnemonic: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Timed {
-    pub name: String,
-    pub mnemonic: Option<String>,
-    pub micros: u64,
-}
-
-impl Timed {
-    fn label(&self) -> String {
-        match &self.mnemonic {
-            Some(mnemonic) => format!("[{mnemonic}] {}", self.name),
-            None => self.name.clone(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct CacheUse {
-    pub executed: u64,
-    pub disk: u64,
-    pub remote: u64,
-    pub local: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Report {
-    pub wall_micros: u64,
-    pub critical_micros: u64,
-    pub critical: Vec<Timed>,
-    pub slowest: Vec<Timed>,
-    pub fetch_micros: u64,
-    pub fetches: u64,
-    pub cache: Option<CacheUse>,
-    pub bytes_downloaded: Option<u64>,
-    pub totals: Option<dx_bep::BuildTotals>,
-}
-
-impl CacheUse {
-    fn total(&self) -> u64 {
-        self.executed
-            .saturating_add(self.disk)
-            .saturating_add(self.remote)
-            .saturating_add(self.local)
-    }
-
-    fn hit_percent(&self) -> u64 {
-        percent(
-            self.disk
-                .saturating_add(self.remote)
-                .saturating_add(self.local),
-            self.total(),
-        )
-    }
-}
-
-impl Report {
-    fn wall_micros(&self) -> u64 {
-        match self.totals.as_ref().and_then(|totals| totals.wall_ms) {
-            Some(ms) => ms.saturating_mul(1000),
-            None => self.wall_micros,
-        }
-    }
-
-    pub(crate) fn text(&self) -> String {
-        let mut lines = vec![format!(
-            "dx: timings, wall time {}",
-            seconds(self.wall_micros())
-        )];
-        lines.push(format!(
-            "dx: critical path {}",
-            seconds(self.critical_micros)
-        ));
-        for item in &self.critical {
-            lines.push(format!(
-                "dx:   {:>8}  {}",
-                seconds(item.micros),
-                item.label()
-            ));
-        }
-        match &self.cache {
-            Some(cache) => lines.push(format!(
-                "dx: cache hits {}% ({}% disk, {}% remote, {}% local action cache) of {} actions",
-                cache.hit_percent(),
-                percent(cache.disk, cache.total()),
-                percent(cache.remote, cache.total()),
-                percent(cache.local, cache.total()),
-                cache.total()
-            )),
-            None => lines.push("dx: cache hits unknown (no action summary)".to_owned()),
-        }
-        match self.bytes_downloaded {
-            Some(bytes) => lines.push(format!("dx: downloaded {}", megabytes(bytes))),
-            None => {
-                lines.push("dx: downloaded unknown (Bazel reported no network usage)".to_owned());
-            }
-        }
-        if let Some(totals) = self.totals.as_ref() {
-            if let Some(heap) = totals.peak_heap_bytes {
-                lines.push(format!("dx: peak heap {}", megabytes(heap)));
-            }
-            if !totals.mnemonics.is_empty() {
-                lines.push("dx: executed actions by mnemonic (cpu time)".to_owned());
-            }
-            for row in totals.mnemonics.iter().take(CRITICAL_SHOWN) {
-                lines.push(format!(
-                    "dx:   {:>8}  {} x{}",
-                    seconds(row.cpu_ms.saturating_mul(1000)),
-                    row.mnemonic,
-                    row.executed
-                ));
-            }
-        }
-        lines.push("dx: slowest actions".to_owned());
-        for item in &self.slowest {
-            lines.push(format!(
-                "dx:   {:>8}  {}",
-                seconds(item.micros),
-                item.label()
-            ));
-        }
-        lines.push(format!(
-            "dx: repository fetches {} in {}",
-            self.fetches,
-            seconds(self.fetch_micros)
-        ));
-        lines.join("\n")
-    }
-
-    pub(crate) fn json(&self) -> Value {
-        let timed = |items: &[Timed]| -> Vec<Value> {
-            items
-                .iter()
-                .map(|item| json!({ "name": item.name, "mnemonic": item.mnemonic, "micros": item.micros }))
-                .collect()
-        };
-        let cache = self.cache.map(|cache| {
-            json!({
-                "actions": cache.total(),
-                "executed": cache.executed,
-                "disk_hits": cache.disk,
-                "remote_hits": cache.remote,
-                "local_hits": cache.local,
-                "hit_percent": cache.hit_percent(),
-            })
-        });
-        let totals = self.totals.as_ref().map(|totals| {
-            json!({
-                "wall_ms": totals.wall_ms,
-                "peak_heap_bytes": totals.peak_heap_bytes,
-                "critical_path_ms": totals.critical_path_ms,
-                "mnemonics": totals.mnemonics.iter().map(|row| json!({
-                    "mnemonic": row.mnemonic,
-                    "executed": row.executed,
-                    "cpu_ms": row.cpu_ms,
-                })).collect::<Vec<_>>(),
-            })
-        });
-        json!({
-            "build_metrics": totals,
-            "wall_micros": self.wall_micros(),
-            "critical_path_micros": self.critical_micros,
-            "critical_path": timed(&self.critical),
-            "slowest_actions": timed(&self.slowest),
-            "repository_fetch_micros": self.fetch_micros,
-            "repository_fetches": self.fetches,
-            "cache": cache,
-            "bytes_downloaded": self.bytes_downloaded,
-        })
-    }
-}
-
-pub(crate) fn dir(workspace: &Path) -> PathBuf {
-    state::local_dir(workspace).join(TIMINGS)
-}
-
-pub(crate) fn profile_path(workspace: &Path, run_id: &str) -> PathBuf {
-    dir(workspace).join(format!("{run_id}{TRACE_SUFFIX}"))
-}
-
-pub(crate) fn prune(workspace: &Path) {
-    let Ok(entries) = fs::read_dir(dir(workspace)) else {
-        return;
-    };
-    let mut traces: Vec<(SystemTime, PathBuf)> = entries
-        .flatten()
-        .filter(|entry| entry.file_name().to_string_lossy().ends_with(TRACE_SUFFIX))
-        .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
-        .collect();
-    traces.sort();
-    let surplus = (traces.len() + 1).saturating_sub(KEPT_TRACES);
-    for (_, path) in traces.into_iter().take(surplus) {
-        dx_atomic_fs::discard_file(path);
-    }
-}
-
-pub(crate) fn read_trace(path: &Path) -> std::io::Result<String> {
-    let bytes = fs::read(path)?;
-    if !bytes.starts_with(&[0x1f, 0x8b]) {
-        return String::from_utf8(bytes).map_err(|error| Error::new(ErrorKind::InvalidData, error));
-    }
-    let mut text = String::new();
-    GzDecoder::new(bytes.as_slice()).read_to_string(&mut text)?;
-    Ok(text)
-}
-
-pub(crate) fn report_path(workspace: &Path) -> PathBuf {
-    dir(workspace).join("report.json")
-}
-
-#[expect(clippy::cast_sign_loss, reason = "display only")]
-pub(crate) fn build(
-    trace: &str,
-    cache: Option<CacheUse>,
-    bytes_downloaded: Option<u64>,
-) -> Result<Report, serde_json::Error> {
-    let trace_2: Trace = serde_json::from_str(trace)?;
-    let mut report = Report {
-        wall_micros: 0,
-        critical_micros: 0,
-        critical: Vec::new(),
-        slowest: Vec::new(),
-        fetch_micros: 0,
-        fetches: 0,
-        cache,
-        bytes_downloaded,
-        totals: None,
-    };
-    for event in trace_2.events {
-        let (Some(cat), Some(micros)) = (event.cat.as_deref(), event.dur) else {
-            continue;
-        };
-        let end = event.ts.unwrap_or(0).saturating_add_unsigned(micros).max(0) as u64;
-        report.wall_micros = report.wall_micros.max(end);
-        let timed = || Timed {
-            name: event.name.clone().unwrap_or_default(),
-            mnemonic: event
-                .args
-                .as_ref()
-                .and_then(|args| args.mnemonic.clone())
-                .filter(|mnemonic| !mnemonic.is_empty()),
-            micros,
-        };
-        match cat {
-            "critical path component" => {
-                report.critical_micros = report.critical_micros.saturating_add(micros);
-                report.critical.push(timed());
-            }
-            "action processing" => report.slowest.push(timed()),
-            "Fetching repository" => {
-                report.fetch_micros = report.fetch_micros.saturating_add(micros);
-                report.fetches += 1;
-            }
-            _ => {}
-        }
-    }
-    for list in [&mut report.critical, &mut report.slowest] {
-        list.sort_by(|a, b| b.micros.cmp(&a.micros).then_with(|| a.name.cmp(&b.name)));
-    }
-    report.critical.truncate(CRITICAL_SHOWN);
-    report.slowest.truncate(SLOWEST_SHOWN);
-    Ok(report)
-}
-
-#[expect(clippy::cast_precision_loss, reason = "display only")]
-fn seconds(micros: u64) -> String {
-    format!("{:.1}s", micros as f64 / 1_000_000.0)
-}
-
-fn percent(part: u64, total: u64) -> u64 {
-    part.saturating_mul(100).checked_div(total).unwrap_or(0)
-}
-
-#[expect(clippy::cast_precision_loss, reason = "display only")]
-fn megabytes(bytes: u64) -> String {
-    format!("{:.1} MB", bytes as f64 / 1_000_000.0)
 }

@@ -3,8 +3,9 @@
     expect(unsafe_code, reason = "rustix exposes kevent only as an unsafe fn")
 )]
 
+use core::time::Duration;
 use std::io;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// The `wait_gone` function.
 ///
@@ -54,7 +55,7 @@ fn wait_gone_until(pid: u32, deadline: Instant) -> io::Result<bool> {
             flags: ProcessEvents::EXIT,
         },
         EventFlags::ADD | EventFlags::ONESHOT,
-        std::ptr::null_mut(),
+        core::ptr::null_mut(),
     );
     let mut none: Vec<Event> = Vec::new();
     // SAFETY: the change list holds one process filter whose udata is null and never read.

@@ -39,10 +39,10 @@ fn helm_fake(
     ENVS.with(|envs| {
         envs.borrow_mut().push(
             env.iter()
-                .map(|(key, value)| {
+                .map(|pair| {
                     (
-                        key.to_string_lossy().into_owned(),
-                        value.to_string_lossy().into_owned(),
+                        pair.0.to_string_lossy().into_owned(),
+                        pair.1.to_string_lossy().into_owned(),
                     )
                 })
                 .collect(),
@@ -106,10 +106,10 @@ fn helm_tool(context: Option<&str>, companion: bool) -> RealTool {
             b"{}".to_vec(),
         ),
     ];
-    if let Some(context) = context {
+    if let Some(context_json) = context {
         tool_files.push((
             "dx-helm/context.json".to_owned(),
-            context.as_bytes().to_vec(),
+            context_json.as_bytes().to_vec(),
         ));
     }
     RealTool {
@@ -130,11 +130,11 @@ fn helm_tool(context: Option<&str>, companion: bool) -> RealTool {
 
 fn chart() -> BTreeMap<String, String> {
     let mut files = single("charts/app/Chart.yaml", "name: renamed\nversion: 0.1.0\n");
-    let _unused = files.insert(
+    let _deploy_old = files.insert(
         "charts/app/templates/deploy.yaml".to_owned(),
         DEPLOY.to_owned(),
     );
-    let _unused = files.insert(
+    let _values_old = files.insert(
         "charts/app/values.yaml".to_owned(),
         "replicas: 2\n".to_owned(),
     );
@@ -189,11 +189,11 @@ fn helm_runs_lint_template_then_kubeconform_offline() {
         assert!(!call.iter().any(|arg| arg.starts_with("http")), "{call:?}");
     }
     ENVS.with(|envs| {
-        let envs = envs.borrow();
-        for env in &envs[..2] {
+        let recorded = envs.borrow();
+        for env in &recorded[..2] {
             let tmp = &env
                 .iter()
-                .find(|(key_value, _)| key_value == "TMPDIR")
+                .find(|pair| pair.0 == "TMPDIR")
                 .expect("tmpdir")
                 .1;
             for key in [
@@ -208,7 +208,7 @@ fn helm_runs_lint_template_then_kubeconform_offline() {
             ] {
                 let value = &env
                     .iter()
-                    .find(|(key_value, _)| key_value == key)
+                    .find(|pair| pair.0 == key)
                     .unwrap_or_else(|| panic!("{key}"))
                     .1;
                 assert!(value.starts_with(tmp.as_str()), "{key}={value}");
@@ -216,9 +216,9 @@ fn helm_runs_lint_template_then_kubeconform_offline() {
             assert!(env.contains(&("HELM_NO_PLUGINS".to_owned(), "1".to_owned())));
         }
         assert!(
-            envs[2]
+            recorded[2]
                 .iter()
-                .all(|(key_value, _)| !key_value.starts_with("HELM_"))
+                .all(|pair| !pair.0.starts_with("HELM_"))
         );
     });
 }
@@ -254,20 +254,20 @@ fn helm_template_failure_skips_kubeconform() {
 
 #[test]
 fn helm_fails_closed() {
-    let _unused = run(0, helm_tool(None, true)).expect_err("missing context");
-    let _unused = run(0, helm_tool(Some(CONTEXT), false)).expect_err("missing companion");
+    let _no_context = run(0, helm_tool(None, true)).expect_err("missing context");
+    let _no_companion = run(0, helm_tool(Some(CONTEXT), false)).expect_err("missing companion");
     let mut no_config = helm_tool(Some(CONTEXT), true);
     no_config.config_rel = None;
     let err = run(0, no_config).expect_err("missing config");
     assert!(err.to_string().contains("kubernetes_schemas"), "{err}");
-    let _unused = run(4, helm_tool(Some(CONTEXT), true)).expect_err("unknown lint exit");
-    let _unused =
+    let _unknown_lint = run(4, helm_tool(Some(CONTEXT), true)).expect_err("unknown lint exit");
+    let _no_error_line =
         run(5, helm_tool(Some(CONTEXT), true)).expect_err("template failure without Error line");
     let escaping = CONTEXT.replace("charts/app\"", "../app\"");
-    let _unused = run(0, helm_tool(Some(&escaping), true)).expect_err("chart root escapes");
+    let _escapes = run(0, helm_tool(Some(&escaping), true)).expect_err("chart root escapes");
     let mut delegated = helm_tool(Some(CONTEXT), true);
     delegated.upstream_diagnostics = vec![PathBuf::from("/nope")];
-    let _unused = run(0, delegated).expect_err("no delegated mode");
+    let _no_delegation = run(0, delegated).expect_err("no delegated mode");
 }
 
 #[test]

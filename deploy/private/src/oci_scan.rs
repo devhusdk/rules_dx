@@ -55,10 +55,10 @@ impl Error for ScanError {
             Self::Audit(ref source) => Some(source),
             Self::Run {
                 ref source,
-                binary: _,
+                ..
             } => Some(source),
             Self::Policy(ref source) => Some(source),
-            Self::TrivyFailed { stderr: _ } => None,
+            Self::TrivyFailed { .. } => None,
         }
     }
 }

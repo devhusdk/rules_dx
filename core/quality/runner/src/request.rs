@@ -699,7 +699,7 @@ mod tests {
                     json!([mapping("../escape.py", "exec/escape.py")]),
                     tools,
                 ),
-                Err(RequestError::BadPath { role, path: _, reason: _ }) if role == "stage source"
+                Err(RequestError::BadPath { role, .. }) if role == "stage source"
             ),
             "a '..' stage source must fail"
         );
@@ -711,7 +711,7 @@ mod tests {
                     json!([mapping("/abs.py", "exec/abs.py")]),
                     tools,
                 ),
-                Err(RequestError::BadPath { role, path: _, reason: _ }) if role == "source"
+                Err(RequestError::BadPath { role, .. }) if role == "source"
             ),
             "an absolute source must fail"
         );
@@ -728,7 +728,7 @@ mod tests {
                         "upstream": [],
                     }}),
                 ),
-                Err(RequestError::BadPath { role, path: _, reason: _ }) if role == "tool file"
+                Err(RequestError::BadPath { role, .. }) if role == "tool file"
             ),
             "a backslash tool file must fail"
         );
@@ -745,10 +745,7 @@ mod tests {
                         "upstream": [],
                     }}),
                 ),
-                Err(RequestError::EmptyExec {
-                    role: _,
-                    workspace: _
-                })
+                Err(RequestError::EmptyExec { .. })
             ),
             "an empty binary must fail"
         );
@@ -756,7 +753,7 @@ mod tests {
 
     #[test]
     fn large_source_sets_parse_in_order() {
-        let count = 3000;
+        let count: usize = 3000;
         let names: Vec<String> = (0..count)
             .map(|index| format!("src/file{index:05}.py"))
             .collect();
@@ -837,10 +834,7 @@ mod tests {
             doc["resolve_lists"] = json!([bad]);
             assert!(matches!(
                 parse_real_request(&serde_json::to_vec(&doc).expect("encodes")),
-                Err(RequestError::EmptyExec {
-                    role: _,
-                    workspace: _
-                })
+                Err(RequestError::EmptyExec { .. })
             ));
         }
     }
@@ -860,7 +854,7 @@ mod tests {
         assert!(
             matches!(
                 parse_real_request(&serde_json::to_vec(&raw).expect("encodes")),
-                Err(RequestError::Json { detail: _ })
+                Err(RequestError::Json { .. })
             ),
             "a string schema version must fail"
         );
@@ -870,14 +864,14 @@ mod tests {
         assert!(
             matches!(
                 parse_real_request(&serde_json::to_vec(&raw).expect("encodes")),
-                Err(RequestError::Json { detail: _ })
+                Err(RequestError::Json { .. })
             ),
             "an unknown field must fail"
         );
         assert!(
             matches!(
                 parse_real_request(b"{not json"),
-                Err(RequestError::Json { detail: _ })
+                Err(RequestError::Json { .. })
             ),
             "non-JSON must fail"
         );

@@ -393,10 +393,7 @@ mod tests {
         assert!(
             matches!(
                 err,
-                ResolveError::NoTargets {
-                    scope: _,
-                    suggestions: _
-                }
+                ResolveError::NoTargets { .. }
             ),
             "{err:?}"
         );
@@ -404,10 +401,7 @@ mod tests {
         assert!(
             matches!(
                 err,
-                ResolveError::NoTargets {
-                    scope: _,
-                    suggestions: _
-                }
+                ResolveError::NoTargets { .. }
             ),
             "{err:?}"
         );
@@ -1039,7 +1033,7 @@ mod tests {
             let query = NeverQuery;
             assert!(matches!(
                 resolve(&strings(&["link"]), &workspace, &query, &[]).expect_err("link"),
-                ResolveError::NotFileOrDir { scope: _ }
+                ResolveError::NotFileOrDir { .. }
             ));
             assert!(matches!(
                 resolve_for_test_with_selection(
@@ -1050,11 +1044,11 @@ mod tests {
                     &SelectionContext::unconfigured(&[])
                 )
                 .expect_err("link"),
-                ResolveError::NotFileOrDir { scope: _ }
+                ResolveError::NotFileOrDir { .. }
             ));
             assert!(matches!(
                 resolve_run(&strings(&["link"]), &workspace, &query, &[]).expect_err("link"),
-                ResolveError::NotFileOrDir { scope: _ }
+                ResolveError::NotFileOrDir { .. }
             ));
         }
     }

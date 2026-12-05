@@ -9,10 +9,6 @@ const REFRESH: &str = "tools/dx check --apply";
 /// `LockError`.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum LockError {
-    /// Str.
-    /// Str.
-    #[error("{side} is not a JSON object")]
-    NotObject { side: &'static str },
     /// Collision.
     /// Collision.
     #[error("both sides changed {path}")]
@@ -20,6 +16,10 @@ pub enum LockError {
     /// Invalid.
     #[error("the merge is not valid JSON: {0}")]
     Invalid(String),
+    /// Str.
+    /// Str.
+    #[error("{side} is not a JSON object")]
+    NotObject { side: &'static str },
 }
 
 fn skip_space(text: &str, from: usize) -> usize {
@@ -30,7 +30,7 @@ fn skip_space(text: &str, from: usize) -> usize {
 fn string_end(bytes: &[u8], open: usize) -> Option<usize> {
     let mut at = open + 1;
     while let Some(byte) = bytes.get(at) {
-        match byte {
+        match *byte {
             b'\\' => at += 2,
             b'"' => return Some(at + 1),
             _ => at += 1,
@@ -41,13 +41,13 @@ fn string_end(bytes: &[u8], open: usize) -> Option<usize> {
 
 fn value_end(text: &str, start: usize) -> Option<usize> {
     let bytes = text.as_bytes();
-    match bytes.get(start)? {
+    match *bytes.get(start)? {
         b'"' => string_end(bytes, start),
         b'{' | b'[' => {
             let mut depth = 0usize;
             let mut at = start;
             while let Some(byte) = bytes.get(at) {
-                match byte {
+                match *byte {
                     b'"' => {
                         at = string_end(bytes, at)?;
                         continue;
@@ -79,8 +79,8 @@ fn value_end(text: &str, start: usize) -> Option<usize> {
 
 type Members<'a> = Vec<(&'a str, &'a str)>;
 
-fn members(text: &str) -> Option<Members<'_>> {
-    let text = text.trim();
+fn members(raw: &str) -> Option<Members<'_>> {
+    let text = raw.trim();
     if !text.starts_with('{') {
         return None;
     }
@@ -105,7 +105,7 @@ fn members(text: &str) -> Option<Members<'_>> {
 }
 
 fn find<'a>(all: &Members<'a>, key: &str) -> Option<&'a str> {
-    all.iter().find(|(name, _)| *name == key).map(|(_, v)| *v)
+    all.iter().find(|&&(name, _)| name == key).map(|&(_, v)| v)
 }
 
 fn key_order<'a>(ours: &Members<'a>, theirs: &Members<'a>) -> Vec<&'a str> {
@@ -113,7 +113,7 @@ fn key_order<'a>(ours: &Members<'a>, theirs: &Members<'a>) -> Vec<&'a str> {
     let mut gaps: BTreeMap<Option<&str>, Vec<&'a str>> = BTreeMap::new();
     for side in [ours, theirs] {
         let mut anchor: Option<&str> = None;
-        for (key, _) in side {
+        for &(key, _) in side {
             if shared(key) {
                 anchor = Some(key);
             } else {
@@ -126,9 +126,9 @@ fn key_order<'a>(ours: &Members<'a>, theirs: &Members<'a>) -> Vec<&'a str> {
         keys.dedup();
     }
     let mut order = gaps.remove(&None).unwrap_or_default();
-    for (key, _) in ours.iter().filter(|(key, _)| shared(key)) {
+    for &(key, _) in ours.iter().filter(|&&(key, _)| shared(key)) {
         order.push(key);
-        order.extend(gaps.remove(&Some(*key)).unwrap_or_default());
+        order.extend(gaps.remove(&Some(key)).unwrap_or_default());
     }
     order
 }
@@ -151,14 +151,16 @@ fn merge_value(
         return Ok(theirs.map(|text| text.trim().to_owned()));
     }
     let objects = match (ours.and_then(members), theirs.and_then(members)) {
-        (Some(ours), Some(theirs)) if depth < UNIT_DEPTH => Some((ours, theirs)),
+        (Some(our_members), Some(their_members)) if depth < UNIT_DEPTH => {
+            Some((our_members, their_members))
+        }
         _ => None,
     };
     let base_members = match base {
         None => Some(Vec::new()),
         Some(text) => members(text),
     };
-    let (Some((ours, theirs)), Some(base)) = (objects, base_members) else {
+    let (Some((our_members, their_members)), Some(base_entries)) = (objects, base_members) else {
         if depth > 1 {
             *dropped += 1;
             return Ok(None);
@@ -168,16 +170,20 @@ fn merge_value(
         });
     };
     let mut merged = Vec::new();
-    for key in key_order(&ours, &theirs) {
+    for key in key_order(&our_members, &their_members) {
         path.push(plain(key).to_owned());
-        let value = merge_value(
-            (find(&base, key), find(&ours, key), find(&theirs, key)),
+        let child = merge_value(
+            (
+                find(&base_entries, key),
+                find(&our_members, key),
+                find(&their_members, key),
+            ),
             depth + 1,
             path,
             dropped,
         )?;
         path.pop();
-        if let Some(value) = value {
+        if let Some(value) = child {
             merged.push((key, value));
         }
     }
@@ -190,9 +196,15 @@ fn render(members: &[(&str, String)], depth: usize) -> String {
     }
     let inner = "  ".repeat(depth + 1);
     let mut out = String::from("{\n");
-    for (at, (key, value)) in members.iter().enumerate() {
+    for (at, entry) in members.iter().enumerate() {
+        let (key, value) = (entry.0, &entry.1);
         let comma = if at + 1 == members.len() { "" } else { "," };
-        out.push_str(&format!("{inner}{key}: {value}{comma}\n"));
+        out.push_str(&inner);
+        out.push_str(key);
+        out.push_str(": ");
+        out.push_str(value);
+        out.push_str(comma);
+        out.push('\n');
     }
     out.push_str(&"  ".repeat(depth));
     out.push('}');
@@ -205,8 +217,16 @@ fn render(members: &[(&str, String)], depth: usize) -> String {
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn merge_lock(base: &str, ours: &str, theirs: &str) -> Result<(String, usize), LockError> {
-    let base = if base.trim().is_empty() { "{}" } else { base };
+pub fn merge_lock(
+    base_text: &str,
+    ours: &str,
+    theirs: &str,
+) -> Result<(String, usize), LockError> {
+    let base = if base_text.trim().is_empty() {
+        "{}"
+    } else {
+        base_text
+    };
     for (side, text) in [("base", base), ("ours", ours), ("theirs", theirs)] {
         if members(text).is_none() {
             return Err(LockError::NotObject { side });
@@ -250,7 +270,7 @@ fn read(path: &str) -> Result<String, String> {
 }
 
 fn merge_files(args: &[String]) -> Result<(), String> {
-    let [base, ours, theirs, ..] = args else {
+    let (Some(base), Some(ours), Some(theirs)) = (args.first(), args.get(1), args.get(2)) else {
         return Err("usage: lock_merge <base> <ours> <theirs> [<path>]".to_owned());
     };
     let name = args
@@ -258,9 +278,8 @@ fn merge_files(args: &[String]) -> Result<(), String> {
         .and_then(|path| Path::new(path).file_name())
         .and_then(|name| name.to_str())
         .unwrap_or("MODULE.bazel.lock");
-    let merged = merge_lock(&read(base)?, &read(ours)?, &read(theirs)?)
+    let (text, dropped) = merge_lock(&read(base)?, &read(ours)?, &read(theirs)?)
         .map_err(|error| format!("{name}: {error}; run {REFRESH}"))?;
-    let (text, dropped) = merged;
     fs::write(ours, text).map_err(|error| format!("cannot write {ours}: {error}"))?;
     if dropped > 0 {
         stdio::eprint_line(format_args!(
@@ -298,19 +317,19 @@ mod tests {
                 format!("{{\n{}\n  }}", pairs.join(",\n"))
             }
         };
-        let hashes = entries(
+        let hash_block = entries(
             hashes
                 .iter()
-                .map(|(url, hash)| format!("    \"{url}\": \"{hash}\""))
+                .map(|&(url, hash)| format!("    \"{url}\": \"{hash}\""))
                 .collect(),
         );
-        let extensions = entries(
+        let extension_block = entries(
             extensions
                 .iter()
-                .map(|(name, factors)| {
+                .map(|&(name, factors)| {
                     let inner: Vec<String> = factors
                         .iter()
-                        .map(|(factor, digest)| {
+                        .map(|&(factor, digest)| {
                             format!("        \"{factor}\": {{\n          \"digest\": \"{digest}\"\n        }}")
                         })
                         .collect();
@@ -319,7 +338,7 @@ mod tests {
                 .collect(),
         );
         format!(
-            "{{\n  \"lockFileVersion\": 26,\n  \"registryFileHashes\": {hashes},\n  \"moduleExtensions\": {extensions}\n}}\n"
+            "{{\n  \"lockFileVersion\": 26,\n  \"registryFileHashes\": {hash_block},\n  \"moduleExtensions\": {extension_block}\n}}\n"
         )
     }
 
@@ -379,8 +398,12 @@ mod tests {
 
     #[test]
     fn disjoint_edits_keep_the_order_the_refresh_writes() {
-        let ext = |zig: &str, zls: &str| {
-            let (apple, zig, zls) = ([("general", "a1")], [("general", zig)], [("general", zls)]);
+        let ext = |zig_digest: &str, zls_digest: &str| {
+            let (apple, zig, zls) = (
+                [("general", "a1")],
+                [("general", zig_digest)],
+                [("general", zls_digest)],
+            );
             lock(
                 &BASE_HASHES,
                 &[(APPLE, &apple[..]), (ZIG, &zig[..]), (ZLS, &zls[..])],
@@ -415,8 +438,8 @@ mod tests {
                 &["a", "c", "x", "y", "z"],
             ),
         ];
-        for (ours, theirs, want) in cases {
-            let (ours, theirs, want) = (with(ours), with(theirs), with(want));
+        for (ours_keys, theirs_keys, want_keys) in cases {
+            let (ours, theirs, want) = (with(ours_keys), with(theirs_keys), with(want_keys));
             assert_eq!(merged(&base, &ours, &theirs), Ok((want.clone(), 0)));
             assert_eq!(merged(&base, &theirs, &ours), Ok((want, 0)));
         }

@@ -112,8 +112,8 @@ fn unsupported_cell(
             None => "not tested yet".to_owned(),
         };
         let id = format!("`{}`", platform.id);
-        match groups.iter_mut().find(|(reader, _)| *reader == reason) {
-            Some((_, ids)) => ids.push(id),
+        match groups.iter_mut().find(|group| group.0 == reason) {
+            Some(group) => group.1.push(id),
             None => groups.push((reason, vec![id])),
         }
     }
@@ -121,7 +121,7 @@ fn unsupported_cell(
         "none".to_owned()
     } else {
         groups
-            .iter()
+            .into_iter()
             .map(|(reason, ids)| format!("{}: {reason}", ids.join(", ")))
             .collect::<Vec<_>>()
             .join("; ")
@@ -185,7 +185,7 @@ fn compiler_table(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> 
         .map(|row| {
             let field = |value: &str| match value {
                 "" => "no".to_owned(),
-                value => value.to_owned(),
+                other => other.to_owned(),
             };
             vec![
                 row.title.clone(),
@@ -269,8 +269,8 @@ fn quality_cell(facts: &Facts, row: &Row, capability: &str) -> String {
                     .and_then(|by_capability| by_capability.get(capability))?;
                 by_tool.get(tool)
             });
-            if let Some(declared) = declared {
-                cell.push_str(&not_on(facts, declared));
+            if let Some(note) = declared {
+                cell.push_str(&not_on(facts, note));
             }
             cell
         })
@@ -315,7 +315,7 @@ fn doc_cell(facts: &Facts, row: &Row) -> String {
 }
 
 fn dead_code_cell(row: &Row) -> String {
-    match &row.dead_code {
+    match row.dead_code.as_ref() {
         None => "n/a".to_owned(),
         Some(tools) if tools.is_empty() => "no".to_owned(),
         Some(tools) => tools

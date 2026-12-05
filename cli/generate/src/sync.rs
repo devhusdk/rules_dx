@@ -1,11 +1,12 @@
 use dx_atomic_fs::lease;
 use dx_config::config;
 use dx_path::state;
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, UNIX_EPOCH};
+use core::time::Duration;
+use std::time::UNIX_EPOCH;
 
 use dx_config::LoadProblem;
 

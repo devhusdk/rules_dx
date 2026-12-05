@@ -631,51 +631,37 @@ impl StdError for CellError {
     }
 
     #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
     fn source(&self) -> Option<&(dyn StdError + 'static)> {
         match *self {
-            Self::Clear {
-                ref source,
-                path: _,
-            }
-            | Self::Copy {
-                ref source,
-                from: _,
-            } => Some(source),
+            Self::Clear { ref source, .. }
+            | Self::Copy { ref source, .. } => Some(source),
             Self::InitWroteNoModule(ref source) | Self::Io(ref source) => Some(source),
             Self::MatrixJson(ref source)
-            | Self::RecordJson {
-                ref source,
-                path: _,
-            } => Some(source),
+            | Self::RecordJson { ref source, .. } => Some(source),
             Self::Render(ref source) => Some(source),
             Self::Stage(ref source) => Some(source.as_ref()),
-            Self::Command {
-                command: _,
-                stderr: _,
-                stdout: _,
-            }
-            | Self::EmptyLicenseId { list: _ }
-            | Self::FlagRequires {
-                flag: _,
-                requires: _,
-            }
-            | Self::GivenTwice { flag: _ }
-            | Self::InsideCheckout {
-                checkout: _,
-                dir: _,
-            }
-            | Self::MatrixCell { cell: _, reason: _ }
-            | Self::MatrixDuplicate { cell: _ }
+            Self::Command { .. }
+            | Self::EmptyLicenseId { .. }
+            | Self::FlagRequires { .. }
+            | Self::GivenTwice { .. }
+            | Self::InsideCheckout { .. }
+            | Self::MatrixCell { .. }
+            | Self::MatrixDuplicate { .. }
             | Self::MatrixEmpty
-            | Self::MatrixSchema { schema: _ }
-            | Self::MissingFlag { name: _ }
-            | Self::NeedsValue { flag: _ }
-            | Self::NoVersionLine { stdout: _ }
-            | Self::RecordSchema { path: _, schema: _ }
+            | Self::MatrixSchema { .. }
+            | Self::MissingFlag { .. }
+            | Self::NeedsValue { .. }
+            | Self::NoVersionLine { .. }
+            | Self::RecordSchema { .. }
             | Self::SnippetOverride
-            | Self::SnippetRulesDx { snippet: _ }
-            | Self::UnknownArgument { flag: _ }
-            | Self::UnknownCell { name: _ } => None,
+            | Self::SnippetRulesDx { .. }
+            | Self::UnknownArgument { .. }
+            | Self::UnknownCell { .. } => None,
         }
     }
 }
@@ -1381,7 +1367,7 @@ fn qualify(inputs: &QualifyInputs, runner: &dyn Runner) -> CellRecord {
             })
             .collect()
     } else {
-        for blocked in &CHECKS[4..] {
+        for blocked in CHECKS.iter().skip(4) {
             verdicts.note(blocked, Err("blocked: extract failed".to_owned()));
         }
         Vec::new()
@@ -1661,7 +1647,38 @@ fn parse_qualify_args(
             "symbols-rebuild",
         ],
     )?;
-    let symbols = match (flags.get("symbols"), flags.get("symbols-rebuild")) {
+    let symbols = parse_symbols(&flags)?;
+    let accept_licenses = match flags.get("accept-licenses") {
+        Some(list) => parse_license_ids(list)?,
+        None => Vec::new(),
+    };
+    let consumer = parse_consumer(&flags, accept_licenses)?;
+    let name = flag(&flags, "cell");
+    let cell = read_matrix(&flag(&flags, "matrix"))?
+        .into_iter()
+        .find(|candidate| candidate.name == name)
+        .ok_or(CellError::UnknownCell { name })?;
+    let inputs = QualifyInputs {
+        archive: PathBuf::from(flag(&flags, "archive")),
+        cell,
+        consumer,
+        job: flag(&flags, "job"),
+        rebuild: PathBuf::from(flag(&flags, "rebuild")),
+        run_id: flag(&flags, "run-id"),
+        runner_arch: runner_arch.to_owned(),
+        runner_os: runner_os.to_owned(),
+        sha: flag(&flags, "sha"),
+        symbols,
+        version: flag(&flags, "version"),
+        work: PathBuf::from(flag(&flags, "work")),
+        workflow_ref: flag(&flags, "workflow-ref"),
+        workflow_sha: flag(&flags, "workflow-sha"),
+    };
+    Ok((inputs, PathBuf::from(flag(&flags, "out"))))
+}
+
+fn parse_symbols(flags: &BTreeMap<&str, &str>) -> Result<Option<Symbols>, CellError> {
+    Ok(match (flags.get("symbols"), flags.get("symbols-rebuild")) {
         (Some(archive), Some(rebuild)) => Some(Symbols {
             archive: PathBuf::from(*archive),
             rebuild: PathBuf::from(*rebuild),
@@ -1679,12 +1696,14 @@ fn parse_qualify_args(
             });
         }
         (None, None) => None,
-    };
-    let accept_licenses = match flags.get("accept-licenses") {
-        Some(list) => parse_license_ids(list)?,
-        None => Vec::new(),
-    };
-    let consumer = match (flags.get("consumer"), flags.get("checkout")) {
+    })
+}
+
+fn parse_consumer(
+    flags: &BTreeMap<&str, &str>,
+    accept_licenses: Vec<String>,
+) -> Result<Option<Consumer>, CellError> {
+    Ok(match (flags.get("consumer"), flags.get("checkout")) {
         (Some(template), Some(checkout)) => Some(Consumer {
             accept_licenses,
             checkout: PathBuf::from(*checkout),
@@ -1709,29 +1728,7 @@ fn parse_qualify_args(
             });
         }
         (None, None) => None,
-    };
-    let name = flag(&flags, "cell");
-    let cell = read_matrix(&flag(&flags, "matrix"))?
-        .into_iter()
-        .find(|candidate| candidate.name == name)
-        .ok_or(CellError::UnknownCell { name })?;
-    let inputs = QualifyInputs {
-        archive: PathBuf::from(flag(&flags, "archive")),
-        cell,
-        consumer,
-        job: flag(&flags, "job"),
-        rebuild: PathBuf::from(flag(&flags, "rebuild")),
-        run_id: flag(&flags, "run-id"),
-        runner_arch: runner_arch.to_owned(),
-        runner_os: runner_os.to_owned(),
-        sha: flag(&flags, "sha"),
-        symbols,
-        version: flag(&flags, "version"),
-        work: PathBuf::from(flag(&flags, "work")),
-        workflow_ref: flag(&flags, "workflow-ref"),
-        workflow_sha: flag(&flags, "workflow-sha"),
-    };
-    Ok((inputs, PathBuf::from(flag(&flags, "out"))))
+    })
 }
 
 fn parse_license_ids(list: &str) -> Result<Vec<String>, CellError> {

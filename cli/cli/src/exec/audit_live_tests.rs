@@ -1,4 +1,4 @@
-use super::test_support::*;
+use super::test_support::{Harness, TEST_AUDIT_TODAY, json_events, temp_dir};
 use alloc::rc::Rc;
 use core::cell::RefCell;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -28,9 +28,9 @@ const GO_PACKAGE: &str = "github.com/google/go-cmp";
 
 pub(super) struct AuditRunner {
     pub calls: Rc<RefCell<Vec<Vec<String>>>>,
+    pub code: Option<i32>,
     #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
     pub envs: Rc<RefCell<Vec<Vec<(String, String)>>>>,
-    pub code: Option<i32>,
     pub sarif: Option<String>,
     pub trivy_report: Option<String>,
 }
@@ -39,8 +39,8 @@ impl AuditRunner {
     pub(super) fn clean() -> Self {
         Self {
             calls: Rc::new(RefCell::new(Vec::new())),
-            envs: Rc::new(RefCell::new(Vec::new())),
             code: Some(0),
+            envs: Rc::new(RefCell::new(Vec::new())),
             sarif: None,
             trivy_report: None,
         }
@@ -49,8 +49,8 @@ impl AuditRunner {
     pub(super) fn with_sarif(code: Option<i32>, sarif: &str) -> Self {
         Self {
             calls: Rc::new(RefCell::new(Vec::new())),
-            envs: Rc::new(RefCell::new(Vec::new())),
             code,
+            envs: Rc::new(RefCell::new(Vec::new())),
             sarif: Some(sarif.to_owned()),
             trivy_report: None,
         }
@@ -58,11 +58,21 @@ impl AuditRunner {
 }
 
 impl Runner for AuditRunner {
+    fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
+        if var == TOOL_ENV_VAR {
+            dx_process::PinnedVar::Path(PathBuf::from(hermetic_gitleaks()))
+        } else if var == "DX_TRIVY" && self.trivy_report.is_some() {
+            dx_process::PinnedVar::Path(PathBuf::from(hermetic_trivy()))
+        } else {
+            dx_process::PinnedVar::Unset
+        }
+    }
+
     fn run(&self, argv: &[String], _cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         self.calls.borrow_mut().push(argv.to_vec());
         self.envs.borrow_mut().push(
             env.iter()
-                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .map(|&(key, value)| (key.to_owned(), value.to_owned()))
                 .collect(),
         );
         if let Some(sarif) = self.sarif.as_ref() {
@@ -105,21 +115,15 @@ impl Runner for AuditRunner {
     ) -> io::Result<ChildStatus> {
         self.run(argv, cwd, env)
     }
-
-    fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
-        if var == TOOL_ENV_VAR {
-            dx_process::PinnedVar::Path(PathBuf::from(hermetic_gitleaks()))
-        } else if var == "DX_TRIVY" && self.trivy_report.is_some() {
-            dx_process::PinnedVar::Path(PathBuf::from(hermetic_trivy()))
-        } else {
-            dx_process::PinnedVar::Unset
-        }
-    }
 }
 
 struct UnpinnedRunner(AuditRunner, dx_process::PinnedVar);
 
 impl Runner for UnpinnedRunner {
+    fn pinned_tool(&self, _var: &str) -> dx_process::PinnedVar {
+        self.1.clone()
+    }
+
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         self.0.run(argv, cwd, env)
     }
@@ -132,10 +136,6 @@ impl Runner for UnpinnedRunner {
     ) -> io::Result<ChildStatus> {
         self.0.run(argv, cwd, env)
     }
-
-    fn pinned_tool(&self, _var: &str) -> dx_process::PinnedVar {
-        self.1.clone()
-    }
 }
 
 struct RealGitleaks {
@@ -143,6 +143,14 @@ struct RealGitleaks {
 }
 
 impl Runner for RealGitleaks {
+    fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
+        if var == TOOL_ENV_VAR {
+            dx_process::PinnedVar::Path(self.tool.clone())
+        } else {
+            dx_process::PinnedVar::Unset
+        }
+    }
+
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         self.run_hermetic(argv, cwd, env)
     }
@@ -154,14 +162,6 @@ impl Runner for RealGitleaks {
         env: &[(&str, &str)],
     ) -> io::Result<ChildStatus> {
         dx_process::BinaryRunner::new(false, |_| {}).run_hermetic(argv, cwd, env)
-    }
-
-    fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
-        if var == TOOL_ENV_VAR {
-            dx_process::PinnedVar::Path(self.tool.clone())
-        } else {
-            dx_process::PinnedVar::Unset
-        }
     }
 }
 
@@ -506,13 +506,13 @@ pub(super) fn audit_live_clean_runs_gitleaks_and_exits_zero() {
     assert!(
         runner.envs.borrow()[0]
             .iter()
-            .any(|(key, _)| key == "TMPDIR")
+            .any(|entry| entry.0 == "TMPDIR")
     );
-    assert!(!runner.envs.borrow()[0].iter().any(|(key, _)| key == "PATH"));
+    assert!(!runner.envs.borrow()[0].iter().any(|entry| entry.0 == "PATH"));
     assert!(
         !runner.envs.borrow()[0]
             .iter()
-            .any(|(key, _)| key == "GITLEAKS_CONFIG")
+            .any(|entry| entry.0 == "GITLEAKS_CONFIG")
     );
 }
 
@@ -620,7 +620,7 @@ fn run_unpinned(
         .borrow()
         .iter()
         .zip(expressions.iter())
-        .filter(|(_, expression)| !expression.contains("_oci_config"))
+        .filter(|&(_, expression)| !expression.contains("_oci_config"))
         .map(|(call, _)| call.clone())
         .collect();
     let info_calls = harness.query.info_calls.borrow().clone();
@@ -846,7 +846,7 @@ fn security_exception(set: &str, package: &str, versions: &str, expires: &str) -
         ("reason", "reviewed"),
         ("expires", expires),
     ] {
-        text.push_str(&format!("{key} = {value:?}\n"));
+        text = format!("{text}{key} = {value:?}\n");
     }
     text
 }

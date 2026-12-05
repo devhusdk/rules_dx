@@ -2,7 +2,8 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::io::{self, Write as _};
-use std::{env, iter, process};
+use core::iter;
+use std::{env, process};
 
 const SUBCOMMAND: &str = "symbols_split";
 const EXIT_USAGE: i32 = 2;

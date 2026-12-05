@@ -177,12 +177,7 @@ fn run(
     if json && let Err(exit) = emit_built(out, command_started("update", "default")) {
         return exit;
     }
-    let Collected {
-        mut found,
-        registries,
-        ecosystems,
-        unsupported: _,
-    } = collect(workspace, &resolved, &builtins, false, fetch);
+    let Collected { mut found, registries, ecosystems, .. } = collect(workspace, &resolved, &builtins, false, fetch);
     let min_age = invocation.min_age.unwrap_or(DEFAULT_MIN_AGE);
     let cutoff = cutoff_date(min_age, audit_today);
     let policy = Policy {
@@ -508,23 +503,10 @@ pub(super) fn program(program: &Path, root: &Path, args: &[&str]) -> Result<Stri
     )
     .map(|output| output.stdout_text())
     .map_err(|error| match error {
-        RunError::Failed {
-            stderr,
-            code: _,
-            command: _,
-        } => DxError::failure(format!("{label} failed: {}", tail(&stderr))),
-        other @ (RunError::Spawn {
-            command: _,
-            source: _,
-        }
-        | RunError::TimedOut {
-            command: _,
-            timeout: _,
-        }
-        | RunError::OutputTooLarge {
-            command: _,
-            limit: _,
-        }) => DxError::infra(format!("{label}: {other}")),
+        RunError::Failed { stderr, .. } => DxError::failure(format!("{label} failed: {}", tail(&stderr))),
+        other @ (RunError::Spawn { .. }
+        | RunError::TimedOut { .. }
+        | RunError::OutputTooLarge { .. }) => DxError::infra(format!("{label}: {other}")),
     })
 }
 
@@ -553,11 +535,7 @@ pub(super) fn push(tools: &Tools, root: &Path, branch: &str) -> Result<bool, DxE
     );
     match result {
         Ok(_) => Ok(true),
-        Err(RunError::Failed {
-            stderr,
-            code: _,
-            command: _,
-        }) => {
+        Err(RunError::Failed { stderr, .. }) => {
             if refused_workflow(&stderr) {
                 return Ok(false);
             }
@@ -674,11 +652,7 @@ pub(super) fn open_update_prs(tools: &Tools, base: &str) -> Result<Vec<(u64, Str
         .into_iter()
         .filter(|pr| pr.head.starts_with("dx-update/") && !pr.cross_repository)
         .map(
-            |OpenPr {
-                 number,
-                 head,
-                 cross_repository: _,
-             }| (number, head),
+            |OpenPr { number, head, .. }| (number, head),
         )
         .collect())
 }

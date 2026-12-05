@@ -35,7 +35,10 @@ fn deadnix_result(
                 .ok_or_else(|| ParseError::shape(TOOL, "missing column"))?;
             let end = number(result, "endColumn")?
                 .filter(|end| *end > column)
-                .map(|column| TextPosition { line, column });
+                .map(|end_column| TextPosition {
+                    line,
+                    column: end_column,
+                });
             let rule_id = message
                 .split_once(':')
                 .map_or("unused", |(kind, _)| kind)
@@ -50,8 +53,8 @@ fn deadnix_result(
         }
         None if message.contains(IO_ERROR) => {
             return Err(ParseError::Incomplete {
-                tool: TOOL,
                 detail: format!("deadnix could not read {checked}: {message}"),
+                tool: TOOL,
             });
         }
         None => (
@@ -89,12 +92,12 @@ pub fn parse_deadnix(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let stderr = String::from_utf8_lossy(stderr);
-    let stderr = stderr.trim();
+    let stderr_text = String::from_utf8_lossy(stderr);
+    let stderr_trimmed = stderr_text.trim();
     if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
-            format!("exit {}: {stderr}", code_name(code)),
+            format!("exit {}: {stderr_trimmed}", code_name(code)),
         ));
     }
     let report = as_text(TOOL, stdout)?.trim();
@@ -107,17 +110,17 @@ pub fn parse_deadnix(
     {
         if !line.starts_with('{') {
             return Err(ParseError::Json {
-                tool: TOOL,
                 detail: format!(
                     "stdout must be one JSON object per line, got {:?}",
                     line.chars().take(80).collect::<String>()
                 ),
+                tool: TOOL,
             });
         }
         let value: serde_json::Value =
             serde_json::from_str(line).map_err(|err| ParseError::Json {
-                tool: TOOL,
                 detail: err.to_string(),
+                tool: TOOL,
             })?;
         let file = value
             .get("file")
@@ -135,7 +138,7 @@ pub fn parse_deadnix(
     if code == Some(1i32) && !dead {
         return Err(ParseError::shape(
             TOOL,
-            format!("exit 1 without dead code: {stderr}"),
+            format!("exit 1 without dead code: {stderr_trimmed}"),
         ));
     }
     require_findings(TOOL, &findings, code)?;
@@ -189,14 +192,14 @@ mod tests {
             .iter()
             .all(|f| f.finding.rule_id == "syntax" && f.finding.severity == ToolSeverity::Error));
         let both = format!("{DIRTY}\n{SYNTAX}\n");
-        let findings = parse_deadnix(
+        let combined = parse_deadnix(
             both.as_bytes(),
             b"",
             Some(1i32),
             &["dirty.nix", "syntax.nix"],
         )
         .expect("parsed");
-        assert_eq!(findings.len(), 3);
+        assert_eq!(combined.len(), 3);
     }
 
     #[test]
@@ -258,7 +261,7 @@ mod tests {
         let err = parse_deadnix(DIRTY.as_bytes(), b"", Some(1i32), &["other.nix"])
             .expect_err("unknown file");
         assert!(
-            matches!(err, ParseError::UnknownFile { tool: _, path: _ }),
+            matches!(err, ParseError::UnknownFile { .. }),
             "{err}"
         );
     }

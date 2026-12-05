@@ -38,8 +38,8 @@ pub(super) fn candidate(workspace: &Path, runner: &dyn QueryRunner) -> Option<Ca
         &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
     )
     .ok()?;
-    let sha = String::from_utf8_lossy(&sha).trim().to_owned();
-    if sha.is_empty() {
+    let sha_text = String::from_utf8_lossy(&sha).trim().to_owned();
+    if sha_text.is_empty() {
         return None;
     }
     let status = git_output(
@@ -50,8 +50,8 @@ pub(super) fn candidate(workspace: &Path, runner: &dyn QueryRunner) -> Option<Ca
     )
     .ok()?;
     Some(Candidate {
-        sha,
         dirty: !status.iter().all(u8::is_ascii_whitespace),
+        sha: sha_text,
     })
 }
 
@@ -124,7 +124,7 @@ mod tests {
     use dx_plan::resolve::QueryResult;
     use dx_testing::cli;
     use dx_testing::cli::strings;
-    use std::collections::VecDeque;
+    use alloc::collections::VecDeque;
     use std::fs;
     use std::io;
 

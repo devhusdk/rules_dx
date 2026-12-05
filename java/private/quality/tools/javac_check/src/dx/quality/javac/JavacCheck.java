@@ -42,6 +42,18 @@ public final class JavacCheck {
   /** The werror code. */
   private static final String WERROR_CODE = "compiler.err.warnings.and.werror";
 
+  /** The request keys {@link #check} accepts. */
+  private static final Set<String> KEYS =
+      Set.of(
+          "source",
+          "srcjar",
+          "classpath",
+          "bootclasspath",
+          "processorpath",
+          "processor",
+          "javacopt",
+          "errorprone");
+
   /**
    * Checks the request and returns the JSON log.
    *
@@ -52,51 +64,16 @@ public final class JavacCheck {
    * plugin itself must be on the {@code processorpath}.
    */
   public static String check(final List<String> request) throws IOException {
-    final List<String> sources = new ArrayList<>();
-    final List<String> srcjars = new ArrayList<>();
-    final List<String> classpath = new ArrayList<>();
-    final List<String> bootclasspath = new ArrayList<>();
-    final List<String> processorpath = new ArrayList<>();
-    final List<String> processors = new ArrayList<>();
-    final List<String> options = new ArrayList<>();
+    final Map<String, List<String>> values = Diagnostics.parseRequest(request, KEYS);
+    final List<String> sources = values.getOrDefault("source", List.of());
+    final List<String> classpath = values.getOrDefault("classpath", List.of());
+    final List<String> bootclasspath = values.getOrDefault("bootclasspath", List.of());
+    final List<String> processorpath = values.getOrDefault("processorpath", List.of());
+    final List<String> processors = values.getOrDefault("processor", List.of());
+    final List<String> options = new ArrayList<>(values.getOrDefault("javacopt", List.of()));
     final List<String> errorProne = new ArrayList<>();
-    for (final String line : request) {
-      if (line.isEmpty()) {
-        continue;
-      }
-      final int split = line.indexOf('=');
-      if (split < 0) {
-        throw new IOException("malformed request line: " + line);
-      }
-      final String value = line.substring(split + 1);
-      switch (line.substring(0, split)) {
-        case "source":
-          sources.add(value);
-          break;
-        case "srcjar":
-          srcjars.add(value);
-          break;
-        case "classpath":
-          classpath.add(value);
-          break;
-        case "bootclasspath":
-          bootclasspath.add(value);
-          break;
-        case "processorpath":
-          processorpath.add(value);
-          break;
-        case "processor":
-          processors.add(value);
-          break;
-        case "javacopt":
-          options.add(value);
-          break;
-        case "errorprone":
-          errorProne.addAll(flagLines(Path.of(value)));
-          break;
-        default:
-          throw new IOException("unknown request key: " + line.substring(0, split));
-      }
+    for (final String flagFile : values.getOrDefault("errorprone", List.of())) {
+      errorProne.addAll(flagLines(Path.of(flagFile)));
     }
     final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     if (compiler == null) {
@@ -105,62 +82,31 @@ public final class JavacCheck {
     final Path work = Files.createTempDirectory("javac_check");
     try {
       final Path classes = Files.createDirectory(work.resolve("classes"));
-      final List<String> inputs = new ArrayList<>(sources);
       final Map<String, String> names = new LinkedHashMap<>();
-      int index = 0;
-      for (final String srcjar : srcjars) {
-        inputs.addAll(
-            Diagnostics.extract(
-                srcjar, Files.createDirectory(work.resolve("srcjar" + index)), names, ".java"));
-        index++;
-      }
+      final List<String> inputs = new ArrayList<>(sources);
+      inputs.addAll(
+          Diagnostics.extractAll(values.getOrDefault("srcjar", List.of()), work, names, ".java"));
       final boolean werror = options.removeIf("-Werror"::equals);
       // -Xep flags are plugin arguments, not javac options; they follow the config flags so a
       // consumer's own -Xep:Check:OFF wins.
       final List<String> consumerFlags =
           options.stream().filter(o -> o.startsWith("-Xep")).toList();
       options.removeAll(consumerFlags);
-      final List<String> args = new ArrayList<>(options);
-      args.addAll(
-          List.of(
-              "-XDshould-stop.ifError=FLOW",
-              "-XDshould-stop.ifNoError=FLOW",
-              "-d",
-              classes.toString()));
-      if (!classpath.isEmpty()) {
-        args.addAll(List.of("-classpath", String.join(File.pathSeparator, classpath)));
-      }
-      if (!bootclasspath.isEmpty()) {
-        // A platform class path stands in for --system, which javac warns about under -source.
-        args.add("-Xlint:-options");
-      }
-      if (processors.isEmpty()) {
-        args.add("-proc:none");
-      } else {
-        args.addAll(List.of("-processor", String.join(",", processors)));
-      }
-      if (!processorpath.isEmpty()) {
-        args.addAll(List.of("-processorpath", String.join(File.pathSeparator, processorpath)));
-      }
-      if (!errorProne.isEmpty()) {
-        args.add("-XDcompilePolicy=simple");
-        final List<String> flags = new ArrayList<>(errorProne);
-        flags.addAll(consumerFlags);
-        args.add("-Xplugin:ErrorProne " + String.join(" ", flags));
-      }
+      final List<String> args =
+          arguments(
+              options,
+              classes,
+              classpath,
+              bootclasspath,
+              processors,
+              processorpath,
+              errorProne,
+              consumerFlags);
       final DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
       int exit;
       try (StandardJavaFileManager files =
           compiler.getStandardFileManager(collector, Locale.ROOT, StandardCharsets.UTF_8)) {
-        if (!bootclasspath.isEmpty()) {
-          // The -bootclasspath flag is rejected with -source/-target 9+; JavaBuilder sets the
-          // location on the file manager instead.
-          final List<Path> boot = new ArrayList<>();
-          for (final String entry : bootclasspath) {
-            boot.add(Path.of(entry));
-          }
-          files.setLocationFromPaths(StandardLocation.PLATFORM_CLASS_PATH, boot);
-        }
+        setPlatformClassPath(files, bootclasspath);
         final List<File> units = new ArrayList<>();
         for (final String input : inputs) {
           units.add(new File(input));
@@ -177,12 +123,7 @@ public final class JavacCheck {
                 .call();
         exit = succeeded ? 0 : 1;
       }
-      final List<Entry> entries = new ArrayList<>();
-      for (final Diagnostic<? extends JavaFileObject> d : collector.getDiagnostics()) {
-        if (!IGNORED_WARNINGS.contains(d.getCode())) {
-          entries.add(entry(d, names));
-        }
-      }
+      final List<Entry> entries = collect(collector, names);
       if (werror && entries.stream().anyMatch(e -> Objects.equals(e.severity(), "warning"))) {
         entries.add(
             new Entry("", 0, 0, "error", WERROR_CODE, "warnings found and -Werror specified"));
@@ -193,6 +134,70 @@ public final class JavacCheck {
     } finally {
       Diagnostics.delete(work);
     }
+  }
+
+  private static List<String> arguments(
+      final List<String> options,
+      final Path classes,
+      final List<String> classpath,
+      final List<String> bootclasspath,
+      final List<String> processors,
+      final List<String> processorpath,
+      final List<String> errorProne,
+      final List<String> consumerFlags) {
+    final List<String> args = new ArrayList<>(options);
+    args.addAll(
+        List.of(
+            "-XDshould-stop.ifError=FLOW",
+            "-XDshould-stop.ifNoError=FLOW",
+            "-d",
+            classes.toString()));
+    if (!classpath.isEmpty()) {
+      args.addAll(List.of("-classpath", String.join(File.pathSeparator, classpath)));
+    }
+    if (!bootclasspath.isEmpty()) {
+      // A platform class path stands in for --system, which javac warns about under -source.
+      args.add("-Xlint:-options");
+    }
+    if (processors.isEmpty()) {
+      args.add("-proc:none");
+    } else {
+      args.addAll(List.of("-processor", String.join(",", processors)));
+    }
+    if (!processorpath.isEmpty()) {
+      args.addAll(List.of("-processorpath", String.join(File.pathSeparator, processorpath)));
+    }
+    if (!errorProne.isEmpty()) {
+      args.add("-XDcompilePolicy=simple");
+      final List<String> flags = new ArrayList<>(errorProne);
+      flags.addAll(consumerFlags);
+      args.add("-Xplugin:ErrorProne " + String.join(" ", flags));
+    }
+    return args;
+  }
+
+  private static void setPlatformClassPath(
+      final StandardJavaFileManager files, final List<String> bootclasspath) throws IOException {
+    if (!bootclasspath.isEmpty()) {
+      // The -bootclasspath flag is rejected with -source/-target 9+; JavaBuilder sets the
+      // location on the file manager instead.
+      final List<Path> boot = new ArrayList<>();
+      for (final String entry : bootclasspath) {
+        boot.add(Path.of(entry));
+      }
+      files.setLocationFromPaths(StandardLocation.PLATFORM_CLASS_PATH, boot);
+    }
+  }
+
+  private static List<Entry> collect(
+      final DiagnosticCollector<JavaFileObject> collector, final Map<String, String> names) {
+    final List<Entry> entries = new ArrayList<>();
+    for (final Diagnostic<? extends JavaFileObject> d : collector.getDiagnostics()) {
+      if (!IGNORED_WARNINGS.contains(d.getCode())) {
+        entries.add(entry(d, names));
+      }
+    }
+    return entries;
   }
 
   private static List<String> flagLines(final Path file) throws IOException {

@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 /// Greets a name.
-String greet(String name) => 'hello $name';
+String greet(final String name) => 'hello $name';
 
 /// Greets the world.
 class Greeting extends StatelessWidget {
@@ -9,6 +9,6 @@ class Greeting extends StatelessWidget {
   const Greeting({super.key});
 
   @override
-  Widget build(BuildContext context) =>
+  Widget build(final BuildContext context) =>
       Text(greet('world'), textDirection: TextDirection.ltr);
 }

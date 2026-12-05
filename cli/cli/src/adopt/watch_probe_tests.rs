@@ -7,7 +7,8 @@ use std::fs;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::time::{Duration, Instant};
+use core::time::Duration;
+use std::time::Instant;
 
 const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
@@ -45,14 +46,14 @@ exit "${code:-0}"
 
 struct Probe {
     _scratch: dx_test_scratch::TempDir,
-    workspace: PathBuf,
-    log: PathBuf,
-    gate: PathBuf,
-    stdout: PathBuf,
-    stderr: PathBuf,
     child: Child,
-    signalled: Option<Instant>,
     exited: Option<Duration>,
+    gate: PathBuf,
+    log: PathBuf,
+    signalled: Option<Instant>,
+    stderr: PathBuf,
+    stdout: PathBuf,
+    workspace: PathBuf,
 }
 
 fn dx_binary() -> PathBuf {
@@ -62,10 +63,65 @@ fn dx_binary() -> PathBuf {
 }
 
 impl Probe {
+    fn count(&self, prefix: &str) -> usize {
+        self.log()
+            .lines()
+            .filter(|line| line.starts_with(prefix))
+            .count()
+    }
+
     fn disk_cache_flag(&self) -> String {
         let home = self.workspace.parent().expect("probe base");
         let cache = dx_process::default_disk_cache(&home.join(".cache"));
         format!("--disk_cache={}", cache.display())
+    }
+
+    fn exit(&mut self) -> ExitStatus {
+        match dx_test_wait::child_exits(&mut self.child, Duration::from_secs(30)) {
+            Ok(status) => {
+                self.exited = self.signalled.map(|at| at.elapsed());
+                status
+            }
+            Err(error) => {
+                if let Err(error_value) = self.child.kill() {
+                    eprintln!("kill dx: {error_value}");
+                }
+                if let Err(error_value) = self.child.wait() {
+                    eprintln!("wait dx: {error_value}");
+                }
+                panic!(
+                    "dx did not exit: {error}\nlog:\n{}\nstdout:\n{}\nstderr:\n{}",
+                    self.log(),
+                    self.stdout(),
+                    self.stderr()
+                );
+            }
+        }
+    }
+
+    fn exit_time(&self) -> String {
+        format!("{:?} from signal to exit", self.exited)
+    }
+
+    fn idle(&mut self, ends: usize) {
+        self.until("the iteration to finish", |probe| {
+            probe.count("end ") >= ends && probe.stdout().contains("watching (Ctrl-C")
+        });
+    }
+
+    fn log(&self) -> String {
+        fs::read_to_string(&self.log).unwrap_or_default()
+    }
+
+    fn open_gate(&self) {
+        fs::write(&self.gate, b"").expect("open the gate");
+    }
+
+    fn signal(&mut self, signo: i32, group: bool) {
+        self.signalled = Some(Instant::now());
+        let pid = i32::try_from(self.child.id()).expect("pid fits i32");
+        let target = if group { -pid } else { pid };
+        signal(target, signo).expect("signal delivered");
     }
 
     fn start(name: &str, words: &[&str], fake: &[(&str, &str)]) -> Self {
@@ -107,8 +163,8 @@ impl Probe {
             .stdout(File::create(&stdout).expect("stdout file"))
             .stderr(File::create(&stderr).expect("stderr file"))
             .process_group(0);
-        for (key, value) in fake {
-            if *key == "FAKE_BAZEL_TOUCH" {
+        for &(key, value) in fake {
+            if key == "FAKE_BAZEL_TOUCH" {
                 for path in value.split_whitespace() {
                     let parent = workspace
                         .join(path)
@@ -123,26 +179,15 @@ impl Probe {
         let child = command.spawn().expect("dx starts");
         Probe {
             _scratch: scratch,
-            workspace,
-            log,
-            gate,
-            stdout,
-            stderr,
             child,
-            signalled: None,
             exited: None,
+            gate,
+            log,
+            signalled: None,
+            stderr,
+            stdout,
+            workspace,
         }
-    }
-
-    fn log(&self) -> String {
-        fs::read_to_string(&self.log).unwrap_or_default()
-    }
-
-    fn count(&self, prefix: &str) -> usize {
-        self.log()
-            .lines()
-            .filter(|line| line.starts_with(prefix))
-            .count()
     }
 
     fn stdout(&self) -> String {
@@ -151,6 +196,11 @@ impl Probe {
 
     fn stderr(&self) -> String {
         fs::read_to_string(&self.stderr).unwrap_or_default()
+    }
+
+    fn stop(&mut self) -> ExitStatus {
+        self.signal(SIGINT, false);
+        self.exit()
     }
 
     fn until(&mut self, what: &str, done: impl Fn(&Probe) -> bool) {
@@ -181,55 +231,6 @@ impl Probe {
             self.stdout(),
             self.stderr()
         );
-    }
-
-    fn open_gate(&self) {
-        fs::write(&self.gate, b"").expect("open the gate");
-    }
-
-    fn idle(&mut self, ends: usize) {
-        self.until("the iteration to finish", |probe| {
-            probe.count("end ") >= ends && probe.stdout().contains("watching (Ctrl-C")
-        });
-    }
-
-    fn signal(&mut self, signo: i32, group: bool) {
-        self.signalled = Some(Instant::now());
-        let pid = i32::try_from(self.child.id()).expect("pid fits i32");
-        let target = if group { -pid } else { pid };
-        signal(target, signo).expect("signal delivered");
-    }
-
-    fn exit(&mut self) -> ExitStatus {
-        match dx_test_wait::child_exits(&mut self.child, Duration::from_secs(30)) {
-            Ok(status) => {
-                self.exited = self.signalled.map(|at| at.elapsed());
-                status
-            }
-            Err(error) => {
-                if let Err(error_value) = self.child.kill() {
-                    eprintln!("kill dx: {error_value}");
-                }
-                if let Err(error_value) = self.child.wait() {
-                    eprintln!("wait dx: {error_value}");
-                }
-                panic!(
-                    "dx did not exit: {error}\nlog:\n{}\nstdout:\n{}\nstderr:\n{}",
-                    self.log(),
-                    self.stdout(),
-                    self.stderr()
-                );
-            }
-        }
-    }
-
-    fn exit_time(&self) -> String {
-        format!("{:?} from signal to exit", self.exited)
-    }
-
-    fn stop(&mut self) -> ExitStatus {
-        self.signal(SIGINT, false);
-        self.exit()
     }
 }
 
@@ -596,11 +597,11 @@ fn watch_run_stops_the_running_app_tree_before_each_relaunch() {
         );
     }
     let pids = descendants(&probe);
-    let (current, old) = pids.split_last().expect("children");
-    for old in old {
-        assert!(!alive(*old), "old descendant {old} survived:\n{log}");
+    let (last, old) = pids.split_last().expect("children");
+    for &pid in old {
+        assert!(!alive(pid), "old descendant {pid} survived:\n{log}");
     }
-    let current = *current;
+    let current = *last;
     assert!(alive(current));
     let stdout = probe.stdout();
     assert_eq!(stdout.matches("changed ").count(), 2, "{stdout}");

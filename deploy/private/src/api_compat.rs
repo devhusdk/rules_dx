@@ -118,13 +118,8 @@ impl Error for ApiCheckError {
 
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
-            Self::Breaking {
-                rule: _,
-                reason: _,
-                previous: _,
-                next: _,
-            } => None,
-            Self::Client { ref source } | Self::Query { ref source, url: _ } => Some(source),
+            Self::Breaking { .. } => None,
+            Self::Client { ref source } | Self::Query { ref source, .. } => Some(source),
             Self::Git { ref source } => Some(source),
             Self::Export { ref source } => Some(source),
         }
@@ -307,7 +302,7 @@ pub(crate) fn fetch_with(
         Ok(body) => Ok(Some(body)),
         Err(dx_http::Error::Status {
             code: 404 | 410,
-            url: _,
+            ..
         }) => Ok(None),
         Err(source) => Err(ApiCheckError::Query {
             url: url.to_owned(),
@@ -331,7 +326,7 @@ pub(crate) fn fetch_to_with(
         Ok(_) => Ok(true),
         Err(dx_http::Error::Status {
             code: 404 | 410,
-            url: _,
+            ..
         }) => Ok(false),
         Err(source) => Err(ApiCheckError::Query {
             url: url.to_owned(),
@@ -515,12 +510,7 @@ mod tests {
         );
         assert!(matches!(
             refused,
-            Err(ApiCheckError::Breaking {
-                rule: _,
-                reason: _,
-                previous: _,
-                next: _
-            })
+            Err(ApiCheckError::Breaking { .. })
         ));
         let message = refused.expect_err("refused").to_string();
         assert!(
@@ -680,7 +670,7 @@ mod tests {
         )
         .expect_err("dest under a file");
         assert!(
-            matches!(error, ApiCheckError::Export { source: _ }),
+            matches!(error, ApiCheckError::Export { .. }),
             "{error:?}"
         );
         assert!(error.to_string().starts_with("cannot create "), "{error}");

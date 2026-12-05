@@ -8,8 +8,10 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Enumeration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -104,6 +106,30 @@ public final class Diagnostics {
     return result;
   }
 
+  /**
+   * Groups the {@code key=value} request lines by key, keeping their order. A line without {@code
+   * =}, or with a key outside {@code keys}, is an error.
+   */
+  public static Map<String, List<String>> parseRequest(
+      final List<String> request, final Set<String> keys) throws IOException {
+    final Map<String, List<String>> values = new HashMap<>();
+    for (final String line : request) {
+      if (line.isEmpty()) {
+        continue;
+      }
+      final int split = line.indexOf('=');
+      if (split < 0) {
+        throw new IOException("malformed request line: " + line);
+      }
+      final String key = line.substring(0, split);
+      if (!keys.contains(key)) {
+        throw new IOException("unknown request key: " + key);
+      }
+      values.computeIfAbsent(key, k -> new ArrayList<>()).add(line.substring(split + 1));
+    }
+    return values;
+  }
+
   /** Renders the JSON log for one tool. */
   public static String render(final String tool, final int exit, final List<Entry> entries) {
     final StringBuilder out = new StringBuilder();
@@ -163,6 +189,24 @@ public final class Diagnostics {
     return extracted;
   }
 
+  /**
+   * Extracts the matching entries of every source jar, each into its own directory under {@code
+   * work}, and returns the extracted paths.
+   */
+  public static List<String> extractAll(
+      final List<String> srcjars,
+      final Path work,
+      final Map<String, String> names,
+      final String... suffixes)
+      throws IOException {
+    final List<String> extracted = new ArrayList<>();
+    for (int i = 0; i < srcjars.size(); i++) {
+      final Path target = Files.createDirectory(work.resolve("srcjar" + i));
+      extracted.addAll(extract(srcjars.get(i), target, names, suffixes));
+    }
+    return extracted;
+  }
+
   private static boolean endsWithAny(final String name, final String... suffixes) {
     for (final String suffix : suffixes) {
       if (name.endsWith(suffix)) {
@@ -175,7 +219,7 @@ public final class Diagnostics {
   /** Deletes a directory tree. */
   public static void delete(final Path root) throws IOException {
     try (Stream<Path> walk = Files.walk(root)) {
-      for (final Path path : (Iterable<Path>) walk.sorted(Comparator.reverseOrder())::iterator) {
+      for (final Path path : walk.sorted(Comparator.reverseOrder()).toList()) {
         Files.delete(path);
       }
     }

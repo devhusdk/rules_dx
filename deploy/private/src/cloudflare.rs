@@ -222,42 +222,39 @@ impl fmt::Display for PagesError {
 }
 
 impl error::Error for PagesError {
+    fn cause(&self) -> Option<&dyn error::Error> {
+        self.source()
+    }
+
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
             Self::List(ref source) => Some(source),
-            Self::Stat { ref source, rel: _ }
-            | Self::BrokenSymlink { ref source, rel: _ }
+            Self::Stat { ref source, .. }
+            | Self::BrokenSymlink { ref source, .. }
             | Self::SiteMissing {
                 ref source,
-                root: _,
+                ..
             }
-            | Self::Stage { ref source, rel: _ } => Some(source),
+            | Self::Stage { ref source, .. } => Some(source),
             Self::MalformedOutput(ref source) => Some(source),
             Self::Identity(_)
             | Self::AccountMismatch
-            | Self::NotUtf8 { dir: _, name: _ }
-            | Self::UnsafePath { rel: _, control: _ }
-            | Self::Executable { rel: _, what: _ }
-            | Self::Skipped { rel: _ }
-            | Self::SymlinkNotFile { rel: _ }
-            | Self::TooLarge { rel: _, bytes: _ }
-            | Self::Special { rel: _ }
+            | Self::NotUtf8 { .. }
+            | Self::UnsafePath { .. }
+            | Self::Executable { .. }
+            | Self::Skipped { .. }
+            | Self::SymlinkNotFile { .. }
+            | Self::TooLarge { .. }
+            | Self::Special { .. }
             | Self::TooManyFiles
-            | Self::SiteNotDir { root: _ }
-            | Self::SiteEmpty { root: _ }
-            | Self::NoIndex { root: _ }
+            | Self::SiteNotDir { .. }
+            | Self::SiteEmpty { .. }
+            | Self::NoIndex { .. }
             | Self::NoRecord
             | Self::BadId
             | Self::BadUrl
-            | Self::WrongProject {
-                reported: _,
-                project: _,
-            }
-            | Self::WrongEnvironment {
-                id: _,
-                reported: _,
-                expected: _,
-            } => None,
+            | Self::WrongProject { .. }
+            | Self::WrongEnvironment { .. } => None,
         }
     }
 }
@@ -872,6 +869,7 @@ fn pages_runfiles_root(dir: Option<String>, exe: Option<PathBuf>) -> Option<Stri
         .then(|| tree_checked.to_string_lossy().into_owned())
 }
 
+/// Runs the Cloudflare Pages verify tool and returns the process exit code.
 #[must_use]
 pub fn cloudflare_pages_verify_main(argv: &[String]) -> i32 {
     let [
@@ -1226,7 +1224,7 @@ exit 7
         let other = ok.replace("\"p\"", "\"other\"");
         assert!(matches!(
             pages_parse_output(&other, "p", "preview").expect_err("project"),
-            PagesError::WrongProject { reported, project: _ } if reported == "other"
+            PagesError::WrongProject { reported, .. } if reported == "other"
         ));
     }
 
@@ -1236,7 +1234,7 @@ exit 7
             let dir = site(&[("index.html", "x"), (bad, "x")]);
             let error = pages_scan_site(dir.path()).expect_err(bad);
             assert!(
-                matches!(error, PagesError::Executable { rel: _, what: _ }),
+                matches!(error, PagesError::Executable { .. }),
                 "{bad}: {error}"
             );
         }
@@ -1247,27 +1245,27 @@ exit 7
         let dir = site(&[("a.txt", "x")]);
         assert!(matches!(
             pages_scan_site(dir.path()).expect_err("index"),
-            PagesError::NoIndex { root: _ }
+            PagesError::NoIndex { .. }
         ));
         let empty = tempfile::TempDir::new().expect("empty");
         assert!(matches!(
             pages_scan_site(empty.path()).expect_err("empty"),
-            PagesError::SiteEmpty { root: _ }
+            PagesError::SiteEmpty { .. }
         ));
         let skipped = site(&[("index.html", "x"), ("node_modules/a.js", "x")]);
         assert!(matches!(
             pages_scan_site(skipped.path()).expect_err("skip"),
-            PagesError::Skipped { rel: _ }
+            PagesError::Skipped { .. }
         ));
         let missing = empty.path().join("absent");
         assert!(matches!(
             pages_scan_site(&missing).expect_err("missing"),
-            PagesError::SiteMissing { root: _, source: _ }
+            PagesError::SiteMissing { .. }
         ));
         let file = dir.path().join("a.txt");
         assert!(matches!(
             pages_scan_site(&file).expect_err("file"),
-            PagesError::SiteNotDir { root: _ }
+            PagesError::SiteNotDir { .. }
         ));
     }
 
@@ -1283,14 +1281,14 @@ exit 7
         symlink("/nonexistent/target", broken.path().join("gone")).expect("symlink");
         assert!(matches!(
             pages_scan_site(broken.path()).expect_err("broken"),
-            PagesError::BrokenSymlink { rel, source: _ } if rel == "gone"
+            PagesError::BrokenSymlink { rel, .. } if rel == "gone"
         ));
         let big = site(&[("index.html", "x")]);
         let file = File::create(big.path().join("big.bin")).expect("big");
         file.set_len(MAX_FILE_BYTES + 1).expect("len");
         assert!(matches!(
             pages_scan_site(big.path()).expect_err("big"),
-            PagesError::TooLarge { rel: _, bytes: _ }
+            PagesError::TooLarge { .. }
         ));
     }
 
@@ -1623,14 +1621,14 @@ exit 7
         let raw = OsStr::from_bytes(b"bad\xff").to_owned();
         assert!(matches!(
             pages_entry_name(Path::new("/site"), raw).expect_err("utf8"),
-            PagesError::NotUtf8 { dir: _, name: _ }
+            PagesError::NotUtf8 { .. }
         ));
         let control = site(&[("index.html", "x"), ("a\u{1}b", "x")]);
         assert!(matches!(
             pages_scan_site(control.path()).expect_err("control"),
             PagesError::UnsafePath {
                 control: true,
-                rel: _
+                ..
             }
         ));
         let slash = site(&[("index.html", "x"), ("a\\b", "x")]);
@@ -1638,7 +1636,7 @@ exit 7
             pages_scan_site(slash.path()).expect_err("backslash"),
             PagesError::UnsafePath {
                 control: false,
-                rel: _
+                ..
             }
         ));
         let special = site(&[("index.html", "x")]);

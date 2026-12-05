@@ -261,9 +261,9 @@ fn a_changed_method_changes_only_that_symbol() {
     let base = shard("DX_FIXTURE_SHARD").unwrap();
     let changed = shard("DX_FIXTURE_CHANGED_SHARD").unwrap();
     assert_eq!(base.symbols.len(), changed.symbols.len());
-    for (before, after) in base.symbols.iter().zip(&changed.symbols) {
-        assert_eq!(before.id, after.id);
-        let mut after = after.clone();
+    for (before, candidate) in base.symbols.iter().zip(&changed.symbols) {
+        assert_eq!(before.id, candidate.id);
+        let mut after = candidate.clone();
         if let Some(source) = after.source.as_mut() {
             source.file = source.file.replace("/changed/", "/lib/");
         }
@@ -285,8 +285,8 @@ fn crlf_sources_yield_the_same_shard() {
     let base = shard("DX_FIXTURE_SHARD").unwrap();
     let crlf = shard("DX_FIXTURE_CRLF_SHARD").unwrap();
     assert_eq!(base.symbols.len(), crlf.symbols.len());
-    for (before, after) in base.symbols.iter().zip(&crlf.symbols) {
-        let mut after = after.clone();
+    for (before, candidate) in base.symbols.iter().zip(&crlf.symbols) {
+        let mut after = candidate.clone();
         if let Some(source) = after.source.as_mut()
             && source.file == CRLF_SHAPES
         {

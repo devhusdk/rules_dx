@@ -91,8 +91,8 @@ pub fn parse_tflint(
     }
     let report: serde_json::Value =
         serde_json::from_str(as_text(TOOL, stdout)?.trim()).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: format!("stdout must be one JSON object ({err})"),
+            tool: TOOL,
         })?;
     let issues = report
         .get("issues")
@@ -211,8 +211,8 @@ mod tests {
     #[test]
     fn info_and_error_severities_map() {
         for (raw, want) in [("info", ToolSeverity::Info), ("error", ToolSeverity::Error)] {
-            let out = ISSUE.replace("warning", raw);
-            let out = format!(r#"{{"issues":[{out}],"errors":[]}}"#);
+            let issue = ISSUE.replace("warning", raw);
+            let out = format!(r#"{{"issues":[{issue}],"errors":[]}}"#);
             let found = parse_tflint(out.as_bytes(), Some(2i32), FILES).expect("issues");
             assert_eq!(found[0].finding.severity, want);
         }
@@ -256,9 +256,6 @@ mod tests {
     fn rejects_unknown_files() {
         let out = format!(r#"{{"issues":[{ISSUE}],"errors":[]}}"#);
         let err = parse_tflint(out.as_bytes(), Some(2i32), &["other.tf"]).expect_err("unknown");
-        assert!(
-            matches!(err, ParseError::UnknownFile { tool: _, path: _ }),
-            "{err}"
-        );
+        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
     }
 }

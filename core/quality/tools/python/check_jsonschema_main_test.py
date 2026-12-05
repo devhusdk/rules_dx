@@ -43,7 +43,7 @@ class CheckJsonschemaMainTest(unittest.TestCase):
         """Run the wrapper with sockets blocked and return the process."""
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            paths = {}
+            paths: dict[str, pathlib.Path] = {}
             for name, body in (("schema.json", schema), ("data.json", instance)):
                 paths[name] = root / name
                 paths[name].write_text(json.dumps(body), encoding="utf-8")

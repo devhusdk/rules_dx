@@ -40,7 +40,7 @@ fn dirty_fields(notebook: &Notebook<'_>) -> Vec<(usize, &'static str, Span)> {
             found.push((at + 1, EXECUTION_COUNT, span));
         }
     }
-    found.sort_by_key(|(_, _, span)| span.0);
+    found.sort_by_key(|&(_, _, span)| span.0);
     found
 }
 
@@ -103,12 +103,12 @@ pub fn strip_outputs(text: &str) -> Result<String, NotebookError> {
         .into_iter()
         .map(|(_, rule, span)| (span, if rule == CELL_OUTPUTS { "[]" } else { "null" }))
         .collect();
-    edits.sort_by_key(|(span, _)| Reverse(span.0));
+    edits.sort_by_key(|&(span, _)| Reverse(span.0));
     let mut out = text.to_owned();
     for ((start, end), replacement) in edits {
         out.replace_range(start..end, replacement);
     }
-    let _unused = Notebook::parse(&out)
+    let _reparsed = Notebook::parse(&out)
         .map_err(|err| NotebookError::Splice(format!("result is not a notebook: {err}")))?;
     Ok(out)
 }
@@ -178,7 +178,7 @@ mod tests {
         let line_of = |needle: &str| {
             text.lines()
                 .enumerate()
-                .filter(|(_, item)| item.contains(needle))
+                .filter(|&(_, item)| item.contains(needle))
                 .last()
                 .unwrap()
                 .0 as u64

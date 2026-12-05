@@ -3,11 +3,14 @@
 use crate::ToolSeverity;
 pub use crate::severity_gen::TOOL_SEVERITIES;
 
+/// Severity mapping for one tool, by rule-id prefix.
 pub struct ToolSeverityMap {
+    /// Severities by rule-id prefix; the longest matching prefix wins.
+    pub categories: &'static [(&'static str, ToolSeverity)],
+    /// Severity for a rule that matches no category.
     pub default: Option<ToolSeverity>,
     /// The lowest severity a rule with no category and no default may report.
     pub floor: Option<ToolSeverity>,
-    pub categories: &'static [(&'static str, ToolSeverity)],
 }
 
 fn rank(level: ToolSeverity) -> u8 {
@@ -46,13 +49,13 @@ mod tests {
     use super::*;
 
     const RUFF: ToolSeverityMap = ToolSeverityMap {
-        default: None,
-        floor: None,
         categories: &[
             ("E", ToolSeverity::Error),
             ("E5", ToolSeverity::Warning),
             ("D", ToolSeverity::Info),
         ],
+        default: None,
+        floor: None,
     };
 
     #[test]
@@ -131,9 +134,9 @@ mod tests {
         let table = [(
             "t",
             ToolSeverityMap {
+                categories: &[("a", ToolSeverity::Error)],
                 default: Some(ToolSeverity::Info),
                 floor: None,
-                categories: &[("a", ToolSeverity::Error)],
             },
         )];
         assert_eq!(
@@ -147,9 +150,9 @@ mod tests {
     }
 
     const FLOORED: ToolSeverityMap = ToolSeverityMap {
+        categories: &[("hint", ToolSeverity::Info)],
         default: None,
         floor: Some(ToolSeverity::Warning),
-        categories: &[("hint", ToolSeverity::Info)],
     };
 
     #[test]

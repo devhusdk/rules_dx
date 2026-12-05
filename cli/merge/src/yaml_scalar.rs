@@ -19,7 +19,7 @@ fn uses_line(line: &str, action: &str, reference: &str) -> String {
         .map(str::trim_start)
         .map(|value| value.strip_prefix(['"', '\'']).unwrap_or(value));
     let Some(tail) = value
-        .and_then(|value| value.strip_prefix(action))
+        .and_then(|v| v.strip_prefix(action))
         .and_then(|rest| rest.strip_prefix('@'))
     else {
         return line.to_owned();
@@ -30,12 +30,7 @@ fn uses_line(line: &str, action: &str, reference: &str) -> String {
     let len = tail
         .find(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == '#')
         .unwrap_or(tail.len());
-    format!(
-        "{}{}{}",
-        head,
-        reference,
-        tail.get(len..).unwrap_or_default()
-    )
+    format!("{head}{reference}{}", tail.get(len..).unwrap_or_default())
 }
 
 #[cfg(test)]

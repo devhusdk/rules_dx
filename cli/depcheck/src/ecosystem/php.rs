@@ -37,14 +37,14 @@ pub fn parse_php_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depc
                 &mut deps,
                 normalize_lower(name),
                 DepInfo {
-                    spec: spec.to_owned(),
                     category: category.to_owned(),
                     optional: false,
+                    package: String::new(),
+                    peer: false,
                     platform: false,
                     raw: name.clone(),
-                    peer: false,
                     sha256: String::new(),
-                    package: String::new(),
+                    spec: spec.to_owned(),
                 },
             );
         }
@@ -63,13 +63,13 @@ pub fn parse_php_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckE
     let data: Value = serde_json::from_str(&text).map_err(DepcheckError::LockJson)?;
     let mut pkgs = BTreeMap::new();
     for field in ["packages", "packages-dev"] {
-        let Some(list) = data.get(field).and_then(|found| found.as_array()) else {
+        let Some(list) = data.get(field).and_then(Value::as_array) else {
             continue;
         };
         for pkg in list {
             let (Some(name), Some(tag)) = (
-                pkg.get("name").and_then(|found| found.as_str()),
-                pkg.get("version").and_then(|found| found.as_str()),
+                pkg.get("name").and_then(Value::as_str),
+                pkg.get("version").and_then(Value::as_str),
             ) else {
                 continue;
             };

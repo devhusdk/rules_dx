@@ -40,7 +40,9 @@ pub(crate) fn record(
         None => text.push_str("ok\n"),
         Some(message) => {
             let message_2 = message.replace(['\r', '\n'], " ");
-            text.push_str(&format!("error {message_2}\n"));
+            text.push_str("error ");
+            text.push_str(&message_2);
+            text.push('\n');
         }
     }
     text.push_str("targets");
@@ -50,10 +52,14 @@ pub(crate) fn record(
     }
     text.push('\n');
     for artifact in &record.artifacts {
-        text.push_str(&format!("artifact {}\n", artifact.to_string_lossy()));
+        text.push_str("artifact ");
+        text.push_str(&artifact.to_string_lossy());
+        text.push('\n');
     }
     for source in &record.sources {
-        text.push_str(&format!("source {}\n", source.to_string_lossy()));
+        text.push_str("source ");
+        text.push_str(&source.to_string_lossy());
+        text.push('\n');
     }
     dx_atomic_fs::write_atomic(
         &state::sync_fingerprint_path(workspace),
@@ -80,9 +86,9 @@ pub(crate) fn check(workspace: &Path) -> Check {
         return Check::Missing;
     };
     let mut record = Record {
-        targets: targets_2.split_whitespace().map(str::to_owned).collect(),
         artifacts: Vec::new(),
         sources: Vec::new(),
+        targets: targets_2.split_whitespace().map(str::to_owned).collect(),
     };
     for line in lines {
         if let Some(path) = line.strip_prefix("artifact ") {
@@ -152,7 +158,7 @@ mod tests {
     use dx_path::state;
     use std::fs;
     use std::fs::File;
-    use std::time::Duration;
+    use core::time::Duration;
 
     fn workspace() -> tempfile::TempDir {
         let temp = tempfile::tempdir().expect("temp");
@@ -165,9 +171,9 @@ mod tests {
         let path = temp.path().join("out.rs");
         fs::write(&path, "pub fn a() {}\n").expect("artifact");
         Record {
-            targets: Vec::new(),
             artifacts: vec![path],
             sources: Vec::new(),
+            targets: Vec::new(),
         }
     }
 

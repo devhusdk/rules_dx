@@ -1,5 +1,6 @@
 //! Greetings a consumer of rules_dx documents with its own shard.
 
+/// Word lists used by the greeter.
 pub mod words;
 
 pub use words::Greeter;

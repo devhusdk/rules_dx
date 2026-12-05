@@ -12,7 +12,7 @@ pub(crate) struct FileCoverage {
     lines: BTreeMap<u64, u64>,
 }
 
-pub(crate) type Report = BTreeMap<String, FileCoverage>;
+pub(crate) type Report =BTreeMap<String, FileCoverage>;
 
 pub(crate) fn add_gcov_json(report: &mut Report, json: &str) -> Result<(), String> {
     for parsed in serde_json::Deserializer::from_str(json).into_iter::<Value>() {

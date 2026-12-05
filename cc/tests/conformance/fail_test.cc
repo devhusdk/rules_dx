@@ -6,6 +6,6 @@ int main() {
   if (greet("world") == "goodbye world") {
     return 0;
   }
-  std::cerr << "failingCase" << std::endl;
+  std::cerr << "failingCase" << '\n';
   return 1;
 }

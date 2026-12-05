@@ -50,21 +50,7 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
         invocation.edits_version(),
         "update dispatch guards commands"
     );
-    let Env {
-        workspace,
-        runner,
-        query_runner,
-        out,
-        err,
-        edit_commit_json,
-        temp_dir: _,
-        pid: _,
-        nonce: _,
-        ci: _,
-        audit_today: _,
-        actions: _,
-        proc_root: _,
-    } = env;
+    let Env { workspace, runner, query_runner, out, err, edit_commit_json, .. } = env;
     match plan_reports(
         workspace,
         invocation.command,
@@ -123,17 +109,44 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
     } else if verbose && let Err(exit) = check_stdout_write(writeln!(out, "{summary}")) {
         return exit;
     }
-    let planned = match plan_widens(&request, workspace) {
+    widen_or_add(
+        invocation,
+        dep_edit::EditIo {
+            err,
+            out,
+            query_runner,
+            runner,
+            workspace,
+        },
+        &request,
+        verbose,
+    )
+}
+
+fn widen_or_add(
+    invocation: &Invocation,
+    io: dep_edit::EditIo<'_>,
+    request: &UpdateRequest,
+    verbose: bool,
+) -> i32 {
+    let dep_edit::EditIo {
+        workspace,
+        runner,
+        query_runner,
+        out,
+        err,
+    } = io;
+    let planned = match plan_widens(request, workspace) {
         Ok(planned) => planned,
         Err(WidenFailure::Missing(message)) => {
-            let io = update_version_add::Io {
+            let missing_io = update_version_add::Io {
                 err,
                 out,
                 query_runner,
                 runner,
                 workspace,
             };
-            return update_version_add::add_missing(invocation, io, &request, &message);
+            return update_version_add::add_missing(invocation, missing_io, request, &message);
         }
         Err(WidenFailure::Failed(error)) => {
             return report_dx_error(
@@ -149,7 +162,7 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
         let (_, _, ref changed) = *changed_row;
         !changed
     }) {
-        return emit_update_no_change(invocation, out, &request, &planned, verbose);
+        return emit_update_no_change(invocation, out, request, &planned, verbose);
     }
     apply_widen(
         invocation,
@@ -160,7 +173,7 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
             runner,
             workspace,
         },
-        &request,
+        request,
         planned,
         verbose,
     )
@@ -346,25 +359,8 @@ fn check_edit(
             );
         }
     };
-    let mut drifted: Vec<String> = Vec::new();
-    for manifest_row in &planned {
-        let (ref manifest, ref widened, _) = *manifest_row;
-        let current = workspace::resolve_in_workspace(workspace, manifest)
-            .and_then(fs::read)
-            .ok()
-            .and_then(|bytes| String::from_utf8(bytes).ok());
-        if current.as_deref() != Some(widened.as_str()) {
-            drifted.push(manifest.clone());
-        }
-    }
-    let manifest = planned
-        .iter()
-        .map(|manifest_row| {
-            let (ref manifest, _, _) = *manifest_row;
-            manifest.as_str()
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
+    let drifted = drifted_manifests(&planned, workspace);
+    let manifest = joined_manifests(&planned);
     if drifted.is_empty() {
         if planned.iter().all(|changed_row| {
             let (_, _, ref changed) = *changed_row;
@@ -415,6 +411,32 @@ fn check_edit(
         request.version.display()
     );
     operational(invocation, out, err, CODE_UPDATE_WIDEN_FAILED, &message)
+}
+
+fn drifted_manifests(planned: &[(String, String, bool)], workspace: &Path) -> Vec<String> {
+    let mut drifted: Vec<String> = Vec::new();
+    for manifest_row in planned {
+        let (ref manifest, ref widened, _) = *manifest_row;
+        let current = workspace::resolve_in_workspace(workspace, manifest)
+            .and_then(fs::read)
+            .ok()
+            .and_then(|bytes| String::from_utf8(bytes).ok());
+        if current.as_deref() != Some(widened.as_str()) {
+            drifted.push(manifest.clone());
+        }
+    }
+    drifted
+}
+
+fn joined_manifests(planned: &[(String, String, bool)]) -> String {
+    planned
+        .iter()
+        .map(|manifest_row| {
+            let (ref manifest, _, _) = *manifest_row;
+            manifest.as_str()
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn widen_targets(request: &UpdateRequest, workspace: &Path) -> Result<Vec<String>, DxError> {
@@ -476,15 +498,9 @@ fn plan_widens(
             Ok(EditPlanOutcome::Unchanged) => {
                 planned.push((manifest_owned, text, false));
             }
-            Err(EditError::NotFound {
-                manifest: _,
-                package: _,
-            }) if request.set.spans_manifests() => {}
+            Err(EditError::NotFound { .. }) if request.set.spans_manifests() => {}
             Err(
-                error @ EditError::NotFound {
-                    manifest: _,
-                    package: _,
-                },
+                error @ EditError::NotFound { .. },
             ) => {
                 return Err(WidenFailure::Missing(format!(
                     "failed to widen {}: {error}",

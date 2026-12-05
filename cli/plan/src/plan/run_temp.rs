@@ -151,6 +151,7 @@ pub fn remove_on_stop(path: &Path) {
 }
 
 /// Clean for stop.
+#[must_use]
 #[inline]
 pub fn clean_for_stop() -> MutexGuard<'static, Option<PathBuf>> {
     let mut slot = STOP_CLEANUP.lock().unwrap_or_else(PoisonError::into_inner);

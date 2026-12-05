@@ -90,7 +90,7 @@ pub(super) fn upstream_file(name: &str, body: &str) -> tempfile::NamedTempFile {
 pub(super) fn roslyn_exit_key(sarif: &Path) -> String {
     let stem = sarif
         .file_stem()
-        .and_then(|stem| stem.to_str())
+        .and_then(OsStr::to_str)
         .unwrap_or_default();
     format!("dx-roslyn/{stem}/exit")
 }
@@ -126,16 +126,16 @@ pub(super) fn single(path: &str, text: &str) -> BTreeMap<String, String> {
 
 pub(super) fn stage(tool: &str, classes: &[&str], sources: &[&str]) -> StageSpec {
     StageSpec {
-        tool_id: tool.to_owned(),
         class_ids: classes.iter().map(ToString::to_string).collect(),
         source_paths: sources.iter().map(ToString::to_string).collect(),
+        tool_id: tool.to_owned(),
     }
 }
 
 pub(super) fn file(path: &str, body: &str) -> FileInput {
     FileInput {
-        path: path.to_owned(),
         bytes: body.as_bytes().to_vec(),
+        path: path.to_owned(),
     }
 }
 
@@ -152,8 +152,8 @@ fn assert_hermetic_with(env: &[(OsString, OsString)], allow_scratch_home: bool) 
     let pinned = |key: &str| {
         let hits: Vec<&OsString> = env
             .iter()
-            .filter(|(known, _)| known == key)
-            .map(|(_, value)| value)
+            .filter(|pair| pair.0 == *key)
+            .map(|pair| &pair.1)
             .collect();
         assert_eq!(hits.len(), 1, "exactly one {key}");
         hits[0].clone()
@@ -186,8 +186,8 @@ fn assert_hermetic_with(env: &[(OsString, OsString)], allow_scratch_home: bool) 
             && matches!(denied, "HOME" | "USERPROFILE")
             && env
                 .iter()
-                .filter(|(key, _)| folded(key) == denied)
-                .all(|(_, value)| Path::new(value).starts_with(Path::new(&tmpdir)));
+                .filter(|pair| folded(&pair.0) == denied)
+                .all(|pair| Path::new(&pair.1).starts_with(Path::new(&tmpdir)));
         assert!(
             scratch_home || env.iter().all(|(key, _)| folded(key) != denied),
             "{denied} never leaks"
@@ -265,7 +265,7 @@ fn module_tree(file: &Path, tree: &mut Vec<PathBuf>) -> Result<(), String> {
     tree.push(file.to_path_buf());
     let text = std::fs::read_to_string(file).expect("module is materialized");
     let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-    let dir = file.parent().unwrap_or(Path::new(""));
+    let dir = file.parent().unwrap_or_else(|| Path::new(""));
     let base = if matches!(stem.as_ref(), "lib" | "main" | "mod") {
         dir.to_path_buf()
     } else {
@@ -273,8 +273,8 @@ fn module_tree(file: &Path, tree: &mut Vec<PathBuf>) -> Result<(), String> {
     };
     let mut path_attr: Option<String> = None;
     for line in text.lines() {
-        let line = line.trim_end();
-        if let Some(value) = line
+        let trimmed = line.trim_end();
+        if let Some(value) = trimmed
             .strip_prefix("#[path = \"")
             .and_then(|rest| rest.strip_suffix("\"]"))
         {
@@ -282,17 +282,14 @@ fn module_tree(file: &Path, tree: &mut Vec<PathBuf>) -> Result<(), String> {
             continue;
         }
         let attr = path_attr.take();
-        let Some(name) = line
+        let Some(name) = trimmed
             .strip_prefix("mod ")
             .or_else(|| line.strip_prefix("pub mod "))
             .and_then(|rest| rest.strip_suffix(';'))
         else {
             continue;
         };
-        let flat = match attr {
-            Some(value) => dir.join(value),
-            None => base.join(format!("{name}.rs")),
-        };
+        let flat = attr.map_or_else(|| base.join(format!("{name}.rs")), |value| dir.join(value));
         if !flat.is_file() {
             return Err(format!(
                 "failed to resolve mod `{name}`: {} does not exist",
@@ -666,8 +663,7 @@ pub(super) fn roundtrip_biome(
     let file = last_file(argv);
     let reported = Path::new(&file)
         .strip_prefix(cwd)
-        .map(|relative| relative.to_string_lossy().into_owned())
-        .unwrap_or(file.clone());
+        .map_or_else(|_| file.clone(), |relative| relative.to_string_lossy().into_owned());
     if argv.get(1).map(OsString::as_os_str) == Some(OsStr::new("lint")) {
         assert!(
             argv.iter().any(|arg| arg == "--error-on-warnings"),
@@ -933,8 +929,7 @@ pub(super) fn roundtrip_prettier(
     let file = last_file(argv);
     let reported = Path::new(&file)
         .strip_prefix(cwd)
-        .map(|relative| relative.to_string_lossy().into_owned())
-        .unwrap_or(file.clone());
+        .map_or_else(|_| file.clone(), |relative| relative.to_string_lossy().into_owned());
     if argv.iter().any(|arg| arg == "--write") {
         let bytes = std::fs::read(&file).expect("checked file is materialized");
         let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
@@ -1202,8 +1197,8 @@ pub(super) fn ruff_multi_behavior(
         } else {
             text.contains("import os").then_some(RUFF_F401)
         };
-        if let Some(template) = template {
-            let entry = template.replace("FILE", &json_escape(&name));
+        if let Some(entry_template) = template {
+            let entry = entry_template.replace("FILE", &json_escape(&name));
             let mut chars = entry.chars();
             chars.next();
             chars.next_back();
@@ -1230,8 +1225,7 @@ pub(super) fn roundtrip_ty(
     let file = last_file(argv);
     let reported = Path::new(&file)
         .strip_prefix(cwd)
-        .map(|relative| relative.to_string_lossy().into_owned())
-        .unwrap_or(file.clone());
+        .map_or_else(|_| file.clone(), |relative| relative.to_string_lossy().into_owned());
     let bytes = std::fs::read(&file).expect("checked file is materialized");
     let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
     if text.contains("BADTYPE") {
@@ -1305,7 +1299,7 @@ pub(super) fn roundtrip_redocly(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    let has = |key: &str, value: &str| env.iter().any(|(k, v)| k == key && v == value);
+    let has = |key: &str, value: &str| env.iter().any(|pair| pair.0 == *key && pair.1 == *value);
     assert!(has("REDOCLY_TELEMETRY", "off"), "telemetry is off");
     assert!(
         has("REDOCLY_SUPPRESS_UPDATE_NOTICE", "true"),
@@ -1370,16 +1364,19 @@ pub(super) fn roundtrip_redocly(
 
 fn notebook_cell_text(cell: &serde_json::Value) -> String {
     match &cell["source"] {
-        serde_json::Value::String(text) => text.clone(),
-        serde_json::Value::Array(lines) => lines.iter().filter_map(|l| l.as_str()).collect(),
-        serde_json::Value::Null
-        | serde_json::Value::Bool(_)
-        | serde_json::Value::Number(_)
-        | serde_json::Value::Object(_) => String::new(),
+        &serde_json::Value::String(ref text) => text.clone(),
+        &serde_json::Value::Array(ref lines) => lines
+            .iter()
+            .filter_map(serde_json::Value::as_str)
+            .collect(),
+        &serde_json::Value::Null
+        | &serde_json::Value::Bool(_)
+        | &serde_json::Value::Number(_)
+        | &serde_json::Value::Object(_) => String::new(),
     }
 }
 
-fn ruff_style_notebook(mut notebook: serde_json::Value) -> Vec<u8> {
+fn ruff_style_notebook(notebook: &mut serde_json::Value) -> Vec<u8> {
     use serde::Serialize as _;
     if let Some(cells) = notebook["cells"].as_array_mut() {
         for (at, cell) in cells.iter_mut().enumerate() {
@@ -1444,7 +1441,7 @@ pub(super) fn ruff_notebook_behavior(
                 }
             }
             if fix {
-                std::fs::write(file, ruff_style_notebook(notebook)).expect("rewrite");
+                std::fs::write(file, ruff_style_notebook(&mut notebook)).expect("rewrite");
             }
         } else if fix {
             let kept: String = text
@@ -1566,9 +1563,9 @@ fn hermetic_env(home: Option<&str>) -> Vec<(OsString, OsString)> {
     .iter()
     .map(|(key, value)| (OsString::from(key), OsString::from(value)))
     .collect();
-    if let Some(home) = home {
-        env.push((OsString::from("HOME"), OsString::from(home)));
-        env.push((OsString::from("USERPROFILE"), OsString::from(home)));
+    if let Some(home_dir) = home {
+        env.push((OsString::from("HOME"), OsString::from(home_dir)));
+        env.push((OsString::from("USERPROFILE"), OsString::from(home_dir)));
     }
     env
 }

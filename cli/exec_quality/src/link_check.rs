@@ -3,7 +3,7 @@ use dx_exec_core::common::set_field;
 use dx_plan::plan;
 use dx_tool_resolve::Bazel;
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 

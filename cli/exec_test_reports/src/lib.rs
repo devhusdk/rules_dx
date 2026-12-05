@@ -6,6 +6,8 @@
     clippy::wildcard_enum_match_arm
 )]
 
+extern crate alloc;
+
 use crate::changed_coverage::ChangedGate;
 use crate::coverage_candidate::{Candidate, Unavailable, candidate, tracked_orphans};
 use dx_bep::{
@@ -39,7 +41,7 @@ use dx_plan::reports::{
     junit_infrastructure_case, parse_test_xml, render_junit, validate_lcov,
 };
 use dx_plan::resolve::QueryRunner;
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 use std::io::{BufReader, Write};
 use std::path::Path;
 
@@ -289,7 +291,7 @@ fn emit_phase(
         complete,
         detail,
     } = gathered;
-    let complete = *complete;
+    let complete_outcome = *complete;
     let counts = emit_outcomes(
         invocation.output,
         out,
@@ -314,7 +316,7 @@ fn emit_phase(
         &mut sink,
         run.results_reports,
         reported,
-        complete,
+        complete: complete_outcome,
         bazel_code,
         run.run_id,
     ) {

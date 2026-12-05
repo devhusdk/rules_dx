@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use dx_plan::args::{Command, Invocation};
 use std::fs;
 
+/// Notice printed on the first Bazel-backed command in a workspace.
 pub const FIRST_RUN_NOTICE: &str = "dx: first run in this workspace; Bazel will fetch toolchains and dependencies and this can take several minutes";
 
 const ROOT_FLAGS: [&str; 2] = ["--output_user_root", "--output_base"];
@@ -71,6 +72,7 @@ fn rc_moves_output_root(workspace: &Path, env_get: &dyn Fn(&str) -> Option<Strin
     false
 }
 
+/// Whether this is the first run in `workspace`; `None` when unknown.
 pub fn first_run(
     workspace: &Path,
     startup_options: &[String],
@@ -99,6 +101,7 @@ pub fn first_run(
     Some(!dx_worktree::host::has_output_base(&roots_2, workspace))
 }
 
+/// The first-run notice for `invocation`, if it should print.
 pub fn first_run_notice(
     invocation: &Invocation,
     workspace: &Path,
@@ -123,10 +126,8 @@ pub fn first_run_notice(
     if !bazel_backed || !invocation.chatty() || !workspace.join("MODULE.bazel").is_file() {
         return None;
     }
-    match first_run(workspace, &invocation.bazel_startup_options, env_get) {
-        Some(true) => Some(FIRST_RUN_NOTICE),
-        _ => None,
-    }
+    let first = first_run(workspace, &invocation.bazel_startup_options, env_get);
+    (first == Some(true)).then_some(FIRST_RUN_NOTICE)
 }
 
 #[cfg(test)]
@@ -186,9 +187,9 @@ mod tests {
             ]);
             Self {
                 _scratch: scratch,
+                env,
                 home,
                 workspace,
-                env,
             }
         }
     }

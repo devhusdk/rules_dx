@@ -1,5 +1,5 @@
 //! Runs tools/bazel.ps1 the way Bazelisk does, with a fake Bazel and a fake PATH.
-//! SystemRoot stays real: PowerShell does not start without it.
+//! `SystemRoot` stays real: `PowerShell` does not start without it.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
@@ -15,35 +15,6 @@ struct Host {
 }
 
 impl Host {
-    fn new(files: &[&str]) -> Host {
-        let dir = dx_test_scratch::scratch("bazel-wrapper").unwrap();
-        // The wrapper prints paths with backslashes; TEST_TMPDIR may use forward slashes.
-        let root = PathBuf::from(dir.path().to_string_lossy().replace('/', "\\"));
-        for file in files {
-            let path = root.join(file);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, "").unwrap();
-        }
-        Host {
-            _dir: dir,
-            root,
-            wrapper: dx_testing::env_file("DX_BAZEL_WRAPPER"),
-        }
-    }
-
-    fn with_dx(mut self, body: &str) -> Host {
-        let tools = self.path("tools");
-        std::fs::create_dir_all(&tools).unwrap();
-        self.wrapper = tools.join("bazel.ps1");
-        std::fs::copy(dx_testing::env_file("DX_BAZEL_WRAPPER"), &self.wrapper).unwrap();
-        std::fs::write(tools.join("dx.cmd"), body.replace('\n', "\r\n")).unwrap();
-        self
-    }
-
-    fn path(&self, rel: &str) -> PathBuf {
-        self.root.join(rel)
-    }
-
     fn command(&self, path: &[&str], args: &[&str]) -> Command {
         let mut cmd = Command::new(system32().join(r"WindowsPowerShell\v1.0\powershell.exe"));
         cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
@@ -56,7 +27,7 @@ impl Host {
                         .map(|dir| self.path(dir))
                         .chain(std::iter::once(system32())),
                 )
-                .unwrap(),
+                .expect("join PATH"),
             )
             .env("BAZEL_REAL", dx_testing::env_file("DX_FAKE_BAZEL"))
             .env_remove("BAZEL_SH")
@@ -64,16 +35,47 @@ impl Host {
             .env_remove("FAKE_BAZEL_EXIT");
         cmd
     }
+
+    fn new(files: &[&str]) -> Self {
+        let dir = dx_test_scratch::scratch("bazel-wrapper").expect("scratch directory");
+        // The wrapper prints paths with backslashes; TEST_TMPDIR may use forward slashes.
+        let root = PathBuf::from(dir.path().to_string_lossy().replace('/', "\\"));
+        for file in files {
+            let path = root.join(file);
+            std::fs::create_dir_all(path.parent().expect("parent directory"))
+                .expect("create directory");
+            std::fs::write(path, "").expect("create file");
+        }
+        Self {
+            _dir: dir,
+            root,
+            wrapper: dx_testing::env_file("DX_BAZEL_WRAPPER"),
+        }
+    }
+
+    fn path(&self, rel: &str) -> PathBuf {
+        self.root.join(rel)
+    }
+
+    fn with_dx(mut self, body: &str) -> Self {
+        let tools = self.path("tools");
+        std::fs::create_dir_all(&tools).expect("create tools directory");
+        self.wrapper = tools.join("bazel.ps1");
+        std::fs::copy(dx_testing::env_file("DX_BAZEL_WRAPPER"), &self.wrapper)
+            .expect("copy wrapper");
+        std::fs::write(tools.join("dx.cmd"), body.replace('\n', "\r\n")).expect("write dx.cmd");
+        self
+    }
 }
 
 fn system32() -> PathBuf {
-    Path::new(&std::env::var("SystemRoot").unwrap()).join("System32")
+    Path::new(&std::env::var("SystemRoot").expect("SystemRoot")).join("System32")
 }
 
 fn run(cmd: &mut Command) -> (Output, Vec<String>) {
-    let output = cmd.output().unwrap();
+    let output = cmd.output().expect("run the wrapper");
     let lines = String::from_utf8(output.stdout.clone())
-        .unwrap()
+        .expect("UTF-8 stdout")
         .lines()
         .map(str::to_owned)
         .collect();
@@ -149,9 +151,11 @@ fn arguments_reach_bazel_unchanged() {
     ];
     let (output, lines) = run(&mut host.command(&[r"Git\cmd"], &args));
     assert!(output.status.success(), "{output:?}");
-    let passed: Vec<&str> = lines[1..]
+    let passed: Vec<&str> = lines
+        .get(1..)
+        .unwrap_or_default()
         .iter()
-        .map(|line| line.strip_prefix("arg=").unwrap())
+        .map(|line| line.strip_prefix("arg=").expect("arg= prefix"))
         .collect();
     assert_eq!(passed, args);
 }
@@ -175,7 +179,7 @@ fn a_hook_that_passes_runs_bazel_and_keeps_its_stdout_off_bazel_stdout() {
     let host = Host::new(&GIT).with_dx(&hook(0));
     let (output, lines) = run(&mut host.command(&[r"Git\cmd"], &["info"]));
     assert!(output.status.success(), "{output:?}");
-    assert_eq!(lines[1..], ["arg=info"]);
+    assert_eq!(lines.get(1..).unwrap_or_default(), ["arg=info"]);
     let err = String::from_utf8_lossy(&output.stderr);
     assert!(err.contains("hook-out"), "{output:?}");
     assert!(!err.contains("running Bazel without it"), "{output:?}");
@@ -197,7 +201,7 @@ fn any_other_hook_failure_warns_and_runs_bazel() {
         let host = Host::new(&GIT).with_dx(&hook(code));
         let (output, lines) = run(&mut host.command(&[r"Git\cmd"], &["build"]));
         assert!(output.status.success(), "{code}: {output:?}");
-        assert_eq!(lines[1..], ["arg=build"], "{code}");
+        assert_eq!(lines.get(1..).unwrap_or_default(), ["arg=build"], "{code}");
         let err = String::from_utf8_lossy(&output.stderr);
         assert!(
             err.contains(&format!("failed (exit {code}); running Bazel without it")),

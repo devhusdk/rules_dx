@@ -62,12 +62,12 @@ pub fn exit_code(code: Option<i32>) -> u8 {
 #[derive(Clone, Debug, PartialEq, Eq)]
 /// The cmd.
 pub struct Cmd {
-    /// The program.
-    pub program: String,
     /// The args.
     pub args: Vec<String>,
     /// The env.
     pub env: Vec<(String, String)>,
+    /// The program.
+    pub program: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -75,10 +75,10 @@ pub struct Cmd {
 pub struct Output {
     /// The code.
     pub code: Option<i32>,
-    /// The stdout.
-    pub stdout: String,
     /// The stderr.
     pub stderr: String,
+    /// The stdout.
+    pub stdout: String,
 }
 
 impl Output {
@@ -114,13 +114,13 @@ impl Runner for System {
         match command(cmd).output() {
             Ok(output) => Output {
                 code: output.status.code(),
-                stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
                 stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+                stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
             },
             Err(error) => Output {
                 code: None,
-                stdout: String::new(),
                 stderr: error.to_string(),
+                stdout: String::new(),
             },
         }
     }

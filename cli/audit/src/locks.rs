@@ -52,6 +52,10 @@ mod locks_ruby;
 #[path = "locks_swift.rs"]
 mod locks_swift;
 
+#[cfg(test)]
+#[path = "locks_tests.rs"]
+mod locks_tests;
+
 #[path = "locks_uv.rs"]
 mod locks_uv;
 
@@ -100,7 +104,7 @@ pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             .map(|replacement| &replacement.target)
         {
             Some(&GoReplacementTarget::FilePath(_)) => continue,
-            Some(GoReplacementTarget::Module { module, version }) => {
+            Some(&GoReplacementTarget::Module { ref module, ref version }) => {
                 out.push(LockedPackage::new("go", module, version));
             }
             Some(&_) => continue,
@@ -210,7 +214,3 @@ pub(crate) fn split_paren_spec(line: &str) -> Option<(&str, &str)> {
     }
     None
 }
-
-#[cfg(test)]
-#[path = "locks_tests.rs"]
-mod locks_tests;

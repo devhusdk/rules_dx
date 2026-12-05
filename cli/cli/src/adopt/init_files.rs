@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 use std::path::Path;
 
 use dx_adopt::scaffold::ScaffoldFile;
@@ -16,10 +16,10 @@ use std::fs;
 use std::io;
 
 fn adopt_refresh(what: &str, error: &AdoptError) -> DxError {
-    let error = from_adopt("", error);
+    let mapped = from_adopt("", error);
     DxError::new(
-        error.kind(),
-        format!("{what} not refreshed: {}", error.message()),
+        mapped.kind(),
+        format!("{what} not refreshed: {}", mapped.message()),
     )
 }
 
@@ -55,14 +55,14 @@ const ESSENTIAL: [&str; 6] = [
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
-    Scaffold(FileKind),
-    Launcher,
-    Preset,
-    Generated,
-    Hooks,
     AgentsBlock,
     ClaudeImport,
     CopilotInstructions,
+    Generated,
+    Hooks,
+    Launcher,
+    Preset,
+    Scaffold(FileKind),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,10 +72,10 @@ pub(super) enum Mode {
 }
 
 pub(super) struct InitFile {
-    pub(super) path: String,
     pub(super) content: String,
-    pub(super) kind: Kind,
     pub(super) essential: bool,
+    pub(super) kind: Kind,
+    pub(super) path: String,
 }
 
 impl InitFile {
@@ -217,10 +217,10 @@ pub(super) fn plan_for(
         if files.iter().all(|file| file.path != path) {
             let essential = ESSENTIAL.contains(&path.as_str()) || selected.contains(&path.as_str());
             files.push(InitFile {
-                path,
                 content,
-                kind,
                 essential,
+                kind,
+                path,
             });
         }
     }
@@ -375,23 +375,23 @@ pub(super) fn apply(
     check_pin(root, prefix)?;
     if has(|kind| *kind == Kind::Launcher) {
         let mut launchers = Applied::default();
-        let written = dx_adopt::write_launcher_files(root, &mut launchers);
+        let launched = dx_adopt::write_launcher_files(root, &mut launchers);
         applied.wrote.extend(prefixed(launchers.wrote));
         applied.refused.extend(prefixed(launchers.refused));
-        written.map_err(|error| from_adopt(prefix, &error))?;
+        launched.map_err(|error| from_adopt(prefix, &error))?;
     }
     wire_module(root, prefix, applied, notes)?;
     if has(|kind| *kind == Kind::Preset) {
         let mut preset = Applied::default();
         let mut preset_notes = Vec::new();
-        let written = dx_adopt::write_preset(root, &mut preset, &mut preset_notes);
+        let preset_written = dx_adopt::write_preset(root, &mut preset, &mut preset_notes);
         applied.wrote.extend(prefixed(preset.wrote));
         notes.extend(
             preset_notes
                 .into_iter()
                 .map(|note| format!("{prefix}{note}")),
         );
-        written.map_err(|error| from_adopt(prefix, &error))?;
+        preset_written.map_err(|error| from_adopt(prefix, &error))?;
     }
     if has(|kind| *kind == Kind::Hooks) {
         let outcome = setup::apply(root, &hook_paths(files)).map_err(io_error)?;
@@ -399,7 +399,7 @@ pub(super) fn apply(
             .wrote
             .extend(outcome.wrote.iter().map(|path| format!("{prefix}{path}")));
         notes.extend(unparsable_notes(prefix, &outcome.unparsable));
-        for (path, missing) in &outcome.missing {
+        for &(path, ref missing) in &outcome.missing {
             notes.push(format!(
                 "{prefix}{path} exists; add these hooks: {}",
                 missing.join("; ")
@@ -528,10 +528,10 @@ pub(super) fn refreshable(root: &Path, file: &InitFile) -> bool {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Drift {
-    pub(super) missing: Vec<String>,
-    pub(super) stale: Vec<String>,
-    pub(super) other: Vec<String>,
     pub(super) absent: Vec<String>,
+    pub(super) missing: Vec<String>,
+    pub(super) other: Vec<String>,
+    pub(super) stale: Vec<String>,
 }
 
 pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {

@@ -3,13 +3,13 @@ use crate::exception;
 
 fn sample() -> RiskException {
     RiskException {
-        line: 0,
         advisory: "GHSA-aaaa-bbbb-cccc".to_owned(),
         package: "some-copyleft-lib".to_owned(),
         set: "cargo-lock".to_owned(),
         versions: ">=1.2.0, <2.0.0".to_owned(),
         reason: "Legal approved for internal fork.".to_owned(),
         expires: "2027-03-01".to_owned(),
+        line: 0,
     }
 }
 
@@ -79,7 +79,7 @@ fn malformed_dates_fail_validation() {
         assert!(
             matches!(
                 validate_exception(&exception, "2026-09-14"),
-                Err(ExceptionProblem::InvalidDate { value: _value })
+                Err(ExceptionProblem::InvalidDate { .. })
             ),
             "{bad} must fail"
         );
@@ -214,7 +214,7 @@ fn npm_ranges_cover_star_or_hyphen_and_prerelease_edges() {
 fn npm_scope_gates_overlong_and_absurd_inputs() {
     assert!(!npm_in_scope(&"1".repeat(5000), "1.0.0"));
     assert!(!npm_in_scope("1.0.0", &"1".repeat(300)));
-    assert!(!npm_in_scope(&vec!["1.0.0"; 65].join("||"), "1.0.0"));
+    assert!(!npm_in_scope(&["1.0.0"; 65].join("||"), "1.0.0"));
     assert!(!npm_in_scope(&"1".repeat(300), "1.0.0"));
     assert!(!npm_in_scope(
         &format!("{} - 2.0.0", "1".repeat(300)),
@@ -239,7 +239,7 @@ fn npm_locked_markers_branch_shapes_and_merged_operators() {
 fn npm_unparseable_scopes_are_incomplete_and_branches_use_three_valued_or() {
     use crate::vuln::VersionScope::{Affected, Incomplete, Unaffected};
     let oversized = "1".repeat(4097);
-    let many = vec!["9.9.9"; 65].join(" || ");
+    let many = ["9.9.9"; 65].join(" || ");
     for (scope, version) in [
         ("1.2.3", "banana"),
         ("not a range", "1.2.3"),
@@ -328,6 +328,7 @@ fn load(text: &str) -> Result<SecurityPolicy, SecurityProblem> {
 }
 
 fn security_toml(entries: &[RiskException]) -> String {
+    use std::fmt::Write as _;
     let mut text = String::from("schema_version = 1\n");
     for entry in entries {
         text.push_str("[[exception]]\n");
@@ -339,7 +340,7 @@ fn security_toml(entries: &[RiskException]) -> String {
             ("reason", &entry.reason),
             ("expires", &entry.expires),
         ] {
-            text.push_str(&format!("{key} = {value:?}\n"));
+            writeln!(text, "{key} = {value:?}").expect("write to string");
         }
     }
     text
@@ -393,12 +394,12 @@ fn security_toml_rejects_missing_and_unknown_keys() {
     let text = "schema_version = 1\n[[exception]]\npackage = \"p\"\n";
     assert!(matches!(
         load(text),
-        Err(SecurityProblem::InvalidToml { message: _message })
+        Err(SecurityProblem::InvalidToml { .. })
     ));
     let text_2 = format!("{}\nextra = 1\n", security_toml(&[sample()]));
     assert!(matches!(
         load(&text_2),
-        Err(SecurityProblem::InvalidToml { message: _message })
+        Err(SecurityProblem::InvalidToml { .. })
     ));
 }
 
@@ -418,27 +419,27 @@ fn security_toml_loads_uncovered_acceptances() {
     assert_eq!(
         policy.uncovered,
         vec![UncoveredAcceptance {
-            line: 2,
             set: "powershell".to_owned(),
             reason: "r".to_owned(),
             expires: "2027-01-01".to_owned(),
+            line: 2,
         }]
     );
     assert_eq!(policy.exceptions, Vec::<RiskException>::new());
     let text_3 = format!("{text}extra = 1\n");
     assert!(matches!(
         load(&text_3),
-        Err(SecurityProblem::InvalidToml { message: _message })
+        Err(SecurityProblem::InvalidToml { .. })
     ));
 }
 
 #[test]
 fn uncovered_acceptances_need_a_reason_and_a_live_expiry() {
     let mut acceptance = UncoveredAcceptance {
-        line: 0,
         set: "powershell".to_owned(),
         reason: "No Gallery advisory source.".to_owned(),
         expires: "2027-01-01".to_owned(),
+        line: 0,
     };
     assert_eq!(validate_uncovered(&acceptance, "2026-10-24"), Ok(()));
     assert_eq!(
@@ -562,6 +563,6 @@ fn unknown_kinds_are_rejected() {
     let withdrawn = load("schema_version = 1\nfail_on = [\"withdrawn\"]\n");
     assert!(matches!(
         withdrawn,
-        Err(SecurityProblem::InvalidToml { message: _message })
+        Err(SecurityProblem::InvalidToml { .. })
     ));
 }

@@ -105,7 +105,7 @@ impl fmt::Display for RegistryError {
             Self::Transport { what, ref source } => write!(f, "registry: {what} failed: {source}"),
             Self::BadCredentials => f.write_str(OCI_BAD_CREDENTIALS),
             Self::Status { ref what, ref status } => write!(f, "registry: {what} returned HTTP {status}"),
-            Self::MalformedToken { source: _ } => f.write_str("registry auth: malformed token response"),
+            Self::MalformedToken { .. } => f.write_str("registry auth: malformed token response"),
             Self::NoToken => f.write_str("registry auth: token response has no token"),
             Self::NoLocation => f.write_str("registry: blob upload start returned no Location"),
             Self::RelativeLocation => {
@@ -149,45 +149,44 @@ impl error::Error for RegistryError {
         match *self {
             Self::Transport {
                 ref source,
-                what: _,
+                ..
             } => Some(source),
             Self::MalformedToken { ref source }
             | Self::MalformedLayout {
                 ref source,
-                what: _,
+                ..
             } => Some(source),
             Self::BlobOpen {
                 ref source,
-                digest: _,
+                ..
             }
             | Self::BlobStat {
                 ref source,
-                digest: _,
+                ..
             } => Some(source),
             Self::ReadLayout { ref source } => Some(source),
-            Self::BadHost { registry: _ }
-            | Self::BadRepository { name: _ }
-            | Self::BadTag { tag: _ }
-            | Self::BadDigest { digest: _ }
+            Self::BadHost { .. }
+            | Self::BadRepository { .. }
+            | Self::BadTag { .. }
+            | Self::BadDigest { .. }
             | Self::UnsupportedChallenge
             | Self::NoRealm
             | Self::MalformedChallenge
             | Self::NoChallenge
             | Self::RefusedRealm
             | Self::BadCredentials
-            | Self::Status { what: _, status: _ }
+            | Self::Status { .. }
             | Self::NoToken
             | Self::NoLocation
             | Self::RelativeLocation
             | Self::NonHttpLocation
             | Self::WeakerScheme
             | Self::DigestMismatch {
-                pushed: _,
-                staged: _,
+                ..
             }
-            | Self::ManifestMismatch { digest: _ }
-            | Self::MediaType { media_type: _ }
-            | Self::ManifestCount { count: _ } => None,
+            | Self::ManifestMismatch { .. }
+            | Self::MediaType { .. }
+            | Self::ManifestCount { .. } => None,
         }
     }
 }
@@ -351,8 +350,7 @@ impl<'src> Session<'src> {
                 matches!(
                     challenge,
                     Challenge::Bearer {
-                        realm: _,
-                        service: _
+                        ..
                     }
                 )
             })
@@ -363,40 +361,7 @@ impl<'src> Session<'src> {
             Challenge::Bearer {
                 ref realm,
                 ref service,
-            } => {
-                check_realm(&target.endpoint, realm)?;
-                let mut url = realm.clone();
-                url.push(if url.contains('?') { '&' } else { '?' });
-                if let Some(ref service_next) = *service {
-                    url.push_str(&format!("service={}&", query_escape(service_next)));
-                }
-                let scope = format!("repository:{}:pull,push", target.name);
-                url.push_str(&format!("scope={}", query_escape(&scope)));
-                let basic = basic_auth(creds.user, creds.secret);
-                let reply = client
-                    .send(
-                        dx_http::Method::Get,
-                        &url,
-                        &[("Authorization", basic.as_str())],
-                        dx_http::Body::Empty,
-                        1 << 20,
-                    )
-                    .map_err(transport("token request"))?;
-                if reply.status != 200 {
-                    return Err(status_error("token request", reply.status));
-                }
-                let json: serde_json::Value = serde_json::from_slice(&reply.body)
-                    .map_err(|source| RegistryError::MalformedToken { source })?;
-                let token = ["token", "access_token"]
-                    .iter()
-                    .find_map(|key| {
-                        json.get(*key)
-                            .and_then(serde_json::Value::as_str)
-                            .filter(|token| !token.is_empty())
-                    })
-                    .ok_or(RegistryError::NoToken)?;
-                format!("Bearer {token}")
-            }
+            } => bearer_authorization(client, target, creds, realm, service.as_deref())?,
         };
         Ok(Self {
             client,
@@ -541,6 +506,47 @@ struct StagedManifest {
     bytes: Vec<u8>,
     digest: String,
     media_type: String,
+}
+
+fn bearer_authorization(
+    client: &dx_http::Client,
+    target: &RegistryRef,
+    creds: Credentials<'_>,
+    realm: &str,
+    service: Option<&str>,
+) -> Result<String, RegistryError> {
+    check_realm(&target.endpoint, realm)?;
+    let mut url = realm.to_owned();
+    url.push(if url.contains('?') { '&' } else { '?' });
+    if let Some(service_next) = service {
+        url.push_str(&format!("service={}&", query_escape(service_next)));
+    }
+    let scope = format!("repository:{}:pull,push", target.name);
+    url.push_str(&format!("scope={}", query_escape(&scope)));
+    let basic = basic_auth(creds.user, creds.secret);
+    let reply = client
+        .send(
+            dx_http::Method::Get,
+            &url,
+            &[("Authorization", basic.as_str())],
+            dx_http::Body::Empty,
+            1 << 20,
+        )
+        .map_err(transport("token request"))?;
+    if reply.status != 200 {
+        return Err(status_error("token request", reply.status));
+    }
+    let json: serde_json::Value = serde_json::from_slice(&reply.body)
+        .map_err(|source| RegistryError::MalformedToken { source })?;
+    let token = ["token", "access_token"]
+        .iter()
+        .find_map(|key| {
+            json.get(*key)
+                .and_then(serde_json::Value::as_str)
+                .filter(|token| !token.is_empty())
+        })
+        .ok_or(RegistryError::NoToken)?;
+    Ok(format!("Bearer {token}"))
 }
 
 pub(crate) fn parse_challenge(header: &str) -> Result<Challenge, RegistryError> {
@@ -1193,7 +1199,7 @@ mod tests {
         });
         let error = push(&fake, &layout).expect_err("mismatch");
         assert!(
-            matches!(&error, RegistryError::DigestMismatch { staged, pushed: _ } if *staged == digest),
+            matches!(&error, RegistryError::DigestMismatch { staged, .. } if *staged == digest),
             "{error}"
         );
         let error_owned = error.to_string();
@@ -1220,7 +1226,7 @@ mod tests {
             });
             let error = push(&fake, &layout).expect_err("blob failure");
             assert!(
-                matches!(&error, RegistryError::Status { status: got, what: _ } if *got == status),
+                matches!(&error, RegistryError::Status { status: got, .. } if *got == status),
                 "{error}"
             );
             assert!(
@@ -1246,7 +1252,7 @@ mod tests {
         };
         assert!(matches!(
             push_layout(&client(), &target, "bad tag", &layout, creds()),
-            Err(RegistryError::BadTag { tag: _ })
+            Err(RegistryError::BadTag { .. })
         ));
         let index = layout.join("index.json");
         let one = fs::read_to_string(&index).expect("index");
@@ -1269,7 +1275,7 @@ mod tests {
         let error_inner =
             push_layout(&client(), &target, "1.2.3", &layout, creds()).expect_err("tamper");
         assert!(
-            matches!(error_inner, RegistryError::ManifestMismatch { digest: _ }),
+            matches!(error_inner, RegistryError::ManifestMismatch { .. }),
             "{error_inner}"
         );
         assert!(

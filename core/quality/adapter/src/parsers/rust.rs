@@ -12,13 +12,13 @@ const MAX_RELATED: usize = 32;
 
 #[derive(Debug, Deserialize)]
 struct ClippyMessage {
-    message: String,
-    code: Option<ClippyCode>,
-    level: String,
-    #[serde(default)]
-    spans: Vec<ClippySpan>,
     #[serde(default)]
     children: Vec<serde_json::Value>,
+    code: Option<ClippyCode>,
+    level: String,
+    message: String,
+    #[serde(default)]
+    spans: Vec<ClippySpan>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -28,16 +28,16 @@ struct ClippyCode {
 
 #[derive(Debug, Deserialize)]
 struct ClippySpan {
-    file_name: String,
-    byte_start: u64,
     byte_end: u64,
-    line_start: u64,
-    line_end: u64,
-    column_start: u64,
+    byte_start: u64,
     column_end: u64,
+    column_start: u64,
+    file_name: String,
     is_primary: bool,
     #[serde(default)]
     label: Option<String>,
+    line_end: u64,
+    line_start: u64,
     suggested_replacement: Option<String>,
     suggestion_applicability: Option<String>,
 }
@@ -47,8 +47,8 @@ fn clippy_level(tool: &'static str, level: &str) -> Result<ToolSeverity, ParseEr
         "warning" => Ok(ToolSeverity::Warning),
         "error" => Ok(ToolSeverity::Error),
         _ => Err(ParseError::Shape {
-            tool,
             detail: format!("unknown level: {level}"),
+            tool,
         }),
     }
 }
@@ -88,8 +88,8 @@ fn parse_rust_diagnostics(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let stderr_text = core::str::from_utf8(stderr).map_err(|err| ParseError::Shape {
-        tool,
         detail: err.to_string(),
+        tool,
     })?;
     let mut findings = Vec::new();
     let mut skipped: Vec<String> = Vec::new();
@@ -99,8 +99,8 @@ fn parse_rust_diagnostics(
         }
         let value: serde_json::Value =
             serde_json::from_str(line).map_err(|err| ParseError::Shape {
-                tool,
                 detail: format!("unparsable line: {err}"),
+                tool,
             })?;
         if value
             .get("$message_type")
@@ -111,8 +111,8 @@ fn parse_rust_diagnostics(
         }
         let diagnostic: ClippyMessage =
             serde_json::from_value(value).map_err(|err| ParseError::Shape {
-                tool,
                 detail: format!("malformed diagnostic: {err}"),
+                tool,
             })?;
         let Some(span) = diagnostic
             .spans
@@ -135,8 +135,8 @@ fn parse_rust_diagnostics(
             || span.column_end == 0
         {
             return Err(ParseError::Shape {
-                tool,
                 detail: format!("zero position in {}", diagnostic.message),
+                tool,
             });
         }
         let children = lenient_children(&diagnostic.children);
@@ -175,7 +175,7 @@ fn parse_rust_diagnostics(
                 )
             },
         );
-        return Err(ParseError::Shape { tool, detail });
+        return Err(ParseError::Shape { detail, tool });
     }
     Ok(findings)
 }
@@ -234,10 +234,10 @@ fn push_children(children: &[ClippyMessage], out: &mut Vec<Related>) {
                 .or_else(|| child.spans.first());
             let mut item = Related::new(&child.level, &child.message);
             item.location = span.and_then(related_location);
-            if let Some(span) = span {
-                item.replacement.clone_from(&span.suggested_replacement);
-                if span.suggested_replacement.is_some() {
-                    item.applicability = span.suggestion_applicability.clone().unwrap_or_default();
+            if let Some(chosen) = span {
+                item.replacement.clone_from(&chosen.suggested_replacement);
+                if chosen.suggested_replacement.is_some() {
+                    item.applicability = chosen.suggestion_applicability.clone().unwrap_or_default();
                 }
             }
             if !item.message.is_empty() {
@@ -264,22 +264,23 @@ fn collect_suggestions(
 ) -> Result<(), ParseError> {
     for message in messages {
         for span in &message.spans {
-            if let (Some(replacement), Some(applicability)) =
-                (&span.suggested_replacement, &span.suggestion_applicability)
-                && let Some(applicability) = fix_applicability(applicability)
+            if let (Some(replacement), Some(applicability)) = (
+                span.suggested_replacement.as_ref(),
+                span.suggestion_applicability.as_deref(),
+            ) && let Some(fix) = fix_applicability(applicability)
                 && span.file_name == file
             {
                 if span.byte_start > span.byte_end {
                     return Err(ParseError::Shape {
-                        tool,
                         detail: format!("inverted suggestion span in {}", message.message),
+                        tool,
                     });
                 }
                 out.push(Suggestion {
                     start: span.byte_start,
                     end: span.byte_end,
                     replacement: replacement.as_bytes().to_vec(),
-                    applicability,
+                    applicability: fix,
                 });
             }
         }

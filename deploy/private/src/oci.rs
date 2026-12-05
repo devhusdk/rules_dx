@@ -105,8 +105,8 @@ impl error::Error for OciError {
         match *self {
             Self::DockerConfigDir(ref source) | Self::Layout(ref source) => Some(source),
             Self::Parse {
-                path: _,
                 ref source,
+                ..
             } => Some(source),
             Self::Push(ref source) => Some(source),
             Self::Read(ref source) => Some(source),

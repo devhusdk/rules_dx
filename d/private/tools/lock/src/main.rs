@@ -13,7 +13,7 @@ fn main() {
         eprintln!("{SUBCOMMAND}: the first argument must be {SUBCOMMAND}");
         process::exit(EXIT_USAGE);
     }
-    let args: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
-    process::exit(dub_lock::run_process(&args));
+    let forwarded: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
+    process::exit(dub_lock::run_process(&forwarded));
 }
 // LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517

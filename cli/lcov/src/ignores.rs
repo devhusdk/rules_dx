@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 
 #[derive(Debug, Default, PartialEq, Eq, Clone)]
 /// The ignores type.
@@ -17,7 +17,7 @@ pub fn is_ignored(ignores: &Ignores, line: u32) -> bool {
         return true;
     }
     for range in &ignores.ranges {
-        if range.0 <= line && line <= range.1 {
+        if (range.0..=range.1).contains(&line) {
             return true;
         }
     }

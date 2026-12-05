@@ -85,8 +85,8 @@ pub fn merge(left: &Envelope, right: &Envelope) -> Result<Envelope, ConsensusErr
         }
     }
     Ok(Envelope {
-        version: left.version,
         operations: left.operations.clone(),
+        version: left.version,
     })
 }
 
@@ -97,16 +97,16 @@ mod tests {
 
     fn op(path: &str, content: &str) -> FileOperation {
         FileOperation {
-            path: path.to_owned(),
-            original_sha256: None,
             content: content.to_owned(),
+            original_sha256: None,
+            path: path.to_owned(),
         }
     }
 
     fn envelope(ops: Vec<FileOperation>) -> Envelope {
         Envelope {
-            version: ENVELOPE_VERSION,
             operations: ops,
+            version: ENVELOPE_VERSION,
         }
     }
 

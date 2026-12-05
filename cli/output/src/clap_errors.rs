@@ -6,8 +6,8 @@ use core::error::Error;
 /// Implements invalid token.
 #[inline]
 pub fn invalid_token(error: &clap::Error) -> String {
-    match error.get(ContextKind::InvalidArg) {
-        Some(ContextValue::String(token)) => token.clone(),
+    match error.get(ContextKind::InvalidArg).cloned() {
+        Some(ContextValue::String(token)) => token,
         Some(ContextValue::Strings(tokens)) => tokens.first().cloned().unwrap_or_default(),
         _ => String::new(),
     }
@@ -17,17 +17,18 @@ pub fn invalid_token(error: &clap::Error) -> String {
 /// Implements rejected value.
 #[inline]
 pub fn rejected_value(error: &clap::Error) -> Option<String> {
-    let invalid = error.get(ContextKind::InvalidValue)?;
+    let invalid = error.get(ContextKind::InvalidValue)?.clone();
     let raw = if let ContextValue::String(value) = invalid {
-        value.clone()
+        value
     } else if let ContextValue::Strings(values) = invalid {
         values.first().cloned().unwrap_or_default()
     } else {
         String::new()
     };
-    if raw.is_empty() { None } else { Some(raw) }
+    (!raw.is_empty()).then_some(raw)
 }
 
+#[must_use]
 /// Implements recover unknown token.
 #[inline]
 pub fn recover_unknown_token(args: &[String], token: &str) -> String {
@@ -37,7 +38,7 @@ pub fn recover_unknown_token(args: &[String], token: &str) -> String {
             args.iter()
                 .find(|arg| arg.starts_with(&format!("{token}=")))
         })
-        .map_or(token.to_owned(), Clone::clone)
+        .map_or_else(|| token.to_owned(), Clone::clone)
 }
 
 #[must_use]
@@ -68,8 +69,8 @@ pub fn parse_error(error: &clap::Error, args: &[String]) -> String {
     let kind = error.kind();
     if kind == ErrorKind::UnknownArgument {
         let mut message = format!("unknown flag {:?}", unknown_token(error, args));
-        if let Some(ContextValue::String(arg)) = error.get(ContextKind::SuggestedArg) {
-            message.push_str(&format!("; did you mean {arg}?"));
+        if let Some(ContextValue::String(arg)) = error.get(ContextKind::SuggestedArg).cloned() {
+            message = format!("{message}; did you mean {arg}?");
         }
         message
     } else if kind == ErrorKind::InvalidValue {
@@ -87,7 +88,7 @@ pub fn parse_error(error: &clap::Error, args: &[String]) -> String {
             None => format!("invalid value {value:?} for {flag}"),
         }
     } else if kind == ErrorKind::MissingRequiredArgument
-        && let Some(ContextValue::Strings(missing)) = error.get(ContextKind::InvalidArg)
+        && let Some(ContextValue::Strings(missing)) = error.get(ContextKind::InvalidArg).cloned()
         && !missing.is_empty()
     {
         let noun = if missing.len() == 1 {

@@ -52,7 +52,7 @@ mod tests {
                     .filter(|candidate| !candidate.is_empty())
                     .collect();
                 expected.sort_unstable();
-                let mut actual = records.clone();
+                let mut actual = records;
                 actual.sort_unstable();
                 assert_eq!(actual, expected, "{}: {identity}", archive.display());
             } else if want.is_empty() {

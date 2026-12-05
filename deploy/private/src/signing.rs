@@ -148,33 +148,29 @@ impl error::Error for CosignError {
         match *self {
             Self::Run {
                 ref source,
-                argv: _,
+                ..
             } => Some(source),
             Self::Hash {
                 ref source,
-                path: _,
+                ..
             }
             | Self::WriteDockerConfig {
                 ref source,
-                path: _,
+                ..
             } => Some(source),
             Self::CreateDir(ref source) => Some(source),
             Self::NoIdentity
             | Self::EmptyArgv
             | Self::Digest {
-                path: _,
-                actual: _,
-                want: _,
+                ..
             }
-            | Self::Version { want: _, got: _ }
-            | Self::SignFailed { argv: _, asset: _ }
-            | Self::VerifyFailed { argv: _, asset: _ }
+            | Self::Version { .. }
+            | Self::SignFailed { .. }
+            | Self::VerifyFailed { .. }
             | Self::ImageStepFailed {
-                argv: _,
-                reference: _,
-                stderr: _,
+                ..
             }
-            | Self::NoFileName { path: _ } => None,
+            | Self::NoFileName { .. } => None,
         }
     }
 }

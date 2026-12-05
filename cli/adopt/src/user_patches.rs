@@ -70,8 +70,8 @@ enum Decision<'src> {
 
 fn refuse(detail: impl Display) -> AdoptError {
     AdoptError::ModulePin {
-        path: MODULE_FILE.to_owned(),
         detail: detail.to_string(),
+        path: MODULE_FILE.to_owned(),
     }
 }
 
@@ -113,8 +113,8 @@ pub fn apply(root: &Path, plan: &UserPatches) -> Result<Vec<String>, AdoptError>
     }
     for path in &plan.removals {
         fs::remove_file(root.join(path)).map_err(|error| AdoptError::WriteFile {
-            path: path.clone(),
             detail: error.to_string(),
+            path: path.clone(),
         })?;
         wrote.push(format!("removed:{path}"));
     }
@@ -161,20 +161,68 @@ pub fn plan_with<'src>(
     let mut plan = UserPatches::default();
     let mut edits: Vec<(Range<usize>, String)> = Vec::new();
     let mut body = String::new();
+    let (patched, go) = plan_modules(
+        &text,
+        modules,
+        &user,
+        &included_next,
+        &mut plan,
+        &mut edits,
+        &mut body,
+    );
+    merge_single_version_overrides(&text, &user, &mut edits);
+    if let Some(version) = go {
+        body.push_str(&go_sdk_text(&user, &included_next, version));
+    }
+    let present = include_lines(&text, &file);
+    if body.is_empty() {
+        edits.extend(present.into_iter().map(|range| (range, String::new())));
+    } else if present.is_empty() {
+        let eol = block::eol(&text);
+        let at = rules_dx.span.end;
+        edits.push((at..at, format!("{eol}include(\"{INCLUDE_LABEL}\")")));
+    }
+    let mut out = text.clone();
+    edits.sort_by_key(|edit| Reverse(edit.0.start));
+    for (range, replacement) in edits {
+        out.replace_range(range, &replacement);
+    }
+    let _output = ModuleFile::parse(&out).map_err(refuse)?;
+    let wanted = plan_files(root, &patched, &body, &mut plan);
+    plan.removals = stale_files(root, &wanted);
+    if out != text {
+        plan.edits.push(ModuleEdit {
+            new: out,
+            old: text,
+            path: MODULE_FILE.to_owned(),
+        });
+    }
+    Ok(plan)
+}
+
+fn plan_modules<'src>(
+    text: &str,
+    modules: impl IntoIterator<Item = &'src Module>,
+    user: &[&Call],
+    included: &[&Call],
+    plan: &mut UserPatches,
+    edits: &mut Vec<(Range<usize>, String)>,
+    body: &mut String,
+) -> (Vec<&'src Module>, Option<&'src str>) {
     let mut patched: Vec<&Module> = Vec::new();
     let mut go = None;
     for module in modules {
         let in_graph = !module.opt_in
             || user
                 .iter()
-                .chain(&included_next)
+                .chain(included)
                 .any(|call| call.name == "bazel_dep" && call.str("name") == Some(module.name));
         if !in_graph {
             continue;
         }
         let version = format!("\"{}\"", module.version);
         let ours = labels(module);
-        match decide(&text, module, &user, &included_next) {
+        match decide(text, module, user, included) {
             Decision::Skip(reason) => {
                 plan.notes.push(format!(
                     "warning: {MODULE_FILE} {reason}, so the rules_dx patches for {} do not apply",
@@ -212,15 +260,23 @@ pub fn plan_with<'src>(
             go = Some(module.version);
         }
     }
+    (patched, go)
+}
+
+fn merge_single_version_overrides(
+    text: &str,
+    user: &[&Call],
+    edits: &mut Vec<(Range<usize>, String)>,
+) {
     for call in user
         .iter()
         .filter(|call| call.name == "single_version_override")
     {
-        let merged = edits.iter().any(|(range, _)| *range == call.span);
+        let merged = edits.iter().any(|edit| edit.0 == call.span);
         if merged || !call.str_list("patches").iter().any(|label| is_ours(label)) {
             continue;
         }
-        if let Some(args) = arguments(&text, call) {
+        if let Some(args) = arguments(text, call) {
             let name = call.str("module_name").unwrap_or_default();
             let strip = args
                 .iter()
@@ -233,23 +289,14 @@ pub fn plan_with<'src>(
             ));
         }
     }
-    if let Some(version) = go {
-        body.push_str(&go_sdk_text(&user, &included_next, version));
-    }
-    let present = include_lines(&text, &file);
-    if body.is_empty() {
-        edits.extend(present.into_iter().map(|range| (range, String::new())));
-    } else if present.is_empty() {
-        let eol = block::eol(&text);
-        let at = rules_dx.span.end;
-        edits.push((at..at, format!("{eol}include(\"{INCLUDE_LABEL}\")")));
-    }
-    let mut out = text.clone();
-    edits.sort_by_key(|(range, _)| Reverse(range.start));
-    for (range, replacement) in edits {
-        out.replace_range(range, &replacement);
-    }
-    let _output = ModuleFile::parse(&out).map_err(refuse)?;
+}
+
+fn plan_files(
+    root: &Path,
+    patched: &[&Module],
+    body: &str,
+    plan: &mut UserPatches,
+) -> BTreeSet<String> {
     let mut wanted = BTreeSet::new();
     let mut want = |path: String, content: &str, plan_2: &mut UserPatches| {
         plan_2.edits.extend(file_edit(root, path.clone(), content));
@@ -267,31 +314,23 @@ pub fn plan_with<'src>(
             .collect();
         let names_next: Vec<&str> = names.iter().map(String::as_str).collect();
         let build = format!("{BUILD_HEADER}exports_files({})\n", string_list(&names_next, 0));
-        want(format!("{DIR}/.gitattributes"), GITATTRIBUTES, &mut plan);
-        want(format!("{DIR}/BUILD.bazel"), &build, &mut plan);
-        for module in &patched {
+        want(format!("{DIR}/.gitattributes"), GITATTRIBUTES, plan);
+        want(format!("{DIR}/BUILD.bazel"), &build, plan);
+        for module in patched {
             for patch in module.patches {
                 want(
                     format!("{DIR}/{}", file_name(module, patch.file)),
                     &consumer_text(patch.text),
-                    &mut plan,
+                    plan,
                 );
             }
         }
     }
     if !body.is_empty() {
         let include = format!("{HEADER}{}\n", body.trim_end());
-        want(format!("{DIR}/{INCLUDE_FILE}"), &include, &mut plan);
+        want(format!("{DIR}/{INCLUDE_FILE}"), &include, plan);
     }
-    plan.removals = stale_files(root, &wanted);
-    if out != text {
-        plan.edits.push(ModuleEdit {
-            path: MODULE_FILE.to_owned(),
-            old: text,
-            new: out,
-        });
-    }
-    Ok(plan)
+    wanted
 }
 
 /// Consumer text.
@@ -352,9 +391,9 @@ fn rules_dx_dep(file: &ModuleFile) -> Option<&Call> {
 fn file_edit(root: &Path, path: String, want: &str) -> Option<ModuleEdit> {
     let old = fs::read_to_string(root.join(&path)).unwrap_or_default();
     (old != want).then(|| ModuleEdit {
-        path,
-        old,
         new: want.to_owned(),
+        old,
+        path,
     })
 }
 
@@ -441,7 +480,7 @@ fn decide<'src>(text: &str, module: &Module, user: &[&'src Call], included: &[&C
     };
     match call.arg("version") {
         None => {}
-        Some(Value::Str(version)) if version.value == module.version => {}
+        Some(&Value::Str(ref version)) if version.value == module.version => {}
         Some(_) => {
             return Decision::Skip(format!(
                 "pins {name} to another version than {}",
@@ -450,7 +489,7 @@ fn decide<'src>(text: &str, module: &Module, user: &[&'src Call], included: &[&C
         }
     }
     if call.arg("patches").is_some_and(|value| {
-        !matches!(value, Value::List(items) if items.iter().all(|item| matches!(item, Value::Str(_))))
+        !matches!(value, &Value::List(ref items) if items.iter().all(|item| matches!(item, &Value::Str(_))))
     }) {
         return Decision::Skip(format!("has a computed patches list for {name}"));
     }
@@ -468,12 +507,12 @@ fn decide<'src>(text: &str, module: &Module, user: &[&'src Call], included: &[&C
 }
 
 fn string_list(items: &[&str], indent: usize) -> String {
-    match items {
+    match *items {
         [] => "[]".to_owned(),
         [one] => format!("[\"{one}\"]"),
-        many => {
+        _ => {
             let pad = " ".repeat(indent + 4);
-            let lines: String = many
+            let lines: String = items
                 .iter()
                 .map(|item| format!("{pad}\"{item}\",\n"))
                 .collect();
@@ -486,11 +525,11 @@ fn override_text(name: &str, strip: u32, patches: &[String], args: &[(String, St
     let mut text = format!("single_version_override(\n    module_name = \"{name}\",\n");
     if !patches.is_empty() {
         let patches_next: Vec<&str> = patches.iter().map(String::as_str).collect();
-        text.push_str(&format!("    patch_strip = {strip},\n"));
-        text.push_str(&format!("    patches = {},\n", string_list(&patches_next, 4)));
+        text += &format!("    patch_strip = {strip},\n");
+        text += &format!("    patches = {},\n", string_list(&patches_next, 4));
     }
     for (key, value) in without(args.to_vec(), &["module_name", "patch_strip", "patches"]) {
-        text.push_str(&format!("    {key} = {value},\n"));
+        text += &format!("    {key} = {value},\n");
     }
     text.push(')');
     text
@@ -498,7 +537,7 @@ fn override_text(name: &str, strip: u32, patches: &[String], args: &[(String, St
 
 fn without(args: Vec<(String, String)>, keys: &[&str]) -> Vec<(String, String)> {
     args.into_iter()
-        .filter(|(key, _)| !keys.contains(&key.as_str()))
+        .filter(|entry| !keys.contains(&entry.0.as_str()))
         .collect()
 }
 
@@ -532,38 +571,38 @@ fn go_sdk_text(user: &[&Call], included: &[&Call], version: &str) -> String {
     let has_shadow = tagged(GO_SHADOW_TAG);
     let mut text = String::new();
     if dep.is_none() {
-        text.push_str(&format!(
+        text += &format!(
             "bazel_dep(name = \"{GO_MODULE}\", version = \"{version}\", dev_dependency = True)\n"
-        ));
+        );
     }
     if has_sdk && has_shadow {
         return text;
     }
-    text.push_str(&format!(
+    text += &format!(
         "{GO_BINDING} = use_extension(\"{bzl}\", \"go_sdk\", dev_dependency = True)\n"
-    ));
+    );
     if !has_sdk {
         let sdks: String = GO_SDKS
             .iter()
-            .map(|(platform, archive, sha)| {
+            .map(|&(platform, archive, sha)| {
                 format!(
                     "        \"{platform}\": [\n            \"{archive}\",\n            \"{sha}\",\n        ],\n"
                 )
             })
             .collect();
-        text.push_str(&format!(
+        text += &format!(
             "{GO_BINDING}.download(\n    sdks = {{\n{sdks}    }},\n    version = \"{GO_SDK_VERSION}\",\n)\n"
-        ));
+        );
     }
     if !has_shadow {
-        text.push_str(&format!("{GO_BINDING}.{GO_SHADOW_TAG}()\n"));
+        text += &format!("{GO_BINDING}.{GO_SHADOW_TAG}()\n");
     }
     text
 }
 
 fn first_str<'src>(call: &'src Call, index: usize, key: &str) -> Option<&'src str> {
     match call.positional.get(index).or_else(|| call.arg(key)) {
-        Some(Value::Str(literal)) => Some(&literal.value),
+        Some(&Value::Str(ref literal)) => Some(&literal.value),
         _ => None,
     }
 }

@@ -181,23 +181,23 @@ fn manifest_rejects_escaping_files_and_empty_patterns() {
     let mut empty = base.clone();
     empty["files"] = json!([]);
     empty["patterns"] = json!([]);
-    let err = parse_manifest(&empty.to_string(), Path::new("/")).unwrap_err();
-    assert!(err.contains("no consumer target patterns"), "{err}");
+    let empty_err = parse_manifest(&empty.to_string(), Path::new("/")).unwrap_err();
+    assert!(empty_err.contains("no consumer target patterns"), "{empty_err}");
     let mut negative = base.clone();
     negative["files"] = json!([]);
     negative["patterns"] = json!(["//...", "-//slow/..."]);
-    let err = parse_manifest(&negative.to_string(), Path::new("/")).unwrap_err();
-    assert!(err.contains("-//slow/... is negative"), "{err}");
+    let negative_err = parse_manifest(&negative.to_string(), Path::new("/")).unwrap_err();
+    assert!(negative_err.contains("-//slow/... is negative"), "{negative_err}");
     let mut no_language = base;
     no_language["files"] = json!([]);
     no_language["languages"] = json!([]);
-    let err = parse_manifest(&no_language.to_string(), Path::new("/")).unwrap_err();
-    assert!(err.contains("no languages"), "{err}");
+    let language_err = parse_manifest(&no_language.to_string(), Path::new("/")).unwrap_err();
+    assert!(language_err.contains("no languages"), "{language_err}");
     let mut unnamed = no_language;
     unnamed["languages"] = json!(["cpp"]);
     unnamed["label"] = json!("");
-    let err = parse_manifest(&unnamed.to_string(), Path::new("/")).unwrap_err();
-    assert_eq!(err, "manifest field label must be a non-empty string");
+    let unnamed_err = parse_manifest(&unnamed.to_string(), Path::new("/")).unwrap_err();
+    assert_eq!(unnamed_err, "manifest field label must be a non-empty string");
 }
 
 #[test]
@@ -468,7 +468,7 @@ fn ambient_tools_include_versioned_variants() {
         fs::write(dir.path().join(name), "").unwrap();
     }
     let found = ambient_tools(&[dir.path().to_path_buf()], &["gcc", "g++", "clang", "tar"]);
-    let names: Vec<&str> = found.iter().map(|(name, _)| name.as_str()).collect();
+    let names: Vec<&str> = found.iter().map(|&(ref name, _)| name.as_str()).collect();
     assert_eq!(names, vec!["gcc-12", "g++-12", "clang-16", "tar"]);
 }
 
@@ -546,8 +546,8 @@ fn verify_checks_the_compiler_that_built_each_artifact() {
     assert!(err.contains("clang version 23.1.2"), "{err}");
 
     ev["artifacts"][0]["producers"] = json!([]);
-    let err = verify_evidence(&ev, "abc123", &compiler_manifest()).unwrap_err();
-    assert!(err.contains("unproven"), "{err}");
+    let unproven_err = verify_evidence(&ev, "abc123", &compiler_manifest()).unwrap_err();
+    assert!(unproven_err.contains("unproven"), "{unproven_err}");
 }
 
 fn appimage_evidence() -> Value {
@@ -608,7 +608,7 @@ fn the_cpp_rust_target_names_a_real_consumer() {
     let dests: Vec<&str> = manifest
         .files
         .iter()
-        .map(|(_, dest)| dest.as_str())
+        .map(|&(_, ref dest)| dest.as_str())
         .collect();
     for dest in [
         ".bazelrc",
@@ -623,7 +623,7 @@ fn the_cpp_rust_target_names_a_real_consumer() {
     ] {
         assert!(dests.contains(&dest), "missing consumer file {dest}");
     }
-    for (src, dest) in &manifest.files {
+    for &(ref src, ref dest) in &manifest.files {
         assert!(src.is_file(), "{src:?} for {dest} is not in the runfiles");
         if dest.ends_with("BUILD.bazel") {
             let original = fs::read_to_string(src).unwrap();
@@ -655,15 +655,15 @@ fn the_consumer_materializes_from_dx_init() {
     );
     let patches = workspace.join("third_party/rules_dx");
     let include = fs::read_to_string(patches.join("rules_dx.MODULE.bazel")).unwrap();
-    for module in ["rules_python", "rules_swift", "llvm", "apple_support"] {
+    for name in ["rules_python", "rules_swift", "llvm", "apple_support"] {
         assert!(
-            include.contains(&format!("module_name = \"{module}\"")),
+            include.contains(&format!("module_name = \"{name}\"")),
             "{include}"
         );
     }
     assert!(patches.join("apple_support.gcov_gcno_file.patch").is_file());
-    for (module, file) in APPLE_SUPPORT_SKIP {
-        assert!(!patches.join(format!("{module}.{file}")).exists(), "{file}");
+    for (skipped, file) in APPLE_SUPPORT_SKIP {
+        assert!(!patches.join(format!("{skipped}.{file}")).exists(), "{file}");
     }
     for needle in [
         "module(name = \"hermetic_consumer\")",
@@ -684,24 +684,23 @@ fn the_consumer_materializes_from_dx_init() {
         fs::read(workspace.join(".bazelversion")).unwrap(),
         fs::read(&manifest.bazelversion).unwrap()
     );
-    for (src, dest) in &manifest.files {
+    for &(ref src, ref dest) in &manifest.files {
         let original = fs::read(src).unwrap();
-        let want = if dest.ends_with("BUILD.bazel") {
+        let want_bytes = if dest.ends_with("BUILD.bazel") {
             consumer_build(&String::from_utf8(original).unwrap(), "my_dx").into_bytes()
         } else {
             original
         };
-        let got = fs::read(workspace.join(dest)).unwrap();
+        let got_bytes = fs::read(workspace.join(dest)).unwrap();
         if dest == ".bazelrc" || dest == "BUILD.bazel" {
-            // The second init adds the preset imports and the exports block around the fixture text.
-            let want = String::from_utf8(want).unwrap();
-            let got = String::from_utf8(got).unwrap();
+            let want_text = String::from_utf8(want_bytes).unwrap();
+            let got_text = String::from_utf8(got_bytes).unwrap();
             assert!(
-                got.contains(want.trim_end()),
-                "{dest} keeps its source: {got}"
+                got_text.contains(want_text.trim_end()),
+                "{dest} keeps its source: {got_text}"
             );
         } else {
-            assert_eq!(got, want, "{dest} is derived from its source");
+            assert_eq!(got_bytes, want_bytes, "{dest} is derived from its source");
         }
     }
     assert_eq!(
@@ -718,24 +717,27 @@ fn materialize_reports_each_missing_input() {
     let source = Path::new("/src");
     let blocked = dir.path().join("file");
     fs::write(&blocked, "").unwrap();
-    let err = materialize(&real, &blocked.join("ws"), source, "cc").unwrap_err();
-    assert!(err.starts_with("cannot create "), "{err}");
+    let blocked_err = materialize(&real, &blocked.join("ws"), source, "cc").unwrap_err();
+    assert!(blocked_err.starts_with("cannot create "), "{blocked_err}");
     let mut missing = real.clone();
     missing.dx = dir.path().join("no-dx");
-    let err = materialize(&missing, &dir.path().join("a"), source, "cc").unwrap_err();
-    assert!(err.starts_with("cannot run dx init: "), "{err}");
+    let missing_err = materialize(&missing, &dir.path().join("a"), source, "cc").unwrap_err();
+    assert!(missing_err.starts_with("cannot run dx init: "), "{missing_err}");
     let mut failing = real.clone();
     failing.dx = PathBuf::from("/usr/bin/false");
-    let err = materialize(&failing, &dir.path().join("b"), source, "cc").unwrap_err();
-    assert!(err.starts_with("dx init failed: "), "{err}");
+    let failing_err = materialize(&failing, &dir.path().join("b"), source, "cc").unwrap_err();
+    assert!(failing_err.starts_with("dx init failed: "), "{failing_err}");
     let mut silent = real.clone();
     silent.dx = PathBuf::from("/usr/bin/true");
-    let err = materialize(&silent, &dir.path().join("c"), source, "cc").unwrap_err();
-    assert!(err.starts_with("dx init wrote no MODULE.bazel: "), "{err}");
+    let silent_err = materialize(&silent, &dir.path().join("c"), source, "cc").unwrap_err();
+    assert!(
+        silent_err.starts_with("dx init wrote no MODULE.bazel: "),
+        "{silent_err}"
+    );
     let mut no_fragment = real;
     no_fragment.module_fragment = Some(dir.path().join("no-fragment"));
-    let err = materialize(&no_fragment, &dir.path().join("d"), source, "cc").unwrap_err();
-    assert!(err.starts_with("cannot read "), "{err}");
+    let fragment_err = materialize(&no_fragment, &dir.path().join("d"), source, "cc").unwrap_err();
+    assert!(fragment_err.starts_with("cannot read "), "{fragment_err}");
 }
 
 struct FakeHost {
@@ -957,8 +959,8 @@ fn each_output_root_has_its_own_dx_disk_cache() {
     let session = fixture_session();
     let cache = |root: &str, command: &'static str| {
         let probe = Probe {
-            command,
             output_root: Path::new(root),
+            command,
             ..fixture_probe()
         };
         session
@@ -1038,7 +1040,6 @@ fn qualification_root_on_windows_is_short_and_stable() {
 #[test]
 fn longest_npm_package_dir_fits_the_windows_chdir_limit() {
     let tmp = Path::new(r"D:\_bazel\execroot\_main\_tmp\0123456789abcdef0123456789abcdef");
-    // The longest store entry in the node-app lock, with the widest peer hash rules_js can write.
     let package = "bazel-out/x64_windows-fastbuild/bin/javascript/tests/fixtures/node_app/node_modules/.aspect_rules_js/@babel+plugin-syntax-logical-assignment-operators@_-2147483648/node_modules/@babel/plugin-syntax-logical-assignment-operators";
     let output_base = startup_flags_for(&qualification_root_for(tmp, true).join("cold"), true)
         .iter()
@@ -1346,20 +1347,20 @@ fn file_helpers_create_parents_and_name_the_failing_path() {
         target.metadata().unwrap().permissions().mode() & 0o777,
         0o755
     );
-    let err = write(&target.join("x"), "").unwrap_err();
-    assert!(err.starts_with("cannot create "), "{err}");
-    let err = write(&dir.path().join("a"), "").unwrap_err();
-    assert!(err.starts_with("cannot write "), "{err}");
-    let err = copy(&dir.path().join("none"), &dir.path().join("f")).unwrap_err();
-    assert!(err.starts_with("cannot copy "), "{err}");
-    let err = copy(&target, &target.join("x")).unwrap_err();
-    assert!(err.starts_with("cannot create "), "{err}");
-    let err = write(Path::new("/"), "").unwrap_err();
-    assert!(err.starts_with("cannot write /: "), "{err}");
-    let err = copy(&target, Path::new("/")).unwrap_err();
-    assert!(err.starts_with("cannot copy "), "{err}");
-    let err = executable(&dir.path().join("none")).unwrap_err();
-    assert!(err.starts_with("cannot mark "), "{err}");
+    let under_file_err = write(&target.join("x"), "").unwrap_err();
+    assert!(under_file_err.starts_with("cannot create "), "{under_file_err}");
+    let dir_err = write(&dir.path().join("a"), "").unwrap_err();
+    assert!(dir_err.starts_with("cannot write "), "{dir_err}");
+    let missing_src_err = copy(&dir.path().join("none"), &dir.path().join("f")).unwrap_err();
+    assert!(missing_src_err.starts_with("cannot copy "), "{missing_src_err}");
+    let copy_under_file_err = copy(&target, &target.join("x")).unwrap_err();
+    assert!(copy_under_file_err.starts_with("cannot create "), "{copy_under_file_err}");
+    let root_write_err = write(Path::new("/"), "").unwrap_err();
+    assert!(root_write_err.starts_with("cannot write /: "), "{root_write_err}");
+    let root_copy_err = copy(&target, Path::new("/")).unwrap_err();
+    assert!(root_copy_err.starts_with("cannot copy "), "{root_copy_err}");
+    let mark_err = executable(&dir.path().join("none")).unwrap_err();
+    assert!(mark_err.starts_with("cannot mark "), "{mark_err}");
 }
 
 #[cfg(unix)]
@@ -1567,13 +1568,13 @@ fn coverage_rejects_foreign_missing_or_unhit_sources() {
     assert!(check("SF:/abs/Lib.java\nDA:1,1\nend_of_record\n").contains("non-source"));
     assert!(check("SF:other/Lib.java\nDA:1,1\nend_of_record\n").contains("outside"));
     let unhit = "SF:app/lib/Lib.java\nDA:1,0\nend_of_record\n";
-    let err = check_coverage(&coverage_sources(unhit).unwrap(), &manifest).unwrap_err();
-    assert!(err.contains("no hit lines in app/lib/Lib.java"), "{err}");
+    let unhit_err = check_coverage(&coverage_sources(unhit).unwrap(), &manifest).unwrap_err();
+    assert!(unhit_err.contains("no hit lines in app/lib/Lib.java"), "{unhit_err}");
     let other = "SF:app/lib/Other.java\nDA:1,1\nend_of_record\n";
-    let err = check_coverage(&coverage_sources(other).unwrap(), &manifest).unwrap_err();
-    assert!(err.contains("misses app/lib/Lib.java"), "{err}");
-    let err = check_coverage(&[], &manifest).unwrap_err();
-    assert!(err.contains("no source files"), "{err}");
+    let other_err = check_coverage(&coverage_sources(other).unwrap(), &manifest).unwrap_err();
+    assert!(other_err.contains("misses app/lib/Lib.java"), "{other_err}");
+    let empty_err = check_coverage(&[], &manifest).unwrap_err();
+    assert!(empty_err.contains("no source files"), "{empty_err}");
 }
 
 fn probe_evidence(manifest: &Manifest) -> Value {
@@ -1586,7 +1587,7 @@ fn probe_evidence(manifest: &Manifest) -> Value {
     for name in DX_PROBES {
         probes.push(probe_record(name, "pass", "", "denied", &[]));
     }
-    for (label, marker) in &manifest.failures {
+    for &(ref label, ref marker) in &manifest.failures {
         probes.push(probe_record(
             &failure_probe_name(label),
             "fail",
@@ -1597,7 +1598,7 @@ fn probe_evidence(manifest: &Manifest) -> Value {
     }
     evidence["coverage"] = json!({
         "report": "coverage.lcov",
-        "sources": [{"path": "app/lib/Lib.java", "lines_found": 2, "lines_hit": 1}],
+        "sources": [{"path": "app/lib/Lib.java", "lines_found": 2u64, "lines_hit": 1u64}],
     });
     evidence
 }
@@ -1638,18 +1639,18 @@ fn verify_requires_every_failure_probe() {
     );
     let mut wrong = evidence.clone();
     probe_mut(&mut wrong, name)["marker"] = json!("cannot find symbol");
-    let err = verify_evidence(&wrong, "abc123", &manifest).unwrap_err();
-    assert!(err.contains("recorded expect"), "{err}");
+    let wrong_err = verify_evidence(&wrong, "abc123", &manifest).unwrap_err();
+    assert!(wrong_err.contains("recorded expect"), "{wrong_err}");
     let mut online = evidence.clone();
     probe_mut(&mut online, name)["network"] = json!("allowed");
-    let err = verify_evidence(&online, "abc123", &manifest).unwrap_err();
-    assert!(err.contains("ran with network"), "{err}");
+    let online_err = verify_evidence(&online, "abc123", &manifest).unwrap_err();
+    assert!(online_err.contains("ran with network"), "{online_err}");
     let mut elsewhere = evidence;
     probe_mut(&mut elsewhere, name)["argv"] = json!(["build", "--", "//app:other"]);
-    let err = verify_evidence(&elsewhere, "abc123", &manifest).unwrap_err();
+    let elsewhere_err = verify_evidence(&elsewhere, "abc123", &manifest).unwrap_err();
     assert!(
-        err.contains("did not build //app/cli:cli_indirect"),
-        "{err}"
+        elsewhere_err.contains("did not build //app/cli:cli_indirect"),
+        "{elsewhere_err}"
     );
 }
 
@@ -1672,19 +1673,19 @@ fn verify_requires_coverage_probes_and_owned_sources() {
     }
     let mut online = evidence.clone();
     probe_mut(&mut online, "dx_coverage")["network"] = json!("allowed");
-    let err = verify_evidence(&online, "abc123", &manifest).unwrap_err();
-    assert!(err.contains("ran with network"), "{err}");
+    let online_err = verify_evidence(&online, "abc123", &manifest).unwrap_err();
+    assert!(online_err.contains("ran with network"), "{online_err}");
     let mut jar = evidence.clone();
     jar["coverage"]["sources"]
         .as_array_mut()
         .unwrap()
         .push(json!({"path": "app/lib/gson.jar", "lines_found": 1u64, "lines_hit": 1u64}));
-    let err = verify_evidence(&jar, "abc123", &manifest).unwrap_err();
-    assert!(err.contains("non-source file app/lib/gson.jar"), "{err}");
+    let jar_err = verify_evidence(&jar, "abc123", &manifest).unwrap_err();
+    assert!(jar_err.contains("non-source file app/lib/gson.jar"), "{jar_err}");
     let mut unrecorded = evidence;
     unrecorded["coverage"] = json!(null);
-    let err = verify_evidence(&unrecorded, "abc123", &manifest).unwrap_err();
-    assert!(err.contains("no coverage sources"), "{err}");
+    let unrecorded_err = verify_evidence(&unrecorded, "abc123", &manifest).unwrap_err();
+    assert!(unrecorded_err.contains("no coverage sources"), "{unrecorded_err}");
 }
 
 #[test]
@@ -1726,8 +1727,8 @@ fn a_manifest_fragment_is_optional() {
     let manifest = parse_manifest(&text.to_string(), Path::new("/")).unwrap();
     assert_eq!(manifest.module_fragment, None);
     text["module_fragment"] = json!("f");
-    let manifest = parse_manifest(&text.to_string(), Path::new("/")).unwrap();
-    assert_eq!(manifest.module_fragment, Some(PathBuf::from("/f")));
+    let with_fragment = parse_manifest(&text.to_string(), Path::new("/")).unwrap();
+    assert_eq!(with_fragment.module_fragment, Some(PathBuf::from("/f")));
 }
 
 fn c_fixture() -> Manifest {
@@ -1779,10 +1780,10 @@ fn macos_profile_denies_network_except_loopback() {
 #[test]
 fn macos_profile_hides_planned_paths_even_with_network_allowed() {
     let isolation = Isolation {
+        tools: vec![PathBuf::from("/nonexistent/bin/cc")],
         sdk_dirs: vec![PathBuf::from("/nonexistent/sdk")],
         home_dirs: vec![PathBuf::from("/nonexistent/ho\"me")],
         home_files: vec![PathBuf::from("/nonexistent/.netrc")],
-        tools: vec![PathBuf::from("/nonexistent/bin/cc")],
         ..Isolation::default()
     };
     let profile = isolation.macos_profile(Net::Allowed);
@@ -2260,7 +2261,7 @@ fn fetch_fails_fixture() -> (Manifest, Value) {
     let probes: Vec<Value> = manifest
         .failures
         .iter()
-        .map(|(label, marker)| {
+        .map(|&(ref label, ref marker)| {
             probe_record(
                 &failure_probe_name(label),
                 "fail",

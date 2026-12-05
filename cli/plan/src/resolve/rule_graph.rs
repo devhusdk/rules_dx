@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use alloc::collections::{BTreeMap, BTreeSet};
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use dx_path::label::{Label, Repo};
@@ -79,7 +80,7 @@ pub(crate) fn is_graph_query(argv: &[String]) -> bool {
     let Some((last, flags)) = argv.split_last() else {
         return false;
     };
-    let tail = &QUERY_FLAGS[1..];
+    let [head_flag, tail @ ..] = &QUERY_FLAGS;
     let Some(head_len) = flags.len().checked_sub(tail.len()) else {
         return false;
     };
@@ -90,7 +91,7 @@ pub(crate) fn is_graph_query(argv: &[String]) -> bool {
             .iter()
             .skip(1)
             .find(|arg| !arg.starts_with('-'))
-            .is_some_and(|verb| verb == QUERY_FLAGS[0])
+            .is_some_and(|verb| verb == *head_flag)
 }
 
 fn is_test_kind(kind: &str) -> bool {
@@ -832,11 +833,11 @@ mod tests {
         );
         assert_eq!(
             graph.declared_by("", &names(&["gone"])),
-            [] as [std::string::String; 0]
+            [] as [alloc::string::String; 0]
         );
         assert_eq!(
             graph.declared_by("sub", &names(&["absent"])),
-            [] as [std::string::String; 0]
+            [] as [alloc::string::String; 0]
         );
     }
 
@@ -1666,10 +1667,7 @@ mod tests {
                 };
                 assert!(matches!(
                     RuleGraph::load(Path::new("/w"), &failed, &[]),
-                    Err(ResolveError::QueryFailed {
-                        label: _,
-                        failure: _
-                    })
+                    Err(ResolveError::QueryFailed { .. })
                 ));
             }
         }
@@ -1729,10 +1727,7 @@ mod tests {
             }
             assert!(matches!(
                 RuleGraph::load(Path::new("/w"), &Raw(bytes), &[]),
-                Err(ResolveError::QueryFailed {
-                    label: _,
-                    failure: _
-                })
+                Err(ResolveError::QueryFailed { .. })
             ));
         }
     }
@@ -1750,10 +1745,7 @@ mod tests {
         }
         assert!(matches!(
             RuleGraph::load(Path::new("/w"), &Missing, &[]),
-            Err(ResolveError::QueryFailed {
-                label: _,
-                failure: _
-            })
+            Err(ResolveError::QueryFailed { .. })
         ));
     }
 }

@@ -1,7 +1,8 @@
 use core::time::Duration;
 use std::io::{BufRead as _, BufReader, Read as _, Seek as _, Write as _};
 use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
+use alloc::sync::Arc;
+use std::sync::Mutex;
 
 use super::*;
 use std::fs;
@@ -222,7 +223,7 @@ fn a_stalled_server_fails_after_the_idle_timeout() {
         .sha256(&url, &[], 10_000_000)
         .expect_err("stalled");
     assert!(
-        matches!(&error, Error::Transport { url: failed, message: _ } if *failed == url),
+        matches!(&error, Error::Transport { url: failed, .. } if *failed == url),
         "{error}"
     );
     assert_eq!(server.requests().len(), 2, "the stall is retried");
@@ -246,7 +247,7 @@ fn a_refused_connection_is_reported() {
     drop(listener);
     let error = client(quick()).bytes(&url, &[], 1024).expect_err("refused");
     assert!(
-        matches!(&error, Error::Transport { url: _, message: _ }),
+        matches!(&error, Error::Transport { .. }),
         "{error}"
     );
 }
@@ -343,7 +344,7 @@ fn no_proxy_hosts_skip_the_proxy() {
         .bytes(&url, &[], 1024)
         .expect_err("nothing listens");
     assert!(
-        matches!(&error, Error::Transport { url: _, message: _ }),
+        matches!(&error, Error::Transport { .. }),
         "{error}"
     );
     assert_eq!(proxy.requests(), [] as [String; 0]);
@@ -606,7 +607,7 @@ fn a_failed_download_to_leaves_neither_dest_nor_staging() {
         .download_to(&url, &[], &dest, 1024)
         .expect_err("cut");
     assert!(
-        matches!(error, Error::Transport { url: _, message: _ }),
+        matches!(error, Error::Transport { .. }),
         "{error}"
     );
     assert_eq!(entries(dir.path()), [] as [String; 0]);

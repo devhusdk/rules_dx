@@ -95,7 +95,7 @@ fn yaml_block(lines: &[(usize, &str)], at: &mut usize, indent: usize) -> Value {
         let Some((key, rest)) = line.split_once(':') else {
             continue;
         };
-        let key = scalar(&yaml_scalar(key));
+        let name = scalar(&yaml_scalar(key));
         let child = if rest.trim().is_empty() {
             match lines.get(*at) {
                 Some(&(next, _)) if next > depth => yaml_block(lines, at, next),
@@ -104,7 +104,7 @@ fn yaml_block(lines: &[(usize, &str)], at: &mut usize, indent: usize) -> Value {
         } else {
             yaml_scalar(rest)
         };
-        drop(map.insert(key, child));
+        drop(map.insert(name, child));
     }
     Value::Object(map)
 }
@@ -123,7 +123,7 @@ fn fold_options(settings: &RuleSettings, other: &RuleSettings) -> RuleSettings {
         let split = key
             .match_indices('/')
             .filter_map(|(at, _)| key.split_at_checked(at))
-            .find(|(parent, _)| other.contains_key(*parent) && !settings.contains_key(*parent));
+            .find(|&(parent, _)| other.contains_key(parent) && !settings.contains_key(parent));
         match split {
             Some((parent, option)) => options.entry(parent).or_default().push(format!(
                 "{}={setting}",

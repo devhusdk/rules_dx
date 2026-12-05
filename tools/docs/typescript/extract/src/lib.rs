@@ -56,12 +56,17 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             "--config",
         ],
     )?;
+    let typedoc = flags.one("--typedoc")?;
+    let out = flags.one("--out")?;
+    let package = flags.one("--package")?;
+    let source_prefix = flags.optional("--source-prefix")?.unwrap_or_default();
+    let config = flags.optional("--config")?.unwrap_or_default();
     Ok(Options {
-        typedoc: flags.one("--typedoc")?,
-        out: flags.one("--out")?,
-        package: flags.one("--package")?,
-        source_prefix: flags.optional("--source-prefix")?.unwrap_or_default(),
-        config: flags.optional("--config")?.unwrap_or_default(),
+        config,
+        out,
+        package,
+        source_prefix,
+        typedoc,
     })
 }
 
@@ -77,9 +82,9 @@ pub fn run(options: &Options) -> Result<(), String> {
     let shard = convert(
         &json,
         &Settings {
+            config: options.config.clone(),
             package: options.package.clone(),
             source_prefix: options.source_prefix.clone(),
-            config: options.config.clone(),
         },
     )?;
     documentation_ir::validate_shard(&shard).map_err(|error| format!("invalid IR: {error:?}"))?;

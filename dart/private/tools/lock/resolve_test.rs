@@ -20,10 +20,10 @@ mod tests {
 
     fn request(dir: &Path, check: bool) -> Request {
         Request {
-            dir: dir.to_path_buf(),
-            manifest: "pubspec.yaml".to_owned(),
-            lock: "pubspec.lock".to_owned(),
             check,
+            dir: dir.to_path_buf(),
+            lock: "pubspec.lock".to_owned(),
+            manifest: "pubspec.yaml".to_owned(),
             path: None,
             upgrade: None,
         }

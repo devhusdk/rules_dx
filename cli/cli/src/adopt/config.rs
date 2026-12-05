@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 use std::io::Write;
 use std::path::Path;
 
@@ -21,16 +21,16 @@ const CODE_CONFIG_FAILED: &str = "config_failed";
 const DX_BASE: &str = "dx base";
 
 struct Entry {
-    tool: &'static str,
-    root: Option<String>,
     base: String,
-    extends: bool,
     edited: bool,
+    extends: bool,
+    root: Option<String>,
+    tool: &'static str,
 }
 
 impl Entry {
     fn relation(&self) -> String {
-        match (&self.root, self.extends) {
+        match (self.root.as_ref(), self.extends) {
             (None, _) => DX_BASE.to_owned(),
             (Some(_), true) => format!("extends {}", self.base),
             (Some(_), false) => format!("override of {}", self.base),
@@ -69,11 +69,11 @@ fn entry(workspace: &Path, config: &ToolConfig, root_files: &BTreeSet<String>) -
             .is_ok_and(|text| ownership::override_base(&text).is_some())
     });
     Some(Entry {
-        tool: config.id,
-        root,
         base,
-        extends: !config.extends_syntax.is_empty(),
         edited,
+        extends: !config.extends_syntax.is_empty(),
+        root,
+        tool: config.id,
     })
 }
 
@@ -113,7 +113,7 @@ fn files(entry: &Entry) -> Vec<ConfigFileEvent> {
         patch: None,
     };
     let mut files = Vec::new();
-    if let Some(root) = &entry.root {
+    if let Some(root) = entry.root.as_ref() {
         files.push(event(root, "root", Some(entry.relation()), entry.edited));
     }
     files.push(event(
@@ -126,7 +126,7 @@ fn files(entry: &Entry) -> Vec<ConfigFileEvent> {
 }
 
 fn diff(workspace: &Path, entry: &Entry) -> Result<String, DxError> {
-    let Some(root) = &entry.root else {
+    let Some(root) = entry.root.as_ref() else {
         return Err(DxError::usage(format!(
             "{} has no root file, so there is no override to diff",
             entry.tool
@@ -232,14 +232,14 @@ pub(super) fn execute_config(
 ) -> i32 {
     let words: Vec<&str> = invocation.targets.iter().map(String::as_str).collect();
     let json = invocation.output == OutputMode::Json;
-    let fail = |out: &mut dyn Write, err: &mut dyn Write, error: &DxError| {
-        report_dx_error(invocation.output, out, err, CODE_CONFIG_FAILED, error)
+    let fail = |stdout: &mut dyn Write, stderr: &mut dyn Write, error: &DxError| {
+        report_dx_error(invocation.output, stdout, stderr, CODE_CONFIG_FAILED, error)
     };
     if json && let Err(code) = emit_built(out, command_started("config", "default")) {
         return code;
     }
     let result = match words.as_slice() {
-        ["diff", tool] => {
+        &["diff", tool] => {
             let patched = one(workspace, tool)
                 .and_then(|entry| diff(workspace, &entry).map(|patch| (entry, patch)));
             match patched {
@@ -258,7 +258,7 @@ pub(super) fn execute_config(
                 Err(error) => return fail(out, err, &error),
             }
         }
-        ["override", tool] => {
+        &["override", tool] => {
             let written = override_tool(workspace, tool)
                 .and_then(|name| one(workspace, tool).map(|entry| (entry, name)));
             match written {
@@ -272,7 +272,7 @@ pub(super) fn execute_config(
                 Err(error) => return fail(out, err, &error),
             }
         }
-        [tool] => match one(workspace, tool) {
+        &[tool] => match one(workspace, tool) {
             Ok(entry) => {
                 let events = files(&entry);
                 let lines: Vec<String> = events.iter().map(|event| event.file.clone()).collect();
@@ -321,7 +321,7 @@ mod tests {
 
     fn workspace(files: &[(&str, &str)]) -> tempfile::TempDir {
         let scratch = dx_test_scratch::scratch("config-verb-").unwrap();
-        for (name, text) in files {
+        for &(name, text) in files {
             let path = scratch.path().join(name);
             fs::create_dir_all(path.parent().expect("parent")).expect("dir");
             fs::write(path, text).expect("write");

@@ -27,17 +27,17 @@ fn an_errno_guard_restores_errno() {
 #[test]
 fn a_nonblocking_pipe_carries_bytes_and_never_blocks() {
     use std::io::{ErrorKind, Read as _, Write as _};
-    let (read, write) = fd::pipe_nonblocking().expect("pipe");
-    let (mut read, mut write) = (File::from(read), File::from(write));
+    let (read_end, write_end) = fd::pipe_nonblocking().expect("pipe");
+    let (mut reader, mut writer) = (File::from(read_end), File::from(write_end));
     let mut byte = [0u8; 1];
     assert_eq!(
-        read.read(&mut byte).expect_err("empty").kind(),
+        reader.read(&mut byte).expect_err("empty").kind(),
         ErrorKind::WouldBlock
     );
-    assert!(!fd::wait_readable(&read, Duration::ZERO).expect("poll"));
-    write.write_all(&[7]).expect("write");
-    assert!(fd::wait_readable(&read, Duration::from_secs(1)).expect("poll"));
-    assert_eq!(read.read(&mut byte).expect("read"), 1);
+    assert!(!fd::wait_readable(&reader, Duration::ZERO).expect("poll"));
+    writer.write_all(&[7]).expect("write");
+    assert!(fd::wait_readable(&reader, Duration::from_secs(1)).expect("poll"));
+    assert_eq!(reader.read(&mut byte).expect("read"), 1);
     assert_eq!(byte, [7]);
 }
 

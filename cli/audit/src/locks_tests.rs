@@ -147,7 +147,7 @@ fn pnpm_git_resolution_forms_are_never_assessed_as_registry_packages() {
     assert_eq!(packages[0].name, "registry");
     for bad in ["42: {}", "'demo@': {}", "'': {}"] {
         let text = format!("packages:\n  {bad}\n  'registry@1.0.0': {{}}\n");
-        drop(parse_pnpm_lock(&text).expect_err(&bad.to_string()));
+        drop(parse_pnpm_lock(&text).expect_err(bad));
     }
 }
 
@@ -255,7 +255,7 @@ fn pnpm_documents_reject_scalars_and_nonmapping_packages() {
         "packages: [one, two]\n",
         "packages: [\n",
     ] {
-        drop(parse_pnpm_lock(invalid).expect_err(&invalid.to_string()));
+        drop(parse_pnpm_lock(invalid).expect_err(invalid));
     }
     for empty in [
         "",
@@ -645,7 +645,7 @@ fn yarn_stanza_that_fails_to_parse_is_an_error_naming_the_header() {
 
 #[test]
 fn npm_private_packages_are_incomplete_never_clean() {
-    let pkgs = vec![
+    let pkgs = [
         LockedPackage {
             name: "@internal/pkg".to_owned(),
             version: "1.0.0".to_owned(),
@@ -960,7 +960,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 
 #[test]
 fn unknown_licenses_mark_all_unknown() {
-    let packages = vec![LockedPackage {
+    let packages = [LockedPackage {
         name: "react".to_owned(),
         version: "18.2.0".to_owned(),
         set: "npm".to_owned(),
@@ -1011,7 +1011,7 @@ fn license_extractors_skip_malformed_entries_without_inventing_ids() {
 #[test]
 fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
     use crate::license_policy::LicenseInventory;
-    let inventory = vec![
+    let inventory = [
         LicenseInventory {
             package: "react".to_owned(),
             set: "npm".to_owned(),
@@ -1049,7 +1049,7 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
             texts: Vec::new(),
         },
     ];
-    let npm_pkgs = vec![LockedPackage {
+    let npm_pkgs = [LockedPackage {
         name: "react".to_owned(),
         version: "18.2.0".to_owned(),
         set: "npm".to_owned(),
@@ -1214,7 +1214,7 @@ fn package_lock_rejects_malformed_identities_and_shapes() {
         r#"{"dependencies":{"a":{"version":"npm:lodash"}}}"#,
         r#"{"dependencies":{"a":{"version":"npm:@scope"}}}"#,
     ] {
-        drop(parse_package_lock(text).expect_err(&text.to_string()));
+        drop(parse_package_lock(text).expect_err(text));
     }
 }
 
@@ -1273,7 +1273,7 @@ fn go_mod_version_qualified_replace_applies_only_to_the_matching_version() {
 fn go_mod_specific_replace_beats_wildcard_regardless_of_order() {
     let wildcard = "example.com/lib => example.com/wild v1.0.0";
     let exact = "example.com/lib v1.2.0 => example.com/exact v2.0.0";
-    let expected = vec![("example.com/exact".to_owned(), "v2.0.0".to_owned())];
+    let expected = [("example.com/exact".to_owned(), "v2.0.0".to_owned())];
     assert_eq!(
         go_inventory(&format!("replace (\n\t{wildcard}\n\t{exact} // pin\n)\n")),
         expected
@@ -1315,7 +1315,7 @@ fn go_mod_nonselected_replacement_reports_the_original_version() {
         severity: "high".to_owned(),
         fixed: vec!["1.3.0".to_owned()],
         set: "go".to_owned(),
-        kind: Default::default(),
+        kind: vuln::AdvisoryKind::default(),
     };
     let (findings, unassessed) = vuln::match_packages(&packages, &[advisory]);
     assert_eq!(unassessed, Vec::<vuln::Unassessed>::new());
@@ -1333,7 +1333,7 @@ fn uv_lock_rejects_malformed_documents() {
         "version = 1\n[[package]]\nname = \"a\"\nversion = \"1\"\n",
         "version = 1\n[[package]]\nname = \"a\"\nversion = \"1\"\nsource = { mystery = \"x\" }\n",
     ] {
-        drop(parse_uv_lock(text).expect_err(&text.to_string()));
+        drop(parse_uv_lock(text).expect_err(text));
     }
 }
 
@@ -1398,7 +1398,7 @@ fn dub_selections_list_versions() {
         [("dub", "semver", "0.8.0"), ("dub", "vibe-d", "0.9.6")]
     );
     for case in ["not json", "{}", r#"{"versions": {"a": 1}}"#] {
-        drop(parse_dub_selections(case).expect_err(&case.to_string()));
+        drop(parse_dub_selections(case).expect_err(case));
     }
 }
 
@@ -1550,7 +1550,7 @@ fn luarocks_lock_accepts_no_packages_and_rejects_malformed_input() {
         r#"{"packages":[{"name":"inspect"}]}"#,
         r#"{"packages":[{"name":"","version":"1-0"}]}"#,
     ] {
-        drop(parse_luarocks_lock(bad).expect_err(&bad.to_string()));
+        drop(parse_luarocks_lock(bad).expect_err(bad));
     }
 }
 

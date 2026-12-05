@@ -53,11 +53,11 @@ mod tests {
             .collect();
         let found = revisions(index().as_slice(), &wanted).expect("revisions");
         let lock = Lock {
-            schema: SCHEMA,
             ecosystem: "cabal".to_owned(),
-            inputs: BTreeMap::new(),
             groups: BTreeMap::new(),
+            inputs: BTreeMap::new(),
             packages: packages(&plan(), &found).expect("packages"),
+            schema: SCHEMA,
         };
         assert_eq!(lock.shape_problems(), Vec::<String>::new());
         let golden = fs::read_to_string(env::var("GOLDEN").expect("GOLDEN")).expect("golden");
@@ -145,20 +145,20 @@ mod tests {
     #[test]
     fn a_tarball_that_differs_from_the_lock_fails() {
         let old = Lock {
-            schema: SCHEMA,
             ecosystem: "cabal".to_owned(),
-            inputs: BTreeMap::new(),
             groups: BTreeMap::new(),
+            inputs: BTreeMap::new(),
             packages: vec![Package {
-                name: "a".to_owned(),
-                version: "1".to_owned(),
                 archives: vec![Archive {
-                    urls: vec!["https://example.com/a-1.tar.gz".to_owned()],
                     sha256: "0".repeat(64),
+                    urls: vec!["https://example.com/a-1.tar.gz".to_owned()],
                     ..Archive::default()
                 }],
+                name: "a".to_owned(),
+                version: "1".to_owned(),
                 ..Package::default()
             }],
+            schema: SCHEMA,
         };
         let error = fetch_packages(PROJECT, &scratch("differs"), Some(&old), &|url| {
             Ok(tarball(url))
@@ -219,9 +219,9 @@ mod tests {
         assert_eq!(
             lock.packages,
             vec![StackPackage {
+                cabal_sha256: Some(cabal),
                 name: "split".to_owned(),
                 version: "0.2.5".to_owned(),
-                cabal_sha256: Some(cabal),
             }]
         );
         let pins = stack_pins(&lock, &|url| {
@@ -257,12 +257,12 @@ mod tests {
         let pins = plan_pins(&plan);
         assert_eq!(pins.get("splitmix").map(String::as_str), Some("0.1.1"));
         let pinned = |cabal: &str| StackLock {
-            snapshots: Vec::new(),
             packages: vec![StackPackage {
+                cabal_sha256: Some(cabal.to_owned()),
                 name: "splitmix".to_owned(),
                 version: "0.1.1".to_owned(),
-                cabal_sha256: Some(cabal.to_owned()),
             }],
+            snapshots: Vec::new(),
         };
         check_stack_pins(&plan, &pinned(&dx_digest::sha256_hex(SPLITMIX))).expect("same sha256");
         let error = check_stack_pins(&plan, &pinned(&"2".repeat(64))).expect_err("mismatch");

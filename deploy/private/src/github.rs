@@ -17,7 +17,7 @@ use dx_process::capture::RunError;
 use dx_update::conventional;
 use std::collections::HashMap;
 use std::env;
-use std::ffi;
+use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path;
@@ -93,13 +93,17 @@ impl fmt::Display for GithubError {
 }
 
 impl error::Error for GithubError {
+    fn cause(&self) -> Option<&dyn error::Error> {
+        self.source()
+    }
+
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
             Self::CrateVersion(ref source) => Some(source),
             Self::Git(ref source) | Self::Gh(ref source) => Some(source),
             Self::AssetSize {
                 ref source,
-                name: _,
+                ..
             } => Some(source),
             Self::Notes(ref source) => Some(source),
             Self::Unresolved(_)
@@ -282,7 +286,7 @@ fn release_command(tag: &str, asset_bases: &[String], with_notes: bool) -> Strin
     cmd
 }
 
-fn git_output(workspace: Option<&ffi::OsString>, args: &[&str]) -> Result<String, GithubError> {
+fn git_output(workspace: Option<&OsString>, args: &[&str]) -> Result<String, GithubError> {
     let dir = workspace.map_or_else(|| PathBuf::from("."), PathBuf::from);
     let out = capture::run_checked(capture::git(&dir).args(args), capture::DEFAULT_TIMEOUT)
         .map_err(GithubError::Git)?;
@@ -291,7 +295,7 @@ fn git_output(workspace: Option<&ffi::OsString>, args: &[&str]) -> Result<String
 
 pub(crate) fn resolve_tag(
     tag: &str,
-    workspace: Option<&ffi::OsString>,
+    workspace: Option<&OsString>,
 ) -> Result<String, GithubError> {
     if tag != "current" {
         return Ok(tag.to_owned());
@@ -310,7 +314,7 @@ pub(crate) fn resolve_tag(
 pub(crate) fn commit_notes(
     tag: &str,
     diff_paths: &[String],
-    workspace: Option<&ffi::OsString>,
+    workspace: Option<&OsString>,
 ) -> Result<String, GithubError> {
     let previous = git_output(
         workspace,
@@ -441,7 +445,7 @@ pub(crate) fn github_build_staging_with_notes(
 
 fn previous_release(
     gh: &Path,
-    workspace: Option<ffi::OsString>,
+    workspace: Option<OsString>,
 ) -> Result<(String, Vec<(String, u64)>), GithubError> {
     let mut cmd = scrubbed_command(gh, &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA], &[]);
     cmd.args([

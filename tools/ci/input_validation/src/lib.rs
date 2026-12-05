@@ -2,7 +2,9 @@
 
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::BTreeMap;
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
 
 /// The `PLATFORMS_ENV` constant.
 pub const PLATFORMS_ENV: &str = "DX_PLATFORMS";
@@ -33,14 +35,14 @@ pub const DEFAULT_PLATFORM: &str = "linux_x86_64";
 
 /// The `MatrixCheck` struct.
 pub struct MatrixCheck {
-    /// The `id` field.
-    pub id: &'static str,
     /// The `args` field.
     pub args: &'static [&'static str],
-    /// The `reports` field.
-    pub reports: &'static [&'static str],
+    /// The `id` field.
+    pub id: &'static str,
     /// The `passthrough` field.
     pub passthrough: bool,
+    /// The `reports` field.
+    pub reports: &'static [&'static str],
     /// The `timeout` field.
     pub timeout: u32,
 }
@@ -49,35 +51,35 @@ pub struct MatrixCheck {
 /// they share one Bazel analysis; its timeout is the four checks it replaced.
 pub const MATRIX_CHECKS: [MatrixCheck; 4] = [
     MatrixCheck {
-        id: "check",
         args: &["check"],
-        reports: &["sarif=check.sarif"],
+        id: "check",
         passthrough: true,
+        reports: &["sarif=check.sarif"],
         timeout: 120,
     },
     MatrixCheck {
-        id: "license-audit",
         args: &["license"],
-        reports: &[],
+        id: "license-audit",
         passthrough: false,
+        reports: &[],
         timeout: 30,
     },
     MatrixCheck {
-        id: "test",
         args: &["test", "--timings"],
+        id: "test",
+        passthrough: true,
         reports: &[
             "junit=junit.xml",
             "failures=failures.json",
             "results=results.json",
         ],
-        passthrough: true,
         timeout: 60,
     },
     MatrixCheck {
-        id: "build",
         args: &["build", "--timings"],
-        reports: &["failures=failures.json"],
+        id: "build",
         passthrough: true,
+        reports: &["failures=failures.json"],
         timeout: 60,
     },
 ];
@@ -119,16 +121,16 @@ fn platform_hint() -> String {
 }
 
 enum Json {
-    Null,
-    Bool,
-    Number,
-    Str(String),
     Array(Vec<Self>),
+    Bool,
+    Null,
+    Number,
     Object,
+    Str(String),
 }
 
 impl Json {
-    fn type_name(&self) -> &'static str {
+    const fn type_name(&self) -> &'static str {
         match self {
             Self::Null => "null",
             Self::Bool => "boolean",
@@ -141,19 +143,40 @@ impl Json {
 }
 
 struct Parser<'life_a> {
-    bytes: &'life_a [u8],
     at: usize,
+    bytes: &'life_a [u8],
 }
 
 impl Parser<'_> {
-    fn blanks(&mut self) {
-        while matches!(self.bytes.get(self.at), Some(b' ' | b'\t' | b'\n' | b'\r')) {
+    fn array(&mut self) -> Result<Json, String> {
+        self.eat(b'[')?;
+        let mut items = Vec::new();
+        self.blanks();
+        if self.bytes.get(self.at) == Some(&b']') {
             self.at += 1;
+            return Ok(Json::Array(items));
+        }
+        loop {
+            items.push(self.value()?);
+            self.blanks();
+            match self.bytes.get(self.at).copied() {
+                Some(b',') => self.at += 1,
+                Some(b']') => {
+                    self.at += 1;
+                    return Ok(Json::Array(items));
+                }
+                None | Some(_) => return self.fail("expected ',' or ']'"),
+            }
         }
     }
 
-    fn fail<T>(&self, what: &str) -> Result<T, String> {
-        Err(format!("{what} at position {}", self.at))
+    fn blanks(&mut self) {
+        while matches!(
+            self.bytes.get(self.at).copied(),
+            Some(b' ' | b'\t' | b'\n' | b'\r')
+        ) {
+            self.at += 1;
+        }
     }
 
     fn eat(&mut self, byte: u8) -> Result<(), String> {
@@ -161,42 +184,18 @@ impl Parser<'_> {
             self.at += 1;
             Ok(())
         } else {
-            self.fail(&format!("expected '{}'", byte as char))
+            self.fail(&format!("expected '{}'", char::from(byte)))
         }
     }
 
-    fn word(&mut self, word: &str, value: Json) -> Result<Json, String> {
-        if self
-            .bytes
-            .get(self.at..)
-            .is_some_and(|rest| rest.starts_with(word.as_bytes()))
-        {
-            self.at += word.len();
-            Ok(value)
-        } else {
-            self.fail("unexpected value")
-        }
-    }
-
-    fn value(&mut self) -> Result<Json, String> {
-        self.blanks();
-        match self.bytes.get(self.at) {
-            None => self.fail("unexpected end of input"),
-            Some(b'[') => self.array(),
-            Some(b'{') => self.object(),
-            Some(b'"') => Ok(Json::Str(self.string()?)),
-            Some(b't') => self.word("true", Json::Bool),
-            Some(b'f') => self.word("false", Json::Bool),
-            Some(b'n') => self.word("null", Json::Null),
-            Some(b'-' | b'0'..=b'9') => self.number(),
-            Some(_) => self.fail("unexpected character"),
-        }
+    fn fail<T>(&self, what: &str) -> Result<T, String> {
+        Err(format!("{what} at position {}", self.at))
     }
 
     fn number(&mut self) -> Result<Json, String> {
         let start = self.at;
         while matches!(
-            self.bytes.get(self.at),
+            self.bytes.get(self.at).copied(),
             Some(b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9')
         ) {
             self.at += 1;
@@ -209,6 +208,31 @@ impl Parser<'_> {
             Ok(Json::Number)
         } else {
             self.fail("invalid number")
+        }
+    }
+
+    fn object(&mut self) -> Result<Json, String> {
+        self.eat(b'{')?;
+        self.blanks();
+        if self.bytes.get(self.at) == Some(&b'}') {
+            self.at += 1;
+            return Ok(Json::Object);
+        }
+        loop {
+            self.blanks();
+            let _unused1 = self.string()?;
+            self.blanks();
+            self.eat(b':')?;
+            let _unused2 = self.value()?;
+            self.blanks();
+            match self.bytes.get(self.at).copied() {
+                Some(b',') => self.at += 1,
+                Some(b'}') => {
+                    self.at += 1;
+                    return Ok(Json::Object);
+                }
+                None | Some(_) => return self.fail("expected ',' or '}'"),
+            }
         }
     }
 
@@ -236,10 +260,10 @@ impl Parser<'_> {
                         b't' => out.push(b'\t'),
                         b'u' => {
                             let hex = self.bytes.get(self.at..self.at + 4).unwrap_or_default();
-                            let code = core::str::from_utf8(hex)
+                            let parsed = core::str::from_utf8(hex)
                                 .ok()
                                 .and_then(|text| u32::from_str_radix(text, 16).ok());
-                            let Some(code) = code else {
+                            let Some(code) = parsed else {
                                 return self.fail("invalid unicode escape");
                             };
                             self.at += 4;
@@ -256,58 +280,39 @@ impl Parser<'_> {
         }
     }
 
-    fn array(&mut self) -> Result<Json, String> {
-        self.eat(b'[')?;
-        let mut items = Vec::new();
+    fn value(&mut self) -> Result<Json, String> {
         self.blanks();
-        if self.bytes.get(self.at) == Some(&b']') {
-            self.at += 1;
-            return Ok(Json::Array(items));
-        }
-        loop {
-            items.push(self.value()?);
-            self.blanks();
-            match self.bytes.get(self.at) {
-                Some(b',') => self.at += 1,
-                Some(b']') => {
-                    self.at += 1;
-                    return Ok(Json::Array(items));
-                }
-                _ => return self.fail("expected ',' or ']'"),
-            }
+        match self.bytes.get(self.at).copied() {
+            None => self.fail("unexpected end of input"),
+            Some(b'[') => self.array(),
+            Some(b'{') => self.object(),
+            Some(b'"') => Ok(Json::Str(self.string()?)),
+            Some(b't') => self.word("true", Json::Bool),
+            Some(b'f') => self.word("false", Json::Bool),
+            Some(b'n') => self.word("null", Json::Null),
+            Some(b'-' | b'0'..=b'9') => self.number(),
+            Some(_) => self.fail("unexpected character"),
         }
     }
 
-    fn object(&mut self) -> Result<Json, String> {
-        self.eat(b'{')?;
-        self.blanks();
-        if self.bytes.get(self.at) == Some(&b'}') {
-            self.at += 1;
-            return Ok(Json::Object);
-        }
-        loop {
-            self.blanks();
-            let _unused1 = self.string()?;
-            self.blanks();
-            self.eat(b':')?;
-            let _unused2 = self.value()?;
-            self.blanks();
-            match self.bytes.get(self.at) {
-                Some(b',') => self.at += 1,
-                Some(b'}') => {
-                    self.at += 1;
-                    return Ok(Json::Object);
-                }
-                _ => return self.fail("expected ',' or '}'"),
-            }
+    fn word(&mut self, word: &str, value: Json) -> Result<Json, String> {
+        if self
+            .bytes
+            .get(self.at..)
+            .is_some_and(|rest| rest.starts_with(word.as_bytes()))
+        {
+            self.at += word.len();
+            Ok(value)
+        } else {
+            self.fail("unexpected value")
         }
     }
 }
 
 fn parse_json(text: &str) -> Result<Json, String> {
     let mut parser = Parser {
-        bytes: text.as_bytes(),
         at: 0,
+        bytes: text.as_bytes(),
     };
     let value = parser.value()?;
     parser.blanks();
@@ -339,9 +344,9 @@ pub fn validate_platforms(text: &str) -> Result<Vec<String>, String> {
         return Err(format!("{PLATFORMS_ENV} is an empty array. {hint}"));
     }
     let mut labels = Vec::new();
-    for item in &items {
+    for item in items {
         match item {
-            Json::Str(label) => labels.push(label.clone()),
+            Json::Str(label) => labels.push(label),
             other @ (Json::Null | Json::Bool | Json::Number | Json::Array(_) | Json::Object) => {
                 return Err(format!(
                     "{PLATFORMS_ENV} holds a JSON {}, not a platform label string. {hint}",
@@ -391,7 +396,7 @@ pub fn validate_deployables(text: &str) -> Result<Vec<String>, String> {
         return Err(format!("{DEPLOYABLES_ENV} is an empty array. {hint}"));
     }
     let mut labels: Vec<String> = Vec::new();
-    for item in &items {
+    for item in items {
         let Json::Str(label) = item else {
             return Err(format!(
                 "{DEPLOYABLES_ENV} holds a JSON {}, not a label string. {hint}",
@@ -425,12 +430,12 @@ pub fn validate_deployables(text: &str) -> Result<Vec<String>, String> {
                 "{DEPLOYABLES_ENV} holds '{label}', which is not a Bazel label like //pkg:name. {hint}"
             ));
         }
-        if labels.contains(label) {
+        if labels.contains(&label) {
             return Err(format!(
                 "{DEPLOYABLES_ENV} lists '{label}' twice. List every deployable once."
             ));
         }
-        labels.push(label.clone());
+        labels.push(label);
     }
     Ok(labels)
 }
@@ -480,7 +485,7 @@ pub fn validate_fuzz_time(text: &str) -> Result<(), String> {
 /// Returns an error when the operation fails.
 #[inline]
 pub fn validate_invocation(text: &str) -> Result<String, String> {
-    let valid = (1..=40).contains(&text.len())
+    let valid = (1_usize..=40_usize).contains(&text.len())
         && text
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-');
@@ -510,7 +515,7 @@ fn render_check(check: &MatrixCheck) -> String {
     )
 }
 
-fn or_none(text: &str) -> &str {
+const fn or_none(text: &str) -> &str {
     if text.is_empty() { "(none)" } else { text }
 }
 
@@ -519,7 +524,7 @@ fn or_none(text: &str) -> &str {
 /// # Errors
 /// Returns an error when the operation fails.
 #[inline]
-pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> {
+pub fn validate<F: Fn(&str) -> String>(get: F) -> Result<Validated, Vec<String>> {
     let platforms = validate_platforms(&get(PLATFORMS_ENV));
     let invocation = validate_invocation(&get(INVOCATION_ENV));
     let fuzz_time = validate_fuzz_time(&get(FUZZ_TIME_ENV));
@@ -528,9 +533,12 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> 
         BENCH_MAX_REGRESSION_ENV,
         "use 20",
     );
-    let (Ok(platforms), Ok(invocation), Ok(()), Ok(bench_max)) =
-        (&platforms, &invocation, &fuzz_time, &bench)
-    else {
+    let (Ok(platform_labels), Ok(invocation_id), Ok(()), Ok(bench_max)) = (
+        platforms.as_ref(),
+        invocation.as_ref(),
+        fuzz_time.clone(),
+        bench.as_ref(),
+    ) else {
         let errors = [
             platforms.err(),
             invocation.err(),
@@ -543,7 +551,7 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> 
         .into_iter()
         .map(|(name, runner)| format!("\"{name}\":\"{runner}\""))
         .collect();
-    let platform_list: Vec<&str> = platforms.iter().map(String::as_str).collect();
+    let platform_list: Vec<&str> = platform_labels.iter().map(String::as_str).collect();
     let timeout: u32 =
         MATRIX_CHECKS.iter().map(|check| check.timeout).sum::<u32>() + COVERAGE_TIMEOUT;
     let check_lines = MATRIX_CHECKS
@@ -551,14 +559,14 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> 
         .map(check_line)
         .collect::<Vec<_>>()
         .join("\n");
-    let suffix = if invocation.is_empty() {
+    let suffix = if invocation_id.is_empty() {
         String::new()
     } else {
-        format!("-{invocation}")
+        format!("-{invocation_id}")
     };
     let mut outputs = BTreeMap::new();
-    let platforms = quoted_list(&platform_list);
-    let _unused3 = outputs.insert("platforms".to_owned(), platforms.clone());
+    let platform_json = quoted_list(&platform_list);
+    let _unused3 = outputs.insert("platforms".to_owned(), platform_json.clone());
     let _unused4 = outputs.insert("runners".to_owned(), format!("{{{}}}", runners.join(",")));
     let _unused5 = outputs.insert(
         "checks".to_owned(),
@@ -579,9 +587,9 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> 
     let _unused8 = outputs.insert("artifact_suffix".to_owned(), suffix);
     let ids: Vec<&str> = MATRIX_CHECKS.iter().map(|check| check.id).collect();
     let summary = vec![
-        format!("{PLATFORMS_ENV} {platforms}"),
+        format!("{PLATFORMS_ENV} {platform_json}"),
         format!("checks {}", ids.join(",")),
-        format!("{INVOCATION_ENV} {}", or_none(invocation)),
+        format!("{INVOCATION_ENV} {}", or_none(invocation_id)),
         format!("{BENCH_MAX_REGRESSION_ENV} {}", or_none(bench_max)),
     ];
     Ok(Validated { outputs, summary })

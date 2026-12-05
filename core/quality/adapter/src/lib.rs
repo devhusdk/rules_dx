@@ -1,5 +1,7 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
 use line_index::LineIndex;
 use quality_result::proto::{self, Diagnostic, Severity};
 
@@ -221,7 +223,7 @@ fn column_step(seen: u64, ch: char, encoding: ColumnEncoding) -> u64 {
             let w = if width == 0 { 8 } else { u64::from(width) };
             (seen / w + 1) * w
         }
-        ColumnEncoding::Scalars | ColumnEncoding::ScalarsTabs { width: _ } => seen + 1,
+        ColumnEncoding::Scalars | ColumnEncoding::ScalarsTabs { .. } => seen + 1,
     }
 }
 

@@ -31,7 +31,7 @@ public class Circle implements Shape {
    *
    * @param radius the radius, never negative
    */
-  public Circle(double radius) {
+  public Circle(final double radius) {
     this.radius = radius;
   }
 
@@ -47,7 +47,7 @@ public class Circle implements Shape {
    * @return the scaled circle
    * @throws IllegalArgumentException if the factor is negative
    */
-  public Circle scale(double factor) {
+  public Circle scale(final double factor) {
     if (factor < 0) {
       throw new IllegalArgumentException("negative");
     }
@@ -61,7 +61,7 @@ public class Circle implements Shape {
    * @param vertical the second factor
    * @return the scaled circle
    */
-  public Circle scale(double horizontal, double vertical) {
+  public Circle scale(final double horizontal, final double vertical) {
     return new Circle(radius * horizontal * vertical);
   }
 
@@ -75,7 +75,7 @@ public class Circle implements Shape {
     // Nothing to do.
   }
 
-  private double secret(double value) {
+  private double secret(final double value) {
     return value * value;
   }
 }

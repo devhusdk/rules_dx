@@ -3,7 +3,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use crate::{GenerationId, SETUPS_DIR_NAME, read_current_pair};
+use crate::{GenerationId, SETUPS_DIR_NAME, SetupPair, read_current_pair};
 use dx_atomic_fs::commit::{LockError, ManagedRoot, acquire_commit_lock};
 use dx_atomic_fs::lease::{self, GenerationUse};
 
@@ -22,10 +22,10 @@ pub(crate) fn map_lock_error(error: LockError) -> Failure {
 /// `PruneOutcome`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PruneOutcome {
-    /// Removed setup records.
-    pub removed_setup_records: Vec<String>,
     /// Removed generations.
     pub removed_generations: Vec<GenerationView>,
+    /// Removed setup records.
+    pub removed_setup_records: Vec<String>,
     /// Skipped leased generations.
     pub skipped_leased_generations: Vec<GenerationView>,
 }
@@ -64,21 +64,40 @@ pub fn apply_plan_with_timeout(
         acquire_commit_lock(&ManagedRoot::new(dx_dir.clone()), timeout).map_err(map_lock_error)?;
     let live = collect_inventory(workspace_root, &[], &[])?;
     let live_current = live.current_hex;
-    let live_pair = match read_current_pair(workspace_root) {
-        Ok(pair) => pair,
-        Err(e) => {
-            return Err(Failure::CurrentInvalid {
-                reason: e.to_string(),
-            });
-        }
-    };
+    let live_pair = read_current_pair(workspace_root).map_err(|e| Failure::CurrentInvalid {
+        reason: e.to_string(),
+    })?;
     let mut outcome = PruneOutcome::default();
+    prune_setup_records(&dx_dir, plan, live_current.as_deref(), &mut outcome)?;
+    prune_generations(&dx_dir, plan, live_pair.as_ref(), &mut outcome)?;
+    outcome.removed_setup_records.sort();
+    outcome.removed_generations.sort_by(|left, right| {
+        left.kind
+            .dir_name()
+            .cmp(right.kind.dir_name())
+            .then_with(|| left.hex.cmp(&right.hex))
+    });
+    outcome.skipped_leased_generations.sort_by(|left, right| {
+        left.kind
+            .dir_name()
+            .cmp(right.kind.dir_name())
+            .then_with(|| left.hex.cmp(&right.hex))
+    });
+    Ok(outcome)
+}
+
+fn prune_setup_records(
+    dx_dir: &Path,
+    plan: &PrunePlan,
+    live_current: Option<&str>,
+    outcome: &mut PruneOutcome,
+) -> Result<(), Failure> {
     let setups_dir = dx_dir.join(SETUPS_DIR_NAME);
     for hex in &plan.prune_setup_records {
         if GenerationId::new(hex).is_err() {
             continue;
         }
-        if live_current.as_deref() == Some(hex.as_str()) {
+        if live_current == Some(hex.as_str()) {
             continue;
         }
         let record = setups_dir.join(hex);
@@ -96,6 +115,15 @@ pub fn apply_plan_with_timeout(
         })?;
         outcome.removed_setup_records.push(hex.clone());
     }
+    Ok(())
+}
+
+fn prune_generations(
+    dx_dir: &Path,
+    plan: &PrunePlan,
+    live_pair: Option<&SetupPair>,
+    outcome: &mut PruneOutcome,
+) -> Result<(), Failure> {
     let mut live_referenced: Vec<(GenerationUse, String)> = Vec::new();
     if let Some(pair) = live_pair {
         live_referenced.push((
@@ -110,11 +138,11 @@ pub fn apply_plan_with_timeout(
         }
         if live_referenced
             .iter()
-            .any(|(kind, hex)| *kind == generation.kind && *hex == generation.hex)
+            .any(|entry| entry.0 == generation.kind && entry.1 == generation.hex)
         {
             continue;
         }
-        let lease = match lease::try_acquire_exclusive(&dx_dir, generation.kind, &generation.hex) {
+        let lease = match lease::try_acquire_exclusive(dx_dir, generation.kind, &generation.hex) {
             Ok(Some(lease)) => lease,
             Ok(None) => {
                 outcome.skipped_leased_generations.push(generation.clone());
@@ -148,26 +176,15 @@ pub fn apply_plan_with_timeout(
         drop(lease);
         outcome.removed_generations.push(generation.clone());
     }
-    outcome.removed_setup_records.sort();
-    outcome.removed_generations.sort_by(|left, right| {
-        left.kind
-            .dir_name()
-            .cmp(right.kind.dir_name())
-            .then_with(|| left.hex.cmp(&right.hex))
-    });
-    outcome.skipped_leased_generations.sort_by(|left, right| {
-        left.kind
-            .dir_name()
-            .cmp(right.kind.dir_name())
-            .then_with(|| left.hex.cmp(&right.hex))
-    });
-    Ok(outcome)
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::prune::fixtures::*;
+    use crate::prune::fixtures::{
+        digest, generation, record, setup_pair, two_record_workspace, workspace_of,
+    };
     use crate::prune::inventory::collect_inventory;
     use crate::prune::planning::{PruneInputs, plan_prune};
     use dx_path::state;
@@ -187,16 +204,13 @@ mod tests {
         let root = scratch.path().to_path_buf();
         let workspace = workspace_of(&root);
         let inventory = collect_inventory(&workspace, &[], &[]).expect("collect");
-        assert_eq!(
-            inventory.records,
-            [] as [crate::prune::records::SetupRecordView; 0]
-        );
-        assert_eq!(inventory.generations, [] as [GenerationView; 0]);
+        assert!(inventory.records.is_empty());
+        assert!(inventory.generations.is_empty());
         assert_eq!(inventory.current_hex, None);
-        assert_eq!(inventory.unmanaged_names, [] as [String; 0]);
+        assert!(inventory.unmanaged_names.is_empty());
         let plan = inventory.plan();
-        assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
+        assert!(plan.prune_setup_records.is_empty());
+        assert!(plan.prune_generations.is_empty());
         let outcome = apply_plan(&workspace, &plan).expect("apply empty");
         assert_eq!(outcome, PruneOutcome::default());
         dx_atomic_fs::discard_dir(&root);
@@ -217,7 +231,7 @@ mod tests {
         fs::write(&current, "not a symlink").expect("file pointer");
         assert!(matches!(
             collect_inventory(&workspace, &[], &[]),
-            Err(Failure::CurrentInvalid { reason: _ })
+            Err(Failure::CurrentInvalid { .. })
         ));
         let plan = PrunePlan {
             prune_setup_records: Vec::new(),
@@ -230,7 +244,7 @@ mod tests {
         };
         assert!(matches!(
             apply_plan(&workspace, &plan),
-            Err(Failure::CurrentInvalid { reason: _ })
+            Err(Failure::CurrentInvalid { .. })
         ));
         dx_atomic_fs::discard_dir(&root);
     }
@@ -302,7 +316,7 @@ mod tests {
         assert_eq!(plan.prune_setup_records, vec![crate::setup_hex(&first)]);
         crate::commit_pair(&workspace, &first).expect("reselect first");
         let outcome = apply_plan(&workspace, &plan).expect("apply");
-        assert_eq!(outcome.removed_setup_records, [] as [String; 0]);
+        assert!(outcome.removed_setup_records.is_empty());
         assert_eq!(read_current_pair(&workspace).expect("read"), Some(first));
         dx_atomic_fs::discard_dir(&root);
     }
@@ -334,7 +348,7 @@ mod tests {
         assert_eq!(plan.prune_generations.len(), 2);
         let outcome = apply_plan(&workspace, &plan).expect("apply");
         assert_eq!(outcome.removed_setup_records, vec![stale_hex]);
-        assert_eq!(outcome.removed_generations, [] as [GenerationView; 0]);
+        assert!(outcome.removed_generations.is_empty());
         assert!(
             state::local_dir(&workspace)
                 .join("environments")
@@ -395,8 +409,8 @@ mod tests {
             .spawn()
             .expect("spawn the leasing reader");
         wait_for(&workspace.join("child-ready"), "child ready");
-        let plan = collect_inventory(&workspace, &[], &[]).expect("collect");
-        let plan = plan.plan();
+        let inventory = collect_inventory(&workspace, &[], &[]).expect("collect");
+        let plan = inventory.plan();
         assert!(
             plan.prune_generations
                 .iter()
@@ -421,13 +435,10 @@ mod tests {
         .expect("lease path");
         dx_test_wait::lock_free(&lease, Duration::from_secs(30))
             .expect("the reader's lease comes free");
-        let outcome = apply_plan(&workspace, &plan).expect("re-apply");
-        assert_eq!(
-            outcome.skipped_leased_generations,
-            [] as [GenerationView; 0]
-        );
-        assert_eq!(outcome.removed_generations.len(), 1);
-        assert_eq!(outcome.removed_generations[0].hex, stale_gen);
+        let reapplied = apply_plan(&workspace, &plan).expect("re-apply");
+        assert!(reapplied.skipped_leased_generations.is_empty());
+        assert_eq!(reapplied.removed_generations.len(), 1);
+        assert_eq!(reapplied.removed_generations[0].hex, stale_gen);
         assert!(!stale_dir.exists(), "the released generation prunes");
         dx_atomic_fs::discard_dir(&root);
     }
@@ -443,7 +454,7 @@ mod tests {
         let workspace = workspace_of(&root);
         let dx_dir = state::local_dir(&workspace);
         fs::create_dir_all(&dx_dir).expect("dx dir");
-        let _held = acquire_commit_lock(&ManagedRoot::new(dx_dir), Duration::from_secs(10))
+        let held = acquire_commit_lock(&ManagedRoot::new(dx_dir), Duration::from_secs(10))
             .expect("hold commit lock");
         let plan = PrunePlan {
             prune_setup_records: Vec::new(),
@@ -456,7 +467,7 @@ mod tests {
         };
         let error =
             apply_plan_with_timeout(&workspace, &plan, Duration::from_millis(1)).unwrap_err();
-        assert!(matches!(error, Failure::Busy { path: _, holder: _ }));
+        assert!(matches!(error, Failure::Busy { .. }));
         let pid = format!("pid {}", process::id());
         let text = error.to_string();
         assert!(text.contains(&pid), "{text}");
@@ -464,7 +475,7 @@ mod tests {
             text.ends_with("wait for it to finish, then retry"),
             "{text}"
         );
-        drop(_held);
+        drop(held);
         dx_atomic_fs::discard_dir(&root);
     }
 
@@ -479,7 +490,7 @@ mod tests {
         let missing = root.join("no-such-dir");
         assert!(matches!(
             collect_inventory(&missing, &[], &[]),
-            Err(Failure::WorkspaceRoot { path: _ })
+            Err(Failure::WorkspaceRoot { .. })
         ));
         let plan = PrunePlan {
             prune_setup_records: Vec::new(),
@@ -492,7 +503,7 @@ mod tests {
         };
         assert!(matches!(
             apply_plan(&missing, &plan),
-            Err(Failure::WorkspaceRoot { path: _ })
+            Err(Failure::WorkspaceRoot { .. })
         ));
         dx_atomic_fs::discard_dir(&root);
     }

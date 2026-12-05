@@ -109,19 +109,15 @@ impl error::Error for RubygemsError {
             Self::Io(ref source) => Some(source),
             Self::Run(ref source) => Some(source),
             Self::NameMismatch {
-                found: _,
-                target: _,
+                ..
             }
             | Self::Refused(_)
-            | Self::NoDataArchive { gem: _ }
+            | Self::NoDataArchive { .. }
             | Self::FileListMismatch {
-                missing: _,
-                extra: _,
+                ..
             }
             | Self::GemFailed {
-                step: _,
-                status: _,
-                lines: _,
+                ..
             } => None,
         }
     }
@@ -448,8 +444,7 @@ mod tests {
             matches!(
                 wrong,
                 RubygemsError::NameMismatch {
-                    found: _,
-                    target: _
+                    ..
                 }
             ),
             "{wrong:?}"
@@ -534,7 +529,7 @@ mod tests {
         fs::write(&gem, outer.finish_tar().expect("tar")).expect("gem");
         let error_inner = gem_file_list(&gem).expect_err("no data archive");
         assert!(
-            matches!(error_inner, RubygemsError::NoDataArchive { gem: _ }),
+            matches!(error_inner, RubygemsError::NoDataArchive { .. }),
             "{error_inner:?}"
         );
         assert!(
@@ -640,8 +635,7 @@ mod tests {
             matches!(
                 error,
                 RubygemsError::FileListMismatch {
-                    missing: _,
-                    extra: _
+                    ..
                 }
             ),
             "{error:?}"
@@ -660,9 +654,7 @@ mod tests {
             matches!(
                 error_next,
                 RubygemsError::GemFailed {
-                    step: _,
-                    status: _,
-                    lines: _
+                    ..
                 }
             ),
             "{error_next:?}"

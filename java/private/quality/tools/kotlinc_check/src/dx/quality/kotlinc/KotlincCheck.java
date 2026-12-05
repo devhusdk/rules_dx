@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -42,6 +43,19 @@ public final class KotlincCheck {
   private static final Pattern NAMED =
       Pattern.compile("^\\[([A-Z][A-Z0-9_]*)\\] (.*)$", Pattern.DOTALL);
 
+  /** The request keys {@link #check} accepts. */
+  private static final Set<String> KEYS =
+      Set.of(
+          "source",
+          "srcjar",
+          "classpath",
+          "compiler",
+          "plugin",
+          "pluginopt",
+          "friend",
+          "kotlincopt",
+          "module");
+
   private KotlincCheck() {}
 
   /**
@@ -53,70 +67,27 @@ public final class KotlincCheck {
    * kotlincopt} and {@code module}; they may repeat.
    */
   public static String check(final List<String> request) throws IOException {
-    final List<String> sources = new ArrayList<>();
-    final List<String> srcjars = new ArrayList<>();
-    final List<String> classpath = new ArrayList<>();
-    final List<String> compiler = new ArrayList<>();
-    final List<String> plugins = new ArrayList<>();
-    final List<String> pluginOptions = new ArrayList<>();
-    final List<String> friends = new ArrayList<>();
-    final List<String> options = new ArrayList<>();
-    String module = null;
-    for (final String line : request) {
-      if (line.isEmpty()) {
-        continue;
-      }
-      final int split = line.indexOf('=');
-      if (split < 0) {
-        throw new IOException("malformed request line: " + line);
-      }
-      final String value = line.substring(split + 1);
-      switch (line.substring(0, split)) {
-        case "source":
-          sources.add(value);
-          break;
-        case "srcjar":
-          srcjars.add(value);
-          break;
-        case "classpath":
-          classpath.add(value);
-          break;
-        case "compiler":
-          compiler.add(value);
-          break;
-        case "plugin":
-          plugins.add(value);
-          break;
-        case "pluginopt":
-          pluginOptions.add(value);
-          break;
-        case "friend":
-          friends.add(value);
-          break;
-        case "kotlincopt":
-          options.add(value);
-          break;
-        case "module":
-          module = value;
-          break;
-        default:
-          throw new IOException("unknown request key: " + line.substring(0, split));
-      }
-    }
+    final Map<String, List<String>> values = Diagnostics.parseRequest(request, KEYS);
+    final List<String> sources = values.getOrDefault("source", List.of());
+    final List<String> classpath = values.getOrDefault("classpath", List.of());
+    final List<String> compiler = values.getOrDefault("compiler", List.of());
+    final List<String> plugins = values.getOrDefault("plugin", List.of());
+    final List<String> pluginOptions = values.getOrDefault("pluginopt", List.of());
+    final List<String> friends = values.getOrDefault("friend", List.of());
+    final List<String> options = values.getOrDefault("kotlincopt", List.of());
+    final List<String> modules = values.getOrDefault("module", List.of());
+    final String module = modules.isEmpty() ? null : modules.get(modules.size() - 1);
     if (compiler.isEmpty()) {
       throw new IOException("request has no compiler= jars");
     }
     final Path work = Files.createTempDirectory("kotlinc_check");
     try {
       final Path classes = Files.createDirectory(work.resolve("classes"));
-      final List<String> inputs = new ArrayList<>(sources);
       final Map<String, String> names = new LinkedHashMap<>();
-      int index = 0;
-      for (final String srcjar : srcjars) {
-        final Path extracted = Files.createDirectory(work.resolve("srcjar" + index));
-        index++;
-        inputs.addAll(Diagnostics.extract(srcjar, extracted, names, ".kt", ".kts", ".java"));
-      }
+      final List<String> inputs = new ArrayList<>(sources);
+      inputs.addAll(
+          Diagnostics.extractAll(
+              values.getOrDefault("srcjar", List.of()), work, names, ".kt", ".kts", ".java"));
       final List<String> args = new ArrayList<>(options);
       args.addAll(List.of("-no-stdlib", "-no-reflect", "-d", classes.toString()));
       args.add("-Xrender-internal-diagnostic-names");
@@ -205,6 +176,25 @@ public final class KotlincCheck {
     return out.toString();
   }
 
+  /** The severity of a kotlinc message kind, or null when the kind is not a diagnostic. */
+  private static String severityOf(final String kind) {
+    switch (kind) {
+      case "ERROR":
+      case "EXCEPTION":
+        return "error";
+      case "WARNING":
+      case "STRONG_WARNING":
+        return "warning";
+      case "INFO":
+        return "note";
+      default:
+        return null; // LOGGING and OUTPUT are not diagnostics.
+    }
+  }
+
+  /** A diagnostic position: the file, and the 1-based line and column, or none. */
+  private record Position(String file, long line, long column) {}
+
   /** The reflective {@code MessageCollector} that records every diagnostic. */
   private static final class Collector implements InvocationHandler {
     /** The entries. */
@@ -246,55 +236,48 @@ public final class KotlincCheck {
     }
 
     private void record(final Object... args) throws ReflectiveOperationException {
-      final String kind = String.valueOf(args[0]);
-      final String severity;
-      switch (kind) {
-        case "ERROR":
-        case "EXCEPTION":
-          severity = "error";
-          break;
-        case "WARNING":
-        case "STRONG_WARNING":
-          severity = "warning";
-          break;
-        case "INFO":
-          severity = "note";
-          break;
-        default:
-          return; // LOGGING and OUTPUT are not diagnostics.
+      final String severity = severityOf(String.valueOf(args[0]));
+      if (severity == null) {
+        return;
       }
       if (Objects.equals(severity, "error")) {
         errors = true;
       }
       String message = String.valueOf(args[1]);
-      String file = "";
-      long line = 0;
-      long column = 0;
-      final Object location = args[2];
-      if (location != null) {
-        final Class<?> type = location.getClass();
-        final String path = (String) type.getMethod("getPath").invoke(location);
-        final long lineNumber = ((Number) type.getMethod("getLine").invoke(location)).longValue();
-        final long columnNumber =
-            ((Number) type.getMethod("getColumn").invoke(location)).longValue();
-        if (path != null && lineNumber > 0 && columnNumber > 0) {
-          file = names.getOrDefault(path, relative(path));
-          line = lineNumber;
-          column = columnNumber;
-        }
-      }
+      final Position where = position(args[2]);
       String code = GENERIC_CODE;
       final Matcher named = NAMED.matcher(message);
       if (named.matches()) {
         code = named.group(1);
         message = named.group(2);
       } else if (Objects.equals(severity, "error")
-          && file.isEmpty()
+          && where.file().isEmpty()
           && message.contains("-Werror")) {
         code = WERROR_CODE;
       }
       entries.add(
-          new Entry(file, line, column, severity, code, Diagnostics.stable(message, names)));
+          new Entry(
+              where.file(),
+              where.line(),
+              where.column(),
+              severity,
+              code,
+              Diagnostics.stable(message, names)));
+    }
+
+    private Position position(final Object location) throws ReflectiveOperationException {
+      if (location == null) {
+        return new Position("", 0, 0);
+      }
+      final Class<?> type = location.getClass();
+      final String path = (String) type.getMethod("getPath").invoke(location);
+      final long lineNumber = ((Number) type.getMethod("getLine").invoke(location)).longValue();
+      final long columnNumber =
+          ((Number) type.getMethod("getColumn").invoke(location)).longValue();
+      if (path == null || lineNumber <= 0 || columnNumber <= 0) {
+        return new Position("", 0, 0);
+      }
+      return new Position(names.getOrDefault(path, relative(path)), lineNumber, columnNumber);
     }
   }
 

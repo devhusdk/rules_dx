@@ -24,20 +24,20 @@ fn column_encoding(tool: &str) -> ColumnEncoding {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Log {
-    tool: String,
-    exit: i32,
     diagnostics: Vec<Diagnostic>,
+    exit: i32,
+    tool: String,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Diagnostic {
+    code: String,
+    column: u64,
     file: String,
     line: u64,
-    column: u64,
-    severity: String,
-    code: String,
     message: String,
+    severity: String,
 }
 
 /// The check name in a leading `[Name]` of an Error Prone (javac) or wartremover (scalac, `[wartremover:Name]`) message.
@@ -77,8 +77,8 @@ pub fn parse_jvm_diagnostics(
         ));
     }
     let log: Log = serde_json::from_slice(bytes).map_err(|err| ParseError::Json {
-        tool,
         detail: err.to_string(),
+        tool,
     })?;
     if log.tool != tool {
         return Err(ParseError::shape(tool, format!("log tool {:?}", log.tool)));
@@ -166,7 +166,7 @@ mod tests {
     fn entry(file: &str, line: u64, severity: &str, code: &str) -> String {
         format!(
             r#"{{"file":"{file}","line":{line},"column":{},"severity":"{severity}","code":"{code}","message":"m"}}"#,
-            if line == 0 { 0 } else { 3 }
+            if line == 0 { 0i32 } else { 3i32 }
         )
     }
 
@@ -250,9 +250,9 @@ mod tests {
         assert_eq!(
             shape,
             [
-                (4, "compiler.err.x", ToolSeverity::Error),
-                (5, "compiler.warn.y", ToolSeverity::Warning),
-                (6, "compiler.note.z", ToolSeverity::Info),
+                (4u64, "compiler.err.x", ToolSeverity::Error),
+                (5u64, "compiler.warn.y", ToolSeverity::Warning),
+                (6u64, "compiler.note.z", ToolSeverity::Info),
             ]
         );
         assert_eq!(found[0].finding.start.column, 3);
@@ -288,9 +288,9 @@ mod tests {
         let actual = parse_jvm_diagnostics("javac", &log(0, ""), Some(0i32), &[]).unwrap();
         assert!(actual.is_empty(), "{actual:?}");
         let body = entry("gen/B.java", 2, "warning", "compiler.warn.y");
-        let actual =
+        let kept =
             parse_jvm_diagnostics("javac", &log(0, &body), Some(0i32), &["j/A.java"]).unwrap();
-        assert!(actual.is_empty(), "{actual:?}");
+        assert!(kept.is_empty(), "{kept:?}");
     }
 
     #[test]

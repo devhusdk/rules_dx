@@ -32,13 +32,13 @@ pub fn parse_markdown_findings(
     ];
     if code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {}: findings exist only on exit 0", code_name(code)),
+            tool: TOOL,
         });
     }
     let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let mut findings = Vec::new();
     for raw in text.lines() {
@@ -47,19 +47,19 @@ pub fn parse_markdown_findings(
             continue;
         }
         let parsed: MarkdownLine = serde_json::from_str(line).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
         if !KINDS.contains(&parsed.kind.as_str()) {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("unknown finding kind {:?}", parsed.kind),
+                tool: TOOL,
             });
         }
         if parsed.line == 0 {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("zero line for {}", parsed.kind),
+                tool: TOOL,
             });
         }
         let checked = known(TOOL, files, &parsed.path)?;
@@ -105,10 +105,10 @@ mod tests {
             (TextPosition { line: 3, column: 1 }, None)
         );
         assert_eq!(findings[1].finding.rule_id, "unclosed-code-fence");
-        let actual = &findings[0].finding.suggestions;
-        assert!(actual.is_empty(), "{actual:?}");
-        let actual = parse_markdown_findings(b"\n", Some(0i32), &["doc/guide.md"]).expect("parsed");
-        assert!(actual.is_empty(), "{actual:?}");
+        let suggestions = &findings[0].finding.suggestions;
+        assert!(suggestions.is_empty(), "{suggestions:?}");
+        let blank = parse_markdown_findings(b"\n", Some(0i32), &["doc/guide.md"]).expect("parsed");
+        assert!(blank.is_empty(), "{blank:?}");
     }
 
     #[test]

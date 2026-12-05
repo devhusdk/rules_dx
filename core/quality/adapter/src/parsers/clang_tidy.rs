@@ -5,8 +5,8 @@ use super::common::{FileFinding, ParseError, finding, lines, missing, require_fi
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 fn is_count_trailer(line: &str) -> bool {
-    let line = line.trim_end();
-    let Some((counts, rest)) = line.split_once(" generated") else {
+    let trimmed = line.trim_end();
+    let Some((counts, rest)) = trimmed.split_once(" generated") else {
         return false;
     };
     let target_ok = rest == "."
@@ -41,21 +41,21 @@ fn checked_file<'input>(files: &[&'input str], path: &str) -> Option<&'input str
     if !is_absolute(path) {
         return None;
     }
-    let path = path.replace('\\', "/");
+    let normalized = path.replace('\\', "/");
     files
         .iter()
         .copied()
-        .find(|f| !f.starts_with('/') && path.ends_with(&format!("/{}", f.replace('\\', "/"))))
+        .find(|f| !f.starts_with('/') && normalized.ends_with(&format!("/{}", f.replace('\\', "/"))))
 }
 
 /// Whether a diagnostic path lies outside the sources a user writes: an external
 /// repository, or a generated output (moc, qrc, cxx bridge headers). A header under
 /// `_virtual_includes` is a copy of a user's own header, so it stays reported.
 fn outside_user_sources(path: &str) -> bool {
-    let path = path.replace('\\', "/");
-    let components: Vec<&str> = path.split('/').filter(|c| !c.is_empty()).collect();
+    let normalized = path.replace('\\', "/");
+    let components: Vec<&str> = normalized.split('/').filter(|c| !c.is_empty()).collect();
     // An absolute path is classified by its part below `execroot/<workspace>/`.
-    let exec = if is_absolute(&path) {
+    let exec = if is_absolute(&normalized) {
         match components.iter().position(|c| *c == "execroot") {
             Some(at) => components.get(at + 2..).unwrap_or_default(),
             None => return false,
@@ -89,31 +89,31 @@ pub fn parse_clang_tidy(
         if include_entry(line).is_some() {
             continue;
         }
-        if let Some((path, line_no, column, severity, message)) = diagnostic(line) {
+        if let Some((path, line_no, column, raw_severity, raw_message)) = diagnostic(line) {
             seen = true;
-            let Some(severity) = severity else {
+            let Some(severity) = raw_severity else {
                 continue;
             };
-            let path = path.strip_prefix("./").unwrap_or(path);
-            let (message, rule_id) = split_rule(message.trim());
+            let relative = path.strip_prefix("./").unwrap_or(path);
+            let (message, rule_id) = split_rule(raw_message.trim());
             let escalated = rule_id.ends_with(",-warnings-as-errors");
-            let rule_id = rule_id
+            let plain_rule = rule_id
                 .strip_suffix(",-warnings-as-errors")
                 .map(str::to_owned)
                 .unwrap_or(rule_id);
-            let Some(file) = checked_file(files, path) else {
+            let Some(file) = checked_file(files, relative) else {
                 if severity == ToolSeverity::Error && !escalated {
                     return Err(ParseError::Incomplete {
-                        tool: TOOL,
                         detail: format!("compile error in an unchecked file: {line}"),
+                        tool: TOOL,
                     });
                 }
-                if outside_user_sources(path) {
+                if outside_user_sources(relative) {
                     continue;
                 }
                 return Err(ParseError::UnknownFile {
+                    path: relative.to_owned(),
                     tool: TOOL,
-                    path: path.to_owned(),
                 });
             };
             if message.is_empty() {
@@ -122,7 +122,7 @@ pub fn parse_clang_tidy(
             findings.push(finding(
                 TOOL,
                 file,
-                rule_id,
+                plain_rule,
                 message,
                 severity,
                 TextPosition {
@@ -233,7 +233,7 @@ mod tests {
         let text = "src/other.c:3:5: error: parameter 'x' is unused [misc-unused-parameters,-warnings-as-errors]\n";
         assert!(matches!(
             parse_clang_tidy(text.as_bytes(), Some(1i32), &["a.c"]),
-            Err(ParseError::UnknownFile { tool: _, path: _ })
+            Err(ParseError::UnknownFile { .. })
         ));
     }
 
@@ -286,9 +286,10 @@ mod tests {
         assert_eq!(found[0].finding.start.line, 12);
         assert_eq!(found[0].finding.start.column, 3);
         let clean = "warning: unknown argument ignored in clang-cl: '-std=c++17' [clang-diagnostic-unknown-argument]\n1 warning generated.\n";
-        assert_eq!(
-            parse_clang_tidy(clean.as_bytes(), Some(0_i32), &[file]).expect("parsed"),
-            [] as [parsers::common::FileFinding; 0]
+        assert!(
+            parse_clang_tidy(clean.as_bytes(), Some(0_i32), &[file])
+                .expect("parsed")
+                .is_empty()
         );
         for unplaced in [
             "error: unknown argument: '-foo' [clang-diagnostic-error]\n",
@@ -342,10 +343,10 @@ mod tests {
         let files = ["x.c"];
         assert!(matches!(
             parse_clang_tidy(DIRTY.as_bytes(), Some(0i32), &files),
-            Err(ParseError::UnknownFile { tool: _, path: _ })
+            Err(ParseError::UnknownFile { .. })
         ));
         let header = "/sdk/Headers/CoreFoundation.h:12:10: error: 'stdarg.h' file not found [clang-diagnostic-error]\n";
-        let Err(ParseError::Incomplete { detail, tool: _ }) =
+        let Err(ParseError::Incomplete { detail, .. }) =
             parse_clang_tidy(header.as_bytes(), Some(1i32), &files)
         else {
             panic!("an error in an unchecked header fails as incomplete");
@@ -416,7 +417,7 @@ mod tests {
             assert!(
                 matches!(
                     parse_clang_tidy(unknown.as_bytes(), Some(0i32), &[file]),
-                    Err(ParseError::UnknownFile { tool: _, path: _ })
+                    Err(ParseError::UnknownFile { .. })
                 ),
                 "{unknown}"
             );

@@ -16,37 +16,37 @@ pub struct FileFinding {
 /// A tool report that could not be parsed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ParseError {
+    /// The analysis was incomplete.
+    #[error("{tool} analysis was incomplete: {detail}")]
+    Incomplete {
+        /// What went wrong.
+        detail: String,
+        /// The tool id.
+        tool: &'static str,
+    },
     /// The report is not valid JSON.
     #[error("{tool} output is not the pinned JSON grammar: {detail}")]
     Json {
-        /// The tool id.
-        tool: &'static str,
         /// What went wrong.
         detail: String,
+        /// The tool id.
+        tool: &'static str,
     },
     /// The report is outside the pinned grammar.
     #[error("{tool} output is outside the pinned grammar: {detail}")]
     Shape {
-        /// The tool id.
-        tool: &'static str,
         /// What went wrong.
         detail: String,
-    },
-    /// The analysis was incomplete.
-    #[error("{tool} analysis was incomplete: {detail}")]
-    Incomplete {
         /// The tool id.
         tool: &'static str,
-        /// What went wrong.
-        detail: String,
     },
     /// A file was not among the checked files.
     #[error("{tool} reported an unchecked file: {path}")]
     UnknownFile {
-        /// The tool id.
-        tool: &'static str,
         /// The unchecked path.
         path: String,
+        /// The tool id.
+        tool: &'static str,
     },
     /// The vale config is unusable.
     #[error("vale needs a usable config: {detail}")]
@@ -59,8 +59,8 @@ pub enum ParseError {
 impl ParseError {
     pub(super) fn shape(tool: &'static str, detail: impl Into<String>) -> Self {
         Self::Shape {
-            tool,
             detail: detail.into(),
+            tool,
         }
     }
 }
@@ -101,8 +101,8 @@ pub(super) fn known<'input>(
         .find(|file| same_drive_path(file, path))
         .copied()
         .ok_or_else(|| ParseError::UnknownFile {
-            tool,
             path: path.to_owned(),
+            tool,
         })
 }
 
@@ -121,12 +121,12 @@ pub(super) fn known_relative<'input>(
         .iter()
         .copied()
         .find(|file| {
-            let file = Path::new(file);
-            file == wanted || file.strip_prefix(cwd).is_ok_and(|rest| rest == wanted)
+            let candidate = Path::new(file);
+            candidate == wanted || candidate.strip_prefix(cwd).is_ok_and(|rest| rest == wanted)
         })
         .ok_or_else(|| ParseError::UnknownFile {
-            tool,
             path: path.to_owned(),
+            tool,
         })
 }
 
@@ -141,8 +141,8 @@ pub(super) fn known_spelled<'input>(
         .copied()
         .find(|file| dx_path::posix(Path::new(file)) == wanted)
         .ok_or_else(|| ParseError::UnknownFile {
-            tool,
             path: path.to_owned(),
+            tool,
         })
 }
 
@@ -181,8 +181,8 @@ pub(super) fn known_lexical<'input>(
         .copied()
         .find(|file| valid && Path::new(file) == clean)
         .ok_or_else(|| ParseError::UnknownFile {
-            tool,
             path: path.to_owned(),
+            tool,
         })
 }
 
@@ -214,8 +214,8 @@ pub(super) fn located<'input>(
         .and_then(|tail| tail.find(':'))
         .map_or(line.len(), |at| at + skip);
     Err(ParseError::UnknownFile {
-        tool,
         path: line.get(..end).unwrap_or(line).to_owned(),
+        tool,
     })
 }
 
@@ -345,17 +345,17 @@ pub(super) fn diff_paths(text: &str) -> Vec<String> {
             index = hunk_end(&lines, index, old_count, new_count);
             continue;
         }
-        let Some(old) = old else {
+        let Some(old_path) = old else {
             continue;
         };
         let new = lines.get(index).and_then(|next| next.strip_prefix("+++ "));
         if new.is_some() {
             index += 1;
         }
-        let git = git_prefixed(Some(old), new);
+        let git = git_prefixed(Some(old_path), new);
         let path = match new {
-            Some(new) => diff_path(new, git, false).or_else(|| diff_path(old, git, !git)),
-            None => diff_path(old, git, !git),
+            Some(new) => diff_path(new, git, false).or_else(|| diff_path(old_path, git, !git)),
+            None => diff_path(old_path, git, !git),
         };
         if let Some(path) = path
             && !paths.contains(&path)
@@ -386,7 +386,7 @@ fn hunk_end(lines: &[&str], mut index: usize, old_count: usize, new_count: usize
     while let Some(line) = lines.get(index)
         && (old_seen < old_count || new_seen < new_count)
     {
-        match line.as_bytes().first() {
+        match line.as_bytes().first().copied() {
             Some(b' ') => {
                 old_seen += 1;
                 new_seen += 1;
@@ -410,45 +410,46 @@ fn git_prefixed(old: Option<&str>, new: Option<&str>) -> bool {
 }
 
 fn diff_path(raw: &str, git: bool, orig: bool) -> Option<String> {
-    let path = raw.split('\t').next().unwrap_or(raw).trim();
-    let path = if git {
-        path.strip_prefix("a/")
-            .or_else(|| path.strip_prefix("b/"))
-            .unwrap_or(path)
+    let trimmed = raw.split('\t').next().unwrap_or(raw).trim();
+    let unprefixed = if git {
+        trimmed
+            .strip_prefix("a/")
+            .or_else(|| trimmed.strip_prefix("b/"))
+            .unwrap_or(trimmed)
     } else {
-        path
+        trimmed
     };
-    let path = if orig {
-        path.strip_suffix(".orig").unwrap_or(path)
+    let unsuffixed = if orig {
+        unprefixed.strip_suffix(".orig").unwrap_or(unprefixed)
     } else {
-        path
+        unprefixed
     };
-    if path.is_empty() || path == DEV_NULL {
+    if unsuffixed.is_empty() || unsuffixed == DEV_NULL {
         return None;
     }
-    Some(path.to_owned())
+    Some(unsuffixed.to_owned())
 }
 
 /// Which exit codes a diff tool may use.
 #[derive(Debug, Clone, Copy)]
 pub enum DiffExit {
-    /// Exit zero.
-    Zero,
     /// Any non-zero exit.
     NonZero,
-    /// Exit zero or one.
-    ZeroOrOne,
     /// Exit one.
     One,
+    /// Exit zero.
+    Zero,
+    /// Exit zero or one.
+    ZeroOrOne,
 }
 
 impl DiffExit {
     fn allows(self, code: Option<i32>) -> bool {
         match self {
-            Self::Zero => code == Some(0),
             Self::NonZero => code != Some(0),
-            Self::ZeroOrOne => code == Some(0) || code == Some(1),
             Self::One => code == Some(1),
+            Self::Zero => code == Some(0),
+            Self::ZeroOrOne => code == Some(0) || code == Some(1),
         }
     }
 }
@@ -463,16 +464,16 @@ fn rubocop_offense(
         .and_then(|l| l.get("line"))
         .and_then(serde_json::Value::as_u64)
         .ok_or_else(|| ParseError::Shape {
-            tool,
             detail: "missing line".to_owned(),
+            tool,
         })?;
     let col = off
         .get("location")
         .and_then(|l| l.get("column"))
         .and_then(serde_json::Value::as_u64)
         .ok_or_else(|| ParseError::Shape {
-            tool,
             detail: "missing column".to_owned(),
+            tool,
         })?;
     let message = off
         .get("message")
@@ -481,8 +482,8 @@ fn rubocop_offense(
         .to_owned();
     if message.is_empty() {
         return Err(ParseError::Shape {
-            tool,
             detail: "missing message".to_owned(),
+            tool,
         });
     }
     let rule = off
@@ -496,15 +497,15 @@ fn rubocop_offense(
         Some("info") => ToolSeverity::Info,
         other => {
             return Err(ParseError::Shape {
-                tool,
                 detail: format!("unknown severity {other:?}"),
+                tool,
             });
         }
     };
     if line == 0 || col == 0 {
         return Err(ParseError::Shape {
-            tool,
             detail: "positions must be nonzero".to_owned(),
+            tool,
         });
     }
     let (start, end) = point(line, col);
@@ -534,12 +535,12 @@ pub(super) fn rubocop_json(
 ) -> Result<Vec<FileFinding>, ParseError> {
     if let Some(crash) = rubocop_crash(stderr) {
         return Err(ParseError::Shape {
-            tool,
             detail: format!("cop crashed: {crash}"),
+            tool,
         });
     }
-    let stderr = String::from_utf8_lossy(stderr);
-    let lines: Vec<String> = stderr
+    let stderr_text = String::from_utf8_lossy(stderr);
+    let lines: Vec<String> = stderr_text
         .lines()
         .map(|line| super::mix_format::strip_ansi(line).trim().to_owned())
         .collect();
@@ -549,21 +550,21 @@ pub(super) fn rubocop_json(
             .find(|line| !line.is_empty())
             .map_or("no stderr", String::as_str);
         return Err(ParseError::Shape {
-            tool,
             detail: format!("exit {} : {first}", code_name(code)),
+            tool,
         });
     }
     let value: serde_json::Value =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-            tool,
             detail: err.to_string(),
+            tool,
         })?;
     let entries = value
         .get("files")
         .and_then(|v| v.as_array())
         .ok_or_else(|| ParseError::Shape {
-            tool,
             detail: "missing files".to_owned(),
+            tool,
         })?;
     let mut findings = Vec::new();
     for entry in entries {
@@ -571,16 +572,16 @@ pub(super) fn rubocop_json(
             .get("path")
             .and_then(|v| v.as_str())
             .ok_or_else(|| ParseError::Shape {
-                tool,
                 detail: "missing path".to_owned(),
+                tool,
             })?;
         let checked = known_relative(tool, files, cwd, path)?;
         let offenses = entry
             .get("offenses")
             .and_then(|v| v.as_array())
             .ok_or_else(|| ParseError::Shape {
-                tool,
                 detail: "missing offenses".to_owned(),
+                tool,
             })?;
         for off in offenses {
             findings.push(rubocop_offense(tool, checked, off)?);
@@ -588,8 +589,8 @@ pub(super) fn rubocop_json(
     }
     if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool,
             detail: format!("exit {} with no diagnostics", code_name(code)),
+            tool,
         });
     }
     Ok(findings)
@@ -599,8 +600,8 @@ pub(super) fn rubocop_json(
 #[inline]
 #[must_use]
 pub fn rubocop_crash(stderr: &[u8]) -> Option<String> {
-    let stderr = String::from_utf8_lossy(stderr);
-    let lines: Vec<String> = stderr
+    let stderr_text = String::from_utf8_lossy(stderr);
+    let lines: Vec<String> = stderr_text
         .lines()
         .map(|line| super::mix_format::strip_ansi(line).trim().to_owned())
         .collect();
@@ -635,14 +636,14 @@ pub(super) fn diff_format(
             return Ok(Vec::new());
         }
         return Err(ParseError::Shape {
-            tool,
             detail: format!("exit {} with no diff markers", code_name(code)),
+            tool,
         });
     }
     if !exit.allows(code) {
         return Err(ParseError::Shape {
-            tool,
             detail: format!("exit {} with diff markers", code_name(code)),
+            tool,
         });
     }
     unformatted(tool, files, &paths)
@@ -650,8 +651,8 @@ pub(super) fn diff_format(
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Spelling<'input> {
-    Exact,
     Below(&'input Path),
+    Exact,
 }
 
 pub(super) fn listed_paths(
@@ -679,15 +680,15 @@ pub(super) fn listed_paths(
             return Ok(Vec::new());
         }
         return Err(ParseError::Shape {
-            tool,
             detail: format!("exit {} with no paths", code_name(code)),
+            tool,
         });
     }
     let mut findings = Vec::with_capacity(paths.len());
     for path in paths {
         let checked = match spelling {
-            Spelling::Exact => known(tool, files, path)?,
             Spelling::Below(cwd) => known_relative(tool, files, cwd, path)?,
+            Spelling::Exact => known(tool, files, path)?,
         };
         findings.push(unformatted_at(tool, checked, 1, 1, ColumnEncoding::Scalars));
     }
@@ -705,8 +706,8 @@ pub(super) fn rewrite_format(
     as_text(tool, stdout)?;
     if code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool,
             detail: format!("exit {} (want 0)", code_name(code)),
+            tool,
         });
     }
     if stdout.is_empty() && !input.is_empty() {
@@ -723,8 +724,8 @@ pub(super) fn as_text<'input>(
     bytes: &'input [u8],
 ) -> Result<&'input str, ParseError> {
     core::str::from_utf8(bytes).map_err(|err| ParseError::Shape {
-        tool,
         detail: err.to_string(),
+        tool,
     })
 }
 
@@ -786,10 +787,7 @@ mod tests {
         assert!(actual.is_empty(), "{actual:?}");
         assert!(matches!(
             lines("tsc", &[0xff]),
-            Err(ParseError::Shape {
-                tool: "tsc",
-                detail: _
-            })
+            Err(ParseError::Shape { tool: "tsc", .. })
         ));
     }
 
@@ -822,8 +820,8 @@ mod tests {
         assert_eq!(
             ParseError::shape("t", "d"),
             ParseError::Shape {
-                tool: "t",
                 detail: "d".to_owned()
+                tool: "t",
             }
         );
     }
@@ -894,7 +892,7 @@ mod tests {
         );
         assert!(matches!(
             located("tsc", "/s/b.rs:1:2: x", &files),
-            Err(ParseError::UnknownFile { path, tool: _ }) if path == "/s/b.rs"
+            Err(ParseError::UnknownFile { path, .. }) if path == "/s/b.rs"
         ));
         assert!(
             located("tsc", "no-colon-here", &files)
@@ -937,7 +935,7 @@ mod tests {
         );
         assert!(matches!(
             located("tsc", r"C:\x\b.sh:1:1: m", &files),
-            Err(ParseError::UnknownFile { path, tool: _ }) if path == r"C:\x\b.sh"
+            Err(ParseError::UnknownFile { path, .. }) if path == r"C:\x\b.sh"
         ));
         assert!(
             located("tsc", "no-colon-here", &files)
@@ -1063,16 +1061,16 @@ mod tests {
     fn error_display_is_stable() {
         assert!(
             ParseError::Json {
-                tool: "vale",
                 detail: "x".to_owned()
+                tool: "vale",
             }
             .to_string()
             .contains("vale")
         );
         assert!(
             ParseError::UnknownFile {
-                tool: "taplo",
                 path: "/s/x".to_owned()
+                tool: "taplo",
             }
             .to_string()
             .contains("/s/x")
@@ -1098,7 +1096,7 @@ mod tests {
         for result in results {
             let err = result.expect_err("incomplete");
             assert!(
-                matches!(err, ParseError::Incomplete { tool: _, detail: _ }),
+                matches!(err, ParseError::Incomplete { .. }),
                 "{err}"
             );
             assert!(err.to_string().contains("missing class"), "{err}");
@@ -1224,7 +1222,7 @@ mod tests {
         let diff = b"--- a/x.go.orig\n+++ a/x.go\n@@ -1 +1 @@\n-a\n+b\n";
         let err = super::diff_format("t", diff, Some(0i32), &["x.go"], super::DiffExit::Zero)
             .expect_err("a/x.go was never checked");
-        assert!(matches!(err, ParseError::UnknownFile { path, tool: _ } if path == "a/x.go"));
+        assert!(matches!(err, ParseError::UnknownFile { path, .. } if path == "a/x.go"));
         let findings =
             super::diff_format("t", diff, Some(0i32), &["a/x.go"], super::DiffExit::Zero)
                 .expect("parsed");
@@ -1237,7 +1235,7 @@ mod tests {
     fn diff_format_matches_a_checked_file_spelled_with_backslashes() {
         let diff = b"--- D:/w/x.go.orig\n+++ D:/w/x.go\n@@ -1 +1 @@\n-a\n+b\n";
         let findings =
-            super::diff_format("t", diff, Some(1), &["D:\\w\\x.go"], super::DiffExit::One)
+            super::diff_format("t", diff, Some(1i32), &["D:\\w\\x.go"], super::DiffExit::One)
                 .expect("parsed");
         assert_eq!(findings[0].file, "D:\\w\\x.go");
     }
@@ -1297,7 +1295,7 @@ mod tests {
         );
         assert!(matches!(
             super::listed_paths("t", b"y.go\n", Some(1i32), &["x.go"], &[], Spelling::Exact),
-            Err(ParseError::UnknownFile { path, tool: _ }) if path == "y.go"
+            Err(ParseError::UnknownFile { path, .. }) if path == "y.go"
         ));
     }
 
@@ -1341,7 +1339,7 @@ mod tests {
         }
         assert!(matches!(
             super::listed_paths("t", &[0xff], Some(1i32), &["x.go"], &[], Spelling::Exact),
-            Err(ParseError::Shape { tool: _, detail: _ })
+            Err(ParseError::Shape { .. })
         ));
     }
 
@@ -1361,7 +1359,7 @@ mod tests {
         assert_eq!(findings[0].file, "/w/sub/x.tf");
         assert!(matches!(
             super::listed_paths("t", b"sub/x.tf\n", Some(3i32), &files, &[], Spelling::Exact),
-            Err(ParseError::UnknownFile { tool: _, path: _ })
+            Err(ParseError::UnknownFile { .. })
         ));
         assert!(matches!(
             super::listed_paths(
@@ -1372,13 +1370,13 @@ mod tests {
                 &[],
                 Spelling::Below(cwd)
             ),
-            Err(ParseError::UnknownFile { tool: _, path: _ })
+            Err(ParseError::UnknownFile { .. })
         ));
     }
 
     fn below(state: &mut u64, bound: usize) -> usize {
-        let bound = u64::try_from(bound).expect("bound fits in u64");
-        usize::try_from(xorshift(state) % bound).expect("value below a usize bound")
+        let limit = u64::try_from(bound).expect("bound fits in u64");
+        usize::try_from(xorshift(state) % limit).expect("value below a usize bound")
     }
 
     fn xorshift(state: &mut u64) -> u64 {

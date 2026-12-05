@@ -1,9 +1,12 @@
 //! The crate.
+
+extern crate alloc;
+
 #[cfg(test)]
 mod tests {
+    use alloc::collections::BTreeSet;
     use dx_release_tools::cell;
     use dx_testing::{env_file, env_text};
-    use std::collections::BTreeSet;
     use std::env;
     use std::fs;
     use std::path::Path;

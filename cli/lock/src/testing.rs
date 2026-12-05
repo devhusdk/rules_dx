@@ -46,11 +46,11 @@ impl FixtureFetch {
     #[inline]
     pub fn new(fixtures: &[(&str, &str)]) -> Self {
         Self {
+            asked: Mutex::default(),
             fixtures: fixtures
                 .iter()
                 .map(|&(suffix, env)| (suffix.to_owned(), env.to_owned()))
                 .collect(),
-            asked: Mutex::default(),
         }
     }
 }

@@ -31,7 +31,7 @@ fn echoed(options: &[String]) -> (Vec<String>, bool) {
 #[inline]
 #[must_use]
 pub fn command_line(request: &QualityRequest, apply: bool) -> String {
-    let command = match &request.origin {
+    let command = match request.origin.as_ref() {
         Some(origin) => origin.command,
         None => request.command,
     };
@@ -39,7 +39,7 @@ pub fn command_line(request: &QualityRequest, apply: bool) -> String {
     if apply {
         words.push("--apply".to_owned());
     }
-    if let Some(workspace) = &request.workspace {
+    if let Some(workspace) = request.workspace.as_ref() {
         words.push("--workspace".to_owned());
         words.push(quote(workspace));
     }

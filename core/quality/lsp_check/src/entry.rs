@@ -14,9 +14,9 @@ const USAGE: &str = "usage: lsp_check [--language-id ID] [--quiet-ms N] [--timeo
 
 fn parse(args: &[String]) -> Result<(Options, Vec<String>, Vec<PathBuf>), String> {
     let mut options = Options {
+        language_id: String::new(),
         quiet: Duration::from_millis(1500u64),
         timeout: Duration::from_secs(45u64),
-        language_id: String::new(),
     };
     let mut remaining = args.iter();
     while let Some(arg) = remaining.next() {

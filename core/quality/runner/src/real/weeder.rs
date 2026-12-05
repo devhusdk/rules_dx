@@ -45,8 +45,8 @@ impl RealBackend {
             parse_weeder(&out.stdout, &out.stderr, out.code, &names),
         )?;
         for found in &mut findings {
-            if let Some((_, absolute)) = staged.pairs.iter().find(|(rel, _)| *rel == found.file) {
-                found.file = absolute.to_string_lossy().into_owned();
+            if let Some(pair) = staged.pairs.iter().find(|pair| pair.0 == found.file) {
+                found.file = pair.1.to_string_lossy().into_owned();
             }
         }
         Ok(findings)

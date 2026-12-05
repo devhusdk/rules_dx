@@ -11,7 +11,7 @@ class Probe extends StatelessWidget {
   const Probe({super.key});
 
   @override
-  Widget build(BuildContext context) => const Directionality(
+  Widget build(final BuildContext context) => const Directionality(
     textDirection: TextDirection.ltr,
     child: Text('dx flutter probe'),
   );

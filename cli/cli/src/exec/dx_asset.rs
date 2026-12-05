@@ -11,12 +11,12 @@ use std::fs;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Cached {
-    Mismatch { version: String, asset: String },
+    Mismatch { asset: String, version: String },
     NoCacheDir { home: &'static str },
     NotPinned { asset: String },
-    Placed { version: String, path: PathBuf },
-    Present { version: String, path: PathBuf },
-    Unsupported { os: String, arch: String },
+    Placed { path: PathBuf, version: String },
+    Present { path: PathBuf, version: String },
+    Unsupported { arch: String, os: String },
 }
 
 pub(crate) struct Host<'a> {
@@ -46,8 +46,8 @@ pub(crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
         .and_then(|text| protocol::module_version(&text));
     let Some(platform) = protocol::platform(host.os, host.arch) else {
         return Ok(Cached::Unsupported {
-            os: host.os.to_owned(),
             arch: host.arch.to_owned(),
+            os: host.os.to_owned(),
         });
     };
     let asset = protocol::asset_name(platform);
@@ -63,7 +63,7 @@ pub(crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
     };
     let path = protocol::bin_path(&root, &version_2, platform);
     if path.is_file() {
-        return Ok(Cached::Present { version: version_2, path });
+        return Ok(Cached::Present { path, version: version_2 });
     }
     let pins_file = host.workspace.join(protocol::VERSION_FILE);
     let pin = read_optional(&pins_file)
@@ -75,7 +75,7 @@ pub(crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
     let running =
         dx_digest::sha256_file_hex(host.exe).map_err(|error| annotate(host.exe, &error))?;
     if !running.eq_ignore_ascii_case(&pin_2) {
-        return Ok(Cached::Mismatch { version: version_2, asset });
+        return Ok(Cached::Mismatch { asset, version: version_2 });
     }
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|error| annotate(dir, &error))?;
@@ -90,19 +90,19 @@ pub(crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
             protocol::VERSION_FILE
         ));
     }
-    Ok(Cached::Placed { version: version_2, path })
+    Ok(Cached::Placed { path, version: version_2 })
 }
 
 pub(crate) fn notice(cached: &Cached) -> NoticeEvent {
-    match cached {
-        Cached::NotPinned { asset } => NoticeEvent::info(
+    match *cached {
+        Cached::NotPinned { ref asset } => NoticeEvent::info(
             CODE_DX_NOT_CACHED,
             format!(
                 "no prebuilt dx ({asset}) is pinned in MODULE.bazel and {}; tools/dx runs dx through Bazel",
                 protocol::VERSION_FILE
             ),
         ),
-        Cached::Unsupported { os, arch } => NoticeEvent::info(
+        Cached::Unsupported { ref os, ref arch } => NoticeEvent::info(
             CODE_DX_NOT_CACHED,
             format!("no prebuilt dx for {os} {arch}; tools/dx runs dx through Bazel"),
         ),
@@ -110,15 +110,15 @@ pub(crate) fn notice(cached: &Cached) -> NoticeEvent {
             CODE_DX_NOT_CACHED,
             format!("did not cache dx: {home} is not set; set DX_CACHE_DIR"),
         ),
-        Cached::Present { version, path } => NoticeEvent::info(
+        Cached::Present { ref version, ref path } => NoticeEvent::info(
             CODE_DX_CACHED,
             format!("dx {version} is already cached at {}", path.display()),
         ),
-        Cached::Placed { version, path } => NoticeEvent::info(
+        Cached::Placed { ref version, ref path } => NoticeEvent::info(
             CODE_DX_CACHED,
             format!("cached dx {version} at {}", path.display()),
         ),
-        Cached::Mismatch { version, asset } => NoticeEvent::warning(
+        Cached::Mismatch { ref version, ref asset } => NoticeEvent::warning(
             CODE_DX_NOT_CACHED,
             format!(
                 "did not cache dx {version}: the running dx is not the {asset} pinned in {}; next: run tools/dx while online so it downloads the pinned dx",
@@ -139,11 +139,11 @@ pub(crate) fn cache_running_dx(
         .map_err(|error| format!("locating the running dx: {error}"))
         .and_then(|exe| {
             ensure(&Host {
-                workspace,
-                env_get: &|name| env::var_os(name),
-                os,
                 arch,
+                env_get: &|name| env::var_os(name),
                 exe: &exe,
+                os,
+                workspace,
             })
         });
     report(&cached, output, out, err)
@@ -155,7 +155,7 @@ fn report(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<bool, i32> {
-    let notice = match cached {
+    let notice = match cached.as_ref() {
         Ok(cached_inner) => notice(cached_inner),
         Err(message) => {
             NoticeEvent::warning(CODE_DX_NOT_CACHED, format!("could not cache dx: {message}"))

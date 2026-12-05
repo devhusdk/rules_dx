@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:benchmark_harness/benchmark_harness.dart';
 
 /// Measures each benchmark and writes dx-bench.json, in seconds per run.
-void runBenchmarks(List<BenchmarkBase> benchmarks) {
+void runBenchmarks(final List<BenchmarkBase> benchmarks) {
   final results = <Map<String, Object>>[];
   for (final benchmark in benchmarks) {
     final double micros = benchmark.measure();

@@ -10,12 +10,12 @@ const TOOL: &str = "pkl_lsp";
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Diagnostic {
+    code: String,
+    col: u64,
     file: String,
     line: u64,
-    col: u64,
-    severity: u64,
-    code: String,
     message: String,
+    severity: u64,
 }
 
 fn severity(value: u64) -> Result<ToolSeverity, ParseError> {
@@ -51,8 +51,8 @@ pub fn parse_pkl_lsp(
     for line in lines(TOOL, stdout)? {
         let diagnostic: Diagnostic =
             serde_json::from_str(line).map_err(|err| ParseError::Json {
-                tool: TOOL,
                 detail: err.to_string(),
+                tool: TOOL,
             })?;
         if diagnostic.line == 0 || diagnostic.col == 0 {
             return Err(ParseError::shape(TOOL, "zero position"));

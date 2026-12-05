@@ -157,9 +157,8 @@ def rust(
     rows = []
     for name, version, strip, opt_in, labels in modules:
         patches = ", ".join(
-            "Patch {{ file: {}, text: include_str!({}) }}".format(
-                json.dumps(file), json.dumps(f"{copies}/{package}/{file}")
-            )
+            f"Patch {{ file: {json.dumps(file)}, "
+            f"text: include_str!({json.dumps(f'{copies}/{package}/{file}')}) }}"
             for package, file in labels
         )
         rows.append(
@@ -168,7 +167,7 @@ def rust(
             f"patches: &[{patches}] }}"
         )
     sdks = ", ".join(
-        "({}, {}, {})".format(*(json.dumps(part) for part in sdk.split(",")))
+        "(" + ", ".join(json.dumps(part) for part in sdk.split(",")) + ")"
         for sdk in go_sdks
     )
     return "\n".join(
@@ -186,7 +185,7 @@ def rust(
             "    pub patches: &'static [Patch],",
             "}",
             "",
-            "pub const MODULES: &[Module] = &[{}];".format(", ".join(rows)),
+            f"pub const MODULES: &[Module] = &[{', '.join(rows)}];",
             "",
             f"pub const GO_SDK_VERSION: &str = {json.dumps(go_version)};",
             "",

@@ -24,10 +24,10 @@ def staged(tmp_path: Path) -> tuple[Path, str]:
     """Stage a served root next to a secret file outside it."""
     root = tmp_path / "root"
     (root / "assets").mkdir(parents=True)
-    (root / "index.html").write_text("home")
-    (root / "assets" / "app.js").write_text("js")
-    (root / "my file.txt").write_text("spaced")
-    (tmp_path / "secret.txt").write_text("secret")
+    (root / "index.html").write_text("home", encoding="utf-8")
+    (root / "assets" / "app.js").write_text("js", encoding="utf-8")
+    (root / "my file.txt").write_text("spaced", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("secret", encoding="utf-8")
     return tmp_path, str(root)
 
 
@@ -191,7 +191,7 @@ def _ready_line(process: subprocess.Popen[str], timeout: int = 20) -> str:
 
 def _listening_inodes(port: int) -> set[str] | None:
     """Return the socket inodes listening on the port, or None without procfs."""
-    inodes = set()
+    inodes: set[str] = set()
     tables = [
         table
         for table in (Path("/proc/net/tcp"), Path("/proc/net/tcp6"))

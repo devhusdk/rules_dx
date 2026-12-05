@@ -12,22 +12,22 @@ mod tests {
 
     const DRIVERS: &[Driver] = &[
         Driver {
-            name: "clang",
+            c_std: "-std=c17",
             env: "DX_CLANG",
             include: "-I",
+            name: "clang",
             output: "-o{object}",
             warnings: "-Wall",
             warnings_as_errors: "-Werror",
-            c_std: "-std=c17",
         },
         Driver {
-            name: "clang-cl",
+            c_std: "/std:c17",
             env: "DX_CLANGCL",
             include: "/I",
+            name: "clang-cl",
             output: "/Fo{object}",
             warnings: "/W4",
             warnings_as_errors: "/WX",
-            c_std: "/std:c17",
         },
     ];
 

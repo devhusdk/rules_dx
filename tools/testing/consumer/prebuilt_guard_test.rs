@@ -73,8 +73,8 @@ fn asset_tag(tool: &str, os: &str, cpu: &str, url: &str, sha256: &str) -> String
 /// Compiles no rules dx tool.
 #[inline]
 pub fn compiles_no_rules_dx_tool(var: &str) {
-    let langs = dx_testing::env_text(var);
-    let langs: Vec<&str> = langs.split_whitespace().collect();
+    let names_text = dx_testing::env_text(var);
+    let langs: Vec<&str> = names_text.split_whitespace().collect();
     assert!(!langs.is_empty(), "{var} names no language");
     let named = langs.join(" ");
     let list = allowlist(&runfile("DX_PREBUILT_GUARD_ALLOWLIST")).unwrap_or_else(|error| {
@@ -95,25 +95,10 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     let mut roots = vec!["//...".to_owned()];
     roots.extend(command_roots("@rules_dx", &langs));
     roots.extend(resolver_roots(&langs));
-    for (tool, platform) in &tools {
-        if !targeted.contains_key(tool) && rooted(platform, &langs) {
-            roots.extend(hub_targets(tool, &names, &bundle));
-        }
-    }
-    let mut target_roots = Vec::new();
-    for (tool, keys) in &targeted {
-        if keys.contains(&key) {
-            roots.extend(hub_targets(tool, &names, &bundle));
-        }
-        target_roots.push(TargetRoot {
-            tool: tool.clone(),
-            keys: keys.clone(),
-            targets: hub_targets(tool, &names, &bundle),
-        });
-    }
+    let target_roots = guard_roots(&tools, &targeted, &names, &bundle, &key, &langs, &mut roots);
     let case = Case::languages_consumer(&format!("{}_prebuilt_guard", langs[0]), &langs, &extra)
         .unwrap_or_else(|error| panic!("{error}"));
-    let targets = case.bazel(&[
+    let listed = case.bazel(&[
         "query",
         "--color=no",
         "--curses=no",
@@ -122,11 +107,11 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         "kind(rule, //...) except attr(tags, \"\\bmanual\\b\", //...)",
     ]);
     assert!(
-        targets.status.success(),
+        listed.status.success(),
         "bazel query: {}",
-        targets.combined()
+        listed.combined()
     );
-    let targets: Vec<&str> = targets
+    let targets: Vec<&str> = listed
         .stdout
         .lines()
         .map(str::trim)
@@ -144,63 +129,17 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         );
     }
     let (check, docs) = guard_aspects(&dx_adopt::file_extensions(case.root()));
-    let wrapper = case.root().join("dx_prebuilt_guard");
-    dx_testing::write_text(
-        &wrapper.join("defs.bzl"),
-        &wrapper_bzl("@rules_dx", &check, &docs),
-    );
-    dx_testing::write_text(&wrapper.join("BUILD.bazel"), &wrapper_build(&targets));
-    let target_guard = case.root().join("dx_target_guard");
-    dx_testing::write_text(
-        &target_guard.join("defs.bzl"),
-        &target_guard_bzl("@rules_dx"),
-    );
-    dx_testing::write_text(
-        &target_guard.join("BUILD.bazel"),
-        &target_guard_build(&target_roots),
-    );
+    write_guard_packages(&case, &check, &docs, &targets, &target_roots);
     let query = format!("deps({})", roots.join(" + "));
-    let run = case.bazel(&[
-        "cquery",
-        "--color=no",
-        "--curses=no",
-        "--consistent_labels",
-        "--nocheck_visibility",
-        "--nocheck_bzl_visibility",
-        "--output=label_kind",
-        &query,
-    ]);
+    let run = cquery(&case, "--output=label_kind", &query);
     assert!(run.status.success(), "bazel cquery: {}", run.combined());
     let command_labels: Vec<String> = command_roots("@@rules_dx+", &langs);
-    for label in [
-        "@@//dx_prebuilt_guard:check",
-        "@@//dx_prebuilt_guard:docs",
-        "@@//dx_target_guard:targets",
-    ]
-    .into_iter()
-    .chain(command_labels.iter().map(String::as_str))
-    {
-        assert!(
-            run.stdout
-                .lines()
-                .any(|line| line.split_whitespace().nth(2) == Some(label)),
-            "bazel cquery left out {label}"
-        );
-    }
+    assert_cquery_reaches(&run.stdout, &command_labels);
     let mut found = compiled_binaries(&run.stdout);
     let rule_set_repos = list.repos_for(&langs);
     let matched_repos = drop_rule_set_repos(&mut found, &rule_set_repos);
     drop_jar_launchers(&mut found, |label| {
-        let sources = case.bazel(&[
-            "cquery",
-            "--color=no",
-            "--curses=no",
-            "--consistent_labels",
-            "--nocheck_visibility",
-            "--nocheck_bzl_visibility",
-            "--output=label",
-            &jvm_sources_query(label),
-        ]);
+        let sources = cquery(&case, "--output=label", &jvm_sources_query(label));
         if sources.status.success() {
             Ok(sources.stdout)
         } else {
@@ -215,26 +154,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     if let [lang] = langs.as_slice()
         && let Some((_, fragments)) = DOCS_FOREIGN.iter().find(|(name, _)| name == lang)
     {
-        let docs_only = format!(
-            "deps(@@//dx_prebuilt_guard:docs) except deps({})",
-            targets.join(" + ")
-        );
-        let docs = case.bazel(&[
-            "cquery",
-            "--color=no",
-            "--curses=no",
-            "--consistent_labels",
-            "--nocheck_visibility",
-            "--nocheck_bzl_visibility",
-            "--output=label",
-            &docs_only,
-        ]);
-        assert!(docs.status.success(), "bazel cquery: {}", docs.combined());
-        problems.extend(
-            foreign_docs_labels(&docs.stdout, fragments)
-                .into_iter()
-                .map(|label| format!("{lang} docs reach {label}")),
-        );
+        problems.extend(foreign_docs_problems(&case, lang, fragments, &targets));
     }
     assert!(
         problems.is_empty(),
@@ -243,6 +163,113 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         targeted.keys().cloned().collect::<Vec<_>>().join(", "),
         problems.join("\n")
     );
+}
+
+/// Runs `bazel cquery` over `query` in the consumer of `case`, printing results as `output`.
+fn cquery(case: &Case, output: &str, query: &str) -> dx_testing::Run {
+    case.bazel(&[
+        "cquery",
+        "--color=no",
+        "--curses=no",
+        "--consistent_labels",
+        "--nocheck_visibility",
+        "--nocheck_bzl_visibility",
+        output,
+        query,
+    ])
+}
+
+/// Roots the hub targets of the host tools and of each target tool released for `key`, and
+/// returns the target roots of every target tool.
+fn guard_roots(
+    tools: &BTreeMap<String, String>,
+    targeted: &BTreeMap<String, Vec<String>>,
+    names: &HubNames,
+    bundle: &[BundleTool],
+    key: &str,
+    langs: &[&str],
+    roots: &mut Vec<String>,
+) -> Vec<TargetRoot> {
+    for (tool, platform) in tools {
+        if !targeted.contains_key(tool) && rooted(platform, langs) {
+            roots.extend(hub_targets(tool, names, bundle));
+        }
+    }
+    let mut target_roots = Vec::new();
+    for (tool, keys) in targeted {
+        if keys.iter().any(|target_key| target_key == key) {
+            roots.extend(hub_targets(tool, names, bundle));
+        }
+        target_roots.push(TargetRoot {
+            keys: keys.clone(),
+            targets: hub_targets(tool, names, bundle),
+            tool: tool.clone(),
+        });
+    }
+    target_roots
+}
+
+/// Writes the `dx_prebuilt_guard` and `dx_target_guard` packages into the consumer of `case`.
+fn write_guard_packages(
+    case: &Case,
+    check: &[&str],
+    docs: &[&str],
+    targets: &[&str],
+    target_roots: &[TargetRoot],
+) {
+    let wrapper = case.root().join("dx_prebuilt_guard");
+    dx_testing::write_text(
+        &wrapper.join("defs.bzl"),
+        &wrapper_bzl("@rules_dx", check, docs),
+    );
+    dx_testing::write_text(&wrapper.join("BUILD.bazel"), &wrapper_build(targets));
+    let target_guard = case.root().join("dx_target_guard");
+    dx_testing::write_text(
+        &target_guard.join("defs.bzl"),
+        &target_guard_bzl("@rules_dx"),
+    );
+    dx_testing::write_text(
+        &target_guard.join("BUILD.bazel"),
+        &target_guard_build(target_roots),
+    );
+}
+
+/// Requires the guard targets and every command label in the `cquery` output `stdout`.
+fn assert_cquery_reaches(stdout: &str, command_labels: &[String]) {
+    for label in [
+        "@@//dx_prebuilt_guard:check",
+        "@@//dx_prebuilt_guard:docs",
+        "@@//dx_target_guard:targets",
+    ]
+    .into_iter()
+    .chain(command_labels.iter().map(String::as_str))
+    {
+        assert!(
+            stdout
+                .lines()
+                .any(|line| line.split_whitespace().nth(2) == Some(label)),
+            "bazel cquery left out {label}"
+        );
+    }
+}
+
+/// The problems with the docs of the consumer's `lang` reaching the foreign docs `fragments`.
+fn foreign_docs_problems(
+    case: &Case,
+    lang: &str,
+    fragments: &[&str],
+    targets: &[&str],
+) -> Vec<String> {
+    let docs_only = format!(
+        "deps(@@//dx_prebuilt_guard:docs) except deps({})",
+        targets.join(" + ")
+    );
+    let docs = cquery(case, "--output=label", &docs_only);
+    assert!(docs.status.success(), "bazel cquery: {}", docs.combined());
+    foreign_docs_labels(&docs.stdout, fragments)
+        .into_iter()
+        .map(|label| format!("{lang} docs reach {label}"))
+        .collect()
 }
 
 /// The host as a registry platform key such as `linux_x86_64`.
@@ -368,12 +395,12 @@ fn stub_pins(
 
 /// The registry keys of each tool in `names`.
 fn target_keys(registry: &str, names: &str) -> BTreeMap<String, Vec<String>> {
-    let names: Vec<&str> = names.split_whitespace().collect();
+    let wanted: Vec<&str> = names.split_whitespace().collect();
     let mut keys: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for line in registry.lines() {
         let mut fields = line.split_whitespace();
         if let (Some(tool), Some(key)) = (fields.next(), fields.next())
-            && names.contains(&tool)
+            && wanted.contains(&tool)
         {
             keys.entry(tool.to_owned())
                 .or_default()

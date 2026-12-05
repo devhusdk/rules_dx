@@ -189,7 +189,7 @@ fn profile_files(root: &Path, extensions: &[&str]) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut pending = vec![(root.to_path_buf(), 0usize)];
     while let Some((dir, depth)) = pending.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else {
+        let Ok(entries) = fs::read_dir(dir) else {
             continue;
         };
         for entry in entries.flatten() {
@@ -384,7 +384,7 @@ mod tests {
                 PathBuf::from("t/derived_data/x/Coverage.profdata"),
             ]
         );
-        fs::remove_dir_all(&root).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -398,7 +398,7 @@ mod tests {
             fs::write(file, "").unwrap();
         }
         assert_eq!(raw_profiles(&root), vec![raw]);
-        fs::remove_dir_all(&root).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

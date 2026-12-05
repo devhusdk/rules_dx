@@ -68,18 +68,18 @@ pub enum RefreshError {
     /// Read.
     #[error("cannot read {path}: {message}")]
     Read {
-        /// Path.
-        path: String,
         /// Message.
         message: String,
+        /// Path.
+        path: String,
     },
     /// Restore.
     #[error("cannot restore {path}: {message}")]
     Restore {
-        /// Path.
-        path: String,
         /// Message.
         message: String,
+        /// Path.
+        path: String,
     },
     /// Signaled.
     #[error("`{argv}` was stopped by a signal")]
@@ -115,8 +115,8 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, RefreshError> {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(RefreshError::Read {
-            path: path.display().to_string(),
             message: error.to_string(),
+            path: path.display().to_string(),
         }),
     }
 }
@@ -225,15 +225,15 @@ fn module_files(workspace: &Path) -> Result<Vec<PathBuf>, RefreshError> {
     let files =
         dx_module_bazel::load_with_includes_labeled(&text, &read_include).map_err(|error| {
             RefreshError::Read {
-                path: root.display().to_string(),
                 message: error.to_string(),
+                path: root.display().to_string(),
             }
         })?;
     let mut paths = vec![root];
     for label in files.iter().filter_map(|entry| entry.0.as_deref()) {
         let rel = dx_module_bazel::label_path(label).map_err(|message| RefreshError::Read {
-            path: label.to_owned(),
             message,
+            path: label.to_owned(),
         })?;
         paths.push(workspace.join(rel));
     }
@@ -278,8 +278,8 @@ pub fn tidy(
         changed = true;
         if !keep {
             fs::write(path, bytes).map_err(|error| RefreshError::Restore {
-                path: path.display().to_string(),
                 message: error.to_string(),
+                path: path.display().to_string(),
             })?;
         }
     }

@@ -4,14 +4,14 @@ use std::path::Path;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// Spelling.
 pub enum Spelling {
-    /// The native case.
-    Native,
-    /// The posix case.
-    Posix,
     /// The manifest case.
     Manifest,
     /// The msys case.
     Msys,
+    /// The native case.
+    Native,
+    /// The posix case.
+    Posix,
 }
 
 #[must_use]

@@ -5,6 +5,8 @@
     reason = "runs local tools that exit on their own"
 )]
 
+extern crate alloc;
+
 /// The app check module.
 pub mod app_check;
 /// The codesign module.

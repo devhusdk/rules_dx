@@ -75,6 +75,16 @@ pub trait Fetch {
 
 impl<F: Fn(&str) -> Result<String, DxError>> Fetch for F {
     #[inline]
+    fn digest(&self, _url: &str) -> Result<String, DxError> {
+        Err(DxError::failure("this fetcher cannot read image digests"))
+    }
+
+    #[inline]
+    fn download_sha256(&self, _url: &str) -> Result<String, DxError> {
+        Err(DxError::failure("this fetcher cannot download files"))
+    }
+
+    #[inline]
     fn get(&self, url: &str) -> Result<String, DxError> {
         self(url)
     }
@@ -281,9 +291,9 @@ pub(crate) fn compare_declared(
             Ok(None) => continue,
             Err(reason) => {
                 found.errors.push(LookupError {
-                    set: set.to_owned(),
                     package,
                     reason: reason.to_string(),
+                    set: set.to_owned(),
                 });
                 continue;
             }
@@ -291,13 +301,13 @@ pub(crate) fn compare_declared(
         for current in versions {
             if newer(&latest.version, &current) == Ordering::Greater {
                 found.candidates.push(Candidate {
-                    set: set.to_owned(),
-                    package: package.clone(),
                     current,
                     latest: latest.version.clone(),
-                    published: latest.published.clone(),
+                    package: package.clone(),
                     prerelease: latest.prerelease,
+                    published: latest.published.clone(),
                     repo: latest.repo.clone(),
+                    set: set.to_owned(),
                     tags: None,
                 });
             }
@@ -310,7 +320,7 @@ pub(crate) fn unquote(text: &str) -> Option<&str> {
     let quote = text
         .chars()
         .next()
-        .filter(|cand| matches!(cand, '"' | '\''))?;
+        .filter(|cand| matches!(*cand, '"' | '\''))?;
     text.strip_prefix(quote)?
         .split_once(quote)
         .map(|(inside, _)| inside)
@@ -461,10 +471,10 @@ mod tests {
 
     fn latest(version: &str) -> Latest {
         Latest {
-            version: version.to_owned(),
-            published: Some("2024-01-01".to_owned()),
             prerelease: false,
+            published: Some("2024-01-01".to_owned()),
             repo: None,
+            version: version.to_owned(),
         }
     }
 

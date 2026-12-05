@@ -42,7 +42,7 @@ pub fn find_missing(
 ) -> Result<Vec<MissingDep>, DepcheckError> {
     let declared = consistency::load_manifest(eco, manifest)?;
     let key = |name: &str| dep_key::normalize_dep_key(eco, name);
-    let excepted: BTreeSet<String> = excepted.iter().map(|name| key(name)).collect();
+    let excepted_keys: BTreeSet<String> = excepted.iter().map(|name| key(name)).collect();
     let mut pinned = lock_packages(eco, lock)?;
     if eco == Language::Swift {
         let taken: BTreeSet<&str> = declared.values().map(|dep| dep.package.as_str()).collect();
@@ -56,8 +56,8 @@ pub fn find_missing(
     let mut candidates: Vec<String> = pinned
         .into_iter()
         .filter(|name| {
-            let name = key(name);
-            !declared.contains_key(&name) && !excepted.contains(&name)
+            let normal = key(name);
+            !declared.contains_key(&normal) && !excepted_keys.contains(&normal)
         })
         .collect();
     candidates.sort();
@@ -124,8 +124,8 @@ pub fn find_missing_go(
             .unwrap_or(&path)
             .to_string_lossy()
             .replace('\\', "/");
-        let text = String::from_utf8_lossy(&bytes);
-        for (line, import) in go_imports(&text)? {
+        let source = String::from_utf8_lossy(&bytes);
+        for (line, import) in go_imports(&source)? {
             let first = import.split('/').next().unwrap_or("");
             let declared = !first.contains('.')
                 || covers(&file.module, &import)

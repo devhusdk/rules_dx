@@ -21,7 +21,7 @@ fn answer(mut stream: TcpStream, seen: &RequestLog, respond: &dyn Fn(&str) -> Op
     let mut byte = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") {
         match stream.read(&mut byte) {
-            Ok(1) => head.push(byte[0]),
+            Ok(1) => head.extend(byte),
             _ => break,
         }
     }
@@ -49,7 +49,7 @@ fn answer(mut stream: TcpStream, seen: &RequestLog, respond: &dyn Fn(&str) -> Op
 /// Requests.
 #[inline]
 pub fn requests(log: &RequestLog) -> Vec<String> {
-    log.lock().map(|log| log.clone()).unwrap_or_default()
+    log.lock().map(|entries| entries.clone()).unwrap_or_default()
 }
 
 /// Serve.
@@ -66,13 +66,13 @@ where
     let port = listener.local_addr()?.port();
     let log: RequestLog = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&log);
-    let respond = Arc::new(respond);
+    let respond_all = Arc::new(respond);
     thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { continue };
-            let seen = Arc::clone(&seen);
-            let respond = Arc::clone(&respond);
-            thread::spawn(move || answer(stream, &seen, &*respond));
+        for accepted in listener.incoming() {
+            let Ok(stream) = accepted else { continue };
+            let seen_here = Arc::clone(&seen);
+            let respond_here = Arc::clone(&respond_all);
+            thread::spawn(move || answer(stream, &seen_here, &*respond_here));
         }
     });
     Ok((format!("http://127.0.0.1:{port}"), log))

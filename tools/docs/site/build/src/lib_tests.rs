@@ -39,24 +39,25 @@ fn usage_names_every_required_input() {
 
 #[test]
 fn parse_requires_every_input_and_names_the_missing_one() {
-    let error = parse(&[]).expect_err("no inputs");
-    assert_eq!(error.to_string(), "--mdbook is required");
-    let error = parse(&["--book".to_owned(), "b".to_owned()]).expect_err("a missing mdbook");
+    let no_inputs = parse(&[]).expect_err("no inputs");
+    assert_eq!(no_inputs.to_string(), "--mdbook is required");
+    let missing_mdbook =
+        parse(&["--book".to_owned(), "b".to_owned()]).expect_err("a missing mdbook");
     assert_eq!(
-        error,
+        missing_mdbook,
         ArgsError::Required {
             flag: "--mdbook".to_owned()
         }
     );
-    let error = parse(&["--out".to_owned()]).expect_err("a flag without a value");
-    assert_eq!(error.to_string(), "--out needs a value");
+    let missing_value = parse(&["--out".to_owned()]).expect_err("a flag without a value");
+    assert_eq!(missing_value.to_string(), "--out needs a value");
 }
 
 #[test]
 fn parse_rejects_an_unknown_flag() {
     let error = parse(&["--nope".to_owned(), "x".to_owned()]).expect_err("an unknown flag");
     assert_eq!(error.to_string(), "unknown argument '--nope'");
-    assert!(matches!(error, ArgsError::Unknown { flag: _ }), "{error:?}");
+    assert!(matches!(error, ArgsError::Unknown { .. }), "{error:?}");
 }
 
 #[test]
@@ -97,34 +98,34 @@ fn routes_must_be_relative_markdown_paths_inside_the_book() {
 
 #[test]
 fn page_lists_reject_a_repeated_route_and_a_page_without_a_path() {
-    let pages = vec![
+    let repeated = vec![
         page("docs/README.md", "a.md"),
         page("docs/README.md", "b.md"),
     ];
-    let error = check_pages(&pages).expect_err("a repeated route");
+    let repeated_error = check_pages(&repeated).expect_err("a repeated route");
     assert_eq!(
-        error.to_string(),
+        repeated_error.to_string(),
         "docs_site: route 'docs/README.md' is declared twice"
     );
     assert!(
-        matches!(error, BuildError::DuplicateRoute { route: _ }),
-        "{error:?}"
+        matches!(repeated_error, BuildError::DuplicateRoute { .. }),
+        "{repeated_error:?}"
     );
-    let pages = vec![page("docs/README.md", "")];
-    let error = check_pages(&pages).expect_err("a page without a path");
+    let pathless = vec![page("docs/README.md", "")];
+    let pathless_error = check_pages(&pathless).expect_err("a page without a path");
     assert_eq!(
-        error.to_string(),
+        pathless_error.to_string(),
         "docs_site: route 'docs/README.md' names no source page"
     );
     assert!(
-        matches!(error, BuildError::NoSource { route: _ }),
-        "{error:?}"
+        matches!(pathless_error, BuildError::NoSource { .. }),
+        "{pathless_error:?}"
     );
-    let pages = vec![
+    let distinct = vec![
         page("docs/README.md", "a.md"),
         page("docs/other.md", "b.md"),
     ];
-    check_pages(&pages).expect("distinct routes");
+    check_pages(&distinct).expect("distinct routes");
 }
 
 #[test]
@@ -163,23 +164,23 @@ fn manifest_lines_carry_a_route_and_a_path() {
         page("docs/README.md", "docs/README.md"),
         "{pages:?}"
     );
-    let error = check_manifest("docs/README.md\n").expect_err("a line without a path");
+    let missing_path = check_manifest("docs/README.md\n").expect_err("a line without a path");
     assert_eq!(
-        error.to_string(),
+        missing_path.to_string(),
         "docs_site: page line needs a route and a path: docs/README.md"
     );
     assert!(
-        matches!(error, BuildError::ManifestLine { line: _ }),
-        "{error:?}"
+        matches!(missing_path, BuildError::ManifestLine { .. }),
+        "{missing_path:?}"
     );
-    let error = check_manifest("docs/README.md\t\n").expect_err("an empty path");
+    let empty_path = check_manifest("docs/README.md\t\n").expect_err("an empty path");
     assert_eq!(
-        error.to_string(),
+        empty_path.to_string(),
         "docs_site: page line for route 'docs/README.md' names no path"
     );
     assert!(
-        matches!(error, BuildError::ManifestPath { route: _ }),
-        "{error:?}"
+        matches!(empty_path, BuildError::ManifestPath { .. }),
+        "{empty_path:?}"
     );
 }
 
@@ -219,7 +220,7 @@ fn run_rejects_an_unreadable_manifest() {
     };
     let error = run(&options).expect_err("an unreadable manifest");
     assert!(
-        matches!(&error, BuildError::Io(PathIoError::Read { path, source: _ }) if path == Path::new("no-such-manifest")),
+        matches!(error, BuildError::Io(PathIoError::Read { ref path, .. }) if path == Path::new("no-such-manifest")),
         "{error:?}"
     );
     assert!(
@@ -249,7 +250,7 @@ fn run_rejects_an_empty_manifest() {
         format!("docs_site: page manifest '{manifest}' holds no page")
     );
     assert!(
-        matches!(error, BuildError::EmptyManifest { path: _ }),
+        matches!(error, BuildError::EmptyManifest { .. }),
         "{error:?}"
     );
 }
@@ -271,7 +272,7 @@ fn run_names_a_missing_summary() {
     };
     let error = run(&options).expect_err("a missing summary");
     assert!(
-        matches!(&error, BuildError::Io(PathIoError::Read { path, source: _ }) if *path == summary),
+        matches!(error, BuildError::Io(PathIoError::Read { ref path, .. }) if *path == summary),
         "{error:?}"
     );
     assert!(
@@ -321,13 +322,7 @@ fn run_reports_a_missing_mdbook_binary() {
     };
     let error = run(&options).expect_err("a missing mdbook");
     assert!(
-        matches!(
-            error,
-            BuildError::RunMdbook {
-                mdbook: _,
-                source: _
-            }
-        ),
+        matches!(error, BuildError::RunMdbook { .. }),
         "{error:?}"
     );
     assert!(
@@ -411,7 +406,7 @@ fn an_api_tree_routes_every_page_under_api() {
     fs::create_dir_all(dir.join("empty")).expect("empty tree");
     let error = api_pages(&dir.join("empty")).expect_err("empty tree");
     assert!(
-        matches!(error, BuildError::EmptyApiTree { tree: _ }),
+        matches!(error, BuildError::EmptyApiTree { .. }),
         "{error:?}"
     );
     assert!(error.to_string().ends_with("holds no page"), "{error}");

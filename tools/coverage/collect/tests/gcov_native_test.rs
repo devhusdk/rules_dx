@@ -43,9 +43,9 @@ mod tests {
     fn read_fixture(var: &str) -> Fixture {
         let text = fs::read_to_string(env::var(var).unwrap()).unwrap();
         let mut fixture = Fixture {
-            tests: Vec::new(),
-            notes: Vec::new(),
             gcov: PathBuf::new(),
+            notes: Vec::new(),
+            tests: Vec::new(),
         };
         for line in text.lines() {
             match line.split_once('=').unwrap() {
@@ -99,10 +99,10 @@ mod tests {
             assert!(status.success(), "{} failed", test.display());
         }
         Run {
-            root,
             coverage_dir,
-            manifest: manifest_path,
             gcov: fixture.gcov,
+            manifest: manifest_path,
+            root,
         }
     }
 

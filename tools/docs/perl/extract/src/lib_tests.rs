@@ -69,7 +69,7 @@ fn rejects_bad_input() {
     let empty = convert(&document(vec![]), "geo").unwrap_err();
     assert!(matches!(
         empty,
-        PerlExtractError::NoPublicApi { package: _ }
+        PerlExtractError::NoPublicApi { .. }
     ));
     assert_eq!(
         empty.to_string(),
@@ -78,14 +78,14 @@ fn rejects_bad_input() {
     let invalid = convert(&document(vec![]), "a:b").unwrap_err();
     assert!(matches!(
         invalid,
-        PerlExtractError::InvalidPackage { package: _ }
+        PerlExtractError::InvalidPackage { .. }
     ));
     assert_eq!(invalid.to_string(), "invalid package 'a:b'");
     let unknown = object("glob", "Geo", "Geo", "", "public");
     let glob = convert(&document(vec![unknown]), "geo").unwrap_err();
     assert!(matches!(
         glob,
-        PerlExtractError::UnknownType { at: _, kind: _ }
+        PerlExtractError::UnknownType { .. }
     ));
     assert_eq!(
         glob.to_string(),
@@ -97,8 +97,8 @@ fn rejects_bad_input() {
 fn run_reports_an_unreadable_input() {
     let options = Options {
         json: "/nonexistent/perl.json".to_owned(),
-        package: "geo".to_owned(),
         out: "out".to_owned(),
+        package: "geo".to_owned(),
     };
     assert!(matches!(run(&options), Err(PerlExtractError::Read(_))));
 }

@@ -56,7 +56,7 @@ impl Context {
             let list_text = read_text(&collect::resolve(&self.execroot, &list))?;
             for line in collect::object_lines(&list_text) {
                 let Some(object) = self.object(&line) else {
-                    debug_log!("Skipping missing object {}", line);
+                    debug_log!("Skipping missing object {line}");
                     continue;
                 };
                 if !objects.contains(&object) {
@@ -108,7 +108,7 @@ impl Context {
         let in_execroot = self.execroot.join(path);
         match self.runfiles_dir {
             Some(ref runfiles) if !in_execroot.exists() => {
-                debug_log!("Tool not in execroot, falling back to runfiles: {}", path);
+                debug_log!("Tool not in execroot, falling back to runfiles: {path}");
                 runfiles.join(path)
             }
             _ => in_execroot,
@@ -154,7 +154,7 @@ fn collect_all() -> Result<(), String> {
     let mut profraw: Vec<PathBuf> = fs::read_dir(&ctx.coverage_dir)
         .map_err(|error| format!("cannot list COVERAGE_DIR: {error}"))?
         .flatten()
-        .map(|entry| entry.path())
+        .map(fs::DirEntry::path)
         .filter(|path| path.extension().is_some_and(|ext| ext == "profraw"))
         .collect();
     profraw.sort();
@@ -259,7 +259,7 @@ fn export(
         .args(collect::export_args(profile, &ctx.execroot, objects))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    debug_log!("Spawning {:#?}", cmd);
+    debug_log!("Spawning {cmd:#?}");
     let out = cmd
         .output()
         .map_err(|error| format!("cannot run {}: {error}", cov.display()))?;
@@ -296,7 +296,7 @@ fn merge(profdata: &Path, inputs: &[PathBuf], output: &Path) -> Result<(), Strin
         .args(inputs)
         .arg("--output")
         .arg(output);
-    debug_log!("Spawning {:#?}", cmd);
+    debug_log!("Spawning {cmd:#?}");
     let out = cmd
         .output()
         .map_err(|error| format!("cannot run {}: {error}", profdata.display()))?;

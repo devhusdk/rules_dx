@@ -40,20 +40,14 @@ fn escaping_paths_fail_the_action() {
         .expect_err("escape fails");
     assert!(matches!(
         err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
+        RunnerError::ToolExecution { .. }
     ));
     let err = backend
         .apply_fix("rustfmt", "../evil.rs", "x\n", "format")
         .expect_err("escape fails");
     assert!(matches!(
         err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
+        RunnerError::ToolExecution { .. }
     ));
 }
 
@@ -70,10 +64,7 @@ fn escaping_tool_files_fail_the_action() {
         .expect_err("escape fails");
     assert!(matches!(
         err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
+        RunnerError::ToolExecution { .. }
     ));
     assert!(err.to_string().contains("materialize"));
 }
@@ -94,10 +85,7 @@ fn unusable_scratch_parent_fails_the_action() {
         .expect_err("scratch fails");
     assert!(matches!(
         err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
+        RunnerError::ToolExecution { .. }
     ));
     assert!(err.to_string().contains("scratch"));
     let err = backend
@@ -105,10 +93,7 @@ fn unusable_scratch_parent_fails_the_action() {
         .expect_err("scratch fails");
     assert!(matches!(
         err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
+        RunnerError::ToolExecution { .. }
     ));
 }
 
@@ -124,10 +109,7 @@ fn escaping_configs_fail_the_action() {
         .expect_err("escape fails");
     assert!(matches!(
         err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
+        RunnerError::ToolExecution { .. }
     ));
     assert!(err.to_string().contains("scratch config"));
     let tool = RealTool {
@@ -141,10 +123,7 @@ fn escaping_configs_fail_the_action() {
         .expect_err("escape fails");
     assert!(matches!(
         err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
+        RunnerError::ToolExecution { .. }
     ));
 }
 
@@ -156,10 +135,7 @@ fn unexpected_rustfmt_fix_failure_surfaces_status_and_stderr() {
         .expect_err("rustfmt failure surfaces");
     assert!(matches!(
         err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
+        RunnerError::ToolExecution { .. }
     ));
     assert!(
         err.to_string()
@@ -176,10 +152,7 @@ fn fix_without_output_file_fails_the_action() {
         .expect_err("re-read fails");
     assert!(matches!(
         err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
+        RunnerError::ToolExecution { .. }
     ));
     assert!(err.to_string().contains("re-read"));
 }
@@ -192,10 +165,7 @@ fn non_utf8_fix_fails_the_action() {
         .expect_err("encoding fails");
     assert!(matches!(
         err,
-        RunnerError::ToolOutput {
-            tool_id: _,
-            detail: _
-        }
+        RunnerError::ToolOutput { .. }
     ));
 }
 
@@ -222,10 +192,7 @@ fn rubocop_fix_fails_on_a_cop_crash_despite_exit_one() {
     assert!(
         matches!(
             err,
-            RunnerError::ToolExecution {
-                tool_id: _,
-                detail: _
-            }
+            RunnerError::ToolExecution { .. }
         ),
         "{err}"
     );
@@ -549,10 +516,7 @@ fn gplint_crashes_are_never_clean() {
     assert!(
         matches!(
             err,
-            RunnerError::ToolExecution {
-                tool_id: _,
-                detail: _
-            }
+            RunnerError::ToolExecution { .. }
         ),
         "{err}"
     );
@@ -568,10 +532,7 @@ fn fix_failure_aborts_real_convergence() {
         .expect_err("fix fails");
     assert!(matches!(
         err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
+        RunnerError::ToolExecution { .. }
     ));
     assert!(err.to_string().contains("spawn"));
 }
@@ -585,10 +546,7 @@ fn check_spawn_failure_aborts_initial_diagnose() {
         .expect_err("check spawn fails");
     assert!(matches!(
         err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
+        RunnerError::ToolExecution { .. }
     ));
     assert!(err.to_string().contains("spawn"));
 }
@@ -602,10 +560,7 @@ fn terminal_check_failure_aborts_the_pipeline() {
         .expect_err("terminal check fails");
     assert!(matches!(
         err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
+        RunnerError::ToolExecution { .. }
     ));
     assert!(err.to_string().contains("spawn"));
 }
@@ -616,10 +571,7 @@ fn reanchor_reports_unstaged_file_without_panicking() {
     let err = reanchor("ty", &pairs, "b.py").expect_err("unknown path fails");
     assert!(matches!(
         err,
-        RunnerError::UnplaceableFinding {
-            tool_id: _,
-            detail: _
-        }
+        RunnerError::UnplaceableFinding { .. }
     ));
 }
 
@@ -781,10 +733,7 @@ fn buf_lint_names_a_broken_import() {
     assert!(
         matches!(
             err,
-            RunnerError::ToolExecution {
-                tool_id: _,
-                detail: _
-            }
+            RunnerError::ToolExecution { .. }
         ),
         "{err}"
     );
@@ -1768,10 +1717,7 @@ fn redocly_rejects_unsafe_configs_before_running() {
         assert!(
             matches!(
                 err,
-                RunnerError::ToolExecution {
-                    tool_id: _,
-                    detail: _
-                }
+                RunnerError::ToolExecution { .. }
             ),
             "{err}"
         );
@@ -1794,10 +1740,7 @@ fn redocly_config_errors_are_never_clean() {
         .expect_err("exit 2 fails");
     assert!(matches!(
         err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
+        RunnerError::ToolExecution { .. }
     ));
     assert!(err.to_string().contains("exit 2"), "{err}");
     assert!(err.to_string().contains("Unknown rule"), "{err}");
@@ -1871,7 +1814,7 @@ fn session_rustfmt(
 
 #[test]
 fn rustfmt_fix_spawns_once_per_stage_per_round_in_one_scratch() {
-    let names: Vec<String> = (0..20).map(|index| format!("src/m{index:02}.rs")).collect();
+    let names: Vec<String> = (0_usize..20).map(|index| format!("src/m{index:02}.rs")).collect();
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     let stages = vec![stage("rustfmt", &["rust"], &refs)];
     let files: Vec<crate::FileInput> = names
@@ -4744,7 +4687,7 @@ fn dialyzer_many_aux_report(
 #[test]
 fn dialyzer_many_aux_beams_fit_one_windows_spawn() {
     let mut tool = dialyzer_tool();
-    tool.tool_files.extend((0..600).map(|n| {
+    tool.tool_files.extend((0_usize..600).map(|n| {
         (
             format!("dx-dialyzer/aux/{n}/{}{n:04}.beam", "m".repeat(55)),
             b"d".to_vec(),

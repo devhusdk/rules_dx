@@ -114,163 +114,162 @@ mod tests {
 
     const TRIGGERS: &[Trigger] = &[
         Trigger {
-            flag: "-Wincomplete-patterns",
             args: &[],
             files: &[(
                 "T.hs",
                 "module T (f) where\n\nf :: Maybe Int -> Int\nf (Just x) = x\n",
             )],
+            flag: "-Wincomplete-patterns",
         },
         Trigger {
-            flag: "-Wincomplete-uni-patterns",
             args: &[],
             files: &[(
                 "T.hs",
                 "module T (f) where\n\nf :: Maybe Int -> Int\nf = \\(Just x) -> x\n",
             )],
+            flag: "-Wincomplete-uni-patterns",
         },
         Trigger {
-            flag: "-Wincomplete-record-updates",
             args: &[],
             files: &[(
                 "T.hs",
                 "module T (T (..), u) where\n\ndata T = A {a :: Int} | B\n\nu :: T -> T\nu t = t {a = 1}\n",
             )],
+            flag: "-Wincomplete-record-updates",
         },
         Trigger {
-            flag: "-Woverlapping-patterns",
             args: &[],
             files: &[(
                 "T.hs",
                 "module T (f) where\n\nf :: Int -> Int\nf _ = 1\nf 0 = 2\n",
             )],
+            flag: "-Woverlapping-patterns",
         },
         Trigger {
-            flag: "-Wmissing-fields",
             args: &[],
             files: &[(
                 "T.hs",
                 "module T (R (..), r) where\n\ndata R = R {a :: Int}\n\nr :: R\nr = R {}\n",
             )],
+            flag: "-Wmissing-fields",
         },
         Trigger {
-            flag: "-Wmissing-methods",
             args: &[],
             files: &[(
                 "T.hs",
                 "module T (C (..)) where\n\nclass C a where\n  m :: a -> Int\n\ninstance C Int\n",
             )],
+            flag: "-Wmissing-methods",
         },
         Trigger {
-            flag: "-Woverflowed-literals",
             args: &[],
             files: &[(
                 "T.hs",
                 "module T (x) where\n\nimport Data.Int (Int8)\n\nx :: Int8\nx = 300\n",
             )],
+            flag: "-Woverflowed-literals",
         },
         Trigger {
-            flag: "-Wempty-enumerations",
             args: &[],
             files: &[("T.hs", "module T (x) where\n\nx :: [Int]\nx = [5 .. 1]\n")],
+            flag: "-Wempty-enumerations",
         },
         Trigger {
-            flag: "-Wunused-do-bind",
             args: &[],
             files: &[(
                 "T.hs",
                 "module T (f) where\n\nf :: IO ()\nf = do\n  pure (1 :: Int)\n  pure ()\n",
             )],
+            flag: "-Wunused-do-bind",
         },
         Trigger {
-            flag: "-Wwrong-do-bind",
             args: &[],
             files: &[(
                 "T.hs",
                 "module T (g) where\n\nf :: Maybe (Maybe Int)\nf = Nothing\n\ng :: Maybe ()\ng = do\n  f\n  Just ()\n",
             )],
+            flag: "-Wwrong-do-bind",
         },
         Trigger {
-            flag: "-Winaccessible-code",
             args: &[],
             files: &[(
                 "T.hs",
                 "{-# LANGUAGE GADTs #-}\nmodule T (f) where\n\ndata G a where\n  GI :: G Int\n\nf :: G Bool -> Int\nf GI = 1\n",
             )],
+            flag: "-Winaccessible-code",
         },
         Trigger {
-            flag: "-Wtyped-holes",
             args: &["-fdefer-typed-holes"],
             files: &[("T.hs", "module T (x) where\n\nx :: Int\nx = _\n")],
+            flag: "-Wtyped-holes",
         },
         Trigger {
-            flag: "-Wnoncanonical-monad-instances",
             args: &[],
             files: &[(
                 "T.hs",
                 "module T (W (..)) where\n\nnewtype W a = W a\n\ninstance Functor W where\n  fmap f (W a) = W (f a)\n\ninstance Applicative W where\n  pure = W\n  W f <*> W a = W (f a)\n\ninstance Monad W where\n  W a >>= f = f a\n  return = W\n",
             )],
+            flag: "-Wnoncanonical-monad-instances",
         },
         Trigger {
-            flag: "-Wnoncanonical-monoid-instances",
             args: &[],
             files: &[(
                 "T.hs",
                 "module T (M (..)) where\n\ndata M = M\n\ninstance Semigroup M where\n  _ <> _ = M\n\ninstance Monoid M where\n  mempty = M\n  mappend _ _ = M\n",
             )],
+            flag: "-Wnoncanonical-monoid-instances",
         },
         Trigger {
-            flag: "-Wunrecognised-pragmas",
             args: &[],
             files: &[(
                 "T.hs",
                 "{-# FROBNICATE x #-}\nmodule T (x) where\n\nx :: Int\nx = 1\n",
             )],
+            flag: "-Wunrecognised-pragmas",
         },
         Trigger {
-            flag: "-Wmisplaced-pragmas",
             args: &[],
             files: &[(
                 "T.hs",
                 "module T (x) where\n{-# LANGUAGE LambdaCase #-}\n\nx :: Int\nx = 1\n",
             )],
+            flag: "-Wmisplaced-pragmas",
         },
         Trigger {
-            flag: "-Wunbanged-strict-patterns",
             args: &[],
             files: &[(
                 "T.hs",
                 "{-# LANGUAGE MagicHash, UnboxedTuples #-}\nmodule T (f) where\n\nimport GHC.Exts (Int (I#))\n\nf :: Int\nf = let (# a, _ #) = (# 1#, 2# #) in I# a\n",
             )],
+            flag: "-Wunbanged-strict-patterns",
         },
         Trigger {
-            flag: "-Wdodgy-exports",
             args: &[],
             files: &[("T.hs", "module T (S (..)) where\n\ntype S = Int\n")],
+            flag: "-Wdodgy-exports",
         },
         Trigger {
-            flag: "-Wdodgy-imports",
             args: &[],
             files: &[(
                 "T.hs",
                 "module T (x) where\n\nimport Data.Maybe hiding (nothingSuchHere)\n\nx :: Int\nx = 1\n",
             )],
+            flag: "-Wdodgy-imports",
         },
         Trigger {
-            flag: "-Wduplicate-exports",
             args: &[],
             files: &[("T.hs", "module T (x, x) where\n\nx :: Int\nx = 1\n")],
+            flag: "-Wduplicate-exports",
         },
         Trigger {
-            flag: "-Wsimplifiable-class-constraints",
             args: &[],
             files: &[(
                 "T.hs",
                 "module T (f) where\n\nf :: Eq [a] => a -> a\nf = id\n",
             )],
+            flag: "-Wsimplifiable-class-constraints",
         },
         Trigger {
-            flag: "-Wwarnings-deprecations",
             args: &[],
             files: &[
                 (
@@ -282,6 +281,7 @@ mod tests {
                     "module T (x) where\n\nimport Old (old)\n\nx :: Int\nx = old\n",
                 ),
             ],
+            flag: "-Wwarnings-deprecations",
         },
     ];
 
@@ -505,9 +505,9 @@ mod tests {
             assert!(ok, "the ghcopts reject {name}: {report}");
         }
         let style = Trigger {
-            flag: "-Wmissing-signatures",
             args: &[],
             files: &[("Style.hs", STYLE_DIRTY)],
+            flag: "-Wmissing-signatures",
         };
         for trigger in TRIGGERS.iter().chain([&style]) {
             let mut quiet = vec!["-w", "-Werror"];

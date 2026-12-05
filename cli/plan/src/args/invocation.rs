@@ -1,828 +1,3 @@
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::args;
-    use crate::args::COVERAGE_EXCLUDED_TAGS;
-    use crate::args::TagFilter;
-    use crate::plan;
-    use std::fs;
-    use std::path::Path;
-
-    #[test]
-    fn update_heads_carry_startup_and_the_default_build_mode() {
-        let mut invocation = invocation_for(Command::Update, &[]);
-        invocation.bazel_startup_options = vec!["--output_base=/ob".to_owned()];
-        let head = invocation.bazel_head();
-        assert_eq!(head.startup, vec!["--output_base=/ob".to_owned()]);
-        assert_eq!(head.options, vec!["--config=dx_build_dev".to_owned()]);
-        assert_eq!(head.settings, plan::shared_settings("build"));
-        assert_ne!(head.settings, Vec::<String>::new());
-    }
-
-    #[test]
-    fn generate_heads_carry_the_callers_bazel_options_after_the_build_mode() {
-        let mut invocation = invocation_for(Command::Generate, &[]);
-        invocation.bazel_startup_options = vec!["--output_base=/ob".to_owned()];
-        invocation.bazel_options = vec!["--config=ci".to_owned(), "--jobs=3".to_owned()];
-        let head = invocation
-            .generate_request()
-            .expect("generate")
-            .bazel_head();
-        assert_eq!(head.startup, vec!["--output_base=/ob".to_owned()]);
-        assert_eq!(
-            head.options,
-            vec![
-                "--config=dx_build_dev".to_owned(),
-                "--config=ci".to_owned(),
-                "--jobs=3".to_owned(),
-            ]
-        );
-        assert_eq!(head.settings, plan::shared_settings("build"));
-    }
-
-    fn invocation_for(command: Command, targets: &[&str]) -> Invocation {
-        use dx_output::{ColorMode, OutputMode, Threshold};
-        Invocation {
-            command,
-            apply: false,
-            debug: false,
-            release: false,
-            workspace: None,
-            quiet: false,
-            verbose: false,
-            color: ColorMode::Auto,
-            output: OutputMode::Text { quiet: false },
-            reports: Vec::new(),
-            fail_on: Threshold::Warning,
-            build_slots: None,
-            build_slots_wait: None,
-            poll: false,
-            include_edits: false,
-            max_findings: None,
-            unsafe_fixes: false,
-            online: false,
-            coverage_minimums: dx_config::CoverageConfig::default(),
-            targets: targets.iter().map(ToString::to_string).collect(),
-            bazel_options: Vec::new(),
-            app_args: Vec::new(),
-            agents: Vec::new(),
-            ci: None,
-            no_generate: false,
-            accept_license: Vec::new(),
-            to: None,
-            here: true,
-            affected: false,
-            since: None,
-            base: None,
-            lint_closure: false,
-            affected_handoff: None,
-            serve: false,
-            port: None,
-            host: None,
-            open: false,
-            offline: false,
-            vendor: None,
-            frozen: false,
-            outdated: false,
-            prune: false,
-            clean_bazel: false,
-            check: false,
-            expunge: false,
-            add_missing: false,
-            pr: false,
-            automerge: None,
-            min_age: None,
-            allow_major: false,
-            max_prs: None,
-            reason: None,
-            accept: Vec::new(),
-            expires: None,
-            verify: None,
-            repo: None,
-            bundle: None,
-            cases: false,
-            create: None,
-            force: false,
-            disk: false,
-            bases: false,
-            capabilities: false,
-            files: false,
-            timings: false,
-            coverage: false,
-            budget: None,
-            jobs: None,
-            bench_regression: None,
-            bench_compare: None,
-            path_only: false,
-            agent: false,
-            piped: false,
-            bazel_startup_options: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn operation_authorizes_only_explicit_apply() {
-        let bare = invocation_for(Command::Check, &[]);
-        assert!(!bare.apply);
-        assert_eq!(bare.operation(), OperationMode::Check);
-        assert!(!bare.applies());
-        let mut apply = invocation_for(Command::Check, &[]);
-        apply.apply = true;
-        assert_eq!(apply.operation(), OperationMode::Apply);
-        assert!(apply.applies());
-        assert_eq!(OperationMode::Check.name(), "check");
-        assert_eq!(OperationMode::Apply.name(), "apply");
-    }
-
-    #[test]
-    fn affected_phases_write_only_the_handed_off_paths() {
-        let mut check = invocation_for(Command::Check, &["//a:x"]);
-        let writable = vec!["a/BUILD.bazel".to_owned(), "a/x.rs".to_owned()];
-        check.affected_handoff = Some(AffectedHandoff {
-            writable: Some(writable.clone()),
-            ..AffectedHandoff::default()
-        });
-        let request = check.umbrella_request().expect("umbrella");
-        for phase in [Command::Format, Command::Lint, Command::Typecheck] {
-            assert_eq!(
-                request
-                    .phase_quality_request(phase, Vec::new())
-                    .expect("phase")
-                    .writable,
-                Some(writable.clone())
-            );
-        }
-        let plain = invocation_for(Command::Check, &["//a:x"]);
-        assert_eq!(
-            plain
-                .umbrella_request()
-                .expect("umbrella")
-                .phase_quality_request(Command::Lint, Vec::new())
-                .expect("phase")
-                .writable,
-            None
-        );
-    }
-
-    #[test]
-    fn coverage_handoff_splits_the_tests_into_two_phases() {
-        let mut check = invocation_for(Command::Check, &["//a:x"]);
-        check.bazel_options = vec!["--test_tag_filters=-audit".to_owned()];
-        check.reports = vec![
-            ReportRequest {
-                format: "sarif".to_owned(),
-                destination: "check.sarif".to_owned(),
-            },
-            ReportRequest {
-                format: "lcov".to_owned(),
-                destination: "lcov.dat".to_owned(),
-            },
-        ];
-        check.affected_handoff = Some(AffectedHandoff {
-            tests: vec!["//a:plain_test".to_owned()],
-            coverage_tests: vec!["//a:x_test".to_owned()],
-            ..AffectedHandoff::default()
-        });
-        let request = check.umbrella_request().expect("umbrella");
-        let test = request.test.expect("test phase");
-        assert_eq!(test.command, Command::Test);
-        assert_eq!(test.targets, ["//a:plain_test"]);
-        assert_eq!(test.reports, []);
-        let coverage = request.coverage.expect("coverage phase");
-        assert_eq!(coverage.command, Command::Coverage);
-        assert_eq!(coverage.targets, ["//a:x_test"]);
-        assert_eq!(coverage.reports, check.reports[1..]);
-        assert_eq!(
-            coverage.bazel_options,
-            [format!(
-                "--test_tag_filters=-audit,-{}",
-                COVERAGE_EXCLUDED_TAGS.join(",-")
-            )]
-        );
-    }
-
-    #[test]
-    fn empty_test_lists_plan_no_test_phase() {
-        let mut check = invocation_for(Command::Check, &["//a:x"]);
-        check.affected_handoff = Some(AffectedHandoff::default());
-        let request = check.umbrella_request().expect("umbrella");
-        assert!(request.test.is_none());
-        assert!(request.coverage.is_none());
-    }
-
-    #[test]
-    fn full_repo_check_tests_everything_unless_applying() {
-        let check = invocation_for(Command::Check, &["//..."]);
-        let request = check.umbrella_request().expect("umbrella");
-        let test = request.test.expect("test phase");
-        assert_eq!(test.command, Command::Test);
-        assert_eq!(test.targets, ["//..."]);
-        assert!(request.coverage.is_none());
-
-        let narrowed = invocation_for(Command::Check, &["//a/..."]);
-        assert!(
-            narrowed
-                .umbrella_request()
-                .expect("umbrella")
-                .test
-                .is_none()
-        );
-
-        let mut fix = invocation_for(Command::Check, &["//..."]);
-        fix.apply = true;
-        let request_second = fix.umbrella_request().expect("umbrella");
-        assert!(request_second.test.is_none());
-    }
-
-    #[test]
-    fn full_repo_coverage_splits_the_tests_by_their_coverage_tags() {
-        let mut check = invocation_for(Command::Check, &["//..."]);
-        check.coverage = true;
-        check.bazel_options = vec!["--test_tag_filters=-audit".to_owned()];
-        check.reports = vec![ReportRequest {
-            format: "lcov".to_owned(),
-            destination: "lcov.dat".to_owned(),
-        }];
-        let request = check.umbrella_request().expect("umbrella");
-        let coverage = request.coverage.expect("coverage phase");
-        assert_eq!(coverage.command, Command::Coverage);
-        assert_eq!(coverage.targets, ["//..."]);
-        assert_eq!(coverage.reports, check.reports);
-        let test = request.test.expect("test phase");
-        assert_eq!(test.command, Command::Test);
-        assert_eq!(test.targets, ["//..."]);
-        assert_eq!(test.reports, []);
-        let tags = |options: &[String]| TagFilter::from_options(options);
-        for excluded in COVERAGE_EXCLUDED_TAGS {
-            let carrying = vec![excluded.to_owned()];
-            assert!(tags(&test.bazel_options).admits(&carrying), "{excluded}");
-            assert!(
-                !tags(&coverage.bazel_options).admits(&carrying),
-                "{excluded}"
-            );
-        }
-        let plain = vec!["small".to_owned()];
-        assert!(!tags(&test.bazel_options).admits(&plain));
-        assert!(tags(&coverage.bazel_options).admits(&plain));
-        let audit = vec!["audit".to_owned(), "no-coverage".to_owned()];
-        assert!(!tags(&test.bazel_options).admits(&audit));
-        assert!(!tags(&coverage.bazel_options).admits(&audit));
-    }
-
-    #[test]
-    fn full_repo_coverage_runs_each_test_once_under_a_user_include_filter() {
-        let mut check = invocation_for(Command::Check, &["//..."]);
-        check.coverage = true;
-        check.bazel_options = vec!["--test_tag_filters=foo".to_owned()];
-        let request = check.umbrella_request().expect("umbrella");
-        let test = request.test.expect("test phase");
-        assert_eq!(test.bazel_options, check.bazel_options);
-        assert!(request.coverage.is_none());
-    }
-
-    #[test]
-    fn umbrella_phases_carry_the_user_scope() {
-        let mut affected = invocation_for(Command::Check, &["//a:x", "//a:y", "//b:user"]);
-        affected.affected_handoff = Some(AffectedHandoff {
-            generate: vec!["//a/...".to_owned()],
-            format: vec!["//a:x".to_owned()],
-            lint: vec!["//a:x".to_owned(), "//a:y".to_owned()],
-            typecheck: vec!["//a:x".to_owned(), "//b:user".to_owned()],
-            ..AffectedHandoff::default()
-        });
-        let request = affected.umbrella_request().expect("umbrella");
-        assert_eq!(request.scope, HintScope::Affected);
-        let phase = request
-            .phase_quality_request(Command::Format, Vec::new())
-            .expect("phase");
-        assert_eq!(
-            phase.origin,
-            Some(UmbrellaOrigin {
-                command: Command::Check,
-                scope: HintScope::Affected,
-            })
-        );
-        assert_eq!(phase.targets, vec!["//a:x".to_owned()]);
-        assert_eq!(
-            request
-                .verify_quality_request(Command::Format)
-                .expect("verify")
-                .targets,
-            vec!["//a:x".to_owned()]
-        );
-        assert_eq!(
-            request
-                .phase_quality_request(Command::Lint, Vec::new())
-                .expect("phase")
-                .targets,
-            vec!["//a:x".to_owned(), "//a:y".to_owned()]
-        );
-        assert_eq!(
-            request
-                .verify_quality_request(Command::Lint)
-                .expect("verify")
-                .targets,
-            vec!["//a:x".to_owned(), "//a:y".to_owned()]
-        );
-        assert_eq!(
-            request
-                .phase_quality_request(Command::Typecheck, Vec::new())
-                .expect("phase")
-                .targets,
-            vec!["//a:x".to_owned(), "//b:user".to_owned()]
-        );
-        assert_eq!(
-            request.phase_generate_request(Vec::new()).targets,
-            vec!["//a/...".to_owned()]
-        );
-        assert_eq!(
-            request.verify_generate_request().targets,
-            vec!["//a/...".to_owned()]
-        );
-
-        let mut fix = invocation_for(Command::Check, &["//a/..."]);
-        fix.apply = true;
-        let request_second = fix.umbrella_request().expect("umbrella");
-        assert_eq!(
-            request_second.scope,
-            HintScope::Targets(vec!["//a/...".to_owned()])
-        );
-        let verify = request_second
-            .verify_quality_request(Command::Lint)
-            .expect("verify");
-        assert_eq!(
-            verify.origin.map(|origin| origin.command),
-            Some(Command::Check)
-        );
-
-        let direct = invocation_for(Command::Lint, &["//a/..."]);
-        assert_eq!(direct.quality_request().expect("quality").origin, None);
-    }
-
-    #[test]
-    fn affected_phases_with_no_targets_select_nothing() {
-        let mut affected = invocation_for(Command::Check, &["//svc:bin"]);
-        affected.affected_handoff = Some(AffectedHandoff::default());
-        let request = affected.umbrella_request().expect("umbrella");
-        assert!(request.selects_nothing(Command::Format));
-        assert!(request.selects_nothing(Command::Lint));
-        assert!(request.selects_nothing(Command::Typecheck));
-        assert!(request.selects_nothing(Command::Generate));
-        let plain = invocation_for(Command::Check, &[]);
-        let request_second = plain.umbrella_request().expect("umbrella");
-        assert!(!request_second.selects_nothing(Command::Lint));
-    }
-
-    #[test]
-    fn affected_fix_scopes_generate_apply_and_verify_to_packages() {
-        let mut fix = invocation_for(Command::Check, &["//a:x", "//b:y"]);
-        fix.apply = true;
-        let want = vec!["//a/...".to_owned(), "//b/...".to_owned()];
-        fix.affected_handoff = Some(AffectedHandoff {
-            generate: want.clone(),
-            ..AffectedHandoff::default()
-        });
-        let request = fix.umbrella_request().expect("umbrella");
-        let phase = request.phase_generate_request(Vec::new());
-        assert_eq!(phase.mode, OperationMode::Apply);
-        assert_eq!(phase.targets, want);
-        let verify = request.verify_generate_request();
-        assert_eq!(verify.mode, OperationMode::Check);
-        assert_eq!(verify.targets, want);
-    }
-
-    #[test]
-    fn affected_repo_scope_keeps_generate_repo_wide() {
-        let mut check = invocation_for(Command::Check, &["//..."]);
-        check.affected_handoff = Some(AffectedHandoff {
-            generate: vec!["//...".to_owned()],
-            ..AffectedHandoff::default()
-        });
-        let request = check.umbrella_request().expect("umbrella");
-        assert_eq!(
-            request.phase_generate_request(Vec::new()).targets,
-            vec!["//...".to_owned()]
-        );
-        assert_eq!(
-            request.verify_generate_request().targets,
-            vec!["//...".to_owned()]
-        );
-    }
-
-    #[test]
-    fn chatty_needs_plain_text_output_and_no_quiet() {
-        assert!(invocation_for(Command::Lint, &[]).chatty());
-        for output in [
-            OutputMode::Text { quiet: true },
-            OutputMode::Diff,
-            OutputMode::Json,
-        ] {
-            let mut got = invocation_for(Command::Lint, &[]);
-            got.output = output;
-            assert!(!got.chatty(), "{output:?} prints no dx text");
-        }
-        let mut quiet = invocation_for(Command::Lint, &[]);
-        quiet.quiet = true;
-        assert!(!quiet.chatty(), "--quiet prints no dx text");
-    }
-
-    #[test]
-    fn here_scope_maps_cwd_to_directory_spelling() {
-        let workspace = Path::new("/ws");
-        assert_eq!(
-            here_scope(workspace, Path::new("/ws")),
-            Ok("//...".to_owned())
-        );
-        assert_eq!(
-            here_scope(workspace, Path::new("/ws/cli/cli")),
-            Ok("cli/cli".to_owned())
-        );
-        drop(here_scope(workspace, Path::new("/other")).unwrap_err());
-    }
-
-    #[test]
-    fn apply_here_under_watch_scopes_the_wrapped_command() {
-        let workspace = Path::new("/ws");
-        let subdir = Path::new("/ws/sub");
-
-        let resolved = apply_here(
-            &invocation_for(Command::Watch, &["test"]),
-            workspace,
-            subdir,
-        )
-        .expect("resolves");
-        assert!(!resolved.here);
-        assert_eq!(resolved.command, Command::Watch);
-        assert_eq!(resolved.targets, vec!["test".to_owned(), "sub".to_owned()]);
-
-        let refused = apply_here(&invocation_for(Command::Watch, &["run"]), workspace, subdir)
-            .expect_err("run takes no --here");
-        assert!(
-            refused
-                .message()
-                .starts_with("option \"--here\" is not supported by dx run")
-        );
-
-        let combined = apply_here(
-            &invocation_for(Command::Watch, &["test", "//a:one"]),
-            workspace,
-            subdir,
-        )
-        .expect_err("explicit scope");
-        assert_eq!(
-            combined.message(),
-            "option \"--here\" cannot be combined with explicit scopes"
-        );
-    }
-
-    #[test]
-    fn apply_here_consumes_flag_into_explicit_targets() {
-        let workspace = Path::new("/ws");
-        let subdir = Path::new("/ws/cli/cli");
-        let root = Path::new("/ws");
-
-        let resolved =
-            apply_here(&invocation_for(Command::Lint, &[]), workspace, subdir).expect("resolves");
-        assert!(!resolved.here);
-        assert_eq!(resolved.targets, vec!["cli/cli".to_owned()]);
-
-        let resolved_second =
-            apply_here(&invocation_for(Command::Lint, &[]), workspace, root).expect("resolves");
-        assert_eq!(resolved_second.targets, vec!["//...".to_owned()]);
-
-        let resolved_third = apply_here(&invocation_for(Command::Security, &[]), workspace, subdir)
-            .expect("resolves");
-        assert_eq!(resolved_third.targets, vec!["cli/cli".to_owned()]);
-        let resolved_fourth =
-            apply_here(&invocation_for(Command::License, &[]), workspace, root).expect("resolves");
-        assert_eq!(resolved_fourth.targets, vec!["//...".to_owned()]);
-
-        drop(
-            apply_here(
-                &invocation_for(Command::Lint, &["//a:one"]),
-                workspace,
-                subdir,
-            )
-            .unwrap_err(),
-        );
-        drop(
-            apply_here(
-                &invocation_for(Command::Security, &["//a:one"]),
-                workspace,
-                subdir,
-            )
-            .unwrap_err(),
-        );
-        drop(apply_here(&invocation_for(Command::Clean, &[]), workspace, subdir).unwrap_err());
-        drop(
-            apply_here(
-                &invocation_for(Command::Lint, &[]),
-                workspace,
-                Path::new("/other"),
-            )
-            .unwrap_err(),
-        );
-
-        let scratch = dx_test_scratch::scratch("dx-here-bazel-run-").unwrap();
-        let ws = scratch.path().join("ws");
-        fs::create_dir_all(ws.join("cli/cli")).expect("dirs");
-        let runfiles = scratch.path().join("runfiles");
-        fs::create_dir_all(&runfiles).expect("runfiles");
-        let resolved_fifth = apply_here(
-            &invocation_for(Command::Lint, &[]),
-            &dx_process::bazel_run_dir(Some(ws.as_os_str()), &runfiles),
-            &dx_process::bazel_run_dir(Some(ws.join("cli/cli").as_os_str()), &runfiles),
-        )
-        .expect("resolves");
-        assert_eq!(resolved_fifth.targets, vec!["cli/cli".to_owned()]);
-        scratch.close().expect("cleanup");
-
-        let mut plain = invocation_for(Command::Lint, &[]);
-        plain.here = false;
-        let resolved_sixth = apply_here(&plain, workspace, subdir).expect("passthrough");
-        assert_eq!(resolved_sixth.targets, Vec::<String>::new());
-        assert!(!resolved_sixth.here);
-    }
-
-    #[test]
-    fn bare_scope_note_only_below_the_root() {
-        let workspace = Path::new("/ws");
-        let sub = Path::new("/ws/services/api");
-        let mut bare = invocation_for(Command::Test, &[]);
-        bare.here = false;
-        assert_eq!(
-            bare_scope_note(&bare, workspace, sub).as_deref(),
-            Some("dx: test //... (cwd is services/api; pass --here for //services/api/...)")
-        );
-        assert_eq!(bare_scope_note(&bare, workspace, workspace), None);
-        let mut targeted = invocation_for(Command::Test, &["//a:one"]);
-        targeted.here = false;
-        assert_eq!(bare_scope_note(&targeted, workspace, sub), None);
-        let mut quiet = bare.clone();
-        quiet.quiet = true;
-        assert_eq!(bare_scope_note(&quiet, workspace, sub), None);
-        let mut json = bare.clone();
-        json.output = OutputMode::Json;
-        assert_eq!(bare_scope_note(&json, workspace, sub), None);
-        let mut here = bare;
-        here.here = true;
-        assert_eq!(bare_scope_note(&here, workspace, sub), None);
-    }
-
-    #[test]
-    fn here_scope_canonicalizes_and_bare_stays_repo_wide() {
-        let workspace = Path::new("/ws");
-        assert_eq!(
-            here_scope(workspace, Path::new("/ws")),
-            Ok("//...".to_owned())
-        );
-        assert_eq!(
-            here_scope(workspace, Path::new("/ws/cli/cli")),
-            Ok("cli/cli".to_owned())
-        );
-        assert_eq!(
-            here_scope(workspace, Path::new("/ws/cli/cli/")),
-            Ok("cli/cli".to_owned())
-        );
-        assert_eq!(
-            here_scope(workspace, Path::new("/ws/./cli/cli")),
-            Ok("cli/cli".to_owned())
-        );
-        let mut bare = invocation_for(Command::Lint, &[]);
-        bare.here = false;
-        let resolved = apply_here(&bare, workspace, Path::new("/ws/cli/cli")).expect("passthrough");
-        assert!(
-            resolved.targets.is_empty(),
-            "bare subdir must stay empty (=//...)"
-        );
-        assert!(
-            args::parse(&["lint".to_owned(), "--cwd".to_owned()]).is_err(),
-            "--cwd is not an option"
-        );
-    }
-
-    fn parsed(words: &[&str]) -> Invocation {
-        args::parse(&words.iter().map(ToString::to_string).collect::<Vec<_>>()).expect("parse")
-    }
-
-    #[test]
-    fn watch_poll_is_watchs_own_flag_and_stays_off_the_wrapped_command() {
-        let polled = parsed(&["watch", "test", "--poll", "//a:one"]);
-        assert_eq!(polled.command, Command::Watch);
-        assert!(polled.poll);
-        assert_eq!(polled.targets, ["test", "//a:one"]);
-        assert!(parsed(&["watch", "--poll", "test", "//a:one"]).poll);
-        assert!(!parsed(&["watch", "test", "//a:one"]).poll);
-        drop(args::parse(&["build", "--poll"]).unwrap_err());
-    }
-
-    #[test]
-    fn quality_request_accepts_only_the_quality_family() {
-        for command in ["lint", "typecheck", "format"] {
-            let request = parsed(&[command, "//a:one"])
-                .quality_request()
-                .expect("quality family");
-            assert_eq!(request.command.name(), command);
-            assert_eq!(request.mode, OperationMode::Check);
-            assert_eq!(request.targets, vec!["//a:one".to_owned()]);
-        }
-        drop(parsed(&["check"]).quality_request().unwrap_err());
-        drop(parsed(&["generate"]).quality_request().unwrap_err());
-        drop(parsed(&["build", "//a:one"]).quality_request().unwrap_err());
-    }
-
-    #[test]
-    fn quality_request_carries_mode_scopes_and_severity() {
-        let request = parsed(&[
-            "lint",
-            "--apply",
-            "--fail-on=error",
-            "//a:one",
-            "--",
-            "--jobs=4",
-        ])
-        .quality_request()
-        .expect("apply request");
-        assert_eq!(request.mode, OperationMode::Apply);
-        assert!(request.applies());
-        assert_eq!(request.targets, vec!["//a:one".to_owned()]);
-        assert_eq!(request.bazel_options, vec!["--jobs=4".to_owned()]);
-        assert_eq!(
-            request.fail_on,
-            Threshold::Error,
-            "severity rides the typed request"
-        );
-    }
-
-    #[test]
-    fn quality_request_has_no_unrelated_fields() {
-        let request = parsed(&["lint", "//a:one"])
-            .quality_request()
-            .expect("request");
-        let debug = format!("{request:?}");
-        for unrelated in ["serve", "offline", "frozen", "coverage_minimums"] {
-            assert!(
-                !debug.contains(unrelated),
-                "typed quality request cannot represent {unrelated}: {debug}"
-            );
-        }
-    }
-
-    #[test]
-    fn generate_and_umbrella_requests_validate_their_commands() {
-        let generate = parsed(&["generate"]).generate_request().expect("generate");
-        assert_eq!(generate.mode, OperationMode::Check);
-        drop(parsed(&["lint"]).generate_request().unwrap_err());
-        let umbrella = parsed(&["check", "//..."])
-            .umbrella_request()
-            .expect("umbrella");
-        assert_eq!(umbrella.command, Command::Check);
-        assert_eq!(umbrella.targets, vec!["//...".to_owned()]);
-        drop(parsed(&["lint"]).umbrella_request().unwrap_err());
-        drop(parsed(&["generate"]).umbrella_request().unwrap_err());
-    }
-
-    fn agent(words: &[&str]) -> Invocation {
-        let mut invocation = parsed(words);
-        invocation.agent = true;
-        invocation
-    }
-
-    fn quiet_flags() -> Vec<String> {
-        AGENT_QUIET_FLAGS.iter().map(ToString::to_string).collect()
-    }
-
-    #[test]
-    fn piped_runs_are_quiet_unless_verbose() {
-        let mut inv = parsed(&["build"]);
-        assert_eq!(inv.quiet_bazel_options(), Vec::<String>::new());
-        inv.piped = true;
-        assert_eq!(inv.quiet_bazel_options(), quiet_flags());
-        inv.verbose = true;
-        assert_eq!(inv.quiet_bazel_options(), Vec::<String>::new());
-    }
-
-    #[test]
-    fn analysis_only_stops_the_build_after_analysis() {
-        let mut build = parsed(&["build", "--", "--jobs=4"]);
-        build.analysis_only();
-        assert_eq!(build.raw_bazel_options(), ["--jobs=4", "--nobuild"]);
-    }
-
-    #[test]
-    fn raw_bazel_options_never_carry_agent_quiet_flags() {
-        let session = agent(&["build", "--output=json", "--", "--jobs=4"]);
-        assert_eq!(session.raw_bazel_options(), ["--jobs=4".to_owned()]);
-        let mut want = quiet_flags();
-        want.push("--jobs=4".to_owned());
-        assert_eq!(session.quiet_bazel_options(), want);
-        let plain = parsed(&["build", "--", "--jobs=4"]);
-        assert_eq!(plain.raw_bazel_options(), plain.quiet_bazel_options());
-    }
-
-    #[test]
-    fn agent_quiet_flags_need_an_agent_json_session() {
-        assert_eq!(
-            agent(&["build", "--output=json"]).agent_quiet_flags(),
-            quiet_flags()
-        );
-        assert_eq!(
-            agent(&["build", "--output=text"]).agent_quiet_flags().len(),
-            0
-        );
-        assert_eq!(
-            parsed(&["build", "--output=json"])
-                .agent_quiet_flags()
-                .len(),
-            0
-        );
-    }
-
-    #[test]
-    fn piped_requests_carry_quiet_flags_until_verbose() {
-        let mut inv = parsed(&["generate", "--", "--jobs=4"]);
-        inv.piped = true;
-        let mut want = quiet_flags();
-        want.push("--jobs=4".to_owned());
-        assert_eq!(
-            inv.generate_request().expect("generate").bazel_options,
-            want
-        );
-        inv.verbose = true;
-        assert_eq!(
-            inv.generate_request().expect("generate").bazel_options,
-            vec!["--jobs=4".to_owned()]
-        );
-    }
-
-    #[test]
-    fn agent_quiet_generate_request_puts_quiet_flags_before_the_callers_options() {
-        let generate = agent(&["generate", "--output=json", "--", "--jobs=4"])
-            .generate_request()
-            .expect("generate");
-        let mut want = quiet_flags();
-        want.push("--jobs=4".to_owned());
-        assert_eq!(generate.bazel_options, want);
-        let plain = parsed(&["generate", "--output=json", "--", "--jobs=4"])
-            .generate_request()
-            .expect("generate");
-        assert_eq!(plain.bazel_options, vec!["--jobs=4".to_owned()]);
-    }
-
-    #[test]
-    fn agent_quiet_umbrella_generate_phase_gets_the_flags_once() {
-        let umbrella = agent(&["check", "--output=json", "//a:one"])
-            .umbrella_request()
-            .expect("umbrella");
-        assert_eq!(
-            umbrella.phase_generate_request(Vec::new()).bazel_options,
-            quiet_flags()
-        );
-        assert_eq!(
-            umbrella.verify_generate_request().bazel_options,
-            quiet_flags()
-        );
-    }
-
-    #[test]
-    fn umbrella_phases_derive_typed_requests_without_resets() {
-        let umbrella = parsed(&["check", "--apply", "--fail-on=error", "//a:one"])
-            .umbrella_request()
-            .expect("fix apply");
-        assert_eq!(umbrella.mode, OperationMode::Apply);
-        let phase = umbrella
-            .phase_quality_request(Command::Lint, Vec::new())
-            .expect("lint phase");
-        assert_eq!(phase.command, Command::Lint);
-        assert_eq!(phase.mode, OperationMode::Apply);
-        assert_eq!(phase.targets, vec!["//a:one".to_owned()]);
-        assert_eq!(phase.fail_on, Threshold::Error);
-        drop(
-            umbrella
-                .phase_quality_request(Command::Generate, Vec::new())
-                .unwrap_err(),
-        );
-        let generate = umbrella.phase_generate_request(Vec::new());
-        assert_eq!(generate.mode, OperationMode::Apply);
-        assert_eq!(generate.targets, vec!["//a:one".to_owned()]);
-    }
-
-    #[test]
-    fn umbrella_verification_is_always_read_only() {
-        let umbrella = parsed(&["check", "--apply", "//a:one"])
-            .umbrella_request()
-            .expect("fix apply");
-        let recheck = umbrella
-            .verify_quality_request(Command::Lint)
-            .expect("recheck");
-        assert_eq!(recheck.mode, OperationMode::Check);
-        assert!(!recheck.applies());
-        assert_eq!(recheck.common.reports, Vec::<ReportRequest>::new());
-        let generate = umbrella.verify_generate_request();
-        assert_eq!(generate.mode, OperationMode::Check);
-        assert!(!generate.applies());
-    }
-}
 use dx_output::{ColorMode, OutputMode, Threshold, dx_text_visible};
 
 use super::Command;
@@ -1883,4 +1058,830 @@ pub(crate) fn is_version(word: &str) -> bool {
     let digits = word.strip_prefix('v').unwrap_or(word);
     let sha = word.len() >= 7 && word.chars().all(|ch| ch.is_ascii_hexdigit());
     (sha || digits.starts_with(|ch: char| ch.is_ascii_digit())) && !word.contains([':', '/', '@'])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::args;
+    use crate::args::COVERAGE_EXCLUDED_TAGS;
+    use crate::args::TagFilter;
+    use crate::plan;
+    use std::fs;
+    use std::path::Path;
+
+    #[test]
+    fn update_heads_carry_startup_and_the_default_build_mode() {
+        let mut invocation = invocation_for(Command::Update, &[]);
+        invocation.bazel_startup_options = vec!["--output_base=/ob".to_owned()];
+        let head = invocation.bazel_head();
+        assert_eq!(head.startup, vec!["--output_base=/ob".to_owned()]);
+        assert_eq!(head.options, vec!["--config=dx_build_dev".to_owned()]);
+        assert_eq!(head.settings, plan::shared_settings("build"));
+        assert_ne!(head.settings, Vec::<String>::new());
+    }
+
+    #[test]
+    fn generate_heads_carry_the_callers_bazel_options_after_the_build_mode() {
+        let mut invocation = invocation_for(Command::Generate, &[]);
+        invocation.bazel_startup_options = vec!["--output_base=/ob".to_owned()];
+        invocation.bazel_options = vec!["--config=ci".to_owned(), "--jobs=3".to_owned()];
+        let head = invocation
+            .generate_request()
+            .expect("generate")
+            .bazel_head();
+        assert_eq!(head.startup, vec!["--output_base=/ob".to_owned()]);
+        assert_eq!(
+            head.options,
+            vec![
+                "--config=dx_build_dev".to_owned(),
+                "--config=ci".to_owned(),
+                "--jobs=3".to_owned(),
+            ]
+        );
+        assert_eq!(head.settings, plan::shared_settings("build"));
+    }
+
+    fn invocation_for(command: Command, targets: &[&str]) -> Invocation {
+        use dx_output::{ColorMode, OutputMode, Threshold};
+        Invocation {
+            command,
+            apply: false,
+            debug: false,
+            release: false,
+            workspace: None,
+            quiet: false,
+            verbose: false,
+            color: ColorMode::Auto,
+            output: OutputMode::Text { quiet: false },
+            reports: Vec::new(),
+            fail_on: Threshold::Warning,
+            build_slots: None,
+            build_slots_wait: None,
+            poll: false,
+            include_edits: false,
+            max_findings: None,
+            unsafe_fixes: false,
+            online: false,
+            coverage_minimums: dx_config::CoverageConfig::default(),
+            targets: targets.iter().map(ToString::to_string).collect(),
+            bazel_options: Vec::new(),
+            app_args: Vec::new(),
+            agents: Vec::new(),
+            ci: None,
+            no_generate: false,
+            accept_license: Vec::new(),
+            to: None,
+            here: true,
+            affected: false,
+            since: None,
+            base: None,
+            lint_closure: false,
+            affected_handoff: None,
+            serve: false,
+            port: None,
+            host: None,
+            open: false,
+            offline: false,
+            vendor: None,
+            frozen: false,
+            outdated: false,
+            prune: false,
+            clean_bazel: false,
+            check: false,
+            expunge: false,
+            add_missing: false,
+            pr: false,
+            automerge: None,
+            min_age: None,
+            allow_major: false,
+            max_prs: None,
+            reason: None,
+            accept: Vec::new(),
+            expires: None,
+            verify: None,
+            repo: None,
+            bundle: None,
+            cases: false,
+            create: None,
+            force: false,
+            disk: false,
+            bases: false,
+            capabilities: false,
+            files: false,
+            timings: false,
+            coverage: false,
+            budget: None,
+            jobs: None,
+            bench_regression: None,
+            bench_compare: None,
+            path_only: false,
+            agent: false,
+            piped: false,
+            bazel_startup_options: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn operation_authorizes_only_explicit_apply() {
+        let bare = invocation_for(Command::Check, &[]);
+        assert!(!bare.apply);
+        assert_eq!(bare.operation(), OperationMode::Check);
+        assert!(!bare.applies());
+        let mut apply = invocation_for(Command::Check, &[]);
+        apply.apply = true;
+        assert_eq!(apply.operation(), OperationMode::Apply);
+        assert!(apply.applies());
+        assert_eq!(OperationMode::Check.name(), "check");
+        assert_eq!(OperationMode::Apply.name(), "apply");
+    }
+
+    #[test]
+    fn affected_phases_write_only_the_handed_off_paths() {
+        let mut check = invocation_for(Command::Check, &["//a:x"]);
+        let writable = vec!["a/BUILD.bazel".to_owned(), "a/x.rs".to_owned()];
+        check.affected_handoff = Some(AffectedHandoff {
+            writable: Some(writable.clone()),
+            ..AffectedHandoff::default()
+        });
+        let request = check.umbrella_request().expect("umbrella");
+        for phase in [Command::Format, Command::Lint, Command::Typecheck] {
+            assert_eq!(
+                request
+                    .phase_quality_request(phase, Vec::new())
+                    .expect("phase")
+                    .writable,
+                Some(writable.clone())
+            );
+        }
+        let plain = invocation_for(Command::Check, &["//a:x"]);
+        assert_eq!(
+            plain
+                .umbrella_request()
+                .expect("umbrella")
+                .phase_quality_request(Command::Lint, Vec::new())
+                .expect("phase")
+                .writable,
+            None
+        );
+    }
+
+    #[test]
+    fn coverage_handoff_splits_the_tests_into_two_phases() {
+        let mut check = invocation_for(Command::Check, &["//a:x"]);
+        check.bazel_options = vec!["--test_tag_filters=-audit".to_owned()];
+        check.reports = vec![
+            ReportRequest {
+                format: "sarif".to_owned(),
+                destination: "check.sarif".to_owned(),
+            },
+            ReportRequest {
+                format: "lcov".to_owned(),
+                destination: "lcov.dat".to_owned(),
+            },
+        ];
+        check.affected_handoff = Some(AffectedHandoff {
+            tests: vec!["//a:plain_test".to_owned()],
+            coverage_tests: vec!["//a:x_test".to_owned()],
+            ..AffectedHandoff::default()
+        });
+        let request = check.umbrella_request().expect("umbrella");
+        let test = request.test.expect("test phase");
+        assert_eq!(test.command, Command::Test);
+        assert_eq!(test.targets, ["//a:plain_test"]);
+        assert_eq!(test.reports, []);
+        let coverage = request.coverage.expect("coverage phase");
+        assert_eq!(coverage.command, Command::Coverage);
+        assert_eq!(coverage.targets, ["//a:x_test"]);
+        assert_eq!(coverage.reports, check.reports[1..]);
+        assert_eq!(
+            coverage.bazel_options,
+            [format!(
+                "--test_tag_filters=-audit,-{}",
+                COVERAGE_EXCLUDED_TAGS.join(",-")
+            )]
+        );
+    }
+
+    #[test]
+    fn empty_test_lists_plan_no_test_phase() {
+        let mut check = invocation_for(Command::Check, &["//a:x"]);
+        check.affected_handoff = Some(AffectedHandoff::default());
+        let request = check.umbrella_request().expect("umbrella");
+        assert!(request.test.is_none());
+        assert!(request.coverage.is_none());
+    }
+
+    #[test]
+    fn full_repo_check_tests_everything_unless_applying() {
+        let check = invocation_for(Command::Check, &["//..."]);
+        let request = check.umbrella_request().expect("umbrella");
+        let test = request.test.expect("test phase");
+        assert_eq!(test.command, Command::Test);
+        assert_eq!(test.targets, ["//..."]);
+        assert!(request.coverage.is_none());
+
+        let narrowed = invocation_for(Command::Check, &["//a/..."]);
+        assert!(
+            narrowed
+                .umbrella_request()
+                .expect("umbrella")
+                .test
+                .is_none()
+        );
+
+        let mut fix = invocation_for(Command::Check, &["//..."]);
+        fix.apply = true;
+        let request_second = fix.umbrella_request().expect("umbrella");
+        assert!(request_second.test.is_none());
+    }
+
+    #[test]
+    fn full_repo_coverage_splits_the_tests_by_their_coverage_tags() {
+        let mut check = invocation_for(Command::Check, &["//..."]);
+        check.coverage = true;
+        check.bazel_options = vec!["--test_tag_filters=-audit".to_owned()];
+        check.reports = vec![ReportRequest {
+            format: "lcov".to_owned(),
+            destination: "lcov.dat".to_owned(),
+        }];
+        let request = check.umbrella_request().expect("umbrella");
+        let coverage = request.coverage.expect("coverage phase");
+        assert_eq!(coverage.command, Command::Coverage);
+        assert_eq!(coverage.targets, ["//..."]);
+        assert_eq!(coverage.reports, check.reports);
+        let test = request.test.expect("test phase");
+        assert_eq!(test.command, Command::Test);
+        assert_eq!(test.targets, ["//..."]);
+        assert_eq!(test.reports, []);
+        let tags = |options: &[String]| TagFilter::from_options(options);
+        for excluded in COVERAGE_EXCLUDED_TAGS {
+            let carrying = vec![excluded.to_owned()];
+            assert!(tags(&test.bazel_options).admits(&carrying), "{excluded}");
+            assert!(
+                !tags(&coverage.bazel_options).admits(&carrying),
+                "{excluded}"
+            );
+        }
+        let plain = vec!["small".to_owned()];
+        assert!(!tags(&test.bazel_options).admits(&plain));
+        assert!(tags(&coverage.bazel_options).admits(&plain));
+        let audit = vec!["audit".to_owned(), "no-coverage".to_owned()];
+        assert!(!tags(&test.bazel_options).admits(&audit));
+        assert!(!tags(&coverage.bazel_options).admits(&audit));
+    }
+
+    #[test]
+    fn full_repo_coverage_runs_each_test_once_under_a_user_include_filter() {
+        let mut check = invocation_for(Command::Check, &["//..."]);
+        check.coverage = true;
+        check.bazel_options = vec!["--test_tag_filters=foo".to_owned()];
+        let request = check.umbrella_request().expect("umbrella");
+        let test = request.test.expect("test phase");
+        assert_eq!(test.bazel_options, check.bazel_options);
+        assert!(request.coverage.is_none());
+    }
+
+    #[test]
+    fn umbrella_phases_carry_the_user_scope() {
+        let mut affected = invocation_for(Command::Check, &["//a:x", "//a:y", "//b:user"]);
+        affected.affected_handoff = Some(AffectedHandoff {
+            generate: vec!["//a/...".to_owned()],
+            format: vec!["//a:x".to_owned()],
+            lint: vec!["//a:x".to_owned(), "//a:y".to_owned()],
+            typecheck: vec!["//a:x".to_owned(), "//b:user".to_owned()],
+            ..AffectedHandoff::default()
+        });
+        let request = affected.umbrella_request().expect("umbrella");
+        assert_eq!(request.scope, HintScope::Affected);
+        let phase = request
+            .phase_quality_request(Command::Format, Vec::new())
+            .expect("phase");
+        assert_eq!(
+            phase.origin,
+            Some(UmbrellaOrigin {
+                command: Command::Check,
+                scope: HintScope::Affected,
+            })
+        );
+        assert_eq!(phase.targets, vec!["//a:x".to_owned()]);
+        assert_eq!(
+            request
+                .verify_quality_request(Command::Format)
+                .expect("verify")
+                .targets,
+            vec!["//a:x".to_owned()]
+        );
+        assert_eq!(
+            request
+                .phase_quality_request(Command::Lint, Vec::new())
+                .expect("phase")
+                .targets,
+            vec!["//a:x".to_owned(), "//a:y".to_owned()]
+        );
+        assert_eq!(
+            request
+                .verify_quality_request(Command::Lint)
+                .expect("verify")
+                .targets,
+            vec!["//a:x".to_owned(), "//a:y".to_owned()]
+        );
+        assert_eq!(
+            request
+                .phase_quality_request(Command::Typecheck, Vec::new())
+                .expect("phase")
+                .targets,
+            vec!["//a:x".to_owned(), "//b:user".to_owned()]
+        );
+        assert_eq!(
+            request.phase_generate_request(Vec::new()).targets,
+            vec!["//a/...".to_owned()]
+        );
+        assert_eq!(
+            request.verify_generate_request().targets,
+            vec!["//a/...".to_owned()]
+        );
+
+        let mut fix = invocation_for(Command::Check, &["//a/..."]);
+        fix.apply = true;
+        let request_second = fix.umbrella_request().expect("umbrella");
+        assert_eq!(
+            request_second.scope,
+            HintScope::Targets(vec!["//a/...".to_owned()])
+        );
+        let verify = request_second
+            .verify_quality_request(Command::Lint)
+            .expect("verify");
+        assert_eq!(
+            verify.origin.map(|origin| origin.command),
+            Some(Command::Check)
+        );
+
+        let direct = invocation_for(Command::Lint, &["//a/..."]);
+        assert_eq!(direct.quality_request().expect("quality").origin, None);
+    }
+
+    #[test]
+    fn affected_phases_with_no_targets_select_nothing() {
+        let mut affected = invocation_for(Command::Check, &["//svc:bin"]);
+        affected.affected_handoff = Some(AffectedHandoff::default());
+        let request = affected.umbrella_request().expect("umbrella");
+        assert!(request.selects_nothing(Command::Format));
+        assert!(request.selects_nothing(Command::Lint));
+        assert!(request.selects_nothing(Command::Typecheck));
+        assert!(request.selects_nothing(Command::Generate));
+        let plain = invocation_for(Command::Check, &[]);
+        let request_second = plain.umbrella_request().expect("umbrella");
+        assert!(!request_second.selects_nothing(Command::Lint));
+    }
+
+    #[test]
+    fn affected_fix_scopes_generate_apply_and_verify_to_packages() {
+        let mut fix = invocation_for(Command::Check, &["//a:x", "//b:y"]);
+        fix.apply = true;
+        let want = vec!["//a/...".to_owned(), "//b/...".to_owned()];
+        fix.affected_handoff = Some(AffectedHandoff {
+            generate: want.clone(),
+            ..AffectedHandoff::default()
+        });
+        let request = fix.umbrella_request().expect("umbrella");
+        let phase = request.phase_generate_request(Vec::new());
+        assert_eq!(phase.mode, OperationMode::Apply);
+        assert_eq!(phase.targets, want);
+        let verify = request.verify_generate_request();
+        assert_eq!(verify.mode, OperationMode::Check);
+        assert_eq!(verify.targets, want);
+    }
+
+    #[test]
+    fn affected_repo_scope_keeps_generate_repo_wide() {
+        let mut check = invocation_for(Command::Check, &["//..."]);
+        check.affected_handoff = Some(AffectedHandoff {
+            generate: vec!["//...".to_owned()],
+            ..AffectedHandoff::default()
+        });
+        let request = check.umbrella_request().expect("umbrella");
+        assert_eq!(
+            request.phase_generate_request(Vec::new()).targets,
+            vec!["//...".to_owned()]
+        );
+        assert_eq!(
+            request.verify_generate_request().targets,
+            vec!["//...".to_owned()]
+        );
+    }
+
+    #[test]
+    fn chatty_needs_plain_text_output_and_no_quiet() {
+        assert!(invocation_for(Command::Lint, &[]).chatty());
+        for output in [
+            OutputMode::Text { quiet: true },
+            OutputMode::Diff,
+            OutputMode::Json,
+        ] {
+            let mut got = invocation_for(Command::Lint, &[]);
+            got.output = output;
+            assert!(!got.chatty(), "{output:?} prints no dx text");
+        }
+        let mut quiet = invocation_for(Command::Lint, &[]);
+        quiet.quiet = true;
+        assert!(!quiet.chatty(), "--quiet prints no dx text");
+    }
+
+    #[test]
+    fn here_scope_maps_cwd_to_directory_spelling() {
+        let workspace = Path::new("/ws");
+        assert_eq!(
+            here_scope(workspace, Path::new("/ws")),
+            Ok("//...".to_owned())
+        );
+        assert_eq!(
+            here_scope(workspace, Path::new("/ws/cli/cli")),
+            Ok("cli/cli".to_owned())
+        );
+        drop(here_scope(workspace, Path::new("/other")).unwrap_err());
+    }
+
+    #[test]
+    fn apply_here_under_watch_scopes_the_wrapped_command() {
+        let workspace = Path::new("/ws");
+        let subdir = Path::new("/ws/sub");
+
+        let resolved = apply_here(
+            &invocation_for(Command::Watch, &["test"]),
+            workspace,
+            subdir,
+        )
+        .expect("resolves");
+        assert!(!resolved.here);
+        assert_eq!(resolved.command, Command::Watch);
+        assert_eq!(resolved.targets, vec!["test".to_owned(), "sub".to_owned()]);
+
+        let refused = apply_here(&invocation_for(Command::Watch, &["run"]), workspace, subdir)
+            .expect_err("run takes no --here");
+        assert!(
+            refused
+                .message()
+                .starts_with("option \"--here\" is not supported by dx run")
+        );
+
+        let combined = apply_here(
+            &invocation_for(Command::Watch, &["test", "//a:one"]),
+            workspace,
+            subdir,
+        )
+        .expect_err("explicit scope");
+        assert_eq!(
+            combined.message(),
+            "option \"--here\" cannot be combined with explicit scopes"
+        );
+    }
+
+    #[test]
+    fn apply_here_consumes_flag_into_explicit_targets() {
+        let workspace = Path::new("/ws");
+        let subdir = Path::new("/ws/cli/cli");
+        let root = Path::new("/ws");
+
+        let resolved =
+            apply_here(&invocation_for(Command::Lint, &[]), workspace, subdir).expect("resolves");
+        assert!(!resolved.here);
+        assert_eq!(resolved.targets, vec!["cli/cli".to_owned()]);
+
+        let resolved_second =
+            apply_here(&invocation_for(Command::Lint, &[]), workspace, root).expect("resolves");
+        assert_eq!(resolved_second.targets, vec!["//...".to_owned()]);
+
+        let resolved_third = apply_here(&invocation_for(Command::Security, &[]), workspace, subdir)
+            .expect("resolves");
+        assert_eq!(resolved_third.targets, vec!["cli/cli".to_owned()]);
+        let resolved_fourth =
+            apply_here(&invocation_for(Command::License, &[]), workspace, root).expect("resolves");
+        assert_eq!(resolved_fourth.targets, vec!["//...".to_owned()]);
+
+        drop(
+            apply_here(
+                &invocation_for(Command::Lint, &["//a:one"]),
+                workspace,
+                subdir,
+            )
+            .unwrap_err(),
+        );
+        drop(
+            apply_here(
+                &invocation_for(Command::Security, &["//a:one"]),
+                workspace,
+                subdir,
+            )
+            .unwrap_err(),
+        );
+        drop(apply_here(&invocation_for(Command::Clean, &[]), workspace, subdir).unwrap_err());
+        drop(
+            apply_here(
+                &invocation_for(Command::Lint, &[]),
+                workspace,
+                Path::new("/other"),
+            )
+            .unwrap_err(),
+        );
+
+        let scratch = dx_test_scratch::scratch("dx-here-bazel-run-").unwrap();
+        let ws = scratch.path().join("ws");
+        fs::create_dir_all(ws.join("cli/cli")).expect("dirs");
+        let runfiles = scratch.path().join("runfiles");
+        fs::create_dir_all(&runfiles).expect("runfiles");
+        let resolved_fifth = apply_here(
+            &invocation_for(Command::Lint, &[]),
+            &dx_process::bazel_run_dir(Some(ws.as_os_str()), &runfiles),
+            &dx_process::bazel_run_dir(Some(ws.join("cli/cli").as_os_str()), &runfiles),
+        )
+        .expect("resolves");
+        assert_eq!(resolved_fifth.targets, vec!["cli/cli".to_owned()]);
+        scratch.close().expect("cleanup");
+
+        let mut plain = invocation_for(Command::Lint, &[]);
+        plain.here = false;
+        let resolved_sixth = apply_here(&plain, workspace, subdir).expect("passthrough");
+        assert_eq!(resolved_sixth.targets, Vec::<String>::new());
+        assert!(!resolved_sixth.here);
+    }
+
+    #[test]
+    fn bare_scope_note_only_below_the_root() {
+        let workspace = Path::new("/ws");
+        let sub = Path::new("/ws/services/api");
+        let mut bare = invocation_for(Command::Test, &[]);
+        bare.here = false;
+        assert_eq!(
+            bare_scope_note(&bare, workspace, sub).as_deref(),
+            Some("dx: test //... (cwd is services/api; pass --here for //services/api/...)")
+        );
+        assert_eq!(bare_scope_note(&bare, workspace, workspace), None);
+        let mut targeted = invocation_for(Command::Test, &["//a:one"]);
+        targeted.here = false;
+        assert_eq!(bare_scope_note(&targeted, workspace, sub), None);
+        let mut quiet = bare.clone();
+        quiet.quiet = true;
+        assert_eq!(bare_scope_note(&quiet, workspace, sub), None);
+        let mut json = bare.clone();
+        json.output = OutputMode::Json;
+        assert_eq!(bare_scope_note(&json, workspace, sub), None);
+        let mut here = bare;
+        here.here = true;
+        assert_eq!(bare_scope_note(&here, workspace, sub), None);
+    }
+
+    #[test]
+    fn here_scope_canonicalizes_and_bare_stays_repo_wide() {
+        let workspace = Path::new("/ws");
+        assert_eq!(
+            here_scope(workspace, Path::new("/ws")),
+            Ok("//...".to_owned())
+        );
+        assert_eq!(
+            here_scope(workspace, Path::new("/ws/cli/cli")),
+            Ok("cli/cli".to_owned())
+        );
+        assert_eq!(
+            here_scope(workspace, Path::new("/ws/cli/cli/")),
+            Ok("cli/cli".to_owned())
+        );
+        assert_eq!(
+            here_scope(workspace, Path::new("/ws/./cli/cli")),
+            Ok("cli/cli".to_owned())
+        );
+        let mut bare = invocation_for(Command::Lint, &[]);
+        bare.here = false;
+        let resolved = apply_here(&bare, workspace, Path::new("/ws/cli/cli")).expect("passthrough");
+        assert!(
+            resolved.targets.is_empty(),
+            "bare subdir must stay empty (=//...)"
+        );
+        assert!(
+            args::parse(&["lint".to_owned(), "--cwd".to_owned()]).is_err(),
+            "--cwd is not an option"
+        );
+    }
+
+    fn parsed(words: &[&str]) -> Invocation {
+        args::parse(&words.iter().map(ToString::to_string).collect::<Vec<_>>()).expect("parse")
+    }
+
+    #[test]
+    fn watch_poll_is_watchs_own_flag_and_stays_off_the_wrapped_command() {
+        let polled = parsed(&["watch", "test", "--poll", "//a:one"]);
+        assert_eq!(polled.command, Command::Watch);
+        assert!(polled.poll);
+        assert_eq!(polled.targets, ["test", "//a:one"]);
+        assert!(parsed(&["watch", "--poll", "test", "//a:one"]).poll);
+        assert!(!parsed(&["watch", "test", "//a:one"]).poll);
+        drop(args::parse(&["build", "--poll"]).unwrap_err());
+    }
+
+    #[test]
+    fn quality_request_accepts_only_the_quality_family() {
+        for command in ["lint", "typecheck", "format"] {
+            let request = parsed(&[command, "//a:one"])
+                .quality_request()
+                .expect("quality family");
+            assert_eq!(request.command.name(), command);
+            assert_eq!(request.mode, OperationMode::Check);
+            assert_eq!(request.targets, vec!["//a:one".to_owned()]);
+        }
+        drop(parsed(&["check"]).quality_request().unwrap_err());
+        drop(parsed(&["generate"]).quality_request().unwrap_err());
+        drop(parsed(&["build", "//a:one"]).quality_request().unwrap_err());
+    }
+
+    #[test]
+    fn quality_request_carries_mode_scopes_and_severity() {
+        let request = parsed(&[
+            "lint",
+            "--apply",
+            "--fail-on=error",
+            "//a:one",
+            "--",
+            "--jobs=4",
+        ])
+        .quality_request()
+        .expect("apply request");
+        assert_eq!(request.mode, OperationMode::Apply);
+        assert!(request.applies());
+        assert_eq!(request.targets, vec!["//a:one".to_owned()]);
+        assert_eq!(request.bazel_options, vec!["--jobs=4".to_owned()]);
+        assert_eq!(
+            request.fail_on,
+            Threshold::Error,
+            "severity rides the typed request"
+        );
+    }
+
+    #[test]
+    fn quality_request_has_no_unrelated_fields() {
+        let request = parsed(&["lint", "//a:one"])
+            .quality_request()
+            .expect("request");
+        let debug = format!("{request:?}");
+        for unrelated in ["serve", "offline", "frozen", "coverage_minimums"] {
+            assert!(
+                !debug.contains(unrelated),
+                "typed quality request cannot represent {unrelated}: {debug}"
+            );
+        }
+    }
+
+    #[test]
+    fn generate_and_umbrella_requests_validate_their_commands() {
+        let generate = parsed(&["generate"]).generate_request().expect("generate");
+        assert_eq!(generate.mode, OperationMode::Check);
+        drop(parsed(&["lint"]).generate_request().unwrap_err());
+        let umbrella = parsed(&["check", "//..."])
+            .umbrella_request()
+            .expect("umbrella");
+        assert_eq!(umbrella.command, Command::Check);
+        assert_eq!(umbrella.targets, vec!["//...".to_owned()]);
+        drop(parsed(&["lint"]).umbrella_request().unwrap_err());
+        drop(parsed(&["generate"]).umbrella_request().unwrap_err());
+    }
+
+    fn agent(words: &[&str]) -> Invocation {
+        let mut invocation = parsed(words);
+        invocation.agent = true;
+        invocation
+    }
+
+    fn quiet_flags() -> Vec<String> {
+        AGENT_QUIET_FLAGS.iter().map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn piped_runs_are_quiet_unless_verbose() {
+        let mut inv = parsed(&["build"]);
+        assert_eq!(inv.quiet_bazel_options(), Vec::<String>::new());
+        inv.piped = true;
+        assert_eq!(inv.quiet_bazel_options(), quiet_flags());
+        inv.verbose = true;
+        assert_eq!(inv.quiet_bazel_options(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn analysis_only_stops_the_build_after_analysis() {
+        let mut build = parsed(&["build", "--", "--jobs=4"]);
+        build.analysis_only();
+        assert_eq!(build.raw_bazel_options(), ["--jobs=4", "--nobuild"]);
+    }
+
+    #[test]
+    fn raw_bazel_options_never_carry_agent_quiet_flags() {
+        let session = agent(&["build", "--output=json", "--", "--jobs=4"]);
+        assert_eq!(session.raw_bazel_options(), ["--jobs=4".to_owned()]);
+        let mut want = quiet_flags();
+        want.push("--jobs=4".to_owned());
+        assert_eq!(session.quiet_bazel_options(), want);
+        let plain = parsed(&["build", "--", "--jobs=4"]);
+        assert_eq!(plain.raw_bazel_options(), plain.quiet_bazel_options());
+    }
+
+    #[test]
+    fn agent_quiet_flags_need_an_agent_json_session() {
+        assert_eq!(
+            agent(&["build", "--output=json"]).agent_quiet_flags(),
+            quiet_flags()
+        );
+        assert_eq!(
+            agent(&["build", "--output=text"]).agent_quiet_flags().len(),
+            0
+        );
+        assert_eq!(
+            parsed(&["build", "--output=json"])
+                .agent_quiet_flags()
+                .len(),
+            0
+        );
+    }
+
+    #[test]
+    fn piped_requests_carry_quiet_flags_until_verbose() {
+        let mut inv = parsed(&["generate", "--", "--jobs=4"]);
+        inv.piped = true;
+        let mut want = quiet_flags();
+        want.push("--jobs=4".to_owned());
+        assert_eq!(
+            inv.generate_request().expect("generate").bazel_options,
+            want
+        );
+        inv.verbose = true;
+        assert_eq!(
+            inv.generate_request().expect("generate").bazel_options,
+            vec!["--jobs=4".to_owned()]
+        );
+    }
+
+    #[test]
+    fn agent_quiet_generate_request_puts_quiet_flags_before_the_callers_options() {
+        let generate = agent(&["generate", "--output=json", "--", "--jobs=4"])
+            .generate_request()
+            .expect("generate");
+        let mut want = quiet_flags();
+        want.push("--jobs=4".to_owned());
+        assert_eq!(generate.bazel_options, want);
+        let plain = parsed(&["generate", "--output=json", "--", "--jobs=4"])
+            .generate_request()
+            .expect("generate");
+        assert_eq!(plain.bazel_options, vec!["--jobs=4".to_owned()]);
+    }
+
+    #[test]
+    fn agent_quiet_umbrella_generate_phase_gets_the_flags_once() {
+        let umbrella = agent(&["check", "--output=json", "//a:one"])
+            .umbrella_request()
+            .expect("umbrella");
+        assert_eq!(
+            umbrella.phase_generate_request(Vec::new()).bazel_options,
+            quiet_flags()
+        );
+        assert_eq!(
+            umbrella.verify_generate_request().bazel_options,
+            quiet_flags()
+        );
+    }
+
+    #[test]
+    fn umbrella_phases_derive_typed_requests_without_resets() {
+        let umbrella = parsed(&["check", "--apply", "--fail-on=error", "//a:one"])
+            .umbrella_request()
+            .expect("fix apply");
+        assert_eq!(umbrella.mode, OperationMode::Apply);
+        let phase = umbrella
+            .phase_quality_request(Command::Lint, Vec::new())
+            .expect("lint phase");
+        assert_eq!(phase.command, Command::Lint);
+        assert_eq!(phase.mode, OperationMode::Apply);
+        assert_eq!(phase.targets, vec!["//a:one".to_owned()]);
+        assert_eq!(phase.fail_on, Threshold::Error);
+        drop(
+            umbrella
+                .phase_quality_request(Command::Generate, Vec::new())
+                .unwrap_err(),
+        );
+        let generate = umbrella.phase_generate_request(Vec::new());
+        assert_eq!(generate.mode, OperationMode::Apply);
+        assert_eq!(generate.targets, vec!["//a:one".to_owned()]);
+    }
+
+    #[test]
+    fn umbrella_verification_is_always_read_only() {
+        let umbrella = parsed(&["check", "--apply", "//a:one"])
+            .umbrella_request()
+            .expect("fix apply");
+        let recheck = umbrella
+            .verify_quality_request(Command::Lint)
+            .expect("recheck");
+        assert_eq!(recheck.mode, OperationMode::Check);
+        assert!(!recheck.applies());
+        assert_eq!(recheck.common.reports, Vec::<ReportRequest>::new());
+        let generate = umbrella.verify_generate_request();
+        assert_eq!(generate.mode, OperationMode::Check);
+        assert!(!generate.applies());
+    }
 }

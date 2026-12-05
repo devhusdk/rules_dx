@@ -126,12 +126,12 @@ mod tests {
 
     fn config(root: &Path, bazel: &Path) -> Config {
         Config {
-            root: root.to_path_buf(),
             bazel: bazel.to_path_buf(),
             heap: DEFAULT_HEAP.to_owned(),
-            shim: Some(bazel_wrapper_runfile()),
-            shared: None,
             limit: shared::DEFAULT_LIMIT,
+            root: root.to_path_buf(),
+            shared: None,
+            shim: Some(bazel_wrapper_runfile()),
         }
     }
 
@@ -819,12 +819,12 @@ mod portable_tests {
     #[test]
     fn shim_args_round_trip_and_reject_newlines() {
         let config = Config {
-            root: PathBuf::from("/b"),
             bazel: PathBuf::from("/r/bazel"),
             heap: DEFAULT_HEAP.to_owned(),
-            shim: None,
-            shared: None,
             limit: shared::DEFAULT_LIMIT,
+            root: PathBuf::from("/b"),
+            shared: None,
+            shim: None,
         };
         let argv = wrapper_argv(&config, Path::new("/b/0/u"), Path::new("/b/0/bazelrc"));
         let text = shim_args(&argv).expect("args");
@@ -1417,8 +1417,8 @@ impl Processes {
     }
 
     #[cfg(windows)]
-    fn snapshot() -> Processes {
-        Processes {
+    fn snapshot() -> Self {
+        Self {
             table: dx_process::procs::command_lines()
                 .into_iter()
                 .map(|info| (info.pid, info.command_line))
@@ -1427,8 +1427,8 @@ impl Processes {
     }
 
     #[cfg(not(any(unix, windows)))]
-    fn snapshot() -> Processes {
-        Processes { table: Vec::new() }
+    fn snapshot() -> Self {
+        Self { table: Vec::new() }
     }
 }
 
@@ -1453,8 +1453,8 @@ impl Server {
         let mut server = Self {
             config,
             home,
-            reaper: None,
             lease: None,
+            reaper: None,
         };
         if cfg!(windows) {
             reset(&server.home)?;
@@ -1467,9 +1467,9 @@ impl Server {
         let rc = server.home.join("bazelrc");
         if let Some(root) = server.config.shared.clone() {
             let holds = shared::Holds {
-                install: install_base(&root, &server.config.bazel),
                 downloads: root.join(REPOSITORY_CACHE),
                 fetched: root.join(REPO_CONTENTS),
+                install: install_base(&root, &server.config.bazel),
             };
             match shared::lease(&root, server.config.limit, &holds) {
                 Ok(lease) => server.lease = Some(lease),
@@ -2003,7 +2003,7 @@ fn windows_root(tmpdir: &Path) -> PathBuf {
     for component in tmpdir.components().take(2) {
         root.push(component);
     }
-    root.join(format!("n{:06x}", hash >> 40))
+    root.join(format!("n{:06x}", hash >> 40_i32))
 }
 
 fn windows_output_base(home: &Path, root: &Path) -> String {
@@ -2011,7 +2011,7 @@ fn windows_output_base(home: &Path, root: &Path) -> String {
     format!(
         "--output_base={}",
         home.join(USER_ROOT)
-            .join(format!("{:02x}", hash >> 56))
+            .join(format!("{:02x}", hash >> 56_i32))
             .display()
     )
 }
@@ -2161,6 +2161,7 @@ pub fn shim_args(argv: &[String]) -> Result<String, String> {
 }
 
 /// Parses a shim `.args` file and appends the forwarded arguments: (program, args).
+#[must_use]
 #[inline]
 pub fn shim_argv(text: &str, forwarded: &[OsString]) -> Option<(OsString, Vec<OsString>)> {
     let mut lines = text
@@ -2182,23 +2183,19 @@ pub fn shim_main() -> i32 {
         let workspaces = env::args_os().nth(1).map(PathBuf::from);
         return workspaces.map_or(2, |dir| reap(&owner.to_string_lossy(), &dir));
     }
-    let me = match env::current_exe() {
-        Ok(me) => me,
-        Err(error) => {
-            shared::warn(&format!("nested bazel shim: cannot find itself: {error}"));
-            return 2;
-        }
+    let Ok(me) = env::current_exe().inspect_err(|error| {
+        shared::warn(&format!("nested bazel shim: cannot find itself: {error}"));
+    }) else {
+        return 2;
     };
     let sidecar = me.with_extension("args");
-    let text = match fs::read_to_string(&sidecar) {
-        Ok(text) => text,
-        Err(error) => {
-            shared::warn(&format!(
-                "nested bazel shim: cannot read {}: {error}",
-                sidecar.display()
-            ));
-            return 2;
-        }
+    let Ok(text) = fs::read_to_string(&sidecar).inspect_err(|error| {
+        shared::warn(&format!(
+            "nested bazel shim: cannot read {}: {error}",
+            sidecar.display()
+        ));
+    }) else {
+        return 2;
     };
     let forwarded: Vec<OsString> = env::args_os().skip(1).collect();
     let Some((program, args)) = shim_argv(&text, &forwarded) else {
@@ -2356,7 +2353,7 @@ fn slashed(path: &Path) -> String {
 #[inline]
 pub fn suspend(pid: u32) -> Result<Suspended, String> {
     if signal::suspend(pid) {
-        Ok(Suspended { pid, held: true })
+        Ok(Suspended { held: true, pid })
     } else {
         Err(format!("cannot suspend process {pid}"))
     }
@@ -2659,7 +2656,7 @@ fn spawn_reaper(
     home: &Path,
     stderr: std::process::Stdio,
 ) -> Option<Child> {
-    use std::os::windows::process::CommandExt;
+    use std::os::windows::process::CommandExt as _;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
     let workspaces = home.join(WORKSPACES);
@@ -2768,7 +2765,7 @@ fn output_within(command: &mut Command, limit: Duration) -> Result<Run, String> 
             stdout: String::from_utf8_lossy(&stdout).into_owned(),
             stderr: String::from_utf8_lossy(&stderr).into_owned(),
         }),
-        ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ } => Err(format!(
+        ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. } => Err(format!(
             "{command:?} did not finish within {}s and was stopped",
             limit.as_secs()
         )),
@@ -2780,14 +2777,14 @@ fn exit_status(exit: Exit) -> ExitStatus {
     use dx_process::lifecycle::Exit;
     use std::os::unix::process::ExitStatusExt as _;
     match exit {
-        Exit::Code(code) => ExitStatus::from_raw((code & 0xff) << 8),
+        Exit::Code(code) => ExitStatus::from_raw((code & 0xff) << 8_i32),
         Exit::Signal(signal) => ExitStatus::from_raw(signal),
     }
 }
 
 #[cfg(windows)]
 fn exit_status(exit: dx_process::lifecycle::Exit) -> std::process::ExitStatus {
-    use std::os::windows::process::ExitStatusExt;
+    use std::os::windows::process::ExitStatusExt as _;
     let code = exit.code().unwrap_or(1);
     std::process::ExitStatus::from_raw(code.cast_unsigned())
 }

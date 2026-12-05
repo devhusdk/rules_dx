@@ -1,50 +1,30 @@
-use std::collections::{BTreeMap, HashSet};
+use alloc::collections::BTreeMap;
+use std::collections::HashSet;
 
 use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Event gap.
 pub struct EventGap {
+    /// The aborted.
+    pub aborted: Option<String>,
+    /// The aspect.
+    pub aspect: Option<String>,
+    /// The attempt.
+    pub attempt: Option<u32>,
+    /// The configuration.
+    pub configuration: Option<String>,
     /// The kind.
     pub kind: String,
     /// The label.
     pub label: Option<String>,
-    /// The configuration.
-    pub configuration: Option<String>,
-    /// The aspect.
-    pub aspect: Option<String>,
     /// The run.
     pub run: Option<u32>,
     /// The shard.
     pub shard: Option<u32>,
-    /// The attempt.
-    pub attempt: Option<u32>,
-    /// The aborted.
-    pub aborted: Option<String>,
 }
 
 impl EventGap {
-    #[must_use]
-    /// Is skipped.
-    #[inline]
-    pub fn is_skipped(&self) -> bool {
-        self.aborted.as_deref() == Some("SKIPPED")
-    }
-
-    #[must_use]
-    /// Outcome.
-    #[inline]
-    pub fn outcome(&self) -> &'static str {
-        match self.aborted.as_deref() {
-            None => "not_reported",
-            Some("SKIPPED") => "skipped",
-            Some("USER_INTERRUPTED") => "cancelled",
-            Some("TIME_OUT") => "timeout",
-            Some("LOADING_FAILURE" | "ANALYSIS_FAILURE") => "failed_to_build",
-            Some(_) => "aborted",
-        }
-    }
-
     #[must_use]
     /// Describe.
     #[inline]
@@ -73,15 +53,36 @@ impl EventGap {
         }
         text
     }
+
+    #[must_use]
+    /// Is skipped.
+    #[inline]
+    pub fn is_skipped(&self) -> bool {
+        self.aborted.as_deref() == Some("SKIPPED")
+    }
+
+    #[must_use]
+    /// Outcome.
+    #[inline]
+    pub fn outcome(&self) -> &'static str {
+        match self.aborted.as_deref() {
+            None => "not_reported",
+            Some("SKIPPED") => "skipped",
+            Some("USER_INTERRUPTED") => "cancelled",
+            Some("TIME_OUT") => "timeout",
+            Some("LOADING_FAILURE" | "ANALYSIS_FAILURE") => "failed_to_build",
+            Some(_) => "aborted",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 /// Event ledger.
 pub struct EventLedger {
-    ended: bool,
+    aborted: BTreeMap<String, String>,
     announced: HashSet<String>,
     delivered: HashSet<String>,
-    aborted: BTreeMap<String, String>,
+    ended: bool,
 }
 
 fn canonical(value: &Value) -> String {
@@ -113,6 +114,56 @@ fn index_of(body: &Map<String, Value>, field: &str) -> Option<u32> {
 }
 
 impl EventLedger {
+    #[must_use]
+    /// Ended.
+    #[inline]
+    pub const fn ended(&self) -> bool {
+        self.ended
+    }
+
+    #[must_use]
+    /// Gaps.
+    #[inline]
+    pub fn gaps(&self, kinds: &[&str]) -> Vec<EventGap> {
+        let mut missing: Vec<&String> = self
+            .announced
+            .iter()
+            .filter(|key| !self.delivered.contains(*key) && !self.aborted.contains_key(*key))
+            .collect();
+        missing.sort();
+        let mut gaps = Vec::new();
+        for key in missing {
+            if let Some((kind, body)) = key_parts(key)
+                && kinds.contains(&kind.as_str())
+            {
+                gaps.push(gap(&kind, &body, None));
+            }
+        }
+        for entry in &self.aborted {
+            let key = &entry.0;
+            let reason = &entry.1;
+            if self.delivered.contains(key) {
+                continue;
+            }
+            if let Some((kind, body)) = key_parts(key)
+                && kinds.contains(&kind.as_str())
+            {
+                gaps.push(gap(&kind, &body, Some(reason.clone())));
+            }
+        }
+        gaps.sort_by(|left, right| {
+            (&left.label, &left.kind, &left.aspect, left.run, left.shard, left.attempt).cmp(&(
+                &right.label,
+                &right.kind,
+                &right.aspect,
+                right.run,
+                right.shard,
+                right.attempt,
+            ))
+        });
+        gaps
+    }
+
     /// Observe.
     #[inline]
     pub fn observe(&mut self, object: &Map<String, Value>) {
@@ -144,74 +195,26 @@ impl EventLedger {
             }
         }
     }
-
-    #[must_use]
-    /// Ended.
-    #[inline]
-    pub const fn ended(&self) -> bool {
-        self.ended
-    }
-
-    #[must_use]
-    /// Gaps.
-    #[inline]
-    pub fn gaps(&self, kinds: &[&str]) -> Vec<EventGap> {
-        let mut missing: Vec<&String> = self
-            .announced
-            .iter()
-            .filter(|key| !self.delivered.contains(*key) && !self.aborted.contains_key(*key))
-            .collect();
-        missing.sort();
-        let mut gaps = Vec::new();
-        for key in missing {
-            if let Some((kind, body)) = key_parts(key)
-                && kinds.contains(&kind.as_str())
-            {
-                gaps.push(gap(&kind, &body, None));
-            }
-        }
-        for (key, reason) in &self.aborted {
-            if self.delivered.contains(key) {
-                continue;
-            }
-            if let Some((kind, body)) = key_parts(key)
-                && kinds.contains(&kind.as_str())
-            {
-                gaps.push(gap(&kind, &body, Some(reason.clone())));
-            }
-        }
-        gaps.sort_by(|left, right| {
-            (&left.label, &left.kind, &left.aspect, left.run, left.shard, left.attempt).cmp(&(
-                &right.label,
-                &right.kind,
-                &right.aspect,
-                right.run,
-                right.shard,
-                right.attempt,
-            ))
-        });
-        gaps
-    }
 }
 
 fn gap(kind: &str, body: &Map<String, Value>, aborted: Option<String>) -> EventGap {
     EventGap {
-        kind: kind.to_owned(),
-        label: body.get("label").and_then(Value::as_str).map(str::to_owned),
+        aborted,
+        aspect: body
+            .get("aspect")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        attempt: index_of(body, "attempt"),
         configuration: body
             .get("configuration")
             .and_then(Value::as_object)
             .and_then(|configuration| configuration.get("id"))
             .and_then(Value::as_str)
             .map(str::to_owned),
-        aspect: body
-            .get("aspect")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
+        kind: kind.to_owned(),
+        label: body.get("label").and_then(Value::as_str).map(str::to_owned),
         run: index_of(body, "run"),
         shard: index_of(body, "shard"),
-        attempt: index_of(body, "attempt"),
-        aborted,
     }
 }
 

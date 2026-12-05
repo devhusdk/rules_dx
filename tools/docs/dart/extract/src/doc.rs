@@ -1,5 +1,5 @@
+use core::fmt;
 use core::time::Duration;
-use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -13,20 +13,24 @@ const DART_DOC_TIMEOUT: Duration = Duration::from_secs(3600);
 
 #[derive(Debug)]
 pub enum DartDocError {
+    Cwd(io::Error),
+    DartDocFailed {
+        output: String,
+    },
     Io(PathIoError),
+    MalformedRow {
+        line: String,
+        path: String,
+    },
     Remove {
         path: PathBuf,
         source: io::Error,
     },
-    Cwd(io::Error),
+    Run(RunError),
     Stage {
-        source_path: String,
         at: PathBuf,
         source: io::Error,
-    },
-    MalformedRow {
-        line: String,
-        path: String,
+        source_path: String,
     },
     StageClash {
         label: String,
@@ -34,65 +38,54 @@ pub enum DartDocError {
         path: String,
         staged: String,
     },
-    Run(RunError),
-    DartDocFailed {
-        output: String,
-    },
 }
 
 impl fmt::Display for DartDocError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(error) => error.fmt(f),
-            Self::Remove { path, source } => {
+        match *self {
+            Self::Io(ref error) => error.fmt(f),
+            Self::Remove { ref path, ref source } => {
                 write!(f, "cannot remove {}: {source}", path.display())
             }
-            Self::Cwd(error) => write!(f, "cannot read the cwd: {error}"),
+            Self::Cwd(ref error) => write!(f, "cannot read the cwd: {error}"),
             Self::Stage {
-                source_path,
-                at,
-                source,
+                ref source_path,
+                ref at,
+                ref source,
             } => write!(
                 f,
                 "cannot stage {source_path} at {}: {source}",
                 at.display()
             ),
-            Self::MalformedRow { line, path } => write!(f, "malformed line '{line}' in {path}"),
+            Self::MalformedRow { ref line, ref path } => {
+                write!(f, "malformed line '{line}' in {path}")
+            }
             Self::StageClash {
-                label,
-                first,
-                path,
-                staged,
+                ref label,
+                ref first,
+                ref path,
+                ref staged,
             } => write!(
                 f,
                 "dart_doc_shard {label}: {first} and {path} both stage as {staged}"
             ),
-            Self::Run(error) => error.fmt(f),
-            Self::DartDocFailed { output } => write!(f, "dart doc failed:\n{output}"),
+            Self::Run(ref error) => error.fmt(f),
+            Self::DartDocFailed { ref output } => write!(f, "dart doc failed:\n{output}"),
         }
     }
 }
 
 impl core::error::Error for DartDocError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Io(error) => Some(error),
-            Self::Remove { source, path: _ }
-            | Self::Cwd(source)
-            | Self::Stage {
-                source,
-                source_path: _,
-                at: _,
-            } => Some(source),
-            Self::Run(error) => Some(error),
-            Self::MalformedRow { line: _, path: _ }
-            | Self::StageClash {
-                label: _,
-                first: _,
-                path: _,
-                staged: _,
-            }
-            | Self::DartDocFailed { output: _ } => None,
+        match *self {
+            Self::Io(ref error) => Some(error),
+            Self::Remove { ref source, .. }
+            | Self::Cwd(ref source)
+            | Self::Stage { ref source, .. } => Some(source),
+            Self::Run(ref error) => Some(error),
+            Self::MalformedRow { .. }
+            | Self::StageClash { .. }
+            | Self::DartDocFailed { .. } => None,
         }
     }
 }
@@ -100,18 +93,18 @@ impl core::error::Error for DartDocError {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DocOptions {
     pub dart: String,
-    pub packages: String,
-    pub srcs: String,
-    pub own: String,
-    pub label: String,
-    pub scratch: String,
     pub html: String,
+    pub label: String,
+    pub own: String,
+    pub packages: String,
+    pub scratch: String,
+    pub srcs: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Plan {
-    pub links: Vec<(String, String)>,
     pub files: Vec<(String, String)>,
+    pub links: Vec<(String, String)>,
 }
 
 #[must_use]
@@ -137,14 +130,21 @@ pub fn parse(args: &[String]) -> Result<DocOptions, FlagError> {
             "--html",
         ],
     )?;
+    let dart = flags.one("--dart")?;
+    let packages = flags.one("--packages")?;
+    let srcs = flags.one("--srcs")?;
+    let own = flags.one("--own")?;
+    let label = flags.one("--label")?;
+    let scratch = flags.one("--scratch")?;
+    let html = flags.one("--html")?;
     Ok(DocOptions {
-        dart: flags.one("--dart")?,
-        packages: flags.one("--packages")?,
-        srcs: flags.one("--srcs")?,
-        own: flags.one("--own")?,
-        label: flags.one("--label")?,
-        scratch: flags.one("--scratch")?,
-        html: flags.one("--html")?,
+        dart,
+        html,
+        label,
+        own,
+        packages,
+        scratch,
+        srcs,
     })
 }
 
@@ -213,20 +213,20 @@ pub fn plan(
     label: &str,
 ) -> Result<Plan, DartDocError> {
     let mut ordered: Vec<(String, String)> = Vec::new();
-    for (name, root) in packages {
-        match ordered.iter_mut().find(|(seen, _)| seen == name) {
+    for &(ref name, ref root) in packages {
+        match ordered.iter_mut().find(|entry| entry.0 == *name) {
             Some(entry) => entry.1.clone_from(root),
             None => ordered.push((name.clone(), root.clone())),
         }
     }
     let mut roots = ordered.clone();
-    roots.sort_by_key(|(_, root)| core::cmp::Reverse(root.len()));
+    roots.sort_by_key(|pair| core::cmp::Reverse(pair.1.len()));
     let mut files: Vec<&(String, String)> = srcs.iter().collect();
     files.sort_by(|a, b| a.0.cmp(&b.0));
     let mut links: Vec<(String, String)> = Vec::new();
-    for (path, short_path) in files {
+    for &(ref path, ref short_path) in files {
         let rel = repo_relative(short_path);
-        for (name, root) in &roots {
+        for &(ref name, ref root) in &roots {
             let Some(inner) = within(short_path, root).or_else(|| within(rel, root)) else {
                 continue;
             };
@@ -234,7 +234,7 @@ pub fn plan(
                 continue;
             }
             let staged = format!("{name}/{inner}");
-            if let Some((_, first)) = links.iter().find(|(seen, _)| *seen == staged) {
+            if let Some(&(_, ref first)) = links.iter().find(|&&(ref seen, _)| *seen == staged) {
                 return Err(DartDocError::StageClash {
                     label: label.to_owned(),
                     first: first.clone(),
@@ -246,7 +246,7 @@ pub fn plan(
             break;
         }
     }
-    let mut names: Vec<&str> = ordered.iter().map(|(name, _)| name.as_str()).collect();
+    let mut names: Vec<&str> = ordered.iter().map(|&(ref name, _)| name.as_str()).collect();
     names.sort_unstable();
     let mut staged_files: Vec<(String, String)> = names
         .iter()
@@ -278,24 +278,24 @@ pub fn plan(
         ),
     ));
     Ok(Plan {
-        links,
         files: staged_files,
+        links,
     })
 }
 
 fn stage_tree(plan: &Plan, stage: &Path) -> Result<(), DartDocError> {
     let cwd = std::env::current_dir().map_err(DartDocError::Cwd)?;
-    for (staged, source_path) in &plan.links {
+    for &(ref staged, ref source_path) in &plan.links {
         let at = parent_made(&stage.join(staged))?;
         if let Err(source) = link(&cwd.join(source_path), &at) {
             return Err(DartDocError::Stage {
-                source_path: source_path.clone(),
                 at,
                 source,
+                source_path: source_path.clone(),
             });
         }
     }
-    for (staged, text) in &plan.files {
+    for &(ref staged, ref text) in &plan.files {
         let at = parent_made(&stage.join(staged))?;
         fs::write(&at, text)
             .map_err(|source| DartDocError::Io(PathIoError::Write { path: at, source }))?;

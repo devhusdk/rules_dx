@@ -23,8 +23,8 @@ fn sources() -> Vec<Source> {
         .iter()
         .map(|name| Source {
             exec_path: format!("src/{name}.zig"),
-            rel: format!("lib/src/{name}.zig"),
             generated: false,
+            rel: format!("lib/src/{name}.zig"),
         })
         .collect()
 }
@@ -137,11 +137,11 @@ fn unknown_file_and_schema_are_rejected() {
 #[test]
 fn run_reports_an_unreadable_input() {
     let options = Options {
+        config: String::new(),
         dump: "/nonexistent/zig.json".to_owned(),
-        sources: "/nonexistent/srcs".to_owned(),
         out: "out".to_owned(),
         package: "geometry".to_owned(),
-        config: String::new(),
+        sources: "/nonexistent/srcs".to_owned(),
     };
     let error = run(&options).expect_err("rejected");
     assert!(matches!(error, ZigExtractError::Read(_)));

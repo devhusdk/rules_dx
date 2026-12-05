@@ -31,8 +31,8 @@ fn a_file_handle_has_no_command_line() {
 fn the_handle_table_holds_an_open_file_of_this_process() {
     let file = std::fs::File::open(std::env::current_exe().expect("exe")).expect("open");
     let own = SystemHandle {
-        pid: std::process::id() as usize,
-        handle: file.as_raw_handle() as usize,
+        handle: file.as_raw_handle().addr(),
+        pid: usize::try_from(std::process::id()).expect("pid"),
     };
     assert!(system_handles().expect("handles").contains(&own));
 }
@@ -51,9 +51,8 @@ fn a_file_has_the_file_type_and_a_device_name() {
 #[test]
 fn a_unicode_string_is_read_from_inside_its_buffer() {
     let mut buffer = [4, 0, u64::from_le_bytes([b'd', 0, b'x', 0, 0, 0, 0, 0])];
-    let text = buffer.as_ptr() as u64 + 16;
-    let [_, pointer, _] = &mut buffer;
-    *pointer = text;
+    let text = u64::try_from(buffer.as_ptr().addr()).expect("address") + 16;
+    buffer[1] = text;
     assert_eq!(unicode_string(&buffer).expect("text"), "dx");
 }
 
@@ -68,12 +67,10 @@ fn a_unicode_string_pointing_outside_its_buffer_is_an_error() {
     assert!(unicode_string(&[4]).is_err());
     assert!(unicode_string(&[4, 8]).is_err());
     let mut buffer = [4u64, 0];
-    let past_end = buffer.as_ptr() as u64 + 16;
-    let [_, pointer] = &mut buffer;
-    *pointer = past_end;
+    let past_end = u64::try_from(buffer.as_ptr().addr()).expect("address") + 16;
+    buffer[1] = past_end;
     assert!(unicode_string(&buffer).is_err());
-    let [_, pointer] = &mut buffer;
-    *pointer = u64::MAX;
+    buffer[1] = u64::MAX;
     assert!(unicode_string(&buffer).is_err());
 }
 
@@ -83,7 +80,7 @@ fn a_handle_table_with_more_entries_than_it_holds_is_an_error() {
     assert_eq!(parse_handles(&[]).expect("empty"), Vec::new());
     assert_eq!(
         parse_handles(&[1, 0, 9, 4, 8, 0, 0]).expect("one"),
-        vec![SystemHandle { pid: 4, handle: 8 }]
+        vec![SystemHandle { handle: 8, pid: 4 }]
     );
 }
 

@@ -1,5 +1,6 @@
-/// The fatbin magic.
 use std::env;
+
+/// The fatbin magic.
 pub const FATBIN_MAGIC: u32 = 0xBA55_ED50;
 const FATBIN_VERSION: u16 = 1;
 const FATBIN_HEADER_SIZE: usize = 16;
@@ -10,19 +11,19 @@ const FATBIN_SECTIONS: [&str; 3] = [".nv_fatbin", ".nv_fatb", "__nv_relfatbin"];
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 /// The kind.
 pub enum Kind {
-    /// The ptx case.
-    Ptx,
     /// The elf case.
     Elf,
+    /// The ptx case.
+    Ptx,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 /// The entry.
 pub struct Entry {
-    /// The kind.
-    pub kind: Kind,
     /// The arch.
     pub arch: u32,
+    /// The kind.
+    pub kind: Kind,
 }
 
 fn u16_at(bytes: &[u8], at: usize) -> Result<u16, String> {
@@ -115,7 +116,7 @@ pub fn fatbin_entries(data: &[u8]) -> Result<Vec<Entry>, String> {
             }
             let payload = to_usize(u64_at(data, entry_at + 8)?)?;
             let arch = u32_at(data, entry_at + 28)?;
-            entries.push(Entry { kind, arch });
+            entries.push(Entry { arch, kind });
             entry_at = entry_at
                 .checked_add(entry_header)
                 .and_then(|v| v.checked_add(payload))
@@ -128,10 +129,10 @@ pub fn fatbin_entries(data: &[u8]) -> Result<Vec<Entry>, String> {
 }
 
 struct Section<'a> {
-    name: String,
+    data: &'a [u8],
     kind: u32,
     link: u32,
-    data: &'a [u8],
+    name: String,
 }
 
 fn elf_sections(bytes: &[u8]) -> Result<Vec<Section<'_>>, String> {
@@ -180,10 +181,10 @@ fn elf_sections(bytes: &[u8]) -> Result<Vec<Section<'_>>, String> {
     raw.into_iter()
         .map(|(name, kind, link, data)| {
             Ok(Section {
-                name: c_string(names, to_usize(u64::from(name))?)?,
+                data,
                 kind,
                 link,
-                data,
+                name: c_string(names, to_usize(u64::from(name))?)?,
             })
         })
         .collect()
@@ -236,8 +237,8 @@ pub fn archive_members(bytes: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
             long_names = data;
         } else if raw_name != "/" && raw_name != "/SYM64/" {
             let name = match raw_name.strip_prefix('/') {
-                Some(offset) => {
-                    let offset: usize = offset
+                Some(digits) => {
+                    let offset: usize = digits
                         .parse()
                         .map_err(|e| format!("bad ar long name {raw_name}: {e}"))?;
                     let tail = long_names
@@ -278,23 +279,23 @@ fn is_pe_image(bytes: &[u8]) -> bool {
 }
 
 struct PeLayout {
+    count: usize,
     optional: usize,
     sections: usize,
-    count: usize,
-    symbols: usize,
     symbol_count: usize,
     symbol_size: usize,
+    symbols: usize,
 }
 
 fn pe_layout(bytes: &[u8]) -> Result<PeLayout, String> {
     if is_bigobj(bytes) {
         return Ok(PeLayout {
+            count: to_usize(u64::from(u32_at(bytes, 44)?))?,
             optional: 56,
             sections: 56,
-            count: to_usize(u64::from(u32_at(bytes, 44)?))?,
-            symbols: to_usize(u64::from(u32_at(bytes, 48)?))?,
             symbol_count: to_usize(u64::from(u32_at(bytes, 52)?))?,
             symbol_size: 20,
+            symbols: to_usize(u64::from(u32_at(bytes, 48)?))?,
         });
     }
     let (coff, optional_size) = if is_pe_image(bytes) {
@@ -308,21 +309,21 @@ fn pe_layout(bytes: &[u8]) -> Result<PeLayout, String> {
         (0, usize::from(u16_at(bytes, 16)?))
     };
     Ok(PeLayout {
+        count: usize::from(u16_at(bytes, coff + 2)?),
         optional: coff + 20,
         sections: coff + 20 + optional_size,
-        count: usize::from(u16_at(bytes, coff + 2)?),
-        symbols: to_usize(u64::from(u32_at(bytes, coff + 8)?))?,
         symbol_count: to_usize(u64::from(u32_at(bytes, coff + 12)?))?,
         symbol_size: 18,
+        symbols: to_usize(u64::from(u32_at(bytes, coff + 8)?))?,
     })
 }
 
 struct CoffSection<'a> {
+    raw_offset: usize,
+    raw_size: usize,
     section: Section<'a>,
     virtual_address: usize,
     virtual_size: usize,
-    raw_offset: usize,
-    raw_size: usize,
 }
 
 fn coff_sections(bytes: &[u8]) -> Result<Vec<CoffSection<'_>>, String> {
@@ -358,16 +359,16 @@ fn coff_sections(bytes: &[u8]) -> Result<Vec<CoffSection<'_>>, String> {
                 .ok_or_else(|| format!("COFF section {name} overruns the file"))?
         };
         out.push(CoffSection {
+            raw_offset,
+            raw_size,
             section: Section {
-                name,
+                data,
                 kind: 1,
                 link: 0,
-                data,
+                name,
             },
             virtual_address,
             virtual_size,
-            raw_offset,
-            raw_size,
         });
     }
     Ok(out)
@@ -468,14 +469,14 @@ fn dynamic_strings(bytes: &[u8], tags: &[u64]) -> Result<Vec<String>, String> {
             .map(|s| s.data)
             .ok_or("dynamic section has no string table")?;
         let (entries, _) = section.data.as_chunks::<16>();
-        for chunk in entries {
-            let chunk = chunk.as_slice();
-            let tag = u64_at(chunk, 0)?;
+        for entry in entries {
+            let record = entry.as_slice();
+            let tag = u64_at(record, 0)?;
             if tag == 0 {
                 break;
             }
             if tags.contains(&tag) {
-                found.push(c_string(strings, to_usize(u64_at(chunk, 8)?)?)?);
+                found.push(c_string(strings, to_usize(u64_at(record, 8)?)?)?);
             }
         }
     }
@@ -520,7 +521,7 @@ pub fn library_search_paths(bytes: &[u8]) -> Result<Vec<String>, String> {
 #[inline]
 pub fn assert_archives_hold(expected: &[Entry], suffixes: &[&str]) {
     let archives = env::var("DX_CUDA_ARCHIVES").unwrap();
-    let mut checked = 0;
+    let mut checked: usize = 0;
     for path in archives
         .split_whitespace()
         .filter(|path| suffixes.iter().any(|suffix| path.ends_with(suffix)))
@@ -668,10 +669,10 @@ mod tests {
                 format!(
                     "{:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n",
                     format!("{name}/"),
-                    0,
-                    0,
-                    0,
-                    644,
+                    0_i32,
+                    0_i32,
+                    0_i32,
+                    644_i32,
                     data.len()
                 )
                 .as_bytes(),
@@ -699,16 +700,16 @@ mod tests {
             entries,
             vec![
                 Entry {
-                    kind: Kind::Elf,
-                    arch: 89
+                    arch: 89,
+                    kind: Kind::Elf
                 },
                 Entry {
-                    kind: Kind::Ptx,
-                    arch: 89
+                    arch: 89,
+                    kind: Kind::Ptx
                 },
                 Entry {
-                    kind: Kind::Elf,
-                    arch: 120
+                    arch: 120,
+                    kind: Kind::Elf
                 },
             ]
         );
@@ -762,8 +763,8 @@ mod tests {
         assert_eq!(
             device_code(&rdc).unwrap(),
             vec![Entry {
-                kind: Kind::Elf,
-                arch: 86
+                arch: 86,
+                kind: Kind::Elf
             }]
         );
     }

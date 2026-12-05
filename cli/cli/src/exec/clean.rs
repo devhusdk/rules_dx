@@ -22,8 +22,8 @@ const CLEAN_LOCK_TIMEOUT: Duration = dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_T
 const CLEAN_LOCK_TIMEOUT: Duration = Duration::from_millis(200);
 
 struct Removed {
-    bytes: u64,
     path: String,
+    bytes: u64,
 }
 
 fn bazel_clean_argv(invocation: &Invocation) -> Option<Vec<String>> {
@@ -45,15 +45,7 @@ pub(crate) fn execute_clean(invocation: &Invocation, env: Env<'_>) -> i32 {
         runner,
         out,
         err,
-        query_runner: _,
-        temp_dir: _,
-        pid: _,
-        nonce: _,
-        ci: _,
-        audit_today: _,
-        actions: _,
-        proc_root: _,
-        edit_commit_json: _,
+        ..
     } = env;
     let bazel_clean = bazel_clean_argv(invocation);
     if let Some(argv) = bazel_clean.as_ref()
@@ -190,25 +182,25 @@ fn remove_dead_leases(root: &Path, display: &str, removed: &mut Vec<Removed>) ->
         return Ok(());
     };
     for kind in kinds {
-        let kind_2 = kind?;
-        if !kind_2.file_type()?.is_dir() {
+        let kind_dir = kind?;
+        if !kind_dir.file_type()?.is_dir() {
             continue;
         }
-        for file in fs::read_dir(kind_2.path())? {
-            let file_2 = file?;
-            let path = file_2.path();
+        for file in fs::read_dir(kind_dir.path())? {
+            let file_entry = file?;
+            let path = file_entry.path();
             let Some(held) = lease::try_lock_file(&path, false)? else {
                 continue;
             };
             drop(held);
             let shown = format!(
                 "{display}/{}/{}",
-                kind_2.file_name().to_string_lossy(),
-                file_2.file_name().to_string_lossy()
+                kind_dir.file_name().to_string_lossy(),
+                file_entry.file_name().to_string_lossy()
             );
             remove_entry(&path, &shown, removed)?;
         }
-        remove_empty_dir(&kind_2.path());
+        remove_empty_dir(&kind_dir.path());
     }
     remove_empty_dir(root);
     Ok(())
@@ -440,8 +432,8 @@ mod tests {
             local(&harness, "bin").exists(),
             "a refused clean deletes nothing"
         );
-        let (code_2, out_2, err_2) = harness.run(&["clean"]);
-        assert_eq!(code_2, 0i32, "{out_2}{err_2}");
+        let (retry_code, retry_out, retry_err) = harness.run(&["clean"]);
+        assert_eq!(retry_code, 0i32, "{retry_out}{retry_err}");
     }
 
     #[test]

@@ -106,15 +106,15 @@ fn bep_failures(path: &Path, workspace: &Path) -> Result<(Vec<Failure>, usize), 
             format!("{} {status}", result.label)
         };
         found.push(Failure {
-            title,
             log: log.exec_path.clone(),
+            title,
         });
     }
     Ok((found, without_log))
 }
 
-fn render(
-    out: &mut impl Write,
+fn render<W: Write>(
+    out: &mut W,
     failures: &[Failure],
     without_log: usize,
     token: &str,
@@ -221,8 +221,8 @@ mod tests {
         assert_eq!(
             found,
             vec![Failure {
-                title: "//a:broken TIMEOUT".to_owned(),
                 log,
+                title: "//a:broken TIMEOUT".to_owned(),
             }]
         );
     }
@@ -249,8 +249,8 @@ mod tests {
         fs::write(&log, format!("{}\n::endgroup::\n", lines.join("\n"))).expect("log");
         let text = rendered(
             &[Failure {
-                title: "//a:t FAILED".to_owned(),
                 log,
+                title: "//a:t FAILED".to_owned(),
             }],
             0,
         );
@@ -263,8 +263,8 @@ mod tests {
     #[test]
     fn render_names_an_unreadable_log_and_caps_the_groups() {
         let missing = Failure {
-            title: "//a:t FAILED".to_owned(),
             log: "/no/such/test.log".into(),
+            title: "//a:t FAILED".to_owned(),
         };
         let text = rendered(&[missing], 0);
         assert!(text.contains("cannot read /no/such/test.log: "), "{text}");
@@ -272,8 +272,8 @@ mod tests {
 
         let many: Vec<Failure> = (0..GROUP_LIMIT + 2)
             .map(|n| Failure {
-                title: format!("//a:t{n} FAILED"),
                 log: "/no/such/test.log".into(),
+                title: format!("//a:t{n} FAILED"),
             })
             .collect();
         let capped = rendered(&many, 3);

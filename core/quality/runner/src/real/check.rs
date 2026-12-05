@@ -16,11 +16,11 @@ use super::{
 };
 
 pub(super) struct CheckCall<'a> {
-    pub tool_id: &'a str,
-    pub tool: &'a RealTool,
     pub capability: &'a str,
-    pub staged: &'a StagedScratch,
     pub config: Option<&'a Path>,
+    pub staged: &'a StagedScratch,
+    pub tool: &'a RealTool,
+    pub tool_id: &'a str,
 }
 
 pub(super) struct ToolDef {
@@ -56,104 +56,6 @@ pub(super) fn all_tool_defs() -> impl Iterator<Item = &'static ToolDef> {
 }
 
 impl RealBackend {
-    pub(super) fn run_check(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        capability: &str,
-        staged: &StagedScratch,
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let scratch = &staged.scratch;
-        let config = self.config_abs(tool_id, tool, scratch)?;
-        if let Some(def) = all_tool_defs().find(|def| def.id == tool_id) {
-            let call = CheckCall {
-                tool_id,
-                tool,
-                capability,
-                staged,
-                config: config.as_deref(),
-            };
-            return (def.run)(self, &call);
-        }
-        Err(execution(
-            tool_id,
-            format!("unsupported real tool: {tool_id}"),
-        ))
-    }
-
-    pub(super) fn check_zanuda(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        scratch: &Scratch,
-        pairs: &[(String, PathBuf)],
-        config: Option<&Path>,
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let enabled = config_lines(tool_id, config, ZANUDA_SHIPPED)?;
-        let known = config_lines(tool_id, None, ZANUDA_SHIPPED)?;
-        let disabled: Vec<&str> = known
-            .iter()
-            .filter(|lint| !enabled.contains(lint))
-            .map(String::as_str)
-            .collect();
-        let mut lines = Vec::with_capacity(pairs.len());
-        for (workspace, absolute) in pairs {
-            let kind = if super::has_extension(workspace, "mli") {
-                ("intf", "cmti")
-            } else {
-                ("impl", "cmt")
-            };
-            let rel = format!("dx-zanuda/{}/{workspace}.{}", kind.0, kind.1);
-            if !tool.tool_files.iter().any(|(known, _)| *known == rel) {
-                return Err(execution(
-                    tool_id,
-                    format!(
-                        "no .{} for {workspace}; was it compiled with -no-bin-annot?",
-                        kind.1
-                    ),
-                ));
-            }
-            lines.push(format!(
-                "{}\t{}\t{}",
-                kind.0,
-                absolute.display(),
-                scratch.root().join(&rel).display()
-            ));
-        }
-        if lines.is_empty() {
-            return Ok(Vec::new());
-        }
-        let dir = scratch.root().join("dx-zanuda");
-        std::fs::create_dir_all(&dir)
-            .map_err(|err| execution(tool_id, format!("create {}: {err}", dir.display())))?;
-        let list = dir.join("list.tsv");
-        let report = dir.join("out.jsonl");
-        std::fs::write(&list, format!("{}\n", lines.join("\n")))
-            .map_err(|err| execution(tool_id, format!("write {}: {err}", list.display())))?;
-        let invocation = commands::zanuda_check(&tool.binary, &list, &report, &disabled);
-        let out = self.run(tool_id, tool, &invocation, scratch)?;
-        if out.code != Some(0) {
-            let tail = String::from_utf8_lossy(&out.stderr);
-            return Err(execution(
-                tool_id,
-                format!(
-                    "exit {}: {}",
-                    out.code
-                        .map_or_else(|| "by signal".to_owned(), |c| c.to_string()),
-                    tail.trim()
-                ),
-            ));
-        }
-        let bytes = std::fs::read(&report)
-            .map_err(|err| execution(tool_id, format!("read {}: {err}", report.display())))?;
-        let names: Vec<String> = pairs
-            .iter()
-            .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
-            .collect();
-        let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-        parsed(tool_id, parse_zanuda(&bytes, out.code, &strs))
-    }
-
     pub(super) fn check_cue_vet(
         &self,
         tool_id: &str,
@@ -173,8 +75,8 @@ impl RealBackend {
                 }
             })
             .collect();
-        let mut groups: std::collections::BTreeSet<(String, String, String)> =
-            std::collections::BTreeSet::new();
+        let mut groups: alloc::collections::BTreeSet<(String, String, String)> =
+            alloc::collections::BTreeSet::new();
         for (ws, absolute) in &staged.pairs {
             if ws.starts_with("cue.mod/") || ws.contains("/cue.mod/") {
                 continue;
@@ -193,12 +95,12 @@ impl RealBackend {
             let package = cue_package_clause(&text);
             groups.insert((root, dir, package));
         }
-        let owned: Vec<String> = staged
+        let owned_paths: Vec<String> = staged
             .pairs
             .iter()
             .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
             .collect();
-        let owned: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let owned: Vec<&str> = owned_paths.iter().map(String::as_str).collect();
         let mut known_paths: Vec<String> = owned.iter().map(|path| (*path).to_owned()).collect();
         for (_, absolute) in &staged.resolve_pairs {
             let text = absolute.to_string_lossy().into_owned();
@@ -216,16 +118,16 @@ impl RealBackend {
                 dir.strip_prefix(root.as_str())
                     .map_or("", |rest| rest.trim_start_matches('/'))
             };
-            let mut target = if rel.is_empty() {
+            let mut spec = if rel.is_empty() {
                 ".".to_owned()
             } else {
                 format!("./{rel}")
             };
             if !package.is_empty() {
-                target.push(':');
-                target.push_str(package);
+                spec.push(':');
+                spec.push_str(package);
             }
-            let target = PathBuf::from(target);
+            let target = PathBuf::from(spec);
             let invocation = commands::cue_vet(&tool.binary, &[target.as_path()], root);
             let out = self.run(tool_id, tool, &invocation, scratch)?;
             let cwd = scratch.root().join(root);
@@ -252,6 +154,71 @@ impl RealBackend {
         Ok(findings)
     }
 
+    pub(super) fn check_files<B, P>(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        scratch: &Scratch,
+        pairs: &[(String, PathBuf)],
+        build: B,
+        parse: P,
+    ) -> Result<Vec<FileFinding>, RunnerError>
+    where
+        B: Fn(&[&Path]) -> Result<Invocation, RunnerError>,
+        P: Fn(&ChildOutput, &[&str]) -> Result<Vec<FileFinding>, RunnerError>,
+    {
+        let refs: Vec<&Path> = pairs
+            .iter()
+            .map(|(_, absolute)| absolute.as_path())
+            .collect();
+        let names: Vec<String> = pairs
+            .iter()
+            .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+            .collect();
+        let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let batches = match commands::transport_for(tool_id) {
+            commands::ArgTransport::Batched => commands::plan_invocation_batches(&refs, |batch| {
+                let invocation = build(batch)?;
+                Ok(Invocation {
+                    argv: spawn_argv(tool_id, &invocation),
+                    cwd_rel: invocation.cwd_rel,
+                })
+            })?,
+            commands::ArgTransport::Single => vec![refs.clone()],
+        };
+        let total = batches.len();
+        let mut offset = 0usize;
+        let mut merged: Vec<FileFinding> = Vec::new();
+        for (index, batch) in batches.iter().enumerate() {
+            let Some(batch_names) = strs.get(offset..offset + batch.len()) else {
+                return Err(execution(tool_id, "batch out of range".to_owned()));
+            };
+            offset += batch.len();
+            let report = build(batch.as_slice())
+                .and_then(|invocation| self.run(tool_id, tool, &invocation, scratch))
+                .and_then(|out| parse(&out, batch_names))
+                .map_err(|err| in_batch(err, index + 1, total))?;
+            merged.extend(report);
+        }
+        merged.sort_by(|left, right| {
+            (
+                left.file.as_str(),
+                left.finding.start.line,
+                left.finding.start.column,
+                left.finding.rule_id.as_str(),
+                left.finding.message.as_str(),
+            )
+                .cmp(&(
+                    right.file.as_str(),
+                    right.finding.start.line,
+                    right.finding.start.column,
+                    right.finding.rule_id.as_str(),
+                    right.finding.message.as_str(),
+                ))
+        });
+        Ok(merged)
+    }
+
     pub(super) fn check_pkl_eval(
         &self,
         tool_id: &str,
@@ -259,12 +226,12 @@ impl RealBackend {
         staged: &StagedScratch,
     ) -> Result<Vec<FileFinding>, RunnerError> {
         let scratch = &staged.scratch;
-        let owned: Vec<String> = staged
+        let owned_paths: Vec<String> = staged
             .pairs
             .iter()
             .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
             .collect();
-        let owned: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let owned: Vec<&str> = owned_paths.iter().map(String::as_str).collect();
         let mut known_paths: Vec<String> = owned.iter().map(|path| (*path).to_owned()).collect();
         for (_, absolute) in &staged.resolve_pairs {
             let text = absolute.to_string_lossy().into_owned();
@@ -385,10 +352,10 @@ impl RealBackend {
             )?;
             if found.is_empty() {
                 let validate = commands::terraform_validate(&tool.binary, &abs_dir);
-                let out = self.run(tool_id, tool, &validate, scratch)?;
+                let validated = self.run(tool_id, tool, &validate, scratch)?;
                 found = parsed(
                     tool_id,
-                    parse_terraform_validate(&out.stdout, out.code, &abs_dir, &known),
+                    parse_terraform_validate(&validated.stdout, validated.code, &abs_dir, &known),
                 )?;
             }
             for item in found {
@@ -412,72 +379,109 @@ impl RealBackend {
         Ok(findings)
     }
 
-    pub(super) fn check_files(
+    pub(super) fn check_zanuda(
         &self,
         tool_id: &str,
         tool: &RealTool,
         scratch: &Scratch,
         pairs: &[(String, PathBuf)],
-        build: impl Fn(&[&Path]) -> Result<Invocation, RunnerError>,
-        parse: impl Fn(&ChildOutput, &[&str]) -> Result<Vec<FileFinding>, RunnerError>,
+        config: Option<&Path>,
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        let refs: Vec<&Path> = pairs
+        let enabled = config_lines(tool_id, config, ZANUDA_SHIPPED)?;
+        let known = config_lines(tool_id, None, ZANUDA_SHIPPED)?;
+        let disabled: Vec<&str> = known
             .iter()
-            .map(|(_, absolute)| absolute.as_path())
+            .filter(|lint| !enabled.contains(lint))
+            .map(String::as_str)
             .collect();
+        let mut lines = Vec::with_capacity(pairs.len());
+        for (workspace, absolute) in pairs {
+            let kind = if super::has_extension(workspace, "mli") {
+                ("intf", "cmti")
+            } else {
+                ("impl", "cmt")
+            };
+            let rel = format!("dx-zanuda/{}/{workspace}.{}", kind.0, kind.1);
+            if !tool.tool_files.iter().any(|entry| entry.0 == rel) {
+                return Err(execution(
+                    tool_id,
+                    format!(
+                        "no .{} for {workspace}; was it compiled with -no-bin-annot?",
+                        kind.1
+                    ),
+                ));
+            }
+            lines.push(format!(
+                "{}\t{}\t{}",
+                kind.0,
+                absolute.display(),
+                scratch.root().join(&rel).display()
+            ));
+        }
+        if lines.is_empty() {
+            return Ok(Vec::new());
+        }
+        let dir = scratch.root().join("dx-zanuda");
+        std::fs::create_dir_all(&dir)
+            .map_err(|err| execution(tool_id, format!("create {}: {err}", dir.display())))?;
+        let list = dir.join("list.tsv");
+        let report = dir.join("out.jsonl");
+        std::fs::write(&list, format!("{}\n", lines.join("\n")))
+            .map_err(|err| execution(tool_id, format!("write {}: {err}", list.display())))?;
+        let invocation = commands::zanuda_check(&tool.binary, &list, &report, &disabled);
+        let out = self.run(tool_id, tool, &invocation, scratch)?;
+        if out.code != Some(0) {
+            let tail = String::from_utf8_lossy(&out.stderr);
+            return Err(execution(
+                tool_id,
+                format!(
+                    "exit {}: {}",
+                    out.code
+                        .map_or_else(|| "by signal".to_owned(), |c| c.to_string()),
+                    tail.trim()
+                ),
+            ));
+        }
+        let bytes = std::fs::read(&report)
+            .map_err(|err| execution(tool_id, format!("read {}: {err}", report.display())))?;
         let names: Vec<String> = pairs
             .iter()
             .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
             .collect();
         let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-        let batches = match commands::transport_for(tool_id) {
-            commands::ArgTransport::Batched => commands::plan_invocation_batches(&refs, |batch| {
-                let invocation = build(batch)?;
-                Ok(Invocation {
-                    argv: spawn_argv(tool_id, &invocation),
-                    cwd_rel: invocation.cwd_rel,
-                })
-            })?,
-            commands::ArgTransport::Single => vec![refs.clone()],
-        };
-        let total = batches.len();
-        let mut offset = 0usize;
-        let mut merged: Vec<FileFinding> = Vec::new();
-        for (index, batch) in batches.iter().enumerate() {
-            let Some(batch_names) = strs.get(offset..offset + batch.len()) else {
-                return Err(execution(tool_id, "batch out of range".to_owned()));
+        parsed(tool_id, parse_zanuda(&bytes, out.code, &strs))
+    }
+
+    pub(super) fn run_check(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        capability: &str,
+        staged: &StagedScratch,
+    ) -> Result<Vec<FileFinding>, RunnerError> {
+        let scratch = &staged.scratch;
+        let config = self.config_abs(tool_id, tool, scratch)?;
+        if let Some(def) = all_tool_defs().find(|def| def.id == tool_id) {
+            let call = CheckCall {
+                capability,
+                config: config.as_deref(),
+                staged,
+                tool,
+                tool_id,
             };
-            offset += batch.len();
-            let report = build(batch.as_slice())
-                .and_then(|invocation| self.run(tool_id, tool, &invocation, scratch))
-                .and_then(|out| parse(&out, batch_names))
-                .map_err(|err| in_batch(err, index + 1, total))?;
-            merged.extend(report);
+            return (def.run)(self, &call);
         }
-        merged.sort_by(|left, right| {
-            (
-                left.file.as_str(),
-                left.finding.start.line,
-                left.finding.start.column,
-                left.finding.rule_id.as_str(),
-                left.finding.message.as_str(),
-            )
-                .cmp(&(
-                    right.file.as_str(),
-                    right.finding.start.line,
-                    right.finding.start.column,
-                    right.finding.rule_id.as_str(),
-                    right.finding.message.as_str(),
-                ))
-        });
-        Ok(merged)
+        Err(execution(
+            tool_id,
+            format!("unsupported real tool: {tool_id}"),
+        ))
     }
 }
 
 pub(super) fn without_scratch_url(message: &str, root: &Path) -> String {
-    let root = root.to_string_lossy().replace('\\', "/");
-    let root = root.trim_start_matches('/');
-    message.replace(&format!("file:///{root}/"), "")
+    let normalized = root.to_string_lossy().replace('\\', "/");
+    let trimmed = normalized.trim_start_matches('/');
+    message.replace(&format!("file:///{trimmed}/"), "")
 }
 
 pub(super) fn without_scratch_root(message: &str, root: &Path) -> String {
@@ -497,19 +501,16 @@ pub(super) fn in_file(err: RunnerError, name: &str) -> RunnerError {
             detail: format!("{name}: {detail}"),
         },
         other @ (RunnerError::EmptyProducer
-        | RunnerError::UnknownCapability { capability: _ }
+        | RunnerError::UnknownCapability { .. }
         | RunnerError::EmptyStages
-        | RunnerError::EmptyToolId { stage: _ }
-        | RunnerError::UnknownTool { tool_id: _ }
-        | RunnerError::EmptyClassIds { stage: _ }
-        | RunnerError::EmptyStageSources { stage: _ }
-        | RunnerError::DuplicateFile { path: _ }
-        | RunnerError::InvalidUtf8 { path: _, reason: _ }
-        | RunnerError::MissingFile { path: _ }
-        | RunnerError::UnplaceableFinding {
-            tool_id: _,
-            detail: _,
-        }) => other,
+        | RunnerError::EmptyToolId { .. }
+        | RunnerError::UnknownTool { .. }
+        | RunnerError::EmptyClassIds { .. }
+        | RunnerError::EmptyStageSources { .. }
+        | RunnerError::DuplicateFile { .. }
+        | RunnerError::InvalidUtf8 { .. }
+        | RunnerError::MissingFile { .. }
+        | RunnerError::UnplaceableFinding { .. }) => other,
     }
 }
 
@@ -527,23 +528,20 @@ fn in_batch(err: RunnerError, index: usize, total: usize) -> RunnerError {
             detail: format!("batch {index}/{total}: {detail}"),
         },
         other @ (RunnerError::EmptyProducer
-        | RunnerError::UnknownCapability { capability: _ }
+        | RunnerError::UnknownCapability { .. }
         | RunnerError::EmptyStages
-        | RunnerError::EmptyToolId { stage: _ }
-        | RunnerError::UnknownTool { tool_id: _ }
-        | RunnerError::EmptyClassIds { stage: _ }
-        | RunnerError::EmptyStageSources { stage: _ }
-        | RunnerError::DuplicateFile { path: _ }
-        | RunnerError::InvalidUtf8 { path: _, reason: _ }
-        | RunnerError::MissingFile { path: _ }
-        | RunnerError::UnplaceableFinding {
-            tool_id: _,
-            detail: _,
-        }) => other,
+        | RunnerError::EmptyToolId { .. }
+        | RunnerError::UnknownTool { .. }
+        | RunnerError::EmptyClassIds { .. }
+        | RunnerError::EmptyStageSources { .. }
+        | RunnerError::DuplicateFile { .. }
+        | RunnerError::InvalidUtf8 { .. }
+        | RunnerError::MissingFile { .. }
+        | RunnerError::UnplaceableFinding { .. }) => other,
     }
 }
 
-pub(super) type DirGroups = std::collections::BTreeMap<String, Vec<(String, String, String)>>;
+pub(super) type DirGroups = alloc::collections::BTreeMap<String, Vec<(String, String, String)>>;
 
 pub(super) fn group_by_parent(root: &Path, pairs: &[(String, PathBuf)]) -> DirGroups {
     let mut groups = DirGroups::new();
@@ -558,7 +556,7 @@ pub(super) fn group_by_parent(root: &Path, pairs: &[(String, PathBuf)]) -> DirGr
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let rel = if dir == "." {
+        let joined = if dir == "." {
             name.clone()
         } else {
             format!("{dir}/{name}")
@@ -566,7 +564,7 @@ pub(super) fn group_by_parent(root: &Path, pairs: &[(String, PathBuf)]) -> DirGr
         groups
             .entry(dir)
             .or_default()
-            .push((name, rel, absolute.to_string_lossy().into_owned()));
+            .push((name, joined, absolute.to_string_lossy().into_owned()));
     }
     for members in groups.values_mut() {
         members.sort();
@@ -580,8 +578,8 @@ fn cue_package_clause(text: &str) -> String {
         .find(|line| !line.is_empty() && !line.starts_with("//") && !line.starts_with('@'))
         .and_then(|line| line.strip_prefix("package "))
         .map(|rest| {
-            let rest = rest.split("//").next().unwrap_or(rest);
-            rest.trim().to_owned()
+            let code = rest.split("//").next().unwrap_or(rest);
+            code.trim().to_owned()
         })
         .unwrap_or_default()
 }

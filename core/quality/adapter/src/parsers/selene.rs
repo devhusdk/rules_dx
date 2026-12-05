@@ -9,10 +9,10 @@ const TOOL: &str = "selene";
 
 #[derive(Debug, Deserialize)]
 struct Span {
-    start_line: u64,
-    start_column: u64,
-    end_line: u64,
     end_column: u64,
+    end_line: u64,
+    start_column: u64,
+    start_line: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -23,10 +23,10 @@ struct Label {
 
 #[derive(Debug, Deserialize)]
 struct Diagnostic {
-    severity: String,
     code: String,
     message: String,
     primary_label: Label,
+    severity: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -74,14 +74,14 @@ pub fn parse_selene(
         ));
     }
     let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let mut findings = Vec::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let parsed: Line = serde_json::from_str(line).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
         let Line::Diagnostic(diagnostic) = parsed else {
             continue;

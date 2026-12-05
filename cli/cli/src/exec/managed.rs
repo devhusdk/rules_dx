@@ -80,24 +80,27 @@ pub(crate) fn execute_managed(invocation: &Invocation, mut env: Env<'_>) -> i32 
         }
         return bazel_code;
     }
-    let (pair, outcome, previous) = match commit_collection(invocation, &mut env, &bep) {
+    let committed = match commit_collection(invocation, &mut env, &bep) {
         Ok(committed) => committed,
         Err(exit) => return exit,
     };
+    finish_collection(invocation, env, json, action_counts, committed)
+}
+
+fn finish_collection(
+    invocation: &Invocation,
+    env: Env<'_>,
+    json: bool,
+    action_counts: Option<ActionCounts>,
+    (pair, outcome, previous): (dx_setup::SetupPair, dx_setup::CommitOutcome, Option<String>),
+) -> i32 {
     let Env {
         workspace,
         query_runner,
         out,
         err,
         proc_root,
-        runner: _,
-        temp_dir: _,
-        pid: _,
-        nonce: _,
-        ci: _,
-        audit_today: _,
-        actions: _,
-        edit_commit_json: _,
+        ..
     } = env;
     super::sync_prune::prune_and_warn(
         workspace,
@@ -149,8 +152,8 @@ fn plan_collection(invocation: &Invocation, env: &mut Env<'_>) -> Result<Collect
             &crate::startup::temp_path_not_utf8(),
         ));
     };
-    let expanded: Option<Vec<String>> = match &scope {
-        dx_setup::SetupScope::Exact(label) => match expand_codegen_roots(
+    let expanded: Option<Vec<String>> = match scope {
+        dx_setup::SetupScope::Exact(ref label) => match expand_codegen_roots(
             label,
             env.workspace,
             env.query_runner,
@@ -265,9 +268,9 @@ fn commit_collection(
     drop(prepared.leases);
     dx_atomic_fs::discard_file(bep);
     let record = super::sync_fingerprint::Record {
-        targets: invocation.targets.clone(),
         artifacts: prepared.artifacts,
         sources: prepared.sources,
+        targets: invocation.targets.clone(),
     };
     if let Err(error) = super::sync_fingerprint::record(workspace, &record, None) {
         tracing::info!(%error, "cannot record the sync fingerprint");
@@ -334,13 +337,16 @@ fn with_actions(actions: Option<ActionCounts>) -> FinishedCounts {
 mod tests {
     use super::super::managed_codegen::{empty_generated_id, stage_codegen_side};
     use super::super::managed_env::{empty_env_id, stage_env_side};
-    use super::super::test_support::*;
+    use super::super::test_support::{
+        Harness, build_metrics_line, commit_clean_pair, event, event_kinds, finished_actions,
+        json_events, quiet_proc, temp_dir,
+    };
     use dx_atomic_fs::lease;
     use dx_atomic_fs::lease::GenerationUse;
     use dx_path::state;
     use dx_setup::{ENVIRONMENTS_DIR_NAME, GENERATED_DIR_NAME, read_current_pair};
     use std::fs;
-    use std::time::Duration;
+    use core::time::Duration;
 
     #[test]
     fn sync_shell_flag_is_a_usage_error() {

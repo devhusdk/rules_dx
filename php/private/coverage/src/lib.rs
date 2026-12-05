@@ -66,12 +66,12 @@ fn request(args: &[OsString]) -> Option<Request> {
     let split = tail.iter().position(|arg| arg == "--")?;
     let (phpunit, rest) = tail.get(split.checked_add(1)?..)?.split_first()?;
     Some(Request {
-        tree: PathBuf::from(tree),
+        flags: tail.get(..split)?.to_vec(),
         pcov: pcov.clone(),
         php: php.clone(),
-        flags: tail.get(..split)?.to_vec(),
         phpunit: phpunit.clone(),
         rest: rest.to_vec(),
+        tree: PathBuf::from(tree),
     })
 }
 
@@ -148,13 +148,13 @@ pub fn main() -> ExitCode {
             io::stderr(),
             "usage: coverage_run <tree> <pcov> <php> [<php flag>...] -- <phpunit> [<argument>...]"
         ));
-        process::exit(2);
+        return ExitCode::from(2);
     };
     match run(&request) {
-        Ok(code) => process::exit(code),
+        Ok(code) => ExitCode::from(u8::try_from(code & 0xff).unwrap_or(1)),
         Err(err) => {
             drop(writeln!(io::stderr(), "coverage_run: {err}"));
-            process::exit(1);
+            ExitCode::FAILURE
         }
     }
 }

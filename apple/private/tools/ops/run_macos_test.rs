@@ -110,8 +110,8 @@ fn a_host_without_ditto_fails_with_127() {
     let tmp = root.path().to_string_lossy().into_owned();
     let fake = Fake::new(|_| Output {
         code: None,
-        stdout: String::new(),
         stderr: "No such file".to_owned(),
+        stdout: String::new(),
     });
     let failure = run(&tools(&fake), &args(&[&zipped]), &env(&[("TMPDIR", &tmp)])).unwrap_err();
     assert_eq!(failure.code, 127);

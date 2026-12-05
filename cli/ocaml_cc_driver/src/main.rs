@@ -17,7 +17,7 @@ fn main() {
         eprintln!("{SUBCOMMAND}: the first argument must be {SUBCOMMAND}");
         process::exit(EXIT_USAGE);
     }
-    let args: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
-    process::exit(ocaml_cc_driver::run_dune(&args));
+    let dune_args: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
+    process::exit(ocaml_cc_driver::run_dune(&dune_args));
 }
 // LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517

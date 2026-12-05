@@ -35,8 +35,8 @@ struct Version {
 }
 
 impl Version {
-    fn parse(text: &str) -> Option<Self> {
-        let text = text.split('+').next()?;
+    fn parse(input: &str) -> Option<Self> {
+        let text = input.split('+').next()?;
         let (core, pre) = match text.split_once('-') {
             Some((core, pre)) => (core, Some(pre.to_owned())),
             None => (text, None),
@@ -57,6 +57,20 @@ impl Version {
 }
 
 impl Ord for Version {
+    fn clamp(self, min: Self, max: Self) -> Self
+    where
+        Self: Sized,
+    {
+        assert!(min <= max);
+        if self < min {
+            min
+        } else if self > max {
+            max
+        } else {
+            self
+        }
+    }
+
     fn cmp(&self, other: &Self) -> Ordering {
         self.numbers
             .cmp(&other.numbers)
@@ -67,9 +81,39 @@ impl Ord for Version {
                 (Some(left_value), Some(second)) => left_value.cmp(second),
             })
     }
+
+    fn max(self, other: Self) -> Self
+    where
+        Self: Sized,
+    {
+        if self > other { self } else { other }
+    }
+
+    fn min(self, other: Self) -> Self
+    where
+        Self: Sized,
+    {
+        if self <= other { self } else { other }
+    }
 }
 
 impl PartialOrd for Version {
+    fn ge(&self, other: &Self) -> bool {
+        matches!(self.partial_cmp(other), Some(Ordering::Greater | Ordering::Equal))
+    }
+
+    fn gt(&self, other: &Self) -> bool {
+        matches!(self.partial_cmp(other), Some(Ordering::Greater))
+    }
+
+    fn le(&self, other: &Self) -> bool {
+        matches!(self.partial_cmp(other), Some(Ordering::Less | Ordering::Equal))
+    }
+
+    fn lt(&self, other: &Self) -> bool {
+        matches!(self.partial_cmp(other), Some(Ordering::Less))
+    }
+
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
@@ -117,9 +161,9 @@ impl Range {
     /// # Errors
     /// Fails on a branch, a path or any text that is not a version range.
     #[inline]
-    pub fn parse(text: &str) -> Result<Self, Error> {
+    pub fn parse(input: &str) -> Result<Self, Error> {
         let mut bounds = Vec::new();
-        let text = text.trim();
+        let text = input.trim();
         let bad = || Error::new(format!("{text:?} is not a supported version range"));
         if text == "*" {
             bounds.push(Bound::Any);
@@ -133,14 +177,14 @@ impl Range {
                 .iter()
                 .find_map(|op| token.strip_prefix(op).map(|rest| (*op, rest)))
                 .unwrap_or(("==", token));
-            let rest = if rest.is_empty() {
+            let version_text = if rest.is_empty() {
                 tokens.next().ok_or_else(bad)?
             } else {
                 rest
             };
-            let version = Version::parse(rest).ok_or_else(bad)?;
+            let version = Version::parse(version_text).ok_or_else(bad)?;
             bounds.push(match op {
-                "~>" => Bound::Compatible(version, rest.split('.').count()),
+                "~>" => Bound::Compatible(version, version_text.split('.').count()),
                 ">=" => Bound::Cmp(">=", version),
                 "<=" => Bound::Cmp("<=", version),
                 ">" => Bound::Cmp(">", version),
@@ -208,6 +252,96 @@ struct Described {
     package: Package,
 }
 
+fn manifest_strings(manifest: &Value, key: &str) -> Vec<String> {
+    manifest
+        .get(key)
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(|item| item.trim_end_matches('/').to_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn default_source_paths(dirs: &BTreeSet<&str>) -> Vec<String> {
+    ["source", "src"]
+        .into_iter()
+        .filter(|dir| dirs.contains(dir))
+        .take(1)
+        .map(str::to_owned)
+        .collect()
+}
+
+fn source_globs(source_paths: &[String], source_files: &[String]) -> Vec<String> {
+    let mut srcs = Vec::new();
+    for dir in source_paths {
+        srcs.push(format!("{dir}/**/*.d"));
+        srcs.push(format!("{dir}/**/*.di"));
+    }
+    srcs.extend(source_files.iter().cloned());
+    srcs
+}
+
+fn provided_modules(
+    name: &str,
+    imports: &[String],
+    source_paths: &[String],
+    source_files: &[String],
+    relative: &[String],
+) -> BTreeSet<String> {
+    let mut provides = BTreeSet::new();
+    for dir in imports {
+        let prefix = if dir == "." {
+            String::new()
+        } else {
+            format!("{dir}/")
+        };
+        for member in relative {
+            let Some(rest) = member.strip_prefix(&prefix) else {
+                continue;
+            };
+            let compiled = source_paths
+                .iter()
+                .any(|source| member.starts_with(&format!("{source}/")))
+                || source_files.contains(member);
+            if !compiled {
+                continue;
+            }
+            let root = match rest.split_once('/') {
+                Some((root, _)) => root,
+                None => match rest.strip_suffix(".d").or_else(|| rest.strip_suffix(".di")) {
+                    Some(root) => root,
+                    None => continue,
+                },
+            };
+            let _unused2 = provides.insert(root.to_owned());
+        }
+    }
+    if provides.is_empty() {
+        let _unused3 = provides.insert(name.to_owned());
+    }
+    provides
+}
+
+fn library_extra(
+    imports: &[String],
+    srcs: &[String],
+    string_imports: &[String],
+) -> BTreeMap<String, Value> {
+    let mut layout = serde_json::Map::new();
+    let _unused4 = layout.insert("imports".to_owned(), json!(imports));
+    let _unused5 = layout.insert("srcs".to_owned(), json!(srcs));
+    if !string_imports.is_empty() {
+        let _unused6 = layout.insert("string_imports".to_owned(), json!(string_imports));
+    }
+    let mut extra = BTreeMap::new();
+    let _unused7 = extra.insert("d_library".to_owned(), Value::Object(layout));
+    extra
+}
+
 impl<'input> Dub<'input> {
     fn describe(&self, name: &str, version: &str) -> Result<Described, Error> {
         let failed = |message: String| Error::new(format!("package {name} {version}: {message}"));
@@ -261,30 +395,11 @@ impl<'input> Dub<'input> {
             .iter()
             .filter_map(|member| member.split_once('/').map(|(top, _)| top))
             .collect();
-        let strings = |key: &str| -> Vec<String> {
-            manifest
-                .get(key)
-                .and_then(Value::as_array)
-                .map(|items| {
-                    items
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .map(|item| item.trim_end_matches('/').to_owned())
-                        .collect()
-                })
-                .unwrap_or_default()
-        };
-        let mut source_paths = strings("sourcePaths");
+        let mut source_paths = manifest_strings(&manifest, "sourcePaths");
         if source_paths.is_empty() {
-            source_paths = ["source", "src"]
-                .into_iter()
-                .filter(|dir| dirs.contains(dir))
-                .take(1)
-                .map(str::to_owned)
-                .collect();
+            source_paths = default_source_paths(&dirs);
         }
-        let source_files = strings("sourceFiles");
-        let source_files: Vec<String> = source_files
+        let source_files: Vec<String> = manifest_strings(&manifest, "sourceFiles")
             .into_iter()
             .map(|file| file.trim_start_matches("./").to_owned())
             .collect();
@@ -294,59 +409,17 @@ impl<'input> Dub<'input> {
                 self.manifest
             )));
         }
-        let mut imports = strings("importPaths");
+        let mut imports = manifest_strings(&manifest, "importPaths");
         if imports.is_empty() {
             imports.clone_from(&source_paths);
         }
-        let mut string_imports = strings("stringImportPaths");
+        let mut string_imports = manifest_strings(&manifest, "stringImportPaths");
         if string_imports.is_empty() && dirs.contains("views") {
             string_imports.push("views".to_owned());
         }
-        let mut srcs = Vec::new();
-        for dir in &source_paths {
-            srcs.push(format!("{dir}/**/*.d"));
-            srcs.push(format!("{dir}/**/*.di"));
-        }
-        srcs.extend(source_files.clone());
-        let mut provides = BTreeSet::new();
-        for dir in &imports {
-            let prefix = if dir == "." {
-                String::new()
-            } else {
-                format!("{dir}/")
-            };
-            for member in &relative {
-                let Some(rest) = member.strip_prefix(&prefix) else {
-                    continue;
-                };
-                let compiled = source_paths
-                    .iter()
-                    .any(|source| member.starts_with(&format!("{source}/")))
-                    || source_files.contains(member);
-                if !compiled {
-                    continue;
-                }
-                let root = match rest.split_once('/') {
-                    Some((root, _)) => root,
-                    None => match rest.strip_suffix(".d").or_else(|| rest.strip_suffix(".di")) {
-                        Some(root) => root,
-                        None => continue,
-                    },
-                };
-                let _unused2 = provides.insert(root.to_owned());
-            }
-        }
-        if provides.is_empty() {
-            let _unused3 = provides.insert(name.to_owned());
-        }
-        let mut layout = serde_json::Map::new();
-        let _unused4 = layout.insert("imports".to_owned(), json!(imports));
-        let _unused5 = layout.insert("srcs".to_owned(), json!(srcs));
-        if !string_imports.is_empty() {
-            let _unused6 = layout.insert("string_imports".to_owned(), json!(string_imports));
-        }
-        let mut extra = BTreeMap::new();
-        let _unused7 = extra.insert("d_library".to_owned(), Value::Object(layout));
+        let srcs = source_globs(&source_paths, &source_files);
+        let provides = provided_modules(name, &imports, &source_paths, &source_files, &relative);
+        let extra = library_extra(&imports, &srcs, &string_imports);
         let nested = parse_dependencies(&manifest).map_err(|error| failed(error.to_string()))?;
         Ok(Described {
             nested: nested.clone(),
@@ -396,10 +469,11 @@ impl<'input> Dub<'input> {
         {
             return Ok(text.to_owned());
         }
-        if !listed.contains_key(name) {
-            let _unused1 = listed.insert(name.to_owned(), self.versions(name)?);
-        }
-        listed[name]
+        let candidates = match listed.entry(name.to_owned()) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(slot) => slot.insert(self.versions(name)?),
+        };
+        candidates
             .iter()
             .filter(|(version, _)| allowed(version))
             .max_by(|left_value, second| left_value.0.cmp(&second.0))

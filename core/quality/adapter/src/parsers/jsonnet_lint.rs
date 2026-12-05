@@ -70,10 +70,10 @@ fn problems(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, ParseError
 }
 
 fn start_position(location: &str) -> Option<(u64, u64)> {
-    let start = location
+    let head = location
         .split_once(")-(")
         .map_or(location, |(start, _)| start);
-    let start = start.strip_prefix('(').unwrap_or(start);
+    let start = head.strip_prefix('(').unwrap_or(head);
     row_col(start.split('-').next()?, ':')
 }
 

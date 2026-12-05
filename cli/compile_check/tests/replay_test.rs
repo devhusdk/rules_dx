@@ -44,7 +44,7 @@ fn fake(args: &[String]) -> Result<ExitCode, String> {
     let mut stderr = io::stderr();
     let log = args.first().ok_or("fake needs a log line")?;
     writeln!(stderr, "{log}").map_err(|error| format!("write stderr: {error}"))?;
-    if let Some(file) = args.get(2).filter(|name| !name.is_empty()) {
+    if let Some(file) = args.get(2_usize).filter(|name| !name.is_empty()) {
         match fs::read(file) {
             Ok(bytes) => stderr
                 .write_all(&bytes)
@@ -53,8 +53,8 @@ fn fake(args: &[String]) -> Result<ExitCode, String> {
                 .map_err(|write_error| format!("write stderr: {write_error}"))?,
         }
     }
-    let code = args.get(1).ok_or("fake needs an exit code")?;
-    let code: u8 = code
+    let code_text = args.get(1_usize).ok_or("fake needs an exit code")?;
+    let code: u8 = code_text
         .parse()
         .map_err(|error| format!("exit code: {error}"))?;
     Ok(ExitCode::from(code))
@@ -62,8 +62,8 @@ fn fake(args: &[String]) -> Result<ExitCode, String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().collect();
-    let result = match args.get(1).map(String::as_str) {
-        Some("--fake") => fake(args.get(2..).unwrap_or_default()),
+    let result = match args.get(1_usize).map(String::as_str) {
+        Some("--fake") => fake(args.get(2_usize..).unwrap_or_default()),
         _ => replay().map(|()| ExitCode::SUCCESS),
     };
     result.unwrap_or_else(|error| {
@@ -78,26 +78,8 @@ fn read(path: &Path) -> Result<String, String> {
     Ok(text.trim_end_matches('\n').to_owned())
 }
 
-fn replay() -> Result<(), String> {
-    let exe = env::current_exe().map_err(|error| format!("current exe: {error}"))?;
-    let env = Env {
-        me: path_text(&exe),
-        tmp: scratch_dir("compile_check"),
-    };
-
-    assert_eq!(
-        env.run("a", &[], &[&["one", "0"], &["two", "3"]]),
-        0i32,
-        "the replay exits 0"
-    );
-    assert_eq!(env.read("a.exit")?, "3", "status is the last exit code");
-    assert_eq!(env.read("a.log")?, "one\ntwo", "both steps log");
-
-    let _status: i32 = env.run("b", &[], &[&["one", "1"], &["two", "0"]]);
-    assert_eq!(env.read("b.exit")?, "1", "first failure is the status");
-    assert_eq!(env.read("b.log")?, "one", "later steps do not run");
-
-    let _status: i32 = env.run(
+fn aliases(env: &Env) -> Result<(), String> {
+    let _: i32 = env.run(
         "c",
         &[
             "--alias",
@@ -117,7 +99,10 @@ fn replay() -> Result<(), String> {
         "File \"p/m.ml\", line 2, X and aXb",
         "aliases are fixed strings"
     );
+    Ok(())
+}
 
+fn appends(env: &Env) -> Result<(), String> {
     fs::write(env.tmp.join("flags"), "-a\n-b\n")
         .map_err(|error| format!("write flags: {error}"))?;
     let flags = env.path("flags");
@@ -147,7 +132,7 @@ fn replay() -> Result<(), String> {
 
     let none_out = env.path("none.out");
     let missing = env.path("missing");
-    let _status: i32 = env.run(
+    let _: i32 = env.run(
         "e",
         &["--append", "4", &none_out, "--line", "-c"],
         &[&["x", "0", &missing]],
@@ -162,7 +147,25 @@ fn replay() -> Result<(), String> {
         "compile_check: no file at argv[4] to append to",
         "the error names the missing source"
     );
+    Ok(())
+}
 
+fn basics(env: &Env) -> Result<(), String> {
+    assert_eq!(
+        env.run("a", &[], &[&["one", "0"], &["two", "3"]]),
+        0i32,
+        "the replay exits 0"
+    );
+    assert_eq!(env.read("a.exit")?, "3", "status is the last exit code");
+    assert_eq!(env.read("a.log")?, "one\ntwo", "both steps log");
+
+    let _: i32 = env.run("b", &[], &[&["one", "1"], &["two", "0"]]);
+    assert_eq!(env.read("b.exit")?, "1", "first failure is the status");
+    assert_eq!(env.read("b.log")?, "one", "later steps do not run");
+    Ok(())
+}
+
+fn failures(env: &Env) -> Result<(), String> {
     assert_eq!(
         env.run("f", &["--bogus"], &[&["x", "0"]]),
         2i32,
@@ -175,7 +178,7 @@ fn replay() -> Result<(), String> {
             unwritable,
             env.path("g.exit"),
             "--".to_owned(),
-            env.me,
+            env.me.clone(),
             "--fake".to_owned(),
             "x".to_owned(),
             "0".to_owned(),
@@ -183,5 +186,18 @@ fn replay() -> Result<(), String> {
         1i32,
         "an unwritable log fails the replay"
     );
+    Ok(())
+}
+
+fn replay() -> Result<(), String> {
+    let exe = env::current_exe().map_err(|error| format!("current exe: {error}"))?;
+    let env = Env {
+        me: path_text(&exe),
+        tmp: scratch_dir("compile_check"),
+    };
+    basics(&env)?;
+    aliases(&env)?;
+    appends(&env)?;
+    failures(&env)?;
     writeln!(io::stdout(), "PASS").map_err(|error| format!("write stdout: {error}"))
 }

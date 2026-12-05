@@ -4,16 +4,16 @@ use std::fs;
 
 fn settings() -> Settings {
     Settings {
+        config: String::new(),
         language: "csharp".to_owned(),
         package: "demo".to_owned(),
-        config: String::new(),
         sources: parse_sources("lib/A.cs\tlib/A.cs\t0\nbazel-out/gen/G.cs\tgen/G.cs\t1\n")
             .expect("manifest"),
     }
 }
 
 fn item(doc_id: &str, kind: &str, name: &str, parent: Option<&str>) -> String {
-    let parent_json = parent.map_or_else(|| "null".to_owned(), |name| format!("\"{name}\""));
+    let parent_json = parent.map_or_else(|| "null".to_owned(), |parent_id| format!("\"{parent_id}\""));
     format!(
         r#"{{"doc_id":"{doc_id}","kind":"{kind}","name":"{name}","parent_doc_id":{parent_json},"summary":"Docs.","file":"lib/A.cs","line":3}}"#
     )
@@ -74,7 +74,7 @@ fn kinds_map_onto_symbol_kinds() {
 fn unknown_kind_is_rejected() {
     let json = api(&[item("T:A.X", "weird", "X", None)]);
     let error = convert(&json, &settings()).unwrap_err();
-    assert!(matches!(&error, DotnetExtractError::UnknownKind { kind } if kind == "weird"));
+    assert!(matches!(error, DotnetExtractError::UnknownKind { ref kind } if kind == "weird"));
     assert_eq!(error.to_string(), "unknown item kind 'weird'");
 }
 
@@ -146,14 +146,7 @@ fn case_folded_collisions_fail() {
         item("T:A.foo", "class", "foo", None),
     ]);
     let error = convert(&json, &settings()).unwrap_err();
-    assert!(matches!(
-        &error,
-        DotnetExtractError::IdCollision {
-            doc_id: _doc_id,
-            id: _id,
-            other: _other
-        }
-    ));
+    assert!(matches!(error, DotnetExtractError::IdCollision { .. }));
     assert!(error.to_string().contains("case folding"), "{error}");
 }
 
@@ -164,10 +157,7 @@ fn duplicate_doc_ids_fail() {
         item("T:A.Foo", "class", "Foo", None),
     ]);
     let error = convert(&json, &settings()).unwrap_err();
-    assert!(matches!(
-        &error,
-        DotnetExtractError::DuplicateDocId { doc_id: _doc_id }
-    ));
+    assert!(matches!(error, DotnetExtractError::DuplicateDocId { .. }));
     assert_eq!(error.to_string(), "duplicate doc id 'T:A.Foo'");
 }
 
@@ -200,13 +190,7 @@ fn sources_map_through_the_manifest() {
 fn sources_outside_the_manifest_fail() {
     let json = api(&[item("T:A.X", "class", "X", None)]).replace("lib/A.cs", "lib/Other.cs");
     let error = convert(&json, &settings()).unwrap_err();
-    assert!(matches!(
-        &error,
-        DotnetExtractError::UndeclaredSource {
-            doc_id: _doc_id,
-            file: _file
-        }
-    ));
+    assert!(matches!(error, DotnetExtractError::UndeclaredSource { .. }));
     assert_eq!(
         error.to_string(),
         "'T:A.X' is declared in 'lib/Other.cs', which is not a declared source"
@@ -240,8 +224,8 @@ fn malformed_and_foreign_inputs_are_rejected() {
     let wrong = api(&[item("T:A.X", "class", "X", None)]).replace("api/1", "api/2");
     let unsupported = convert(&wrong, &settings()).unwrap_err();
     assert!(matches!(
-        &unsupported,
-        DotnetExtractError::UnsupportedSchema { schema: _schema }
+        unsupported,
+        DotnetExtractError::UnsupportedSchema { .. }
     ));
     assert_eq!(
         unsupported.to_string(),
@@ -264,11 +248,8 @@ fn malformed_and_foreign_inputs_are_rejected() {
     };
     let mismatch = convert(&api(&[item("T:A.X", "class", "X", None)]), &other).unwrap_err();
     assert!(matches!(
-        &mismatch,
-        DotnetExtractError::LanguageMismatch {
-            expected: _expected,
-            found: _found
-        }
+        mismatch,
+        DotnetExtractError::LanguageMismatch { .. }
     ));
     assert_eq!(
         mismatch.to_string(),
@@ -302,10 +283,8 @@ fn parse_reads_flags_and_requires_a_known_language() {
     bad[3] = "vb";
     let error = parse(&args(&bad)).unwrap_err();
     assert!(matches!(
-        &error,
-        DotnetExtractError::UnknownLanguage {
-            language: _language
-        }
+        error,
+        DotnetExtractError::UnknownLanguage { .. }
     ));
     assert_eq!(
         error.to_string(),
@@ -326,11 +305,11 @@ fn run_writes_nothing_on_error() {
     fs::write(&srcs, "lib/A.cs\tlib/A.cs\t0\n").unwrap();
     let options = Options {
         api: api_path.display().to_string(),
+        config: String::new(),
         language: "csharp".to_owned(),
+        out: out.display().to_string(),
         package: "demo".to_owned(),
         srcs_file: srcs.display().to_string(),
-        config: String::new(),
-        out: out.display().to_string(),
     };
     assert!(matches!(
         run(&options),

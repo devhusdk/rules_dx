@@ -84,15 +84,15 @@ fn located_error(line: &str, files: &[&str]) -> Option<FileFinding> {
         ),
         (None, _) => (1, 1, rest, "file"),
     };
-    let message = message.trim();
-    if message.is_empty() {
+    let trimmed = message.trim();
+    if trimmed.is_empty() {
         return None;
     }
     Some(finding(
         TOOL,
         file,
         rule.to_owned(),
-        message.to_owned(),
+        trimmed.to_owned(),
         ToolSeverity::Error,
         TextPosition {
             line: row,
@@ -135,7 +135,7 @@ mod tests {
         );
         assert!(matches!(
             parse_erlfmt(b"", b"[warn] other.erl\n", Some(1i32), &files),
-            Err(ParseError::UnknownFile { path, tool: _ }) if path == "other.erl"
+            Err(ParseError::UnknownFile { path, .. }) if path == "other.erl"
         ));
         assert!(
             parse_erlfmt(b"-module(x).\n", CLEAN.as_bytes(), Some(0i32), &files)
@@ -179,16 +179,16 @@ mod tests {
             "unterminated string starting with \"x\\n\""
         );
         let read = "src/dirty.erl: no such file or directory\n";
-        let findings = parse_erlfmt(b"", read.as_bytes(), Some(4i32), &files).expect("parsed");
-        assert_eq!(findings[0].finding.rule_id, "file");
+        let read_findings = parse_erlfmt(b"", read.as_bytes(), Some(4i32), &files).expect("parsed");
+        assert_eq!(read_findings[0].finding.rule_id, "file");
         assert_eq!(
-            findings[0].finding.start,
+            read_findings[0].finding.start,
             TextPosition { line: 1, column: 1 }
         );
         let lined = "src/bad.erl:7: bad attribute\n";
-        let findings = parse_erlfmt(b"", lined.as_bytes(), Some(4i32), &files).expect("parsed");
-        assert_eq!(findings[0].finding.start.line, 7);
-        assert_eq!(findings[0].finding.message, "bad attribute");
+        let lined_findings = parse_erlfmt(b"", lined.as_bytes(), Some(4i32), &files).expect("parsed");
+        assert_eq!(lined_findings[0].finding.start.line, 7);
+        assert_eq!(lined_findings[0].finding.message, "bad attribute");
         assert!(
             parse_erlfmt(b"", b"Checking formatting...\n", Some(4i32), &files)
                 .err()

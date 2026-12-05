@@ -55,7 +55,7 @@ pub(crate) enum OpamError {
 
 impl OpamError {
     fn already_exists(&self) -> bool {
-        matches!(self, Self::Status { status: 422, body, method: _, path: _ } if body.contains("already exists"))
+        matches!(self, Self::Status { status: 422, body, .. } if body.contains("already exists"))
     }
 }
 
@@ -100,23 +100,12 @@ impl Error for OpamError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Client(ref source) => Some(source),
-            Self::PackageMismatch {
-                declared: _,
-                expected: _,
-            }
-            | Self::VersionMismatch {
-                declared: _,
-                expected: _,
-            }
-            | Self::Transport { message: _ }
-            | Self::Status {
-                method: _,
-                path: _,
-                status: _,
-                body: _,
-            }
-            | Self::NoField { pointer: _ }
-            | Self::ForkNotReady { fork: _ } => None,
+            Self::PackageMismatch { .. }
+            | Self::VersionMismatch { .. }
+            | Self::Transport { .. }
+            | Self::Status { .. }
+            | Self::NoField { .. }
+            | Self::ForkNotReady { .. } => None,
         }
     }
 }
@@ -343,9 +332,7 @@ fn opam_live_pull_request(
         Ok((_, value)) => Some(text_field(&value, "/sha")?),
         Err(OpamError::Status {
             status: 404,
-            method: _,
-            path: _,
-            body: _,
+            ..
         }) => None,
         Err(error) => return Err(error),
     };
@@ -492,10 +479,7 @@ mod tests {
         let name = opam_check_identity(text, "other", "1.0.0").expect_err("name");
         assert!(matches!(
             name,
-            OpamError::PackageMismatch {
-                declared: _,
-                expected: _
-            }
+            OpamError::PackageMismatch { .. }
         ));
         assert_eq!(
             name.to_string(),
@@ -504,10 +488,7 @@ mod tests {
         let version = opam_check_identity(text, "demo", "2.0.0").expect_err("version");
         assert!(matches!(
             version,
-            OpamError::VersionMismatch {
-                declared: _,
-                expected: _
-            }
+            OpamError::VersionMismatch { .. }
         ));
         assert_eq!(
             version.to_string(),

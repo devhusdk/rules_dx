@@ -45,8 +45,8 @@ module vnet 'br/public:avm/res/network/virtual-network:0.1.0' = {
         run(
             &Bicep::spec(family),
             &Args {
-                dir: dir.to_owned(),
                 check: false,
+                dir: dir.to_owned(),
                 upgrade: Vec::new(),
             },
             &Bicep::new(site),

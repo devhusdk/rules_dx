@@ -783,28 +783,30 @@ impl fmt::Display for PublishError {
 
 impl core::error::Error for PublishError {
     #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match *self {
-            Self::Read {
-                ref source,
-                what: _,
-            } => Some(source),
+            Self::Read { ref source, .. } => Some(source),
             Self::SpdxJson(ref source) => Some(source),
             Self::Matrix(ref source) => Some(source),
             Self::Sbom(ref source) => Some(source),
             Self::Notice(ref source) => Some(source),
             Self::Render(ref source) => Some(source),
-            Self::Missing { what: _, needle: _ }
+            Self::Missing { .. }
             | Self::SpdxNoDigest
             | Self::SpdxEmptyDigest
             | Self::NoBcrLog
             | Self::ModuleVersion(_) => None,
         }
-    }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
     }
 }
 

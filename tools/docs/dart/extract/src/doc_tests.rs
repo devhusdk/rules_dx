@@ -2,7 +2,7 @@ use super::*;
 
 fn pairs(rows: &[(&str, &str)]) -> Vec<(String, String)> {
     rows.iter()
-        .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+        .map(|&(a, b)| (a.to_owned(), b.to_owned()))
         .collect()
 }
 
@@ -72,15 +72,7 @@ fn two_sources_staging_as_one_path_fail() {
         ("a/lib/x.dart", "a/lib/x.dart"),
     ]);
     let error = plan(&packages, &srcs, "p", "//a:docs").unwrap_err();
-    assert!(matches!(
-        error,
-        DartDocError::StageClash {
-            label: _,
-            first: _,
-            path: _,
-            staged: _
-        }
-    ));
+    assert!(matches!(error, DartDocError::StageClash { .. }));
     assert_eq!(
         error.to_string(),
         "dart_doc_shard //a:docs: a/lib/x.dart and bazel-out/bin/a/lib/x.dart both stage as p/lib/x.dart"
@@ -139,7 +131,7 @@ fn parse_reads_every_flag() {
     let options = parse(&args).unwrap();
     assert_eq!(options.own, "o");
     assert_eq!(options.scratch, "st");
-    assert!(parse(&args[2..]).is_err());
+    assert!(parse(args.get(2..).expect("the flags after --dart")).is_err());
 }
 
 #[test]
@@ -149,18 +141,15 @@ fn rows_name_the_bad_line_and_the_unread_file() {
     fs::write(&file, "a\tb\nnotab\n").unwrap();
     let path = file.display().to_string();
     let error = rows(&path).unwrap_err();
-    assert!(matches!(
-        error,
-        DartDocError::MalformedRow { line: _, path: _ }
-    ));
+    assert!(matches!(error, DartDocError::MalformedRow { .. }));
     assert_eq!(
         error.to_string(),
         format!("malformed line 'notab' in {path}")
     );
     let missing = scratch.path().join("absent.tsv").display().to_string();
-    let error = rows(&missing).unwrap_err();
-    assert!(matches!(error, DartDocError::Io(_)));
-    assert!(error.to_string().starts_with("cannot read "), "{error}");
+    let unread = rows(&missing).unwrap_err();
+    assert!(matches!(unread, DartDocError::Io(_)));
+    assert!(unread.to_string().starts_with("cannot read "), "{unread}");
 }
 
 #[test]

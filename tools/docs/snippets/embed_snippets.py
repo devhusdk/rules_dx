@@ -21,7 +21,7 @@ def render(text: str, root: Path) -> str:
 
     def block(match: re.Match[str]) -> str:
         indent, path, _, lang = match.groups()
-        body = (root / path).read_text()
+        body = (root / path).read_text(encoding="utf-8")
         lines = "".join(
             indent + line if line.strip() else line
             for line in body.splitlines(keepends=True)
@@ -43,19 +43,16 @@ def main() -> None:
     stale = []
     for page in PAGES:
         path = root / page
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         fresh = render(text, root)
         if fresh == text:
             continue
         stale.append(page)
         if not check:
-            path.write_text(fresh)
+            path.write_text(fresh, encoding="utf-8")
     if check and stale:
-        sys.exit(
-            "{} out of date; run bazel run //tools/docs/snippets:update".format(
-                ", ".join(stale)
-            )
-        )
+        listed = ", ".join(stale)
+        sys.exit(f"{listed} out of date; run bazel run //tools/docs/snippets:update")
 
 
 if __name__ == "__main__":

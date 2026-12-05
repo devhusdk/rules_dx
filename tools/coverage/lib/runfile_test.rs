@@ -67,9 +67,9 @@ mod tests {
         };
         let output = with_coverage.output().expect("kcov_launcher runs");
         Launch {
-            success: output.status.success(),
-            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            success: output.status.success(),
         }
     }
 

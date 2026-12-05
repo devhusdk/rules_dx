@@ -13,21 +13,10 @@ use std::thread;
 
 use serde_json::{Value, json};
 
+/// Shared null for missing fields.
 static NULL: Value = Value::Null;
 
-fn field<'value>(value: &'value Value, key: &str) -> &'value Value {
-    value.get(key).unwrap_or(&NULL)
-}
-
-fn names(value: &Value) -> Vec<String> {
-    value
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|name| name.as_str().map(str::to_owned))
-        .collect()
-}
-
+/// Package names reachable from the roots.
 fn closure(index: &Value, roots: &[String]) -> Result<BTreeSet<String>, String> {
     let mut found = BTreeSet::new();
     let mut pending = roots.to_vec();
@@ -42,21 +31,47 @@ fn closure(index: &Value, roots: &[String]) -> Result<BTreeSet<String>, String> 
     Ok(found)
 }
 
-fn scratch_dir(variable: &str, cwd: &Path) -> Result<PathBuf, String> {
-    let dir = PathBuf::from(env::var(variable).map_err(|error| format!("{variable}: {error}"))?);
-    let canonical = |path: &Path| {
-        fs::canonicalize(path).map_err(|error| format!("{variable}: {}: {error}", path.display()))
-    };
-    if dir.is_dir() && canonical(&dir)?.parent() == canonical(cwd)?.parent() {
-        Ok(dir)
-    } else {
-        Err(format!(
-            "{variable} is {}, outside the scratch directory",
-            dir.display()
-        ))
+/// Field of an object, or null.
+fn field<'value>(value: &'value Value, key: &str) -> &'value Value {
+    value.get(key).unwrap_or(&NULL)
+}
+
+/// Runs the fixture resolver.
+fn main() -> ExitCode {
+    let index = env::args().nth(1).unwrap_or_default();
+    if index == "--hang" {
+        park_forever();
+    }
+    match resolve(&index) {
+        Ok(resolution) => {
+            drop(writeln!(io::stdout(), "{resolution}"));
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            drop(writeln!(io::stderr(), "fixture_resolver: {error}"));
+            ExitCode::FAILURE
+        }
     }
 }
 
+/// String entries of an array.
+fn names(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|name| name.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// Blocks forever.
+fn park_forever() -> ! {
+    loop {
+        thread::park();
+    }
+}
+
+/// Resolves the fixture lock from the index file.
 fn resolve(index_path: &str) -> Result<String, String> {
     let cwd = env::current_dir().map_err(|error| error.to_string())?;
     let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
@@ -101,25 +116,18 @@ fn resolve(index_path: &str) -> Result<String, String> {
     Ok(json!({ "packages": listed }).to_string())
 }
 
-fn park_forever() -> ! {
-    loop {
-        thread::park();
-    }
-}
-
-fn main() -> ExitCode {
-    let index = env::args().nth(1).unwrap_or_default();
-    if index == "--hang" {
-        park_forever();
-    }
-    match resolve(&index) {
-        Ok(resolution) => {
-            drop(writeln!(io::stdout(), "{resolution}"));
-            ExitCode::SUCCESS
-        }
-        Err(error) => {
-            drop(writeln!(io::stderr(), "fixture_resolver: {error}"));
-            ExitCode::FAILURE
-        }
+/// Directory from an environment variable, which must sit next to the working directory.
+fn scratch_dir(variable: &str, cwd: &Path) -> Result<PathBuf, String> {
+    let dir = PathBuf::from(env::var(variable).map_err(|error| format!("{variable}: {error}"))?);
+    let canonical = |path: &Path| {
+        fs::canonicalize(path).map_err(|error| format!("{variable}: {}: {error}", path.display()))
+    };
+    if dir.is_dir() && canonical(&dir)?.parent() == canonical(cwd)?.parent() {
+        Ok(dir)
+    } else {
+        Err(format!(
+            "{variable} is {}, outside the scratch directory",
+            dir.display()
+        ))
     }
 }

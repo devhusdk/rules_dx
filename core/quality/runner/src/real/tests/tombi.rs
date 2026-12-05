@@ -139,13 +139,7 @@ fn tombi_report_outside_the_grammar_fails_the_action() {
         .diagnose("tombi", "lint", &single("a.toml", "a = 1\n"))
         .expect_err("grammar fails");
     assert!(
-        matches!(
-            err,
-            RunnerError::ToolOutput {
-                tool_id: _,
-                detail: _
-            }
-        ),
+        matches!(err, RunnerError::ToolOutput { .. }),
         "{err:?}"
     );
     let no_report = backend_for("tombi", tombi_tool(), tombi_no_report);
@@ -153,13 +147,7 @@ fn tombi_report_outside_the_grammar_fails_the_action() {
         .diagnose("tombi", "format", &single("a.toml", "a = 1\n"))
         .expect_err("a missing report fails");
     assert!(
-        matches!(
-            missing,
-            RunnerError::ToolExecution {
-                tool_id: _,
-                detail: _
-            }
-        ),
+        matches!(missing, RunnerError::ToolExecution { .. }),
         "{missing:?}"
     );
 }

@@ -295,17 +295,22 @@ impl fmt::Display for LedgerError {
 
 impl core::error::Error for LedgerError {
     #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match *self {
             Self::ReleaseJson(ref source) => Some(source),
             Self::GhRun(ref source) => Some(source),
-            Self::GhFailed { stderr: _} => None,
+            Self::GhFailed { .. } => None,
         }
-    }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
     }
 }
 

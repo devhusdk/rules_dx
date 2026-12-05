@@ -123,13 +123,13 @@ fn header<'input>(line: &str, files: &[&'input str]) -> Result<Option<Header<'in
     let Some(rest) = line.strip_suffix(':') else {
         return Ok(None);
     };
-    let Some((rest, column)) = rest.rsplit_once(':') else {
+    let Some((location, column)) = rest.rsplit_once(':') else {
         return Ok(None);
     };
-    let Some((path, row)) = rest.rsplit_once(':') else {
+    let Some((path, row)) = location.rsplit_once(':') else {
         return Ok(None);
     };
-    let (Ok(row), Ok(column)) = (row.parse::<u64>(), column.parse::<u64>()) else {
+    let (Ok(parsed_row), Ok(parsed_column)) = (row.parse::<u64>(), column.parse::<u64>()) else {
         return Ok(None);
     };
     if path.is_empty() || path.starts_with(' ') {
@@ -137,8 +137,8 @@ fn header<'input>(line: &str, files: &[&'input str]) -> Result<Option<Header<'in
     }
     Ok(Some(Header::Located(
         known_native(TOOL, files, path)?,
-        row.max(1),
-        column.max(1),
+        parsed_row.max(1),
+        parsed_column.max(1),
     )))
 }
 
@@ -155,8 +155,8 @@ mod tests {
 
     #[test]
     fn nixfmt_clean_is_empty() {
-        let actual = run("", Some(0i32)).expect("ok");
-        assert!(actual.is_empty(), "{actual:?}");
+        let clean = run("", Some(0i32)).expect("ok");
+        assert!(clean.is_empty(), "{clean:?}");
     }
 
     #[test]

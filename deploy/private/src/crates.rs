@@ -212,34 +212,16 @@ impl Error for CratesError {
             | Self::Fetch(ref source) => Some(source),
             Self::InvalidCrate {
                 ref source,
-                file_name: _,
+                ..
             } => Some(source),
             Self::NoManifest
             | Self::StagedNoManifest
-            | Self::NameMismatch {
-                found: _,
-                target: _,
-            }
+            | Self::NameMismatch { .. }
             | Self::Refused(_)
-            | Self::CargoFailed {
-                command: _,
-                status: _,
-                lines: _,
-            }
-            | Self::NotPublished {
-                name: _,
-                version: _,
-            }
-            | Self::ChecksumMismatch {
-                file_name: _,
-                expected: _,
-                got: _,
-            }
-            | Self::ForeignMember {
-                file_name: _,
-                member: _,
-                reason: _,
-            } => None,
+            | Self::CargoFailed { .. }
+            | Self::NotPublished { .. }
+            | Self::ChecksumMismatch { .. }
+            | Self::ForeignMember { .. } => None,
         }
     }
 }
@@ -1340,8 +1322,7 @@ mod tests {
             error,
             CratesError::CargoFailed {
                 command: "cargo publish",
-                status: _,
-                lines: _
+                ..
             }
         ));
         assert!(!format!("{error:?}").contains("s3cret"));
@@ -1374,8 +1355,7 @@ mod tests {
             error,
             CratesError::CargoFailed {
                 command: "cargo package --list",
-                status: _,
-                lines: _
+                ..
             }
         ));
         let message = error.to_string();
@@ -1712,11 +1692,7 @@ mod tests {
         assert!(
             matches!(
                 error,
-                CratesError::ChecksumMismatch {
-                    file_name: _,
-                    expected: _,
-                    got: _
-                }
+                CratesError::ChecksumMismatch { .. }
             ),
             "{error}"
         );
@@ -1735,10 +1711,7 @@ mod tests {
         assert!(
             matches!(
                 error,
-                CratesError::NotPublished {
-                    name: _,
-                    version: _
-                }
+                CratesError::NotPublished { .. }
             ),
             "{error}"
         );
@@ -1757,7 +1730,7 @@ mod tests {
         let CratesError::ForeignMember {
             ref member,
             reason,
-            file_name: _,
+            ..
         } = error
         else {
             panic!("{error}");
@@ -1778,7 +1751,7 @@ mod tests {
         let CratesError::ForeignMember {
             ref member,
             reason,
-            file_name: _,
+            ..
         } = error
         else {
             panic!("{error}");

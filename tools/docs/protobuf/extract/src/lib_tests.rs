@@ -142,9 +142,9 @@ fn file() -> FileDescriptorProto {
 
 fn options() -> Options {
     let mut options = Options {
-        package: "shop".to_owned(),
-        out: "out".to_owned(),
         descriptor: "in".to_owned(),
+        out: "out".to_owned(),
+        package: "shop".to_owned(),
         ..Options::default()
     };
     drop(options.srcs.insert(
@@ -386,8 +386,8 @@ fn parse_collects_sources_and_rejects_a_src_without_a_path() {
 fn run_reports_an_unreadable_input() {
     let options = Options {
         descriptor: "/nonexistent/descriptor.pb".to_owned(),
-        package: "shop".to_owned(),
         out: "out".to_owned(),
+        package: "shop".to_owned(),
         ..Options::default()
     };
     let error = run(&options).unwrap_err();

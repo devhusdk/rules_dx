@@ -42,204 +42,204 @@ mod tests {
 
     const CASES: &[Case] = &[
         Case {
-            name: "fail_bench_max_regression_above_range",
             input: &[("DX_BENCH_MAX_REGRESSION", "101")],
+            name: "fail_bench_max_regression_above_range",
+            outcome: Outcome::Rejected,
             says: &[
                 "dx-ci: DX_BENCH_MAX_REGRESSION='101' is not a whole percent from 0 to 100. Write a whole number such as 80, or omit it to use 20.",
             ],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_bench_max_regression_below_range",
             input: &[("DX_BENCH_MAX_REGRESSION", "-1")],
+            name: "fail_bench_max_regression_below_range",
+            outcome: Outcome::Rejected,
             says: &["dx-ci: DX_BENCH_MAX_REGRESSION='-1' is not a whole percent from 0 to 100."],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_bench_max_regression_decimal",
             input: &[("DX_BENCH_MAX_REGRESSION", "80.5")],
+            name: "fail_bench_max_regression_decimal",
+            outcome: Outcome::Rejected,
             says: &["dx-ci: DX_BENCH_MAX_REGRESSION='80.5' is not a whole percent from 0 to 100."],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_bench_max_regression_percent_sign",
             input: &[("DX_BENCH_MAX_REGRESSION", "80%")],
+            name: "fail_bench_max_regression_percent_sign",
+            outcome: Outcome::Rejected,
             says: &["dx-ci: DX_BENCH_MAX_REGRESSION='80%' is not a whole percent from 0 to 100."],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_bench_max_regression_whitespace",
             input: &[("DX_BENCH_MAX_REGRESSION", " 80")],
-            says: &["dx-ci: DX_BENCH_MAX_REGRESSION=' 80' is not a whole percent from 0 to 100."],
+            name: "fail_bench_max_regression_whitespace",
             outcome: Outcome::Rejected,
+            says: &["dx-ci: DX_BENCH_MAX_REGRESSION=' 80' is not a whole percent from 0 to 100."],
         },
         Case {
-            name: "fail_bench_max_regression_word",
             input: &[("DX_BENCH_MAX_REGRESSION", "eighty")],
+            name: "fail_bench_max_regression_word",
+            outcome: Outcome::Rejected,
             says: &[
                 "dx-ci: DX_BENCH_MAX_REGRESSION='eighty' is not a whole percent from 0 to 100.",
             ],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_every_input",
             input: &[
                 ("DX_BENCH_MAX_REGRESSION", "101"),
                 ("DX_FUZZ_TIME", "soon"),
                 ("DX_INVOCATION_ID", "a/b"),
                 ("DX_PLATFORMS", r#"["plan9_x86_64"]"#),
             ],
+            name: "fail_every_input",
+            outcome: Outcome::Rejected,
             says: &[
                 "dx-ci: DX_PLATFORMS names unknown platform 'plan9_x86_64'.",
                 "dx-ci: DX_INVOCATION_ID='a/b' is not 1 to 40 letters, digits, underscores or hyphens.",
                 "dx-ci: DX_FUZZ_TIME='soon' is not a duration such as 90s, 5m or 1h.",
                 "dx-ci: DX_BENCH_MAX_REGRESSION='101' is not a whole percent from 0 to 100.",
             ],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_fuzz_time_word",
             input: &[("DX_FUZZ_TIME", "soon")],
+            name: "fail_fuzz_time_word",
+            outcome: Outcome::Rejected,
             says: &[
                 "dx-ci: DX_FUZZ_TIME='soon' is not a duration such as 90s, 5m or 1h. Omit it for 300s.",
             ],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_invocation_id_dot",
             input: &[("DX_INVOCATION_ID", "a.b")],
+            name: "fail_invocation_id_dot",
+            outcome: Outcome::Rejected,
             says: &[
                 "dx-ci: DX_INVOCATION_ID='a.b' is not 1 to 40 letters, digits, underscores or hyphens.",
             ],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_invocation_id_slash",
             input: &[("DX_INVOCATION_ID", "a/b")],
+            name: "fail_invocation_id_slash",
+            outcome: Outcome::Rejected,
             says: &[
                 "dx-ci: DX_INVOCATION_ID='a/b' is not 1 to 40 letters, digits, underscores or hyphens.",
             ],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_invocation_id_space",
             input: &[("DX_INVOCATION_ID", "a b")],
+            name: "fail_invocation_id_space",
+            outcome: Outcome::Rejected,
             says: &[
                 "dx-ci: DX_INVOCATION_ID='a b' is not 1 to 40 letters, digits, underscores or hyphens.",
             ],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_invocation_id_too_long",
             input: &[(
                 "DX_INVOCATION_ID",
                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             )],
+            name: "fail_invocation_id_too_long",
+            outcome: Outcome::Rejected,
             says: &[
                 "dx-ci: DX_INVOCATION_ID='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' is not 1 to 40 letters, digits, underscores or hyphens.",
             ],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_platforms_duplicate",
             input: &[(
                 "DX_PLATFORMS",
                 r#"["linux_x86_64","linux_arm64","linux_x86_64"]"#,
             )],
+            name: "fail_platforms_duplicate",
+            outcome: Outcome::Rejected,
             says: &["dx-ci: DX_PLATFORMS lists 'linux_x86_64' twice."],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_platforms_empty_array",
             input: &[("DX_PLATFORMS", "[]")],
+            name: "fail_platforms_empty_array",
+            outcome: Outcome::Rejected,
             says: &["dx-ci: DX_PLATFORMS is an empty array."],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_platforms_label_whitespace",
             input: &[("DX_PLATFORMS", r#"[" linux_x86_64 "]"#)],
+            name: "fail_platforms_label_whitespace",
+            outcome: Outcome::Rejected,
             says: &["dx-ci: DX_PLATFORMS names unknown platform ' linux_x86_64 '."],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_platforms_malformed_json",
             input: &[("DX_PLATFORMS", r#"["linux_x86_64""#)],
+            name: "fail_platforms_malformed_json",
+            outcome: Outcome::Rejected,
             says: &["dx-ci: DX_PLATFORMS is not a JSON array:"],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_platforms_number_element",
             input: &[("DX_PLATFORMS", "[80]")],
+            name: "fail_platforms_number_element",
+            outcome: Outcome::Rejected,
             says: &["dx-ci: DX_PLATFORMS holds a JSON number, not a platform label string."],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_platforms_object",
             input: &[("DX_PLATFORMS", r#"{"a":1}"#)],
+            name: "fail_platforms_object",
+            outcome: Outcome::Rejected,
             says: &["dx-ci: DX_PLATFORMS is a JSON object, not an array."],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_platforms_string",
             input: &[("DX_PLATFORMS", r#""linux_x86_64""#)],
+            name: "fail_platforms_string",
+            outcome: Outcome::Rejected,
             says: &["dx-ci: DX_PLATFORMS is a JSON string, not an array."],
-            outcome: Outcome::Rejected,
         },
         Case {
-            name: "fail_platforms_unknown_label",
             input: &[("DX_PLATFORMS", r#"["linux_ppc64le"]"#)],
-            says: &["dx-ci: DX_PLATFORMS names unknown platform 'linux_ppc64le'."],
+            name: "fail_platforms_unknown_label",
             outcome: Outcome::Rejected,
+            says: &["dx-ci: DX_PLATFORMS names unknown platform 'linux_ppc64le'."],
         },
         Case {
-            name: "pass_all_platforms",
             input: &[(
                 "DX_PLATFORMS",
                 r#"["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]"#,
             )],
-            says: &[
-                r#"DX_PLATFORMS ["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]"#,
-            ],
+            name: "pass_all_platforms",
             outcome: Outcome::Accepted {
                 platforms: r#"["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]"#,
                 suffix: "",
             },
+            says: &[
+                r#"DX_PLATFORMS ["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]"#,
+            ],
         },
         Case {
-            name: "pass_bench_max_regression_hundred",
             input: &[("DX_BENCH_MAX_REGRESSION", "100")],
+            name: "pass_bench_max_regression_hundred",
+            outcome: Outcome::Accepted {
+                platforms: r#"["linux_x86_64"]"#,
+                suffix: "",
+            },
             says: &["DX_BENCH_MAX_REGRESSION 100"],
-            outcome: Outcome::Accepted {
-                platforms: r#"["linux_x86_64"]"#,
-                suffix: "",
-            },
         },
         Case {
-            name: "pass_bench_max_regression_zero",
             input: &[("DX_BENCH_MAX_REGRESSION", "0")],
+            name: "pass_bench_max_regression_zero",
+            outcome: Outcome::Accepted {
+                platforms: r#"["linux_x86_64"]"#,
+                suffix: "",
+            },
             says: &["DX_BENCH_MAX_REGRESSION 0"],
-            outcome: Outcome::Accepted {
-                platforms: r#"["linux_x86_64"]"#,
-                suffix: "",
-            },
         },
         Case {
-            name: "pass_defaults",
             input: &[],
-            says: &[r#"DX_PLATFORMS ["linux_x86_64"]"#],
+            name: "pass_defaults",
             outcome: Outcome::Accepted {
                 platforms: r#"["linux_x86_64"]"#,
                 suffix: "",
             },
+            says: &[r#"DX_PLATFORMS ["linux_x86_64"]"#],
         },
         Case {
-            name: "pass_invocation_id",
             input: &[("DX_INVOCATION_ID", "api-linux_x86_64")],
-            says: &["DX_INVOCATION_ID api-linux_x86_64"],
+            name: "pass_invocation_id",
             outcome: Outcome::Accepted {
                 platforms: r#"["linux_x86_64"]"#,
                 suffix: "-api-linux_x86_64",
             },
+            says: &["DX_INVOCATION_ID api-linux_x86_64"],
         },
     ];
 
@@ -336,7 +336,7 @@ mod tests {
             );
             for &(name, _) in case.input {
                 assert!(
-                    INPUTS.contains(name),
+                    INPUTS.contains(&name),
                     "{} passes unread input {name}",
                     case.name
                 );

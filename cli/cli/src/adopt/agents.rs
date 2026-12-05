@@ -32,9 +32,9 @@ pub(crate) fn block() -> String {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum State {
+    Current,
     Missing,
     Stale,
-    Current,
 }
 
 pub(super) use dx_merge::block::eol;
@@ -159,11 +159,11 @@ mod tests {
     fn the_block_fix_command_writes_and_test_command_runs_affected_tests() {
         let text = block();
         let line = |prefix: &str| -> Vec<String> {
-            let line = text
+            let hit = text
                 .lines()
                 .find(|line| line.starts_with(prefix))
                 .unwrap_or_else(|| panic!("{prefix}: {text}"));
-            let command = line.split('`').nth(1).expect("command");
+            let command = hit.split('`').nth(1).expect("command");
             command
                 .split_whitespace()
                 .skip(1)

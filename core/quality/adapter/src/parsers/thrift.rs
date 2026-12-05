@@ -9,15 +9,15 @@ const TOOL: &str = "thrift";
 /// Thrift report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThriftReport {
-    /// The findings.
-    pub findings: Vec<FileFinding>,
     /// The dependencies.
     pub dependencies: Vec<String>,
+    /// The findings.
+    pub findings: Vec<FileFinding>,
 }
 
 struct Tagged<'input> {
-    path: &'input str,
     line: u64,
+    path: &'input str,
     rest: &'input str,
 }
 
@@ -36,8 +36,8 @@ fn tagged<'input>(line: &'input str, kind: &str) -> Option<Tagged<'input>> {
     let (head, rest) = body.split_once(']')?;
     let (path, row) = head.rsplit_once(':')?;
     Some(Tagged {
-        path,
         line: number(row)?,
+        path,
         rest: rest.trim(),
     })
 }
@@ -75,11 +75,11 @@ fn undefined_type(line: &str) -> bool {
 
 #[derive(Default)]
 struct Scan {
-    findings: Vec<FileFinding>,
     dependencies: Vec<String>,
     errors: usize,
-    own_errors: usize,
+    findings: Vec<FileFinding>,
     foreign_error: Option<String>,
+    own_errors: usize,
 }
 
 fn scan_stdout(out: &str, files: &[&str], first: &str, scan: &mut Scan) -> Result<(), ParseError> {
@@ -140,11 +140,11 @@ fn flush_pending(
     files: &[&str],
     scan: &mut Scan,
 ) -> Result<(), ParseError> {
-    let Some((at, message)) = pending.take() else {
+    let Some((at, raw)) = pending.take() else {
         return Ok(());
     };
-    let message = message.trim().to_owned();
-    if message.is_empty() {
+    let text = raw.trim().to_owned();
+    if text.is_empty() {
         return Err(ParseError::shape(
             TOOL,
             format!("error without a message at {}:{}", at.path, at.line),
@@ -154,9 +154,9 @@ fn flush_pending(
     if let Some(file) = files.iter().find(|file| same_drive_path(file, at.path)) {
         scan.own_errors += 1;
         scan.findings
-            .push(finding(file, ToolSeverity::Error, at.line, &message));
+            .push(finding(file, ToolSeverity::Error, at.line, &text));
     } else if scan.foreign_error.is_none() {
-        scan.foreign_error = Some(format!("{}:{}: {message}", at.path, at.line));
+        scan.foreign_error = Some(format!("{}:{}: {text}", at.path, at.line));
     }
     Ok(())
 }
@@ -181,7 +181,7 @@ fn scan_stderr(err: &str, files: &[&str], scan: &mut Scan) -> Result<(), ParseEr
             continue;
         }
         match pending.as_mut() {
-            Some((_, message)) => {
+            Some(&mut (_, ref mut message)) => {
                 if !message.is_empty() {
                     message.push(' ');
                 }
@@ -261,8 +261,8 @@ pub fn parse_thrift(
         ));
     }
     Ok(ThriftReport {
-        findings,
         dependencies,
+        findings,
     })
 }
 

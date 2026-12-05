@@ -106,16 +106,16 @@ pub fn match_packages(
         if package.is_git {
             unassessed.push(Unassessed {
                 package: package.name.clone(),
-                set: package.set.clone(),
                 reason: REASON_GIT,
+                set: package.set.clone(),
             });
             continue;
         }
         if package.is_private {
             unassessed.push(Unassessed {
                 package: package.name.clone(),
-                set: package.set.clone(),
                 reason: REASON_PRIVATE,
+                set: package.set.clone(),
             });
             continue;
         }
@@ -142,8 +142,8 @@ pub fn match_packages(
                 VersionScope::Incomplete => {
                     unassessed.push(Unassessed {
                         package: package.name.clone(),
-                        set: package.set.clone(),
                         reason: REASON_VERSION_SYNTAX,
+                        set: package.set.clone(),
                     });
                     continue;
                 }
@@ -152,16 +152,16 @@ pub fn match_packages(
             let severity = canonical_severity(&advisory.severity);
             findings.push(VulnFinding {
                 advisory: advisory.id.clone(),
+                fixed: advisory.fixed.clone(),
+                kind: advisory.kind,
+                level: normalize_level(&severity),
                 package: package.name.clone(),
+                set: package.set.clone(),
+                severity,
                 version: match package.platform {
                     Some(ref platform) => format!("{}-{platform}", package.version),
                     None => package.version.clone(),
                 },
-                set: package.set.clone(),
-                level: normalize_level(&severity),
-                severity,
-                fixed: advisory.fixed.clone(),
-                kind: advisory.kind,
             });
         }
     }

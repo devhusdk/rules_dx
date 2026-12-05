@@ -53,11 +53,12 @@ fn the_live_table_has_this_process_and_its_parent() {
     assert_eq!(boot_id(), None);
     let own = process::id();
     let table = process_table();
-    let (_, parent, _) = table
+    let parent = table
         .iter()
-        .find(|(pid, _, _)| *pid == own)
-        .expect("own pid");
-    assert!(table.iter().any(|(pid, _, _)| pid == parent));
+        .find(|entry| entry.0 == own)
+        .expect("own pid")
+        .1;
+    assert!(table.iter().any(|entry| entry.0 == parent));
 }
 
 #[cfg(windows)]

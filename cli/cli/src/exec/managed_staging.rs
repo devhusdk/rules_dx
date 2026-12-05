@@ -18,7 +18,7 @@ fn generation_use(dir_name: &str) -> Result<GenerationUse, dx_error::DxError> {
     }
 }
 
-pub(crate) fn ensure_generation_dir(
+pub(crate) fnensure_generation_dir(
     workspace: &Path,
     dir_name: &str,
     hex: &str,
@@ -57,7 +57,7 @@ pub(crate) fn ensure_generation_dir(
     Ok((dir, lease))
 }
 
-pub(crate) fn symlink_leaf(target: &Path, link: &Path) -> io::Result<()> {
+pub(crate) fnsymlink_leaf(target: &Path, link: &Path) -> io::Result<()> {
     #[cfg(windows)]
     {
         std::os::windows::fs::symlink_file(target, link)
@@ -70,7 +70,7 @@ pub(crate) fn symlink_leaf(target: &Path, link: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::*;
+    use super::super::test_support::temp_dir;
     use super::*;
     use dx_path::state;
     use dx_setup::GENERATED_DIR_NAME;

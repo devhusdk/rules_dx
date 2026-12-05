@@ -12,9 +12,9 @@ struct FakeBazel {
 impl FakeBazel {
     fn exiting(exit: i32) -> Self {
         Self {
+            argv: RefCell::new(Vec::new()),
             exit,
             writes: RefCell::new(0),
-            argv: RefCell::new(Vec::new()),
         }
     }
 }

@@ -1,3 +1,4 @@
+/// Dialect names sqlfluff accepts.
 pub const DIALECTS: &[&str] = &[
     "ansi",
     "athena",
@@ -29,6 +30,7 @@ pub const DIALECTS: &[&str] = &[
     "vertical",
 ];
 
+/// Templaters dx allows in sqlfluff config.
 pub const TEMPLATERS: &[&str] = &["raw", "jinja", "placeholder"];
 
 const BANNED_KEYS: &[&str] = &[
@@ -39,6 +41,11 @@ const BANNED_KEYS: &[&str] = &[
 
 const BANNED_SECTIONS: &[&str] = &["sqlfluff:templater:dbt", "sqlfluff:templater:python"];
 
+/// Maps a sql_library name to the sqlfluff dialect it uses.
+///
+/// # Errors
+///
+/// Returns an error when sqlfluff has no matching dialect.
 pub fn dialect_from_sql_library(name: &str) -> Result<&'static str, String> {
     let dialect = match name {
         "bigquery" => "bigquery",
@@ -64,6 +71,7 @@ pub fn dialect_from_sql_library(name: &str) -> Result<&'static str, String> {
     Ok(dialect)
 }
 
+/// Reads the dialect from a `name.dialect.sql` file name.
 #[must_use]
 pub fn suffix_dialect(basename: &str) -> Option<&str> {
     let mut parts = basename.rsplit('.');
@@ -75,17 +83,22 @@ pub fn suffix_dialect(basename: &str) -> Option<&str> {
     dialect_from_sql_library(suffix).is_ok().then_some(suffix)
 }
 
+/// Checks a sqlfluff config file against dx's restrictions.
+///
+/// # Errors
+///
+/// Returns an error when the config uses a banned section, key, dialect or templater.
 pub fn check_config(text: &str) -> Result<(), String> {
     check(text)
 }
 
 fn check(text: &str) -> Result<(), String> {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut section = String::new();
     let mut templater: Option<String> = None;
     let mut in_key = false;
     let mut indent_level = 0usize;
-    for (index, raw) in text.lines().enumerate() {
+    for (index, raw) in body.lines().enumerate() {
         let number = index + 1;
         let line = raw.trim();
         if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
@@ -112,14 +125,14 @@ fn check(text: &str) -> Result<(), String> {
             }
             continue;
         }
-        let Some((key, value)) = line.split_once(['=', ':']) else {
+        let Some((raw_key, raw_value)) = line.split_once(['=', ':']) else {
             return Err(format!(
                 "sqlfluff config line {number}: expected `key = value`"
             ));
         };
         in_key = true;
-        let key = key.trim().to_ascii_lowercase();
-        let value = value.trim();
+        let key = raw_key.trim().to_ascii_lowercase();
+        let value = raw_value.trim();
         if BANNED_KEYS.contains(&key.as_str()) {
             return Err(format!(
                 "sqlfluff config line {number}: `{key}` is not allowed: dx does not load macros or libraries from the file system"
@@ -148,6 +161,11 @@ fn check(text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Checks inline `sqlfluff` directives in SQL for banned keys.
+///
+/// # Errors
+///
+/// Returns an error when a directive names a banned key.
 pub fn check_inline_config(sql: &str) -> Result<(), String> {
     for (index, raw) in sql.lines().enumerate() {
         let mut line = raw.trim_start();

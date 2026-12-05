@@ -40,7 +40,7 @@ fn rejects_unknown_language_and_empty_symbols() {
     let language = convert(&bad, "geo").expect_err("rejected");
     assert!(matches!(
         language,
-        BeamExtractError::UnknownLanguage { language: _ }
+        BeamExtractError::UnknownLanguage { .. }
     ));
     assert_eq!(
         language.to_string(),
@@ -50,10 +50,7 @@ fn rejects_unknown_language_and_empty_symbols() {
     let none = convert(empty, "geo").expect_err("rejected");
     assert!(matches!(
         none,
-        BeamExtractError::NoPublicApi {
-            language: _,
-            package: _
-        }
+        BeamExtractError::NoPublicApi { .. }
     ));
     assert_eq!(
         none.to_string(),
@@ -77,7 +74,7 @@ fn rejects_malformed_documents() {
     let unknown = convert(&kind, "geo").expect_err("rejected");
     assert!(matches!(
         unknown,
-        BeamExtractError::UnknownKind { at: _, kind: _ }
+        BeamExtractError::UnknownKind { .. }
     ));
     assert_eq!(
         unknown.to_string(),
@@ -86,7 +83,7 @@ fn rejects_malformed_documents() {
     let invalid = convert(JSON, "a:b").expect_err("rejected");
     assert!(matches!(
         invalid,
-        BeamExtractError::InvalidPackage { package: _ }
+        BeamExtractError::InvalidPackage { .. }
     ));
     assert_eq!(invalid.to_string(), "invalid package 'a:b'");
 }
@@ -95,8 +92,8 @@ fn rejects_malformed_documents() {
 fn run_reports_an_unreadable_input() {
     let options = Options {
         json: "/nonexistent/beam.json".to_owned(),
-        package: "geo".to_owned(),
         out: "out".to_owned(),
+        package: "geo".to_owned(),
     };
     let error = run(&options).expect_err("rejected");
     assert!(matches!(error, BeamExtractError::Read(_)));

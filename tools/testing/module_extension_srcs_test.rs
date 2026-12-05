@@ -111,11 +111,10 @@ fn module_label_entry(label: &str) -> Option<Bzl> {
     }
     let rest = label.strip_prefix("//")?;
     let (package, name) = match rest.split_once(':') {
-        Some((package, name)) => (package, Some(name)),
-        None => (rest.strip_suffix("/...").unwrap_or(rest), None),
+        Some((package, name)) => (package.to_owned(), Some(name)),
+        None => (rest.strip_suffix("/...").unwrap_or(rest).to_owned(), None),
     };
-    let package = package.to_owned();
-    let path = match name.filter(|name| name.contains('.')) {
+    let path = match name.filter(|candidate| candidate.contains('.')) {
         Some(name) if package.is_empty() => name.to_owned(),
         Some(name) => format!("{package}/{name}"),
         None if package.is_empty() => "BUILD.bazel".to_owned(),
@@ -355,9 +354,9 @@ fn segments_match(pattern: &[&str], path: &[&str]) -> bool {
 }
 
 fn glob_matches(pattern: &str, path: &str) -> bool {
-    let pattern: Vec<&str> = pattern.split('/').collect();
-    let path: Vec<&str> = path.split('/').collect();
-    segments_match(&pattern, &path)
+    let pattern_segments: Vec<&str> = pattern.split('/').collect();
+    let path_segments: Vec<&str> = path.split('/').collect();
+    segments_match(&pattern_segments, &path_segments)
 }
 
 #[test]

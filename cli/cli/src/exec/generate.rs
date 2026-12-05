@@ -2,12 +2,12 @@
 mod tests {
     use super::super::test_support::*;
     use super::*;
+    use alloc::collections::BTreeSet;
+    use core::cell::RefCell;
     use dx_adopt::preflight::RULES_DX_DEPS;
     use dx_adopt::user_patches;
     use dx_plan::resolve::QueryResult;
     use dx_testing::cli;
-    use std::cell::RefCell;
-    use std::collections::BTreeSet;
     use std::collections::HashMap;
     use std::fs;
     use std::io;
@@ -528,8 +528,8 @@ mod tests {
         harness.query.script_stdout(&lines);
         *harness.query.info.borrow_mut() = Some(QueryResult {
             code: Some(0i32),
-            stdout: b"/exec/root\n".to_vec(),
             stderr: Vec::new(),
+            stdout: b"/exec/root\n".to_vec(),
         });
     }
 
@@ -576,13 +576,13 @@ mod tests {
 
     fn two_sets(name: &str) -> Harness {
         let mut harness = Harness::new(name);
-        let mut module = String::new();
+        let mut module = Vec::new();
         for (ecosystem, dir, set, manifest) in [
             ("composer", "php", "web", "{}"),
             ("pub", "dart", "app", "name: app\n"),
         ] {
             let hub = dx_families::hub(ecosystem).expect("setup.hubs entry");
-            module.push_str(&format!(
+            module.push(format!(
                 "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"{set}\", lock = \"//{dir}:{lock}\")\n",
                 e = hub.ecosystem,
                 x = hub.extension,
@@ -591,7 +591,7 @@ mod tests {
             ));
             harness.write_source(&format!("{dir}/{}", hub.manifest), manifest);
         }
-        harness.write_source("MODULE.bazel", &module);
+        harness.write_source("MODULE.bazel", &module.concat());
         harness.write_source("BUILD.bazel", "");
         harness.intended = Some(intended_witness("check", true, "", ""));
         harness.generate_code = Some(0i32);
@@ -874,8 +874,8 @@ mod tests {
         let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
         let version = RULES_DX_DEPS
             .iter()
-            .find(|(name, _)| *name == "aspect_rules_ts")
-            .map(|(_, version)| *version)
+            .find(|entry| entry.0 == "aspect_rules_ts")
+            .map(|entry| entry.1)
             .expect("pinned");
         assert!(
             module.contains(&format!(
@@ -895,8 +895,8 @@ mod tests {
 
     struct ModuleAtRefresh<'a> {
         inner: FakeRunner,
-        workspace: &'a Path,
         seen: RefCell<Vec<BTreeSet<String>>>,
+        workspace: &'a Path,
     }
 
     impl dx_process::Runner for ModuleAtRefresh<'_> {
@@ -931,8 +931,8 @@ mod tests {
         harness.write_source("MODULE.bazel.lock", "{}\n");
         let runner = ModuleAtRefresh {
             inner: harness.runner(),
-            workspace: &harness.workspace,
             seen: RefCell::new(Vec::new()),
+            workspace: &harness.workspace,
         };
         let inv = invocation(&["generate", "--apply"]);
         let code = harness.run_streams(&inv, &runner, &mut Vec::new(), &mut Vec::new());
@@ -1370,7 +1370,7 @@ mod tests {
         assert_eq!(seen.len(), 1, "{seen:?}");
         let env: HashMap<&str, &str> = seen[0]
             .iter()
-            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .map(|pair| (pair.0.as_str(), pair.1.as_str()))
             .collect();
         assert_eq!(
             env.get(GENERATE_ENV_SCOPE).copied(),
@@ -1402,7 +1402,7 @@ mod tests {
         assert_eq!(
             seen_2[0]
                 .iter()
-                .find_map(|(key, value)| (*key == GENERATE_ENV_MODE).then_some(value.as_str())),
+                .find_map(|pair| (pair.0 == GENERATE_ENV_MODE).then_some(pair.1.as_str())),
             Some("check"),
             "{seen_2:?}"
         );
@@ -1456,9 +1456,9 @@ mod tests {
         assert_eq!(code, 1i32, "{err}");
         assert!(out.contains("launch_failed"), "{out}");
 
-        let mut harness = Harness::new("generate-signalled");
-        harness.signalled = true;
-        let (code_3, _, err_2) = harness.run(&["generate", "--output=text"]);
+        let mut signalled = Harness::new("generate-signalled");
+        signalled.signalled = true;
+        let (code_3, _, err_2) = signalled.run(&["generate", "--output=text"]);
         assert_eq!(code_3, 1i32, "{err_2}");
         assert!(err_2.contains("bazel_signalled"), "{err_2}");
     }
@@ -1627,12 +1627,24 @@ use std::path::Path;
 
 #[derive(Default)]
 struct Wiring {
+    failed: bool,
     notices: Vec<dx_output::NoticeEvent>,
     pending: bool,
-    failed: bool,
 }
 
 impl Wiring {
+    fn dirty(&self, apply: bool) -> bool {
+        self.failed || (!apply && self.pending)
+    }
+
+    fn failed(&mut self, err: &mut dyn Write, message: String) {
+        self.failed = true;
+        self.say(
+            err,
+            dx_output::NoticeEvent::warning("wiring_failed", message),
+        );
+    }
+
     fn info(&mut self, err: &mut dyn Write, message: String) {
         self.say(err, dx_output::NoticeEvent::info("wiring", message));
     }
@@ -1645,28 +1657,16 @@ impl Wiring {
         );
     }
 
-    fn failed(&mut self, err: &mut dyn Write, message: String) {
-        self.failed = true;
-        self.say(
-            err,
-            dx_output::NoticeEvent::warning("wiring_failed", message),
-        );
-    }
-
     fn say(&mut self, err: &mut dyn Write, notice: dx_output::NoticeEvent) {
         dx_output::write_stderr(err, format_args!("dx: {}\n", notice.message));
         self.notices.push(notice);
-    }
-
-    fn dirty(&self, apply: bool) -> bool {
-        self.failed || (!apply && self.pending)
     }
 }
 
 struct Generated {
     bazel_code: i32,
-    projected: ProjectedManifest,
     gazelle: GazelleStatus,
+    projected: ProjectedManifest,
 }
 
 fn bazel_failed_message(code: i32) -> String {
@@ -1740,7 +1740,7 @@ fn wire_module(request: &GenerateRequest, env: &mut Env<'_>, resolved: &Resolved
         }
     }
     let hubs = dx_adopt::plan_lock_hubs(workspace).map(|hubs| (hubs.notes, hubs.edit));
-    if matches!(&hubs, Ok((_, Some(_)))) && !has_root_build(workspace) {
+    if matches!(hubs, Ok((_, Some(_)))) && !has_root_build(workspace) {
         wiring.pending(
             env.err,
             "the lock labels need a root BUILD.bazel; run dx init --apply".to_owned(),
@@ -1872,7 +1872,7 @@ fn lock_sets(
     let run_env = backend::resolver_env(env.workspace, &head);
     let run_env_3: Vec<(&str, &str)> = run_env
         .iter()
-        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .map(|pair| (pair.0.as_str(), pair.1.as_str()))
         .collect();
     let sets_2: Vec<_> = sets
         .into_iter()
@@ -1895,7 +1895,7 @@ fn lock_sets(
     let done = if apply { "written" } else { "checked" };
     for set in sets_2 {
         let launcher = match states.get(set.resolver) {
-            Some(super::lock_tools::Resolver::Incompatible) => {
+            Some(&super::lock_tools::Resolver::Incompatible) => {
                 wiring.info(
                     env.err,
                     format!(
@@ -1905,14 +1905,14 @@ fn lock_sets(
                 );
                 continue;
             }
-            Some(super::lock_tools::Resolver::Unbuilt(detail)) => {
+            Some(&super::lock_tools::Resolver::Unbuilt(ref detail)) => {
                 wiring.failed(
                     env.err,
                     format!("lock of {} not {done}: {detail}", set.name),
                 );
                 continue;
             }
-            Some(super::lock_tools::Resolver::Built(launcher)) => launcher.as_deref(),
+            Some(&super::lock_tools::Resolver::Built(ref launcher)) => launcher.as_deref(),
             None => None,
         };
         let path = env.workspace.join(&set.dir);
@@ -2094,7 +2094,7 @@ fn seed_resolver_lock(
     let run_env = backend::resolver_env(env.workspace, &head);
     let run_env_2: Vec<(&str, &str)> = run_env
         .iter()
-        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .map(|pair| (pair.0.as_str(), pair.1.as_str()))
         .collect();
     report_seed(
         env.workspace,
@@ -2135,7 +2135,7 @@ fn seed_uv_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wirin
     let host = common::windows_env();
     let pairs: Vec<(&str, &str)> = host
         .iter()
-        .map(|(key, value)| (*key, value.as_str()))
+        .map(|pair| (pair.0, pair.1.as_str()))
         .collect();
     report_seed(
         env.workspace,
@@ -2193,7 +2193,7 @@ fn fill_cargo_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wi
     let vars = backend::cargo_env("workspace", hub);
     let pairs: Vec<(&str, &str)> = vars
         .iter()
-        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .map(|pair| (pair.0.as_str(), pair.1.as_str()))
         .collect();
     report_seed(
         env.workspace,
@@ -2273,21 +2273,7 @@ pub(crate) fn execute_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     let request = match invocation.generate_request() {
         Ok(request) => request,
         Err(message) => {
-            let Env {
-                out,
-                err,
-                workspace: _,
-                runner: _,
-                query_runner: _,
-                temp_dir: _,
-                pid: _,
-                nonce: _,
-                ci: _,
-                audit_today: _,
-                actions: _,
-                proc_root: _,
-                edit_commit_json: _,
-            } = env;
+            let Env { out, err, .. } = env;
             return pre_exec(invocation.output, out, err, message.message());
         }
     };
@@ -2492,14 +2478,14 @@ fn read_generated(
         ));
     };
     let finalized = finalize(&FinalizeInput {
-        intended_json: &witness,
-        workspace: env.workspace,
-        check: !apply,
         bazel_code,
+        check: !apply,
+        intended_json: &witness,
         patch_written,
+        workspace: env.workspace,
     })
     .map(|mut finalized| {
-        if let (true, Some(writable)) = (request.applies(), &request.writable) {
+        if let (true, Some(writable)) = (request.applies(), request.writable.as_ref()) {
             apply_within(&mut finalized.manifest, env.workspace, writable);
         }
         finalized
@@ -2537,8 +2523,8 @@ fn read_generated(
     };
     Ok(Generated {
         bazel_code,
-        projected,
         gazelle,
+        projected,
     })
 }
 
@@ -2581,7 +2567,7 @@ fn emit_generate_events(
                     fix: generation_error
                         .fix
                         .as_ref()
-                        .map(|(file, directive)| (file.as_str(), directive.as_str())),
+                        .map(|fix| (fix.0.as_str(), fix.1.as_str())),
                 },
             ),
         ) {

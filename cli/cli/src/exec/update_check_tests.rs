@@ -1,4 +1,4 @@
-use super::test_support::*;
+use super::test_support::Harness;
 use dx_ecosystems::Ecosystem;
 
 #[test]

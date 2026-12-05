@@ -39,18 +39,18 @@ probe = repository_rule(implementation = _impl, environ = ["DX_REFETCH_PROBE"])
             "@probe//:all".to_owned(),
         ]
     };
-    let first = query("a");
-    let first: Vec<&str> = first.iter().map(String::as_str).collect();
-    let run = case.bazel(&first);
+    let first_args = query("a");
+    let first_refs: Vec<&str> = first_args.iter().map(String::as_str).collect();
+    let run = case.bazel(&first_refs);
     assert!(run.status.success(), "{}", run.combined());
-    let second = query("b");
-    let second: Vec<&str> = second.iter().map(String::as_str).collect();
-    let changed = case.refetched_after_restart(&second, "probe-2.log");
+    let second_args = query("b");
+    let second_refs: Vec<&str> = second_args.iter().map(String::as_str).collect();
+    let changed = case.refetched_after_restart(&second_refs, "probe-2.log");
     assert!(
         changed.iter().any(|context| context.contains("probe")),
         "a changed repo env did not refetch the probe: {changed:?}"
     );
-    case.assert_no_refetch(&second);
+    case.assert_no_refetch(&second_refs);
 }
 
 #[cfg(target_os = "linux")]
@@ -76,8 +76,8 @@ fn nested_commands_see_no_host_path_and_a_home_under_the_test_tmpdir() {
         "{}",
         case.root().display()
     );
-    let environ = fs::read(format!("/proc/{}/environ", case.servers()[0])).expect("environ");
-    let environ = String::from_utf8_lossy(&environ);
+    let raw_environ = fs::read(format!("/proc/{}/environ", case.servers()[0])).expect("environ");
+    let environ = String::from_utf8_lossy(&raw_environ);
     let vars: Vec<&str> = environ.split('\0').collect();
     let bin = case.wrapper();
     let path = format!("PATH={}:/dx_no_path", bin.parent().expect("bin").display());
@@ -123,13 +123,13 @@ fn probe(shared: &str) -> dx_testing::Run {
         .unwrap_or_else(|_| panic!("DX_NESTED_PROBE must name the probe"));
     let version = read_runfiles(".bazelversion");
     let probe_tmp = dx_test_scratch::scratch("probe").unwrap().keep();
-    let env = [
+    let owned = [
         ("TEST_TMPDIR", probe_tmp.to_string_lossy().into_owned()),
         (nested::SHARED_ENV, shared.to_owned()),
         (nested::SHARED_LIMIT_ENV, String::new()),
         ("DX_PROBE_BAZEL_VERSION", version.trim().to_owned()),
     ];
-    let env: Vec<(&str, &str)> = env
+    let env: Vec<(&str, &str)> = owned
         .iter()
         .map(|(key, value)| (*key, value.as_str()))
         .collect();
@@ -149,8 +149,8 @@ fn probe_line<'a>(probe: &'a dx_testing::Run, key: &str) -> &'a str {
 
 #[test]
 fn a_shared_root_extracts_the_install_base_once_and_reuses_a_repository() {
-    let shared = tmpdir().join("shared");
-    let shared = shared.to_string_lossy();
+    let shared_dir = tmpdir().join("shared");
+    let shared = shared_dir.to_string_lossy();
     let first = probe(&shared);
     assert_eq!(
         probe_line(&first, "extracted"),

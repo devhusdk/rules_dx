@@ -61,8 +61,8 @@ fn patches(module: &ModuleFile) -> Vec<Patch> {
                 .filter_map(move |label| {
                     let (package, file) = label.strip_prefix("//")?.split_once(':')?;
                     Some(Patch {
-                        module: name.to_owned(),
                         label: label.to_owned(),
+                        module: name.to_owned(),
                         path: format!("{package}/{file}"),
                     })
                 })

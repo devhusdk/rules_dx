@@ -78,7 +78,7 @@ impl RealBackend {
         let linted: Vec<&Path> = staged
             .pairs
             .iter()
-            .map(|(_, absolute)| absolute.as_path())
+            .map(|pair| pair.1.as_path())
             .collect();
         let invocation = commands::cmakelint_check(&tool.binary, &linted, &config_path);
         let out = self.run(tool_id, tool, &invocation, scratch)?;

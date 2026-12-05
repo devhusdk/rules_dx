@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -206,7 +206,7 @@ pub(crate) fn write_standard_reports(
                             collected.complete,
                         ),
                     )?;
-                } else if matches!(output, OutputMode::Text { quiet: _ }) && !stdout_report {
+                } else if matches!(output, OutputMode::Text { .. }) && !stdout_report {
                     check_stdout_write(writeln!(
                         out,
                         "Wrote {} report to {}.",
@@ -331,7 +331,7 @@ mod tests {
         let (_, result) = load_snapshots(workspace.path(), &collected(), &BTreeMap::new(), &status);
         assert!(matches!(
             result,
-            Err(ReportError::MissingSnapshot { path: _ })
+            Err(ReportError::MissingSnapshot { .. })
         ));
     }
 
@@ -345,7 +345,7 @@ mod tests {
         let (_, result) = load_snapshots(workspace.path(), &collected, &sources(), &status);
         assert!(matches!(
             result,
-            Err(ReportError::MissingSnapshot { path: _ })
+            Err(ReportError::MissingSnapshot { .. })
         ));
     }
 }

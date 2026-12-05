@@ -30,9 +30,9 @@ struct Code {
 
 #[derive(Debug, Deserialize)]
 struct Line {
-    message: String,
-    location: Location,
     code: Code,
+    location: Location,
+    message: String,
 }
 
 fn position(line: u64) -> Result<TextPosition, ParseError> {
@@ -60,14 +60,14 @@ pub fn parse_zanuda(
         ));
     }
     let text = core::str::from_utf8(report).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let mut findings = Vec::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let parsed: Line = serde_json::from_str(line).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
         if parsed.code.value.is_empty() {
             return Err(ParseError::shape(TOOL, "finding with an empty rule id"));

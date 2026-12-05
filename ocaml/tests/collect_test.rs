@@ -18,8 +18,8 @@ mod tests {
                 dx_testing::env_text("DX_COLLECT_UPSTREAM"),
             )
             .env_remove("COVERAGE_DIR");
-        if let Some(coverage) = coverage {
-            command.env("COVERAGE_DIR", coverage);
+        if let Some(dir) = coverage {
+            command.env("COVERAGE_DIR", dir);
         }
         command
             .status()

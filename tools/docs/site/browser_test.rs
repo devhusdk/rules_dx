@@ -95,14 +95,14 @@ mod tests {
             "the sidebar must list the whole book"
         );
 
-        let routes = sidebar_routes(&mut browser);
+        let sidebar = sidebar_routes(&mut browser);
         assert!(
-            routes.len() >= 30,
+            sidebar.len() >= 30,
             "the sidebar names {} rendered pages",
-            routes.len()
+            sidebar.len()
         );
         let mut crates = BTreeSet::new();
-        let routes: Vec<String> = routes
+        let routes: Vec<String> = sidebar
             .into_iter()
             .filter(|route| match route.strip_prefix("api/") {
                 Some(rest) => {

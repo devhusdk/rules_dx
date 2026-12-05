@@ -59,9 +59,9 @@ fn note(uri: &str, diagnostics: &Value) -> Value {
 
 fn options() -> Options {
     Options {
+        language_id: "pkl".to_owned(),
         quiet: Duration::from_millis(100u64),
         timeout: Duration::from_secs(5u64),
-        language_id: "pkl".to_owned(),
     }
 }
 
@@ -89,12 +89,12 @@ fn collects_diagnostics_and_shuts_down() {
     assert_eq!(
         found,
         vec![Diagnostic {
+            code: "unused".to_owned(),
+            col: 5,
             file,
             line: 3,
-            col: 5,
-            severity: 2,
-            code: "unused".to_owned(),
             message: "unused local".to_owned(),
+            severity: 2,
         }]
     );
     let seen = handle.join().unwrap();

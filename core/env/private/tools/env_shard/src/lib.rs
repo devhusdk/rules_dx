@@ -297,18 +297,18 @@ mod tests {
 
     #[test]
     fn rejects_empty_integration_and_empty_entries() {
-        let mut shard = sample();
-        shard.integration.clear();
+        let mut no_integration = sample();
+        no_integration.integration.clear();
         assert_eq!(
-            validate(&shard),
+            validate(&no_integration),
             Err(Error::EmptyIntegration {
                 producer: "//core/env:alpha".into(),
             })
         );
-        let mut shard = sample();
-        shard.entries.clear();
+        let mut no_entries = sample();
+        no_entries.entries.clear();
         assert_eq!(
-            validate(&shard),
+            validate(&no_entries),
             Err(Error::EmptyEntries {
                 producer: "//core/env:alpha".into(),
             })
@@ -321,7 +321,7 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].key = key.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadKey { key: _, producer: _, reason: _ })),
+                matches!(validate(&shard), Err(Error::BadKey { .. })),
                 "key {key:?} must fail",
             );
         }
@@ -329,7 +329,7 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].value = value.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadValue { key: _, producer: _, reason: _ })),
+                matches!(validate(&shard), Err(Error::BadValue { .. })),
                 "value {value:?} must fail",
             );
         }
@@ -338,7 +338,7 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].exec_path = path.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadExecPath { path: _, producer: _, reason: _ })),
+                matches!(validate(&shard), Err(Error::BadExecPath { .. })),
                 "exec path {path:?} must fail",
             );
         }

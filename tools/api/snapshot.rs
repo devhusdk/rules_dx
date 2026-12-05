@@ -256,7 +256,9 @@ fn has_kwargs(params: &[FunctionParamInfo]) -> bool {
         .any(|param| param.role() == FunctionParamRole::ParamRoleKwargs)
 }
 
-fn forwards_by_function(forwards_json: &str) -> Result<BTreeMap<String, Forwards>, Box<dyn Error>> {
+fn forwards_by_function(
+    forwards_json: &str,
+) -> Result<BTreeMap<String, Forwards>, Box<dyn Error>> {
     let records: Vec<Forward> = serde_json::from_str(forwards_json)?;
     let mut forwards: BTreeMap<String, Forwards> = BTreeMap::new();
     for record in records {
@@ -407,7 +409,7 @@ fn lists_public(visibility: &Arg) -> bool {
         Arg::List(ref items) => items
             .iter()
             .any(|item| matches!(*item, Arg::Str(ref text) if text.value == PUBLIC)),
-        Arg::Str(_) | Arg::Dict(_) | Arg::Computed { line: _ } => false,
+        Arg::Str(_) | Arg::Dict(_) | Arg::Computed { .. } => false,
     }
 }
 
@@ -429,7 +431,7 @@ fn flag_row(package: &str, name: &str, call: &Call) -> String {
         .or_else(|| call.arg("actual"))
         .map_or_else(String::new, |value| {
             // Quoted so the page reader takes the whole note as the default.
-            if matches!(*value, Arg::Computed { line: _ }) {
+            if matches!(*value, Arg::Computed { .. }) {
                 format!("{:?}", literal(value))
             } else {
                 literal(value)
@@ -966,12 +968,11 @@ filegroup(name = "srcs", visibility = ["//visibility:public"])
 
     #[test]
     fn labels_list_each_hub_with_its_extension() {
-        let hub = |hub: &str, extension: &str, ecosystem: &str| {
-            let mut made = dx_families::Hub::default();
-            made.ecosystem = ecosystem.to_owned();
-            made.extension = extension.to_owned();
-            made.hub = hub.to_owned();
-            made
+        let hub = |hub: &str, extension: &str, ecosystem: &str| dx_families::Hub {
+            ecosystem: ecosystem.to_owned(),
+            extension: extension.to_owned(),
+            hub: hub.to_owned(),
+            ..dx_families::Hub::default()
         };
         let hubs = [
             hub("pypi", "@rules_dx//python:extensions.bzl", "uv"),

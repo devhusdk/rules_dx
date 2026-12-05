@@ -1,6 +1,8 @@
+extern crate alloc;
+
 mod fake;
 
-use std::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use dx_apple_ops::util::{Cmd, Output};
@@ -37,35 +39,11 @@ fn loads(platform: &str, minos: &str) -> String {
 struct Tree(BTreeMap<String, String>, Vec<(String, String)>);
 
 impl Tree {
-    fn new() -> Self {
-        let mut tree = Self(BTreeMap::new(), Vec::new());
-        tree.set(INDEX, ROOT_PLIST);
-        tree.library(DEVICE, "iPhoneOS", &[("arm64", "2")]);
-        tree.library(
-            SIMULATOR,
-            "iPhoneSimulator",
-            &[("x86_64", "7"), ("arm64", "7")],
-        );
-        tree
-    }
-
-    fn set(&mut self, path: &str, text: &str) {
-        self.0.insert(path.to_owned(), text.to_owned());
-    }
-
-    fn link(&mut self, path: &str, target: &str) {
-        self.1.push((path.to_owned(), target.to_owned()));
-    }
-
-    fn remove(&mut self, path: &str) {
-        assert!(self.0.remove(path).is_some(), "{path} is not in the tree");
-    }
-
     fn library(&mut self, framework: &str, supported: &str, archs: &[(&str, &str)]) {
         self.set(&format!("{framework}/Share"), "mach-o");
-        let names: Vec<&str> = archs.iter().map(|(arch, _)| *arch).collect();
+        let names: Vec<&str> = archs.iter().map(|&(arch, _)| arch).collect();
         self.set(&format!("{framework}/Share.archs"), &names.join(" "));
-        for (arch, platform) in archs {
+        for &(arch, platform) in archs {
             self.set(
                 &format!("{framework}/Share.{arch}.loads"),
                 &loads(platform, "17.0"),
@@ -92,12 +70,36 @@ impl Tree {
         );
     }
 
+    fn link(&mut self, path: &str, target: &str) {
+        self.1.push((path.to_owned(), target.to_owned()));
+    }
+
+    fn new() -> Self {
+        let mut tree = Self(BTreeMap::new(), Vec::new());
+        tree.set(INDEX, ROOT_PLIST);
+        tree.library(DEVICE, "iPhoneOS", &[("arm64", "2")]);
+        tree.library(
+            SIMULATOR,
+            "iPhoneSimulator",
+            &[("x86_64", "7"), ("arm64", "7")],
+        );
+        tree
+    }
+
+    fn remove(&mut self, path: &str) {
+        assert!(self.0.remove(path).is_some(), "{path} is not in the tree");
+    }
+
+    fn set(&mut self, path: &str, text: &str) {
+        self.0.insert(path.to_owned(), text.to_owned());
+    }
+
     fn write(&self, path: &Path) {
         let mut writer = dx_archive_testing::RawZip::new();
         for (name, text) in &self.0 {
             writer.add_file(name, text.as_bytes()).unwrap();
         }
-        for (name, target) in &self.1 {
+        for &(ref name, ref target) in &self.1 {
             writer.add_symlink(name, target).unwrap();
         }
         std::fs::write(path, writer.finish().unwrap()).unwrap();
@@ -134,10 +136,10 @@ fn tool(cmd: &Cmd) -> Output {
 }
 
 struct Checked {
+    archive: Vec<u8>,
+    out: PathBuf,
     outcome: Result<u8, String>,
     report: PathBuf,
-    out: PathBuf,
-    archive: Vec<u8>,
     root: dx_test_scratch::TempDir,
 }
 
@@ -172,10 +174,10 @@ fn check_with(tree: &Tree, slices: &str, resources: &str) -> Checked {
     ]);
     let outcome = run(&tools, &argv).map_err(|failure| failure.message);
     Checked {
+        archive: std::fs::read(&archive).unwrap(),
+        out,
         outcome,
         report,
-        out,
-        archive: std::fs::read(&archive).unwrap(),
         root,
     }
 }
@@ -217,7 +219,7 @@ slice=simulator/x86_64 library=ios-arm64_x86_64-simulator platform=iphonesimulat
     let left: Vec<_> = std::fs::read_dir(checked.root.path().join("out"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .collect::<std::collections::BTreeSet<_>>()
+        .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
     assert_eq!(left, ["Share.xcframework.zip", "Share_xcframework.txt"]);
@@ -446,21 +448,21 @@ fn a_broken_archive_fails() {
     tree.remove(INDEX);
     rejects(&check(&tree), "Share.xcframework has no Info.plist");
 
-    let mut tree = Tree::new();
+    tree = Tree::new();
     tree.remove(&format!("{DEVICE}/Share"));
     rejects(
         &check(&tree),
         "library ios-arm64 has no binary Share.framework/Share",
     );
 
-    let mut tree = Tree::new();
+    tree = Tree::new();
     tree.remove(&format!("{DEVICE}/Info.plist"));
     rejects(
         &check(&tree),
         "library ios-arm64 has no Share.framework/Info.plist",
     );
 
-    let mut tree = Tree::new();
+    tree = Tree::new();
     tree.remove(&format!("{DEVICE}/Share.archs"));
     rejects(
         &check(&tree),

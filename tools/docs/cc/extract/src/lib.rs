@@ -1,12 +1,14 @@
 //! The extract crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use core::mem;
 use documentation_ir::tool;
 use quick_xml::escape;
 use quick_xml::events::BytesStart;
-use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
@@ -21,16 +23,16 @@ const FORMAT: u64 = 1;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 /// The options.
 pub struct Options {
-    /// The xml.
-    pub xml: String,
-    /// The srcs.
-    pub srcs: String,
-    /// The package.
-    pub package: String,
     /// The language.
     pub language: String,
     /// The out.
     pub out: String,
+    /// The package.
+    pub package: String,
+    /// The srcs.
+    pub srcs: String,
+    /// The xml.
+    pub xml: String,
 }
 
 #[must_use]
@@ -58,12 +60,17 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
         args,
         &["--xml", "--srcs", "--package", "--language", "--out"],
     )?;
+    let xml = flags.one("--xml")?;
+    let srcs = flags.one("--srcs")?;
+    let package = flags.one("--package")?;
+    let language = flags.one("--language")?;
+    let out = flags.one("--out")?;
     Ok(Options {
-        xml: flags.one("--xml")?,
-        srcs: flags.one("--srcs")?,
-        package: flags.one("--package")?,
-        language: flags.one("--language")?,
-        out: flags.one("--out")?,
+        language,
+        out,
+        package,
+        srcs,
+        xml,
     })
 }
 
@@ -110,9 +117,9 @@ pub use documentation_ir::escape_segment;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Node {
-    name: String,
     attrs: Vec<(String, String)>,
     children: Vec<Child>,
+    name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -122,34 +129,34 @@ enum Child {
 }
 
 impl Node {
+    fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Self> {
+        self.nodes().filter(move |node| node.name == name)
+    }
+
     fn attr(&self, key: &str) -> &str {
         self.attrs
             .iter()
-            .find(|(k, _)| k == key)
-            .map_or("", |(_, v)| v.as_str())
-    }
-
-    fn nodes(&self) -> impl Iterator<Item = &Self> {
-        self.children.iter().filter_map(|child| match child {
-            Child::Node(node) => Some(node),
-            Child::Text(_) => None,
-        })
-    }
-
-    fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Self> {
-        self.nodes().filter(move |node| node.name == name)
+            .find(|&&(ref k, _)| k == key)
+            .map_or("", |&(_, ref v)| v.as_str())
     }
 
     fn first(&self, name: &str) -> Option<&Self> {
         self.nodes().find(|node| node.name == name)
     }
 
+    fn nodes(&self) -> impl Iterator<Item = &Self> {
+        self.children.iter().filter_map(|child| match child {
+            &Child::Node(ref node) => Some(node),
+            &Child::Text(_) => None,
+        })
+    }
+
     fn text(&self) -> String {
         let mut out = String::new();
         for child in &self.children {
             match child {
-                Child::Text(text) => out.push_str(text),
-                Child::Node(node) => out.push_str(&node.text()),
+                &Child::Text(ref text) => out.push_str(text),
+                &Child::Node(ref node) => out.push_str(&node.text()),
             }
         }
         out
@@ -161,8 +168,8 @@ fn element(start: &BytesStart<'_>) -> Result<Node, String> {
         name: String::from_utf8_lossy(start.local_name().as_ref()).into_owned(),
         ..Node::default()
     };
-    for attribute in start.attributes() {
-        let attribute = attribute.map_err(|error| format!("bad XML attribute: {error}"))?;
+    for raw in start.attributes() {
+        let attribute = raw.map_err(|error| format!("bad XML attribute: {error}"))?;
         let key = String::from_utf8_lossy(attribute.key.local_name().as_ref()).into_owned();
         let value = attribute
             .normalized_value(quick_xml::XmlVersion::Implicit1_0)
@@ -180,7 +187,7 @@ fn parse_xml(text: &str) -> Result<Node, String> {
     let push_text = |stack: &mut Vec<Node>, text: &str| {
         if let Some(top) = stack.last_mut() {
             match top.children.last_mut() {
-                Some(Child::Text(last)) => last.push_str(text),
+                Some(&mut Child::Text(ref mut last)) => last.push_str(text),
                 _ => top.children.push(Child::Text(text.to_owned())),
             }
         }
@@ -207,17 +214,17 @@ fn parse_xml(text: &str) -> Result<Node, String> {
                     None => root = Some(node),
                 }
             }
-            Event::Text(text) => {
-                let text = text
+            Event::Text(raw) => {
+                let content = raw
                     .xml10_content()
                     .map_err(|error| format!("Doxygen XML text is not valid: {error}"))?;
-                push_text(&mut stack, &text);
+                push_text(&mut stack, &content);
             }
-            Event::CData(text) => {
-                let text = text
+            Event::CData(raw) => {
+                let content = raw
                     .decode()
                     .map_err(|error| format!("Doxygen XML text is not valid: {error}"))?;
-                push_text(&mut stack, &text);
+                push_text(&mut stack, &content);
             }
             Event::GeneralRef(reference) => {
                 let resolved = if let Some(ch) = reference
@@ -256,8 +263,8 @@ struct Described {
 fn inline(node: &Node, out: &mut String) {
     for child in &node.children {
         match child {
-            Child::Text(text) => out.push_str(text),
-            Child::Node(inner) => match inner.name.as_str() {
+            &Child::Text(ref text) => out.push_str(text),
+            &Child::Node(ref inner) => match inner.name.as_str() {
                 "computeroutput" => {
                     let mut code = String::new();
                     inline(inner, &mut code);
@@ -296,9 +303,9 @@ fn listing(node: &Node) -> String {
         for highlight in line.all("highlight") {
             for child in &highlight.children {
                 match child {
-                    Child::Text(t) => text.push_str(t),
-                    Child::Node(n) if n.name == "sp" => text.push(' '),
-                    Child::Node(n) => text.push_str(&n.text()),
+                    &Child::Text(ref t) => text.push_str(t),
+                    &Child::Node(ref n) if n.name == "sp" => text.push(' '),
+                    &Child::Node(ref n) => text.push_str(&n.text()),
                 }
             }
         }
@@ -310,9 +317,9 @@ fn listing(node: &Node) -> String {
 fn block(node: &Node, blocks: &mut Vec<String>, described: &mut Described) {
     let mut text = String::new();
     inline(node, &mut text);
-    let text = text.trim();
-    if !text.is_empty() {
-        blocks.push(text.lines().map(str::trim).collect::<Vec<_>>().join("\n"));
+    let trimmed = text.trim();
+    if !trimmed.is_empty() {
+        blocks.push(trimmed.lines().map(str::trim).collect::<Vec<_>>().join("\n"));
     }
     for child in node.nodes() {
         match child.name.as_str() {
@@ -414,6 +421,16 @@ struct Sources {
 }
 
 impl Sources {
+    fn find(&self, file: &str) -> Option<&(String, bool)> {
+        let relative = file.trim_start_matches("./");
+        self.by_path.get(relative).or_else(|| {
+            self.by_path
+                .iter()
+                .find(|&(exec, _)| exec.ends_with(&format!("/{relative}")))
+                .map(|(_, value)| value)
+        })
+    }
+
     fn parse(manifest: &str) -> Result<Self, String> {
         let mut by_path = BTreeMap::new();
         for line in manifest.lines().filter(|l| !l.is_empty()) {
@@ -426,16 +443,6 @@ impl Sources {
             let _unused2 = by_path.insert(exec.to_owned(), (rel.to_owned(), generated == "1"));
         }
         Ok(Self { by_path })
-    }
-
-    fn find(&self, file: &str) -> Option<&(String, bool)> {
-        let file = file.trim_start_matches("./");
-        self.by_path.get(file).or_else(|| {
-            self.by_path
-                .iter()
-                .find(|(exec, _)| exec.ends_with(&format!("/{file}")))
-                .map(|(_, value)| value)
-        })
     }
 }
 
@@ -483,8 +490,8 @@ fn extension(key: &str, value: &str) -> Extension {
 }
 
 struct Draft {
-    path: Vec<String>,
     order: (u8, String, u64),
+    path: Vec<String>,
     symbol: Symbol,
 }
 
@@ -510,9 +517,9 @@ fn template_prefix(node: &Node) -> String {
 }
 
 struct Context<'a> {
-    sources: &'a Sources,
-    language: &'a str,
     config: String,
+    language: &'a str,
+    sources: &'a Sources,
 }
 
 fn location(node: &Node, context: &Context<'_>) -> Option<(String, u64, bool)> {
@@ -527,8 +534,8 @@ fn location(node: &Node, context: &Context<'_>) -> Option<(String, u64, bool)> {
     } else {
         at.attr("declline")
     };
-    let (rel, generated) = context.sources.find(file)?;
-    Some((rel.clone(), line.parse().unwrap_or(0), *generated))
+    let &(ref rel, generated) = context.sources.find(file)?;
+    Some((rel.clone(), line.parse().unwrap_or(0), generated))
 }
 
 fn incomplete_extensions(context: &Context<'_>, undocumented: &[String]) -> Vec<Extension> {
@@ -700,12 +707,12 @@ fn member_draft(
             params = callable.params;
             returns = callable.returns;
             undocumented.extend(callable.undocumented);
-            let kind = if in_class {
+            let callable_kind = if in_class {
                 SymbolKind::Method
             } else {
                 SymbolKind::Function
             };
-            (kind, callable.head)
+            (callable_kind, callable.head)
         }
         "variable" => variable_signature(member, &name, &ty, in_class),
         "typedef" => {
@@ -740,7 +747,7 @@ fn member_draft(
         .then(|| format!("{prefix}{}", qualified(compound_path)));
     let symbol = Symbol {
         id: String::new(),
-        kind: symbol_kind as i32,
+        kind: i32::from(symbol_kind),
         signature_text: signature,
         doc_markdown: described.markdown,
         params,
@@ -750,7 +757,7 @@ fn member_draft(
             line,
             generated,
         }),
-        visibility: Visibility::Public as i32,
+        visibility: i32::from(Visibility::Public),
         relations: owner_id.map(|owner| Relations {
             member_of: vec![owner],
             implements: Vec::new(),
@@ -795,29 +802,31 @@ fn enum_values(
             };
             let mut path = enum_path.to_vec();
             path.push(name);
+            let display_name = path.join("::");
+            let symbol = Symbol {
+                id: String::new(),
+                kind: i32::from(SymbolKind::EnumVariant),
+                signature_text: signature,
+                doc_markdown: described.markdown,
+                source: Some(SourceRef {
+                    file: file.clone(),
+                    line,
+                    generated,
+                }),
+                visibility: i32::from(Visibility::Public),
+                relations: Some(Relations {
+                    member_of: vec![enum_id.clone()],
+                    implements: Vec::new(),
+                    reexported_as: Vec::new(),
+                }),
+                extensions: incomplete_extensions(context, &undocumented),
+                display_name,
+                ..Symbol::default()
+            };
             Some(Draft {
                 order: (2, file.clone(), line),
-                symbol: Symbol {
-                    id: String::new(),
-                    kind: SymbolKind::EnumVariant as i32,
-                    signature_text: signature,
-                    doc_markdown: described.markdown,
-                    source: Some(SourceRef {
-                        file: file.clone(),
-                        line,
-                        generated,
-                    }),
-                    visibility: Visibility::Public as i32,
-                    relations: Some(Relations {
-                        member_of: vec![enum_id.clone()],
-                        implements: Vec::new(),
-                        reexported_as: Vec::new(),
-                    }),
-                    extensions: incomplete_extensions(context, &undocumented),
-                    display_name: path.join("::"),
-                    ..Symbol::default()
-                },
                 path,
+                symbol,
             })
         })
         .collect()
@@ -859,9 +868,10 @@ fn class_draft(
     let head = format!("{}{} {}", template_prefix(compound), kind, path.join("::"));
     Some(Draft {
         order: (0, file.clone(), line),
+        path: path.to_vec(),
         symbol: Symbol {
             id: String::new(),
-            kind: SymbolKind::Class as i32,
+            kind: i32::from(SymbolKind::Class),
             signature_text: head,
             doc_markdown: described.markdown,
             source: Some(SourceRef {
@@ -869,13 +879,12 @@ fn class_draft(
                 line,
                 generated,
             }),
-            visibility: Visibility::Public as i32,
+            visibility: i32::from(Visibility::Public),
             relations,
             extensions: incomplete_extensions(context, &undocumented),
             display_name: path.join("::"),
             ..Symbol::default()
         },
-        path: path.to_vec(),
     })
 }
 
@@ -901,25 +910,26 @@ fn namespace_draft(
         line,
         generated,
     });
+    let display_name = path.join("::");
     Some(Draft {
         order: (
             0,
             source.as_ref().map(|s| s.file.clone()).unwrap_or_default(),
             source.as_ref().map_or(0, |s| s.line),
         ),
+        path,
         symbol: Symbol {
             id: String::new(),
-            kind: SymbolKind::Module as i32,
-            signature_text: format!("namespace {}", path.join("::")),
+            kind: i32::from(SymbolKind::Module),
+            signature_text: format!("namespace {display_name}"),
             doc_markdown: described.markdown,
             source,
-            visibility: Visibility::Public as i32,
+            visibility: i32::from(Visibility::Public),
             relations,
             extensions: incomplete_extensions(context, &undocumented),
-            display_name: path.join("::"),
+            display_name,
             ..Symbol::default()
         },
-        path,
     })
 }
 
@@ -1029,9 +1039,9 @@ pub fn convert(
     let prefix = format!("{language}:{package}:");
     let (version, compounds) = parse_compounds(documents)?;
     let context = Context {
-        sources: &sources,
-        language,
         config: format!("doxygen={version};format={FORMAT}"),
+        language,
+        sources: &sources,
     };
 
     let compound_names = compound_names_of(&compounds);

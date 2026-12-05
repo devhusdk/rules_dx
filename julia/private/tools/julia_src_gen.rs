@@ -120,8 +120,8 @@ fn run_flisp(
     out: &str,
 ) -> Result<(), String> {
     let copy = work.join("flisp");
-    let _bytes = fs::copy(exe, &copy).map_err(|error| format!("copy {exe}: {error}"))?;
-    let _bytes =
+    let _exe_bytes = fs::copy(exe, &copy).map_err(|error| format!("copy {exe}: {error}"))?;
+    let _boot_bytes =
         fs::copy(boot, work.join("flisp.boot")).map_err(|error| format!("copy {boot}: {error}"))?;
     let mut command = Command::new(&copy);
     let _script: &mut Command = command.arg(script);

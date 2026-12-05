@@ -22,9 +22,9 @@ const QUALITY_PREFIX: &str = "dx_quality_";
 const BINDINGS: [&str; 2] = ["dx_pins.", "dx_pins_dev."];
 
 struct Tables {
-    pins: BTreeMap<String, Value>,
-    data: BTreeMap<String, Value>,
     archives: BTreeMap<String, Value>,
+    data: BTreeMap<String, Value>,
+    pins: BTreeMap<String, Value>,
     toolchains: BTreeMap<String, Value>,
 }
 
@@ -91,9 +91,9 @@ fn required<'a>(call: &'a Call, key: &str) -> Result<&'a str, String> {
 
 fn tables(module: &ModuleFile, files: &BTreeMap<String, Value>) -> Result<Tables, String> {
     let mut tables = Tables {
-        pins: BTreeMap::new(),
-        data: BTreeMap::new(),
         archives: BTreeMap::new(),
+        data: BTreeMap::new(),
+        pins: BTreeMap::new(),
         toolchains: BTreeMap::new(),
     };
     for call in module.calls() {

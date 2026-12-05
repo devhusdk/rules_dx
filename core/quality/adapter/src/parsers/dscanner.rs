@@ -33,7 +33,7 @@ pub fn parse_dscanner(
 }
 
 fn shape(detail: String) -> ParseError {
-    ParseError::Shape { tool: TOOL, detail }
+    ParseError::Shape { detail, tool: TOOL }
 }
 
 fn diagnostic(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
@@ -77,7 +77,7 @@ fn diagnostic(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
     let rule = match (*name, severity) {
         ("", ToolSeverity::Error) => "syntax",
         ("", _) => return Err(bad("diagnostic without a check name")),
-        (name, _) => name,
+        (check, _) => check,
     };
     Ok(FileFinding {
         file: file.to_owned(),
@@ -120,10 +120,7 @@ mod tests {
 
     #[test]
     fn dscanner_is_clean_on_exit_zero_without_lines() {
-        assert_eq!(
-            run(b"", 0).expect("parsed"),
-            [] as [parsers::common::FileFinding; 0]
-        );
+        assert!(run(b"", 0).expect("parsed").is_empty());
     }
 
     #[test]

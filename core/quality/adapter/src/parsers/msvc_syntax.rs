@@ -14,20 +14,20 @@ const SEVERITIES: [(&str, Option<ToolSeverity>); 4] = [
 ];
 
 struct Diagnostic<'input> {
+    code: &'input str,
     file: &'input str,
+    message: &'input str,
     position: Option<(u64, u64)>,
     severity: Option<ToolSeverity>,
-    code: &'input str,
-    message: &'input str,
 }
 
 fn location(head: &str) -> Option<(&str, Option<(u64, u64)>)> {
-    let head = head.trim_end();
-    let Some(inner) = head.strip_suffix(')') else {
-        return Some((head, None));
+    let trimmed = head.trim_end();
+    let Some(inner) = trimmed.strip_suffix(')') else {
+        return Some((trimmed, None));
     };
     let Some((file, numbers)) = inner.rsplit_once('(') else {
-        return Some((head, None));
+        return Some((trimmed, None));
     };
     let (line, column) = numbers.split_once(',').unwrap_or((numbers, "1"));
     Some((file, Some((line.parse().ok()?, column.parse().ok()?))))
@@ -42,15 +42,15 @@ fn severity_and_code(tail: &str) -> Option<(Option<ToolSeverity>, &str, &str)> {
     if let Some(message) = rest.strip_prefix(": ") {
         return Some((*severity, "", message));
     }
-    let rest = rest.strip_prefix(' ')?;
-    let (code, message) = rest.split_once(':')?;
-    let code = code.trim_end();
-    let letters = code.chars().take_while(char::is_ascii_uppercase).count();
-    let digits = code.get(letters..)?;
+    let spaced = rest.strip_prefix(' ')?;
+    let (code, message) = spaced.split_once(':')?;
+    let name = code.trim_end();
+    let letters = name.chars().take_while(char::is_ascii_uppercase).count();
+    let digits = name.get(letters..)?;
     if letters == 0 || digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
         return None;
     }
-    Some((*severity, code, message.trim_start()))
+    Some((*severity, name, message.trim_start()))
 }
 
 fn diagnostic(line: &str) -> Option<Diagnostic<'_>> {
@@ -63,23 +63,23 @@ fn diagnostic(line: &str) -> Option<Diagnostic<'_>> {
         };
         let (file, position) = location(line.get(..at)?)?;
         return Some(Diagnostic {
+            code,
             file,
+            message,
             position,
             severity,
-            code,
-            message,
         });
     }
     None
 }
 
 fn checked<'input>(file: &str, files: &[&'input str]) -> Option<&'input str> {
-    let file = file.replace('\\', "/");
-    let file = file.strip_prefix("./").unwrap_or(&file);
+    let normalized = file.replace('\\', "/");
+    let relative = normalized.strip_prefix("./").unwrap_or(&normalized);
     files
         .iter()
         .copied()
-        .find(|f| file == *f || file.ends_with(&format!("/{f}")))
+        .find(|f| relative == *f || relative.ends_with(&format!("/{f}")))
 }
 
 /// Parses msvc syntax.
@@ -206,8 +206,8 @@ mod tests {
     fn a_foreign_file_is_dropped_and_fails_closed() {
         let text = "C:\\other\\c.h(2): error C2143: syntax error\n";
         assert!(parse(text, 2).err().is_some());
-        let actual = parse(&text.replace("error", "warning"), 0).expect("parsed");
-        assert!(actual.is_empty(), "{actual:?}");
+        let warnings = parse(&text.replace("error", "warning"), 0).expect("parsed");
+        assert!(warnings.is_empty(), "{warnings:?}");
     }
 
     #[test]

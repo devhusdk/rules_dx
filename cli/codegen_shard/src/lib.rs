@@ -420,13 +420,13 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].logical_path = path.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadPath { producer: _producer, path: _path, reason: _reason })),
+                matches!(validate(&shard), Err(Error::BadPath { .. })),
                 "logical path {path:?} must fail",
             );
             let mut shard_2 = sample();
             shard_2.entries[0].import_root = path.into();
             assert!(
-                matches!(validate(&shard_2), Err(Error::BadPath { producer: _producer, path: _path, reason: _reason })),
+                matches!(validate(&shard_2), Err(Error::BadPath { .. })),
                 "import root {path:?} must fail",
             );
         }
@@ -435,7 +435,7 @@ mod tests {
             let mut shard_3 = sample();
             shard_3.entries[0].exec_path = path.into();
             assert!(
-                matches!(validate(&shard_3), Err(Error::BadExecPath { producer: _producer, path: _path, reason: _reason })),
+                matches!(validate(&shard_3), Err(Error::BadExecPath { .. })),
                 "exec path {path:?} must fail",
             );
         }
@@ -546,7 +546,7 @@ mod tests {
         let mut shard = sample();
         shard.entries[0] = entry_with_replaces("src/beta.rs", "src", "beta", "", "src/beta.rs");
         assert!(
-            matches!(validate(&shard), Err(Error::BadReplaces { producer: _producer, path: _path, reason: _reason })),
+            matches!(validate(&shard), Err(Error::BadReplaces { .. })),
             "replaces without exec must fail",
         );
         let mut shard_2 = sample();
@@ -558,7 +558,7 @@ mod tests {
             "src/other.rs",
         );
         assert!(
-            matches!(validate(&shard_2), Err(Error::BadReplaces { producer: _producer, path: _path, reason: _reason })),
+            matches!(validate(&shard_2), Err(Error::BadReplaces { .. })),
             "cross-path replaces must fail",
         );
         for path in ["/src/a.rs", "src\\a.rs", "src/./a.rs"] {
@@ -566,7 +566,7 @@ mod tests {
             shard_3.entries[0] =
                 entry_with_replaces("src/beta.rs", "src", "beta", "result.lib.rs", path);
             assert!(
-                matches!(validate(&shard_3), Err(Error::BadReplaces { producer: _producer, path: _path, reason: _reason })),
+                matches!(validate(&shard_3), Err(Error::BadReplaces { .. })),
                 "replaces {path:?} must fail",
             );
         }

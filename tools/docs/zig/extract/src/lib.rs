@@ -130,12 +130,17 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
         args,
         &["--dump", "--sources", "--out", "--package", "--config"],
     )?;
+    let dump = flags.one("--dump")?;
+    let sources = flags.one("--sources")?;
+    let out = flags.one("--out")?;
+    let package = flags.one("--package")?;
+    let config = flags.optional("--config")?.unwrap_or_default();
     Ok(Options {
-        dump: flags.one("--dump")?,
-        sources: flags.one("--sources")?,
-        out: flags.one("--out")?,
-        package: flags.one("--package")?,
-        config: flags.optional("--config")?.unwrap_or_default(),
+        config,
+        dump,
+        out,
+        package,
+        sources,
     })
 }
 
@@ -181,10 +186,10 @@ pub fn convert(
         write!(text, ";config={config}").unwrap_or_default();
     }
     let context = Context {
-        package,
         config: text,
-        sources,
         files,
+        package,
+        sources,
     };
     let mut symbols = Vec::new();
     let mut visited = BTreeSet::new();

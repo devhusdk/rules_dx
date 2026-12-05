@@ -1635,7 +1635,7 @@ fn cell_errors_keep_their_sources() {
     let missing = dir.path().join("missing.json");
     let read = read_matrix(&missing.to_string_lossy()).expect_err("no matrix");
     assert!(
-        matches!(&read, CellError::Io(PathIoError::Read { path: _, source })
+        matches!(&read, CellError::Io(PathIoError::Read { source, .. })
             if source.kind() == io::ErrorKind::NotFound),
         "{read:?}"
     );
@@ -1659,7 +1659,7 @@ fn cell_errors_keep_their_sources() {
         panic!("not a stage error");
     };
     assert!(
-        matches!(inner.as_ref(), CellError::Copy { from: _, source }
+        matches!(inner.as_ref(), CellError::Copy { source, .. }
             if source.kind() == io::ErrorKind::NotFound),
         "{inner:?}"
     );
@@ -1670,7 +1670,7 @@ fn cell_errors_keep_their_sources() {
     let command =
         ran(&runner, Path::new("dx"), &["--version"], Path::new(".")).expect_err("command fails");
     assert!(
-        matches!(&command, CellError::Command { command: line, stderr: _, stdout: _ } if line == "dx --version"),
+        matches!(&command, CellError::Command { command: line, .. } if line == "dx --version"),
         "{command:?}"
     );
 
@@ -1682,7 +1682,7 @@ fn cell_errors_keep_their_sources() {
     assert!(
         matches!(
             write,
-            CellError::Io(PathIoError::Write { path: _, source: _ })
+            CellError::Io(PathIoError::Write { .. })
         ),
         "{write:?}"
     );

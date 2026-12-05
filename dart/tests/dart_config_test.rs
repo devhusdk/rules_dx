@@ -112,42 +112,17 @@ struct Server {
 }
 
 impl Server {
-    fn start(dart: &Path) -> Self {
-        let mut child = Command::new(dart)
-            .env_clear()
-            .env("DART_SUPPRESS_ANALYTICS", "true")
-            .args(["--suppress-analytics", "language-server"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn dart language-server");
-        let stdin = child.stdin.take().expect("stdin");
-        let stdout = BufReader::new(child.stdout.take().expect("stdout"));
-        Self {
-            child,
-            stdin,
-            stdout,
-        }
-    }
-
-    fn send(&mut self, message: &Value) {
-        let body = message.to_string();
-        write!(self.stdin, "Content-Length: {}\r\n\r\n{body}", body.len()).expect("send");
-        self.stdin.flush().expect("flush");
-    }
-
     fn receive(&mut self) -> Value {
         let mut length = 0usize;
         loop {
             let mut line = String::new();
             let read = self.stdout.read_line(&mut line).expect("read header");
             assert!(read > 0, "language server closed its output");
-            let line = line.trim();
-            if line.is_empty() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
                 break;
             }
-            if let Some(value) = line.strip_prefix("Content-Length:") {
+            if let Some(value) = trimmed.strip_prefix("Content-Length:") {
                 length = value.trim().parse().expect("content length");
             }
         }
@@ -169,6 +144,31 @@ impl Server {
             }
         }
     }
+
+    fn send(&mut self, message: &Value) {
+        let body = message.to_string();
+        write!(self.stdin, "Content-Length: {}\r\n\r\n{body}", body.len()).expect("send");
+        self.stdin.flush().expect("flush");
+    }
+
+    fn start(dart: &Path) -> Self {
+        let mut child = Command::new(dart)
+            .env_clear()
+            .env("DART_SUPPRESS_ANALYTICS", "true")
+            .args(["--suppress-analytics", "language-server"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn dart language-server");
+        let stdin = child.stdin.take().expect("stdin");
+        let stdout = BufReader::new(child.stdout.take().expect("stdout"));
+        Self {
+            child,
+            stdin,
+            stdout,
+        }
+    }
 }
 
 impl Drop for Server {
@@ -182,8 +182,8 @@ fn scratch(name: &str) -> PathBuf {
     let tmp = env::var("TEST_TMPDIR").unwrap_or_else(|_| "/tmp".into());
     let root = PathBuf::from(tmp).join(format!("dart_config_{}_{name}", process::id()));
     fs::create_dir_all(root.join("lib")).expect("mkdir");
-    let root = fs::canonicalize(root).expect("canonicalize");
-    dx_testing::without_verbatim(&root)
+    let canonical = fs::canonicalize(root).expect("canonicalize");
+    dx_testing::without_verbatim(&canonical)
 }
 
 fn project(name: &str, options: &str, source: &str) -> PathBuf {
@@ -275,7 +275,7 @@ fn codes(diagnostics: &[Value]) -> Set {
 fn options(extra: &[&str]) -> String {
     let mut text = config_text();
     for rule in extra {
-        text.push_str(&format!("    - {rule}\n"));
+        text.push_str(&["    - ", *rule, "\n"].concat());
     }
     text
 }
@@ -288,7 +288,7 @@ fn config_is_every_lint_of_the_pinned_analyzer_minus_the_documented_exclusions()
         .iter()
         .chain(UNSATISFIABLE)
         .chain(DROPPED)
-        .map(|(rule, _)| (*rule).to_owned())
+        .map(|&(rule, _)| rule.to_owned())
         .collect();
     let config = unique(config_rules(), "the config");
     assert_eq!(
@@ -334,7 +334,7 @@ fn config_has_no_incompatible_lints() {
 
 #[test]
 fn every_exclusion_is_incompatible_with_a_config_lint() {
-    for (rule, reason) in EXCLUDED {
+    for &(rule, reason) in EXCLUDED {
         let root = project(
             &format!("exclusion_{rule}"),
             &options(&[rule]),

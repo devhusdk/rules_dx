@@ -20,13 +20,13 @@ fn ty_diagnostic<'input>(
         return Err(missing(TOOL, "diagnostic", line));
     }
     let (line_no, column) = (line_text.parse::<u64>(), column_text.parse::<u64>());
-    let tail = tail
+    let after_space = tail
         .strip_prefix(' ')
         .ok_or_else(|| missing(TOOL, "diagnostic", line))?;
-    let (severity_text, rest) = tail
+    let (severity_text, after_severity) = after_space
         .split_once('[')
         .ok_or_else(|| missing(TOOL, "diagnostic", line))?;
-    let (rule, message) = rest
+    let (rule, message) = after_severity
         .split_once(']')
         .ok_or_else(|| missing(TOOL, "diagnostic", line))?;
     let severity = match severity_text {
@@ -34,25 +34,25 @@ fn ty_diagnostic<'input>(
         "warning" => ToolSeverity::Warning,
         _ => {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("unknown severity in {line:?}"),
+                tool: TOOL,
             });
         }
     };
-    let message = message.strip_prefix(' ').unwrap_or(message);
+    let text = message.strip_prefix(' ').unwrap_or(message);
     match (
         path.is_empty(),
         line_no,
         column,
         rule.is_empty(),
-        message.is_empty(),
+        text.is_empty(),
     ) {
-        (false, Ok(line_no), Ok(column), false, false) if line_no >= 1 && column >= 1 => {
-            Ok((path, line_no, column, severity, rule, message.to_owned()))
+        (false, Ok(row), Ok(col), false, false) if row >= 1 && col >= 1 => {
+            Ok((path, row, col, severity, rule, text.to_owned()))
         }
         _ => Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("malformed diagnostic: {line:?}"),
+            tool: TOOL,
         }),
     }
 }
@@ -123,11 +123,11 @@ mod tests {
                 None
             )
         );
-        let actual = &findings[0].finding.suggestions;
-        assert!(actual.is_empty(), "{actual:?}");
-        let actual =
+        let suggestions = &findings[0].finding.suggestions;
+        assert!(suggestions.is_empty(), "{suggestions:?}");
+        let clean =
             parse_ty(b"All checks passed!\n", Some(0i32), &["/s/dirty.py"]).expect("parsed");
-        assert!(actual.is_empty(), "{actual:?}");
+        assert!(clean.is_empty(), "{clean:?}");
         assert!(
             parse_ty(b"All checks passed!\n", Some(1i32), &["/s/dirty.py"])
                 .err()

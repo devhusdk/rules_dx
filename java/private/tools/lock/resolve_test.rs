@@ -29,11 +29,11 @@ mod tests {
     fn set_request(dir: &Path, check: bool) -> Request {
         let hub = dx_families::hub("maven").expect("maven is registered");
         Request {
-            dir: dir.to_owned(),
-            manifest: hub.manifest.clone(),
-            lock: hub.lock.clone().expect("lock"),
-            repositories: vec![repository()],
             check,
+            dir: dir.to_owned(),
+            lock: hub.lock.clone().expect("lock"),
+            manifest: hub.manifest.clone(),
+            repositories: vec![repository()],
         }
     }
 
@@ -43,8 +43,8 @@ mod tests {
         let request = set_request(dir.path(), false);
         fs::write(dir.path().join(&request.manifest), MANIFEST).expect("manifest");
         let tools = Tools {
-            java: runfile("DX_MAVEN_JAVA"),
             jar: runfile("DX_MAVEN_RESOLVER"),
+            java: runfile("DX_MAVEN_JAVA"),
         };
         assert_eq!(lock(&tools, &request), Ok(Outcome::Written));
         let lock_path = dir.path().join(&request.lock);
@@ -110,8 +110,8 @@ mod tests {
         let request = set_request(dir.path(), true);
         fs::write(dir.path().join(&request.manifest), MANIFEST).expect("manifest");
         let tools = Tools {
-            java: "/nonexistent/java".into(),
             jar: "/nonexistent/resolver.jar".into(),
+            java: "/nonexistent/java".into(),
         };
         assert_eq!(lock(&tools, &request), Ok(Outcome::Stale));
         let lock_path = dir.path().join(&request.lock);

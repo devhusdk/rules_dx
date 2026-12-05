@@ -84,8 +84,8 @@ mod tests {
     use super::*;
 
     fn command(args: &[&str]) -> Result<Vec<String>, String> {
-        let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
-        check_command(&args)
+        let owned: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+        check_command(&owned)
     }
 
     #[test]
@@ -119,10 +119,10 @@ mod tests {
         let dir = scratch("fresh");
         let lock = dir.join(LOCK);
         let record = |text: &'static str| {
-            let lock = lock.clone();
+            let lock_path = lock.clone();
             move || {
-                assert!(!lock.exists(), "the record starts without a lock");
-                fs::write(&lock, text).map_err(|error| error.to_string())
+                assert!(!lock_path.exists(), "the record starts without a lock");
+                fs::write(&lock_path, text).map_err(|error| error.to_string())
             }
         };
         fs::write(&lock, "old").expect("lock");

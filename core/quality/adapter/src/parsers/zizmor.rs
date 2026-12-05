@@ -83,8 +83,8 @@ pub fn parse_zizmor(
     }
     let entries: Vec<serde_json::Value> = serde_json::from_str(as_text(TOOL, stdout)?.trim())
         .map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: format!("stdout must be one JSON array ({err})"),
+            tool: TOOL,
         })?;
     let mut findings = Vec::with_capacity(entries.len());
     for entry in &entries {
@@ -199,7 +199,7 @@ mod tests {
         let err = parse_zizmor(DIRTY.as_bytes(), b"", Some(13i32), &["other.yml"])
             .expect_err("unknown file");
         assert!(
-            matches!(err, ParseError::UnknownFile { tool: _, path: _ }),
+            matches!(err, ParseError::UnknownFile { .. }),
             "{err}"
         );
     }

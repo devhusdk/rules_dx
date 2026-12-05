@@ -24,14 +24,14 @@ const FREE_LOCK_REASON: &str = "dx: free";
 /// The `State` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
-    /// The `Held` variant.
-    Held,
-    /// The `Free` variant.
-    Free,
-    /// The `Reclaimable` variant.
-    Reclaimable,
     /// The `External` variant.
     External,
+    /// The `Free` variant.
+    Free,
+    /// The `Held` variant.
+    Held,
+    /// The `Reclaimable` variant.
+    Reclaimable,
 }
 
 impl State {
@@ -48,6 +48,7 @@ impl State {
     }
 }
 
+#[derive(Clone)]
 enum Start {
     Create(String),
     Local,
@@ -182,8 +183,8 @@ impl BaseOwner {
     #[must_use]
     #[inline]
     pub fn slot(&self) -> Option<u32> {
-        match self {
-            Self::Slot(slot) => Some(*slot),
+        match *self {
+            Self::Slot(slot) => Some(slot),
             Self::Orphan => None,
         }
     }
@@ -367,7 +368,12 @@ pub(crate) fn holder_running(host: &dyn Host, record: &Record) -> bool {
     let Some(pid) = record.pid.filter(|pid| host.process_alive(*pid)) else {
         return false;
     };
-    let differs = |recorded: &Option<String>, current: Option<String>| matches!((recorded, current), (Some(old), Some(new)) if *old != new);
+    let differs = |recorded: &Option<String>, current: Option<String>| {
+        recorded
+            .as_deref()
+            .zip(current.as_deref())
+            .is_some_and(|(old, new)| old != new)
+    };
     !record.gone
         && !differs(&record.boot_id, host.boot_id())
         && !differs(&record.pid_start, host.process_start(pid))
@@ -384,8 +390,8 @@ fn holder_recent(host: &dyn Host, record: &Record) -> bool {
 }
 
 enum Hold {
-    Free,
     Alive,
+    Free,
     Reclaimable,
     Waiting(&'static str),
 }
@@ -536,8 +542,8 @@ fn resolve_start(pool: &Pool, branch: &str, create: Option<&str>) -> Result<Star
 }
 
 fn target_ref(start: &Start, branch: &str) -> String {
-    match start {
-        Start::Create(base) => base.clone(),
+    match start.clone() {
+        Start::Create(base) => base,
         Start::Local => branch.to_owned(),
         Start::Remote => format!("origin/{branch}"),
     }
@@ -628,10 +634,10 @@ fn reuse_held(
         .into_iter()
         .collect();
     Ok(Some(Added {
-        slot: record.slot,
+        base: None,
         path: pool.slot_path(record.slot),
         reused: true,
-        base: None,
+        slot: record.slot,
         warnings,
     }))
 }
@@ -765,8 +771,8 @@ pub(crate) fn lease_locked(
 enum Missed {
     Failed(WorktreeError),
     Unclean {
-        slot: u32,
         error: WorktreeError,
+        slot: u32,
         warnings: Vec<Warning>,
     },
 }
@@ -775,6 +781,253 @@ impl From<WorktreeError> for Missed {
     fn from(error: WorktreeError) -> Self {
         Self::Failed(error)
     }
+}
+
+fn held_branch(
+    pool: &Pool,
+    host: &dyn Host,
+    who: &Who,
+    request: &AddRequest,
+    record: &Record,
+    now: u64,
+    warnings: &mut Vec<Warning>,
+) -> Result<Option<Added>, Missed> {
+    let branch = request.branch.as_str();
+    let path = pool.slot_path(record.slot);
+    if record.held_by(who) {
+        warnings.extend(renew(pool, host, who, record, now)?);
+        return Ok(Some(Added {
+            base: None,
+            path,
+            reused: true,
+            slot: record.slot,
+            warnings: core::mem::take(warnings),
+        }));
+    }
+    if request.force {
+        if pool.busy(record.slot) {
+            return Err(busy_error(pool, record.slot).into());
+        }
+        let mut adopted = record.clone();
+        adopted.lease_to(who);
+        stamp(host, &mut adopted);
+        adopted.last_used = now;
+        pool.write(&adopted)?;
+        return Ok(Some(Added {
+            base: None,
+            path,
+            reused: true,
+            slot: record.slot,
+            warnings: core::mem::take(warnings),
+        }));
+    }
+    let held = hold(pool, host, record);
+    stop_check(host)?;
+    if !matches!(held, Hold::Reclaimable) {
+        let mut message = format!(
+            "branch {branch} is held by slot {} at {}, leased to {}",
+            record.slot,
+            path.display(),
+            describe_holder(pool, host, record)
+        );
+        if let Hold::Waiting(reason) = held {
+            message.push_str(&format!("; {reason}"));
+        }
+        message.push_str("; pick another branch or pass --force to take it over");
+        return Err(WorktreeError::refused("branch_held", &message).into());
+    }
+    Ok(None)
+}
+
+fn ensure_not_checked_out(
+    pool: &Pool,
+    branch: &str,
+    takeover: Option<&Record>,
+) -> Result<(), WorktreeError> {
+    for checkout in pool.checkouts()? {
+        if checkout.branch.as_deref() == Some(branch)
+            && !takeover
+                .is_some_and(|record| same_path(&checkout.path, &pool.slot_path(record.slot)))
+        {
+            return Err(WorktreeError::refused(
+                "branch_held",
+                &format!(
+                    "branch {branch} is checked out at {p}; cd {p} or pick another branch",
+                    p = checkout.path.display()
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+struct Choice<'life_a> {
+    guard: Option<File>,
+    record: Option<&'life_a Record>,
+    reclaimed: bool,
+}
+
+fn choose<'life_a>(
+    pool: &Pool,
+    host: &dyn Host,
+    records: &'life_a [Record],
+    branch: &str,
+    digest: Option<&str>,
+    skip: &[u32],
+    takeover: Option<&'life_a Record>,
+) -> Result<Choice<'life_a>, WorktreeError> {
+    let mut guard = None;
+    let mut free: Vec<&Record> = records
+        .iter()
+        .filter(|record| !record.held && !record.broken && !skip.contains(&record.slot))
+        .collect();
+    rank(&mut free, branch, digest);
+    let mut reclaimed = takeover.is_some();
+    let mut chosen = takeover;
+    if chosen.is_none() {
+        chosen = first_quiet(pool, &free, &mut guard)?;
+    }
+    if chosen.is_none() {
+        let mut candidates: Vec<&Record> = records
+            .iter()
+            .filter(|record| !skip.contains(&record.slot) && reclaimable(pool, host, record))
+            .collect();
+        stop_check(host)?;
+        rank(&mut candidates, branch, digest);
+        chosen = first_quiet(pool, &candidates, &mut guard)?;
+        reclaimed = chosen.is_some();
+    }
+    Ok(Choice {
+        guard,
+        record: chosen,
+        reclaimed,
+    })
+}
+
+fn stale_slots(records: &[Record], chosen: Option<&Record>, now: u64) -> Vec<u32> {
+    records
+        .iter()
+        .filter(|record| {
+            !record.held
+                && Some(record.slot) != chosen.map(|picked| picked.slot)
+                && (record.broken || now.saturating_sub(record.last_used) >= STALE_AFTER_SECS)
+        })
+        .map(|record| record.slot)
+        .collect()
+}
+
+fn delete_stale(pool: &Pool, host: &dyn Host, stale: &[u32]) {
+    let bases = if stale.is_empty() {
+        Vec::new()
+    } else {
+        scan_output_bases(&host.output_roots(&host.servers()))
+    };
+    for slot in stale {
+        drop(delete_slot(pool, host, *slot, &bases));
+    }
+}
+
+fn disk_pressure(
+    pool: &Pool,
+    host: &dyn Host,
+    branch: &str,
+    slot: u32,
+    reuse: Option<u32>,
+    lock: &ExclusiveLease,
+) -> Result<(bool, Option<Warning>), WorktreeError> {
+    let low = low_disk(host, &pool.base);
+    let low_now = low.is_some();
+    let mut warning = low.map(|found| reclaim_locked(pool, host, Some(slot), found, lock).warning);
+    if let Some(dropped) = make_room(pool, host, branch, reuse)? {
+        match warning.as_mut() {
+            Some(found) => {
+                found.message.push_str(&format!("; {dropped}"));
+            }
+            None => {
+                warning = Some(Warning {
+                    code: "disk_low",
+                    message: dropped,
+                });
+            }
+        }
+    }
+    Ok((low_now, warning))
+}
+
+fn holder_gone(host: &dyn Host, who: &Who) -> Option<Warning> {
+    if host.process_alive(who.pid) {
+        return None;
+    }
+    Some(Warning {
+        code: "holder_gone",
+        message: format!(
+            "holder pid {} is not running, so the slot can be reclaimed once its tree is clean and pushed; run add from the long-lived agent shell",
+            who.pid
+        ),
+    })
+}
+
+fn new_placeholder(
+    host: &dyn Host,
+    who: &Who,
+    request: &AddRequest,
+    slot: u32,
+    chosen: Option<&Record>,
+    now: u64,
+) -> Record {
+    let mut placeholder = Record {
+        agent: who.agent.clone(),
+        boot_id: None,
+        branch: Some(request.branch.clone()),
+        broken: false,
+        gone: false,
+        held: true,
+        last_branch: chosen.and_then(|record| record.branch.clone().or(record.last_branch.clone())),
+        last_used: now,
+        leased_at: now,
+        lock_digest: chosen.and_then(|record| record.lock_digest.clone()),
+        pid: Some(who.pid),
+        pid_start: None,
+        session: who.session.clone(),
+        slot,
+        stopped_at: None,
+        unclaimed: request.unclaimed,
+    };
+    stamp(host, &mut placeholder);
+    placeholder
+}
+
+fn free_failed_slot(pool: &Pool, slot: u32, placeholder: &Record) {
+    let path = pool.slot_path(slot);
+    let mut freed = placeholder.clone();
+    freed.free();
+    drop(pool.write(&freed));
+    drop(git::run(
+        &pool.main,
+        &[
+            OsStr::new("worktree"),
+            OsStr::new("lock"),
+            OsStr::new("--reason"),
+            OsStr::new(FREE_LOCK_REASON),
+            path.as_os_str(),
+        ],
+    ));
+}
+
+fn remove_fresh_slot(pool: &Pool, host: &dyn Host, slot: u32) {
+    let path = pool.slot_path(slot);
+    pool.remove(slot);
+    drop(git::run(
+        &pool.main,
+        &[
+            OsStr::new("worktree"),
+            OsStr::new("remove"),
+            OsStr::new("--force"),
+            path.as_os_str(),
+        ],
+    ));
+    let _removed = host.remove_tree(&path);
+    drop(git::run(&pool.main, &["worktree", "prune"]));
 }
 
 fn lease_once(
@@ -792,48 +1045,8 @@ fn lease_once(
     let records = pool.records();
     let mut takeover: Option<&Record> = None;
     if let Some(record) = held_on(&records, branch) {
-        let path = pool.slot_path(record.slot);
-        if record.held_by(who) {
-            warnings.extend(renew(pool, host, who, record, now)?);
-            return Ok(Added {
-                slot: record.slot,
-                path,
-                reused: true,
-                base: None,
-                warnings,
-            });
-        }
-        if request.force {
-            if pool.busy(record.slot) {
-                return Err(busy_error(pool, record.slot).into());
-            }
-            let mut adopted = record.clone();
-            adopted.lease_to(who);
-            stamp(host, &mut adopted);
-            adopted.last_used = now;
-            pool.write(&adopted)?;
-            return Ok(Added {
-                slot: record.slot,
-                path,
-                reused: true,
-                base: None,
-                warnings,
-            });
-        }
-        let held = hold(pool, host, record);
-        stop_check(host)?;
-        if !matches!(held, Hold::Reclaimable) {
-            let mut message = format!(
-                "branch {branch} is held by slot {} at {}, leased to {}",
-                record.slot,
-                path.display(),
-                describe_holder(pool, host, record)
-            );
-            if let Hold::Waiting(reason) = held {
-                message.push_str(&format!("; {reason}"));
-            }
-            message.push_str("; pick another branch or pass --force to take it over");
-            return Err(WorktreeError::refused("branch_held", &message).into());
+        if let Some(added) = held_branch(pool, host, who, request, record, now, &mut warnings)? {
+            return Ok(added);
         }
         takeover = Some(record);
     }
@@ -844,159 +1057,54 @@ fn lease_once(
             None => return Err(busy_error(pool, record.slot).into()),
         }
     }
-    for checkout in pool.checkouts()? {
-        if checkout.branch.as_deref() == Some(branch)
-            && !takeover
-                .is_some_and(|record| same_path(&checkout.path, &pool.slot_path(record.slot)))
-        {
-            return Err(WorktreeError::refused(
-                "branch_held",
-                &format!(
-                    "branch {branch} is checked out at {p}; cd {p} or pick another branch",
-                    p = checkout.path.display()
-                ),
-            )
-            .into());
-        }
-    }
+    ensure_not_checked_out(pool, branch, takeover)?;
     let start = resolve_start(pool, branch, request.create.as_deref())?;
     let target = target_ref(&start, branch);
     let digest = git::lock_digest(&pool.main, &target);
-    let mut free: Vec<&Record> = records
-        .iter()
-        .filter(|record| !record.held && !record.broken && !skip.contains(&record.slot))
-        .collect();
-    rank(&mut free, branch, digest.as_deref());
-    let mut reclaimed = takeover.is_some();
-    let mut chosen: Option<&Record> = takeover;
-    if chosen.is_none() {
-        chosen = first_quiet(pool, &free, &mut quiet)?;
+    let choice = choose(
+        pool,
+        host,
+        &records,
+        branch,
+        digest.as_deref(),
+        skip,
+        takeover,
+    )?;
+    if let Some(guard) = choice.guard {
+        quiet = Some(guard);
     }
-    if chosen.is_none() {
-        let mut candidates: Vec<&Record> = records
-            .iter()
-            .filter(|record| !skip.contains(&record.slot) && reclaimable(pool, host, record))
-            .collect();
-        stop_check(host)?;
-        rank(&mut candidates, branch, digest.as_deref());
-        chosen = first_quiet(pool, &candidates, &mut quiet)?;
-        reclaimed = chosen.is_some();
-    }
-    let stale: Vec<u32> = records
-        .iter()
-        .filter(|record| {
-            !record.held
-                && Some(record.slot) != chosen.map(|picked| picked.slot)
-                && (record.broken || now.saturating_sub(record.last_used) >= STALE_AFTER_SECS)
-        })
-        .map(|record| record.slot)
-        .collect();
+    let chosen = choice.record;
+    let reclaimed = choice.reclaimed;
+    let stale = stale_slots(&records, chosen, now);
     let slot = chosen.map_or_else(|| pool.next_slot(&records), |record| record.slot);
     let fresh = chosen.is_none();
     if fresh {
         quiet = pool.try_quiet(slot)?;
     }
     let _quiet = quiet;
-    let low = low_disk(host, &pool.base);
-    let low_now = low.is_some();
-    let mut reclaim_warning =
-        low.map(|low| reclaim_locked(pool, host, Some(slot), low, &lock).warning);
-    let reuse = chosen
-        .filter(|record| !record.held)
-        .map(|record| record.slot);
-    if let Some(dropped) = make_room(pool, host, branch, reuse)? {
-        match &mut reclaim_warning {
-            Some(warning) => {
-                warning.message.push_str(&format!("; {dropped}"));
-            }
-            None => {
-                reclaim_warning = Some(Warning {
-                    code: "disk_low",
-                    message: dropped,
-                });
-            }
-        }
-    }
-    warnings.extend(reclaim_warning);
-    if !host.process_alive(who.pid) {
-        warnings.push(Warning {
-            code: "holder_gone",
-            message: format!(
-                "holder pid {} is not running, so the slot can be reclaimed once its tree is clean and pushed; run add from the long-lived agent shell",
-                who.pid
-            ),
-        });
-    }
-    let mut placeholder = Record {
-        slot,
-        held: true,
-        branch: Some(branch.to_owned()),
-        last_branch: chosen.and_then(|record| record.branch.clone().or(record.last_branch.clone())),
-        session: who.session.clone(),
-        agent: who.agent.clone(),
-        pid: Some(who.pid),
-        pid_start: None,
-        boot_id: None,
-        gone: false,
-        stopped_at: None,
-        unclaimed: request.unclaimed,
-        broken: false,
-        leased_at: now,
-        last_used: now,
-        lock_digest: chosen.and_then(|record| record.lock_digest.clone()),
-    };
-    stamp(host, &mut placeholder);
+    let reuse = chosen.filter(|record| !record.held).map(|record| record.slot);
+    let (low_now, disk_warning) = disk_pressure(pool, host, branch, slot, reuse, &lock)?;
+    warnings.extend(disk_warning);
+    warnings.extend(holder_gone(host, who));
+    let placeholder = new_placeholder(host, who, request, slot, chosen, now);
     stop_check(host)?;
     if fresh {
         fs::create_dir_all(pool.slot_path(slot)).map_err(WorktreeError::from)?;
     }
     pool.write(&placeholder)?;
-    let bases = if stale.is_empty() {
-        Vec::new()
-    } else {
-        scan_output_bases(&host.output_roots(&host.servers()))
-    };
-    for slot in &stale {
-        drop(delete_slot(pool, host, *slot, &bases));
-    }
+    delete_stale(pool, host, &stale);
     drop(lock);
     let outcome = switch_slot(pool, host, slot, fresh, reclaimed, &start, branch, &target);
     let path = pool.slot_path(slot);
     if let Err(error) = outcome {
         if fresh {
-            pool.remove(slot);
-            drop(git::run(
-                &pool.main,
-                &[
-                    OsStr::new("worktree"),
-                    OsStr::new("remove"),
-                    OsStr::new("--force"),
-                    path.as_os_str(),
-                ],
-            ));
-            if host.remove_tree(&path) {
-            } else {
-                Default::default()
-            }
-            drop(git::run(&pool.main, &["worktree", "prune"]));
+            remove_fresh_slot(pool, host, slot);
         } else {
-            let mut freed = placeholder.clone();
-            freed.free();
-            drop(pool.write(&freed));
-            drop(git::run(
-                &pool.main,
-                &[
-                    OsStr::new("worktree"),
-                    OsStr::new("lock"),
-                    OsStr::new("--reason"),
-                    OsStr::new(FREE_LOCK_REASON),
-                    path.as_os_str(),
-                ],
-            ));
+            free_failed_slot(pool, slot, &placeholder);
             if takeover.is_none() && error.code == SLOT_UNCLEAN {
                 return Err(Missed::Unclean {
-                    slot,
                     error,
+                    slot,
                     warnings,
                 });
             }
@@ -1008,13 +1116,13 @@ fn lease_once(
     pool.write(&record)?;
     delete_surplus(pool, host, slot, low_now);
     Ok(Added {
-        slot,
-        path,
-        reused: false,
         base: match start {
             Start::Create(base) => Some(base),
             Start::Local | Start::Remote => None,
         },
+        path,
+        reused: false,
+        slot,
         warnings,
     })
 }
@@ -1054,7 +1162,7 @@ fn make_room(
     branch: &str,
     reuse: Option<u32>,
 ) -> Result<Option<String>, WorktreeError> {
-    let full = |space: Option<DiskSpace>| space.filter(|space| super::disk::is_full(space.free));
+    let full = |space: Option<DiskSpace>| space.filter(|found| super::disk::is_full(found.free));
     let Some(mut space) = full(host.disk_space(&pool.base)) else {
         return Ok(None);
     };
@@ -1071,7 +1179,7 @@ fn make_room(
             if let Some(still) = full(after) {
                 space = still
             } else {
-                let free = after.map_or_else(|| "unknown".to_owned(), |after| size(after.free));
+                let free = after.map_or_else(|| "unknown".to_owned(), |found| size(found.free));
                 return Ok(Some(format!(
                     "disk full: {} free; removed the output bases of slot {slot}, which this lease reuses; {free} free now",
                     size(space.free)
@@ -1134,10 +1242,10 @@ fn switch_slot(
         let _unused6 = git::run(&path, &["reset", "--hard", "--quiet"])?;
         clean_slot(host, &path)?;
     }
-    let _unused7 = match start {
+    let _unused7 = match start.clone() {
         Start::Create(base) => git::run(
             &path,
-            &["switch", "--quiet", "-c", branch, "--no-track", base],
+            &["switch", "--quiet", "-c", branch, "--no-track", base.as_str()],
         )?,
         Start::Local => git::run(&path, &["switch", "--quiet", branch])?,
         Start::Remote => git::run(
@@ -1285,22 +1393,22 @@ fn orphan_record(pool: &Pool, slot: u32) -> Option<Record> {
         .into_iter()
         .find(|checkout| same_path(&checkout.path, &path))?;
     Some(Record {
-        slot,
-        held: true,
-        branch: checkout.branch,
-        last_branch: None,
-        session: None,
         agent: None,
+        boot_id: None,
+        branch: checkout.branch,
+        broken: false,
+        gone: false,
+        held: true,
+        last_branch: None,
+        last_used: 0,
+        leased_at: 0,
+        lock_digest: None,
         pid: None,
         pid_start: None,
-        boot_id: None,
-        gone: false,
+        session: None,
+        slot,
         stopped_at: None,
         unclaimed: false,
-        broken: false,
-        leased_at: 0,
-        last_used: 0,
-        lock_digest: None,
     })
 }
 
@@ -1316,13 +1424,36 @@ fn gone_slot(pool: &Pool, slot: u32, path: PathBuf, branch: Option<String>) -> R
     ));
     drop(git::run(&pool.main, &["worktree", "prune"]));
     Released {
-        slot: Some(slot),
-        path,
-        branch,
         already_free: true,
+        branch,
+        path,
         removed: false,
+        slot: Some(slot),
         warnings: Vec::new(),
     }
+}
+
+fn ensure_pushed(host: &dyn Host, slot: u32, slot_path: &Path) -> Result<(), WorktreeError> {
+    if git::dirty(slot_path, &|| host.interrupted())? {
+        return Err(WorktreeError::refused(
+            "dirty_slot",
+            &format!(
+                "slot {slot} at {} has uncommitted changes; commit them or pass --force",
+                slot_path.display()
+            ),
+        ));
+    }
+    let ahead = git::unpushed(slot_path, &|| host.interrupted())?;
+    if ahead > 0 {
+        return Err(WorktreeError::refused(
+            "unpushed_commits",
+            &format!(
+                "slot {slot} at {} has {ahead} commit(s) on no remote; push them or pass --force",
+                slot_path.display()
+            ),
+        ));
+    }
+    Ok(())
 }
 
 fn release_locked(
@@ -1360,11 +1491,11 @@ fn release_locked(
     }
     if !record.held {
         return Ok(Released {
-            slot: Some(slot),
-            path: slot_path,
-            branch: None,
             already_free: true,
+            branch: None,
+            path: slot_path,
             removed: false,
+            slot: Some(slot),
             warnings: Vec::new(),
         });
     }
@@ -1387,25 +1518,7 @@ fn release_locked(
         ));
     }
     if !force {
-        if git::dirty(&slot_path, &|| host.interrupted())? {
-            return Err(WorktreeError::refused(
-                "dirty_slot",
-                &format!(
-                    "slot {slot} at {} has uncommitted changes; commit them or pass --force",
-                    slot_path.display()
-                ),
-            ));
-        }
-        let ahead = git::unpushed(&slot_path, &|| host.interrupted())?;
-        if ahead > 0 {
-            return Err(WorktreeError::refused(
-                "unpushed_commits",
-                &format!(
-                    "slot {slot} at {} has {ahead} commit(s) on no remote; push them or pass --force",
-                    slot_path.display()
-                ),
-            ));
-        }
+        ensure_pushed(host, slot, &slot_path)?;
     }
     let _unused10 = stop_server(host, &slot_path);
     stop_check(host)?;
@@ -1426,11 +1539,11 @@ fn release_locked(
     freed.last_used = host.now();
     pool.write(&freed)?;
     Ok(Released {
-        slot: Some(slot),
-        path: slot_path,
-        branch: record.branch,
         already_free: false,
+        branch: record.branch,
+        path: slot_path,
         removed: false,
+        slot: Some(slot),
         warnings: Vec::new(),
     })
 }
@@ -1541,11 +1654,11 @@ fn release_external(
         ));
     }
     Ok(Released {
-        slot: None,
-        path: checkout.path,
-        branch: checkout.branch,
         already_free: false,
+        branch: checkout.branch,
+        path: checkout.path,
         removed: true,
+        slot: None,
         warnings: Vec::new(),
     })
 }
@@ -1561,7 +1674,7 @@ fn external_plan_reason(
         return Some(reason);
     }
     let path = &checkout.path;
-    let merged = || base.is_some_and(|base| git::is_ancestor(path, "HEAD", base));
+    let merged = || base.is_some_and(|reference| git::is_ancestor(path, "HEAD", reference));
     match checkout.branch.as_deref() {
         Some(branch) => {
             if !git::tracks_own_remote(&pool.main, branch) {
@@ -1649,17 +1762,7 @@ pub(crate) fn stop_server(host: &dyn Host, path: &Path) -> bool {
 /// # Errors
 /// Returns an error when the operation fails.
 #[inline]
-pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, WorktreeError> {
-    let _unused14 = pool.forget_missing();
-    let servers = host.servers();
-    let bases = if disk {
-        scan_output_bases(&host.output_roots(&servers))
-    } else {
-        Vec::new()
-    };
-    let mut rows = Vec::new();
-    let mut slot_disk = 0;
-    let records = pool.records();
+fn prunable_slots(pool: &Pool, host: &dyn Host, records: &[Record], disk: bool) -> Vec<u32> {
     let now = host.now();
     let mut prunable: Vec<u32> = records
         .iter()
@@ -1670,14 +1773,14 @@ pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, Worktre
         let surplus = surplus_slots(
             pool,
             host,
-            &records,
+            records,
             &SurplusLimit {
                 keep: 0,
+                low_disk: false,
                 total: records
                     .iter()
                     .filter(|record| !record.broken && !prunable.contains(&record.slot))
                     .count(),
-                low_disk: false,
             },
         );
         for number in surplus {
@@ -1686,6 +1789,20 @@ pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, Worktre
             }
         }
     }
+    prunable
+}
+
+fn slot_rows(
+    pool: &Pool,
+    host: &dyn Host,
+    records: Vec<Record>,
+    prunable: &[u32],
+    servers: &[Server],
+    bases: &[OutputBase],
+    disk: bool,
+) -> Result<(Vec<Row>, u64), WorktreeError> {
+    let mut rows = Vec::new();
+    let mut slot_disk = 0;
     for record in records {
         let path = pool.slot_path(record.slot);
         let busy = pool.busy(record.slot);
@@ -1709,22 +1826,35 @@ pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, Worktre
             None
         };
         slot_disk += disk_bytes.unwrap_or(0);
+        let branch = git::current_branch(&path).or(record.branch.clone());
+        let server = server_in(servers, &path);
+        let is_prunable = prunable.contains(&record.slot);
         rows.push(Row {
-            slot: Some(record.slot),
-            branch: git::current_branch(&path).or(record.branch.clone()),
+            branch,
+            busy,
+            disk_bytes,
             holder: record.holder(matches!(held, Hold::Alive)),
-            state,
+            path,
+            prunable: is_prunable,
             reason: match held {
                 Hold::Waiting(reason) => Some(reason),
                 Hold::Free | Hold::Alive | Hold::Reclaimable => None,
             },
-            server: server_in(&servers, &path),
-            busy,
-            disk_bytes,
-            prunable: prunable.contains(&record.slot),
-            path,
+            server,
+            slot: Some(record.slot),
+            state,
         });
     }
+    Ok((rows, slot_disk))
+}
+
+fn external_rows(
+    pool: &Pool,
+    host: &dyn Host,
+    servers: &[Server],
+    disk: bool,
+) -> Result<Vec<Row>, WorktreeError> {
+    let mut rows = Vec::new();
     for checkout in pool.checkouts()? {
         if same_path(&checkout.path, &pool.main) || pool.slot_of(&checkout.path).is_some() {
             continue;
@@ -1734,30 +1864,48 @@ pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, Worktre
         } else {
             None
         };
+        let server = server_in(servers, &checkout.path);
         rows.push(Row {
-            slot: None,
             branch: checkout.branch.clone(),
-            holder: None,
-            state: State::External,
-            reason: None,
-            server: server_in(&servers, &checkout.path),
             busy: false,
             disk_bytes,
-            prunable: false,
+            holder: None,
             path: checkout.path,
+            prunable: false,
+            reason: None,
+            server,
+            slot: None,
+            state: State::External,
         });
     }
+    Ok(rows)
+}
+
+pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, WorktreeError> {
+    let _unused14 = pool.forget_missing();
+    let servers = host.servers();
+    let bases = if disk {
+        scan_output_bases(&host.output_roots(&servers))
+    } else {
+        Vec::new()
+    };
+    let records = pool.records();
+    let prunable = prunable_slots(pool, host, &records, disk);
+    let (mut rows, slot_disk) = slot_rows(
+        pool, host, records, &prunable, &servers, &bases, disk,
+    )?;
+    rows.extend(external_rows(pool, host, &servers, disk)?);
     let disk_cache_bytes = if disk {
         Some(disk_cache_bytes(host)?)
     } else {
         None
     };
     Ok(Listing {
+        disk_bytes: disk.then_some(slot_disk),
+        disk_cache_bytes,
         rows,
         servers: servers.len() as u64,
         servers_rss_bytes: servers.iter().map(|server| server.rss_bytes).sum(),
-        disk_bytes: disk.then_some(slot_disk),
-        disk_cache_bytes,
     })
 }
 
@@ -1908,17 +2056,13 @@ fn free_slot_bases<'life_a>(
         .collect()
 }
 
-pub(crate) fn prune_plan(
+fn plan_slots(
     pool: &Pool,
     host: &dyn Host,
-    trigger: Trigger,
-) -> Result<PrunePlan, WorktreeError> {
-    let _unused16 = pool.forget_missing();
-    let now = host.now();
-    let servers = host.servers();
-    let roots = host.output_roots(&servers);
-    let bases = scan_output_bases(&roots);
-    let mut plan = PrunePlan::default();
+    bases: &[OutputBase],
+    now: u64,
+) -> Result<Vec<PruneSlot>, WorktreeError> {
+    let mut slots = Vec::new();
     for record in pool.records() {
         let idle = now.saturating_sub(record.last_used);
         if record.held || (!record.broken && idle < STALE_AFTER_SECS) {
@@ -1932,24 +2076,33 @@ pub(crate) fn prune_plan(
         {
             bytes += measure(host, &base.dir)?;
         }
-        plan.slots.push(PruneSlot {
-            slot: record.slot,
-            path,
-            idle_days: idle / 86_400,
+        slots.push(PruneSlot {
             bytes,
+            idle_days: idle / 86_400,
+            path,
+            slot: record.slot,
         });
     }
-    let default = git::default_base(&pool.main).ok();
+    Ok(slots)
+}
+
+fn plan_externals(
+    pool: &Pool,
+    host: &dyn Host,
+    servers: &[Server],
+    bases: &[OutputBase],
+    default: Option<&str>,
+) -> Result<(Vec<PruneExternal>, Vec<PruneKept>), WorktreeError> {
+    let mut externals = Vec::new();
+    let mut kept = Vec::new();
     for checkout in pool.checkouts().unwrap_or_default() {
         if same_path(&checkout.path, &pool.main) || pool.slot_of(&checkout.path).is_some() {
             continue;
         }
-        if let Some(reason) =
-            external_plan_reason(pool, host, &checkout, default.as_deref(), &servers)
-        {
-            plan.kept_externals.push(PruneKept {
-                path: checkout.path,
+        if let Some(reason) = external_plan_reason(pool, host, &checkout, default, servers) {
+            kept.push(PruneKept {
                 branch: checkout.branch,
+                path: checkout.path,
                 reason,
             });
             continue;
@@ -1961,50 +2114,79 @@ pub(crate) fn prune_plan(
         {
             bytes += measure(host, &base.dir)?;
         }
-        plan.externals.push(PruneExternal {
-            path: checkout.path,
+        externals.push(PruneExternal {
             branch: checkout.branch,
             bytes,
+            path: checkout.path,
         });
     }
-    for base in &bases {
+    Ok((externals, kept))
+}
+
+fn plan_orphans(
+    host: &dyn Host,
+    servers: &[Server],
+    bases: &[OutputBase],
+) -> Result<(Vec<PruneBase>, Vec<PruneKeptBase>), WorktreeError> {
+    let mut orphans = Vec::new();
+    let mut kept = Vec::new();
+    for base in bases {
         if base.workspace.exists() {
             continue;
         }
-        if base_in_use(&servers, base) {
-            plan.kept_bases.push(PruneKeptBase {
+        if base_in_use(servers, base) {
+            kept.push(PruneKeptBase {
                 dir: base.dir.clone(),
-                workspace: base.workspace.clone(),
                 owner: BaseOwner::Orphan,
                 reason: "server",
+                workspace: base.workspace.clone(),
             });
             continue;
         }
-        plan.bases.push(PruneBase {
-            dir: base.dir.clone(),
-            workspace: base.workspace.clone(),
+        orphans.push(PruneBase {
             bytes: measure(host, &base.dir)?,
+            dir: base.dir.clone(),
             owner: BaseOwner::Orphan,
+            workspace: base.workspace.clone(),
         });
     }
-    plan.downloads = stale_downloads(host, &roots, now)?;
-    let listed = free_slot_bases(pool, host, &bases, trigger, |record| {
-        plan.slots.iter().any(|slot| slot.slot == record.slot)
-    });
-    for (slot, owned) in listed {
+    Ok((orphans, kept))
+}
+
+fn plan_listed(
+    pool: &Pool,
+    host: &dyn Host,
+    bases: &[OutputBase],
+    trigger: Trigger,
+    slots: &[PruneSlot],
+) -> Result<Vec<PruneBase>, WorktreeError> {
+    let mut listed_bases = Vec::new();
+    for (slot, owned) in free_slot_bases(pool, host, bases, trigger, |record| {
+        slots.iter().any(|planned| planned.slot == record.slot)
+    }) {
         for base in owned {
-            plan.bases.push(PruneBase {
-                dir: base.dir.clone(),
-                workspace: base.workspace.clone(),
+            listed_bases.push(PruneBase {
                 bytes: measure(host, &base.dir)?,
+                dir: base.dir.clone(),
                 owner: BaseOwner::Slot(slot),
+                workspace: base.workspace.clone(),
             });
         }
     }
+    Ok(listed_bases)
+}
+
+fn plan_caches(
+    pool: &Pool,
+    host: &dyn Host,
+    trigger: Trigger,
+    slots: &[PruneSlot],
+) -> Result<Vec<PruneCache>, WorktreeError> {
+    let mut caches = Vec::new();
     let mut free: Vec<Record> = pool
         .records()
         .into_iter()
-        .filter(|record| !record.held && !plan.slots.iter().any(|slot| slot.slot == record.slot))
+        .filter(|record| !record.held && !slots.iter().any(|slot| slot.slot == record.slot))
         .collect();
     free.sort_by_key(|record| (record.last_used, record.slot));
     for record in free {
@@ -2012,14 +2194,43 @@ pub(crate) fn prune_plan(
             if trigger == Trigger::LowDisk && !disk_low(host, &path) {
                 continue;
             }
-            plan.caches.push(PruneCache {
-                slot: record.slot,
+            caches.push(PruneCache {
                 bytes: measure(host, &path)?,
                 path,
+                slot: record.slot,
             });
         }
     }
-    Ok(plan)
+    Ok(caches)
+}
+
+pub(crate) fn prune_plan(
+    pool: &Pool,
+    host: &dyn Host,
+    trigger: Trigger,
+) -> Result<PrunePlan, WorktreeError> {
+    let _unused16 = pool.forget_missing();
+    let now = host.now();
+    let servers = host.servers();
+    let roots = host.output_roots(&servers);
+    let bases = scan_output_bases(&roots);
+    let slots = plan_slots(pool, host, &bases, now)?;
+    let default = git::default_base(&pool.main).ok();
+    let (externals, kept_externals) =
+        plan_externals(pool, host, &servers, &bases, default.as_deref())?;
+    let (mut base_rows, kept_bases) = plan_orphans(host, &servers, &bases)?;
+    let downloads = stale_downloads(host, &roots, now)?;
+    base_rows.extend(plan_listed(pool, host, &bases, trigger, &slots)?);
+    let caches = plan_caches(pool, host, trigger, &slots)?;
+    Ok(PrunePlan {
+        bases: base_rows,
+        caches,
+        downloads,
+        externals,
+        kept_bases,
+        kept_externals,
+        slots,
+    })
 }
 
 fn base_in_use(servers: &[Server], base: &OutputBase) -> bool {
@@ -2031,15 +2242,14 @@ fn base_in_use(servers: &[Server], base: &OutputBase) -> bool {
     })
 }
 
-pub(crate) fn prune_apply(
+fn apply_slots(
     pool: &Pool,
     host: &dyn Host,
     plan: &PrunePlan,
-    _lock: &ExclusiveLease,
-) -> Result<Applied, WorktreeError> {
-    let bases = scan_output_bases(&host.output_roots(&host.servers()));
+    bases: &[OutputBase],
+    skipped: &mut Vec<PruneKeptBase>,
+) -> Result<Vec<PruneSkippedSlot>, WorktreeError> {
     let mut skipped_slots = Vec::new();
-    let mut skipped = Vec::new();
     for slot in &plan.slots {
         stop_check(host)?;
         let Some(record) = pool.record(slot.slot) else {
@@ -2047,26 +2257,35 @@ pub(crate) fn prune_apply(
         };
         let left = if record.held {
             Leftover {
-                slot: Some("held"),
                 bases: Vec::new(),
+                slot: Some("held"),
             }
         } else {
-            delete_slot(pool, host, slot.slot, &bases)?
+            delete_slot(pool, host, slot.slot, bases)?
         };
         if let Some(reason) = left.slot {
             skipped_slots.push(PruneSkippedSlot {
-                slot: slot.slot,
                 path: slot.path.clone(),
                 reason,
+                slot: slot.slot,
             });
         }
         skipped.extend(left.bases.into_iter().map(|base| PruneKeptBase {
             dir: base.dir,
-            workspace: base.workspace,
             owner: BaseOwner::Orphan,
             reason: "busy",
+            workspace: base.workspace,
         }));
     }
+    Ok(skipped_slots)
+}
+
+fn apply_externals(
+    pool: &Pool,
+    host: &dyn Host,
+    plan: &PrunePlan,
+    bases: &[OutputBase],
+) -> Result<Vec<PruneKept>, WorktreeError> {
     let servers = host.servers();
     let mut kept = Vec::new();
     for external in &plan.externals {
@@ -2076,27 +2295,36 @@ pub(crate) fn prune_apply(
         stop_check(host)?;
         if let Some(reason) = external_keep_reason(host, &checkout, &servers) {
             kept.push(PruneKept {
-                path: checkout.path,
                 branch: checkout.branch,
+                path: checkout.path,
                 reason,
             });
             continue;
         }
-        if !remove_external(pool, host, &external.path, &bases)? {
+        if !remove_external(pool, host, &external.path, bases)? {
             kept.push(PruneKept {
-                path: checkout.path,
                 branch: checkout.branch,
+                path: checkout.path,
                 reason: "busy",
             });
         }
     }
+    Ok(kept)
+}
+
+fn apply_bases(
+    pool: &Pool,
+    host: &dyn Host,
+    plan: &PrunePlan,
+    skipped: &mut Vec<PruneKeptBase>,
+) -> Result<(), WorktreeError> {
     for base in &plan.bases {
         stop_check(host)?;
         let skip = |reason| PruneKeptBase {
             dir: base.dir.clone(),
-            workspace: base.workspace.clone(),
             owner: base.owner.clone(),
             reason,
+            workspace: base.workspace.clone(),
         };
         if let Some(slot) = base.owner.slot() {
             if pool.record(slot).is_none_or(|record| record.held) {
@@ -2117,6 +2345,14 @@ pub(crate) fn prune_apply(
             skipped.push(skip("busy"));
         }
     }
+    Ok(())
+}
+
+fn apply_caches(
+    pool: &Pool,
+    host: &dyn Host,
+    plan: &PrunePlan,
+) -> Result<Vec<PruneSkippedCache>, WorktreeError> {
     let mut skipped_caches = Vec::new();
     for cache in &plan.caches {
         stop_check(host)?;
@@ -2129,12 +2365,16 @@ pub(crate) fn prune_apply(
         };
         if let Some(reason) = reason {
             skipped_caches.push(PruneSkippedCache {
-                slot: cache.slot,
                 path: cache.path.clone(),
                 reason,
+                slot: cache.slot,
             });
         }
     }
+    Ok(skipped_caches)
+}
+
+fn apply_downloads(host: &dyn Host, plan: &PrunePlan) -> Result<Vec<PathBuf>, WorktreeError> {
     let mut used_downloads = Vec::new();
     for entry in plan
         .downloads
@@ -2146,11 +2386,27 @@ pub(crate) fn prune_apply(
             used_downloads.push(entry.dir.clone());
         }
     }
+    Ok(used_downloads)
+}
+
+pub(crate) fn prune_apply(
+    pool: &Pool,
+    host: &dyn Host,
+    plan: &PrunePlan,
+    _lock: &ExclusiveLease,
+) -> Result<Applied, WorktreeError> {
+    let bases = scan_output_bases(&host.output_roots(&host.servers()));
+    let mut skipped = Vec::new();
+    let skipped_slots = apply_slots(pool, host, plan, &bases, &mut skipped)?;
+    let kept = apply_externals(pool, host, plan, &bases)?;
+    apply_bases(pool, host, plan, &mut skipped)?;
+    let skipped_caches = apply_caches(pool, host, plan)?;
+    let used_downloads = apply_downloads(host, plan)?;
     Ok(Applied {
         kept,
-        skipped_slots,
         skipped_bases: skipped,
         skipped_caches,
+        skipped_slots,
         used_downloads,
     })
 }
@@ -2174,8 +2430,8 @@ fn stale_downloads(
                 group.entries.push(entry);
             }
             None => groups.push(PruneDownloads {
-                cache: entry.cache.clone(),
                 bytes: entry.bytes,
+                cache: entry.cache.clone(),
                 entries: vec![entry],
             }),
         }
@@ -2224,7 +2480,7 @@ fn low_disk_reading(
                     .filter(|space| is_low(*space))
                     .map(|space| (root, space))
             })
-            .min_by_key(|(_, space)| space.free)
+            .min_by_key(|found| found.1.free)
     };
     if lowest(host.config_output_roots()).is_none() {
         return (Some(space), None);
@@ -2244,9 +2500,9 @@ pub(crate) fn reclaim(pool: &Pool, host: &dyn Host, keep: Option<u32>) -> Option
     match reclaim_if_low(pool, host, keep) {
         Ok(reclaimed) => reclaimed,
         Err(error) => Some(Reclaim {
-            warning: reclaim_failed(&error),
             removed: false,
             skipped: false,
+            warning: reclaim_failed(&error),
         }),
     }
 }
@@ -2374,12 +2630,12 @@ fn reclaim_host_wide(
         message.push_str("; run dx worktree prune --apply");
     }
     Reclaim {
+        removed: reclaimed,
+        skipped: !kept.is_empty(),
         warning: Warning {
             code: "disk_low",
             message,
         },
-        removed: reclaimed,
-        skipped: !kept.is_empty(),
     }
 }
 
@@ -2418,8 +2674,8 @@ fn delete_slot(
 ) -> Result<Leftover, WorktreeError> {
     let Ok(Some(_quiet)) = pool.try_quiet(slot) else {
         return Ok(Leftover {
-            slot: Some("busy"),
             bases: Vec::new(),
+            slot: Some("busy"),
         });
     };
     let path = pool.slot_path(slot);
@@ -2427,14 +2683,14 @@ fn delete_slot(
     if gone {
         pool.remove(slot);
         return Ok(Leftover {
-            slot: None,
             bases: stuck,
+            slot: None,
         });
     }
     mark_broken(pool, slot);
     Ok(Leftover {
-        slot: Some("busy"),
         bases: Vec::new(),
+        slot: Some("busy"),
     })
 }
 

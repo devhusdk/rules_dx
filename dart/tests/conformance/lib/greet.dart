@@ -1,2 +1,2 @@
 /// Returns the greeting for [name].
-String greet(String name) => 'hello $name';
+String greet(final String name) => 'hello $name';

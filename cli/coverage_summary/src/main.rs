@@ -8,9 +8,6 @@ use std::process::ExitCode;
 use clap::Parser;
 use dx_coverage_summary::{Inputs, PROFILE_IDS, Run, render};
 
-#[cfg(test)]
-mod main_tests;
-
 #[derive(Debug, Parser)]
 #[command(
     name = "coverage_summary",
@@ -105,3 +102,6 @@ fn main() -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+mod main_tests;

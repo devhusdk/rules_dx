@@ -190,12 +190,12 @@ fn a_bumped_override_flags_the_patches_its_version_fixes() {
     let flagged_checked = released_in_bumps(&unchanged, root, root, &current).expect("checked");
     assert_eq!(
         flagged_checked,
-        [] as [(dx_update::patch_fix::Patch, std::string::String); 0]
+        [] as [(dx_update::patch_fix::Patch, alloc::string::String); 0]
     );
     assert!(unchanged.seen.borrow().is_empty());
     fs::remove_file(root.join(patch_fix::UPSTREAM_SCRIPT)).expect("rm");
     assert_eq!(
         released_in_bumps(&unchanged, root, root, MODULE_TEXT).expect("off"),
-        [] as [(dx_update::patch_fix::Patch, std::string::String); 0]
+        [] as [(dx_update::patch_fix::Patch, alloc::string::String); 0]
     );
 }

@@ -1,340 +1,5 @@
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::args::parser;
-    use clap::error::ErrorKind;
-    use core::iter;
-
-    fn kind_of(words: &[&str]) -> ErrorKind {
-        Cli::try_parse_from(
-            iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
-        )
-        .err()
-        .map_or(ErrorKind::UnknownArgument, |error| error.kind())
-    }
-
-    #[test]
-    fn every_grammar_index_names_its_own_command() {
-        use clap::{CommandFactory as _, ValueEnum as _};
-        let cli = Cli::command();
-        for (index, command) in super::super::command::Command::value_variants()
-            .iter()
-            .enumerate()
-        {
-            assert_eq!(COMMANDS[index].command, *command, "index {index}");
-            assert_eq!(
-                subcommand_args(*command).get_name(),
-                command.name(),
-                "{command:?} grammar index"
-            );
-            let sub = cli
-                .find_subcommand(command.name())
-                .unwrap_or_else(|| panic!("{command:?} has a subcommand"));
-            assert_eq!(
-                sub.get_about().map(ToString::to_string).as_deref(),
-                Some(command.describe()),
-                "{command:?} about"
-            );
-        }
-    }
-
-    #[test]
-    fn takes_app_args_holds_for_run_and_deploy_only() {
-        use super::super::command::Command;
-        use clap::ValueEnum as _;
-        for command in Command::value_variants() {
-            assert_eq!(
-                takes_app_args(*command),
-                matches!(command, Command::Run | Command::Deploy),
-                "{command:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn bazel_option_parses_only_under_run() {
-        let parses = |words: &[&str]| {
-            Cli::try_parse_from(
-                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
-            )
-            .is_ok()
-        };
-        assert!(parses(&["run", "--bazel-option=--jobs=4", "//a"]));
-        assert!(parses(&["run", "--bazel-option", "--config=ci", "//a"]));
-        for command in ["build", "test", "deploy", "watch", "lint"] {
-            assert!(!parses(&[command, "--bazel-option=--jobs=4"]), "{command}");
-        }
-    }
-
-    #[test]
-    fn the_grammar_rejects_conflicting_value_types() {
-        for words in [
-            vec!["build", "--debug", "--release"],
-            vec!["build", "--release", "--debug"],
-        ] {
-            assert_eq!(
-                kind_of(&words),
-                ErrorKind::ArgumentConflict,
-                "words: {words:?}"
-            );
-        }
-        for words in [
-            vec!["lint", "--report=sarif"],
-            vec!["docs", "--serve", "--port=0"],
-            vec!["docs", "--serve", "--port=notanumber"],
-            vec!["docs", "--serve", "--host="],
-        ] {
-            assert_eq!(
-                kind_of(&words),
-                ErrorKind::ValueValidation,
-                "words: {words:?}"
-            );
-        }
-        for words in [
-            vec!["build", "--debug"],
-            vec!["build", "--release"],
-            vec!["lint", "--verbose"],
-            vec!["lint", "--report=sarif=out.sarif"],
-            vec!["docs", "--serve", "--port=1"],
-            vec!["docs", "--serve", "--port=65535"],
-            vec!["docs", "--serve", "--host=example.test"],
-        ] {
-            assert_eq!(
-                kind_of(&words),
-                ErrorKind::UnknownArgument,
-                "words: {words:?}"
-            );
-            drop(
-                Cli::try_parse_from(
-                    iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
-                )
-                .unwrap_or_else(|error| panic!("words: {words:?} must parse: {error}")),
-            );
-        }
-    }
-
-    #[test]
-    fn output_modes_follow_the_command_family() {
-        let accepts = |words: &[&str]| kind_of(words) == ErrorKind::UnknownArgument;
-        for words in [
-            vec!["build", "-o", "json"],
-            vec!["lint", "--diff"],
-            vec!["lint", "-ojson"],
-            vec!["security", "--output", "text"],
-        ] {
-            assert!(accepts(&words), "words: {words:?}");
-        }
-        for (words, kind) in [
-            (vec!["build", "--diff"], ErrorKind::UnknownArgument),
-            (vec!["security", "--diff"], ErrorKind::UnknownArgument),
-            (
-                vec!["completion", "bash", "-o", "json"],
-                ErrorKind::UnknownArgument,
-            ),
-        ] {
-            let got = Cli::try_parse_from(
-                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
-            );
-            assert_eq!(
-                got.err().map(|error| error.kind()),
-                Some(kind),
-                "words: {words:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn short_clusters_parse_the_output_value() {
-        for words in [
-            vec!["lint", "-qojson"],
-            vec!["lint", "-vo", "json"],
-            vec!["lint", "-qvojson"],
-            vec!["lint", "-qo=json"],
-        ] {
-            let cli = Cli::try_parse_from(
-                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
-            )
-            .unwrap_or_else(|error| panic!("words: {words:?} must parse: {error}"));
-            let (_, flags, _, _) = cli.verb.expect("verb").into_parts();
-            assert_eq!(flags.output.as_deref(), Some("json"), "words: {words:?}");
-        }
-    }
-
-    #[test]
-    fn value_options_list_every_value_taking_flag() {
-        let mut command = <Cli as clap::CommandFactory>::command();
-        command.build();
-        let mut stack = vec![&command];
-        let mut seen = 0i32;
-        while let Some(visiting) = stack.pop() {
-            for arg in visiting.get_arguments() {
-                let expected = takes_next_word(arg);
-                if let Some(letter) = arg.get_short() {
-                    seen += 1i32;
-                    assert!(
-                        short_flags().contains(&letter),
-                        "-{letter} is in short_flags"
-                    );
-                    assert_eq!(
-                        value_options().contains(format!("-{letter}").as_str()),
-                        expected,
-                        "-{letter} in {} must match value_options",
-                        visiting.get_name()
-                    );
-                }
-                if let Some(long) = arg.get_long() {
-                    assert_eq!(
-                        value_options().contains(format!("--{long}").as_str()),
-                        expected,
-                        "--{long} in {} must match value_options",
-                        visiting.get_name()
-                    );
-                }
-            }
-            stack.extend(visiting.get_subcommands());
-        }
-        assert!(seen > 0i32);
-        for option in ["--output", "-o", "--workspace", "--bazel-option"] {
-            assert!(value_options().contains(option), "{option} takes a value");
-        }
-        for flag in ["-q", "-v", "--verbose"] {
-            assert!(!value_options().contains(flag), "{flag} takes no value");
-        }
-    }
-
-    #[test]
-    fn short_cluster_mirrors_clap() {
-        let word = |name: &str, value: Option<&str>, used_next: bool| {
-            Some(OptionWord {
-                name: name.to_owned(),
-                value: value.map(str::to_owned),
-                used_next,
-            })
-        };
-        assert_eq!(option_at("-qojson", None), word("-o", Some("json"), false));
-        assert_eq!(
-            option_at("-vo", Some("json")),
-            word("-o", Some("json"), true)
-        );
-        assert_eq!(option_at("-qvojson", None), word("-o", Some("json"), false));
-        assert_eq!(option_at("-qo=json", None), word("-o", Some("json"), false));
-        assert_eq!(option_at("-o=", None), word("-o", Some(""), false));
-        assert_eq!(
-            option_at("-o", Some("text")),
-            word("-o", Some("text"), true)
-        );
-        assert_eq!(option_at("-qo", None), word("-o", None, false));
-        assert_eq!(option_at("-qo", Some("--quiet")), word("-o", None, false));
-        assert_eq!(option_at("-qo", Some("")), word("-o", None, false));
-        assert_eq!(
-            option_at("--output", Some("json")),
-            word("--output", Some("json"), true)
-        );
-        assert_eq!(
-            option_at("--output=json", Some("json")),
-            word("--output", Some("json"), false)
-        );
-        assert_eq!(
-            option_at("--output", Some("--quiet")),
-            word("--output", None, false)
-        );
-        assert_eq!(
-            option_at("--bazel-option", Some("--config=ci")),
-            word("--bazel-option", Some("--config=ci"), true)
-        );
-        assert_eq!(
-            option_at("--apply", Some("json")),
-            word("--apply", None, false)
-        );
-        assert_eq!(option_at("-q", Some("json")), None);
-        assert_eq!(option_at("-q=false", None), None);
-        assert_eq!(option_at("-json", None), None);
-        assert_eq!(option_at("-qv", Some("json")), None);
-        assert_eq!(option_at("-", Some("json")), None);
-        assert_eq!(option_at("--", Some("json")), None);
-        assert_eq!(option_at("lint", None), None);
-    }
-
-    #[test]
-    fn early_output_flag_matches_clap() {
-        for words in [
-            "-qojson",
-            "-vo json",
-            "-qo=json",
-            "--output json",
-            "--output=json",
-            "-o",
-            "--bazel-option --config=ci",
-            "-q=false",
-        ] {
-            let verb = if words.contains("bazel-option") {
-                "run"
-            } else {
-                "lint"
-            };
-            let mut args = vec!["dx", verb];
-            args.extend(words.split(' '));
-            let early = parser::early_output_flag(&args[1..]);
-            let expected = match Cli::try_parse_from(&args) {
-                Ok(cli) => cli.verb.expect("verb").into_parts().1.output,
-                Err(_) => None,
-            };
-            assert_eq!(early, expected, "words: {words}");
-        }
-    }
-
-    #[test]
-    fn the_grammar_rejects_the_prefix_flag_order() {
-        for words in [
-            vec!["--output=json", "lint"],
-            vec!["--workspace", "/repo", "lint"],
-            vec!["--quiet", "typecheck"],
-            vec!["--verbose", "lint"],
-            vec!["-v", "lint"],
-        ] {
-            assert_eq!(
-                kind_of(&words),
-                ErrorKind::UnknownArgument,
-                "words: {words:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn fuzz_seconds_rejects_budgets_the_engines_cannot_use() {
-        assert_eq!(fuzz_seconds("90"), Some(90));
-        assert_eq!(fuzz_seconds("5m"), Some(300));
-        assert_eq!(fuzz_seconds("1h"), Some(3600));
-        assert_eq!(fuzz_seconds("2147483647"), Some(2_147_483_647));
-        assert_eq!(fuzz_seconds("2147483648"), None);
-        assert_eq!(fuzz_seconds("3000000000"), None);
-        assert_eq!(fuzz_seconds("10000000000"), None);
-        assert_eq!(fuzz_seconds("35791395m"), None);
-        assert_eq!(fuzz_seconds("+5m"), None);
-        assert_eq!(fuzz_seconds("+90"), None);
-        assert_eq!(fuzz_seconds("-5m"), None);
-        assert_eq!(fuzz_seconds("m"), None);
-        assert_eq!(fuzz_seconds("0s"), None);
-    }
-
-    #[test]
-    fn every_command_names_its_own_registry_entry() {
-        let root = cli_command();
-        for entry in &COMMANDS {
-            let built = root
-                .get_subcommands()
-                .find(|sub| sub.get_name() == entry.name)
-                .unwrap_or_else(|| panic!("dx {} is not a subcommand", entry.name));
-            assert_eq!(
-                built.get_about().map(ToString::to_string).as_deref(),
-                Some(entry.describe),
-                "dx {} about must come from its registry row",
-                entry.name
-            );
-        }
-    }
-}
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 use std::ffi::OsString;
 
 use clap::{Args, Parser, ValueEnum};
@@ -1823,4 +1488,341 @@ command_args! {
         base: BaseFlag,
     };
     Lock => 26, NoScopeTail, { output: OutputFlag, check: CheckFlag, };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::args::parser;
+    use clap::error::ErrorKind;
+    use core::iter;
+
+    fn kind_of(words: &[&str]) -> ErrorKind {
+        Cli::try_parse_from(
+            iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+        )
+        .err()
+        .map_or(ErrorKind::UnknownArgument, |error| error.kind())
+    }
+
+    #[test]
+    fn every_grammar_index_names_its_own_command() {
+        use clap::{CommandFactory as _, ValueEnum as _};
+        let cli = Cli::command();
+        for (index, command) in super::super::command::Command::value_variants()
+            .iter()
+            .enumerate()
+        {
+            assert_eq!(COMMANDS[index].command, *command, "index {index}");
+            assert_eq!(
+                subcommand_args(*command).get_name(),
+                command.name(),
+                "{command:?} grammar index"
+            );
+            let sub = cli
+                .find_subcommand(command.name())
+                .unwrap_or_else(|| panic!("{command:?} has a subcommand"));
+            assert_eq!(
+                sub.get_about().map(ToString::to_string).as_deref(),
+                Some(command.describe()),
+                "{command:?} about"
+            );
+        }
+    }
+
+    #[test]
+    fn takes_app_args_holds_for_run_and_deploy_only() {
+        use super::super::command::Command;
+        use clap::ValueEnum as _;
+        for command in Command::value_variants() {
+            assert_eq!(
+                takes_app_args(*command),
+                matches!(command, Command::Run | Command::Deploy),
+                "{command:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn bazel_option_parses_only_under_run() {
+        let parses = |words: &[&str]| {
+            Cli::try_parse_from(
+                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+            )
+            .is_ok()
+        };
+        assert!(parses(&["run", "--bazel-option=--jobs=4", "//a"]));
+        assert!(parses(&["run", "--bazel-option", "--config=ci", "//a"]));
+        for command in ["build", "test", "deploy", "watch", "lint"] {
+            assert!(!parses(&[command, "--bazel-option=--jobs=4"]), "{command}");
+        }
+    }
+
+    #[test]
+    fn the_grammar_rejects_conflicting_value_types() {
+        for words in [
+            vec!["build", "--debug", "--release"],
+            vec!["build", "--release", "--debug"],
+        ] {
+            assert_eq!(
+                kind_of(&words),
+                ErrorKind::ArgumentConflict,
+                "words: {words:?}"
+            );
+        }
+        for words in [
+            vec!["lint", "--report=sarif"],
+            vec!["docs", "--serve", "--port=0"],
+            vec!["docs", "--serve", "--port=notanumber"],
+            vec!["docs", "--serve", "--host="],
+        ] {
+            assert_eq!(
+                kind_of(&words),
+                ErrorKind::ValueValidation,
+                "words: {words:?}"
+            );
+        }
+        for words in [
+            vec!["build", "--debug"],
+            vec!["build", "--release"],
+            vec!["lint", "--verbose"],
+            vec!["lint", "--report=sarif=out.sarif"],
+            vec!["docs", "--serve", "--port=1"],
+            vec!["docs", "--serve", "--port=65535"],
+            vec!["docs", "--serve", "--host=example.test"],
+        ] {
+            assert_eq!(
+                kind_of(&words),
+                ErrorKind::UnknownArgument,
+                "words: {words:?}"
+            );
+            drop(
+                Cli::try_parse_from(
+                    iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+                )
+                .unwrap_or_else(|error| panic!("words: {words:?} must parse: {error}")),
+            );
+        }
+    }
+
+    #[test]
+    fn output_modes_follow_the_command_family() {
+        let accepts = |words: &[&str]| kind_of(words) == ErrorKind::UnknownArgument;
+        for words in [
+            vec!["build", "-o", "json"],
+            vec!["lint", "--diff"],
+            vec!["lint", "-ojson"],
+            vec!["security", "--output", "text"],
+        ] {
+            assert!(accepts(&words), "words: {words:?}");
+        }
+        for (words, kind) in [
+            (vec!["build", "--diff"], ErrorKind::UnknownArgument),
+            (vec!["security", "--diff"], ErrorKind::UnknownArgument),
+            (
+                vec!["completion", "bash", "-o", "json"],
+                ErrorKind::UnknownArgument,
+            ),
+        ] {
+            let got = Cli::try_parse_from(
+                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+            );
+            assert_eq!(
+                got.err().map(|error| error.kind()),
+                Some(kind),
+                "words: {words:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn short_clusters_parse_the_output_value() {
+        for words in [
+            vec!["lint", "-qojson"],
+            vec!["lint", "-vo", "json"],
+            vec!["lint", "-qvojson"],
+            vec!["lint", "-qo=json"],
+        ] {
+            let cli = Cli::try_parse_from(
+                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+            )
+            .unwrap_or_else(|error| panic!("words: {words:?} must parse: {error}"));
+            let (_, flags, _, _) = cli.verb.expect("verb").into_parts();
+            assert_eq!(flags.output.as_deref(), Some("json"), "words: {words:?}");
+        }
+    }
+
+    #[test]
+    fn value_options_list_every_value_taking_flag() {
+        let mut command = <Cli as clap::CommandFactory>::command();
+        command.build();
+        let mut stack = vec![&command];
+        let mut seen = 0i32;
+        while let Some(visiting) = stack.pop() {
+            for arg in visiting.get_arguments() {
+                let expected = takes_next_word(arg);
+                if let Some(letter) = arg.get_short() {
+                    seen += 1i32;
+                    assert!(
+                        short_flags().contains(&letter),
+                        "-{letter} is in short_flags"
+                    );
+                    assert_eq!(
+                        value_options().contains(format!("-{letter}").as_str()),
+                        expected,
+                        "-{letter} in {} must match value_options",
+                        visiting.get_name()
+                    );
+                }
+                if let Some(long) = arg.get_long() {
+                    assert_eq!(
+                        value_options().contains(format!("--{long}").as_str()),
+                        expected,
+                        "--{long} in {} must match value_options",
+                        visiting.get_name()
+                    );
+                }
+            }
+            stack.extend(visiting.get_subcommands());
+        }
+        assert!(seen > 0i32);
+        for option in ["--output", "-o", "--workspace", "--bazel-option"] {
+            assert!(value_options().contains(option), "{option} takes a value");
+        }
+        for flag in ["-q", "-v", "--verbose"] {
+            assert!(!value_options().contains(flag), "{flag} takes no value");
+        }
+    }
+
+    #[test]
+    fn short_cluster_mirrors_clap() {
+        let word = |name: &str, value: Option<&str>, used_next: bool| {
+            Some(OptionWord {
+                name: name.to_owned(),
+                value: value.map(str::to_owned),
+                used_next,
+            })
+        };
+        assert_eq!(option_at("-qojson", None), word("-o", Some("json"), false));
+        assert_eq!(
+            option_at("-vo", Some("json")),
+            word("-o", Some("json"), true)
+        );
+        assert_eq!(option_at("-qvojson", None), word("-o", Some("json"), false));
+        assert_eq!(option_at("-qo=json", None), word("-o", Some("json"), false));
+        assert_eq!(option_at("-o=", None), word("-o", Some(""), false));
+        assert_eq!(
+            option_at("-o", Some("text")),
+            word("-o", Some("text"), true)
+        );
+        assert_eq!(option_at("-qo", None), word("-o", None, false));
+        assert_eq!(option_at("-qo", Some("--quiet")), word("-o", None, false));
+        assert_eq!(option_at("-qo", Some("")), word("-o", None, false));
+        assert_eq!(
+            option_at("--output", Some("json")),
+            word("--output", Some("json"), true)
+        );
+        assert_eq!(
+            option_at("--output=json", Some("json")),
+            word("--output", Some("json"), false)
+        );
+        assert_eq!(
+            option_at("--output", Some("--quiet")),
+            word("--output", None, false)
+        );
+        assert_eq!(
+            option_at("--bazel-option", Some("--config=ci")),
+            word("--bazel-option", Some("--config=ci"), true)
+        );
+        assert_eq!(
+            option_at("--apply", Some("json")),
+            word("--apply", None, false)
+        );
+        assert_eq!(option_at("-q", Some("json")), None);
+        assert_eq!(option_at("-q=false", None), None);
+        assert_eq!(option_at("-json", None), None);
+        assert_eq!(option_at("-qv", Some("json")), None);
+        assert_eq!(option_at("-", Some("json")), None);
+        assert_eq!(option_at("--", Some("json")), None);
+        assert_eq!(option_at("lint", None), None);
+    }
+
+    #[test]
+    fn early_output_flag_matches_clap() {
+        for words in [
+            "-qojson",
+            "-vo json",
+            "-qo=json",
+            "--output json",
+            "--output=json",
+            "-o",
+            "--bazel-option --config=ci",
+            "-q=false",
+        ] {
+            let verb = if words.contains("bazel-option") {
+                "run"
+            } else {
+                "lint"
+            };
+            let mut args = vec!["dx", verb];
+            args.extend(words.split(' '));
+            let early = parser::early_output_flag(&args[1..]);
+            let expected = match Cli::try_parse_from(&args) {
+                Ok(cli) => cli.verb.expect("verb").into_parts().1.output,
+                Err(_) => None,
+            };
+            assert_eq!(early, expected, "words: {words}");
+        }
+    }
+
+    #[test]
+    fn the_grammar_rejects_the_prefix_flag_order() {
+        for words in [
+            vec!["--output=json", "lint"],
+            vec!["--workspace", "/repo", "lint"],
+            vec!["--quiet", "typecheck"],
+            vec!["--verbose", "lint"],
+            vec!["-v", "lint"],
+        ] {
+            assert_eq!(
+                kind_of(&words),
+                ErrorKind::UnknownArgument,
+                "words: {words:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn fuzz_seconds_rejects_budgets_the_engines_cannot_use() {
+        assert_eq!(fuzz_seconds("90"), Some(90));
+        assert_eq!(fuzz_seconds("5m"), Some(300));
+        assert_eq!(fuzz_seconds("1h"), Some(3600));
+        assert_eq!(fuzz_seconds("2147483647"), Some(2_147_483_647));
+        assert_eq!(fuzz_seconds("2147483648"), None);
+        assert_eq!(fuzz_seconds("3000000000"), None);
+        assert_eq!(fuzz_seconds("10000000000"), None);
+        assert_eq!(fuzz_seconds("35791395m"), None);
+        assert_eq!(fuzz_seconds("+5m"), None);
+        assert_eq!(fuzz_seconds("+90"), None);
+        assert_eq!(fuzz_seconds("-5m"), None);
+        assert_eq!(fuzz_seconds("m"), None);
+        assert_eq!(fuzz_seconds("0s"), None);
+    }
+
+    #[test]
+    fn every_command_names_its_own_registry_entry() {
+        let root = cli_command();
+        for entry in &COMMANDS {
+            let built = root
+                .get_subcommands()
+                .find(|sub| sub.get_name() == entry.name)
+                .unwrap_or_else(|| panic!("dx {} is not a subcommand", entry.name));
+            assert_eq!(
+                built.get_about().map(ToString::to_string).as_deref(),
+                Some(entry.describe),
+                "dx {} about must come from its registry row",
+                entry.name
+            );
+        }
+    }
 }

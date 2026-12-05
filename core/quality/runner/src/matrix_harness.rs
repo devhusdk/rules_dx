@@ -4,6 +4,7 @@
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
+use core::fmt::Write as _;
 use core::time::Duration;
 use dx_path::Resolver;
 use dx_process_core::capture;
@@ -347,20 +348,11 @@ pub fn build_request(
         let _unused = tools.insert(
             tool.as_str(),
             RequestTool {
+                args: entry.args.clone(),
                 binary: paths.and_then(|paths| paths.binary.as_deref()).map(display),
                 config: entry.config.clone(),
-                edition: entry.edition.clone(),
                 dialect: entry.dialect.clone(),
-                args: entry.args.clone(),
-                files: paths
-                    .map(|paths| paths.files.as_slice())
-                    .unwrap_or_default()
-                    .iter()
-                    .map(|(mirror_rel, path)| RequestToolFile {
-                        mirror_rel: mirror_rel.clone(),
-                        exec: display(path),
-                    })
-                    .collect(),
+                edition: entry.edition.clone(),
                 env: entry
                     .env
                     .iter()
@@ -369,44 +361,53 @@ pub fn build_request(
                         value: substitute_test_srcdir(&env.value, test_srcdir),
                     })
                     .collect(),
+                files: paths
+                    .map(|paths| paths.files.as_slice())
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|file| RequestToolFile {
+                        exec: display(&file.1),
+                        mirror_rel: file.0.clone(),
+                    })
+                    .collect(),
+                path_tools: paths
+                    .map(|paths| paths.path_tools.as_slice())
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|helper| RequestPathTool {
+                        args: helper.2.clone(),
+                        binary: display(&helper.1),
+                        name: helper.0.clone(),
+                    })
+                    .collect(),
+                search_paths: Vec::new(),
                 upstream: paths
                     .map(|paths| paths.upstream.as_slice())
                     .unwrap_or_default()
                     .iter()
                     .map(|path| display(path))
                     .collect(),
-                search_paths: Vec::new(),
-                path_tools: paths
-                    .map(|paths| paths.path_tools.as_slice())
-                    .unwrap_or_default()
-                    .iter()
-                    .map(|(name, path, args)| RequestPathTool {
-                        name: name.clone(),
-                        binary: display(path),
-                        args: args.clone(),
-                    })
-                    .collect(),
             },
         );
     }
     let request = Request {
-        schema_version: REQUEST_SCHEMA_VERSION,
-        producer: &manifest.producer,
         capability: &manifest.capability,
+        producer: &manifest.producer,
+        resolves: Vec::new(),
+        schema_version: REQUEST_SCHEMA_VERSION,
+        scratch_parent: display(scratch_parent),
+        siblings: request_mappings(&resolved.siblings),
+        sources: request_mappings(&resolved.sources),
         stages: manifest
             .stages
             .iter()
             .map(|stage| RequestStage {
-                tool: &stage.tool,
                 classes: &stage.classes,
                 sources: &stage.sources,
+                tool: &stage.tool,
             })
             .collect(),
-        sources: request_mappings(&resolved.sources),
-        siblings: request_mappings(&resolved.siblings),
-        resolves: Vec::new(),
         tools,
-        scratch_parent: display(scratch_parent),
     };
     serde_json::to_vec(&request).map_err(|error| HarnessError::UnwritableWorkdir {
         path: "request.json".to_owned(),
@@ -579,8 +580,8 @@ fn env_value(name: &str) -> Result<String, HarnessError> {
 fn header_count(lines: &[&str], prefix: &str) -> Result<usize, HarnessError> {
     for line in lines {
         let parts: Vec<&str> = line.split_whitespace().collect();
-        if let [name, value] = parts.as_slice()
-            && *name == prefix
+        if let [name, value] = *parts.as_slice()
+            && name == prefix
             && let Ok(count) = value.parse::<usize>()
         {
             return Ok(count);
@@ -783,19 +784,19 @@ pub fn render_diff(expected: &[u8], actual: &[u8]) -> String {
         if shown >= MAX_DIFF_LINES {
             break;
         }
-        out.push_str(&format!("-{}: {line}\n", prefix + index + 1));
+        let _unused = writeln!(out, "-{}: {line}", prefix + index + 1);
         shown += 1;
     }
     for (index, line) in actual_mid.iter().enumerate() {
         if shown >= MAX_DIFF_LINES {
             break;
         }
-        out.push_str(&format!("+{}: {line}\n", prefix + index + 1));
+        let _unused = writeln!(out, "+{}: {line}", prefix + index + 1);
         shown += 1;
     }
     let hidden = (expected_mid.len() + actual_mid.len()).saturating_sub(shown);
     if hidden > 0 {
-        out.push_str(&format!("... {hidden} more differing lines\n"));
+        let _unused = writeln!(out, "... {hidden} more differing lines");
     }
     out
 }
@@ -803,9 +804,9 @@ pub fn render_diff(expected: &[u8], actual: &[u8]) -> String {
 fn request_mappings(mappings: &[(String, PathBuf)]) -> Vec<RequestMapping> {
     mappings
         .iter()
-        .map(|(workspace, path)| RequestMapping {
-            workspace: workspace.clone(),
-            exec: display(path),
+        .map(|mapping| RequestMapping {
+            exec: display(&mapping.1),
+            workspace: mapping.0.clone(),
         })
         .collect()
 }
@@ -914,15 +915,15 @@ fn run() -> Result<(), HarnessError> {
                 detail: "runner exited 0 but the case expects a failure".to_owned(),
             });
         }
-        let actual =
+        let raw =
             runner_error_text(&runner_out.stderr).ok_or_else(|| HarnessError::RunnerFailed {
                 detail: format!(
                     "runner {} without a quality_runner error: {}",
                     runner_out.status, runner_out.stderr
                 ),
             })?;
-        let actual = normalize_scratch(&actual, &display(&paths.scratch_parent));
-        return compare_golden(&plan, &name, actual.as_bytes());
+        let normalized = normalize_scratch(&raw, &display(&paths.scratch_parent));
+        return compare_golden(&plan, &name, normalized.as_bytes());
     }
     if !runner_out.status.starts_with("exit 0") {
         return Err(HarnessError::RunnerFailed {
@@ -963,8 +964,8 @@ pub fn run_child(program: &Path, argv: &[String], role: &str) -> Result<ChildOut
     })?;
     Ok(ChildOutput {
         status: status_text(output.code),
-        stdout: output.stdout,
         stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        stdout: output.stdout,
     })
 }
 
@@ -1023,7 +1024,7 @@ pub fn substitute_test_srcdir(value: &str, test_srcdir: &str) -> String {
 fn test_srcdir(resolver: &Resolver) -> String {
     match env::var(TEST_SRCDIR_ENV) {
         Ok(dir) if !dir.is_empty() => dir,
-        _ => display(&runfiles_root(resolver)),
+        Ok(_) | Err(_) => display(&runfiles_root(resolver)),
     }
 }
 
@@ -1058,7 +1059,7 @@ pub fn validate_result(bytes: &[u8], manifest: &Manifest) -> Result<(), HarnessE
     }
     match capability_value(&manifest.capability) {
         Some(want) if result.capability == want => {}
-        _ => {
+        Some(_) | None => {
             return Err(HarnessError::BadResult {
                 detail: format!(
                     "capability {} does not match manifest {:?}",
@@ -1268,7 +1269,7 @@ mod tests {
         let manifest = valid();
         let error = validate_result(&[0xFF, 0xFF, 0xFF], &manifest).expect_err("garbage must fail");
         assert!(
-            matches!(error, HarnessError::InvalidResult { detail: _ }),
+            matches!(error, HarnessError::InvalidResult { .. }),
             "{error}"
         );
     }
@@ -1352,25 +1353,25 @@ mod tests {
     #[test]
     fn printed_counts_must_match_their_headers() {
         assert!(check_printed(&printed(1), 1).is_ok());
-        let bad = printed(1).replace("stages 1", "stages 2");
-        assert!(check_printed(&bad, 1).is_err(), "stage count must fail");
+        let bad_stages = printed(1).replace("stages 1", "stages 2");
+        assert!(check_printed(&bad_stages, 1).is_err(), "stage count must fail");
         assert!(
             check_printed(&printed(1), 2).is_err(),
             "stage rows must fail"
         );
-        let bad = printed(1).replace("initial 0", "initial 1");
-        assert!(check_printed(&bad, 1).is_err(), "initial rows must fail");
-        let bad = printed(1).replace("replacements 0", "replacements 1");
+        let bad_initial = printed(1).replace("initial 0", "initial 1");
+        assert!(check_printed(&bad_initial, 1).is_err(), "initial rows must fail");
+        let bad_replacements = printed(1).replace("replacements 0", "replacements 1");
         assert!(
-            check_printed(&bad, 1).is_err(),
+            check_printed(&bad_replacements, 1).is_err(),
             "replacement rows must fail"
         );
-        let bad = printed(1).replace("convergence STABLE", "convergence OSCILLATION");
-        assert!(check_printed(&bad, 1).is_err(), "convergence must fail");
-        let bad = printed(1).replace("capability FORMAT", "capability AUDIT");
-        assert!(check_printed(&bad, 1).is_err(), "capability must fail");
-        let bad = printed(1).replace("producer //", "producer ");
-        assert!(check_printed(&bad, 1).is_err(), "producer must fail");
+        let bad_convergence = printed(1).replace("convergence STABLE", "convergence OSCILLATION");
+        assert!(check_printed(&bad_convergence, 1).is_err(), "convergence must fail");
+        let bad_capability = printed(1).replace("capability FORMAT", "capability AUDIT");
+        assert!(check_printed(&bad_capability, 1).is_err(), "capability must fail");
+        let bad_producer = printed(1).replace("producer //", "producer ");
+        assert!(check_printed(&bad_producer, 1).is_err(), "producer must fail");
         assert!(check_printed("", 1).is_err(), "empty must fail");
         let no_trailing = printed(1).trim_end().to_owned();
         assert!(check_printed(&no_trailing, 1).is_err(), "newline must fail");
@@ -1386,8 +1387,8 @@ mod tests {
                         "rustfmt.toml".to_owned(),
                         PathBuf::from("/runfiles/rustfmt.toml"),
                     )],
-                    upstream: Vec::new(),
                     path_tools: Vec::new(),
+                    upstream: Vec::new(),
                 },
             ),
             (
@@ -1395,23 +1396,23 @@ mod tests {
                 ResolvedTool {
                     binary: None,
                     files: Vec::new(),
-                    upstream: vec![PathBuf::from("/runfiles/clippy.diag")],
                     path_tools: Vec::new(),
+                    upstream: vec![PathBuf::from("/runfiles/clippy.diag")],
                 },
             ),
         ]);
         Resolved {
-            manifest,
-            runner: PathBuf::from("/runfiles/quality_runner"),
-            printer: PathBuf::from("/runfiles/print_result"),
             expected: PathBuf::from("/runfiles/expected.txt"),
-            sources: vec![(
-                "matrix/dirty.rs".to_owned(),
-                PathBuf::from("/runfiles/matrix_dirty.rs"),
-            )],
+            manifest,
+            printer: PathBuf::from("/runfiles/print_result"),
+            runner: PathBuf::from("/runfiles/quality_runner"),
             siblings: vec![(
                 "matrix/lib.rs".to_owned(),
                 PathBuf::from("/runfiles/matrix_lib.rs"),
+            )],
+            sources: vec![(
+                "matrix/dirty.rs".to_owned(),
+                PathBuf::from("/runfiles/matrix_dirty.rs"),
             )],
             tools,
         }
@@ -1420,25 +1421,38 @@ mod tests {
     #[test]
     fn result_mismatches_fail_with_the_manifest_values() {
         let manifest = valid();
-        let mut result = sample_result();
-        result.producer = "//other:target".to_owned();
-        let error = validate_result(&result.encode_to_vec(), &manifest).expect_err("producer");
-        assert!(error.to_string().contains("//other:target"), "{error}");
+        let mut wrong_producer = sample_result();
+        wrong_producer.producer = "//other:target".to_owned();
+        let producer_error = validate_result(&wrong_producer.encode_to_vec(), &manifest)
+            .expect_err("producer");
+        assert!(
+            producer_error.to_string().contains("//other:target"),
+            "{producer_error}"
+        );
 
-        let mut result = sample_result();
-        result.capability = proto::Capability::Lint as i32;
-        let error = validate_result(&result.encode_to_vec(), &manifest).expect_err("capability");
-        assert!(error.to_string().contains("capability"), "{error}");
+        let mut wrong_capability = sample_result();
+        wrong_capability.capability = proto::Capability::Lint as i32;
+        let capability_error = validate_result(&wrong_capability.encode_to_vec(), &manifest)
+            .expect_err("capability");
+        assert!(
+            capability_error.to_string().contains("capability"),
+            "{capability_error}"
+        );
 
-        let mut result = sample_result();
-        result.stages.push(result.stages[0].clone());
-        let error = validate_result(&result.encode_to_vec(), &manifest).expect_err("stages");
-        assert!(error.to_string().contains("stages 2"), "{error}");
+        let mut extra_stage = sample_result();
+        extra_stage.stages.push(extra_stage.stages[0].clone());
+        let stages_error =
+            validate_result(&extra_stage.encode_to_vec(), &manifest).expect_err("stages");
+        assert!(stages_error.to_string().contains("stages 2"), "{stages_error}");
 
-        let mut result = sample_result();
-        result.convergence = proto::Convergence::IterationLimit as i32;
-        let error = validate_result(&result.encode_to_vec(), &manifest).expect_err("convergence");
-        assert!(error.to_string().contains("STABLE"), "{error}");
+        let mut unstable = sample_result();
+        unstable.convergence = proto::Convergence::IterationLimit as i32;
+        let convergence_error =
+            validate_result(&unstable.encode_to_vec(), &manifest).expect_err("convergence");
+        assert!(
+            convergence_error.to_string().contains("STABLE"),
+            "{convergence_error}"
+        );
     }
 
     #[test]
@@ -1500,10 +1514,10 @@ mod tests {
             "update_file": "matrix_probe.expected.update",
             "update_hint": "core/quality/testdata/matrix/matrix_probe.expected.txt",
         });
-        let serde_json::Value::Object(extra) = extra else {
+        let serde_json::Value::Object(fields) = extra else {
             panic!("extra is an object");
         };
-        for (key, value) in extra {
+        for (key, value) in fields {
             doc[key] = value;
         }
         serde_json::to_vec(&doc).expect("skeleton encodes")

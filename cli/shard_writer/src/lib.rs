@@ -9,30 +9,30 @@ use clap::{Arg, ArgAction, Command, error::ErrorKind};
 /// The `ShardKind` trait.
 pub trait ShardKind: 'static {
     /// The `PROGRAM` constant.
-    const PROGRAM: &'static str;
+    const ENTRY_SHAPE: &'static str;
     /// The `GROUP_FLAG` constant.
     const GROUP_FLAG: &'static str;
+    /// The `PROGRAM` constant.
+    const PROGRAM: &'static str;
     /// The `USAGE` constant.
     const USAGE: &'static str;
-    /// The `ENTRY_SHAPE` constant.
-    const ENTRY_SHAPE: &'static str;
 
     /// The `Entry` type.
     type Entry: Clone + Send + Sync + 'static;
-    /// The `Shard` type.
-    type Shard;
     /// The `Error` type.
     type Error: Display;
+    /// The `Shard` type.
+    type Shard;
 
-    /// The `parse_entry` function.
-    fn parse_entry(raw: &str) -> Option<Self::Entry>;
-    /// The `shard` function.
-    fn shard(producer: String, group: String, entries: Vec<Self::Entry>) -> Self::Shard;
     /// The `encode` function.
     ///
     /// # Errors
     /// Returns an error when the operation fails.
     fn encode(shard: &Self::Shard) -> Result<Vec<u8>, Self::Error>;
+    /// The `parse_entry` function.
+    fn parse_entry(raw: &str) -> Option<Self::Entry>;
+    /// The `shard` function.
+    fn shard(producer: String, group: String, entries: Vec<Self::Entry>) -> Self::Shard;
 }
 
 /// The `WriterError` enum.
@@ -143,9 +143,9 @@ where
         .unwrap_or_default();
     let bytes = K::encode(&K::shard(producer, group, entries))
         .map_err(|error| WriterError::Codec(error.to_string()))?;
-    let output = output.ok_or_else(usage::<K>)?;
-    dx_atomic_fs::write_scratch(&output, &bytes)
-        .map_err(|error| WriterError::Io(format!("cannot write {}: {error}", output.display())))
+    let target = output.ok_or_else(usage::<K>)?;
+    dx_atomic_fs::write_scratch(&target, &bytes)
+        .map_err(|error| WriterError::Io(format!("cannot write {}: {error}", target.display())))
 }
 
 // LCOV_EXCL_START - reason: process shim, issue: 1055
@@ -174,14 +174,28 @@ mod tests {
     struct FakeKind;
 
     impl ShardKind for FakeKind {
-        const PROGRAM: &'static str = "fake_shard_writer";
-        const GROUP_FLAG: &'static str = "group";
-        const USAGE: &'static str = "usage: fake_shard_writer --producer LABEL --group G --entry A|B [--entry ...] --output OUT";
         const ENTRY_SHAPE: &'static str = "A|B";
+        const GROUP_FLAG: &'static str = "group";
+        const PROGRAM: &'static str = "fake_shard_writer";
+        const USAGE: &'static str = "usage: fake_shard_writer --producer LABEL --group G --entry A|B [--entry ...] --output OUT";
 
         type Entry = (String, String);
-        type Shard = (String, String, Vec<(String, String)>);
         type Error = String;
+        type Shard = (String, String, Vec<(String, String)>);
+
+        fn encode(shard: &Self::Shard) -> Result<Vec<u8>, Self::Error> {
+            let producer = &shard.0;
+            let group = &shard.1;
+            let entries = &shard.2;
+            if !producer.starts_with("//") {
+                return Err(format!("invalid producer {producer:?}"));
+            }
+            let rendered: Vec<String> = entries
+                .iter()
+                .map(|entry| format!("{}={}", entry.0, entry.1))
+                .collect();
+            Ok(format!("{producer} {group} {}", rendered.join(",")).into_bytes())
+        }
 
         fn parse_entry(raw: &str) -> Option<Self::Entry> {
             let (left, right) = raw.split_once('|')?;
@@ -190,15 +204,6 @@ mod tests {
 
         fn shard(producer: String, group: String, entries: Vec<Self::Entry>) -> Self::Shard {
             (producer, group, entries)
-        }
-
-        fn encode(shard: &Self::Shard) -> Result<Vec<u8>, Self::Error> {
-            let (producer, group, entries) = shard;
-            if !producer.starts_with("//") {
-                return Err(format!("invalid producer {producer:?}"));
-            }
-            let rendered: Vec<String> = entries.iter().map(|(a, b)| format!("{a}={b}")).collect();
-            Ok(format!("{producer} {group} {}", rendered.join(",")).into_bytes())
         }
     }
 
@@ -372,7 +377,7 @@ mod tests {
         let error = run::<FakeKind>(&argv).expect_err("writing over a directory fails");
         let named = format!("cannot write {}: ", blocked.display());
         assert!(
-            matches!(&error, WriterError::Io(detail) if detail.starts_with(&named) && detail.len() > named.len()),
+            matches!(&error, &WriterError::Io(ref detail) if detail.starts_with(&named) && detail.len() > named.len()),
             "want an io error naming the directory, got {error:?}"
         );
         assert!(blocked.is_dir(), "the directory survives");

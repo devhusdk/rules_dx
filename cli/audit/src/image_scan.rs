@@ -13,9 +13,8 @@ use core::time::Duration;
 use dx_atomic_fs::commit;
 use dx_atomic_fs::lease;
 use dx_config::conventions;
-use std::time;
 
-const FETCH_TIMEOUT: time::Duration = Duration::from_mins(15);
+const FETCH_TIMEOUT: Duration = Duration::from_mins(15);
 const LOCK_NAME: &str = "trivy.lock";
 /// The severities.
 pub const SEVERITIES: [&str; 4] = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
@@ -96,6 +95,7 @@ pub fn severity_list(floor: &str) -> Result<String, DxError> {
         .join(","))
 }
 
+#[must_use]
 /// Trivy args.
 #[inline]
 pub fn trivy_args(
@@ -124,13 +124,13 @@ pub fn trivy_args(
     .iter()
     .map(OsString::from)
     .collect();
-    if let Some(cache) = cache {
+    if let Some(cache_dir) = cache {
         args.push("--cache-dir".into());
-        args.push(cache.into());
+        args.push(cache_dir.into());
     }
-    if let Some(output) = output {
+    if let Some(output_path) = output {
         args.push("--output".into());
-        args.push(output.into());
+        args.push(output_path.into());
     }
     args.push("--input".into());
     args.push(image.into());
@@ -147,10 +147,10 @@ pub fn parse_report(json: &str) -> Result<Vec<ImageFinding>, DxError> {
         .into_iter()
         .flat_map(|result| result.vulnerabilities)
         .map(|found| ImageFinding {
-            id: found.id,
-            package: found.package,
-            installed: found.installed,
             fixed: found.fixed,
+            id: found.id,
+            installed: found.installed,
+            package: found.package,
             severity: found.severity,
         })
         .collect())
@@ -169,6 +169,7 @@ pub fn covers(exception: &RiskException, label: Option<&str>, found: &ImageFindi
             || vuln::version_affected(IMAGE_SET, &exception.versions, &found.installed))
 }
 
+#[must_use]
 /// Trivy download args.
 #[inline]
 pub fn trivy_download_args(cache: &Path) -> Vec<OsString> {

@@ -5,9 +5,9 @@ use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
 struct TaploBlock {
+    column: u64,
     file: String,
     line: u64,
-    column: u64,
     message: String,
 }
 
@@ -25,15 +25,15 @@ fn taplo_blocks(stderr: &str) -> Result<Vec<TaploBlock>, ParseError> {
         }
         if let Some((_, after)) = trimmed.split_once("\u{250c}\u{2500} ") {
             let location = after.trim();
-            let (path, line, column) = taplo_location(location)?;
+            let (path, line_no, column) = taplo_location(location)?;
             let base = pending.clone().ok_or_else(|| ParseError::Shape {
-                tool: TOOL,
                 detail: format!("location without an error opener: {location}"),
+                tool: TOOL,
             })?;
             blocks.push(TaploBlock {
-                file: path.to_owned(),
-                line,
                 column,
+                file: path.to_owned(),
+                line: line_no,
                 message: base,
             });
             open = Some(blocks.len() - 1);
@@ -45,8 +45,8 @@ fn taplo_blocks(stderr: &str) -> Result<Vec<TaploBlock>, ParseError> {
         }
         if let Some(index) = open {
             let caret = line.rsplit('^').next().ok_or_else(|| ParseError::Shape {
-                tool: TOOL,
                 detail: "caret detail vanished mid-line".to_owned(),
+                tool: TOOL,
             })?;
             let detail = caret.trim();
             if !detail.is_empty() && !detail.contains('\u{2502}') && !detail.contains('\u{2500}') {
@@ -77,8 +77,8 @@ fn taplo_location(location: &str) -> Result<(&str, u64, u64), ParseError> {
     ) {
         (false, Ok(line), Ok(column)) if line >= 1 && column >= 1 => Ok((path, line, column)),
         _ => Err(ParseError::Shape {
-            tool: "taplo",
             detail: format!("malformed error location: {location}"),
+            tool: "taplo",
         }),
     }
 }
@@ -96,8 +96,8 @@ pub fn parse_taplo_lint(
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "taplo";
     let stderr_text = core::str::from_utf8(stderr).map_err(|err| ParseError::Shape {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let mut findings = Vec::new();
     for block in taplo_blocks(stderr_text)? {
@@ -117,8 +117,8 @@ pub fn parse_taplo_lint(
     }
     if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {} with no parsed error blocks", code_name(code)),
+            tool: TOOL,
         });
     }
     Ok(findings)
@@ -142,8 +142,8 @@ pub fn parse_taplo_format_check(
     }
     if code != Some(1i32) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {} is not a format check result", code_name(code)),
+            tool: TOOL,
         });
     }
     if files
@@ -159,12 +159,12 @@ pub fn parse_taplo_format_check(
             Ok(findings)
         }
         _ => Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!(
                 "exit {} across {} files names no file for every input",
                 code_name(code),
                 files.len()
             ),
+            tool: TOOL,
         }),
     }
 }
@@ -227,7 +227,7 @@ mod tests {
         assert_eq!(
             parse_taplo_format_check(b" INFO collect\n", Some(0_i32), &["/s/fmt.toml"])
                 .expect("parsed"),
-            [] as [parsers::common::FileFinding; 0]
+            [] as [FileFinding; 0]
         );
         assert!(
             parse_taplo_format_check(b" INFO collect\n", Some(1i32), &["/s/a.toml", "/s/b.toml"])

@@ -41,12 +41,12 @@ fn write_shard(dir: &Path, ids: &[&str]) {
 fn inputs(dir: &Path) -> Inputs {
     let named = |name: &str| dir.join(name).to_string_lossy().into_owned();
     Inputs {
-        book: Some(named("book.toml")),
         api: Some(named("api.md")),
-        shards: vec![named("shard.ir.pb")],
-        prose: vec![named("guide.md")],
+        book: Some(named("book.toml")),
         data: vec![],
+        prose: vec![named("guide.md")],
         records: None,
+        shards: vec![named("shard.ir.pb")],
     }
 }
 
@@ -126,7 +126,7 @@ fn the_required_arguments_are_checked_in_order() {
     let unknown = error(&["--nope", "x"]);
     assert_eq!(unknown.to_string(), "unknown argument '--nope'");
     assert!(
-        matches!(unknown, ArgsError::Unknown { flag: _ }),
+        matches!(unknown, ArgsError::Unknown { .. }),
         "{unknown:?}"
     );
     let missing = error(&["--book"]);
@@ -134,10 +134,7 @@ fn the_required_arguments_are_checked_in_order() {
     assert!(
         matches!(
             missing,
-            ArgsError::MissingValue {
-                flag: _,
-                operand: _
-            }
+            ArgsError::MissingValue { .. }
         ),
         "{missing:?}"
     );
@@ -152,7 +149,7 @@ fn the_required_arguments_are_checked_in_order() {
         let required = error(argv);
         assert_eq!(required.to_string(), format!("{flag} FILE is required"));
         assert!(
-            matches!(required, ArgsError::Required { flag: named, operand: _ } if named == flag),
+            matches!(required, ArgsError::Required { flag: named, .. } if named == flag),
             "{required:?}"
         );
     }
@@ -181,7 +178,7 @@ fn a_shard_that_does_not_decode_is_refused() {
     write(dir, "guide.md", "# Guide\n");
     let error = check(&inputs(dir)).unwrap_err();
     assert!(
-        matches!(&error, CheckError::InvalidShard { path, error: _ } if path.ends_with("shard.ir.pb")),
+        matches!(error, CheckError::InvalidShard { ref path, .. } if path.ends_with("shard.ir.pb")),
         "{error:?}"
     );
     assert!(
@@ -218,7 +215,7 @@ fn an_anchor_with_underscores_or_dashes_resolves() {
 fn a_fragment_without_underscores_is_dangling() {
     let error = anchor_site("frag-bad", "[a](api.md#dxrustcrate)").unwrap_err();
     assert!(
-        matches!(error, CheckError::DanglingFragment { target: _ }),
+        matches!(error, CheckError::DanglingFragment { .. }),
         "{error:?}"
     );
     assert_eq!(error.to_string(), "dangling fragment 'api.md#dxrustcrate'");
@@ -228,7 +225,7 @@ fn a_fragment_without_underscores_is_dangling() {
 fn a_collapsed_dash_anchor_is_dangling() {
     let error = anchor_site("anchor-bad", "[a](#-affected)").unwrap_err();
     assert!(
-        matches!(error, CheckError::DanglingAnchor { target: _ }),
+        matches!(error, CheckError::DanglingAnchor { .. }),
         "{error:?}"
     );
     assert_eq!(error.to_string(), "dangling anchor '#-affected'");
@@ -238,7 +235,7 @@ fn a_collapsed_dash_anchor_is_dangling() {
 fn a_fragment_of_the_wrong_case_is_dangling() {
     let error = anchor_site("frag-case", "[a](api.md#DX_RUST_CRATE)").unwrap_err();
     assert!(
-        matches!(error, CheckError::DanglingFragment { target: _ }),
+        matches!(error, CheckError::DanglingFragment { .. }),
         "{error:?}"
     );
     assert_eq!(
@@ -293,7 +290,7 @@ fn each_unreadable_input_is_reported_with_its_path() {
         let mut inputs = inputs(dir);
         inputs.records = Some(dir.join("records.json").to_string_lossy().into_owned());
         let error = check(&inputs).unwrap_err();
-        let CheckError::Read(read) = &error else {
+        let CheckError::Read(ref read) = error else {
             panic!("{missing}: {error:?}");
         };
         assert_eq!(read.path(), dir.join(missing), "{error}");
@@ -326,7 +323,7 @@ fn a_search_record_url_must_resolve_to_a_rendered_page() {
     let bad = "[{\"title\": \"x\", \"url\": \"api/rust/demo/Gone.html\"}]";
     let error = records_site("records-bad", bad).unwrap_err();
     assert!(
-        matches!(&error, CheckError::RecordUrl { url } if url == "api/rust/demo/Gone.html"),
+        matches!(error, CheckError::RecordUrl { ref url } if url == "api/rust/demo/Gone.html"),
         "{error:?}"
     );
     assert_eq!(
@@ -339,7 +336,7 @@ fn a_search_record_url_must_resolve_to_a_rendered_page() {
 fn links_inside_a_code_fence_are_not_checked() {
     let text = "[a](a.md)\n```powershell\n[Environment]::Set('x')\n[b](b.md)\n```\n[c](c.md)\n";
     let found = link_targets(&["guide.md".to_owned()], &[text.to_owned()], "");
-    let targets: Vec<&str> = found.iter().map(|(_, target)| target.as_str()).collect();
+    let targets: Vec<&str> = found.iter().map(|pair| pair.1.as_str()).collect();
     assert_eq!(targets, ["a.md", "c.md"]);
 }
 

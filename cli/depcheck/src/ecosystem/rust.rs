@@ -34,7 +34,7 @@ pub fn parse_rust_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
         ("dev", "dev-dependencies"),
         ("build", "build-dependencies"),
     ] {
-        if let Some(tbl) = data.get(key).and_then(|found| found.as_table()) {
+        if let Some(tbl) = data.get(key).and_then(Value::as_table) {
             for (name, val) in tbl {
                 let (spec, optional, package) = match *val {
                     Value::String(ref text) => (text.clone(), false, String::new()),
@@ -56,26 +56,26 @@ pub fn parse_rust_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
                     &mut deps,
                     normalize_lower(name),
                     DepInfo {
-                        spec,
                         category: cat.to_owned(),
                         optional,
+                        package,
+                        peer: false,
                         platform: false,
                         raw: name.clone(),
-                        peer: false,
                         sha256: String::new(),
-                        package,
+                        spec,
                     },
                 );
             }
         }
     }
-    if let Some(target) = data.get("target").and_then(|found| found.as_table()) {
+    if let Some(target) = data.get("target").and_then(Value::as_table) {
         for tval in target.values() {
             let Some(tmap) = tval.as_table() else {
                 continue;
             };
             for sub in ["dependencies", "dev-dependencies", "build-dependencies"] {
-                let Some(tbl) = tmap.get(sub).and_then(|found| found.as_table()) else {
+                let Some(tbl) = tmap.get(sub).and_then(Value::as_table) else {
                     continue;
                 };
                 let cat = if sub == "dependencies" {
@@ -105,14 +105,14 @@ pub fn parse_rust_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
                         &mut deps,
                         normalize_lower(name),
                         DepInfo {
-                            spec,
                             category: cat.to_owned(),
                             optional: false,
+                            package,
+                            peer: false,
                             platform: true,
                             raw: name.clone(),
-                            peer: false,
                             sha256: String::new(),
-                            package,
+                            spec,
                         },
                     );
                 }
@@ -132,7 +132,7 @@ pub fn parse_rust_lock(path: &Path) -> Result<LockVersions, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
     let data: Value = toml::from_str(&text).map_err(DepcheckError::LockToml)?;
     let mut pkgs = LockVersions::new();
-    if let Some(list) = data.get("package").and_then(|found| found.as_array()) {
+    if let Some(list) = data.get("package").and_then(Value::as_array) {
         for item in list {
             let name = normalize_lower(&item.get("name").and_then(toml_string).unwrap_or_default());
             let ver = item

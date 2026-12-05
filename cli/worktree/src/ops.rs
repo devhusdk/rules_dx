@@ -1,3 +1,4 @@
+use core::cell::Cell;
 use core::cmp::Reverse;
 use core::mem;
 use core::time::Duration;
@@ -7,7 +8,6 @@ use std::fs;
 use std::fs::File;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::time;
 
 use super::WorktreeError;
 use super::cache;
@@ -16,12 +16,13 @@ use super::host::{
     DiskSpace, Download, Host, MAX_SLOTS_ENV, OutputBase, Server, Snapshot, download_used,
     same_path, scan_downloads, scan_install_bases, scan_output_bases,
 };
+use super::keep::{Keep, keep, touched_within};
 use super::pool::{Health, Pool, Record, Who};
 
 const STALE_AFTER_SECS: u64 = 30 * 24 * 60 * 60;
 pub(crate) const RELEASE_IDLE_SECS: u64 = 8 * 60 * 60;
 pub(crate) const RELEASE_LIVE_IDLE_SECS: u64 = 24 * 60 * 60;
-const EXTERNAL_GRACE_SECS: u64 = 24 * 60 * 60;
+pub(crate) const EXTERNAL_GRACE_SECS: u64 = 24 * 60 * 60;
 const FREE_LOCK_REASON: &str = "dx: free";
 
 /// The `STOP_GRACE_SECS` constant.
@@ -668,6 +669,7 @@ struct Choice<'life_a> {
 enum Teardown {
     Done { gone: bool, stuck: Vec<OutputBase> },
     InUse,
+    Kept(&'static str),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -735,13 +737,8 @@ fn hold_known(
     if busy || holder_alive(host, record) || procs.inside(&path) == Some(true) {
         return Hold::Alive;
     }
-    if !matches!(git::dirty(&path, &|| host.interrupted()), Ok(false)) {
-        return Hold::Waiting("holder gone, tree has uncommitted changes");
-    }
-    if !matches!(git::unpushed(&path, &|| host.interrupted()), Ok(0)) {
-        return Hold::Waiting("holder gone, commits are not pushed");
-    }
-    Hold::Reclaimable
+    keep(host, &pool.main, &path)
+        .map_or(Hold::Reclaimable, |kept| Hold::Waiting(kept.holder_gone()))
 }
 
 fn surplus_slots(
@@ -787,10 +784,7 @@ fn deletable(pool: &Pool, host: &dyn Host, record: &Record, procs: &Snapshot<'_>
     if pool.busy(record.slot) || procs.inside(&path) != Some(false) {
         return false;
     }
-    let stop = || host.interrupted();
-    matches!(git::operation_in_progress(&path, &stop), Ok(false))
-        && matches!(git::holds_files(&path, &stop), Ok(false))
-        && matches!(git::unpushed(&path, &stop), Ok(0))
+    keep(host, &pool.main, &path).is_none()
 }
 
 fn delete_surplus(pool: &Pool, host: &dyn Host, keep: u32, low_disk: bool) {
@@ -1193,10 +1187,9 @@ fn choose<'life_a>(
     if chosen.is_none() {
         let vacant = |record: &Record| {
             let path = pool.slot_path(record.slot);
-            procs.inside_besides_ancestors(&path).map_or_else(
-                || matches!(git::dirty(&path, &|| host.interrupted()), Ok(false)),
-                |inside| !inside,
-            )
+            procs
+                .inside_besides_ancestors(&path)
+                .map_or_else(|| keep(host, &pool.main, &path).is_none(), |inside| !inside)
         };
         chosen = first_quiet(pool, &free, &mut guard, &vacant)?;
     }
@@ -1772,27 +1765,22 @@ fn gone_slot(pool: &Pool, slot: u32, path: PathBuf, branch: Option<String>) -> R
     }
 }
 
-fn ensure_pushed(host: &dyn Host, slot: u32, slot_path: &Path) -> Result<(), WorktreeError> {
-    if git::dirty(slot_path, &|| host.interrupted())? {
-        return Err(WorktreeError::refused(
-            "dirty_slot",
+fn ensure_pushed(
+    pool: &Pool,
+    host: &dyn Host,
+    slot: u32,
+    slot_path: &Path,
+) -> Result<(), WorktreeError> {
+    keep(host, &pool.main, slot_path).map_or(Ok(()), |kept| {
+        Err(WorktreeError::refused(
+            kept.code(),
             &format!(
-                "slot {slot} at {} has uncommitted changes; commit them or pass --force",
-                slot_path.display()
+                "slot {slot} at {} {}",
+                slot_path.display(),
+                kept.next_step()
             ),
-        ));
-    }
-    let ahead = git::unpushed(slot_path, &|| host.interrupted())?;
-    if ahead > 0 {
-        return Err(WorktreeError::refused(
-            "unpushed_commits",
-            &format!(
-                "slot {slot} at {} has {ahead} commit(s) on no remote; push them or pass --force",
-                slot_path.display()
-            ),
-        ));
-    }
-    Ok(())
+        ))
+    })
 }
 
 fn release_locked(
@@ -1854,7 +1842,7 @@ fn release_locked(
         ));
     }
     if !force {
-        ensure_pushed(host, slot, &slot_path)?;
+        ensure_pushed(pool, host, slot, &slot_path)?;
     }
     free_held(pool, host, &record)?;
     Ok(Released {
@@ -1930,13 +1918,23 @@ fn teardown(
     host: &dyn Host,
     path: &Path,
     owned: Vec<&OutputBase>,
+    guard: &dyn Fn() -> Option<&'static str>,
 ) -> Result<Teardown, WorktreeError> {
+    let held = || {
+        if Snapshot::new(host).inside(path) != Some(false) {
+            return Some(Teardown::InUse);
+        }
+        guard().map(Teardown::Kept)
+    };
     stop_check(host)?;
-    if Snapshot::new(host).inside(path) != Some(false) {
-        return Ok(Teardown::InUse);
+    if let Some(found) = held() {
+        return Ok(found);
     }
     let _unused12 = stop_server(host, path);
     stop_check(host)?;
+    if let Some(found) = held() {
+        return Ok(found);
+    }
     let arg = path.as_os_str();
     drop(git::run(
         &pool.main,
@@ -1966,11 +1964,15 @@ fn remove_external(
     host: &dyn Host,
     path: &Path,
     bases: &[OutputBase],
+    guard: &dyn Fn() -> Option<&'static str>,
 ) -> Result<Option<&'static str>, WorktreeError> {
-    Ok(match teardown(pool, host, path, bases_of(bases, path))? {
-        Teardown::InUse => Some(IN_USE),
-        Teardown::Done { gone, stuck } => (!gone || !stuck.is_empty()).then_some("busy"),
-    })
+    Ok(
+        match teardown(pool, host, path, bases_of(bases, path), guard)? {
+            Teardown::InUse => Some(IN_USE),
+            Teardown::Kept(reason) => Some(reason),
+            Teardown::Done { gone, stuck } => (!gone || !stuck.is_empty()).then_some("busy"),
+        },
+    )
 }
 
 fn release_external(
@@ -1990,28 +1992,22 @@ fn release_external(
     })?;
     let _lock = pool.lock()?;
     let bases = scan_output_bases(&host.output_roots(&host.servers()));
-    if !force {
-        if git::dirty(&checkout.path, &|| host.interrupted())? {
+    let kept = Cell::new(None);
+    let guard = || {
+        if force {
+            return None;
+        }
+        let found = keep(host, &pool.main, &checkout.path);
+        kept.set(found);
+        found.map(Keep::reason)
+    };
+    if let Some(reason) = remove_external(pool, host, &checkout.path, &bases, &guard)? {
+        if let Some(found) = kept.get() {
             return Err(WorktreeError::refused(
-                "dirty_slot",
-                &format!(
-                    "worktree {} has uncommitted changes; commit them or pass --force",
-                    checkout.path.display()
-                ),
+                found.code(),
+                &format!("worktree {} {}", checkout.path.display(), found.next_step()),
             ));
         }
-        let ahead = git::unpushed(&checkout.path, &|| host.interrupted())?;
-        if ahead > 0 {
-            return Err(WorktreeError::refused(
-                "unpushed_commits",
-                &format!(
-                    "worktree {} has {ahead} commit(s) on no remote; push them or pass --force",
-                    checkout.path.display()
-                ),
-            ));
-        }
-    }
-    if let Some(reason) = remove_external(pool, host, &checkout.path, &bases)? {
         if reason == IN_USE {
             return Err(WorktreeError::refused(
                 "busy",
@@ -2044,73 +2040,40 @@ fn external_plan_reason(
     host: &dyn Host,
     checkout: &git::Checkout,
     base: Option<&str>,
-    servers: &[Server],
 ) -> Option<&'static str> {
-    if let Some(reason) = external_keep_reason(host, checkout, servers) {
-        return Some(reason);
-    }
     let path = &checkout.path;
     let merged = || base.is_some_and(|reference| git::is_ancestor(path, "HEAD", reference));
-    checkout.branch.as_deref().map_or_else(
-        || {
-            if !merged() {
-                Some("unmerged")
-            } else if checkout_recent(host, path) {
-                Some("recent")
-            } else {
-                None
-            }
-        },
-        |branch| {
-            if !git::tracks_own_remote(&pool.main, branch) {
-                Some("local")
-            } else if merged() || git::upstream_gone(&pool.main, branch) {
-                None
-            } else {
-                Some("unmerged")
-            }
-        },
-    )
-}
-
-fn checkout_recent(host: &dyn Host, checkout: &Path) -> bool {
-    let Some(admin) = git::admin_dir(checkout) else {
-        return true;
-    };
-    let newest = ["HEAD", "index", "logs/HEAD"]
-        .iter()
-        .filter_map(|name| file_modified(&admin.join(name)))
-        .max();
-    newest.is_none_or(|used| host.now().saturating_sub(used) < EXTERNAL_GRACE_SECS)
-}
-
-fn file_modified(path: &Path) -> Option<u64> {
-    fs::metadata(path)
-        .ok()?
-        .modified()
-        .ok()?
-        .duration_since(time::UNIX_EPOCH)
-        .ok()
-        .map(|elapsed| elapsed.as_secs())
+    external_hold(pool, host, checkout)
+        .or_else(|| match checkout.branch.as_deref() {
+            Some(branch) if !git::tracks_own_remote(&pool.main, branch) => Some("local"),
+            Some(branch) if merged() || git::upstream_gone(&pool.main, branch) => None,
+            None if merged() => None,
+            Some(_) | None => Some("unmerged"),
+        })
+        .or_else(|| external_recent(host, path))
 }
 
 fn external_keep_reason(
+    pool: &Pool,
     host: &dyn Host,
     checkout: &git::Checkout,
-    servers: &[Server],
 ) -> Option<&'static str> {
+    external_hold(pool, host, checkout).or_else(|| external_recent(host, &checkout.path))
+}
+
+fn external_hold(pool: &Pool, host: &dyn Host, checkout: &git::Checkout) -> Option<&'static str> {
     let path = &checkout.path;
     if checkout.locked {
         Some("locked")
-    } else if server_in(servers, path) {
+    } else if server_in(&host.servers(), path) {
         Some("server")
-    } else if !matches!(git::dirty(path, &|| host.interrupted()), Ok(false)) {
-        Some("dirty")
-    } else if !matches!(git::unpushed(path, &|| host.interrupted()), Ok(0)) {
-        Some("unpushed")
     } else {
-        None
+        keep(host, &pool.main, path).map(Keep::reason)
     }
+}
+
+fn external_recent(host: &dyn Host, path: &Path) -> Option<&'static str> {
+    touched_within(host, path, EXTERNAL_GRACE_SECS).then_some("recent")
 }
 
 fn server_in(servers: &[Server], path: &Path) -> bool {
@@ -2517,8 +2480,7 @@ fn idle_releasable(
     record.held
         && idle >= limit
         && procs.inside(&path) == Some(false)
-        && matches!(git::dirty(&path, &|| host.interrupted()), Ok(false))
-        && matches!(git::unpushed(&path, &|| host.interrupted()), Ok(0))
+        && keep(host, &pool.main, &path).is_none()
 }
 
 fn plan_releases(
@@ -2554,7 +2516,6 @@ fn plan_releases(
 fn plan_externals(
     pool: &Pool,
     host: &dyn Host,
-    servers: &[Server],
     bases: &[OutputBase],
     default: Option<&str>,
 ) -> Result<(Vec<PruneExternal>, Vec<PruneKept>), WorktreeError> {
@@ -2564,7 +2525,7 @@ fn plan_externals(
         if same_path(&checkout.path, &pool.main) || pool.slot_of(&checkout.path).is_some() {
             continue;
         }
-        if let Some(reason) = external_plan_reason(pool, host, &checkout, default, servers) {
+        if let Some(reason) = external_plan_reason(pool, host, &checkout, default) {
             kept.push(PruneKept {
                 branch: checkout.branch,
                 path: checkout.path,
@@ -2699,8 +2660,7 @@ pub(crate) fn prune_plan(
     let slots = plan_slots(pool, host, &bases, now)?;
     let releases = plan_releases(pool, host, &servers, &bases)?;
     let default = git::default_base(&pool.main).ok();
-    let (externals, kept_externals) =
-        plan_externals(pool, host, &servers, &bases, default.as_deref())?;
+    let (externals, kept_externals) = plan_externals(pool, host, &bases, default.as_deref())?;
     let (mut base_rows, kept_bases) = plan_orphans(host, &servers, &bases)?;
     base_rows.extend(plan_installs(host, &servers, &roots)?);
     let downloads = stale_downloads(host, &roots, now)?;
@@ -2830,22 +2790,14 @@ fn apply_externals(
     plan: &PrunePlan,
     bases: &[OutputBase],
 ) -> Result<Vec<PruneKept>, WorktreeError> {
-    let servers = host.servers();
     let mut kept = Vec::new();
     for external in &plan.externals {
         let Some(checkout) = external_checkout(pool, &external.path) else {
             continue;
         };
         stop_check(host)?;
-        if let Some(reason) = external_keep_reason(host, &checkout, &servers) {
-            kept.push(PruneKept {
-                branch: checkout.branch,
-                path: checkout.path,
-                reason,
-            });
-            continue;
-        }
-        if let Some(reason) = remove_external(pool, host, &external.path, bases)? {
+        let guard = || external_keep_reason(pool, host, &checkout);
+        if let Some(reason) = remove_external(pool, host, &external.path, bases, &guard)? {
             kept.push(PruneKept {
                 branch: checkout.branch,
                 path: checkout.path,
@@ -3241,19 +3193,26 @@ fn delete_slot(
         });
     };
     let path = pool.slot_path(slot);
-    let checkout = path.join(".git").exists();
-    if checkout && !matches!(git::dirty(&path, &|| host.interrupted()), Ok(false)) {
-        return Ok(Leftover {
-            bases: Vec::new(),
-            slot: Some("dirty"),
-        });
-    }
-    let Teardown::Done { gone, stuck } = teardown(pool, host, &path, bases_of(bases, &path))?
-    else {
-        return Ok(Leftover {
-            bases: Vec::new(),
-            slot: Some(IN_USE),
-        });
+    let broken = pool.record(slot).is_some_and(|record| record.health.broken);
+    let guard = || {
+        keep(host, &pool.main, &path)
+            .filter(|kept| !(broken && *kept == Keep::NoCheckout))
+            .map(Keep::reason)
+    };
+    let (gone, stuck) = match teardown(pool, host, &path, bases_of(bases, &path), &guard)? {
+        Teardown::Done { gone, stuck } => (gone, stuck),
+        Teardown::InUse => {
+            return Ok(Leftover {
+                bases: Vec::new(),
+                slot: Some(IN_USE),
+            });
+        }
+        Teardown::Kept(reason) => {
+            return Ok(Leftover {
+                bases: Vec::new(),
+                slot: Some(reason),
+            });
+        }
     };
     if gone {
         pool.remove(slot);

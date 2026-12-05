@@ -15,6 +15,7 @@ pub mod hook;
 mod hooks_tests;
 /// The `host` module.
 pub mod host;
+mod keep;
 /// The `ops` module.
 pub mod ops;
 /// The `pool` module.

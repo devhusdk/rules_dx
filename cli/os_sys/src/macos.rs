@@ -27,8 +27,13 @@ const PID_SLACK: usize = 64;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Unread {
-    /// The process belongs to another user.
-    Foreign,
+    /// The process belongs to another user, with this effective user and group id.
+    Foreign {
+        /// The effective group id.
+        gid: u32,
+        /// The effective user id.
+        uid: u32,
+    },
     /// The process exited.
     Gone,
     /// Any other failure, so the caller cannot tell what the process holds.
@@ -187,13 +192,25 @@ fn bsd_info(pid: libc::pid_t) -> Result<libc::proc_bsdinfo, Unread> {
 fn unread(pid: libc::pid_t, code: i32) -> Unread {
     match code {
         libc::ESRCH => Unread::Gone,
-        libc::EPERM | libc::EACCES => match bsd_info(pid) {
-            Ok(info) if !acts_for(info.pbi_uid, Some(info.pbi_ruid), effective_user_id()) => {
-                Unread::Foreign
-            }
-            Err(Unread::Gone) => Unread::Gone,
-            Ok(_) | Err(Unread::Foreign | Unread::Unknown) => Unread::Unknown,
-        },
+        libc::EPERM | libc::EACCES => bsd_info(pid).map_or_else(
+            |error| {
+                if error == Unread::Gone {
+                    Unread::Gone
+                } else {
+                    Unread::Unknown
+                }
+            },
+            |info| {
+                if acts_for(info.pbi_uid, Some(info.pbi_ruid), effective_user_id()) {
+                    Unread::Unknown
+                } else {
+                    Unread::Foreign {
+                        gid: info.pbi_gid,
+                        uid: info.pbi_uid,
+                    }
+                }
+            },
+        ),
         _ => Unread::Unknown,
     }
 }

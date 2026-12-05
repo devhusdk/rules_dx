@@ -1,70 +1,70 @@
 ---
-  - group: {enabled: true, name: generalise}
-  - group: {enabled: true, name: partial}
-  - group: {enabled: true, name: extra}
-  - group: {enabled: true, name: teaching}
-  - group: {enabled: true, name: future}
-  - group: {enabled: true, name: use-th-quotes}
-  - warn: {name: Use explicit module export list}
-  - functions:
-      - {name: head, within: []}
-      - {name: tail, within: []}
-      - {name: init, within: []}
-      - {name: last, within: []}
-      - {name: fromJust, within: []}
-      - {name: '!!', within: []}
-      - {name: read, within: []}
-      - {name: undefined, within: []}
-      - {name: error, within: []}
-      - {name: unsafePerformIO, within: []}
-      - {name: unsafeCoerce, within: []}
-      - {name: foldl1, within: []}
-      - {name: foldr1, within: []}
-      - {name: maximum, within: []}
-      - {name: minimum, within: []}
-      - {name: genericIndex, within: []}
-      - {name: trace, within: []}
-      - {name: traceShow, within: []}
-      - {name: traceM, within: []}
-  - flags:
-      - default: false
-  - modules:
-      - {name: Debug.Trace, within: []}
-      - {name: System.IO.Unsafe, within: []}
-      - {name: Unsafe.Coerce, within: []}
-  - error: {name: Avoid restricted function}
-  - error: {name: Avoid restricted module}
-  - error: {name: Avoid restricted extensions}
-  - error: {name: Avoid restricted flags}
-  - error: {name: Missing NOINLINE pragma}
-  - error: {name: Take on a non-positive}
-  - error: {name: Drop on a non-positive}
-  - error: {name: Length always non-negative}
-  - error: {name: Use nestedAtomically}
-  - error: {name: Use nonTermination}
-  - error: {name: Using <$> on tuple}
-  - error: {name: Using <&> on tuple}
-  - error: {name: Using all on tuple}
-  - error: {name: Using and on tuple}
-  - error: {name: Using any on tuple}
-  - error: {name: Using concat on tuple}
-  - error: {name: Using concatMap on tuple}
-  - error: {name: Using elem on tuple}
-  - error: {name: Using fmap on tuple}
-  - error: {name: Using fold on tuple}
-  - error: {name: Using foldMap on tuple}
-  - error: {name: Using foldl on tuple}
-  - error: {name: Using foldl' on tuple}
-  - error: {name: Using foldl1 on tuple}
-  - error: {name: Using foldr on tuple}
-  - error: {name: Using foldr' on tuple}
-  - error: {name: Using foldr1 on tuple}
-  - error: {name: Using length on tuple}
-  - error: {name: Using maximum on tuple}
-  - error: {name: Using minimum on tuple}
-  - error: {name: Using notElem on tuple}
-  - error: {name: Using null on tuple}
-  - error: {name: Using or on tuple}
-  - error: {name: Using product on tuple}
-  - error: {name: Using sum on tuple}
-  - error: {name: Using toList on tuple}
+- group: {enabled: true, name: generalise}
+- group: {enabled: true, name: partial}
+- group: {enabled: true, name: extra}
+- group: {enabled: true, name: teaching}
+- group: {enabled: true, name: future}
+- group: {enabled: true, name: use-th-quotes}
+- warn: {name: Use explicit module export list}
+- functions:
+    - {name: head, within: []}
+    - {name: tail, within: []}
+    - {name: init, within: []}
+    - {name: last, within: []}
+    - {name: fromJust, within: []}
+    - {name: '!!', within: []}
+    - {name: read, within: []}
+    - {name: undefined, within: []}
+    - {name: error, within: []}
+    - {name: unsafePerformIO, within: []}
+    - {name: unsafeCoerce, within: []}
+    - {name: foldl1, within: []}
+    - {name: foldr1, within: []}
+    - {name: maximum, within: []}
+    - {name: minimum, within: []}
+    - {name: genericIndex, within: []}
+    - {name: trace, within: []}
+    - {name: traceShow, within: []}
+    - {name: traceM, within: []}
+- flags:
+    - default: false
+- modules:
+    - {name: Debug.Trace, within: []}
+    - {name: System.IO.Unsafe, within: []}
+    - {name: Unsafe.Coerce, within: []}
+- error: {name: Avoid restricted function}
+- error: {name: Avoid restricted module}
+- error: {name: Avoid restricted extensions}
+- error: {name: Avoid restricted flags}
+- error: {name: Missing NOINLINE pragma}
+- error: {name: Take on a non-positive}
+- error: {name: Drop on a non-positive}
+- error: {name: Length always non-negative}
+- error: {name: Use nestedAtomically}
+- error: {name: Use nonTermination}
+- error: {name: Using <$> on tuple}
+- error: {name: Using <&> on tuple}
+- error: {name: Using all on tuple}
+- error: {name: Using and on tuple}
+- error: {name: Using any on tuple}
+- error: {name: Using concat on tuple}
+- error: {name: Using concatMap on tuple}
+- error: {name: Using elem on tuple}
+- error: {name: Using fmap on tuple}
+- error: {name: Using fold on tuple}
+- error: {name: Using foldMap on tuple}
+- error: {name: Using foldl on tuple}
+- error: {name: Using foldl' on tuple}
+- error: {name: Using foldl1 on tuple}
+- error: {name: Using foldr on tuple}
+- error: {name: Using foldr' on tuple}
+- error: {name: Using foldr1 on tuple}
+- error: {name: Using length on tuple}
+- error: {name: Using maximum on tuple}
+- error: {name: Using minimum on tuple}
+- error: {name: Using notElem on tuple}
+- error: {name: Using null on tuple}
+- error: {name: Using or on tuple}
+- error: {name: Using product on tuple}
+- error: {name: Using sum on tuple}
+- error: {name: Using toList on tuple}

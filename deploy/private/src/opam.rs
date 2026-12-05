@@ -206,11 +206,11 @@ pub(crate) fn opam_branch_name(package: &str, version: &str) -> String {
         branch.push(ch_next);
     }
     let trimmed = branch.trim_matches(|ch| ch == '.' || ch == '-');
-    let mut branch = trimmed.to_owned();
-    if branch.ends_with(".lock") {
-        branch.push_str("-release");
+    let mut branch_owned = trimmed.to_owned();
+    if branch_owned.ends_with(".lock") {
+        branch_owned.push_str("-release");
     }
-    branch
+    branch_owned
 }
 
 fn opam_lint(opam: &Path, file: &Path, home: &Path) -> bool {

@@ -1565,16 +1565,16 @@ mod tests {
             }],
             ..Findings::default()
         };
-        let mut out = Vec::new();
+        let mut out_inner = Vec::new();
         emit_text(
-            &mut out,
+            &mut out_inner,
             &found,
             &["gradle".into()],
             &BTreeMap::new(),
             (&[], &[]),
         )
         .expect("text");
-        let text = String::from_utf8_lossy(&out);
+        let text = String::from_utf8_lossy(&out_inner);
         assert!(text.contains(
             "cargo:serde 1 -> 2.0.0 (published 2026-01-01T00:00:00Z): dx update cargo:serde 2.0.0"
         ));
@@ -1728,9 +1728,9 @@ mod tests {
             String::from_utf8_lossy(&out),
             "maven:com.google.guava:guava: overridden (com.google.guava:guava asks for 33.4.0-jre, but the lock resolved 33.6.0-android)\n"
         );
-        let mut out = Vec::new();
-        emit_json(&mut out, &found, &[], &BTreeMap::new(), (&[], &[]), 0).expect("json");
-        let json = String::from_utf8_lossy(&out);
+        let mut out_next = Vec::new();
+        emit_json(&mut out_next, &found, &[], &BTreeMap::new(), (&[], &[]), 0).expect("json");
+        let json = String::from_utf8_lossy(&out_next);
         assert!(json.contains(CODE_UPDATE_OUTDATED_OVERRIDDEN), "{json}");
         assert!(json.contains("\"maven:com.google.guava:guava\""), "{json}");
     }

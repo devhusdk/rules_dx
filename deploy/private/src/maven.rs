@@ -284,16 +284,16 @@ impl MavenSigner {
             .secret_subkeys
             .into_iter()
             .find(|sub| sub.signatures.iter().any(|sig| sig.key_flags().sign()));
-        let mut key = match subkey {
+        let mut key_next = match subkey {
             Some(sub) => MavenSigningKey::Subkey(sub.key),
             None => MavenSigningKey::Primary(secret.primary_key),
         };
-        let unlocked = match &mut key {
+        let unlocked = match &mut key_next {
             MavenSigningKey::Primary(primary) => primary.remove_password(&password),
             MavenSigningKey::Subkey(sub) => sub.remove_password(&password),
         };
         unlocked.map_err(MavenError::Passphrase)?;
-        Ok(Self { key })
+        Ok(Self { key: key_next })
     }
 
     fn verify(&self, data: &[u8], asc: &str) -> Result<(), MavenError> {
@@ -1465,10 +1465,10 @@ pub(crate) mod tests {
             ("user", "pass")
         );
         let (secret, _) = test_key(false);
-        let mut vars = APPROVED.to_vec();
-        vars.push(("MAVEN_GPG_KEY", &secret));
-        vars.push(("MAVEN_GPG_PASSPHRASE", PASSPHRASE));
-        let live_checked = maven_live_gate(&gate_env(&vars), "1.0.0").expect("signed");
+        let mut vars_next = APPROVED.to_vec();
+        vars_next.push(("MAVEN_GPG_KEY", &secret));
+        vars_next.push(("MAVEN_GPG_PASSPHRASE", PASSPHRASE));
+        let live_checked = maven_live_gate(&gate_env(&vars_next), "1.0.0").expect("signed");
         assert!(!live_checked.unsigned);
         assert!(live_checked.signer.is_some());
     }

@@ -397,9 +397,9 @@ fn build_items(
             emit_skip(out, json, candidate, &"no registry")?;
             continue;
         };
-        let mut candidate = candidate.clone();
+        let mut candidate_owned = candidate.clone();
         let mut untagged = false;
-        if let (Some(repo), None) = (&candidate.repo, &candidate.tags) {
+        if let (Some(repo), None) = (&candidate_owned.repo, &candidate_owned.tags) {
             let listing = listings.entry(repo.clone()).or_insert_with(|| {
                 let url = format!("https://github.com/{repo}");
                 program(
@@ -409,16 +409,16 @@ fn build_items(
                 )
                 .unwrap_or_default()
             });
-            candidate.tags = pick_tags(
+            candidate_owned.tags = pick_tags(
                 listing,
-                &candidate.package,
-                &candidate.current,
-                &candidate.latest,
+                &candidate_owned.package,
+                &candidate_owned.current,
+                &candidate_owned.latest,
             );
-            untagged = candidate.tags.is_none();
+            untagged = candidate_owned.tags.is_none();
         }
         items.push(Item {
-            candidate,
+            candidate: candidate_owned,
             registry,
             untagged,
         });
@@ -1842,7 +1842,7 @@ mod tests {
         let fx_next = fixture(
             "[{\"number\":4,\"headRefName\":\"dx-update/bazel--rules_php\"},{\"number\":8,\"headRefName\":\"dx-update/bazel\"}]",
         );
-        let mut step = editing(fx_next.work.clone(), None);
+        let mut step_owned = editing(fx_next.work.clone(), None);
         let full = plan(&bazel_items(), &[]);
         let got_next = publish(
             &fx_next.work,
@@ -1851,7 +1851,7 @@ mod tests {
             &Scope::new(vec!["bazel".into()]),
             &rules(),
             &[],
-            &mut step,
+            &mut step_owned,
         )
         .expect("publish");
         assert_eq!(got_next.len(), 1);

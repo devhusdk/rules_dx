@@ -475,11 +475,11 @@ mod tests {
         assert!(check_package_version(&actual, "pkg", "1.0", same).is_ok());
         assert!(matches!(
             check_package_version(&actual, "other", "2.0", same),
-            Err(IdentityMismatch::Package { actual, expected }) if actual == "pkg" && expected == "other"
+            Err(IdentityMismatch::Package { actual: found, expected }) if found == "pkg" && expected == "other"
         ));
         assert!(matches!(
             check_package_version(&actual, "pkg", "2.0", same),
-            Err(IdentityMismatch::Version { actual, expected }) if actual == "1.0" && expected == "2.0"
+            Err(IdentityMismatch::Version { actual: found, expected }) if found == "1.0" && expected == "2.0"
         ));
         assert!(check_package_version(&actual, "pkg", "x", |_, _| true).is_ok());
     }

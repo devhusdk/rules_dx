@@ -753,7 +753,7 @@ pub(crate) fn github_main_checked(
             ));
             return 1;
         };
-        let mut assets = assets.clone();
+        let mut assets_owned = assets.clone();
         for attached in &attached_crates {
             match crates::fetch_published_crate(
                 crates::CRATES_INDEX,
@@ -763,23 +763,23 @@ pub(crate) fn github_main_checked(
                 &attached.files,
                 &outdir.join("crates"),
             ) {
-                Ok(path) => assets.push(path),
+                Ok(path) => assets_owned.push(path),
                 Err(error) => {
                     drop(writeln!(io::stderr(), "github_deploy: {error}"));
                     return 1;
                 }
             }
         }
-        let mut sorted: Vec<&PathBuf> = assets.iter().collect();
-        sorted.sort();
-        let bases_inner = match github_asset_bases(&sorted) {
+        let mut sorted_path: Vec<&PathBuf> = assets_owned.iter().collect();
+        sorted_path.sort();
+        let bases_inner = match github_asset_bases(&sorted_path) {
             Ok(bases_next) => bases_next,
             Err(error) => {
                 drop(writeln!(io::stderr(), "github_deploy: {error}"));
                 return 1;
             }
         };
-        let asset_lines = match github_asset_lines(&sorted, &bases_inner) {
+        let asset_lines = match github_asset_lines(&sorted_path, &bases_inner) {
             Ok(lines) => lines,
             Err(error) => {
                 drop(writeln!(io::stderr(), "github_deploy: {error}"));
@@ -796,7 +796,12 @@ pub(crate) fn github_main_checked(
                     version: signing.cosign_version,
                     sha256: signing.cosign_sha256,
                 };
-                match sign_assets(&pin, identity_inner, &assets, &outdir.join("signatures")) {
+                match sign_assets(
+                    &pin,
+                    identity_inner,
+                    &assets_owned,
+                    &outdir.join("signatures"),
+                ) {
                     Ok(bundles) => bundles,
                     Err(error) => {
                         drop(writeln!(io::stderr(), "github_deploy: {error}"));
@@ -821,7 +826,7 @@ pub(crate) fn github_main_checked(
                 }
             };
         }
-        for src in &assets {
+        for src in &assets_owned {
             match path::absolute(src) {
                 Ok(path) => cmd.arg(path),
                 Err(error) => {

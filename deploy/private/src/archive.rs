@@ -1131,9 +1131,13 @@ mod tests {
             dx_archive::Format::Zip,
             dx_archive::Limits::default(),
             |entry, body| {
-                let mut bytes = Vec::new();
-                let _unused1 = body.read_to_end(&mut bytes)?;
-                seen.push((entry.name.to_owned(), entry.mode.expect("unix mode"), bytes));
+                let mut bytes_next = Vec::new();
+                let _unused1 = body.read_to_end(&mut bytes_next)?;
+                seen.push((
+                    entry.name.to_owned(),
+                    entry.mode.expect("unix mode"),
+                    bytes_next,
+                ));
                 Ok(())
             },
         )

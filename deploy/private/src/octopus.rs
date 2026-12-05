@@ -711,8 +711,8 @@ mod tests {
             let record = seen.clone();
             let _unused1 = thread::spawn(move || {
                 for stream in listener.incoming() {
-                    let Ok(mut stream) = stream else { return };
-                    let Some((line, headers, body)) = fake_read_request(&mut stream) else {
+                    let Ok(mut stream_next) = stream else { return };
+                    let Some((line, headers, body)) = fake_read_request(&mut stream_next) else {
                         continue;
                     };
                     let route = line.rsplit_once(' ').map_or(line.as_str(), |(r, _)| r);
@@ -731,8 +731,8 @@ mod tests {
                         "HTTP/1.1 {status} Fake\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                         reply.len()
                     );
-                    drop(stream.write_all(head.as_bytes()));
-                    drop(stream.write_all(reply.as_bytes()));
+                    drop(stream_next.write_all(head.as_bytes()));
+                    drop(stream_next.write_all(reply.as_bytes()));
                 }
             });
             Self { origin, seen }

@@ -306,10 +306,10 @@ def rust_binary(
         fail("rust_binary //" + native.package_name() + ":" + name + " needs srcs")
     if wasm not in (None, "wasi", "browser"):
         fail("rust_binary: wasm must be \"wasi\" or \"browser\", got " + repr(wasm))
+    rust_target_lint(name)
     if wasm == "browser":
         _rust_browser_binary(name, srcs, crate_name, edition, visibility, **kwargs)
         return
-    rust_target_lint(name)
     dx_wrap_binary(
         name,
         _rust_binary,
@@ -404,6 +404,7 @@ def rust_test(
         _rust_browser_test(name, crate, visibility = visibility, **dx_without_warnings_attr(kwargs))
         return
     if wasm == "wasi":
+        rust_target_lint(name)
         _rust_wasi_test(name, srcs, crate, edition, visibility, preopens, runtime, **kwargs)
         return
     shard_count = kwargs.get("shard_count")
@@ -493,6 +494,7 @@ def rust_shared_library(
         visibility = None,
         **kwargs):
     """Minimal wrapper over rust_shared_library."""
+    rust_target_lint(name)
     dx_wrap(
         name,
         _rust_shared_library,
@@ -512,6 +514,7 @@ def rust_static_library(
         visibility = None,
         **kwargs):
     """Minimal wrapper over rust_static_library."""
+    rust_target_lint(name)
     dx_wrap(
         name,
         _rust_static_library,

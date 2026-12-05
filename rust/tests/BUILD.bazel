@@ -161,7 +161,7 @@ rust_test(
 analysis_test(
     name = "clippy_debt_analysis_test",
     size = "small",
-    targets = ["//%s_lint_test" % target for target in CLIPPY_DEBT],
+    targets = ["//%s_lint_test" % target for target in sorted({target: None for targets in CLIPPY_DEBT.values() for target in targets})],
 )
 
 build_test(

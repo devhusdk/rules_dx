@@ -1,3 +1,5 @@
+load("//core:platform_key.bzl", "platform_settings")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = [
@@ -7,7 +9,13 @@ package(default_visibility = [
     "//tools/ci:__pkg__",
 ])
 
+platform_settings(
+    names = HOST_PLATFORMS,
+    visibility = ["//:__subpackages__"],
+)
+
 exports_files([
+    "clippy_debt.bzl",
     "rust.bzl",
     "rust_clippy.bzl",
     "rust_tools.bzl",

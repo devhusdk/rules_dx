@@ -6,7 +6,7 @@ load("@rules_rust//rust:defs.bzl", "rust_clippy_action", "rust_common")
 load("@rules_rust//rust/private:clippy.bzl", "ClippyFlagsInfo")
 load("@rules_rust//rust/private:rustc.bzl", "get_error_format")
 load("@rules_rust//rust/settings:incompatible.bzl", "IncompatibleFlagInfo")
-load("//core/quality:sources.bzl", "forwarded_upstream")
+load("//core/quality:sources.bzl", "forwarded_upstream", "single_target")
 load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
 
 DxClippyInfo = provider(
@@ -48,10 +48,20 @@ def _package_clippy_config(crate_info, label, default):
             return f
     return default
 
-def _dx_clippy_aspect_impl(target, ctx):
-    upstream = forwarded_upstream(ctx.rule.attr, DxClippyInfo)
+def _forwarded_diagnostics(attrs):
+    upstream = forwarded_upstream(attrs, DxClippyInfo)
     if upstream != None:
-        return [upstream[DxClippyInfo]]
+        return upstream[DxClippyInfo]
+    if hasattr(attrs, "wasm_file"):
+        wasm = single_target(attrs.wasm_file)
+        if DxClippyInfo in wasm:
+            return wasm[DxClippyInfo]
+    return None
+
+def _dx_clippy_aspect_impl(target, ctx):
+    forwarded = _forwarded_diagnostics(ctx.rule.attr)
+    if forwarded != None:
+        return [forwarded]
     if OutputGroupInfo in target and hasattr(target[OutputGroupInfo], "clippy_checks"):
         return [DxClippyInfo(diagnostics = [])]
     crate_info = rust_clippy_action.get_clippy_ready_crate_info(target, ctx)
@@ -82,7 +92,7 @@ def _dx_clippy_aspect_impl(target, ctx):
 
 dx_clippy_aspect = aspect(
     implementation = _dx_clippy_aspect_impl,
-    attr_aspects = ["upstream"],
+    attr_aspects = ["upstream", "wasm_file"],
     doc = "Runs clippy with unused_crate_dependencies forced to a warning and keeps its JSON diagnostics.",
     fragments = ["cpp"],
     attrs = {

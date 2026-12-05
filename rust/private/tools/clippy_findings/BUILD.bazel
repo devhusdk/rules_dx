@@ -6,7 +6,10 @@ package(default_visibility = ["//:__subpackages__"])
 
 rust_binary(
     name = "clippy_findings",
-    srcs = ["src/main.rs"],
+    srcs = [
+        "src/main.rs",
+        "src/table.rs",
+    ],
     crate_root = "src/main.rs",
     visibility = [
         "//rust/private/quality:__pkg__",
@@ -22,6 +25,8 @@ rust_test(
     name = "clippy_findings_test",
     size = "small",
     crate = ":clippy_findings",
+    data = ["//rust/private/quality:clippy_debt.bzl"],
+    env = {"DX_CLIPPY_DEBT_FILE": "$(rlocationpath //rust/private/quality:clippy_debt.bzl)"},
 )
 
 real_source_target(

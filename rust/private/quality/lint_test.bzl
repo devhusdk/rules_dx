@@ -7,6 +7,8 @@ load(":rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
 
 _DIAGNOSTICS_ENV = "DX_CLIPPY_DIAGNOSTICS"
 _DEBT_ENV = "DX_CLIPPY_DEBT"
+_DEBT_KEY_ENV = "DX_CLIPPY_DEBT_KEY"
+_HOST_ENV = "DX_CLIPPY_HOST"
 
 def _lint_impl(ctx):
     diagnostics = []
@@ -22,8 +24,10 @@ def _lint_impl(ctx):
     return [
         DefaultInfo(executable = executable, runfiles = runfiles),
         RunEnvironmentInfo({
-            _DEBT_ENV: "1" if ctx.attr.debt else "0",
+            _DEBT_ENV: " ".join(ctx.attr.debt),
+            _DEBT_KEY_ENV: ctx.attr.debt_key,
             _DIAGNOSTICS_ENV: " ".join([rlocation_path(ctx, f) for f in diagnostics]),
+            _HOST_ENV: ctx.attr.host,
         }),
         OutputGroupInfo(clippy_diagnostics = depset(diagnostics)),
     ]
@@ -34,8 +38,14 @@ _ATTRS = {
         executable = True,
         cfg = "target",
     ),
-    "debt": attr.bool(
-        doc = "Expects findings and fails once the targets are clean, so the clippy debt list only shrinks.",
+    "debt": attr.string_list(
+        doc = "The host/lint=count findings the targets may keep.",
+    ),
+    "debt_key": attr.string(
+        doc = "The pkg:name key of the targets in the clippy debt table.",
+    ),
+    "host": attr.string(
+        doc = "The platform key of the host the test runs on.",
     ),
     "targets": attr.label_list(
         doc = "Rust crates and tests to lint.",
@@ -48,7 +58,7 @@ _ATTRS = {
 
 lint_test = rule(
     implementation = _lint_impl,
-    doc = "Runs clippy with the build's clippy flags on targets and fails on any finding.",
+    doc = "Runs clippy with the build's clippy flags on targets and fails on any finding the debt does not allow.",
     test = True,
     attrs = _ATTRS,
 )

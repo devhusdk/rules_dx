@@ -204,7 +204,7 @@ def _worker_args(ctx):
     args.set_param_file_format("multiline")
     return args
 
-def _split_actions(ctx, shard, request_file, list_files, exec_inputs, parse_inputs, out):
+def _split_actions(ctx, shard, request_file, plan_inputs, exec_inputs, parse_inputs, out):
     """Runs one shard as a plan worker, a quality_exec spawn and a parse worker, so a runner change re-keys only plan and parse."""
     plan = ctx.actions.declare_file(shard.prefix + "-plan.json")
     capture = ctx.actions.declare_file(shard.prefix + "-capture.json")
@@ -213,7 +213,7 @@ def _split_actions(ctx, shard, request_file, list_files, exec_inputs, parse_inpu
     plan_args.add("--output", plan)
     ctx.actions.run(
         executable = ctx.executable._quality_plan,
-        inputs = [request_file] + list_files,
+        inputs = [request_file] + plan_inputs,
         outputs = [plan],
         arguments = [plan_args],
         mnemonic = "DxQualityPlan",
@@ -667,6 +667,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
 
     request_tools = {}
     upstream_inputs = []
+    config_inputs = []
     for tool in stage_tools:
         found = contexts.get(tool)
         file_lists = []
@@ -690,6 +691,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             if source_rel == None:
                 fail("native_config (%s): config %s for %s escapes the scratch" % (tool, hint.config.short_path, what))
             config_rel = staged_config_rel(tool, source_rel)
+            config_inputs.append(hint.config)
             for f in sorted(hint.closure.to_list(), key = lambda f: f.short_path):
                 closure_rel = native_config_scratch_rel(f.short_path)
                 if closure_rel == None:
@@ -755,7 +757,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         tools = [ftr for (_, ftr) in run_tools],
     )
     if capability in _SPLIT_CAPABILITIES and all([cfg.tools[tool].get("engine") == "split" for tool in stage_tools]):
-        _split_actions(ctx, shard, request_file, list_files, depset(inputs, transitive = staged_inputs), source_inputs + upstream_inputs, out)
+        _split_actions(ctx, shard, request_file, list_files + config_inputs, depset(inputs, transitive = staged_inputs), source_inputs + upstream_inputs + config_inputs, out)
         inputs.append(request_file)
     else:
         inputs.append(request_file)

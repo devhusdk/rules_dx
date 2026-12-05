@@ -568,3 +568,198 @@ fn delegated_clippy_spawns_nothing_and_parses_its_upstream_diagnostics() {
         Vec::new()
     );
 }
+
+const ACTIONLINT: Tool = Tool {
+    class: "yaml",
+    file: ".github/workflows/ci.yml",
+    id: "actionlint",
+};
+
+fn actionlint_with(shellcheck: &str) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
+    let (dir, root, request) = tool_request(&ACTIONLINT, "lint", "on: push\n");
+    edited(&request, |doc| {
+        doc["tools"]["actionlint"]["path_tools"] =
+            json!([{"name": "shellcheck", "binary": shellcheck}]);
+    });
+    (dir, root, request)
+}
+
+#[test]
+fn actionlint_puts_shellcheck_on_path_and_parses_a_clean_check() {
+    let (dir, root, request) = actionlint_with("external/dx_tools/shellcheck-v0.11.0/shellcheck");
+    let (plan_path, planned) = planned_from(&root, &request);
+    let check = planned.stages[0].check.as_ref().unwrap();
+    assert_eq!(check.path, vec!["external/dx_tools/shellcheck-v0.11.0"]);
+    assert!(check.env.iter().all(|pair| pair.0 != "PATH"));
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let mut clean = capture(vec![run(
+        tool_staged_args(&fixture, &ACTIONLINT),
+        0i32,
+        Vec::new(),
+    )]);
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new()
+    );
+}
+
+#[test]
+fn a_path_tool_not_named_by_its_binary_has_no_plan() {
+    let (_dir, root, request) = actionlint_with("external/dx_tools/sc");
+    let output = root.join("plan.json");
+    let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
+    assert!(
+        error.to_string().contains("path tool shellcheck has no split plan"),
+        "{error}"
+    );
+    assert!(!output.exists());
+}
+
+const DEADNIX: Tool = Tool {
+    class: "nix",
+    file: "a.nix",
+    id: "deadnix",
+};
+
+fn deadnix_flags(config: Option<&str>) -> Vec<String> {
+    let (_dir, root, request) = tool_request(&DEADNIX, "lint", "{ }\n");
+    if let Some(text) = config {
+        let bound = root.join("deadnix.txt");
+        fs::write(&bound, text).unwrap();
+        edited(&request, |doc| {
+            let entry = &mut doc["tools"]["deadnix"];
+            entry["config"] = json!("cfg/deadnix.txt");
+            entry["files"] =
+                json!([{"mirror_rel": "cfg/deadnix.txt", "exec": bound.to_str().unwrap()}]);
+        });
+    }
+    let (_plan, planned) = planned_from(&root, &request);
+    check_argv(&planned)
+        .into_iter()
+        .filter(|arg| arg.starts_with("--no-lambda"))
+        .collect()
+}
+
+#[test]
+fn deadnix_plans_the_flags_its_bound_config_names() {
+    assert_eq!(deadnix_flags(None), Vec::<String>::new());
+    assert_eq!(
+        deadnix_flags(Some("bindings\nlambda-arg\n")),
+        vec!["--no-lambda-pattern-names"]
+    );
+    assert_eq!(
+        deadnix_flags(Some("bindings\n")),
+        vec!["--no-lambda-arg", "--no-lambda-pattern-names"]
+    );
+}
+
+#[test]
+fn deadnix_parses_its_capture_with_the_bound_config() {
+    let (dir, root, request) = tool_request(&DEADNIX, "lint", "{ }\n");
+    let bound = root.join("deadnix.txt");
+    fs::write(&bound, "bindings\n").unwrap();
+    edited(&request, |doc| {
+        let entry = &mut doc["tools"]["deadnix"];
+        entry["config"] = json!("cfg/deadnix.txt");
+        entry["files"] = json!([{"mirror_rel": "cfg/deadnix.txt", "exec": bound.to_str().unwrap()}]);
+    });
+    let (plan_path, _planned) = planned_from(&root, &request);
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let mut clean = capture(vec![run(
+        tool_staged_args(&fixture, &DEADNIX),
+        0i32,
+        Vec::new(),
+    )]);
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new()
+    );
+}
+
+const SELENE: Tool = Tool {
+    class: "lua",
+    file: "a.lua",
+    id: "selene",
+};
+
+fn selene_tool_files(user_std: Option<&str>) -> Vec<String> {
+    let (_dir, root, request) = tool_request(&SELENE, "lint", "local x = 1\n");
+    let std = root.join("std.yml");
+    fs::write(&std, "").unwrap();
+    edited(&request, |doc| {
+        let mut files =
+            vec![json!({"mirror_rel": "dx-selene/lua54.yml", "exec": std.to_str().unwrap()})];
+        if let Some(rel) = user_std {
+            files.push(json!({"mirror_rel": rel, "exec": std.to_str().unwrap()}));
+        }
+        doc["tools"]["selene"]["files"] = json!(files);
+    });
+    let (_plan, planned) = planned_from(&root, &request);
+    let exec = std.to_str().unwrap().to_owned();
+    planned.stages[0]
+        .tool_files
+        .iter()
+        .map(|pair| {
+            assert_eq!(pair.1, exec);
+            pair.0.clone()
+        })
+        .collect()
+}
+
+#[test]
+fn selene_plans_the_shipped_std_at_the_root_unless_the_user_ships_one() {
+    assert_eq!(selene_tool_files(None), vec!["lua54.yml"]);
+    assert_eq!(selene_tool_files(Some("lua54.toml")), vec!["lua54.toml"]);
+}
+
+#[test]
+fn lychee_stages_markdown_siblings_as_context() {
+    let tool = Tool {
+        class: "markdown",
+        file: "docs/a.md",
+        id: "lychee",
+    };
+    let (dir, root, request) = tool_request(&tool, "lint", "[b](b.md)\n");
+    let sibling = root.join("b.md");
+    fs::write(&sibling, "# b\n").unwrap();
+    edited(&request, |doc| {
+        doc["siblings"] = json!([{"workspace": "docs/b.md", "exec": sibling.to_str().unwrap()}]);
+    });
+    let (plan_path, planned) = planned_from(&root, &request);
+    assert_eq!(
+        planned.context,
+        BTreeMap::from([(
+            "docs/b.md".to_owned(),
+            sibling.to_str().unwrap().to_owned()
+        )])
+    );
+    assert!(check_argv(&planned).contains(&SCRATCH.to_owned()));
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let mut clean = capture(vec![run(tool_staged_args(&fixture, &tool), 0i32, Vec::new())]);
+    clean.runs[0].stdout = br#"{"fail_map":{}}"#.to_vec();
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new()
+    );
+}

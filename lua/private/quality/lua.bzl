@@ -14,6 +14,7 @@ TOOLS = {
     },
     "selene": {
         "attr": attr.label(default = "//config:tool_selene", cfg = "exec", executable = True),
+        "engine": "split",
         "kind": "executable",
         "resources": "light",
         "shard": "lua",
@@ -35,6 +36,9 @@ SHARD_SPECS = {
     "real_lua_lint": {
         "capability": "lint",
         "doc": "Additive Lua lint family aspect (selene).",
+        "extra_attrs": {
+            "_selene_std": attr.label(default = "//lua/private/quality:lua54.yml", allow_single_file = True, doc = "The Lua 5.4 std selene reads unless the user ships one."),
+        },
         "shard": "lua",
     },
     "real_lua_format": {
@@ -57,9 +61,15 @@ def _luals_hook(target, ctx, _resolved, _capability, _what, shared):
                 stage(tool_files, inputs, "dx-luals/mod/" + module.replace(".", "/") + ".lua", module_file)
     return real_context(tool_files = tool_files, inputs = inputs)
 
-HOOK_ORDER = ["luals"]
+def _selene_hook(_target, ctx, _resolved, _capability, _what, _shared):
+    tool_files = []
+    inputs = []
+    stage(tool_files, inputs, "dx-selene/lua54.yml", ctx.file._selene_std)
+    return real_context(tool_files = tool_files, inputs = inputs)
 
-HOOKS = {"luals": _luals_hook}
+HOOK_ORDER = ["luals", "selene"]
+
+HOOKS = {"luals": _luals_hook, "selene": _selene_hook}
 
 _CFG = real_config(
     tools = TOOLS,

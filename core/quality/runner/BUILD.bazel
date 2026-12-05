@@ -64,7 +64,6 @@ rust_library(
         "//core/quality/configs/zizmor:config.txt",
         "//core/quality/configs/zanuda:config.txt",
         "//core/quality/configs/pmd:config.xml",
-        "//lua/private/quality:lua54.yml",
     ],
     crate_name = "quality_runner",
     crate_root = "src/lib.rs",

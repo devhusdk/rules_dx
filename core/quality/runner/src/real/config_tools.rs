@@ -31,8 +31,8 @@ use quality_adapter::{
 
 use super::check::{ToolDef, group_by_parent, without_scratch_url};
 use super::{
-    DEADNIX_SHIPPED, Path, PathBuf, RealBackend, RealTool, RunnerError, config_lines,
-    dependency_failure, execution, parsed, reanchor, staging, yamlfmt_document_start,
+    Path, PathBuf, RealBackend, RealTool, RunnerError, config_lines,
+    deadnix_reports, dependency_failure, lychee_online, execution, parsed, reanchor, staging, yamlfmt_document_start,
 };
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -422,10 +422,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             if !tool.upstream_diagnostics.is_empty() {
                 return backend.check_file_family_delegated(tool_id, tool, pairs);
             }
-            let checks = config_lines(tool_id, call.config, DEADNIX_SHIPPED)?;
-            let reports = |name: &str| checks.iter().any(|check| check == name);
-            let (lambda_arg, lambda_pattern_names) =
-                (reports("lambda-arg"), reports("lambda-pattern-names"));
+            let (lambda_arg, lambda_pattern_names) = deadnix_reports(tool)?;
             backend.check_files(
                 tool_id,
                 tool,
@@ -588,10 +585,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let pairs = &call.staged.pairs;
             let scratch = &call.staged.scratch;
             let root = scratch.root();
-            let online = tool
-                .extra_env
-                .iter()
-                .any(|entry| entry.0 == "DX_LINT_ONLINE" && entry.1 == "1");
+            let online = lychee_online(tool);
             let reported = backend.check_files(
                 tool_id,
                 tool,

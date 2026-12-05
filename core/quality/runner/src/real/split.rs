@@ -3,8 +3,9 @@ use super::python::ruff_check_invocation;
 use super::real_fix::{FixFiles, split_fix};
 use super::web::taplo_check_invocation;
 use super::{
-    ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, cleaned, commands, exec,
-    execution, fresh_scratch, launcher_env, reads_own_manifest,
+    ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, cleaned, commands,
+    deadnix_reports, exec, execution, fresh_scratch, launcher_env, lychee_online,
+    reads_own_manifest, staging,
 };
 use alloc::collections::{BTreeSet, VecDeque};
 use quality_exec::schema::{Command, FILE_DIRS, FILES, Fix, Run, SCRATCH, Stage};
@@ -13,6 +14,11 @@ use std::path::Path;
 
 const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
+        id: "actionlint",
+        invocation: Some(|input| Ok(commands::actionlint_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
         id: "buildifier",
         invocation: Some(|input| Ok(buildifier_check_invocation(input.tool, input.refs))),
         per_file_on_failure: |_| false,
@@ -20,6 +26,19 @@ const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
         id: "clippy",
         invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        id: "deadnix",
+        invocation: Some(|input| {
+            let (lambda_arg, lambda_pattern_names) = deadnix_reports(input.tool)?;
+            Ok(commands::deadnix_check(
+                &input.tool.binary,
+                input.refs,
+                lambda_arg,
+                lambda_pattern_names,
+            ))
+        }),
         per_file_on_failure: |_| false,
     },
     SplitCheck {
@@ -35,6 +54,19 @@ const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
         id: "keep_sorted",
         invocation: Some(|input| Ok(commands::keep_sorted_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        id: "lychee",
+        invocation: Some(|input| {
+            Ok(commands::lychee_check(
+                &input.tool.binary,
+                input.refs,
+                input.scratch_root,
+                lychee_online(input.tool),
+                input.config,
+            ))
+        }),
         per_file_on_failure: |_| false,
     },
     SplitCheck {
@@ -256,6 +288,33 @@ fn tokenized(tool_id: &str, root: &str, value: &OsStr) -> Result<String, RunnerE
     Ok(text(tool_id, value)?.replace(root, SCRATCH))
 }
 
+/// The directories that put each path tool on `PATH` under its own name, so a split stage needs no wrapper scripts.
+fn path_dirs(tool_id: &str, tool: &RealTool) -> Result<Vec<String>, RunnerError> {
+    let mut dirs: Vec<String> = Vec::with_capacity(tool.path_tools.len());
+    for helper in &tool.path_tools {
+        let named = helper
+            .binary
+            .file_stem()
+            .is_some_and(|stem| stem == helper.name.as_str());
+        if !named || !helper.args.is_empty() || !launcher_env(&helper.name, &helper.binary).is_empty()
+        {
+            return Err(execution(
+                tool_id,
+                format!("{tool_id} path tool {} has no split plan", helper.name),
+            ));
+        }
+        let dir = text(
+            tool_id,
+            helper.binary.parent().unwrap_or(Path::new("")).as_os_str(),
+        )?
+        .to_owned();
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    Ok(dirs)
+}
+
 fn planned_command(
     tool_id: &str,
     tool: &RealTool,
@@ -285,6 +344,7 @@ fn planned_command(
         ));
     }
     let mut command = Command::default();
+    command.path = path_dirs(tool_id, tool)?;
     command.argv = argv;
     command.argv_limit = argv_limit;
     command.cwd.clone_from(&invocation.cwd_rel);
@@ -310,8 +370,7 @@ pub(crate) fn split_stage(
     let tool = backend.tool(tool_id)?;
     let check = split_check(tool_id, capability)?;
     let runfiles = reads_own_manifest(tool_id);
-    if !tool.path_tools.is_empty()
-        || !tool.search_paths.is_empty()
+    if !tool.search_paths.is_empty()
         || (check.invocation.is_some() && !tool.upstream_diagnostics.is_empty())
         || (!runfiles && !launcher_env(tool_id, &tool.binary).is_empty())
     {
@@ -335,7 +394,7 @@ fn split_stage_in(
     scratch: &Scratch,
     planned: &Planned<'_>,
     files: Vec<String>,
-    tool_files: Vec<(String, String)>,
+    mut tool_files: Vec<(String, String)>,
 ) -> Result<Stage, RunnerError> {
     let Planned {
         capability,
@@ -398,6 +457,22 @@ fn split_stage_in(
     stage.per_file_on_failure = (check.per_file_on_failure)(capability);
     stage.placeholders = placeholders;
     tool_id.clone_into(&mut stage.tool);
+    if tool_id == "selene" {
+        let target = staging::selene_std_rel(
+            tool,
+            known
+                .iter()
+                .chain(tool_files.iter().map(|pair| &pair.0))
+                .map(Path::new),
+        );
+        tool_files.retain_mut(|pair| {
+            pair.0 != staging::SELENE_STD_STAGED
+                || target.is_some_and(|rel| {
+                    rel.clone_into(&mut pair.0);
+                    true
+                })
+        });
+    }
     stage.tool_files = tool_files;
     Ok(stage)
 }

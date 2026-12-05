@@ -5,7 +5,7 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 3;
+pub const SCHEMA_VERSION: u64 = 4;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
 /// An argv element that expands to the scratch paths of the files one spawn reads.
@@ -39,6 +39,8 @@ pub struct Command {
     pub env: Vec<(String, String)>,
     /// Ambient variables passed through when the env does not set them.
     pub inherit: Vec<String>,
+    /// Directories relative to the exec root that make up `PATH`, in order; empty leaves `PATH` unset.
+    pub path: Vec<String>,
     /// Whether the program reads its own runfiles, so the spawn points it at the tree or manifest beside it.
     pub runfiles: bool,
 }
@@ -150,6 +152,7 @@ impl Command {
             cwd: text(field(doc, "cwd")?, "cwd")?,
             env: pairs(field(doc, "env")?, "env")?,
             inherit: texts(field(doc, "inherit")?, "inherit")?,
+            path: texts(field(doc, "path")?, "path")?,
             runfiles: flag(field(doc, "runfiles")?, "runfiles")?,
         })
     }
@@ -164,6 +167,7 @@ impl Command {
             ("cwd", Value::String(self.cwd.clone())),
             ("env", pair_array(&self.env)),
             ("inherit", string_array(&self.inherit)),
+            ("path", string_array(&self.path)),
             ("runfiles", Value::Bool(self.runfiles)),
         ])
     }

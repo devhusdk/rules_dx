@@ -122,7 +122,7 @@ mod tests {
     fn dscanner_is_clean_on_exit_zero_without_lines() {
         assert_eq!(
             run(b"", 0).expect("parsed"),
-            [] as [parsers::common::FileFinding; 0]
+            [] as [FileFinding; 0]
         );
     }
 

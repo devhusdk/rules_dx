@@ -633,6 +633,7 @@ fn check_init(
 mod tests {
 
     use super::{dx_on_path, dx_runner, host_runner, license_ids, next_steps, sync_note};
+    use crate::adopt::execute_adoption;
     use crate::adopt::test_support::{Truncated, env, invocation, run};
     use dx_adopt::licenses;
     use dx_adopt::licenses::LICENSE_EXTENSION_LINE;
@@ -859,7 +860,7 @@ mod tests {
         let inv = invocation(&["init", "--apply"]);
         let mut out = Truncated::after_lines(1);
         let mut err = Vec::new();
-        let code = super::execute_adoption(&inv, env(&root, &mut out, &mut err));
+        let code = execute_adoption(&inv, env(&root, &mut out, &mut err));
         assert_eq!(code, 141);
         for path in ["tools/dx", "AGENTS.md"] {
             assert!(root.join(path).exists(), "{path}");

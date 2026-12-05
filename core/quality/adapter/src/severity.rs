@@ -183,7 +183,7 @@ mod tests {
     /// Shared parsers whose callers pass the tool id, and why their `Info` is fine.
     const SHARED_PARSERS: &[(&str, &str)] = &[
         (
-            "mod.rs",
+            "common.rs",
             "the rubocop-style parser maps per tool through TOOL_SEVERITIES",
         ),
         ("jvm_diagnostics.rs", "compiler notes are not rule findings"),

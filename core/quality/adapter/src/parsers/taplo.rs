@@ -227,7 +227,7 @@ mod tests {
         assert_eq!(
             parse_taplo_format_check(b" INFO collect\n", Some(0_i32), &["/s/fmt.toml"])
                 .expect("parsed"),
-            [] as [parsers::common::FileFinding; 0]
+            [] as [FileFinding; 0]
         );
         assert!(
             parse_taplo_format_check(b" INFO collect\n", Some(1i32), &["/s/a.toml", "/s/b.toml"])

@@ -16,7 +16,7 @@ pub enum RetryMode {
 }
 
 impl RetryMode {
-    fn prefix(self) -> &'static str {
+    const fn prefix(self) -> &'static str {
         match self {
             Self::Apply => "dx update --apply",
             Self::Check => "dx update",

@@ -1,3 +1,5 @@
+use core::ops::Range;
+use saphyr_parser::{Event, Parser, ScalarStyle};
 use serde_json::Value;
 use std::fs;
 use std::io;
@@ -8,18 +10,6 @@ pub const WORKFLOW_DIR: &str = ".github/workflows";
 
 /// Commit json env.
 pub const COMMIT_JSON_ENV: &str = "DX_BUMP_GITHUB_COMMIT_JSON";
-
-#[must_use]
-/// Workflow file.
-#[inline]
-pub fn workflow_file(name: &str) -> bool {
-    Path::new(name)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("yml") || ext.eq_ignore_ascii_case("yaml"))
-}
-
-use core::ops::Range;
-use saphyr_parser::{Event, Parser, ScalarStyle};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// Uses kind.
@@ -84,6 +74,47 @@ struct Frame {
     shape: Shape,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// Gha resolve error.
+pub enum GhaResolveError {
+    #[error("empty GitHub commit response (nothing widened; never invent a SHA)")]
+    /// The Empty variant.
+    Empty,
+    #[error(
+        "invalid GitHub commit response: not a JSON object (nothing widened; never invent a SHA)"
+    )]
+    /// The `InvalidJson` variant.
+    InvalidJson,
+    #[error(
+        "GitHub reported {message:?} for the requested ref (nothing widened; never invent a SHA)"
+    )]
+    /// The Upstream variant.
+    Upstream {
+        /// The message field.
+        message: String,
+    },
+    #[error("GitHub commit response carries no commit SHA (nothing widened; never invent a SHA)")]
+    /// The `MissingSha` variant.
+    MissingSha,
+    #[error(
+        "GitHub commit response carries an invalid SHA {sha:?} (nothing widened; never invent a SHA)"
+    )]
+    /// The `InvalidSha` variant.
+    InvalidSha {
+        /// The sha field.
+        sha: String,
+    },
+}
+
+#[must_use]
+/// Workflow file.
+#[inline]
+pub fn workflow_file(name: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("yml") || ext.eq_ignore_ascii_case("yaml"))
+}
+
 fn child_role(parent: Option<&Frame>) -> (Role, bool, Option<String>) {
     let Some(frame) = parent else {
         return (Role::Root, false, None);
@@ -126,6 +157,10 @@ fn advance(stack: &mut [Frame]) {
 }
 
 /// Parse workflow pins.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlError> {
     let mut offsets: Vec<usize> = content.char_indices().map(|(at, _)| at).collect();
@@ -270,6 +305,10 @@ pub fn replace_version_comment(content: &str, pin: &UsesPin, tag: &str) -> Optio
 }
 
 /// List workflows.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn list_workflows(workspace: &Path) -> io::Result<Vec<String>> {
     let mut names: Vec<String> = fs::read_dir(workspace.join(WORKFLOW_DIR))?
@@ -377,39 +416,11 @@ pub fn replace_pin_reference(content: &str, pin: &UsesPin, sha: &str) -> Option<
     Some(out)
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-/// Gha resolve error.
-pub enum GhaResolveError {
-    #[error("empty GitHub commit response (nothing widened; never invent a SHA)")]
-    /// The Empty variant.
-    Empty,
-    #[error(
-        "invalid GitHub commit response: not a JSON object (nothing widened; never invent a SHA)"
-    )]
-    /// The `InvalidJson` variant.
-    InvalidJson,
-    #[error(
-        "GitHub reported {message:?} for the requested ref (nothing widened; never invent a SHA)"
-    )]
-    /// The Upstream variant.
-    Upstream {
-        /// The message field.
-        message: String,
-    },
-    #[error("GitHub commit response carries no commit SHA (nothing widened; never invent a SHA)")]
-    /// The `MissingSha` variant.
-    MissingSha,
-    #[error(
-        "GitHub commit response carries an invalid SHA {sha:?} (nothing widened; never invent a SHA)"
-    )]
-    /// The `InvalidSha` variant.
-    InvalidSha {
-        /// The sha field.
-        sha: String,
-    },
-}
-
 /// Resolve sha from commit response.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn resolve_sha_from_commit_response(text: &str) -> Result<String, GhaResolveError> {
     if text.trim().is_empty() {

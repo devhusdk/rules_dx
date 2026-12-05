@@ -1,8 +1,26 @@
+#[path = "request_cargo.rs"]
+mod cargo;
+#[path = "request_opam.rs"]
+mod opam;
+#[path = "request_plans.rs"]
+pub(crate) mod plans;
+#[path = "request_pyproject.rs"]
+pub(crate) mod pyproject;
+
 use super::gha::WORKFLOW_DIR;
 use super::sets::UpdateSet;
 use super::version::{self, VersionError, WidenVersion};
 use crate::pins;
+use cargo::plan_cargo_toml;
 use dx_adopt::lock_hubs;
+use opam::plan_opam;
+use plans::{
+    is_target_shape, plan_bazelversion, plan_cabal, plan_composer_json, plan_cpanfile,
+    plan_gemfile, plan_github_workflow, plan_go_mod, plan_julia_project, plan_maven_module_bazel,
+    plan_mix_exs, plan_module_bazel, plan_oci_pull, plan_package_json, plan_package_swift,
+    plan_paket_dependencies, plan_pubspec, validate_package,
+};
+use pyproject::plan_pyproject_toml;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// Update request.
@@ -64,7 +82,7 @@ impl ConfiguredKind {
     #[must_use]
     /// Grammar.
     #[inline]
-    pub fn grammar(self) -> UpdateSet {
+    pub const fn grammar(self) -> UpdateSet {
         match self {
             Self::Cargo => UpdateSet::Cargo,
             Self::Maven => UpdateSet::Maven,
@@ -247,6 +265,10 @@ impl DepTarget {
     }
 
     /// Follow up.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn follow_up(&self) -> Result<Option<String>, EditError> {
         let Some(set) = self.configured.as_ref() else {
@@ -288,88 +310,12 @@ impl DepTarget {
     }
 }
 
-fn configured_refresh_selector(
-    configured: Option<&ConfiguredSet>,
-    package: &str,
-) -> Option<String> {
-    configured.map(|set| match set.kind {
-        ConfiguredKind::Npm => format!("{}:{package}", set.name),
-        ConfiguredKind::Uv
-        | ConfiguredKind::Bazel
-        | ConfiguredKind::Cargo
-        | ConfiguredKind::Maven
-        | ConfiguredKind::Nuget
-        | ConfiguredKind::Cabal
-        | ConfiguredKind::Go => set.name.clone(),
-        ConfiguredKind::Ruby
-        | ConfiguredKind::Cpan
-        | ConfiguredKind::Pub
-        | ConfiguredKind::Composer
-        | ConfiguredKind::SwiftPm
-        | ConfiguredKind::Opam
-        | ConfiguredKind::Hex
-        | ConfiguredKind::Julia => {
-            format!("{}:{package}", set.name)
-        }
-    })
-}
-
-fn refresh_selector(set: UpdateSet, package: &str) -> String {
-    match set {
-        UpdateSet::Npm => format!("{}:{}", set.name(), package),
-        UpdateSet::Bazel | UpdateSet::Containers | UpdateSet::GithubActions | UpdateSet::Pins => {
-            String::new()
-        }
-        set @ (UpdateSet::Cabal
-        | UpdateSet::Cargo
-        | UpdateSet::Composer
-        | UpdateSet::Cpan
-        | UpdateSet::Go
-        | UpdateSet::Hex
-        | UpdateSet::Julia
-        | UpdateSet::Maven
-        | UpdateSet::NuGet
-        | UpdateSet::Opam
-        | UpdateSet::Pub
-        | UpdateSet::Ruby
-        | UpdateSet::SwiftPm) => set.name().to_owned(),
-    }
-}
-
-fn target_manifest<'a>(set: UpdateSet, package: &'a str, manifest: Option<&'a str>) -> &'a str {
-    if let Some(manifest) = manifest {
-        return manifest;
-    }
-    match set {
-        UpdateSet::Bazel => {
-            if package == ".bazelversion" {
-                ".bazelversion"
-            } else {
-                "MODULE.bazel"
-            }
-        }
-        UpdateSet::GithubActions => WORKFLOW_DIR,
-        UpdateSet::Containers => "MODULE.bazel",
-        UpdateSet::Pins => pins::split(package).0,
-        UpdateSet::Cargo
-        | UpdateSet::Go
-        | UpdateSet::Maven
-        | UpdateSet::Npm
-        | UpdateSet::NuGet
-        | UpdateSet::Cpan
-        | UpdateSet::Opam
-        | UpdateSet::Pub
-        | UpdateSet::Cabal
-        | UpdateSet::SwiftPm
-        | UpdateSet::Hex
-        | UpdateSet::Julia
-        | UpdateSet::Ruby
-        | UpdateSet::Composer => "",
-    }
-}
-
 impl UpdateRequest {
     /// Parse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(selector: &str, version: &str) -> Result<Self, EditError> {
         let head = selector.split_once(':').map_or(selector, |(head, _)| head);
@@ -402,6 +348,10 @@ impl UpdateRequest {
 
     #[cfg(test)]
     /// Parse configured.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse_configured(
         set_name: &str,
@@ -413,6 +363,10 @@ impl UpdateRequest {
     }
 
     /// Parse configured as.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse_configured_as(
         kind: ConfiguredKind,
@@ -432,6 +386,10 @@ impl UpdateRequest {
     }
 
     /// Parse configured set.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse_configured_set(
         kind: ConfiguredKind,
@@ -552,6 +510,10 @@ impl UpdateRequest {
     }
 
     /// With resolved sha.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn with_resolved_sha(&self, sha: &str) -> Result<Self, EditError> {
         let WidenVersion::GitTag(tag) = &self.version else {
@@ -573,6 +535,10 @@ impl UpdateRequest {
     }
 
     /// Summary.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn summary(&self) -> Result<String, EditError> {
         let through = self.target().follow_up()?.unwrap_or_else(|| {
@@ -607,12 +573,20 @@ impl UpdateRequest {
     }
 
     /// Plan edit.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn plan_edit(&self, content: &str) -> Result<String, EditError> {
         self.plan_edit_in(self.target_manifest(), content)
     }
 
     /// Plan edit in.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn plan_edit_in(&self, manifest: &str, content: &str) -> Result<String, EditError> {
         if matches!(&self.configured, Some(set) if set.kind == ConfiguredKind::Uv) {
@@ -668,6 +642,10 @@ impl UpdateRequest {
     }
 
     /// Plan edit outcome.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn plan_edit_outcome(
         &self,
@@ -683,7 +661,112 @@ impl UpdateRequest {
     }
 }
 
+impl EditError {
+    pub(crate) fn unsupported_manifest(hub: &str, reason: impl Into<String>) -> Self {
+        match lock_hubs::manifest_of(hub) {
+            Ok(manifest) => Self::UnsupportedManifest {
+                manifest: manifest.to_owned(),
+                reason: reason.into(),
+            },
+            Err(error) => error.into(),
+        }
+    }
+}
+
+impl From<dx_adopt::AdoptError> for EditError {
+    #[inline]
+    fn from(error: dx_adopt::AdoptError) -> Self {
+        Self::Hubs {
+            detail: error.to_string(),
+        }
+    }
+}
+
+fn configured_refresh_selector(
+    configured: Option<&ConfiguredSet>,
+    package: &str,
+) -> Option<String> {
+    configured.map(|set| match set.kind {
+        ConfiguredKind::Npm => format!("{}:{package}", set.name),
+        ConfiguredKind::Uv
+        | ConfiguredKind::Bazel
+        | ConfiguredKind::Cargo
+        | ConfiguredKind::Maven
+        | ConfiguredKind::Nuget
+        | ConfiguredKind::Cabal
+        | ConfiguredKind::Go => set.name.clone(),
+        ConfiguredKind::Ruby
+        | ConfiguredKind::Cpan
+        | ConfiguredKind::Pub
+        | ConfiguredKind::Composer
+        | ConfiguredKind::SwiftPm
+        | ConfiguredKind::Opam
+        | ConfiguredKind::Hex
+        | ConfiguredKind::Julia => {
+            format!("{}:{package}", set.name)
+        }
+    })
+}
+
+fn refresh_selector(set: UpdateSet, package: &str) -> String {
+    match set {
+        UpdateSet::Npm => format!("{}:{}", set.name(), package),
+        UpdateSet::Bazel | UpdateSet::Containers | UpdateSet::GithubActions | UpdateSet::Pins => {
+            String::new()
+        }
+        set @ (UpdateSet::Cabal
+        | UpdateSet::Cargo
+        | UpdateSet::Composer
+        | UpdateSet::Cpan
+        | UpdateSet::Go
+        | UpdateSet::Hex
+        | UpdateSet::Julia
+        | UpdateSet::Maven
+        | UpdateSet::NuGet
+        | UpdateSet::Opam
+        | UpdateSet::Pub
+        | UpdateSet::Ruby
+        | UpdateSet::SwiftPm) => set.name().to_owned(),
+    }
+}
+
+fn target_manifest<'a>(set: UpdateSet, package: &'a str, manifest: Option<&'a str>) -> &'a str {
+    if let Some(manifest) = manifest {
+        return manifest;
+    }
+    match set {
+        UpdateSet::Bazel => {
+            if package == ".bazelversion" {
+                ".bazelversion"
+            } else {
+                "MODULE.bazel"
+            }
+        }
+        UpdateSet::GithubActions => WORKFLOW_DIR,
+        UpdateSet::Containers => "MODULE.bazel",
+        UpdateSet::Pins => pins::split(package).0,
+        UpdateSet::Cargo
+        | UpdateSet::Go
+        | UpdateSet::Maven
+        | UpdateSet::Npm
+        | UpdateSet::NuGet
+        | UpdateSet::Cpan
+        | UpdateSet::Opam
+        | UpdateSet::Pub
+        | UpdateSet::Cabal
+        | UpdateSet::SwiftPm
+        | UpdateSet::Hex
+        | UpdateSet::Julia
+        | UpdateSet::Ruby
+        | UpdateSet::Composer => "",
+    }
+}
+
 /// Parse selector.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_selector(selector: &str) -> Result<(UpdateSet, String), EditError> {
     if selector.is_empty() {
@@ -728,6 +811,10 @@ pub fn parse_selector(selector: &str) -> Result<(UpdateSet, String), EditError> 
 }
 
 /// Parse configured selector.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_configured_selector(set_name: &str, selector: &str) -> Result<String, EditError> {
     if selector.is_empty() {
@@ -794,46 +881,6 @@ pub(crate) fn parse_foreign_selector(
     Ok(tail.to_owned())
 }
 
-#[path = "request_cargo.rs"]
-mod cargo;
-#[path = "request_opam.rs"]
-mod opam;
-#[path = "request_plans.rs"]
-pub(crate) mod plans;
-#[path = "request_pyproject.rs"]
-pub(crate) mod pyproject;
-
-use cargo::plan_cargo_toml;
-use opam::plan_opam;
-use plans::{
-    is_target_shape, plan_bazelversion, plan_cabal, plan_composer_json, plan_cpanfile,
-    plan_gemfile, plan_github_workflow, plan_go_mod, plan_julia_project, plan_maven_module_bazel,
-    plan_mix_exs, plan_module_bazel, plan_oci_pull, plan_package_json, plan_package_swift,
-    plan_paket_dependencies, plan_pubspec, validate_package,
-};
-use pyproject::plan_pyproject_toml;
-
 #[cfg(test)]
 #[path = "request_tests.rs"]
 mod tests;
-
-impl EditError {
-    pub(crate) fn unsupported_manifest(hub: &str, reason: impl Into<String>) -> Self {
-        match lock_hubs::manifest_of(hub) {
-            Ok(manifest) => Self::UnsupportedManifest {
-                manifest: manifest.to_owned(),
-                reason: reason.into(),
-            },
-            Err(error) => error.into(),
-        }
-    }
-}
-
-impl From<dx_adopt::AdoptError> for EditError {
-    #[inline]
-    fn from(error: dx_adopt::AdoptError) -> Self {
-        Self::Hubs {
-            detail: error.to_string(),
-        }
-    }
-}

@@ -1,6 +1,9 @@
 use super::*;
 use crate::edit::request::{ConfiguredKind, EditPlanOutcome};
 
+const MAVEN_HEAD: &str =
+    "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
+
 fn parse(selector: &str, version: &str) -> UpdateRequest {
     let (head, _) = selector.split_once(':').expect("set prefix");
     let (kind, manifest) = match head {
@@ -112,9 +115,6 @@ fn configured_bazel_sets_insert_into_their_manifest() {
         }
     );
 }
-
-const MAVEN_HEAD: &str =
-    "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
 
 #[test]
 fn maven_appends_to_the_default_install() {

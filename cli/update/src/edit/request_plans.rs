@@ -15,6 +15,148 @@ use dx_module_bazel::identity;
 use dx_semver::Version;
 use toml_edit::Item;
 
+pub(crate) const NPM_SECTIONS: [&str; 4] = [
+    "dependencies",
+    "devDependencies",
+    "peerDependencies",
+    "optionalDependencies",
+];
+
+const PAKET_OPERATORS: [&str; 7] = [">=", "<=", "==", "~>", "@>", ">", "<"];
+
+const BAZEL_CHARSET: &str = "bazel modules use [A-Za-z0-9_.-] only (or .bazelversion)";
+
+const GITHUB_ACTIONS_CHARSET: &str = "github-actions owner/repo use [A-Za-z0-9_.-] only";
+
+pub(crate) struct JsonScan<'a> {
+    pub(crate) text: &'a str,
+    pub(crate) at: usize,
+}
+
+impl JsonScan<'_> {
+    fn rest(&self) -> Result<&str, EditError> {
+        self.text.get(self.at..).ok_or_else(Self::bad)
+    }
+
+    fn bad() -> EditError {
+        EditError::unsupported_manifest("npm", "manifest is not valid JSON".to_owned())
+    }
+
+    pub(crate) fn skip_ws(&mut self) {
+        while self
+            .text
+            .get(self.at..)
+            .is_some_and(|rest| rest.starts_with([' ', '\t', '\n', '\r']))
+        {
+            self.at = self.at.saturating_add(1);
+        }
+    }
+
+    pub(crate) fn string_end(&mut self) -> Result<usize, EditError> {
+        let bytes = self.text.as_bytes();
+        let mut index = self.at.saturating_add(1);
+        while index < bytes.len() {
+            match bytes.get(index) {
+                Some(b'\\') => index += 2,
+                Some(b'"') => {
+                    self.at = index.saturating_add(1);
+                    return Ok(self.at);
+                }
+                _ => index += 1,
+            }
+        }
+        Err(Self::bad())
+    }
+
+    pub(crate) fn skip_value(&mut self) -> Result<(), EditError> {
+        self.skip_ws();
+        match self.rest()?.chars().next() {
+            Some('"') => self.string_end().map(|_| ()),
+            Some(open @ ('{' | '[')) => {
+                let close = if open == '{' { '}' } else { ']' };
+                self.at = self.at.saturating_add(1);
+                loop {
+                    self.skip_ws();
+                    if self.rest()?.starts_with(close) {
+                        self.at = self.at.saturating_add(1);
+                        return Ok(());
+                    }
+                    if self.rest()?.starts_with(',') {
+                        self.at = self.at.saturating_add(1);
+                        continue;
+                    }
+                    if open == '{' {
+                        self.skip_value()?;
+                        self.skip_ws();
+                        if !self.rest()?.starts_with(':') {
+                            return Err(Self::bad());
+                        }
+                        self.at = self.at.saturating_add(1);
+                    }
+                    self.skip_value()?;
+                }
+            }
+            Some(_) => {
+                let rest = self.rest()?;
+                let len = rest
+                    .find([',', '}', ']', ' ', '\t', '\n', '\r'])
+                    .unwrap_or(rest.len());
+                if len == 0 {
+                    return Err(Self::bad());
+                }
+                self.at = self.at.saturating_add(len);
+                Ok(())
+            }
+            None => Err(Self::bad()),
+        }
+    }
+
+    pub(crate) fn members(&mut self) -> Result<Vec<(String, usize)>, EditError> {
+        self.skip_ws();
+        if !self.rest()?.starts_with('{') {
+            return Err(Self::bad());
+        }
+        self.at = self.at.saturating_add(1);
+        let mut out = Vec::new();
+        loop {
+            self.skip_ws();
+            if self.rest()?.starts_with('}') {
+                return Ok(out);
+            }
+            if self.rest()?.starts_with(',') {
+                self.at = self.at.saturating_add(1);
+                continue;
+            }
+            let start = self.at;
+            let end = self.string_end()?;
+            let key: String =
+                serde_json::from_str(self.text.get(start..end).ok_or_else(Self::bad)?)
+                    .ok()
+                    .ok_or_else(Self::bad)?;
+            self.skip_ws();
+            if !self.rest()?.starts_with(':') {
+                return Err(Self::bad());
+            }
+            self.at = self.at.saturating_add(1);
+            self.skip_ws();
+            let value_at = self.at;
+            self.skip_value()?;
+            out.push((key, value_at));
+        }
+    }
+}
+
+struct Literal<'a> {
+    text: &'a str,
+    start: usize,
+    end: usize,
+}
+
+struct PaketDeclaration<'a> {
+    id: &'a str,
+    requirement: Range<usize>,
+}
+
 pub(super) fn plan_bazelversion(
     content: &str,
     version: &WidenVersion,
@@ -241,131 +383,6 @@ pub(super) fn plan_package_json(
     }
 }
 
-pub(crate) const NPM_SECTIONS: [&str; 4] = [
-    "dependencies",
-    "devDependencies",
-    "peerDependencies",
-    "optionalDependencies",
-];
-
-pub(crate) struct JsonScan<'a> {
-    pub(crate) text: &'a str,
-    pub(crate) at: usize,
-}
-
-impl JsonScan<'_> {
-    fn rest(&self) -> Result<&str, EditError> {
-        self.text.get(self.at..).ok_or_else(Self::bad)
-    }
-
-    fn bad() -> EditError {
-        EditError::unsupported_manifest("npm", "manifest is not valid JSON".to_owned())
-    }
-
-    pub(crate) fn skip_ws(&mut self) {
-        while self
-            .text
-            .get(self.at..)
-            .is_some_and(|rest| rest.starts_with([' ', '\t', '\n', '\r']))
-        {
-            self.at = self.at.saturating_add(1);
-        }
-    }
-
-    pub(crate) fn string_end(&mut self) -> Result<usize, EditError> {
-        let bytes = self.text.as_bytes();
-        let mut index = self.at.saturating_add(1);
-        while index < bytes.len() {
-            match bytes.get(index) {
-                Some(b'\\') => index += 2,
-                Some(b'"') => {
-                    self.at = index.saturating_add(1);
-                    return Ok(self.at);
-                }
-                _ => index += 1,
-            }
-        }
-        Err(Self::bad())
-    }
-
-    pub(crate) fn skip_value(&mut self) -> Result<(), EditError> {
-        self.skip_ws();
-        match self.rest()?.chars().next() {
-            Some('"') => self.string_end().map(|_| ()),
-            Some(open @ ('{' | '[')) => {
-                let close = if open == '{' { '}' } else { ']' };
-                self.at = self.at.saturating_add(1);
-                loop {
-                    self.skip_ws();
-                    if self.rest()?.starts_with(close) {
-                        self.at = self.at.saturating_add(1);
-                        return Ok(());
-                    }
-                    if self.rest()?.starts_with(',') {
-                        self.at = self.at.saturating_add(1);
-                        continue;
-                    }
-                    if open == '{' {
-                        self.skip_value()?;
-                        self.skip_ws();
-                        if !self.rest()?.starts_with(':') {
-                            return Err(Self::bad());
-                        }
-                        self.at = self.at.saturating_add(1);
-                    }
-                    self.skip_value()?;
-                }
-            }
-            Some(_) => {
-                let rest = self.rest()?;
-                let len = rest
-                    .find([',', '}', ']', ' ', '\t', '\n', '\r'])
-                    .unwrap_or(rest.len());
-                if len == 0 {
-                    return Err(Self::bad());
-                }
-                self.at = self.at.saturating_add(len);
-                Ok(())
-            }
-            None => Err(Self::bad()),
-        }
-    }
-
-    pub(crate) fn members(&mut self) -> Result<Vec<(String, usize)>, EditError> {
-        self.skip_ws();
-        if !self.rest()?.starts_with('{') {
-            return Err(Self::bad());
-        }
-        self.at = self.at.saturating_add(1);
-        let mut out = Vec::new();
-        loop {
-            self.skip_ws();
-            if self.rest()?.starts_with('}') {
-                return Ok(out);
-            }
-            if self.rest()?.starts_with(',') {
-                self.at = self.at.saturating_add(1);
-                continue;
-            }
-            let start = self.at;
-            let end = self.string_end()?;
-            let key: String =
-                serde_json::from_str(self.text.get(start..end).ok_or_else(Self::bad)?)
-                    .ok()
-                    .ok_or_else(Self::bad)?;
-            self.skip_ws();
-            if !self.rest()?.starts_with(':') {
-                return Err(Self::bad());
-            }
-            self.at = self.at.saturating_add(1);
-            self.skip_ws();
-            let value_at = self.at;
-            self.skip_value()?;
-            out.push((key, value_at));
-        }
-    }
-}
-
 pub(super) fn plan_go_mod(
     manifest: &str,
     content: &str,
@@ -571,12 +588,6 @@ pub(super) fn plan_composer_json(
     let mut edited = content.to_owned();
     edited.replace_range(value_start..value_end, &format!("{operator}{new}"));
     Ok(edited)
-}
-
-struct Literal<'a> {
-    text: &'a str,
-    start: usize,
-    end: usize,
 }
 
 fn literals<'a>(line: &'a str, keyword: &str) -> Vec<Literal<'a>> {
@@ -1283,11 +1294,6 @@ pub(super) fn plan_paket_dependencies(
     Ok(out)
 }
 
-struct PaketDeclaration<'a> {
-    id: &'a str,
-    requirement: Range<usize>,
-}
-
 pub(crate) fn paket_tokens(line: &str) -> Vec<(usize, usize, &str)> {
     let body = line.trim_end_matches(['\n', '\r']);
     let mut tokens: Vec<(usize, usize, &str)> = Vec::new();
@@ -1324,8 +1330,6 @@ fn paket_line_targets_package(line: &str, package: &str) -> bool {
         _ => false,
     }
 }
-
-const PAKET_OPERATORS: [&str; 7] = [">=", "<=", "==", "~>", "@>", ">", "<"];
 
 fn paket_operator_prefix(token: &str) -> Option<&str> {
     PAKET_OPERATORS
@@ -1523,9 +1527,6 @@ pub(super) fn is_target_shape(text: &str) -> Result<bool, EditError> {
         || text == manifest_of("npm")?
         || text == manifest_of("cargo")?)
 }
-
-const BAZEL_CHARSET: &str = "bazel modules use [A-Za-z0-9_.-] only (or .bazelversion)";
-const GITHUB_ACTIONS_CHARSET: &str = "github-actions owner/repo use [A-Za-z0-9_.-] only";
 
 pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), EditError> {
     let invalid = |reason: &'static str| EditError::InvalidPackage {

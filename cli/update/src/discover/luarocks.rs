@@ -8,6 +8,21 @@ pub const DEFAULT_BASE: &str = "https://luarocks.org";
 
 const MANIFEST: &str = "manifest-5.5.json";
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Part {
+    Delta(i64),
+    Number(u64),
+}
+
+impl Part {
+    const fn rank(self) -> (i64, u64) {
+        match self {
+            Self::Delta(delta) => (delta, 0),
+            Self::Number(number) => (0, number),
+        }
+    }
+}
+
 /// Outdated.
 #[inline]
 pub fn outdated(
@@ -70,21 +85,6 @@ pub fn outdated(
         }
     }
     found
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Part {
-    Delta(i64),
-    Number(u64),
-}
-
-impl Part {
-    fn rank(self) -> (i64, u64) {
-        match self {
-            Self::Delta(delta) => (delta, 0),
-            Self::Number(number) => (0, number),
-        }
-    }
 }
 
 fn delta(word: &str) -> i64 {

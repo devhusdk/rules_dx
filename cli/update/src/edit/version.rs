@@ -107,6 +107,10 @@ pub fn compare(left: &semver::Version, right: &semver::Version) -> Ordering {
 }
 
 /// Parse.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(set: UpdateSet, text: &str) -> Result<WidenVersion, VersionError> {
     let trimmed = text.trim();

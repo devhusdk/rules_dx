@@ -13,7 +13,7 @@ impl Scope {
     #[must_use]
     /// New.
     #[inline]
-    pub fn new(sets: Vec<String>) -> Self {
+    pub const fn new(sets: Vec<String>) -> Self {
         Self { sets }
     }
 
@@ -226,6 +226,8 @@ mod tests {
     use super::*;
     use dx_adopt::dependency_sets::Ecosystem;
 
+    const LISTING: &str = "a\trefs/tags/v1.0.0\nb\trefs/tags/v1.1.0\nc\trefs/tags/pkg@1.0.0\nd\trefs/tags/pkg@1.1.0\n";
+
     fn cargo_lock() -> &'static str {
         Ecosystem::Cargo.lockfiles()[0].as_str()
     }
@@ -372,8 +374,6 @@ mod tests {
         );
         assert_eq!(lock_numstat(text, &[]), Vec::<(String, u64, u64)>::new());
     }
-
-    const LISTING: &str = "a\trefs/tags/v1.0.0\nb\trefs/tags/v1.1.0\nc\trefs/tags/pkg@1.0.0\nd\trefs/tags/pkg@1.1.0\n";
 
     #[test]
     fn picks_the_first_matching_tag_form() {

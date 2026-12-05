@@ -15,6 +15,12 @@ pub const DATA_TARGET: &str = "//core/modules:update_pins_data";
 /// The data file constant.
 pub const DATA_FILE: &str = "core/private/pins_data.bzl";
 
+struct FollowedArchive<'input> {
+    repo: String,
+    tag_prefix: String,
+    version: &'input str,
+}
+
 /// Listed.
 #[inline]
 pub fn listed(workspace: &Path) -> Vec<String> {
@@ -117,12 +123,6 @@ fn push_newer(found: &mut Findings, package: &str, current: &str, latest: String
             tags: None,
         });
     }
-}
-
-struct FollowedArchive<'input> {
-    repo: String,
-    tag_prefix: String,
-    version: &'input str,
 }
 
 fn followed_archive(archive: &Value) -> Option<FollowedArchive<'_>> {

@@ -7,6 +7,92 @@ use crate::edit::gha::UsesKind;
 const MAVEN_HEAD: &str =
     "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
 
+const SPLIT_DEP: &str = "# floor: equals tested\nbazel_dep(name = \"rules_cc\", version = \"0.2.0\")\nsingle_version_override(\n    module_name = \"rules_cc\",\n    patches = [\"//patches/rules_cc:fix.patch\"],\n    version = \"0.2.5\",\n)\n";
+
+const CPANFILE: &str =
+    "requires 'Text::CSV', '== 2.00';\nrequires 'Moo', '>= 2.003';\nrequires 'Path::Tiny';\n";
+
+const COMPOSER_JSON: &str = "{\n    \"require\": {\n        \"php\": \"^8.2\",\n        \"psr/log\": \"^1.1\"\n    },\n    \"require-dev\": {\n        \"phpunit/phpunit\": \"~10.0.1\"\n    }\n}\n";
+
+const PUBSPEC: &str = "name: app
+dependencies:
+  http: ^1.2.0
+  path: \">=1.8.0 <2.0.0\"
+  yaml: 3.1.0  # pinned
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  lints: ^4.0.0
+dependency_overrides:
+  http: ^0.13.0
+";
+
+const OCI_MODULE: &str = "oci.pull(
+    name = \"distroless_static\",
+    digest = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\",
+    image = \"gcr.io/distroless/static-debian12\",
+)
+oci.pull(
+    name = \"distroless_cc\",
+    digest = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\",
+    image = \"gcr.io/distroless/cc-debian12\",
+)
+";
+
+const CABAL: &str = "name: app
+library
+  build-depends:
+      base >=4.18 && <4.21
+    , safe ==0.3.21 -- pinned
+    , aeson ^>=2.2.0.0
+    , containers ==0.6.*
+    , text
+executable tool
+  build-depends: split ==0.2.5, base
+";
+
+const PACKAGE_SWIFT: &str = "// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: \"app\",
+    dependencies: [
+        .package(url: \"https://github.com/apple/swift-argument-parser\", from: \"1.2.0\"),
+        .package(url: \"https://github.com/vapor/vapor.git\", exact: \"4.0.0\"),
+        .package(url: \"https://github.com/apple/swift-log\", branch: \"main\"),
+        .package(url: \"https://github.com/apple/swift-nio\", revision: \"abc\"),
+    ],
+    targets: []
+)
+";
+
+const OPAM: &str = r#"opam-version: "2.0"
+depends: [
+  "ocaml" {>= "4.14"}
+  "astring" {>= "0.8.5"}
+  "cmdliner" {>= "1.1.0" & with-test}
+  "alcotest" {with-test & = "1.7.0" & os = "linux"}
+  "dune"
+  "fmt" {>= "0.8" & < "1.0"}
+]
+build: ["dune" "build"]
+"#;
+
+const JULIA_PROJECT: &str = "name = \"app\"
+
+[deps]
+JSON = \"682c06a0\"
+Preferences = \"21216c6a\"
+Tables = \"bd369af6\"
+Dates = \"ade2ca70\"
+
+[compat]
+Preferences = \"=1.5.0\" # pinned
+Tables = \"1.2\"
+Dates = \"1.0, 2\"
+julia = \"1.10\"
+";
+
 fn maven_module(artifacts: &str) -> String {
     format!("{MAVEN_HEAD}maven.install(\n    artifacts = [\n{artifacts}    ],\n)\n")
 }
@@ -63,6 +149,7 @@ fn cargo_table_variants_preserve_comments_and_reject_nonregistry_shapes() {
         assert!(!cargo_set_version(table, package, "2.0.0"));
     }
 }
+
 #[test]
 fn hand_built_requests_reject_wrong_version_kinds() {
     let tag = WidenVersion::GitTag("v2".to_owned());
@@ -1406,8 +1493,6 @@ fn cargo_errors_name_the_manifest_planned() {
     assert!(summary.contains("every manifest"), "{summary}");
 }
 
-const SPLIT_DEP: &str = "# floor: equals tested\nbazel_dep(name = \"rules_cc\", version = \"0.2.0\")\nsingle_version_override(\n    module_name = \"rules_cc\",\n    patches = [\"//patches/rules_cc:fix.patch\"],\n    version = \"0.2.5\",\n)\n";
-
 #[test]
 fn a_bazel_update_moves_the_floor_and_the_tested_version_together() {
     let update = UpdateRequest::parse("bazel:rules_cc", "0.3.0").expect("bazel");
@@ -1677,9 +1762,6 @@ fn cpan_request(module: &str, version: &str) -> Result<UpdateRequest, EditError>
     )
 }
 
-const CPANFILE: &str =
-    "requires 'Text::CSV', '== 2.00';\nrequires 'Moo', '>= 2.003';\nrequires 'Path::Tiny';\n";
-
 #[test]
 fn cpan_edit_keeps_the_operator_and_quotes() {
     let request = cpan_request("Text::CSV", "2.06").expect("cpan");
@@ -1722,8 +1804,6 @@ fn composer_request(package: &str, version: &str) -> UpdateRequest {
     )
     .expect("composer")
 }
-
-const COMPOSER_JSON: &str = "{\n    \"require\": {\n        \"php\": \"^8.2\",\n        \"psr/log\": \"^1.1\"\n    },\n    \"require-dev\": {\n        \"phpunit/phpunit\": \"~10.0.1\"\n    }\n}\n";
 
 #[test]
 fn composer_edit_keeps_the_operator() {
@@ -1787,19 +1867,6 @@ fn pub_edit(package: &str, version: &str) -> Result<String, EditError> {
     pub_request(package, version)?.plan_edit(PUBSPEC)
 }
 
-const PUBSPEC: &str = "name: app
-dependencies:
-  http: ^1.2.0
-  path: \">=1.8.0 <2.0.0\"
-  yaml: 3.1.0  # pinned
-  flutter:
-    sdk: flutter
-dev_dependencies:
-  lints: ^4.0.0
-dependency_overrides:
-  http: ^0.13.0
-";
-
 #[test]
 fn pub_edit_keeps_the_caret_range_quotes_and_comment() {
     let request = pub_request("http", "1.3.0").expect("pub");
@@ -1842,18 +1909,6 @@ fn pub_refuses_undeclared_sdk_and_bad_versions() {
     }
     drop(pub_request("Http", "1.0.0").expect_err("expected an error"));
 }
-
-const OCI_MODULE: &str = "oci.pull(
-    name = \"distroless_static\",
-    digest = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\",
-    image = \"gcr.io/distroless/static-debian12\",
-)
-oci.pull(
-    name = \"distroless_cc\",
-    digest = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\",
-    image = \"gcr.io/distroless/cc-debian12\",
-)
-";
 
 #[test]
 fn containers_update_rewrites_only_the_named_pull_digest() {
@@ -1898,18 +1953,6 @@ fn cabal_request(package: &str, version: &str) -> Result<UpdateRequest, EditErro
 fn cabal_edit(package: &str, version: &str) -> Result<String, EditError> {
     cabal_request(package, version)?.plan_edit(CABAL)
 }
-
-const CABAL: &str = "name: app
-library
-  build-depends:
-      base >=4.18 && <4.21
-    , safe ==0.3.21 -- pinned
-    , aeson ^>=2.2.0.0
-    , containers ==0.6.*
-    , text
-executable tool
-  build-depends: split ==0.2.5, base
-";
 
 #[test]
 fn cabal_edit_rewrites_the_bound_of_the_package() {
@@ -1987,21 +2030,6 @@ fn swift_edit(package: &str, version: &str) -> Result<String, EditError> {
     .plan_edit(PACKAGE_SWIFT)
 }
 
-const PACKAGE_SWIFT: &str = "// swift-tools-version: 6.0
-import PackageDescription
-
-let package = Package(
-    name: \"app\",
-    dependencies: [
-        .package(url: \"https://github.com/apple/swift-argument-parser\", from: \"1.2.0\"),
-        .package(url: \"https://github.com/vapor/vapor.git\", exact: \"4.0.0\"),
-        .package(url: \"https://github.com/apple/swift-log\", branch: \"main\"),
-        .package(url: \"https://github.com/apple/swift-nio\", revision: \"abc\"),
-    ],
-    targets: []
-)
-";
-
 #[test]
 fn swiftpm_edit_rewrites_from_and_exact_by_identity() {
     let request = configured(
@@ -2052,18 +2080,6 @@ fn opam_request(package: &str, version: &str) -> Result<UpdateRequest, EditError
         version,
     )
 }
-
-const OPAM: &str = r#"opam-version: "2.0"
-depends: [
-  "ocaml" {>= "4.14"}
-  "astring" {>= "0.8.5"}
-  "cmdliner" {>= "1.1.0" & with-test}
-  "alcotest" {with-test & = "1.7.0" & os = "linux"}
-  "dune"
-  "fmt" {>= "0.8" & < "1.0"}
-]
-build: ["dune" "build"]
-"#;
 
 #[test]
 fn opam_edit_keeps_the_operator_and_filters() {
@@ -2124,21 +2140,6 @@ fn julia_edit(package: &str, version: &str) -> Result<String, EditError> {
     )?
     .plan_edit(JULIA_PROJECT)
 }
-
-const JULIA_PROJECT: &str = "name = \"app\"
-
-[deps]
-JSON = \"682c06a0\"
-Preferences = \"21216c6a\"
-Tables = \"bd369af6\"
-Dates = \"ade2ca70\"
-
-[compat]
-Preferences = \"=1.5.0\" # pinned
-Tables = \"1.2\"
-Dates = \"1.0, 2\"
-julia = \"1.10\"
-";
 
 #[test]
 fn julia_edit_rewrites_the_compat_entry_keeping_its_operator_and_comment() {

@@ -69,6 +69,10 @@ pub fn outdated(
 }
 
 /// Latest stable.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     newest(
@@ -78,6 +82,10 @@ pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String
 }
 
 /// Newest snapshot.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn newest_snapshot(
     module: &ModuleFile,

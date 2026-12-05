@@ -1,12 +1,13 @@
-use dx_error::DxError;
-
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, release_cmp, wanted};
 use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
+use dx_error::DxError;
 use serde_json::Value;
 
 /// Default base.
 pub const DEFAULT_BASE: &str = "https://repo.packagist.org";
+
+type Release = (String, Option<String>, bool, Option<String>);
 
 /// Outdated.
 #[inline]
@@ -109,8 +110,6 @@ fn is_prerelease(version: &str) -> bool {
         .any(|word| lower.contains(word))
 }
 
-type Release = (String, Option<String>, bool, Option<String>);
-
 fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError> {
     let json: Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
@@ -152,6 +151,7 @@ mod tests {
     use super::*;
 
     const JSON: &str = r#"{"require":{"php":"^8.2","ext-json":"*","psr/log":"^1.0","acme/gone":"^1.0"},"require-dev":{"phpunit/phpunit":"^10.0","acme/fresh":"^2.0"}}"#;
+
     const LOCK: &str = r#"{"packages":[{"name":"psr/log","version":"1.1.3"},{"name":"acme/gone","version":"v1.0.0"},{"name":"acme/fresh","version":"2.0.0"},{"name":"psr/extra","version":"1.0.0"}],"packages-dev":[{"name":"phpunit/phpunit","version":"10.5.1"}]}"#;
 
     fn api(url: &str) -> Result<String, DxError> {

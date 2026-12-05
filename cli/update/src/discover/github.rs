@@ -1,21 +1,31 @@
-use dx_error::DxError;
-
 use super::{Candidate, Fetch, Findings, LookupError};
 use crate::edit::gha::{
     parse_workflow_pins, resolve_sha_from_commit_response, split_pin, version_numbers as numbers,
 };
 use alloc::collections::BTreeMap;
+use dx_error::DxError;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
 
 /// Default base.
 pub const DEFAULT_BASE: &str = "https://api.github.com";
+
 /// Actions set.
 pub const ACTIONS_SET: &str = "github-actions";
+
 /// Bazelversion set.
 pub const BAZELVERSION_SET: &str = "bazel";
+
 /// Bazelversion package.
 pub const BAZELVERSION_PACKAGE: &str = ".bazelversion";
+
+const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
+
+const NO_RELEASE: &str = "no GitHub release";
 
 struct Release {
     tag: String,
@@ -176,15 +186,11 @@ fn judge(
     }
 }
 
-const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_')
-    .remove(b'~');
-
-const NO_RELEASE: &str = "no GitHub release";
-
 /// Commit sha.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn commit_sha(
     package: &str,
@@ -198,6 +204,10 @@ pub fn commit_sha(
 }
 
 /// Latest tag.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn latest_tag(
     package: &str,

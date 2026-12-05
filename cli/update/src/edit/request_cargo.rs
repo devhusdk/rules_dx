@@ -3,6 +3,13 @@ use toml_edit::Formatted;
 use toml_edit::Item;
 use toml_edit::Value;
 
+pub(super) enum CargoDepShape {
+    Registry,
+    GitOrPath,
+    Workspace,
+    NoVersion,
+}
+
 pub(super) fn plan_cargo_toml(
     manifest: &str,
     content: &str,
@@ -92,13 +99,6 @@ pub(super) fn plan_cargo_toml(
             count,
         }),
     }
-}
-
-pub(super) enum CargoDepShape {
-    Registry,
-    GitOrPath,
-    Workspace,
-    NoVersion,
 }
 
 pub(super) fn cargo_dep_shape(item: &Item) -> CargoDepShape {

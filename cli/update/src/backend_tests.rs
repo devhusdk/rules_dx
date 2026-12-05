@@ -4,6 +4,12 @@ use dx_process::rc;
 use std::env;
 use std::ffi::OsStr;
 
+const COMPOSER_LOCKS: [&str; 2] = ["php/composer.lock.json", "php/composer.lock"];
+
+const JULIA_BUILD: &str = "julia_pkg_resolve(name = \"resolve\")\njulia_pkg_resolve_test(name = \"resolve_test\", resolver = \":resolve\")\n";
+
+const FLUTTER_PUBSPEC: &str = "dependencies:\n  flutter:\n    sdk: flutter\n";
+
 fn ws() -> &'static Path {
     Path::new("/dx-workspace")
 }
@@ -413,8 +419,6 @@ fn composer_update(
     )
 }
 
-const COMPOSER_LOCKS: [&str; 2] = ["php/composer.lock.json", "php/composer.lock"];
-
 #[test]
 fn composer_update_runs_the_lock_step() {
     let set = composer_set(&COMPOSER_LOCKS);
@@ -636,8 +640,6 @@ fn julia_set() -> ResolvedSet {
         repository: None,
     }
 }
-
-const JULIA_BUILD: &str = "julia_pkg_resolve(name = \"resolve\")\njulia_pkg_resolve_test(name = \"resolve_test\", resolver = \":resolve\")\n";
 
 fn julia_workspace(build: &str) -> dx_test_scratch::TempDir {
     let dir = dx_test_scratch::scratch("julia_backend").unwrap();
@@ -1437,8 +1439,6 @@ fn pub_update_refuses_frozen_and_offline() {
         Err(BackendError::FrozenLocked { .. })
     ));
 }
-
-const FLUTTER_PUBSPEC: &str = "dependencies:\n  flutter:\n    sdk: flutter\n";
 
 #[test]
 fn flutter_pub_update_runs_the_rules_flutter_pub_target() {

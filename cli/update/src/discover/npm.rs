@@ -1,7 +1,6 @@
-use dx_error::DxError;
-
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
 use alloc::collections::BTreeMap;
+use dx_error::DxError;
 use nodejs_semver::{Range, Version};
 use serde_json::Value;
 
@@ -9,6 +8,7 @@ use serde_json::Value;
 pub const DEFAULT_BASE: &str = "https://registry.npmjs.org";
 
 const DEP_KEYS: [&str; 3] = ["dependencies", "devDependencies", "optionalDependencies"];
+
 const SKIPPED_PREFIXES: [&str; 9] = [
     "workspace:",
     "file:",
@@ -20,6 +20,8 @@ const SKIPPED_PREFIXES: [&str; 9] = [
     "github:",
     "http",
 ];
+
+type Latest = Option<(Version, Option<String>)>;
 
 /// Outdated.
 #[inline]
@@ -100,6 +102,10 @@ pub fn outdated(
 }
 
 /// Latest stable.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     let body = fetch.get(&format!("{base}/{name}"))?;
@@ -126,8 +132,6 @@ fn repo(body: &str) -> Option<String> {
     })?;
     super::github_repo(text)
 }
-
-type Latest = Option<(Version, Option<String>)>;
 
 fn latest(body: &str, prereleases: bool) -> Result<Latest, DxError> {
     let doc: Value =

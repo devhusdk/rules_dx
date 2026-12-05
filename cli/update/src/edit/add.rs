@@ -1,8 +1,13 @@
+#[path = "add_plans.rs"]
+mod plans;
+
 use super::request::{ConfiguredKind, DepTarget, EditError, UpdateRequest};
 use super::sets::UpdateSet;
 use super::version::WidenVersion;
 use dx_gomod::GoEditError;
 use dx_module_bazel::ModuleFile;
+
+const GITHUB_ACTIONS_HINT: &str = "add the `uses:` step to the workflow, then pin it with `dx update github-actions:<owner/repo> <tag-or-sha>`";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// Add request.
@@ -73,8 +78,6 @@ impl From<EditError> for AddError {
     }
 }
 
-const GITHUB_ACTIONS_HINT: &str = "add the `uses:` step to the workflow, then pin it with `dx update github-actions:<owner/repo> <tag-or-sha>`";
-
 impl AddRequest {
     #[must_use]
     /// From request.
@@ -91,7 +94,7 @@ impl AddRequest {
     #[must_use]
     /// Set.
     #[inline]
-    pub fn set(&self) -> UpdateSet {
+    pub const fn set(&self) -> UpdateSet {
         self.target.set
     }
 
@@ -136,6 +139,10 @@ impl AddRequest {
     }
 
     /// Plan insert.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn plan_insert(&self, content: &str) -> Result<String, AddError> {
         match self.as_request().plan_edit(content) {
@@ -256,9 +263,6 @@ impl AddRequest {
         }
     }
 }
-
-#[path = "add_plans.rs"]
-mod plans;
 
 #[cfg(test)]
 #[path = "add_tests.rs"]

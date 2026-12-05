@@ -1,17 +1,32 @@
-use dx_error::DxError;
-
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
 use alloc::collections::BTreeMap;
+use dx_error::DxError;
 use semver::{Version, VersionReq};
 use serde_json::Value;
 use toml_edit::{DocumentMut, Item, Table};
 
 /// Default base.
 pub const DEFAULT_BASE: &str = "https://index.crates.io";
+
 /// Api base.
 pub const API_BASE: &str = "https://crates.io";
 
 const DEP_TABLES: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
+
+struct Release {
+    version: Version,
+    published: Option<String>,
+}
+
+/// Index entry.
+pub struct IndexEntry {
+    /// The version field.
+    pub version: String,
+    /// The yanked field.
+    pub yanked: bool,
+    /// The published field.
+    pub published: Option<String>,
+}
 
 /// Outdated.
 #[inline]
@@ -82,6 +97,10 @@ pub fn outdated(
 }
 
 /// Latest stable.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     let body = fetch.get(&format!("{base}/{}", index_path(name)?))?;
@@ -145,6 +164,10 @@ fn requirement(entry: &Item) -> Option<String> {
 }
 
 /// Index path.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn index_path(name: &str) -> Result<String, DxError> {
     let valid = |ch: char| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_';
@@ -165,22 +188,11 @@ pub fn index_path(name: &str) -> Result<String, DxError> {
     })
 }
 
-struct Release {
-    version: Version,
-    published: Option<String>,
-}
-
-/// Index entry.
-pub struct IndexEntry {
-    /// The version field.
-    pub version: String,
-    /// The yanked field.
-    pub yanked: bool,
-    /// The published field.
-    pub published: Option<String>,
-}
-
 /// Index entries.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn index_entries(body: &str) -> Result<Vec<IndexEntry>, DxError> {
     let mut out = Vec::new();
@@ -206,6 +218,10 @@ pub fn index_entries(body: &str) -> Result<Vec<IndexEntry>, DxError> {
 }
 
 /// Yanked versions.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn yanked_versions(body: &str) -> Result<Vec<String>, DxError> {
     Ok(index_entries(body)?
@@ -241,13 +257,6 @@ fn newest(body: &str, prereleases: bool) -> Result<Release, DxError> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn yanked_versions_lists_only_the_yanked_lines() {
-        let body = "{\"vers\":\"1.0.0\",\"yanked\":true}\n{\"vers\":\"1.1.0\",\"yanked\":false}\n\n{\"vers\":\"2.0.0\",\"yanked\":true}\n";
-        assert_eq!(yanked_versions(body).unwrap(), vec!["1.0.0", "2.0.0"]);
-        drop(yanked_versions("not json").expect_err("expected an error"));
-    }
-
     const MANIFEST: &str = r#"
 [dependencies]
 anyhow = "1"
@@ -264,6 +273,13 @@ tool = "2"
 [workspace.dependencies]
 wsdep = "1.0"
 "#;
+
+    #[test]
+    fn yanked_versions_lists_only_the_yanked_lines() {
+        let body = "{\"vers\":\"1.0.0\",\"yanked\":true}\n{\"vers\":\"1.1.0\",\"yanked\":false}\n\n{\"vers\":\"2.0.0\",\"yanked\":true}\n";
+        assert_eq!(yanked_versions(body).unwrap(), vec!["1.0.0", "2.0.0"]);
+        drop(yanked_versions("not json").expect_err("expected an error"));
+    }
 
     fn index(name: &str) -> Result<String, DxError> {
         let body = match name {

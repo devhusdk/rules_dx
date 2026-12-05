@@ -1,9 +1,8 @@
-use dx_error::DxError;
-
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
 use alloc::collections::BTreeMap;
 use core::str::FromStr as _;
 use dx_ecosystems::pep503_name;
+use dx_error::DxError;
 use pep440_rs::{Version, VersionSpecifiers};
 use serde_json::Value;
 use toml_edit::{DocumentMut, Item};
@@ -96,6 +95,10 @@ pub fn outdated(
 }
 
 /// Latest stable.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     let body = fetch.get(&format!("{base}/{name}/json"))?;
@@ -148,6 +151,10 @@ fn repo(body: &str) -> Option<String> {
 }
 
 /// Yanked releases.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn yanked_releases(body: &str) -> Result<Vec<String>, DxError> {
     let doc: Value =
@@ -214,14 +221,6 @@ fn newest(body: &str, prereleases: bool) -> Result<(Version, Option<String>), Dx
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_release_is_yanked_when_every_file_is() {
-        let body = r#"{"releases":{"1.0":[{"yanked":true},{"yanked":true}],"1.1":[{"yanked":true},{"yanked":false}],"1.2":[],"1.3":[{"yanked":false}]}}"#;
-        assert_eq!(yanked_releases(body).unwrap(), vec!["1.0"]);
-        drop(yanked_releases("not json").expect_err("expected an error"));
-        drop(yanked_releases("{}").expect_err("expected an error"));
-    }
-
     const MANIFEST: &str = r#"
 [project]
 dependencies = [
@@ -238,6 +237,14 @@ dev = ["tool==1.0"]
 [dependency-groups]
 test = ["grouped<3", { include-group = "dev" }]
 "#;
+
+    #[test]
+    fn a_release_is_yanked_when_every_file_is() {
+        let body = r#"{"releases":{"1.0":[{"yanked":true},{"yanked":true}],"1.1":[{"yanked":true},{"yanked":false}],"1.2":[],"1.3":[{"yanked":false}]}}"#;
+        assert_eq!(yanked_releases(body).unwrap(), vec!["1.0"]);
+        drop(yanked_releases("not json").expect_err("expected an error"));
+        drop(yanked_releases("{}").expect_err("expected an error"));
+    }
 
     fn files(version: &str, time: &str, yanked: bool) -> String {
         format!(r#""{version}":[{{"yanked":{yanked},"upload_time_iso_8601":"{time}"}}]"#)

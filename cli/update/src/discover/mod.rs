@@ -1,8 +1,3 @@
-use alloc::collections::BTreeMap;
-use core::cmp::Ordering;
-use dx_error::DxError;
-use dx_semver::Version;
-
 /// Bcr.
 pub mod bcr;
 /// Cabal.
@@ -44,18 +39,35 @@ pub mod ruby;
 /// Swiftpm.
 pub mod swiftpm;
 
+use alloc::collections::BTreeMap;
+use core::cmp::Ordering;
+use dx_error::DxError;
+use dx_semver::Version;
+
 /// Fetch.
 pub trait Fetch {
     /// Get.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     fn get(&self, url: &str) -> Result<String, DxError>;
 
     /// Download sha256.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     fn download_sha256(&self, _url: &str) -> Result<String, DxError> {
         Err(DxError::failure("this fetcher cannot download files"))
     }
 
     /// Digest.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     fn digest(&self, _url: &str) -> Result<String, DxError> {
         Err(DxError::failure("this fetcher cannot read image digests"))
@@ -127,86 +139,11 @@ pub struct Findings {
     pub overridden: Vec<Overridden>,
 }
 
-#[must_use]
-/// Github repo.
-#[inline]
-pub fn github_repo(url: &str) -> Option<String> {
-    let url = url.trim();
-    let path = url
-        .strip_prefix("github:")
-        .or_else(|| url.split_once("github.com").map(|(_, rest)| rest))?;
-    let mut parts = path.trim_start_matches([':', '/']).split('/');
-    let owner = parts.next().filter(|part| !part.is_empty())?;
-    let name = parts.next()?;
-    let name = name.strip_suffix(".git").unwrap_or(name);
-    let name = name
-        .split(['#', '?'])
-        .next()
-        .filter(|part| !part.is_empty())?;
-    Some(format!("{owner}/{name}"))
-}
-
-#[must_use]
-/// Wanted.
-#[inline]
-pub fn wanted(only: &[String], package: &str) -> bool {
-    only.is_empty() || only.iter().any(|name| name == package)
-}
-
 pub(crate) struct Latest {
     pub version: String,
     pub published: Option<String>,
     pub prerelease: bool,
     pub repo: Option<String>,
-}
-
-pub(crate) fn compare_declared(
-    set: &str,
-    declared: impl IntoIterator<Item = (String, String)>,
-    only: &[String],
-    newer: fn(&str, &str) -> Ordering,
-    mut lookup: impl FnMut(&str) -> Result<Option<Latest>, DxError>,
-) -> Findings {
-    let mut found = Findings::default();
-    let mut packages: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for (package, version) in declared {
-        let versions = packages.entry(package).or_default();
-        if !versions.contains(&version) {
-            versions.push(version);
-        }
-    }
-    for (package, versions) in packages {
-        if !wanted(only, &package) {
-            continue;
-        }
-        let latest = match lookup(&package) {
-            Ok(Some(latest)) => latest,
-            Ok(None) => continue,
-            Err(reason) => {
-                found.errors.push(LookupError {
-                    set: set.to_owned(),
-                    package,
-                    reason: reason.to_string(),
-                });
-                continue;
-            }
-        };
-        for current in versions {
-            if newer(&latest.version, &current) == Ordering::Greater {
-                found.candidates.push(Candidate {
-                    set: set.to_owned(),
-                    package: package.clone(),
-                    current,
-                    latest: latest.version.clone(),
-                    published: latest.published.clone(),
-                    prerelease: latest.prerelease,
-                    repo: latest.repo.clone(),
-                    tags: None,
-                });
-            }
-        }
-    }
-    found
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -289,6 +226,87 @@ impl Registry {
     }
 }
 
+#[derive(Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum SuffixRun {
+    Number(u64),
+    Word(String),
+}
+
+#[must_use]
+/// Github repo.
+#[inline]
+pub fn github_repo(url: &str) -> Option<String> {
+    let url = url.trim();
+    let path = url
+        .strip_prefix("github:")
+        .or_else(|| url.split_once("github.com").map(|(_, rest)| rest))?;
+    let mut parts = path.trim_start_matches([':', '/']).split('/');
+    let owner = parts.next().filter(|part| !part.is_empty())?;
+    let name = parts.next()?;
+    let name = name.strip_suffix(".git").unwrap_or(name);
+    let name = name
+        .split(['#', '?'])
+        .next()
+        .filter(|part| !part.is_empty())?;
+    Some(format!("{owner}/{name}"))
+}
+
+#[must_use]
+/// Wanted.
+#[inline]
+pub fn wanted(only: &[String], package: &str) -> bool {
+    only.is_empty() || only.iter().any(|name| name == package)
+}
+
+pub(crate) fn compare_declared(
+    set: &str,
+    declared: impl IntoIterator<Item = (String, String)>,
+    only: &[String],
+    newer: fn(&str, &str) -> Ordering,
+    mut lookup: impl FnMut(&str) -> Result<Option<Latest>, DxError>,
+) -> Findings {
+    let mut found = Findings::default();
+    let mut packages: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (package, version) in declared {
+        let versions = packages.entry(package).or_default();
+        if !versions.contains(&version) {
+            versions.push(version);
+        }
+    }
+    for (package, versions) in packages {
+        if !wanted(only, &package) {
+            continue;
+        }
+        let latest = match lookup(&package) {
+            Ok(Some(latest)) => latest,
+            Ok(None) => continue,
+            Err(reason) => {
+                found.errors.push(LookupError {
+                    set: set.to_owned(),
+                    package,
+                    reason: reason.to_string(),
+                });
+                continue;
+            }
+        };
+        for current in versions {
+            if newer(&latest.version, &current) == Ordering::Greater {
+                found.candidates.push(Candidate {
+                    set: set.to_owned(),
+                    package: package.clone(),
+                    current,
+                    latest: latest.version.clone(),
+                    published: latest.published.clone(),
+                    prerelease: latest.prerelease,
+                    repo: latest.repo.clone(),
+                    tags: None,
+                });
+            }
+        }
+    }
+    found
+}
+
 pub(crate) fn unquote(text: &str) -> Option<&str> {
     let quote = text
         .chars()
@@ -327,12 +345,6 @@ pub(crate) fn release_cmp(left: &str, right: &str) -> Ordering {
             .cmp(&suffix_runs(&suffix_b))
             .then_with(|| suffix_a.cmp(&suffix_b)),
     })
-}
-
-#[derive(Debug, Eq, Ord, PartialEq, PartialOrd)]
-enum SuffixRun {
-    Number(u64),
-    Word(String),
 }
 
 fn suffix_runs(suffix: &str) -> Vec<SuffixRun> {

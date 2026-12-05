@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_sql_lint_profile_null_compare
+capability LINT
+stages 1
+stage sqlfluff classes=sql sources=matrix/sql_profile_null/a.sql
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING sqlfluff CV05 matrix/sql_profile_null/a.sql 24 25 fixable=false "Comparisons with NULL should use \"IS\" or \"IS NOT\"."
+terminal 1
+terminal WARNING sqlfluff CV05 matrix/sql_profile_null/a.sql 24 25 fixable=false "Comparisons with NULL should use \"IS\" or \"IS NOT\"."
+replacements 0

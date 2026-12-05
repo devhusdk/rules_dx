@@ -15,7 +15,6 @@ use dx_path::state;
 use dx_path::state::ADVISORY;
 use std::env;
 use std::fs;
-use std::fs::Permissions;
 
 /// Bootstrap error.
 #[derive(Debug)]
@@ -504,6 +503,7 @@ fn install(
     }
     #[cfg(unix)]
     {
+        use std::fs::Permissions;
         use std::os::unix::fs::PermissionsExt as _;
         fs::set_permissions(&target, Permissions::from_mode(0o755))
             .map_err(|cause| BootstrapError::Permissions(target.clone(), cause))?;

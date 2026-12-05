@@ -47,6 +47,7 @@ fn wait_gone_until(pid: u32, deadline: Instant) -> io::Result<bool> {
 
 #[cfg(target_os = "macos")]
 fn wait_gone_until(pid: u32, deadline: Instant) -> io::Result<bool> {
+    use core::ptr;
     use rustix::buffer::spare_capacity;
     use rustix::event::kqueue::{Event, EventFilter, EventFlags, ProcessEvents, kevent, kqueue};
     use rustix::io::Errno;
@@ -60,7 +61,7 @@ fn wait_gone_until(pid: u32, deadline: Instant) -> io::Result<bool> {
             flags: ProcessEvents::EXIT,
         },
         EventFlags::ADD | EventFlags::ONESHOT,
-        core::ptr::null_mut(),
+        ptr::null_mut(),
     );
     let mut none: Vec<Event> = Vec::new();
     // SAFETY: the change list holds one process filter whose udata is null and never read.
@@ -83,13 +84,14 @@ fn wait_gone_until(pid: u32, deadline: Instant) -> io::Result<bool> {
 
 #[cfg(windows)]
 fn wait_gone_until(pid: u32, deadline: Instant) -> io::Result<bool> {
-    use std::os::windows::io::AsHandle;
+    use crate::win32::{Access, open, wait};
+    use std::os::windows::io::AsHandle as _;
     const ERROR_INVALID_PARAMETER: i32 = 87;
-    let process = match crate::win32::open(pid, crate::win32::Access::Wait) {
+    let process = match open(pid, Access::Wait) {
         Err(error) if error.raw_os_error() == Some(ERROR_INVALID_PARAMETER) => return Ok(true),
         opened => opened?,
     };
-    crate::win32::wait(
+    wait(
         process.as_handle(),
         Some(deadline.saturating_duration_since(Instant::now())),
     )

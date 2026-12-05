@@ -1,5 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust/tests:host_build_test.bzl", "host_build_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -39,6 +40,11 @@ rust_test(
         "@crates//:serde",
         "@crates//:serde_json",
     ],
+)
+
+host_build_test(
+    name = "host_build_test",
+    targets = [":ghc_musl"],
 )
 
 real_source_target(

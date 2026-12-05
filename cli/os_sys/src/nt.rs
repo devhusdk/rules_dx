@@ -4,7 +4,7 @@
 )]
 
 use std::io;
-use std::os::windows::io::{AsRawHandle, BorrowedHandle};
+use std::os::windows::io::{AsRawHandle as _, BorrowedHandle};
 use windows_sys::Wdk::Foundation::{
     NtQueryObject, OBJECT_INFORMATION_CLASS, ObjectTypeInformation,
 };
@@ -28,6 +28,7 @@ const QUERY_ATTEMPTS: usize = 8;
 
 /// A process handle from the system handle table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SystemHandle {
     /// The handle value.
     pub handle: usize,
@@ -53,7 +54,7 @@ pub(crate) fn query(
             size = needed.max(size.saturating_mul(2));
             continue;
         }
-        if status < 0 {
+        if status < 0i32 {
             return Err(io::Error::other(format!(
                 "{what} failed with NTSTATUS {status:#x}"
             )));
@@ -86,10 +87,10 @@ pub(crate) fn unicode_string(buffer: &[u64]) -> io::Result<String> {
         .checked_sub(buffer.as_ptr().addr())
         .ok_or_else(outside)?;
     let end = start.checked_add(length).ok_or_else(outside)?;
-    let bytes: Vec<u8> = buffer.iter().flat_map(|word| word.to_le_bytes()).collect();
+    let bytes: Vec<u8> = buffer.iter().flat_map(|word| word.to_ne_bytes()).collect();
     let text = bytes.get(start..end).ok_or_else(outside)?;
     let (pairs, _) = text.as_chunks::<2>();
-    let units: Vec<u16> = pairs.iter().map(|pair| u16::from_le_bytes(*pair)).collect();
+    let units: Vec<u16> = pairs.iter().map(|pair| u16::from_ne_bytes(*pair)).collect();
     Ok(String::from_utf16_lossy(&units))
 }
 
@@ -97,6 +98,7 @@ pub(crate) fn unicode_string(buffer: &[u64]) -> io::Result<String> {
 ///
 /// # Errors
 /// Returns an error when the query fails.
+#[inline]
 pub fn command_line(process: BorrowedHandle<'_>) -> io::Result<String> {
     let buffer = query("NtQueryInformationProcess", 512, |buffer, len, needed| {
         // SAFETY: query passes the buffer's byte length; the process handle is live.
@@ -141,6 +143,7 @@ pub(crate) fn parse_handles(words: &[u64]) -> io::Result<Vec<SystemHandle>> {
 ///
 /// # Errors
 /// Returns an error when the handle table cannot be read.
+#[inline]
 pub fn system_handles() -> io::Result<Vec<SystemHandle>> {
     let words = query(
         "NtQuerySystemInformation",
@@ -180,6 +183,7 @@ fn object_text(handle: BorrowedHandle<'_>, class: OBJECT_INFORMATION_CLASS) -> i
 ///
 /// # Errors
 /// Returns an error when the name cannot be read.
+#[inline]
 pub fn object_type_name(handle: BorrowedHandle<'_>) -> io::Result<String> {
     object_text(handle, ObjectTypeInformation)
 }
@@ -188,6 +192,7 @@ pub fn object_type_name(handle: BorrowedHandle<'_>) -> io::Result<String> {
 ///
 /// # Errors
 /// Returns an error when the name cannot be read.
+#[inline]
 pub fn object_name(handle: BorrowedHandle<'_>) -> io::Result<String> {
     object_text(handle, OBJECT_NAME_INFORMATION)
 }

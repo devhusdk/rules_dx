@@ -41,8 +41,8 @@ fn a_missing_lock_is_unknown_and_a_free_lock_is_idle() {
 fn a_lock_held_through_another_handle_is_busy() {
     let dir = dx_test_scratch::scratch("dx-os-sys-busy-").expect("scratch");
     let lock = dir.path().join("lock");
-    std::fs::write(&lock, "").expect("lock");
-    let held = std::fs::File::open(&lock).expect("open");
+    fs::write(&lock, "").expect("lock");
+    let held = File::open(&lock).expect("open");
     held.try_lock().expect("exclusive");
     assert_eq!(server_idle(&lock), Some(false));
     held.unlock().expect("unlock");

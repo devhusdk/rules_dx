@@ -101,8 +101,6 @@ CLIPPY_DEBT = [
     "cli/module_bazel:dx_module_bazel_test",
     "cli/ocaml_cc_driver:ocaml_cc_driver",
     "cli/ocaml_cc_driver:ocaml_cc_driver_test",
-    "cli/os_sys:dx_os_sys",
-    "cli/os_sys:dx_os_sys_test",
     "cli/output:dx_output",
     "cli/output:dx_output_test",
     "cli/path:dx_path",

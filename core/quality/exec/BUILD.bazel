@@ -2,7 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
-load(":crate_allowlist_tests.bzl", "crate_allowlist_test")
+load(":crate_allowlist_tests.bzl", "QUALITY_EXEC_CRATES", "crate_allowlist_test")
 
 package(default_visibility = VIS_QUALITY + ["//cli/cli:__pkg__"])
 
@@ -67,6 +67,8 @@ rust_test(
 
 crate_allowlist_test(
     name = "crate_allowlist_test",
+    allowed = QUALITY_EXEC_CRATES,
+    required = ["serde_json"],
     target_under_test = ":quality_exec",
 )
 

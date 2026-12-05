@@ -167,7 +167,6 @@ rust_library(
         "src/sqlfluff_config.rs",
         "src/sqlfluff_preflight.rs",
         "src/terraform_preflight.rs",
-        "src/xml_check.rs",
         "src/zig_guard.rs",
     ],
     aliases = aliases(
@@ -193,6 +192,7 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/result:quality_result",
+        "//core/quality/tools/xml:quality_xml_check",
         "@crates//:serde",
         "@crates//:serde_json",
     ],
@@ -357,7 +357,6 @@ rust_test(
         "src/sqlfluff_config.rs",
         "src/sqlfluff_preflight.rs",
         "src/terraform_preflight.rs",
-        "src/xml_check.rs",
         "src/zig_guard.rs",
     ],
     aliases = aliases(
@@ -396,6 +395,7 @@ rust_test(
         "//cli/process_core:dx_process_core",
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/result:quality_result",
+        "//core/quality/tools/xml:quality_xml_check",
         "//tools/testing:dx_testing",
         "@crates//:serde",
         "@crates//:serde_json",

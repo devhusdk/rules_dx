@@ -1,8 +1,29 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary")
+load("//core/quality/exec:crate_allowlist_tests.bzl", "crate_allowlist_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 
 package(default_visibility = ["//:__subpackages__"])
+
+rust_library(
+    name = "quality_xml_check",
+    srcs = ["src/lib.rs"],
+    crate_name = "quality_xml_check",
+    crate_root = "src/lib.rs",
+    visibility = VIS_QUALITY + ["//cli/cli:__pkg__"],
+    deps = [
+        "@crates//:quick-xml",
+        "@crates//:serde",
+        "@crates//:serde_json",
+    ],
+)
+
+rust_test(
+    name = "quality_xml_check_test",
+    size = "small",
+    crate = ":quality_xml_check",
+)
 
 rust_binary(
     name = "quality_xml",
@@ -10,7 +31,24 @@ rust_binary(
     crate_name = "quality_xml",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
-    deps = ["//core/quality/adapter:quality_adapter"],
+    deps = [":quality_xml_check"],
+)
+
+crate_allowlist_test(
+    name = "crate_allowlist_test",
+    allowed = [
+        "itoa",
+        "memchr",
+        "quality_xml_check",
+        "quick_xml",
+        "serde",
+        "serde_core",
+        "serde_derive",
+        "serde_json",
+        "zmij",
+    ],
+    required = ["quality_xml_check"],
+    target_under_test = ":quality_xml",
 )
 
 real_source_target(

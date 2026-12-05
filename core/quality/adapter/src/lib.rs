@@ -24,7 +24,6 @@ mod severity_gen {
 pub mod sqlfluff_config;
 pub mod sqlfluff_preflight;
 pub mod terraform_preflight;
-pub mod xml_check;
 pub mod zig_guard;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

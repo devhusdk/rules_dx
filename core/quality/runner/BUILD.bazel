@@ -227,6 +227,7 @@ rust_test(
         "//core/quality/exec:quality_exec_lib",
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/result:quality_result",
+        "//core/quality/tools/xml:quality_xml_check",
         "@crates//:clap",
         "@crates//:serde",
         "@crates//:serde_json",

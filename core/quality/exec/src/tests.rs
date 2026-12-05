@@ -1,6 +1,6 @@
 use crate::engine::{ExecError, file_units};
 use crate::schema::{
-    Capture, Command, Convergence, FILE_DIRS, FILES, Fix, Plan, Run, SCRATCH, Stage,
+    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, Fix, Plan, Run, SCRATCH, Stage,
 };
 use crate::scratch::Scratch;
 use crate::{execute, launcher, quoted_parent_dirs, run_cli, spawn};
@@ -161,6 +161,49 @@ fn env_templates_expand_the_scratch_root() {
         panic!("one run")
     };
     assert_eq!(String::from_utf8_lossy(&run.stdout).trim_end(), SCRATCH);
+}
+
+#[test]
+fn env_templates_expand_the_exec_root() {
+    let root = temp("env_execroot");
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![fake_tool(), "env".to_owned(), "TEXMFCNF".to_owned()]);
+    check.env.push((
+        "TEXMFCNF".to_owned(),
+        format!("{EXECROOT}{MAIN_SEPARATOR}tex{MAIN_SEPARATOR}web2c"),
+    ));
+    only.check = Some(check);
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run")
+    };
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout).trim_end(),
+        root.join("tex").join("web2c").to_str().expect("utf8")
+    );
+}
+
+#[test]
+fn argv_templates_expand_the_exec_root() {
+    let root = temp("argv_execroot");
+    fs::write(root.join("probe.toml"), "low").expect("probe");
+    let mut only = stage(&["a.toml"], None);
+    only.check = Some(running(vec![
+        fake_tool(),
+        "check".to_owned(),
+        format!("{EXECROOT}{MAIN_SEPARATOR}probe.toml"),
+    ]));
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run")
+    };
+    let probe = root.join("probe.toml");
+    let probe = probe.to_str().expect("utf8");
+    assert_eq!(run.args, vec!["check".to_owned(), probe.to_owned()]);
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        format!("{probe}: lower\n")
+    );
 }
 
 #[test]
@@ -514,8 +557,8 @@ fn plan_and_capture_round_trip() {
         Plan::from_json(delegated.to_json().as_bytes()).expect("delegated plan"),
         delegated
     );
-    let newer = Plan::from_json(br#"{"schema_version":6}"#).expect_err("newer schema");
-    assert_eq!(newer.0, "schema_version 6 is not 5");
+    let older = Plan::from_json(br#"{"schema_version":5}"#).expect_err("older schema");
+    assert_eq!(older.0, "schema_version 5 is not 6");
 }
 
 #[test]

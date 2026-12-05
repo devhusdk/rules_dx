@@ -1,7 +1,7 @@
 use super::real_fix::{FixFiles, split_fix};
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, cleaned, commands, exec,
-    execution, fresh_scratch, launcher_env, reads_own_manifest, staging,
+    execution, fresh_scratch, launcher_env, reads_own_manifest, staging, tool_env,
 };
 use alloc::collections::{BTreeSet, VecDeque};
 use quality_exec::schema::{Command, FILE_DIRS, FILES, Fix, Run, SCRATCH, Stage};
@@ -240,8 +240,15 @@ fn planned_command(
         .iter()
         .map(|pair| (OsString::from(&pair.0), OsString::from(&pair.1)))
         .collect();
+    let mut planned = exec::hermetic_env(Path::new(SCRATCH), &extra, &[]);
+    tool_env::plan(
+        tool_id,
+        tool,
+        invocation.argv.first().map(Path::new),
+        &mut planned,
+    )?;
     let mut env = Vec::new();
-    for (key, value) in exec::hermetic_env(Path::new(SCRATCH), &extra, &[]) {
+    for (key, value) in planned {
         env.push((
             text(tool_id, &key)?.to_owned(),
             tokenized(tool_id, root, &value)?,

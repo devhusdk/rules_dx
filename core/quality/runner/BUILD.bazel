@@ -45,6 +45,7 @@ rust_library(
         "src/real/split.rs",
         "src/real/sqlfluff.rs",
         "src/real/staging.rs",
+        "src/real/tool_env.rs",
         "src/real/web.rs",
         "src/real/weeder.rs",
         "src/real_fix.rs",
@@ -130,6 +131,7 @@ exports_files([
     "src/main.rs",
     "src/matrix_harness.rs",
     "src/real/staging.rs",
+    "src/real/tool_env.rs",
 ])
 
 filegroup(
@@ -169,12 +171,14 @@ rust_test(
         "src/real/split.rs",
         "src/real/sqlfluff.rs",
         "src/real/staging.rs",
+        "src/real/tool_env.rs",
         "src/real/tests/common.rs",
         "src/real/tests/js.rs",
         "src/real/tests/keep_sorted.rs",
         "src/real/tests/python.rs",
         "src/real/tests/shell.rs",
         "src/real/tests/tombi.rs",
+        "src/real/tests/tool_env.rs",
         "src/real/web.rs",
         "src/real/weeder.rs",
         "src/real_core.rs",

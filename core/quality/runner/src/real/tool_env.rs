@@ -1,0 +1,366 @@
+//! The env each tool spawns with on top of the hermetic env, read by both the full runner and the split plan.
+
+use super::{
+    BICEP_HOME_REL, PKL_LSP_HOME_REL, RealTool, RunnerError, Scratch, TERRAFORM_PLUGIN_DIRS_ENV,
+    execution,
+};
+use quality_exec::schema::{EXECROOT, SCRATCH};
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
+
+/// What one variable is set to.
+#[derive(Debug, Clone, Copy)]
+enum Value {
+    /// A path beside the scratch root, created as a directory; only the full runner has one.
+    BesideScratchDir(&'static str),
+    /// A path under the scratch root.
+    Scratch(&'static str),
+    /// A path under the scratch root, created as a directory first.
+    ScratchDir(&'static str),
+    /// A path under the scratch root, created as an empty file first.
+    ScratchFile(&'static str),
+    /// `%SystemRoot%\System32`, set only when the host has `SystemRoot`; only the full runner reads it.
+    System32,
+    /// The `texmf-dist/web2c` dir of the TeX Live tree the binary sits in.
+    TexLiveConfig,
+    /// Literal text.
+    Text(&'static str),
+}
+
+/// One change to the env.
+#[derive(Debug, Clone, Copy)]
+enum Op {
+    /// Makes a relative value of the variable absolute against the exec root.
+    Absolute(&'static str),
+    /// Replaces the variable.
+    Set(&'static str, Value),
+    /// Drops the variable.
+    Unset(&'static str),
+    /// Drops every variable whose name starts with the prefix.
+    UnsetPrefix(&'static str),
+    /// Replaces the variable on Windows hosts only.
+    WindowsSet(&'static str, Value),
+}
+
+struct Row {
+    ops: &'static [Op],
+    tool: &'static str,
+}
+
+const NO_COLOR: Op = Op::Set("NO_COLOR", Value::Text("1"));
+const SYSTEM32_PATH: Op = Op::Set("PATH", Value::System32);
+
+const ROWS: &[Row] = &[
+    Row {
+        ops: &[
+            Op::Set("HOME", Value::ScratchDir(BICEP_HOME_REL)),
+            Op::Set("USERPROFILE", Value::ScratchDir(BICEP_HOME_REL)),
+            Op::Set(
+                "DOTNET_BUNDLE_EXTRACT_BASE_DIR",
+                Value::Scratch("dx-bicep/home/extract"),
+            ),
+            Op::Set("DOTNET_CLI_TELEMETRY_OPTOUT", Value::Text("1")),
+            Op::Set("DOTNET_NOLOGO", Value::Text("1")),
+            Op::Set("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", Value::Text("1")),
+        ],
+        tool: "bicep",
+    },
+    Row {
+        ops: &[Op::Set("BUF_CACHE_DIR", Value::ScratchDir("dx-buf/cache"))],
+        tool: "buf",
+    },
+    Row {
+        ops: &[Op::Set("TEXMFCNF", Value::TexLiveConfig)],
+        tool: "chktex",
+    },
+    Row {
+        ops: &[
+            Op::Set("CUE_CACHE_DIR", Value::Scratch(".dx-cue-state/cache")),
+            Op::Set("CUE_CONFIG_DIR", Value::Scratch(".dx-cue-state/config")),
+        ],
+        tool: "cue",
+    },
+    Row {
+        ops: &[Op::Set("DART_SUPPRESS_ANALYTICS", Value::Text("true"))],
+        tool: "dart",
+    },
+    Row {
+        ops: &[SYSTEM32_PATH],
+        tool: "dialyzer",
+    },
+    Row {
+        ops: &[Op::Set("PYTHONUTF8", Value::Text("1"))],
+        tool: "docstrfmt",
+    },
+    Row {
+        ops: &[
+            Op::Set("HOME", Value::ScratchDir("dx-latexindent/home")),
+            Op::Set("USERPROFILE", Value::ScratchDir("dx-latexindent/home")),
+            Op::WindowsSet("LC_ALL", Value::Text("C")),
+            Op::WindowsSet(
+                "PAR_GLOBAL_TEMP",
+                Value::BesideScratchDir("dx-latexindent-par"),
+            ),
+        ],
+        tool: "latexindent",
+    },
+    Row {
+        ops: &[
+            NO_COLOR,
+            Op::Set("TERM", Value::Text("dumb")),
+            Op::Set("COLUMNS", Value::Text("100000")),
+        ],
+        tool: "mbake",
+    },
+    Row {
+        ops: &[
+            Op::Set("USERPROFILE", Value::Scratch(PKL_LSP_HOME_REL)),
+            Op::Set("APPDATA", Value::Scratch(PKL_LSP_HOME_REL)),
+            Op::Set("LOCALAPPDATA", Value::Scratch(PKL_LSP_HOME_REL)),
+            SYSTEM32_PATH,
+        ],
+        tool: "pkl_lsp",
+    },
+    Row {
+        ops: &[NO_COLOR],
+        tool: "prettier",
+    },
+    Row {
+        ops: &[
+            Op::Set("REDOCLY_TELEMETRY", Value::Text("off")),
+            Op::Set("REDOCLY_SUPPRESS_UPDATE_NOTICE", Value::Text("true")),
+        ],
+        tool: "redocly",
+    },
+    Row {
+        ops: &[
+            Op::Unset(TERRAFORM_PLUGIN_DIRS_ENV),
+            Op::Unset("TF_DATA_DIR"),
+            Op::Unset("TF_PLUGIN_CACHE_DIR"),
+            Op::UnsetPrefix("TF_CLI_ARGS"),
+            Op::Set(
+                "TF_CLI_CONFIG_FILE",
+                Value::ScratchFile("dx-terraform/cli.tfrc"),
+            ),
+            Op::Set("TF_IN_AUTOMATION", Value::Text("1")),
+            Op::Set("CHECKPOINT_DISABLE", Value::Text("1")),
+        ],
+        tool: "terraform",
+    },
+    Row {
+        ops: &[
+            Op::Unset("TFLINT_CONFIG_FILE"),
+            Op::Set("TFLINT_PLUGIN_DIR", Value::ScratchDir("dx-tflint-plugins")),
+            Op::Set("TFLINT_LOG", Value::Text("")),
+        ],
+        tool: "tflint",
+    },
+    Row {
+        ops: &[
+            NO_COLOR,
+            Op::Set("TOMBI_CACHE_HOME", Value::Scratch("dx-tombi/cache")),
+        ],
+        tool: "tombi",
+    },
+    Row {
+        ops: &[NO_COLOR],
+        tool: "typstyle",
+    },
+    Row {
+        ops: &[Op::Absolute("OCAMLLIB")],
+        tool: "zanuda",
+    },
+];
+
+/// One change with its value as a template; the value says what the full runner makes or resolves on the host.
+enum Change {
+    Absolute(&'static str),
+    Set(&'static str, Value, Option<String>),
+    Unset(&'static str),
+    UnsetPrefix(&'static str),
+}
+
+/// The changes for one spawn: the tool's own row, and that of a path tool when the spawn runs it.
+fn changes(
+    tool_id: &str,
+    tool: &RealTool,
+    program: Option<&Path>,
+) -> Result<Vec<Change>, RunnerError> {
+    let rows = ROWS.iter().filter(|row| {
+        row.tool == tool_id
+            || tool
+                .path_tools
+                .iter()
+                .any(|helper| helper.name == row.tool && program == Some(helper.binary.as_path()))
+    });
+    let mut out = Vec::new();
+    for op in rows.flat_map(|row| row.ops.iter()) {
+        out.push(match *op {
+            Op::Absolute(key) => Change::Absolute(key),
+            Op::Unset(key) => Change::Unset(key),
+            Op::UnsetPrefix(prefix) => Change::UnsetPrefix(prefix),
+            Op::WindowsSet(..) if !cfg!(windows) => continue,
+            Op::Set(key, value) | Op::WindowsSet(key, value) => {
+                Change::Set(key, value, template(tool_id, tool, value)?)
+            }
+        });
+    }
+    Ok(out)
+}
+
+fn same_key(key: &OsStr, name: &str) -> bool {
+    key.to_string_lossy().eq_ignore_ascii_case(name)
+}
+
+fn utf8<'path>(tool_id: &str, path: &'path Path) -> Result<&'path str, RunnerError> {
+    path.to_str()
+        .ok_or_else(|| execution(tool_id, format!("path is not UTF-8: {}", path.display())))
+}
+
+/// The TeX Live config dir as a template: absolute when the binary is, else under `${execroot}`.
+fn tex_live_config(tool_id: &str, binary: &Path) -> Result<String, RunnerError> {
+    let root = binary.ancestors().nth(3).ok_or_else(|| {
+        execution(
+            tool_id,
+            format!("{} is not in a TeX Live bin dir", binary.display()),
+        )
+    })?;
+    let anchored = if binary.is_absolute() {
+        root.to_path_buf()
+    } else {
+        Path::new(EXECROOT).join(root)
+    };
+    Ok(utf8(tool_id, &anchored.join("texmf-dist").join("web2c"))?.to_owned())
+}
+
+/// The template a value plans to, or none when only the full runner can resolve it.
+fn template(tool_id: &str, tool: &RealTool, value: Value) -> Result<Option<String>, RunnerError> {
+    Ok(match value {
+        Value::Scratch(rel) | Value::ScratchDir(rel) | Value::ScratchFile(rel) => {
+            Some(utf8(tool_id, &Path::new(SCRATCH).join(rel))?.to_owned())
+        }
+        Value::TexLiveConfig => Some(tex_live_config(tool_id, &tool.binary)?),
+        Value::Text(text) => Some(text.to_owned()),
+        Value::BesideScratchDir(_) | Value::System32 => None,
+    })
+}
+
+fn set(env: &mut Vec<(OsString, OsString)>, key: &str, value: OsString) {
+    env.retain(|pair| !same_key(&pair.0, key));
+    env.push((OsString::from(key), value));
+}
+
+/// Applies a change that sets no value.
+fn edit(env: &mut Vec<(OsString, OsString)>, change: &Change, exec_root: &Path) {
+    match *change {
+        Change::Absolute(key) => {
+            for pair in env.iter_mut().filter(|pair| pair.0 == key) {
+                if Path::new(&pair.1).is_relative() {
+                    pair.1 = exec_root.join(&pair.1).into_os_string();
+                }
+            }
+        }
+        Change::Unset(name) => env.retain(|pair| !same_key(&pair.0, name)),
+        Change::UnsetPrefix(prefix) => env.retain(|pair| {
+            !pair
+                .0
+                .to_string_lossy()
+                .to_ascii_uppercase()
+                .starts_with(prefix)
+        }),
+        Change::Set(..) => {}
+    }
+}
+
+/// Applies the tool's rows to the env of one full-runner spawn, making the dirs and files they name.
+pub(super) fn apply(
+    tool_id: &str,
+    tool: &RealTool,
+    program: Option<&Path>,
+    scratch: &Scratch,
+    env: &mut Vec<(OsString, OsString)>,
+) -> Result<(), RunnerError> {
+    let changes = changes(tool_id, tool, program)?;
+    if changes.is_empty() {
+        return Ok(());
+    }
+    let exec_root = std::env::current_dir()
+        .map_err(|err| execution(tool_id, format!("current dir: {err}")))?;
+    let roots = (utf8(tool_id, scratch.root())?, utf8(tool_id, &exec_root)?);
+    for change in &changes {
+        let Change::Set(key, value, ref planned) = *change else {
+            edit(env, change, &exec_root);
+            continue;
+        };
+        let resolved = match planned.as_deref() {
+            Some(text) => PathBuf::from(quality_exec::expanded(text, roots.0, roots.1)),
+            None => match host_value(tool_id, scratch, value)? {
+                Some(found) => found,
+                None => continue,
+            },
+        };
+        prepare(tool_id, value, &resolved)?;
+        set(env, key, resolved.into_os_string());
+    }
+    Ok(())
+}
+
+fn host_value(
+    tool_id: &str,
+    scratch: &Scratch,
+    value: Value,
+) -> Result<Option<PathBuf>, RunnerError> {
+    match value {
+        Value::BesideScratchDir(name) => scratch
+            .root()
+            .parent()
+            .map(|parent| Some(parent.join(name)))
+            .ok_or_else(|| execution(tool_id, "scratch has no parent".to_owned())),
+        Value::System32 => {
+            Ok(std::env::var_os("SystemRoot").map(|root| Path::new(&root).join("System32")))
+        }
+        Value::Scratch(_)
+        | Value::ScratchDir(_)
+        | Value::ScratchFile(_)
+        | Value::TexLiveConfig
+        | Value::Text(_) => Ok(None),
+    }
+}
+
+fn prepare(tool_id: &str, value: Value, path: &Path) -> Result<(), RunnerError> {
+    let made = match value {
+        Value::BesideScratchDir(_) | Value::ScratchDir(_) => std::fs::create_dir_all(path),
+        Value::ScratchFile(_) => path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(path, b"")),
+        Value::Scratch(_) | Value::System32 | Value::TexLiveConfig | Value::Text(_) => Ok(()),
+    };
+    made.map_err(|err| execution(tool_id, format!("{}: {err}", path.display())))
+}
+
+/// Applies the tool's rows to a planned env as `${scratch}` and `${execroot}` templates.
+///
+/// A value the full runner must make first or resolve on the host has no split plan.
+pub(super) fn plan(
+    tool_id: &str,
+    tool: &RealTool,
+    program: Option<&Path>,
+    env: &mut Vec<(OsString, OsString)>,
+) -> Result<(), RunnerError> {
+    for change in changes(tool_id, tool, program)? {
+        let Change::Set(key, value, planned) = change else {
+            edit(env, &change, Path::new(EXECROOT));
+            continue;
+        };
+        let made = matches!(value, Value::ScratchDir(_) | Value::ScratchFile(_));
+        let Some(text) = planned.filter(|_| !made) else {
+            return Err(execution(
+                tool_id,
+                format!("{tool_id} env {key} has no split plan"),
+            ));
+        };
+        set(env, key, OsString::from(text));
+    }
+    Ok(())
+}

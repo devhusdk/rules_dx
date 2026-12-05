@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name, known};
+use super::common::{FileFinding, ParseError, code_name, known};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
@@ -34,7 +34,6 @@ pub fn parse_fsharplint(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "fsharplint";
-    check_output_size(TOOL, stdout)?;
     if code != Some(0i32) {
         return Err(ParseError::Shape {
             tool: TOOL,

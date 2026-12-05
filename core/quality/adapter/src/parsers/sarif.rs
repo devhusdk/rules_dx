@@ -7,7 +7,7 @@ use url::Url;
 
 use serde_sarif::sarif::{ArtifactLocation, Invocation, Notification, Region, ResultLevel, Sarif};
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name};
+use super::common::{FileFinding, ParseError, code_name};
 use crate::{
     ColumnEncoding, Finding, LINE_END, Related, RelatedLocation, TextPosition, ToolSeverity,
 };
@@ -330,7 +330,6 @@ pub fn parse_sarif(
 }
 
 pub(super) fn read_sarif(tool: &'static str, stdout: &[u8]) -> Result<Sarif, ParseError> {
-    check_output_size(tool, stdout)?;
     serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
         tool,
         detail: err.to_string(),

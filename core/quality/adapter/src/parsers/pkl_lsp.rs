@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name, known_native, lines};
+use super::common::{FileFinding, ParseError, code_name, known_native, lines};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "pkl_lsp";
@@ -41,7 +41,6 @@ pub fn parse_pkl_lsp(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
     if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,

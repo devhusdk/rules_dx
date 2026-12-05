@@ -5,7 +5,7 @@ use quick_xml::encoding::Decoder;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::reader::Reader;
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name, missing};
+use super::common::{FileFinding, ParseError, code_name, missing};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "detekt";
@@ -119,7 +119,6 @@ pub fn parse_detekt(
             detail: format!("exit {}", code_name(code)),
         });
     }
-    check_output_size(TOOL, report)?;
     let text = core::str::from_utf8(report).map_err(|err| ParseError::Shape {
         tool: TOOL,
         detail: err.to_string(),

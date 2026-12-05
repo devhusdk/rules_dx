@@ -2,9 +2,7 @@
 
 use serde::Deserialize;
 
-use super::common::{
-    FileFinding, ParseError, check_output_size, code_name, known_native, unformatted_at,
-};
+use super::common::{FileFinding, ParseError, code_name, known_native, unformatted_at};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
@@ -75,7 +73,6 @@ pub fn parse_biome_lint(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "biome";
-    check_output_size(TOOL, stdout)?;
     let report: BiomeReport = serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
         tool: TOOL,
         detail: err.to_string(),
@@ -134,7 +131,6 @@ pub fn parse_biome_format(
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "biome_format";
     const REGISTRY: &str = "biome";
-    check_output_size(TOOL, stdout)?;
     let report: BiomeReport = serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
         tool: TOOL,
         detail: err.to_string(),

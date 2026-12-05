@@ -1,8 +1,6 @@
 //! Parser for docstrfmt output.
 
-use super::common::{
-    FileFinding, ParseError, as_text, check_output_size, code_name, known_native, unformatted_at,
-};
+use super::common::{FileFinding, ParseError, as_text, code_name, known_native, unformatted_at};
 use crate::ColumnEncoding;
 
 const TOOL: &str = "docstrfmt";
@@ -19,8 +17,6 @@ pub fn parse_docstrfmt(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
-    check_output_size(TOOL, stderr)?;
     let out = as_text(TOOL, stdout)?;
     let err = as_text(TOOL, stderr)?;
 

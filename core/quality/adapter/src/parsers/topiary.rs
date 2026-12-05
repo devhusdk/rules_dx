@@ -1,8 +1,6 @@
 //! Parser for topiary output.
 
-use super::common::{
-    FileFinding, ParseError, as_text, check_output_size, code_name, known_native, unformatted_at,
-};
+use super::common::{FileFinding, ParseError, as_text, code_name, known_native, unformatted_at};
 use crate::ColumnEncoding;
 
 const TOOL: &str = "topiary";
@@ -18,7 +16,6 @@ pub fn parse_topiary(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
     let out = as_text(TOOL, stdout)?;
     let mut dirty: Vec<&str> = Vec::new();
     for line in out.lines() {

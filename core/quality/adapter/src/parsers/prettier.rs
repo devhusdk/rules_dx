@@ -1,8 +1,7 @@
 //! Parser for prettier output.
 
 use super::common::{
-    FileFinding, ParseError, check_output_size, code_name, finding, known_native, row_col,
-    unformatted_at,
+    FileFinding, ParseError, code_name, finding, known_native, row_col, unformatted_at,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -35,7 +34,6 @@ pub fn parse_prettier_check_with_sources(
     files: &[&str],
     source: impl Fn(&str) -> Option<String>,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stderr)?;
     let text =
         core::str::from_utf8(stderr).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
     let mut findings = Vec::new();

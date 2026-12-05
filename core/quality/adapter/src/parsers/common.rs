@@ -54,16 +54,6 @@ pub enum ParseError {
         /// What went wrong.
         detail: String,
     },
-    /// The output is too large.
-    #[error("{tool} output exceeds max size {limit} bytes (got {bytes})")]
-    TooLarge {
-        /// The tool id.
-        tool: &'static str,
-        /// The output size.
-        bytes: usize,
-        /// The size limit.
-        limit: usize,
-    },
 }
 
 impl ParseError {
@@ -73,26 +63,6 @@ impl ParseError {
             detail: detail.into(),
         }
     }
-}
-
-/// Largest tool output accepted.
-pub const MAX_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
-
-/// Check output size.
-///
-/// # Errors
-///
-/// Returns an error when the output exceeds the limit.
-#[inline]
-pub fn check_output_size(tool: &'static str, bytes: &[u8]) -> Result<(), ParseError> {
-    if bytes.len() > MAX_OUTPUT_BYTES {
-        return Err(ParseError::TooLarge {
-            tool,
-            bytes: bytes.len(),
-            limit: MAX_OUTPUT_BYTES,
-        });
-    }
-    Ok(())
 }
 
 pub(super) fn same_drive_path(a: &str, b: &str) -> bool {
@@ -562,8 +532,6 @@ pub(super) fn rubocop_json(
     files: &[&str],
     cwd: &Path,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(tool, stdout)?;
-    check_output_size(tool, stderr)?;
     if let Some(crash) = rubocop_crash(stderr) {
         return Err(ParseError::Shape {
             tool,
@@ -754,7 +722,6 @@ pub(super) fn as_text<'input>(
     tool: &'static str,
     bytes: &'input [u8],
 ) -> Result<&'input str, ParseError> {
-    check_output_size(tool, bytes)?;
     core::str::from_utf8(bytes).map_err(|err| ParseError::Shape {
         tool,
         detail: err.to_string(),
@@ -803,9 +770,9 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        FileFinding, MAX_OUTPUT_BYTES, ParseError, Spelling, check_output_size, code_name,
-        columned, finding, known, known_native, known_relative, lines, located, missing, numbered,
-        path_row_col, prefixed, require_findings, row_col,
+        FileFinding, ParseError, Spelling, code_name, columned, finding, known, known_native,
+        known_relative, lines, located, missing, numbered, path_row_col, prefixed,
+        require_findings, row_col,
     };
     use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
@@ -822,15 +789,6 @@ mod tests {
             Err(ParseError::Shape {
                 tool: "tsc",
                 detail: _
-            })
-        ));
-        let big = vec![b'x'; MAX_OUTPUT_BYTES + 1];
-        assert!(matches!(
-            lines("tsc", &big),
-            Err(ParseError::TooLarge {
-                tool: "tsc",
-                bytes: _,
-                limit: _
             })
         ));
     }
@@ -1126,15 +1084,6 @@ mod tests {
             .to_string()
             .contains("E100")
         );
-        assert!(
-            ParseError::TooLarge {
-                tool: "sarif",
-                bytes: MAX_OUTPUT_BYTES + 1,
-                limit: MAX_OUTPUT_BYTES,
-            }
-            .to_string()
-            .contains("max size")
-        );
     }
 
     #[test]
@@ -1154,36 +1103,6 @@ mod tests {
             );
             assert!(err.to_string().contains("missing class"), "{err}");
         }
-    }
-
-    #[test]
-    fn output_size_guard_rejects_oversized() {
-        assert!(check_output_size("tsc", b"ok").ok().is_some());
-        assert!(
-            check_output_size("tsc", &vec![b'x'; MAX_OUTPUT_BYTES])
-                .ok()
-                .is_some()
-        );
-        let big = vec![b'x'; MAX_OUTPUT_BYTES + 1];
-        assert_eq!(
-            check_output_size("tsc", &big),
-            Err(ParseError::TooLarge {
-                tool: "tsc",
-                bytes: big.len(),
-                limit: MAX_OUTPUT_BYTES,
-            })
-        );
-        assert!(
-            crate::parsers::sarif::parse_sarif(
-                "sarif-test",
-                &big,
-                Some(1i32),
-                &["/s/a.java"],
-                ColumnEncoding::Utf16
-            )
-            .err()
-            .is_some()
-        );
     }
 
     #[test]
@@ -1720,7 +1639,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        crate::parsers::avro::parse_avro(input, input, code, files)
+        crate::parsers::avro::parse_avro(input, code, files)
     }
 
     fn fuzz_thrift(
@@ -2198,7 +2117,6 @@ mod tests {
     ) -> Result<Vec<FileFinding>, ParseError> {
         crate::parsers::dart_analyze::parse_dart_analyze(
             input,
-            b"",
             code,
             files,
             "/s/analysis_options.yaml",

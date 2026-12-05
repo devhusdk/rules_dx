@@ -241,7 +241,6 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
         tool_id,
         parse_dart_analyze(
             &out.stdout,
-            &out.stderr,
             out.code,
             &file_strs,
             &options.to_string_lossy(),

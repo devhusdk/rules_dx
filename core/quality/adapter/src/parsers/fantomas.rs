@@ -5,9 +5,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use super::common::{
-    FileFinding, ParseError, check_output_size, code_name, finding, known, unformatted_at,
-};
+use super::common::{FileFinding, ParseError, code_name, finding, known, unformatted_at};
 use crate::ToolSeverity;
 
 #[derive(Debug, Deserialize)]
@@ -144,7 +142,6 @@ pub fn parse_fantomas(
     root: &Path,
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "fantomas";
-    check_output_size(TOOL, stdout)?;
     let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Shape {
         tool: TOOL,
         detail: err.to_string(),

@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name, known};
+use super::common::{FileFinding, ParseError, code_name, known};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "qmllint";
@@ -86,7 +86,6 @@ fn qmllint_severity(level: &str) -> Result<ToolSeverity, ParseError> {
 }
 
 fn read_report(stdout: &[u8]) -> Result<QmlLintReport, ParseError> {
-    check_output_size(TOOL, stdout)?;
     let text =
         core::str::from_utf8(stdout).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
     let report: QmlLintReport = serde_json::from_str(text).map_err(|err| ParseError::Json {

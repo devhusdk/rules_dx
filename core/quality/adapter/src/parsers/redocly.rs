@@ -2,7 +2,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name, point};
+use super::common::{FileFinding, ParseError, code_name, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "redocly";
@@ -140,7 +140,6 @@ pub fn parse_redocly(
     cwd: &Path,
     staged: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
     if stdout.iter().all(u8::is_ascii_whitespace) {
         return Err(shape(format!(
             "exit {} with no JSON report",

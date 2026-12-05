@@ -1,8 +1,7 @@
 //! Parser for gersemi output.
 
 use super::common::{
-    FileFinding, ParseError, as_text, check_output_size, code_name, finding, known_native,
-    unformatted_at,
+    FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_at,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -23,8 +22,6 @@ pub fn parse_gersemi(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
-    check_output_size(TOOL, stderr)?;
     let diff = as_text(TOOL, stdout)?;
     let errors = as_text(TOOL, stderr)?;
 

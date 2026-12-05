@@ -1,6 +1,6 @@
 //! Parser for bicep output.
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name, unformatted_at};
+use super::common::{FileFinding, ParseError, code_name, unformatted_at};
 use super::sarif::parse_sarif;
 use crate::{ColumnEncoding, ToolSeverity};
 
@@ -17,7 +17,6 @@ pub fn parse_bicep_lint(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
     let mut log: serde_json::Value =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
             tool: TOOL,
@@ -88,7 +87,6 @@ pub fn parse_bicep_format(
     input: &[u8],
     file: &str,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
     let stderr = String::from_utf8_lossy(stderr);
     if let Some(line) = stderr.lines().find(|line| line.contains("Error BCP")) {
         return Err(ParseError::shape(

@@ -3,8 +3,7 @@
 use serde::Deserialize;
 
 use super::common::{
-    FileFinding, ParseError, as_text, check_output_size, code_name, finding, known_native,
-    unformatted_at,
+    FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_at,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -45,7 +44,6 @@ pub fn parse_opa_fmt(
     input: &[u8],
     file: &str,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
     let errors = as_text(TOOL, stderr)?;
     if code == Some(0i32) {
         if !errors.trim().is_empty() {

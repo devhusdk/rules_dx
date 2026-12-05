@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, check_output_size, finding, known, unformatted_at};
+use super::common::{FileFinding, ParseError, finding, known, unformatted_at};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
@@ -44,8 +44,6 @@ pub fn parse_buildifier(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "buildifier";
-    check_output_size(TOOL, stdout)?;
-    check_output_size(TOOL, stderr)?;
     let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Json {
         tool: TOOL,
         detail: err.to_string(),

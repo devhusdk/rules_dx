@@ -5,9 +5,11 @@ load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_a
 
 TOOLS = {
     "zig": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "zig",
+        "split_typecheck": True,
     },
     "zig_ast_check": {
         "attr": attr.label(default = "//config:tool_zig_ast_check", allow_files = True, cfg = "exec"),

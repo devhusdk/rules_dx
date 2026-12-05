@@ -5,9 +5,11 @@ load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_me
 
 TOOLS = {
     "flang": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "fortran",
+        "split_typecheck": True,
     },
     "fortitude": {
         "attr": attr.label(default = "//config:tool_fortitude", allow_single_file = True, cfg = "exec"),

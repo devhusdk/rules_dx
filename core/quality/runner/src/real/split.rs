@@ -167,9 +167,18 @@ pub(crate) fn split_tool_ids() -> impl Iterator<Item = &'static str> {
     all_split_checks().map(|check| check.id)
 }
 
+/// Whether the check spawns a command: a row without an invocation, or a tool that carries upstream diagnostics, only parses them.
+fn spawns_check(check: &SplitCheck, tool: &RealTool) -> bool {
+    check.invocation.is_some() && tool.upstream_diagnostics.is_empty()
+}
+
 fn split_check(tool_id: &str, capability: &str) -> Result<&'static SplitCheck, RunnerError> {
     all_split_checks()
-        .find(|check| check.id == tool_id && matches!(capability, "format" | "lint"))
+        .find(|check| {
+            check.id == tool_id
+                && (matches!(capability, "format" | "lint")
+                    || (capability == "typecheck" && check.invocation.is_none()))
+        })
         .ok_or_else(|| execution(tool_id, format!("{tool_id} has no split plan")))
 }
 
@@ -281,9 +290,10 @@ pub(crate) fn split_stage(
     let tool = backend.tool(tool_id)?;
     let check = split_check(tool_id, capability)?;
     let runfiles = reads_own_manifest(tool_id);
-    if !tool.search_paths.is_empty()
-        || (check.invocation.is_some() && !tool.upstream_diagnostics.is_empty())
-        || (!runfiles && !launcher_env(tool_id, &tool.binary).is_empty())
+    let spawns = spawns_check(check, tool);
+    if spawns
+        && (!tool.search_paths.is_empty()
+            || (!runfiles && !launcher_env(tool_id, &tool.binary).is_empty()))
     {
         return Err(execution(tool_id, format!("{tool_id} has no split plan")));
     }
@@ -326,7 +336,11 @@ fn split_stage_in(
         scratch_root: scratch.root(),
         tool,
     };
-    let invocation = check.invocation.map(|build| build(&input)).transpose()?;
+    let invocation = if spawns_check(check, tool) {
+        check.invocation.map(|build| build(&input)).transpose()?
+    } else {
+        None
+    };
     let fix_files = FixFiles {
         batch: &refs,
         dirs: Some(FILE_DIRS),
@@ -335,6 +349,9 @@ fn split_stage_in(
     let fix = match split_fix(
         backend, tool_id, tool, capability, fix_files, known, scratch,
     )? {
+        Some(_) if !tool.upstream_diagnostics.is_empty() => {
+            return Err(execution(tool_id, format!("{tool_id} has no split plan")));
+        }
         Some(fixer) => {
             let mut fix = Fix::default();
             fix.accept = fixer.accept;
@@ -389,6 +406,9 @@ fn split_stage_in(
                     true
                 })
         });
+    }
+    if stage.check.is_none() && stage.fix.is_none() {
+        tool_files.clear();
     }
     stage.tool_files = tool_files;
     Ok(stage)

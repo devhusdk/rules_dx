@@ -5,6 +5,7 @@ load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_a
 TOOLS = {
     "hadolint": {
         "attr": attr.label(default = "//config:tool_hadolint", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "dockerfile",

@@ -10,9 +10,11 @@ load(":scalac_check.bzl", "scalac_check_aspect")
 TOOLS = {
     "scalac": {
         "capabilities": ["typecheck"],
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "scala",
+        "split_typecheck": True,
     },
     "scalafix": {
         "attr": attr.label(default = "//config:tool_scalafix", cfg = "exec", executable = True),

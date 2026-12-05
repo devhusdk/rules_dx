@@ -14,9 +14,11 @@ TOOLS = {
     },
     "kotlinc": {
         "capabilities": ["typecheck"],
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "kotlin",
+        "split_typecheck": True,
     },
     "ktfmt": {
         "attr": attr.label(default = "//config:tool_ktfmt", cfg = "exec", executable = True),

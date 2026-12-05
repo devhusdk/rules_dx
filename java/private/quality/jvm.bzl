@@ -17,9 +17,11 @@ TOOLS = {
     },
     "javac": {
         "capabilities": ["typecheck"],
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "jvm",
+        "split_typecheck": True,
     },
     "pmd": {
         "attr": attr.label(default = "//config:tool_pmd", cfg = "exec", executable = True),

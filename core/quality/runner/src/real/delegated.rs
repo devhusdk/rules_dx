@@ -1094,9 +1094,137 @@ fn is_unit_report(bytes: &[u8]) -> bool {
     })
 }
 
-pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[SplitCheck {
-    each_file: false,
-    id: "clippy",
-    invocation: None,
-    per_file_on_failure: |_| false,
-}];
+pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: false,
+        id: "clippy",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "clang_syntax",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "csc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "elixirc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "erlc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "errcheck",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "flang",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "fsc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "ghc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "gotype",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "govet",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "javac",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "kotlinc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "ldc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "nvcc_syntax",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "ocaml",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "roslyn",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "rustc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "scalac",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "swiftc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "tsc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "zig",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+];

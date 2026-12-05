@@ -24,7 +24,7 @@ use quality_adapter::{commands, dockerfile_guard};
 
 use super::check::{CheckCall, ToolDef, in_file, real_launcher};
 use super::single_run::paths;
-use super::split::SplitCheck;
+use super::split::{SplitCheck, required_config};
 use super::{
     JULIALINT_SHIPPED, PKL_LSP_HOME_REL, Path, PathBuf, RealBackend, RealTool, RunnerError,
     execution, missing_base, parsed, with_stderr,
@@ -838,6 +838,42 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
                 &input.tool.binary,
                 input.refs,
                 input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "shellcheck",
+        invocation: Some(|input| {
+            Ok(commands::shellcheck_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "hadolint",
+        invocation: Some(|input| {
+            Ok(commands::hadolint_check(
+                &input.tool.binary,
+                input.refs,
+                required_config(input, "hadolint")?,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "checkmake",
+        invocation: Some(|input| {
+            Ok(commands::checkmake_check(
+                &input.tool.binary,
+                input.refs,
+                required_config(input, "checkmake")?,
             ))
         }),
         per_file_on_failure: |_| false,

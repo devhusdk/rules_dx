@@ -22,9 +22,11 @@ TOOLS = {
         "shard": "erlang",
     },
     "elixirc": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "medium",
         "shard": "erlang",
+        "split_typecheck": True,
     },
     "elvis": {
         "attr": attr.label(default = "//config:tool_elvis", allow_files = True, cfg = "exec"),
@@ -34,9 +36,11 @@ TOOLS = {
         "shard": "erlang",
     },
     "erlc": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "medium",
         "shard": "erlang",
+        "split_typecheck": True,
     },
     "erlfmt": {
         "attr": attr.label(default = "//config:tool_erlfmt", allow_files = True, cfg = "exec"),

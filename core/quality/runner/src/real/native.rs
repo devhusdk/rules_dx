@@ -648,6 +648,18 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         }),
         per_file_on_failure: |_| false,
     },
+    SplitCheck {
+        each_file: false,
+        id: "clang_tidy",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "staticcheck",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
 ];
 
 #[cfg(test)]

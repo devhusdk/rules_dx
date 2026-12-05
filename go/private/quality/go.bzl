@@ -7,9 +7,11 @@ load("//go/private:go_analysis.bzl", "GO_TOOLCHAIN_TYPE", "GoAnalysisInfo", "go_
 
 TOOLS = {
     "errcheck": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "go",
+        "split_typecheck": True,
     },
     "gofumpt": {
         "attr": attr.label(default = "//config:tool_gofumpt", allow_files = True, cfg = "exec", executable = True),
@@ -19,14 +21,18 @@ TOOLS = {
         "shard": "go",
     },
     "gotype": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "go",
+        "split_typecheck": True,
     },
     "govet": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "go",
+        "split_typecheck": True,
     },
     "modfmt": {
         "attr": attr.label(default = "//config:tool_modfmt", allow_files = True, cfg = "exec", executable = True),
@@ -36,9 +42,11 @@ TOOLS = {
         "shard": "go",
     },
     "staticcheck": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "go",
+        "split_typecheck": True,
     },
 }
 

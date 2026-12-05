@@ -51,19 +51,25 @@ TOOLS = {
         "shard": "cc",
     },
     "clang_syntax": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "cc",
+        "split_typecheck": True,
     },
     "clang_tidy": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "cc",
+        "split_typecheck": True,
     },
     "nvcc_syntax": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "cc",
+        "split_typecheck": True,
     },
     "qmlformat": {
         "attr": attr.label(default = "//config:tool_qmlformat", allow_files = True, cfg = "exec"),

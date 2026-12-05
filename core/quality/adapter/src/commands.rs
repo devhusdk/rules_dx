@@ -1566,8 +1566,8 @@ pub fn capnp_check(binary: &Path, rel_file: &Path, root: &Path) -> Invocation {
     }
 }
 
-/// Validates one schema with `flatc -M --cpp`, which parses it, prints its
-/// dependency list and writes nothing. Includes resolve next to the schema
+/// Validates one schema with `flatc -M --cpp --warnings-as-errors`, which parses
+/// it, prints its dependency list and writes nothing. Includes resolve next to the schema
 /// first, then under `root`.
 #[must_use]
 pub fn flatc_check(binary: &Path, file: &Path, root: &Path, out: &Path) -> Invocation {
@@ -1576,6 +1576,7 @@ pub fn flatc_check(binary: &Path, file: &Path, root: &Path, out: &Path) -> Invoc
             binary.as_os_str().to_owned(),
             OsString::from("-M"),
             OsString::from("--cpp"),
+            OsString::from("--warnings-as-errors"),
             OsString::from("-o"),
             out.as_os_str().to_owned(),
             OsString::from("-I"),

@@ -2480,7 +2480,7 @@ fn flatc_check_parses_one_schema_and_writes_nothing() {
     );
     assert_argv(
         &invocation,
-        &["-M", "--cpp"],
+        &["-M", "--cpp", "--warnings-as-errors"],
         &[("-o", "/scratch/out"), ("-I", "/scratch")],
     );
     assert_eq!(invocation.cwd_rel, "");

@@ -952,18 +952,23 @@ real_source_target(
     name = "fixture_real_scala",
     aspect_hints = [":scalafmt_cfg"],
     scala_srcs = ["real_clean.scala"],
+    tags = ["dx:no-lint"],
 )
 
 real_source_target(
     name = "fixture_real_scala_dirty",
     aspect_hints = [":scalafmt_cfg"],
     scala_srcs = ["real_dirty.scala"],
-    tags = ["manual"],
+    tags = [
+        "dx:no-lint",
+        "manual",
+    ],
 )
 
 real_source_target(
     name = "fixture_real_scala_no_config",
     scala_srcs = ["real_clean.scala"],
+    tags = ["dx:no-lint"],
 )
 
 scalafmt_config(

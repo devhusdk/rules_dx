@@ -778,7 +778,7 @@ mod tests {
     fn build_file_edit_selects_its_package_and_rdeps() {
         let dir = repo();
         let root = dir.path();
-        write(root, "a/BUILD.bazel", "# edit\n").unwrap();
+        write(root, "a/BUILD.bazel", "filegroup(name = \"extra\")\n").unwrap();
         let graph = graph();
         let (plan, _) = run(root, Command::Build, &[&graph]);
         assert_eq!(plan.changed_files, ["a/BUILD.bazel"]);

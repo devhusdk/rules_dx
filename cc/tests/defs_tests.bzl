@@ -209,7 +209,7 @@ def objc_warnings_tests(name, target, **kwargs):
     """Asserts cc_objc_library compiles with -Werror, and without it under --@rules_dx//config:warnings_as_errors=false."""
     _objc_werror_on_test(name = name + "_on", target_under_test = target, **kwargs)
     _objc_werror_off_test(name = name + "_off", target_under_test = target, **kwargs)
-    native.test_suite(name = name, tests = [name + "_on", name + "_off"], **kwargs)
+    native.test_suite(name = name, tests = [name + "_on", name + "_off"])
 
 def _build_id_impl(ctx):
     env = analysistest.begin(ctx)

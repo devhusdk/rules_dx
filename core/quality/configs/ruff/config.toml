@@ -1,25 +1,26 @@
 [lint]
 select = ["ALL"]
+# Each ignore names its reason class from docs/design/quality-config.md.
 ignore = [
-  "COM812",
-  "COM819",
-  "CPY001",
-  "D203",
-  "D213",
-  "D206",
-  "D300",
-  "INP001",
-  "Q000",
-  "Q001",
-  "Q002",
-  "Q003",
-  "Q004",
-  "S603",
-  "W191",
+  "COM812", # formatter conflict
+  "COM819", # formatter conflict
+  "CPY001", # preview
+  "D203", # contradicting pair with D211
+  "D213", # contradicting pair with D212
+  "D206", # formatter conflict
+  "D300", # formatter conflict
+  "INP001", # project input: namespace packages depend on the project layout
+  "Q000", # formatter conflict
+  "Q001", # formatter conflict
+  "Q002", # formatter conflict
+  "Q003", # formatter conflict
+  "Q004", # formatter conflict
+  "S603", # project input: whether an argv is trusted depends on where its values come from
+  "W191", # formatter conflict
 ]
 preview = false
 
 [lint.per-file-ignores]
-"*_test.py" = ["S101", "ARG"]
-"test_*.py" = ["S101", "ARG"]
+"*_test.py" = ["S101"]
+"test_*.py" = ["S101"]
 "*.ipynb" = ["T201"]

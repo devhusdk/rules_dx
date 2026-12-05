@@ -1,3 +1,11 @@
+# Each disabled check names its reason class from docs/design/quality-config.md.
+# -bugprone-throwing-static-initialization: project input, the exception policy
+# -cert-err58-cpp: project input, the exception policy
+# -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling: project input, C11 Annex K is not in every libc
+# -concurrency-mt-unsafe: project input, whether the program runs threads
+# -cppcoreguidelines-owning-memory: project input, it needs gsl::owner
+# -cppcoreguidelines-pro-bounds-pointer-arithmetic: project input, it needs gsl::span
+# -modernize-use-trailing-return-type: project input, the return type style
 WarningsAsErrors: '*'
 Checks: >
   bugprone-*,

@@ -3,6 +3,7 @@ program runfiles_main
     implicit none (type, external)
 
     character(len=4096) :: rpath, dir, manifest, path, line
+    character(len=256)  :: message
     integer             :: length, status, unit, ios
 
     call get_command_argument(1, rpath, length, status)
@@ -16,7 +17,7 @@ program runfiles_main
         path = ""
         open (newunit=unit, file=trim(manifest), status="old", action="read")
         scan: do
-            read (unit, "(a)", iostat=ios) line
+            read (unit, "(a)", iostat=ios, iomsg=message) line
             if (ios /= 0) exit scan
             if (index(line, trim(rpath) // " ") == 1) then
                 path = adjustl(line(len_trim(rpath) + 2:))
@@ -31,7 +32,7 @@ program runfiles_main
 
     open (newunit=unit, file=trim(path), status="old", action="read")
     copy: do
-        read (unit, "(a)", iostat=ios) line
+        read (unit, "(a)", iostat=ios, iomsg=message) line
         if (ios /= 0) exit copy
         print "(a)", trim(line)
     end do copy

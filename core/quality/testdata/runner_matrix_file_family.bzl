@@ -219,6 +219,18 @@ FILE_FAMILY_CASES = [
         config = "//core/quality/configs/fortitude:config.toml",
     ),
     matrix_case(
+        name = "matrix_fortran_lint_enabled_rules",
+        capability = "lint",
+        tool = "fortitude",
+        binary = "@dx_tools//:fortitude",
+        source_class = "fortran",
+        generated = {
+            "matrix/fortran_enabled_rules.f90": "module precision_mod\n  implicit none (type, external)\n  private\n  public :: scale, early, skip, stop_on, leave, load\ncontains\n  real function scale(x)\n    real, intent(in) :: x\n    scale = x * 3.14159\n  end function scale\n\n  double precision function wide(x)\n    double precision, intent(in) :: x\n    wide = x * 1.0d0\n  end function wide\n\n  subroutine early(x)\n    integer, intent(in) :: x\n    integer :: y\n    integer::z\n    y = x; z = ( y )\n    if (z > 1) then\n      return\n    else\n      print *, z\n    end if\n    return\n  end subroutine early\n\n  subroutine skip(x)\n    integer, intent(in) :: x\n    integer :: i\n    do i = 1, x\n      if (i > 2) then\n        cycle\n      else\n        print *, i\n      end if\n    end do\n  end subroutine skip\n\n  subroutine stop_on(x)\n    integer, intent(in) :: x\n    if (x > 2) then\n      stop\n    else\n      print *, x\n    end if\n  end subroutine stop_on\n\n  subroutine leave(x)\n    integer, intent(in) :: x\n    integer :: i\n    do i = 1, x\n      if (i > 2) then\n        exit\n      else\n        print *, i\n      end if\n    end do\n  end subroutine leave\n\n  subroutine load(file, x)\n    character(len=*), intent(in) :: file\n    integer, intent(out) :: x\n    integer :: ios\n    open (unit=10, file=file, iostat=ios)\n    read (10, *, iostat=ios) x\n    close (10)\n  end subroutine load\nend module precision_mod\n\nmodule second_mod\n  use iso_fortran_env, only: int32\n  use iso_c_binding, only: c_int\n  implicit none (type, external)\nend module second_mod\n\nprogram demo\n  implicit none (type, external)\n  print *, \"hi\"! trailing\nend program demo\n",
+        },
+        platforms = ["linux_x86_64"],
+        config = "//core/quality/configs/fortitude:config.toml",
+    ),
+    matrix_case(
         name = "matrix_fortran_lint_syntax_error",
         capability = "lint",
         tool = "fortitude",

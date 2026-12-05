@@ -3,7 +3,7 @@ module greet
   private
   public :: answer
 contains
-  integer function answer()
-    answer = 42
+  integer function answer() result(reply)
+    reply = 42
   end function answer
 end module greet

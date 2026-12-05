@@ -343,6 +343,15 @@
       "classes": [
         "xml"
       ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "typos",
+          "xml_check"
+        ],
+        "typecheck": []
+      },
       "aspect_file_extensions": [
         ".wsdl",
         ".xml",
@@ -500,7 +509,16 @@
       "owner": "core",
       "classes": [
         "jupyter"
-      ]
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "notebook_outputs",
+          "typos"
+        ],
+        "typecheck": []
+      }
     },
     {
       "bzl": "core/quality:families/core.bzl",
@@ -550,7 +568,18 @@
       "owner": "other",
       "classes": [
         "protobuf"
-      ]
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [
+          "buf"
+        ],
+        "lint": [
+          "buf",
+          "typos"
+        ],
+        "typecheck": []
+      }
     },
     {
       "bzl": "core/quality:families/core.bzl",

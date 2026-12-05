@@ -2,3 +2,8 @@
 extends:
   - all
 telemetry: "off"
+rules:
+  response-mime-type:
+    allowedValues:
+      - application/json
+      - application/problem+json

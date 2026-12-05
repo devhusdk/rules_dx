@@ -175,6 +175,15 @@ LANGS = json.decode("""{
         "api_spec",
         "api_spec_ref"
       ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "redocly",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".proto"
       ]
@@ -368,6 +377,15 @@ LANGS = json.decode("""{
       "classes": [
         "avro"
       ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "avro_tools",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".avsc"
       ]
@@ -488,6 +506,15 @@ LANGS = json.decode("""{
       "classes": [
         "capnp"
       ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "capnp",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "family": "capnp",
       "file_extensions": [
         ".capnp"
@@ -695,6 +722,15 @@ LANGS = json.decode("""{
       "classes": [
         "cmake"
       ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "cmakelint",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".cmake"
       ],
@@ -1425,6 +1461,15 @@ LANGS = json.decode("""{
       "classes": [
         "flatbuffers"
       ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "flatc",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".fbs"
       ]
@@ -2493,6 +2538,15 @@ LANGS = json.decode("""{
       "classes": [
         "make"
       ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "checkmake",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".mk"
       ],
@@ -3294,6 +3348,15 @@ LANGS = json.decode("""{
       "classes": [
         "qml"
       ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "qmllint",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "family": "qml",
       "file_extensions": [
         ".qml"
@@ -3342,6 +3405,15 @@ LANGS = json.decode("""{
       "classes": [
         "rego"
       ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "regal",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".rego"
       ]
@@ -3929,6 +4001,15 @@ LANGS = json.decode("""{
       "classes": [
         "terraform"
       ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "tflint",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".tf",
         ".tfvars"
@@ -3991,6 +4072,15 @@ LANGS = json.decode("""{
       "classes": [
         "thrift"
       ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "thrift",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".thrift"
       ]
@@ -4520,6 +4610,15 @@ CORE_FAMILIES = json.decode("""{
     "classes": [
       "jupyter"
     ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "notebook_outputs",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "owner": "core"
   },
   "latex": {
@@ -4604,6 +4703,17 @@ CORE_FAMILIES = json.decode("""{
     "classes": [
       "protobuf"
     ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "buf"
+      ],
+      "lint": [
+        "buf",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "owner": "other"
   },
   "rst": {
@@ -4688,6 +4798,15 @@ CORE_FAMILIES = json.decode("""{
     "classes": [
       "xml"
     ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "typos",
+        "xml_check"
+      ],
+      "typecheck": []
+    },
     "owner": "core"
   },
   "yaml": {

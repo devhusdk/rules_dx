@@ -15,7 +15,7 @@ import org.apache.avro.idl.IdlReader;
 
 /**
  * Writes every named type of the given .avsc and .avdl files once, as one union schema; .avdl
- * imports resolve from the working directory.
+ * imports resolve relative to the importing file, as in the Avro IDL specification.
  */
 public final class AvroUnion {
   private static final int MIN_ARGS = 2;
@@ -58,7 +58,7 @@ public final class AvroUnion {
     if (input.toString().endsWith(".avdl")) {
       return new IdlReader()
           .parse(
-              Paths.get("").toAbsolutePath().toUri(),
+              input.toAbsolutePath().getParent().toUri(),
               Files.readString(input, StandardCharsets.UTF_8))
           .getNamedSchemas();
     }

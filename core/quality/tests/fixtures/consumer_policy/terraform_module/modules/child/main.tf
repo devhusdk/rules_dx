@@ -1,7 +1,3 @@
-variable "name" {
-  type = string
-}
-
-output "name" {
-  value = upper(var.name)
+terraform {
+  required_version = ">= 1.5"
 }

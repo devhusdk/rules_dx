@@ -48,6 +48,15 @@
     "classes": [
       "terraform"
     ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "tflint",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".tf",
       ".tfvars"

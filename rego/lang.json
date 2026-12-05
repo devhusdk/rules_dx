@@ -27,6 +27,15 @@
     "classes": [
       "rego"
     ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "regal",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".rego"
     ],

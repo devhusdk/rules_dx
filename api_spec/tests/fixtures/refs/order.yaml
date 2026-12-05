@@ -5,5 +5,8 @@ Order:
   properties:
     id:
       type: string
+      minLength: 1
+      example: o-1
     total:
       type: number
+      example: 9.5

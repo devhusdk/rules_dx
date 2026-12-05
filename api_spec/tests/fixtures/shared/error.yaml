@@ -1,7 +1,21 @@
 ProblemDetail:
   type: object
   required:
-    - message
+    - title
   properties:
-    message:
+    type:
       type: string
+      example: about:blank
+    title:
+      type: string
+      minLength: 1
+      example: No such order.
+    status:
+      type: integer
+      example: 404
+    detail:
+      type: string
+      example: Order o-1 does not exist.
+    instance:
+      type: string
+      example: /orders/o-1

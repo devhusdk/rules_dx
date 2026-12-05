@@ -30,6 +30,15 @@
     "classes": [
       "thrift"
     ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "thrift",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".thrift"
     ],

@@ -1,7 +1,7 @@
 producer //core/quality/testdata:matrix_terraform_typecheck_pass
 capability TYPECHECK
 stages 1
-stage terraform classes=terraform sources=core/quality/tests/fixtures/consumer_policy/terraform_module/main.tf,core/quality/tests/fixtures/consumer_policy/terraform_module/modules/child/main.tf,core/quality/tests/fixtures/consumer_policy/terraform_module/outputs.tf,core/quality/tests/fixtures/consumer_policy/terraform_module/terraform.tfvars
+stage terraform classes=terraform sources=core/quality/tests/fixtures/consumer_policy/terraform_module/main.tf,core/quality/tests/fixtures/consumer_policy/terraform_module/modules/child/main.tf,core/quality/tests/fixtures/consumer_policy/terraform_module/modules/child/outputs.tf,core/quality/tests/fixtures/consumer_policy/terraform_module/modules/child/variables.tf,core/quality/tests/fixtures/consumer_policy/terraform_module/outputs.tf,core/quality/tests/fixtures/consumer_policy/terraform_module/terraform.tfvars,core/quality/tests/fixtures/consumer_policy/terraform_module/variables.tf
 completed_rounds 1
 convergence STABLE
 initial 0

@@ -729,8 +729,8 @@ fn refresh_selector(set: UpdateSet, package: &str) -> String {
 }
 
 fn target_manifest<'a>(set: UpdateSet, package: &'a str, manifest: Option<&'a str>) -> &'a str {
-    if let Some(manifest) = manifest {
-        return manifest;
+    if let Some(present) = manifest {
+        return present;
     }
     match set {
         UpdateSet::Bazel => {

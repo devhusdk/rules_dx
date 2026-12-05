@@ -204,19 +204,19 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
                         Some(Role::Step) => Some(UsesKind::Step),
                         _ => None,
                     };
-                    if let Some(kind) = kind {
-                        let span = scalar_span(
+                    if let Some(known_kind) = kind {
+                        let pin_span = scalar_span(
                             content,
                             byte(span.start.index()),
                             byte(span.end.index()),
                             style,
                         );
                         found.pins.push(UsesPin {
-                            kind,
+                            kind: known_kind,
                             value: value.to_string(),
                             style,
-                            comment: trailing_comment(content, span.end),
-                            span,
+                            comment: trailing_comment(content, pin_span.end),
+                            span: pin_span,
                         });
                     }
                 }
@@ -225,7 +225,7 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
             Event::MappingStart(..) | Event::SequenceStart(..) => {
                 let (role, is_key, _) = child_role(stack.last());
                 let is_map = matches!(event, Event::MappingStart(..));
-                let role = match (role, is_map) {
+                let resolved_role = match (role, is_map) {
                     (Role::Root | Role::Job | Role::Step | Role::Jobs, true)
                     | (Role::Steps, false) => role,
                     _ => Role::Other,
@@ -234,7 +234,7 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
                     advance(&mut stack);
                 }
                 stack.push(Frame {
-                    role,
+                    role: resolved_role,
                     shape: if is_map {
                         Shape::Map { key: None }
                     } else {
@@ -309,9 +309,9 @@ pub fn replace_version_comment(content: &str, pin: &UsesPin, tag: &str) -> Optio
 pub fn list_workflows(workspace: &Path) -> io::Result<Vec<String>> {
     let mut names: Vec<String> = fs::read_dir(workspace.join(WORKFLOW_DIR))?
         .filter_map(|entry| {
-            let entry = entry.ok()?;
-            let name = entry.file_name().into_string().ok()?;
-            let is_file = fs::metadata(entry.path()).is_ok_and(|meta| meta.is_file());
+            let dir_entry = entry.ok()?;
+            let name = dir_entry.file_name().into_string().ok()?;
+            let is_file = fs::metadata(dir_entry.path()).is_ok_and(|meta| meta.is_file());
             (workflow_file(&name) && is_file).then(|| format!("{WORKFLOW_DIR}/{name}"))
         })
         .collect();

@@ -17,7 +17,7 @@ pub(super) fn plan_cargo_toml(
     version: &WidenVersion,
 ) -> Result<String, EditError> {
     let new = match *version {
-        WidenVersion::Semver(ref version) => version.to_string(),
+        WidenVersion::Semver(ref semver) => semver.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)

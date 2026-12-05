@@ -44,15 +44,15 @@ pub fn outdated(
                 continue;
             };
             for (name, spec) in table {
-                let Some(spec) = spec.as_str().map(str::trim) else {
+                let Some(trimmed_spec) = spec.as_str().map(str::trim) else {
                     continue;
                 };
-                if skipped(spec) {
+                if skipped(trimmed_spec) {
                     continue;
                 }
                 let list = specs.entry(name.clone()).or_default();
-                if !list.iter().any(|known| known == spec) {
-                    list.push(spec.to_owned());
+                if !list.iter().any(|known| known == trimmed_spec) {
+                    list.push(trimmed_spec.to_owned());
                 }
             }
         }
@@ -70,7 +70,7 @@ pub fn outdated(
             let release = latest(&body, prereleases)?;
             Ok((release, repo(&body)))
         }) {
-            Ok(found) => found,
+            Ok(outcome) => outcome,
             Err(reason) => {
                 found.errors.push(error(reason.to_string()));
                 continue;

@@ -65,11 +65,11 @@ fn direct_hosted(lock: &str) -> Vec<(String, String)> {
             let Some((key, value)) = text.split_once(':') else {
                 continue;
             };
-            let value = value.trim().trim_matches('"');
+            let trimmed_value = value.trim().trim_matches('"');
             match key {
-                "dependency" => direct = value.starts_with("direct"),
-                "source" => hosted = value == "hosted",
-                "version" => version = Some(value.to_owned()),
+                "dependency" => direct = trimmed_value.starts_with("direct"),
+                "source" => hosted = trimmed_value == "hosted",
+                "version" => version = Some(trimmed_value.to_owned()),
                 _ => {}
             }
         }

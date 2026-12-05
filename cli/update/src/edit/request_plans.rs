@@ -161,7 +161,7 @@ pub(super) fn plan_bazelversion(
     version: &WidenVersion,
 ) -> Result<String, EditError> {
     let new = match *version {
-        WidenVersion::Semver(ref version) => version.to_string(),
+        WidenVersion::Semver(ref semver) => semver.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -196,7 +196,7 @@ pub(super) fn plan_module_bazel(
     version: &WidenVersion,
 ) -> Result<String, EditError> {
     let new = match *version {
-        WidenVersion::Semver(ref version) => version.to_string(),
+        WidenVersion::Semver(ref semver) => semver.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -310,7 +310,7 @@ pub(super) fn plan_package_json(
     version: &WidenVersion,
 ) -> Result<String, EditError> {
     let new = match *version {
-        WidenVersion::Semver(ref version) => version.to_string(),
+        WidenVersion::Semver(ref semver) => semver.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -392,7 +392,7 @@ pub(super) fn plan_go_mod(
     version: &WidenVersion,
 ) -> Result<String, EditError> {
     let new = match *version {
-        WidenVersion::Semver(ref version) => format!("v{version}"),
+        WidenVersion::Semver(ref semver) => format!("v{semver}"),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -406,18 +406,21 @@ pub(super) fn plan_go_mod(
             });
         }
     };
-    let manifest = manifest.to_owned();
+    let manifest_owned = manifest.to_owned();
     dx_gomod::set_require_version(content, package, &new).map_err(|error| match error {
         GoEditError::NotFound => EditError::NotFound {
-            manifest,
+            manifest: manifest_owned,
             package: package.to_owned(),
         },
         GoEditError::Ambiguous(count) => EditError::Ambiguous {
-            manifest,
+            manifest: manifest_owned,
             package: package.to_owned(),
             count,
         },
-        GoEditError::Invalid(reason) => EditError::UnsupportedManifest { manifest, reason },
+        GoEditError::Invalid(reason) => EditError::UnsupportedManifest {
+            manifest: manifest_owned,
+            reason,
+        },
     })
 }
 
@@ -599,10 +602,10 @@ fn literals<'a>(line: &'a str, keyword: &str) -> Vec<Literal<'a>> {
     let mut found = Vec::new();
     let mut cursor = line.len().saturating_sub(rest.len());
     loop {
-        let Some(rest) = line.get(cursor..) else {
+        let Some(tail) = line.get(cursor..) else {
             return found;
         };
-        let after = rest.trim_start_matches([' ', ',', '=', '>']);
+        let after = tail.trim_start_matches([' ', ',', '=', '>']);
         let start = line.len().saturating_sub(after.len());
         let Some(quote) = after
             .chars()
@@ -752,13 +755,13 @@ pub(super) fn plan_cabal(
         }
         _ => None,
     };
-    let Some(replaced) = replaced else {
+    let Some(present) = replaced else {
         return Err(unsupported(
             "the bound needs to be one of ^>=X, >=X, ==X, ==X.* or >=X && <Y",
         ));
     };
     let mut edited = content.to_owned();
-    edited.replace_range(depend.bound.clone(), &replaced);
+    edited.replace_range(depend.bound.clone(), &present);
     Ok(edited)
 }
 
@@ -782,11 +785,11 @@ fn single_bound(bound: &str, new: &str) -> Option<String> {
 }
 
 fn next_major(version: &str) -> Option<String> {
-    let version = Version::parse(version).ok()?;
-    Some(if version.parts() == 1 {
-        format!("{}", version.major() + 1)
+    let parsed = Version::parse(version).ok()?;
+    Some(if parsed.parts() == 1 {
+        format!("{}", parsed.major() + 1)
     } else {
-        format!("{}.{}", version.major(), version.minor() + 1)
+        format!("{}.{}", parsed.major(), parsed.minor() + 1)
     })
 }
 
@@ -884,7 +887,7 @@ pub(super) fn plan_pubspec(
                 .map(|_| format!("^{new}"))
         },
     );
-    let Some(replaced) = replaced else {
+    let Some(present) = replaced else {
         return Err(unsupported(
             "the dependency needs a scalar `^x.y.z`, `x.y.z` or `>=x.y.z <a.b.c` constraint",
         ));
@@ -893,7 +896,7 @@ pub(super) fn plan_pubspec(
     let start = at.saturating_add(lead);
     edited.replace_range(
         start..start.saturating_add(body.len()),
-        &format!("{quote}{replaced}{quote}"),
+        &format!("{quote}{present}{quote}"),
     );
     Ok(edited)
 }
@@ -1127,10 +1130,12 @@ pub(super) fn plan_julia_project(
         .ok_or_else(|| unsupported("compat is not a table"))?;
     match compat.get_mut(package) {
         Some(item) => {
-            let decor = item.as_value().map(|value| value.decor().clone());
+            let decor = item
+                .as_value()
+                .map(|decor_value| decor_value.decor().clone());
             let mut replaced = toml_edit::value(value);
-            if let (Some(decor), Some(value_value)) = (decor, replaced.as_value_mut()) {
-                *value_value.decor_mut() = decor;
+            if let (Some(kept_decor), Some(value_value)) = (decor, replaced.as_value_mut()) {
+                *value_value.decor_mut() = kept_decor;
             }
             *item = replaced;
         }
@@ -1149,7 +1154,7 @@ pub(super) fn plan_maven_module_bazel(
     install: Option<&str>,
 ) -> Result<String, EditError> {
     let new = match *version {
-        WidenVersion::Semver(ref version) => version.to_string(),
+        WidenVersion::Semver(ref semver) => semver.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -1167,7 +1172,7 @@ pub(super) fn plan_maven_module_bazel(
     let artifacts = install
         .map_or_else(
             || module.maven_artifacts(),
-            |install| module.maven_artifacts_of(install),
+            |selected| module.maven_artifacts_of(selected),
         )
         .map_err(module_error(package))?;
     let mut selected = Vec::new();
@@ -1220,7 +1225,7 @@ pub(super) fn plan_paket_dependencies(
 ) -> Result<String, EditError> {
     let manifest_path = manifest;
     let new = match *version {
-        WidenVersion::Semver(ref version) => version.to_string(),
+        WidenVersion::Semver(ref semver) => semver.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -1379,8 +1384,8 @@ fn parse_paket_declaration(line: &str) -> Result<PaketDeclaration<'_>, DxError> 
             None if expect_version || is_paket_version(token) => Some(token),
             None => break,
         };
-        if let Some(operand) = operand {
-            if !is_paket_version(operand) {
+        if let Some(present_operand) = operand {
+            if !is_paket_version(present_operand) {
                 return Err(DxError::failure(format!(
                     "malformed version requirement {token:?}"
                 )));
@@ -1396,7 +1401,7 @@ fn parse_paket_declaration(line: &str) -> Result<PaketDeclaration<'_>, DxError> 
     if expect_version {
         return Err(DxError::failure("comparison operator without a version"));
     }
-    let Some(first) = first else {
+    let Some(first_pin) = first else {
         return Err(DxError::failure("no version requirement to replace"));
     };
     for &(_, _, token) in rest.iter().skip(index) {
@@ -1411,7 +1416,7 @@ fn parse_paket_declaration(line: &str) -> Result<PaketDeclaration<'_>, DxError> 
     }
     Ok(PaketDeclaration {
         id,
-        requirement: first..last_end,
+        requirement: first_pin..last_end,
     })
 }
 
@@ -1465,7 +1470,7 @@ pub(super) fn plan_github_workflow(
                     };
                     let no_pin = || unsupported(format!("{package:?} has no replaceable @SHA pin"));
                     let renamed =
-                        tag.and_then(|tag| gha::replace_version_comment(content, pin, tag));
+                        tag.and_then(|wanted| gha::replace_version_comment(content, pin, wanted));
                     let base = renamed.as_deref().unwrap_or(content);
                     let out = gha::replace_pin_reference(base, pin, sha).ok_or_else(no_pin)?;
                     let reparsed = gha::parse_workflow_pins(&out)

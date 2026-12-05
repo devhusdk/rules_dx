@@ -107,13 +107,13 @@ pub(super) fn plan_opam(
     let text_of =
         |tok: &Token| content.get(base.saturating_add(tok.start)..base.saturating_add(tok.end));
     let mut hits = Vec::new();
-    let mut depth = 0i32;
+    let mut nesting = 0i32;
     for (idx, token) in list.iter().enumerate() {
         match token.kind {
-            Kind::Open => depth = depth.saturating_add(1),
-            Kind::Close => depth = depth.saturating_sub(1),
+            Kind::Open => nesting = nesting.saturating_add(1),
+            Kind::Close => nesting = nesting.saturating_sub(1),
             Kind::Str
-                if depth == 0i32
+                if nesting == 0i32
                     && text_of(token).is_some_and(|text| text.trim_matches('"') == package) =>
             {
                 hits.push(idx);
@@ -134,16 +134,16 @@ pub(super) fn plan_opam(
     };
     let block: Vec<&Token> =
         if list.get(index.saturating_add(1)).map(|tok| tok.kind) == Some(Kind::Open) {
-            let mut depth = 0i32;
+            let mut nesting = 0i32;
             let mut block = Vec::new();
             for token in list.iter().skip(index.saturating_add(1)) {
                 match token.kind {
-                    Kind::Open => depth = depth.saturating_add(1),
-                    Kind::Close => depth = depth.saturating_sub(1),
+                    Kind::Open => nesting = nesting.saturating_add(1),
+                    Kind::Close => nesting = nesting.saturating_sub(1),
                     Kind::Str | Kind::Op | Kind::Other(_) => {}
                 }
                 block.push(token);
-                if depth == 0i32 {
+                if nesting == 0i32 {
                     break;
                 }
             }

@@ -107,7 +107,7 @@ fn newest(snapshot: &Path, name: &str, prereleases: bool) -> Result<String, DxEr
     let mut versions: Vec<String> = entries
         .filter_map(Result::ok)
         .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter_map(|dir| dir.strip_prefix(&prefix).map(str::to_owned))
+        .filter_map(|candidate| candidate.strip_prefix(&prefix).map(str::to_owned))
         .filter(|version| prereleases || !is_prerelease(version))
         .collect();
     versions.sort_by(|left, right| version_cmp(left, right));
@@ -131,9 +131,9 @@ fn version_cmp(left: &str, right: &str) -> Ordering {
         }
         let (digits_l, rest_l) = split_run(after_text_l, |ch| ch.is_ascii_digit());
         let (digits_r, rest_r) = split_run(after_text_r, |ch| ch.is_ascii_digit());
-        let order = number_cmp(digits_l, digits_r);
+        let ordering = number_cmp(digits_l, digits_r);
         if order != Ordering::Equal {
-            return order;
+            return ordering;
         }
         if rest_l.is_empty() && rest_r.is_empty() {
             return Ordering::Equal;

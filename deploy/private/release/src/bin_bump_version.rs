@@ -164,7 +164,11 @@ impl fmt::Display for BumpError {
             Self::DigestInput(source) => write!(f, "{DIGEST_RECORD}: {source}"),
             Self::Io(source) => write!(f, "{source}"),
             Self::Git { args, source } => write!(f, "git {args}: {source}"),
-            Self::MissingInput { commit, file, .. } => write!(f, "{commit} has no {file}"),
+            Self::MissingInput {
+                commit,
+                file,
+                source: _source,
+            } => write!(f, "{commit} has no {file}"),
             Self::NoAffectedOnPr { commit } => write!(
                 f,
                 "{commit} has no affected_on_pr input in {CONSUMER_WORKFLOW}"

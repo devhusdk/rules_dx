@@ -406,7 +406,10 @@ mod tests {
         let file = lock.into_file();
         assert!(matches!(
             acquire_commit_lock(&root, Duration::ZERO).expect_err("handle stays locked"),
-            LockError::Busy { .. }
+            LockError::Busy {
+                holder: _holder,
+                path: _path
+            }
         ));
         drop(file);
         drop(acquire_commit_lock(&root, Duration::ZERO).expect("dropped handle releases"));
@@ -469,7 +472,13 @@ mod tests {
 
         fs::create_dir_all(&stage).expect("foreign staged dir");
         let error = clear_stale_stage(&stage).expect_err("a staged directory stays refused");
-        assert!(matches!(error, CommitError::Foreign { .. }));
+        assert!(matches!(
+            error,
+            CommitError::Foreign {
+                path: _path,
+                reason: _reason
+            }
+        ));
         assert!(stage.is_dir(), "the refused directory survives");
         scratch.close().expect("cleanup");
     }
@@ -480,7 +489,7 @@ mod tests {
         let file = scratch.path().join("foreign");
         fs::write(&file, "foreign").expect("foreign file");
         let error = clear_stale_stage(&file.join("child")).expect_err("uninspectable stage fails");
-        assert!(matches!(error, CommitError::Install { .. }));
+        assert!(matches!(error, CommitError::Install { reason: _reason }));
         assert_eq!(fs::read(&file).expect("foreign preserved"), b"foreign");
         scratch.close().expect("cleanup");
     }
@@ -502,7 +511,7 @@ mod tests {
             assert!(!stage.exists(), "stage cleared");
         } else {
             let error = result.expect_err("unremovable stage fails");
-            assert!(matches!(error, CommitError::Install { .. }));
+            assert!(matches!(error, CommitError::Install { reason: _reason }));
             assert_eq!(fs::read(&stage).expect("refused stage survives"), b"stale");
         }
         scratch.close().expect("cleanup");
@@ -609,7 +618,7 @@ mod tests {
         let marker = current.join("kept.txt");
         fs::write(&marker, "prior").expect("prior marker");
         let error = publish_pointer_swap(&swap_in(&dir, "record-b")).expect_err("rename must fail");
-        assert!(matches!(error, CommitError::Install { .. }));
+        assert!(matches!(error, CommitError::Install { reason: _reason }));
         assert_eq!(fs::read(&marker).expect("prior state survives"), b"prior");
         scratch.close().expect("cleanup");
     }
@@ -627,7 +636,7 @@ mod tests {
             target: PathBuf::from("record-b"),
         };
         let error = publish_pointer_swap(&broken).expect_err("staging without a parent fails");
-        assert!(matches!(error, CommitError::Install { .. }));
+        assert!(matches!(error, CommitError::Install { reason: _reason }));
         assert_eq!(
             fs::read_link(dir.join("current")).expect("prior pointer survives"),
             PathBuf::from("record-a")

@@ -332,7 +332,15 @@ impl<'src> Session<'src> {
         }
         let challenge = parsed
             .iter()
-            .find(|challenge| matches!(challenge, Challenge::Bearer { .. }))
+            .find(|challenge| {
+                matches!(
+                    challenge,
+                    Challenge::Bearer {
+                        realm: _realm,
+                        service: _service
+                    }
+                )
+            })
             .or_else(|| parsed.first())
             .ok_or(last_error)?;
         let authorization = match *challenge {
@@ -1178,7 +1186,7 @@ mod tests {
         });
         let error = push(&fake, &layout).expect_err("mismatch");
         assert!(
-            matches!(&error, RegistryError::DigestMismatch { staged, .. } if *staged == digest),
+            matches!(&error, RegistryError::DigestMismatch { staged, pushed: _pushed } if *staged == digest),
             "{error}"
         );
         let error_owned = error.to_string();
@@ -1205,7 +1213,7 @@ mod tests {
             });
             let error = push(&fake, &layout).expect_err("blob failure");
             assert!(
-                matches!(&error, RegistryError::Status { status: got, .. } if *got == status),
+                matches!(&error, RegistryError::Status { status: got, what: _what } if *got == status),
                 "{error}"
             );
             assert!(

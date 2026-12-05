@@ -1263,7 +1263,7 @@ exit 7
         let file = dir.path().join("a.txt");
         assert!(matches!(
             pages_scan_site(&file).expect_err("file"),
-            PagesError::SiteNotDir { .. }
+            PagesError::SiteNotDir { root: _root }
         ));
     }
 
@@ -1279,14 +1279,17 @@ exit 7
         symlink("/nonexistent/target", broken.path().join("gone")).expect("symlink");
         assert!(matches!(
             pages_scan_site(broken.path()).expect_err("broken"),
-            PagesError::BrokenSymlink { rel, .. } if rel == "gone"
+            PagesError::BrokenSymlink { rel, source: _source } if rel == "gone"
         ));
         let big = site(&[("index.html", "x")]);
         let file = File::create(big.path().join("big.bin")).expect("big");
         file.set_len(MAX_FILE_BYTES + 1).expect("len");
         assert!(matches!(
             pages_scan_site(big.path()).expect_err("big"),
-            PagesError::TooLarge { .. }
+            PagesError::TooLarge {
+                rel: _rel,
+                bytes: _bytes
+            }
         ));
     }
 
@@ -1619,17 +1622,26 @@ exit 7
         let raw = OsStr::from_bytes(b"bad\xff").to_owned();
         assert!(matches!(
             pages_entry_name(Path::new("/site"), raw).expect_err("utf8"),
-            PagesError::NotUtf8 { .. }
+            PagesError::NotUtf8 {
+                dir: _dir,
+                name: _name
+            }
         ));
         let control = site(&[("index.html", "x"), ("a\u{1}b", "x")]);
         assert!(matches!(
             pages_scan_site(control.path()).expect_err("control"),
-            PagesError::UnsafePath { control: true, .. }
+            PagesError::UnsafePath {
+                control: true,
+                rel: _rel
+            }
         ));
         let slash = site(&[("index.html", "x"), ("a\\b", "x")]);
         assert!(matches!(
             pages_scan_site(slash.path()).expect_err("backslash"),
-            PagesError::UnsafePath { control: false, .. }
+            PagesError::UnsafePath {
+                control: false,
+                rel: _rel
+            }
         ));
         let special = site(&[("index.html", "x")]);
         let made = Command::new("mkfifo")

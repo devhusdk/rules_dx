@@ -96,12 +96,33 @@ fn a_failure_goes_only_to_the_phases_that_own_its_target() {
             build.phase_code(Command::Lint),
         )
     };
-    assert_eq!(codes(&[(Some("//a:l"), Some("q:f.bzl%format"))]), (0i32, 0i32));
-    assert_eq!(codes(&[(Some("//a:l"), Some("q:f.bzl%both"))]), (0i32, 1i32));
-    assert_eq!(codes(&[(Some("@@//a:l"), None)]), (0i32, 1i32), "target-level");
-    assert_eq!(codes(&[(Some("//a:f"), None)]), (1i32, 1i32), "shared target");
-    assert_eq!(codes(&[(Some("//a:f"), Some("q:f.bzl%lint"))]), (0i32, 1i32));
-    assert_eq!(codes(&[(None, Some("q:f.bzl%format"))]), (1i32, 0i32), "no label");
+    assert_eq!(
+        codes(&[(Some("//a:l"), Some("q:f.bzl%format"))]),
+        (0i32, 0i32)
+    );
+    assert_eq!(
+        codes(&[(Some("//a:l"), Some("q:f.bzl%both"))]),
+        (0i32, 1i32)
+    );
+    assert_eq!(
+        codes(&[(Some("@@//a:l"), None)]),
+        (0i32, 1i32),
+        "target-level"
+    );
+    assert_eq!(
+        codes(&[(Some("//a:f"), None)]),
+        (1i32, 1i32),
+        "shared target"
+    );
+    assert_eq!(
+        codes(&[(Some("//a:f"), Some("q:f.bzl%lint"))]),
+        (0i32, 1i32)
+    );
+    assert_eq!(
+        codes(&[(None, Some("q:f.bzl%format"))]),
+        (1i32, 0i32),
+        "no label"
+    );
     assert_eq!(
         codes(&[(Some("//other:t"), None)]),
         (1i32, 1i32),

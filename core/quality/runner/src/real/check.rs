@@ -292,8 +292,8 @@ impl RealBackend {
         use std::env;
         use std::fs;
         let scratch = &staged.scratch;
-        let cwd = env::current_dir()
-            .map_err(|err| execution(tool_id, format!("current dir: {err}")))?;
+        let cwd =
+            env::current_dir().map_err(|err| execution(tool_id, format!("current dir: {err}")))?;
         let mut mirrors: Vec<PathBuf> = tool
             .extra_env
             .iter()

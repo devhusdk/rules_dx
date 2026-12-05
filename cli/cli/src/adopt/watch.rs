@@ -98,7 +98,7 @@ impl Progress {
         if summaries_suppressed(invocation) {
             return Self::Silent;
         }
-        let text = matches!(invocation.output, OutputMode::Text { .. });
+        let text = matches!(invocation.output, OutputMode::Text { quiet: _quiet });
         let report_on_stdout = invocation
             .reports
             .iter()
@@ -222,7 +222,7 @@ fn run_iteration(
         audit_today,
         proc_root,
         edit_commit_json,
-        ..
+        actions: _actions,
     } = env;
     let mut notices = Vec::new();
     let mut phase = Phase::new(iteration.command);
@@ -386,7 +386,7 @@ fn watch(
         audit_today,
         proc_root,
         edit_commit_json,
-        ..
+        actions: _actions,
     } = env;
     let Setup {
         iteration,
@@ -1109,7 +1109,12 @@ mod tests {
             &|| None,
             |session, _| session.wait(Duration::from_secs(10)),
         );
-        assert_eq!(code, 0i32, "rerun succeeds: {}", String::from_utf8_lossy(&err));
+        assert_eq!(
+            code,
+            0i32,
+            "rerun succeeds: {}",
+            String::from_utf8_lossy(&err)
+        );
         assert_eq!(
             runner.seen.borrow().len(),
             2,

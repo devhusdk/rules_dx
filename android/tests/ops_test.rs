@@ -254,7 +254,10 @@ mod tests {
         assert_eq!(sign::verify_error(&ran(0i32, "jar verified.\n")), None);
         assert_eq!(sign::verify_error(&ran(0i32, "jar is unsigned.\n")), plain);
         assert_eq!(
-            sign::verify_error(&ran(4i32, "jar verified, with signer errors.\nself-signed\n")),
+            sign::verify_error(&ran(
+                4i32,
+                "jar verified, with signer errors.\nself-signed\n"
+            )),
             None
         );
         assert_eq!(sign::verify_error(&ran(4i32, "jar verified.\n")), plain);

@@ -331,7 +331,8 @@ fn preview_upgrade(preview: &Preview<'_>, out: &mut dyn Write, err: &mut dyn Wri
     let (lines, counted) = preview_lines(preview, &files);
     if rerun && !edits_module && counted == 0 {
         if is_json {
-            return json_pin(invocation, out, "check", to, None).map_or_else(|exit| exit, |()| 0i32);
+            return json_pin(invocation, out, "check", to, None)
+                .map_or_else(|exit| exit, |()| 0i32);
         }
         if !summaries_suppressed(invocation) {
             if let Err(exit) = check_stdout_write(writeln!(out, "upgrade current: {to}")) {

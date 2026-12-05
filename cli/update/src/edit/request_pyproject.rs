@@ -207,12 +207,12 @@ lint = ["ruff>=0.1"]
     fn missing_and_ambiguous_requirements_fail() {
         assert!(matches!(
             widen(PYPROJECT, "absent", "1.0.0"),
-            Err(EditError::NotFound { .. })
+            Err(EditError::NotFound {})
         ));
         let twice = "[project]\ndependencies = [\"a>=1\"]\n[dependency-groups]\ng = [\"a>=2\"]\n";
         assert!(matches!(
             widen(twice, "a", "3.0.0"),
-            Err(EditError::Ambiguous { count: 2, .. })
+            Err(EditError::Ambiguous { count: 2 })
         ));
     }
 
@@ -221,7 +221,7 @@ lint = ["ruff>=0.1"]
         let text = "[project]\ndependencies = [\"a @ https://example.com/a.whl\"]\n";
         assert!(matches!(
             widen(text, "a", "1.0.0"),
-            Err(EditError::UnsupportedManifest { .. })
+            Err(EditError::UnsupportedManifest {})
         ));
     }
 }

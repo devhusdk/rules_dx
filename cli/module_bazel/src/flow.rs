@@ -307,9 +307,7 @@ pub fn function(source: &str, name: &str) -> Result<Option<Function>, ModuleErro
     let mut params = Vec::new();
     for param in &def.params {
         let (ident, kind, default) = match &param.node {
-            ParameterP::Normal(ident, _, default) => {
-                (ident, ParamKind::Normal, default.as_deref())
-            }
+            ParameterP::Normal(ident, _, default) => (ident, ParamKind::Normal, default.as_deref()),
             ParameterP::Args(ident, _) => (ident, ParamKind::Args, None),
             ParameterP::KwArgs(ident, _) => (ident, ParamKind::KwArgs, None),
             &(ParameterP::Slash | ParameterP::NoArgs) => continue,
@@ -494,9 +492,7 @@ impl Walk {
             &ExprP::Lambda(_) => self.opaque = true,
             ExprP::Call(callee, args) => {
                 let target = match &callee.node {
-                    ExprP::Identifier(ident) if self.own(&ident.node.ident) => {
-                        Some(Callee::Value)
-                    }
+                    ExprP::Identifier(ident) if self.own(&ident.node.ident) => Some(Callee::Value),
                     ExprP::Identifier(ident) => Some(Callee::Global(ident.node.ident.clone())),
                     ExprP::Dot(receiver, method) => {
                         let mut changed = BTreeSet::new();
@@ -663,9 +659,7 @@ impl Walk {
                 Raw::Str(BTreeSet::from([literal.node.clone()]))
             }
             ExprP::Identifier(ident) => Raw::Name(ident.node.ident.clone()),
-            ExprP::Dot(base, attr) => {
-                Raw::Attr(Box::new(self.raw(base)), attr.node.clone())
-            }
+            ExprP::Dot(base, attr) => Raw::Attr(Box::new(self.raw(base)), attr.node.clone()),
             _ => Raw::Unknown,
         }
     }

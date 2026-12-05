@@ -248,7 +248,7 @@ fn exports_reject_undefined_name() {
     );
     assert!(matches!(
         error(&api(vec![func])),
-        PowershellExtractError::UndefinedExport { .. }
+        PowershellExtractError::UndefinedExport {}
     ));
 }
 
@@ -281,7 +281,7 @@ fn rejects_dynamic_export() {
     );
     assert!(matches!(
         error(&api(vec![func])),
-        PowershellExtractError::DynamicExport { .. }
+        PowershellExtractError::DynamicExport {}
     ));
 }
 
@@ -325,7 +325,7 @@ fn rejects_unknown_schema() {
     assert!(matches!(error(&extra), PowershellExtractError::ApiShape(_)));
     assert!(matches!(
         error(&value),
-        PowershellExtractError::UnsupportedSchema { .. }
+        PowershellExtractError::UnsupportedSchema {}
     ));
     assert_eq!(message(&json!({"files": []})), "API JSON has no schema");
     assert!(matches!(
@@ -467,7 +467,7 @@ fn no_output_on_error() {
     };
     assert!(matches!(
         run(&options),
-        Err(PowershellExtractError::DynamicExport { .. })
+        Err(PowershellExtractError::DynamicExport {})
     ));
     assert!(!out.exists());
     let unread = Options {

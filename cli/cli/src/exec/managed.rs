@@ -100,7 +100,14 @@ fn finish_collection(
         out,
         err,
         proc_root,
-        ..
+        runner: _runner,
+        temp_dir: _temp_dir,
+        pid: _pid,
+        nonce: _nonce,
+        ci: _ci,
+        audit_today: _audit_today,
+        actions: _actions,
+        edit_commit_json: _edit_commit_json,
     } = env;
     super::sync_prune::prune_and_warn(
         workspace,

@@ -100,8 +100,8 @@ fn zig_ast_check(
     )?;
     let (refs, names) = paths(call);
     for (name, path) in names.iter().zip(refs) {
-        let bytes = fs::read(path)
-            .map_err(|err| execution(call.tool_id, format!("read {name}: {err}")))?;
+        let bytes =
+            fs::read(path).map_err(|err| execution(call.tool_id, format!("read {name}: {err}")))?;
         if let Ok(source) = str::from_utf8(&bytes) {
             findings.extend(zig_guard::zig_guard(name, source));
         }

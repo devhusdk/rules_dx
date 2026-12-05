@@ -105,7 +105,7 @@ impl fmt::Display for BcrError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidDigest { digest, .. } => write!(
+            Self::InvalidDigest { digest, source: _source } => write!(
                 f,
                 "bcr: invalid sha256 digest {digest:?}: want 64 lowercase hex chars"
             ),
@@ -735,10 +735,7 @@ pub fn lock_entries(kind: &str, text: &str) -> Result<Vec<NoticeEntry>, SbomErro
             "maven",
             locks::parse_maven_install(text).map_err(SbomError::Lock)?,
         ),
-        "pip" => (
-            "pip",
-            locks::parse_uv_lock(text).map_err(SbomError::Lock)?,
-        ),
+        "pip" => ("pip", locks::parse_uv_lock(text).map_err(SbomError::Lock)?),
         other => {
             return Err(SbomError::LockKind {
                 kind: other.to_owned(),

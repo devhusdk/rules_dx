@@ -1835,7 +1835,10 @@ mod tests {
                 };
                 assert!(matches!(
                     RuleGraph::load(Path::new("/w"), &failed, &[]),
-                    Err(ResolveError::QueryFailed { .. })
+                    Err(ResolveError::QueryFailed {
+                        label: _label,
+                        failure: _failure
+                    })
                 ));
             }
         }
@@ -1895,7 +1898,10 @@ mod tests {
             }
             assert!(matches!(
                 RuleGraph::load(Path::new("/w"), &Raw(bytes), &[]),
-                Err(ResolveError::QueryFailed { .. })
+                Err(ResolveError::QueryFailed {
+                    label: _label,
+                    failure: _failure
+                })
             ));
         }
     }
@@ -1913,7 +1919,10 @@ mod tests {
         }
         assert!(matches!(
             RuleGraph::load(Path::new("/w"), &Missing, &[]),
-            Err(ResolveError::QueryFailed { .. })
+            Err(ResolveError::QueryFailed {
+                label: _label,
+                failure: _failure
+            })
         ));
     }
 }

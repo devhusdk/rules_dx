@@ -231,7 +231,7 @@ mod tests {
         fs::write(&current, "not a symlink").expect("file pointer");
         assert!(matches!(
             collect_inventory(&workspace, &[], &[]),
-            Err(Failure::CurrentInvalid { .. })
+            Err(Failure::CurrentInvalid { reason: _reason })
         ));
         let plan = PrunePlan {
             prune_setup_records: Vec::new(),
@@ -244,7 +244,7 @@ mod tests {
         };
         assert!(matches!(
             apply_plan(&workspace, &plan),
-            Err(Failure::CurrentInvalid { .. })
+            Err(Failure::CurrentInvalid { reason: _reason })
         ));
         dx_atomic_fs::discard_dir(&root);
     }
@@ -503,7 +503,7 @@ mod tests {
         };
         assert!(matches!(
             apply_plan(&missing, &plan),
-            Err(Failure::WorkspaceRoot { .. })
+            Err(Failure::WorkspaceRoot { path: _path })
         ));
         dx_atomic_fs::discard_dir(&root);
     }

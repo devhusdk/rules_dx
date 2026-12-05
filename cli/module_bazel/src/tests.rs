@@ -192,7 +192,13 @@ fn module_file_grammar_matches_bazel() {
         "x = f\"{1}\"\n",
     ] {
         assert!(
-            matches!(ModuleFile::parse(source), Err(ModuleError::Syntax { .. })),
+            matches!(
+                ModuleFile::parse(source),
+                Err(ModuleError::Syntax {
+                    line: _line,
+                    message: _message
+                })
+            ),
             "{source}"
         );
     }
@@ -449,7 +455,10 @@ ext = module_extension(
 fn loaded_calls_reports_syntax_errors() {
     assert!(matches!(
         loaded_calls("load(\"//a:b.bzl\", \"x\")\nx(\n"),
-        Err(ModuleError::StarlarkSyntax { .. })
+        Err(ModuleError::StarlarkSyntax {
+            line: _line,
+            message: _message
+        })
     ));
 }
 
@@ -457,7 +466,10 @@ fn loaded_calls_reports_syntax_errors() {
 fn load_labels_reports_syntax_errors() {
     assert!(matches!(
         load_labels("x = 1\nload(\"//a:b.bzl\"\n"),
-        Err(ModuleError::StarlarkSyntax { .. })
+        Err(ModuleError::StarlarkSyntax {
+            line: _line,
+            message: _message
+        })
     ));
 }
 
@@ -655,11 +667,11 @@ fn insert_bazel_dep_rejects_declared_and_unsafe_names() {
     );
     assert!(matches!(
         insert_dep("bazel_dep(name = NAME, version = \"1.0.0\")\n"),
-        Err(ModuleError::ComputedName { .. })
+        Err(ModuleError::ComputedName { line: _line })
     ));
     assert!(matches!(
         parse("").insert_bazel_dep("de\"mo", "1.0.0"),
-        Err(ModuleError::UnsafeString { .. })
+        Err(ModuleError::UnsafeString { value: _value })
     ));
 }
 
@@ -1621,12 +1633,15 @@ fn insert_extension_block_refuses_unsafe_values() {
         let result =
             file.insert_extension_block("npm", NPM_BZL, "npm", &[tag("t", "name", bad)], &[]);
         assert!(
-            matches!(result, Err(ModuleError::UnsafeString { .. })),
+            matches!(result, Err(ModuleError::UnsafeString { value: _value })),
             "{bad:?}"
         );
         let list_result = file.insert_extension_block("npm", NPM_BZL, "npm", &[], &[bad]);
         assert!(
-            matches!(list_result, Err(ModuleError::UnsafeString { .. })),
+            matches!(
+                list_result,
+                Err(ModuleError::UnsafeString { value: _value })
+            ),
             "{bad:?}"
         );
     }

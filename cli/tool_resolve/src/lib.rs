@@ -99,7 +99,10 @@ const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
 
 fn run_detail(bin: &Path, error: &RunError) -> String {
     match error {
-        RunError::Spawn { source, .. } => {
+        RunError::Spawn {
+            source,
+            command: _command,
+        } => {
             format!("could not run {}: {source}", bin.display())
         }
         other => other.to_string(),

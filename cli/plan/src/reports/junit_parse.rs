@@ -35,12 +35,15 @@ pub fn parse_test_xml(
                 return Err(junit_error("testcase without name"));
             }
             let (failure, error, skipped) = match &case.status {
-                quick_junit::TestCaseStatus::Success { .. } => (None, None, None),
+                quick_junit::TestCaseStatus::Success {
+                    flaky_runs: _flaky_runs,
+                } => (None, None, None),
                 quick_junit::TestCaseStatus::NonSuccess {
                     kind,
                     message,
                     description,
-                    ..
+                    ty: _ty,
+                    reruns: _reruns,
                 } => {
                     let note = JunitMessage {
                         message: message.as_ref().map(|item| item.as_str().to_owned()),
@@ -57,7 +60,7 @@ pub fn parse_test_xml(
                 quick_junit::TestCaseStatus::Skipped {
                     message,
                     description,
-                    ..
+                    ty: _ty,
                 } => (
                     None,
                     None,

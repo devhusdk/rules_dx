@@ -511,7 +511,10 @@ fn finish_events(
         no_coverage_collector,
         passed_completions,
         test_labels,
-        ..
+        mnemonics: _mnemonics,
+        pending: _pending,
+        shard_counts: _shard_counts,
+        summaries: _summaries,
     } = scan;
     let skipped: Vec<EventGap> = ledger
         .gaps(&["targetCompleted"])

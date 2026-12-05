@@ -105,7 +105,7 @@ fn assert_sarif_lands(
     };
     for (found, marker) in found.into_iter().zip(markers) {
         let encoding = match found.finding.encoding {
-            ColumnEncoding::ScalarsTabs { .. } => ColumnEncoding::Scalars,
+            ColumnEncoding::ScalarsTabs { width: _width } => ColumnEncoding::Scalars,
             other @ (ColumnEncoding::Scalars | ColumnEncoding::Utf16 | ColumnEncoding::Utf8) => {
                 other
             }

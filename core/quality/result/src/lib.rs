@@ -1068,7 +1068,11 @@ mod tests {
                 path: "/abs".to_owned(),
                 ..located
             }),
-            Err(Error::BadPath { .. })
+            Err(Error::BadPath {
+                at: _at,
+                path: _path,
+                reason: _reason
+            })
         ));
     }
 }

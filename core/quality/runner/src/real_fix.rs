@@ -519,7 +519,10 @@ fn fix_route(tool_id: &str, tool: &RealTool, capability: &str) -> Result<Route, 
 impl Route {
     const fn placeholder_extensions(self) -> &'static [&'static str] {
         match self {
-            Self::Spec { placeholders, .. } => placeholders,
+            Self::Spec {
+                placeholders,
+                format: _format,
+            } => placeholders,
             Self::Rustfmt => &["rs"],
             Self::Keep
             | Self::Scalafix

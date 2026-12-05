@@ -157,12 +157,7 @@ impl ScriptRunner {
             }
         }
         let key = Self::key_for(argv);
-        let code = self
-            .codes
-            .borrow()
-            .get(&key)
-            .copied()
-            .unwrap_or(Some(0i32));
+        let code = self.codes.borrow().get(&key).copied().unwrap_or(Some(0i32));
         Ok(ChildStatus::new(code, None))
     }
 

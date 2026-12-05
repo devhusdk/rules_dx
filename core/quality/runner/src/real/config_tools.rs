@@ -852,8 +852,7 @@ fn layout_to_docker_archive(layout: &Path, archive: &Path) -> std::io::Result<()
             .collect::<std::io::Result<Vec<_>>>()?,
     }])
     .to_string();
-    let mut out =
-        dx_archive::TarStream::new(io::BufWriter::new(fs::File::create(archive)?));
+    let mut out = dx_archive::TarStream::new(io::BufWriter::new(fs::File::create(archive)?));
     out.add_file_from(
         "manifest.json",
         u64::try_from(listing.len()).map_err(|err| invalid(err.to_string()))?,
@@ -897,8 +896,7 @@ fn scan_bicep(
     let tool_id = call.tool_id;
     let scratch = &call.staged.scratch;
     let arm_dir = scratch.root().join(ARM_DIR_REL);
-    fs::create_dir_all(&arm_dir)
-        .map_err(|err| execution(tool_id, format!("arm dir: {err}")))?;
+    fs::create_dir_all(&arm_dir).map_err(|err| execution(tool_id, format!("arm dir: {err}")))?;
     let mut built: Vec<(String, &Path)> = Vec::new();
     for (index, pair) in call.staged.pairs.iter().enumerate() {
         let (workspace, absolute) = (&pair.0, &pair.1);

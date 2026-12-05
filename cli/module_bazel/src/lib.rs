@@ -1096,7 +1096,7 @@ impl ModuleFile {
                     name: name.to_owned(),
                 });
             }
-            Err(ModuleError::NotFound { .. }) => {}
+            Err(ModuleError::NotFound { name: _name }) => {}
             Err(other) => return Err(other),
         }
         let eol = line_ending(&self.source);
@@ -2533,9 +2533,7 @@ fn offset<T: TryInto<usize>>(value: T) -> usize {
 fn callee_name(expr: &AstExpr) -> Option<String> {
     match &expr.node {
         ExprP::Identifier(ident) => Some(ident.node.ident.clone()),
-        ExprP::Dot(object, attr) => {
-            Some(format!("{}.{}", callee_name(object)?, attr.node))
-        }
+        ExprP::Dot(object, attr) => Some(format!("{}.{}", callee_name(object)?, attr.node)),
         &ExprP::Tuple(_)
         | &ExprP::Call(..)
         | &ExprP::Index(_)
@@ -2563,9 +2561,7 @@ fn read_value(ast: &AstModule, expr: &AstExpr) -> Value {
             span: offset(literal.span.begin().get())..offset(literal.span.end().get()),
             value: literal.node.clone(),
         }),
-        ExprP::List(items) => {
-            Value::List(items.iter().map(|item| read_value(ast, item)).collect())
-        }
+        ExprP::List(items) => Value::List(items.iter().map(|item| read_value(ast, item)).collect()),
         ExprP::Dict(entries) => Value::Dict(
             entries
                 .iter()

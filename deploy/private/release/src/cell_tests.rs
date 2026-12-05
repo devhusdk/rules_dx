@@ -1635,7 +1635,7 @@ fn cell_errors_keep_their_sources() {
     let missing = dir.path().join("missing.json");
     let read = read_matrix(&missing.to_string_lossy()).expect_err("no matrix");
     assert!(
-        matches!(&read, CellError::Io(PathIoError::Read { source, .. })
+        matches!(&read, CellError::Io(PathIoError::Read { source, path: _path })
             if source.kind() == io::ErrorKind::NotFound),
         "{read:?}"
     );

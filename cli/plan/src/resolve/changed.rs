@@ -486,11 +486,7 @@ fn workspace_rc_files(workspace: &Path, startup_options: &[String]) -> BTreeSet<
                 | Component::ParentDir => None,
             })
             .collect();
-        if parts.is_empty()
-            || relative
-                .components()
-                .any(|c| c == Component::ParentDir)
-        {
+        if parts.is_empty() || relative.components().any(|c| c == Component::ParentDir) {
             continue;
         }
         let name = parts.join("/");
@@ -1468,7 +1464,7 @@ pub fn resolve_affected(
             {
                 match cache.file_label(workspace, &path, &path) {
                     Ok(label) => candidates.push((path, label, Fallback::Keep)),
-                    Err(ResolveError::NotAPackage { .. }) => {}
+                    Err(ResolveError::NotAPackage { scope: _scope }) => {}
                     Err(error) => return Err(error),
                 }
                 continue;
@@ -1505,7 +1501,7 @@ pub fn resolve_affected(
                         let scope = package_all(&label);
                         candidates.push((path, label, Fallback::Package { scope, reason }));
                     }
-                    Err(ResolveError::NotAPackage { .. }) => {
+                    Err(ResolveError::NotAPackage { scope: _scope }) => {
                         push_widened(&mut widened, "//...".to_owned(), reason);
                     }
                     Err(error) => return Err(error),
@@ -1540,8 +1536,8 @@ pub fn resolve_affected(
                     };
                     candidates.push((path, label, fallback));
                 }
-                Err(ResolveError::NotAPackage { .. }) if bzl => {}
-                Err(ResolveError::NotAPackage { .. }) => push_widened(
+                Err(ResolveError::NotAPackage { scope: _scope }) if bzl => {}
+                Err(ResolveError::NotAPackage { scope: _scope }) => push_widened(
                     &mut widened,
                     dx_adopt::nearest_package_pattern(workspace, &path),
                     format!("no enclosing package for {path}"),
@@ -1596,7 +1592,7 @@ pub fn resolve_affected(
                 );
                 match cache.file_label(workspace, &path, &path) {
                     Ok(label) => candidates.push((path.clone(), label, Fallback::Keep)),
-                    Err(ResolveError::NotAPackage { .. }) => {}
+                    Err(ResolveError::NotAPackage { scope: _scope }) => {}
                     Err(error) => return Err(error),
                 }
                 narrowed.push((path, narrowing));
@@ -1628,7 +1624,7 @@ pub fn resolve_affected(
                 {
                     match cache.file_label(workspace, path, path) {
                         Ok(label) => candidates.push((path.clone(), label, Fallback::Keep)),
-                        Err(ResolveError::NotAPackage { .. }) => {}
+                        Err(ResolveError::NotAPackage { scope: _scope }) => {}
                         Err(error) => return Err(error),
                     }
                 }
@@ -3018,7 +3014,8 @@ filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
         hashes.insert(url(leaf, "1.1", "source.json"), "s11".into());
         let lock = |hashes: serde_json::Map<String, serde_json::Value>,
                     extra: &serde_json::Value| {
-            let mut root = serde_json::json!({"lockFileVersion": 24i32, "registryFileHashes": hashes});
+            let mut root =
+                serde_json::json!({"lockFileVersion": 24i32, "registryFileHashes": hashes});
             if let (Some(root), serde_json::Value::Object(extra)) = (root.as_object_mut(), extra) {
                 root.extend(extra.clone());
             }
@@ -3434,7 +3431,8 @@ register_toolchains(\"//tc:all\")\n";
         write(
             workspace,
             "MODULE.bazel.lock",
-            &serde_json::json!({"lockFileVersion": 24i32, "registryFileHashes": hashes}).to_string(),
+            &serde_json::json!({"lockFileVersion": 24i32, "registryFileHashes": hashes})
+                .to_string(),
         )
         .unwrap();
     }

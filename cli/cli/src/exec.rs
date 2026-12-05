@@ -213,7 +213,21 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
         invocation.command.name()
     );
     if invocation.here {
-        let Env { out, err, .. } = env;
+        let Env {
+            out,
+            err,
+            workspace: _workspace,
+            runner: _runner,
+            query_runner: _query_runner,
+            temp_dir: _temp_dir,
+            pid: _pid,
+            nonce: _nonce,
+            ci: _ci,
+            audit_today: _audit_today,
+            actions: _actions,
+            proc_root: _proc_root,
+            edit_commit_json: _edit_commit_json,
+        } = env;
         return common::pre_exec(
             invocation.output,
             out,
@@ -223,13 +237,41 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
     }
     let busy = match hold_slot(invocation.command, env.workspace, POOL_LOCK_WAIT) {
         Some(Err(refusal)) => {
-            let Env { out, err, .. } = env;
+            let Env {
+                out,
+                err,
+                workspace: _workspace,
+                runner: _runner,
+                query_runner: _query_runner,
+                temp_dir: _temp_dir,
+                pid: _pid,
+                nonce: _nonce,
+                ci: _ci,
+                audit_today: _audit_today,
+                actions: _actions,
+                proc_root: _proc_root,
+                edit_commit_json: _edit_commit_json,
+            } = env;
             return common::refusal_dx_error(invocation.output, out, err, &refusal);
         }
         held => held.and_then(Result::ok),
     };
     if let Some(refusal) = lease_refusal(invocation, env.workspace) {
-        let Env { out, err, .. } = env;
+        let Env {
+            out,
+            err,
+            workspace: _workspace,
+            runner: _runner,
+            query_runner: _query_runner,
+            temp_dir: _temp_dir,
+            pid: _pid,
+            nonce: _nonce,
+            ci: _ci,
+            audit_today: _audit_today,
+            actions: _actions,
+            proc_root: _proc_root,
+            edit_commit_json: _edit_commit_json,
+        } = env;
         return common::refusal(invocation.output, out, err, &refusal);
     }
     let holding = busy
@@ -359,7 +401,14 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
                 query_runner,
                 out,
                 err,
-                ..
+                temp_dir: _temp_dir,
+                pid: _pid,
+                nonce: _nonce,
+                ci: _ci,
+                audit_today: _audit_today,
+                actions: _actions,
+                proc_root: _proc_root,
+                edit_commit_json: _edit_commit_json,
             } = env;
             adopt::execute_adoption(
                 invocation,

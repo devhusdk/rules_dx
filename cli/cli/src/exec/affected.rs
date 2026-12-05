@@ -2622,7 +2622,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         proc_root,
         edit_commit_json,
     } = env;
-    let text = !invocation.quiet && matches!(invocation.output, OutputMode::Text { .. });
+    let text = !invocation.quiet && matches!(invocation.output, OutputMode::Text { quiet: _quiet });
     let plan = match resolve_plan(invocation, workspace, query_runner, err, text) {
         Ok(plan) => plan,
         Err(failure) => return report(&failure, invocation.output, out, err),

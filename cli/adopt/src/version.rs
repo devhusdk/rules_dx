@@ -149,7 +149,7 @@ where
     let Some(root) = workspace else { return };
     if matches!(
         read_version_pin(root),
-        Err(AdoptError::MissingVersionPin { .. })
+        Err(AdoptError::MissingVersionPin { command: _command })
     ) {
         return;
     }
@@ -740,12 +740,12 @@ mod tests {
         fs::create_dir_all(&root).expect("dir");
         assert!(matches!(
             read_module_dependency(&root),
-            Err(AdoptError::ReadModuleFile { .. })
+            Err(AdoptError::ReadModuleFile { detail: _detail })
         ));
         fs::create_dir_all(root.join("MODULE.bazel")).expect("module dir");
         assert!(matches!(
             read_module_dependency(&root),
-            Err(AdoptError::ReadModuleFile { .. })
+            Err(AdoptError::ReadModuleFile { detail: _detail })
         ));
         dx_atomic_fs::discard_dir(&root);
     }

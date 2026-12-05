@@ -40,11 +40,11 @@ fn escaping_paths_fail_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("../evil.rs", "x\n"))
         .expect_err("escape fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(err, RunnerError::ToolExecution {}));
     let err = backend
         .apply_fix("rustfmt", "../evil.rs", "x\n", "format")
         .expect_err("escape fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(err, RunnerError::ToolExecution {}));
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn escaping_tool_files_fail_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
         .expect_err("escape fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(err, RunnerError::ToolExecution {}));
     assert!(err.to_string().contains("materialize"));
 }
 
@@ -77,12 +77,12 @@ fn unusable_scratch_parent_fails_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
         .expect_err("scratch fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(err, RunnerError::ToolExecution {}));
     assert!(err.to_string().contains("scratch"));
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x\n", "format")
         .expect_err("scratch fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(err, RunnerError::ToolExecution {}));
 }
 
 #[test]
@@ -95,7 +95,7 @@ fn escaping_configs_fail_the_action() {
     let err = backend
         .diagnose("taplo", "lint", &single("a.toml", "a = 1\n"))
         .expect_err("escape fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(err, RunnerError::ToolExecution {}));
     assert!(err.to_string().contains("scratch config"));
     let tool = RealTool {
         config_rel: Some("../evil.toml".to_owned()),
@@ -106,7 +106,7 @@ fn escaping_configs_fail_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
         .expect_err("escape fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(err, RunnerError::ToolExecution {}));
 }
 
 #[test]
@@ -115,7 +115,7 @@ fn unexpected_rustfmt_fix_failure_surfaces_status_and_stderr() {
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x  \n", "format")
         .expect_err("rustfmt failure surfaces");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(err, RunnerError::ToolExecution {}));
     assert!(
         err.to_string()
             .ends_with("rustfmt failed with exit 1: syntax error"),
@@ -129,7 +129,7 @@ fn fix_without_output_file_fails_the_action() {
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x\n", "format")
         .expect_err("re-read fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(err, RunnerError::ToolExecution {}));
     assert!(err.to_string().contains("re-read"));
 }
 
@@ -139,7 +139,7 @@ fn non_utf8_fix_fails_the_action() {
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x\n", "format")
         .expect_err("encoding fails");
-    assert!(matches!(err, RunnerError::ToolOutput { .. }));
+    assert!(matches!(err, RunnerError::ToolOutput {}));
 }
 
 fn rubocop_crash(
@@ -162,7 +162,7 @@ fn rubocop_fix_fails_on_a_cop_crash_despite_exit_one() {
     let err = backend
         .apply_fix("rubocop", "a.rb", "x = 1\n", "format")
         .expect_err("crash fails the fix");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
+    assert!(matches!(err, RunnerError::ToolExecution {}), "{err}");
     assert!(err.to_string().contains("cop crashed"), "{err}");
 }
 

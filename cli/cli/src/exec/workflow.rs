@@ -105,7 +105,10 @@ fn execute_checked(
         out,
         err,
         actions,
-        ..
+        ci: _ci,
+        audit_today: _audit_today,
+        proc_root: _proc_root,
+        edit_commit_json: _edit_commit_json,
     } = env;
     let run_id = run_id(pid, nonce, temp_dir);
     let reports = match plan_report_set(invocation, workspace) {
@@ -1251,7 +1254,8 @@ mod tests {
             harness.query.script_failure(7, "ERROR: no such package\n");
             let inv = invocation(&[command, "--", "--test_filter=slots"]);
             let mut stderr_bytes = Vec::new();
-            let run = harness.probe_streams(&inv, &[Some(0i32)], &mut Vec::new(), &mut stderr_bytes);
+            let run =
+                harness.probe_streams(&inv, &[Some(0i32)], &mut Vec::new(), &mut stderr_bytes);
             let err = String::from_utf8(stderr_bytes).expect("stderr");
             assert_ne!(run.code, 0i32, "{command}: {err}");
             assert!(run.argv.is_empty(), "{command}: {run:?}");

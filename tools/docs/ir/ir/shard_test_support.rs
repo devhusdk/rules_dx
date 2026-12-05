@@ -6,8 +6,8 @@ use documentation_ir::proto::{DocIr, Symbol};
 pub fn shard(var: &str) -> Result<DocIr, String> {
     use std::fs;
     let path = dx_testing::env_file(var);
-    let bytes = fs::read(&path)
-        .map_err(|error| format!("read the shard {}: {error}", path.display()))?;
+    let bytes =
+        fs::read(&path).map_err(|error| format!("read the shard {}: {error}", path.display()))?;
     decode_shard(&bytes).map_err(|error| format!("decode the shard {}: {error:?}", path.display()))
 }
 
@@ -39,9 +39,7 @@ pub fn extension<'a>(symbol: &'a Symbol, key: &str) -> Result<Option<&'a str>, S
         .extensions
         .iter()
         .find(|e| e.key == key)
-        .map(|e| {
-            str::from_utf8(&e.value).map_err(|error| format!("extension {key}: {error}"))
-        })
+        .map(|e| str::from_utf8(&e.value).map_err(|error| format!("extension {key}: {error}")))
         .transpose()
 }
 

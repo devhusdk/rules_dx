@@ -441,7 +441,10 @@ mod tests {
             )
         );
         assert_eq!(ownership::override_base(&text), Some(sha.trim()));
-        assert_ne!(run(scratch.path(), &["config", "override", "hlint"]).0, 0i32);
+        assert_ne!(
+            run(scratch.path(), &["config", "override", "hlint"]).0,
+            0i32
+        );
     }
 
     fn assert_json_lines(out: &str) -> Vec<Value> {
@@ -511,7 +514,10 @@ mod tests {
             DEFAULT_TIMEOUT,
         )
         .expect("git init");
-        assert_eq!(run(scratch.path(), &["config", "override", "hlint"]).0, 0i32);
+        assert_eq!(
+            run(scratch.path(), &["config", "override", "hlint"]).0,
+            0i32
+        );
         let (code, out) = run(scratch.path(), &["config", "diff", "hlint"]);
         assert_eq!(code, 0i32, "{out}");
         assert_eq!(out, "");

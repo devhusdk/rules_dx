@@ -57,10 +57,7 @@ fn an_osv_archive_becomes_one_snapshot_the_audit_can_read() {
     );
     assert!(matches!(
         osv_records("cargo", b"not a zip"),
-        Err(FetchError::Archive {
-            family: _family,
-            detail: _detail
-        })
+        Err(FetchError::Archive { .. })
     ));
 }
 

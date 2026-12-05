@@ -307,7 +307,7 @@ fn unavailable(
             let notice = NoticeEvent::warning(CODE_BUILD_EVENTS_INCOMPLETE, detail.to_owned());
             emit_built(out, notice_event(&notice))
         }
-        OutputMode::Text { .. } => {
+        OutputMode::Text { quiet: _quiet } => {
             dx_output::write_stderr(err, format_args!("dx: build_events_incomplete: {detail}\n"));
             Ok(())
         }
@@ -382,7 +382,7 @@ pub fn report_own_build_failures(
             OutputMode::Json => {
                 emit_built(out, build_failure_event(event))?;
             }
-            OutputMode::Text { .. } => {
+            OutputMode::Text { quiet: _quiet } => {
                 dx_output::write_stderr(err, format_args!("{}\n", Described(event)));
             }
             OutputMode::Diff => {}

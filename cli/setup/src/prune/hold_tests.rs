@@ -113,7 +113,7 @@ fn hold_current_without_selection_is_none() {
     assert!(hold_current(&workspace, WAIT).expect("hold").is_none());
     assert!(matches!(
         hold_current(&workspace.join("missing"), WAIT),
-        Err(HoldError::Prune(Failure::WorkspaceRoot { .. }))
+        Err(HoldError::Prune(Failure::WorkspaceRoot { path: _path }))
     ));
 }
 
@@ -167,7 +167,10 @@ fn hold_current_refuses_missing_or_foreign_generation_dir() {
     let env_dir = generation_dir(&workspace, GenerationUse::Environment, &digest('1'));
     let gen_dir = generation_dir(&workspace, GenerationUse::Generated, &digest('2'));
     let refused = |what: &str| match hold_current(&workspace, WAIT) {
-        Err(HoldError::Generation { .. }) => {}
+        Err(HoldError::Generation {
+            path: _path,
+            reason: _reason,
+        }) => {}
         other => panic!("{what}: want a refused generation, got {other:?}"),
     };
     refused("missing");
@@ -204,7 +207,7 @@ fn hold_current_fails_closed_while_cleanup_holds_exclusive() {
         hold_current(&workspace, WAIT),
         Err(HoldError::Removing {
             kind: "generated",
-            ..
+            hex: _hex
         })
     ));
     assert!(exclusive_free(
@@ -394,6 +397,8 @@ fn hold_current_refuses_a_file_where_the_state_dir_belongs() {
     fs::write(&dx_dir, "foreign").expect("file state dir");
     assert!(matches!(
         hold_current(&workspace, WAIT),
-        Err(HoldError::Prune(Failure::CurrentInvalid { .. }))
+        Err(HoldError::Prune(Failure::CurrentInvalid {
+            reason: _reason
+        }))
     ));
 }

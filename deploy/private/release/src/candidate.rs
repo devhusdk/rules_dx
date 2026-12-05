@@ -2124,7 +2124,10 @@ mod tests {
         assert!(
             matches!(
                 &error_3,
-                CandidateError::SourceJsonWrite(BcrError::Hash { .. })
+                CandidateError::SourceJsonWrite(BcrError::Hash {
+                    path: _path,
+                    source: _source
+                })
             ),
             "{error_3}"
         );

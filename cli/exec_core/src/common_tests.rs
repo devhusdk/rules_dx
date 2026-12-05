@@ -819,7 +819,10 @@ fn stdout_helpers_map_broken_pipe_to_141() {
 #[test]
 fn emit_event_and_flush_fail_with_broken_pipe_code() {
     let event = command_finished(0, &FinishedCounts::default());
-    assert_eq!(emit_event(&mut BrokenPipeWriter, &event), Err(128i32 + 13i32));
+    assert_eq!(
+        emit_event(&mut BrokenPipeWriter, &event),
+        Err(128i32 + 13i32)
+    );
     assert_eq!(emit_event(&mut FailingWriter, &event), Err(1i32));
     assert_eq!(flush_out(&mut BrokenPipeWriter), Err(128i32 + 13i32));
     assert_eq!(flush_out(&mut FailingWriter), Err(1i32));
@@ -913,7 +916,10 @@ fn emit_built_writes_a_built_event_like_emit_event() {
         emit_built(&mut BrokenPipeWriter, Ok(event.clone())),
         emit_event(&mut BrokenPipeWriter, &event)
     );
-    assert_eq!(emit_built(&mut BrokenPipeWriter, Ok(event)), Err(128i32 + 13i32));
+    assert_eq!(
+        emit_built(&mut BrokenPipeWriter, Ok(event)),
+        Err(128i32 + 13i32)
+    );
 }
 
 #[test]

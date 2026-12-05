@@ -377,11 +377,7 @@ pub(super) fn placeholder_children_rustfmt(
     if !argv.iter().any(|arg| arg == "--check") {
         let tree = module_files(argv).unwrap_or_default();
         for child in tree.iter().skip(1) {
-            if fs::metadata(child)
-                .expect("module is materialized")
-                .len()
-                > 0
-            {
+            if fs::metadata(child).expect("module is materialized").len() > 0 {
                 return Ok(ChildOutput {
                     code: Some(2),
                     stdout: Vec::new(),
@@ -793,9 +789,8 @@ pub(super) fn roundtrip_gplint(
     assert!(value("-c").is_file(), "config is materialized");
     let config = fs::read_to_string(value("-c")).expect("config is readable");
     let file = last_file(argv);
-    let real = dx_path::without_verbatim(
-        &fs::canonicalize(&file).expect("checked file is materialized"),
-    );
+    let real =
+        dx_path::without_verbatim(&fs::canonicalize(&file).expect("checked file is materialized"));
     let text = fs::read_to_string(&file).expect("checked file is readable");
     if text.contains("BROKEN") {
         return Ok(ChildOutput {

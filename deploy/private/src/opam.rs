@@ -55,7 +55,7 @@ pub(crate) enum OpamError {
 
 impl OpamError {
     fn already_exists(&self) -> bool {
-        matches!(self, Self::Status { status: 422, body, .. } if body.contains("already exists"))
+        matches!(self, Self::Status { status: 422, body, method: _method, path: _path } if body.contains("already exists"))
     }
 }
 
@@ -330,7 +330,12 @@ fn opam_live_pull_request(
         None,
     ) {
         Ok((_, value)) => Some(text_field(&value, "/sha")?),
-        Err(OpamError::Status { status: 404, .. }) => None,
+        Err(OpamError::Status {
+            status: 404,
+            method: _method,
+            path: _path,
+            body: _body,
+        }) => None,
         Err(error) => return Err(error),
     };
     let mut put = serde_json::json!({

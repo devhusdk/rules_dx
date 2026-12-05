@@ -839,9 +839,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-resolve-test-control-").unwrap();
         let workspace = scratch.path().to_path_buf();
         assert_eq!(
-            fs::read_dir(&workspace)
-                .expect("read workspace")
-                .count(),
+            fs::read_dir(&workspace).expect("read workspace").count(),
             0,
             "no scope below names a real file, so the rejection never needed one"
         );
@@ -1033,7 +1031,7 @@ mod tests {
             let query = NeverQuery;
             assert!(matches!(
                 resolve(&strings(&["link"]), &workspace, &query, &[]).expect_err("link"),
-                ResolveError::NotFileOrDir { .. }
+                ResolveError::NotFileOrDir { scope: _scope }
             ));
             assert!(matches!(
                 resolve_for_test_with_selection(
@@ -1044,11 +1042,11 @@ mod tests {
                     &SelectionContext::unconfigured(&[])
                 )
                 .expect_err("link"),
-                ResolveError::NotFileOrDir { .. }
+                ResolveError::NotFileOrDir { scope: _scope }
             ));
             assert!(matches!(
                 resolve_run(&strings(&["link"]), &workspace, &query, &[]).expect_err("link"),
-                ResolveError::NotFileOrDir { .. }
+                ResolveError::NotFileOrDir { scope: _scope }
             ));
         }
     }

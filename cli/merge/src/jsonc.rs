@@ -287,7 +287,8 @@ mod tests {
 
     #[test]
     fn a_second_merge_writes_the_same_bytes() {
-        let edits: [(&[&str], Value); 2] = [(&["dx.a"], json!("new")), (&["nest", "y"], json!(1i32))];
+        let edits: [(&[&str], Value); 2] =
+            [(&["dx.a"], json!("new")), (&["nest", "y"], json!(1i32))];
         let once = set_keys(USER, &edits).unwrap();
         assert_eq!(set_keys(&once, &edits).unwrap(), once);
     }

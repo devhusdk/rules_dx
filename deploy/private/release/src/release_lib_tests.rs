@@ -657,7 +657,10 @@ fn bcr_integrity_comes_from_the_archive_sha256() {
     );
     assert!(matches!(
         bcr_integrity_of_digest(""),
-        Err(BcrError::InvalidDigest { .. })
+        Err(BcrError::InvalidDigest {
+            digest: _digest,
+            source: _source
+        })
     ));
     drop(bcr_integrity_of_digest("xyz").expect_err("expected an error"));
     drop(bcr_integrity_of_digest(&"0".repeat(63)).expect_err("expected an error"));
@@ -848,7 +851,7 @@ fn remote_tag_error_fails_closed_without_network_or_tag() {
         error_third,
         TagError::RemoteTag {
             source: CandidateError::NoRemoteTag { .. },
-            ..
+            remote: _remote
         }
     ));
     let error_fourth = error_third.to_string();

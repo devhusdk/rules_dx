@@ -715,11 +715,7 @@ mod tests {
     fn flags_before_the_preset_exists_name_no_config() {
         let jobs = consumer_jobs();
         let config = "--config=ci --config=ci-pr";
-        let validate = &jobs
-            .iter()
-            .find(|&(id, _)| id == "validate")
-            .unwrap()
-            .1;
+        let validate = &jobs.iter().find(|&(id, _)| id == "validate").unwrap().1;
         let validate_step = step_named(validate, "Validate workflow inputs").unwrap();
         let checks = &jobs.iter().find(|&(id, _)| id == "checks").unwrap().1;
         let preset = step_named(checks, PRESET_STEP).expect("checks writes the preset");

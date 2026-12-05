@@ -103,8 +103,11 @@ impl core::error::Error for StageError {
 
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::InvalidPath { .. } => None,
-            Self::Hash { source, .. } => Some(source),
+            Self::InvalidPath { asset: _asset } => None,
+            Self::Hash {
+                source,
+                asset: _asset,
+            } => Some(source),
         }
     }
 }

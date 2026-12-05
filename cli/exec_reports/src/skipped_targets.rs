@@ -296,7 +296,7 @@ pub fn skipped_notice(
                 notice.language = language;
                 emit_built(out, notice_event(&notice))?;
             }
-            OutputMode::Text { .. } => {
+            OutputMode::Text { quiet: _quiet } => {
                 dx_output::write_stderr(err, format_args!("dx: {message}\n"));
             }
             OutputMode::Diff => {}

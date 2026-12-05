@@ -391,7 +391,10 @@ impl<'g, 'a> Creators<'g, 'a> {
         })
     }
 
-    pub(super) const fn new(graph: &'g LoadGraph<'a>, tags: &'g BTreeMap<String, Vec<&'g Call>>) -> Self {
+    pub(super) const fn new(
+        graph: &'g LoadGraph<'a>,
+        tags: &'g BTreeMap<String, Vec<&'g Call>>,
+    ) -> Self {
         Self {
             graph,
             out: Vec::new(),
@@ -454,7 +457,10 @@ impl<'g, 'a> Creators<'g, 'a> {
                 }
             }
             Some(Binding::Alias(other)) => self.target(rel, package, &other, via, depth + 1)?,
-            Some(Binding::Call { callee, .. }) if callee == "repository_rule" => Target::Rule,
+            Some(Binding::Call {
+                callee,
+                implementation: _implementation,
+            }) if callee == "repository_rule" => Target::Rule,
             Some(_) => Target::Other,
         })
     }

@@ -930,7 +930,11 @@ mod tests {
                 "#!/bin/sh\necho outside \"$@\"\n# longer payload\n",
             );
             let (code, out, err) = repo.run();
-            assert_eq!((code, out.as_str()), (Some(0i32), "outside status\n"), "{err}");
+            assert_eq!(
+                (code, out.as_str()),
+                (Some(0i32), "outside status\n"),
+                "{err}"
+            );
             assert_eq!(repo.builds(), 1);
             repo.assert_state(&["built", "dx", "inputs"], &[]);
         }

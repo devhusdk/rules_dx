@@ -750,7 +750,14 @@ mod tests {
         ] {
             let mut manifest = sample(Mode::Check);
             manifest.files[0].path = path.into();
-            assert!(matches!(validate(&manifest), Err(Error::BadPath { .. })));
+            assert!(matches!(
+                validate(&manifest),
+                Err(Error::BadPath {
+                    at: _at,
+                    path: _path,
+                    reason: _reason
+                })
+            ));
         }
         assert_error(
             sample(Mode::Check),
@@ -834,12 +841,15 @@ mod tests {
         manifest.files[0].change = Some(file_result::Change::CreateContent(vec![0xff]));
         assert!(matches!(
             validate(&manifest),
-            Err(Error::InvalidUtf8 { .. })
+            Err(Error::InvalidUtf8 {
+                at: _at,
+                reason: _reason
+            })
         ));
         manifest.files[0].change = None;
         assert!(matches!(
             validate(&manifest),
-            Err(Error::MissingChange { .. })
+            Err(Error::MissingChange { path: _path })
         ));
     }
 
@@ -854,12 +864,15 @@ mod tests {
         manifest.files[0].change = Some(file_result::Change::CreateContent(vec![0xff]));
         assert!(matches!(
             file_text(&manifest.files[0]),
-            Err(Error::InvalidUtf8 { .. })
+            Err(Error::InvalidUtf8 {
+                at: _at,
+                reason: _reason
+            })
         ));
         manifest.files[0].change = None;
         assert!(matches!(
             file_text(&manifest.files[0]),
-            Err(Error::MissingChange { .. })
+            Err(Error::MissingChange { path: _path })
         ));
 
         let mut inner = modification(b"abc\n");
@@ -895,13 +908,20 @@ mod tests {
         invalid.original_content = vec![0xff];
         assert!(matches!(
             file_text(&sample_with(Mode::Check, invalid).files[0]),
-            Err(Error::InvalidUtf8 { .. })
+            Err(Error::InvalidUtf8 {
+                at: _at,
+                reason: _reason
+            })
         ));
         let mut invalid = modification(b"abc\n");
         invalid.edits[0].replacement = vec![0xff];
         assert!(matches!(
             file_text(&sample_with(Mode::Check, invalid).files[0]),
-            Err(Error::InvalidUtf8Replacement { .. })
+            Err(Error::InvalidUtf8Replacement {
+                path: _path,
+                index: _index,
+                reason: _reason
+            })
         ));
     }
 
@@ -913,7 +933,10 @@ mod tests {
         invalid.original_content = vec![0xff];
         assert!(matches!(
             validate(&sample_with(Mode::Check, invalid)),
-            Err(Error::InvalidUtf8 { .. })
+            Err(Error::InvalidUtf8 {
+                at: _at,
+                reason: _reason
+            })
         ));
 
         let cases: Vec<(Box<dyn Fn(&mut Modification)>, Error)> = vec![
@@ -992,7 +1015,10 @@ mod tests {
         split.edits[0].end_byte = 1;
         assert!(matches!(
             validate(&sample_with(Mode::Check, split)),
-            Err(Error::EditNotUtf8Boundary { .. })
+            Err(Error::EditNotUtf8Boundary {
+                path: _path,
+                index: _index
+            })
         ));
 
         let mut overlapping = modification(b"abc\n");
@@ -1010,7 +1036,10 @@ mod tests {
         ];
         assert!(matches!(
             validate(&sample_with(Mode::Check, overlapping)),
-            Err(Error::EditOrder { index: 1, .. })
+            Err(Error::EditOrder {
+                index: 1,
+                path: _path
+            })
         ));
 
         let mut same_start = modification(b"abc\n");
@@ -1028,7 +1057,10 @@ mod tests {
         ];
         assert!(matches!(
             validate(&sample_with(Mode::Check, same_start)),
-            Err(Error::EditOrder { index: 1, .. })
+            Err(Error::EditOrder {
+                index: 1,
+                path: _path
+            })
         ));
 
         let mut compensated = modification(b"abc\n");

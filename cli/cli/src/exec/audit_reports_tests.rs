@@ -90,13 +90,16 @@ fn license_policy_read_failures_and_empty_default_are_explicit() {
     fs::write(&path, [0xff]).expect("invalid utf8");
     assert!(matches!(
         dx_exec_audit::load_license_policy(&harness.workspace),
-        Err(dx_exec_audit::AuditError::NotUtf8 { .. })
+        Err(dx_exec_audit::AuditError::NotUtf8 { rel: _rel })
     ));
     fs::remove_file(&path).expect("remove");
     fs::create_dir_all(&path).expect("directory");
     assert!(matches!(
         dx_exec_audit::load_license_policy(&harness.workspace),
-        Err(dx_exec_audit::AuditError::Read { .. })
+        Err(dx_exec_audit::AuditError::Read {
+            rel: _rel,
+            error: _error
+        })
     ));
 }
 

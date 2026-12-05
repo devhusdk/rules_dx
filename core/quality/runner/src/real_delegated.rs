@@ -1068,7 +1068,10 @@ fn tinymist_behavior(
     let (code, stderr) = if text.contains("crash") {
         (2i32, "error: boom\n".to_owned())
     } else if text.contains("broken") {
-        (1i32, format!("{file}:1:1: error: unknown variable: broken\n"))
+        (
+            1i32,
+            format!("{file}:1:1: error: unknown variable: broken\n"),
+        )
     } else {
         (0i32, String::new())
     };

@@ -334,8 +334,7 @@ fn jvm_inputs(tool_id: &str, tool: &RealTool) -> Result<JvmInputs, RunnerError> 
         return Ok(None);
     };
     let read = |path: &PathBuf| {
-        fs::read(path)
-            .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
+        fs::read(path).map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
     };
     Ok(Some((name, read(map)?, read(jdeps)?)))
 }
@@ -372,8 +371,7 @@ fn scalac_inputs(tool_id: &str, tool: &RealTool) -> Result<ScalacInputs, RunnerE
         return Ok(None);
     };
     let read = |path: &PathBuf| {
-        fs::read(path)
-            .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
+        fs::read(path).map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
     };
     Ok(Some((read(map)?, read(log)?)))
 }
@@ -472,7 +470,10 @@ impl RealBackend {
         for path in &tool.upstream_diagnostics {
             let bytes = std::fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-            findings.extend(parsed(tool_id, parse_clippy(&bytes, Some(0i32), &workspaces))?);
+            findings.extend(parsed(
+                tool_id,
+                parse_clippy(&bytes, Some(0i32), &workspaces),
+            )?);
         }
         for found in &mut findings {
             let absolute = reanchor(tool_id, pairs, &found.file)?;
@@ -726,9 +727,13 @@ impl RealBackend {
             let bytes = std::fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             let report = match tool_id {
-                "rubocop" => {
-                    parse_rubocop(&bytes, &[], Some(0i32), &workspaces, std::path::Path::new(""))
-                }
+                "rubocop" => parse_rubocop(
+                    &bytes,
+                    &[],
+                    Some(0i32),
+                    &workspaces,
+                    std::path::Path::new(""),
+                ),
                 "yamllint" => parse_yamllint(&bytes, Some(0i32), &workspaces),
                 "shellcheck" => parse_shellcheck(&bytes, Some(0i32), &workspaces),
                 "checkmake" => parse_checkmake(&bytes, &[], Some(0i32), &workspaces, None),
@@ -964,7 +969,10 @@ impl RealBackend {
         for path in &tool.upstream_diagnostics {
             let bytes = std::fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-            findings.extend(parsed(tool_id, parse_rustc(&bytes, Some(0i32), &workspaces))?);
+            findings.extend(parsed(
+                tool_id,
+                parse_rustc(&bytes, Some(0i32), &workspaces),
+            )?);
         }
         for found in &mut findings {
             let absolute = reanchor(tool_id, pairs, &found.file)?;

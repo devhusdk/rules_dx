@@ -181,7 +181,7 @@ fn run(
         mut found,
         registries,
         ecosystems,
-        ..
+        unsupported: _unsupported,
     } = collect(workspace, &resolved, &builtins, false, fetch);
     let min_age = invocation.min_age.unwrap_or(DEFAULT_MIN_AGE);
     let cutoff = cutoff_date(min_age, audit_today);
@@ -505,9 +505,11 @@ pub(super) fn program(program: &Path, root: &Path, args: &[&str]) -> Result<Stri
     )
     .map(|output| output.stdout_text())
     .map_err(|error| match error {
-        RunError::Failed { stderr, .. } => {
-            DxError::failure(format!("{label} failed: {}", tail(&stderr)))
-        }
+        RunError::Failed {
+            stderr,
+            code: _code,
+            command: _command,
+        } => DxError::failure(format!("{label} failed: {}", tail(&stderr))),
         other => DxError::infra(format!("{label}: {other}")),
     })
 }
@@ -534,7 +536,11 @@ pub(super) fn push(tools: &Tools, root: &Path, branch: &str) -> Result<bool, DxE
     );
     match result {
         Ok(_) => Ok(true),
-        Err(RunError::Failed { stderr, .. }) => {
+        Err(RunError::Failed {
+            stderr,
+            code: _code,
+            command: _command,
+        }) => {
             if refused_workflow(&stderr) {
                 return Ok(false);
             }
@@ -650,7 +656,13 @@ pub(super) fn open_update_prs(tools: &Tools, base: &str) -> Result<Vec<(u64, Str
         .list_open(base)?
         .into_iter()
         .filter(|pr| pr.head.starts_with("dx-update/") && !pr.cross_repository)
-        .map(|OpenPr { number, head, .. }| (number, head))
+        .map(
+            |OpenPr {
+                 number,
+                 head,
+                 cross_repository: _cross_repository,
+             }| (number, head),
+        )
         .collect())
 }
 

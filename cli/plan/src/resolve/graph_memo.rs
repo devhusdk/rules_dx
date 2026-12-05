@@ -182,8 +182,10 @@ mod tests {
     #[test]
     fn launch_errors_pass_through_and_delegation_is_exact() {
         let memo = MemoizedGraphQuery::new(&Failing);
-        memo.run_query(&graph_argv(&[]), Path::new("/w")).unwrap_err();
-        memo.run_query(&graph_argv(&[]), Path::new("/w")).unwrap_err();
+        memo.run_query(&graph_argv(&[]), Path::new("/w"))
+            .unwrap_err();
+        memo.run_query(&graph_argv(&[]), Path::new("/w"))
+            .unwrap_err();
         assert_eq!(memo.free_disk_bytes(Path::new("/w")), Some(7));
         let info = memo.run_info(&other_argv(), Path::new("/w")).unwrap();
         assert_eq!(info.stdout, b"info");

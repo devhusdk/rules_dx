@@ -2712,7 +2712,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
             assert!(
                 matches!(
                     LauncherPins::from_pin_lines(iter::once(bad.as_str())),
-                    Err(AdoptError::LauncherPins { .. })
+                    Err(AdoptError::LauncherPins { detail: _detail })
                 ),
                 "{bad:?}"
             );
@@ -2720,12 +2720,12 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         let twice = format!("1.2.3 {digest} dx-linux-x86_64\n1.2.3 {digest} dx-linux-x86_64");
         assert!(matches!(
             LauncherPins::from_pin_lines(twice.lines()),
-            Err(AdoptError::LauncherPins { .. })
+            Err(AdoptError::LauncherPins { detail: _detail })
         ));
         let mixed = format!("1.2.3 {digest} dx-linux-x86_64\n1.2.4 {digest} dx-linux-arm64");
         assert!(matches!(
             LauncherPins::from_pin_lines(mixed.lines()),
-            Err(AdoptError::LauncherPins { .. })
+            Err(AdoptError::LauncherPins { detail: _detail })
         ));
     }
 
@@ -2753,7 +2753,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         let unknown = format!("{MANIFEST}{digest}  dx-foo.tar.gz\n");
         assert!(matches!(
             LauncherPins::from_sha256sums(&unknown),
-            Err(AdoptError::LauncherPins { .. })
+            Err(AdoptError::LauncherPins { detail: _detail })
         ));
     }
 
@@ -2770,7 +2770,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         let linux = format!("{MANIFEST}{digest}  dx-linux-x86_64-pdb.zip\n");
         assert!(matches!(
             LauncherPins::from_sha256sums(&linux),
-            Err(AdoptError::LauncherPins { .. })
+            Err(AdoptError::LauncherPins { detail: _detail })
         ));
     }
 
@@ -2785,12 +2785,12 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         );
         assert!(matches!(
             LauncherPins::from_sha256sums(&format!("{combined}{sbom}")),
-            Err(AdoptError::LauncherPins { .. })
+            Err(AdoptError::LauncherPins { detail: _detail })
         ));
         let unknown = format!("{MANIFEST}{digest}  dx-foo.tar.gz.spdx.json\n");
         assert!(matches!(
             LauncherPins::from_sha256sums(&unknown),
-            Err(AdoptError::LauncherPins { .. })
+            Err(AdoptError::LauncherPins { detail: _detail })
         ));
     }
 
@@ -2821,7 +2821,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
             assert!(
                 matches!(
                     LauncherPins::from_sha256sums(&text),
-                    Err(AdoptError::LauncherPins { .. })
+                    Err(AdoptError::LauncherPins { detail: _detail })
                 ),
                 "{text:?}"
             );
@@ -2881,7 +2881,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
     fn pins_from_bzl_rejects_malformed_values() {
         assert!(matches!(
             pins_from_bzl(&bzl("1.2.3", "XYZ"), "1.2.3"),
-            Err(AdoptError::LauncherPins { .. })
+            Err(AdoptError::LauncherPins { detail: _detail })
         ));
     }
 

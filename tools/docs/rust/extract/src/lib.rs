@@ -837,7 +837,12 @@ impl<'a> Walker<'a> {
             entries,
             aliases,
             canonical,
-            ..
+            krate: _krate,
+            prefix: _prefix,
+            sources: _sources,
+            uses: _uses,
+            globs: _globs,
+            seen: _seen,
         } = self;
         let (final_entry, final_alias) = assign_ids(&entries, &aliases)?;
         if final_entry.len() != entries.len() {
@@ -1315,7 +1320,7 @@ fn param(param: &GenericParamDef) -> String {
         GenericParamDefKind::Type {
             bounds: ref list,
             ref default,
-            ..
+            is_synthetic: _is_synthetic,
         } => {
             let mut text = param.name.clone();
             if !list.is_empty() {
@@ -1525,6 +1530,7 @@ pub fn ty(type_: &Type) -> String {
         Type::RawPointer {
             ref is_mutable,
             ref type_,
+            ..
         } => {
             format!(
                 "*{} {}",

@@ -659,9 +659,7 @@ impl Harness {
                 .to_string(),
             );
         }
-        for (index, ((artifact, _), label)) in
-            staged.iter().zip(self.results.keys()).enumerate()
-        {
+        for (index, ((artifact, _), label)) in staged.iter().zip(self.results.keys()).enumerate() {
             let id = index.to_string();
             lines.push(
                 serde_json::json!({

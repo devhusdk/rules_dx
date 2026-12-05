@@ -546,7 +546,7 @@ fn check_init(
     let other: Vec<String> = prefixed(&target.prefix, wiring.other).collect();
     let invalid_pin = match dx_adopt::read_version_pin(workspace) {
         Ok(pin) => Some(pin).filter(|pin| !dx_adopt::pin_is_valid(pin)),
-        Err(AdoptError::MissingVersionPin { .. }) => None,
+        Err(AdoptError::MissingVersionPin { command: _command }) => None,
         Err(error) => {
             return report_dx_error(
                 invocation.output,

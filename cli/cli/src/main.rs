@@ -207,6 +207,7 @@ fn main() {
 // LCOV_EXCL_START - reason: thin multicall shim, issue: 6517
 fn run_as_tool() -> Option<i32> {
     use dx_cli::multicall::{Tool, subcommand_for, tool_for};
+    use quality_runner::split;
     let mut args = env::args_os().peekable();
     let argv0 = args.next()?;
     let tool = if let Some(tool) = tool_for(&argv0) {
@@ -328,6 +329,7 @@ fn run_as_tool() -> Option<i32> {
 fn apply_bazel_sh(invocation: &Invocation) {
     use dx_process::bazel_sh::{BazelSh, explicit};
     use dx_process_core::EnvChange;
+    use dx_process_core::capture;
     if !(cfg!(windows) && help::runs_bazel(invocation.command)) {
         return;
     }

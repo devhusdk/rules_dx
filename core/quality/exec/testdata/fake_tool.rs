@@ -18,16 +18,20 @@ fn rewrite(files: &[String], change: fn(&str) -> String) -> io::Result<i32> {
 }
 
 fn flip(text: &str) -> String {
-    text.strip_suffix('!').map_or_else(|| format!("{text}!"), str::to_owned)
+    text.strip_suffix('!')
+        .map_or_else(|| format!("{text}!"), str::to_owned)
 }
 
 fn check(files: &[String]) -> io::Result<i32> {
-    let mut code = 0;
+    let mut code = 0i32;
     let mut out = io::stdout().lock();
     for file in files {
-        if fs::read_to_string(file)?.chars().any(|ch| ch.is_ascii_lowercase()) {
+        if fs::read_to_string(file)?
+            .chars()
+            .any(|ch| ch.is_ascii_lowercase())
+        {
             writeln!(out, "{file}: lower")?;
-            code = 1;
+            code = 1i32;
         }
     }
     writeln!(io::stderr(), "cwd={}", env::current_dir()?.display())?;
@@ -40,16 +44,22 @@ fn run(args: &[String]) -> io::Result<i32> {
     };
     match mode.as_str() {
         "check" => check(files),
-        "upper" => rewrite(files, str::to_ascii_uppercase),
-        "flip" => rewrite(files, flip),
         "single" if files.len() > 1 => Ok(2),
-        "single" => rewrite(files, str::to_ascii_uppercase),
+        "upper" | "single" => rewrite(files, str::to_ascii_uppercase),
+        "flip" => rewrite(files, flip),
         "env" => {
             let key = files.first().map_or("", String::as_str);
             writeln!(io::stdout(), "{}", env::var(key).unwrap_or_default())?;
             Ok(0)
         }
         "sleep" => {
+            thread::sleep(Duration::from_secs(60));
+            Ok(0)
+        }
+        "spawn" => {
+            let _grandchild = process::Command::new(env::current_exe()?)
+                .arg("sleep")
+                .spawn()?;
             thread::sleep(Duration::from_secs(60));
             Ok(0)
         }
@@ -62,7 +72,7 @@ fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     process::exit(run(&args).unwrap_or_else(|err| {
         drop(writeln!(io::stderr(), "fake_tool: {err}"));
-        70
+        70i32
     }));
 }
 // LCOV_EXCL_STOP - reason: end thin shim, issue: 15841

@@ -1,24 +1,9 @@
 use crate::{Handler, main_with, serve};
 use serde_json::Value;
 use std::env;
-use std::fs;
-use std::io::Cursor;
+use std::fs::{self, File};
+use std::io::{self, Cursor};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use std::io::{self, Write};
-
-#[derive(Clone, Default)]
-struct Shared(Arc<Mutex<Vec<u8>>>);
-
-impl Write for Shared {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.0.lock().expect("lock").write(buf)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
 
 const ECHO: Handler = |args| match args.first().map(String::as_str) {
     Some("ok") => Ok(()),
@@ -34,10 +19,11 @@ fn temp(name: &str) -> PathBuf {
 
 #[test]
 fn serve_answers_each_request_by_id() {
-    let input = "{\"arguments\":[\"ok\"],\"requestId\":3}\n\n{\"arguments\":[\"no\"],\"requestId\":4}\n";
-    let shared = Shared::default();
-    serve(ECHO, Cursor::new(input), shared.clone()).expect("serve");
-    let text = String::from_utf8(shared.0.lock().expect("lock").clone()).expect("utf8");
+    let input =
+        "{\"arguments\":[\"ok\"],\"requestId\":3}\n\n{\"arguments\":[\"no\"],\"requestId\":4}\n";
+    let sink = temp("serve").join("responses.jsonl");
+    serve(ECHO, Cursor::new(input), File::create(&sink).expect("sink")).expect("serve");
+    let text = fs::read_to_string(&sink).expect("responses");
     let mut responses: Vec<(i64, i64, String)> = text
         .lines()
         .map(|line| {
@@ -52,13 +38,22 @@ fn serve_answers_each_request_by_id() {
     responses.sort();
     assert_eq!(
         responses,
-        vec![(3, 0, String::new()), (4, 1, "bad [\"no\"]\n".to_owned())]
+        vec![
+            (3i64, 0i64, String::new()),
+            (4i64, 1i64, "bad [\"no\"]\n".to_owned())
+        ]
     );
 }
 
 #[test]
 fn serve_rejects_a_request_that_is_not_json() {
-    let err = serve(ECHO, Cursor::new("nope\n"), Shared::default()).expect_err("bad json");
+    let sink = temp("not_json").join("responses.jsonl");
+    let err = serve(
+        ECHO,
+        Cursor::new("nope\n"),
+        File::create(&sink).expect("sink"),
+    )
+    .expect_err("bad json");
     assert_eq!(err.kind(), io::ErrorKind::InvalidData);
 }
 
@@ -67,7 +62,10 @@ fn params_files_expand_one_argument_per_line() {
     let params = temp("params").join("args.params");
     fs::write(&params, "ok\n\n").expect("params");
     let arg = format!("@{}", params.display());
-    assert_eq!(main_with("t", ECHO, &[arg]), 0);
-    assert_eq!(main_with("t", ECHO, &["no".to_owned()]), 1);
-    assert_eq!(main_with("t", ECHO, &["@/nonexistent/params".to_owned()]), 1);
+    assert_eq!(main_with("t", ECHO, &[arg]), 0i32);
+    assert_eq!(main_with("t", ECHO, &["no".to_owned()]), 1i32);
+    assert_eq!(
+        main_with("t", ECHO, &["@/nonexistent/params".to_owned()]),
+        1i32
+    );
 }

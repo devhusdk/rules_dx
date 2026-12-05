@@ -12,6 +12,65 @@ use std::path::Path;
 /// Tools whose shards run as plan, exec and parse actions.
 pub(crate) const SPLIT_TOOLS: &[&str] = &["taplo"];
 
+/// Answers tool spawns from an exec capture, in the order exec ran them.
+pub(crate) struct Replay {
+    runs: VecDeque<Run>,
+}
+
+impl Replay {
+    pub(crate) fn finish(&self) -> Result<(), RunnerError> {
+        self.runs
+            .iter()
+            .find(|run| !run.optional)
+            .map_or(Ok(()), |run| {
+                Err(RunnerError::ToolOutput {
+                    detail: format!("capture run {:?} was never parsed", run.args),
+                    tool_id: String::new(),
+                })
+            })
+    }
+
+    pub(crate) fn new(runs: Vec<Run>) -> Self {
+        Self { runs: runs.into() }
+    }
+
+    pub(crate) fn next(
+        &mut self,
+        tool_id: &str,
+        argv: &[OsString],
+        scratch_root: &Path,
+    ) -> Result<ChildOutput, RunnerError> {
+        let root = text(tool_id, scratch_root.as_os_str())?;
+        let wanted = argv
+            .iter()
+            .skip(1)
+            .map(|arg| tokenized(tool_id, root, arg))
+            .collect::<Result<Vec<_>, _>>()?;
+        while let Some(run) = self.runs.pop_front() {
+            if run.args == wanted {
+                return Ok(ChildOutput {
+                    code: run.code,
+                    stderr: quality_exec::replaced(&run.stderr, SCRATCH, root),
+                    stdout: quality_exec::replaced(&run.stdout, SCRATCH, root),
+                });
+            }
+            if !run.optional {
+                return Err(execution(
+                    tool_id,
+                    format!(
+                        "capture ran {:?} where the parser expects {wanted:?}",
+                        run.args
+                    ),
+                ));
+            }
+        }
+        Err(execution(
+            tool_id,
+            format!("capture has no run for {wanted:?}"),
+        ))
+    }
+}
+
 fn text<'os>(tool_id: &str, value: &'os OsStr) -> Result<&'os str, RunnerError> {
     value.to_str().ok_or_else(|| {
         execution(
@@ -62,7 +121,7 @@ fn planned_command(
     let extra: Vec<(OsString, OsString)> = tool
         .extra_env
         .iter()
-        .map(|&(ref key, ref value)| (OsString::from(key), OsString::from(value)))
+        .map(|pair| (OsString::from(&pair.0), OsString::from(&pair.1)))
         .collect();
     let mut env = Vec::new();
     for (key, value) in exec::hermetic_env(Path::new(SCRATCH), &extra, &[]) {
@@ -71,127 +130,72 @@ fn planned_command(
             tokenized(tool_id, root, &value)?,
         ));
     }
-    Ok(Command {
-        argv,
-        argv_limit,
-        cwd: invocation.cwd_rel.clone(),
-        env,
-        inherit: exec::WINDOWS_AMBIENT_KEYS
-            .iter()
-            .map(|&key| key.to_owned())
-            .collect(),
-    })
+    let mut command = Command::default();
+    command.argv = argv;
+    command.argv_limit = argv_limit;
+    command.cwd.clone_from(&invocation.cwd_rel);
+    command.env = env;
+    command.inherit = exec::WINDOWS_AMBIENT_KEYS
+        .iter()
+        .map(|&key| key.to_owned())
+        .collect();
+    Ok(command)
 }
 
-impl RealBackend {
-    /// Builds one exec stage: the check and fix commands with `${scratch}` for the scratch root and `${files}` for the staged files.
-    pub(crate) fn split_stage(
-        &self,
-        tool_id: &str,
-        capability: &str,
-        files: Vec<String>,
-        tool_files: Vec<(String, String)>,
-    ) -> Result<Stage, RunnerError> {
-        let tool = self.tool(tool_id)?;
-        if !SPLIT_TOOLS.contains(&tool_id)
-            || !tool.path_tools.is_empty()
-            || !tool.search_paths.is_empty()
-            || !tool.upstream_diagnostics.is_empty()
-            || !launcher_env(tool_id, &tool.binary).is_empty()
-        {
-            return Err(execution(tool_id, format!("{tool_id} has no split plan")));
-        }
-        let scratch = fresh_scratch(&self.scratch_parent, tool_id)?;
-        let built = self.split_stage_in(&scratch, tool_id, tool, capability, files, tool_files);
-        cleaned(tool_id, scratch, ())?;
-        built
+/// Builds one exec stage: the check and fix commands with `${scratch}` for the scratch root and `${files}` for the staged files.
+pub(crate) fn split_stage(
+    backend: &RealBackend,
+    tool_id: &str,
+    capability: &str,
+    files: Vec<String>,
+    tool_files: Vec<(String, String)>,
+) -> Result<Stage, RunnerError> {
+    let tool = backend.tool(tool_id)?;
+    if !SPLIT_TOOLS.contains(&tool_id)
+        || !tool.path_tools.is_empty()
+        || !tool.search_paths.is_empty()
+        || !tool.upstream_diagnostics.is_empty()
+        || !launcher_env(tool_id, &tool.binary).is_empty()
+    {
+        return Err(execution(tool_id, format!("{tool_id} has no split plan")));
     }
-
-    fn split_stage_in(
-        &self,
-        scratch: &Scratch,
-        tool_id: &str,
-        tool: &RealTool,
-        capability: &str,
-        files: Vec<String>,
-        tool_files: Vec<(String, String)>,
-    ) -> Result<Stage, RunnerError> {
-        let root = text(tool_id, scratch.root().as_os_str())?;
-        let config = self.config_abs(tool_id, tool, scratch)?;
-        let refs = [Path::new(FILES)];
-        let check = check_invocation(tool_id, tool, capability, &refs, config.as_deref())?;
-        let fix = match split_fix(self, tool_id, tool, capability, &refs, scratch)? {
-            Some(planned) => Some(Fix {
-                accept: planned.accept,
-                batch_budget: u64::try_from(planned.batch_budget).unwrap_or(u64::MAX),
-                command: planned_command(tool_id, tool, &planned.invocation, root)?,
-            }),
-            None => None,
-        };
-        Ok(Stage {
-            check: planned_command(tool_id, tool, &check, root)?,
-            files,
-            fix,
-            per_file_on_failure: capability == "format",
-            tool: tool_id.to_owned(),
-            tool_files,
-        })
-    }
+    let scratch = fresh_scratch(&backend.scratch_parent, tool_id)?;
+    let built = split_stage_in(
+        backend, &scratch, tool_id, tool, capability, files, tool_files,
+    );
+    cleaned(tool_id, scratch, ())?;
+    built
 }
 
-/// Answers tool spawns from an exec capture, in the order exec ran them.
-pub(crate) struct Replay {
-    runs: VecDeque<Run>,
-}
-
-impl Replay {
-    pub(crate) fn new(runs: Vec<Run>) -> Self {
-        Self { runs: runs.into() }
-    }
-
-    pub(crate) fn next(
-        &mut self,
-        tool_id: &str,
-        argv: &[OsString],
-        root: &Path,
-    ) -> Result<ChildOutput, RunnerError> {
-        let root = text(tool_id, root.as_os_str())?;
-        let args = argv
-            .iter()
-            .skip(1)
-            .map(|arg| tokenized(tool_id, root, arg))
-            .collect::<Result<Vec<_>, _>>()?;
-        while let Some(run) = self.runs.pop_front() {
-            if run.args == args {
-                return Ok(ChildOutput {
-                    code: run.code,
-                    stderr: quality_exec::replaced(&run.stderr, SCRATCH, root),
-                    stdout: quality_exec::replaced(&run.stdout, SCRATCH, root),
-                });
-            }
-            if !run.optional {
-                return Err(execution(
-                    tool_id,
-                    format!(
-                        "capture ran {:?} where the parser expects {args:?}",
-                        run.args
-                    ),
-                ));
-            }
+fn split_stage_in(
+    backend: &RealBackend,
+    scratch: &Scratch,
+    tool_id: &str,
+    tool: &RealTool,
+    capability: &str,
+    files: Vec<String>,
+    tool_files: Vec<(String, String)>,
+) -> Result<Stage, RunnerError> {
+    let root = text(tool_id, scratch.root().as_os_str())?;
+    let config = backend.config_abs(tool_id, tool, scratch)?;
+    let refs = [Path::new(FILES)];
+    let check = check_invocation(tool_id, tool, capability, &refs, config.as_deref())?;
+    let fix = match split_fix(backend, tool_id, tool, capability, &refs, scratch)? {
+        Some(planned) => {
+            let mut fix = Fix::default();
+            fix.accept = planned.accept;
+            fix.batch_budget = u64::try_from(planned.batch_budget).unwrap_or(u64::MAX);
+            fix.command = planned_command(tool_id, tool, &planned.invocation, root)?;
+            Some(fix)
         }
-        Err(execution(
-            tool_id,
-            format!("capture has no run for {args:?}"),
-        ))
-    }
-
-    pub(crate) fn finish(&self) -> Result<(), RunnerError> {
-        match self.runs.iter().find(|run| !run.optional) {
-            Some(run) => Err(RunnerError::ToolOutput {
-                detail: format!("capture run {:?} was never parsed", run.args),
-                tool_id: String::new(),
-            }),
-            None => Ok(()),
-        }
-    }
+        None => None,
+    };
+    let mut stage = Stage::default();
+    stage.check = planned_command(tool_id, tool, &check, root)?;
+    stage.files = files;
+    stage.fix = fix;
+    stage.per_file_on_failure = capability == "format";
+    tool_id.clone_into(&mut stage.tool);
+    stage.tool_files = tool_files;
+    Ok(stage)
 }

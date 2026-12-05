@@ -18,12 +18,24 @@ pub(crate) struct Scratch {
 }
 
 impl Scratch {
+    pub(crate) fn close(self) -> io::Result<()> {
+        let mut outcome = fs::remove_dir_all(&self.root);
+        for delay in REMOVE_BACKOFF_MS {
+            match outcome {
+                Err(ref err) if held(err) => thread::sleep(Duration::from_millis(delay)),
+                Ok(()) | Err(_) => return outcome,
+            }
+            outcome = fs::remove_dir_all(&self.root);
+        }
+        outcome
+    }
+
     pub(crate) fn create(parent: &Path) -> io::Result<Self> {
         let mut last = io::Error::new(io::ErrorKind::AlreadyExists, "no free scratch name");
         for _ in 0..ATTEMPTS {
             let serial = NEXT.fetch_add(1, Ordering::Relaxed);
             let dir = parent.join(format!("{PREFIX}{}-{serial}", process::id()));
-            match fs::create_dir(&dir) {
+            match fs::DirBuilder::new().create(&dir) {
                 Ok(()) => {
                     return Ok(Self {
                         root: canonical_root(&dir)?,
@@ -36,8 +48,11 @@ impl Scratch {
         Err(last)
     }
 
-    pub(crate) fn root(&self) -> &Path {
-        &self.root
+    pub(crate) fn remove(&self, rel: &str) -> io::Result<()> {
+        match fs::remove_file(self.resolve(rel)?) {
+            Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
+            Ok(()) | Err(_) => Ok(()),
+        }
     }
 
     pub(crate) fn resolve(&self, rel: &str) -> io::Result<PathBuf> {
@@ -76,6 +91,10 @@ impl Scratch {
         }
     }
 
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub(crate) fn write(&self, rel: &str, bytes: &[u8]) -> io::Result<PathBuf> {
         let absolute = self.resolve(rel)?;
         if let Some(parent) = absolute.parent() {
@@ -89,25 +108,6 @@ impl Scratch {
         }
         fs::write(&absolute, bytes)?;
         Ok(absolute)
-    }
-
-    pub(crate) fn remove(&self, rel: &str) -> io::Result<()> {
-        match fs::remove_file(self.resolve(rel)?) {
-            Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
-            Ok(()) | Err(_) => Ok(()),
-        }
-    }
-
-    pub(crate) fn close(self) -> io::Result<()> {
-        let mut outcome = fs::remove_dir_all(&self.root);
-        for delay in REMOVE_BACKOFF_MS {
-            match outcome {
-                Err(ref err) if held(err) => thread::sleep(Duration::from_millis(delay)),
-                Ok(()) | Err(_) => return outcome,
-            }
-            outcome = fs::remove_dir_all(&self.root);
-        }
-        outcome
     }
 }
 

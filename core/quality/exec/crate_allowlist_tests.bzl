@@ -6,9 +6,15 @@ load("@rules_rust//rust:rust_common.bzl", "rust_common")
 visibility("private")
 
 QUALITY_EXEC_CRATES = [
+    "bitflags",
+    "dx_os_sys",
+    "errno",
     "itoa",
+    "libc",
+    "linux_raw_sys",
     "memchr",
     "quality_exec",
+    "rustix",
     "ryu",
     "serde",
     "serde_core",

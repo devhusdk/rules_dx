@@ -2,6 +2,7 @@ use super::{parse, plan};
 use alloc::collections::BTreeMap;
 use quality_exec::schema::{Capture, Convergence, FILES, Plan, Run, SCRATCH};
 use quality_result::decode_validated;
+use quality_result::proto::QualityResult;
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,7 +21,7 @@ fn request(capability: &str, text: &str) -> (dx_test_scratch::TempDir, PathBuf, 
     fs::write(&source, text).unwrap();
     let request = root.join("request.json");
     let doc = json!({
-        "schema_version": 1,
+        "schema_version": 1i32,
         "producer": "//pkg:toml",
         "capability": capability,
         "scratch_parent": root.join("scratch").to_str().unwrap(),
@@ -31,6 +32,20 @@ fn request(capability: &str, text: &str) -> (dx_test_scratch::TempDir, PathBuf, 
     fs::write(&request, serde_json::to_vec(&doc).unwrap()).unwrap();
     fs::create_dir_all(root.join("scratch")).unwrap();
     (dir, root, request)
+}
+
+fn run(args: Vec<String>, code: i32, stderr: Vec<u8>) -> Run {
+    let mut captured = Run::default();
+    captured.args = args;
+    captured.code = Some(code);
+    captured.stderr = stderr;
+    captured
+}
+
+fn capture(runs: Vec<Run>) -> Capture {
+    let mut captured = Capture::default();
+    captured.runs = runs;
+    captured
 }
 
 fn fixture(capability: &str, text: &str) -> Fixture {
@@ -67,21 +82,20 @@ fn staged_args(fixture: &Fixture) -> Vec<String> {
         .collect()
 }
 
-fn parsed(
-    fixture: &Fixture,
-    capture: &Capture,
-) -> Result<quality_result::proto::QualityResult, String> {
+fn parsed(fixture: &Fixture, capture: &Capture) -> Result<QualityResult, String> {
+    let utf8 = |path: &Path| path.to_str().map(str::to_owned).ok_or("path is not UTF-8");
     let capture_path = fixture.root.join("capture.json");
-    fs::write(&capture_path, capture.to_json()).unwrap();
+    fs::write(&capture_path, capture.to_json()).map_err(|error| error.to_string())?;
     let out = fixture.root.join("result.pb");
     parse(
-        fixture.request.to_str().unwrap(),
-        capture_path.to_str().unwrap(),
-        out.to_str().unwrap(),
+        &utf8(&fixture.request)?,
+        &utf8(&capture_path)?,
+        &utf8(&out)?,
         Some("core"),
     )
     .map_err(|error| error.to_string())?;
-    Ok(decode_validated(&fs::read(out).unwrap()).unwrap())
+    let bytes = fs::read(out).map_err(|error| error.to_string())?;
+    decode_validated(&bytes).map_err(|error| error.to_string())
 }
 
 #[test]
@@ -103,11 +117,9 @@ fn plan_holds_no_workspace_scratch_or_version() {
         }
     }
     assert!(planned.stages[0].check.argv.contains(&FILES.to_owned()));
-    let keyed = Plan {
-        sources: BTreeMap::new(),
-        ..planned
-    }
-    .to_json();
+    let mut keyless = planned;
+    keyless.sources = BTreeMap::new();
+    let keyed = keyless.to_json();
     assert!(!keyed.contains("scratch\""), "{keyed}");
     assert!(
         !keyed.contains(
@@ -125,49 +137,28 @@ fn plan_holds_no_workspace_scratch_or_version() {
 fn parse_reports_the_captured_check() {
     let fixture = fixture("format", "a=1\n");
     let staged = Path::new(SCRATCH).join("a.toml");
-    let capture = Capture {
-        changed: [("a.toml".to_owned(), "a = 1\n".to_owned())].into(),
-        convergence: Convergence::Stable,
-        rounds: 1,
-        runs: vec![
-            Run {
-                args: staged_args(&fixture),
-                code: Some(1),
-                optional: false,
-                stderr: format!(
-                    "ERROR taplo:format_files: the file is not properly formatted path=\"{}\"\n",
-                    staged.display()
-                )
-                .into_bytes(),
-                stdout: Vec::new(),
-            },
-            Run {
-                args: staged_args(&fixture),
-                code: Some(0),
-                optional: false,
-                stderr: Vec::new(),
-                stdout: Vec::new(),
-            },
-        ],
-    };
+    let stderr = format!(
+        "ERROR taplo:format_files: the file is not properly formatted path=\"{}\"\n",
+        staged.display()
+    );
+    let mut capture = capture(vec![
+        run(staged_args(&fixture), 1i32, stderr.into_bytes()),
+        run(staged_args(&fixture), 0i32, Vec::new()),
+    ]);
+    capture.changed = [("a.toml".to_owned(), "a = 1\n".to_owned())].into();
+    capture.convergence = Convergence::Stable;
+    capture.rounds = 1;
     let result = parsed(&fixture, &capture).unwrap();
     assert_eq!(result.initial_diagnostics.len(), 1);
     assert_eq!(result.initial_diagnostics[0].path, "a.toml");
-    assert!(result.terminal_diagnostics.is_empty());
+    assert_eq!(result.terminal_diagnostics, Vec::new());
     assert_eq!(result.replacements.len(), 1);
 }
 
 #[test]
 fn parse_rejects_a_capture_for_other_arguments() {
     let fixture = fixture("lint", "a = 1\n");
-    let capture = Capture {
-        runs: vec![Run {
-            args: vec!["lint".to_owned()],
-            code: Some(0),
-            ..Run::default()
-        }],
-        ..Capture::default()
-    };
+    let capture = capture(vec![run(vec!["lint".to_owned()], 0i32, Vec::new())]);
     let error = parsed(&fixture, &capture).unwrap_err();
     assert!(error.contains("where the parser expects"), "{error}");
 }
@@ -175,15 +166,8 @@ fn parse_rejects_a_capture_for_other_arguments() {
 #[test]
 fn parse_rejects_an_unparsed_run() {
     let fixture = fixture("lint", "a = 1\n");
-    let clean = Run {
-        args: staged_args(&fixture),
-        code: Some(0),
-        ..Run::default()
-    };
-    let capture = Capture {
-        runs: vec![clean.clone(), clean],
-        ..Capture::default()
-    };
+    let clean = run(staged_args(&fixture), 0i32, Vec::new());
+    let capture = capture(vec![clean.clone(), clean]);
     let error = parsed(&fixture, &capture).unwrap_err();
     assert!(error.contains("was never parsed"), "{error}");
 }

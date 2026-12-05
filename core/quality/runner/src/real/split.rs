@@ -318,7 +318,7 @@ fn path_dirs(tool_id: &str, tool: &RealTool) -> Result<Vec<String>, RunnerError>
         }
         let dir = text(
             tool_id,
-            helper.binary.parent().unwrap_or(Path::new("")).as_os_str(),
+            helper.binary.parent().unwrap_or_else(|| Path::new("")).as_os_str(),
         )?
         .to_owned();
         if !dirs.contains(&dir) {

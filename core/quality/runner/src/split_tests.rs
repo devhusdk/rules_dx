@@ -26,6 +26,24 @@ const RUFF: Tool = Tool {
     id: "ruff",
 };
 
+const ACTIONLINT: Tool = Tool {
+    class: "yaml",
+    file: ".github/workflows/ci.yml",
+    id: "actionlint",
+};
+
+const DEADNIX: Tool = Tool {
+    class: "nix",
+    file: "a.nix",
+    id: "deadnix",
+};
+
+const SELENE: Tool = Tool {
+    class: "lua",
+    file: "a.lua",
+    id: "selene",
+};
+
 struct Fixture {
     _dir: dx_test_scratch::TempDir,
     plan: PathBuf,
@@ -569,12 +587,6 @@ fn delegated_clippy_spawns_nothing_and_parses_its_upstream_diagnostics() {
     );
 }
 
-const ACTIONLINT: Tool = Tool {
-    class: "yaml",
-    file: ".github/workflows/ci.yml",
-    id: "actionlint",
-};
-
 fn actionlint_with(shellcheck: &str) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
     let (dir, root, request) = tool_request(&ACTIONLINT, "lint", "on: push\n");
     edited(&request, |doc| {
@@ -624,12 +636,6 @@ fn a_path_tool_not_named_by_its_binary_has_no_plan() {
     );
     assert!(!output.exists());
 }
-
-const DEADNIX: Tool = Tool {
-    class: "nix",
-    file: "a.nix",
-    id: "deadnix",
-};
 
 fn deadnix_flags(config: Option<&str>) -> Vec<String> {
     let (_dir, root, request) = tool_request(&DEADNIX, "lint", "{ }\n");
@@ -693,12 +699,6 @@ fn deadnix_parses_its_capture_with_the_bound_config() {
         Vec::new()
     );
 }
-
-const SELENE: Tool = Tool {
-    class: "lua",
-    file: "a.lua",
-    id: "selene",
-};
 
 fn selene_tool_files(user_std: Option<&str>) -> Vec<String> {
     let (_dir, root, request) = tool_request(&SELENE, "lint", "local x = 1\n");

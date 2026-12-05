@@ -186,7 +186,8 @@ mod tests {
             TextPosition { line: 1, column: 1 }
         );
         let lined = "src/bad.erl:7: bad attribute\n";
-        let lined_findings = parse_erlfmt(b"", lined.as_bytes(), Some(4i32), &files).expect("parsed");
+        let lined_findings =
+            parse_erlfmt(b"", lined.as_bytes(), Some(4i32), &files).expect("parsed");
         assert_eq!(lined_findings[0].finding.start.line, 7);
         assert_eq!(lined_findings[0].finding.message, "bad attribute");
         assert!(

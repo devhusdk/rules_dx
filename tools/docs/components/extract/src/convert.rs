@@ -1,9 +1,9 @@
+use alloc::collections::BTreeSet;
 use documentation_ir::escape_segment;
 use documentation_ir::proto::{
     DocIr, Extension, Relations, SourceRef, Symbol, SymbolKind, Visibility,
 };
 use serde_json::Value;
-use alloc::collections::BTreeSet;
 
 use crate::ComponentExtractError;
 

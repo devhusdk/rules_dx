@@ -289,15 +289,19 @@ fn scan_event(scan: &mut TestScan, event: &Value, line_no: u64) -> Result<(), Be
         line: line_no,
         reason: "event must be a JSON object".to_owned(),
     })?;
-    let id = object.get("id").and_then(Value::as_object).ok_or_else(|| {
-        BepError::MalformedEvent {
-            line: line_no,
-            reason: "event without id".to_owned(),
-        }
-    })?;
+    let id =
+        object
+            .get("id")
+            .and_then(Value::as_object)
+            .ok_or_else(|| BepError::MalformedEvent {
+                line: line_no,
+                reason: "event without id".to_owned(),
+            })?;
     scan.ledger.observe(object);
     if let Some((config, mnemonic)) = configuration_mnemonic(id, object) {
-        let _prev = scan.mnemonics.insert(config.to_owned(), mnemonic.to_owned());
+        let _prev = scan
+            .mnemonics
+            .insert(config.to_owned(), mnemonic.to_owned());
     }
     if object.contains_key("aborted") {
         return Ok(());
@@ -1251,7 +1255,8 @@ mod tests {
         );
         let stream = [r#"{"id":{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1}},"testResult":{"status":"PASSED","testActionOutput":[{"name":"test.xml","uri":"bytestream://remote.buildbuddy.io/blobs/abc/10","pathPrefix":["bazel-out","k8-fastbuild","testlogs"]}]}}"#.to_owned()]
         .join("\n");
-        let prefixed = outputs(Cursor::new(stream), || Some(locations.clone())).expect("path prefix");
+        let prefixed =
+            outputs(Cursor::new(stream), || Some(locations.clone())).expect("path prefix");
         assert_eq!(
             prefixed[0].exec_path,
             want_path(
@@ -1271,8 +1276,10 @@ mod tests {
         workspace_only.apply_bazel_info(b"bazel-testlogs: /out/k8-fastbuild/testlogs\n");
         let unprefixed_stream = [r#"{"id":{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1}},"testResult":{"status":"PASSED","testActionOutput":[{"name":"test.xml","uri":"bytestream://remote.buildbuddy.io/blobs/abc/10","pathPrefix":["bazel-out","k8-fastbuild","testlogs","a","t"]}]}}"#.to_owned()]
         .join("\n");
-        let unprefixed = outputs(Cursor::new(unprefixed_stream), || Some(workspace_only.clone()))
-            .expect("no execroot");
+        let unprefixed = outputs(Cursor::new(unprefixed_stream), || {
+            Some(workspace_only.clone())
+        })
+        .expect("no execroot");
         assert_eq!(
             unprefixed[0].exec_path,
             want_path("/out/k8-fastbuild/testlogs", &["a", "t", "test.xml"]),
@@ -1589,7 +1596,8 @@ mod tests {
             ),
         ]
         .join("\n");
-        let summary_got = outputs(Cursor::new(stream), || Some(locations.clone())).expect("summary");
+        let summary_got =
+            outputs(Cursor::new(stream), || Some(locations.clone())).expect("summary");
         assert_eq!(
             summary_got[0].exec_path,
             want_path("/out/testlogs", &["a", "t", "shard_2_of_3", "test.xml"]),

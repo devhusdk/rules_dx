@@ -219,10 +219,7 @@ mod tests {
             let envelope = format!(r#"{{"Code": "E100", "Text": "{text}"}}"#);
             let err = parse_vale(envelope.as_bytes(), Some(2i32), &["/s/vale/doc.rst"])
                 .expect_err("converter failure");
-            assert!(
-                matches!(err, ParseError::Incomplete { .. }),
-                "{err}"
-            );
+            assert!(matches!(err, ParseError::Incomplete { .. }), "{err}");
             assert!(err.to_string().contains(text.split(' ').next().unwrap()));
         }
     }
@@ -232,10 +229,7 @@ mod tests {
         let envelope = r#"{"Code": "E100", "Text": "E100 [/s/vale/doc.rst] Runtime error\n\nexit status 1\n\nExecution stopped with code 1."}"#;
         let err = parse_vale(envelope.as_bytes(), Some(2i32), &["/s/vale/doc.rst"])
             .expect_err("converter failure");
-        assert!(
-            matches!(err, ParseError::Incomplete { .. }),
-            "{err}"
-        );
+        assert!(matches!(err, ParseError::Incomplete { .. }), "{err}");
         let config = r#"{"Code": "E100", "Text": "E100 [--config] Runtime error\n\npath '/s/nope.ini' does not exist"}"#;
         let err =
             parse_vale(config.as_bytes(), Some(2i32), &["/s/vale/doc.rst"]).expect_err("config");

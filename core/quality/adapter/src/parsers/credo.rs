@@ -123,7 +123,9 @@ pub fn parse_credo(
     for issue in issues {
         let check = text(issue, "check", "issue")?;
         let check_name = check.strip_prefix(CHECK_PREFIX).unwrap_or(check);
-        let name = check_name.strip_prefix("Credo.Check.").unwrap_or(check_name);
+        let name = check_name
+            .strip_prefix("Credo.Check.")
+            .unwrap_or(check_name);
         let file = known_spelled(TOOL, files, text(issue, "filename", "issue")?)?;
         findings.push(finding(
             file,
@@ -246,9 +248,6 @@ mod tests {
     #[test]
     fn rejects_files_that_were_not_requested() {
         let err = parse_credo(ISSUES, NONE, Some(1i32), &["other.ex"]).expect_err("unknown");
-        assert!(
-            matches!(err, ParseError::UnknownFile { .. }),
-            "{err}"
-        );
+        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
     }
 }

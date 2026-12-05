@@ -296,9 +296,18 @@ mod tests {
     #[test]
     fn plain_names_pick_their_tool() {
         assert_eq!(tool_for(OsStr::new("quality_runner")), Some(Tool::Runner));
-        assert_eq!(tool_for(OsStr::new("quality_exec")), Some(Tool::QualityExec));
-        assert_eq!(tool_for(OsStr::new("quality_parse.exe")), Some(Tool::QualityParse));
-        assert_eq!(tool_for(OsStr::new("quality_plan")), Some(Tool::QualityPlan));
+        assert_eq!(
+            tool_for(OsStr::new("quality_exec")),
+            Some(Tool::QualityExec)
+        );
+        assert_eq!(
+            tool_for(OsStr::new("quality_parse.exe")),
+            Some(Tool::QualityParse)
+        );
+        assert_eq!(
+            tool_for(OsStr::new("quality_plan")),
+            Some(Tool::QualityPlan)
+        );
         assert_eq!(
             tool_for(OsStr::new("quality_markdown")),
             Some(Tool::Markdown)

@@ -100,9 +100,7 @@ impl AddRequest {
             | WidenVersion::Cpan(_)
             | WidenVersion::Opam(_)
             | WidenVersion::Release(_)
-            | WidenVersion::Digest(_) => {
-                Err(self.unsupported("expected exact semver".to_owned()))
-            }
+            | WidenVersion::Digest(_) => Err(self.unsupported("expected exact semver".to_owned())),
         }
     }
 

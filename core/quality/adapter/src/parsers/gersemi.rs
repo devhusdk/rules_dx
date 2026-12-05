@@ -131,7 +131,14 @@ fn located(rest: &str) -> (TextPosition, &str, bool) {
     if let (Some(line), Some(column), Some(message)) = (parts.next(), parts.next(), parts.next())
         && let (Ok(line_no), Ok(_)) = (line.trim().parse::<u64>(), column.trim().parse::<u64>())
     {
-        return (TextPosition { line: line_no, column: 1 }, message.trim(), true);
+        return (
+            TextPosition {
+                line: line_no,
+                column: 1,
+            },
+            message.trim(),
+            true,
+        );
     }
     (TextPosition { line: 1, column: 1 }, rest.trim(), false)
 }

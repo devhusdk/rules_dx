@@ -307,9 +307,7 @@ fn check_members(
     Ok(())
 }
 
-fn scan_mach_o(
-    check: &Check<'_>,
-) -> Result<(String, BTreeSet<String>, BTreeSet<String>), Failure> {
+fn scan_mach_o(check: &Check<'_>) -> Result<(String, BTreeSet<String>, BTreeSet<String>), Failure> {
     let mut files = Vec::new();
     files_below(&check.contents, &mut files);
     files.sort();

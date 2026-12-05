@@ -63,7 +63,9 @@ with zipfile.ZipFile(path, "w") as z:
                 let sources: Vec<String> = wheels
                     .iter()
                     .zip(&names)
-                    .map(|(wheel, package)| format!("{package} = {{ url = \"{index_url}/{wheel}\" }}"))
+                    .map(|(wheel, package)| {
+                        format!("{package} = {{ url = \"{index_url}/{wheel}\" }}")
+                    })
                     .collect();
                 format!(
                     "{head}dependencies = [{}]\n\n[tool.uv.sources]\n{}\n",

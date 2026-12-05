@@ -34,7 +34,10 @@ mod tests {
             host: "linux_x86_64",
             debt: "",
             code: 1,
-            stderr: &["lint_dirty.rs:5:", "clippy::len_zero: 1 finding(s), 0 allowed"],
+            stderr: &[
+                "lint_dirty.rs:5:",
+                "clippy::len_zero: 1 finding(s), 0 allowed",
+            ],
         },
         Case {
             name: "a listed count passes",
@@ -144,12 +147,20 @@ mod tests {
         };
         let key = env::var(binary).expect("the lint binary env must be set");
         Lint {
-            binary: dx_testing::rlocation(&key).expect("the lint binary must resolve from runfiles"),
+            binary: dx_testing::rlocation(&key)
+                .expect("the lint binary must resolve from runfiles"),
             diagnostics: env::var(diagnostics).expect("the diagnostics env must be set"),
         }
     }
 
-    fn run(dirty: bool, times: usize, host: &str, debt: &str, args: &[&str], workspace: Option<&Path>) -> dx_testing::Run {
+    fn run(
+        dirty: bool,
+        times: usize,
+        host: &str,
+        debt: &str,
+        args: &[&str],
+        workspace: Option<&Path>,
+    ) -> dx_testing::Run {
         let lint = lint(dirty);
         let diagnostics = vec![lint.diagnostics.as_str(); times].join(" ");
         let mut debt = debt.to_owned();
@@ -176,7 +187,12 @@ mod tests {
         for case in CASES {
             let run = run(case.dirty, case.times, case.host, case.debt, &[], None);
             let stderr = &run.stderr;
-            assert_eq!(run.status.code(), Some(case.code), "{}\nstderr:\n{stderr}", case.name);
+            assert_eq!(
+                run.status.code(),
+                Some(case.code),
+                "{}\nstderr:\n{stderr}",
+                case.name
+            );
             for expected in case.stderr {
                 assert!(
                     stderr.contains(expected),
@@ -196,7 +212,12 @@ mod tests {
         dx_testing::write(&file, OTHER);
 
         let canonical = run(true, 1, "linux_x86_64", "", &["--update"], Some(&workspace));
-        assert_eq!(canonical.status.code(), Some(0), "stderr:\n{}", canonical.stderr);
+        assert_eq!(
+            canonical.status.code(),
+            Some(0),
+            "stderr:\n{}",
+            canonical.stderr
+        );
         let text = dx_testing::read(&file);
         assert!(
             text.contains("        \"rust/tests/conformance:lint_dirty\": {\n            \"clippy::len_zero\": 1,\n            \"clippy::missing_const_for_fn\": 1,\n"),
@@ -204,7 +225,14 @@ mod tests {
         );
         assert!(text.contains("\"cli/a:a\""), "{text}");
 
-        let host = run(true, 3, "windows_arm64", "", &["--update"], Some(&workspace));
+        let host = run(
+            true,
+            3,
+            "windows_arm64",
+            "",
+            &["--update"],
+            Some(&workspace),
+        );
         assert_eq!(host.status.code(), Some(0), "stderr:\n{}", host.stderr);
         let text = dx_testing::read(&file);
         assert!(
@@ -212,7 +240,14 @@ mod tests {
             "{text}"
         );
 
-        let clean = run(false, 1, "linux_x86_64", "", &["--update"], Some(&workspace));
+        let clean = run(
+            false,
+            1,
+            "linux_x86_64",
+            "",
+            &["--update"],
+            Some(&workspace),
+        );
         assert_eq!(clean.status.code(), Some(0), "stderr:\n{}", clean.stderr);
         let text = dx_testing::read(&file);
         assert!(

@@ -185,7 +185,8 @@ mod tests {
             "{}",
             no_args.message
         );
-        let no_bundletool = check::run(&strings(&["/nonexistent/bundletool", "a.apk"])).unwrap_err();
+        let no_bundletool =
+            check::run(&strings(&["/nonexistent/bundletool", "a.apk"])).unwrap_err();
         assert_eq!(
             (no_bundletool.code, no_bundletool.message.as_str()),
             (2, "no bundletool at /nonexistent/bundletool")

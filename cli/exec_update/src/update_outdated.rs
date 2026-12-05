@@ -382,9 +382,7 @@ fn opam_snapshot_dir(workspace: &Path) -> Result<PathBuf, DxError> {
         RunError::Spawn { source, .. } => {
             DxError::infra(format!("cannot run bazel for the opam snapshot: {source}"))
         }
-        _ => {
-            DxError::failure("bazel could not provide the opam-repository snapshot")
-        }
+        _ => DxError::failure("bazel could not provide the opam-repository snapshot"),
     })?;
     let text = output.stdout_text();
     match text

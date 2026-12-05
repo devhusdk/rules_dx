@@ -198,9 +198,6 @@ mod tests {
     fn zizmor_rejects_unknown_files() {
         let err = parse_zizmor(DIRTY.as_bytes(), b"", Some(13i32), &["other.yml"])
             .expect_err("unknown file");
-        assert!(
-            matches!(err, ParseError::UnknownFile { .. }),
-            "{err}"
-        );
+        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
     }
 }

@@ -386,10 +386,12 @@ fn output_group_sets(
             incomplete = true;
         }
         if let Some(file_sets) = fields.get("fileSets") {
-            let sets = file_sets.as_array().ok_or_else(|| BepError::MalformedEvent {
-                line: line_no,
-                reason: "fileSets must be an array".to_owned(),
-            })?;
+            let sets = file_sets
+                .as_array()
+                .ok_or_else(|| BepError::MalformedEvent {
+                    line: line_no,
+                    reason: "fileSets must be an array".to_owned(),
+                })?;
             for set in sets {
                 let set_id = set
                     .as_object()
@@ -470,12 +472,13 @@ fn target_artifacts(
         } else {
             file_uri_to_path(uri)?
         };
-        let bytes = artifacts.read_artifact(&path).map_err(|error| {
-            BepError::UnreadableArtifact {
-                path: path.display().to_string(),
-                message: error.to_string(),
-            }
-        })?;
+        let bytes =
+            artifacts
+                .read_artifact(&path)
+                .map_err(|error| BepError::UnreadableArtifact {
+                    path: path.display().to_string(),
+                    message: error.to_string(),
+                })?;
         collected.push(CollectedArtifact {
             exec_path: path,
             bytes,
@@ -747,10 +750,7 @@ mod tests {
         };
         let err = collect_account(BufReader::new(FailRead), &config(), &artifacts, None)
             .expect_err("unreadable line");
-        assert!(matches!(
-            err,
-            BepError::MalformedEvent { .. }
-        ));
+        assert!(matches!(err, BepError::MalformedEvent { .. }));
     }
 
     fn one_target_stream() -> String {
@@ -843,10 +843,7 @@ mod tests {
         };
         let err = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect_err("object files");
-        assert!(matches!(
-            err,
-            BepError::MalformedEvent { .. }
-        ));
+        assert!(matches!(err, BepError::MalformedEvent { .. }));
     }
 
     #[test]
@@ -951,10 +948,7 @@ mod tests {
         };
         let err = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect_err("child id");
-        assert!(matches!(
-            err,
-            BepError::MalformedEvent { .. }
-        ));
+        assert!(matches!(err, BepError::MalformedEvent { .. }));
     }
 
     #[test]
@@ -1135,10 +1129,7 @@ mod tests {
         };
         let err = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect_err("uri missing");
-        assert!(matches!(
-            err,
-            BepError::MalformedEvent { .. }
-        ));
+        assert!(matches!(err, BepError::MalformedEvent { .. }));
     }
 
     #[test]
@@ -1243,10 +1234,7 @@ mod tests {
         );
         let array_err = collect_account(Cursor::new("[1,2]\n"), &config(), &artifacts, None)
             .expect_err("array");
-        assert!(matches!(
-            array_err,
-            BepError::MalformedEvent { .. }
-        ));
+        assert!(matches!(array_err, BepError::MalformedEvent { .. }));
         let err = collect_account(
             Cursor::new(r#"{"completed": {"success": true}}"#),
             &config(),
@@ -1254,10 +1242,7 @@ mod tests {
             None,
         )
         .expect_err("no id");
-        assert!(matches!(
-            err,
-            BepError::MalformedEvent { .. }
-        ));
+        assert!(matches!(err, BepError::MalformedEvent { .. }));
     }
 
     #[test]
@@ -1432,10 +1417,7 @@ mod tests {
         };
         let err =
             collect_account(Cursor::new(stream), &config(), &artifacts, None).expect_err("missing");
-        assert!(matches!(
-            err,
-            BepError::UnreadableArtifact { .. }
-        ));
+        assert!(matches!(err, BepError::UnreadableArtifact { .. }));
     }
 
     #[test]

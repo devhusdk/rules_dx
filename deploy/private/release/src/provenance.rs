@@ -199,10 +199,7 @@ mod tests {
             statement.subject[0].name = name.to_owned();
             statement.subject[0].digest.sha256 = digest.to_owned();
             let err = check(&statement, PROVENANCE_BUILDER_RELEASE).expect_err("subject");
-            assert!(
-                matches!(err, ProvenanceError::Subject { .. }),
-                "{err:?}"
-            );
+            assert!(matches!(err, ProvenanceError::Subject { .. }), "{err:?}");
             assert_eq!(
                 err.to_string(),
                 format!("provenance missing subject digest {DIGEST} for a.bin")
@@ -218,10 +215,7 @@ mod tests {
             ("", PROVENANCE_BUILDER_RELEASE),
         ] {
             let err = check(&good(id), want).expect_err("builder");
-            assert!(
-                matches!(err, ProvenanceError::Builder { .. }),
-                "{err:?}"
-            );
+            assert!(matches!(err, ProvenanceError::Builder { .. }), "{err:?}");
             let err = err.to_string();
             assert!(err.contains("builder.id"), "{err}");
             assert!(err.contains("is not an allowlisted"), "{err}");

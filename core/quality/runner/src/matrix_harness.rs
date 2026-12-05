@@ -1354,24 +1354,39 @@ mod tests {
     fn printed_counts_must_match_their_headers() {
         assert!(check_printed(&printed(1), 1).is_ok());
         let bad_stages = printed(1).replace("stages 1", "stages 2");
-        assert!(check_printed(&bad_stages, 1).is_err(), "stage count must fail");
+        assert!(
+            check_printed(&bad_stages, 1).is_err(),
+            "stage count must fail"
+        );
         assert!(
             check_printed(&printed(1), 2).is_err(),
             "stage rows must fail"
         );
         let bad_initial = printed(1).replace("initial 0", "initial 1");
-        assert!(check_printed(&bad_initial, 1).is_err(), "initial rows must fail");
+        assert!(
+            check_printed(&bad_initial, 1).is_err(),
+            "initial rows must fail"
+        );
         let bad_replacements = printed(1).replace("replacements 0", "replacements 1");
         assert!(
             check_printed(&bad_replacements, 1).is_err(),
             "replacement rows must fail"
         );
         let bad_convergence = printed(1).replace("convergence STABLE", "convergence OSCILLATION");
-        assert!(check_printed(&bad_convergence, 1).is_err(), "convergence must fail");
+        assert!(
+            check_printed(&bad_convergence, 1).is_err(),
+            "convergence must fail"
+        );
         let bad_capability = printed(1).replace("capability FORMAT", "capability AUDIT");
-        assert!(check_printed(&bad_capability, 1).is_err(), "capability must fail");
+        assert!(
+            check_printed(&bad_capability, 1).is_err(),
+            "capability must fail"
+        );
         let bad_producer = printed(1).replace("producer //", "producer ");
-        assert!(check_printed(&bad_producer, 1).is_err(), "producer must fail");
+        assert!(
+            check_printed(&bad_producer, 1).is_err(),
+            "producer must fail"
+        );
         assert!(check_printed("", 1).is_err(), "empty must fail");
         let no_trailing = printed(1).trim_end().to_owned();
         assert!(check_printed(&no_trailing, 1).is_err(), "newline must fail");
@@ -1423,8 +1438,8 @@ mod tests {
         let manifest = valid();
         let mut wrong_producer = sample_result();
         wrong_producer.producer = "//other:target".to_owned();
-        let producer_error = validate_result(&wrong_producer.encode_to_vec(), &manifest)
-            .expect_err("producer");
+        let producer_error =
+            validate_result(&wrong_producer.encode_to_vec(), &manifest).expect_err("producer");
         assert!(
             producer_error.to_string().contains("//other:target"),
             "{producer_error}"
@@ -1432,8 +1447,8 @@ mod tests {
 
         let mut wrong_capability = sample_result();
         wrong_capability.capability = proto::Capability::Lint as i32;
-        let capability_error = validate_result(&wrong_capability.encode_to_vec(), &manifest)
-            .expect_err("capability");
+        let capability_error =
+            validate_result(&wrong_capability.encode_to_vec(), &manifest).expect_err("capability");
         assert!(
             capability_error.to_string().contains("capability"),
             "{capability_error}"
@@ -1443,7 +1458,10 @@ mod tests {
         extra_stage.stages.push(extra_stage.stages[0].clone());
         let stages_error =
             validate_result(&extra_stage.encode_to_vec(), &manifest).expect_err("stages");
-        assert!(stages_error.to_string().contains("stages 2"), "{stages_error}");
+        assert!(
+            stages_error.to_string().contains("stages 2"),
+            "{stages_error}"
+        );
 
         let mut unstable = sample_result();
         unstable.convergence = proto::Convergence::IterationLimit as i32;

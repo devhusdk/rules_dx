@@ -67,26 +67,17 @@ fn rejects_bad_input() {
     assert!(matches!(malformed, PerlExtractError::Malformed(_)));
     assert!(malformed.to_string().contains("malformed"));
     let empty = convert(&document(vec![]), "geo").unwrap_err();
-    assert!(matches!(
-        empty,
-        PerlExtractError::NoPublicApi { .. }
-    ));
+    assert!(matches!(empty, PerlExtractError::NoPublicApi { .. }));
     assert_eq!(
         empty.to_string(),
         "POD JSON lists no public Perl API of package 'geo'"
     );
     let invalid = convert(&document(vec![]), "a:b").unwrap_err();
-    assert!(matches!(
-        invalid,
-        PerlExtractError::InvalidPackage { .. }
-    ));
+    assert!(matches!(invalid, PerlExtractError::InvalidPackage { .. }));
     assert_eq!(invalid.to_string(), "invalid package 'a:b'");
     let unknown = object("glob", "Geo", "Geo", "", "public");
     let glob = convert(&document(vec![unknown]), "geo").unwrap_err();
-    assert!(matches!(
-        glob,
-        PerlExtractError::UnknownType { .. }
-    ));
+    assert!(matches!(glob, PerlExtractError::UnknownType { .. }));
     assert_eq!(
         glob.to_string(),
         "POD JSON object 0 has unknown type 'glob'"

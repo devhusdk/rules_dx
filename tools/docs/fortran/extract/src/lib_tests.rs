@@ -155,10 +155,7 @@ fn rejects_bad_input() {
     assert_eq!(bad_package.to_string(), "invalid package 'a b'");
     let twice = document(vec![obj("module", "geo", ""), obj("module", "geo", "")]);
     let repeated = convert(&twice, "geo").unwrap_err();
-    assert!(matches!(
-        repeated,
-        FortranExtractError::RepeatedPath { .. }
-    ));
+    assert!(matches!(repeated, FortranExtractError::RepeatedPath { .. }));
     assert_eq!(
         repeated.to_string(),
         "FORD JSON object 1 repeats the path 'geo'"

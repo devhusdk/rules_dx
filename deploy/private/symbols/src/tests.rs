@@ -266,10 +266,7 @@ fn dwarf_file_needs_exactly_one_file_in_the_bundle() {
     );
     assert!(matches!(
         dwarf_file(&bundle),
-        Err(SymbolsError::DwarfCount {
-            found: 0,
-            ..
-        })
+        Err(SymbolsError::DwarfCount { found: 0, .. })
     ));
     fs::write(dir.join("app"), b"x").unwrap();
     assert_eq!(dwarf_file(&bundle).unwrap(), dir.join("app"));

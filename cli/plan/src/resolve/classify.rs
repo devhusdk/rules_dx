@@ -391,21 +391,9 @@ mod tests {
         write(&workspace, "pkg/deep/BUILD.bazel", "").unwrap();
         let query = NeverQuery;
         let err = resolve(&strings(&["//empty/..."]), &workspace, &query, &[]).unwrap_err();
-        assert!(
-            matches!(
-                err,
-                ResolveError::NoTargets { .. }
-            ),
-            "{err:?}"
-        );
+        assert!(matches!(err, ResolveError::NoTargets { .. }), "{err:?}");
         let err = resolve(&strings(&["//missing/..."]), &workspace, &query, &[]).unwrap_err();
-        assert!(
-            matches!(
-                err,
-                ResolveError::NoTargets { .. }
-            ),
-            "{err:?}"
-        );
+        assert!(matches!(err, ResolveError::NoTargets { .. }), "{err:?}");
         let ok = resolve(&strings(&["//pkg/..."]), &workspace, &query, &[]).expect("resolve");
         assert_eq!(ok.targets, strings(&["//pkg/..."]));
     }

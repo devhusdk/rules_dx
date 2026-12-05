@@ -359,7 +359,10 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
     let env = step_env(&root, scratch.path(), &ocaml_bin)?;
     let jobs = request.jobs.as_str();
     match &request.step {
-        &Step::Bootstrap { ref source, ref output } => {
+        &Step::Bootstrap {
+            ref source,
+            ref output,
+        } => {
             let dir = scratch.path().join("dune");
             copy_tree(&root.join(source), &dir)?;
             run(

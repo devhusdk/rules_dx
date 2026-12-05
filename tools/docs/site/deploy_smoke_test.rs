@@ -10,8 +10,8 @@ mod tests {
     use std::path::Path;
     use std::time::{Duration, Instant};
 
-    use dx_site_browser::{Browser, wait_for};
     use super::preview_server::{Server, firefox_binary, search_query, user_site};
+    use dx_site_browser::{Browser, wait_for};
 
     const DEPLOYED_URL: &str = "DX_PAGES_URL";
     const READINESS_DEADLINE: Duration = Duration::from_secs(30);

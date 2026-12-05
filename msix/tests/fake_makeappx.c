@@ -3,11 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum {
-  kPathMax = 4096,
-  kExitError = 2,
-  kExitMakeAppxFailed = 3
-};
+enum { kPathMax = 4096, kExitError = 2, kExitMakeAppxFailed = 3 };
 
 static int copy_file(const char *source, const char *target) {
   FILE *input = fopen(source, "rb");

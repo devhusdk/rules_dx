@@ -104,7 +104,9 @@ pub fn check_init_dir(root: &Path, dir: &Path) -> Result<Vec<(PathBuf, Problem)>
     let Some(target) = normalize(dir) else {
         return Err(format!("bad Terraform directory {}", dir.display()));
     };
-    let mut files = files_in(&target, |path| is_terraform(path) || is_terraform_test(path))?;
+    let mut files = files_in(&target, |path| {
+        is_terraform(path) || is_terraform_test(path)
+    })?;
     let tests = target.join(TEST_DIR);
     if tests.is_dir() {
         files.extend(files_in(&tests, is_terraform_test)?);

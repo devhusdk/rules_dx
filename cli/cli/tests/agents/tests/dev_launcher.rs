@@ -1430,10 +1430,7 @@ mod tests {
         }
 
         fn build_defaults<'a>(call: &[&'a str]) -> Vec<&'a str> {
-            let mut defaults = vec![
-                "--curses=no",
-                "--ui_event_filters=-info",
-            ];
+            let mut defaults = vec!["--curses=no", "--ui_event_filters=-info"];
             defaults.extend(call.iter().filter(|arg| arg.starts_with("--disk_cache=")));
             defaults
         }
@@ -3329,10 +3326,7 @@ mod tests {
         }
 
         fn build_defaults<'a>(call: &[&'a str]) -> Vec<&'a str> {
-            let mut defaults = vec![
-                "--curses=no",
-                "--ui_event_filters=-info",
-            ];
+            let mut defaults = vec!["--curses=no", "--ui_event_filters=-info"];
             defaults.extend(call.iter().filter(|arg| arg.starts_with("\"--disk_cache=")));
             defaults
         }

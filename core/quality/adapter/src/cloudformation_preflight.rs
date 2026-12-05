@@ -67,7 +67,10 @@ fn value_done(stack: &mut [Frame]) {
 fn scan_scalar(out: &mut Scanned, stack: &mut [Frame], value: &str, start: saphyr_parser::Marker) {
     let expecting = matches!(
         stack.last(),
-        Some(Frame::Map { expecting_key: true, .. })
+        Some(Frame::Map {
+            expecting_key: true,
+            ..
+        })
     );
     if expecting {
         if stack.len() == 1 {
@@ -101,7 +104,10 @@ fn scan_alias(
 ) -> Result<(), Problem> {
     if matches!(
         stack.last(),
-        Some(Frame::Map { expecting_key: true, .. })
+        Some(Frame::Map {
+            expecting_key: true,
+            ..
+        })
     ) {
         return Err(syntax(
             start.line(),
@@ -143,7 +149,10 @@ fn scan_yaml(text: &str) -> Result<Scanned, Problem> {
             Event::MappingStart(..) | Event::SequenceStart(..) => {
                 if matches!(
                     stack.last(),
-                    Some(Frame::Map { expecting_key: true, .. })
+                    Some(Frame::Map {
+                        expecting_key: true,
+                        ..
+                    })
                 ) {
                     return Err(syntax(
                         span.start.line(),

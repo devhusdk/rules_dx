@@ -379,10 +379,7 @@ fn configured_maven_adds_to_the_named_repository_install() {
     )
     .expect("request")
     .plan_insert(&content);
-    assert!(matches!(
-        missing,
-        Err(AddError::UnsupportedManifest { .. })
-    ));
+    assert!(matches!(missing, Err(AddError::UnsupportedManifest { .. })));
 }
 
 #[test]

@@ -132,7 +132,8 @@ fn tokenize(text: &str) -> Result<Vec<Token>, DxError> {
             first => {
                 let mut word = String::from(first);
                 while let Some(next) = chars.next_if(|candidate| {
-                    !candidate.is_whitespace() && !matches!(*candidate, '"' | '[' | ']' | '{' | '}' | '#')
+                    !candidate.is_whitespace()
+                        && !matches!(*candidate, '"' | '[' | ']' | '{' | '}' | '#')
                 }) {
                     word.push(next);
                 }

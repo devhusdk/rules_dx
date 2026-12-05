@@ -1,7 +1,7 @@
+use alloc::sync::Arc;
 use core::time::Duration;
 use std::io::{BufRead as _, BufReader, Read as _, Seek as _, Write as _};
 use std::net::{TcpListener, TcpStream};
-use alloc::sync::Arc;
 use std::sync::Mutex;
 
 use super::*;
@@ -246,10 +246,7 @@ fn a_refused_connection_is_reported() {
     let url = format!("http://{}/a", listener.local_addr().expect("address"));
     drop(listener);
     let error = client(quick()).bytes(&url, &[], 1024).expect_err("refused");
-    assert!(
-        matches!(&error, Error::Transport { .. }),
-        "{error}"
-    );
+    assert!(matches!(&error, Error::Transport { .. }), "{error}");
 }
 
 #[test]
@@ -343,10 +340,7 @@ fn no_proxy_hosts_skip_the_proxy() {
         .expect("client")
         .bytes(&url, &[], 1024)
         .expect_err("nothing listens");
-    assert!(
-        matches!(&error, Error::Transport { .. }),
-        "{error}"
-    );
+    assert!(matches!(&error, Error::Transport { .. }), "{error}");
     assert_eq!(proxy.requests(), [] as [String; 0]);
 }
 
@@ -606,9 +600,6 @@ fn a_failed_download_to_leaves_neither_dest_nor_staging() {
     let error = client(once())
         .download_to(&url, &[], &dest, 1024)
         .expect_err("cut");
-    assert!(
-        matches!(error, Error::Transport { .. }),
-        "{error}"
-    );
+    assert!(matches!(error, Error::Transport { .. }), "{error}");
     assert_eq!(entries(dir.path()), [] as [String; 0]);
 }

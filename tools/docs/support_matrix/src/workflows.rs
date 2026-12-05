@@ -78,7 +78,10 @@ impl fmt::Display for Problem {
                 f,
                 "job {job} has matrix.exclude, so the reader cannot tell which cells run"
             ),
-            Self::PlatformWithoutRunner { ref job, ref platform } => write!(
+            Self::PlatformWithoutRunner {
+                ref job,
+                ref platform,
+            } => write!(
                 f,
                 "job {job} has platform {platform} with no matrix.include runner"
             ),

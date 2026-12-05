@@ -328,7 +328,10 @@ mod tests {
         let held = acquire_commit_lock(&root, Duration::from_secs(10)).expect("hold commit lock");
         let busy = acquire_commit_lock(&root, Duration::ZERO).expect_err("locked root is busy");
         match &busy {
-            &LockError::Busy { ref path, ref holder } => {
+            &LockError::Busy {
+                ref path,
+                ref holder,
+            } => {
                 assert_eq!(path, &root.lock_path());
                 let pid = format!("pid {}", process::id());
                 assert!(holder.as_deref().expect("holder").contains(&pid));
@@ -364,7 +367,10 @@ mod tests {
         fs::create_dir_all(root.lock_path()).expect("lock is a directory");
         let error = acquire_commit_lock(&root, Duration::from_secs(1)).expect_err("open fails");
         match &error {
-            &LockError::LockFailed { ref path, ref reason } => {
+            &LockError::LockFailed {
+                ref path,
+                ref reason,
+            } => {
                 assert_eq!(path, &root.lock_path());
                 assert_ne!(reason, "");
             }

@@ -234,7 +234,8 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
     );
     let cargo_edit = read("DX_SETS_EDIT_CARGO");
     assert!(
-        cargo_edit.contains("update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml"),
+        cargo_edit
+            .contains("update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml"),
         "edit plans an undeclared cargo package without writing: {cargo_edit}"
     );
     assert!(

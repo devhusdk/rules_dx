@@ -198,10 +198,7 @@ fn lines_point_at_the_name_in_the_source() {
 fn bad_input_is_rejected_with_a_reason() {
     let inputs = vec![("{".to_owned(), "x.avsc".to_owned(), "x.avsc".to_owned())];
     let malformed = convert(&inputs, &options()).expect_err("malformed JSON");
-    assert!(matches!(
-        malformed,
-        AvroExtractError::InvalidJson { .. }
-    ));
+    assert!(matches!(malformed, AvroExtractError::InvalidJson { .. }));
     assert_eq!(
         malformed.to_string(),
         "x.avsc is not valid JSON: EOF while parsing an object at line 1 column 1"
@@ -212,10 +209,7 @@ fn bad_input_is_rejected_with_a_reason() {
         "x.avsc".to_owned(),
     )];
     let no_named = convert(&untyped, &options()).expect_err("no named type");
-    assert!(matches!(
-        no_named,
-        AvroExtractError::NoNamedType { .. }
-    ));
+    assert!(matches!(no_named, AvroExtractError::NoNamedType { .. }));
     assert_eq!(
         no_named.to_string(),
         "the schemas declare no named Avro type of package 'shop'"

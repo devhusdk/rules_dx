@@ -638,11 +638,9 @@ impl StdError for CellError {
     #[inline]
     fn source(&self) -> Option<&(dyn StdError + 'static)> {
         match *self {
-            Self::Clear { ref source, .. }
-            | Self::Copy { ref source, .. } => Some(source),
+            Self::Clear { ref source, .. } | Self::Copy { ref source, .. } => Some(source),
             Self::InitWroteNoModule(ref source) | Self::Io(ref source) => Some(source),
-            Self::MatrixJson(ref source)
-            | Self::RecordJson { ref source, .. } => Some(source),
+            Self::MatrixJson(ref source) | Self::RecordJson { ref source, .. } => Some(source),
             Self::Render(ref source) => Some(source),
             Self::Stage(ref source) => Some(source.as_ref()),
             Self::Command { .. }

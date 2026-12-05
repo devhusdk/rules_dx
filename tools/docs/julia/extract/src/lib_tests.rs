@@ -35,7 +35,10 @@ fn converts_modules_types_and_functions() {
     assert_eq!(shard.language, "julia");
     assert_eq!(shard.symbols.len(), 3);
     assert_eq!(symbol(&shard, "Geo").kind, i32::from(SymbolKind::Module));
-    assert_eq!(symbol(&shard, "Geo.Circle").kind, i32::from(SymbolKind::Class));
+    assert_eq!(
+        symbol(&shard, "Geo.Circle").kind,
+        i32::from(SymbolKind::Class)
+    );
     let area = symbol(&shard, "Geo.area");
     assert_eq!(area.kind, i32::from(SymbolKind::Function));
     assert_eq!(area.doc_markdown, "Doc of area.");
@@ -82,10 +85,7 @@ fn rejects_bad_input() {
         "{malformed}"
     );
     let not_object = convert("[]", "geo").unwrap_err();
-    assert!(matches!(
-        not_object,
-        JuliaExtractError::NotObject { .. }
-    ));
+    assert!(matches!(not_object, JuliaExtractError::NotObject { .. }));
     assert_eq!(not_object.to_string(), "Documenter JSON is not an object");
     let wrong = json!({"format": 2u64, "julia": "1", "documenter": "1", "objects": []}).to_string();
     let unsupported = convert(&wrong, "geo").unwrap_err();
@@ -104,18 +104,12 @@ fn rejects_bad_input() {
         "Documenter JSON lists no public Julia API of package 'geo'"
     );
     let invalid = convert(&document(base()), "a b").unwrap_err();
-    assert!(matches!(
-        invalid,
-        JuliaExtractError::InvalidPackage { .. }
-    ));
+    assert!(matches!(invalid, JuliaExtractError::InvalidPackage { .. }));
     assert_eq!(invalid.to_string(), "invalid package 'a b'");
     let mut objects = base();
     objects[0]["kind"] = json!("weird");
     let unknown = convert(&document(objects), "geo").unwrap_err();
-    assert!(matches!(
-        unknown,
-        JuliaExtractError::UnknownKind { .. }
-    ));
+    assert!(matches!(unknown, JuliaExtractError::UnknownKind { .. }));
     assert_eq!(
         unknown.to_string(),
         "Documenter JSON object 0 has unknown kind 'weird'"

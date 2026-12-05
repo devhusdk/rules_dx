@@ -2306,7 +2306,10 @@ fn pnpm_missing_entry_and_missing_package_fail() {
     assert!(err.contains("missing package entry for 'foo'"), "{err}");
     let (bar_code, _, bar_err) = pnpm_check(r#"{"dependencies":{"bar":"^1.0.0"}}"#, lock);
     assert_eq!(bar_code, 1);
-    assert!(bar_err.contains("missing lock entry for 'bar'"), "{bar_err}");
+    assert!(
+        bar_err.contains("missing lock entry for 'bar'"),
+        "{bar_err}"
+    );
 }
 
 #[test]
@@ -3184,7 +3187,10 @@ fn typed_errors_keep_display_and_source_chain() {
     let bad = dir.path().join("bad.toml");
     write_file(&bad, "not = [valid");
     let bad_err = parse_rust_manifest(&bad).expect_err("bad toml");
-    assert!(bad_err.to_string().contains("unreadable manifest"), "{bad_err}");
+    assert!(
+        bad_err.to_string().contains("unreadable manifest"),
+        "{bad_err}"
+    );
     assert!(Error::source(&bad_err).is_some(), "chains toml cause");
 }
 

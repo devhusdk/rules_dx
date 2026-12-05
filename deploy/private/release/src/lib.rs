@@ -329,9 +329,7 @@ impl core::error::Error for ReleaseError {
             Self::Ledger(source) => Some(source),
             Self::Publish(source) => Some(source),
             Self::Io { source, .. } => Some(source),
-            Self::NoWorkspace { .. } | Self::MissingFlag { .. } | Self::BadApprove => {
-                None
-            }
+            Self::NoWorkspace { .. } | Self::MissingFlag { .. } | Self::BadApprove => None,
         }
     }
 }
@@ -431,9 +429,7 @@ impl core::error::Error for SbomError {
             Self::Spdx(source) => Some(source),
             Self::Provenance(source) => Some(source),
             Self::Io(source) => Some(source),
-            Self::Basename { .. }
-            | Self::LockKind { .. }
-            | Self::Builder { .. } => None,
+            Self::Basename { .. } | Self::LockKind { .. } | Self::Builder { .. } => None,
         }
     }
 }

@@ -619,13 +619,19 @@ mod tests {
             let text = raw.to_string_lossy().into_owned();
             let (_, sentinel) = text.split_once(':').expect("mode:path");
             // SAFETY: this child runs only this test, so no other thread reads the environment.
-            unsafe { env::set_var("NO_COLOR", ""); }
+            unsafe {
+                env::set_var("NO_COLOR", "");
+            }
             assert!(!no_color_present(), "an empty NO_COLOR is ignored");
             // SAFETY: this child runs only this test, so no other thread reads the environment.
-            unsafe { env::set_var("NO_COLOR", "1"); }
+            unsafe {
+                env::set_var("NO_COLOR", "1");
+            }
             assert!(no_color_present(), "a non-empty NO_COLOR counts");
             // SAFETY: this child runs only this test, so no other thread reads the environment.
-            unsafe { env::remove_var("NO_COLOR"); }
+            unsafe {
+                env::remove_var("NO_COLOR");
+            }
             assert!(!no_color_present(), "removing NO_COLOR restores absence");
             fs::write(sentinel, b"ok").expect("sentinel");
             return;

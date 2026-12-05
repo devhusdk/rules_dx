@@ -5,18 +5,18 @@ ignore = [
   "COM812", # formatter conflict
   "COM819", # formatter conflict
   "CPY001", # preview
-  "D203", # contradicting pair with D211
-  "D213", # contradicting pair with D212
-  "D206", # formatter conflict
-  "D300", # formatter conflict
+  "D203",   # contradicting pair with D211
+  "D213",   # contradicting pair with D212
+  "D206",   # formatter conflict
+  "D300",   # formatter conflict
   "INP001", # project input: namespace packages depend on the project layout
-  "Q000", # formatter conflict
-  "Q001", # formatter conflict
-  "Q002", # formatter conflict
-  "Q003", # formatter conflict
-  "Q004", # formatter conflict
-  "S603", # project input: whether an argv is trusted depends on where its values come from
-  "W191", # formatter conflict
+  "Q000",   # formatter conflict
+  "Q001",   # formatter conflict
+  "Q002",   # formatter conflict
+  "Q003",   # formatter conflict
+  "Q004",   # formatter conflict
+  "S603",   # project input: whether an argv is trusted depends on where its values come from
+  "W191",   # formatter conflict
 ]
 preview = false
 

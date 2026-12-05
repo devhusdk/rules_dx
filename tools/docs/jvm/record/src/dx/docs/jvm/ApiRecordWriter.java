@@ -35,8 +35,10 @@ public final class ApiRecordWriter {
   public static final class Param {
     /** The parameter name. */
     public final String name;
+
     /** The erased type as written in the signature. */
     public final String type;
+
     /** The parameter's doc, or empty. */
     public final String doc;
 
@@ -52,6 +54,7 @@ public final class ApiRecordWriter {
   public static final class Returns {
     /** The return type as written in the signature. */
     public final String type;
+
     /** The return value's doc, or empty. */
     public final String doc;
 
@@ -68,26 +71,37 @@ public final class ApiRecordWriter {
   public static final class Symbol {
     /** The qualified name. */
     public final String qualified;
+
     /** The erased parameter types, or null. */
     public final List<String> overload;
+
     /** The kind, such as class or method. */
     public final String kind;
+
     /** The signature as written in the source. */
     public final String signature;
+
     /** The Markdown doc. */
     public final String doc;
+
     /** The documented parameters, or null. */
     public final List<Param> params;
+
     /** The documented return value, or null. */
     public final Returns returns;
+
     /** The source file path. */
     public final String file;
+
     /** The one-based source line. */
     public final int line;
+
     /** The qualified owner, or null. */
     public final String memberOf;
+
     /** The supertypes this type implements. */
     public final List<String> implementsTypes;
+
     /** The erased receiver type, or null. */
     public final String receiver;
 
@@ -177,19 +191,7 @@ public final class ApiRecordWriter {
 
   private static final Map<Character, String> NAMED_ESCAPES =
       Map.of(
-          '"',
-          "\\\"",
-          '\\',
-          "\\\\",
-          '\n',
-          "\\n",
-          '\r',
-          "\\r",
-          '\t',
-          "\\t",
-          '\b',
-          "\\b",
-          '\f',
+          '"', "\\\"", '\\', "\\\\", '\n', "\\n", '\r', "\\r", '\t', "\\t", '\b', "\\b", '\f',
           "\\f");
 
   private ApiRecordWriter() {}

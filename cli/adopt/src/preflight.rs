@@ -554,7 +554,8 @@ mod tests {
         let module = ModuleFile::parse(&text).expect("MODULE.bazel parses");
         let mut expected: Vec<(String, String)> = Vec::new();
         for call in module.calls_named("bazel_dep") {
-            if matches!(call.arg("dev_dependency"), Some(&Value::Ident(ref ident)) if ident == "True") {
+            if matches!(call.arg("dev_dependency"), Some(&Value::Ident(ref ident)) if ident == "True")
+            {
                 continue;
             }
             expected.push((

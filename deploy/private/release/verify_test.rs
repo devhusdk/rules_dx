@@ -261,10 +261,7 @@ mod tests {
         let zeros = "0".repeat(64);
         let error = bcr_candidate_error(&text, "rules_dx", CANDIDATE_VERSION, &zeros)
             .expect_err("a replaced archive for one version must not pass");
-        assert!(matches!(
-            error,
-            BcrError::IntegrityMismatch { .. }
-        ));
+        assert!(matches!(error, BcrError::IntegrityMismatch { .. }));
         assert!(
             error.to_string().contains("integrity mismatch"),
             "got {error}"

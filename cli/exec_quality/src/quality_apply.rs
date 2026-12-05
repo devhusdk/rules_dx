@@ -1,3 +1,4 @@
+use alloc::collections::BTreeMap;
 use dx_apply::FileSystem;
 use dx_exec_core::common::{
     FileChange, REASON_INCOMPLETE_COLLECTION, REASON_INVALID_EDITS, REASON_OUTSIDE_SCOPE,
@@ -7,7 +8,6 @@ use dx_exec_core::common::{
 use dx_output::{DiagnosticEvent, Threshold, meets_threshold};
 use dx_path::workspace;
 use dx_plan::resolve::path_in_filter;
-use alloc::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -196,8 +196,8 @@ pub(crate) fn project_status(
 #[cfg(test)]
 mod status_tests {
     use super::{project_status, terminal_on_disk};
-    use dx_output::{DiagnosticEvent, Severity, Snapshot, Threshold};
     use alloc::collections::BTreeMap;
+    use dx_output::{DiagnosticEvent, Severity, Snapshot, Threshold};
 
     fn event(snapshot: Snapshot, fixable: bool) -> DiagnosticEvent {
         event_with(snapshot, fixable, "m")

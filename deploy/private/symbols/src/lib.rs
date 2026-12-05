@@ -288,34 +288,15 @@ impl Error for SymbolsError {
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
-            Self::Corrupt {
-                ref source,
-                ..
-            }
-            | Self::Unreadable {
-                ref source,
-                ..
-            } => Some(source),
-            Self::DsymUnreadable {
-                ref source,
-                ..
-            } => Some(source),
+            Self::Corrupt { ref source, .. } | Self::Unreadable { ref source, .. } => Some(source),
+            Self::DsymUnreadable { ref source, .. } => Some(source),
             Self::Io(ref source) => Some(source),
-            Self::DwarfOutsideBundle {
-                ref source,
-                ..
-            } => Some(source),
+            Self::DwarfOutsideBundle { ref source, .. } => Some(source),
             Self::AgeMismatch { .. }
-            | Self::ArchMismatch {
-                ..
-            }
+            | Self::ArchMismatch { .. }
             | Self::BadHeader { .. }
-            | Self::BuildIdMismatch {
-                ..
-            }
-            | Self::DwarfCount {
-                ..
-            }
+            | Self::BuildIdMismatch { .. }
+            | Self::DwarfCount { .. }
             | Self::GuidMismatch { .. }
             | Self::MachineMismatch { .. }
             | Self::NoBuildId { .. }

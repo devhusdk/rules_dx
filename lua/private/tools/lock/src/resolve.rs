@@ -184,11 +184,7 @@ fn parse_need(raw: &str) -> Result<Need, String> {
             ("=", Op::Eq),
         ]
         .iter()
-        .find_map(|&(text, op)| {
-            piece
-                .strip_prefix(text)
-                .map(|version| (op, version.trim()))
-        })
+        .find_map(|&(text, op)| piece.strip_prefix(text).map(|version| (op, version.trim())))
         .unwrap_or((Op::Eq, piece));
         if version.is_empty() {
             return Err(format!("{entry:?} has a bound without a version"));
@@ -489,9 +485,8 @@ impl Resolver for Lua<'_> {
                 );
             }
             let mut releases = self.releases(index.as_ref().unwrap_or(&Json::Null), &need.name)?;
-            releases.retain(|&(ref version, _)| {
-                need.bounds.iter().all(|bound| bound.allows(version))
-            });
+            releases
+                .retain(|&(ref version, _)| need.bounds.iter().all(|bound| bound.allows(version)));
             releases.sort_by(|left, right| left.0.full_cmp(&right.0));
             let (_, version) = releases.pop().ok_or_else(|| {
                 Error::new(format!(

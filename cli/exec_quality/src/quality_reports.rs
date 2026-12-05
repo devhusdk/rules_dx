@@ -329,10 +329,7 @@ mod tests {
         fs::write(workspace.path().join("a.py"), "other\n").expect("write");
         let status = [finding(Snapshot::Terminal, 0)];
         let (_, result) = load_snapshots(workspace.path(), &collected(), &BTreeMap::new(), &status);
-        assert!(matches!(
-            result,
-            Err(ReportError::MissingSnapshot { .. })
-        ));
+        assert!(matches!(result, Err(ReportError::MissingSnapshot { .. })));
     }
 
     #[test]
@@ -343,9 +340,6 @@ mod tests {
         collected.original_digests.clear();
         let status = [finding(Snapshot::Initial, 9)];
         let (_, result) = load_snapshots(workspace.path(), &collected, &sources(), &status);
-        assert!(matches!(
-            result,
-            Err(ReportError::MissingSnapshot { .. })
-        ));
+        assert!(matches!(result, Err(ReportError::MissingSnapshot { .. })));
     }
 }

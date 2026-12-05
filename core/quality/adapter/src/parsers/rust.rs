@@ -340,8 +340,7 @@ mod tests {
     #[test]
     fn clippy_places_backslash_paths_on_the_checked_file() {
         let lint = CLIPPY_LINT.replace("/s/len.rs", r"src\\len.rs");
-        let findings =
-            parse_clippy(lint.as_bytes(), Some(0i32), &["src/len.rs"]).expect("parsed");
+        let findings = parse_clippy(lint.as_bytes(), Some(0i32), &["src/len.rs"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "src/len.rs");
         assert_eq!(findings[0].finding.suggestions.len(), 1);

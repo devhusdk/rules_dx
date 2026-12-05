@@ -104,9 +104,7 @@ mod tests {
     fn spdx_collects_lock_flags() {
         let go_manifest = Ecosystem::Go.manifest_name();
         let Ok(Invocation::Spdx {
-            inventory,
-            locks,
-            ..
+            inventory, locks, ..
         }) = parse(&argv_of(&[
             PROG,
             "spdx",
@@ -181,10 +179,7 @@ mod tests {
                 runtimes: None,
             })
         );
-        let Ok(Invocation::Notice {
-            texts,
-            ..
-        }) = parse(&argv_of(&[
+        let Ok(Invocation::Notice { texts, .. }) = parse(&argv_of(&[
             PROG,
             "notice",
             "manifest",
@@ -192,8 +187,7 @@ mod tests {
             "//demo:root",
             "a.txt",
             "b.txt",
-        ]))
-        else {
+        ])) else {
             panic!("multi-text notice argv parses");
         };
         assert_eq!(texts, vec![PathBuf::from("a.txt"), PathBuf::from("b.txt")]);
@@ -527,26 +521,11 @@ enum Invocation {
 impl Invocation {
     fn dst(&self) -> &Path {
         match *self {
-            Self::Spdx {
-                ref dst,
-                ..
-            }
-            | Self::Provenance {
-                ref dst,
-                ..
-            }
-            | Self::BcrSource {
-                ref dst,
-                ..
-            }
-            | Self::Notice {
-                ref dst,
-                ..
-            }
-            | Self::Inventory {
-                ref dst,
-                ..
-            } => dst,
+            Self::Spdx { ref dst, .. }
+            | Self::Provenance { ref dst, .. }
+            | Self::BcrSource { ref dst, .. }
+            | Self::Notice { ref dst, .. }
+            | Self::Inventory { ref dst, .. } => dst,
         }
     }
 }

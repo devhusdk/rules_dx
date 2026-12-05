@@ -284,9 +284,9 @@ TEST(StatusName, NamesEveryStatus) {
 }
 
 TEST(CallError, NamesTheCall) {
-  EXPECT_EQ(CallError("cudaGetDeviceCount",
-                      {"cudaErrorNoDevice", kNoDeviceStatus}),
-            "cudaGetDeviceCount: cudaErrorNoDevice");
+  EXPECT_EQ(
+      CallError("cudaGetDeviceCount", {"cudaErrorNoDevice", kNoDeviceStatus}),
+      "cudaGetDeviceCount: cudaErrorNoDevice");
 }
 
 TEST(CallError, FallsBackToTheCodeForANullName) {

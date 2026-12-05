@@ -118,7 +118,10 @@ pub fn parse_checkmake(
         } else {
             Err(ParseError::shape(
                 TOOL,
-                format!("exit 1 with no diagnostics (stderr: {})", stderr_text.trim()),
+                format!(
+                    "exit 1 with no diagnostics (stderr: {})",
+                    stderr_text.trim()
+                ),
             ))
         };
     }
@@ -264,10 +267,7 @@ mod tests {
             Some(CFG),
         )
         .expect_err("unknown file");
-        assert!(
-            matches!(err, ParseError::UnknownFile { .. }),
-            "{err}"
-        );
+        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
     }
 
     #[test]

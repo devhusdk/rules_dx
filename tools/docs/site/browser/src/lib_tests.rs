@@ -175,10 +175,7 @@ fn a_browser_that_exits_at_launch_fails_with_its_log() {
     let Err(error) = Browser::start(&firefox, &profile) else {
         panic!("a browser that exits must not start");
     };
-    assert!(
-        matches!(error, BrowserError::Exited { .. }),
-        "{error:?}"
-    );
+    assert!(matches!(error, BrowserError::Exited { .. }), "{error:?}");
     let message = error.to_string();
     assert!(message.contains("exited"), "{message}");
     assert!(

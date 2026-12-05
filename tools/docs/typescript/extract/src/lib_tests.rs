@@ -329,7 +329,10 @@ fn a_wrong_or_missing_schema_version_fails() {
     let mut document: Value = serde_json::from_str(&project(json!([scale()]))).expect("json");
     document["schemaVersion"] = json!("3.0");
     let wrong_version = convert(&document.to_string(), &settings()).expect_err("wrong version");
-    assert!(wrong_version.contains("schemaVersion '3.0'"), "{wrong_version}");
+    assert!(
+        wrong_version.contains("schemaVersion '3.0'"),
+        "{wrong_version}"
+    );
     document["schemaVersion"] = json!("1.0");
     let old_version = convert(&document.to_string(), &settings()).expect_err("old version");
     assert!(old_version.contains("schemaVersion '1.0'"), "{old_version}");
@@ -340,14 +343,18 @@ fn a_wrong_or_missing_schema_version_fails() {
         .expect("object")
         .remove("schemaVersion");
     let missing_version = convert(&document.to_string(), &settings()).expect_err("no version");
-    assert!(missing_version.contains("no schemaVersion"), "{missing_version}");
+    assert!(
+        missing_version.contains("no schemaVersion"),
+        "{missing_version}"
+    );
 }
 
 #[test]
 fn malformed_and_empty_extractions_fail() {
     let malformed = convert("{not json", &settings()).expect_err("malformed");
     assert!(malformed.contains("malformed"), "{malformed}");
-    let not_project = convert("{\"variant\": \"declaration\"}", &settings()).expect_err("not a project");
+    let not_project =
+        convert("{\"variant\": \"declaration\"}", &settings()).expect_err("not a project");
     assert!(not_project.contains("not a project"), "{not_project}");
     let empty = convert(&project(json!([])), &settings()).expect_err("empty");
     assert!(empty.contains("no public symbols"), "{empty}");
@@ -355,7 +362,8 @@ fn malformed_and_empty_extractions_fail() {
 
 #[test]
 fn unsupported_kinds_and_unsafe_sources_fail() {
-    let odd = json!({"id": 1_i32, "name": "x", "variant": "declaration", "kind": 8192_i32, "flags": {}});
+    let odd =
+        json!({"id": 1_i32, "name": "x", "variant": "declaration", "kind": 8192_i32, "flags": {}});
     let unsupported = convert(&project(json!([odd])), &settings()).expect_err("unsupported kind");
     assert!(
         unsupported.contains("unsupported TypeDoc reflection kind 8192"),
@@ -363,7 +371,8 @@ fn unsupported_kinds_and_unsafe_sources_fail() {
     );
     let mut escaping = scale();
     escaping["signatures"][0]["sources"] = source("../outside.ts", 1);
-    let escaping_error = convert(&project(json!([escaping])), &settings()).expect_err("escaping source");
+    let escaping_error =
+        convert(&project(json!([escaping])), &settings()).expect_err("escaping source");
     assert!(escaping_error.contains("invalid IR"), "{escaping_error}");
 }
 
@@ -505,7 +514,10 @@ fn unsupported_types_fail() {
         "{unknown_kind}"
     );
     let missing_field = render_type(&json!({"type": "array"})).expect_err("missing field");
-    assert!(missing_field.contains("no 'elementType'"), "{missing_field}");
+    assert!(
+        missing_field.contains("no 'elementType'"),
+        "{missing_field}"
+    );
 }
 
 #[test]

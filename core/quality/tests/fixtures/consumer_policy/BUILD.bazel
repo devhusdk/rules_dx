@@ -351,12 +351,12 @@ filegroup(
     name = "terraform_module",
     srcs = [
         "terraform_module/main.tf",
-        "terraform_module/variables.tf",
         "terraform_module/modules/child/main.tf",
         "terraform_module/modules/child/outputs.tf",
         "terraform_module/modules/child/variables.tf",
         "terraform_module/outputs.tf",
         "terraform_module/terraform.tfvars",
+        "terraform_module/variables.tf",
     ],
     visibility = ["//core/quality/testdata:__pkg__"],
 )

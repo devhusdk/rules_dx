@@ -65,9 +65,7 @@ fn parses_library_archives_and_stubs() {
     .unwrap();
     match request.step {
         Step::Library {
-            stubs,
-            archives,
-            ..
+            stubs, archives, ..
         } => {
             assert_eq!(stubs.as_deref(), Some("out/libp_stubs.a"));
             assert_eq!(

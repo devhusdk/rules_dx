@@ -543,7 +543,11 @@ fn archive(members: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let linker = [("/", vec![0u8; 4]), ("/", vec![0u8; 4]), ("//", Vec::new())];
     for &(name, ref data) in linker.iter().chain(members.iter()) {
         out.extend_from_slice(
-            format!("{name:<16}{:<12}{:<6}{:<6}{:<8}", 0_i32, 0_i32, 0_i32, 0_i32).as_bytes(),
+            format!(
+                "{name:<16}{:<12}{:<6}{:<6}{:<8}",
+                0_i32, 0_i32, 0_i32, 0_i32
+            )
+            .as_bytes(),
         );
         out.extend_from_slice(format!("{:<10}`\n", data.len()).as_bytes());
         out.extend_from_slice(data);

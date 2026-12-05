@@ -1,6 +1,7 @@
 use crate::compiler_stderr;
 use crate::rustc_stderr::{self, ActionDiagnostic};
 use crate::skipped_targets::language_in_message;
+use core::fmt;
 use dx_bep::Foreign;
 use dx_bep::{BuildFailure, FailureStage, StderrRef, collect_build_failures};
 use dx_exec_core::common::{CODE_BUILD_EVENTS_INCOMPLETE, emit_built};
@@ -9,7 +10,6 @@ use dx_output::{
     build_failure_event, notice_event,
 };
 use std::collections::HashMap;
-use core::fmt;
 use std::fs::File;
 use std::io::{BufReader, Read as _, Write};
 use std::path::Path;

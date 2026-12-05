@@ -116,8 +116,8 @@ pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_adopt::{DX_VERSION, MODULE_VERSION};
     use crate::adopt::test_support::{Truncated, env, invocation, run};
+    use dx_adopt::{DX_VERSION, MODULE_VERSION};
     use std::fs;
 
     #[test]

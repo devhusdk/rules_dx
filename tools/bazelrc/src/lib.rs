@@ -240,7 +240,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 12] = [
+const RESOURCE_FLAGS: [Flag; 14] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -276,6 +276,14 @@ const RESOURCE_FLAGS: [Flag; 12] = [
     (
         "common --experimental_disk_cache_gc_max_size=20G",
         "Keep the disk cache under 20 GB.",
+    ),
+    (
+        "common --experimental_repository_cache_gc_max_size=40G",
+        "Keep the repository cache downloads under 40 GB.",
+    ),
+    (
+        "common --experimental_repository_cache_gc_max_age=30d",
+        "Drop repository cache downloads unused for 30 days.",
     ),
     (
         "common --repo_contents_cache_gc_max_age=3d",

@@ -17,6 +17,7 @@ use quality_adapter::parsers::tombi::parse_tombi;
 use quality_adapter::parsers::vale::parse_vale;
 
 use super::check::{CheckCall, ToolDef};
+use super::split::SplitCheck;
 use super::{
     Path, PathBuf, RealBackend, RealTool, RunnerError, TOMBI_REPORT_REL, execution, missing_base,
     parsed, reanchor,
@@ -605,5 +606,28 @@ pub(super) const TOOLS: &[ToolDef] = &[
             }
             Ok(findings)
         },
+    },
+];
+
+pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: false,
+        id: "taplo",
+        invocation: Some(|input| {
+            Ok(taplo_check_invocation(
+                &input.tool.binary,
+                input.capability,
+                input.refs,
+                input.config,
+                input.scratch_root,
+            ))
+        }),
+        per_file_on_failure: |capability| capability == "format",
+    },
+    SplitCheck {
+        each_file: false,
+        id: "vale",
+        invocation: Some(|input| vale_check_invocation(input.tool, input.refs, input.config)),
+        per_file_on_failure: |_| false,
     },
 ];

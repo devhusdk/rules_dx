@@ -1,4 +1,5 @@
 use super::check::{CheckCall, ToolDef};
+use super::split::{SplitCheck, required_config};
 use super::{Invocation, Path, RealBackend, RunnerError, commands, execution, parsed};
 use quality_adapter::parsers::hlint::parse_hlint;
 use quality_adapter::parsers::jsonnet_lint::parse_jsonnet_lint;
@@ -136,5 +137,44 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 parse_typstyle(&out.stdout, &out.stderr, out.code, &strs, &cwd),
             )
         },
+    },
+];
+
+pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: false,
+        id: "hlint",
+        invocation: Some(|input| {
+            Ok(commands::hlint_check(
+                &input.tool.binary,
+                input.refs,
+                required_config(input, "hlint")?,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "jsonnet_lint",
+        invocation: Some(|input| Ok(commands::jsonnet_lint_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "jsonnetfmt",
+        invocation: Some(|input| Ok(commands::jsonnetfmt_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "typstyle",
+        invocation: Some(|input| Ok(commands::typstyle_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "xml_check",
+        invocation: Some(|input| Ok(commands::xml_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
     },
 ];

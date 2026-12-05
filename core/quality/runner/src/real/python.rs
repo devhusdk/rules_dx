@@ -6,6 +6,7 @@ use quality_adapter::parsers::ruff::{parse_ruff, parse_ruff_format};
 use quality_adapter::parsers::ty::parse_ty;
 
 use super::check::{CheckCall, ToolDef};
+use super::split::SplitCheck;
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, parsed, reanchor,
 };
@@ -271,3 +272,43 @@ impl RealBackend {
         Ok(notebooks)
     }
 }
+
+pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: false,
+        id: "notebook_outputs",
+        invocation: Some(|input| {
+            Ok(commands::notebook_outputs_check(
+                &input.tool.binary,
+                input.refs,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "pydoclint",
+        invocation: Some(|input| {
+            Ok(commands::pydoclint_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "ruff",
+        invocation: Some(|input| {
+            Ok(ruff_check_invocation(
+                input.tool,
+                input.capability == "format",
+                input.refs,
+                input.config,
+                Some(input.dirs),
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+];

@@ -24,6 +24,7 @@ use quality_adapter::{commands, dockerfile_guard};
 
 use super::check::{CheckCall, ToolDef, in_file, real_launcher};
 use super::single_run::paths;
+use super::split::SplitCheck;
 use super::{
     JULIALINT_SHIPPED, PKL_LSP_HOME_REL, Path, PathBuf, RealBackend, RealTool, RunnerError,
     execution, missing_base, parsed, with_stderr,
@@ -809,3 +810,36 @@ fn lint_family(
         backend.check_file_family_delegated(tool_id, tool, pairs)
     }
 }
+
+pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: true,
+        id: "ormolu",
+        invocation: Some(|input| Ok(commands::ormolu_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "selene",
+        invocation: Some(|input| {
+            Ok(commands::selene_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "stylua",
+        invocation: Some(|input| {
+            Ok(commands::stylua_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+];

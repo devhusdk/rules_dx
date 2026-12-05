@@ -36,6 +36,7 @@ use quality_adapter::parsers::{jvm_unused_deps, rust_unused_deps};
 use quality_result::proto::{BuildDep, Diagnostic, Severity};
 
 use super::check::ToolDef;
+use super::split::SplitCheck;
 use super::{PathBuf, RealBackend, RealTool, RunnerError, execution, parsed, reanchor};
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -1092,3 +1093,10 @@ fn is_unit_report(bytes: &[u8]) -> bool {
             .is_some_and(|map| !map.contains_key("code"))
     })
 }
+
+pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[SplitCheck {
+    each_file: false,
+    id: "clippy",
+    invocation: None,
+    per_file_on_failure: |_| false,
+}];

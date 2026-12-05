@@ -30,6 +30,7 @@ use quality_adapter::{
 };
 
 use super::check::{ToolDef, group_by_parent, without_scratch_url};
+use super::split::SplitCheck;
 use super::{
     Path, PathBuf, RealBackend, RealTool, RunnerError, config_lines, deadnix_reports,
     dependency_failure, execution, lychee_online, parsed, reanchor, staging,
@@ -944,3 +945,88 @@ fn scan_bicep(
     }
     Ok(findings)
 }
+
+pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: false,
+        id: "actionlint",
+        invocation: Some(|input| Ok(commands::actionlint_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "deadnix",
+        invocation: Some(|input| {
+            let (lambda_arg, lambda_pattern_names) = deadnix_reports(input.tool)?;
+            Ok(commands::deadnix_check(
+                &input.tool.binary,
+                input.refs,
+                lambda_arg,
+                lambda_pattern_names,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "keep_sorted",
+        invocation: Some(|input| Ok(commands::keep_sorted_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "lychee",
+        invocation: Some(|input| {
+            Ok(commands::lychee_check(
+                &input.tool.binary,
+                input.refs,
+                input.scratch_root,
+                lychee_online(input.tool),
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "nixfmt",
+        invocation: Some(|input| Ok(commands::nixfmt_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "shfmt",
+        invocation: Some(|input| Ok(commands::shfmt_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "typos",
+        invocation: Some(|input| {
+            Ok(commands::typos_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "yamlfmt",
+        invocation: Some(|input| {
+            Ok(yamlfmt_check_invocation(
+                input.tool,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "zizmor",
+        invocation: Some(|input| zizmor_check_invocation(input.tool, input.refs, input.config)),
+        per_file_on_failure: |_| false,
+    },
+];

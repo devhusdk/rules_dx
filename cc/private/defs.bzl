@@ -278,7 +278,8 @@ def cc_library(name, srcs = None, hdrs = None, visibility = None, **kwargs):
 
 def cc_objc_library(name, visibility = None, **kwargs):
     """The upstream objc_library under the caller's name, so rules_apple and rules_swift see it unchanged."""
-    _objc_library(name = name, visibility = visibility, **kwargs)
+    rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
+    _objc_library(name = name, visibility = visibility, **dx_append_flags(rest, "features", flag))
 
 def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over cc_binary."""

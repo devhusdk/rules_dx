@@ -68,7 +68,7 @@
 //config:tool_notebook_outputs label_flag "@dx_prebuilt//:quality_notebook"
 //config:tool_opa label_flag "@dx_tools//:opa"
 //config:tool_ormolu label_flag "//haskell/private/tools/ormolu/bin"
-//config:tool_perlcritic label_flag ":no_perlcritic"
+//config:tool_perlcritic label_flag "//perl/private/tools:perlcritic"
 //config:tool_perltidy label_flag ":no_perltidy"
 //config:tool_phpcs label_flag "//php/private/tools:phpcs"
 //config:tool_phpstan label_flag "//php/private/tools:phpstan"

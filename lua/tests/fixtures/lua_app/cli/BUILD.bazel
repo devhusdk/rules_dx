@@ -18,6 +18,7 @@ lua_binary(
     data = ["//lua/tests/fixtures/lua_app/catalog:units"],
     env = {"UNITS": "$(rlocationpath //lua/tests/fixtures/lua_app/catalog:units)"},
     main = "main.lua",
+    visibility = ["//core/quality:__pkg__"],
     deps = [
         "//lua/tests/fixtures/lua_app/catalog",
         "//lua/tests/fixtures/lua_app/report",

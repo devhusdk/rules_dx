@@ -6,7 +6,8 @@ local runfiles = require("runfiles")
 local USAGE = "usage: units [report | --dump | get NAME]"
 
 local function fail(code, message)
-	io.stderr:write(message, "\n")
+	local stderr = io.stderr
+	stderr:write(message, "\n")
 	os.exit(code)
 end
 

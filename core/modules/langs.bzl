@@ -2421,6 +2421,17 @@ LANGS = json.decode("""{
       "classes": [
         "lua"
       ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "selene",
+          "typos"
+        ],
+        "typecheck": [
+          "luals"
+        ]
+      },
       "file_extensions": [
         ".lua"
       ]
@@ -2762,6 +2773,15 @@ LANGS = json.decode("""{
       "classes": [
         "perl"
       ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "perlcritic",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".pl",
         ".pm"
@@ -3086,8 +3106,11 @@ LANGS = json.decode("""{
       ],
       "defaults": {
         "audit": [],
-        "format": [],
+        "format": [
+          "psscriptanalyzer"
+        ],
         "lint": [
+          "psscriptanalyzer",
           "typos"
         ],
         "typecheck": []

@@ -2,6 +2,7 @@ package Report;
 
 use strict;
 use warnings;
+use English qw(-no_match_vars);
 
 use Runfiles;
 use Text::CSV;
@@ -15,19 +16,19 @@ sub units_table {
     die "error: cannot locate $UNITS_CSV in runfiles\n" unless defined $path;
     my $csv = Text::CSV->new( { binary => 1, auto_diag => 1 } );
     open my $fh, '<:encoding(UTF-8)', $path
-      or die "error: cannot open $path: $!\n";
+      or die "error: cannot open $path: $OS_ERROR\n";
     $csv->header($fh);
     my %table;
     while ( my $row = $csv->getline_hr($fh) ) {
         $table{ $row->{unit} } = $row->{units};
     }
-    close $fh;
+    close $fh or die "error: cannot close $path: $OS_ERROR\n";
     return \%table;
 }
 
 sub quantity {
     my ( $table, $count, $unit ) = @_;
-    die "error: $count is not a whole number\n" if $count !~ /\A[0-9]+\z/;
+    die "error: $count is not a whole number\n" if $count !~ /\A\d+\z/a;
     my $per = $table->{ $unit // 'each' };
     die "error: unknown unit: $unit\n" if !defined $per;
     return $count * $per;

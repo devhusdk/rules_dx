@@ -1,5 +1,8 @@
+package main;
+
 use strict;
 use warnings;
+use English qw(-no_match_vars);
 
 use Test::More tests => 5;
 use DxProbe;
@@ -18,8 +21,8 @@ like(
 
 SKIP: {
     skip 'Strawberry perl pins its own version on Windows', 1
-      if $^O eq 'MSWin32';
-    like( DxProbe::version(), qr/\A5\.\d+\./, 'runtime is perl 5' );
+      if $OSNAME eq 'MSWin32';
+    like( DxProbe::version(), qr/\A5[.]\d+[.]/, 'runtime is perl 5' );
 }
 
 my $module = $INC{'DxProbe.pm'};
@@ -32,3 +35,5 @@ is(
     "Hello from dx perl\n",
     'data.txt resolves through runfiles'
 );
+
+1;

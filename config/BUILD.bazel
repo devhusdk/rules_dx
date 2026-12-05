@@ -419,11 +419,9 @@ label_flag(
 
 label_flag(
     name = "tool_perlcritic",
-    build_setting_default = ":no_perlcritic",
+    build_setting_default = "//perl/private/tools:perlcritic",
     scope = "universal",
 )
-
-filegroup(name = "no_perlcritic")
 
 label_flag(
     name = "tool_perltidy",

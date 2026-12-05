@@ -5,6 +5,8 @@ lua_versions:
   - lua53
   - lua54
 globals:
+  package.searchers:
+    property: read-only
   coroutine.close:
     args:
       - type: any

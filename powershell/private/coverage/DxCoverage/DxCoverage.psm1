@@ -1,4 +1,11 @@
-function New-DxPesterConfiguration {
+function Get-DxPesterConfiguration {
+    <#
+    .SYNOPSIS
+        Builds the Pester configuration for the test files in -Path.
+    .DESCRIPTION
+        Turns on code coverage for the sources the target declares when COVERAGE_OUTPUT_FILE is set.
+    #>
+    [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         [string[]]$Path
@@ -46,6 +53,13 @@ function Get-DxRunfilesPath {
 }
 
 function Write-DxPesterCoverage {
+    <#
+    .SYNOPSIS
+        Writes the LCOV coverage of a Pester run to COVERAGE_OUTPUT_FILE.
+    .DESCRIPTION
+        Does nothing outside a coverage run or when the Pester result holds no coverage.
+    #>
+    [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         $Result
@@ -76,4 +90,4 @@ function Write-DxPesterCoverage {
     [System.IO.File]::WriteAllLines($env:COVERAGE_OUTPUT_FILE, $out)
 }
 
-Export-ModuleMember -Function New-DxPesterConfiguration, Write-DxPesterCoverage
+Export-ModuleMember -Function Get-DxPesterConfiguration, Write-DxPesterCoverage

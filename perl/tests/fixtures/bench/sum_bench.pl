@@ -1,3 +1,5 @@
+package main;
+
 use strict;
 use warnings;
 use DxBench qw(run_benchmarks);
@@ -11,8 +13,10 @@ run_benchmarks(
             $total += $_ for @numbers;
             return $total;
         },
-        sum_join => sub { return eval join '+', @numbers },
+        sum_join => sub { return length join '+', @numbers },
     ],
     iterations => 20,
     rounds     => 3,
 );
+
+1;

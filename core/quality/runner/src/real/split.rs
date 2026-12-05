@@ -1,306 +1,24 @@
-use super::config_tools::{yamlfmt_check_invocation, zizmor_check_invocation};
-use super::native::buildifier_check_invocation;
-use super::python::ruff_check_invocation;
 use super::real_fix::{FixFiles, split_fix};
-use super::web::{taplo_check_invocation, vale_check_invocation};
 use super::{
-    ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, cleaned, commands,
-    deadnix_reports, exec, execution, fresh_scratch, launcher_env, lychee_online,
-    reads_own_manifest, staging,
+    ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, cleaned, commands, exec,
+    execution, fresh_scratch, launcher_env, reads_own_manifest, staging,
 };
 use alloc::collections::{BTreeSet, VecDeque};
 use quality_exec::schema::{Command, FILE_DIRS, FILES, Fix, Run, SCRATCH, Stage};
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
-const SPLIT_CHECKS: &[SplitCheck] = &[
-    SplitCheck {
-        each_file: false,
-        id: "actionlint",
-        invocation: Some(|input| Ok(commands::actionlint_check(&input.tool.binary, input.refs))),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "buildifier",
-        invocation: Some(|input| Ok(buildifier_check_invocation(input.tool, input.refs))),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: true,
-        id: "chktex",
-        invocation: Some(|input| {
-            let [file] = input.refs else {
-                return Err(execution("chktex", "chktex checks one file per spawn".to_owned()));
-            };
-            Ok(commands::chktex_check(&input.tool.binary, file))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "clang_format",
-        invocation: Some(|input| {
-            Ok(commands::clang_format_check(
-                &input.tool.binary,
-                input.refs,
-                input.config,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "clippy",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "deadnix",
-        invocation: Some(|input| {
-            let (lambda_arg, lambda_pattern_names) = deadnix_reports(input.tool)?;
-            Ok(commands::deadnix_check(
-                &input.tool.binary,
-                input.refs,
-                lambda_arg,
-                lambda_pattern_names,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "dscanner",
-        invocation: Some(|input| {
-            Ok(commands::dscanner_check(
-                &input.tool.binary,
-                input.refs,
-                required_config(input, "dscanner")?,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "gersemi",
-        invocation: Some(|input| {
-            Ok(commands::gersemi_check(
-                &input.tool.binary,
-                input.refs,
-                required_config(input, "gersemi")?,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "hlint",
-        invocation: Some(|input| {
-            Ok(commands::hlint_check(
-                &input.tool.binary,
-                input.refs,
-                required_config(input, "hlint")?,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "jsonnet_lint",
-        invocation: Some(|input| Ok(commands::jsonnet_lint_check(&input.tool.binary, input.refs))),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "jsonnetfmt",
-        invocation: Some(|input| Ok(commands::jsonnetfmt_check(&input.tool.binary, input.refs))),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "keep_sorted",
-        invocation: Some(|input| Ok(commands::keep_sorted_check(&input.tool.binary, input.refs))),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "lychee",
-        invocation: Some(|input| {
-            Ok(commands::lychee_check(
-                &input.tool.binary,
-                input.refs,
-                input.scratch_root,
-                lychee_online(input.tool),
-                input.config,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "nixfmt",
-        invocation: Some(|input| Ok(commands::nixfmt_check(&input.tool.binary, input.refs))),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "notebook_outputs",
-        invocation: Some(|input| {
-            Ok(commands::notebook_outputs_check(
-                &input.tool.binary,
-                input.refs,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: true,
-        id: "ormolu",
-        invocation: Some(|input| Ok(commands::ormolu_check(&input.tool.binary, input.refs))),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "pydoclint",
-        invocation: Some(|input| {
-            Ok(commands::pydoclint_check(
-                &input.tool.binary,
-                input.refs,
-                input.config,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "ruff",
-        invocation: Some(|input| {
-            Ok(ruff_check_invocation(
-                input.tool,
-                input.capability == "format",
-                input.refs,
-                input.config,
-                Some(input.dirs),
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "rustfmt",
-        invocation: Some(|input| {
-            RealBackend::rustfmt_invocation(input.tool, input.refs, input.config, true)
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "selene",
-        invocation: Some(|input| {
-            Ok(commands::selene_check(
-                &input.tool.binary,
-                input.refs,
-                input.config,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "shfmt",
-        invocation: Some(|input| Ok(commands::shfmt_check(&input.tool.binary, input.refs))),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "stylua",
-        invocation: Some(|input| {
-            Ok(commands::stylua_check(
-                &input.tool.binary,
-                input.refs,
-                input.config,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "taplo",
-        invocation: Some(|input| {
-            Ok(taplo_check_invocation(
-                &input.tool.binary,
-                input.capability,
-                input.refs,
-                input.config,
-                input.scratch_root,
-            ))
-        }),
-        per_file_on_failure: |capability| capability == "format",
-    },
-    SplitCheck {
-        each_file: false,
-        id: "typos",
-        invocation: Some(|input| {
-            Ok(commands::typos_check(
-                &input.tool.binary,
-                input.refs,
-                input.config,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "typstyle",
-        invocation: Some(|input| Ok(commands::typstyle_check(&input.tool.binary, input.refs))),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "vale",
-        invocation: Some(|input| vale_check_invocation(input.tool, input.refs, input.config)),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "xml_check",
-        invocation: Some(|input| Ok(commands::xml_check(&input.tool.binary, input.refs))),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "yamlfmt",
-        invocation: Some(|input| {
-            Ok(yamlfmt_check_invocation(
-                input.tool,
-                input.refs,
-                input.config,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "zizmor",
-        invocation: Some(|input| {
-            zizmor_check_invocation(input.tool, input.refs, input.config)
-        }),
-        per_file_on_failure: |_| false,
-    },
-];
-
 /// What a split check row builds its invocation from: `refs` stands for the files of one spawn and `dirs` for their parent directories.
-struct CheckInput<'input> {
-    capability: &'input str,
-    config: Option<&'input Path>,
-    dirs: &'input str,
-    refs: &'input [&'input Path],
-    scratch_root: &'input Path,
-    tool: &'input RealTool,
+pub(super) struct CheckInput<'input> {
+    pub capability: &'input str,
+    pub config: Option<&'input Path>,
+    pub dirs: &'input str,
+    pub refs: &'input [&'input Path],
+    pub scratch_root: &'input Path,
+    pub tool: &'input RealTool,
 }
 
-fn required_config<'input>(
+pub(super) fn required_config<'input>(
     input: &CheckInput<'input>,
     tool_id: &str,
 ) -> Result<&'input Path, RunnerError> {
@@ -309,14 +27,14 @@ fn required_config<'input>(
         .ok_or_else(|| execution(tool_id, format!("{tool_id} needs a config path")))
 }
 
-type CheckInvocation = fn(&CheckInput<'_>) -> Result<Invocation, RunnerError>;
+pub(super) type CheckInvocation = fn(&CheckInput<'_>) -> Result<Invocation, RunnerError>;
 
 /// One tool the split engine plans; a row without an invocation spawns nothing and its parser reads upstream diagnostics.
-struct SplitCheck {
-    each_file: bool,
-    id: &'static str,
-    invocation: Option<CheckInvocation>,
-    per_file_on_failure: fn(&str) -> bool,
+pub(super) struct SplitCheck {
+    pub each_file: bool,
+    pub id: &'static str,
+    pub invocation: Option<CheckInvocation>,
+    pub per_file_on_failure: fn(&str) -> bool,
 }
 
 /// Answers tool spawns from an exec capture, in the order exec ran them.
@@ -432,14 +150,25 @@ impl Replay {
     }
 }
 
+pub(super) fn all_split_checks() -> impl Iterator<Item = &'static SplitCheck> {
+    super::config_tools::SPLIT_CHECKS
+        .iter()
+        .chain(super::delegated::SPLIT_CHECKS.iter())
+        .chain(super::native::SPLIT_CHECKS.iter())
+        .chain(super::python::SPLIT_CHECKS.iter())
+        .chain(super::scripting::SPLIT_CHECKS.iter())
+        .chain(super::single_run::SPLIT_CHECKS.iter())
+        .chain(super::web::SPLIT_CHECKS.iter())
+        .chain(core::iter::once(&super::rustfmt::SPLIT))
+}
+
 #[cfg(test)]
 pub(crate) fn split_tool_ids() -> impl Iterator<Item = &'static str> {
-    SPLIT_CHECKS.iter().map(|check| check.id)
+    all_split_checks().map(|check| check.id)
 }
 
 fn split_check(tool_id: &str, capability: &str) -> Result<&'static SplitCheck, RunnerError> {
-    SPLIT_CHECKS
-        .iter()
+    all_split_checks()
         .find(|check| check.id == tool_id && matches!(capability, "format" | "lint"))
         .ok_or_else(|| execution(tool_id, format!("{tool_id} has no split plan")))
 }

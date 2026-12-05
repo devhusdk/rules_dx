@@ -23,6 +23,7 @@ use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
 use quality_adapter::zig_guard;
 
 use super::check::{CheckCall, ToolDef, in_file};
+use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, commands, execution,
     fortran_free_form, hint_dir, parsed,
@@ -589,6 +590,65 @@ fn clamp_to_text(found: &mut FileFinding) {
         column: quality_adapter::column_width(body, encoding) + 1,
     };
 }
+
+pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: false,
+        id: "buildifier",
+        invocation: Some(|input| Ok(buildifier_check_invocation(input.tool, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: true,
+        id: "chktex",
+        invocation: Some(|input| {
+            let [file] = input.refs else {
+                return Err(execution(
+                    "chktex",
+                    "chktex checks one file per spawn".to_owned(),
+                ));
+            };
+            Ok(commands::chktex_check(&input.tool.binary, file))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "clang_format",
+        invocation: Some(|input| {
+            Ok(commands::clang_format_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "dscanner",
+        invocation: Some(|input| {
+            Ok(commands::dscanner_check(
+                &input.tool.binary,
+                input.refs,
+                required_config(input, "dscanner")?,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "gersemi",
+        invocation: Some(|input| {
+            Ok(commands::gersemi_check(
+                &input.tool.binary,
+                input.refs,
+                required_config(input, "gersemi")?,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+];
 
 #[cfg(test)]
 mod clamp_tests {

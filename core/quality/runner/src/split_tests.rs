@@ -971,3 +971,15 @@ fn every_tool_is_split_or_listed_as_full_runner_only() {
         assert!(crate::real::REAL_TOOLS.contains(id), "{id} is not a tool");
     }
 }
+
+#[test]
+fn no_two_modules_register_the_same_split_tool() {
+    let mut seen = std::collections::BTreeSet::new();
+    for id in crate::real::split_tool_ids() {
+        assert!(
+            seen.insert(id),
+            "{id} has a split row in more than one module"
+        );
+    }
+    assert!(!seen.is_empty(), "no split rows are registered");
+}

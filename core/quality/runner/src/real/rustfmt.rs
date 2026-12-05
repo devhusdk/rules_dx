@@ -6,6 +6,7 @@ use quality_adapter::parsers::rustfmt::parse_rustfmt;
 
 use super::check::ToolDef;
 use super::real_fix::Outcome;
+use super::split::SplitCheck;
 use super::{
     Invocation, ParseError, Path, RealBackend, RealTool, RunnerError, Scratch, StagedPair,
     StagedScratch, execution, missing_base, parsed,
@@ -176,3 +177,12 @@ pub(super) fn fix_outcome(root: &Path, names: &[String], out: &ChildOutput) -> O
         Err(err) => Outcome::Failed(err),
     }
 }
+
+pub(super) const SPLIT: SplitCheck = SplitCheck {
+    each_file: false,
+    id: "rustfmt",
+    invocation: Some(|input| {
+        RealBackend::rustfmt_invocation(input.tool, input.refs, input.config, true)
+    }),
+    per_file_on_failure: |_| false,
+};

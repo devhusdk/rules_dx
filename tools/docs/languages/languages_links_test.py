@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import override
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -16,6 +17,7 @@ BLOB = languages.REPO_BLOB
 class ConsumerModuleTest(unittest.TestCase):
     """Check which consumer MODULE.bazel text a page shows."""
 
+    @override
     def setUp(self) -> None:
         """Write a template and one fixture with its own module under a scratch root."""
         self.root = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))

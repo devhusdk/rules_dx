@@ -1,6 +1,10 @@
 package dx.docs.javadoc;
 
+import java.io.File;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
@@ -21,19 +25,22 @@ import javax.tools.ToolProvider;
 
 /** Runs the Javadoc tool in-process with {@link IrDoclet} and writes one API record file. */
 public final class Main {
+  private static final PrintStream STDERR =
+      new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8);
+
   private Main() {}
 
   /** Entry point; exits 1 and writes no output when the sources do not compile. */
-  public static void main(String[] args) {
+  public static void main(final String[] args) {
     try {
       System.exit(run(args));
     } catch (IOException error) {
-      System.err.println("javadoc_extract: " + error.getMessage());
+      STDERR.println("javadoc_extract: " + error.getMessage());
       System.exit(1);
     }
   }
 
-  private static int run(String[] args) throws IOException {
+  private static int run(final String[] args) throws IOException {
     String manifest = null;
     String classpathFile = null;
     String ownJarsFile = null;
@@ -43,7 +50,7 @@ public final class Main {
       if (index + 1 >= args.length) {
         return usage(args[index] + " needs a value");
       }
-      String value = args[index + 1];
+      final String value = args[index + 1];
       switch (args[index]) {
         case "--srcs-manifest":
           manifest = value;
@@ -72,54 +79,53 @@ public final class Main {
       return usage(
           "--srcs-manifest, --classpath-file, --own-jars-file, --release and --out are required");
     }
-    DocumentationTool tool = ToolProvider.getSystemDocumentationTool();
+    final DocumentationTool tool = ToolProvider.getSystemDocumentationTool();
     if (tool == null) {
-      System.err.println(
-          "javadoc_extract: the Java runtime has no jdk.javadoc module; use a full JDK");
+      STDERR.println("javadoc_extract: the Java runtime has no jdk.javadoc module; use a full JDK");
       return 1;
     }
-    List<Path> sources = new ArrayList<>();
-    for (String line : Files.readAllLines(Paths.get(manifest), StandardCharsets.UTF_8)) {
+    final List<Path> sources = new ArrayList<>();
+    for (final String line : Files.readAllLines(Paths.get(manifest), StandardCharsets.UTF_8)) {
       if (line.isEmpty()) {
         continue;
       }
-      Path source = Paths.get(line.split("\t", -1)[0]);
+      final Path source = Paths.get(line.split("\t", -1)[0]);
       if (!Files.isRegularFile(source)) {
-        System.err.println("javadoc_extract: missing source " + source);
+        STDERR.println("javadoc_extract: missing source " + source);
         return 1;
       }
       sources.add(source);
     }
     if (sources.isEmpty()) {
-      System.err.println("javadoc_extract: the srcs manifest lists no sources");
+      STDERR.println("javadoc_extract: the srcs manifest lists no sources");
       return 1;
     }
-    Set<String> ownJars =
+    final Set<String> ownJars =
         new HashSet<>(Files.readAllLines(Paths.get(ownJarsFile), StandardCharsets.UTF_8));
     // The classpath file lists every jar once in build order; sorting keeps the output stable.
-    Set<String> classpath = new TreeSet<>();
-    for (String line : Files.readAllLines(Paths.get(classpathFile), StandardCharsets.UTF_8)) {
+    final Set<String> classpath = new TreeSet<>();
+    for (final String line : Files.readAllLines(Paths.get(classpathFile), StandardCharsets.UTF_8)) {
       if (line.isEmpty() || ownJars.contains(line)) {
         continue;
       }
       if (!Files.exists(Paths.get(line))) {
-        System.err.println("javadoc_extract: missing classpath entry " + line);
+        STDERR.println("javadoc_extract: missing classpath entry " + line);
         return 1;
       }
       classpath.add(line);
     }
-    Path output = Paths.get(out);
+    final Path output = Paths.get(out);
     Files.deleteIfExists(output);
-    DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
-    boolean ok;
+    final DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
+    final boolean ok;
     try (StandardJavaFileManager files =
         tool.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
-      List<String> options = new ArrayList<>();
+      final List<String> options = new ArrayList<>();
       options.add("-public");
       options.add("--release");
       options.add(release);
       options.add("-classpath");
-      options.add(String.join(java.io.File.pathSeparator, classpath));
+      options.add(String.join(File.pathSeparator, classpath));
       options.add("-encoding");
       options.add("UTF-8");
       options.add("-quiet");
@@ -127,8 +133,8 @@ public final class Main {
       options.add(out);
       options.add("--dx-manifest");
       options.add(manifest);
-      StringWriter log = new StringWriter();
-      DocumentationTool.DocumentationTask task =
+      final StringWriter log = new StringWriter();
+      final DocumentationTool.DocumentationTask task =
           tool.getTask(
               new PrintWriter(log),
               files,
@@ -138,24 +144,24 @@ public final class Main {
               files.getJavaFileObjectsFromPaths(sources));
       ok = task.call();
       if (!log.toString().isEmpty()) {
-        System.err.print(log);
+        STDERR.print(log);
       }
     }
     boolean errors = false;
-    for (Diagnostic<? extends JavaFileObject> diagnostic : diagnostics.getDiagnostics()) {
-      System.err.println(diagnostic);
+    for (final Diagnostic<? extends JavaFileObject> diagnostic : diagnostics.getDiagnostics()) {
+      STDERR.println(diagnostic);
       errors |= diagnostic.getKind() == Diagnostic.Kind.ERROR;
     }
     if (!ok || errors || !Files.isRegularFile(output)) {
       Files.deleteIfExists(output);
-      System.err.println("javadoc_extract: the sources could not be documented");
+      STDERR.println("javadoc_extract: the sources could not be documented");
       return 1;
     }
     return 0;
   }
 
-  private static int usage(String message) {
-    System.err.println(
+  private static int usage(final String message) {
+    STDERR.println(
         "javadoc_extract: "
             + message
             + "\nusage: javadoc_extract --srcs-manifest FILE --classpath-file FILE"

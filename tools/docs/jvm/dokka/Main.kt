@@ -18,6 +18,10 @@ import org.jetbrains.dokka.utilities.DokkaLogger
 /** Runs Dokka in-process with the IR plugin and writes one API record file. */
 object Main {
     private const val TOOL_VERSION = "2.2.0"
+    private const val DEFAULT_JDK = 17
+    private const val STACK_LINES = 12
+    private val FLAGS =
+        listOf("--srcs-manifest", "--classpath-file", "--own-jars-file", "--release", "--out")
 
     /** Entry point; exits 1 and writes no output when the sources cannot be documented. */
     @JvmStatic
@@ -154,11 +158,6 @@ object Main {
         )
         return 2
     }
-
-    private const val DEFAULT_JDK = 17
-    private const val STACK_LINES = 12
-    private val FLAGS =
-        listOf("--srcs-manifest", "--classpath-file", "--own-jars-file", "--release", "--out")
 
     /** Collects Dokka's messages; warnings and errors go to stderr, errors fail the run. */
     private class Logger : DokkaLogger {

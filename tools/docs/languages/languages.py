@@ -173,7 +173,7 @@ def read(root: Path, path: str) -> str | None:
 
 
 def consumer_module(root: Path, consumer: str) -> str | None:
-    """Return the consumer MODULE.bazel text, the default one when a fixture has none."""
+    """Return the consumer MODULE.bazel text, or the default when a fixture has none."""
     module = read(root, f"{consumer}/consumer.MODULE.bazel")
     if module is not None:
         return module

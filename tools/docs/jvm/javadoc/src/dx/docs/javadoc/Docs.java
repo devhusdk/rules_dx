@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import javax.lang.model.element.Element;
@@ -50,19 +51,19 @@ final class Docs {
     String since;
 
     String markdown() {
-      StringBuilder out = new StringBuilder(body);
+      final StringBuilder out = new StringBuilder(body);
       if (deprecated != null) {
         out.append("\n\n**Deprecated.** ").append(deprecated);
       }
       if (!throwsLines.isEmpty()) {
         out.append("\n\n**Throws**\n");
-        for (String line : throwsLines) {
+        for (final String line : throwsLines) {
           out.append("\n- ").append(line);
         }
       }
       if (!seeLines.isEmpty()) {
         out.append("\n\n**See also**\n");
-        for (String line : seeLines) {
+        for (final String line : seeLines) {
           out.append("\n- ").append(line);
         }
       }
@@ -78,7 +79,7 @@ final class Docs {
   private final Elements elements;
   private final Types types;
 
-  Docs(DocTrees trees, Names names, Elements elements, Types types) {
+  Docs(final DocTrees trees, final Names names, final Elements elements, final Types types) {
     this.trees = trees;
     this.names = names;
     this.elements = elements;
@@ -86,21 +87,21 @@ final class Docs {
   }
 
   /** Resolves the documentation of one element, inheriting from overridden methods. */
-  Doc of(Element element) {
-    DocCommentTree comment = trees.getDocCommentTree(element);
-    TreePath path = trees.getPath(element);
-    Doc doc = new Doc();
+  Doc of(final Element element) {
+    final DocCommentTree comment = trees.getDocCommentTree(element);
+    final TreePath path = trees.getPath(element);
+    final Doc doc = new Doc();
     Doc inherited = null;
     if (element instanceof ExecutableElement) {
-      ExecutableElement overridden = overridden((ExecutableElement) element);
+      final ExecutableElement overridden = overridden((ExecutableElement) element);
       if (overridden != null) {
         inherited = of(overridden);
       }
     }
     if (comment != null && path != null) {
-      Renderer renderer = new Renderer(new DocTreePath(path, comment), inherited);
+      final Renderer renderer = new Renderer(new DocTreePath(path, comment), inherited);
       doc.body = renderer.render(comment.getFullBody());
-      for (DocTree tag : comment.getBlockTags()) {
+      for (final DocTree tag : comment.getBlockTags()) {
         block(renderer, doc, tag);
       }
     }
@@ -108,7 +109,7 @@ final class Docs {
       if (doc.body.isEmpty()) {
         doc.body = inherited.body;
       }
-      for (Map.Entry<String, String> param : inherited.params.entrySet()) {
+      for (final Map.Entry<String, String> param : inherited.params.entrySet()) {
         doc.params.putIfAbsent(param.getKey(), param.getValue());
       }
       if (doc.returns == null) {
@@ -124,10 +125,10 @@ final class Docs {
     return doc;
   }
 
-  private static void block(Renderer renderer, Doc doc, DocTree tag) {
+  private static void block(final Renderer renderer, final Doc doc, final DocTree tag) {
     switch (tag.getKind()) {
       case PARAM:
-        ParamTree param = (ParamTree) tag;
+        final ParamTree param = (ParamTree) tag;
         if (!param.isTypeParameter()) {
           doc.params.put(
               param.getName().getName().toString(), renderer.render(param.getDescription()));
@@ -138,8 +139,8 @@ final class Docs {
         break;
       case THROWS:
       case EXCEPTION:
-        ThrowsTree thrown = (ThrowsTree) tag;
-        String description = renderer.render(thrown.getDescription());
+        final ThrowsTree thrown = (ThrowsTree) tag;
+        final String description = renderer.render(thrown.getDescription());
         doc.throwsLines.add(
             "`"
                 + thrown.getExceptionName().getSignature()
@@ -160,8 +161,8 @@ final class Docs {
     }
   }
 
-  private ExecutableElement overridden(ExecutableElement method) {
-    Element owner = method.getEnclosingElement();
+  private ExecutableElement overridden(final ExecutableElement method) {
+    final Element owner = method.getEnclosingElement();
     if (!(owner instanceof TypeElement) || method.getModifiers().contains(Modifier.STATIC)) {
       return null;
     }
@@ -169,21 +170,25 @@ final class Docs {
   }
 
   private ExecutableElement search(
-      ExecutableElement method, TypeElement owner, TypeElement from, Set<String> seen) {
-    for (TypeMirror supertype : types.directSupertypes(from.asType())) {
+      final ExecutableElement method,
+      final TypeElement owner,
+      final TypeElement from,
+      final Set<String> seen) {
+    for (final TypeMirror supertype : types.directSupertypes(from.asType())) {
       if (!(supertype instanceof DeclaredType)) {
         continue;
       }
-      TypeElement parent = (TypeElement) ((DeclaredType) supertype).asElement();
+      final TypeElement parent = (TypeElement) ((DeclaredType) supertype).asElement();
       if (!seen.add(parent.getQualifiedName().toString())) {
         continue;
       }
-      for (ExecutableElement candidate : ElementFilter.methodsIn(parent.getEnclosedElements())) {
+      for (final ExecutableElement candidate :
+          ElementFilter.methodsIn(parent.getEnclosedElements())) {
         if (elements.overrides(method, candidate, owner)) {
           return candidate;
         }
       }
-      ExecutableElement deeper = search(method, owner, parent, seen);
+      final ExecutableElement deeper = search(method, owner, parent, seen);
       if (deeper != null) {
         return deeper;
       }
@@ -192,11 +197,11 @@ final class Docs {
   }
 
   /** Collapses blank runs and trims trailing spaces. */
-  static String tidy(String text) {
-    StringBuilder out = new StringBuilder();
+  static String tidy(final String text) {
+    final StringBuilder out = new StringBuilder();
     int blank = 0;
-    for (String line : text.split("\n", -1)) {
-      String trimmed = line.replaceAll("[ \t]+$", "");
+    for (final String line : text.split("\n", -1)) {
+      final String trimmed = line.replaceAll("[ \t]+$", "");
       if (trimmed.isEmpty()) {
         blank++;
         continue;
@@ -210,10 +215,10 @@ final class Docs {
     return out.toString();
   }
 
-  private static String escape(String text) {
-    StringBuilder out = new StringBuilder();
+  private static String escape(final String text) {
+    final StringBuilder out = new StringBuilder();
     for (int index = 0; index < text.length(); index++) {
-      char ch = text.charAt(index);
+      final char ch = text.charAt(index);
       if (ch == '\\' || ch == '`' || ch == '*' || ch == '_' || ch == '[' || ch == ']') {
         out.append('\\').append(ch);
       } else if (ch == '<') {
@@ -227,20 +232,20 @@ final class Docs {
     return out.toString();
   }
 
-  private static String code(String text) {
-    String flat = text.replaceAll("\\s*\n\\s*", " ").trim();
+  private static String code(final String text) {
+    final String flat = text.replaceAll("\\s*\n\\s*", " ").trim();
     int longest = 0;
     int run = 0;
     for (int index = 0; index < flat.length(); index++) {
       run = flat.charAt(index) == '`' ? run + 1 : 0;
       longest = Math.max(longest, run);
     }
-    String fence = "`".repeat(longest + 1);
-    String pad = flat.startsWith("`") || flat.endsWith("`") ? " " : "";
+    final String fence = "`".repeat(longest + 1);
+    final String pad = flat.startsWith("`") || flat.endsWith("`") ? " " : "";
     return fence + pad + flat + pad + fence;
   }
 
-  private static String entity(String name) {
+  private static String entity(final String name) {
     switch (name) {
       case "lt":
         return "<";
@@ -267,23 +272,23 @@ final class Docs {
     private String pre;
     private final Deque<Boolean> lists = new ArrayDeque<>();
 
-    Renderer(DocTreePath root, Doc inherited) {
+    Renderer(final DocTreePath root, final Doc inherited) {
       this.root = root;
       this.inherited = inherited;
     }
 
-    String render(List<? extends DocTree> nodes) {
-      String saved = out;
+    String render(final List<? extends DocTree> nodes) {
+      final String saved = out;
       out = "";
-      for (DocTree node : nodes) {
+      for (final DocTree node : nodes) {
         node(node);
       }
-      String result = tidy(out);
+      final String result = tidy(out);
       out = saved;
       return result;
     }
 
-    private void append(String text) {
+    private void append(final String text) {
       if (pre != null) {
         pre += text;
       } else {
@@ -291,13 +296,13 @@ final class Docs {
       }
     }
 
-    private void node(DocTree node) {
+    private void node(final DocTree node) {
       switch (node.getKind()) {
         case TEXT:
           text(((TextTree) node).getBody());
           break;
         case ENTITY:
-          String entity = entity(((EntityTree) node).getName().toString());
+          final String entity = entity(((EntityTree) node).getName().toString());
           append(pre != null ? entity : escape(entity));
           break;
         case START_ELEMENT:
@@ -308,7 +313,7 @@ final class Docs {
           break;
         case CODE:
         case LITERAL:
-          String body = ((LiteralTree) node).getBody().getBody();
+          final String body = ((LiteralTree) node).getBody().getBody();
           append(pre != null ? body : code(body));
           break;
         case LINK:
@@ -329,7 +334,7 @@ final class Docs {
       }
     }
 
-    private void text(String body) {
+    private void text(final String body) {
       if (pre != null) {
         pre += body;
         return;
@@ -341,8 +346,8 @@ final class Docs {
       out += escape(text);
     }
 
-    private void start(StartElementTree tree) {
-      String name = tree.getName().toString().toLowerCase(Locale.ROOT);
+    private void start(final StartElementTree tree) {
+      final String name = tree.getName().toString().toLowerCase(Locale.ROOT);
       switch (name) {
         case "p":
           append(pre != null ? "" : "\n\n");
@@ -358,7 +363,7 @@ final class Docs {
           break;
         case "ul":
         case "ol":
-          lists.push("ol".equals(name));
+          lists.push(Objects.equals(name, "ol"));
           append("\n\n");
           break;
         case "li":
@@ -381,8 +386,8 @@ final class Docs {
       }
     }
 
-    private void end(String raw) {
-      String name = raw.toLowerCase(Locale.ROOT);
+    private void end(final String raw) {
+      final String name = raw.toLowerCase(Locale.ROOT);
       switch (name) {
         case "p":
         case "li":
@@ -393,14 +398,14 @@ final class Docs {
           break;
         case "pre":
           if (pre != null) {
-            String block = dedent(pre);
+            final String block = dedent(pre);
             int longest = 0;
             int run = 0;
             for (int index = 0; index < block.length(); index++) {
               run = block.charAt(index) == '`' ? run + 1 : 0;
               longest = Math.max(longest, run);
             }
-            String fence = "`".repeat(Math.max(3, longest + 1));
+            final String fence = "`".repeat(Math.max(3, longest + 1));
             out += "\n\n" + fence + "\n" + block + "\n" + fence + "\n\n";
             pre = null;
           }
@@ -426,10 +431,10 @@ final class Docs {
       }
     }
 
-    private String dedent(String block) {
-      String[] lines = block.replaceAll("^\\n+|\\s+$", "").split("\n", -1);
+    private String dedent(final String block) {
+      final String[] lines = block.replaceAll("^\\n+|\\s+$", "").split("\n", -1);
       int indent = Integer.MAX_VALUE;
-      for (String line : lines) {
+      for (final String line : lines) {
         if (!line.trim().isEmpty()) {
           int spaces = 0;
           while (spaces < line.length() && line.charAt(spaces) == ' ') {
@@ -438,12 +443,12 @@ final class Docs {
           indent = Math.min(indent, spaces);
         }
       }
-      StringBuilder result = new StringBuilder();
+      final StringBuilder result = new StringBuilder();
       for (int index = 0; index < lines.length; index++) {
         if (index > 0) {
           result.append('\n');
         }
-        String line = lines[index];
+        final String line = lines[index];
         result.append(
             line.length() >= indent && indent != Integer.MAX_VALUE
                 ? line.substring(indent)
@@ -452,28 +457,30 @@ final class Docs {
       return result.toString();
     }
 
-    private void link(LinkTree tree) {
-      List<? extends DocTree> label = tree.getLabel();
-      String shown = label.isEmpty() ? null : render(label);
+    private void link(final LinkTree tree) {
+      final List<? extends DocTree> label = tree.getLabel();
+      final String shown = label.isEmpty() ? null : render(label);
       append(reference(tree.getReference(), shown, tree));
     }
 
-    private String reference(ReferenceTree reference, String shown, DocTree parent) {
-      String signature = reference.getSignature();
-      int hash = signature.indexOf('#');
-      String owner = hash < 0 ? signature : signature.substring(0, hash);
-      String member = hash < 0 ? "" : signature.substring(hash + 1);
+    private String reference(
+        final ReferenceTree reference, final String shown, final DocTree parent) {
+      final String signature = reference.getSignature();
+      final int hash = signature.indexOf('#');
+      final String owner = hash < 0 ? signature : signature.substring(0, hash);
+      final String member = hash < 0 ? "" : signature.substring(hash + 1);
       String label = shown;
       if (label == null) {
-        String simple = owner.substring(owner.lastIndexOf('.') + 1);
+        final String simple = owner.substring(owner.lastIndexOf('.') + 1);
         label = simple + (simple.isEmpty() || member.isEmpty() ? "" : ".") + member;
         label = label.replace("[", "").replace("]", "");
       }
-      Element target = trees.getElement(new DocTreePath(new DocTreePath(root, parent), reference));
+      final Element target =
+          trees.getElement(new DocTreePath(new DocTreePath(root, parent), reference));
       String key;
       if (target == null
           || target.asType() == null
-          || "TYPE_PARAMETER".equals(target.getKind().name())) {
+          || Objects.equals(target.getKind().name(), "TYPE_PARAMETER")) {
         key = signature.replace('#', '.');
         if (key.startsWith(".")) {
           key = key.substring(1);

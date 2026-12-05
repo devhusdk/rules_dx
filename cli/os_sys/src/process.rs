@@ -140,6 +140,13 @@ pub fn effective_user_id() -> u32 {
     process::geteuid().as_raw()
 }
 
+/// Whether a process with these effective and real user ids acts for the user `own`, as a `sudo` that user started does.
+#[must_use]
+#[inline]
+pub fn acts_for(effective: u32, real: Option<u32>, own: u32) -> bool {
+    effective == own || real == Some(own)
+}
+
 /// The `set_group` function.
 ///
 /// # Errors

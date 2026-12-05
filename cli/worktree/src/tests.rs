@@ -24,6 +24,7 @@ use std::fs::Permissions;
 #[cfg(unix)]
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::Barrier;
 use std::sync::Mutex;
 use std::sync::OnceLock;
@@ -50,7 +51,7 @@ struct FakeHost {
     disk_cache: Mutex<Option<PathBuf>>,
     disk_calls: Mutex<Vec<PathBuf>>,
     disks: Mutex<Vec<(PathBuf, DiskSpace)>>,
-    doubted: Mutex<Vec<PathBuf>>,
+    doubtful: AtomicBool,
     edit_on_scan: Mutex<Option<PathBuf>>,
     footprint: Mutex<BTreeMap<u32, u64>>,
     idle: Mutex<BTreeMap<u32, Option<bool>>>,
@@ -61,6 +62,7 @@ struct FakeHost {
     ps_missing: AtomicBool,
     root_scans: AtomicU64,
     roots: Mutex<Vec<PathBuf>>,
+    scan_as: Mutex<Option<u32>>,
     scans: AtomicU64,
     servers: Mutex<Vec<Server>>,
     shutdown_fails: AtomicBool,
@@ -113,7 +115,8 @@ impl FakeHost {
             shutdowns: Mutex::new(Vec::new()),
             space: Mutex::new(Vec::new()),
             disks: Mutex::new(Vec::new()),
-            doubted: Mutex::new(Vec::new()),
+            doubtful: AtomicBool::new(false),
+            scan_as: Mutex::new(None),
             scans: AtomicU64::new(0),
             roots: Mutex::new(Vec::new()),
             servers: Mutex::new(Vec::new()),
@@ -315,17 +318,16 @@ impl Host for FakeHost {
         if self.blind.load(Ordering::SeqCst) {
             return Processes::unknown();
         }
+        #[cfg(target_os = "linux")]
+        if let Some(caller) = *self.scan_as.lock().expect("scan as") {
+            return super::host::linux_scan(Path::new("/proc"), caller);
+        }
         let occupied = self.occupied.lock().expect("occupied");
-        let doubted = self.doubted.lock().expect("doubted");
         Processes::known(
             occupied
                 .iter()
                 .map(|path| Seen::Paths(vec![resolved(path)]))
-                .chain(
-                    doubted
-                        .iter()
-                        .map(|path| Seen::Unknown(Some(resolved(path)))),
-                )
+                .chain(self.doubtful.load(Ordering::SeqCst).then_some(Seen::Unknown))
                 .collect(),
         )
     }
@@ -7475,8 +7477,50 @@ fn a_process_holding_a_file_open_in_a_slot_is_found() {
     assert_ne!(host.processes().inside(slot.path()), Some(true));
 }
 
+#[cfg(target_os = "linux")]
+struct ShellIn {
+    shell: std::process::Child,
+    caller: u32,
+}
+
+#[cfg(target_os = "linux")]
+impl ShellIn {
+    fn start(dir: &Path) -> Self {
+        use std::io::BufRead as _;
+        let mut shell = std::process::Command::new("sh")
+            .args(["-c", "sleep 600 & echo $!; wait"])
+            .current_dir(dir)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("shell");
+        let mut line = String::new();
+        let _read = std::io::BufReader::new(shell.stdout.take().expect("stdout"))
+            .read_line(&mut line)
+            .expect("caller pid");
+        Self {
+            shell,
+            caller: line.trim().parse().expect("caller pid"),
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Drop for ShellIn {
+    fn drop(&mut self) {
+        let caller = i32::try_from(self.caller).expect("pid");
+        drop(dx_os_sys::process::signal(
+            caller,
+            dx_os_sys::process::SIGKILL,
+        ));
+        drop(self.shell.kill());
+        drop(self.shell.wait());
+    }
+}
+
+#[cfg(target_os = "linux")]
 #[test]
-fn add_reuses_the_callers_released_slot_and_never_grows_past_the_limit() {
+fn add_reuses_the_released_slot_its_callers_shell_sits_in_and_never_grows_past_the_limit() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
@@ -7486,15 +7530,156 @@ fn add_reuses_the_callers_released_slot_and_never_grows_past_the_limit() {
     let _second = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
     let _unused = ops::release(&pool, &host, &me, &first.path, true).expect("release");
     host.max_slots.store(2, Ordering::SeqCst);
-    host.occupy(&first.path.join("src"));
+    let shell = ShellIn::start(&first.path);
+    *host.scan_as.lock().expect("scan as") = Some(shell.caller);
+    let mut neighbour = std::process::Command::new("sleep")
+        .arg("600")
+        .current_dir(&first.path)
+        .spawn()
+        .expect("neighbour");
     let full = ops::add(&pool, &host, &me, &create("feature/c")).expect_err("full");
+    neighbour.kill().expect("kill");
+    let _waited = neighbour.wait().expect("wait");
     assert_eq!(full.code, "pool_full");
     assert_eq!(pool.records().len(), 2);
     assert!(!pool.slot_path(3).exists());
-    host.vacate();
     let again = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
     assert_eq!(again.slot, first.slot);
     assert_eq!(pool.records().len(), 2);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn prune_and_surplus_deletion_count_the_callers_shell_as_live() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (idle, _) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    let (other, _) = held_slot_with_base(&fixture, &host, &pool, "feature/b", "s1", 10);
+    host.kill(10);
+    host.advance(ops::RELEASE_IDLE_SECS);
+    let shell = ShellIn::start(&idle);
+    *host.scan_as.lock().expect("scan as") = Some(shell.caller);
+    let pruned = ops::prune(&pool, &host, true, false).expect("prune");
+    assert!(!released_paths(&pruned).contains(&idle));
+    assert!(slot_held(&pool, &idle));
+    host.live(10);
+    let me = who("s1", 10);
+    for path in [&idle, &other] {
+        let _unused = ops::release(&pool, &host, &me, path, true).expect("release");
+    }
+    host.max_slots.store(1, Ordering::SeqCst);
+    let again = ops::add(&pool, &host, &me, &existing("feature/b")).expect("b");
+    assert_eq!(again.path, other);
+    assert!(idle.exists(), "the slot the caller's shell sits in is not deleted");
+    assert!(pool.record(pool.slot_of(&idle).expect("slot")).is_some());
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Blocker {
+    Occupied,
+    Doubtful,
+    Blind,
+    Dirty,
+}
+
+fn block(host: &FakeHost, path: &Path, blocker: Blocker) {
+    match blocker {
+        Blocker::Occupied => host.occupy(&path.join("src")),
+        Blocker::Doubtful => host.doubtful.store(true, Ordering::SeqCst),
+        Blocker::Blind => host.blind.store(true, Ordering::SeqCst),
+        Blocker::Dirty => fs::write(path.join("wip.txt"), "x").expect("wip"),
+    }
+}
+
+fn stale_pair(pool: &Pool, host: &FakeHost) -> (PathBuf, PathBuf) {
+    host.live(10);
+    let me = who("s1", 10);
+    let first = ops::add(pool, host, &me, &create("feature/a")).expect("a");
+    let second = ops::add(pool, host, &me, &create("feature/b")).expect("b");
+    for added in [&first, &second] {
+        let _unused = ops::release(pool, host, &me, &added.path, true).expect("release");
+    }
+    host.advance(31 * DAY);
+    (first.path, second.path)
+}
+
+#[test]
+fn every_slot_deletion_keeps_a_slot_in_use_or_dirty() {
+    let cases = [
+        (Blocker::Occupied, "in use"),
+        (Blocker::Doubtful, "in use"),
+        (Blocker::Blind, "in use"),
+        (Blocker::Dirty, "dirty"),
+    ];
+    for (blocker, reason) in cases {
+        for via_add in [false, true] {
+            let fixture = Fixture::new();
+            let pool = fixture.pool();
+            let host = FakeHost::new();
+            let (first, kept) = stale_pair(&pool, &host);
+            let slot = pool.slot_of(&kept).expect("slot");
+            block(&host, &kept, blocker);
+            if via_add {
+                let again =
+                    ops::add(&pool, &host, &who("s1", 10), &existing("feature/a")).expect("a");
+                assert_eq!(again.path, first, "{blocker:?}");
+            } else {
+                let pruned = ops::prune(&pool, &host, true, false).expect("prune");
+                let skipped: Vec<(u32, &str)> = pruned
+                    .skipped_slots
+                    .iter()
+                    .filter(|skipped| skipped.slot == slot)
+                    .map(|skipped| (skipped.slot, skipped.reason))
+                    .collect();
+                assert_eq!(skipped, vec![(slot, reason)], "{blocker:?}");
+            }
+            assert!(kept.exists(), "{blocker:?} via add {via_add}");
+            assert!(pool.record(slot).is_some(), "{blocker:?} via add {via_add}");
+        }
+    }
+}
+
+#[test]
+fn a_broken_slot_in_use_is_not_deleted() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (slot, path, _base) = idle_slot_with_base(&fixture, &host, &pool);
+    host.stick(&path);
+    let _unused = ops::prune(&pool, &host, true, false).expect("prune");
+    assert!(pool.record(slot.slot).expect("record").broken);
+    host.unstick();
+    host.occupy(&path.join("src"));
+    let pruned = ops::prune(&pool, &host, true, false).expect("prune again");
+    assert_eq!(pruned.skipped_slots.len(), 1);
+    assert_eq!(pruned.skipped_slots[0].reason, "in use");
+    assert!(pool.record(slot.slot).expect("record").broken);
+    host.vacate();
+    let _unused2 = ops::prune(&pool, &host, true, false).expect("prune once free");
+    assert!(pool.record(slot.slot).is_none());
+}
+
+#[test]
+fn a_slot_that_failed_to_delete_counts_against_the_limit_until_it_is_gone() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (slot, path, _base) = idle_slot_with_base(&fixture, &host, &pool);
+    host.stick(&path);
+    let _unused = ops::prune(&pool, &host, true, false).expect("prune");
+    assert!(pool.record(slot.slot).expect("record").broken);
+    host.max_slots.store(2, Ordering::SeqCst);
+    host.live(11);
+    let me = who("s2", 11);
+    let _held = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    let full = ops::add(&pool, &host, &me, &create("feature/c")).expect_err("full");
+    assert_eq!(full.code, "pool_full");
+    assert_eq!(pool.records().len(), 2);
+    host.unstick();
+    let _added = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
+    assert_eq!(pool.records().len(), 2);
+    assert!(pool.record(slot.slot).is_none_or(|record| !record.broken));
 }
 
 #[test]
@@ -7516,26 +7701,23 @@ fn add_scans_the_processes_once() {
 }
 
 #[test]
-fn prune_doubts_only_the_slot_an_unreadable_process_was_started_from() {
+fn prune_releases_no_slot_while_an_unreadable_process_runs() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
-    let (doubted, _) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
-    let (idle, _) = held_slot_with_base(&fixture, &host, &pool, "feature/b", "s2", 20);
+    let (first, _) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    let (second, _) = held_slot_with_base(&fixture, &host, &pool, "feature/b", "s2", 20);
     host.kill(10);
     host.kill(20);
     host.advance(ops::RELEASE_IDLE_SECS);
-    host.doubted
-        .lock()
-        .expect("doubted")
-        .push(doubted.join("sub"));
+    host.doubtful.store(true, Ordering::SeqCst);
     let pruned = ops::prune(&pool, &host, true, false).expect("prune");
-    assert_eq!(released_paths(&pruned), vec![idle]);
-    assert!(slot_held(&pool, &doubted));
+    assert_eq!(released_paths(&pruned), Vec::<PathBuf>::new());
+    assert!(slot_held(&pool, &first) && slot_held(&pool, &second));
 }
 
 #[test]
-fn prune_keeps_the_base_of_a_slot_leased_after_the_plan() {
+fn prune_never_deletes_the_base_of_a_slot_an_add_leases_at_the_same_time() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
@@ -7549,19 +7731,47 @@ fn prune_keeps_the_base_of_a_slot_leased_after_the_plan() {
     let base = output_base(&roots, "a", &added.path);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
     assert_eq!(plan.bases.len(), 1);
-    let mut leased = pool.record(added.slot).expect("record");
-    leased.lease_to(&me);
-    leased.held = true;
-    pool.write(&leased).expect("lease");
-    let lock = pool.lock().expect("lock");
-    let applied = ops::prune_apply(&pool, &host, &plan, &lock).expect("apply");
+    let (held_tx, held_at_removal) = mpsc::channel();
+    let watched = pool.clone();
+    let slot = added.slot;
+    *host.on_remove.lock().expect("hook") = Some(Box::new(move || {
+        let held = watched.record(slot).is_some_and(|record| record.held);
+        held_tx.send(held).expect("send");
+    }));
+    let start = Barrier::new(2);
+    let (applied, leased) = thread::scope(|scope| {
+        let pruner = scope.spawn(|| {
+            let _ready = start.wait();
+            let lock = pool.lock().expect("lock");
+            ops::prune_apply(&pool, &host, &plan, &lock).expect("apply")
+        });
+        let adder = scope.spawn(|| {
+            let _ready = start.wait();
+            ops::add(&pool, &host, &me, &existing("feature/a")).expect("lease")
+        });
+        (
+            pruner.join().expect("pruner"),
+            adder.join().expect("adder"),
+        )
+    });
+    assert_eq!(leased.slot, slot);
+    assert!(slot_held(&pool, &added.path));
     let reasons: Vec<&str> = applied
         .skipped_bases
         .iter()
         .map(|kept| kept.reason)
         .collect();
-    assert_eq!(reasons, vec!["held"]);
-    assert!(base.exists());
+    match held_at_removal.try_recv() {
+        Ok(held) => {
+            assert!(!held, "the base was deleted while its slot was held");
+            assert!(reasons.is_empty(), "{reasons:?}");
+            assert!(!base.exists());
+        }
+        Err(_) => {
+            assert_eq!(reasons, vec!["held"]);
+            assert!(base.exists());
+        }
+    }
 }
 
 #[test]
@@ -7614,13 +7824,16 @@ fn a_dx_command_waiting_on_the_slot_gate_refuses_once_the_slot_is_released() {
     );
     let gate = pool.busy_path(slot);
     let quiet = pool.try_quiet(slot).expect("quiet").expect("free");
+    let let_go = Arc::new(AtomicBool::new(false));
+    let seen_let_go = Arc::clone(&let_go);
     let (ready_tx, ready) = mpsc::channel();
     let waiter = thread::spawn(move || {
         let locked = lease::acquire_shared_at(&gate, Duration::ZERO).is_err();
         ready_tx.send(locked).expect("ready");
-        hold_busy_at(&base, &seen, Duration::from_secs(60), command_clock)
+        let outcome = hold_busy_at(&base, &seen, Duration::from_secs(60), command_clock)
             .err()
-            .map(|error| error.message().to_owned())
+            .map(|error| error.message().to_owned());
+        (outcome, seen_let_go.load(Ordering::SeqCst))
     });
     assert!(
         ready.recv().expect("ready"),
@@ -7629,6 +7842,12 @@ fn a_dx_command_waiting_on_the_slot_gate_refuses_once_the_slot_is_released() {
     let mut freed = pool.record(slot).expect("record");
     freed.free();
     pool.write(&freed).expect("free");
+    let_go.store(true, Ordering::SeqCst);
     drop(quiet);
-    assert_eq!(waiter.join().expect("waiter"), Some(released));
+    let (outcome, finished_after_let_go) = waiter.join().expect("waiter");
+    assert!(
+        finished_after_let_go,
+        "the command finished before the gate was let go"
+    );
+    assert_eq!(outcome, Some(released));
 }

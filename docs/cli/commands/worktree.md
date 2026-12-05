@@ -67,6 +67,7 @@ command runs in it and no process other than `git` has it as its working
 directory. If `git fetch origin` fails, it uses local refs and warns.
 It never grows the pool past `DX_WORKTREE_MAX_SLOTS` slots: when every slot is
 held or in use it exits `1` with `pool_full`; release a slot or raise the limit.
+A slot that failed to delete counts until it is gone.
 It deletes the main checkout's `reference-transaction` git hook when its second
 line is `# Written by dx worktree add, which rewrites it.`, and warns with
 `git_hook_failed` when it cannot.
@@ -96,9 +97,12 @@ at 3 GiB and host memory pressure holds back runs when servers do grow.
 the memory each is planned to use.
 
 The working-directory check reads `/proc` on Linux only. It does not see other
-users' processes, processes hidden by `hidepid` or processes in other PID
-namespaces. It leaves out the `dx` process itself and the shells that started it,
-so a slot you released and still sit in can be leased again. Any process whose
+users' processes or processes hidden by `hidepid`. Run from inside a PID
+namespace, such as a container or sandbox, it cannot see the host's processes,
+so nothing is released or deleted. It leaves out the `dx` process itself. `add`
+also leaves out the shells that started it when it picks a free slot, so a slot
+you released and still sit in can be leased again; every other check counts
+those shells. Any process whose
 working directory is in the slot, such as an idle shell or a Bazel server,
 keeps the slot held and blocks a release by another holder until it exits or
 `--force` is passed.
@@ -129,8 +133,8 @@ each again under the pool lock before it deletes it.
 `path <branch>` prints the path of the checkout that holds `<branch>`. It exits
 `1` when none does.
 
-`prune` lists free slots idle for 30 days, held slots to release, removable
-external worktrees, output bases of removed worktrees, rebuildable caches in free
+`prune` lists free slots idle for 30 days or left by a failed delete, held
+slots to release, removable external worktrees, output bases of removed worktrees, rebuildable caches in free
 slots, and repository cache downloads unused for 30 days. It releases a held
 slot when nothing used it for 8 hours after its holder process exited, or for
 24 hours while its holder still runs. Unused means no `dx` command ran in it,
@@ -139,13 +143,15 @@ maps a file in it, the tree is clean and every commit is on a remote. A release
 frees the slot, keeps its checkout and deletes its output base. On Linux it
 skips processes of the current user that the kernel hides, such as
 `ssh-agent` and `systemd --user`. It counts a process that runs as another user
-but was started by the current user, such as `sudo`, as one it cannot read, and
-keeps only the slot its nearest readable parent works in, or every slot when it has none. When `prune` cannot read any other process
+but was started by the current user, such as `sudo`, as one it cannot read, so
+while one runs it releases and deletes no slot. When `prune` cannot read any other process
 of the current user, including on Windows, it releases no held slots. With `--apply` it
 checks each slot again before it releases it. `--bases` also lists the output base of
 every free slot. Without `--apply` it deletes nothing and exits `1` when it
 found something. With `--apply` it deletes the items, keeps the branches, and
-exits `0`. It keeps a worktree that is locked, dirty, unpushed, unmerged, runs
+exits `0`. Every slot delete, by `prune` or `add`, first checks that no process
+works in the slot and that its tree is clean, and skips the slot as `in use` or
+`dirty` when not. It keeps a worktree that is locked, dirty, unpushed, unmerged, runs
 a Bazel server or was touched in the last 24 hours, and prints
 `kept external worktree <branch> (<reason>): <path>`.
 

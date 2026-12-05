@@ -1,11 +1,14 @@
 use std::fs;
-use std::path::Path;
+use std::fs::File;
+use std::io::{self, BufRead as _, BufReader};
+use std::path::{Component, Path};
 use std::time;
 
 use dx_path::state;
 
 use super::git::{self, Files};
 use super::host::Host;
+use super::ops::{USER_BAZELRC, included_bytes};
 
 const WORKTREE_INCLUDE: &str = ".worktreeinclude";
 
@@ -94,10 +97,23 @@ pub(crate) fn keep(host: &dyn Host, main: &Path, checkout: &Path) -> Option<Keep
 
 fn all_disposable(main: &Path, checkout: &Path, entries: &[String]) -> bool {
     let local = state::local_dir(Path::new(""));
-    let left: Vec<&String> = entries
-        .iter()
-        .filter(|entry| Path::new(entry.trim_end_matches('/')) != local)
-        .collect();
+    let mut left = Vec::new();
+    for entry in entries {
+        let path = Path::new(entry.trim_end_matches('/'));
+        if let Ok(inside) = path.strip_prefix(&local) {
+            if !rebuilt_local(&checkout.join(&local), inside) {
+                return false;
+            }
+        } else if let Ok(toward) = local.strip_prefix(path) {
+            if !holds_only(&checkout.join(path), toward)
+                || !rebuilt_local(&checkout.join(&local), Path::new(""))
+            {
+                return false;
+            }
+        } else {
+            left.push(entry);
+        }
+    }
     if left.is_empty() {
         return true;
     }
@@ -109,7 +125,77 @@ fn all_disposable(main: &Path, checkout: &Path, entries: &[String]) -> bool {
         return false;
     };
     left.iter()
-        .all(|entry| copied.contains(entry) && main.join(entry.as_str()).is_file())
+        .all(|entry| copied.contains(entry) && unchanged_copy(main, checkout, entry.as_str()))
+}
+
+fn rebuilt_local(local: &Path, inside: &Path) -> bool {
+    match inside.components().next() {
+        None => fs::read_dir(local).is_ok_and(|mut children| {
+            children.all(|child| {
+                child.is_ok_and(|found| {
+                    found
+                        .file_name()
+                        .to_str()
+                        .is_some_and(state::rebuilt_local_entry)
+                })
+            })
+        }),
+        Some(Component::Normal(name)) => name.to_str().is_some_and(state::rebuilt_local_entry),
+        Some(_) => false,
+    }
+}
+
+fn holds_only(dir: &Path, toward: &Path) -> bool {
+    let mut current = dir.to_path_buf();
+    for step in toward.components() {
+        let Ok(children) = fs::read_dir(&current) else {
+            return false;
+        };
+        let names: Result<Vec<_>, _> = children
+            .map(|child| child.map(|found| found.file_name()))
+            .collect();
+        if !names.is_ok_and(|found| matches!(found.as_slice(), [only] if only == step.as_os_str()))
+        {
+            return false;
+        }
+        current.push(step);
+    }
+    true
+}
+
+fn unchanged_copy(main: &Path, checkout: &Path, relative: &str) -> bool {
+    let original = main.join(relative);
+    let copy = checkout.join(relative);
+    let (Ok(from), Ok(to)) = (fs::symlink_metadata(&original), fs::symlink_metadata(&copy)) else {
+        return false;
+    };
+    if !from.is_file() || !to.is_file() {
+        return false;
+    }
+    if relative == USER_BAZELRC {
+        return included_bytes(&original, relative).is_ok_and(|expected| {
+            u64::try_from(expected.len()).is_ok_and(|len| len == to.len())
+                && fs::read(&copy).is_ok_and(|found| found == expected)
+        });
+    }
+    from.len() == to.len() && same_content(&original, &copy).unwrap_or(false)
+}
+
+fn same_content(left_path: &Path, right_path: &Path) -> io::Result<bool> {
+    let mut left = BufReader::new(File::open(left_path)?);
+    let mut right = BufReader::new(File::open(right_path)?);
+    loop {
+        let (ours, theirs) = (left.fill_buf()?, right.fill_buf()?);
+        let step = ours.len().min(theirs.len());
+        if step == 0 {
+            return Ok(ours.is_empty() && theirs.is_empty());
+        }
+        if ours.get(..step) != theirs.get(..step) {
+            return Ok(false);
+        }
+        left.consume(step);
+        right.consume(step);
+    }
 }
 
 pub(crate) fn touched_within(host: &dyn Host, checkout: &Path, secs: u64) -> bool {

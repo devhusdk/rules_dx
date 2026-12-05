@@ -100,9 +100,12 @@ the memory each is planned to use.
 
 The working-directory check reads `/proc` on Linux only. A process of another
 user that it cannot read counts as one that may work in the slot when that
-user can enter the slot directory, or when the process's mounts, such as a
-container's bind mounts, include the slot. Root processes count only through
-their mounts. It cannot tell when `hidepid` hides processes. Run from inside a PID
+user can enter the slot directory through the execute bit of its owner, group
+or other class, or when the process's mounts, such as a container's bind
+mounts, show the slot or a directory inside it. A mount of a parent directory
+counts only when it is writable, so a read-only bind such as a service's
+`ProtectHome` view of `/home` does not hold the slot. Root
+processes count only through their mounts. It cannot tell when `hidepid` hides processes. Run from inside a PID
 namespace, such as a container or sandbox, it cannot see the host's processes,
 so nothing is released or deleted. It leaves out the `dx` process itself. `add`
 also leaves out the shells that started it when it picks a free slot, so a slot
@@ -136,7 +139,11 @@ dx keeps a checkout, in every delete, release and reuse, when it has no
 `.git`, a rebase, merge, cherry-pick, revert or bisect is in progress, the tree
 has uncommitted changes, a commit is on no remote (a detached `HEAD` included),
 or `git status --ignored` shows an ignored file other than `bazel-*` links,
-`.dx/local/` and files `.worktreeinclude` copies from the main checkout. `add` checks the oldest few slots and checks
+state in `.dx/local/` that dx rebuilds (what `dx clean` removes, its locks and
+the launcher; `fuzz/`, `bench/`, `advisory/`, `timings/` and anything else
+there is kept), and files `.worktreeinclude` copies from the main checkout that
+still match the main checkout's file. `add` checks every free slot this way
+before it reuses it. `add` checks the oldest few slots and checks
 each again under the pool lock before it deletes it.
 
 `path <branch>` prints the path of the checkout that holds `<branch>`. It exits

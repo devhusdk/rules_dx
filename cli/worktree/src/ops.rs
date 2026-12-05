@@ -6,7 +6,7 @@ use dx_atomic_fs::lease::ExclusiveLease;
 use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use super::WorktreeError;
@@ -36,7 +36,7 @@ const SLOT_UNCLEAN: &str = "slot_unclean";
 
 const IN_USE: &str = "in use";
 
-const USER_BAZELRC: &str = "user.bazelrc";
+pub(crate) const USER_BAZELRC: &str = "user.bazelrc";
 
 /// The `State` enum.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -1187,9 +1187,8 @@ fn choose<'life_a>(
     if chosen.is_none() {
         let vacant = |record: &Record| {
             let path = pool.slot_path(record.slot);
-            procs
-                .inside_besides_ancestors(&path)
-                .map_or_else(|| keep(host, &pool.main, &path).is_none(), |inside| !inside)
+            procs.inside_besides_ancestors(&path) != Some(true)
+                && keep(host, &pool.main, &path).is_none()
         };
         chosen = first_quiet(pool, &free, &mut guard, &vacant)?;
     }
@@ -1629,15 +1628,22 @@ pub(crate) fn copy_includes(main: &Path, dest: &Path) -> Result<usize, WorktreeE
             fs::create_dir_all(parent).map_err(WorktreeError::from)?;
         }
         if relative == USER_BAZELRC {
-            let text = fs::read_to_string(&from).map_err(WorktreeError::from)?;
-            dx_atomic_fs::write_atomic(&to, without_output_base(&text).as_bytes())
-                .map_err(WorktreeError::from)?;
+            let bytes = included_bytes(&from, relative).map_err(WorktreeError::from)?;
+            dx_atomic_fs::write_atomic(&to, &bytes).map_err(WorktreeError::from)?;
         } else {
             let _unused9 = fs::copy(&from, &to).map_err(WorktreeError::from)?;
         }
         copied = copied.saturating_add(1);
     }
     Ok(copied)
+}
+
+pub(crate) fn included_bytes(from: &Path, relative: &str) -> io::Result<Vec<u8>> {
+    if relative == USER_BAZELRC {
+        Ok(without_output_base(&fs::read_to_string(from)?).into_bytes())
+    } else {
+        fs::read(from)
+    }
 }
 
 fn without_output_base(text: &str) -> String {

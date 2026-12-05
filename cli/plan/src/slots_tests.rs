@@ -2399,6 +2399,7 @@ fn startup_options_come_from_the_dx_command_line() {
 
 fn server(pid: u32, workspace: &str, root: &str, base: &str) -> Server {
     Server {
+        install_base: None,
         pid,
         rss_bytes: 0,
         workspace: Some(PathBuf::from(workspace)),

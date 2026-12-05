@@ -1,4 +1,4 @@
-//! Locks NuGet packages from a fixture registry.
+//! Locks `NuGet` packages from a fixture registry.
 
 #[cfg(test)]
 mod tests {

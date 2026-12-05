@@ -5,12 +5,12 @@ use std::io::Cursor;
 
 use base64::Engine as _;
 use base64::engine::general_purpose;
+use core::fmt::Display;
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver,
     Scratch, Spec,
 };
 use serde_json::Value;
-use std::fmt::Display;
 use std::fs;
 use std::path::PathBuf;
 
@@ -591,6 +591,7 @@ impl Resolver for Nuget<'_> {
 
 /// Run process.
 #[inline]
+#[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let (paths, rest) = match dx_lock::tool_paths(args, &["--dotnet", "--paket"]) {
         Ok(split) => split,

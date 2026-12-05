@@ -12,9 +12,11 @@ TOOLS = {
         "shard": "d",
     },
     "ldc": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "d",
+        "split_typecheck": True,
     },
 }
 

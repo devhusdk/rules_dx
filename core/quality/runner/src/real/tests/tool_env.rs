@@ -8,23 +8,59 @@ type Spawned = (Vec<OsString>, PathBuf, Vec<(OsString, OsString)>);
 
 static SPAWNED: Mutex<Vec<Spawned>> = Mutex::new(Vec::new());
 
-fn recorded(argv: &[OsString], cwd: &Path, env: &[(OsString, OsString)]) -> io::Result<ChildOutput> {
+fn recorded(
+    argv: &[OsString],
+    cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
     SPAWNED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .push((argv.to_vec(), cwd.to_owned(), env.to_vec()));
+    let json_array = argv
+        .first()
+        .is_some_and(|program| Path::new(program).ends_with("hadolint"));
+    let confirmation = argv
+        .first()
+        .filter(|program| Path::new(program).ends_with("checkmake"))
+        .and_then(|_| {
+            argv.iter()
+                .filter_map(|arg| arg.to_str())
+                .find(|arg| arg.ends_with("checkmake.ini"))
+        })
+        .map(|arg| {
+            format!(
+                "Using configuration file: {:?}\n",
+                arg.rsplit('=').next().unwrap_or(arg)
+            )
+        });
     Ok(ChildOutput {
         code: Some(0),
-        stdout: Vec::new(),
-        stderr: Vec::new(),
+        stdout: if json_array {
+            b"[]".to_vec()
+        } else {
+            Vec::new()
+        },
+        stderr: confirmation.unwrap_or_default().into_bytes(),
     })
 }
 
-fn full_runner_spawn(tool_id: &str, binary: &Path, capability: &str, file: &str) -> Spawned {
-    let tool = RealTool {
+fn tool_with(binary: &Path, config: Option<&str>) -> RealTool {
+    let base = config.map_or_else(plain_tool, |rel| bound_tool(rel, b""));
+    RealTool {
         binary: binary.to_owned(),
-        ..plain_tool()
-    };
+        ..base
+    }
+}
+
+fn full_runner_spawn(
+    tool_id: &str,
+    binary: &Path,
+    config: Option<&str>,
+    capability: &str,
+    file: &str,
+) -> Spawned {
+    let tool = tool_with(binary, config);
     let backend = backend_for(tool_id, tool, recorded);
     backend
         .diagnose(tool_id, capability, &single(file, ""))
@@ -37,17 +73,27 @@ fn full_runner_spawn(tool_id: &str, binary: &Path, capability: &str, file: &str)
     spawned.remove(at)
 }
 
-fn planned_check(tool_id: &str, binary: &Path, capability: &str, file: &str) -> Command {
-    let tool = RealTool {
-        binary: binary.to_owned(),
-        ..plain_tool()
-    };
+fn planned_check(
+    tool_id: &str,
+    binary: &Path,
+    config: Option<&str>,
+    capability: &str,
+    file: &str,
+) -> Command {
+    let tool = tool_with(binary, config);
     let backend = backend_for(tool_id, tool, recorded);
     let known = BTreeSet::from([file.to_owned()]);
-    split_stage(&backend, tool_id, capability, vec![file.to_owned()], Vec::new(), &known)
-        .expect("split plan")
-        .check
-        .expect("check command")
+    split_stage(
+        &backend,
+        tool_id,
+        capability,
+        vec![file.to_owned()],
+        Vec::new(),
+        &known,
+    )
+    .expect("split plan")
+    .check
+    .expect("check command")
 }
 
 fn text_of(value: &OsStr) -> String {
@@ -58,10 +104,11 @@ fn text_of(value: &OsStr) -> String {
 fn split_commands_spawn_what_the_full_runner_spawns() {
     let exec_root = std::env::current_dir().expect("exec root");
     let exec_root_text = text_of(exec_root.as_os_str());
-    for (tool_id, binary, capability, file, key) in [
+    for (tool_id, binary, config, capability, file, key) in [
         (
             "chktex",
             Path::new("external/texlive/bin/x86_64-linux/chktex"),
+            None,
             "lint",
             "docs/a.tex",
             "TEXMFCNF",
@@ -69,17 +116,42 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
         (
             "typstyle",
             Path::new("external/typstyle/typstyle"),
+            None,
             "format",
             "docs/a.typ",
             "NO_COLOR",
         ),
+        (
+            "shellcheck",
+            Path::new("external/shellcheck/shellcheck"),
+            None,
+            "lint",
+            "tools/a.sh",
+            "TMPDIR",
+        ),
+        (
+            "hadolint",
+            Path::new("external/hadolint/hadolint"),
+            Some(".hadolint.yaml"),
+            "lint",
+            "docker/Dockerfile",
+            "TMPDIR",
+        ),
+        (
+            "checkmake",
+            Path::new("external/checkmake/checkmake"),
+            Some("checkmake.ini"),
+            "lint",
+            "build/Makefile",
+            "TMPDIR",
+        ),
     ] {
-        let command = planned_check(tool_id, binary, capability, file);
+        let command = planned_check(tool_id, binary, config, capability, file);
         assert!(
             command.env.iter().any(|pair| pair.0 == key),
             "{tool_id} plans {key}"
         );
-        let (argv, cwd, env) = full_runner_spawn(tool_id, binary, capability, file);
+        let (argv, cwd, env) = full_runner_spawn(tool_id, binary, config, capability, file);
         let scratch: PathBuf = cwd
             .ancestors()
             .find(|dir| dir.join(&command.cwd) == cwd)

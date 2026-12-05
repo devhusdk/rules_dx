@@ -13,7 +13,7 @@ visibility(["//ansible/...", "//bicep/...", "//cc/...", "//cloudformation/...", 
 
 _REAL_TOOL_KINDS = ["executable", "file", "setting", "toolchain", "upstream"]
 
-_SPLIT_KINDS = ["executable", "file", "toolchain"]
+_SPLIT_KINDS = ["executable", "file", "toolchain", "upstream"]
 
 _REAL_TOOLCHAIN_FILES = ["clippy_driver", "rustc", "rustfmt"]
 
@@ -156,9 +156,17 @@ def real_tool_table_shape_error(table):
             return prefix + "names unknown engine '" + str(spec.get("engine")) + "'"
         if spec.get("engine") == "split" and kind not in _SPLIT_KINDS:
             return prefix + "runs the split engine outside the " + ", ".join(_SPLIT_KINDS) + " kinds"
+        if spec.get("split_typecheck", False) and spec.get("engine") != "split":
+            return prefix + "sets split_typecheck without the split engine"
     return ""
 
 _SPLIT_CAPABILITIES = ["format", "lint"]
+
+def _runs_split(spec, capability):
+    """Whether the tool's table entry runs the capability through the split engine; typecheck is opt-in per tool."""
+    if spec.get("engine") != "split":
+        return False
+    return capability in _SPLIT_CAPABILITIES or (capability == "typecheck" and spec.get("split_typecheck", False))
 
 _REAL_BASE_ATTRS = {
     "_policy": attr.label(
@@ -667,6 +675,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
 
     request_tools = {}
     upstream_inputs = []
+    upstream_tool_inputs = []
     config_inputs = []
     for tool in stage_tools:
         found = contexts.get(tool)
@@ -708,6 +717,8 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             tool_files.extend(found.late_tool_files)
             inputs.extend(found.late_inputs)
             upstream_inputs.extend(found.upstream)
+            if len(found.upstream) > 0:
+                upstream_tool_inputs.extend([f for (_, f) in tool_files])
             if found.late_staged:
                 file_lists.append(_staged_file_list(ctx, target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-staged.txt", found.late_staged))
                 inputs.append(file_lists[-1])
@@ -756,8 +767,8 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         toolchain = cfg.toolchain.type if has_toolchain else None,
         tools = [ftr for (_, ftr) in run_tools],
     )
-    if capability in _SPLIT_CAPABILITIES and all([cfg.tools[tool].get("engine") == "split" for tool in stage_tools]):
-        _split_actions(ctx, shard, request_file, list_files + config_inputs, depset(inputs, transitive = staged_inputs), source_inputs + upstream_inputs + config_inputs, out)
+    if all([_runs_split(cfg.tools[tool], capability) for tool in stage_tools]):
+        _split_actions(ctx, shard, request_file, list_files + config_inputs, depset(inputs, transitive = staged_inputs), source_inputs + upstream_inputs + upstream_tool_inputs + config_inputs, out)
         inputs.append(request_file)
     else:
         inputs.append(request_file)

@@ -19,9 +19,11 @@ TOOLS = {
         "target_tool": True,
     },
     "swiftc": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "swift",
+        "split_typecheck": True,
     },
 }
 

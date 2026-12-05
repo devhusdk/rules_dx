@@ -18,12 +18,20 @@ fn bad(detail: impl Into<String>) -> RunnerError {
     }
 }
 
-fn split_tool(tool_id: &str, entry: &RequestTool) -> Result<RealTool, RunnerError> {
+fn split_tool(
+    tool_id: &str,
+    entry: &RequestTool,
+    parsing: bool,
+) -> Result<RealTool, RunnerError> {
     if !entry.dep_lists.is_empty() {
         return Err(bad(format!("{tool_id}: split shards take no dep_lists")));
     }
     let mut tool_files = Vec::new();
-    if let Some(rel) = entry.config_rel.as_deref()
+    if parsing && !entry.upstream.is_empty() {
+        for pair in &entry.files {
+            entry::stage_tool_file(tool_id, &pair.0, &pair.1, &mut tool_files)?;
+        }
+    } else if let Some(rel) = entry.config_rel.as_deref()
         && let Some(bound) = entry.files.iter().find(|pair| pair.0 == rel)
     {
         entry::stage_tool_file(tool_id, rel, &bound.1, &mut tool_files)?;
@@ -42,10 +50,10 @@ fn split_tool(tool_id: &str, entry: &RequestTool) -> Result<RealTool, RunnerErro
     })
 }
 
-fn split_backend(request: &RealRequest) -> Result<RealBackend, RunnerError> {
+fn split_backend(request: &RealRequest, parsing: bool) -> Result<RealBackend, RunnerError> {
     let mut tools = BTreeMap::new();
     for (tool_id, entry) in &request.tools {
-        let _unused = tools.insert(tool_id.clone(), split_tool(tool_id, entry)?);
+        let _unused = tools.insert(tool_id.clone(), split_tool(tool_id, entry, parsing)?);
     }
     let scratch_parent = request
         .scratch_parent
@@ -96,7 +104,7 @@ fn unique(pairs: Vec<(String, String)>) -> Result<BTreeMap<String, String>, Runn
 #[inline]
 pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
     let request = entry::read_request(request_path)?;
-    let backend = split_backend(&request)?;
+    let backend = split_backend(&request, false)?;
     let sources = SourcePaths::of(&request.sources);
     let mut context_pairs = entry::listed_resolves(&request)?;
     context_pairs.extend(request.siblings.iter().cloned());
@@ -172,7 +180,7 @@ pub fn parse(
     })?;
     let capture = Capture::from_json(&bytes).map_err(|error| bad(error.to_string()))?;
     let files = entry::read_sources(&request.sources)?;
-    let backend = split_backend(&request)?
+    let backend = split_backend(&request, true)?
         .with_shard(shard.unwrap_or_default())
         .with_replay(capture.runs);
     let result = real::run_replayed_pipeline(

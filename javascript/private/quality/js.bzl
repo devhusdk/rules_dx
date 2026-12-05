@@ -62,9 +62,11 @@ TOOLS = {
         "shard": "stylelint",
     },
     "tsc": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "js",
+        "split_typecheck": True,
     },
 }
 

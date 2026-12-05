@@ -17,9 +17,11 @@ TOOLS = {
         "toolchain_file": "clippy_driver",
     },
     "rustc": {
+        "engine": "split",
         "kind": "toolchain",
         "resources": "heavy",
         "shard": "rust",
+        "split_typecheck": True,
         "toolchain_file": "rustc",
     },
     "rustfmt": {

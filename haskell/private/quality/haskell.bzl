@@ -8,9 +8,11 @@ HIE_REL = "weeder.hie"
 
 TOOLS = {
     "ghc": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "haskell",
+        "split_typecheck": True,
     },
     "hlint": {
         "attr": attr.label(default = "//config:tool_hlint", allow_files = True, cfg = "exec"),

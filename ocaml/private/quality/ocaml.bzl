@@ -8,9 +8,11 @@ load("//ocaml/private:providers.bzl", "OCamlCmtInfo")
 
 TOOLS = {
     "ocaml": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "ocaml",
+        "split_typecheck": True,
     },
     "zanuda": {
         "attr": attr.label(default = "//config:tool_zanuda", cfg = "exec", executable = True),

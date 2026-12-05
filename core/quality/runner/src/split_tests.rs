@@ -850,6 +850,333 @@ fn notebook_outputs_plans_an_outputs_only_fix_and_parses_a_clean_check() {
     );
 }
 
+struct Upstream {
+    capability: &'static str,
+    class: &'static str,
+    file: &'static str,
+    id: &'static str,
+    log: &'static str,
+    source: &'static str,
+    tool_files: &'static [(&'static str, &'static str)],
+}
+
+const COMPILE_SOURCE: &str = "abcdefghij\nabcdefghij\nabcdefghij\nabcdefghij\n";
+const ROSLYN_LOG: &str = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CS0029","level":"error","message":{"text":"cannot convert"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"src/a.cs"},"region":{"startLine":1,"startColumn":1,"endLine":1,"endColumn":2}}}]}]}]}"#;
+
+const UPSTREAM_ONLY: &[Upstream] = &[
+    Upstream {
+        capability: "typecheck",
+        class: "rust",
+        file: "src/a.rs",
+        id: "rustc",
+        log: r#"{"$message_type":"diagnostic","message":"mismatched types","code":{"code":"E0308"},"level":"error","spans":[{"file_name":"src/a.rs","byte_start":11,"byte_end":13,"is_primary":true,"line_start":2,"line_end":2,"column_start":1,"column_end":3,"suggested_replacement":null,"suggestion_applicability":null}],"children":[],"rendered":"error"}"#,
+        source: COMPILE_SOURCE,
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "lint",
+        class: "csharp",
+        file: "src/a.cs",
+        id: "roslyn",
+        log: ROSLYN_LOG,
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-roslyn/up/exit", "1")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "csharp",
+        file: "src/a.cs",
+        id: "csc",
+        log: ROSLYN_LOG,
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-roslyn/up/exit", "1")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "fsharp",
+        file: "src/a.fs",
+        id: "fsc",
+        log: "/work/root/src/a.fs(2,1): error FS0001: boom\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-fsc/up/exit", "1")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "erlang",
+        file: "src/a.erl",
+        id: "erlc",
+        log: "src/a.erl:2:9: Warning: variable 'X' is unused\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-erlc/up/exit", "0")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "elixir",
+        file: "lib/a.ex",
+        id: "elixirc",
+        log: "    warning: variable \"x\" is unused\n    \u{2514}\u{2500} lib/a.ex:2:9: A.f/1\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-elixirc/up/exit", "0")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "cpp",
+        file: "src/a.c",
+        id: "clang_syntax",
+        log: "src/a.c:1:1: error: unknown type name 'x'\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[
+            ("dx-clang-syntax/up/exit", "1\n"),
+            ("dx-clang-syntax/up/driver", "gnu"),
+        ],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "cuda",
+        file: "src/a.cu",
+        id: "nvcc_syntax",
+        log: "src/a.cu(1): error: identifier \"x\" is undefined\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-nvcc-syntax/up/exit", "1\n")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "fortran",
+        file: "src/a.f90",
+        id: "flang",
+        log: "src/a.f90:3:7: error: No explicit type declared for 'y'\nerror: Semantic errors in src/a.f90\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-compile-check/up/exit", "1\n")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "haskell",
+        file: "src/A.hs",
+        id: "ghc",
+        log: "{\"version\":\"1.1\",\"span\":{\"file\":\"src/A.hs\",\"start\":{\"line\":4,\"column\":9},\"end\":{\"line\":4,\"column\":10}},\"severity\":\"Error\",\"code\":88464,\"message\":[\"Variable not in scope: y\"]}\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-compile-check/up/exit", "1\n")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "d",
+        file: "src/a.d",
+        id: "ldc",
+        log: "src/a.d:4:9: Error: undefined identifier `y`\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-compile-check/up/exit", "1\n")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "ocaml",
+        file: "src/a.ml",
+        id: "ocaml",
+        log: "File \"src/a.ml\", line 4, characters 8-9:\nError: Unbound value y\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-compile-check/up/exit", "1\n")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "swift",
+        file: "src/a.swift",
+        id: "swiftc",
+        log: "src/a.swift:4:9: error: cannot find 'y' in scope\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-compile-check/up/exit", "1\n")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "zig",
+        file: "src/a.zig",
+        id: "zig",
+        log: "src/a.zig:4:9: error: use of undeclared identifier 'y'\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-compile-check/up/exit", "1\n")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "java",
+        file: "j/A.java",
+        id: "javac",
+        log: r#"{"tool":"javac","exit":1,"diagnostics":[{"file":"j/A.java","line":2,"column":22,"severity":"error","code":"compiler.err.prob.found.req","message":"incompatible types"}]}"#,
+        source: "class A {\n  int f() { return \"s\"; }\n}\n",
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "kotlin",
+        file: "k/a.kt",
+        id: "kotlinc",
+        log: r#"{"tool":"kotlinc","exit":1,"diagnostics":[{"file":"k/a.kt","line":2,"column":10,"severity":"error","code":"RETURN_TYPE_MISMATCH","message":"type mismatch"}]}"#,
+        source: "fun f(): Int {\n  return \"s\"\n}\n",
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "scala",
+        file: "s/A.scala",
+        id: "scalac",
+        log: r#"{"tool":"scalac","exit":1,"diagnostics":[{"file":"s/A.scala","line":1,"column":24,"severity":"error","code":"scalac","message":"type mismatch"}]}"#,
+        source: "object A { val n: Int = \"s\" }\n",
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "lint",
+        class: "go",
+        file: "src/a.go",
+        id: "errcheck",
+        log: r#"{"p":{"errcheck":[{"posn":"src/a.go:1:1","message":"finding"}]}}"#,
+        source: COMPILE_SOURCE,
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "go",
+        file: "src/a.go",
+        id: "gotype",
+        log: r#"{"p":{"typecheck":[{"posn":"src/a.go:1:5","message":"undefined: x"}]}}"#,
+        source: COMPILE_SOURCE,
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "lint",
+        class: "go",
+        file: "src/a.go",
+        id: "govet",
+        log: r#"{"p":{"printf":[{"posn":"src/a.go:1:1","message":"finding"}]}}"#,
+        source: COMPILE_SOURCE,
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "typescript",
+        file: "src/a.ts",
+        id: "tsc",
+        log: "src/a.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.\n",
+        source: "export const n: number = 'x';\n",
+        tool_files: &[("dx-tsc/exit/0", "2\n")],
+    },
+    Upstream {
+        capability: "lint",
+        class: "cpp",
+        file: "src/a.cc",
+        id: "clang_tidy",
+        log: "1 warning generated.\nsrc/a.cc:1:1: warning: finding [demo-check]\n  x\n  ^\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "lint",
+        class: "go",
+        file: "src/a.go",
+        id: "staticcheck",
+        log: r#"{"p":{"S1000":[{"posn":"src/a.go:1:1","message":"finding"}]}}"#,
+        source: COMPILE_SOURCE,
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "lint",
+        class: "shell",
+        file: "src/a.sh",
+        id: "shellcheck",
+        log: "src/a.sh:1:1: warning: finding [SC2086]\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "lint",
+        class: "dockerfile",
+        file: "src/Dockerfile",
+        id: "hadolint",
+        log: r#"[{"code":"DL4006","column":1,"file":"src/Dockerfile","level":"warning","line":1,"message":"finding"}]"#,
+        source: "FROM scratch\n",
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "lint",
+        class: "make",
+        file: "src/Makefile",
+        id: "checkmake",
+        log: r#"[{"rule":"minphony","violation":"finding","file_name":"src/Makefile","line_number":1}]"#,
+        source: COMPILE_SOURCE,
+        tool_files: &[],
+    },
+];
+
+fn upstream_request(case: &Upstream) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
+    let tool = Tool {
+        class: case.class,
+        file: case.file,
+        id: case.id,
+    };
+    let (dir, root, request) = tool_request(&tool, case.capability, case.source);
+    let log = root.join("up.log");
+    fs::write(&log, case.log).unwrap();
+    let mut files = Vec::new();
+    for (index, &(rel, text)) in case.tool_files.iter().enumerate() {
+        let staged = root.join(format!("tool-file-{index}"));
+        fs::write(&staged, text).unwrap();
+        files.push(json!({"mirror_rel": rel, "exec": staged.to_str().unwrap()}));
+    }
+    edited(&request, |doc| {
+        let entry = &mut doc["tools"][case.id];
+        entry["binary"] = serde_json::Value::Null;
+        entry["upstream"] = json!([log.to_str().unwrap()]);
+        entry["files"] = json!(files);
+    });
+    (dir, root, request)
+}
+
+fn full_runner_result(root: &Path, request: &Path) -> QualityResult {
+    let out = root.join("full.pb");
+    crate::entry::run_request(
+        request.to_str().unwrap(),
+        out.to_str().unwrap(),
+        Some("core"),
+    )
+    .unwrap();
+    decode_validated(&fs::read(out).unwrap()).unwrap()
+}
+
+#[test]
+fn upstream_rows_plan_no_command_and_parse_what_the_full_runner_reports() {
+    for case in UPSTREAM_ONLY {
+        let (dir, root, request) = upstream_request(case);
+        let (plan_path, planned) = planned_from(&root, &request);
+        let stage = &planned.stages[0];
+        assert!(stage.check.is_none(), "{}", case.id);
+        assert!(stage.fix.is_none(), "{}", case.id);
+        assert!(stage.tool_files.is_empty(), "{}", case.id);
+        let fixture = Fixture {
+            _dir: dir,
+            plan: plan_path,
+            request,
+            root,
+        };
+        let mut replay = capture(Vec::new());
+        replay.convergence = Convergence::Stable;
+        replay.rounds = 1;
+        let split =
+            parsed(&fixture, &replay).unwrap_or_else(|error| panic!("{}: {error}", case.id));
+        let full = full_runner_result(&fixture.root, &fixture.request);
+        assert!(
+            !full.initial_diagnostics.is_empty(),
+            "{} reports nothing",
+            case.id
+        );
+        assert_eq!(
+            split.initial_diagnostics, full.initial_diagnostics,
+            "{}",
+            case.id
+        );
+        assert_eq!(
+            split.terminal_diagnostics, full.terminal_diagnostics,
+            "{}",
+            case.id
+        );
+    }
+}
+
 const FULL_RUNNER_ONLY: &[&str] = &[
     "ansible_lint",
     "avro_tools",
@@ -858,13 +1185,9 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "buf",
     "capnp",
     "cfn_lint",
-    "checkmake",
-    "clang_syntax",
-    "clang_tidy",
     "cmakelint",
     "container_structure_test",
     "credo",
-    "csc",
     "csharpier",
     "cue",
     "dart",
@@ -872,43 +1195,29 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "dialyzer",
     "djlint",
     "docstrfmt",
-    "elixirc",
     "elvis",
-    "erlc",
     "erlfmt",
-    "errcheck",
     "eslint",
     "fantomas",
-    "flang",
     "flatc",
     "fortitude",
-    "fsc",
     "fsharplint",
-    "ghc",
     "gofumpt",
     "google_java_format",
-    "gotype",
-    "govet",
     "gplint",
     "graphql_eslint",
-    "hadolint",
     "helm",
-    "javac",
     "jet",
     "julia_format",
     "julialint",
-    "kotlinc",
     "ktfmt",
     "kubeconform",
     "latexindent",
-    "ldc",
     "luals",
     "markdown_check",
     "mbake",
     "mix_format",
     "modfmt",
-    "nvcc_syntax",
-    "ocaml",
     "opa",
     "perlcritic",
     "perltidy",
@@ -924,21 +1233,15 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "redocly",
     "regal",
     "remark",
-    "roslyn",
     "rubocop",
-    "rustc",
-    "scalac",
     "scalafix",
     "scalafmt",
-    "shellcheck",
     "sorbet",
     "spotbugs",
     "sqlfluff",
-    "staticcheck",
     "stylelint",
     "swift_format",
     "swift_lint",
-    "swiftc",
     "terraform",
     "tflint",
     "thrift",
@@ -947,12 +1250,10 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "topiary",
     "trivy_config",
     "trivy_image_config",
-    "tsc",
     "ty",
     "weeder",
     "yamllint",
     "zanuda",
-    "zig",
     "zig_ast_check",
     "zig_fmt",
 ];

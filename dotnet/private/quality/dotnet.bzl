@@ -28,19 +28,25 @@ TOOLS = {
         "shard": "dotnet",
     },
     "csc": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "dotnet",
+        "split_typecheck": True,
     },
     "fsc": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "dotnet",
+        "split_typecheck": True,
     },
     "roslyn": {
+        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "dotnet",
+        "split_typecheck": True,
     },
 }
 

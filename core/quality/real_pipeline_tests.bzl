@@ -773,9 +773,19 @@ def real_pipeline_unit_tests(name):
                 "",
             ),
             expect_equal(
+                "an upstream tool may run the split engine with typecheck",
+                real_tool_table_shape_error({"rustc": {"capabilities": ["typecheck"], "engine": "split", "kind": "upstream", "resources": "heavy", "shard": "rust", "split_typecheck": True}}),
+                "",
+            ),
+            expect_equal(
+                "split_typecheck needs the split engine",
+                real_tool_table_shape_error({"biome": _FILE_TOOL | {"split_typecheck": True}}),
+                "real aspects: table tool 'biome' sets split_typecheck without the split engine",
+            ),
+            expect_equal(
                 "the split engine stays off setting tools",
                 real_tool_table_shape_error({"qmlformat": _SETTING_TOOL | {"engine": "split", "fallback": "=x"}}),
-                "real aspects: table tool 'qmlformat' runs the split engine outside the executable, file, toolchain kinds",
+                "real aspects: table tool 'qmlformat' runs the split engine outside the executable, file, toolchain, upstream kinds",
             ),
             expect_equal(
                 "a file tool may carry a fallback for an optional pin",

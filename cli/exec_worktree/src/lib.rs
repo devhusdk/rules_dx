@@ -548,6 +548,11 @@ fn prune_lines(plan: &PrunePlan) -> Vec<String> {
                 size(base.bytes),
                 base.dir.display()
             ),
+            ops::BaseOwner::Install => format!(
+                "install base used by no server, {}: {}",
+                size(base.bytes),
+                base.dir.display()
+            ),
             ops::BaseOwner::Orphan => format!(
                 "output base of removed {}, {}: {}",
                 base.workspace.display(),
@@ -594,6 +599,11 @@ fn skipped_lines(
     lines.extend(bases.iter().map(|base| match base.owner {
         ops::BaseOwner::Slot(slot) => format!(
             "skipped output base of free slot {slot} ({}): {}",
+            base.reason,
+            base.dir.display()
+        ),
+        ops::BaseOwner::Install => format!(
+            "skipped install base ({}): {}",
             base.reason,
             base.dir.display()
         ),
@@ -682,6 +692,7 @@ fn prune_events(pruned: &ops::Pruned) -> Vec<serde_json::Value> {
         let state = match base.owner {
             ops::BaseOwner::Slot(_) => "free",
             ops::BaseOwner::Orphan => "orphaned",
+            ops::BaseOwner::Install => "unused",
         };
         let mut event = simple_event("prune_base", base.owner.slot(), &base.dir, None, state);
         set_field(&mut event, "disk_bytes", base.bytes);

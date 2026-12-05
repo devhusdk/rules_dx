@@ -22,6 +22,8 @@ use dx_process::lifecycle::{
 /// The `Server` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Server {
+    /// The `install_base` field.
+    pub install_base: Option<PathBuf>,
     /// The `output_base` field.
     pub output_base: Option<PathBuf>,
     /// The `output_user_root` field.
@@ -215,6 +217,7 @@ pub(crate) fn server_from(pid: u32, rss_bytes: u64, args: &str) -> Option<Server
         return None;
     }
     Some(Server {
+        install_base: flag_value(&padded, "--install_base"),
         output_base: flag_value(&padded, "--output_base"),
         output_user_root: flag_value(&padded, "--output_user_root"),
         pid,
@@ -263,6 +266,33 @@ pub(crate) fn scan_output_bases(roots: &[PathBuf]) -> Vec<OutputBase> {
     }
     bases.sort_by(|left, right| left.dir.cmp(&right.dir));
     bases
+}
+
+const INSTALL_BASE_MIN_AGE: Duration = Duration::from_secs(3600);
+
+/// The `scan_install_bases` function.
+pub(crate) fn scan_install_bases(roots: &[PathBuf]) -> Vec<PathBuf> {
+    let mut installs: Vec<PathBuf> = Vec::new();
+    for root in roots {
+        let Ok(entries) = std::fs::read_dir(root.join("install")) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let dir = entry.path();
+            let settled = entry
+                .metadata()
+                .ok()
+                .filter(std::fs::Metadata::is_dir)
+                .and_then(|meta| meta.modified().ok())
+                .and_then(|time| time.elapsed().ok())
+                .is_some_and(|age| age >= INSTALL_BASE_MIN_AGE);
+            if settled && !installs.contains(&dir) {
+                installs.push(dir);
+            }
+        }
+    }
+    installs.sort();
+    installs
 }
 
 /// The `has_output_base` function.
@@ -1154,6 +1184,7 @@ mod tests {
             workspace: Some(PathBuf::from("/w")),
             output_base: Some(PathBuf::from("/r/abc")),
             output_user_root: Some(PathBuf::from("/r")),
+            install_base: None,
         };
         let argv = shutdown_argv(Path::new("/bin/bazel"), &["--nohome_rc"], &server).expect("argv");
         let argv: Vec<String> = argv
@@ -1178,6 +1209,7 @@ mod tests {
         assert!(shutdown_argv(Path::new("/bin/bazel"), &[], &no_base).is_none());
         let no_root = Server {
             output_user_root: None,
+            install_base: None,
             ..server
         };
         assert!(shutdown_argv(Path::new("/bin/bazel"), &[], &no_root).is_none());
@@ -1219,6 +1251,7 @@ mod tests {
             workspace: None,
             output_base: None,
             output_user_root: None,
+            install_base: None,
         };
         assert_eq!(SystemHost.server_idle(&server), None);
         assert_eq!(SystemHost.server_last_used(&server), None);

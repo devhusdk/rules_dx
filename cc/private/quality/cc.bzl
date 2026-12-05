@@ -45,6 +45,7 @@ _qml_context_aspect = aspect(
 TOOLS = {
     "clang_format": {
         "attr": attr.label(default = "//config:tool_clang_format", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "cc",

@@ -100,6 +100,16 @@ fn taplo_typecheck(
 const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
     include_str!("../../../configs/markdown_check/config.txt");
 
+pub(super) fn vale_check_invocation(
+    tool: &RealTool,
+    refs: &[&Path],
+    config: Option<&Path>,
+) -> Result<commands::Invocation, RunnerError> {
+    let ini = config.ok_or_else(|| missing_base("vale"))?;
+    let cwd_rel = RealBackend::cwd_rel("vale", tool.config_rel.as_deref());
+    Ok(commands::vale_check(&tool.binary, ini, refs, &cwd_rel))
+}
+
 pub(super) fn taplo_check_invocation(
     binary: &Path,
     capability: &str,
@@ -274,12 +284,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
                 .collect();
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            let config = call.config;
-            let cwd_rel = RealBackend::cwd_rel(tool_id, tool.config_rel.as_deref());
-            let invocation = match config {
-                Some(ini) => commands::vale_check(&tool.binary, ini, &refs, &cwd_rel),
-                None => return Err(missing_base(tool_id)),
-            };
+            let invocation = vale_check_invocation(tool, &refs, call.config)?;
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             let stdout_empty = out.stdout.iter().all(u8::is_ascii_whitespace)
                 || (out.stdout.trim_ascii() == b"{}"

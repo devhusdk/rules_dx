@@ -14,6 +14,7 @@ TOOLS = {
     },
     "hlint": {
         "attr": attr.label(default = "//config:tool_hlint", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "fallback": "=<label of an hlint executable>",
         "kind": "file",
         "resources": "medium",
@@ -28,6 +29,7 @@ TOOLS = {
     },
     "ormolu": {
         "attr": attr.label(default = "//config:tool_ormolu", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "fallback": "=<label of an ormolu executable>",
         "kind": "file",
         "resources": "medium",

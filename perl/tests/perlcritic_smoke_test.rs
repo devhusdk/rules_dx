@@ -58,7 +58,7 @@ sub run {
     #[test]
     fn dirty_file_reports_require_use_strict() {
         let out = perlcritic("DIRTY", &scratch_dir("dirty"));
-        assert_eq!(out.status.code(), Some(2_i32), "{}", out.combined());
+        assert_eq!(out.status.code(), Some(2i32), "{}", out.combined());
         assert!(
             out.stdout.contains("TestingAndDebugging::RequireUseStrict"),
             "{}",
@@ -74,7 +74,7 @@ sub run {
             "[-TestingAndDebugging::RequireUseStrict]\n",
         );
         let out = perlcritic("DIRTY", &work);
-        assert_eq!(out.status.code(), Some(2_i32), "{}", out.combined());
+        assert_eq!(out.status.code(), Some(2i32), "{}", out.combined());
         assert!(
             out.stdout.contains("TestingAndDebugging::RequireUseStrict"),
             "{}",
@@ -105,7 +105,7 @@ sub run {
     #[test]
     fn config_reports_each_guard_policy() {
         let out = config_findings("Guard.pm", GUARDED);
-        assert_eq!(out.status.code(), Some(2_i32), "{}", out.combined());
+        assert_eq!(out.status.code(), Some(2i32), "{}", out.combined());
         for expected in [
             "7\tBuiltinFunctions::ProhibitStringyEval",
             "8\tInputOutput::RequireCheckedOpen",
@@ -133,7 +133,7 @@ sub run {
     #[test]
     fn config_requires_strict_and_warnings() {
         let out = config_findings("script.pl", "print q{hi};\n");
-        assert_eq!(out.status.code(), Some(2_i32), "{}", out.combined());
+        assert_eq!(out.status.code(), Some(2i32), "{}", out.combined());
         for expected in [
             "TestingAndDebugging::RequireUseStrict",
             "TestingAndDebugging::RequireUseWarnings",

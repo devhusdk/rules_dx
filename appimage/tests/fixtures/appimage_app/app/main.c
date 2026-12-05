@@ -3,32 +3,34 @@
 
 #include "greet.h"
 
+enum { PATH_CAPACITY = 4096, LINE_CAPACITY = 256 };
+
 int main(void) {
   const char *appdir = getenv("APPDIR");
   if (appdir == NULL) {
-    fprintf(stderr, "dxappimage: APPDIR is not set\n");
+    (void)fprintf(stderr, "dxappimage: APPDIR is not set\n");
     return 2;
   }
-  char path[4096];
-  snprintf(path, sizeof path, "%s/usr/share/dxappimage/greeting.txt", appdir);
+  char path[PATH_CAPACITY];
+  (void)snprintf(path, sizeof path, "%s/usr/share/dxappimage/greeting.txt", appdir);
   FILE *file = fopen(path, "r");
   if (file == NULL) {
-    fprintf(stderr, "dxappimage: missing resource %s\n", path);
+    (void)fprintf(stderr, "dxappimage: missing resource %s\n", path);
     return 3;
   }
-  char line[256];
+  char line[LINE_CAPACITY];
   if (fgets(line, sizeof line, file) == NULL) {
-    fprintf(stderr, "dxappimage: empty resource %s\n", path);
-    fclose(file);
+    (void)fprintf(stderr, "dxappimage: empty resource %s\n", path);
+    (void)fclose(file);
     return 4;
   }
-  fclose(file);
-  printf("resource=%s", line);
-  printf("library=%s\n", greet_line());
+  (void)fclose(file);
+  (void)printf("resource=%s", line);
+  (void)printf("library=%s\n", greet_line());
 #ifdef DX_CONSUMER_PROBE
-  printf("probe=on\n");
+  (void)printf("probe=on\n");
 #else
-  printf("probe=off\n");
+  (void)printf("probe=off\n");
 #endif
   return 0;
 }

@@ -9,8 +9,11 @@ import std.conv : ConvException, to;
 import std.file : FileException, read;
 import std.stdio : stderr;
 
-extern (C) int LLVMFuzzerTestOneInput(const(ubyte)* data, size_t size);
+/// The target entry point provided by the fuzz target.
+pragma(mangle, "LLVMFuzzerTestOneInput")
+extern (C) int fuzzerTestOneInput(const(ubyte)* data, size_t size);
 
+/// Feeds input files, then generated inputs, to the target.
 int main(string[] args)
 {
     long runs = 0;
@@ -37,21 +40,20 @@ int main(string[] args)
                 stderr.writeln("fuzz_driver: ", e.msg);
                 return 1;
             }
-            LLVMFuzzerTestOneInput(bytes.ptr, bytes.length);
+            cast(void) fuzzerTestOneInput(bytes.ptr, bytes.length);
             ranFile = true;
         }
     }
-    // A fixed linear congruential generator keeps generated runs reproducible.
-    uint state = 12345;
+    uint state = 12_345;
     foreach (run; 0 .. runs)
     {
         auto input = new ubyte[](cast(size_t)(run % 64));
         foreach (ref b; input)
         {
-            state = state * 1664525u + 1013904223u;
+            state = state * 1_664_525u + 1_013_904_223u;
             b = cast(ubyte)(state >> 24);
         }
-        LLVMFuzzerTestOneInput(input.ptr, input.length);
+        cast(void) fuzzerTestOneInput(input.ptr, input.length);
     }
     if (!ranFile && runs == 0)
     {

@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-/* One FNV-1a step: folds the byte `b` into the 32-bit state `h`. */
-intptr_t dx_checksum_step(intptr_t h, intptr_t b);
+/* One FNV-1a step: folds the byte `byte` into the 32-bit state `hash`. */
+intptr_t dx_checksum_step(intptr_t hash, intptr_t byte);
 
 #endif

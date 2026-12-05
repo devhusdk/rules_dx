@@ -8,7 +8,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
+/** Cli test. */
 class CliTest {
+    /** Temp. */
     @get:Rule val temp = TemporaryFolder()
 
     private val out = ByteArrayOutputStream()
@@ -29,12 +31,14 @@ class CliTest {
 
     private fun stderr() = err.toString(Charsets.UTF_8).replace("\r\n", "\n")
 
+    /** List reads the bundled grades. */
     @Test
     fun listReadsTheBundledGrades() {
         assertEquals(Cli.OK, run("list"))
         assertEquals("ada 91.7 A\nbo 72.3 C\ncy 96.7 A\n", stdout())
     }
 
+    /** Ranks and letters. */
     @Test
     fun ranksAndLetters() {
         assertEquals(Cli.OK, run("ranks"))
@@ -44,24 +48,28 @@ class CliTest {
         assertEquals("A cy ada\nC bo\n", stdout())
     }
 
+    /** Show prints scores. */
     @Test
     fun showPrintsScores() {
         assertEquals(Cli.OK, run("show", "ada"))
         assertEquals("ada 95 88 92\naverage 91.7\n", stdout())
     }
 
+    /** Schema comes from the generated object. */
     @Test
     fun schemaComesFromTheGeneratedObject() {
         assertEquals(Cli.OK, run("schema"))
         assertEquals("schema 2\n", stdout())
     }
 
+    /** Unknown student exits4. */
     @Test
     fun unknownStudentExits4() {
         assertEquals(Cli.NOT_FOUND, run("show", "zed"))
         assertEquals("grades: no student zed\n", stderr())
     }
 
+    /** Bad usage exits2. */
     @Test
     fun badUsageExits2() {
         assertEquals(Cli.USAGE, run())
@@ -70,6 +78,7 @@ class CliTest {
         assertEquals(Cli.USAGE, run("--file"))
     }
 
+    /** File flag and env select the input. */
     @Test
     fun fileFlagAndEnvSelectTheInput() {
         val file = temp.newFile("one.json").toPath()
@@ -81,6 +90,7 @@ class CliTest {
         assertEquals("x 50.0 F\n", stdout())
     }
 
+    /** Relative file resolves against the invoking directory. */
     @Test
     fun relativeFileResolvesAgainstTheInvokingDirectory() {
         val file = temp.newFile("rel.json").toPath()
@@ -90,12 +100,14 @@ class CliTest {
         assertEquals("", stdout())
     }
 
+    /** Missing file exits3. */
     @Test
     fun missingFileExits3() {
         assertEquals(Cli.BAD_FILE, run("--file", "/nonexistent/x.json", "list"))
         assertEquals("grades: cannot read grade file\n", stderr())
     }
 
+    /** Malformed file exits3. */
     @Test
     fun malformedFileExits3() {
         val file = temp.newFile("bad.json").toPath()

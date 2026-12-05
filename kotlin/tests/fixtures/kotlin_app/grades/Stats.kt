@@ -5,16 +5,22 @@ import com.google.common.collect.Multimaps
 
 /** Ranks and groups students. */
 object Stats {
+    private const val TENTHS = 10
+    private const val GRADE_A = 900
+    private const val GRADE_B = 800
+    private const val GRADE_C = 700
+    private const val GRADE_D = 600
+
     /** Formats tenths as a decimal. */
-    fun tenths(value: Int): String = "${value / 10}.${value % 10}"
+    fun tenths(value: Int): String = "${value / TENTHS}.${value % TENTHS}"
 
     /** Returns the letter grade for an average in tenths. */
     fun letter(averageTenths: Int): Char =
         when {
-            averageTenths >= 900 -> 'A'
-            averageTenths >= 800 -> 'B'
-            averageTenths >= 700 -> 'C'
-            averageTenths >= 600 -> 'D'
+            averageTenths >= GRADE_A -> 'A'
+            averageTenths >= GRADE_B -> 'B'
+            averageTenths >= GRADE_C -> 'C'
+            averageTenths >= GRADE_D -> 'D'
             else -> 'F'
         }
 

@@ -1,3 +1,3 @@
 package fixtures.associates
 
-internal fun secret(): Int = 42
+internal const val SECRET = 42

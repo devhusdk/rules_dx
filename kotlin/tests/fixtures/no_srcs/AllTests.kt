@@ -4,9 +4,13 @@ package nosrcs
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+private const val EXPECTED = 42
+
+/** All tests. */
 class AllTests {
+    /** Test answer. */
     @Test
     fun testAnswer() {
-        assertEquals(42, Impl.answer())
+        assertEquals(EXPECTED, Impl.ANSWER)
     }
 }

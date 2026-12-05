@@ -1,4 +1,6 @@
 // Native fixture compiled with select-valued copts.
+#include <stdint.h>
+
 #include "rust/tests/fixtures/native_call/native.h"
 
 #if NATIVE_CALL_OFFSET != 0 && NATIVE_CALL_OFFSET != 100

@@ -1,10 +1,14 @@
 #include <erl_nif.h>
 
+#include <cstddef>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace {
+
+constexpr int kWordCount = 64;
+constexpr std::size_t kWordWidth = 40;
 
 // Each NIF library owns its copy of the C++ runtime, so this counter is per
 // library.
@@ -19,8 +23,9 @@ ERL_NIF_TERM probe(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]) {
   (void)argc;
   (void)argv;
   std::vector<std::string> words;
-  for (int i = 0; i < 64; ++i) {
-    words.push_back(std::string(40, 'a') + std::to_string(i));
+  words.reserve(kWordCount);
+  for (int i = 0; i < kWordCount; ++i) {
+    words.push_back(std::string(kWordWidth, 'a') + std::to_string(i));
   }
   int caught = 0;
   try {
@@ -38,4 +43,4 @@ ErlNifFunc funcs[] = {{"probe", 0, probe, 0}};
 
 } // namespace
 
-ERL_NIF_INIT(dx_cpp_a, funcs, NULL, NULL, NULL, NULL)
+ERL_NIF_INIT(dx_cpp_a, funcs, nullptr, nullptr, nullptr, nullptr)

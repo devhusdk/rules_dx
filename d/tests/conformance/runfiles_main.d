@@ -6,6 +6,7 @@ import std.process : environment;
 import std.stdio : File, write;
 import std.string : chomp;
 
+/// Resolves a runfile path through the directory or the manifest.
 string resolve(string rpath)
 {
     auto dir = environment.get("RUNFILES_DIR");

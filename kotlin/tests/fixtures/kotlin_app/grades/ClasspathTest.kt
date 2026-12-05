@@ -9,10 +9,12 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** Classpath test. */
 class ClasspathTest {
     private fun jarOf(type: Class<*>): Path =
         Paths.get(type.protectionDomain.codeSource.location.toURI())
 
+    /** Owned classes come from the grades jar. */
     @Test
     fun ownedClassesComeFromTheGradesJar() {
         assertTrue(jarOf(Student::class.java).fileName.toString().startsWith("grades_upstream"))
@@ -20,6 +22,7 @@ class ClasspathTest {
         assertEquals(jarOf(Student::class.java), jarOf(BuildInfo::class.java))
     }
 
+    /** Dependency classes come from their own jars. */
     @Test
     fun dependencyClassesComeFromTheirOwnJars() {
         assertNotEquals(jarOf(Student::class.java), jarOf(JsonParser::class.java))

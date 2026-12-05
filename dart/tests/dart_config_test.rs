@@ -138,7 +138,7 @@ impl Server {
     }
 
     fn receive(&mut self) -> Value {
-        let mut length = 0_usize;
+        let mut length = 0usize;
         loop {
             let mut line = String::new();
             let read = self.stdout.read_line(&mut line).expect("read header");
@@ -151,7 +151,7 @@ impl Server {
                 length = value.trim().parse().expect("content length");
             }
         }
-        let mut body = vec![0_u8; length];
+        let mut body = vec![0u8; length];
         self.stdout.read_exact(&mut body).expect("read body");
         serde_json::from_slice(&body).expect("json body")
     }

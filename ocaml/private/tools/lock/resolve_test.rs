@@ -117,7 +117,7 @@ url {
         let archives = archives();
         assert_eq!(lock(dir.path(), &files, &archives), Ok(Outcome::Fresh));
         assert!(files.0.borrow().is_empty());
-        assert!(archives.asked().is_empty());
+        assert_eq!(archives.asked(), [] as [std::string::String; 0]);
     }
 
     #[test]
@@ -126,7 +126,7 @@ url {
         let packages = Opam::new(REPOSITORY, &Files(RefCell::default()))
             .packages(&pins)
             .expect("packages");
-        assert!(packages[0].deps.is_empty());
+        assert_eq!(packages[0].deps, [] as [std::string::String; 0]);
         assert_eq!(packages[0].extra[UNPINNED], serde_json::json!(["fmt-lite"]));
     }
 

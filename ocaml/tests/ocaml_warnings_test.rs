@@ -5,11 +5,11 @@
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-    use std::iter;
-    use std::path::PathBuf;
+    use core::iter;
     use core::sync::atomic::{AtomicUsize, Ordering};
     use core::time::Duration;
+    use std::collections::BTreeSet;
+    use std::path::PathBuf;
 
     use dx_testing::{Run, command_for, env_file, path_text, read, scratch_dir, write};
 
@@ -122,7 +122,7 @@ mod tests {
     fn compile(source: &str, spec_text: &str, errors: bool) -> Run {
         let scratch = scratch_dir(&format!(
             "ocaml_warnings_{}",
-            RUNS.fetch_add(1_usize, Ordering::Relaxed)
+            RUNS.fetch_add(1usize, Ordering::Relaxed)
         ));
         let file: PathBuf = scratch.join("fixture.ml");
         write(&file, source);
@@ -137,7 +137,10 @@ mod tests {
     #[test]
     fn the_default_is_every_warning_of_the_pinned_compiler_minus_the_documented_exclusions() {
         let all = real_warnings();
-        assert!(all.len() > 60_usize, "the warning list did not parse: {all:?}");
+        assert!(
+            all.len() > 60usize,
+            "the warning list did not parse: {all:?}"
+        );
         let excluded: Set = EXCLUDED.iter().map(|entry| entry.0).collect();
         assert!(
             excluded.is_subset(&all),

@@ -467,22 +467,22 @@ fn dict_arguments_keep_literal_keys_and_values() {
     let file = parse(source);
     let call = &file.calls()[0];
     let text = |value: &Value| match value {
-        &Value::Str(ref literal) => literal.value.clone(),
+        Value::Str(literal) => literal.value.clone(),
         other
         @ (&Value::List(_) | &Value::Dict(_) | &Value::Ident(_) | &Value::Computed { .. }) => {
             panic!("not a string: {other:?}")
         }
     };
-    let Some(&Value::Dict(ref settings)) = call.arg("target_settings") else {
+    let Some(Value::Dict(settings)) = call.arg("target_settings") else {
         panic!("target_settings is not a dict");
     };
     assert_eq!(settings.len(), 1);
     assert_eq!(text(&settings[0].0), "");
-    let &Value::List(ref items) = &settings[0].1 else {
+    let Value::List(items) = &settings[0].1 else {
         panic!("value is not a list");
     };
     assert_eq!(items.iter().map(text).collect::<Vec<_>>(), ["@@//a:b"]);
-    let Some(&Value::Dict(ref platforms)) = call.arg("requirements_by_platform") else {
+    let Some(Value::Dict(platforms)) = call.arg("requirements_by_platform") else {
         panic!("requirements_by_platform is not a dict");
     };
     assert_eq!(text(&platforms[0].0), "//:r.txt");
@@ -1106,7 +1106,7 @@ fn labeled_loader_pairs_files_with_include_labels() {
         load_with_includes_labeled("include(\"//:a.MODULE.bazel\")\n", &read).expect("loads");
     let labels: Vec<Option<&str>> = files
         .iter()
-        .map(|&(ref line_value, _)| line_value.as_deref())
+        .map(|(line_value, _)| line_value.as_deref())
         .collect();
     assert_eq!(
         labels,

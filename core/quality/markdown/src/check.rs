@@ -302,13 +302,13 @@ pub fn run_cli(
         .map(|mapping| (mapping.ws, mapping.exec))
         .collect();
     let mut ordered_ws: Vec<String> = Vec::new();
-    for &(ref ws, _) in &sources {
+    for (ws, _) in &sources {
         if !ordered_ws.contains(ws) {
             ordered_ws.push(ws.clone());
         }
     }
     let mut texts: BTreeMap<String, String> = BTreeMap::new();
-    for &(ref ws, ref exec) in &sources {
+    for (ws, exec) in &sources {
         if texts.contains_key(ws) {
             continue;
         }

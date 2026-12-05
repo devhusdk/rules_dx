@@ -30,6 +30,7 @@ pub mod split;
 
 /// Returns the round limit for a capability.
 #[must_use]
+#[inline]
 pub fn max_rounds_for_capability(capability: &str) -> u32 {
     if matches!(capability, "audit" | "typecheck") {
         1

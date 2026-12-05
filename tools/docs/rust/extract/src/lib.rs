@@ -419,7 +419,7 @@ impl<'a> Walker<'a> {
     }
 
     fn queue_use(&mut self, id: Id, path: Vec<String>, via_glob: bool) {
-        let Some(&ItemEnum::Use(ref import)) = self.item(id).map(|item| &item.inner) else {
+        let Some(ItemEnum::Use(import)) = self.item(id).map(|item| &item.inner) else {
             return;
         };
         if !self.seen.insert((id, path.clone())) {
@@ -433,7 +433,7 @@ impl<'a> Walker<'a> {
     }
 
     fn module(&mut self, id: Id, path: &[String]) -> Result<(), String> {
-        let Some(&ItemEnum::Module(ref module)) = self.item(id).map(|item| &item.inner) else {
+        let Some(ItemEnum::Module(module)) = self.item(id).map(|item| &item.inner) else {
             return Ok(());
         };
         for child in &module.items {
@@ -495,7 +495,7 @@ impl<'a> Walker<'a> {
         match item.inner {
             ItemEnum::Module(_) => self.module(item.id, &qualified)?,
             ItemEnum::Struct(ref data) => {
-                if let &StructKind::Plain { ref fields, .. } = &data.kind {
+                if let StructKind::Plain { fields, .. } = &data.kind {
                     self.fields(fields, &qualified, item.id)?;
                 }
                 self.impls(&data.impls, &qualified, item.id)?;
@@ -553,7 +553,7 @@ impl<'a> Walker<'a> {
     fn impls(&mut self, impls: &[Id], path: &[String], owner: Id) -> Result<(), String> {
         let mut implements = Vec::new();
         for id in impls {
-            let Some(&ItemEnum::Impl(ref block)) = self.item(*id).map(|item| &item.inner) else {
+            let Some(ItemEnum::Impl(block)) = self.item(*id).map(|item| &item.inner) else {
                 continue;
             };
             if block.is_synthetic || block.blanket_impl.is_some() || block.is_negative {
@@ -681,14 +681,14 @@ impl<'a> Walker<'a> {
             let Some(item) = self.item(use_id) else {
                 continue;
             };
-            let &ItemEnum::Use(ref import) = &item.inner else {
+            let ItemEnum::Use(import) = &item.inner else {
                 continue;
             };
             let target = import.id.and_then(|id| self.item(id));
             if import.is_glob {
                 let local = target.filter(|target| target.crate_id == 0);
                 match local.map(|target| &target.inner) {
-                    Some(&ItemEnum::Module(ref module)) => {
+                    Some(ItemEnum::Module(module)) => {
                         for child in &module.items {
                             let Some(child) = self.item(*child).filter(|child| is_public(child))
                             else {
@@ -701,7 +701,7 @@ impl<'a> Walker<'a> {
                             }
                         }
                     }
-                    Some(&ItemEnum::Enum(ref data)) => {
+                    Some(ItemEnum::Enum(data)) => {
                         for variant in &data.variants {
                             let Some(variant) = self.item(*variant) else {
                                 continue;
@@ -1165,7 +1165,7 @@ fn function_signature(vis: &str, name: &str, function: &rustdoc_types::Function)
         .sig
         .inputs
         .iter()
-        .map(|&(ref arg, ref arg_ty)| input(arg, arg_ty))
+        .map(|(arg, arg_ty)| input(arg, arg_ty))
         .chain(function.sig.is_c_variadic.then(|| "...".to_owned()))
         .collect();
     write!(
@@ -1258,7 +1258,7 @@ fn input(name: &str, type_: &Type) -> String {
                 ref lifetime,
                 ref is_mutable,
                 type_: ref inner,
-            } if matches!(inner.as_ref(), &Type::Generic(ref g) if g == "Self") => {
+            } if matches!(inner.as_ref(), Type::Generic(g) if g == "Self") => {
                 let lifetime_text = lifetime
                     .as_ref()
                     .map(|l| format!("{l} "))
@@ -1499,7 +1499,7 @@ pub fn ty(type_: &Type) -> String {
                 .sig
                 .inputs
                 .iter()
-                .map(|&(ref name, ref type_)| {
+                .map(|(name, type_)| {
                     if name.is_empty() || name == "_" {
                         ty(type_)
                     } else {
@@ -1514,7 +1514,7 @@ pub fn ty(type_: &Type) -> String {
             text
         }
         Type::Tuple(ref items) => match items.as_slice() {
-            &[ref only] => format!("({},)", ty(only)),
+            [only] => format!("({},)", ty(only)),
             _ => format!("({})", items.iter().map(ty).collect::<Vec<_>>().join(", ")),
         },
         Type::Slice(ref inner) => format!("[{}]", ty(inner)),

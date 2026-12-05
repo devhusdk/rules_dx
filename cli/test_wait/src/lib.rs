@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 /// Runs `work` on its own thread and waits at most `limit` for the result.
 /// The error names `what` when the work does not finish in time.
+#[inline]
 pub fn within<T>(
     what: &str,
     limit: Duration,
@@ -31,6 +32,7 @@ where
 }
 
 /// Waits at most `limit` for `path` to exist, watching its parent directory.
+#[inline]
 pub fn path_appears(path: &Path, limit: Duration) -> Result<(), String> {
     let what = format!("{} appearing", path.display());
     watch_until(path, &what, limit, || path.exists())
@@ -41,6 +43,7 @@ const RECHECK_EVERY: Duration = Duration::from_millis(50);
 /// Waits at most `limit` for `done` to return true. Filesystem events under
 /// the nearest existing ancestor of `path` wake the check; it also rechecks
 /// periodically, so a condition no event announces still gets seen.
+#[inline]
 pub fn watch_until(
     path: &Path,
     what: &str,
@@ -98,16 +101,19 @@ fn lock_within(
 }
 
 /// Takes an exclusive lock on `path`, waiting at most `limit` for it to come free.
+#[inline]
 pub fn locked(path: &Path, limit: Duration) -> Result<File, String> {
     lock_within(path, limit, File::lock)
 }
 
 /// Takes a shared lock on `path`, waiting at most `limit` for it to come free.
+#[inline]
 pub fn locked_shared(path: &Path, limit: Duration) -> Result<File, String> {
     lock_within(path, limit, File::lock_shared)
 }
 
 /// Waits at most `limit` for the lock on `path` to come free, then releases it.
+#[inline]
 pub fn lock_free(path: &Path, limit: Duration) -> Result<(), String> {
     locked(path, limit)?
         .unlock()
@@ -115,6 +121,7 @@ pub fn lock_free(path: &Path, limit: Duration) -> Result<(), String> {
 }
 
 /// Waits at most `limit` for process `pid` to exit.
+#[inline]
 pub fn pid_gone(pid: u32, limit: Duration) -> Result<(), String> {
     match dx_os_sys::exit::wait_gone(pid, limit) {
         Ok(true) => Ok(()),
@@ -124,6 +131,7 @@ pub fn pid_gone(pid: u32, limit: Duration) -> Result<(), String> {
 }
 
 /// Waits at most `limit` for `child` to exit, then reaps it and returns its status.
+#[inline]
 pub fn child_exits(child: &mut Child, limit: Duration) -> Result<ExitStatus, String> {
     pid_gone(child.id(), limit)?;
     child
@@ -142,6 +150,7 @@ pub enum Exit {
 
 /// Waits at most `limit` for `child` to exit on its own. A child still running
 /// after that is killed and reaped.
+#[inline]
 pub fn exit_within(mut child: Child, limit: Duration) -> std::io::Result<Exit> {
     if dx_os_sys::exit::wait_gone(child.id(), limit)? {
         return child.wait().map(Exit::Exited);

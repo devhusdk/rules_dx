@@ -304,7 +304,7 @@ impl RealBackend {
         root: &Path,
     ) -> Vec<MirrorFile> {
         let mut mirrors = Vec::with_capacity(tool.tool_files.len() + 1);
-        for &(ref rel, ref bytes) in &tool.tool_files {
+        for (rel, bytes) in &tool.tool_files {
             mirrors.push(MirrorFile {
                 mirror_rel: PathBuf::from(rel),
                 contents: MirrorContents::Bytes(bytes.clone()),
@@ -518,7 +518,7 @@ pub(super) fn qml_import_roots(
     context: &[StagedPair],
 ) -> Result<Vec<PathBuf>, RunnerError> {
     let mut roots: Vec<PathBuf> = Vec::new();
-    for &(ref workspace, ref absolute) in context {
+    for (workspace, absolute) in context {
         if absolute.file_name().and_then(std::ffi::OsStr::to_str) != Some("qmldir") {
             continue;
         }
@@ -557,7 +557,7 @@ pub(super) fn place_qmllint_settings(
     sources: &[StagedPair],
 ) -> Result<(), RunnerError> {
     let mut placed: Vec<PathBuf> = Vec::new();
-    for &(ref workspace, ref absolute) in sources {
+    for (workspace, absolute) in sources {
         let Some(dir) = absolute.parent() else {
             continue;
         };

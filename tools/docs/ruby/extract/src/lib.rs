@@ -96,6 +96,7 @@ impl Error for RubyExtractError {
         self.source()
     }
 
+    #[inline]
     fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }

@@ -1902,14 +1902,14 @@ fn lock_sets(
                 );
                 continue;
             }
-            Some(&super::lock_tools::Resolver::Unbuilt(ref detail)) => {
+            Some(super::lock_tools::Resolver::Unbuilt(detail)) => {
                 wiring.failed(
                     env.err,
                     format!("lock of {} not {done}: {detail}", set.name),
                 );
                 continue;
             }
-            Some(&super::lock_tools::Resolver::Built(ref launcher)) => launcher.as_deref(),
+            Some(super::lock_tools::Resolver::Built(launcher)) => launcher.as_deref(),
             None => None,
         };
         let path = env.workspace.join(&set.dir);

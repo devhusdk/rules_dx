@@ -204,9 +204,9 @@ impl ExecLog {
                 continue;
             }
             match self.nodes.get(&id) {
-                Some(&Node::Set {
-                    ref direct,
-                    ref transitive,
+                Some(Node::Set {
+                    direct,
+                    transitive,
                 }) => {
                     pending.extend(direct.iter().chain(transitive));
                 }

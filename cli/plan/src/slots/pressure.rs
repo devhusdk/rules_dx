@@ -61,6 +61,7 @@ fn macos_level() -> Option<i32> {
 }
 
 #[must_use]
+#[inline]
 pub const fn judge_level(level: i32) -> Option<bool> {
     match level {
         1 => Some(false),
@@ -70,6 +71,7 @@ pub const fn judge_level(level: i32) -> Option<bool> {
 }
 
 /// Judges memory pressure from PSI and meminfo readings.
+#[inline]
 pub fn judge(psi: Option<&str>, meminfo: Option<&str>, low_available: u64) -> Option<bool> {
     if let Some(avg10) = psi.and_then(parse_psi) {
         return Some(avg10 >= PSI_HIGH);

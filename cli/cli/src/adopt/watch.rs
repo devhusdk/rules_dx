@@ -511,7 +511,7 @@ fn verdict_line(round: u32, code: i32, elapsed: Duration, first: bool) -> String
 fn changed_line(paths: &[PathBuf]) -> String {
     match paths {
         &[] => "changed".to_owned(),
-        &[ref only] => format!("changed {}", only.display()),
+        [only] => format!("changed {}", only.display()),
         &[ref first, ref rest @ ..] => {
             format!("changed {} (+{} more)", first.display(), rest.len())
         }

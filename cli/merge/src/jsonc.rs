@@ -281,8 +281,8 @@ mod tests {
 
     #[test]
     fn a_non_object_on_the_path_is_an_error() {
-        set_keys("{\"a\": 1}", &[(&["a", "b"], json!(1))]).unwrap_err();
-        set_keys("{", &[(&["a"], json!(1))]).unwrap_err();
+        set_keys("{\"a\": 1}", &[(&["a", "b"], json!(1i32))]).unwrap_err();
+        set_keys("{", &[(&["a"], json!(1i32))]).unwrap_err();
     }
 
     #[test]

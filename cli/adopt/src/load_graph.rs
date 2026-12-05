@@ -522,7 +522,7 @@ fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
 
 fn binding_arg(call: &Call, index: usize, key: &str) -> Option<String> {
     match call.positional.get(index).or_else(|| call.arg(key)) {
-        Some(&Value::Str(ref literal)) => Some(literal.value.clone()),
+        Some(Value::Str(literal)) => Some(literal.value.clone()),
         _ => None,
     }
 }
@@ -1137,7 +1137,7 @@ fn imports_of(file: &ModuleFile, referenced: &mut BTreeSet<String>) -> Imports {
             }
         }
         let (binding, found) = if call.name == "use_repo" {
-            let Some(&Value::Ident(ref binding)) = call.positional.first() else {
+            let Some(Value::Ident(binding)) = call.positional.first() else {
                 imports.complete = false;
                 continue;
             };
@@ -1221,7 +1221,7 @@ fn label_path(label: &str, package: &str, names: &[String]) -> Option<(String, S
 
 fn literal_arg<'a>(call: &'a Call, key: &str) -> Result<&'a str, DxError> {
     match call.positional.first().or_else(|| call.arg(key)) {
-        Some(&Value::Str(ref literal)) => Ok(&literal.value),
+        Some(Value::Str(literal)) => Ok(&literal.value),
         _ => Err(DxError::failure(format!(
             "{} at line {} has no literal file label",
             call.name, call.line
@@ -1235,7 +1235,7 @@ fn literal_names(call: &Call) -> Option<Vec<String>> {
     }
     let mut names: Vec<String> = call.named.iter().map(|entry| entry.0.clone()).collect();
     for value in call.positional.iter().skip(1) {
-        let &Value::Str(ref literal) = value else {
+        let Value::Str(literal) = value else {
             return None;
         };
         names.push(literal.value.clone());
@@ -1340,7 +1340,7 @@ fn module_call(
             return Err(no_pattern(rel, call));
         }
         for value in &call.positional {
-            let &Value::Str(ref pattern) = value else {
+            let Value::Str(pattern) = value else {
                 return Err(no_pattern(rel, call));
             };
             roots
@@ -1455,7 +1455,7 @@ fn passed_repos(call: &Call) -> Option<Vec<String>> {
         .skip(1)
         .chain(call.named.iter().map(|entry| &entry.1))
         .map(|value| {
-            if let &Value::Str(ref literal) = value {
+            if let Value::Str(literal) = value {
                 Some(literal.value.clone())
             } else {
                 None

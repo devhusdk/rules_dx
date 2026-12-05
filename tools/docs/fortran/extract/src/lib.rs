@@ -82,10 +82,12 @@ impl fmt::Display for FortranExtractError {
 }
 
 impl Error for FortranExtractError {
+    #[inline]
     fn cause(&self) -> Option<&dyn Error> {
         self.source()
     }
 
+    #[inline]
     fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }

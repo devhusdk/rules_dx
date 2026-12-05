@@ -122,7 +122,7 @@ fn repo(body: &str) -> Option<String> {
 fn is_skipped(module: &ModuleFile, name: &str) -> bool {
     SKIPPED_OVERRIDES.iter().any(|kind| {
         module.calls_named(kind).any(|call| {
-            matches!(call.arg("module_name"), Some(&Value::Str(ref literal)) if literal.value == name)
+            matches!(call.arg("module_name"), Some(Value::Str(literal)) if literal.value == name)
         })
     })
 }

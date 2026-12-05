@@ -14,6 +14,7 @@ pub struct MemoizedGraphQuery<'a> {
 
 impl<'a> MemoizedGraphQuery<'a> {
     /// Wraps `inner` with an empty cache.
+    #[inline]
     pub fn new(inner: &'a dyn QueryRunner) -> Self {
         MemoizedGraphQuery {
             inner,
@@ -22,12 +23,14 @@ impl<'a> MemoizedGraphQuery<'a> {
     }
 
     /// Drops all memoized query results.
+    #[inline]
     pub fn invalidate(&self) {
         self.cache.borrow_mut().clear();
     }
 }
 
 impl QueryRunner for MemoizedGraphQuery<'_> {
+    #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         if !is_graph_query(argv) {
             return self.inner.run_query(argv, cwd);
@@ -50,14 +53,17 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
         Ok(result)
     }
 
+    #[inline]
     fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_info(argv, cwd)
     }
 
+    #[inline]
     fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
         self.inner.free_disk_bytes(path)
     }
 
+    #[inline]
     fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
         self.inner.fetch_registry_file(url)
     }

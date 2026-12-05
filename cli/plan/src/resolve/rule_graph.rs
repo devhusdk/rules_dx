@@ -287,6 +287,7 @@ fn matches_scope(scope: &str, label: &str) -> bool {
 }
 
 impl RuleGraph {
+    #[inline]
     pub fn load(
         workspace: &Path,
         runner: &dyn QueryRunner,
@@ -438,6 +439,7 @@ impl RuleGraph {
     }
 
     #[must_use]
+    #[inline]
     pub fn unloaded_packages(&self) -> Vec<String> {
         self.unloaded.as_ref().map_or_else(Vec::new, |unloaded| {
             unloaded
@@ -517,6 +519,7 @@ impl RuleGraph {
     }
 
     #[must_use]
+    #[inline]
     pub fn main_repo_input_paths(&self) -> HashSet<String> {
         self.users
             .keys()
@@ -527,11 +530,13 @@ impl RuleGraph {
     }
 
     #[must_use]
+    #[inline]
     pub fn own_sources(&self, scopes: &[String]) -> Vec<String> {
         self.keep(self.owned(scopes), |rule| !self.manual.contains(rule))
     }
 
     #[must_use]
+    #[inline]
     pub fn own_sources_and_direct_users(&self, scopes: &[String]) -> Vec<String> {
         let owned = self.owned(scopes);
         let mut pending: Vec<&str> = owned
@@ -559,6 +564,7 @@ impl RuleGraph {
 
     /// Kinds of the main-repo rules with a main-repo source whose file name `reads` accepts.
     #[must_use]
+    #[inline]
     pub fn kinds_reading(&self, reads: impl Fn(&str) -> bool) -> BTreeSet<String> {
         self.inputs
             .iter()
@@ -575,6 +581,7 @@ impl RuleGraph {
 
     /// Main-repo rules of `kinds`.
     #[must_use]
+    #[inline]
     pub fn rules_of_kinds(&self, kinds: &BTreeSet<String>) -> Vec<String> {
         let rules = self
             .inputs
@@ -591,6 +598,7 @@ impl RuleGraph {
     }
 
     #[must_use]
+    #[inline]
     pub fn checked(&self, mut rules: Vec<String>) -> Vec<String> {
         rules.retain(|rule| !UNCHECKED_KINDS.iter().any(|kind| self.is_kind(rule, kind)));
         rules
@@ -630,6 +638,7 @@ impl RuleGraph {
 
     /// Labels in `package` declared by the BUILD calls named `names`.
     #[must_use]
+    #[inline]
     pub fn declared_by(&self, package: &str, names: &BTreeSet<String>) -> Vec<String> {
         let target = |label: &str| {
             Label::parse(label)
@@ -652,17 +661,20 @@ impl RuleGraph {
     }
 
     #[must_use]
+    #[inline]
     pub fn affected(&self, scopes: &[String]) -> Vec<String> {
         self.keep(self.reach(scopes), |label| !self.manual.contains(label))
     }
 
     #[must_use]
+    #[inline]
     pub fn deployments(&self, scopes: &[String]) -> Vec<String> {
         let mut rules = self.reached_of_kind(scopes, |kind| kind == "deployment");
         rules.retain(|rule| self.release.contains(rule));
         rules
     }
 
+    #[inline]
     pub fn top_level(&self, scopes: &[String]) -> Vec<String> {
         let selected: HashSet<&str> = self
             .inputs
@@ -704,11 +716,13 @@ impl RuleGraph {
     }
 
     #[must_use]
+    #[inline]
     pub fn tests_of(&self, rules: &[String]) -> Vec<String> {
         self.collect_tests(rules, None)
     }
 
     #[must_use]
+    #[inline]
     pub fn affected_tests(&self, seeds: &[String], rules: &[String]) -> Vec<String> {
         let reached = self.reach(seeds);
         self.collect_tests(rules, Some(&Reached { seeds, reached }))
@@ -726,6 +740,7 @@ impl RuleGraph {
     }
 
     #[must_use]
+    #[inline]
     pub fn coverage_split(&self, tests: &[String]) -> (Vec<String>, Vec<String>) {
         tests.iter().cloned().partition(|test| {
             self.test_tags
@@ -735,6 +750,7 @@ impl RuleGraph {
     }
 
     #[must_use]
+    #[inline]
     pub fn admits_any(&self, tests: &[String], filter: &TagFilter) -> bool {
         tests.iter().any(|test| {
             self.test_tags

@@ -627,6 +627,7 @@ pub fn check_deploy_config(text: &str) -> Result<(), String> {
 /// # Errors
 ///
 /// Returns a message when the variable is unset or the config cannot be read or parsed.
+#[inline]
 pub fn load_deploy_config<T>() -> Result<T, String>
 where
     T: DeserializeOwned,

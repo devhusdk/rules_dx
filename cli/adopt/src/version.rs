@@ -315,7 +315,7 @@ pub fn module_rules_dx_version(root: &Path) -> Option<String> {
 #[must_use]
 #[inline]
 pub fn module_dependency_status(dependency: &ModuleDependency) -> &'static str {
-    if let Some(&(ref name, _)) = dependency.workspace_module.as_ref()
+    if let Some((name, _)) = dependency.workspace_module.as_ref()
         && name == "rules_dx"
     {
         return "ok";
@@ -331,7 +331,7 @@ pub fn module_dependency_status(dependency: &ModuleDependency) -> &'static str {
 #[must_use]
 #[inline]
 pub fn render_module_dependency(dependency: &ModuleDependency) -> String {
-    if let Some(&(ref name, ref version)) = dependency.workspace_module.as_ref()
+    if let Some((name, version)) = dependency.workspace_module.as_ref()
         && name == "rules_dx"
     {
         return version.as_ref().map_or_else(
@@ -401,14 +401,14 @@ pub(crate) mod consumer_setup {
             self.deps
                 .iter()
                 .find(|&(dep, _)| dep == name)
-                .map(|&(_, ref version)| version.as_str())
+                .map(|(_, version)| version.as_str())
         }
 
         pub(crate) fn repo_name(&self, name: &str) -> Option<&str> {
             self.repo_names
                 .iter()
                 .find(|&(dep, _)| dep == name)
-                .map(|&(_, ref repo)| repo.as_str())
+                .map(|(_, repo)| repo.as_str())
         }
 
         fn tag(&self, tag: &str) -> Option<&Call> {
@@ -458,7 +458,7 @@ pub(crate) mod consumer_setup {
                     }
                 }
                 "use_extension" => {
-                    if let &[ref first, ref second, ..] = call.positional.as_slice()
+                    if let [first, second, ..] = call.positional.as_slice()
                         && let (Some(label), Some(tag)) = (literal(first), literal(second))
                     {
                         setup.extensions.push((label, tag));

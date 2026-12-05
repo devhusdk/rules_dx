@@ -30,6 +30,7 @@ pub(crate) fn normalize_rel(raw: &str) -> Result<String, ResolveError> {
 }
 
 #[must_use]
+#[inline]
 pub fn path_filter(scopes: &[String], workspace: &Path) -> Option<Vec<String>> {
     let mut cache = PackageCache::default();
     let mut paths = Vec::new();
@@ -49,6 +50,7 @@ pub fn path_filter(scopes: &[String], workspace: &Path) -> Option<Vec<String>> {
 }
 
 #[must_use]
+#[inline]
 pub fn path_in_filter(path: &str, filter: &[String]) -> bool {
     filter.iter().any(|entry| {
         entry.is_empty()
@@ -68,6 +70,7 @@ fn dir_pattern(rel: &str) -> String {
 }
 
 #[must_use]
+#[inline]
 pub fn first_line(bytes: &[u8]) -> String {
     dx_output::first_diagnostic_line(bytes, 300, "no Bazel diagnostic")
 }

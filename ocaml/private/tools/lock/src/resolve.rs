@@ -50,6 +50,7 @@ pub struct Opam<'src> {
 }
 
 impl fmt::Debug for Opam<'_> {
+    #[inline]
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("Opam")
@@ -140,6 +141,7 @@ impl<'src> Opam<'src> {
 }
 
 impl Resolver for Opam<'_> {
+    #[inline]
     fn resolve(&self, scratch: &Scratch, _old: Option<&Lock>) -> Result<Resolution, Error> {
         let mut names: Vec<String> = fs::read_dir(scratch.set())
             .map_err(|error| Error::new(error.to_string()))?
@@ -174,6 +176,7 @@ impl Resolver for Opam<'_> {
         })
     }
 
+    #[inline]
     fn sources(&self) -> Vec<String> {
         Vec::new()
     }

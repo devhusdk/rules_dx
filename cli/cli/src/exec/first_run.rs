@@ -73,6 +73,7 @@ fn rc_moves_output_root(workspace: &Path, env_get: &dyn Fn(&str) -> Option<Strin
 }
 
 /// Whether this is the first run in `workspace`; `None` when unknown.
+#[inline]
 pub fn first_run(
     workspace: &Path,
     startup_options: &[String],
@@ -102,6 +103,7 @@ pub fn first_run(
 }
 
 /// The first-run notice for `invocation`, if it should print.
+#[inline]
 pub fn first_run_notice(
     invocation: &Invocation,
     workspace: &Path,

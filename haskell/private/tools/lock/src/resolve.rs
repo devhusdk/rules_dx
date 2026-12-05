@@ -150,6 +150,7 @@ impl Cabal {
 }
 
 impl Resolver for Cabal {
+    #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let set = scratch.set();
         let read = |path: PathBuf| {
@@ -212,6 +213,7 @@ impl Resolver for Cabal {
         })
     }
 
+    #[inline]
     fn sources(&self) -> Vec<String> {
         vec!["*.cabal".to_owned(), STACK_LOCK.to_owned()]
     }
@@ -337,7 +339,7 @@ fn unpack(bytes: &[u8], dir: &Path) -> Result<PathBuf, Error> {
         tops.push(entry.map_err(fail)?.path());
     }
     match tops.as_slice() {
-        &[ref top] if top.is_dir() => Ok(top.clone()),
+        [top] if top.is_dir() => Ok(top.clone()),
         _ => Err(Error::new(format!(
             "{}: the tarball does not hold one top directory",
             dir.display()
@@ -526,7 +528,7 @@ pub fn stack_lock(text: &str) -> Result<StackLock, Error> {
             "{STACK_LOCK} names no completed snapshot"
         )));
     }
-    for &(ref snapshot, ref pin) in &lock.snapshots {
+    for (snapshot, pin) in &lock.snapshots {
         if !is_url(snapshot) {
             return Err(Error::new(format!(
                 "{STACK_LOCK}: {snapshot} is not an https URL"
@@ -563,7 +565,7 @@ pub fn stack_pins(
     download: &dyn Fn(&str) -> Result<Vec<u8>, Error>,
 ) -> Result<BTreeMap<String, String>, Error> {
     let mut pins = BTreeMap::new();
-    for &(ref snapshot, ref pin) in &lock.snapshots {
+    for (snapshot, pin) in &lock.snapshots {
         let bytes =
             download(snapshot).map_err(|error| Error::new(format!("{snapshot}: {error}")))?;
         let sha256 = dx_digest::sha256_hex(&bytes);

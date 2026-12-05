@@ -139,8 +139,8 @@ pub(crate) fn nuget_compare(left: &str, right: &str) -> core::cmp::Ordering {
                     for pair in left_labels.iter().zip(&right_labels) {
                         match pair {
                             (
-                                &NugetPrereleaseLabel::Numeric(ref left_num),
-                                &NugetPrereleaseLabel::Numeric(ref right_num),
+                                NugetPrereleaseLabel::Numeric(left_num),
+                                NugetPrereleaseLabel::Numeric(right_num),
                             ) => match compare_nuget_numeric(left_num, right_num) {
                                 Ordering::Equal => continue,
                                 other @ (Ordering::Less | Ordering::Greater) => return other,
@@ -158,8 +158,8 @@ pub(crate) fn nuget_compare(left: &str, right: &str) -> core::cmp::Ordering {
                                 return Ordering::Greater;
                             }
                             (
-                                &NugetPrereleaseLabel::Alpha(ref left_text),
-                                &NugetPrereleaseLabel::Alpha(ref right_text),
+                                NugetPrereleaseLabel::Alpha(left_text),
+                                NugetPrereleaseLabel::Alpha(right_text),
                             ) => match left_text.cmp(right_text) {
                                 Ordering::Equal => continue,
                                 other @ (Ordering::Less | Ordering::Greater) => return other,
@@ -247,7 +247,7 @@ pub(crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
         return VersionScope::Incomplete;
     }
     let parts: Vec<&str> = inner.split(',').collect();
-    if let &[ref only] = parts.as_slice() {
+    if let [only] = parts.as_slice() {
         let bound = only.trim();
         if bound.is_empty() {
             return VersionScope::Incomplete;
@@ -260,7 +260,7 @@ pub(crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
         }
         return scope_from(nuget_version_eq(bound, version_trimmed));
     }
-    let &[ref lower, ref upper] = parts.as_slice() else {
+    let [lower, upper] = parts.as_slice() else {
         return VersionScope::Incomplete;
     };
     let lower_trimmed = lower.trim().to_owned();

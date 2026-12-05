@@ -99,7 +99,7 @@ impl Tree {
         for (name, text) in &self.0 {
             writer.add_file(name, text.as_bytes()).unwrap();
         }
-        for &(ref name, ref target) in &self.1 {
+        for (name, target) in &self.1 {
             writer.add_symlink(name, target).unwrap();
         }
         std::fs::write(path, writer.finish().unwrap()).unwrap();

@@ -1991,7 +1991,7 @@ fn check_maven_hub(workspace: &Path, set: &ResolvedSet) -> Result<MavenHub, Depe
         }
         used |= module.calls_named("use_repo").any(|call| {
             call.positional.iter().skip(1).any(|value| {
-                matches!(value, &dx_module_bazel::Value::Str(ref literal) if literal.value == repository)
+                matches!(value, dx_module_bazel::Value::Str(literal) if literal.value == repository)
             })
         });
     }
@@ -2105,7 +2105,7 @@ fn check_go_layout(workspace: &Path, set: &ResolvedSet) -> Result<(), Dependency
     };
     check_pinned_lock(set, lock_of("go")?)?;
     let sum = in_dir(&set.dir, lock_of("go")?);
-    if !matches!(set.locks.as_slice(), &[ref lock] if *lock == sum) {
+    if !matches!(set.locks.as_slice(), [lock] if *lock == sum) {
         return Err(unsupported(format!(
             "locks must list exactly {sum} (the run writes the lock only)"
         )));
@@ -2120,7 +2120,7 @@ fn check_go_layout(workspace: &Path, set: &ResolvedSet) -> Result<(), Dependency
     let parsed = dx_gomod::parse_mod(&text)
         .map_err(|error| unsupported(format!("cannot parse {manifest}: {error}")))?;
     for replacement in &parsed.replace {
-        if let &dx_gomod::GoReplacementTarget::FilePath(ref path) = &replacement.target {
+        if let dx_gomod::GoReplacementTarget::FilePath(path) = &replacement.target {
             return Err(unsupported(format!(
                 "{manifest} replaces {} with local path {path}; staging copies only the manifest and the lock",
                 replacement.module
@@ -2154,7 +2154,7 @@ fn check_pinned_lock(set: &ResolvedSet, file: &str) -> Result<(), DependencySets
 }
 
 fn check_ansible_layout(set: &ResolvedSet) -> Result<(), DependencySetsError> {
-    if matches!(set.locks.as_slice(), &[ref lock] if Path::new(lock)
+    if matches!(set.locks.as_slice(), [lock] if Path::new(lock)
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("json")))
     {

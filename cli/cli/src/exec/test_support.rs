@@ -646,7 +646,7 @@ impl Harness {
             };
         }
         let staged = self.staged_artifacts();
-        for &(ref artifact, ref bytes) in &staged {
+        for (artifact, bytes) in &staged {
             std::fs::write(artifact, bytes).expect("artifact");
         }
         let mut lines = Vec::new();
@@ -659,7 +659,7 @@ impl Harness {
                 .to_string(),
             );
         }
-        for (index, (&(ref artifact, _), label)) in
+        for (index, ((artifact, _), label)) in
             staged.iter().zip(self.results.keys()).enumerate()
         {
             let id = index.to_string();

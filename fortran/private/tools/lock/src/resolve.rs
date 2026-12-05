@@ -74,6 +74,7 @@ impl<'download> Fpm<'download> {
 }
 
 impl fmt::Debug for Fpm<'_> {
+    #[inline]
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("Fpm")
@@ -83,6 +84,7 @@ impl fmt::Debug for Fpm<'_> {
 }
 
 impl Resolver for Fpm<'_> {
+    #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let text = fs::read_to_string(scratch.set().join(&self.manifest))
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
@@ -129,6 +131,7 @@ impl Resolver for Fpm<'_> {
         })
     }
 
+    #[inline]
     fn sources(&self) -> Vec<String> {
         Vec::new()
     }

@@ -91,8 +91,8 @@ fn ruleset_rules(xml: &str, key: &str) -> Vec<(String, bool)> {
             .read_event()
             .unwrap_or_else(|error| panic!("bad XML: {error}"));
         let (element, opens) = match &event {
-            &Event::Start(ref element) => (Some(element), true),
-            &Event::Empty(ref element) => (Some(element), false),
+            Event::Start(element) => (Some(element), true),
+            Event::Empty(element) => (Some(element), false),
             &Event::End(_) => {
                 depth -= 1;
                 (None, false)
@@ -242,7 +242,7 @@ fn active(rules: &[(String, bool)]) -> Set {
     rules
         .iter()
         .filter(|&&(_, on)| on)
-        .map(|&(ref rule, _)| rule.clone())
+        .map(|(rule, _)| rule.clone())
         .collect()
 }
 
@@ -256,12 +256,12 @@ fn detekt_config_is_every_rule_of_the_pinned_detekt_minus_the_documented_exclusi
         &jar_entry(&env_file("DETEKT_JAR"), "default-detekt-config.yml"),
         "default detekt config",
     );
-    let all: Set = default.iter().map(|&(ref rule, _)| rule.clone()).collect();
+    let all: Set = default.iter().map(|(rule, _)| rule.clone()).collect();
     assert!(all.len() > 200, "read only {} detekt rules", all.len());
     let shipped = detekt_config("detekt/config.yml");
     assert_eq!(
         unique(
-            shipped.iter().map(|&(ref rule, _)| rule.clone()).collect(),
+            shipped.iter().map(|(rule, _)| rule.clone()).collect(),
             "detekt config"
         ),
         all,

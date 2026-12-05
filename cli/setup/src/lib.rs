@@ -177,6 +177,7 @@ pub enum ResolveError {
 }
 
 impl From<ResolveError> for dx_error::DxError {
+    #[inline]
     fn from(error: ResolveError) -> Self {
         Self::failure(error.to_string())
     }

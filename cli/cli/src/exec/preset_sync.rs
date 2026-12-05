@@ -6,6 +6,7 @@ use dx_generate::Mode;
 use dx_plan::args::{Command, Invocation};
 
 /// Refreshes the `.dx` preset after a command that may change the workspace.
+#[inline]
 pub fn sync_preset(invocation: &Invocation, workspace: &Path, err: &mut dyn Write) {
     if matches!(
         invocation.command,

@@ -255,7 +255,7 @@ fn project_osv_affected(
                 continue;
             }
             for event in &range.events {
-                if let &Event::Fixed(ref version) = event {
+                if let Event::Fixed(version) = event {
                     let trimmed = version.trim();
                     if !trimmed.is_empty() && !fixed.iter().any(|seen| seen == trimmed) {
                         fixed.push(trimmed.to_owned());

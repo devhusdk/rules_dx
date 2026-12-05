@@ -583,7 +583,7 @@ fn parse_failures(value: &Value) -> Result<Vec<(String, String)>, String> {
     failures.sort();
     let mut names: Vec<String> = failures
         .iter()
-        .map(|&(ref label, _)| failure_probe_name(label))
+        .map(|(label, _)| failure_probe_name(label))
         .collect();
     names.sort();
     if let Some(pair) = names
@@ -838,7 +838,7 @@ pub fn ambient_tools(dirs: &[PathBuf], names: &[&str]) -> Vec<(String, PathBuf)>
                 let Some(real) = canonical(&dir.join(&file)) else {
                     continue;
                 };
-                if real.is_file() && !found.iter().any(|&(_, ref seen)| *seen == real) {
+                if real.is_file() && !found.iter().any(|(_, seen)| *seen == real) {
                     found.push((entry, real));
                 }
             }
@@ -3226,7 +3226,7 @@ fn run_all(
     );
     let ambient = ambient_tools(&host.tool_dirs, AMBIENT_TOOLS)
         .into_iter()
-        .find(|&(_, ref path)| {
+        .find(|(_, path)| {
             isolation.tools.contains(path)
                 || (cfg!(windows) && isolation.sdk_dirs.iter().any(|dir| covers(dir, path)))
         })

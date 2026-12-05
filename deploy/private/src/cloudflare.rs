@@ -868,6 +868,7 @@ fn pages_runfiles_root(dir: Option<String>, exe: Option<PathBuf>) -> Option<Stri
 
 /// Runs the Cloudflare Pages verify tool and returns the process exit code.
 #[must_use]
+#[inline]
 pub fn cloudflare_pages_verify_main(argv: &[String]) -> i32 {
     let [
         _,

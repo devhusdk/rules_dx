@@ -55,7 +55,7 @@ impl GemVersion {
             let right_seg = right.get(index).unwrap_or(&zero);
             let order = match (left_seg, right_seg) {
                 (&Segment::Num(lhs), &Segment::Num(rhs)) => lhs.cmp(&rhs),
-                (&Segment::Text(ref lhs), &Segment::Text(ref rhs)) => lhs.cmp(rhs),
+                (Segment::Text(lhs), Segment::Text(rhs)) => lhs.cmp(rhs),
                 (&Segment::Text(_), &Segment::Num(_)) => Ordering::Less,
                 (&Segment::Num(_), &Segment::Text(_)) => Ordering::Greater,
             };

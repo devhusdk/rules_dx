@@ -153,8 +153,8 @@ fn joined(items: &[Value], separator: &str, slot: Slot) -> Result<String, String
 
 fn literal(node: &Value) -> Result<String, String> {
     match node.get("value") {
-        Some(&Value::String(ref value)) => Ok(Value::String(value.clone()).to_string()),
-        Some(&Value::Number(ref value)) => Ok(value.to_string()),
+        Some(Value::String(value)) => Ok(Value::String(value.clone()).to_string()),
+        Some(Value::Number(value)) => Ok(value.to_string()),
         Some(&Value::Bool(value)) => Ok(value.to_string()),
         Some(&Value::Null) | None => Ok("null".to_owned()),
         Some(object @ &Value::Object(_)) => {

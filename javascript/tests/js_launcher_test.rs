@@ -212,7 +212,7 @@ fn a_launcher_sets_the_execution_environment() {
         planned
             .env_set
             .iter()
-            .find(|&&(ref key, _)| key == name)
+            .find(|&(key, _)| key == name)
             .unwrap_or_else(|| panic!("{name} is set"))
             .1
             .clone()
@@ -229,7 +229,7 @@ fn a_launcher_sets_the_execution_environment() {
     let defaults: Vec<(&str, &str)> = planned
         .env_default
         .iter()
-        .map(|&(ref key, ref value)| (key.as_str(), value.as_str()))
+        .map(|(key, value)| (key.as_str(), value.as_str()))
         .collect();
     assert!(defaults.contains(&("JS_BINARY__PATCH_NODE_FS", "1")));
     assert!(defaults.contains(&("NODE_DISABLE_COMPILE_CACHE", "1")));
@@ -520,7 +520,7 @@ exit "${PROBE_EXIT:-0}"
     fn env_of(run: &Run, name: &str) -> String {
         run.env
             .iter()
-            .find(|&&(ref key, _)| key == name)
+            .find(|&(key, _)| key == name)
             .unwrap_or_else(|| panic!("{name} reached the runtime"))
             .1
             .clone()

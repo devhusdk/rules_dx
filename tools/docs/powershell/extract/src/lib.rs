@@ -74,14 +74,14 @@ impl fmt::Display for PowershellExtractError {
             ),
             Self::NoExports => f.write_str("the module exports no functions"),
             Self::DuplicateFunction(ref duplicate) => {
-                let &Duplicate {
-                    ref first,
-                    ref first_line,
-                    ref first_rel,
-                    ref line,
-                    ref name,
-                    ref reason,
-                    ref rel,
+                let Duplicate {
+                    first,
+                    first_line,
+                    first_rel,
+                    line,
+                    name,
+                    reason,
+                    rel,
                 } = duplicate.as_ref();
                 write!(
                     f,

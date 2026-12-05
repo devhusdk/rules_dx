@@ -103,6 +103,7 @@ pub enum Error {
 }
 
 #[must_use]
+#[inline]
 pub fn digest(bytes: &[u8]) -> [u8; DIGEST_LEN] {
     dx_digest::blake3(bytes)
 }
@@ -278,6 +279,7 @@ fn modification_text<'a>(
 }
 
 /// Returns the UTF-8 text of a file result.
+#[inline]
 pub fn file_text(file: &FileResult) -> Result<FileText<'_>, Error> {
     let change = file.change.as_ref().ok_or_else(|| Error::MissingChange {
         path: file.path.clone(),
@@ -296,6 +298,7 @@ pub fn file_text(file: &FileResult) -> Result<FileText<'_>, Error> {
 }
 
 /// Returns the candidate bytes of a file result.
+#[inline]
 pub fn candidate(file: &FileResult) -> Result<Vec<u8>, Error> {
     Ok(match file_text(file)? {
         FileText::Created { content } => content.as_bytes().to_vec(),
@@ -438,6 +441,7 @@ fn validate_ancestor_owned(items: &[AncestorOwned]) -> Result<(), Error> {
 }
 
 /// Checks a generation manifest for internal consistency.
+#[inline]
 pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
     let mode = Mode::try_from(manifest.mode)
         .ok()
@@ -472,11 +476,13 @@ pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
 }
 
 /// Validates a generation manifest and encodes it.
+#[inline]
 pub fn encode_validated(manifest: &GenerationManifest) -> Result<Vec<u8>, Error> {
     dx_path::proto_validate::encode_with_validation(manifest, validate)
 }
 
 /// Decodes a generation manifest and validates it.
+#[inline]
 pub fn decode_validated(bytes: &[u8]) -> Result<GenerationManifest, Error> {
     dx_path::proto_validate::decode_with_validation(bytes, validate, Error::Decode)
 }

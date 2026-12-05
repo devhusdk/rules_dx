@@ -717,11 +717,11 @@ mod tests {
         let config = "--config=ci --config=ci-pr";
         let validate = &jobs
             .iter()
-            .find(|&&(ref id, _)| id == "validate")
+            .find(|&(id, _)| id == "validate")
             .unwrap()
             .1;
         let validate_step = step_named(validate, "Validate workflow inputs").unwrap();
-        let checks = &jobs.iter().find(|&&(ref id, _)| id == "checks").unwrap().1;
+        let checks = &jobs.iter().find(|&(id, _)| id == "checks").unwrap().1;
         let preset = step_named(checks, PRESET_STEP).expect("checks writes the preset");
         for (job, step) in [("validate", validate_step), ("preset", preset)] {
             let flags = bazel_args_of(job, step, config);
@@ -735,7 +735,7 @@ mod tests {
     fn the_checks_step_runs_the_tests_once_under_coverage_for_every_scope() {
         use std::os::unix::fs::PermissionsExt as _;
         let jobs = consumer_jobs();
-        let checks = &jobs.iter().find(|&&(ref id, _)| id == "checks").unwrap().1;
+        let checks = &jobs.iter().find(|&(id, _)| id == "checks").unwrap().1;
         let step = step_named(checks, "Run the checks").expect("checks runs dx");
         let code = ci_workflow::step_code(step).join("\n");
         let lines = MATRIX_CHECKS

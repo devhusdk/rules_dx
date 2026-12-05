@@ -302,7 +302,7 @@ impl<'a> Notebook<'a> {
             }
             None => return Err(NotebookError::Format("missing nbformat".to_owned())),
         }
-        let Some(&Node::Array(_, ref raw_cells)) = member(root, "cells") else {
+        let Some(Node::Array(_, raw_cells)) = member(root, "cells") else {
             return Err(NotebookError::Format("missing cells array".to_owned()));
         };
         let mut cells = Vec::with_capacity(raw_cells.len());
@@ -621,7 +621,7 @@ pub fn locate(text: &str, cell: u64, row: u64, column: u64) -> Option<(u64, u64)
 }
 
 fn member<'n>(node: &'n Node, key: &str) -> Option<&'n Node> {
-    let &Node::Object(_, ref members) = node else {
+    let Node::Object(_, members) = node else {
         return None;
     };
     members

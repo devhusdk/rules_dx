@@ -147,7 +147,7 @@ impl PhaseCollector {
         let mut version = json!(SARIF_VERSION);
         let mut first = true;
         for phase in &self.phases {
-            let Some(&CaptureState::Collected(ref document)) =
+            let Some(CaptureState::Collected(document)) =
                 phase.capture.as_ref().map(|capture| &capture.state)
             else {
                 continue;
@@ -163,7 +163,7 @@ impl PhaseCollector {
                     .unwrap_or_else(|| json!(SARIF_VERSION));
                 first = false;
             }
-            if let Some(&Value::Array(ref phase_runs)) = document.get("runs") {
+            if let Some(Value::Array(phase_runs)) = document.get("runs") {
                 runs.extend(phase_runs.iter().cloned());
             }
         }
@@ -1592,7 +1592,7 @@ fn flag_released_patches(
             return Ok(false);
         }
     };
-    for &(ref patch, ref version) in &flagged {
+    for (patch, version) in &flagged {
         let message = format!(
             "{}: the upstream fix is in {} {version}; delete the patch",
             patch.path, patch.module
@@ -1639,7 +1639,7 @@ pub(super) fn lint_commits(
     };
     let bad = conventional::lint(&log);
     let command_2 = command.name();
-    for &(ref hash, ref subject) in &bad {
+    for (hash, subject) in &bad {
         let sha = hash.get(..12).unwrap_or(hash);
         let message = format!("{sha} {subject}: not a conventional commit");
         if output == OutputMode::Json {

@@ -557,7 +557,7 @@ fn binds_name(file: &ModuleFile, eco: &Hub) -> bool {
         .map(|(name, _)| name)
         .collect();
     file.calls_named("use_repo").any(|call| {
-        matches!(call.positional.first(), Some(&Value::Ident(ref ident)) if bindings.contains(&ident.as_str()))
+        matches!(call.positional.first(), Some(Value::Ident(ident)) if bindings.contains(&ident.as_str()))
             && (call.named.iter().any(|entry| entry.0 == eco.hub)
                 || call
                     .positional

@@ -85,10 +85,12 @@ impl fmt::Display for GoExtractError {
 }
 
 impl Error for GoExtractError {
+    #[inline]
     fn cause(&self) -> Option<&dyn Error> {
         self.source()
     }
 
+    #[inline]
     fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }

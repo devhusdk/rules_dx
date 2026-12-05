@@ -400,6 +400,7 @@ pub const DEFAULT_REPO: &str = "rules_dx";
 
 /// Render the preset for the rules_dx repository.
 #[must_use]
+#[inline]
 pub fn render(repo: &str) -> String {
     render_with(repo, None)
 }
@@ -412,6 +413,7 @@ const WARNINGS_COMMENT: &str = "Compiler warnings fail the build.";
 
 /// Render the preset for a repository, with an optional warnings pin.
 #[must_use]
+#[inline]
 pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
     let mut out = format!(
         "{HEADER_MARKER}, do not edit.\n\
@@ -444,6 +446,7 @@ const CC_OFF_FLAGS: [&str; 5] = [
 
 /// Render the lines that turn off C and C++ toolchains.
 #[must_use]
+#[inline]
 pub fn render_cc_off(repo: &str) -> String {
     let mut out = String::from("\n# No family needs a C or C++ toolchain.\n");
     for flag in CC_OFF_FLAGS {
@@ -455,6 +458,7 @@ pub fn render_cc_off(repo: &str) -> String {
 
 /// Read the warnings-as-errors pin from rendered text.
 #[must_use]
+#[inline]
 pub fn warnings_as_errors(text: &str) -> Option<bool> {
     normalized(text).lines().find_map(|line| {
         let (flag, value) = line.split_once("config:warnings_as_errors=")?;
@@ -465,6 +469,7 @@ pub fn warnings_as_errors(text: &str) -> Option<bool> {
 
 /// The import line that loads the preset.
 #[must_use]
+#[inline]
 pub fn import_line() -> String {
     format!("try-import %workspace%/{PRESET_FILE}")
 }
@@ -483,6 +488,7 @@ fn normalized(text: &str) -> String {
 
 /// Prepend the preset import, keeping the BOM and line endings.
 #[must_use]
+#[inline]
 pub fn prepend_import(text: &str) -> String {
     let (bom, rest) = match text.strip_prefix('\u{feff}') {
         Some(rest) => ("\u{feff}", rest),
@@ -536,6 +542,7 @@ fn joined_lines(text: &str) -> String {
 
 /// Workspace-relative path of an import line, if it is a workspace import.
 #[must_use]
+#[inline]
 pub fn workspace_import(line: &str) -> Option<String> {
     let rest = line
         .strip_prefix("import")
@@ -551,6 +558,7 @@ pub fn workspace_import(line: &str) -> Option<String> {
 
 /// Workspace-relative paths of every workspace import in bazelrc text.
 #[must_use]
+#[inline]
 pub fn bazelrc_imports(text: &str) -> Vec<String> {
     joined_lines(text)
         .lines()
@@ -560,6 +568,7 @@ pub fn bazelrc_imports(text: &str) -> Vec<String> {
 
 /// State of the preset import in bazelrc text.
 #[must_use]
+#[inline]
 pub fn import_state(text: &str) -> ImportState {
     let mut state = ImportState::Absent;
     for raw in joined_lines(text).lines() {
@@ -583,6 +592,7 @@ pub fn import_state(text: &str) -> ImportState {
 
 /// Flag lines of rendered text, without comments and blanks.
 #[must_use]
+#[inline]
 pub fn rendered_flag_lines(rendered: &str) -> BTreeSet<String> {
     rendered
         .lines()
@@ -598,6 +608,7 @@ pub fn rendered_flag_lines(rendered: &str) -> BTreeSet<String> {
 
 /// Flag lines the preset owns, which root files must not repeat.
 #[must_use]
+#[inline]
 pub fn collision_lines(rendered: &str) -> BTreeSet<String> {
     let mut lines = rendered_flag_lines(rendered);
     let exempt = [
@@ -615,6 +626,7 @@ pub fn collision_lines(rendered: &str) -> BTreeSet<String> {
 
 /// Owned flag lines that appear in root file content.
 #[must_use]
+#[inline]
 pub fn owned_collisions_in_content(root_content: &str, rendered: &str) -> Vec<String> {
     let owned = collision_lines(rendered);
     let joined = root_content.replace("\\\r\n", "").replace("\\\n", "");
@@ -644,6 +656,7 @@ pub enum PresetError {
 }
 
 impl core::fmt::Display for PresetError {
+    #[inline]
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::OwnedCollision { lines } => write!(

@@ -225,13 +225,13 @@ pub fn requirements(text: &str) -> Result<Vec<Requirement>, Error> {
 fn entries(block: &[Token]) -> Result<Vec<Requirement>, Error> {
     let mut out = Vec::new();
     let mut cursor = 0;
-    while let Some(&Token::Word(ref name)) = block.get(cursor) {
+    while let Some(Token::Word(name)) = block.get(cursor) {
         if block.get(cursor + 1) != Some(&Token::Equals) {
             cursor += 1;
             continue;
         }
         match block.get(cursor + 2) {
-            Some(&Token::Text(ref constraint)) => {
+            Some(Token::Text(constraint)) => {
                 out.push(Requirement {
                     constraint: constraint.clone(),
                     source: source_address(name, None)?,
@@ -248,7 +248,7 @@ fn entries(block: &[Token]) -> Result<Vec<Requirement>, Error> {
                         Token::Open => depth += 1i32,
                         Token::Close => depth -= 1i32,
                         Token::Word(ref key) if depth == 1i32 => {
-                            if let (Some(&Token::Equals), Some(&Token::Text(ref value))) =
+                            if let (Some(&Token::Equals), Some(Token::Text(value))) =
                                 (block.get(cursor + 1), block.get(cursor + 2))
                             {
                                 match key.as_str() {
@@ -515,7 +515,7 @@ fn pinned(scratch: &Scratch, state: &str) -> BTreeMap<String, String> {
         if *token != Token::Word("provider".to_owned()) {
             continue;
         }
-        if let (Some(&Token::Text(ref source)), Some(&Token::Open)) =
+        if let (Some(Token::Text(source)), Some(&Token::Open)) =
             (tokens.get(cursor), tokens.get(cursor + 1))
         {
             let mut probe = cursor + 2;
@@ -523,7 +523,7 @@ fn pinned(scratch: &Scratch, state: &str) -> BTreeMap<String, String> {
                 if *next == Token::Close {
                     break;
                 }
-                if let (&Token::Word(ref key), Some(&Token::Equals), Some(&Token::Text(ref value))) =
+                if let (Token::Word(key), Some(&Token::Equals), Some(Token::Text(value))) =
                     (next, tokens.get(probe + 1), tokens.get(probe + 2))
                     && key == "version"
                 {

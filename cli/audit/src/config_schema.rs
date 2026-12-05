@@ -16,12 +16,14 @@ where
 
 #[must_use]
 /// Security config schema.
+#[inline]
 pub fn security_schema() -> String {
     render::<SecurityFile>("security.toml")
 }
 
 #[must_use]
 /// Licenses config schema.
+#[inline]
 pub fn licenses_schema() -> String {
     render::<LicensesFile>("license.toml")
 }

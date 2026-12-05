@@ -98,7 +98,7 @@ pub fn scoped_config(
     };
     match table.get("extend") {
         None if user.is_none() => {}
-        Some(&toml::Value::Table(ref extend))
+        Some(toml::Value::Table(extend))
             if extend.get("path").and_then(toml::Value::as_str) == Some(BASE_CONFIG_PATH) => {}
         _ => {
             return Err(DxError::failure(format!(

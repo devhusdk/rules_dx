@@ -39,6 +39,7 @@ pub enum DartExtractError {
 }
 
 impl fmt::Display for DartExtractError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
@@ -61,6 +62,7 @@ impl fmt::Display for DartExtractError {
 }
 
 impl core::error::Error for DartExtractError {
+    #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match *self {
             Self::Io(ref error) => Some(error),
@@ -85,15 +87,18 @@ pub struct Options {
 }
 
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     documentation_ir::tool::run_process("dart_extract", usage(), parse, run, args)
 }
 
 #[must_use]
+#[inline]
 pub const fn usage() -> &'static str {
     "usage: dart_extract --index FILE --package NAME --out FILE"
 }
 
+#[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = documentation_ir::tool::flags(args, &["--index", "--package", "--out"])?;
     let index = flags.one("--index")?;
@@ -106,6 +111,7 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
+#[inline]
 pub fn run(options: &Options) -> Result<(), DartExtractError> {
     let json = path_io::read_to_string(Path::new(&options.index)).map_err(DartExtractError::Io)?;
     let shard = convert(&json, &options.package)?;
@@ -126,7 +132,7 @@ fn entry(value: &Value, at: &str) -> Result<Entry, DartExtractError> {
         .ok_or_else(|| DartExtractError::NotAnObject { at: at.to_owned() })?;
     let parent = match object.get("enclosedBy") {
         None | Some(&Value::Null) => None,
-        Some(&Value::Object(ref parent)) => Some(
+        Some(Value::Object(parent)) => Some(
             json::string(parent, "href", &format!("{at} enclosedBy"))
                 .map_err(DartExtractError::Json)?,
         ),

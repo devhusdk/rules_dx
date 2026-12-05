@@ -276,7 +276,7 @@ fn module_check(root: &Path) -> StatusCheck {
             );
         }
     };
-    if let Some(&(ref name, ref version)) = dependency.workspace_module.as_ref()
+    if let Some((name, version)) = dependency.workspace_module.as_ref()
         && name == "rules_dx"
     {
         return check(
@@ -633,7 +633,7 @@ fn ide_check(root: &Path) -> Option<StatusCheck> {
     }
     let names: Vec<String> = failed
         .iter()
-        .map(|&(ref name, ref error)| format!("{name}: {error}"))
+        .map(|(name, error)| format!("{name}: {error}"))
         .collect();
     Some(check(
         "ide",

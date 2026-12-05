@@ -109,6 +109,7 @@ pub struct Bicep<'registry> {
 }
 
 impl fmt::Debug for Bicep<'_> {
+    #[inline]
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.debug_struct("Bicep").finish_non_exhaustive()
     }
@@ -164,6 +165,7 @@ impl<'registry> Bicep<'registry> {
 }
 
 impl Resolver for Bicep<'_> {
+    #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let mut packages = Vec::new();
         for reference in read_references(scratch)? {
@@ -184,6 +186,7 @@ impl Resolver for Bicep<'_> {
         })
     }
 
+    #[inline]
     fn sources(&self) -> Vec<String> {
         Vec::new()
     }

@@ -345,7 +345,7 @@ fn a_forbidden_needle_is_reported_with_its_page() {
     assert!(
         findings.iter().any(|finding| matches!(
             finding,
-            &RenderedFinding::Publishes { ref route, .. } if route == "index.html"
+            RenderedFinding::Publishes { route, .. } if route == "index.html"
         )),
         "{findings:?}"
     );

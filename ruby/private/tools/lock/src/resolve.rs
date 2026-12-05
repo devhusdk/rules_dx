@@ -150,7 +150,7 @@ impl<'download> Ruby<'download> {
             lock.packages.iter().find(|package| {
                 package.name == name
                     && package.version == found.text
-                    && matches!(package.archives.as_slice(), &[ref archive] if archive.urls == [url.clone()] && archive.sha256 == found.sha256)
+                    && matches!(package.archives.as_slice(), [archive] if archive.urls == [url.clone()] && archive.sha256 == found.sha256)
             })
         }) {
             return Ok(Package {

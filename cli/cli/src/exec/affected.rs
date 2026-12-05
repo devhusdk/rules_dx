@@ -2442,8 +2442,8 @@ fn report(
     err: &mut dyn Write,
 ) -> i32 {
     match failure {
-        &PlanError::Git(ref message) => refusal(output, out, err, message),
-        &PlanError::Resolve(ref error) => resolve_failed(output, out, err, error),
+        PlanError::Git(message) => refusal(output, out, err, message),
+        PlanError::Resolve(error) => resolve_failed(output, out, err, error),
     }
 }
 

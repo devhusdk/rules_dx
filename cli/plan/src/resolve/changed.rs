@@ -48,6 +48,7 @@ fn git_failure(what: &str, detail: &str) -> dx_error::DxError {
 }
 
 #[must_use]
+#[inline]
 pub fn git_exit_detail(stderr: &[u8], code: Option<i32>) -> String {
     let text = String::from_utf8_lossy(stderr);
     let cause = text
@@ -80,6 +81,7 @@ fn git_dir_of(workspace: &Path) -> Option<std::path::PathBuf> {
 
 /// The shallow clone.
 #[must_use]
+#[inline]
 pub fn shallow_clone(workspace: &Path) -> bool {
     let Some(git_dir) = git_dir_of(workspace) else {
         return false;
@@ -100,6 +102,7 @@ pub(crate) fn shallow_error() -> String {
 
 /// The missing base shallow error.
 #[must_use]
+#[inline]
 pub fn missing_base_shallow_error() -> String {
     "git history is shallow and the base branch is missing: set `fetch-depth: 0` in actions/checkout, run `git fetch origin <base>`, or pass --base".to_owned()
 }
@@ -128,6 +131,7 @@ pub(crate) fn diff_name_status(
 }
 
 /// Returns the merge base of HEAD and the given base ref.
+#[inline]
 pub fn merge_base(
     git: &Path,
     workspace: &Path,
@@ -198,6 +202,7 @@ fn parse_untracked(output: &[u8]) -> Result<Vec<dx_adopt::GitChange>, dx_error::
 }
 
 /// Collects changed files in the working tree.
+#[inline]
 pub fn collect_working_tree(
     git: &Path,
     workspace: &Path,
@@ -249,6 +254,7 @@ pub fn collect_working_tree(
 }
 
 /// Collects changed files across a commit range.
+#[inline]
 pub fn collect_range(
     git: &Path,
     workspace: &Path,
@@ -322,6 +328,7 @@ fn repo_relative(prefix: &str, path: &str) -> Option<String> {
 }
 
 /// Collects changes from local module overrides.
+#[inline]
 pub fn local_override_changes(
     git: &Path,
     workspace: &Path,
@@ -1389,6 +1396,7 @@ impl Users<'_> {
     reason = "one linear sequence of steps read top to bottom"
 )]
 /// Resolves the affected selection for a set of git changes.
+#[inline]
 pub fn resolve_affected(
     changes: &[dx_adopt::GitChange],
     workspace: &Path,

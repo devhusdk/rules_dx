@@ -786,7 +786,7 @@ fn unchanged<'lock>(
     old?.packages.iter().find(|package| {
         package.name == name
             && package.version == version
-            && matches!(package.archives.as_slice(), &[ref archive] if archive.urls == [url])
+            && matches!(package.archives.as_slice(), [archive] if archive.urls == [url])
             && package.extra.contains_key("composer_manifest")
     })
 }

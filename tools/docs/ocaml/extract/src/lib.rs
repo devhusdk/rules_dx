@@ -392,7 +392,7 @@ pub fn convert(
 
 fn items_from_pages(pages: &[(String, String)]) -> Result<Vec<Item>, OcamlExtractError> {
     let mut items: Vec<Item> = Vec::new();
-    for &(ref key, ref json) in pages {
+    for (key, json) in pages {
         let root: Value =
             serde_json::from_str(json).map_err(|source| OcamlExtractError::Malformed {
                 key: key.clone(),

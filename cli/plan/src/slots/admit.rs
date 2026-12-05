@@ -28,6 +28,7 @@ pub struct Limits {
 
 impl Limits {
     #[must_use]
+    #[inline]
     pub fn new(setting: BuildSlots, memory: u64, reserved: u64, slot: u64) -> Option<Self> {
         let sizing = super::sizing(
             setting,
@@ -195,6 +196,7 @@ pub struct Wait<'a> {
 }
 
 /// Admits a build slot, waiting up to the configured limit.
+#[inline]
 pub fn admit(
     machine: &dyn Machine,
     dir: &Path,
@@ -278,6 +280,7 @@ pub fn admit(
 }
 
 #[must_use]
+#[inline]
 pub fn env_setting(env_get: &dyn Fn(&str) -> Option<String>, is_ci: bool) -> Option<BuildSlots> {
     if is_ci {
         return None;
@@ -287,6 +290,7 @@ pub fn env_setting(env_get: &dyn Fn(&str) -> Option<String>, is_ci: bool) -> Opt
 }
 
 /// Admits a slot for the given workspace.
+#[inline]
 pub fn admit_here(
     workspace: &Path,
     setting: BuildSlots,

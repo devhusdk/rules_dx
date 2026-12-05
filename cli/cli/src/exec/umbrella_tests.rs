@@ -185,7 +185,7 @@ impl Runner for StagedRunner {
         } else {
             (&self.apply_files, &self.apply_intended)
         };
-        for &(ref path, ref bytes) in files {
+        for (path, bytes) in files {
             fs::write(path, bytes)?;
         }
         if let Some(path) = env
@@ -348,7 +348,7 @@ fn umbrella_phases_and_test_share_the_bazel_settings() {
         .selection_argv("cquery", &[], "tests(//...)")
         .expect("cquery argv");
     argvs.push(("cquery".to_owned(), cquery));
-    for &(ref name, ref argv) in &argvs {
+    for (name, argv) in &argvs {
         assert_eq!(setting_args(argv), shared, "{name}: {argv:?}");
     }
     let query = selection
@@ -420,7 +420,7 @@ fn staged_runner(
     let staged = harness.staged_artifacts();
     let files: Vec<Value> = staged
         .iter()
-        .map(|&(ref artifact, _)| {
+        .map(|(artifact, _)| {
             serde_json::json!({"uri": format!("file://{}", artifact.to_string_lossy())})
         })
         .collect();
@@ -479,7 +479,7 @@ fn fix_apply_format_edit_then_verify(
     runner.clean_files = runner
         .apply_files
         .iter()
-        .map(|&(ref path, _)| (path.clone(), clean.clone()))
+        .map(|(path, _)| (path.clone(), clean.clone()))
         .collect();
     runner.clean_from = 1;
     let inv = umbrella_invocation(harness, words);
@@ -864,7 +864,7 @@ fn fix_apply_verifies_quality_apply_with_clean_recheck() {
     let clean = harness.result_full(vec![], vec![], vec![], vec![]);
     let verify_files: Vec<(PathBuf, Vec<u8>)> = staged
         .iter()
-        .map(|&(ref path, _)| (path.clone(), clean.clone()))
+        .map(|(path, _)| (path.clone(), clean.clone()))
         .collect();
     let (code, out, err) = fix_apply_format_edit_then_verify(
         &harness,
@@ -920,7 +920,7 @@ fn check_apply_workspace_config_scope_applies_crate_fixes() {
     let clean = harness.result_full(vec![], vec![], vec![], vec![]);
     let verify_files: Vec<(PathBuf, Vec<u8>)> = staged
         .iter()
-        .map(|&(ref path, _)| (path.clone(), clean.clone()))
+        .map(|(path, _)| (path.clone(), clean.clone()))
         .collect();
     let (code, out, err) = fix_apply_format_edit_then_verify(
         &harness,
@@ -1025,7 +1025,7 @@ fn fix_apply_fails_when_verification_finds_drift() {
     );
     let verify_files: Vec<(PathBuf, Vec<u8>)> = staged
         .iter()
-        .map(|&(ref path, _)| (path.clone(), drift.clone()))
+        .map(|(path, _)| (path.clone(), drift.clone()))
         .collect();
     let (code, out, err) = fix_apply_format_edit_then_verify(
         &harness,
@@ -1081,7 +1081,7 @@ fn fix_apply_json_reports_verification_failure() {
     );
     let verify_files: Vec<(PathBuf, Vec<u8>)> = staged
         .iter()
-        .map(|&(ref path, _)| (path.clone(), drift.clone()))
+        .map(|(path, _)| (path.clone(), drift.clone()))
         .collect();
     let (code, out, _) = fix_apply_format_edit_then_verify(
         &harness,
@@ -1265,7 +1265,7 @@ fn fix_apply_verification_fails_on_an_unstable_recheck() {
             .expect("valid result");
     let verify_files: Vec<(PathBuf, Vec<u8>)> = staged
         .iter()
-        .map(|&(ref path, _)| (path.clone(), unstable.clone()))
+        .map(|(path, _)| (path.clone(), unstable.clone()))
         .collect();
     let (code, out, err) = fix_apply_format_edit_then_verify(
         &harness,
@@ -1316,7 +1316,7 @@ fn fix_keeps_going_when_a_later_phase_goes_stale() {
             .borrow()
             .iter()
             .flatten()
-            .any(|&(ref key, _)| key == GENERATE_ENV_INTENDED),
+            .any(|(key, _)| key == GENERATE_ENV_INTENDED),
         "generate dispatch ran"
     );
 }
@@ -1432,7 +1432,7 @@ fn fix_apply_lint_fails(
         harness
             .staged_artifacts()
             .iter()
-            .map(|&(ref path, _)| (path.clone(), verify_result.clone()))
+            .map(|(path, _)| (path.clone(), verify_result.clone()))
             .collect(),
         Some(intended_witness("check", true, "", "")),
         5,
@@ -1441,7 +1441,7 @@ fn fix_apply_lint_fails(
     staged.clean_files = staged
         .apply_files
         .iter()
-        .map(|&(ref path, _)| (path.clone(), clean.clone()))
+        .map(|(path, _)| (path.clone(), clean.clone()))
         .collect();
     staged.clean_from = 1;
     let runner = FailFrom {
@@ -2846,8 +2846,8 @@ fn check_affected_generate_runs_on_affected_packages() {
         .borrow()
         .iter()
         .flatten()
-        .filter(|&&(ref key, _)| key == GENERATE_ENV_SCOPE)
-        .map(|&(_, ref value)| value.clone())
+        .filter(|&(key, _)| key == GENERATE_ENV_SCOPE)
+        .map(|(_, value)| value.clone())
         .collect();
     assert_eq!(
         scopes,
@@ -3179,8 +3179,8 @@ fn intended_paths(harness: &Harness) -> Vec<String> {
         .borrow()
         .iter()
         .flatten()
-        .filter(|&&(ref key, _)| key == GENERATE_ENV_INTENDED)
-        .map(|&(_, ref value)| value.clone())
+        .filter(|&(key, _)| key == GENERATE_ENV_INTENDED)
+        .map(|(_, value)| value.clone())
         .collect()
 }
 
@@ -3233,7 +3233,7 @@ fn fix_apply_reruns_generate_only_after_a_quality_write() {
     let verify_files: Vec<(PathBuf, Vec<u8>)> = harness
         .staged_artifacts()
         .iter()
-        .map(|&(ref path, _)| (path.clone(), clean.clone()))
+        .map(|(path, _)| (path.clone(), clean.clone()))
         .collect();
     let (code, out, err) = fix_apply_format_edit_then_verify(
         &harness,
@@ -3308,7 +3308,7 @@ fn check_apply_reruns_generate_after_a_lint_compile_error() {
     staged.clean_files = staged
         .apply_files
         .iter()
-        .map(|&(ref path, _)| (path.clone(), clean.clone()))
+        .map(|(path, _)| (path.clone(), clean.clone()))
         .collect();
     staged.clean_from = 1;
     let uri = stderr_file(&harness, "lint-clippy", RENDERED_E0308);
@@ -3352,7 +3352,7 @@ fn fix_apply_verification_nonces_differ_from_the_rerun() {
     let verify_files: Vec<(PathBuf, Vec<u8>)> = harness
         .staged_artifacts()
         .iter()
-        .map(|&(ref path, _)| (path.clone(), clean.clone()))
+        .map(|(path, _)| (path.clone(), clean.clone()))
         .collect();
     let (code, out, err) = fix_apply_format_edit_then_verify(
         &harness,
@@ -3381,7 +3381,7 @@ fn fix_apply_failed_rerun_is_not_rechecked() {
         harness
             .staged_artifacts()
             .iter()
-            .map(|&(ref path, _)| (path.clone(), clean.clone()))
+            .map(|(path, _)| (path.clone(), clean.clone()))
             .collect(),
         Some(intended_witness("check", true, "", "")),
         5,
@@ -3389,7 +3389,7 @@ fn fix_apply_failed_rerun_is_not_rechecked() {
     staged.clean_files = staged
         .apply_files
         .iter()
-        .map(|&(ref path, _)| (path.clone(), clean.clone()))
+        .map(|(path, _)| (path.clone(), clean.clone()))
         .collect();
     staged.clean_from = 1;
     let runner = FailFrom {
@@ -3553,7 +3553,7 @@ fn fix_apply_reloads_the_rule_graph_after_a_write() {
     let clean = harness.result_full(vec![], vec![], vec![], vec![]);
     let verify_files: Vec<(PathBuf, Vec<u8>)> = staged
         .iter()
-        .map(|&(ref path, _)| (path.clone(), clean.clone()))
+        .map(|(path, _)| (path.clone(), clean.clone()))
         .collect();
     let (_, out, err) = fix_apply_with_staged_verify(
         &harness,

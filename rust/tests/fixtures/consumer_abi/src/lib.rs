@@ -123,6 +123,7 @@ impl Store {
 }
 
 impl Drop for Store {
+    #[inline]
     fn drop(&mut self) {
         // SAFETY: self.raw came from abi_create and is destroyed once, in drop.
         unsafe { abi_destroy(self.raw) }

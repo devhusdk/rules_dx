@@ -1,12 +1,10 @@
 package dx.docs.scaladoc
 
+import scala.tools.nsc.doc.base.LinkTo
+import scala.tools.nsc.doc.base.LinkToExternalTpl
+import scala.tools.nsc.doc.base.LinkToMember
+import scala.tools.nsc.doc.base.LinkToTpl
 import scala.tools.nsc.doc.base.comment._
-import scala.tools.nsc.doc.base.{
-  LinkTo,
-  LinkToExternalTpl,
-  LinkToMember,
-  LinkToTpl
-}
 
 /** Renders Scaladoc comments as Markdown, with resolved links written as `jvm:`
   * links.

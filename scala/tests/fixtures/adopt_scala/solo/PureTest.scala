@@ -5,6 +5,6 @@ import org.scalatest.flatspec.AnyFlatSpec
 
 class PureTest extends AnyFlatSpec {
   "Pure.pure" should "greet by name" in {
-    assert(Pure.pure("world") == "hello world")
+    assert(Pure.pure("world").equals("hello world"))
   }
 }

@@ -7,14 +7,14 @@ import org.scalatest.flatspec.AnyFlatSpec
 
 class GreetTest extends AnyFlatSpec {
   "Greet.greet" should "greet by name" in {
-    assert(Greet.greet("world") == "hello world")
+    assert(Greet.greet("world").equals("hello world"))
   }
 
   "Helper.suffix" should "return the suffix" in {
-    assert(Helper.suffix() == " world")
+    assert(Helper.suffix().equals(" world"))
   }
 
   "Guava.join" should "join via the pinned guava dep" in {
-    assert(Guava.join() == "hello,world")
+    assert(Guava.join().equals("hello,world"))
   }
 }

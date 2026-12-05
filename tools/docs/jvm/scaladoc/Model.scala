@@ -1,10 +1,13 @@
 package dx.docs.scaladoc
 
-import dx.docs.jvm.ApiRecordWriter.{Param, Returns, Symbol}
+import dx.docs.jvm.ApiRecordWriter.Param
+import dx.docs.jvm.ApiRecordWriter.Returns
+import dx.docs.jvm.ApiRecordWriter.Symbol
+
 import java.nio.file.Paths
-import scala.language.existentials
 import scala.jdk.CollectionConverters._
 import scala.jdk.OptionConverters._
+import scala.language.existentials
 import scala.tools.nsc.doc.Universe
 import scala.tools.nsc.doc.base.comment.Comment
 import scala.tools.nsc.doc.model._
@@ -54,7 +57,7 @@ final class Model(files: Map[String, String]) {
   }
 
   private def same(a: TemplateEntity, b: TemplateEntity): Boolean =
-    a.qualifiedName == b.qualifiedName && a.isObject == b.isObject
+    a.qualifiedName.equals(b.qualifiedName) && !(a.isObject ^ b.isObject)
 
   private def sym(entity: Entity) =
     entity match {

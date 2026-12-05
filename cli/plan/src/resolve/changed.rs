@@ -19,11 +19,17 @@ pub struct WidenedScope {
     pub repos: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AspectWidening {
+    pub reason: String,
+    pub aspects: BTreeSet<String>,
+}
+
 #[derive(Debug)]
 pub struct AffectedSelection {
     pub targets: Vec<String>,
     pub widened: Vec<WidenedScope>,
-    pub aspect_widened: Vec<WidenedScope>,
+    pub aspect_widened: Vec<AspectWidening>,
     pub graph: Option<RuleGraph>,
 }
 
@@ -1160,13 +1166,30 @@ fn push_widened(widened: &mut Vec<WidenedScope>, scope: String, reason: String) 
     }
 }
 
+fn push_aspect_widened(
+    widened: &mut Vec<AspectWidening>,
+    reason: String,
+    aspects: impl IntoIterator<Item = String>,
+) {
+    match widened
+        .iter_mut()
+        .find(|existing| existing.reason == reason)
+    {
+        Some(existing) => existing.aspects.extend(aspects),
+        None => widened.push(AspectWidening {
+            reason,
+            aspects: aspects.into_iter().collect(),
+        }),
+    }
+}
+
 type Extensions = BTreeMap<String, BTreeSet<String>>;
 
 fn widen_impact(
     impact: Result<BTreeMap<String, dx_adopt::BzlImpact>, dx_error::DxError>,
     prefix: &str,
     widened: &mut Vec<WidenedScope>,
-    aspect_widened: &mut Vec<WidenedScope>,
+    aspect_widened: &mut Vec<AspectWidening>,
     extensions: &mut Extensions,
 ) {
     let impact = match impact {
@@ -1191,10 +1214,11 @@ fn widen_impact(
             dx_adopt::BzlImpact::Extensions { names, packages } => (Some(names), packages),
             dx_adopt::BzlImpact::Aspect {
                 reason,
+                aspects,
                 names,
                 packages,
             } => {
-                push_widened(aspect_widened, "//...".to_owned(), reason.clone());
+                push_aspect_widened(aspect_widened, reason.clone(), aspects.iter().cloned());
                 (Some(names), packages)
             }
         };
@@ -1228,7 +1252,7 @@ impl Users<'_> {
         seeds: &[String],
         what: &str,
         widened: &mut Vec<WidenedScope>,
-        aspect_widened: &mut Vec<WidenedScope>,
+        aspect_widened: &mut Vec<AspectWidening>,
         targets: &mut Vec<String>,
     ) {
         if seeds.is_empty() {
@@ -1249,7 +1273,7 @@ impl Users<'_> {
         labels: &[String],
         owners: &[String],
         widened: &mut Vec<WidenedScope>,
-        aspect_widened: &mut Vec<WidenedScope>,
+        aspect_widened: &mut Vec<AspectWidening>,
         targets: &mut Vec<String>,
     ) {
         let reached: Vec<String> = labels
@@ -1273,7 +1297,7 @@ impl Users<'_> {
         reached: &[String],
         what: &str,
         widened: &mut Vec<WidenedScope>,
-        aspect_widened: &mut Vec<WidenedScope>,
+        aspect_widened: &mut Vec<AspectWidening>,
         targets: &mut Vec<String>,
     ) {
         self.widen_toolchain(seeds, what, widened);
@@ -1301,12 +1325,16 @@ impl Users<'_> {
         }
         if let Some(used) = reached
             .iter()
-            .find(|label| implicit.aspect_tools.contains(label.as_str()))
+            .find(|label| implicit.aspect_tools.contains_key(label.as_str()))
         {
-            push_widened(
+            push_aspect_widened(
                 aspect_widened,
-                "//...".to_owned(),
                 format!("{what} reach {used}, which aspects use"),
+                reached
+                    .iter()
+                    .filter_map(|label| implicit.aspect_tools.get(label.as_str()))
+                    .flatten()
+                    .cloned(),
             );
         }
         let reached: BTreeSet<&str> = reached.iter().map(String::as_str).collect();
@@ -1356,7 +1384,7 @@ pub fn resolve_affected(
 ) -> Result<AffectedSelection, ResolveError> {
     let mut targets: Vec<String> = Vec::new();
     let mut widened: Vec<WidenedScope> = Vec::new();
-    let mut aspect_widened: Vec<WidenedScope> = Vec::new();
+    let mut aspect_widened: Vec<AspectWidening> = Vec::new();
     let mut candidates: Vec<(String, String, Fallback)> = Vec::new();
     let mut edited: Vec<(String, String, BTreeSet<String>)> = Vec::new();
     let mut bzl_paths: Vec<String> = Vec::new();
@@ -1930,10 +1958,15 @@ mod tests {
              WARNING: --keep_going specified, ignoring errors.  Results may be inaccurate\n",
             workspace.display()
         );
-        let load_error = "ERROR: error loading package 'broken': compilation of module 'defs.bzl' failed\n";
+        let load_error =
+            "ERROR: error loading package 'broken': compilation of module 'defs.bzl' failed\n";
         let unknown_error = "ERROR: Evaluation of query failed\n";
         for (stderr, path, selected) in [
-            (build_error.as_str(), "cli/lcov/src/main.rs", Some("//cli/lcov:lcov")),
+            (
+                build_error.as_str(),
+                "cli/lcov/src/main.rs",
+                Some("//cli/lcov:lcov"),
+            ),
             (build_error.as_str(), "broken/data.txt", None),
             (load_error, "cli/lcov/src/main.rs", Some("//cli/lcov:lcov")),
             (load_error, "broken/data.txt", None),
@@ -4483,8 +4516,18 @@ use_repo(pip, \"pypi\")\n"
         );
         assert_eq!(
             selection.aspect_widened,
-            widened(&[("//...", "aspect input tools/defs.bzl")])
+            aspect_widened(
+                "aspect input tools/defs.bzl",
+                "@demo//core/quality:aspects.bzl%lint_aspect"
+            )
         );
+    }
+
+    fn aspect_widened(reason: &str, aspect: &str) -> Vec<AspectWidening> {
+        vec![AspectWidening {
+            reason: reason.to_owned(),
+            aspects: BTreeSet::from([aspect.to_owned()]),
+        }]
     }
 
     fn implicit_workspace(prefix: &str) -> tempfile::TempDir {
@@ -4533,10 +4576,10 @@ use_repo(pip, \"pypi\")\n"
         assert!(selection.widened.is_empty(), "{:?}", selection.widened);
         assert_eq!(
             selection.aspect_widened,
-            widened(&[(
-                "//...",
-                "changed files reach //runner:runner, which aspects use"
-            )])
+            aspect_widened(
+                "changed files reach //runner:runner, which aspects use",
+                "@demo//core/quality:aspects.bzl%lint_aspect"
+            )
         );
     }
 

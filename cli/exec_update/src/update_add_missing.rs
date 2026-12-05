@@ -347,8 +347,8 @@ mod tests {
             })
             .collect();
         assert_eq!(names, ["crates regex 1.5.0", "npm left-pad 1.3.0"]);
-        let cargo = fs::read_to_string(root.join(format!("rs/{cargo}"))).unwrap();
-        assert!(cargo.contains("regex = \"1.5.0\""), "{cargo}");
+        let cargo_owned = fs::read_to_string(root.join(format!("rs/{cargo}"))).unwrap();
+        assert!(cargo_owned.contains("regex = \"1.5.0\""), "{cargo_owned}");
         let npm = fs::read_to_string(root.join(format!("web/{npm_manifest}"))).unwrap();
         assert!(npm.contains("\"left-pad\": \"1.3.0\""), "{npm}");
         assert!(

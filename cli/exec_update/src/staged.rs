@@ -278,11 +278,11 @@ pub(super) fn write_outputs(workspace: &Path, differing: Vec<Differing>) -> Resu
             Err(error) if error.kind() == ErrorKind::NotFound => {
                 let (parent, name) = rel.rsplit_once('/').unwrap_or((".", &rel));
                 match workspace::resolve_target_in_workspace(workspace, parent) {
-                    Ok(parent) => parent.join(name),
-                    Err(error) => {
+                    Ok(parent_path) => parent_path.join(name),
+                    Err(error_next) => {
                         return Err(DxError::from_io(
-                            format!("cannot write {rel}: {error}"),
-                            &error,
+                            format!("cannot write {rel}: {error_next}"),
+                            &error_next,
                         ));
                     }
                 }

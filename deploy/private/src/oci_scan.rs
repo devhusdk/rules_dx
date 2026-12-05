@@ -117,7 +117,7 @@ pub(crate) fn apply_exceptions(
     today: &str,
 ) -> Result<Vec<ImageFinding>, ScanError> {
     let policy = load_security(security_toml).map_err(ScanError::Policy)?;
-    let label = (!label.is_empty()).then_some(label);
+    let label_next = (!label.is_empty()).then_some(label);
     let live: Vec<_> = policy
         .exceptions
         .iter()
@@ -125,7 +125,11 @@ pub(crate) fn apply_exceptions(
         .collect();
     Ok(findings
         .into_iter()
-        .filter(|found| !live.iter().any(|exception| covers(exception, label, found)))
+        .filter(|found| {
+            !live
+                .iter()
+                .any(|exception| covers(exception, label_next, found))
+        })
         .collect())
 }
 
@@ -302,8 +306,8 @@ mod tests {
         let found = parse_report(REPORT).expect("report");
         let toml = exception("CVE-2024-0001", "openssl", "2999-01-01");
         let run = |set: &str, label: &str| {
-            let toml = toml.replace("set = \"oci\"", &format!("set = \"{set}\""));
-            apply_exceptions(found.clone(), label, Some(&toml), "2026-01-01")
+            let toml_owned = toml.replace("set = \"oci\"", &format!("set = \"{set}\""));
+            apply_exceptions(found.clone(), label, Some(&toml_owned), "2026-01-01")
                 .expect("policy")
                 .len()
         };

@@ -471,10 +471,10 @@ fn run_staged(
         Err(StagedError::Exit(code)) => return Err(stop_of(gate, code)),
         Err(StagedError::Failed { message, code }) => {
             record_named(attempted, details, &set.name, SetStatus::Failed, message);
-            if let Some(code) = code
+            if let Some(code_next) = code
                 && let Some(detail) = details.get_mut(&set.name)
             {
-                detail.failure_code = Some(code);
+                detail.failure_code = Some(code_next);
             }
             return Ok(());
         }
@@ -535,11 +535,11 @@ impl CheckGuard {
     fn restore(self, workspace: &Path) -> Option<Vec<String>> {
         let mut wrote = Vec::new();
         for (rel, stored, before) in self.files {
-            let Some(stored) = stored else {
+            let Some(stored_next) = stored else {
                 continue;
             };
             let now = workspace::resolve_target_in_workspace(workspace, &rel);
-            if now.as_ref().ok() != Some(&stored) {
+            if now.as_ref().ok() != Some(&stored_next) {
                 let link = workspace.join(&rel);
                 if fs::symlink_metadata(&link)
                     .is_ok_and(|metadata| metadata.file_type().is_symlink())
@@ -548,21 +548,21 @@ impl CheckGuard {
                     tracing::warn!(%error, path = %link.display(), "cannot remove the escaping link");
                 }
                 if let Some(bytes) = &before
-                    && let Err(error) = dx_atomic_fs::write_atomic(&stored, bytes)
+                    && let Err(error) = dx_atomic_fs::write_atomic(&stored_next, bytes)
                 {
-                    tracing::warn!(%error, path = %stored.display(), "cannot restore the checked file");
+                    tracing::warn!(%error, path = %stored_next.display(), "cannot restore the checked file");
                 }
                 wrote.push(rel);
                 continue;
             }
-            if fs::read(&stored).ok() == before {
+            if fs::read(&stored_next).ok() == before {
                 continue;
             }
             if let Err(error) = match &before {
-                Some(bytes) => dx_atomic_fs::write_atomic(&stored, bytes),
-                None => fs::remove_file(&stored),
+                Some(bytes) => dx_atomic_fs::write_atomic(&stored_next, bytes),
+                None => fs::remove_file(&stored_next),
             } {
-                tracing::warn!(%error, path = %stored.display(), "cannot restore the checked file");
+                tracing::warn!(%error, path = %stored_next.display(), "cannot restore the checked file");
             }
             wrote.push(rel);
         }

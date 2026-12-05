@@ -1313,13 +1313,13 @@ mod tests {
             error.starts_with(&format!("cannot read deploy config {}", absent.display())),
             "{error}"
         );
-        let error = load_deploy_config_from::<DeployConfig>(
+        let error_next = load_deploy_config_from::<DeployConfig>(
             Some(OsString::from("_main/absent.deploy.json")),
             &no_runfiles,
         )
         .expect_err("absent rlocation");
         assert_eq!(
-            error,
+            error_next,
             "cannot resolve DX_DEPLOY_CONFIG '_main/absent.deploy.json': runfile not found"
         );
     }

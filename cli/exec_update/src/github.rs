@@ -116,9 +116,9 @@ impl Forge for GitHub {
         let number = reply.get("number").and_then(serde_json::Value::as_u64);
         let url = reply.get("html_url").and_then(serde_json::Value::as_str);
         match (number, url) {
-            (Some(number), Some(url)) => Ok(Created {
-                number,
-                url: url.to_owned(),
+            (Some(number_next), Some(url_next)) => Ok(Created {
+                number: number_next,
+                url: url_next.to_owned(),
             }),
             _ => Err(DxError::failure(
                 "GitHub created a pull request but did not return its number",

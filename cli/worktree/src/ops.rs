@@ -18,7 +18,7 @@ use super::host::{
 use super::pool::{Pool, Record, Who};
 
 const STALE_AFTER_SECS: u64 = 30 * 24 * 60 * 60;
-const RELEASE_IDLE_SECS: u64 = 8 * 60 * 60;
+pub(crate) const RELEASE_IDLE_SECS: u64 = 8 * 60 * 60;
 const EXTERNAL_GRACE_SECS: u64 = 24 * 60 * 60;
 const FREE_LOCK_REASON: &str = "dx: free";
 
@@ -166,6 +166,20 @@ pub struct PruneSlot {
     pub idle_days: u64,
     /// The `path` field.
     pub path: PathBuf,
+    /// The `slot` field.
+    pub slot: u32,
+}
+
+/// A held slot that prune releases.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PruneRelease {
+    /// The size of the output bases the release deletes.
+    pub bytes: u64,
+    /// The `path` field.
+    pub path: PathBuf,
+    /// The lease record the release expects.
+    pub record: Record,
     /// The `slot` field.
     pub slot: u32,
 }
@@ -325,7 +339,7 @@ pub struct PrunePlan {
     /// The `kept_externals` field.
     pub kept_externals: Vec<PruneKept>,
     /// The `releases` field.
-    pub releases: Vec<PruneSlot>,
+    pub releases: Vec<PruneRelease>,
     /// The `slots` field.
     pub slots: Vec<PruneSlot>,
 }
@@ -412,7 +426,7 @@ fn hold_known(pool: &Pool, host: &dyn Host, record: &Record, busy: bool) -> Hold
         return Hold::Free;
     }
     let path = pool.slot_path(record.slot);
-    if busy || holder_alive(host, record) || host.process_in(&path) {
+    if busy || holder_alive(host, record) || host.process_in(&path) == Some(true) {
         return Hold::Alive;
     }
     if !matches!(git::dirty(&path, &|| host.interrupted()), Ok(false)) {
@@ -471,7 +485,7 @@ fn deletable(pool: &Pool, host: &dyn Host, record: &Record) -> bool {
         return false;
     }
     let path = pool.slot_path(record.slot);
-    if pool.busy(record.slot) || host.process_in(&path) {
+    if pool.busy(record.slot) || host.process_in(&path) == Some(true) {
         return false;
     }
     let stop = || host.interrupted();
@@ -1490,13 +1504,7 @@ fn release_locked(
             &format!("slot {slot} has no lease record; pass a path from dx worktree list"),
         ));
     };
-    if expected.is_some_and(|lease| {
-        record.held != lease.held
-            || record.branch != lease.branch
-            || record.session != lease.session
-            || record.agent != lease.agent
-            || record.leased_at != lease.leased_at
-    }) {
+    if expected.is_some_and(|lease| !same_lease(&record, lease)) {
         return Err(WorktreeError::refused(
             "lease_changed",
             &format!("slot {slot} was leased again; run dx worktree list to see its holder"),
@@ -1536,6 +1544,27 @@ fn release_locked(
     if !force {
         ensure_pushed(host, slot, &slot_path)?;
     }
+    free_held(pool, host, &record)?;
+    Ok(Released {
+        already_free: false,
+        branch: record.branch,
+        path: slot_path,
+        removed: false,
+        slot: Some(slot),
+        warnings: Vec::new(),
+    })
+}
+
+fn same_lease(record: &Record, lease: &Record) -> bool {
+    record.held == lease.held
+        && record.branch == lease.branch
+        && record.session == lease.session
+        && record.agent == lease.agent
+        && record.leased_at == lease.leased_at
+}
+
+fn free_held(pool: &Pool, host: &dyn Host, record: &Record) -> Result<(), WorktreeError> {
+    let slot_path = pool.slot_path(record.slot);
     let server_left = stop_server(host, &slot_path);
     stop_check(host)?;
     if !server_left {
@@ -1556,15 +1585,7 @@ fn release_locked(
     freed.last_branch = record.branch.clone().or(record.last_branch.clone());
     freed.free();
     freed.last_used = host.now();
-    pool.write(&freed)?;
-    Ok(Released {
-        already_free: false,
-        branch: record.branch,
-        path: slot_path,
-        removed: false,
-        slot: Some(slot),
-        warnings: Vec::new(),
-    })
+    pool.write(&freed)
 }
 
 fn external_checkout(pool: &Pool, path: &Path) -> Option<git::Checkout> {
@@ -2122,7 +2143,13 @@ fn prune_slot(
     })
 }
 
-fn last_activity(host: &dyn Host, servers: &[Server], record: &Record, path: &Path) -> u64 {
+fn last_activity(
+    host: &dyn Host,
+    servers: &[Server],
+    bases: &[OutputBase],
+    record: &Record,
+    path: &Path,
+) -> u64 {
     servers
         .iter()
         .filter(|server| {
@@ -2132,9 +2159,36 @@ fn last_activity(host: &dyn Host, servers: &[Server], record: &Record, path: &Pa
                 .is_some_and(|workspace| same_path(workspace, path))
         })
         .filter_map(|server| host.server_last_used(server))
-        .chain([record.last_used, record.stopped_at.unwrap_or(0)])
+        .chain(
+            bases_of(bases, path)
+                .into_iter()
+                .filter_map(|base| host.base_last_used(&base.dir)),
+        )
+        .chain([
+            record.last_used,
+            record.leased_at,
+            record.stopped_at.unwrap_or(0),
+        ])
         .max()
         .unwrap_or(0)
+}
+
+fn idle_releasable(
+    pool: &Pool,
+    host: &dyn Host,
+    servers: &[Server],
+    bases: &[OutputBase],
+    record: &Record,
+) -> bool {
+    let path = pool.slot_path(record.slot);
+    let idle = host
+        .now()
+        .saturating_sub(last_activity(host, servers, bases, record, &path));
+    record.held
+        && idle >= RELEASE_IDLE_SECS
+        && host.process_in(&path) == Some(false)
+        && matches!(git::dirty(&path, &|| host.interrupted()), Ok(false))
+        && matches!(git::unpushed(&path, &|| host.interrupted()), Ok(0))
 }
 
 fn plan_releases(
@@ -2142,24 +2196,26 @@ fn plan_releases(
     host: &dyn Host,
     servers: &[Server],
     bases: &[OutputBase],
-    now: u64,
-) -> Result<Vec<PruneSlot>, WorktreeError> {
+) -> Result<Vec<PruneRelease>, WorktreeError> {
     let mut releases = Vec::new();
     for record in pool.records() {
-        let path = pool.slot_path(record.slot);
-        if !record.held || pool.busy(record.slot) || host.process_in(&path) {
-            continue;
-        }
-        let idle = now.saturating_sub(last_activity(host, servers, &record, &path));
-        if holder_alive(host, &record) && idle < RELEASE_IDLE_SECS {
-            continue;
-        }
-        if !matches!(git::dirty(&path, &|| host.interrupted()), Ok(false))
-            || !matches!(git::unpushed(&path, &|| host.interrupted()), Ok(0))
+        if !record.held
+            || pool.busy(record.slot)
+            || !idle_releasable(pool, host, servers, bases, &record)
         {
             continue;
         }
-        releases.push(prune_slot(pool, host, bases, record.slot, idle)?);
+        let path = pool.slot_path(record.slot);
+        let mut bytes = 0;
+        for base in bases_of(bases, &path) {
+            bytes = measure(host, &base.dir)?.saturating_add(bytes);
+        }
+        releases.push(PruneRelease {
+            bytes,
+            path,
+            slot: record.slot,
+            record,
+        });
     }
     Ok(releases)
 }
@@ -2310,7 +2366,7 @@ pub(crate) fn prune_plan(
     let roots = host.output_roots(&servers);
     let bases = scan_output_bases(&roots);
     let slots = plan_slots(pool, host, &bases, now)?;
-    let releases = plan_releases(pool, host, &servers, &bases, now)?;
+    let releases = plan_releases(pool, host, &servers, &bases)?;
     let default = git::default_base(&pool.main).ok();
     let (externals, kept_externals) =
         plan_externals(pool, host, &servers, &bases, default.as_deref())?;
@@ -2362,23 +2418,41 @@ fn apply_releases(
     host: &dyn Host,
     plan: &PrunePlan,
 ) -> Result<Vec<PruneSkippedSlot>, WorktreeError> {
-    let nobody = Who {
-        agent: None,
-        pid: 0,
-        session: None,
-    };
     let mut skipped = Vec::new();
-    for slot in &plan.releases {
+    for planned in &plan.releases {
         stop_check(host)?;
-        if release_locked(pool, host, &nobody, slot.slot, None, true).is_err() {
+        if let Some(reason) = release_idle(pool, host, planned).unwrap_or(Some("release failed")) {
             skipped.push(PruneSkippedSlot {
-                path: slot.path.clone(),
-                reason: "release failed",
-                slot: slot.slot,
+                path: planned.path.clone(),
+                reason,
+                slot: planned.slot,
             });
         }
     }
     Ok(skipped)
+}
+
+fn release_idle(
+    pool: &Pool,
+    host: &dyn Host,
+    planned: &PruneRelease,
+) -> Result<Option<&'static str>, WorktreeError> {
+    let Some(_quiet) = pool.try_quiet(planned.slot)? else {
+        return Ok(Some("busy"));
+    };
+    let Some(record) = pool
+        .record(planned.slot)
+        .filter(|record| same_lease(record, &planned.record))
+    else {
+        return Ok(Some("leased again"));
+    };
+    let servers = host.servers();
+    let bases = scan_output_bases(&host.output_roots(&servers));
+    if !idle_releasable(pool, host, &servers, &bases, &record) {
+        return Ok(Some("in use"));
+    }
+    free_held(pool, host, &record)?;
+    Ok(None)
 }
 
 fn apply_slots(

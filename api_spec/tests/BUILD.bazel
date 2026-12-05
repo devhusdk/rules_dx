@@ -14,6 +14,11 @@ load(":codegen_tests.bzl", "go_client_action_test")
 
 package(default_visibility = ["//visibility:private"])
 
+_NEEDS_PROGENITOR = select({
+    "//rust/private/quality/tools:windows_arm64": ["@platforms//:incompatible"],
+    "//conditions:default": [],
+})
+
 api_spec_library(
     name = "spec",
     srcs = ["openapi.yaml"],
@@ -155,6 +160,7 @@ api_spec_rust_client(
     name = "petstore_rs",
     out = "petstore.rs",
     spec = ":petstore",
+    target_compatible_with = _NEEDS_PROGENITOR,
 )
 
 codegen_shard_argv_test(
@@ -169,6 +175,7 @@ codegen_shard_argv_test(
         "--output",
     ],
     output = "api_spec/tests/petstore_rs.dxcodegen.pb",
+    target_compatible_with = _NEEDS_PROGENITOR,
     target_under_test = ":petstore_rs",
 )
 
@@ -180,6 +187,7 @@ fn list_pets
 """,
     },
     mode = "execution",
+    target_compatible_with = _NEEDS_PROGENITOR,
 )
 
 rust_test(
@@ -195,6 +203,7 @@ rust_test(
     ),
     crate_name = "client_rust_test",
     crate_root = "client_rust_test.rs",
+    target_compatible_with = _NEEDS_PROGENITOR,
     deps = all_crate_deps(
         package_name = "api_spec/api_spec_tests",
         normal = True,

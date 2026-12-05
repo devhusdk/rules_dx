@@ -1415,7 +1415,6 @@ dx_pins.archive(
     patches = [
         "//patches/rules_julia:in_process_resolve_test.patch",
         "//patches/rules_julia:locate_installed_package.patch",
-        "//patches/rules_julia:template_action_input.patch",
         "//patches/rules_julia:toolchain_aliases.patch",
         "//patches/rules_julia:toolchain_type_alias.patch",
         "//patches/rules_julia:version_alias.patch",

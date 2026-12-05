@@ -12,11 +12,7 @@ const JSON: &str = r#"[{"name":"geometry","kind":"module","file":"src/geometry.d
 const SOURCE: &str = "class Circle {\n  double area() { return 1; }\n  private void hidden() {}\nint add(int a, int b = 2) pure {\n  return a + b; }\nint add(int a);\nenum maxN = 10;\n";
 
 fn shard(config: &str) -> DocIr {
-    let sources = vec![Source {
-        exec_path: "src/geometry.d".to_owned(),
-        rel: "geometry/src/geometry.d".to_owned(),
-        generated: false,
-    }];
+    let sources = parse_sources("src/geometry.d\tgeometry/src/geometry.d\t0\n").expect("manifest");
     let mut texts = BTreeMap::new();
     let _previous: Option<String> = texts.insert("src/geometry.d".to_owned(), SOURCE.to_owned());
     convert(JSON, &sources, &texts, "geometry", config).expect("converts")

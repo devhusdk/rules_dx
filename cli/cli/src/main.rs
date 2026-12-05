@@ -23,7 +23,6 @@ use dx_cli::exec::preset_sync;
 use dx_cli::portable_git;
 use dx_cli::startup;
 use dx_cli::{ActionTally, Env, execute, print_actions};
-#[cfg(not(windows))]
 use dx_docs_dart_extract::doc;
 use dx_exec_core::common;
 use dx_exec_core::common::flush_out;
@@ -58,7 +57,6 @@ use dx_process_core::groups;
 use dx_process_core::groups::CODE_ORPHAN_PROCESS_GROUP_STOPPED;
 use dx_process_core::groups::Reaped;
 use dx_process_core::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStdin};
-#[cfg(not(windows))]
 use dx_tool_resolve::cli;
 use env_shard::writer;
 use quality_adapter::xml_check;

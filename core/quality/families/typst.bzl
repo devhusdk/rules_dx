@@ -13,6 +13,7 @@ TOOLS = {
     },
     "typstyle": {
         "attr": attr.label(default = "//config:tool_typstyle", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "typst",

@@ -8,12 +8,14 @@ visibility("public")
 TOOLS = {
     "jsonnetfmt": {
         "attr": attr.label(default = "//config:tool_jsonnetfmt", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "jsonnet",
     },
     "jsonnet_lint": {
         "attr": attr.label(default = "//config:tool_jsonnet_lint", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "jsonnet",

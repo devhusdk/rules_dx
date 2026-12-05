@@ -166,6 +166,22 @@ def _taplo_case(capability, kind, target, contains, absent):
         "windows_arm64": True,
     }
 
+def _split_clean_case(tool, source_class, target, contains):
+    return {
+        "name": "real_result_%s_format_clean" % tool,
+        "target": target,
+        "config": "shared",
+        "tool": tool,
+        "capability": "format",
+        "class": source_class,
+        "contains": contains,
+        "absent": ["Fatal error", "panicked"],
+        "linux_arm64": True,
+        "macos_arm64": True,
+        "windows_x86_64": True,
+        "windows_arm64": True,
+    }
+
 def _go_case(tool, capability, kind, target, contains, absent, config = "shared", **extra):
     return extra | {
         "name": "real_result_" + tool + "_" + kind,
@@ -362,6 +378,8 @@ REAL_RESULT_CASES = [
     _taplo_case("format", "dirty", "//core/quality/testdata/toml_dirty:unformatted", ["unformatted.toml", "file is not formatted"], ["Fatal error"]),
     _taplo_case("lint", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_toml", ["clean.toml"], ["Fatal error"]),
     _taplo_case("lint", "dirty", "//core/quality/testdata/toml_dirty:broken", ["broken.toml", "expected value"], ["Fatal error"]),
+    _split_clean_case("jsonnetfmt", "jsonnet", "//core/quality/tests/fixtures/consumer_policy:clean_jsonnet", ["main.jsonnet", "settings.libsonnet"]),
+    _split_clean_case("typstyle", "typst", "//core/quality/tests/fixtures/consumer_policy:clean_typst", ["main.typ", "helpers.typ"]),
     _go_case("errcheck", "lint", "clean", "//go/tests/fixtures/errcheck:clean", ["errcheck"], ["unchecked error"]),
     _go_case("errcheck", "lint", "dirty", "//go/tests/fixtures/errcheck:dirty", ["unchecked error"], []),
     _go_case("govet", "lint", "clean", "//go/tests/fixtures/govet:clean", ["govet"], ["non-constant format string"]),

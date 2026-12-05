@@ -8,7 +8,7 @@ def _coverage_files_impl(ctx):
     target = analysistest.target_under_test(env)
     files = target[InstrumentedFilesInfo].instrumented_files.to_list()
     asserts.true(env, [f for f in files if f.path.endswith(ctx.attr.source)], "no instrumented file ends with " + ctx.attr.source)
-    runtime = [f.short_path for f in files if f.short_path.startswith("ocaml/private/coverage/")]
+    runtime = [f.short_path for f in files if f.short_path.startswith("ocaml/coverage/")]
     asserts.equals(env, [], runtime)
     return analysistest.end(env)
 

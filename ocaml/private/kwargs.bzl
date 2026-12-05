@@ -8,11 +8,11 @@ PLATFORM_SUPPORT = lang_support("ocaml", OCAML_CELLS, lang_cells("ocaml"), "//oc
 
 OCAML_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 
-COVERAGE_ACTIVE = str(Label("//ocaml/private/coverage:coverage_active"))
+COVERAGE_ACTIVE = str(Label("//ocaml/coverage:coverage_active"))
 
-BISECT_DRIVER = str(Label("//ocaml/private/coverage:bisect_driver"))
+BISECT_DRIVER = str(Label("//ocaml/coverage:bisect_driver"))
 
-BISECT_RUNTIME = str(Label("//ocaml/private/coverage:bisect_runtime"))
+BISECT_RUNTIME = str(Label("//ocaml/coverage:bisect_runtime"))
 
 OCAML_LINK_OPTS = ["-without-runtime"]
 

@@ -384,10 +384,7 @@ mod tests {
 
     #[test]
     fn reads_marker_forms() {
-        assert_eq!(
-            marker("# 7 \"a.cu\" 2"),
-            Some((7, Some("a.cu".to_owned())))
-        );
+        assert_eq!(marker("# 7 \"a.cu\" 2"), Some((7, Some("a.cu".to_owned()))));
         assert_eq!(
             marker("#line 7 \"a.cu\""),
             Some((7, Some("a.cu".to_owned())))

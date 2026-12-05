@@ -30,7 +30,8 @@ public class GreeterTest {
             .addService(new GreeterImpl())
             .build()
             .start();
-    final ManagedChannel channel = InProcessChannelBuilder.forName("greeter").directExecutor().build();
+    final ManagedChannel channel =
+        InProcessChannelBuilder.forName("greeter").directExecutor().build();
     try {
       final HelloReply reply =
           GreeterGrpc.newBlockingStub(channel)

@@ -1,4 +1,3 @@
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -286,7 +285,9 @@ impl fmt::Display for LedgerError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            Self::ReleaseJson(ref source) => write!(f, "release: cannot parse release JSON: {source}"),
+            Self::ReleaseJson(ref source) => {
+                write!(f, "release: cannot parse release JSON: {source}")
+            }
             Self::GhRun(ref source) => write!(f, "cannot run gh: {source}"),
             Self::GhFailed { ref stderr } => f.write_str(stderr),
         }
@@ -299,7 +300,7 @@ impl core::error::Error for LedgerError {
         match *self {
             Self::ReleaseJson(ref source) => Some(source),
             Self::GhRun(ref source) => Some(source),
-            Self::GhFailed { stderr: _} => None,
+            Self::GhFailed { stderr: _ } => None,
         }
     }
 

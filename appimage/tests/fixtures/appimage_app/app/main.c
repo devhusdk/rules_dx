@@ -12,7 +12,8 @@ int main(void) {
     return 2;
   }
   char path[PATH_CAPACITY];
-  (void)snprintf(path, sizeof path, "%s/usr/share/dxappimage/greeting.txt", appdir);
+  (void)snprintf(path, sizeof path, "%s/usr/share/dxappimage/greeting.txt",
+                 appdir);
   FILE *file = fopen(path, "r");
   if (file == NULL) {
     (void)fprintf(stderr, "dxappimage: missing resource %s\n", path);

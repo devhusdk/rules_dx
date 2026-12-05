@@ -14,8 +14,8 @@ mod tests {
     use alloc::collections::BTreeSet;
     use serde_json::Value;
     use std::path::{Path, PathBuf};
-    use std::{env, fs, process};
     use std::process::{Command, Output};
+    use std::{env, fs, process};
 
     use dx_testing::{env_file, resolve_runfiles};
 
@@ -337,7 +337,8 @@ mod tests {
 
     fn ghc_options() -> Value {
         let path = env_file("GHCOPTS");
-        let body = fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        let body =
+            fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         serde_json::from_str(&body).expect("ghcopts json")
     }
 
@@ -580,10 +581,7 @@ mod tests {
                 "Mono.hs",
             ],
         ));
-        assert!(
-            hlint_report.contains("Too strict if"),
-            "{hlint_report}"
-        );
+        assert!(hlint_report.contains("Too strict if"), "{hlint_report}");
     }
 
     #[test]
@@ -594,7 +592,11 @@ mod tests {
     #[test]
     fn hlint_config_reports_bugs_and_style() {
         for (name, source, hint) in [
-            ("Broken.hs", "module Broken where\nmain = = 1\n", "Error: Parse error"),
+            (
+                "Broken.hs",
+                "module Broken where\nmain = = 1\n",
+                "Error: Parse error",
+            ),
             ("Bug.hs", BUG_HLINT, "Error: Avoid restricted function"),
             ("Style.hs", STYLE_HLINT, "Use <>"),
         ] {

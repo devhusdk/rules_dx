@@ -1,9 +1,9 @@
 //! Bench json check.
 use serde::Deserialize;
-use std::io::{self, Write as _};
-use std::process::ExitCode;
 use std::env;
 use std::fs;
+use std::io::{self, Write as _};
+use std::process::ExitCode;
 
 #[derive(Deserialize)]
 struct Measurement {
@@ -33,7 +33,10 @@ fn check(path: &str, wanted: &[String]) -> Result<(), String> {
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let Some((path, wanted)) = args.split_first() else {
-        drop(writeln!(io::stderr(), "usage: bench_json_check <dx-bench.json> <result name>..."));
+        drop(writeln!(
+            io::stderr(),
+            "usage: bench_json_check <dx-bench.json> <result name>..."
+        ));
         return ExitCode::from(2);
     };
     match check(path, wanted) {

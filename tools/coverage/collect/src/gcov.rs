@@ -30,10 +30,7 @@ pub(crate) fn add_gcov_json(report: &mut Report, json: &str) -> Result<(), Strin
                 let name = function["name"].as_str().unwrap_or_default();
                 let start = function["start_line"].as_u64().unwrap_or(0);
                 let count = function["execution_count"].as_u64().unwrap_or(0);
-                let slot = entry
-                    .functions
-                    .entry(name.to_owned())
-                    .or_insert((start, 0));
+                let slot = entry.functions.entry(name.to_owned()).or_insert((start, 0));
                 slot.1 = slot.1.saturating_add(count);
             }
             for line in file["lines"].as_array().into_iter().flatten() {

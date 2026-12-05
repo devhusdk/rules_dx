@@ -12,14 +12,14 @@
 
 extern crate alloc;
 
-use dx_testing_exec_log as exec_log;
 use alloc::collections::{BTreeMap, BTreeSet};
+use dx_testing_exec_log as exec_log;
+use std::env;
+use std::fs;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
-use std::io::{self, Write as _};
-use std::env;
-use std::fs;
 
 /// Spawns `diff` reports when `--top` is not given.
 const TOP: usize = 20;
@@ -169,13 +169,20 @@ fn kind_targets(bazel: &str, out: &Path, workspace: &Path) -> Result<Vec<String>
         .collect();
     let (unmatched, incompatible) = unbuilt_kinds(&names, &labels, &compatible);
     if !unmatched.is_empty() {
-        writeln!(io::stderr(), "kinds with no non-manual target: {}", unmatched.join(" ")).map_err(|err| err.to_string())?;
+        writeln!(
+            io::stderr(),
+            "kinds with no non-manual target: {}",
+            unmatched.join(" ")
+        )
+        .map_err(|err| err.to_string())?;
     }
     if !incompatible.is_empty() {
-        writeln!(io::stderr(), 
+        writeln!(
+            io::stderr(),
             "kinds with no Linux-compatible target: {}",
             incompatible.join(" ")
-        ).map_err(|err| err.to_string())?;
+        )
+        .map_err(|err| err.to_string())?;
     }
     Ok(one_per_kind(&labels, &compatible))
 }
@@ -234,7 +241,8 @@ fn build(
 ) -> Result<(), String> {
     let start = Instant::now();
     run(&build_argv(bazel, out, name, patterns), workspace)?;
-    writeln!(io::stdout(), "{name}: {}s", start.elapsed().as_secs()).map_err(|err| err.to_string())?;
+    writeln!(io::stdout(), "{name}: {}s", start.elapsed().as_secs())
+        .map_err(|err| err.to_string())?;
     let base = out.join(name).join("base");
     run(
         &[
@@ -259,7 +267,9 @@ fn diff_mode(args: &[String], cwd: &Path) -> Result<Vec<String>, String> {
     while let Some(arg) = rest.next() {
         if arg == "--top" {
             let value = rest.next().ok_or("--top needs a number")?;
-            top = value.parse().map_err(|err| format!("--top {value}: {err}"))?;
+            top = value
+                .parse()
+                .map_err(|err| format!("--top {value}: {err}"))?;
         } else {
             logs.push(cwd.join(arg));
         }
@@ -340,8 +350,13 @@ fn main() -> Result<(), String> {
             .map_err(|error| format!("run with `bazel run`: {error}"))?,
     );
     if kinds {
-        let targets = shard(&kind_targets(&bazel_bin, &out_dir, &workspace)?, part.0, part.1);
-        writeln!(io::stdout(), "kinds: {} targets", targets.len()).map_err(|err| err.to_string())?;
+        let targets = shard(
+            &kind_targets(&bazel_bin, &out_dir, &workspace)?,
+            part.0,
+            part.1,
+        );
+        writeln!(io::stdout(), "kinds: {} targets", targets.len())
+            .map_err(|err| err.to_string())?;
         patterns.extend(targets);
     }
     if patterns.is_empty() {
@@ -367,10 +382,10 @@ fn main() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use std::env;
     use std::fs;
     use std::process;
-    use super::*;
 
     const FIRST: &[u8] = include_bytes!("exec_log/fixtures/first.log.zst");
     const SECOND: &[u8] = include_bytes!("exec_log/fixtures/second.log.zst");
@@ -442,10 +457,7 @@ mod tests {
         let targets = ["//a/x:1", "//b:2", "//a:3", "//c/y/z:4", "//d:5"]
             .map(str::to_owned)
             .to_vec();
-        assert_eq!(
-            shard(&targets, 0, 2),
-            ["//a/x:1", "//a:3", "//c/y/z:4"]
-        );
+        assert_eq!(shard(&targets, 0, 2), ["//a/x:1", "//a:3", "//c/y/z:4"]);
         assert_eq!(shard(&targets, 1, 2), ["//b:2", "//d:5"]);
         assert_eq!(shard(&targets, 0, 1), targets);
     }
@@ -518,7 +530,9 @@ mod tests {
         )
         .unwrap();
         assert!(
-            lines.iter().any(|item| item.starts_with("  input changed.txt: ")),
+            lines
+                .iter()
+                .any(|item| item.starts_with("  input changed.txt: ")),
             "{lines:?}"
         );
         let top_lines = diff_mode(
@@ -526,9 +540,18 @@ mod tests {
             &dir,
         )
         .unwrap();
-        assert!(top_lines[0].contains(" //:changed Genrule "), "{top_lines:?}");
-        assert!(top_lines[1].starts_with("  origin: changed.txt: "), "{top_lines:?}");
-        assert!(top_lines[2].starts_with("  input changed.txt: "), "{top_lines:?}");
+        assert!(
+            top_lines[0].contains(" //:changed Genrule "),
+            "{top_lines:?}"
+        );
+        assert!(
+            top_lines[1].starts_with("  origin: changed.txt: "),
+            "{top_lines:?}"
+        );
+        assert!(
+            top_lines[2].starts_with("  input changed.txt: "),
+            "{top_lines:?}"
+        );
         assert_eq!(top_lines[3], "not remote cacheable, ran every time:");
         assert!(top_lines[4].starts_with("  Genrule: 1, "), "{top_lines:?}");
         assert_eq!(top_lines.len(), 5, "{top_lines:?}");

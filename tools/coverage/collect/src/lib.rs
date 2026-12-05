@@ -147,8 +147,7 @@ fn collect_all() -> Result<(), String> {
 
     if let Ok(gcov_tool) = env::var("GCOV") {
         let report = collect_gcov(&ctx, &gcov_tool)?;
-        return fs::write(&output, report)
-            .map_err(|error| format!("cannot write report: {error}"));
+        return fs::write(&output, report).map_err(|error| format!("cannot write report: {error}"));
     }
 
     let mut profraw: Vec<PathBuf> = fs::read_dir(&ctx.coverage_dir)

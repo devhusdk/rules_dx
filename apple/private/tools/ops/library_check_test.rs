@@ -110,7 +110,11 @@ fn a_simulator_archive_records_its_cell() {
         "lipo -archs /out/libledger.a",
         "otool -arch arm64 -l /out/libledger.a",
     ] {
-        assert!(checked.log.iter().any(|l| l == call), "{call}: {:?}", checked.log);
+        assert!(
+            checked.log.iter().any(|l| l == call),
+            "{call}: {:?}",
+            checked.log
+        );
     }
 }
 
@@ -179,7 +183,11 @@ fn an_imported_framework_binary_records_its_cell() {
         "lipo -archs /vendor/Share.framework/Share",
         "otool -arch arm64 -l /vendor/Share.framework/Share",
     ] {
-        assert!(checked.log.iter().any(|l| l == call), "{call}: {:?}", checked.log);
+        assert!(
+            checked.log.iter().any(|l| l == call),
+            "{call}: {:?}",
+            checked.log
+        );
     }
 }
 

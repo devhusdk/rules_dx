@@ -18,7 +18,8 @@ program io_test
   call get_environment_variable("DX_FORTRAN_PROBE", value, length, status)
   if (status /= 0 .or. value(1:length) /= "env") error stop "env is not set"
 
-#if DX_FORTRAN_SELECT != 7
+#if DX_FORTRAN_SELECT == 7
+#else
   error stop "select() copts did not apply"
 #endif
 end program io_test

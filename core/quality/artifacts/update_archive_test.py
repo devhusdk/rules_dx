@@ -473,7 +473,7 @@ def fetch(
         queue = list(results)
 
         def urlopen(
-            request: urllib.request.Request, timeout: float | None = None
+            request: urllib.request.Request, **_options: float | None
         ) -> FakeResponse:
             calls.append(request.full_url)
             result = queue.pop(0)
@@ -659,7 +659,7 @@ def test_runtime_files_pin_archive_members_and_literals(
     """
     asset = tmp_path / "runtime-rc.tar.xz"
     make_tar(asset, lambda tar: add_file(tar, "etc/rc", b"rules"), "tar.xz")
-    monkeypatch.setattr(update, "check_tlpdb", lambda *args: None)
+    monkeypatch.setattr(update, "check_tlpdb", lambda *_args: None)
     spec = {
         "runtime": [
             {
@@ -701,7 +701,7 @@ def test_runtime_files_reject_missing_member(
 
     """
     make_tar(tmp_path / "runtime-rc.tar.xz", lambda tar: add_file(tar, "x"), "tar.xz")
-    monkeypatch.setattr(update, "check_tlpdb", lambda *args: None)
+    monkeypatch.setattr(update, "check_tlpdb", lambda *_args: None)
     spec = {
         "runtime": [
             {
@@ -737,11 +737,11 @@ def test_check_tlpdb_rejects_a_different_sha512(
     """
     path = tmp_path / "a.tar.xz"
     path.write_bytes(b"asset")
-    monkeypatch.setattr(update, "tlpdb_checksum", lambda package, workdir: "0" * 128)
+    monkeypatch.setattr(update, "tlpdb_checksum", lambda _package, _workdir: "0" * 128)
     with pytest.raises(SystemExit, match=r"does not match texlive\.tlpdb"):
         update.check_tlpdb("a.tar.xz", "pkg", path, tmp_path)
     good = hashlib.sha512(b"asset").hexdigest()
-    monkeypatch.setattr(update, "tlpdb_checksum", lambda package, workdir: good)
+    monkeypatch.setattr(update, "tlpdb_checksum", lambda _package, _workdir: good)
     update.check_tlpdb("a.tar.xz", "pkg", path, tmp_path)
 
 

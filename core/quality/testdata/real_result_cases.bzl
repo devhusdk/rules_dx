@@ -68,6 +68,18 @@ def _ruff_shipped_case(name, contains, absent):
         "absent": absent,
     }
 
+def _shipped_dirty_case(tool, cls, target, contains, absent):
+    return {
+        "name": "real_result_%s_shipped_dirty" % tool,
+        "target": "//core/quality/testdata/shipped_dirty:" + target,
+        "config": "shared",
+        "tool": tool,
+        "capability": "lint",
+        "class": cls,
+        "contains": contains,
+        "absent": absent,
+    }
+
 def _objc_case(name, contains, absent):
     return {
         "name": "real_result_clang_syntax_objc_" + name,
@@ -270,7 +282,10 @@ REAL_RESULT_CASES = [
     _iac_dirty_case("checkmake", "make", "make/tests", "dirty", ["minphony"], "shared"),
     _iac_dirty_case("tflint", "terraform", "terraform/tests", "dirty", ["terraform_unused_declarations"], "shared"),
     _ruff_shipped_case("clean", ["ruff_shipped/clean.py"], ["D413", "D417", "F401", "Failed to"]),
+    _shipped_dirty_case("sqlfluff", "sql", "sql", ["dirty.sql", "AM03", "ST05", "ST06", "ST09"], ["Fatal error"]),
+    _shipped_dirty_case("julialint", "julia", "julia", ["Dirty.jl", "ambiguous `.` syntax"], ["Fatal error"]),
     _ruff_shipped_case("undocumented_param", ["ruff_shipped/undocumented_param.py", "D417"], []),
+    _ruff_shipped_case("unused_argument_test", ["ruff_shipped/unused_argument_test.py", "ARG001"], []),
     {
         "name": "real_result_yamllint_shipped_clean",
         "target": "//core/quality/testdata/shipped_clean:yaml",

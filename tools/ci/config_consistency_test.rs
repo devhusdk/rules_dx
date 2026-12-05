@@ -718,7 +718,7 @@ mod tests {
                 let candidate = tokens.find(|token| !token.starts_with('-'));
                 if let Some(command) = candidate.filter(|name| {
                     name.chars()
-                        .all(|ch| ch.is_ascii_lowercase() || matches!(ch, '_' | '-'))
+                        .all(|ch| ch.is_ascii_lowercase() || matches!(ch, '_' | '.' | '-'))
                 }) {
                     found.push((command.to_owned(), line.to_owned()));
                 }
@@ -885,6 +885,135 @@ mod tests {
                 "test:ci '--test_env=C=3'",
                 "test --test_env E=5"
             ]
+        );
+    }
+
+    const REASON_CLASSES: &[&str] = &[
+        "preview",
+        "deprecated",
+        "formatter conflict",
+        "contradicting pair",
+        "project input",
+    ];
+
+    fn comment_of(line: &str) -> &str {
+        line.find(['#', ';', '%'])
+            .and_then(|at| line.get(at..))
+            .unwrap_or_default()
+    }
+
+    fn mentions(line: &str, rule: &str) -> bool {
+        line.split(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '_' | '.' | '-')))
+            .any(|token| token.trim_matches('-') == rule.trim_matches('-'))
+    }
+
+    fn undocumented(text: &str, rules: &[String]) -> Vec<String> {
+        rules
+            .iter()
+            .filter(|rule| {
+                !text.lines().any(|line| {
+                    mentions(line, rule)
+                        && REASON_CLASSES
+                            .iter()
+                            .any(|class| comment_of(line).contains(class))
+                })
+            })
+            .cloned()
+            .collect()
+    }
+
+    fn keyed_lines(text: &str, separator: &str, value: &str) -> Vec<String> {
+        text.lines()
+            .map(|line| line.split(['#', ';']).next().unwrap_or_default().trim())
+            .filter_map(|line| line.split_once(separator))
+            .filter(|(_, found)| found.trim().trim_matches('"') == value)
+            .map(|(key, _)| key.trim().to_owned())
+            .collect()
+    }
+
+    fn clang_tidy_disabled(text: &str) -> Vec<String> {
+        text.lines()
+            .map(str::trim)
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| line.strip_prefix('-'))
+            .map(|name| name.trim_end_matches(',').to_owned())
+            .collect()
+    }
+
+    fn elvis_disabled(text: &str) -> Vec<String> {
+        text.lines()
+            .filter(|line| line.contains(", disable}"))
+            .filter_map(|line| line.split(',').nth(1))
+            .map(|name| name.trim().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn every_disabled_rule_in_a_shipped_config_names_its_reason_class() {
+        let config = |path: &str| read_runfiles(&format!("core/quality/configs/{path}"));
+        let sqlfluff = config("sqlfluff/config.cfg");
+        let cases = [
+            (
+                "ruff",
+                config("ruff/config.toml"),
+                toml_list(&config("ruff/config.toml"), "ignore"),
+            ),
+            (
+                "fortitude",
+                config("fortitude/config.toml"),
+                toml_list(&config("fortitude/config.toml"), "ignore"),
+            ),
+            (
+                "sqlfluff",
+                sqlfluff.clone(),
+                ini_value(&sqlfluff, "exclude_rules")
+                    .split(',')
+                    .map(str::to_owned)
+                    .collect(),
+            ),
+            (
+                "julialint",
+                config("julialint/config.toml"),
+                keyed_lines(&config("julialint/config.toml"), " = ", "off"),
+            ),
+            (
+                "qmllint",
+                config("qmllint/config.qmllint.ini"),
+                keyed_lines(&config("qmllint/config.qmllint.ini"), "=", "disable"),
+            ),
+            (
+                "vale",
+                config("vale/config.ini"),
+                keyed_lines(&config("vale/config.ini"), " = ", "NO"),
+            ),
+            (
+                "clang_tidy",
+                config("clang_tidy/config.clang-tidy"),
+                clang_tidy_disabled(&config("clang_tidy/config.clang-tidy")),
+            ),
+            (
+                "elvis",
+                config("elvis/config.config"),
+                elvis_disabled(&config("elvis/config.config")),
+            ),
+        ];
+        for (tool, text, rules) in cases {
+            assert!(!rules.is_empty(), "{tool} config disables nothing");
+            let missing = undocumented(&text, &rules);
+            assert!(
+                missing.is_empty(),
+                "{tool} disables {missing:?} without a reason class from \
+                 docs/design/quality-config.md: {REASON_CLASSES:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_disable_without_a_reason_class_is_found() {
+        let text = "ignore = [\n  \"A1\", # project input\n  \"B2\",\n]\n";
+        assert_eq!(
+            undocumented(text, &["A1".to_owned(), "B2".to_owned()]),
+            ["B2"]
         );
     }
 }

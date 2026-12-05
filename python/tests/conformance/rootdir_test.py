@@ -25,8 +25,7 @@ def unreadable_sibling(request: pytest.FixtureRequest) -> Iterator[Path | None]:
         sibling.rmdir()
 
 
-def test_rootdir_is_the_runfiles_root(
-    unreadable_sibling: Path | None, request: pytest.FixtureRequest
-) -> None:
+@pytest.mark.usefixtures("unreadable_sibling")
+def test_rootdir_is_the_runfiles_root(request: pytest.FixtureRequest) -> None:
     """The rootdir is the directory the launcher started in."""
     assert Path(request.config.rootpath).resolve() == Path.cwd().resolve()

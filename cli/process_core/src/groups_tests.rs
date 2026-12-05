@@ -52,7 +52,7 @@ fn a_lease_without_a_live_dx_stops_its_group() {
     assert_eq!(reaped, vec![Reaped { pid: 424_242, pgid }]);
     assert!(!group_alive(pgid));
     assert!(!dir.join("424242-0.lock").exists());
-    assert_eq!(reap_in(&dir), [] as [groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
 }
 
 #[cfg(unix)]
@@ -69,7 +69,7 @@ fn a_lease_held_by_a_live_dx_is_left_alone() {
         .expect("lock")
         .expect("free");
     fs::write(&path, format!("{}\n", lease_line(pgid).expect("line"))).expect("lease");
-    assert_eq!(reap_in(&dir), [] as [groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
     assert!(group_alive(pgid));
     sys::signal_group(pgid, 9);
     drop(child.wait());
@@ -91,7 +91,7 @@ fn a_lease_for_a_finished_group_is_dropped_quietly() {
     let line = lease_line(pgid).expect("line");
     drop(child.wait());
     fs::write(dir.join("424244-0.lock"), format!("{line}\n")).expect("lease");
-    assert_eq!(reap_in(&dir), [] as [groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
     assert!(!dir.join("424244-0.lock").exists());
 }
 
@@ -101,7 +101,7 @@ fn unrelated_files_are_ignored() {
     let dir = scratch.path().join("groups");
     fs::create_dir_all(&dir).expect("dir");
     fs::write(dir.join("notes.txt"), "1\n").expect("file");
-    assert_eq!(reap_in(&dir), [] as [groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
     assert!(dir.join("notes.txt").exists());
 }
 
@@ -120,7 +120,7 @@ fn a_lease_naming_a_reused_group_number_is_dropped_without_a_signal() {
     let alive = group_alive(pgid);
     sys::signal_group(pgid, 9);
     drop(child.wait());
-    assert_eq!(reaped, [] as [groups::Reaped; 0]);
+    assert_eq!(reaped, [] as [Reaped; 0]);
     assert!(alive, "an unrelated group must survive");
     assert!(!dir.join("424245-0.lock").exists());
 }
@@ -136,7 +136,7 @@ fn a_lease_from_another_pid_namespace_is_left_alone() {
     let pgid = child.id().cast_signed();
     let path = dir.join("424246-0.lock");
     fs::write(&path, format!("{pgid} pid:[1] 77 boot-a\n")).expect("lease");
-    assert_eq!(reap_in(&dir), [] as [groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
     let alive = group_alive(pgid);
     sys::signal_group(pgid, 9);
     drop(child.wait());
@@ -155,7 +155,7 @@ fn a_lease_dropped_with_its_group_still_running_leaves_nothing_to_reap() {
     let lease = GroupLease::acquire_in(&dir).expect("lease");
     lease.record(pgid).expect("record");
     drop(lease);
-    assert_eq!(reap_in(&dir), [] as [groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
     let alive = group_alive(pgid);
     sys::signal_group(pgid, 9);
     drop(child.wait());
@@ -289,7 +289,7 @@ fn an_old_empty_lease_is_removed() {
     let path = dir.join("424247-0.lock");
     fs::write(&path, "").expect("lease");
     backdate(&path);
-    assert_eq!(reap_in(&dir), [] as [groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
     assert!(!path.exists());
 }
 
@@ -300,7 +300,7 @@ fn a_fresh_empty_lease_is_kept() {
     fs::create_dir_all(&dir).expect("dir");
     let path = dir.join("424248-0.lock");
     fs::write(&path, "").expect("lease");
-    assert_eq!(reap_in(&dir), [] as [groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
     assert!(path.exists());
 }
 
@@ -315,7 +315,7 @@ fn an_old_empty_lease_held_by_a_live_dx_is_kept() {
         .expect("lock")
         .expect("free");
     backdate(&path);
-    assert_eq!(reap_in(&dir), [] as [groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
     assert!(path.exists());
     drop(held);
 }
@@ -399,7 +399,7 @@ fn a_lease_with_unknown_start_is_dropped_without_a_signal() {
     let alive = group_alive(pgid);
     sys::signal_group(pgid, 9);
     drop(child.wait());
-    assert_eq!(reaped, [] as [groups::Reaped; 0]);
+    assert_eq!(reaped, [] as [Reaped; 0]);
     assert!(alive);
     assert!(!path.exists());
 }
@@ -422,7 +422,7 @@ fn a_lease_from_another_boot_is_dropped_without_a_signal() {
     let alive = group_alive(pgid);
     sys::signal_group(pgid, 9);
     drop(child.wait());
-    assert_eq!(reaped, [] as [groups::Reaped; 0]);
+    assert_eq!(reaped, [] as [Reaped; 0]);
     assert!(alive);
     assert!(!path.exists());
 }
@@ -468,12 +468,12 @@ fn the_reap_message_names_the_group_and_the_dead_run() {
 
 #[test]
 fn the_lease_root_names_the_groups_directory() {
-    assert_eq!(reap_orphans(), [] as [groups::Reaped; 0]);
+    assert_eq!(reap_orphans(), [] as [Reaped; 0]);
     let scratch = dx_test_scratch::scratch("dx-groups-root-").unwrap();
     set_lease_root(scratch.path());
     let dir = lease_dir().expect("set");
     assert!(dir.ends_with(GROUPS_DIR_NAME));
-    assert_eq!(reap_orphans(), [] as [groups::Reaped; 0]);
+    assert_eq!(reap_orphans(), [] as [Reaped; 0]);
 }
 
 #[test]
@@ -670,7 +670,7 @@ fn a_group_with_an_unreadable_leader_keeps_its_lease_and_is_logged() {
     let path = one_lease(scratch.path());
     assert_eq!(
         reap_with(scratch.path(), unreadable_leader, fake_stop),
-        [] as [groups::Reaped; 0]
+        [] as [Reaped; 0]
     );
     assert!(path.exists());
     let log = fs::read_to_string(scratch.path().join(LOG_NAME)).expect("log");

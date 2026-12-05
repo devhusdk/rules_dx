@@ -306,7 +306,6 @@ fn reply(
 mod tests {
     use super::*;
     use dx_test_scratch::{scratch, write};
-    use std::io::Read as _;
 
     struct Response {
         status: u16,

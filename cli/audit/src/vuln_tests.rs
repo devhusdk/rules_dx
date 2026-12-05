@@ -1,8 +1,6 @@
 use super::*;
-use crate::exception;
 use crate::exception::{ExceptionProblem, RiskException, cargo_assess, version_in_scope};
 use crate::locks;
-use crate::vuln;
 use core::cmp::Ordering;
 use osv::schema;
 

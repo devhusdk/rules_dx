@@ -1,6 +1,8 @@
 //! Ecosystems.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
 use core::iter;
 use serde::Deserialize;
 use std::sync::OnceLock;

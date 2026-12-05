@@ -1,4 +1,8 @@
+//! A Rust library the e2e consumer builds, tests and lints.
+
+/// Joins `words` with single spaces.
 #[must_use]
+#[inline]
 pub fn join(words: &[&str]) -> String {
     words.join(" ")
 }

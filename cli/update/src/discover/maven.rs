@@ -1,9 +1,9 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, Overridden, wanted};
+use alloc::collections::BTreeMap;
 use dx_module_bazel::ModuleFile;
 use mvn_version::ComparableVersion;
-use std::collections::BTreeMap;
 
 /// Default base.
 pub const DEFAULT_BASE: &str = "https://repo1.maven.org/maven2";

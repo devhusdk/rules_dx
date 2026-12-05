@@ -41,10 +41,10 @@ fn locked(text: &str) -> Vec<(String, String)> {
     let mut chars = tail.chars().peekable();
     while let Some(ch) = chars.next() {
         match ch {
-            '[' if braces == 0_i32 => depth = depth.saturating_add(1),
-            ']' if braces == 0_i32 => {
+            '[' if braces == 0i32 => depth = depth.saturating_add(1),
+            ']' if braces == 0i32 => {
                 depth = depth.saturating_sub(1);
-                if depth <= 0_i32 {
+                if depth <= 0i32 {
                     break;
                 }
             }
@@ -66,7 +66,7 @@ fn locked(text: &str) -> Vec<(String, String)> {
                         _ => literal.push(rest),
                     }
                 }
-                if braces == 0_i32 {
+                if braces == 0i32 {
                     name = Some(literal);
                 } else if after_equals
                     && let Some(pkg) = name.as_ref().filter(|candidate| !is_toolchain(candidate))

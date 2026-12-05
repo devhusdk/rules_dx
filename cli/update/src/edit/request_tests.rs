@@ -206,11 +206,7 @@ fn widen_rejects_missing_ambiguous_and_malformed_requirements() {
         assert!(
             matches!(
                 update.plan_edit(duplicate),
-                Err(EditError::Ambiguous {
-                    count: 2,
-                    manifest: _,
-                    package: _
-                })
+                Err(EditError::Ambiguous { count: 2, .. })
             ),
             "{selector}"
         );
@@ -275,17 +271,17 @@ fn workflow_widen_requires_one_nonempty_pin() {
     assert_eq!(update.target_manifest(), ".github/workflows");
     assert!(matches!(
         update.plan_edit("steps: []\n"),
-        Err(EditError::NotFound { manifest, package: _ }) if manifest == ".github/workflows"
+        Err(EditError::NotFound { manifest, .. }) if manifest == ".github/workflows"
     ));
     assert!(matches!(
         update.plan_edit(&steps("      - uses: actions/checkout@\n")),
-        Err(EditError::UnsupportedManifest { manifest, reason: _ }) if manifest == ".github/workflows"
+        Err(EditError::UnsupportedManifest { manifest, .. }) if manifest == ".github/workflows"
     ));
     assert!(matches!(
         update.plan_edit(&steps(
             "      - uses: actions/checkout@v1\n      - uses: actions/checkout@v2\n"
         )),
-        Err(EditError::Ambiguous { count: 2, manifest, package: _ }) if manifest == ".github/workflows"
+        Err(EditError::Ambiguous { count: 2, manifest, .. }) if manifest == ".github/workflows"
     ));
     assert_eq!(
         update
@@ -820,11 +816,7 @@ fn paket_edits_touch_only_the_selected_group_declaration() {
     let paket = "nuget Newtonsoft.Json >= 12.0.0\ngroup Build\n  nuget Newtonsoft.Json ~> 12.0\n";
     assert!(matches!(
         update.plan_edit(paket),
-        Err(EditError::Ambiguous {
-            count: 2,
-            manifest: _,
-            package: _
-        })
+        Err(EditError::Ambiguous { count: 2, .. })
     ));
 }
 
@@ -852,11 +844,7 @@ fn maven_and_nuget_edits_fail_closed_on_ambiguous_and_prefixes() {
     let update = UpdateRequest::parse_grammar("maven:junit:junit", "4.13.3").expect("maven");
     assert!(matches!(
         update.plan_edit(&module),
-        Err(EditError::Ambiguous {
-            count: 2,
-            manifest: _,
-            package: _
-        })
+        Err(EditError::Ambiguous { count: 2, .. })
     ));
     let module = maven_module("        \"junit:junit-jupiter:1.0.0\",\n");
     assert!(matches!(
@@ -867,11 +855,7 @@ fn maven_and_nuget_edits_fail_closed_on_ambiguous_and_prefixes() {
     let update = UpdateRequest::parse_grammar("nuget:FSharp.Core", "10.1.202").expect("nuget");
     assert!(matches!(
         update.plan_edit(paket),
-        Err(EditError::Ambiguous {
-            count: 2,
-            manifest: _,
-            package: _
-        })
+        Err(EditError::Ambiguous { count: 2, .. })
     ));
     let paket = "nuget xunit.v3.assert 4.0.0\n";
     let update = UpdateRequest::parse_grammar("nuget:xunit.v3", "4.0.1").expect("nuget prefix");
@@ -907,11 +891,7 @@ fn cargo_toml_preserves_format_and_fails_closed() {
     let cargo = "[dependencies]\nanyhow = \"1\"\n[dev-dependencies]\nanyhow = \"1\"\n";
     assert!(matches!(
         update.plan_edit(cargo),
-        Err(EditError::Ambiguous {
-            count: 2,
-            manifest: _,
-            package: _
-        })
+        Err(EditError::Ambiguous { count: 2, .. })
     ));
 
     let cargo = "[dependencies]\nanyhow = { git = \"https://example.com/repo\", tag = \"v1\" }\n";
@@ -1296,11 +1276,7 @@ fn maven_update_rejects_malformed_dynamic_and_ambiguous_without_output() {
     );
     assert!(matches!(
         update.plan_edit(&multiple),
-        Err(EditError::Ambiguous {
-            count: 2,
-            manifest: _,
-            package: _
-        })
+        Err(EditError::Ambiguous { count: 2, .. })
     ));
     let commented = format!("{MAVEN_HEAD}maven.install(artifacts = [])  # \"g:a:1.0\"\n");
     assert!(matches!(
@@ -1334,11 +1310,7 @@ fn go_update_ignores_replace_and_exclude_and_rejects_malformed_files() {
     let both = "module example.com/app\nrequire example.com/pkg v1.0.0\nrequire (\n\texample.com/pkg v1.1.0\n)\n";
     assert!(matches!(
         update.plan_edit(both),
-        Err(EditError::Ambiguous {
-            count: 2,
-            manifest: _,
-            package: _
-        })
+        Err(EditError::Ambiguous { count: 2, .. })
     ));
 }
 
@@ -1396,11 +1368,7 @@ fn configured_bazel_set_rejects_bare_bazelversion_and_bad_names() {
         assert!(
             matches!(
                 parse(selector, "1.0.0"),
-                Err(EditError::InvalidPackage {
-                    set: "bazel",
-                    package: _,
-                    reason: _
-                })
+                Err(EditError::InvalidPackage { set: "bazel", .. })
             ),
             "{selector}"
         );
@@ -1607,10 +1575,7 @@ fn configured_maven_edits_only_the_named_install_and_names_the_manifest() {
     )
     .expect("maven");
     match missing.plan_edit(source) {
-        Err(EditError::NotFound {
-            manifest,
-            package: _,
-        }) => assert_eq!(manifest, "jvm/MODULE.bazel"),
+        Err(EditError::NotFound { manifest, .. }) => assert_eq!(manifest, "jvm/MODULE.bazel"),
         other => panic!("{other:?}"),
     }
 }
@@ -1626,10 +1591,7 @@ fn configured_nuget_edit_names_its_paket_dependencies() {
     )
     .expect("nuget");
     match request.plan_edit("nuget Other 1.0.0\n") {
-        Err(EditError::NotFound {
-            manifest,
-            package: _,
-        }) => assert_eq!(manifest, "d/paket.dependencies"),
+        Err(EditError::NotFound { manifest, .. }) => assert_eq!(manifest, "d/paket.dependencies"),
         other => panic!("{other:?}"),
     }
 }
@@ -1686,11 +1648,7 @@ fn ruby_widen_refuses_what_it_cannot_rewrite_literally() {
     ));
     assert!(matches!(
         ruby_request("rake", "2.0").plan_edit("gem 'rake', '1.0'\ngem 'rake', '1.1'\n"),
-        Err(EditError::Ambiguous {
-            count: 2,
-            manifest: _,
-            package: _
-        })
+        Err(EditError::Ambiguous { count: 2, .. })
     ));
 }
 
@@ -2013,11 +1971,7 @@ fn cabal_refuses_undeclared_unbounded_and_repeated_packages() {
     ));
     assert!(matches!(
         cabal_edit("base", "4.20"),
-        Err(EditError::Ambiguous {
-            count: 2,
-            manifest: _,
-            package: _
-        })
+        Err(EditError::Ambiguous { count: 2, .. })
     ));
     drop(cabal_request("safe", "^0.3").expect_err("expected an error"));
 }

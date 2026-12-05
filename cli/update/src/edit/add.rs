@@ -13,7 +13,7 @@ pub struct AddRequest {
     pub version: WidenVersion,
     /// The selector field.
     pub selector: String,
-    /// The raw_version field.
+    /// The `raw_version` field.
     pub raw_version: String,
 }
 

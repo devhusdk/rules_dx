@@ -1,9 +1,9 @@
 use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, semver_cmp};
+use alloc::collections::BTreeSet;
 use core::ops::Range;
 use serde_json::Value;
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 

@@ -1,9 +1,9 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, release_cmp, wanted};
+use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
 use serde_json::Value;
-use std::collections::BTreeMap;
 
 /// Default base.
 pub const DEFAULT_BASE: &str = "https://repo.packagist.org";

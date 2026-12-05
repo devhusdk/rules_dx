@@ -1,7 +1,7 @@
+use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
 use dx_error::DxError;
 use dx_semver::Version;
-use std::collections::BTreeMap;
 
 /// Bcr.
 pub mod bcr;

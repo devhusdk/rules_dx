@@ -1,7 +1,7 @@
 use crate::discover::{Candidate, Registry};
+use alloc::collections::BTreeMap;
+use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
-use std::collections::BTreeMap;
-use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// The scope type.

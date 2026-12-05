@@ -1,9 +1,9 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
+use alloc::collections::BTreeMap;
 use semver::{Version, VersionReq};
 use serde_json::Value;
-use std::collections::BTreeMap;
 use toml_edit::{DocumentMut, Item, Table};
 
 /// Default base.

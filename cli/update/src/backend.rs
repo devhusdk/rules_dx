@@ -821,7 +821,7 @@ fn with_env(env: &mut Vec<(String, String)>, extra: &[(String, String)]) {
 
 fn plan_with_env(mut plan: BackendPlan, extra: &[(String, String)]) -> BackendPlan {
     match &mut plan {
-        BackendPlan::Run { env, argv: _ } => with_env(env, extra),
+        BackendPlan::Run { env, .. } => with_env(env, extra),
         BackendPlan::Staged(run) => with_env(&mut run.env, extra),
         BackendPlan::Sequence(runs) => runs
             .iter_mut()
@@ -833,7 +833,7 @@ fn plan_with_env(mut plan: BackendPlan, extra: &[(String, String)]) -> BackendPl
 
 fn check_with_env(mut plan: CheckPlan, extra: &[(String, String)]) -> CheckPlan {
     match &mut plan {
-        CheckPlan::Run { env, argv: _ } => with_env(env, extra),
+        CheckPlan::Run { env, .. } => with_env(env, extra),
         CheckPlan::Staged(run) => with_env(&mut run.env, extra),
         CheckPlan::Sequence(runs) => runs
             .iter_mut()

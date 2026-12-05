@@ -131,7 +131,7 @@ fn module_error(package: &str) -> impl Fn(ModuleError) -> EditError + '_ {
             manifest: "MODULE.bazel".to_owned(),
             package: package.to_owned(),
         },
-        ModuleError::Ambiguous { count, name: _ } => EditError::Ambiguous {
+        ModuleError::Ambiguous { count, .. } => EditError::Ambiguous {
             manifest: "MODULE.bazel".to_owned(),
             package: package.to_owned(),
             count,
@@ -1457,7 +1457,7 @@ pub(super) fn plan_github_workflow(
                     };
                     let no_pin = || unsupported(format!("{package:?} has no replaceable @SHA pin"));
                     let renamed =
-                        tag.map_or(None, |tag| gha::replace_version_comment(content, pin, tag));
+                        tag.and_then(|tag| gha::replace_version_comment(content, pin, tag));
                     let base = renamed.as_deref().unwrap_or(content);
                     let out = gha::replace_pin_reference(base, pin, sha).ok_or_else(no_pin)?;
                     let reparsed = gha::parse_workflow_pins(&out)

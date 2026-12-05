@@ -212,11 +212,7 @@ lint = ["ruff>=0.1"]
         let twice = "[project]\ndependencies = [\"a>=1\"]\n[dependency-groups]\ng = [\"a>=2\"]\n";
         assert!(matches!(
             widen(twice, "a", "3.0.0"),
-            Err(EditError::Ambiguous {
-                count: 2,
-                manifest: _,
-                package: _
-            })
+            Err(EditError::Ambiguous { count: 2, .. })
         ));
     }
 

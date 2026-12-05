@@ -4,9 +4,9 @@ use super::{Candidate, Fetch, Findings, LookupError};
 use crate::edit::gha::{
     parse_workflow_pins, resolve_sha_from_commit_response, split_pin, version_numbers as numbers,
 };
+use alloc::collections::BTreeMap;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
-use std::collections::BTreeMap;
 
 /// Default base.
 pub const DEFAULT_BASE: &str = "https://api.github.com";
@@ -383,15 +383,15 @@ mod tests {
 
     #[test]
     fn one_fetch_per_repo() {
-        let calls = Cell::new(0_i32);
+        let calls = Cell::new(0i32);
         let fetch = |url: &str| {
-            calls.set(calls.get() + 1_i32);
+            calls.set(calls.get() + 1i32);
             assert_eq!(url, "b/repos/o/r/releases/latest");
             release("v5.0.0")
         };
         let flows = [flow("o/r@v1"), flow("O/R/sub@v2")];
         let found = actions(&flows, &[], "b", &fetch);
-        assert_eq!(calls.get(), 1_i32);
+        assert_eq!(calls.get(), 1i32);
         assert_eq!(found.candidates.len(), 2);
     }
 

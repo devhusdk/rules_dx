@@ -15,7 +15,7 @@ pub struct UpdateRequest {
     pub version: WidenVersion,
     /// The selector field.
     pub selector: String,
-    /// The raw_version field.
+    /// The `raw_version` field.
     pub raw_version: String,
     manifest: Option<String>,
     configured: Option<ConfiguredSet>,
@@ -575,19 +575,16 @@ impl UpdateRequest {
     /// Summary.
     #[inline]
     pub fn summary(&self) -> Result<String, EditError> {
-        let through = self.target().follow_up()?.map_or_else(
-            || {
-                if self.needs_update_refresh() {
-                    format!(
-                        "then refresh via `{}` automatically",
-                        self.target().refresh_command()
-                    )
-                } else {
-                    "then preset flag-diff review plus `bazel build //...`".to_owned()
-                }
-            },
-            |follow_up| follow_up,
-        );
+        let through = self.target().follow_up()?.unwrap_or_else(|| {
+            if self.needs_update_refresh() {
+                format!(
+                    "then refresh via `{}` automatically",
+                    self.target().refresh_command()
+                )
+            } else {
+                "then preset flag-diff review plus `bazel build //...`".to_owned()
+            }
+        });
         let place = self
             .configured
             .as_ref()

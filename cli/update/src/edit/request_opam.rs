@@ -94,7 +94,7 @@ pub(super) fn plan_opam(
         match token.kind {
             Kind::Open => depth = depth.saturating_add(1),
             Kind::Close => depth = depth.saturating_sub(1),
-            Kind::Other(']') if depth == 0_i32 => {
+            Kind::Other(']') if depth == 0i32 => {
                 list_end = idx;
                 break;
             }
@@ -113,7 +113,7 @@ pub(super) fn plan_opam(
             Kind::Open => depth = depth.saturating_add(1),
             Kind::Close => depth = depth.saturating_sub(1),
             Kind::Str
-                if depth == 0_i32
+                if depth == 0i32
                     && text_of(token).is_some_and(|text| text.trim_matches('"') == package) =>
             {
                 hits.push(idx);
@@ -143,7 +143,7 @@ pub(super) fn plan_opam(
                     Kind::Str | Kind::Op | Kind::Other(_) => {}
                 }
                 block.push(token);
-                if depth == 0_i32 {
+                if depth == 0i32 {
                     break;
                 }
             }

@@ -1,7 +1,7 @@
 use crate::discover::{Candidate, Fetch, Findings, LookupError, github, ruby};
+use alloc::collections::BTreeMap;
 use dx_error::DxError;
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::Component;
 use std::path::Path;

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// The set status type.
@@ -148,13 +148,13 @@ pub fn aggregate(
     }
     let failed: BTreeSet<String> = reported
         .iter()
-        .filter_map(|(set, status)| {
+        .filter(|&(set, status)| {
             matches!(
                 *status,
                 ReportedStatus::Unsupported | ReportedStatus::Failed
             )
-            .then(|| set.clone())
         })
+        .map(|(set, status)| set.clone())
         .collect();
     for set in &selected_sets {
         if reported.contains_key(set) {

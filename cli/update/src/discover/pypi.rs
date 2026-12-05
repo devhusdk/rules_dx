@@ -1,11 +1,11 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
+use alloc::collections::BTreeMap;
 use core::str::FromStr as _;
 use dx_ecosystems::pep503_name;
 use pep440_rs::{Version, VersionSpecifiers};
 use serde_json::Value;
-use std::collections::BTreeMap;
 use toml_edit::{DocumentMut, Item};
 
 /// Default base.

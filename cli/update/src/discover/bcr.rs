@@ -1,9 +1,9 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
+use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
 use dx_module_bazel::{ModuleFile, Value, compare_module_versions};
-use std::collections::BTreeMap;
 
 /// Default base.
 pub const DEFAULT_BASE: &str = "https://bcr.bazel.build";

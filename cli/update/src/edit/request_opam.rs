@@ -2,17 +2,17 @@ use super::{EditError, WidenVersion};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Kind {
-    Str,
+    Close,
     Op,
     Open,
-    Close,
     Other(char),
+    Str,
 }
 
 struct Token {
+    end: usize,
     kind: Kind,
     start: usize,
-    end: usize,
 }
 
 fn tokens(text: &str) -> Vec<Token> {

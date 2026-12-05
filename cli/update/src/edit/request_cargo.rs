@@ -4,10 +4,10 @@ use toml_edit::Item;
 use toml_edit::Value;
 
 pub(super) enum CargoDepShape {
-    Registry,
     GitOrPath,
-    Workspace,
     NoVersion,
+    Registry,
+    Workspace,
 }
 
 pub(super) fn plan_cargo_toml(

@@ -23,27 +23,27 @@ pub enum UsesKind {
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// Uses pin.
 pub struct UsesPin {
-    /// The kind field.
-    pub kind: UsesKind,
-    /// The value field.
-    pub value: String,
-    /// The style field.
-    pub style: ScalarStyle,
-    /// The span field.
-    pub span: Range<usize>,
     /// The comment field.
     pub comment: Option<String>,
+    /// The kind field.
+    pub kind: UsesKind,
+    /// The span field.
+    pub span: Range<usize>,
+    /// The style field.
+    pub style: ScalarStyle,
+    /// The value field.
+    pub value: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// Workflow pins.
 pub struct WorkflowPins {
-    /// The pins field.
-    pub pins: Vec<UsesPin>,
-    /// The loose field.
-    pub loose: Vec<String>,
     /// The indirect field.
     pub indirect: bool,
+    /// The loose field.
+    pub loose: Vec<String>,
+    /// The pins field.
+    pub pins: Vec<UsesPin>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
@@ -56,12 +56,12 @@ pub enum WorkflowYamlError {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Role {
-    Root,
-    Jobs,
     Job,
-    Steps,
-    Step,
+    Jobs,
     Other,
+    Root,
+    Step,
+    Steps,
 }
 
 enum Shape {
@@ -86,23 +86,23 @@ pub enum GhaResolveError {
     /// The `InvalidJson` variant.
     InvalidJson,
     #[error(
-        "GitHub reported {message:?} for the requested ref (nothing widened; never invent a SHA)"
-    )]
-    /// The Upstream variant.
-    Upstream {
-        /// The message field.
-        message: String,
-    },
-    #[error("GitHub commit response carries no commit SHA (nothing widened; never invent a SHA)")]
-    /// The `MissingSha` variant.
-    MissingSha,
-    #[error(
         "GitHub commit response carries an invalid SHA {sha:?} (nothing widened; never invent a SHA)"
     )]
     /// The `InvalidSha` variant.
     InvalidSha {
         /// The sha field.
         sha: String,
+    },
+    #[error("GitHub commit response carries no commit SHA (nothing widened; never invent a SHA)")]
+    /// The `MissingSha` variant.
+    MissingSha,
+    #[error(
+        "GitHub reported {message:?} for the requested ref (nothing widened; never invent a SHA)"
+    )]
+    /// The Upstream variant.
+    Upstream {
+        /// The message field.
+        message: String,
     },
 }
 

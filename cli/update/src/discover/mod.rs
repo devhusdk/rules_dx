@@ -46,12 +46,15 @@ use dx_semver::Version;
 
 /// Fetch.
 pub trait Fetch {
-    /// Get.
+    /// Digest.
     ///
     /// # Errors
     ///
     /// Returns an error when the operation fails.
-    fn get(&self, url: &str) -> Result<String, DxError>;
+    #[inline]
+    fn digest(&self, _url: &str) -> Result<String, DxError> {
+        Err(DxError::failure("this fetcher cannot read image digests"))
+    }
 
     /// Download sha256.
     ///
@@ -62,16 +65,12 @@ pub trait Fetch {
     fn download_sha256(&self, _url: &str) -> Result<String, DxError> {
         Err(DxError::failure("this fetcher cannot download files"))
     }
-
-    /// Digest.
+    /// Get.
     ///
     /// # Errors
     ///
     /// Returns an error when the operation fails.
-    #[inline]
-    fn digest(&self, _url: &str) -> Result<String, DxError> {
-        Err(DxError::failure("this fetcher cannot read image digests"))
-    }
+    fn get(&self, url: &str) -> Result<String, DxError>;
 }
 
 impl<F: Fn(&str) -> Result<String, DxError>> Fetch for F {
@@ -84,20 +83,20 @@ impl<F: Fn(&str) -> Result<String, DxError>> Fetch for F {
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// Candidate.
 pub struct Candidate {
-    /// The set field.
-    pub set: String,
-    /// The package field.
-    pub package: String,
     /// The current field.
     pub current: String,
     /// The latest field.
     pub latest: String,
-    /// The published field.
-    pub published: Option<String>,
+    /// The package field.
+    pub package: String,
     /// The prerelease field.
     pub prerelease: bool,
+    /// The published field.
+    pub published: Option<String>,
     /// The repo field.
     pub repo: Option<String>,
+    /// The set field.
+    pub set: String,
     /// The tags field.
     pub tags: Option<(String, String)>,
 }
@@ -105,25 +104,25 @@ pub struct Candidate {
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// Lookup error.
 pub struct LookupError {
-    /// The set field.
-    pub set: String,
     /// The package field.
     pub package: String,
     /// The reason field.
     pub reason: String,
+    /// The set field.
+    pub set: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// Overridden.
 pub struct Overridden {
-    /// The set field.
-    pub set: String,
     /// The package field.
     pub package: String,
     /// The requested field.
     pub requested: String,
     /// The resolved field.
     pub resolved: String,
+    /// The set field.
+    pub set: String,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -133,62 +132,62 @@ pub struct Findings {
     pub candidates: Vec<Candidate>,
     /// The errors field.
     pub errors: Vec<LookupError>,
-    /// The unknown field.
-    pub unknown: Vec<LookupError>,
     /// The overridden field.
     pub overridden: Vec<Overridden>,
+    /// The unknown field.
+    pub unknown: Vec<LookupError>,
 }
 
 pub(crate) struct Latest {
-    pub version: String,
-    pub published: Option<String>,
     pub prerelease: bool,
+    pub published: Option<String>,
     pub repo: Option<String>,
+    pub version: String,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// Registry.
 pub enum Registry {
+    /// The `BazelReleases` variant.
+    BazelReleases,
     /// The Bcr variant.
     Bcr,
-    /// The Hackage variant.
-    Hackage,
-    /// The Crates variant.
-    Crates,
-    /// The Npm variant.
-    Npm,
-    /// The Pypi variant.
-    Pypi,
-    /// The Go variant.
-    Go,
-    /// The Maven variant.
-    Maven,
-    /// The Nuget variant.
-    Nuget,
-    /// The Rubygems variant.
-    Rubygems,
-    /// The Packagist variant.
-    Packagist,
-    /// The Metacpan variant.
-    Metacpan,
-    /// The `SwiftUrl` variant.
-    SwiftUrl,
-    /// The Opam variant.
-    Opam,
-    /// The `PubDev` variant.
-    PubDev,
     /// The `CodeDlang` variant.
     CodeDlang,
+    /// The Crates variant.
+    Crates,
+    /// The `GitHub` variant.
+    GitHub,
+    /// The Go variant.
+    Go,
+    /// The Hackage variant.
+    Hackage,
     /// The Hex variant.
     Hex,
     /// The `JuliaGeneral` variant.
     JuliaGeneral,
     /// The `LuaRocksOrg` variant.
     LuaRocksOrg,
-    /// The `GitHub` variant.
-    GitHub,
-    /// The `BazelReleases` variant.
-    BazelReleases,
+    /// The Maven variant.
+    Maven,
+    /// The Metacpan variant.
+    Metacpan,
+    /// The Npm variant.
+    Npm,
+    /// The Nuget variant.
+    Nuget,
+    /// The Opam variant.
+    Opam,
+    /// The Packagist variant.
+    Packagist,
+    /// The `PubDev` variant.
+    PubDev,
+    /// The Pypi variant.
+    Pypi,
+    /// The Rubygems variant.
+    Rubygems,
+    /// The `SwiftUrl` variant.
+    SwiftUrl,
 }
 
 impl Registry {

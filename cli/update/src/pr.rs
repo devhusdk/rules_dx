@@ -11,6 +11,14 @@ pub struct Scope {
 
 impl Scope {
     #[must_use]
+    /// Covers.
+    #[inline]
+    pub fn covers(&self, branch: &str) -> bool {
+        self.sets
+            .iter()
+            .any(|set| branch == format!("dx-update/{}", slug(set)))
+    }
+    #[must_use]
     /// New.
     #[inline]
     pub const fn new(sets: Vec<String>) -> Self {
@@ -25,15 +33,6 @@ impl Scope {
             self.sets.retain(|kept| kept != set);
         }
         self
-    }
-
-    #[must_use]
-    /// Covers.
-    #[inline]
-    pub fn covers(&self, branch: &str) -> bool {
-        self.sets
-            .iter()
-            .any(|set| branch == format!("dx-update/{}", slug(set)))
     }
 }
 

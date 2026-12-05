@@ -29,43 +29,50 @@ const BAZEL_CHARSET: &str = "bazel modules use [A-Za-z0-9_.-] only (or .bazelver
 const GITHUB_ACTIONS_CHARSET: &str = "github-actions owner/repo use [A-Za-z0-9_.-] only";
 
 pub(crate) struct JsonScan<'a> {
-    pub(crate) text: &'a str,
     pub(crate) at: usize,
+    pub(crate) text: &'a str,
 }
 
 impl JsonScan<'_> {
-    fn rest(&self) -> Result<&str, EditError> {
-        self.text.get(self.at..).ok_or_else(Self::bad)
-    }
-
     fn bad() -> EditError {
         EditError::unsupported_manifest("npm", "manifest is not valid JSON".to_owned())
     }
 
-    pub(crate) fn skip_ws(&mut self) {
-        while self
-            .text
-            .get(self.at..)
-            .is_some_and(|rest| rest.starts_with([' ', '\t', '\n', '\r']))
-        {
+    pub(crate) fn members(&mut self) -> Result<Vec<(String, usize)>, EditError> {
+        self.skip_ws();
+        if !self.rest()?.starts_with('{') {
+            return Err(Self::bad());
+        }
+        self.at = self.at.saturating_add(1);
+        let mut out = Vec::new();
+        loop {
+            self.skip_ws();
+            if self.rest()?.starts_with('}') {
+                return Ok(out);
+            }
+            if self.rest()?.starts_with(',') {
+                self.at = self.at.saturating_add(1);
+                continue;
+            }
+            let start = self.at;
+            let end = self.string_end()?;
+            let key: String =
+                serde_json::from_str(self.text.get(start..end).ok_or_else(Self::bad)?)
+                    .ok()
+                    .ok_or_else(Self::bad)?;
+            self.skip_ws();
+            if !self.rest()?.starts_with(':') {
+                return Err(Self::bad());
+            }
             self.at = self.at.saturating_add(1);
+            self.skip_ws();
+            let value_at = self.at;
+            self.skip_value()?;
+            out.push((key, value_at));
         }
     }
-
-    pub(crate) fn string_end(&mut self) -> Result<usize, EditError> {
-        let bytes = self.text.as_bytes();
-        let mut index = self.at.saturating_add(1);
-        while index < bytes.len() {
-            match bytes.get(index) {
-                Some(b'\\') => index += 2,
-                Some(b'"') => {
-                    self.at = index.saturating_add(1);
-                    return Ok(self.at);
-                }
-                _ => index += 1,
-            }
-        }
-        Err(Self::bad())
+    fn rest(&self) -> Result<&str, EditError> {
+        self.text.get(self.at..).ok_or_else(Self::bad)
     }
 
     pub(crate) fn skip_value(&mut self) -> Result<(), EditError> {
@@ -111,45 +118,37 @@ impl JsonScan<'_> {
         }
     }
 
-    pub(crate) fn members(&mut self) -> Result<Vec<(String, usize)>, EditError> {
-        self.skip_ws();
-        if !self.rest()?.starts_with('{') {
-            return Err(Self::bad());
-        }
-        self.at = self.at.saturating_add(1);
-        let mut out = Vec::new();
-        loop {
-            self.skip_ws();
-            if self.rest()?.starts_with('}') {
-                return Ok(out);
-            }
-            if self.rest()?.starts_with(',') {
-                self.at = self.at.saturating_add(1);
-                continue;
-            }
-            let start = self.at;
-            let end = self.string_end()?;
-            let key: String =
-                serde_json::from_str(self.text.get(start..end).ok_or_else(Self::bad)?)
-                    .ok()
-                    .ok_or_else(Self::bad)?;
-            self.skip_ws();
-            if !self.rest()?.starts_with(':') {
-                return Err(Self::bad());
-            }
+    pub(crate) fn skip_ws(&mut self) {
+        while self
+            .text
+            .get(self.at..)
+            .is_some_and(|rest| rest.starts_with([' ', '\t', '\n', '\r']))
+        {
             self.at = self.at.saturating_add(1);
-            self.skip_ws();
-            let value_at = self.at;
-            self.skip_value()?;
-            out.push((key, value_at));
         }
+    }
+
+    pub(crate) fn string_end(&mut self) -> Result<usize, EditError> {
+        let bytes = self.text.as_bytes();
+        let mut index = self.at.saturating_add(1);
+        while index < bytes.len() {
+            match bytes.get(index) {
+                Some(b'\\') => index += 2,
+                Some(b'"') => {
+                    self.at = index.saturating_add(1);
+                    return Ok(self.at);
+                }
+                _ => index += 1,
+            }
+        }
+        Err(Self::bad())
     }
 }
 
 struct Literal<'a> {
-    text: &'a str,
-    start: usize,
     end: usize,
+    start: usize,
+    text: &'a str,
 }
 
 struct PaketDeclaration<'a> {

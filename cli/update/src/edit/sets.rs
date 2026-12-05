@@ -104,6 +104,23 @@ impl UpdateSet {
     }
 
     #[must_use]
+    /// Names.
+    #[inline]
+    pub fn names() -> Vec<&'static str> {
+        Self::ALL.iter().map(|set| set.name()).collect()
+    }
+
+    #[must_use]
+    /// Needs update refresh.
+    #[inline]
+    pub const fn needs_update_refresh(self) -> bool {
+        !matches!(
+            self,
+            Self::Bazel | Self::Containers | Self::GithubActions | Self::Pins
+        )
+    }
+
+    #[must_use]
     /// Parse.
     #[inline]
     pub fn parse(text: &str) -> Option<Self> {
@@ -131,13 +148,6 @@ impl UpdateSet {
     }
 
     #[must_use]
-    /// Names.
-    #[inline]
-    pub fn names() -> Vec<&'static str> {
-        Self::ALL.iter().map(|set| set.name()).collect()
-    }
-
-    #[must_use]
     /// Pipe list.
     #[inline]
     pub fn pipe_list() -> String {
@@ -149,16 +159,6 @@ impl UpdateSet {
     #[inline]
     pub const fn spans_manifests(self) -> bool {
         matches!(self, Self::Cargo | Self::GithubActions)
-    }
-
-    #[must_use]
-    /// Needs update refresh.
-    #[inline]
-    pub const fn needs_update_refresh(self) -> bool {
-        !matches!(
-            self,
-            Self::Bazel | Self::Containers | Self::GithubActions | Self::Pins
-        )
     }
 }
 

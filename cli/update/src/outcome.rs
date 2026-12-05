@@ -61,17 +61,12 @@ pub struct UpdateReport {
 
 impl UpdateReport {
     #[must_use]
-    /// Successes.
+    /// Blocked.
     #[inline]
-    pub fn successes(&self) -> Vec<String> {
+    pub fn blocked(&self) -> Vec<String> {
         self.outcomes
             .iter()
-            .filter(|outcome| {
-                matches!(
-                    outcome.status,
-                    ReportedStatus::Updated | ReportedStatus::Current | ReportedStatus::Pinned
-                )
-            })
+            .filter(|outcome| outcome.status == ReportedStatus::Blocked)
             .map(|outcome| outcome.set.clone())
             .collect()
     }
@@ -91,14 +86,18 @@ impl UpdateReport {
             .map(|outcome| outcome.set.clone())
             .collect()
     }
-
     #[must_use]
-    /// Blocked.
+    /// Successes.
     #[inline]
-    pub fn blocked(&self) -> Vec<String> {
+    pub fn successes(&self) -> Vec<String> {
         self.outcomes
             .iter()
-            .filter(|outcome| outcome.status == ReportedStatus::Blocked)
+            .filter(|outcome| {
+                matches!(
+                    outcome.status,
+                    ReportedStatus::Updated | ReportedStatus::Current | ReportedStatus::Pinned
+                )
+            })
             .map(|outcome| outcome.set.clone())
             .collect()
     }

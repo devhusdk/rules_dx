@@ -228,6 +228,13 @@ impl StagedRun {
     }
 
     #[must_use]
+    /// Inputs dir.
+    #[inline]
+    pub fn inputs_dir(&self, scratch: &Path) -> PathBuf {
+        scratch.join("out")
+    }
+
+    #[must_use]
     /// Tool name.
     #[inline]
     pub const fn tool_name(&self) -> &'static str {
@@ -237,66 +244,11 @@ impl StagedRun {
             StagedTool::Rebar3 => "rebar3",
         }
     }
-
-    #[must_use]
-    /// Inputs dir.
-    #[inline]
-    pub fn inputs_dir(&self, scratch: &Path) -> PathBuf {
-        scratch.join("out")
-    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 /// The backend error type.
 pub enum BackendError {
-    #[error("{detail}")]
-    /// The hubs case.
-    Hubs {
-        /// The detail field.
-        detail: String,
-    },
-    #[error("unsupported selective update for {set}: {reason}")]
-    /// The unsupported case.
-    Unsupported {
-        /// The set field.
-        set: String,
-        /// The reason field.
-        reason: &'static str,
-    },
-    #[error(
-        "offline_required: cannot update {set} without network (re-run without --offline once connected)"
-    )]
-    /// The offline required case.
-    OfflineRequired {
-        /// The set field.
-        set: String,
-    },
-    #[error(
-        "frozen_locked: cannot change {set} resolution while frozen (re-run without --frozen to allow resolver changes)"
-    )]
-    /// The frozen locked case.
-    FrozenLocked {
-        /// The set field.
-        set: String,
-    },
-    #[error("invalid_path: cannot update {set}: {path} is not valid UTF-8")]
-    /// The non utf8 path case.
-    NonUtf8Path {
-        /// The set field.
-        set: String,
-        /// The path field.
-        path: String,
-    },
-    #[error(
-        "no_cache_dir: cannot run {tool} for {set}: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory"
-    )]
-    /// The no cache dir case.
-    NoCacheDir {
-        /// The set field.
-        set: String,
-        /// The tool field.
-        tool: &'static str,
-    },
     #[error("backend_unavailable: cannot run {tool} for {set}: set {var} to the absolute path of {what}; PATH is never searched{}", resolution_suffix(.detail))]
     /// The backend unavailable case.
     BackendUnavailable {
@@ -310,6 +262,54 @@ pub enum BackendError {
         what: &'static str,
         /// The detail field.
         detail: Option<String>,
+    },
+    #[error(
+        "frozen_locked: cannot change {set} resolution while frozen (re-run without --frozen to allow resolver changes)"
+    )]
+    /// The frozen locked case.
+    FrozenLocked {
+        /// The set field.
+        set: String,
+    },
+    #[error("{detail}")]
+    /// The hubs case.
+    Hubs {
+        /// The detail field.
+        detail: String,
+    },
+    #[error(
+        "no_cache_dir: cannot run {tool} for {set}: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory"
+    )]
+    /// The no cache dir case.
+    NoCacheDir {
+        /// The set field.
+        set: String,
+        /// The tool field.
+        tool: &'static str,
+    },
+    #[error("invalid_path: cannot update {set}: {path} is not valid UTF-8")]
+    /// The non utf8 path case.
+    NonUtf8Path {
+        /// The set field.
+        set: String,
+        /// The path field.
+        path: String,
+    },
+    #[error(
+        "offline_required: cannot update {set} without network (re-run without --offline once connected)"
+    )]
+    /// The offline required case.
+    OfflineRequired {
+        /// The set field.
+        set: String,
+    },
+    #[error("unsupported selective update for {set}: {reason}")]
+    /// The unsupported case.
+    Unsupported {
+        /// The set field.
+        set: String,
+        /// The reason field.
+        reason: &'static str,
     },
 }
 

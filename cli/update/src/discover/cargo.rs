@@ -14,18 +14,18 @@ pub const API_BASE: &str = "https://crates.io";
 const DEP_TABLES: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
 
 struct Release {
-    version: Version,
     published: Option<String>,
+    version: Version,
 }
 
 /// Index entry.
 pub struct IndexEntry {
+    /// The published field.
+    pub published: Option<String>,
     /// The version field.
     pub version: String,
     /// The yanked field.
     pub yanked: bool,
-    /// The published field.
-    pub published: Option<String>,
 }
 
 /// Outdated.

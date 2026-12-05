@@ -12,8 +12,8 @@ pub const DEFAULT_BASE: &str = "https://hackage.haskell.org";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Depend {
-    pub name: String,
     pub bound: Range<usize>,
+    pub name: String,
 }
 
 /// Outdated.

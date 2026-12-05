@@ -4,22 +4,22 @@ use core::cmp::Ordering;
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// Widen version.
 pub enum WidenVersion {
-    /// The Semver variant.
-    Semver(semver::Version),
-    /// The `GitTag` variant.
-    GitTag(String),
-    /// The `GitCommit` variant.
-    GitCommit(String),
-    /// The Gem variant.
-    Gem(String),
     /// The Cpan variant.
     Cpan(String),
+    /// The Digest variant.
+    Digest(String),
+    /// The Gem variant.
+    Gem(String),
+    /// The `GitCommit` variant.
+    GitCommit(String),
+    /// The `GitTag` variant.
+    GitTag(String),
     /// The Opam variant.
     Opam(String),
     /// The Release variant.
     Release(String),
-    /// The Digest variant.
-    Digest(String),
+    /// The Semver variant.
+    Semver(semver::Version),
 }
 
 impl WidenVersion {
@@ -46,19 +46,11 @@ pub enum VersionError {
     #[error("empty version")]
     /// The Empty variant.
     Empty,
-    #[error("invalid version {version:?} for set {set}: expected exact stable semver (e.g. 1.2.3)")]
-    /// The `InvalidSemver` variant.
-    InvalidSemver {
+    #[error("invalid digest {version:?} for set {set}: expected sha256: followed by 64 hex digits")]
+    /// The `InvalidDigest` variant.
+    InvalidDigest {
         /// The set field.
         set: &'static str,
-        /// The version field.
-        version: String,
-    },
-    #[error(
-        "prerelease version {version:?} follows upstream resolver and project config, never a private dx policy"
-    )]
-    /// The Prerelease variant.
-    Prerelease {
         /// The version field.
         version: String,
     },
@@ -72,14 +64,6 @@ pub enum VersionError {
         /// The version field.
         version: String,
     },
-    #[error("invalid digest {version:?} for set {set}: expected sha256: followed by 64 hex digits")]
-    /// The `InvalidDigest` variant.
-    InvalidDigest {
-        /// The set field.
-        set: &'static str,
-        /// The version field.
-        version: String,
-    },
     #[error(
         "invalid release version {version:?} for set {set}: expected digits, letters, '.', '-', '_' or '+' starting with a digit"
     )]
@@ -87,6 +71,22 @@ pub enum VersionError {
     InvalidRelease {
         /// The set field.
         set: &'static str,
+        /// The version field.
+        version: String,
+    },
+    #[error("invalid version {version:?} for set {set}: expected exact stable semver (e.g. 1.2.3)")]
+    /// The `InvalidSemver` variant.
+    InvalidSemver {
+        /// The set field.
+        set: &'static str,
+        /// The version field.
+        version: String,
+    },
+    #[error(
+        "prerelease version {version:?} follows upstream resolver and project config, never a private dx policy"
+    )]
+    /// The Prerelease variant.
+    Prerelease {
         /// The version field.
         version: String,
     },

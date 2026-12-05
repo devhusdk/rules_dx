@@ -34,21 +34,20 @@ pub struct Patch {
 
 impl Patch {
     #[must_use]
-    /// Package.
-    #[inline]
-    pub fn package(&self) -> &str {
-        self.path
-            .rsplit_once('/')
-            .map_or("", |(package, _)| package)
-    }
-
-    #[must_use]
     /// File.
     #[inline]
     pub fn file(&self) -> &str {
         self.path
             .rsplit_once('/')
             .map_or(&self.path, |(_, file)| file)
+    }
+    #[must_use]
+    /// Package.
+    #[inline]
+    pub fn package(&self) -> &str {
+        self.path
+            .rsplit_once('/')
+            .map_or("", |(package, _)| package)
     }
 }
 

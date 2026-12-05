@@ -12,27 +12,19 @@ const GITHUB_ACTIONS_HINT: &str = "add the `uses:` step to the workflow, then pi
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// Add request.
 pub struct AddRequest {
+    /// The `raw_version` field.
+    pub raw_version: String,
+    /// The selector field.
+    pub selector: String,
     /// The target field.
     pub target: DepTarget,
     /// The version field.
     pub version: WidenVersion,
-    /// The selector field.
-    pub selector: String,
-    /// The `raw_version` field.
-    pub raw_version: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 /// Add error.
 pub enum AddError {
-    #[error("add does not support {selector:?}: {hint}")]
-    /// The `UnsupportedSet` variant.
-    UnsupportedSet {
-        /// The selector field.
-        selector: String,
-        /// The hint field.
-        hint: &'static str,
-    },
     #[error(
         "{selector} is already declared in {manifest}; use `dx update {selector} <version>` to change its version (nothing added)"
     )]
@@ -50,6 +42,14 @@ pub enum AddError {
         manifest: String,
         /// The reason field.
         reason: String,
+    },
+    #[error("add does not support {selector:?}: {hint}")]
+    /// The `UnsupportedSet` variant.
+    UnsupportedSet {
+        /// The selector field.
+        selector: String,
+        /// The hint field.
+        hint: &'static str,
     },
     #[error(transparent)]
     /// The Update variant.
@@ -80,6 +80,17 @@ impl From<EditError> for AddError {
 
 impl AddRequest {
     #[must_use]
+    /// As request.
+    #[inline]
+    pub fn as_request(&self) -> UpdateRequest {
+        UpdateRequest::for_target(
+            &self.target,
+            self.version.clone(),
+            &self.selector,
+            &self.raw_version,
+        )
+    }
+    #[must_use]
     /// From request.
     #[inline]
     pub fn from_request(request: &UpdateRequest) -> Self {
@@ -92,20 +103,6 @@ impl AddRequest {
     }
 
     #[must_use]
-    /// Set.
-    #[inline]
-    pub const fn set(&self) -> UpdateSet {
-        self.target.set
-    }
-
-    #[must_use]
-    /// Package.
-    #[inline]
-    pub fn package(&self) -> &str {
-        &self.target.package
-    }
-
-    #[must_use]
     /// Needs update refresh.
     #[inline]
     pub fn needs_update_refresh(&self) -> bool {
@@ -113,29 +110,10 @@ impl AddRequest {
     }
 
     #[must_use]
-    /// Refresh selector.
+    /// Package.
     #[inline]
-    pub fn refresh_selector(&self) -> String {
-        self.target.refresh_selector()
-    }
-
-    #[must_use]
-    /// Target manifest.
-    #[inline]
-    pub fn target_manifest(&self) -> &str {
-        self.target.target_manifest()
-    }
-
-    #[must_use]
-    /// As request.
-    #[inline]
-    pub fn as_request(&self) -> UpdateRequest {
-        UpdateRequest::for_target(
-            &self.target,
-            self.version.clone(),
-            &self.selector,
-            &self.raw_version,
-        )
+    pub fn package(&self) -> &str {
+        &self.target.package
     }
 
     /// Plan insert.
@@ -261,6 +239,27 @@ impl AddRequest {
                 hint: "edit the ruby manifest and run `dx update --apply <set>`",
             }),
         }
+    }
+
+    #[must_use]
+    /// Refresh selector.
+    #[inline]
+    pub fn refresh_selector(&self) -> String {
+        self.target.refresh_selector()
+    }
+
+    #[must_use]
+    /// Set.
+    #[inline]
+    pub const fn set(&self) -> UpdateSet {
+        self.target.set
+    }
+
+    #[must_use]
+    /// Target manifest.
+    #[inline]
+    pub fn target_manifest(&self) -> &str {
+        self.target.target_manifest()
     }
 }
 

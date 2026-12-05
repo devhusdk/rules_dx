@@ -28,8 +28,8 @@ const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
 const NO_RELEASE: &str = "no GitHub release";
 
 struct Release {
-    tag: String,
     published: Option<String>,
+    tag: String,
 }
 
 /// Actions.

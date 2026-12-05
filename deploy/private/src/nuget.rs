@@ -297,11 +297,11 @@ fn nuget_parse_nuspec(xml: &str) -> Result<(String, String), NugetError> {
     Ok((one("id", id)?, one("version", version)?))
 }
 
-fn nuget_identity_slot<'a>(
+fn nuget_identity_slot<'src>(
     stack: &[String],
-    id: &'a mut Vec<String>,
-    version: &'a mut Vec<String>,
-) -> Option<&'a mut Vec<String>> {
+    id: &'src mut Vec<String>,
+    version: &'src mut Vec<String>,
+) -> Option<&'src mut Vec<String>> {
     match stack {
         [a, b, c] if a == "package" && b == "metadata" && c == "id" => Some(id),
         [a, b, c] if a == "package" && b == "metadata" && c == "version" => Some(version),
@@ -511,11 +511,11 @@ pub(crate) fn nuget_live_push(
     }
 }
 
-pub(crate) struct NugetApiCheck<'a> {
-    pub(crate) mode: &'a str,
-    pub(crate) baseline: &'a str,
-    pub(crate) dotnet_rloc: &'a str,
-    pub(crate) apicompat_rloc: &'a str,
+pub(crate) struct NugetApiCheck<'src> {
+    pub(crate) mode: &'src str,
+    pub(crate) baseline: &'src str,
+    pub(crate) dotnet_rloc: &'src str,
+    pub(crate) apicompat_rloc: &'src str,
 }
 
 fn nuget_package_base(service_index: &str) -> Option<String> {

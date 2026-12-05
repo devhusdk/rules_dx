@@ -401,19 +401,19 @@ enum PypiAuth {
 /// Inputs of the PyPI API check.
 #[derive(Debug)]
 #[non_exhaustive]
-pub struct PypiApiCheck<'a> {
+pub struct PypiApiCheck<'prefix> {
     /// Runfile path of the attestations tool.
-    pub attestations_rloc: &'a str,
+    pub attestations_rloc: &'prefix str,
     /// Baseline to compare against.
-    pub baseline: &'a str,
+    pub baseline: &'prefix str,
     /// Runfile path of griffe.
-    pub griffe_rloc: &'a str,
+    pub griffe_rloc: &'prefix str,
     /// API check mode.
-    pub mode: &'a str,
+    pub mode: &'prefix str,
     /// Package file name.
-    pub package: &'a str,
+    pub package: &'prefix str,
     /// Source directory.
-    pub src: &'a str,
+    pub src: &'prefix str,
 }
 
 fn pypi_valid_name(name: &str) -> bool {

@@ -327,12 +327,12 @@ fn takes_settings(bazel_command: &str) -> bool {
     dx_process::takes_shared_settings(bazel_command) || matches!(bazel_command, "fetch" | "vendor")
 }
 
-fn target_pattern_file<'a>(
+fn target_pattern_file<'src>(
     dir: Option<&Path>,
     bazel_command: &str,
-    required_options: &'a [String],
-    labels: &'a [String],
-) -> Result<(Cow<'a, [String]>, &'a [String]), DxError> {
+    required_options: &'src [String],
+    labels: &'src [String],
+) -> Result<(Cow<'src, [String]>, &'src [String]), DxError> {
     let long = labels
         .iter()
         .map(|label| label.len().saturating_add(1))

@@ -104,9 +104,9 @@ impl Error for OpamError {
     }
 }
 
-struct Github<'a> {
+struct Github<'src> {
     client: dx_http::Client,
-    token: &'a str,
+    token: &'src str,
 }
 
 impl Github<'_> {

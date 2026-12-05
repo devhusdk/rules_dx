@@ -304,7 +304,7 @@ pub(crate) fn pages_redact(text: &str, token: &str) -> String {
     }
 }
 
-pub(crate) fn tail_lines<'a>(lines: impl Iterator<Item = &'a str>, keep: usize) -> Vec<String> {
+pub(crate) fn tail_lines<'src>(lines: impl Iterator<Item = &'src str>, keep: usize) -> Vec<String> {
     let lines: Vec<&str> = lines.collect();
     lines
         .iter()
@@ -598,7 +598,7 @@ mod tests {
         );
     }
 
-    fn lookup<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> String + 'a {
+    fn lookup<'src>(vars: &'src [(&'src str, &'src str)]) -> impl Fn(&str) -> String + 'src {
         move |key| {
             vars.iter()
                 .find(|(name, _)| *name == key)

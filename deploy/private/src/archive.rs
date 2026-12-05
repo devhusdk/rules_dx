@@ -115,8 +115,8 @@ impl<R: BufRead> Read for ZstdFrames<R> {
     }
 }
 
-pub(crate) fn tar_archive<'a>(
-    members: impl Iterator<Item = (&'a str, &'a [u8], u32)>,
+pub(crate) fn tar_archive<'src>(
+    members: impl Iterator<Item = (&'src str, &'src [u8], u32)>,
 ) -> io::Result<Vec<u8>> {
     let mut writer = dx_archive::TarWriter::new();
     for (name, data, mode) in members {

@@ -215,21 +215,21 @@ impl Error for CratesError {
 /// Inputs of the crates API check.
 #[derive(Debug)]
 #[non_exhaustive]
-pub(crate) struct CratesApiCheck<'a> {
+pub(crate) struct CratesApiCheck<'src> {
     /// Baseline to compare against.
-    pub api_baseline: &'a str,
+    pub api_baseline: &'src str,
     /// API compatibility rule set.
-    pub api_compat: &'a str,
+    pub api_compat: &'src str,
     /// Runfile path of cargo.
-    pub cargo_rloc: &'a str,
+    pub cargo_rloc: &'src str,
     /// Crate directory.
-    pub crate_dir: &'a str,
+    pub crate_dir: &'src str,
     /// Runfile path of rustc.
-    pub rustc_rloc: &'a str,
+    pub rustc_rloc: &'src str,
     /// Runfile path of rustdoc.
-    pub rustdoc_rloc: &'a str,
+    pub rustdoc_rloc: &'src str,
     /// Runfile path of cargo-semver-checks.
-    pub semver_checks_rloc: &'a str,
+    pub semver_checks_rloc: &'src str,
 }
 
 fn manifest_name() -> &'static str {

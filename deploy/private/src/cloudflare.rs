@@ -36,14 +36,14 @@ const PASSTHROUGH_ENV: [&str; 11] = [
     "LC_ALL",
 ];
 
-pub(crate) struct PagesLaunch<'a> {
-    pub(crate) deploy_name: &'a str,
-    pub(crate) account_id: &'a str,
-    pub(crate) project: &'a str,
-    pub(crate) branch: &'a str,
-    pub(crate) production_branch: &'a str,
-    pub(crate) site_rloc: &'a str,
-    pub(crate) wrangler_rloc: &'a str,
+pub(crate) struct PagesLaunch<'src> {
+    pub(crate) deploy_name: &'src str,
+    pub(crate) account_id: &'src str,
+    pub(crate) project: &'src str,
+    pub(crate) branch: &'src str,
+    pub(crate) production_branch: &'src str,
+    pub(crate) site_rloc: &'src str,
+    pub(crate) wrangler_rloc: &'src str,
 }
 
 pub(crate) struct PagesEnv {

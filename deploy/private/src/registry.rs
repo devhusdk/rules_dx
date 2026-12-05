@@ -252,9 +252,9 @@ impl RegistryRef {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct Credentials<'a> {
-    pub(crate) user: &'a str,
-    pub(crate) secret: &'a str,
+pub(crate) struct Credentials<'src> {
+    pub(crate) user: &'src str,
+    pub(crate) secret: &'src str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -411,16 +411,16 @@ fn blob_path(layout: &Path, digest: &str) -> Result<PathBuf, RegistryError> {
         .join(digest.trim_start_matches("sha256:")))
 }
 
-struct Session<'a> {
-    client: &'a dx_http::Client,
-    target: &'a RegistryRef,
+struct Session<'src> {
+    client: &'src dx_http::Client,
+    target: &'src RegistryRef,
     authorization: Option<String>,
 }
 
-impl<'a> Session<'a> {
+impl<'src> Session<'src> {
     fn open(
-        client: &'a dx_http::Client,
-        target: &'a RegistryRef,
+        client: &'src dx_http::Client,
+        target: &'src RegistryRef,
         creds: Credentials<'_>,
     ) -> Result<Self, RegistryError> {
         let origin = &target.endpoint.origin;

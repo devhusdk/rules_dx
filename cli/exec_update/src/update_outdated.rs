@@ -323,13 +323,13 @@ struct Acc {
 }
 
 #[derive(Clone, Copy)]
-struct Ctx<'a> {
-    fetch: &'a dyn Fetch,
-    name: &'a str,
-    only: &'a [String],
+struct Ctx<'src> {
+    fetch: &'src dyn Fetch,
+    name: &'src str,
+    only: &'src [String],
     prereleases: bool,
-    target: &'a dependency_sets::ResolvedTarget,
-    workspace: &'a Path,
+    target: &'src dependency_sets::ResolvedTarget,
+    workspace: &'src Path,
 }
 
 pub(super) fn collect(

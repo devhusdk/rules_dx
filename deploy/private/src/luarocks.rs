@@ -122,7 +122,7 @@ impl From<IdentityMismatch> for LuarocksError {
     }
 }
 
-fn rockspec_string<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+fn rockspec_string<'src>(text: &'src str, key: &str) -> Option<&'src str> {
     text.lines().find_map(|line| {
         let (name, value) = line.split_once('=')?;
         if name.trim_end() != key {

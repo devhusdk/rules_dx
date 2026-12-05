@@ -213,10 +213,10 @@ fn with_attestations(notes: Option<String>, section: Option<&str>) -> Option<Str
     }
 }
 
-pub(crate) struct ReleaseBody<'a> {
-    pub(crate) notes: &'a Notes,
-    pub(crate) attestations: &'a [Attestation],
-    pub(crate) gh_rloc: &'a str,
+pub(crate) struct ReleaseBody<'src> {
+    pub(crate) notes: &'src Notes,
+    pub(crate) attestations: &'src [Attestation],
+    pub(crate) gh_rloc: &'src str,
 }
 
 #[cfg(test)]
@@ -539,19 +539,19 @@ pub(crate) fn github_main_with_notes(
     )
 }
 
-pub(crate) struct GoApi<'a> {
-    pub(crate) mode: &'a str,
-    pub(crate) baseline: &'a str,
-    pub(crate) apidiff_rloc: &'a str,
-    pub(crate) go_rloc: &'a str,
-    pub(crate) modules: &'a [String],
+pub(crate) struct GoApi<'src> {
+    pub(crate) mode: &'src str,
+    pub(crate) baseline: &'src str,
+    pub(crate) apidiff_rloc: &'src str,
+    pub(crate) go_rloc: &'src str,
+    pub(crate) modules: &'src [String],
 }
 
-pub(crate) struct Signing<'a> {
-    pub(crate) mode: &'a str,
-    pub(crate) cosign_rloc: &'a str,
-    pub(crate) cosign_version: &'a str,
-    pub(crate) cosign_sha256: &'a str,
+pub(crate) struct Signing<'src> {
+    pub(crate) mode: &'src str,
+    pub(crate) cosign_rloc: &'src str,
+    pub(crate) cosign_version: &'src str,
+    pub(crate) cosign_sha256: &'src str,
 }
 
 pub(crate) fn github_main_checked(

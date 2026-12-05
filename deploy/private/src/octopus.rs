@@ -34,45 +34,45 @@ pub(crate) const OCTOPUS_GATE: OwnerGate = OwnerGate {
 /// Settings of one Octopus drop.
 #[derive(Debug)]
 #[non_exhaustive]
-pub struct OctopusDrop<'a> {
+pub struct OctopusDrop<'src> {
     /// Release channel.
-    pub channel: &'a str,
+    pub channel: &'src str,
     /// Name of the deployment.
-    pub deploy_name: &'a str,
+    pub deploy_name: &'src str,
     /// Environments to deploy to.
-    pub deploy_to: &'a [String],
+    pub deploy_to: &'src [String],
     /// Octopus project name.
-    pub project: &'a str,
+    pub project: &'src str,
     /// Octopus server URL.
-    pub server: &'a str,
+    pub server: &'src str,
     /// Octopus space.
-    pub space: &'a str,
+    pub space: &'src str,
     /// Release version.
-    pub version: &'a str,
+    pub version: &'src str,
 }
 
 /// Settings of one Octopus launch.
 #[derive(Debug)]
 #[non_exhaustive]
-pub struct OctopusLaunch<'a> {
+pub struct OctopusLaunch<'src> {
     /// Release channel.
-    pub channel: &'a str,
+    pub channel: &'src str,
     /// Name of the deployment.
-    pub deploy_name: &'a str,
+    pub deploy_name: &'src str,
     /// Environments to deploy to.
-    pub deploy_to: &'a [String],
+    pub deploy_to: &'src [String],
     /// Package file name.
-    pub package: &'a str,
+    pub package: &'src str,
     /// Runfile path of the package.
-    pub package_rloc: &'a str,
+    pub package_rloc: &'src str,
     /// Octopus project name.
-    pub project: &'a str,
+    pub project: &'src str,
     /// Space used when none is set.
-    pub space_default: &'a str,
+    pub space_default: &'src str,
     /// Server URL used when none is set.
-    pub url_default: &'a str,
+    pub url_default: &'src str,
     /// Release version.
-    pub version: &'a str,
+    pub version: &'src str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -218,10 +218,10 @@ struct OctopusErrorReply {
     errors: Vec<String>,
 }
 
-struct OctopusApi<'a> {
-    api_key: &'a str,
-    client: &'a dx_http::Client,
-    server: &'a str,
+struct OctopusApi<'src> {
+    api_key: &'src str,
+    client: &'src dx_http::Client,
+    server: &'src str,
 }
 
 impl OctopusApi<'_> {
@@ -897,7 +897,7 @@ mod tests {
         );
     }
 
-    fn fake_spec<'a>(server: &'a str, envs: &'a [String], space: &'a str) -> OctopusDrop<'a> {
+    fn fake_spec<'src>(server: &'src str, envs: &'src [String], space: &'src str) -> OctopusDrop<'src> {
         OctopusDrop {
             deploy_name: "p",
             project: "p",

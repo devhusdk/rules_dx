@@ -2,11 +2,8 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
-    "host_independent_extension.patch",
     "lock_extension.patch",
     "registered_toolchains_lazy.patch",
-    "sdk_source_once.patch",
-    "windows_golden_comparator.patch",
 ])
 
 real_source_target(

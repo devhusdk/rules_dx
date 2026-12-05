@@ -9,3 +9,5 @@ min = 100
 [families.toml]
 format = ["taplo"]
 lint = ["taplo", "typos"]
+
+[families.oci_image]

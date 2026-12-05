@@ -577,6 +577,19 @@ filegroup(
     srcs = glob(["consumer/**"]),
 )
 
+rust_library(
+    name = "dx_release_consumer",
+    srcs = ["consumer/lib.rs"],
+    crate_root = "consumer/lib.rs",
+    edition = "2021",
+)
+
+rust_test(
+    name = "dx_release_consumer_test",
+    size = "small",
+    crate = ":dx_release_consumer",
+)
+
 release_matrix_file(name = "release_matrix")
 
 sbom_unit_tests(name = "sbom_unit")

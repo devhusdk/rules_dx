@@ -23,14 +23,14 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("rules_go", "0.65.0"),
     ("gazelle", "0.54.0"),
     ("rules_shell", "0.10.0"),
-    ("apple_support", "2.12.0"),
+    ("apple_support", "2.13.0"),
     ("rules_apple", "5.4.0"),
     ("platforms", "1.1.0"),
     ("bazel_skylib", "1.9.2"),
     ("rules_proto", "7.1.0"),
     ("protobuf", "37.0-rc3"),
     ("rules_rust_prost", "0.75.0"),
-    ("rules_java", "9.9.0"),
+    ("rules_java", "10.0.0"),
     ("rules_android", "0.8.1"),
     ("rules_kotlin", "2.4.21"),
     ("bazel_worker_api", "0.0.11"),
@@ -40,7 +40,7 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("rules_swift", "4.3.0"),
     ("bazel_linux_packages", "0.4.1"),
     ("rules_dart", "0.11.0"),
-    ("rules_flutter", "0.2.0"),
+    ("rules_flutter", "0.3.0"),
     ("tar.bzl", "0.10.9"),
     ("toml.bzl", "0.5.0"),
     ("rules_batch", "0.1.1"),
@@ -618,7 +618,7 @@ mod tests {
 
     #[test]
     fn override_at_or_above_floor_is_not_a_conflict() {
-        for version in ["9.9.0", "9.9.1"] {
+        for version in ["10.0.0", "10.0.1"] {
             let text = format!(
                 "single_version_override(module_name = \"rules_java\", version = \"{version}\")\n"
             );

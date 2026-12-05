@@ -1270,7 +1270,6 @@ fn pub_locks_follow_the_rules_dart_rules_flutter_and_own_extensions() {
         [
             ("deps", "//dart:pubspec.lock"),
             ("ui", "//ui:pubspec.lock"),
-            ("app", "//app:pubspec.lock"),
             ("x", "//x:pubspec.lock"),
             ("y", "//y:pubspec.lock")
         ]

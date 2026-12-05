@@ -661,7 +661,7 @@ fn the_consumer_materializes_from_dx_init() {
             "{include}"
         );
     }
-    assert!(patches.join("apple_support.gcov_gcno_file.patch").is_file());
+    assert!(patches.join("apple_support.macos_x86_64_adhoc_codesign.patch").is_file());
     for (module, file) in APPLE_SUPPORT_SKIP {
         assert!(!patches.join(format!("{module}.{file}")).exists(), "{file}");
     }

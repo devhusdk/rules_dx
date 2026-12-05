@@ -301,6 +301,14 @@ dx_generated_policy(
             "format": ["topiary"],
             "lint": ["typos"],
         },
+        "oci_image": {
+            "disabled": [
+                "audit",
+                "format",
+            ],
+            "lint": ["trivy_image_config"],
+            "typecheck": ["container_structure_test"],
+        },
         "powershell": {
             "disabled": [
                 "audit",

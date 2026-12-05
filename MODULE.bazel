@@ -263,18 +263,16 @@ bazel_dep(name = "gazelle", version = "0.54.0")
 bazel_dep(name = "rules_shell", version = "0.10.0")
 
 # floor: equals tested
-bazel_dep(name = "apple_support", version = "2.12.0")
+bazel_dep(name = "apple_support", version = "2.13.0")
 single_version_override(
     module_name = "apple_support",
     patch_strip = 1,
     patches = [
-        "//patches/apple_support:gcov_gcno_file.patch",
         "//patches/apple_support:macos_x86_64_adhoc_codesign.patch",
         "//patches/apple_support:registered_toolchains_lazy.patch",
         "//patches/apple_support:toolchains_gate.patch",
-        "//patches/apple_support:xcode_absolute_tools.patch",
     ],
-    version = "2.12.0",
+    version = "2.13.0",
 )
 
 # floor: equals tested
@@ -419,7 +417,10 @@ bazel_dep(name = "protobuf", version = "37.0-rc3")
 single_version_override(
     module_name = "protobuf",
     patch_strip = 1,
-    patches = ["//patches/protobuf:registered_toolchains_lazy.patch"],
+    patches = [
+        "//patches/protobuf:registered_toolchains_lazy.patch",
+        "//patches/protobuf:upb_encoder_clang_cl_arm64.patch",
+    ],
     version = "37.0-rc3",
 )
 
@@ -457,15 +458,14 @@ single_version_override(
 )
 
 # floor: equals tested
-bazel_dep(name = "rules_java", version = "9.9.0")
+bazel_dep(name = "rules_java", version = "10.0.0")
 single_version_override(
     module_name = "rules_java",
     patch_strip = 1,
     patches = [
-        "//patches/rules_java:defs_without_proto_aliases.patch",
         "//patches/rules_java:toolchains_gate.patch",
     ],
-    version = "9.9.0",
+    version = "10.0.0",
 )
 
 # floor: equals tested
@@ -1415,7 +1415,6 @@ dx_pins.archive(
     patches = [
         "//patches/rules_julia:in_process_resolve_test.patch",
         "//patches/rules_julia:locate_installed_package.patch",
-        "//patches/rules_julia:template_action_input.patch",
         "//patches/rules_julia:toolchain_aliases.patch",
         "//patches/rules_julia:toolchain_type_alias.patch",
         "//patches/rules_julia:version_alias.patch",
@@ -2043,18 +2042,15 @@ dart.toolchain(dart_version = "3.14.1")
 use_repo(dart, "dart_toolchains")
 
 # floor: equals tested
-bazel_dep(name = "rules_flutter", version = "0.2.0")
+bazel_dep(name = "rules_flutter", version = "0.3.0")
 single_version_override(
     module_name = "rules_flutter",
     patch_strip = 1,
     patches = [
         "//patches/rules_flutter:lock_extension.patch",
-        "//patches/rules_flutter:windows_golden_comparator.patch",
-        "//patches/rules_flutter:host_independent_extension.patch",
-        "//patches/rules_flutter:sdk_source_once.patch",
         "//patches/rules_flutter:registered_toolchains_lazy.patch",
     ],
-    version = "0.2.0",
+    version = "0.3.0",
 )
 
 flutter = use_extension("@rules_flutter//flutter:extensions.bzl", "flutter")

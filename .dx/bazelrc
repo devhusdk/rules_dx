@@ -240,7 +240,6 @@ common --@rules_dx//config:tool_cfn_lint=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_checkmake=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_chktex=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_cmakelint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_container_structure_test=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_credo=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_csharpier=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_cue=@rules_dx//config:off_tool

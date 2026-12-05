@@ -1,7 +1,7 @@
-use std::fs;
 use super::*;
 use dx_test_scratch::{scratch, write};
 use dx_user_patches::Patch;
+use std::fs;
 
 const CONSUMER: &str =
     "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
@@ -249,8 +249,8 @@ fn gives_a_go_consumer_a_root_sdk_that_shadows_the_others() {
         )
     );
     assert!(text.contains(
-        "dx_go_sdk = use_extension(\"@rules_go//go:extensions.bzl\", \"go_sdk\", dev_dependency = True)\n"
-    ));
+        "dev_dependency = True)\n\ndx_go_sdk = use_extension(\"@rules_go//go:extensions.bzl\", \"go_sdk\", dev_dependency = True)\n"
+    ), "{text}");
     assert!(text.contains("dx_go_sdk.download(\n"));
     assert!(text.contains(&format!("    version = \"{GO_SDK_VERSION}\",\n")));
     assert!(text.contains("dx_go_sdk.ignore_shadowed_dependency_sdks()\n"));
@@ -272,4 +272,40 @@ fn keeps_a_go_sdk_the_consumer_downloads() {
 fn without_include_drops_only_the_include_line() {
     assert_eq!(without_include(INCLUDING), CONSUMER);
     assert_eq!(without_include(CONSUMER), CONSUMER);
+}
+
+const DEV_ONLY: [&str; 2] = ["avro-cpp", "gcc_toolchain"];
+
+fn shipped(name: &str) -> &'static Module {
+    MODULES
+        .iter()
+        .find(|module| module.name == name)
+        .unwrap_or_else(|| panic!("MODULES has no {name}"))
+}
+
+#[test]
+fn a_consumer_without_cpp_gets_no_override_for_a_dev_only_module() {
+    let (_dir, plan) = plan_for(CONSUMER, MODULES);
+    let include = plan.edits.iter().find(|edit| edit.path == INCLUDE);
+    for name in DEV_ONLY {
+        assert!(shipped(name).opt_in, "{name} must be opt-in");
+        assert!(
+            include.is_none_or(|edit| !edit.new.contains(&format!("module_name = \"{name}\""))),
+            "{name}: {plan:?}"
+        );
+    }
+}
+
+#[test]
+fn a_consumer_on_gcc_toolchain_gets_its_patches() {
+    let gcc = shipped("gcc_toolchain");
+    let module = format!(
+        "{CONSUMER}bazel_dep(name = \"gcc_toolchain\", version = \"{}\")\n",
+        gcc.version
+    );
+    let (_dir, plan) = plan_for(&module, MODULES);
+    assert!(
+        edited(&plan, INCLUDE).contains("module_name = \"gcc_toolchain\""),
+        "{plan:?}"
+    );
 }

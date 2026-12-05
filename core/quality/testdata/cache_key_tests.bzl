@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/quality:bundles.bzl", "format", "lint")
-load(":all_languages.bzl", "real_format_aspect", "real_lint_aspect", "real_typecheck_aspect")
+load(":all_languages.bzl", "real_format_aspect", "real_jsonnet_format_aspect", "real_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect")
 load(":test_configs.bzl", "TEST_CONFIGS")
 
 visibility("private")
@@ -47,16 +47,27 @@ quality_cache_key_shared_test = analysistest.make(
 
 _PIPELINE_BINARIES = ["quality_parse", "quality_plan", "quality_runner"]
 
+_EXEC_BINARY = Label("//core/quality/exec:quality_exec")
+
+_RUNNER_PACKAGES = ["core/quality/adapter", "core/quality/runner", "cli"]
+
+def _runner_owned(file):
+    """Returns whether file comes from the runner, its adapters or a cli crate."""
+    if not file.owner or file.owner.workspace_name:
+        return False
+    package = file.owner.package
+    return len([p for p in _RUNNER_PACKAGES if package == p or package.startswith(p + "/")]) > 0
+
 def _basenames(files):
     return [f.basename for f in files.to_list()]
 
 def _exec_key_impl(ctx):
-    """Checks a split shard's exec action keys on its plan, never on the request or the plan and parse binaries."""
+    """Checks a split shard's exec action keys on its plan and quality_exec, never on the request, the runner, its adapters or cli crates."""
     env = analysistest.begin(ctx)
     actions = analysistest.target_under_test(env).actions
     plans = [a for a in actions if a.mnemonic == "DxQualityPlan"]
     parses = [a for a in actions if a.mnemonic == "DxQualityParse"]
-    asserts.equals(env, ["DxQualityPlan", "DxQualityPlan"], [a.mnemonic for a in plans], "taplo lint and format each plan once")
+    asserts.equals(env, ["DxQualityPlan"] * ctx.attr.plans, [a.mnemonic for a in plans], "each split shard plans once")
     asserts.equals(env, len(plans), len(parses), "every plan has one parse")
     for plan in plans:
         plan_file = _basenames(plan.outputs)[0]
@@ -66,6 +77,9 @@ def _exec_key_impl(ctx):
             names = _basenames(action.inputs)
             asserts.equals(env, [], [n for n in names if n.endswith("-request.json")], "%s reads the request" % action.mnemonic)
             asserts.equals(env, [], [n for n in names if n.split(".")[0] in _PIPELINE_BINARIES], "%s keys on a plan or parse binary" % action.mnemonic)
+            inputs = action.inputs.to_list()
+            asserts.equals(env, [], [str(f.owner) for f in inputs if _runner_owned(f)], "%s keys on runner, adapter or cli files" % action.mnemonic)
+            asserts.true(env, len([f for f in inputs if f.owner == _EXEC_BINARY]) > 0, "%s does not run quality_exec" % action.mnemonic)
             capture = _basenames(action.outputs)
             asserts.equals(env, [plan_file.replace("-plan.json", "-capture.json")], capture, "%s writes only its capture" % action.mnemonic)
             asserts.equals(env, 1, len([p for p in parses if capture[0] in _basenames(p.inputs)]), "%s feeds one parse" % capture[0])
@@ -73,7 +87,15 @@ def _exec_key_impl(ctx):
 
 quality_exec_key_test = analysistest.make(
     _exec_key_impl,
+    attrs = {"plans": attr.int(mandatory = True)},
     extra_target_under_test_aspects = [real_format_aspect, real_lint_aspect],
+    config_settings = _SHARED,
+)
+
+quality_exec_key_family_test = analysistest.make(
+    _exec_key_impl,
+    attrs = {"plans": attr.int(mandatory = True)},
+    extra_target_under_test_aspects = [real_jsonnet_format_aspect, real_typst_format_aspect],
     config_settings = _SHARED,
 )
 

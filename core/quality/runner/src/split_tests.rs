@@ -14,20 +14,40 @@ struct Fixture {
     root: PathBuf,
 }
 
+struct Tool {
+    class: &'static str,
+    file: &'static str,
+    id: &'static str,
+}
+
+const TAPLO: Tool = Tool {
+    class: "toml",
+    file: "a.toml",
+    id: "taplo",
+};
+
 fn request(capability: &str, text: &str) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
+    tool_request(&TAPLO, capability, text)
+}
+
+fn tool_request(
+    tool: &Tool,
+    capability: &str,
+    text: &str,
+) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
     let dir = dx_test_scratch::scratch("split").unwrap();
     let root = dir.path().to_path_buf();
-    let source = root.join("a.toml");
+    let source = root.join(tool.file);
     fs::write(&source, text).unwrap();
     let request = root.join("request.json");
     let doc = json!({
         "schema_version": 1i32,
-        "producer": "//pkg:toml",
+        "producer": "//pkg:src",
         "capability": capability,
         "scratch_parent": root.join("scratch").to_str().unwrap(),
-        "stages": [{"tool": "taplo", "classes": ["toml"], "sources": ["a.toml"]}],
-        "sources": [{"workspace": "a.toml", "exec": source.to_str().unwrap()}],
-        "tools": {"taplo": {"binary": "external/taplo/taplo", "files": [], "env": [], "upstream": []}},
+        "stages": [{"tool": tool.id, "classes": [tool.class], "sources": [tool.file]}],
+        "sources": [{"workspace": tool.file, "exec": source.to_str().unwrap()}],
+        "tools": {tool.id: {"binary": format!("external/{0}/{0}", tool.id), "files": [], "env": [], "upstream": []}},
     });
     fs::write(&request, serde_json::to_vec(&doc).unwrap()).unwrap();
     fs::create_dir_all(root.join("scratch")).unwrap();
@@ -49,7 +69,11 @@ fn capture(runs: Vec<Run>) -> Capture {
 }
 
 fn fixture(capability: &str, text: &str) -> Fixture {
-    let (dir, root, request) = request(capability, text);
+    tool_fixture(&TAPLO, capability, text)
+}
+
+fn tool_fixture(tool: &Tool, capability: &str, text: &str) -> Fixture {
+    let (dir, root, request) = tool_request(tool, capability, text);
     let plan_path = root.join("plan.json");
     plan(request.to_str().unwrap(), plan_path.to_str().unwrap()).unwrap();
     Fixture {
@@ -61,9 +85,13 @@ fn fixture(capability: &str, text: &str) -> Fixture {
 }
 
 fn staged_args(fixture: &Fixture) -> Vec<String> {
+    tool_staged_args(fixture, &TAPLO)
+}
+
+fn tool_staged_args(fixture: &Fixture, tool: &Tool) -> Vec<String> {
     let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
     let staged = Path::new(SCRATCH)
-        .join("a.toml")
+        .join(tool.file)
         .to_str()
         .unwrap()
         .to_owned();
@@ -153,6 +181,52 @@ fn parse_reports_the_captured_check() {
     assert_eq!(result.initial_diagnostics[0].path, "a.toml");
     assert_eq!(result.terminal_diagnostics, Vec::new());
     assert_eq!(result.replacements.len(), 1);
+}
+
+#[test]
+fn jsonnet_and_typst_tools_plan_and_parse_a_clean_check() {
+    let cases = [
+        (
+            Tool {
+                class: "jsonnet",
+                file: "a.jsonnet",
+                id: "jsonnetfmt",
+            },
+            "format",
+        ),
+        (
+            Tool {
+                class: "jsonnet",
+                file: "a.jsonnet",
+                id: "jsonnet_lint",
+            },
+            "lint",
+        ),
+        (
+            Tool {
+                class: "typst",
+                file: "a.typ",
+                id: "typstyle",
+            },
+            "format",
+        ),
+    ];
+    for (tool, capability) in cases {
+        let fixture = tool_fixture(&tool, capability, "{}\n");
+        let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
+        assert_eq!(planned.stages.len(), 1, "{}", tool.id);
+        assert_eq!(planned.stages[0].tool, tool.id);
+        let mut clean = capture(vec![run(
+            tool_staged_args(&fixture, &tool),
+            0i32,
+            Vec::new(),
+        )]);
+        clean.convergence = Convergence::Stable;
+        clean.rounds = 1;
+        let result = parsed(&fixture, &clean).unwrap();
+        assert_eq!(result.initial_diagnostics, Vec::new(), "{}", tool.id);
+        assert_eq!(result.replacements, Vec::new(), "{}", tool.id);
+    }
 }
 
 #[test]

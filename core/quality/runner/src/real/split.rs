@@ -9,8 +9,41 @@ use quality_exec::schema::{Command, FILES, Fix, Run, SCRATCH, Stage};
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
-/// Tools whose shards run as plan, exec and parse actions.
-pub(crate) const SPLIT_TOOLS: &[&str] = &["taplo"];
+struct SplitCheck {
+    id: &'static str,
+    invocation: fn(&Path, &str, &[&Path], Option<&Path>) -> Invocation,
+    per_file_on_failure: fn(&str) -> bool,
+}
+
+const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        id: "jsonnet_lint",
+        invocation: |binary, _, refs, _| commands::jsonnet_lint_check(binary, refs),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        id: "jsonnetfmt",
+        invocation: |binary, _, refs, _| commands::jsonnetfmt_check(binary, refs),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        id: "taplo",
+        invocation: taplo_check_invocation,
+        per_file_on_failure: |capability| capability == "format",
+    },
+    SplitCheck {
+        id: "typstyle",
+        invocation: |binary, _, refs, _| commands::typstyle_check(binary, refs),
+        per_file_on_failure: |_| false,
+    },
+];
+
+fn split_check(tool_id: &str, capability: &str) -> Result<&'static SplitCheck, RunnerError> {
+    SPLIT_CHECKS
+        .iter()
+        .find(|check| check.id == tool_id && matches!(capability, "format" | "lint"))
+        .ok_or_else(|| execution(tool_id, format!("{tool_id} has no split plan")))
+}
 
 /// Answers tool spawns from an exec capture, in the order exec ran them.
 pub(crate) struct Replay {
@@ -84,24 +117,6 @@ fn tokenized(tool_id: &str, root: &str, value: &OsStr) -> Result<String, RunnerE
     Ok(text(tool_id, value)?.replace(root, SCRATCH))
 }
 
-fn check_invocation(
-    tool_id: &str,
-    tool: &RealTool,
-    capability: &str,
-    refs: &[&Path],
-    config: Option<&Path>,
-) -> Result<Invocation, RunnerError> {
-    match tool_id {
-        "taplo" if matches!(capability, "format" | "lint") => Ok(taplo_check_invocation(
-            &tool.binary,
-            capability,
-            refs,
-            config,
-        )),
-        _ => Err(execution(tool_id, format!("{tool_id} has no split plan"))),
-    }
-}
-
 fn planned_command(
     tool_id: &str,
     tool: &RealTool,
@@ -151,8 +166,8 @@ pub(crate) fn split_stage(
     tool_files: Vec<(String, String)>,
 ) -> Result<Stage, RunnerError> {
     let tool = backend.tool(tool_id)?;
-    if !SPLIT_TOOLS.contains(&tool_id)
-        || !tool.path_tools.is_empty()
+    let check = split_check(tool_id, capability)?;
+    if !tool.path_tools.is_empty()
         || !tool.search_paths.is_empty()
         || !tool.upstream_diagnostics.is_empty()
         || !launcher_env(tool_id, &tool.binary).is_empty()
@@ -161,7 +176,7 @@ pub(crate) fn split_stage(
     }
     let scratch = fresh_scratch(&backend.scratch_parent, tool_id)?;
     let built = split_stage_in(
-        backend, &scratch, tool_id, tool, capability, files, tool_files,
+        backend, &scratch, check, tool, capability, files, tool_files,
     );
     cleaned(tool_id, scratch, ())?;
     built
@@ -170,16 +185,17 @@ pub(crate) fn split_stage(
 fn split_stage_in(
     backend: &RealBackend,
     scratch: &Scratch,
-    tool_id: &str,
+    check: &SplitCheck,
     tool: &RealTool,
     capability: &str,
     files: Vec<String>,
     tool_files: Vec<(String, String)>,
 ) -> Result<Stage, RunnerError> {
+    let tool_id = check.id;
     let root = text(tool_id, scratch.root().as_os_str())?;
     let config = backend.config_abs(tool_id, tool, scratch)?;
     let refs = [Path::new(FILES)];
-    let check = check_invocation(tool_id, tool, capability, &refs, config.as_deref())?;
+    let invocation = (check.invocation)(&tool.binary, capability, &refs, config.as_deref());
     let fix = match split_fix(backend, tool_id, tool, capability, &refs, scratch)? {
         Some(planned) => {
             let mut fix = Fix::default();
@@ -191,10 +207,10 @@ fn split_stage_in(
         None => None,
     };
     let mut stage = Stage::default();
-    stage.check = planned_command(tool_id, tool, &check, root)?;
+    stage.check = planned_command(tool_id, tool, &invocation, root)?;
     stage.files = files;
     stage.fix = fix;
-    stage.per_file_on_failure = capability == "format";
+    stage.per_file_on_failure = (check.per_file_on_failure)(capability);
     tool_id.clone_into(&mut stage.tool);
     stage.tool_files = tool_files;
     Ok(stage)

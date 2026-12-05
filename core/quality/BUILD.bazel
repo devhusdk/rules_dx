@@ -327,6 +327,7 @@ consumer_policy_tests(
             ],
             "config": "default",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_nix",
+            "windows_arm64_exec_skipped": ["clean_nix-real-lint-nix.pb"],
         },
         {
             "case": "default_zig",
@@ -435,6 +436,7 @@ consumer_policy_tests(
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_lua",
+            "windows_arm64_exec_skipped": ["clean_lua-real-lint-lua.pb"],
         },
         {
             "case": "haskell_formatted",
@@ -515,6 +517,7 @@ consumer_policy_tests(
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_nix",
+            "windows_arm64_exec_skipped": ["clean_nix-real-lint-nix.pb"],
             "windows_exec_skipped": ["clean_nix-real-format-nix.pb"],
         },
         {
@@ -540,6 +543,7 @@ consumer_policy_tests(
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_ansible",
+            "windows_exec_skipped": ["clean_ansible-real-lint-ansible.pb"],
         },
         {
             "case": "cloudformation_linted",

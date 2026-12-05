@@ -6,6 +6,7 @@ use core::time::Duration;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
+use std::path::Path;
 use std::process;
 use std::thread;
 
@@ -20,6 +21,26 @@ fn rewrite(files: &[String], change: fn(&str) -> String) -> io::Result<i32> {
 fn flip(text: &str) -> String {
     text.strip_suffix('!')
         .map_or_else(|| format!("{text}!"), str::to_owned)
+}
+
+fn list(files: &[String]) -> io::Result<i32> {
+    for file in files {
+        let dir = Path::new(file)
+            .parent()
+            .ok_or_else(|| io::Error::other("file has no parent"))?;
+        let mut names = Vec::new();
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            names.push(format!(
+                "{}:{}",
+                entry.file_name().to_string_lossy(),
+                entry.metadata()?.len()
+            ));
+        }
+        names.sort();
+        fs::write(file, names.join(" "))?;
+    }
+    Ok(0)
 }
 
 fn check(files: &[String]) -> io::Result<i32> {
@@ -47,6 +68,8 @@ fn run(args: &[String]) -> io::Result<i32> {
         "single" if files.len() > 1 => Ok(2),
         "upper" | "single" => rewrite(files, str::to_ascii_uppercase),
         "flip" => rewrite(files, flip),
+        "list" => list(files),
+        "nbfix" => rewrite(files, |text| text.replace("x=1", "x = 1").replace('\n', "")),
         "env" => {
             let key = files.first().map_or("", String::as_str);
             writeln!(io::stdout(), "{}", env::var(key).unwrap_or_default())?;

@@ -15,7 +15,7 @@ load("//javascript/private/quality:defs.bzl", "js_tool_binary")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 load(":aspect_tools.bzl", "aspect_tools_json")
-load(":cache_key_tests.bzl", "quality_cache_key_shared_test", "quality_cache_key_test", "quality_exec_key_family_test", "quality_exec_key_test", "quality_exec_key_workspace_test", "quality_typecheck_runner_test")
+load(":cache_key_tests.bzl", "quality_cache_key_shared_test", "quality_cache_key_test", "quality_exec_key_family_test", "quality_exec_key_python_test", "quality_exec_key_rust_test", "quality_exec_key_test", "quality_exec_key_workspace_test", "quality_typecheck_runner_test")
 load(":config_subject.bzl", "config_subject")
 load(":foreign_hint.bzl", "foreign_hint")
 load(":js_node_fixture.bzl", "ambiguous_nodes", "windows_failure_test")
@@ -1526,6 +1526,20 @@ quality_exec_key_family_test(
     target_under_test = "//core/quality/tests/fixtures/consumer_policy:clean_typst",
 )
 
+quality_exec_key_python_test(
+    name = "quality_exec_key_python_test",
+    size = "small",
+    plans = 2,
+    target_under_test = ":fixture_real_python",
+)
+
+quality_exec_key_rust_test(
+    name = "quality_exec_key_rust_test",
+    size = "small",
+    plans = 2,
+    target_under_test = ":fixture_upstream_rust",
+)
+
 quality_exec_key_workspace_test(
     name = "quality_exec_key_starlark_test",
     size = "small",
@@ -1763,6 +1777,8 @@ test_suite(
         ":quality_cache_key_test",
         ":quality_cache_key_toml_test",
         ":quality_exec_key_jsonnet_test",
+        ":quality_exec_key_python_test",
+        ":quality_exec_key_rust_test",
         ":quality_exec_key_starlark_test",
         ":quality_exec_key_test",
         ":quality_exec_key_text_test",

@@ -44,6 +44,7 @@ fn tool_request(
     let dir = dx_test_scratch::scratch("split").unwrap();
     let root = dir.path().to_path_buf();
     let source = root.join(tool.file);
+    fs::create_dir_all(source.parent().unwrap()).unwrap();
     fs::write(&source, text).unwrap();
     let request = root.join("request.json");
     let doc = json!({
@@ -66,6 +67,7 @@ fn batched_fixture(tool: &Tool, capability: &str, files: &[(&str, &str)]) -> Fix
     let mut sources = Vec::new();
     for &(rel, text) in files {
         let source = root.join(rel);
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
         fs::write(&source, text).unwrap();
         sources.push(json!({"workspace": rel, "exec": source.to_str().unwrap()}));
     }
@@ -85,7 +87,7 @@ fn batched_fixture(tool: &Tool, capability: &str, files: &[(&str, &str)]) -> Fix
 fn batch_args(fixture: &Fixture, rels: &[&str]) -> Vec<String> {
     let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
     let mut args = Vec::new();
-    for arg in planned.stages[0].check.argv.iter().skip(1) {
+    for arg in check_argv(&planned).iter().skip(1) {
         if arg == FILES {
             args.extend(
                 rels.iter()
@@ -96,6 +98,27 @@ fn batch_args(fixture: &Fixture, rels: &[&str]) -> Vec<String> {
         }
     }
     args
+}
+
+fn check_argv(planned: &Plan) -> Vec<String> {
+    planned.stages[0]
+        .check
+        .as_ref()
+        .map(|command| command.argv.clone())
+        .unwrap_or_default()
+}
+
+fn edited(request: &Path, edit: impl FnOnce(&mut serde_json::Value)) {
+    let mut doc: serde_json::Value = serde_json::from_slice(&fs::read(request).unwrap()).unwrap();
+    edit(&mut doc);
+    fs::write(request, serde_json::to_vec(&doc).unwrap()).unwrap();
+}
+
+fn planned_from(root: &Path, request: &Path) -> (PathBuf, Plan) {
+    let plan_path = root.join("plan.json");
+    plan(request.to_str().unwrap(), plan_path.to_str().unwrap()).unwrap();
+    let planned = Plan::from_json(&fs::read(&plan_path).unwrap()).unwrap();
+    (plan_path, planned)
 }
 
 fn run(args: Vec<String>, code: i32, stderr: Vec<u8>) -> Run {
@@ -139,9 +162,7 @@ fn tool_staged_args(fixture: &Fixture, tool: &Tool) -> Vec<String> {
         .to_str()
         .unwrap()
         .to_owned();
-    planned.stages[0]
-        .check
-        .argv
+    check_argv(&planned)
         .iter()
         .skip(1)
         .map(|arg| {
@@ -176,7 +197,7 @@ fn plan_holds_no_workspace_scratch_or_version() {
     let text = fs::read_to_string(&fixture.plan).unwrap();
     let planned = Plan::from_json(text.as_bytes()).unwrap();
     let root = fixture.root.to_str().unwrap();
-    let mut commands = vec![&planned.stages[0].check];
+    let mut commands: Vec<_> = planned.stages[0].check.iter().collect();
     commands.extend(planned.stages[0].fix.as_ref().map(|fix| &fix.command));
     for command in commands {
         for arg in command
@@ -188,7 +209,7 @@ fn plan_holds_no_workspace_scratch_or_version() {
             assert!(!Path::new(arg).is_absolute(), "{arg} is absolute");
         }
     }
-    assert!(planned.stages[0].check.argv.contains(&FILES.to_owned()));
+    assert!(check_argv(&planned).contains(&FILES.to_owned()));
     let mut keyless = planned;
     keyless.sources = BTreeMap::new();
     let keyed = keyless.to_json();
@@ -331,7 +352,7 @@ fn batched_tools_plan_a_check_budget() {
         let fixture = tool_fixture(&tool, capability, "x = 1\n");
         let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
         assert_eq!(planned.stages[0].check_budget, Some(budget), "{id}");
-        assert!(planned.stages[0].check.argv.contains(&FILES.to_owned()), "{id}");
+        assert!(check_argv(&planned).contains(&FILES.to_owned()), "{id}");
     }
     let single = fixture("format", "a = 1\n");
     let planned = Plan::from_json(&fs::read(&single.plan).unwrap()).unwrap();
@@ -383,4 +404,139 @@ fn parse_rejects_a_batch_that_checks_none_of_the_files() {
     stray.rounds = 1;
     let error = parsed(&fixture, &stray).unwrap_err();
     assert!(error.contains("checks none of the next files"), "{error}");
+}
+
+const RUFF: Tool = Tool {
+    class: "python",
+    file: "a/x.py",
+    id: "ruff",
+};
+
+#[test]
+fn ruff_plans_first_party_roots_from_the_whole_stage_and_parses_a_clean_check() {
+    for capability in ["format", "lint"] {
+        let fixture = batched_fixture(
+            &RUFF,
+            capability,
+            &[("a/x.py", "x = 1\n"), ("b/y.py", "y = 1\n")],
+        );
+        let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
+        let roots = format!(
+            "src = [\"{}\", \"{}\"]",
+            Path::new(SCRATCH).join("a").to_str().unwrap(),
+            Path::new(SCRATCH).join("b").to_str().unwrap()
+        );
+        let stage = &planned.stages[0];
+        assert!(check_argv(&planned).contains(&roots), "{capability}");
+        let fix = stage.fix.as_ref().unwrap();
+        assert!(fix.command.argv.contains(&roots), "{capability}");
+        assert!(fix.cell_sources, "{capability}");
+        assert_eq!(
+            fix.accept,
+            if capability == "lint" { vec![0, 1] } else { vec![0] },
+            "{capability}"
+        );
+        assert_eq!(stage.placeholders, vec!["a/x.py", "b/y.py"], "{capability}");
+        assert!(stage.check_budget.is_some(), "{capability}");
+        let mut clean = capture(vec![run(
+            batch_args(&fixture, &["a/x.py", "b/y.py"]),
+            0i32,
+            Vec::new(),
+        )]);
+        clean.runs[0].stdout = b"[]".to_vec();
+        clean.convergence = Convergence::Stable;
+        clean.rounds = 1;
+        let result = parsed(&fixture, &clean).unwrap();
+        assert_eq!(result.initial_diagnostics, Vec::new(), "{capability}");
+    }
+}
+
+#[test]
+fn pydoclint_reads_its_own_runfiles_and_keeps_files() {
+    let tool = Tool {
+        class: "python",
+        file: "a.py",
+        id: "pydoclint",
+    };
+    let fixture = tool_fixture(&tool, "lint", "x = 1\n");
+    let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
+    let stage = &planned.stages[0];
+    assert!(stage.check.as_ref().unwrap().runfiles);
+    assert!(stage.fix.is_none());
+    let mut clean = capture(vec![run(tool_staged_args(&fixture, &tool), 0i32, Vec::new())]);
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(parsed(&fixture, &clean).unwrap().initial_diagnostics, Vec::new());
+}
+
+#[test]
+fn rustfmt_plans_one_spawn_with_its_base_and_placeholders() {
+    let tool = Tool {
+        class: "rust",
+        file: "src/lib.rs",
+        id: "rustfmt",
+    };
+    let (_dir, root, request) = tool_request(&tool, "format", "");
+    let config = root.join("rustfmt.toml");
+    fs::write(&config, "").unwrap();
+    edited(&request, |doc| {
+        let entry = &mut doc["tools"]["rustfmt"];
+        entry["config"] = json!("rustfmt.toml");
+        entry["edition"] = json!("2024");
+        entry["files"] = json!([{"workspace": "rustfmt.toml", "exec": config.to_str().unwrap()}]);
+    });
+    let (_plan, planned) = planned_from(&root, &request);
+    let stage = &planned.stages[0];
+    assert_eq!(stage.check_budget, None);
+    assert!(check_argv(&planned).contains(&"--check".to_owned()));
+    assert!(check_argv(&planned).contains(&"2024".to_owned()));
+    let fix = stage.fix.as_ref().unwrap();
+    assert_eq!(fix.accept, vec![0]);
+    assert!(!fix.cell_sources);
+    assert!(!fix.command.argv.contains(&"--check".to_owned()));
+    assert_eq!(stage.placeholders, vec!["src/lib.rs"]);
+}
+
+#[test]
+fn rustfmt_without_its_base_has_no_plan() {
+    let tool = Tool {
+        class: "rust",
+        file: "src/lib.rs",
+        id: "rustfmt",
+    };
+    let (_dir, root, request) = tool_request(&tool, "format", "");
+    let output = root.join("plan.json");
+    assert!(plan(request.to_str().unwrap(), output.to_str().unwrap()).is_err());
+    assert!(!output.exists());
+}
+
+#[test]
+fn delegated_clippy_spawns_nothing_and_parses_its_upstream_diagnostics() {
+    let tool = Tool {
+        class: "rust",
+        file: "src/lib.rs",
+        id: "clippy",
+    };
+    let (dir, root, request) = tool_request(&tool, "lint", "fn main() {}\n");
+    let upstream = root.join("clippy.json");
+    fs::write(&upstream, "").unwrap();
+    edited(&request, |doc| {
+        doc["tools"]["clippy"]["binary"] = serde_json::Value::Null;
+        doc["tools"]["clippy"]["upstream"] = json!([upstream.to_str().unwrap()]);
+    });
+    let (plan_path, planned) = planned_from(&root, &request);
+    let stage = &planned.stages[0];
+    assert!(stage.check.is_none());
+    assert!(stage.fix.is_none());
+    assert_eq!(stage.check_budget, None);
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let mut clean = capture(Vec::new());
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(parsed(&fixture, &clean).unwrap().initial_diagnostics, Vec::new());
 }

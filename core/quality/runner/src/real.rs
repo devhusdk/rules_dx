@@ -127,15 +127,7 @@ fn own_runfiles_env(binary: &Path) -> Vec<(OsString, OsString)> {
     } else {
         std::env::current_dir().unwrap_or_default().join(binary)
     };
-    if dx_path::manifest_beside(&path).is_none()
-        && let Some(tree) = dx_path::runfiles_dir_beside(&path)
-    {
-        return vec![(OsString::from("RUNFILES_DIR"), tree.into_os_string())];
-    }
-    vec![(
-        OsString::from("RUNFILES_MANIFEST_FILE"),
-        dx_path::manifest_for(&path).into_os_string(),
-    )]
+    quality_exec::launcher::own_runfiles_env(&path)
 }
 
 const ALWAYS_OWN_MANIFEST: &[&str] = &["pydoclint", "rst2html"];

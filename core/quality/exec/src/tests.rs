@@ -1,6 +1,6 @@
 use crate::schema::{Capture, Command, Convergence, FILES, Fix, Plan, Run, SCRATCH, Stage};
 use crate::scratch::Scratch;
-use crate::{execute, run_cli, spawn};
+use crate::{execute, launcher, run_cli, spawn};
 use alloc::collections::BTreeMap;
 use core::time::Duration;
 use std::env;
@@ -35,16 +35,25 @@ fn command(mode: &str) -> Command {
         cwd: String::new(),
         env: vec![("TMPDIR".to_owned(), SCRATCH.to_owned())],
         inherit: vec!["SystemRoot".to_owned()],
+        runfiles: false,
     }
+}
+
+fn running(argv: Vec<String>) -> Option<Command> {
+    Some(Command {
+        argv,
+        ..command("check")
+    })
 }
 
 fn stage(files: &[&str], fix: Option<Fix>) -> Stage {
     Stage {
-        check: command("check"),
+        check: Some(command("check")),
         check_budget: None,
         files: files.iter().map(|&file| file.to_owned()).collect(),
         fix,
         per_file_on_failure: false,
+        placeholders: Vec::new(),
         tool: "fake".to_owned(),
         tool_files: Vec::new(),
     }
@@ -54,6 +63,7 @@ fn fix(mode: &str, batch_budget: u64) -> Fix {
     Fix {
         accept: vec![0],
         batch_budget,
+        cell_sources: false,
         command: command(mode),
     }
 }
@@ -123,7 +133,7 @@ fn check_only_records_the_run_with_scratch_tokens() {
 fn env_templates_expand_the_scratch_root() {
     let root = temp("env_template");
     let mut only = stage(&["a.toml"], None);
-    only.check.argv = vec![fake_tool(), "env".to_owned(), "TMPDIR".to_owned()];
+    only.check = running(vec![fake_tool(), "env".to_owned(), "TMPDIR".to_owned()]);
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run")
@@ -270,12 +280,12 @@ fn context_and_tool_files_are_staged() {
     let schema = root.join("schema.json");
     fs::write(&schema, "s").expect("schema");
     let mut only = stage(&["a.toml"], None);
-    only.check.argv = vec![
+    only.check = running(vec![
         fake_tool(),
         "check".to_owned(),
         "${scratch}/cfg/taplo.toml".to_owned(),
         "${scratch}/schema.json".to_owned(),
-    ];
+    ]);
     only.tool_files = vec![(
         "cfg/taplo.toml".to_owned(),
         config.to_str().expect("utf8").to_owned(),
@@ -312,7 +322,7 @@ fn a_missing_source_is_an_error() {
 fn a_hung_tool_times_out() {
     let root = temp("timeout");
     let mut only = stage(&["a.toml"], None);
-    only.check.argv = vec![fake_tool(), "sleep".to_owned()];
+    only.check = running(vec![fake_tool(), "sleep".to_owned()]);
     let planned = plan(&root, &[("a.toml", "A")], vec![only]);
     let err = execute(&planned, &root, &root, Duration::from_millis(200)).expect_err("timeout");
     assert_eq!(err.0, "fake: spawn: tool timed out after 0s");
@@ -385,8 +395,126 @@ fn plan_and_capture_round_trip() {
         Plan::from_json(budgeted.to_json().as_bytes()).expect("budgeted plan"),
         budgeted
     );
-    let newer = Plan::from_json(br#"{"schema_version":3}"#).expect_err("newer schema");
-    assert_eq!(newer.0, "schema_version 3 is not 2");
+    let mut delegated = budgeted;
+    delegated.stages[0].check = None;
+    delegated.stages[0].placeholders = vec!["b.toml".to_owned()];
+    if let Some(ref mut planned_fix) = delegated.stages[0].fix {
+        planned_fix.cell_sources = true;
+        planned_fix.command.runfiles = true;
+    }
+    assert_eq!(
+        Plan::from_json(delegated.to_json().as_bytes()).expect("delegated plan"),
+        delegated
+    );
+    let newer = Plan::from_json(br#"{"schema_version":4}"#).expect_err("newer schema");
+    assert_eq!(newer.0, "schema_version 4 is not 3");
+}
+
+#[test]
+fn a_stage_without_a_check_spawns_nothing() {
+    let root = temp("no_check");
+    let mut only = stage(&["a.toml"], None);
+    only.check = None;
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "low")], vec![only]));
+    assert_eq!(capture.runs, Vec::<Run>::new());
+    assert_eq!(capture.convergence, Convergence::Stable);
+    assert!(capture.changed.is_empty());
+}
+
+#[test]
+fn placeholders_hold_the_files_a_fix_spawn_does_not_rewrite() {
+    let root = temp("placeholders");
+    let mut only = stage(&["a.toml", "b.toml"], Some(fix("list", 0)));
+    only.check = None;
+    only.placeholders = vec!["a.toml".to_owned(), "b.toml".to_owned(), "c.toml".to_owned()];
+    let mut planned = plan(&root, &[("a.toml", "A"), ("b.toml", "BB")], vec![only]);
+    planned.max_rounds = 1;
+    let capture = run_plan(&root, &planned);
+    assert_eq!(
+        capture.changed,
+        BTreeMap::from([
+            ("a.toml".to_owned(), "a.toml:1 b.toml:0 c.toml:0".to_owned()),
+            ("b.toml".to_owned(), "a.toml:0 b.toml:2 c.toml:0".to_owned()),
+        ])
+    );
+}
+
+#[test]
+fn a_runfiles_command_points_the_program_at_the_tree_beside_it() {
+    let root = temp("runfiles");
+    let tool = PathBuf::from(fake_tool());
+    let name = tool.file_name().expect("tool name").to_owned();
+    let copied = root.join("bin").join(&name);
+    fs::create_dir_all(root.join("bin")).expect("bin");
+    let _bytes = fs::copy(&tool, &copied).expect("copy tool");
+    let mut tree_name = name;
+    tree_name.push(".runfiles");
+    let tree = root.join("bin").join(tree_name);
+    fs::create_dir_all(&tree).expect("tree");
+    let mut only = stage(&["a.toml"], None);
+    let mut check = command("env");
+    check.argv = vec![
+        copied.to_str().expect("utf8").to_owned(),
+        "env".to_owned(),
+        "RUNFILES_DIR".to_owned(),
+    ];
+    check.runfiles = true;
+    only.check = Some(check);
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "A")], vec![only]));
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run: {:?}", capture.runs)
+    };
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout).trim_end(),
+        tree.to_str().expect("utf8")
+    );
+}
+
+#[test]
+fn own_runfiles_prefer_the_manifest_beside_the_program() {
+    let root = temp("runfiles_manifest");
+    let program = root.join("tool");
+    let tree = root.join("tool.runfiles");
+    let manifest = root.join("tool.runfiles_manifest");
+    assert_eq!(
+        launcher::own_runfiles_env(&program),
+        vec![(
+            OsString::from("RUNFILES_MANIFEST_FILE"),
+            manifest.clone().into_os_string()
+        )]
+    );
+    fs::create_dir_all(&tree).expect("tree");
+    assert_eq!(
+        launcher::own_runfiles_env(&program),
+        vec![(OsString::from("RUNFILES_DIR"), tree.into_os_string())]
+    );
+    fs::write(&manifest, "").expect("manifest");
+    assert_eq!(
+        launcher::own_runfiles_env(&program),
+        vec![(
+            OsString::from("RUNFILES_MANIFEST_FILE"),
+            manifest.into_os_string()
+        )]
+    );
+}
+
+#[test]
+fn a_cell_source_fix_keeps_the_notebook_and_takes_the_cells() {
+    let root = temp("cells");
+    let original = "{\n \"cells\": [\n  {\n   \"cell_type\": \"code\",\n   \"execution_count\": null,\n   \"metadata\": {},\n   \"outputs\": [],\n   \"source\": [\"x=1\"]\n  }\n ],\n \"metadata\": {},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}\n";
+    let raw = original.replace("x=1", "x = 1").replace('\n', "");
+    let mut cells = fix("nbfix", 24_000);
+    cells.cell_sources = true;
+    let mut only = stage(&["n.ipynb"], Some(cells));
+    only.check = None;
+    let capture = run_plan(&root, &plan(&root, &[("n.ipynb", original)], vec![only]));
+    let spliced = quality_notebook::splice_sources(original, &raw).expect("splice");
+    assert_ne!(spliced, raw);
+    assert_eq!(
+        capture.changed,
+        BTreeMap::from([("n.ipynb".to_owned(), spliced)])
+    );
+    assert_eq!(capture.convergence, Convergence::Stable);
 }
 
 #[test]

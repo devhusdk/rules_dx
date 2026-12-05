@@ -95,6 +95,13 @@ pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
     let request = entry::read_request(request_path)?;
     let backend = split_backend(&request)?;
     let sources = SourcePaths::of(&request.sources);
+    let context = unique(entry::listed_resolves(&request)?)?;
+    let known: BTreeSet<String> = request
+        .sources
+        .iter()
+        .map(|pair| pair.0.clone())
+        .chain(context.keys().cloned())
+        .collect();
     let mut stages = Vec::with_capacity(request.stages.len());
     for stage in &request.stages {
         let tool =
@@ -112,6 +119,7 @@ pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
                 &request.capability,
                 stage.source_paths.clone(),
                 files,
+                &known,
             )
             .map_err(|error| RunnerError::PipelineFailed {
                 detail: error.to_string(),
@@ -119,7 +127,7 @@ pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
         );
     }
     let mut planned = Plan::default();
-    planned.context = unique(entry::listed_resolves(&request)?)?;
+    planned.context = context;
     planned.max_rounds = max_rounds_for_capability(&request.capability);
     planned.sources = unique(request.sources)?;
     planned.stages = stages;

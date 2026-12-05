@@ -99,17 +99,9 @@ impl RealBackend {
         tool: &RealTool,
         staged: &StagedScratch,
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        let Some(cfg) = self.config_abs(TOOL_ID, tool, &staged.scratch)? else {
-            return Err(missing_base(TOOL_ID));
-        };
+        let config = self.config_abs(TOOL_ID, tool, &staged.scratch)?;
         let refs: Vec<&Path> = staged.pairs.iter().map(|pair| pair.1.as_path()).collect();
-        let invocation = commands::rustfmt(
-            &tool.binary,
-            &refs,
-            &cfg,
-            Self::rustfmt_edition(tool)?,
-            true,
-        );
+        let invocation = Self::rustfmt_invocation(tool, &refs, config.as_deref(), true)?;
         let out = self.run(TOOL_ID, tool, &invocation, &staged.scratch)?;
         let owned = absolute_names(&staged.pairs);
         let mut kept = Vec::new();
@@ -143,15 +135,26 @@ impl RealBackend {
         refs: &[&Path],
         scratch: &Scratch,
     ) -> Result<Invocation, RunnerError> {
-        let Some(cfg) = self.config_abs(TOOL_ID, tool, scratch)? else {
+        let config = self.config_abs(TOOL_ID, tool, scratch)?;
+        Self::rustfmt_invocation(tool, refs, config.as_deref(), false)
+    }
+
+    /// The rustfmt spawn for `refs`: `check` reports instead of rewriting; the config and edition are required.
+    pub(super) fn rustfmt_invocation(
+        tool: &RealTool,
+        refs: &[&Path],
+        config: Option<&Path>,
+        check: bool,
+    ) -> Result<Invocation, RunnerError> {
+        let Some(cfg) = config else {
             return Err(missing_base(TOOL_ID));
         };
         Ok(commands::rustfmt(
             &tool.binary,
             refs,
-            &cfg,
+            cfg,
             Self::rustfmt_edition(tool)?,
-            false,
+            check,
         ))
     }
 }

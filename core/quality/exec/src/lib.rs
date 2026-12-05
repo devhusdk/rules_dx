@@ -5,6 +5,7 @@
 extern crate alloc;
 
 mod engine;
+pub mod launcher;
 pub mod schema;
 mod scratch;
 mod spawn;

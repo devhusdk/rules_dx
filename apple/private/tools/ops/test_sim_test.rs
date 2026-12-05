@@ -115,7 +115,7 @@ fn a_request_needs_both_names_and_never_reuses() {
         failure.message,
         "test simulators are never reused; SIMULATOR_REUSE_SIMULATOR must be unset"
     );
-    assert_eq!(fake.log(), [] as [std::string::String; 0]);
+    assert_eq!(fake.log(), [] as [String; 0]);
 }
 
 #[test]

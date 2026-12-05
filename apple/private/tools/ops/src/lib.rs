@@ -52,6 +52,7 @@ fn report(prefix: &str, outcome: Outcome) -> u8 {
 
 /// Implements main.
 #[inline]
+#[must_use]
 pub fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     ExitCode::from(run(&args))

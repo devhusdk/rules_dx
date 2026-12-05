@@ -201,7 +201,7 @@ pub enum ArgsError {
     clippy::needless_pass_by_value,
     reason = "callers hand over the error from a temporary"
 )]
-pub(in crate) fn assert_usage<D: fmt::Debug>(words: D, error: ArgsError, needles: &[&str]) {
+pub(in crate) fn assert_usage<D: core::fmt::Debug>(words: D, error: ArgsError, needles: &[&str]) {
     let &ArgsError::Usage { ref text } = &error else {
         panic!("words: {words:?}: want Usage, got {error:?}");
     };

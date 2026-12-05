@@ -2346,9 +2346,9 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        let targets: Vec<super::KubeconformTarget<'_>> = files
+        let targets: Vec<crate::parsers::kubeconform::KubeconformTarget<'_>> = files
             .iter()
-            .map(|file| super::KubeconformTarget {
+            .map(|file| crate::parsers::kubeconform::KubeconformTarget {
                 reported: file,
                 file,
                 documents: &[],
@@ -2362,9 +2362,9 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        let targets: Vec<super::CheckJsonschemaTarget<'_>> = files
+        let targets: Vec<crate::parsers::check_jsonschema::CheckJsonschemaTarget<'_>> = files
             .iter()
-            .map(|file| super::CheckJsonschemaTarget {
+            .map(|file| crate::parsers::check_jsonschema::CheckJsonschemaTarget {
                 reported: file,
                 file,
                 bytes: b"{}",

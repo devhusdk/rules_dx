@@ -156,7 +156,6 @@ pub fn junit_infrastructure_case(detail: &str) -> (String, Vec<JunitCase>) {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
     use super::super::junit_parse::parse_test_xml;
     use super::*;
 

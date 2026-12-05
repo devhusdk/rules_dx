@@ -1679,15 +1679,11 @@ impl ModuleFile {
                 "from_lock",
             )
             .map(|call| ("pub.from_lock", call));
-        let flutter = self
-            .tags(FLUTTER_MODULE, "flutter:extensions.bzl", "flutter", "pub")
-            .map(|call| ("flutter.pub", call));
         let own = self
             .dx_tags("dart", "pub", "from_lock")
             .chain(self.dx_tags("flutter", "pub", "from_lock"))
             .map(|call| ("pub.from_lock", call));
         dart.chain(flutter_pub)
-            .chain(flutter)
             .chain(own)
             .map(|(tag, call)| {
                 Ok(PubLock {

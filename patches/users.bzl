@@ -23,6 +23,7 @@ USER_MODULES = {
     "rules_foreign_cc": "rules_foreign_cc",
     "rules_go": "rules_go",
     "rules_java": "rules_java",
+    "rules_jvm_external": "rules_jvm_external",
     "rules_kotlin": "rules_kotlin",
     "rules_oci": "rules_oci",
     "rules_py": "rules_py",

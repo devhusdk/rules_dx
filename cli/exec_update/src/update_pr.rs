@@ -192,7 +192,7 @@ fn run(
                 edit_commit_json,
             },
         );
-        if code == 0 {
+        if code == 0_i32 {
             return Ok(());
         }
         Err(step_failure(words, code, &step_err, &step_out))
@@ -399,7 +399,7 @@ fn build_items(
         };
         let mut candidate_owned = candidate.clone();
         let mut untagged = false;
-        if let (Some(repo), None) = (&candidate_owned.repo, &candidate_owned.tags) {
+        if let (Some(repo), None) = (candidate_owned.repo.as_ref(), candidate_owned.tags.as_ref()) {
             let listing = listings.entry(repo.clone()).or_insert_with(|| {
                 let url = format!("https://github.com/{repo}");
                 program(
@@ -440,7 +440,7 @@ fn emit(out: &mut dyn Write, outcomes: &[Outcome], json: bool, exit: i32) -> Res
         return check_stdout_write(writeln!(out, "nothing is outdated"));
     }
     for outcome in outcomes {
-        match (&outcome.result, json) {
+        match (outcome.result.as_ref(), json) {
             (Ok(message), true) => emit_built(
                 out,
                 notice_event(&NoticeEvent {
@@ -472,7 +472,7 @@ fn emit(out: &mut dyn Write, outcomes: &[Outcome], json: bool, exit: i32) -> Res
             Ok(command_finished(
                 exit,
                 &FinishedCounts {
-                    results_complete: Some(exit == 0),
+                    results_complete: Some(exit == 0_i32),
                     ..FinishedCounts::default()
                 },
             )),
@@ -572,9 +572,16 @@ fn publish(
     }
     let sha = git(&["rev-parse", "HEAD"])?.trim().to_owned();
     let mut open = open_update_prs(tools, &base)?;
-    let heads: Vec<String> = open.iter().map(|(_, head)| head.clone()).collect();
+    let heads: Vec<String> = open
+        .iter()
+        .map(|head_row| {
+            let (_, ref head) = *head_row;
+            head.clone()
+        })
+        .collect();
     let plans_next = leave_out(plans, &heads);
-    let (stale, kept): (Vec<_>, Vec<_>) = open.drain(..).partition(|(_, head)| {
+    let (stale, kept): (Vec<_>, Vec<_>) = open.drain(..).partition(|head_row| {
+        let (_, ref head) = *head_row;
         scope.covers(head)
             && !plans_next
                 .iter()
@@ -585,8 +592,14 @@ fn publish(
     for group in &plans_next {
         let existing = open
             .iter()
-            .find(|(_, head)| *head == group.branch)
-            .map(|(number, _)| *number);
+            .find(|head_row| {
+                let (_, ref head) = **head_row;
+                *head == group.branch
+            })
+            .map(|number_row| {
+                let (ref number, _) = *number_row;
+                *number
+            });
         if existing.is_none() && open.len() >= rules.max_prs {
             outcomes.push(Outcome {
                 branch: group.branch.clone(),
@@ -835,8 +848,10 @@ mod tests {
                 .open(&self.log)
                 .expect("log");
             writeln!(log, "{line}").expect("log line");
-            match &self.fail {
-                Some((failing, message)) if failing == sub => Err(DxError::failure(message)),
+            match self.fail {
+                Some((ref failing, ref message)) if failing == sub => {
+                    Err(DxError::failure(message))
+                }
                 Some(_) | None => Ok(()),
             }
         }
@@ -1602,7 +1617,7 @@ mod tests {
     fn run_with_dir_registries_closes_stale_when_current() {
         let (code, out, err, argv) =
             run_crates_with_open_pr(Some("{\"vers\":\"1.0.0\",\"yanked\":false}\n"), false);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert!(out.contains("closed #5"), "{out}");
         assert!(argv.contains("pr close 5"));
     }
@@ -1610,7 +1625,7 @@ mod tests {
     #[test]
     fn a_failed_lookup_keeps_the_open_pull_request() {
         let (code, out, err, argv) = run_crates_with_open_pr(None, false);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(
             err.contains("update_pr_lookup_failed: crates:serde"),
             "{err}"
@@ -1625,7 +1640,7 @@ mod tests {
             Some("{\"vers\":\"1.0.0\",\"yanked\":false}\n{\"vers\":\"2.0.0\",\"yanked\":false}\n"),
             false,
         );
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert!(out.contains("skipped crates:serde"), "{out}");
         assert!(argv.contains("pr list"), "{argv}");
         assert!(!argv.contains("pr close"), "{argv}");
@@ -1643,13 +1658,15 @@ mod tests {
         let fx = fixture("[]");
         let harness = TestEnv::new("update-pr-all");
         let root = &harness.workspace;
-        for (name, text) in files {
+        for name_row in files {
+            let (ref name, ref text) = *name_row;
             let path = root.join(name);
             fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
             fs::write(path, text).expect("write");
         }
         let registry = harness.temp.join("registry");
-        for (name, text) in mirror {
+        for name_row in mirror {
+            let (ref name, ref text) = *name_row;
             let path = registry.join(name);
             fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
             fs::write(path, text).expect("write");

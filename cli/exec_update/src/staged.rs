@@ -143,7 +143,7 @@ pub(super) fn run_staged_core(
     match ran.launched {
         Err(error) => fail!("failed to launch updater: {error}"),
         Ok(status) => match status.code {
-            Some(0) => {}
+            Some(0_i32) => {}
             Some(code) => fail!("updater exited {code}"),
             None => fail!("updater terminated by signal"),
         },
@@ -238,7 +238,10 @@ fn check_generated(
     }
     let missing: Vec<&str> = declared
         .iter()
-        .filter(|(name, _)| !generated.contains_key(**name))
+        .filter(|name_row| {
+            let (name, _) = *name_row;
+            !generated.contains_key(*name)
+        })
         .map(|(_, rel)| rel.as_str())
         .collect();
     if !missing.is_empty() {

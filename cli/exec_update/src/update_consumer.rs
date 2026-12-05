@@ -147,7 +147,10 @@ fn run_configured_target(
     invocation: &Invocation,
     gate: &mut SlotGate<'_>,
 ) -> Result<(), Stop> {
-    let Outcomes { attempted, details } = &mut *outcomes;
+    let Outcomes {
+        ref mut attempted,
+        ref mut details,
+    } = *outcomes;
     let mode = RunMode::of(invocation);
     let set = &target.set;
     let verb = mode.verb();
@@ -225,7 +228,7 @@ fn launch_all(
             return Err(stop_of(gate, code));
         }
         launched = launch(gate, runner, workspace, &run.argv, &run.env);
-        if !matches!(&launched, Ok(status) if status.code == Some(0)) {
+        if !matches!(&launched, Ok(status) if status.code == Some(0_i32)) {
             break;
         }
     }
@@ -322,7 +325,7 @@ fn precheck(
 }
 
 fn settings_status(error: &dependency_sets::DependencySetsError) -> SetStatus {
-    match error {
+    match *error {
         dependency_sets::DependencySetsError::UnsupportedSettings { .. }
         | dependency_sets::DependencySetsError::UnsupportedNpmLayout { .. }
         | dependency_sets::DependencySetsError::MissingPinnedLock { .. }
@@ -427,11 +430,15 @@ fn launch(
 ) -> io::Result<dx_process::ChildStatus> {
     let mut env_refs: Vec<(&str, &str)> = extra
         .iter()
-        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .map(|key_row| {
+            let (ref key, ref value) = *key_row;
+            (key.as_str(), value.as_str())
+        })
         .collect();
     let bazel = backend::runs_bazel(argv);
     let windows_env = if bazel { Vec::new() } else { windows_env() };
-    for (key, value) in &windows_env {
+    for key_row in &windows_env {
+        let (key, ref value) = *key_row;
         env_refs.push((key, value.as_str()));
     }
     if bazel {
@@ -454,7 +461,10 @@ fn run_staged(
     gate: &mut SlotGate<'_>,
 ) -> Result<(), Stop> {
     use dx_update::outcome::SetStatus;
-    let Outcomes { attempted, details } = outcomes;
+    let Outcomes {
+        ref mut attempted,
+        ref mut details,
+    } = *outcomes;
     let set = &target.set;
     let verb = mode.verb();
     let mut launch_tool = |argv: &[String], env: &[(String, String)]| {
@@ -490,7 +500,13 @@ fn run_staged(
                     current_line(set),
                 );
             } else {
-                let paths: Vec<&str> = differing.iter().map(|(rel, _)| rel.as_str()).collect();
+                let paths: Vec<&str> = differing
+                    .iter()
+                    .map(|rel_row| {
+                        let (ref rel, _) = *rel_row;
+                        rel.as_str()
+                    })
+                    .collect();
                 record_named(
                     attempted,
                     details,
@@ -547,7 +563,7 @@ impl CheckGuard {
                 {
                     tracing::warn!(%error, path = %link.display(), "cannot remove the escaping link");
                 }
-                if let Some(bytes) = &before
+                if let Some(ref bytes) = before
                     && let Err(error) = dx_atomic_fs::write_atomic(&stored_next, bytes)
                 {
                     tracing::warn!(%error, path = %stored_next.display(), "cannot restore the checked file");
@@ -558,8 +574,8 @@ impl CheckGuard {
             if fs::read(&stored_next).ok() == before {
                 continue;
             }
-            if let Err(error) = match &before {
-                Some(bytes) => dx_atomic_fs::write_atomic(&stored_next, bytes),
+            if let Err(error) = match before {
+                Some(ref bytes) => dx_atomic_fs::write_atomic(&stored_next, bytes),
                 None => fs::remove_file(&stored_next),
             } {
                 tracing::warn!(%error, path = %stored_next.display(), "cannot restore the checked file");
@@ -593,9 +609,9 @@ fn display_summary(resolved: &[ResolvedTarget], mode: RunMode) -> String {
     };
     let mut parts = Vec::new();
     for target in resolved {
-        match &target.request {
+        match target.request {
             Selection::Full => parts.push(target.set.name.clone()),
-            Selection::Packages(packages) => {
+            Selection::Packages(ref packages) => {
                 for package in packages {
                     parts.push(format!("{}:{package}", target.set.name));
                 }
@@ -614,9 +630,9 @@ fn pinned_line(set: &ResolvedSet) -> String {
 }
 
 fn success_line(set: &ResolvedSet, request: &Selection) -> String {
-    match request {
+    match *request {
         Selection::Full => format!("updated {} ({})", set.name, set.locks.join(", ")),
-        Selection::Packages(packages) => {
+        Selection::Packages(ref packages) => {
             let selections: Vec<String> = packages
                 .iter()
                 .map(|package| format!("{}:{package}", set.name))

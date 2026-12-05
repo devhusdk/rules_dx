@@ -689,8 +689,14 @@ mod tests {
         move |name| {
             pairs
                 .iter()
-                .find(|(key, _)| *key == name)
-                .map_or_else(String::new, |(_, value)| (*value).to_owned())
+                .find(|key_row| {
+                    let (ref key, _) = **key_row;
+                    *key == name
+                })
+                .map_or_else(String::new, |value_row| {
+                    let (_, ref value) = *value_row;
+                    (*value).to_owned()
+                })
         }
     }
 

@@ -380,15 +380,15 @@ pub(crate) fn npm_find_pack_inputs(
 pub fn npm_pack_main(argv: &[String]) -> i32 {
     let [
         _,
-        package,
-        tag,
-        registry,
-        access,
-        provenance,
-        tgz_out,
-        feed_out,
-        srcs @ ..,
-    ] = argv
+        ref package,
+        ref tag,
+        ref registry,
+        ref access,
+        ref provenance,
+        ref tgz_out,
+        ref feed_out,
+        ref srcs @ ..,
+    ] = *argv
     else {
         stderr_line(format_args!(
             "usage: npm_pack <package> <tag> <registry> <access> <provenance> <tgz_out> <feed_out> <src...>"
@@ -867,11 +867,10 @@ pub(crate) fn npm_create_pack(
         };
         drop(members.insert(member, (data, mode)));
     }
-    let tar = tar_archive(
-        members
-            .iter()
-            .map(|(member, (data, mode))| (member.as_str(), data.as_slice(), *mode)),
-    )?;
+    let tar = tar_archive(members.iter().map(|(member, entry)| {
+        let (ref data, ref mode) = *entry;
+        (member.as_str(), data.as_slice(), *mode)
+    }))?;
     let gz = dx_archive::gzip(&tar)?;
     if let Some(parent) = tgz_out.parent()
         && !parent.as_os_str().is_empty()

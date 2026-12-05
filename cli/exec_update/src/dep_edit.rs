@@ -315,7 +315,8 @@ pub(crate) fn write_and_refresh(
     } = io;
     let verb = edit.verb;
     let request = edit.target;
-    for (manifest, text) in planned {
+    for manifest_row in planned {
+        let (ref manifest, ref text) = *manifest_row;
         let written = workspace::resolve_target_in_workspace(workspace, manifest)
             .and_then(|target| dx_atomic_fs::write_atomic(&target, text.as_bytes()));
         if written.is_err() {
@@ -347,7 +348,10 @@ pub(crate) fn write_and_refresh(
     }
     let manifest = planned
         .iter()
-        .map(|(manifest, _)| manifest.as_str())
+        .map(|manifest_row| {
+            let (ref manifest, _) = *manifest_row;
+            manifest.as_str()
+        })
         .collect::<Vec<_>>()
         .join(", ");
     let manifest_ref = manifest.as_str();
@@ -553,7 +557,7 @@ fn run_refresh(
             verbose,
         )
         .err()
-        .unwrap_or(0),
+        .unwrap_or(0_i32),
         Err(failure) => refresh_failed(edit, invocation, out, err, manifest, &failure),
     };
     match plan {
@@ -657,7 +661,10 @@ fn refresh_staged(
     let mut launch = |argv: &[String], env: &[(String, String)]| {
         let env_refs: Vec<(&str, &str)> = env
             .iter()
-            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .map(|key_row| {
+                let (ref key, ref value) = *key_row;
+                (key.as_str(), value.as_str())
+            })
             .collect();
         Ok(super::staged::ToolRun {
             launched: runner.run(argv, workspace, &env_refs),
@@ -693,7 +700,10 @@ fn launch_refresh(
 ) -> Result<(), DxError> {
     let env_refs: Vec<(&str, &str)> = env
         .iter()
-        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .map(|key_row| {
+            let (ref key, ref value) = *key_row;
+            (key.as_str(), value.as_str())
+        })
         .collect();
     match runner.run(argv, cwd, &env_refs) {
         Err(error) => Err(DxError::failure(format!(
@@ -1108,7 +1118,7 @@ mod tests {
                 seen: Default::default(),
                 code: 0,
             };
-            assert_eq!(bump(&env.workspace, &runner), 0);
+            assert_eq!(bump(&env.workspace, &runner), 0_i32);
             let seen = runner.seen.borrow();
             assert_eq!(seen.len(), 1, "{seen:?}");
             assert_eq!(
@@ -1153,7 +1163,7 @@ mod tests {
                 seen: Default::default(),
                 code: 0,
             };
-            assert_eq!(bump(&env.workspace, &runner), 0);
+            assert_eq!(bump(&env.workspace, &runner), 0_i32);
             assert!(runner.seen.borrow().is_empty());
         }
     }

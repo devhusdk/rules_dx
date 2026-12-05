@@ -288,9 +288,9 @@ impl MavenSigner {
             Some(sub) => MavenSigningKey::Subkey(sub.key),
             None => MavenSigningKey::Primary(secret.primary_key),
         };
-        let unlocked = match &mut key_next {
-            MavenSigningKey::Primary(primary) => primary.remove_password(&password),
-            MavenSigningKey::Subkey(sub) => sub.remove_password(&password),
+        let unlocked = match key_next {
+            MavenSigningKey::Primary(ref mut primary) => primary.remove_password(&password),
+            MavenSigningKey::Subkey(ref mut sub) => sub.remove_password(&password),
         };
         unlocked.map_err(MavenError::Passphrase)?;
         Ok(Self { key: key_next })
@@ -299,9 +299,9 @@ impl MavenSigner {
     fn verify(&self, data: &[u8], asc: &str) -> Result<(), MavenError> {
         let (signature, _) =
             DetachedSignature::from_armor_single(asc.as_bytes()).map_err(MavenError::Signature)?;
-        let ok = match &self.key {
-            MavenSigningKey::Primary(key) => signature.verify(&key.public_key(), data).is_ok(),
-            MavenSigningKey::Subkey(key) => signature.verify(&key.public_key(), data).is_ok(),
+        let ok = match self.key {
+            MavenSigningKey::Primary(ref key) => signature.verify(&key.public_key(), data).is_ok(),
+            MavenSigningKey::Subkey(ref key) => signature.verify(&key.public_key(), data).is_ok(),
         };
         if ok {
             Ok(())
@@ -370,7 +370,8 @@ pub(crate) fn maven_central_completeness_error(classified: &[&str]) -> Option<St
 fn maven_classifiers_check(classified: &[(&str, &Path)]) -> io::Result<()> {
     let bad = |message: String| Err(io::Error::new(io::ErrorKind::InvalidInput, message));
     let mut seen = HashSet::new();
-    for (classifier, _) in classified {
+    for classifier_row in classified {
+        let (classifier, _) = *classifier_row;
         if classifier.is_empty()
             || !classifier
                 .chars()
@@ -381,7 +382,7 @@ fn maven_classifiers_check(classified: &[(&str, &Path)]) -> io::Result<()> {
                 "maven file repo: invalid classifier '{classifier}': want [A-Za-z0-9._-] that is not only dots"
             ));
         }
-        if !seen.insert(*classifier) {
+        if !seen.insert(classifier) {
             return bad(format!(
                 "maven file repo: duplicate classifier '{classifier}'"
             ));
@@ -503,8 +504,9 @@ pub(crate) fn maven_build_file_repo(
         }
     }
     let mut staged = vec![(jar_src, jar_base), (pom_src, pom_base)];
-    for (classifier, src) in files.classified {
-        staged.push((*src, format!("{artifact}-{version}-{classifier}.jar")));
+    for classifier_row in files.classified {
+        let (ref classifier, src) = *classifier_row;
+        staged.push((src, format!("{artifact}-{version}-{classifier}.jar")));
     }
     for (src, base) in staged {
         let dest = dest_dir.join(&base);
@@ -681,11 +683,11 @@ pub(crate) fn maven_sign_detached(signer: &MavenSigner, path: &Path) -> io::Resu
     let fail = |_| io::Error::other(format!("maven signing: cannot sign {}", path.display()));
     let rng = rand::thread_rng();
     let empty = Password::empty();
-    let signature = match &signer.key {
-        MavenSigningKey::Primary(key) => {
+    let signature = match signer.key {
+        MavenSigningKey::Primary(ref key) => {
             DetachedSignature::sign_binary_data(rng, key, &empty, HashAlgorithm::Sha256, &data[..])
         }
-        MavenSigningKey::Subkey(key) => {
+        MavenSigningKey::Subkey(ref key) => {
             DetachedSignature::sign_binary_data(rng, key, &empty, HashAlgorithm::Sha256, &data[..])
         }
     }
@@ -721,7 +723,10 @@ pub(crate) fn maven_bundle_zip(house: &Path) -> io::Result<Vec<u8>> {
     files.sort();
     let members: Vec<(&str, &[u8], u32)> = files
         .iter()
-        .map(|(name, bytes)| (name.as_str(), bytes.as_slice(), 0o644))
+        .map(|name_row| {
+            let (ref name, ref bytes) = *name_row;
+            (name.as_str(), bytes.as_slice(), 0o644)
+        })
         .collect();
     zip_archive(&members)
 }
@@ -1188,8 +1193,14 @@ pub(crate) mod tests {
     ) -> impl Fn(&str) -> String + 'input {
         move |key: &str| {
             vars.iter()
-                .find(|(name, _)| *name == key)
-                .map(|(_, value)| (*value).to_owned())
+                .find(|name_row| {
+                    let (ref name, _) = **name_row;
+                    *name == key
+                })
+                .map(|value_row| {
+                    let (_, ref value) = *value_row;
+                    (*value).to_owned()
+                })
                 .unwrap_or_default()
         }
     }

@@ -180,11 +180,11 @@ fn name_error(name: &str, allow_equals: bool) -> Option<String> {
 pub(crate) fn member_args(args: &[String]) -> Result<Vec<(String, PathBuf, bool)>, String> {
     let mut executables: Vec<&str> = Vec::new();
     let mut rest = args;
-    while let [flag, tail @ ..] = rest {
+    while let [ref flag, ref tail @ ..] = *rest {
         if flag != "--executable" {
             break;
         }
-        let [name, after @ ..] = tail else {
+        let [ref name, ref after @ ..] = *tail else {
             return Err("--executable needs a member name".to_owned());
         };
         executables.push(name);
@@ -221,7 +221,8 @@ pub(crate) fn archive_members(members: &[(&str, &Path, bool)], dst: &Path) -> io
         ));
     }
     let mut staged: Vec<(&str, Vec<u8>, u32)> = Vec::with_capacity(members.len());
-    for (name, src, executable) in members {
+    for name_row in members {
+        let (name, ref src, ref executable) = *name_row;
         if let Some(reason) = member_name_error(name) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, reason));
         }
@@ -251,7 +252,7 @@ pub fn archive_tree(members: &[(&str, &[u8], u32)], dst: &Path) -> io::Result<()
     let mut ordered: Vec<(&str, &[u8], u32)> = members.to_vec();
     ordered.sort_by(|left, right| left.0.cmp(right.0));
     for pair in ordered.windows(2) {
-        if let [first, second] = pair
+        if let [ref first, ref second] = *pair
             && first.0 == second.0
         {
             return Err(io::Error::new(
@@ -260,7 +261,8 @@ pub fn archive_tree(members: &[(&str, &[u8], u32)], dst: &Path) -> io::Result<()
             ));
         }
     }
-    for (name, _, _) in &ordered {
+    for name_row in &ordered {
+        let (name, _, _) = *name_row;
         if let Some(reason) = name_error(name, true) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, reason));
         }
@@ -276,7 +278,8 @@ pub fn archive_tree(members: &[(&str, &[u8], u32)], dst: &Path) -> io::Result<()
 
 pub(crate) fn zip_archive(members: &[(&str, &[u8], u32)]) -> io::Result<Vec<u8>> {
     let mut writer = dx_archive::ZipWriter::new();
-    for (name, data, mode) in members {
+    for name_row in members {
+        let (ref name, data, ref mode) = *name_row;
         writer.add_file(name, data, *mode)?;
     }
     writer.finish()
@@ -495,7 +498,10 @@ pub(crate) fn archive_image(
             OciCompression::None => digest.clone(),
         };
         let name = format!("blobs/sha256/{digest}");
-        if !blobs.iter().any(|(seen, _)| *seen == name) {
+        if !blobs.iter().any(|seen_row| {
+            let (ref seen, _) = *seen_row;
+            *seen == name
+        }) {
             blobs.push((name.clone(), bytes));
         }
         layer_names.push(name);
@@ -520,11 +526,10 @@ pub(crate) fn archive_image(
         ("manifest.json", manifest.as_bytes(), 0o644),
     ]
     .into_iter()
-    .chain(
-        blobs
-            .iter()
-            .map(|(name, bytes)| (name.as_str(), bytes.as_slice(), 0o644)),
-    );
+    .chain(blobs.iter().map(|name_row| {
+        let (ref name, ref bytes) = *name_row;
+        (name.as_str(), bytes.as_slice(), 0o644)
+    }));
     fs::write(dst, tar_archive(members)?)?;
     Ok(format!("sha256:{config_hex}"))
 }

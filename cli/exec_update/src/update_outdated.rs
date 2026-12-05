@@ -342,9 +342,9 @@ pub(super) fn collect(
     let mut acc = Acc::default();
     run_builtins(builtins, workspace, fetch, &mut acc.found);
     for target in resolved {
-        let only: &[String] = match &target.request {
+        let only: &[String] = match target.request {
             Selection::Full => &[],
-            Selection::Packages(names) => names,
+            Selection::Packages(ref names) => names,
         };
         let name = target.set.name.as_str();
         let _unused1 = acc.ecosystems.insert(name.to_owned(), target.set.ecosystem);
@@ -887,7 +887,7 @@ fn read_texts(
 }
 
 fn run_builtins(builtins: &Builtins, workspace: &Path, fetch: &dyn Fetch, found: &mut Findings) {
-    if let Some(only) = &builtins.actions {
+    if let Some(ref only) = builtins.actions {
         let mut flows = Vec::new();
         for path in gha::list_workflows(workspace).unwrap_or_default() {
             if let Ok(text) = fs::read_to_string(workspace.join(&path)) {
@@ -899,7 +899,7 @@ fn run_builtins(builtins: &Builtins, workspace: &Path, fetch: &dyn Fetch, found:
             github::actions(&flows, only, github::DEFAULT_BASE, fetch),
         );
     }
-    if let Some(only) = &builtins.containers
+    if let Some(ref only) = builtins.containers
         && let Ok(text) = fs::read_to_string(workspace.join("MODULE.bazel"))
     {
         match dx_module_bazel::ModuleFile::parse(&text) {
@@ -911,7 +911,7 @@ fn run_builtins(builtins: &Builtins, workspace: &Path, fetch: &dyn Fetch, found:
             }),
         }
     }
-    if let Some(only) = &builtins.pins {
+    if let Some(ref only) = builtins.pins {
         let listed = pins::listed(workspace);
         let paths: Vec<String> = if only.is_empty() {
             listed
@@ -1260,9 +1260,9 @@ impl Fetch for HttpFetch {
 
     fn get(&self, url: &str) -> Result<String, DxError> {
         let auth = github_auth(url, self.1.as_deref());
-        let headers: Vec<(&str, &str)> = match &auth {
-            Some((name, value)) => vec![
-                (*name, value.as_str()),
+        let headers: Vec<(&str, &str)> = match auth {
+            Some((name, ref value)) => vec![
+                (name, value.as_str()),
                 ("Accept", "application/vnd.github+json"),
             ],
             None => Vec::new(),

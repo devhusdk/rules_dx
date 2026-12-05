@@ -397,7 +397,7 @@ fn unavailable_message(name: &str) -> String {
 type Status = (SetStatus, String);
 
 fn backend_error_status(error: &BackendError, verb: &str, name: &str) -> Status {
-    match error {
+    match *error {
         BackendError::Unsupported { .. } => (
             SetStatus::Unsupported,
             format!("cannot {verb} {name}: {error}"),
@@ -469,7 +469,7 @@ fn emit_settled_json(
     details: &BTreeMap<String, SetDetail>,
     correlation: &str,
 ) -> Result<(), i32> {
-    let (code, fallback) = match status {
+    let (code, fallback) = match *status {
         ReportedStatus::Current => (
             CODE_UPDATE_SET_CURRENT,
             format!("{set_name} lockfile current"),

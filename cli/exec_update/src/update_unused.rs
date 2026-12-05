@@ -40,9 +40,9 @@ pub(super) enum Via {
 
 impl Via {
     fn describe(&self) -> String {
-        match self {
-            Self::Import { file, line } => format!("imported in {file}:{line}"),
-            Self::Label(label) => format!("used by {label}"),
+        match *self {
+            Self::Import { ref file, ref line } => format!("imported in {file}:{line}"),
+            Self::Label(ref label) => format!("used by {label}"),
         }
     }
 }
@@ -104,7 +104,7 @@ fn nuget_hubs(workspace: &Path, set: &ResolvedSet) -> Vec<String> {
     else {
         return Vec::new();
     };
-    let Some(serde_json::Value::Object(groups)) = root.get("groups") else {
+    let Some(groups) = root.get("groups").and_then(serde_json::Value::as_object) else {
         return Vec::new();
     };
     groups
@@ -368,9 +368,9 @@ pub(super) fn find(
                 },
             };
             for dep in found {
-                let wanted = match &target.request {
+                let wanted = match target.request {
                     Selection::Full => true,
-                    Selection::Packages(names) => names.contains(&dep.name),
+                    Selection::Packages(ref names) => names.contains(&dep.name),
                 };
                 if wanted {
                     out.push(Unused {
@@ -450,9 +450,9 @@ pub(super) fn find_missing(
             };
             let dir = Path::new(manifest).parent().unwrap_or(Path::new(""));
             for dep in found_next {
-                let wanted = match &target.request {
+                let wanted = match target.request {
                     Selection::Full => true,
-                    Selection::Packages(names) => names.contains(&dep.name),
+                    Selection::Packages(ref names) => names.contains(&dep.name),
                 };
                 if !wanted {
                     continue;
@@ -516,9 +516,9 @@ fn missing_hubs(
             {
                 continue;
             }
-            let wanted = match &target.request {
+            let wanted = match target.request {
                 Selection::Full => true,
-                Selection::Packages(names) => names.iter().any(|n| n == name),
+                Selection::Packages(ref names) => names.iter().any(|n| n == name),
             };
             if !wanted {
                 continue;

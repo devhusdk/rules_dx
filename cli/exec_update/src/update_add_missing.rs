@@ -95,9 +95,9 @@ fn plan(
     named: bool,
 ) -> Result<Option<Added>, DxError> {
     let set = &target.set;
-    let near = match &item.via {
-        Via::Import { file, .. } => file.as_str(),
-        Via::Label(label) => label
+    let near = match item.via {
+        Via::Import { ref file, .. } => file.as_str(),
+        Via::Label(ref label) => label
             .trim_start_matches('/')
             .split(':')
             .next()
@@ -161,7 +161,7 @@ pub(super) fn add_named(
 ) -> Result<Vec<Added>, DxError> {
     let mut items = Vec::new();
     for target in resolved {
-        if let Selection::Packages(names) = &target.request {
+        if let Selection::Packages(ref names) = target.request {
             let cargo = target.set.ecosystem == Ecosystem::Cargo;
             if cargo && names.len() > 1 {
                 continue;

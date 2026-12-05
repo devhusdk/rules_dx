@@ -87,80 +87,109 @@ pub(crate) enum NugetError {
 
 impl fmt::Display for NugetError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::InvalidVersion { text, reason } => {
+        match *self {
+            Self::InvalidVersion { ref text, reason } => {
                 write!(f, "invalid NuGet version {text:?}: {reason}")
             }
-            Self::VersionPartTooLarge { text, source } => {
+            Self::VersionPartTooLarge {
+                ref text,
+                ref source,
+            } => {
                 write!(
                     f,
                     "invalid NuGet version {text:?}: version part too large: {source}"
                 )
             }
-            Self::NuspecXml(source) => write!(f, "nuspec is not valid XML: {source}"),
-            Self::NuspecText(source) => write!(f, "nuspec text is not valid: {source}"),
+            Self::NuspecXml(ref source) => write!(f, "nuspec is not valid XML: {source}"),
+            Self::NuspecText(ref source) => write!(f, "nuspec text is not valid: {source}"),
             Self::NuspecEntity => f.write_str("nuspec id or version contains an entity reference"),
             Self::NuspecMissing(name) => write!(f, "nuspec has no <{name}> in <metadata>"),
             Self::NuspecEmpty(name) => write!(f, "nuspec <{name}> is empty"),
             Self::NuspecDuplicate(name) => {
                 write!(f, "nuspec has more than one <{name}> in <metadata>")
             }
-            Self::Open { path, source } => write!(f, "cannot open {}: {source}", path.display()),
-            Self::NotZip { path, source } => {
+            Self::Open {
+                ref path,
+                ref source,
+            } => write!(f, "cannot open {}: {source}", path.display()),
+            Self::NotZip {
+                ref path,
+                ref source,
+            } => {
                 write!(
                     f,
                     "{} is not a valid nupkg archive: {source}",
                     path.display()
                 )
             }
-            Self::NoNuspec(path) => write!(f, "{} has no root .nuspec", path.display()),
-            Self::ManyNuspecs { path, names } => write!(
+            Self::NoNuspec(ref path) => write!(f, "{} has no root .nuspec", path.display()),
+            Self::ManyNuspecs {
+                ref path,
+                ref names,
+            } => write!(
                 f,
                 "{} has more than one root .nuspec: {}",
                 path.display(),
                 names.join(", ")
             ),
-            Self::ReadNuspec { name, source } => write!(f, "cannot read {name}: {source}"),
-            Self::NuspecGone { name, path } => {
+            Self::ReadNuspec {
+                ref name,
+                ref source,
+            } => write!(f, "cannot read {name}: {source}"),
+            Self::NuspecGone { ref name, ref path } => {
                 write!(f, "cannot read {name}: missing from {}", path.display())
             }
-            Self::NuspecUtf8 { name, source } => write!(f, "cannot read {name}: {source}"),
-            Self::InNuspec { name, source } => write!(f, "{name}: {source}"),
-            Self::InvalidId { name, id } => write!(f, "{name}: invalid NuGet package id {id:?}"),
-            Self::IdMismatch { packaged, declared } => write!(
+            Self::NuspecUtf8 {
+                ref name,
+                ref source,
+            } => write!(f, "cannot read {name}: {source}"),
+            Self::InNuspec {
+                ref name,
+                ref source,
+            } => write!(f, "{name}: {source}"),
+            Self::InvalidId { ref name, ref id } => {
+                write!(f, "{name}: invalid NuGet package id {id:?}")
+            }
+            Self::IdMismatch {
+                ref packaged,
+                ref declared,
+            } => write!(
                 f,
                 "package id mismatch: nupkg declares {packaged}, BUILD declares {declared}"
             ),
-            Self::VersionMismatch { packaged, declared } => write!(
+            Self::VersionMismatch {
+                ref packaged,
+                ref declared,
+            } => write!(
                 f,
                 "package version mismatch: nupkg declares {packaged}, BUILD declares {declared}"
             ),
-            Self::InvalidBaseline(baseline) => {
+            Self::InvalidBaseline(ref baseline) => {
                 write!(f, "nuget_deploy: invalid api_baseline '{baseline}'")
             }
-            Self::TempDir(source) => write!(f, "nuget_deploy: {source}"),
-            Self::ApiCheckHome(source) => write!(f, "nuget_deploy: ApiCompat: {source}"),
-            Self::ApiCheckRun(source) => write!(f, "nuget_deploy: ApiCompat: {source}"),
-            Self::ApiCheck(source) => write!(f, "{source}"),
+            Self::TempDir(ref source) => write!(f, "nuget_deploy: {source}"),
+            Self::ApiCheckHome(ref source) => write!(f, "nuget_deploy: ApiCompat: {source}"),
+            Self::ApiCheckRun(ref source) => write!(f, "nuget_deploy: ApiCompat: {source}"),
+            Self::ApiCheck(ref source) => write!(f, "{source}"),
         }
     }
 }
 
 impl error::Error for NugetError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match self {
-            Self::VersionPartTooLarge { source, .. } => Some(source),
-            Self::NuspecXml(source) => Some(source),
-            Self::NuspecText(source) => Some(source),
-            Self::Open { source, .. }
-            | Self::NotZip { source, .. }
-            | Self::ReadNuspec { source, .. } => Some(source),
-            Self::TempDir(source) => Some(source),
-            Self::NuspecUtf8 { source, .. } => Some(source),
-            Self::InNuspec { source, .. } => Some(source.as_ref()),
-            Self::ApiCheckHome(source) => Some(source),
-            Self::ApiCheckRun(source) => Some(source),
-            Self::ApiCheck(source) => Some(source),
+        match *self {
+            Self::VersionPartTooLarge { ref source, .. } => Some(source),
+            Self::NuspecXml(ref source) => Some(source),
+            Self::NuspecText(ref source) => Some(source),
+            Self::Open { ref source, .. }
+            | Self::NotZip { ref source, .. }
+            | Self::ReadNuspec { ref source, .. } => Some(source),
+            Self::TempDir(ref source) => Some(source),
+            Self::NuspecUtf8 { ref source, .. } => Some(source),
+            Self::InNuspec { ref source, .. } => Some(source.as_ref()),
+            Self::ApiCheckHome(ref source) => Some(source),
+            Self::ApiCheckRun(ref source) => Some(source),
+            Self::ApiCheck(ref source) => Some(source),
             Self::InvalidVersion { .. }
             | Self::NuspecEntity
             | Self::NuspecMissing(_)
@@ -281,9 +310,9 @@ fn nuget_parse_nuspec(xml: &str) -> Result<(String, String), NugetError> {
         }
     }
     let one = |name: &'static str, values: Vec<String>| -> Result<String, NugetError> {
-        match values.as_slice() {
+        match *values.as_slice() {
             [] => Err(NugetError::NuspecMissing(name)),
-            [value] => {
+            [ref value] => {
                 let value_owned = value.trim().to_owned();
                 if value_owned.is_empty() {
                     Err(NugetError::NuspecEmpty(name))
@@ -302,9 +331,11 @@ fn nuget_identity_slot<'src>(
     id: &'src mut Vec<String>,
     version: &'src mut Vec<String>,
 ) -> Option<&'src mut Vec<String>> {
-    match stack {
-        [a, b, c] if a == "package" && b == "metadata" && c == "id" => Some(id),
-        [a, b, c] if a == "package" && b == "metadata" && c == "version" => Some(version),
+    match *stack {
+        [ref a, ref b, ref c] if a == "package" && b == "metadata" && c == "id" => Some(id),
+        [ref a, ref b, ref c] if a == "package" && b == "metadata" && c == "version" => {
+            Some(version)
+        }
         _ => None,
     }
 }
@@ -322,9 +353,9 @@ pub(crate) fn nuget_read_identity(nupkg: &Path) -> Result<(String, String), Nuge
         .into_iter()
         .filter(|name| !name.contains('/') && name.to_ascii_lowercase().ends_with(".nuspec"))
         .collect();
-    let name = match names.as_slice() {
+    let name = match *names.as_slice() {
         [] => return Err(NugetError::NoNuspec(nupkg.to_path_buf())),
-        [one] => one.clone(),
+        [ref one] => one.clone(),
         _ => {
             return Err(NugetError::ManyNuspecs {
                 path: nupkg.to_path_buf(),

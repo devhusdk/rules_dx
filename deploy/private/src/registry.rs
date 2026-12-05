@@ -77,15 +77,15 @@ pub(crate) enum RegistryError {
 
 impl fmt::Display for RegistryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::BadHost { registry } => {
+        match *self {
+            Self::BadHost { ref registry } => {
                 write!(f, "oci registry: want a registry host, got '{registry}'")
             }
-            Self::BadRepository { name } => {
+            Self::BadRepository { ref name } => {
                 write!(f, "oci registry: want a lowercase repository path, got '{name}'")
             }
-            Self::BadTag { tag } => write!(f, "oci registry: want a valid tag, got '{tag}'"),
-            Self::BadDigest { digest } => {
+            Self::BadTag { ref tag } => write!(f, "oci registry: want a valid tag, got '{tag}'"),
+            Self::BadDigest { ref digest } => {
                 write!(f, "oci layout: want a sha256 digest, got '{digest}'")
             }
             Self::UnsupportedChallenge => f.write_str("registry auth: unsupported challenge scheme"),
@@ -97,9 +97,9 @@ impl fmt::Display for RegistryError {
             Self::RefusedRealm => f.write_str(
                 "registry auth: refusing a token realm that is neither https nor the registry origin",
             ),
-            Self::Transport { what, source } => write!(f, "registry: {what} failed: {source}"),
+            Self::Transport { what, ref source } => write!(f, "registry: {what} failed: {source}"),
             Self::BadCredentials => f.write_str(OCI_BAD_CREDENTIALS),
-            Self::Status { what, status } => write!(f, "registry: {what} returned HTTP {status}"),
+            Self::Status { ref what, ref status } => write!(f, "registry: {what} returned HTTP {status}"),
             Self::MalformedToken { .. } => f.write_str("registry auth: malformed token response"),
             Self::NoToken => f.write_str("registry auth: token response has no token"),
             Self::NoLocation => f.write_str("registry: blob upload start returned no Location"),
@@ -110,28 +110,28 @@ impl fmt::Display for RegistryError {
             Self::WeakerScheme => {
                 f.write_str("registry: refusing an upload location on a weaker scheme")
             }
-            Self::BlobOpen { digest, source } => {
+            Self::BlobOpen { ref digest, ref source } => {
                 write!(f, "oci layout: cannot open blob {digest}: {source}")
             }
-            Self::BlobStat { digest, source } => {
+            Self::BlobStat { ref digest, ref source } => {
                 write!(f, "oci layout: cannot stat blob {digest}: {source}")
             }
-            Self::DigestMismatch { pushed, staged } => write!(
+            Self::DigestMismatch { ref pushed, ref staged } => write!(
                 f,
                 "registry: pushed manifest digest {pushed} differs from the staged {staged}"
             ),
-            Self::ReadLayout { source } => write!(f, "oci layout: {source}"),
-            Self::MalformedLayout { what, source } => {
+            Self::ReadLayout { ref source } => write!(f, "oci layout: {source}"),
+            Self::MalformedLayout { what, ref source } => {
                 write!(f, "oci layout: malformed {what}: {source}")
             }
-            Self::ManifestMismatch { digest } => {
+            Self::ManifestMismatch { ref digest } => {
                 write!(f, "oci layout: manifest blob does not match {digest}")
             }
-            Self::MediaType { media_type } => write!(
+            Self::MediaType { ref media_type } => write!(
                 f,
                 "oci layout: want an image manifest, got media type '{media_type}'"
             ),
-            Self::ManifestCount { count } => write!(
+            Self::ManifestCount { ref count } => write!(
                 f,
                 "oci layout: want exactly one manifest in index.json, got {count}"
             ),
@@ -141,11 +141,13 @@ impl fmt::Display for RegistryError {
 
 impl error::Error for RegistryError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match self {
-            Self::Transport { source, .. } => Some(source),
-            Self::MalformedToken { source } | Self::MalformedLayout { source, .. } => Some(source),
-            Self::BlobOpen { source, .. } | Self::BlobStat { source, .. } => Some(source),
-            Self::ReadLayout { source } => Some(source),
+        match *self {
+            Self::Transport { ref source, .. } => Some(source),
+            Self::MalformedToken { ref source } | Self::MalformedLayout { ref source, .. } => {
+                Some(source)
+            }
+            Self::BlobOpen { ref source, .. } | Self::BlobStat { ref source, .. } => Some(source),
+            Self::ReadLayout { ref source } => Some(source),
             Self::BadHost { .. }
             | Self::BadRepository { .. }
             | Self::BadTag { .. }
@@ -286,8 +288,14 @@ pub(crate) fn parse_challenge(header: &str) -> Result<Challenge, RegistryError> 
     let get = |key: &str| {
         params
             .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case(key))
-            .map(|(_, value)| value.clone())
+            .find(|name_row| {
+                let (ref name, _) = **name_row;
+                name.eq_ignore_ascii_case(key)
+            })
+            .map(|value_row| {
+                let (_, ref value) = *value_row;
+                value.clone()
+            })
     };
     let realm = get("realm")
         .filter(|realm| !realm.is_empty())
@@ -477,13 +485,16 @@ impl<'src> Session<'src> {
             .find(|challenge| matches!(challenge, Challenge::Bearer { .. }))
             .or_else(|| parsed.first())
             .ok_or(last_error)?;
-        let authorization = match challenge {
+        let authorization = match *challenge {
             Challenge::Basic => basic_auth(creds.user, creds.secret),
-            Challenge::Bearer { realm, service } => {
+            Challenge::Bearer {
+                ref realm,
+                ref service,
+            } => {
                 check_realm(&target.endpoint, realm)?;
                 let mut url = realm.clone();
                 url.push(if url.contains('?') { '&' } else { '?' });
-                if let Some(service_next) = service {
+                if let Some(ref service_next) = *service {
                     url.push_str(&format!("service={}&", query_escape(service_next)));
                 }
                 let scope = format!("repository:{}:pull,push", target.name);
@@ -751,7 +762,7 @@ pub(crate) fn push_layout(
         .iter()
         .map(|descriptor| staged_manifest(layout, descriptor))
         .collect::<Result<Vec<_>, _>>()?;
-    let [manifest] = manifests.as_slice() else {
+    let [ref manifest] = *manifests.as_slice() else {
         return Err(RegistryError::ManifestCount {
             count: manifests.len(),
         });

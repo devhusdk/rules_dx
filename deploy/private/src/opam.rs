@@ -61,25 +61,31 @@ impl OpamError {
 
 impl fmt::Display for OpamError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::PackageMismatch { declared, expected } => write!(
+        match *self {
+            Self::PackageMismatch {
+                ref declared,
+                ref expected,
+            } => write!(
                 f,
                 "package mismatch: opam file declares {declared}, BUILD declares {expected}"
             ),
-            Self::VersionMismatch { declared, expected } => write!(
+            Self::VersionMismatch {
+                ref declared,
+                ref expected,
+            } => write!(
                 f,
                 "version mismatch: opam file declares {declared}, BUILD declares {expected}"
             ),
-            Self::Client(source) => write!(f, "{source}"),
-            Self::Transport { message } => f.write_str(message),
+            Self::Client(ref source) => write!(f, "{source}"),
+            Self::Transport { ref message } => f.write_str(message),
             Self::Status {
-                method,
-                path,
-                status,
-                body,
+                ref method,
+                ref path,
+                ref status,
+                ref body,
             } => write!(f, "{method} {path}: HTTP {status}: {body}"),
-            Self::NoField { pointer } => write!(f, "response has no {pointer}"),
-            Self::ForkNotReady { fork } => write!(f, "fork {fork} did not become available"),
+            Self::NoField { ref pointer } => write!(f, "response has no {pointer}"),
+            Self::ForkNotReady { ref fork } => write!(f, "fork {fork} did not become available"),
         }
     }
 }
@@ -92,8 +98,8 @@ impl Error for OpamError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Client(source) => Some(source),
+        match *self {
+            Self::Client(ref source) => Some(source),
             Self::PackageMismatch { .. }
             | Self::VersionMismatch { .. }
             | Self::Transport { .. }
@@ -281,7 +287,7 @@ fn opam_live_pull_request(
         "/full_name",
     )?;
     let mut ready = false;
-    for _ in 0..30 {
+    for _ in 0_i32..30_i32 {
         if github.call("GET", &format!("/repos/{fork}"), None).is_ok() {
             ready = true;
             break;

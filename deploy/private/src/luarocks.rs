@@ -60,28 +60,34 @@ pub(crate) enum LuarocksError {
 
 impl fmt::Display for LuarocksError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NotRockspec { file_name } => write!(f, "{file_name} is not a .rockspec file"),
-            Self::Read(source) => write!(f, "{source}"),
-            Self::NoPackage { file_name } => {
+        match *self {
+            Self::NotRockspec { ref file_name } => write!(f, "{file_name} is not a .rockspec file"),
+            Self::Read(ref source) => write!(f, "{source}"),
+            Self::NoPackage { ref file_name } => {
                 write!(f, "{file_name} has no top-level package string")
             }
-            Self::NoVersion { file_name } => {
+            Self::NoVersion { ref file_name } => {
                 write!(f, "{file_name} has no top-level version string")
             }
             Self::FileName {
-                file_name,
-                package,
-                version,
+                ref file_name,
+                ref package,
+                ref version,
             } => write!(
                 f,
                 "{file_name} declares {package} {version}; the file must be named {package}-{version}.rockspec"
             ),
-            Self::PackageMismatch { actual, expected } => write!(
+            Self::PackageMismatch {
+                ref actual,
+                ref expected,
+            } => write!(
                 f,
                 "package mismatch: rockspec declares {actual}, BUILD declares {expected}"
             ),
-            Self::VersionMismatch { actual, expected } => write!(
+            Self::VersionMismatch {
+                ref actual,
+                ref expected,
+            } => write!(
                 f,
                 "version mismatch: rockspec declares {actual}, BUILD declares {expected}"
             ),
@@ -97,8 +103,8 @@ impl Error for LuarocksError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Read(source) => Some(source),
+        match *self {
+            Self::Read(ref source) => Some(source),
             Self::NotRockspec { .. }
             | Self::NoPackage { .. }
             | Self::NoVersion { .. }
@@ -364,7 +370,10 @@ mod tests {
         );
         let env = cmd
             .get_envs()
-            .find(|(name, _)| *name == "LUAROCKS_CONFIG")
+            .find(|name_row| {
+                let (ref name, _) = *name_row;
+                *name == "LUAROCKS_CONFIG"
+            })
             .and_then(|(_, value)| value)
             .unwrap();
         assert_eq!(Path::new(env), config);
@@ -501,8 +510,8 @@ mod tests {
                 || luarocks_main("demo-1.2.0-1.rockspec", "demo", "demo", "1.2.0", &argv),
             )
         };
-        assert_eq!(launch(None), 0);
+        assert_eq!(launch(None), 0_i32);
         assert!(outdir.join("demo-rock/demo-1.2.0-1.rockspec").is_file());
-        assert_eq!(launch(Some("1")), 1);
+        assert_eq!(launch(Some("1")), 1_i32);
     }
 }

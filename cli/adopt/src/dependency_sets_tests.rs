@@ -201,14 +201,14 @@ fn cabal_layout_compares_freeze_and_sidecar_versions() {
         )
     };
     let set = ResolvedSet {
-        name: "hackage".to_owned(),
-        ecosystem: Ecosystem::Cabal,
         dir: "hs".to_owned(),
-        manifests: vec!["hs/cabal.project".to_owned()],
+        ecosystem: Ecosystem::Cabal,
         locks: vec![
             "hs/cabal.project.freeze".to_owned(),
             "hs/cabal.lock.json".to_owned(),
         ],
+        manifests: vec!["hs/cabal.project".to_owned()],
+        name: "hackage".to_owned(),
         repository: None,
     };
     fs::write(root.join("hs/cabal.lock.json"), sidecar("0.3.21")).expect("sidecar");
@@ -263,11 +263,11 @@ fn cpan_workspace(lock: &str) -> (dx_test_scratch::TempDir, ResolvedSet) {
     fs::write(root.join(&state_path), CPAN_SNAPSHOT).expect("snapshot");
     fs::write(root.join(&lock_path), lock).expect("lock");
     let set = ResolvedSet {
-        name: "perl_cpan".to_owned(),
-        ecosystem: Ecosystem::Cpan,
         dir: "perl".to_owned(),
-        manifests: vec![manifest],
+        ecosystem: Ecosystem::Cpan,
         locks: vec![state_path, lock_path],
+        manifests: vec![manifest],
+        name: "perl_cpan".to_owned(),
         repository: None,
     };
     (scratch, set)
@@ -421,11 +421,11 @@ fn julia_layout_needs_both_locks_to_name_the_same_versions() {
     )
     .expect("write");
     let set = ResolvedSet {
-        name: "jl".to_owned(),
-        ecosystem: Ecosystem::Julia,
         dir: ".".to_owned(),
-        manifests: vec!["Project.toml".to_owned()],
+        ecosystem: Ecosystem::Julia,
         locks: vec!["Manifest.toml".to_owned(), "Manifest.bazel.json".to_owned()],
+        manifests: vec!["Project.toml".to_owned()],
+        name: "jl".to_owned(),
         repository: None,
     };
     check_julia_layout(&dir, &set).unwrap();
@@ -821,9 +821,9 @@ fn uv_settings_allow_project_metadata_only() {
     assert_eq!(
         error,
         DependencySetsError::UnsupportedSettings {
-            name: "frontend".to_owned(),
             detail: "apps/frontend/pyproject.toml sets [tool.uv] exclude-newer, index-url"
                 .to_owned(),
+            name: "frontend".to_owned(),
         }
     );
     let message = error.to_string();
@@ -846,8 +846,8 @@ fn uv_config_files_in_the_set_or_its_parents_are_unsupported() {
         assert_eq!(
             check_backend_settings(&workspace, &frontend),
             Err(DependencySetsError::UnsupportedSettings {
-                name: "frontend".to_owned(),
                 detail: shown.to_owned(),
+                name: "frontend".to_owned(),
             }),
             "{config}"
         );
@@ -886,8 +886,8 @@ fn parent_uv_workspaces_are_unsupported() {
         assert_eq!(
             check_backend_settings(&workspace, &frontend),
             Err(DependencySetsError::UnsupportedSettings {
-                name: "frontend".to_owned(),
                 detail: shown.to_owned(),
+                name: "frontend".to_owned(),
             }),
             "{parent}"
         );
@@ -1073,10 +1073,10 @@ fn manifests_must_carry_the_ecosystem_file_name() {
         assert_eq!(
             error,
             DependencySetsError::InvalidManifest {
+                ecosystem: Ecosystem::parse(ecosystem).expect("known").name(),
                 name: "a".to_owned(),
                 path: manifest.to_owned(),
                 want,
-                ecosystem: Ecosystem::parse(ecosystem).expect("known").name(),
             },
             "{ecosystem} {manifest}"
         );
@@ -1106,8 +1106,8 @@ fn npm_packages_allow_one_scope_and_lowercase_names() {
         assert_eq!(
             resolved,
             vec![ResolvedTarget {
-                set: ResolvedSet::of(registry.find("frontend").expect("frontend")),
                 request: Selection::Packages(vec![package.to_owned()]),
+                set: ResolvedSet::of(registry.find("frontend").expect("frontend")),
             }]
         );
     }
@@ -1166,9 +1166,9 @@ fn npm_sets_need_their_own_pnpm_lock_and_no_parent_pnpm_workspace() {
         assert_eq!(
             check_backend_settings(&workspace_3, &frontend),
             Err(DependencySetsError::UnsupportedNpmLayout {
-                name: "frontend".to_owned(),
-                dir: "apps/web".to_owned(),
                 detail: format!("{parent} makes pnpm write the parent workspace lock"),
+                dir: "apps/web".to_owned(),
+                name: "frontend".to_owned(),
             }),
             "{parent}"
         );
@@ -1203,10 +1203,10 @@ fn npm_sets_need_their_own_pnpm_lock_and_no_parent_pnpm_workspace() {
     assert_eq!(
         check_backend_settings(&workspace_6, &other),
         Err(DependencySetsError::UnsupportedNpmLayout {
-            name: "frontend".to_owned(),
-            dir: "apps/web".to_owned(),
             detail: "locks must include apps/web/pnpm-lock.yaml, apps/web/yarn.lock, or apps/web/package-lock.json"
                 .to_owned(),
+            dir: "apps/web".to_owned(),
+            name: "frontend".to_owned(),
         })
     );
     for (lock, backend) in [
@@ -1315,9 +1315,9 @@ fn pinned_sets_must_declare_the_lock_beside_their_manifest() {
         assert_eq!(
             error,
             DependencySetsError::MissingPinnedLock {
+                ecosystem: Ecosystem::parse(ecosystem).expect("known").name(),
                 name: "a".to_owned(),
                 path: want.to_owned(),
-                ecosystem: Ecosystem::parse(ecosystem).expect("known").name(),
             },
             "{ecosystem} {lock}"
         );
@@ -1352,9 +1352,9 @@ fn pinned_packages_use_the_plain_charset() {
         assert_eq!(
             resolve(&registry, &[format!("{set}:{package}")]),
             Err(DependencySetsError::InvalidPackage {
-                set: set.to_owned(),
                 package: package.to_owned(),
                 reason,
+                set: set.to_owned(),
             }),
             "{set}:{package}"
         );
@@ -1507,9 +1507,9 @@ fn cargo_sets_must_declare_cargo_lock_beside_the_manifest() {
     assert_eq!(
         check_backend_settings(&workspace, &set),
         Err(DependencySetsError::MissingPinnedLock {
+            ecosystem: "cargo",
             name: "a".to_owned(),
             path: "a/Cargo.lock".to_owned(),
-            ecosystem: "cargo",
         })
     );
 }
@@ -1529,9 +1529,9 @@ fn cargo_packages_use_the_crate_charset() {
         assert_eq!(
             resolve(&registry, &[format!("crates:{package}")]),
             Err(DependencySetsError::InvalidPackage {
-                set: "crates".to_owned(),
                 package: package.to_owned(),
                 reason: CARGO_PACKAGE_CHARSET,
+                set: "crates".to_owned(),
             }),
             "{package}"
         );
@@ -1631,9 +1631,9 @@ fn maven_packages_are_group_and_artifact() {
         assert_eq!(
             resolve(&registry, &[format!("maven:{package}")]),
             Err(DependencySetsError::InvalidPackage {
-                set: "maven".to_owned(),
                 package: package.to_owned(),
                 reason: MAVEN_PACKAGE_CHARSET,
+                set: "maven".to_owned(),
             }),
             "{package}"
         );
@@ -1794,9 +1794,9 @@ fn nuget_sets_load_with_paket_manifests() {
         assert_eq!(
             resolve(&registry, &[format!("dotnet:{package}")]),
             Err(DependencySetsError::InvalidPackage {
-                set: "dotnet".to_owned(),
                 package: package.to_owned(),
                 reason: NUGET_PACKAGE_CHARSET,
+                set: "dotnet".to_owned(),
             }),
             "{package}"
         );

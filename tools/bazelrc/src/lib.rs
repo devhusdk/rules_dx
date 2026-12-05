@@ -1,14 +1,20 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use core::fmt::Write as _;
-use std::collections::BTreeSet;
+extern crate alloc;
 
+use alloc::collections::BTreeSet;
+use core::fmt::Write as _;
+
+/// Bazel version the preset targets.
 pub const PRESET_BAZEL_VERSION: &str = env!("DX_PRESET_BAZEL_VERSION");
 
+/// Pinned Bazel binary for the preset.
 pub const PRESET_BAZEL_PIN: &str = env!("DX_PRESET_BAZEL_PIN");
 
+/// dx version the preset was rendered by.
 pub const PRESET_DX_VERSION: &str = "0.0.0";
 
+/// Path of the generated preset, relative to the workspace.
 pub const PRESET_FILE: &str = ".dx/bazelrc";
 
 const HEADER_MARKER: &str = "# Vendored Bazel execution preset -- GENERATED";
@@ -112,7 +118,7 @@ const LINUX_FLAGS: [Flag; 2] = [
     ),
 ];
 
-const BUILD_PROFILES: [Flag; 7] = [
+const BUILD_PROFILES: [Flag; 6] = [
     (
         "build --host_compilation_mode=fastbuild",
         "Build host tools without optimization so builds finish sooner.",
@@ -132,10 +138,6 @@ const BUILD_PROFILES: [Flag; 7] = [
     (
         "build:dx_build_release --host_compilation_mode=opt",
         "The dx_build_release config also optimizes host tools.",
-    ),
-    (
-        "build:dx_dev_remote --compilation_mode=fastbuild",
-        "The dx_dev_remote config builds unoptimized on remote executors.",
     ),
     (
         "build:dx_toolchain --compilation_mode=fastbuild",
@@ -395,8 +397,10 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
     ),
 ];
 
+/// Repository name used when none is given.
 pub const DEFAULT_REPO: &str = "rules_dx";
 
+/// Render the preset for the rules_dx repository.
 #[must_use]
 pub fn render(repo: &str) -> String {
     render_with(repo, None)
@@ -408,6 +412,7 @@ fn warnings_flag(repo: &str, on: bool) -> String {
 
 const WARNINGS_COMMENT: &str = "Compiler warnings fail the build.";
 
+/// Render the preset for a repository, with an optional warnings pin.
 #[must_use]
 pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
     let mut out = format!(
@@ -439,6 +444,7 @@ const CC_OFF_FLAGS: [&str; 5] = [
     "common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1",
 ];
 
+/// Render the lines that turn off C and C++ toolchains.
 #[must_use]
 pub fn render_cc_off(repo: &str) -> String {
     let mut out = String::from("\n# No family needs a C or C++ toolchain.\n");
@@ -449,6 +455,7 @@ pub fn render_cc_off(repo: &str) -> String {
     out
 }
 
+/// Read the warnings-as-errors pin from rendered text.
 #[must_use]
 pub fn warnings_as_errors(text: &str) -> Option<bool> {
     normalized(text).lines().find_map(|line| {
@@ -458,6 +465,7 @@ pub fn warnings_as_errors(text: &str) -> Option<bool> {
     })
 }
 
+/// The import line that loads the preset.
 #[must_use]
 pub fn import_line() -> String {
     format!("try-import %workspace%/{PRESET_FILE}")
@@ -466,6 +474,7 @@ pub fn import_line() -> String {
 const USER_BAZELRC: &str = "user.bazelrc";
 const USER_IMPORT: &str = "try-import %workspace%/user.bazelrc";
 
+/// Comment written above the preset import.
 pub const IMPORT_COMMENT: &str = "# dx Bazel preset; comment out the import to drop it.";
 
 fn normalized(text: &str) -> String {
@@ -474,6 +483,7 @@ fn normalized(text: &str) -> String {
         .replace('\r', "")
 }
 
+/// Prepend the preset import, keeping the BOM and line endings.
 #[must_use]
 pub fn prepend_import(text: &str) -> String {
     let (bom, rest) = match text.strip_prefix('\u{feff}') {
@@ -501,11 +511,15 @@ pub fn prepend_import(text: &str) -> String {
     out
 }
 
+/// State of the preset import in bazelrc text.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ImportState {
-    Active,
-    CommentedOut,
+    /// The preset import is missing.
     Absent,
+    /// The preset import is active.
+    Active,
+    /// The preset import is commented out.
+    CommentedOut,
 }
 
 fn unquote(word: &str) -> &str {
@@ -522,6 +536,7 @@ fn joined_lines(text: &str) -> String {
         .replace("\\\n", "")
 }
 
+/// Workspace-relative path of an import line, if it is a workspace import.
 #[must_use]
 pub fn workspace_import(line: &str) -> Option<String> {
     let rest = line
@@ -536,6 +551,7 @@ pub fn workspace_import(line: &str) -> Option<String> {
         .map(|rel| rel.trim_start_matches('/').to_owned())
 }
 
+/// Workspace-relative paths of every workspace import in bazelrc text.
 #[must_use]
 pub fn bazelrc_imports(text: &str) -> Vec<String> {
     joined_lines(text)
@@ -544,6 +560,7 @@ pub fn bazelrc_imports(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// State of the preset import in bazelrc text.
 #[must_use]
 pub fn import_state(text: &str) -> ImportState {
     let mut state = ImportState::Absent;
@@ -566,6 +583,7 @@ pub fn import_state(text: &str) -> ImportState {
     state
 }
 
+/// Flag lines of rendered text, without comments and blanks.
 #[must_use]
 pub fn rendered_flag_lines(rendered: &str) -> BTreeSet<String> {
     rendered
@@ -580,6 +598,7 @@ pub fn rendered_flag_lines(rendered: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// Flag lines the preset owns, which root files must not repeat.
 #[must_use]
 pub fn collision_lines(rendered: &str) -> BTreeSet<String> {
     let mut lines = rendered_flag_lines(rendered);
@@ -596,6 +615,7 @@ pub fn collision_lines(rendered: &str) -> BTreeSet<String> {
     lines
 }
 
+/// Owned flag lines that appear in root file content.
 #[must_use]
 pub fn owned_collisions_in_content(root_content: &str, rendered: &str) -> Vec<String> {
     let owned = collision_lines(rendered);
@@ -618,8 +638,10 @@ pub fn owned_collisions_in_content(root_content: &str, rendered: &str) -> Vec<St
     collisions
 }
 
+/// Errors from preset updates.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PresetError {
+    /// Root file repeats preset lines.
     OwnedCollision { lines: String },
 }
 
@@ -660,12 +682,12 @@ mod tests {
     }
 
     fn option_value(option: &str) -> (&str, &str) {
-        let option = option.trim_start_matches('-');
-        match option.split_once('=') {
+        let trimmed = option.trim_start_matches('-');
+        match trimmed.split_once('=') {
             Some((name, value)) => (name, value),
-            None => match option.strip_prefix("no") {
+            None => match trimmed.strip_prefix("no") {
                 Some(name) => (name, "false"),
-                None => (option, "true"),
+                None => (trimmed, "true"),
             },
         }
     }
@@ -812,6 +834,76 @@ mod tests {
             !rendered.contains("circuit_breaker"),
             "the preset sets a circuit breaker flag:\n{rendered}"
         );
+    }
+
+    const EXECUTOR_OPTIONS: [&str; 5] = [
+        "remote_executor",
+        "remote_default_exec_properties",
+        "remote_default_platform_property",
+        "remote_exec_header",
+        "remote_execution_priority",
+    ];
+
+    fn is_strategy_option(name: &str) -> bool {
+        name == "strategy" || name == "strategy_regexp" || name.ends_with("_strategy")
+    }
+
+    fn executor_settings(rc: &str) -> Vec<String> {
+        let mut found = Vec::new();
+        for line in joined_lines(rc).lines() {
+            let words: Vec<&str> = line
+                .split('#')
+                .next()
+                .unwrap_or_default()
+                .split_whitespace()
+                .map(unquote)
+                .collect();
+            let Some((&command, options)) = words.split_first() else {
+                continue;
+            };
+            if matches!(command, "import" | "try-import") {
+                continue;
+            }
+            if command.split_once(':').is_some_and(|(_, config)| config == "rbe") {
+                found.push(format!("config rbe: {line}"));
+            }
+            for option in options.iter().filter(|word| word.starts_with("--")) {
+                let (name, value) = option_value(option);
+                let remote_strategy =
+                    is_strategy_option(name) && value
+                        .split(',')
+                        .any(|part| part.rsplit('=').next() == Some("remote"));
+                let remote_config = name == "config" && value == "rbe";
+                if EXECUTOR_OPTIONS.contains(&name) || remote_strategy || remote_config {
+                    found.push(line.to_owned());
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn the_rc_parse_finds_remote_executors() {
+        let rc = "common:rbe --remote_executor=grpcs://x\n\
+                  build --remote_default_exec_properties=OSFamily=Linux\n\
+                  test --strategy=TestRunner=remote,local\n\
+                  build --spawn_strategy=remote \\\n  --config=rbe\n\
+                  # build --remote_executor=grpcs://y\n\
+                  build --remote_cache=grpcs://x --noremote_upload_local_results\n\
+                  build --spawn_strategy=worker,sandboxed,local\n";
+        assert_eq!(executor_settings(rc).len(), 6, "{:?}", executor_settings(rc));
+    }
+
+    #[test]
+    fn no_rc_the_preset_writes_or_the_repo_uses_defines_a_remote_executor() {
+        let mut rendered = vec![render(DEFAULT_REPO), render_cc_off(DEFAULT_REPO)];
+        for warnings in [true, false] {
+            rendered.push(render_with(DEFAULT_REPO, Some(warnings)));
+        }
+        rendered.push(include_str!("../../../.bazelrc").to_owned());
+        for rc in rendered {
+            assert_eq!(executor_settings(&rc), Vec::<String>::new());
+        }
     }
 
     #[test]

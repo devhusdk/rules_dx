@@ -14,8 +14,8 @@ use core::str::FromStr;
 pub fn clover_to_lcov(xml: &str) -> Result<String, LcovError> {
     let mut files: BTreeMap<String, BTreeMap<u32, u64>> = BTreeMap::new();
     let mut current: Option<String> = None;
-    for tag in tags(xml) {
-        let tag = tag.map_err(|end| clover_error(&format!("unterminated {}", end.0)))?;
+    for item in tags(xml) {
+        let tag = item.map_err(|end| clover_error(&format!("unterminated {}", end.0)))?;
         let attrs = tag.attrs;
         match tag.name {
             "file" => {
@@ -52,12 +52,22 @@ pub fn clover_to_lcov(xml: &str) -> Result<String, LcovError> {
     }
     let mut out = String::new();
     for (path, lines) in &files {
-        out.push_str(&format!("SF:{path}\n"));
+        out.push_str("SF:");
+        out.push_str(path);
+        out.push('\n');
         for (num, count) in lines {
-            out.push_str(&format!("DA:{num},{count}\n"));
+            out.push_str("DA:");
+            out.push_str(&num.to_string());
+            out.push(',');
+            out.push_str(&count.to_string());
+            out.push('\n');
         }
         let hit = lines.values().filter(|count| **count > 0).count();
-        out.push_str(&format!("LF:{}\nLH:{hit}\nend_of_record\n", lines.len()));
+        out.push_str("LF:");
+        out.push_str(&lines.len().to_string());
+        out.push_str("\nLH:");
+        out.push_str(&hit.to_string());
+        out.push_str("\nend_of_record\n");
     }
     Ok(out)
 }

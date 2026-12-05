@@ -125,8 +125,8 @@ pub fn parse_terraform_init(
     {
         let value: serde_json::Value =
             serde_json::from_str(line).map_err(|err| ParseError::Json {
-                tool: TOOL,
                 detail: format!("init -json line is not JSON ({err})"),
+                tool: TOOL,
             })?;
         if value.get("type").and_then(serde_json::Value::as_str) != Some("diagnostic") {
             continue;
@@ -141,10 +141,7 @@ pub fn parse_terraform_init(
                 }
             }
             Diagnostic::Unlocated { error: true, text } => unlocated.push(text),
-            Diagnostic::Unlocated {
-                error: false,
-                text: _,
-            } => {}
+            Diagnostic::Unlocated { error: false, .. } => {}
         }
     }
     match code {
@@ -179,8 +176,8 @@ pub fn parse_terraform_validate(
 ) -> Result<Vec<FileFinding>, ParseError> {
     let report: serde_json::Value =
         serde_json::from_str(as_text(TOOL, stdout)?.trim()).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: format!("stdout must be one JSON object ({err})"),
+            tool: TOOL,
         })?;
     let version = report
         .get("format_version")
@@ -230,10 +227,7 @@ pub fn parse_terraform_validate(
                     format!("validate failed outside any file: {}", clip(&text)),
                 ));
             }
-            Diagnostic::Unlocated {
-                error: false,
-                text: _,
-            } => {}
+            Diagnostic::Unlocated { error: false, .. } => {}
         }
     }
     if errors != error_count {
@@ -331,7 +325,7 @@ mod tests {
         let out = validate_json(false, 1, &diag("error", "bad", Some("nope.tf")));
         assert!(matches!(
             parse_terraform_validate(out.as_bytes(), Some(1i32), dir(), KNOWN),
-            Err(ParseError::UnknownFile { tool: _, path: _ })
+            Err(ParseError::UnknownFile { .. })
         ));
     }
 
@@ -360,14 +354,14 @@ mod tests {
                 .err()
                 .is_some()
         );
-        let out = validate_json(false, 1, &diag("error", "bad", Some("main.tf")));
+        let failing = validate_json(false, 1, &diag("error", "bad", Some("main.tf")));
         assert!(
-            parse_terraform_validate(out.as_bytes(), Some(0i32), dir(), KNOWN)
+            parse_terraform_validate(failing.as_bytes(), Some(0i32), dir(), KNOWN)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_terraform_validate(out.as_bytes(), None, dir(), KNOWN)
+            parse_terraform_validate(failing.as_bytes(), None, dir(), KNOWN)
                 .err()
                 .is_some()
         );

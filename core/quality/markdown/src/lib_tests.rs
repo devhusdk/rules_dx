@@ -250,7 +250,7 @@ fn mismatched_code_span_run_skips_gracefully() {
 fn cli_files(files: &[(&str, &str)]) -> BTreeMap<String, Vec<u8>> {
     files
         .iter()
-        .map(|(k, v)| ((*k).to_owned(), v.as_bytes().to_vec()))
+        .map(|&(k, v)| (k.to_owned(), v.as_bytes().to_vec()))
         .collect()
 }
 
@@ -298,8 +298,8 @@ fn cli_no_sources_is_a_no_op() {
     let files = cli_files(&[]);
     let (code, out, err) = run_harness(&files, &[]);
     assert_eq!(code, 0);
-    assert_eq!(out, [] as [std::string::String; 0]);
-    assert_eq!(err, [] as [std::string::String; 0]);
+    assert!(out.is_empty(), "{out:?}");
+    assert!(err.is_empty(), "{err:?}");
 }
 
 #[test]
@@ -307,7 +307,7 @@ fn cli_unknown_argument_fails() {
     let files = cli_files(&[]);
     let (code, out, err) = run_harness(&files, &["--bogus", "x"]);
     assert_eq!(code, 2);
-    assert_eq!(out, [] as [std::string::String; 0]);
+    assert!(out.is_empty(), "{out:?}");
     assert!(err[0].contains("unknown argument: --bogus"), "{err:?}");
 }
 
@@ -334,7 +334,7 @@ fn cli_unreadable_file_fails_closed() {
     let files = cli_files(&[]);
     let (code, out, err) = run_harness(&files, &["--source", "page.md=/exec/page.md"]);
     assert_eq!(code, 2);
-    assert_eq!(out, [] as [std::string::String; 0]);
+    assert!(out.is_empty(), "{out:?}");
     assert_eq!(err, vec!["cannot read page.md: missing fixture".to_owned()]);
 }
 
@@ -362,7 +362,7 @@ fn cli_bare_positional_is_unknown_argument() {
     for token in ["oops", "-x", "--help"] {
         let (code, out, err) = run_harness(&files, &[token]);
         assert_eq!(code, 2, "{token}");
-        assert_eq!(out, [] as [std::string::String; 0]);
+        assert!(out.is_empty(), "{out:?}");
         assert_eq!(err[0], format!("unknown argument: {token}"), "{token}");
         assert!(err[1].starts_with("usage: quality_markdown"), "{err:?}");
     }
@@ -469,14 +469,14 @@ fn cli_links_are_not_checked() {
 #[test]
 fn cli_findings_serialize_as_stable_json_lines() {
     let line = FindingLine {
-        path: "p.md",
-        line: 3,
         kind: "heading-hierarchy",
+        line: 3,
         message: "a\"b\\c\n\u{e9}\u{2713}",
+        path: "p.md",
     };
     assert_eq!(
         serde_json::to_string(&line).expect("serializes"),
-        "{\"path\":\"p.md\",\"line\":3,\"kind\":\"heading-hierarchy\",\"message\":\"a\\\"b\\\\c\\n\u{e9}\u{2713}\"}"
+        "{\"kind\":\"heading-hierarchy\",\"line\":3,\"message\":\"a\\\"b\\\\c\\n\u{e9}\u{2713}\",\"path\":\"p.md\"}"
     );
 }
 

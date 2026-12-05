@@ -19,12 +19,12 @@ const KEY_INCOMPLETE: &str = "avro.incomplete";
 pub enum ArgsError {
     /// Flag.
     Flag(FlagError),
+    /// `NoSchema`.
+    NoSchema,
     /// `NotPair`.
     /// `NotPair`.
     /// `NotPair`.
     NotPair { flag: String, value: String },
-    /// `NoSchema`.
-    NoSchema,
 }
 
 impl fmt::Display for ArgsError {
@@ -43,7 +43,7 @@ impl Error for ArgsError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Flag(error) => Some(error),
-            Self::NotPair { flag: _, value: _ } | Self::NoSchema => None,
+            Self::NotPair { .. } | Self::NoSchema => None,
         }
     }
 }
@@ -58,13 +58,8 @@ impl From<FlagError> for ArgsError {
 /// `AvroExtractError`.
 #[derive(Debug)]
 pub enum AvroExtractError {
-    /// Read.
-    Read(PathIoError),
-    /// `InvalidPackage`.
-    InvalidPackage {
-        /// Package.
-        package: String,
-    },
+    /// `InvalidIr`.
+    InvalidIr(documentation_ir::Error),
     /// `InvalidJson`.
     InvalidJson {
         /// File.
@@ -72,13 +67,18 @@ pub enum AvroExtractError {
         /// Source.
         source: serde_json::Error,
     },
+    /// `InvalidPackage`.
+    InvalidPackage {
+        /// Package.
+        package: String,
+    },
     /// `NoNamedType`.
     NoNamedType {
         /// Package.
         package: String,
     },
-    /// `InvalidIr`.
-    InvalidIr(documentation_ir::Error),
+    /// Read.
+    Read(PathIoError),
     /// Write.
     Write(WriteShardError),
 }
@@ -105,11 +105,9 @@ impl Error for AvroExtractError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
-            Self::InvalidJson { source, file: _ } => Some(source),
+            Self::InvalidJson { source, .. } => Some(source),
             Self::Write(error) => Some(error),
-            Self::InvalidPackage { package: _ }
-            | Self::NoNamedType { package: _ }
-            | Self::InvalidIr(_) => None,
+            Self::InvalidPackage { .. } | Self::NoNamedType { .. } | Self::InvalidIr(_) => None,
         }
     }
 }
@@ -117,16 +115,16 @@ impl Error for AvroExtractError {
 /// Options.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// Package.
-    pub package: String,
-    /// Out.
-    pub out: String,
-    /// Schemas.
-    pub schemas: Vec<(String, String)>,
-    /// Schema dirs.
-    pub schema_dirs: Vec<(String, String)>,
     /// Generated.
     pub generated: Vec<String>,
+    /// Out.
+    pub out: String,
+    /// Package.
+    pub package: String,
+    /// Schema dirs.
+    pub schema_dirs: Vec<(String, String)>,
+    /// Schemas.
+    pub schemas: Vec<(String, String)>,
 }
 
 /// Run process.
@@ -172,20 +170,25 @@ pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
             "--out",
         ],
     )?;
+    let package = flags.one("--package")?;
+    let out = flags.one("--out")?;
+    let schemas: Vec<(String, String)> = flags
+        .many("--schema")
+        .iter()
+        .map(|value| pair("--schema", value))
+        .collect::<Result<_, _>>()?;
+    let schema_dirs: Vec<(String, String)> = flags
+        .many("--schema-dir")
+        .iter()
+        .map(|value| pair("--schema-dir", value))
+        .collect::<Result<_, _>>()?;
+    let generated = flags.many("--generated");
     let options = Options {
-        package: flags.one("--package")?,
-        out: flags.one("--out")?,
-        schemas: flags
-            .many("--schema")
-            .iter()
-            .map(|value| pair("--schema", value))
-            .collect::<Result<_, _>>()?,
-        schema_dirs: flags
-            .many("--schema-dir")
-            .iter()
-            .map(|value| pair("--schema-dir", value))
-            .collect::<Result<_, _>>()?,
-        generated: flags.many("--generated"),
+        generated,
+        out,
+        package,
+        schema_dirs,
+        schemas,
     };
     if options.schemas.is_empty() && options.schema_dirs.is_empty() {
         return Err(ArgsError::NoSchema);
@@ -201,11 +204,11 @@ pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
 #[inline]
 pub fn run(options: &Options) -> Result<(), AvroExtractError> {
     let mut inputs: Vec<(String, String, String)> = Vec::new();
-    for (file, source) in &options.schemas {
+    for &(ref file, ref source) in &options.schemas {
         let text = path_io::read_to_string(Path::new(file)).map_err(AvroExtractError::Read)?;
         inputs.push((text, source.clone(), file.clone()));
     }
-    for (dir, source) in &options.schema_dirs {
+    for &(ref dir, ref source) in &options.schema_dirs {
         let files = path_io::read_dir(Path::new(dir)).map_err(AvroExtractError::Read)?;
         for path in files.iter().filter(|path| {
             path.extension()
@@ -273,177 +276,14 @@ fn type_text(value: &Value, enclosing: &str) -> String {
 }
 
 struct Builder<'a> {
-    package: &'a str,
-    source: String,
     generated: bool,
     lines: Vec<String>,
+    package: &'a str,
+    source: String,
     symbols: BTreeMap<String, Symbol>,
 }
 
 impl Builder<'_> {
-    fn id_of(&self, namespace: &str, simple: &str, member: Option<&str>) -> String {
-        let mut segments: Vec<&str> = namespace.split('.').filter(|s| !s.is_empty()).collect();
-        segments.push(simple);
-        if let Some(member) = member {
-            segments.push(member);
-        }
-        format!(
-            "{LANGUAGE}:{}:{}",
-            self.package,
-            segments
-                .iter()
-                .map(|s| documentation_ir::escape_id_segment(s))
-                .collect::<Vec<_>>()
-                .join(".")
-        )
-    }
-
-    fn find_line(&self, name: &str, from: u64) -> u64 {
-        let quoted = format!("\"{name}\"");
-        let start = usize::try_from(from.saturating_sub(1)).unwrap_or(usize::MAX);
-        self.lines
-            .iter()
-            .enumerate()
-            .skip(start)
-            .find(|(_, line)| line.contains("\"name\"") && line.contains(&quoted))
-            .map_or(0, |(index, _)| index as u64 + 1)
-    }
-
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "each argument is a distinct input of the call"
-    )]
-    fn push(
-        &mut self,
-        id: String,
-        display: String,
-        kind: SymbolKind,
-        signature: String,
-        doc: &str,
-        line: u64,
-        parent: Option<String>,
-        params: Vec<Param>,
-        returns: Option<Returns>,
-    ) {
-        let doc = doc.trim().to_owned();
-        let mut extensions = Vec::new();
-        if doc.is_empty() {
-            extensions.push(Extension {
-                key: KEY_INCOMPLETE.to_owned(),
-                value: b"doc".to_vec(),
-            });
-        }
-        let symbol = Symbol {
-            id: id.clone(),
-            kind: kind as i32,
-            signature_text: signature,
-            doc_markdown: doc,
-            params,
-            returns,
-            source: Some(SourceRef {
-                file: self.source.clone(),
-                line,
-                generated: self.generated,
-            }),
-            visibility: Visibility::Public as i32,
-            relations: parent.map(|parent| Relations {
-                member_of: vec![parent],
-                implements: Vec::new(),
-                reexported_as: Vec::new(),
-            }),
-            extensions,
-            display_name: display,
-            ..Symbol::default()
-        };
-        match self.symbols.get(&id) {
-            Some(existing)
-                if !existing.doc_markdown.is_empty() || symbol.doc_markdown.is_empty() => {}
-            _ => {
-                self.symbols.insert(id, symbol);
-            }
-        }
-    }
-
-    fn walk(&mut self, value: &Value, enclosing: &str) {
-        match value {
-            Value::Array(members) => {
-                for member in members {
-                    self.walk(member, enclosing);
-                }
-            }
-            Value::Object(_) => {
-                if value.get("protocol").is_some() {
-                    self.protocol(value, enclosing);
-                    return;
-                }
-                match str_of(value, "type") {
-                    "record" | "error" => self.record(value, enclosing),
-                    "enum" => self.enumeration(value, enclosing),
-                    "fixed" => self.fixed(value, enclosing),
-                    "array" => self.walk(value.get("items").unwrap_or(&Value::Null), enclosing),
-                    "map" => self.walk(value.get("values").unwrap_or(&Value::Null), enclosing),
-                    "" => self.walk(value.get("type").unwrap_or(&Value::Null), enclosing),
-                    _ => {}
-                }
-            }
-            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
-        }
-    }
-
-    fn record(&mut self, value: &Value, enclosing: &str) {
-        let (namespace, simple) = split_name(value, enclosing);
-        if simple.is_empty() {
-            return;
-        }
-        let id = self.id_of(&namespace, &simple, None);
-        let line = self.find_line(&simple, 1);
-        let keyword = if str_of(value, "type") == "error" {
-            "error"
-        } else {
-            "record"
-        };
-        self.push(
-            id.clone(),
-            full_name(&namespace, &simple),
-            SymbolKind::Class,
-            format!("{keyword} {simple}"),
-            str_of(value, "doc"),
-            line,
-            None,
-            Vec::new(),
-            None,
-        );
-        let fields = value.get("fields").and_then(Value::as_array);
-        for field in fields.into_iter().flatten() {
-            let name = str_of(field, "name");
-            if name.is_empty() {
-                continue;
-            }
-            let ty = field.get("type").unwrap_or(&Value::Null);
-            let mut signature = format!("{} {name}", type_text(ty, &namespace));
-            if let Some(default) = field.get("default") {
-                write!(signature, " = {default}").unwrap_or_default();
-            }
-            let field_line = if line == 0 {
-                0
-            } else {
-                self.find_line(name, line)
-            };
-            self.push(
-                self.id_of(&namespace, &simple, Some(name)),
-                format!("{}.{name}", full_name(&namespace, &simple)),
-                SymbolKind::Field,
-                signature,
-                str_of(field, "doc"),
-                field_line,
-                Some(id.clone()),
-                Vec::new(),
-                None,
-            );
-            self.walk(ty, &namespace);
-        }
-    }
-
     fn enumeration(&mut self, value: &Value, enclosing: &str) {
         let (namespace, simple) = split_name(value, enclosing);
         if simple.is_empty() {
@@ -478,6 +318,17 @@ impl Builder<'_> {
         }
     }
 
+    fn find_line(&self, name: &str, from: u64) -> u64 {
+        let quoted = format!("\"{name}\"");
+        let start = usize::try_from(from.saturating_sub(1)).unwrap_or(usize::MAX);
+        self.lines
+            .iter()
+            .enumerate()
+            .skip(start)
+            .find(|(_, line)| line.contains("\"name\"") && line.contains(&quoted))
+            .map_or(0, |(index, _)| index as u64 + 1)
+    }
+
     fn fixed(&mut self, value: &Value, enclosing: &str) {
         let (namespace, simple) = split_name(value, enclosing);
         if simple.is_empty() {
@@ -498,16 +349,33 @@ impl Builder<'_> {
         );
     }
 
+    fn id_of(&self, namespace: &str, simple: &str, member: Option<&str>) -> String {
+        let mut segments: Vec<&str> = namespace.split('.').filter(|s| !s.is_empty()).collect();
+        segments.push(simple);
+        if let Some(member) = member {
+            segments.push(member);
+        }
+        format!(
+            "{LANGUAGE}:{}:{}",
+            self.package,
+            segments
+                .iter()
+                .map(|s| documentation_ir::escape_id_segment(s))
+                .collect::<Vec<_>>()
+                .join(".")
+        )
+    }
+
     fn protocol(&mut self, value: &Value, enclosing: &str) {
         let name = str_of(value, "protocol");
-        let namespace = value
+        let default_namespace = value
             .get("namespace")
             .and_then(Value::as_str)
             .unwrap_or(enclosing)
             .to_owned();
         let (namespace, simple) = match name.rsplit_once('.') {
             Some((ns, simple)) => (ns.to_owned(), simple.to_owned()),
-            None => (namespace, name.to_owned()),
+            None => (default_namespace, name.to_owned()),
         };
         if simple.is_empty() {
             return;
@@ -591,6 +459,141 @@ impl Builder<'_> {
             }
         }
     }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is a distinct input of the call"
+    )]
+    fn push(
+        &mut self,
+        id: String,
+        display: String,
+        kind: SymbolKind,
+        signature: String,
+        doc: &str,
+        line: u64,
+        parent: Option<String>,
+        params: Vec<Param>,
+        returns: Option<Returns>,
+    ) {
+        let doc = doc.trim().to_owned();
+        let mut extensions = Vec::new();
+        if doc.is_empty() {
+            extensions.push(Extension {
+                key: KEY_INCOMPLETE.to_owned(),
+                value: b"doc".to_vec(),
+            });
+        }
+        let symbol = Symbol {
+            id: id.clone(),
+            kind: kind as i32,
+            signature_text: signature,
+            doc_markdown: doc,
+            params,
+            returns,
+            source: Some(SourceRef {
+                file: self.source.clone(),
+                line,
+                generated: self.generated,
+            }),
+            visibility: Visibility::Public as i32,
+            relations: parent.map(|parent| Relations {
+                member_of: vec![parent],
+                implements: Vec::new(),
+                reexported_as: Vec::new(),
+            }),
+            extensions,
+            display_name: display,
+            ..Symbol::default()
+        };
+        match self.symbols.get(&id) {
+            Some(existing)
+                if !existing.doc_markdown.is_empty() || symbol.doc_markdown.is_empty() => {}
+            _ => {
+                self.symbols.insert(id, symbol);
+            }
+        }
+    }
+
+    fn record(&mut self, value: &Value, enclosing: &str) {
+        let (namespace, simple) = split_name(value, enclosing);
+        if simple.is_empty() {
+            return;
+        }
+        let id = self.id_of(&namespace, &simple, None);
+        let line = self.find_line(&simple, 1);
+        let keyword = if str_of(value, "type") == "error" {
+            "error"
+        } else {
+            "record"
+        };
+        self.push(
+            id.clone(),
+            full_name(&namespace, &simple),
+            SymbolKind::Class,
+            format!("{keyword} {simple}"),
+            str_of(value, "doc"),
+            line,
+            None,
+            Vec::new(),
+            None,
+        );
+        let fields = value.get("fields").and_then(Value::as_array);
+        for field in fields.into_iter().flatten() {
+            let name = str_of(field, "name");
+            if name.is_empty() {
+                continue;
+            }
+            let ty = field.get("type").unwrap_or(&Value::Null);
+            let mut signature = format!("{} {name}", type_text(ty, &namespace));
+            if let Some(default) = field.get("default") {
+                write!(signature, " = {default}").unwrap_or_default();
+            }
+            let field_line = if line == 0 {
+                0
+            } else {
+                self.find_line(name, line)
+            };
+            self.push(
+                self.id_of(&namespace, &simple, Some(name)),
+                format!("{}.{name}", full_name(&namespace, &simple)),
+                SymbolKind::Field,
+                signature,
+                str_of(field, "doc"),
+                field_line,
+                Some(id.clone()),
+                Vec::new(),
+                None,
+            );
+            self.walk(ty, &namespace);
+        }
+    }
+
+    fn walk(&mut self, value: &Value, enclosing: &str) {
+        match value {
+            Value::Array(members) => {
+                for member in members {
+                    self.walk(member, enclosing);
+                }
+            }
+            Value::Object(_) => {
+                if value.get("protocol").is_some() {
+                    self.protocol(value, enclosing);
+                    return;
+                }
+                match str_of(value, "type") {
+                    "record" | "error" => self.record(value, enclosing),
+                    "enum" => self.enumeration(value, enclosing),
+                    "fixed" => self.fixed(value, enclosing),
+                    "array" => self.walk(value.get("items").unwrap_or(&Value::Null), enclosing),
+                    "map" => self.walk(value.get("values").unwrap_or(&Value::Null), enclosing),
+                    "" => self.walk(value.get("type").unwrap_or(&Value::Null), enclosing),
+                    _ => {}
+                }
+            }
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+        }
+    }
 }
 
 /// Convert.
@@ -610,11 +613,11 @@ pub fn convert(
         });
     }
     let mut symbols: BTreeMap<String, Symbol> = BTreeMap::new();
-    for (text, source, file) in inputs {
+    for &(ref text, ref source, ref file) in inputs {
         let value: Value =
-            serde_json::from_str(text).map_err(|source| AvroExtractError::InvalidJson {
+            serde_json::from_str(text).map_err(|error| AvroExtractError::InvalidJson {
                 file: file.clone(),
-                source,
+                source: error,
             })?;
         let own_text = file == source
             || Path::new(source)
@@ -624,14 +627,14 @@ pub fn convert(
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("avpr"));
         let mut builder = Builder {
-            package,
-            source: source.clone(),
             generated: options.generated.contains(source),
             lines: if own_text {
                 text.lines().map(str::to_owned).collect()
             } else {
                 Vec::new()
             },
+            package,
+            source: source.clone(),
             symbols: BTreeMap::new(),
         };
         builder.walk(&value, "");

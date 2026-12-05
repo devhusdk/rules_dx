@@ -1,3 +1,4 @@
+use quality_adapter::commands;
 use quality_adapter::launch::ResolvedTool;
 use quality_adapter::parsers::biome::{parse_biome_format, parse_biome_lint};
 use quality_adapter::parsers::common::FileFinding;
@@ -11,7 +12,6 @@ use quality_adapter::parsers::stylelint::parse_stylelint;
 use quality_adapter::parsers::taplo::{parse_taplo_format_check, parse_taplo_lint};
 use quality_adapter::parsers::tombi::parse_tombi;
 use quality_adapter::parsers::vale::parse_vale;
-use quality_adapter::commands;
 
 use super::check::ToolDef;
 use super::{
@@ -41,12 +41,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .iter()
                 .map(|(workspace, absolute)| (workspace.as_str(), absolute.as_path()))
                 .collect();
-            let kinds = match call.config {
+            let kind_text = match call.config {
                 Some(path) => fs::read_to_string(path)
                     .map_err(|err| execution(tool_id, format!("read {}: {err}", path.display())))?,
                 None => MARKDOWN_CHECK_DEFAULT_KINDS.to_owned(),
             };
-            let kinds: Vec<&str> = kinds
+            let kinds: Vec<&str> = kind_text
                 .lines()
                 .filter(|line| !line.trim().is_empty())
                 .collect();
@@ -110,10 +110,10 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 for (name, path) in strs.iter().zip(refs.iter()) {
                     let single =
                         commands::taplo_format(&tool.binary, slice::from_ref(path), config, true);
-                    let out = backend.run(tool_id, tool, &single, scratch)?;
+                    let single_out = backend.run(tool_id, tool, &single, scratch)?;
                     merged.extend(parsed(
                         tool_id,
-                        parse_taplo_format_check(&out.stderr, out.code, &[*name]),
+                        parse_taplo_format_check(&single_out.stderr, single_out.code, &[*name]),
                     )?);
                 }
                 Ok(merged)

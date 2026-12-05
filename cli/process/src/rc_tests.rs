@@ -66,12 +66,10 @@ impl Machine {
     }
 }
 
-fn local_cache() -> Option<String> {
-    Some(
-        default_disk_cache(Path::new("/xdg"))
-            .to_string_lossy()
-            .into_owned(),
-    )
+fn local_cache() -> String {
+    default_disk_cache(Path::new("/xdg"))
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn gc_pair() -> [String; 2] {
@@ -84,7 +82,7 @@ fn gc_pair() -> [String; 2] {
 fn cache_and_gc() -> Vec<String> {
     let mut options = vec![format!(
         "--disk_cache={}",
-        local_cache().unwrap_or_default()
+        local_cache()
     )];
     options.extend(gc_pair());
     options
@@ -143,7 +141,7 @@ fn ci_false_and_zero_stay_local() {
             .env("BAZEL_TEST", "")
             .policy();
         assert!(policy.read_user_rc, "CI={ci:?}");
-        assert_eq!(policy.disk_cache, local_cache(), "CI={ci:?}");
+        assert_eq!(policy.disk_cache, Some(local_cache()), "CI={ci:?}");
     }
 }
 
@@ -152,7 +150,7 @@ fn local_reads_user_rc_and_shares_the_disk_cache() {
     let policy = Machine::local().policy();
     assert!(policy.read_user_rc);
     assert_eq!(policy.startup_opts(), <[&str; 0]>::default());
-    assert_eq!(policy.disk_cache, local_cache());
+    assert_eq!(policy.disk_cache, Some(local_cache()));
     assert!(policy.disk_cache_gc);
     assert_eq!(policy.gc_idle_delay_secs, None);
     assert_eq!(policy.verb_options("test", None, &[]), cache_and_gc());
@@ -249,7 +247,10 @@ fn disk_cache_forms_and_config_groups_resolve() {
 #[test]
 fn no_rc_setting_reports_the_dx_default() {
     let policy = Machine::local().policy();
-    assert_eq!(policy.bazel_disk_cache, local_cache().map(PathBuf::from));
+    assert_eq!(
+        policy.bazel_disk_cache,
+        Some(PathBuf::from(local_cache()))
+    );
     assert_eq!(RcPolicy::hermetic().bazel_disk_cache, None);
 }
 
@@ -281,7 +282,7 @@ fn comments_and_other_flags_keep_the_default() {
             "# build --disk_cache=/old\nbuild --remote_cache=grpc://c\ntry-import %workspace%/missing.bazelrc\n",
         )
         .policy();
-    assert_eq!(policy.disk_cache, local_cache());
+    assert_eq!(policy.disk_cache, Some(local_cache()));
 }
 
 #[test]
@@ -294,7 +295,7 @@ fn import_cycle_terminates() {
             "import %workspace%/a.bazelrc\nimport /ws/.bazelrc\n",
         )
         .policy();
-    assert_eq!(policy.disk_cache, local_cache());
+    assert_eq!(policy.disk_cache, Some(local_cache()));
 }
 
 #[test]
@@ -307,7 +308,7 @@ fn deep_import_chain_stops_at_the_depth_cap() {
     }
     let last = format!("/ws/{}.bazelrc", MAX_IMPORT_DEPTH + 1);
     machine = machine.file(&last, "build --disk_cache=/deep\n");
-    assert_eq!(machine.policy().disk_cache, local_cache());
+    assert_eq!(machine.policy().disk_cache, Some(local_cache()));
 }
 
 #[test]
@@ -383,19 +384,19 @@ fn configure_real_under_bazel_test_stays_hermetic() {
 
 fn local_policy() -> RcPolicy {
     RcPolicy {
-        read_user_rc: true,
-        disk_cache: Some("/c/dx/disk-cache".to_owned()),
         bazel_disk_cache: Some(PathBuf::from("/c/dx/disk-cache")),
+        contents_cache_gc: false,
+        disk_cache: Some("/c/dx/disk-cache".to_owned()),
+        disk_cache_gc: true,
+        gc_idle_delay_secs: None,
         local_cpu: VerbMask::ALL,
         local_memory: VerbMask::ALL,
-        disk_cache_gc: true,
-        contents_cache_gc: false,
-        gc_idle_delay_secs: None,
-        slot_idle_secs: None,
-        slot_heap_arg: None,
-        rc_color: RcColor::NONE,
-        remote_cache_read_only: false,
         profile_dir: None,
+        rc_color: RcColor::NONE,
+        read_user_rc: true,
+        remote_cache_read_only: false,
+        slot_heap_arg: None,
+        slot_idle_secs: None,
     }
 }
 
@@ -573,7 +574,7 @@ fn an_rc_resource_suppresses_only_that_resource() {
     for (text, want) in cases {
         let policy = Machine::local().file("/home/u/.bazelrc", text).policy();
         assert_eq!(resources(&policy), want, "{text}");
-        assert_eq!(policy.disk_cache, local_cache(), "{text}");
+        assert_eq!(policy.disk_cache, Some(local_cache()), "{text}");
     }
     let policy = Machine::local()
         .file("/ws/.bazelrc", "common --local_resources=cpu=4\n")
@@ -832,13 +833,13 @@ fn any_rc_gc_bound_drops_the_pair_and_keeps_the_cache() {
     ];
     for (path, text) in cases {
         let policy = Machine::local().file(path, text).policy();
-        assert_eq!(policy.disk_cache, local_cache(), "{path}: {text}");
+        assert_eq!(policy.disk_cache, Some(local_cache()), "{path}: {text}");
         assert!(!policy.disk_cache_gc, "{path}: {text}");
         assert_eq!(
             policy.verb_options("build", None, &[]),
             vec![format!(
                 "--disk_cache={}",
-                local_cache().unwrap_or_default()
+                local_cache()
             )],
             "{path}: {text}"
         );
@@ -880,7 +881,7 @@ fn an_rc_disk_cache_drops_the_cache_and_the_pair() {
 #[test]
 fn user_gc_or_cache_args_drop_the_pair() {
     let policy = Machine::local().policy();
-    let cache = format!("--disk_cache={}", local_cache().unwrap_or_default());
+    let cache = format!("--disk_cache={}", local_cache());
     for user in [
         &["--experimental_disk_cache_gc_max_size=40G"][..],
         &["--experimental_disk_cache_gc_max_age", "1d"],
@@ -1329,7 +1330,7 @@ fn profile_dir_gives_each_build_call_its_own_trace_and_execution_log() {
         assert_eq!(trace_path.parent(), policy.profile_dir.as_deref());
         let name = trace_path
             .file_name()
-            .and_then(|name| name.to_str())
+            .and_then(std::ffi::OsStr::to_str)
             .unwrap_or_default();
         assert!(name.ends_with(&format!("-{verb}.json.gz")), "{name}");
     }
@@ -1409,7 +1410,7 @@ fn mid_line_comment_does_not_set_a_flag() {
     let policy = Machine::local()
         .file("/ws/.bazelrc", "build --jobs=4 # --disk_cache=/x\n")
         .policy();
-    assert_eq!(policy.disk_cache, local_cache());
+    assert_eq!(policy.disk_cache, Some(local_cache()));
 }
 
 #[test]

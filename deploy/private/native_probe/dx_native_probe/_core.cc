@@ -9,6 +9,7 @@
 namespace {
 
 constexpr std::string_view kGreeting = "dx-native-probe native";
+constexpr Py_ssize_t kNoModuleState = -1;
 
 PyObject *Greet(PyObject * /*self*/, PyObject * /*unused*/) {
   // A runtime-sized copy and a throw make MSVC import vcruntime140.dll.
@@ -34,7 +35,7 @@ PyMODINIT_FUNC PyInit__core() {
       {nullptr, nullptr, 0, nullptr},
   }};
   static PyModuleDef module = {
-      PyModuleDef_HEAD_INIT, "_core", nullptr, -1, methods.data(),
+      PyModuleDef_HEAD_INIT, "_core", nullptr, kNoModuleState, methods.data(),
   };
   return PyModule_Create(&module);
 }

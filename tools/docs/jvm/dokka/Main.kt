@@ -23,6 +23,8 @@ object Main {
     private val FLAGS =
         listOf("--srcs-manifest", "--classpath-file", "--own-jars-file", "--release", "--out")
 
+    private class Failure(val exitCode: Int, message: String) : Exception(message)
+
     /** Entry point; exits 1 and writes no output when the sources cannot be documented. */
     @JvmStatic
     @Suppress("TooGenericExceptionCaught")
@@ -30,6 +32,9 @@ object Main {
         exitProcess(
             try {
                 run(args)
+            } catch (failure: Failure) {
+                System.err.println("dokka_extract: ${failure.message}")
+                failure.exitCode
             } catch (error: Exception) {
                 System.err.println("dokka_extract: ${error.message ?: error}")
                 1
@@ -38,39 +43,58 @@ object Main {
     }
 
     private fun run(args: Array<String>): Int {
+        val flags = parseFlags(args)
+        val sources = readSources(flags.getValue("--srcs-manifest"))
+        val classpath = readClasspath(flags)
+        val out = Paths.get(flags.getValue("--out"))
+        Files.deleteIfExists(out)
+        val scratch = Files.createTempDirectory("dx-dokka")
+        return try {
+            generate(sources, classpath, flags.getValue("--release"), out, scratch)
+        } finally {
+            scratch.toFile().deleteRecursively()
+        }
+    }
+
+    private fun parseFlags(args: Array<String>): Map<String, String> {
         val flags = LinkedHashMap<String, String>()
         var index = 0
         while (index < args.size) {
             if (index + 1 >= args.size) {
-                return usage("${args[index]} needs a value")
+                usage("${args[index]} needs a value")
             }
             if (args[index] !in FLAGS) {
-                return usage("unknown argument '${args[index]}'")
+                usage("unknown argument '${args[index]}'")
             }
             flags[args[index]] = args[index + 1]
             index += 2
         }
         val missing = FLAGS.filter { it !in flags }
         if (missing.isNotEmpty()) {
-            return usage("${FLAGS.joinToString(", ")} are required")
+            usage("${FLAGS.joinToString(", ")} are required")
         }
+        return flags
+    }
+
+    private fun readSources(manifest: String): List<String> {
         val sources = ArrayList<String>()
-        val manifestLines = readLines(flags.getValue("--srcs-manifest"))
-        for (line in manifestLines) {
+        for (line in readLines(manifest)) {
             if (line.isEmpty()) {
                 continue
             }
             val source = line.split('\t')[0]
             if (!Files.isRegularFile(Paths.get(source))) {
-                System.err.println("dokka_extract: missing source $source")
-                return 1
+                throw Failure(1, "missing source $source")
             }
             sources.add(source)
         }
         if (sources.isEmpty()) {
-            System.err.println("dokka_extract: the srcs manifest lists no sources")
-            return 1
+            throw Failure(1, "the srcs manifest lists no sources")
         }
+        return sources
+    }
+
+    private fun readClasspath(flags: Map<String, String>): List<File> {
         val ownJars = readLines(flags.getValue("--own-jars-file")).toSet()
         val classpath = ArrayList<File>()
         // The classpath file lists every jar once in build order; sorting keeps the output stable.
@@ -80,22 +104,13 @@ object Main {
                 continue
             }
             if (!Files.exists(Paths.get(line))) {
-                System.err.println("dokka_extract: missing classpath entry $line")
-                return 1
+                throw Failure(1, "missing classpath entry $line")
             }
             classpath.add(File(line).absoluteFile)
         }
-        val out = Paths.get(flags.getValue("--out"))
-        Files.deleteIfExists(out)
-        val scratch = Files.createTempDirectory("dx-dokka")
-        try {
-            return generate(sources, classpath, flags.getValue("--release"), out, scratch)
-        } finally {
-            scratch.toFile().deleteRecursively()
-        }
+        return classpath
     }
 
-    @Suppress("TooGenericExceptionCaught")
     private fun generate(
         sources: List<String>,
         classpath: List<File>,
@@ -126,6 +141,12 @@ object Main {
             )
         val logger = Logger()
         Job.files = SourceMap(sources)
+        val written = document(configuration, logger) && writeRecord(out, logger)
+        return if (written) 0 else 1
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun document(configuration: DokkaConfigurationImpl, logger: Logger): Boolean {
         try {
             DokkaGenerator(configuration, logger).generate()
         } catch (error: Throwable) {
@@ -136,28 +157,31 @@ object Main {
                 cause.stackTrace.take(STACK_LINES).forEach { System.err.println("    at $it") }
                 cause = cause.cause
             }
-            return 1
+            return false
         }
+        return true
+    }
+
+    private fun writeRecord(out: Path, logger: Logger): Boolean {
         val symbols = Job.symbols
         if (logger.errorsCount > 0 || Job.problems.isNotEmpty() || symbols == null) {
             Job.problems.forEach { System.err.println("dokka_extract: $it") }
             System.err.println("dokka_extract: the sources could not be documented")
-            return 1
+            return false
         }
         ApiRecordWriter.write(out, "kotlin", "dokka", TOOL_VERSION, symbols)
-        return 0
+        return true
     }
 
     private fun readLines(path: String): List<String> =
         Files.readAllLines(Paths.get(path), StandardCharsets.UTF_8)
 
-    private fun usage(message: String): Int {
-        System.err.println(
-            "dokka_extract: $message\nusage: dokka_extract --srcs-manifest FILE --classpath-file FILE" +
-                " --own-jars-file FILE --release N --out FILE"
+    private fun usage(message: String): Nothing =
+        throw Failure(
+            2,
+            "$message\nusage: dokka_extract --srcs-manifest FILE --classpath-file FILE" +
+                " --own-jars-file FILE --release N --out FILE",
         )
-        return 2
-    }
 
     /** Collects Dokka's messages; warnings and errors go to stderr, errors fail the run. */
     private class Logger : DokkaLogger {

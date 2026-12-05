@@ -59,7 +59,6 @@ ide_acquisition_test(
     size = "small",
     binary = "//rust/private/ide:rust_analyzer_tool",
     expected = "rust-analyzer",
-    tags = ["no-remote-exec"],
     version_args = ["--version"],
 )
 

@@ -18,16 +18,16 @@ static VERSION_STOPPED: AtomicI32 = AtomicI32::new(0);
 fn runner() -> BinaryRunner {
     BinaryRunner {
         inherit_stdout: false,
-        stop: || None,
         on_stop: |_| {}, // LCOV_EXCL_LINE - reason: the stop hook is never called by these tests, issue: 8104
+        stop: || None,
     }
 }
 
 fn cancelling() -> BinaryRunner {
     BinaryRunner {
         inherit_stdout: false,
-        stop: || Some(15i32),
         on_stop: |signo| STOPPED.store(signo, Ordering::SeqCst),
+        stop: || Some(15i32),
     }
 }
 
@@ -229,8 +229,8 @@ fn a_stopped_version_probe_reports_through_on_stop() {
     let tool = PathBuf::from(&probe_argv(&[])[0]);
     let stopping = BinaryRunner {
         inherit_stdout: false,
-        stop: || Some(15i32),
         on_stop: |signo| VERSION_STOPPED.store(signo, Ordering::SeqCst),
+        stop: || Some(15i32),
     };
     assert_eq!(stopping.tool_version(&tool), None);
     assert_eq!(VERSION_STOPPED.load(Ordering::SeqCst), 15i32);

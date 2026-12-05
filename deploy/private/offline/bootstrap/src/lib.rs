@@ -137,6 +137,11 @@ impl Error for BootstrapError {
     }
 
     #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Create(_, ref source)

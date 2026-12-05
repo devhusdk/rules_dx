@@ -150,7 +150,6 @@ rust_test(
     },
     tags = [
         "no-coverage",
-        "no-remote-exec",
         "resources:cpu:2",
         "resources:memory:2048",
     ],

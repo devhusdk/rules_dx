@@ -30,8 +30,8 @@ pub fn parse_container_structure_test(
     }
     let report: serde_json::Value =
         serde_json::from_str(as_text(TOOL, stdout)?.trim()).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     let results = report
         .get("Results")
@@ -53,7 +53,7 @@ pub fn parse_container_structure_test(
             continue;
         }
         let errors: Vec<&str> = match result.get("Errors") {
-            None | Some(serde_json::Value::Null) => Vec::new(),
+            None | Some(&serde_json::Value::Null) => Vec::new(),
             Some(list) => list
                 .as_array()
                 .ok_or_else(|| ParseError::shape(TOOL, "Errors is not an array"))?

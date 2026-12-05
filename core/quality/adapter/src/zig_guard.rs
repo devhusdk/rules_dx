@@ -11,23 +11,23 @@ const SAFETY: &str = "SAFETY:";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
-    Word,
     Builtin,
-    Text,
     Punct,
+    Text,
+    Word,
 }
 
 struct Token<'a> {
-    kind: Kind,
-    text: &'a str,
-    line: u64,
     column: u64,
+    kind: Kind,
+    line: u64,
+    text: &'a str,
 }
 
 struct Lexed<'a> {
-    tokens: Vec<Token<'a>>,
-    comments: BTreeMap<u64, &'a str>,
     code_lines: BTreeSet<u64>,
+    comments: BTreeMap<u64, &'a str>,
+    tokens: Vec<Token<'a>>,
 }
 
 const TYPE_KEYWORDS: &[&str] = &["error", "struct", "enum", "union", "opaque"];
@@ -52,12 +52,13 @@ const BLOCK_KEYWORDS: &[&str] = &[
 ];
 
 struct Frame {
-    start: u64,
-    header_fn: bool,
-    expression: bool,
     continues: bool,
+    expression: bool,
+    header_fn: bool,
+    start: u64,
 }
 
+/// Lists zig code that drops errors, panics on unfinished code, or casts without a SAFETY note.
 #[must_use]
 pub fn zig_guard(file: &str, source: &str) -> Vec<FileFinding> {
     let lexed = lex(source);
@@ -118,10 +119,10 @@ pub fn zig_guard(file: &str, source: &str) -> Vec<FileFinding> {
                     head.is_some_and(|h| h.kind == Kind::Word && TYPE_KEYWORDS.contains(&h.text));
                 let in_header = statement_fn && !opens_fn_body(head);
                 frames.push(Frame {
-                    start,
-                    header_fn: statement_fn,
-                    expression,
                     continues: expression || opens_type || in_header || !parens.is_empty(),
+                    expression,
+                    header_fn: statement_fn,
+                    start,
                 });
                 if test_pending {
                     test_depth = Some(frames.len());
@@ -148,8 +149,8 @@ pub fn zig_guard(file: &str, source: &str) -> Vec<FileFinding> {
     out
 }
 
-fn catch_rule(rest: &[Token<'_>]) -> Option<(&'static str, String)> {
-    let mut rest = rest;
+fn catch_rule(tokens: &[Token<'_>]) -> Option<(&'static str, String)> {
+    let mut rest = tokens;
     if is_punct(rest.first(), "|") {
         let close = rest.iter().skip(1).position(|t| is_punct(Some(t), "|"))?;
         rest = rest.get(close + 2..)?;
@@ -223,15 +224,15 @@ fn opens_expression(head: Option<&Token<'_>>, header_fn: bool) -> bool {
 }
 
 struct StdNames<'a> {
-    std: BTreeSet<&'a str>,
     debug: BTreeSet<&'a str>,
+    std: BTreeSet<&'a str>,
 }
 
 impl<'a> StdNames<'a> {
     fn collect(tokens: &[Token<'a>]) -> Self {
         let mut names = StdNames {
-            std: BTreeSet::from(["std"]),
             debug: BTreeSet::new(),
+            std: BTreeSet::from(["std"]),
         };
         for want_debug in [false, true] {
             for (i, token) in tokens.iter().enumerate() {
@@ -262,21 +263,6 @@ impl<'a> StdNames<'a> {
         names
     }
 
-    fn std_len(&self, tokens: &[Token<'_>]) -> Option<usize> {
-        let first = tokens.first()?;
-        if first.kind == Kind::Word && self.std.contains(first.text) {
-            return Some(1);
-        }
-        let import = first.kind == Kind::Builtin
-            && first.text == "@import"
-            && is_punct(tokens.get(1), "(")
-            && tokens
-                .get(2)
-                .is_some_and(|t| t.kind == Kind::Text && t.text == "\"std\"")
-            && is_punct(tokens.get(3), ")");
-        import.then_some(4)
-    }
-
     fn debug_len(&self, tokens: &[Token<'_>]) -> Option<usize> {
         let first = tokens.first()?;
         if first.kind == Kind::Word && self.debug.contains(first.text) {
@@ -295,6 +281,21 @@ impl<'a> StdNames<'a> {
         let rest = tokens.get(i..).unwrap_or_default();
         self.debug_len(rest)
             .is_some_and(|n| is_punct(rest.get(n), ".") && is_word(rest.get(n + 1), "print"))
+    }
+
+    fn std_len(&self, tokens: &[Token<'_>]) -> Option<usize> {
+        let first = tokens.first()?;
+        if first.kind == Kind::Word && self.std.contains(first.text) {
+            return Some(1);
+        }
+        let import = first.kind == Kind::Builtin
+            && first.text == "@import"
+            && is_punct(tokens.get(1), "(")
+            && tokens
+                .get(2)
+                .is_some_and(|t| t.kind == Kind::Text && t.text == "\"std\"")
+            && is_punct(tokens.get(3), ")");
+        import.then_some(4)
     }
 }
 
@@ -403,17 +404,17 @@ fn lex(source: &str) -> Lexed<'_> {
             }
         };
         tokens.push(Token {
-            kind,
-            text: source.get(start..i).unwrap_or_default(),
-            line,
             column: u64::try_from(start - line_start).unwrap_or(u64::MAX) + 1,
+            kind,
+            line,
+            text: source.get(start..i).unwrap_or_default(),
         });
     }
     let code_lines = tokens.iter().map(|t| t.line).collect();
     Lexed {
-        tokens,
-        comments,
         code_lines,
+        comments,
+        tokens,
     }
 }
 
@@ -442,7 +443,7 @@ fn line_end(bytes: &[u8], from: usize) -> usize {
 fn quoted_end(bytes: &[u8], open: usize, quote: u8) -> usize {
     let mut j = open + 1;
     loop {
-        match bytes.get(j) {
+        match bytes.get(j).copied() {
             None | Some(b'\n') => return j,
             Some(b'\\') => {
                 j += 1;
@@ -450,7 +451,7 @@ fn quoted_end(bytes: &[u8], open: usize, quote: u8) -> usize {
                     j += 1;
                 }
             }
-            Some(b) if *b == quote => return j + 1,
+            Some(b) if b == quote => return j + 1,
             Some(_) => j += 1,
         }
     }
@@ -475,7 +476,7 @@ mod tests {
 
     fn hits(want: &[(&str, u64, u64)]) -> Vec<(String, u64, u64)> {
         want.iter()
-            .map(|(rule, line, column)| ((*rule).to_owned(), *line, *column))
+            .map(|&(rule, line, column)| (rule.to_owned(), line, column))
             .collect()
     }
 

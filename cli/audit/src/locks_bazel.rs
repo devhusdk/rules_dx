@@ -1,6 +1,6 @@
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
 use dx_error::DxError;
-use std::collections::{BTreeMap, BTreeSet};
 
 use dx_module_bazel::{Call, ModuleFile, Value};
 
@@ -42,7 +42,7 @@ impl BazelSource {
     #[must_use]
     /// Views as str.
     #[inline]
-    pub fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::Registry => "registry",
             Self::ArchiveOverride => "archive_override",
@@ -128,6 +128,10 @@ struct Override {
 }
 
 /// Parse bazel inputs.
+///
+/// # Errors
+///
+/// Returns an error when the module or lock text is invalid.
 #[inline]
 pub fn parse_bazel_inputs(
     module_text: &str,
@@ -155,12 +159,12 @@ pub fn parse_bazel_inputs(
             )));
         }
         out.push(BazelInput {
-            name: pick.name.clone(),
-            version: pick.version.clone(),
-            source: BazelSource::Registry,
-            origin: pick.registry.clone(),
             digest: Some(format!("source.json sha256:{}", pick.digest)),
+            name: pick.name.clone(),
+            origin: pick.registry.clone(),
             patched: overrides.get(&pick.name).is_some_and(|over| over.patched),
+            source: BazelSource::Registry,
+            version: pick.version.clone(),
         });
     }
     for (name, over) in &overrides {
@@ -168,17 +172,17 @@ pub fn parse_bazel_inputs(
             continue;
         }
         let version = match (deps.get(name), over.version.as_deref()) {
-            (_, Some(version)) => version.to_owned(),
+            (_, Some(pinned)) => pinned.to_owned(),
             (Some(dep), None) if !dep.is_empty() => dep.clone(),
             _ => over.digest.clone().unwrap_or_else(|| over.origin.clone()),
         };
         out.push(BazelInput {
-            name: name.clone(),
-            version,
-            source: over.source,
-            origin: over.origin.clone(),
             digest: over.digest.clone(),
+            name: name.clone(),
+            origin: over.origin.clone(),
             patched: over.patched,
+            source: over.source,
+            version,
         });
     }
     for (name, dep_version) in &deps {
@@ -214,7 +218,7 @@ pub fn parse_bazel_inputs(
     out.extend(extension_inputs(&lock)?);
     out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
     for pair in out.windows(2) {
-        if let [first, second] = pair
+        if let &[ref first, ref second] = pair
             && first.name == second.name
             && first.version == second.version
         {
@@ -234,7 +238,7 @@ pub fn parse_bazel_inputs(
 fn unrecorded_extensions(modules: &[ModuleFile], lock: &serde_json::Value) -> Vec<String> {
     let keys: Vec<&str> = lock
         .get("moduleExtensions")
-        .and_then(|json| json.as_object())
+        .and_then(serde_json::Value::as_object)
         .map(|map| map.keys().map(String::as_str).collect())
         .unwrap_or_default();
     let mut out: Vec<String> = Vec::new();
@@ -257,11 +261,7 @@ fn unrecorded_extensions(modules: &[ModuleFile], lock: &serde_json::Value) -> Ve
                 continue;
             };
             let repo_trimmed = repo.trim_start_matches('@');
-            let want = if repo_trimmed.is_empty() {
-                None
-            } else {
-                Some(module_of(repo_trimmed))
-            };
+            let want = (!repo_trimmed.is_empty()).then(|| module_of(repo_trimmed));
             let tail = format!("//{path}%{name}");
             let recorded = keys.iter().any(|key| {
                 let key_stripped = key.strip_prefix("@@").unwrap_or(key);
@@ -274,10 +274,10 @@ fn unrecorded_extensions(modules: &[ModuleFile], lock: &serde_json::Value) -> Ve
                 }
                 match want {
                     None => key_repo.is_empty(),
-                    Some(ref module) => {
-                        key_repo == module
+                    Some(ref wanted) => {
+                        key_repo == wanted
                             || key_repo
-                                .strip_prefix(module.as_str())
+                                .strip_prefix(wanted.as_str())
                                 .is_some_and(|rest| rest.starts_with('+'))
                     }
                 }
@@ -304,7 +304,7 @@ fn selected_modules(root: &serde_json::Value) -> Result<Vec<Selected>, DxError> 
     }
     let Some(hashes) = root
         .get("registryFileHashes")
-        .and_then(|json| json.as_object())
+        .and_then(serde_json::Value::as_object)
     else {
         return Err(DxError::failure(
             "invalid MODULE.bazel.lock: missing registryFileHashes",
@@ -340,10 +340,10 @@ fn selected_modules(root: &serde_json::Value) -> Result<Vec<Selected>, DxError> 
                 ))
             })?;
         out.push(Selected {
-            name: name.to_owned(),
-            version: version.to_owned(),
-            registry: registry.to_owned(),
             digest: digest.to_owned(),
+            name: name.to_owned(),
+            registry: registry.to_owned(),
+            version: version.to_owned(),
         });
     }
     out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
@@ -353,7 +353,7 @@ fn selected_modules(root: &serde_json::Value) -> Result<Vec<Selected>, DxError> 
 fn literal<'a>(call: &'a Call, key: &str) -> Result<Option<&'a str>, DxError> {
     match call.arg(key) {
         None => Ok(None),
-        Some(Value::Str(text)) => Ok(Some(text.value.as_str())),
+        Some(&Value::Str(ref text)) => Ok(Some(text.value.as_str())),
         Some(_) => Err(DxError::failure(format!(
             "{} at MODULE.bazel line {} has a computed {key}; write it as a string literal",
             call.name, call.line
@@ -384,11 +384,11 @@ fn module_overrides(calls: &[&Call]) -> Result<BTreeMap<String, Override>, DxErr
             "archive_override" => {
                 let origin = first_url(call)?;
                 Override {
+                    digest: Some(digest_of(call)?),
+                    origin,
+                    patched,
                     source: BazelSource::ArchiveOverride,
                     version: None,
-                    origin,
-                    digest: Some(digest_of(call)?),
-                    patched,
                 }
             }
             "git_override" => {
@@ -400,21 +400,24 @@ fn module_overrides(calls: &[&Call]) -> Result<BTreeMap<String, Override>, DxErr
                     )));
                 }
                 Override {
+                    digest: Some(format!("commit:{commit}")),
+                    origin: required(call, "remote")?.to_owned(),
+                    patched,
                     source: BazelSource::GitOverride,
                     version: Some(commit.to_owned()),
-                    origin: required(call, "remote")?.to_owned(),
-                    digest: Some(format!("commit:{commit}")),
-                    patched,
                 }
             }
             "local_path_override" => Override {
+                digest: None,
+                origin: required(call, "path")?.to_owned(),
+                patched: false,
                 source: BazelSource::LocalOverride,
                 version: None,
-                origin: required(call, "path")?.to_owned(),
-                digest: None,
-                patched: false,
             },
             name_kind => Override {
+                digest: None,
+                origin: String::new(),
+                patched,
                 source: BazelSource::Registry,
                 version: if name_kind == "single_version_override" {
                     literal(call, "version")?
@@ -423,9 +426,6 @@ fn module_overrides(calls: &[&Call]) -> Result<BTreeMap<String, Override>, DxErr
                 } else {
                     None
                 },
-                origin: String::new(),
-                digest: None,
-                patched,
             },
         };
         if out.insert(name.clone(), over).is_some() {
@@ -467,7 +467,7 @@ fn first_url(call: &Call) -> Result<String, DxError> {
 fn urls_of(call: &Call) -> Result<Vec<String>, DxError> {
     let mut urls: Vec<String> = Vec::new();
     match call.arg("urls") {
-        Some(Value::List(items)) => {
+        Some(&Value::List(ref items)) => {
             for item in items {
                 let computed = || {
                     DxError::failure(format!(
@@ -477,12 +477,13 @@ fn urls_of(call: &Call) -> Result<Vec<String>, DxError> {
                 };
                 match *item {
                     Value::Str(ref text) => urls.push(text.value.clone()),
-                    Value::List(_) | Value::Dict(_) | Value::Ident(_) => return Err(computed()),
-                    Value::Computed { line: _line } => return Err(computed()),
+                    Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. } => {
+                        return Err(computed());
+                    }
                 }
             }
         }
-        Some(Value::Str(text)) => urls.push(text.value.clone()),
+        Some(&Value::Str(ref text)) => urls.push(text.value.clone()),
         Some(_) => {
             return Err(DxError::failure(format!(
                 "{} at MODULE.bazel line {} has computed urls",
@@ -519,16 +520,16 @@ fn checked_digest(
     integrity: Option<&str>,
     label: &str,
 ) -> Result<Option<String>, DxError> {
-    if let Some(integrity) = integrity.filter(|text| !text.is_empty()) {
+    if let Some(value) = integrity.filter(|text| !text.is_empty()) {
         let valid = ["sha256-", "sha384-", "sha512-"]
             .iter()
-            .any(|prefix| integrity.starts_with(prefix) && integrity.len() > prefix.len());
+            .any(|prefix| value.starts_with(prefix) && value.len() > prefix.len());
         if !valid {
             return Err(DxError::failure(format!(
                 "{label} has an integrity that is not sha256-, sha384-, or sha512-"
             )));
         }
-        return Ok(Some(integrity.to_owned()));
+        return Ok(Some(value.to_owned()));
     }
     if let Some(sha) = sha256.filter(|text| !text.is_empty()) {
         if !is_sha256_hex(sha) {
@@ -545,7 +546,7 @@ fn download_inputs(module: &ModuleFile) -> Result<Vec<BazelInput>, DxError> {
     let mut http: BTreeSet<&str> = BTreeSet::new();
     let mut custom: BTreeMap<&str, (&str, &str)> = BTreeMap::new();
     for call in module.calls_named("use_repo_rule") {
-        let (Some(Value::Str(file)), Some(Value::Str(rule))) = (
+        let (Some(&Value::Str(ref file)), Some(&Value::Str(ref rule))) = (
             call.positional
                 .first()
                 .or_else(|| call.arg("repo_rule_bzl_file")),
@@ -578,14 +579,14 @@ fn download_inputs(module: &ModuleFile) -> Result<Vec<BazelInput>, DxError> {
             let origin = first_url(call)?;
             let digest = digest_of(call)?;
             out.push(BazelInput {
+                digest: Some(digest.clone()),
                 name,
-                version: digest.clone(),
-                source: BazelSource::HttpArchive,
                 origin,
-                digest: Some(digest),
                 patched: !call.str_list("patches").is_empty(),
+                source: BazelSource::HttpArchive,
+                version: digest,
             });
-        } else if let Some((file, rule)) = custom.get(call.name.as_str()) {
+        } else if let Some(&(file, rule)) = custom.get(call.name.as_str()) {
             out.push(repo_rule_input(call, file, rule)?);
         }
     }
@@ -597,8 +598,8 @@ fn repo_rule_input(call: &Call, file: &str, rule: &str) -> Result<BazelInput, Dx
     let commit = call.str("commit").filter(|text| !text.is_empty());
     let sha = call.str("sha256").filter(|text| !text.is_empty());
     let digest = match (commit, sha) {
-        (Some(commit), _) => Some(format!("commit:{commit}")),
-        (None, Some(sha)) => Some(format!("sha256:{sha}")),
+        (Some(pinned), _) => Some(format!("commit:{pinned}")),
+        (None, Some(checksum)) => Some(format!("sha256:{checksum}")),
         (None, None) => None,
     };
     let version = digest
@@ -611,12 +612,12 @@ fn repo_rule_input(call: &Call, file: &str, rule: &str) -> Result<BazelInput, Dx
         .or_else(|| call.str_list("urls").first().copied())
         .map_or_else(|| format!("{file} {rule}"), str::to_owned);
     Ok(BazelInput {
-        name,
-        version,
-        source: BazelSource::RepoRule,
-        origin,
         digest,
+        name,
+        origin,
         patched: !call.str_list("patches").is_empty(),
+        source: BazelSource::RepoRule,
+        version,
     })
 }
 
@@ -638,8 +639,8 @@ fn extension_inputs(root: &serde_json::Value) -> Result<Vec<BazelInput>, DxError
                 };
                 let key = (input.name.clone(), input.version.clone());
                 match found.get(&key) {
-                    Some((_, seen)) if seen.origin == input.origin => {}
-                    Some((other, seen)) => {
+                    Some(&(_, ref seen)) if seen.origin == input.origin => {}
+                    Some(&(ref other, ref seen)) => {
                         return Err(DxError::failure(format!(
                             "invalid MODULE.bazel.lock: extensions {other} and {extension} both generate repo {repo} at {} from {} and {}",
                             input.version, seen.origin, input.origin
@@ -661,22 +662,22 @@ fn extension_input(
     spec: &serde_json::Value,
 ) -> Result<Option<BazelInput>, DxError> {
     let label = format!("{extension} {repo}");
-    let spec = lock_object(spec, &label)?;
-    let has_rule = lock_str(spec, "repoRuleId", &label)?.is_some()
-        || (lock_str(spec, "bzlFile", &label)?.is_some()
-            && lock_str(spec, "ruleClassName", &label)?.is_some());
+    let fields = lock_object(spec, &label)?;
+    let has_rule = lock_str(fields, "repoRuleId", &label)?.is_some()
+        || (lock_str(fields, "bzlFile", &label)?.is_some()
+            && lock_str(fields, "ruleClassName", &label)?.is_some());
     if !has_rule {
         return Err(DxError::failure(format!(
             "invalid MODULE.bazel.lock: {label} has no repo rule"
         )));
     }
     let empty = serde_json::Map::new();
-    let attributes = match spec.get("attributes") {
+    let attributes = match fields.get("attributes") {
         Some(value) => lock_object(value, &format!("{label} attributes"))?,
         None => &empty,
     };
     let origin = match attributes.get("urls") {
-        Some(serde_json::Value::Array(items)) => {
+        Some(&serde_json::Value::Array(ref items)) => {
             let mut first = None;
             for item in items {
                 let Some(text) = item.as_str() else {
@@ -690,7 +691,7 @@ fn extension_input(
             }
             first
         }
-        _ => lock_str(attributes, "urls", &label)?,
+        None | Some(_) => lock_str(attributes, "urls", &label)?,
     };
     let origin_or_url = match origin {
         Some(text) => Some(text),
@@ -712,22 +713,19 @@ fn extension_input(
         None => lock_str(attributes, "commit", &label)?.map(|commit| format!("commit:{commit}")),
     };
     let patched = ["patches", "remote_patches"].iter().any(|key| {
-        attributes.get(*key).is_some_and(|value| match *value {
-            serde_json::Value::Array(ref items) => !items.is_empty(),
-            serde_json::Value::Object(ref items) => !items.is_empty(),
-            serde_json::Value::Null
-            | serde_json::Value::Bool(_)
-            | serde_json::Value::Number(_)
-            | serde_json::Value::String(_) => false,
+        attributes.get(*key).is_some_and(|value| {
+            value.as_array().is_some_and(|items| !items.is_empty())
+                || value.as_object().is_some_and(|items| !items.is_empty())
         })
     });
+    let version = digest.clone().unwrap_or_else(|| "unpinned".to_owned());
     Ok(Some(BazelInput {
-        name: repo.to_owned(),
-        version: digest.clone().unwrap_or_else(|| "unpinned".to_owned()),
-        source: BazelSource::Extension,
-        origin: origin_checked.to_owned(),
         digest,
+        name: repo.to_owned(),
+        origin: origin_checked.to_owned(),
         patched,
+        source: BazelSource::Extension,
+        version,
     }))
 }
 
@@ -749,8 +747,8 @@ fn lock_str<'a>(
 ) -> Result<Option<&'a str>, DxError> {
     match object.get(key) {
         None | Some(&serde_json::Value::Null) => Ok(None),
-        Some(serde_json::Value::String(text)) => {
-            Ok(Some(text.as_str()).filter(|text| !text.is_empty()))
+        Some(&serde_json::Value::String(ref text)) => {
+            Ok(Some(text.as_str()).filter(|value| !value.is_empty()))
         }
         Some(_) => Err(DxError::failure(format!(
             "invalid MODULE.bazel.lock: {label} has a {key} that is not a string"

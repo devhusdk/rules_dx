@@ -18,8 +18,8 @@ pub fn parse_topiary(
 ) -> Result<Vec<FileFinding>, ParseError> {
     let out = as_text(TOOL, stdout)?;
     let mut dirty: Vec<&str> = Vec::new();
-    for line in out.lines() {
-        let line = line.trim_end_matches('\r');
+    for raw in out.lines() {
+        let line = raw.trim_end_matches('\r');
         if line.is_empty() {
             continue;
         }

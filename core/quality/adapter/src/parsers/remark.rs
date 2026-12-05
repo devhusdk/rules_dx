@@ -50,8 +50,8 @@ pub fn parse_remark(
 fn unformatted(stdout: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, ParseError> {
     let value: serde_json::Value =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     let entries = value
         .as_array()
@@ -60,7 +60,7 @@ fn unformatted(stdout: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, ParseE
     for entry in entries {
         let file = entry
             .get("file")
-            .and_then(|v| v.as_str())
+            .and_then(serde_json::Value::as_str)
             .ok_or_else(|| ParseError::shape(TOOL, "missing file"))?;
         let checked = known(TOOL, files, file)?;
         let formatted = entry
@@ -81,15 +81,15 @@ fn error_line(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
         .ok_or_else(|| ParseError::shape(TOOL, format!("malformed error line: {line}")))?;
     let (row, column) = row_col(position, ':')
         .ok_or_else(|| ParseError::shape(TOOL, format!("malformed location: {line}")))?;
-    let reason = reason.trim();
-    if reason.is_empty() {
+    let trimmed = reason.trim();
+    if trimmed.is_empty() {
         return Err(ParseError::shape(TOOL, format!("missing reason: {line}")));
     }
     Ok(finding(
         TOOL,
         file,
         "syntax".to_owned(),
-        reason.to_owned(),
+        trimmed.to_owned(),
         ToolSeverity::Error,
         TextPosition { line: row, column },
         ColumnEncoding::Utf16,

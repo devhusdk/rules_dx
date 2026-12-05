@@ -14,53 +14,60 @@ use dx_path::state;
 /// `HoldError`.
 #[derive(Debug, thiserror::Error)]
 pub enum HoldError {
-    /// Prune.
-    #[error(transparent)]
-    Prune(#[from] Failure),
-    /// Str.
-    /// Str.
-    /// Str.
-    #[error("generation .dx/local/{kind}/{hex} is being removed; retry after cleanup finishes")]
-    Removing { kind: &'static str, hex: String },
-    /// Lease.
-    #[error("cannot lease .dx/local/{kind}/{hex}: {reason}")]
-    Lease {
-        /// Str.
-        kind: &'static str,
-        /// Hex.
-        hex: String,
-        /// Reason.
+    /// A selected generation is not a usable directory.
+    #[error("selected generation {path:?} is not usable: {reason}", path = path.display())]
+    Generation {
+        /// The refused generation path.
+        path: PathBuf,
+        /// Why the path was refused.
         reason: String,
     },
-    /// Generation.
-    /// Generation.
-    /// Generation.
-    #[error("selected generation {path:?} is not usable: {reason}", path = path.display())]
-    Generation { path: PathBuf, reason: String },
+    /// A generation lease could not be taken.
+    #[error("cannot lease .dx/local/{kind}/{hex}: {reason}")]
+    Lease {
+        /// Hex digest of the generation.
+        hex: String,
+        /// Generation kind directory.
+        kind: &'static str,
+        /// Why the lease failed.
+        reason: String,
+    },
+    /// A shared prune failure.
+    #[error(transparent)]
+    Prune(#[from] Failure),
+    /// A generation is being removed by cleanup.
+    #[error("generation .dx/local/{kind}/{hex} is being removed; retry after cleanup finishes")]
+    Removing {
+        /// Hex digest of the generation.
+        hex: String,
+        /// Generation kind directory.
+        kind: &'static str,
+    },
 }
 
 /// `HeldSelection`.
 #[derive(Debug)]
 pub struct HeldSelection {
-    pair: SetupPair,
     leases: Vec<SharedLease>,
+    pair: SetupPair,
 }
 
 impl HeldSelection {
-    /// Pair.
+    /// Moves the lease files out so they outlive the selection.
     #[must_use]
-    #[inline]
-    pub fn pair(&self) -> &SetupPair {
-        &self.pair
-    }
-
-    /// Into files.
     #[inline]
     pub fn into_files(self) -> Vec<File> {
         self.leases
             .into_iter()
             .map(SharedLease::into_file)
             .collect()
+    }
+
+    /// Pair.
+    #[must_use]
+    #[inline]
+    pub const fn pair(&self) -> &SetupPair {
+        &self.pair
     }
 }
 
@@ -99,10 +106,10 @@ pub fn hold_current(
     }
     let _lock =
         acquire_commit_lock(&ManagedRoot::new(dx_dir.clone()), timeout).map_err(map_lock_error)?;
-    let pair = read_current_pair(workspace_root).map_err(|e| Failure::CurrentInvalid {
+    let Some(pair) = read_current_pair(workspace_root).map_err(|e| Failure::CurrentInvalid {
         reason: e.to_string(),
-    })?;
-    let Some(pair) = pair else {
+    })?
+    else {
         return Ok(None);
     };
     let mut leases = Vec::with_capacity(2);
@@ -113,20 +120,20 @@ pub fn hold_current(
         leases.push(lease_side(&dx_dir, kind, hex)?);
         check_generation_dir(&dx_dir.join(kind.dir_name()).join(hex))?;
     }
-    Ok(Some(HeldSelection { pair, leases }))
+    Ok(Some(HeldSelection { leases, pair }))
 }
 
 fn lease_side(dx_dir: &Path, kind: GenerationUse, hex: &str) -> Result<SharedLease, HoldError> {
     lease::acquire_shared(dx_dir, kind, hex, Duration::ZERO).map_err(|e| {
         if e.kind() == io::ErrorKind::WouldBlock {
             HoldError::Removing {
-                kind: kind.dir_name(),
                 hex: hex.to_owned(),
+                kind: kind.dir_name(),
             }
         } else {
             HoldError::Lease {
-                kind: kind.dir_name(),
                 hex: hex.to_owned(),
+                kind: kind.dir_name(),
                 reason: e.to_string(),
             }
         }

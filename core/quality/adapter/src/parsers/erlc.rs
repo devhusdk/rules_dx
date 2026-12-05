@@ -6,14 +6,14 @@ use crate::ColumnEncoding;
 use crate::ToolSeverity;
 
 const DIALECT: Dialect = Dialect {
-    tool: "erlc",
+    bracket_rule: false,
     encoding: ColumnEncoding::Scalars,
     severity: |word| match word {
         "error" => Some(Disposition::Report(ToolSeverity::Error)),
         "warning" => Some(Disposition::Report(ToolSeverity::Warning)),
         _ => None,
     },
-    bracket_rule: false,
+    tool: "erlc",
 };
 
 fn checked_path<'input>(name: &'input str, files: &[&'input str]) -> &'input str {
@@ -54,11 +54,11 @@ fn located(line: &str) -> Option<(&str, &str, &str)> {
     if file.is_empty() || file.contains(' ') {
         return None;
     }
-    let (number, rest) = rest.split_once(':')?;
+    let (number, after_number) = rest.split_once(':')?;
     number.parse::<u64>().ok()?;
-    let after_column = match rest.split_once(':') {
+    let after_column = match after_number.split_once(':') {
         Some((column, after)) if column.parse::<u64>().is_ok() => after,
-        _ => rest,
+        _ => after_number,
     };
     let text = after_column.strip_prefix(' ')?;
     let position = line.get(file.len()..)?.get(

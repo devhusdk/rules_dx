@@ -26,8 +26,8 @@ pub fn parse_perltidy(
         Some(2) => Ok(vec![syntax_finding(stderr, file)]),
         Some(0 | 1) => rewrite_format(TOOL, stdout, Some(0), input, file, ColumnEncoding::Utf8),
         other => Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {} (want 0, 1 or 2)", code_name(other)),
+            tool: TOOL,
         }),
     }
 }

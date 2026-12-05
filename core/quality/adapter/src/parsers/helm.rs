@@ -26,11 +26,11 @@ fn join(chart_dir: &str, rel: &str) -> String {
 fn location(message: &str) -> Option<(String, u64, u64)> {
     let delimiters = |c: char| c.is_whitespace() || matches!(c, '(' | ')' | '"' | ',');
     for token in message.split(delimiters) {
-        let token = token.trim_end_matches(':');
-        let Some((head, last)) = token.rsplit_once(':') else {
+        let trimmed = token.trim_end_matches(':');
+        let Some((head, last_text)) = trimmed.rsplit_once(':') else {
             continue;
         };
-        let Ok(last) = last.parse::<u64>() else {
+        let Ok(last) = last_text.parse::<u64>() else {
             continue;
         };
         let (path, line, column) = match head.rsplit_once(':') {
@@ -60,8 +60,8 @@ fn pick_file(chart_dir: &str, rel: Option<&str>, files: &[&str]) -> Result<Strin
         Ok(chart)
     } else {
         Err(ParseError::UnknownFile {
-            tool: TOOL,
             path: chart,
+            tool: TOOL,
         })
     }
 }
@@ -100,16 +100,16 @@ fn one(
     chart_dir: &str,
     files: &[&str],
 ) -> Result<FileFinding, ParseError> {
-    let message = message.trim();
-    if message.is_empty() {
+    let trimmed = message.trim();
+    if trimmed.is_empty() {
         return Err(ParseError::shape(TOOL, "a diagnostic without a message"));
     }
-    let (rel, at) = match location(message) {
+    let (rel, at) = match location(trimmed) {
         Some((rel, line, column)) => (Some(rel), (line, column)),
         None => (named.map(str::to_owned), (1, 1)),
     };
     let file = pick_file(chart_dir, rel.as_deref(), files)?;
-    Ok(finding(file, rule, message.to_owned(), severity, at))
+    Ok(finding(file, rule, trimmed.to_owned(), severity, at))
 }
 
 /// Parses helm lint.
@@ -225,7 +225,7 @@ pub fn parse_helm_template_error(
         if line.trim().is_empty() || line.starts_with("Use --debug") {
             break;
         }
-        let line = if index == 0 {
+        let body = if index == 0 {
             line.strip_prefix("Error: ").unwrap_or(line)
         } else {
             line.trim()
@@ -233,7 +233,7 @@ pub fn parse_helm_template_error(
         if !message.is_empty() {
             message.push('\n');
         }
-        message.push_str(line);
+        message.push_str(body);
     }
     if location(&message).is_none() {
         return Err(ParseError::shape(
@@ -351,17 +351,20 @@ mod tests {
         assert_eq!(found[0].file, "c/templates/a.yaml");
         assert_eq!(found[0].finding.start, TextPosition { line: 1, column: 6 });
         let multi = b"Error: demo/templates/a.yaml:1:13\n  executing \"x\"\n\nUse --debug flag\n";
-        let found = parse_helm_template_error(multi, "c", FILES).expect("parses");
+        let found_multi = parse_helm_template_error(multi, "c", FILES).expect("parses");
         assert_eq!(
-            found[0].finding.start,
+            found_multi[0].finding.start,
             TextPosition {
                 line: 1,
                 column: 13
             }
         );
         let bare = b"Error: parse error at (demo/templates/a.yaml:1): missing value for if\n";
-        let found = parse_helm_template_error(bare, "c", FILES).expect("parses");
-        assert_eq!(found[0].finding.start, TextPosition { line: 1, column: 1 });
+        let found_bare = parse_helm_template_error(bare, "c", FILES).expect("parses");
+        assert_eq!(
+            found_bare[0].finding.start,
+            TextPosition { line: 1, column: 1 }
+        );
     }
 
     #[test]

@@ -1,10 +1,12 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::BTreeSet;
-use std::fmt;
+extern crate alloc;
+
+use alloc::collections::BTreeSet;
+use core::error::Error;
+use core::fmt;
 use std::path::Path;
 
-use core::error::Error;
 use documentation_ir::json::{JsonError, array, field, number, string};
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
@@ -20,40 +22,30 @@ const KEY_INCOMPLETE: &str = "fortran.incomplete";
 /// `FortranExtractError`.
 #[derive(Debug)]
 pub enum FortranExtractError {
-    /// Read.
-    Read(PathIoError),
-    /// `InvalidPackage`.
-    /// `InvalidPackage`.
-    InvalidPackage { package: String },
-    /// Malformed.
-    Malformed(serde_json::Error),
-    /// `NotObject`.
-    /// `NotObject`.
-    NotObject { at: String },
-    /// Json.
-    Json(JsonError),
-    /// `UnsupportedFormat`.
-    /// `UnsupportedFormat`.
-    UnsupportedFormat { found: u64 },
-    /// `UnknownKind`.
-    /// `UnknownKind`.
-    /// `UnknownKind`.
-    UnknownKind { at: String, kind: String },
-    /// `ReturnsNotObject`.
-    /// `ReturnsNotObject`.
-    ReturnsNotObject { at: String },
-    /// `EmptyPathOrName`.
     /// `EmptyPathOrName`.
     EmptyPathOrName { at: String },
-    /// `RepeatedPath`.
-    /// `RepeatedPath`.
-    /// `RepeatedPath`.
-    RepeatedPath { at: String, path: String },
-    /// `NoPublicApi`.
-    /// `NoPublicApi`.
-    NoPublicApi { package: String },
     /// `InvalidIr`.
     InvalidIr(documentation_ir::Error),
+    /// `InvalidPackage`.
+    InvalidPackage { package: String },
+    /// Json.
+    Json(JsonError),
+    /// Malformed.
+    Malformed(serde_json::Error),
+    /// `NoPublicApi`.
+    NoPublicApi { package: String },
+    /// `NotObject`.
+    NotObject { at: String },
+    /// Read.
+    Read(PathIoError),
+    /// `RepeatedPath`.
+    RepeatedPath { at: String, path: String },
+    /// `ReturnsNotObject`.
+    ReturnsNotObject { at: String },
+    /// `UnknownKind`.
+    UnknownKind { at: String, kind: String },
+    /// `UnsupportedFormat`.
+    UnsupportedFormat { found: u64 },
     /// Write.
     Write(WriteShardError),
 }
@@ -61,48 +53,60 @@ pub enum FortranExtractError {
 impl fmt::Display for FortranExtractError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(error) => error.fmt(f),
-            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed(error) => write!(f, "FORD JSON is malformed: {error}"),
-            Self::NotObject { at } => write!(f, "{at} is not an object"),
-            Self::Json(error) => error.fmt(f),
+        match *self {
+            Self::Read(ref error) => error.fmt(f),
+            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
+            Self::Malformed(ref error) => write!(f, "FORD JSON is malformed: {error}"),
+            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
+            Self::Json(ref error) => error.fmt(f),
             Self::UnsupportedFormat { found } => write!(
                 f,
                 "FORD JSON format {found} is not supported, expected {FORMAT}"
             ),
-            Self::UnknownKind { at, kind } => write!(f, "{at} has unknown kind '{kind}'"),
-            Self::ReturnsNotObject { at } => {
+            Self::UnknownKind { ref at, ref kind } => {
+                write!(f, "{at} has unknown kind '{kind}'")
+            }
+            Self::ReturnsNotObject { ref at } => {
                 write!(f, "{at} 'returns' is neither null nor an object")
             }
-            Self::EmptyPathOrName { at } => write!(f, "{at} has an empty path or name"),
-            Self::RepeatedPath { at, path } => write!(f, "{at} repeats the path '{path}'"),
-            Self::NoPublicApi { package } => write!(
+            Self::EmptyPathOrName { ref at } => write!(f, "{at} has an empty path or name"),
+            Self::RepeatedPath { ref at, ref path } => {
+                write!(f, "{at} repeats the path '{path}'")
+            }
+            Self::NoPublicApi { ref package } => write!(
                 f,
                 "FORD JSON lists no public Fortran API of package '{package}'"
             ),
-            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(error) => error.fmt(f),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(ref error) => error.fmt(f),
         }
     }
 }
 
 impl Error for FortranExtractError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Read(error) => Some(error),
-            Self::Malformed(error) => Some(error),
-            Self::Json(error) => Some(error),
-            Self::Write(error) => Some(error),
-            Self::InvalidPackage { package: _ }
-            | Self::NotObject { at: _ }
-            | Self::UnsupportedFormat { found: _ }
-            | Self::UnknownKind { at: _, kind: _ }
-            | Self::ReturnsNotObject { at: _ }
-            | Self::EmptyPathOrName { at: _ }
-            | Self::RepeatedPath { at: _, path: _ }
-            | Self::NoPublicApi { package: _ }
+        match *self {
+            Self::Read(ref error) => Some(error),
+            Self::Malformed(ref error) => Some(error),
+            Self::Json(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
+            Self::InvalidPackage { .. }
+            | Self::NotObject { .. }
+            | Self::UnsupportedFormat { .. }
+            | Self::UnknownKind { .. }
+            | Self::ReturnsNotObject { .. }
+            | Self::EmptyPathOrName { .. }
+            | Self::RepeatedPath { .. }
+            | Self::NoPublicApi { .. }
             | Self::InvalidIr(_) => None,
         }
     }
@@ -120,10 +124,10 @@ impl From<JsonError> for FortranExtractError {
 pub struct Options {
     /// Json.
     pub json: String,
-    /// Package.
-    pub package: String,
     /// Out.
     pub out: String,
+    /// Package.
+    pub package: String,
 }
 
 /// Run process.
@@ -148,11 +152,10 @@ pub fn usage() -> &'static str {
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
-    Ok(Options {
-        json: flags.one("--json")?,
-        package: flags.one("--package")?,
-        out: flags.one("--out")?,
-    })
+    let json = flags.one("--json")?;
+    let package = flags.one("--package")?;
+    let out = flags.one("--out")?;
+    Ok(Options { json, out, package })
 }
 
 /// Run.
@@ -215,18 +218,20 @@ fn params(
     let mut undocumented = Vec::new();
     let mut out = Vec::new();
     for (index, value) in list.iter().enumerate() {
-        let at = format!("{at} param {index}");
-        let value = value
+        let param_at = format!("{at} param {index}");
+        let param = value
             .as_object()
-            .ok_or_else(|| FortranExtractError::NotObject { at: at.clone() })?;
-        let name = string(value, "name", &at)?;
-        let doc = normalize(&string(value, "doc", &at)?);
+            .ok_or_else(|| FortranExtractError::NotObject {
+                at: param_at.clone(),
+            })?;
+        let name = string(param, "name", &param_at)?;
+        let doc = normalize(&string(param, "doc", &param_at)?);
         if doc.is_empty() {
             undocumented.push(name.clone());
         }
         out.push(Param {
             name,
-            r#type: string(value, "type", &at)?,
+            r#type: string(param, "type", &param_at)?,
             doc,
         });
     }
@@ -241,16 +246,16 @@ fn returns(
     at: &str,
     incomplete: &mut Vec<String>,
 ) -> Result<Option<Returns>, FortranExtractError> {
-    match field(object, "returns", at)? {
+    match *field(object, "returns", at)? {
         Value::Null => Ok(None),
-        Value::Object(returns) => {
-            let at = format!("{at} returns");
-            let doc = normalize(&string(returns, "doc", &at)?);
+        Value::Object(ref returns) => {
+            let returns_at = format!("{at} returns");
+            let doc = normalize(&string(returns, "doc", &returns_at)?);
             if doc.is_empty() {
                 incomplete.push("return_doc".to_owned());
             }
             Ok(Some(Returns {
-                r#type: string(returns, "type", &at)?,
+                r#type: string(returns, "type", &returns_at)?,
                 doc,
             }))
         }
@@ -272,17 +277,19 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, FortranExtractError> 
             package: package.to_owned(),
         });
     }
-    let root: Value = serde_json::from_str(json).map_err(FortranExtractError::Malformed)?;
-    let at = "FORD JSON";
-    let root = root
+    let parsed: Value = serde_json::from_str(json).map_err(FortranExtractError::Malformed)?;
+    let root_at = "FORD JSON";
+    let root = parsed
         .as_object()
-        .ok_or_else(|| FortranExtractError::NotObject { at: at.to_owned() })?;
-    match number(root, "format", at)? {
+        .ok_or_else(|| FortranExtractError::NotObject {
+            at: root_at.to_owned(),
+        })?;
+    match number(root, "format", root_at)? {
         FORMAT => {}
         found => return Err(FortranExtractError::UnsupportedFormat { found }),
     }
-    let config = format!("ford={};format={FORMAT}", string(root, "ford", at)?);
-    let objects = array(root, "objects", at)?;
+    let config = format!("ford={};format={FORMAT}", string(root, "ford", root_at)?);
+    let objects = array(root, "objects", root_at)?;
 
     let mut paths = BTreeSet::new();
     let mut symbols = Vec::new();
@@ -335,7 +342,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, FortranExtractError> 
         }
         symbols.push(Symbol {
             id: symbol_id(package, &path),
-            kind: kind as i32,
+            kind: i32::from(kind),
             signature_text: signature,
             doc_markdown: doc,
             params,
@@ -345,7 +352,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, FortranExtractError> 
                 line: number(object, "line", &at)?,
                 generated: false,
             }),
-            visibility: Visibility::Public as i32,
+            visibility: i32::from(Visibility::Public),
             relations,
             extensions,
             display_name: path,

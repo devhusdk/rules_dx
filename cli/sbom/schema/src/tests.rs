@@ -121,7 +121,7 @@ fn a_label_as_element_id_passes_the_schema_but_fails_the_reference_check() {
 }
 
 fn cyclonedx_document() -> CycloneDxDocument {
-    use dx_sbom::cyclonedx::*;
+    use dx_sbom::cyclonedx::{CdxComponent, license_choices};
     let mut document = CycloneDxDocument::new("//app", "1970-01-01T00:00:00Z", "dx-license");
     for (index, license) in ["MIT", "MIT OR Apache-2.0", "UNKNOWN"].iter().enumerate() {
         document.add_library(CdxComponent {
@@ -174,7 +174,7 @@ fn a_dangling_cyclonedx_dependency_fails_the_reference_check() {
 
 #[test]
 fn every_spdx_license_id_passes_the_cyclonedx_schema() {
-    use dx_sbom::cyclonedx::*;
+    use dx_sbom::cyclonedx::{CdxComponent, license_choices};
     let mut document = CycloneDxDocument::new("//app", "1970-01-01T00:00:00Z", "dx-license");
     for (index, license) in LICENSES.iter().enumerate() {
         document.add_library(CdxComponent {
@@ -192,7 +192,7 @@ fn every_spdx_license_id_passes_the_cyclonedx_schema() {
 
 #[test]
 fn a_license_id_newer_than_the_schema_is_an_expression() {
-    use dx_sbom::cyclonedx::*;
+    use dx_sbom::cyclonedx::{CdxLicenseChoice, license_choices};
     assert_eq!(
         license_choices("HDF5"),
         vec![CdxLicenseChoice::Expression {
@@ -201,6 +201,6 @@ fn a_license_id_newer_than_the_schema_is_an_expression() {
     );
     assert!(matches!(
         license_choices("MIT").as_slice(),
-        [CdxLicenseChoice::License { license: _license }]
+        &[CdxLicenseChoice::License { .. }]
     ));
 }

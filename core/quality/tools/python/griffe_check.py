@@ -56,7 +56,7 @@ def breaking_lines(
             package, ref=against, search_paths=search
         )
     new = load(package, search_paths=search)
-    lines = []
+    lines: list[str] = []
     for change in find(old, new):
         path = change.obj.filepath
         lines.append(

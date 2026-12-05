@@ -10,6 +10,20 @@ use std::path::{Path, PathBuf};
 pub struct WorkspaceRelativePath(String);
 
 impl WorkspaceRelativePath {
+    #[must_use]
+    /// As str.
+    #[inline]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    #[must_use]
+    /// Join to root.
+    #[inline]
+    pub fn join_to_root(&self, root: &Path) -> PathBuf {
+        root.join(&self.0)
+    }
+
     /// New.
     ///
     /// # Errors
@@ -27,20 +41,6 @@ impl WorkspaceRelativePath {
             .collect::<Vec<&str>>()
             .join("/");
         Ok(Self(canonical))
-    }
-
-    #[must_use]
-    /// As str.
-    #[inline]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    #[must_use]
-    /// Join to root.
-    #[inline]
-    pub fn join_to_root(&self, root: &Path) -> PathBuf {
-        root.join(&self.0)
     }
 }
 

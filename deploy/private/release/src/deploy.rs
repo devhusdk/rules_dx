@@ -258,22 +258,23 @@ impl fmt::Display for DeployError {
 
 impl core::error::Error for DeployError {
     #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match *self {
-            Self::Runfile {
-                ref source,
-                prefix: _,
-                rloc: _,
-            } => Some(source),
+            Self::Runfile { ref source, .. } => Some(source),
             Self::Bcr(ref source) => Some(source),
             Self::Signing(ref source) => Some(source),
             Self::BcrArgs | Self::SigningArgs => None,
         }
-    }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
     }
 }
 

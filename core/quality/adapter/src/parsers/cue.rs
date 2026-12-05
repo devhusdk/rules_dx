@@ -55,7 +55,7 @@ fn syntax_errors(stderr: &str, files: &[&str], cwd: &Path) -> Result<Vec<FileFin
     let mut findings = Vec::new();
     let mut index = 0;
     while let Some(&line) = lines.get(index) {
-        index += 1;
+        index = index.saturating_add(1);
         if line.starts_with(char::is_whitespace) || line.trim().is_empty() {
             continue;
         }
@@ -66,8 +66,8 @@ fn syntax_errors(stderr: &str, files: &[&str], cwd: &Path) -> Result<Vec<FileFin
             .take_while(|next| next.starts_with(char::is_whitespace))
             .find_map(|next| {
                 let (path, row, column) = path_row_col(next.trim())?;
-                let path = path.strip_prefix("./").unwrap_or(path);
-                (!path.is_empty()).then_some((path, row, column))
+                let relative = path.strip_prefix("./").unwrap_or(path);
+                (!relative.is_empty()).then_some((relative, row, column))
             })
         else {
             return Err(ParseError::shape(
@@ -76,14 +76,14 @@ fn syntax_errors(stderr: &str, files: &[&str], cwd: &Path) -> Result<Vec<FileFin
             ));
         };
         let file = known_relative(TOOL, files, cwd, path)?;
-        let (row, column) = within_file(file, row, column);
+        let (line, col) = within_file(file, row, column);
         findings.push(finding(
             TOOL,
             file,
             String::new(),
             message,
             ToolSeverity::Error,
-            TextPosition { line: row, column },
+            TextPosition { line, column: col },
             ColumnEncoding::Scalars,
         ));
     }
@@ -132,7 +132,7 @@ fn vet_errors(
     let mut findings = Vec::new();
     let mut index = 0;
     while let Some(&line) = lines.get(index) {
-        index += 1;
+        index = index.saturating_add(1);
         if line.starts_with(char::is_whitespace) || line.trim().is_empty() {
             continue;
         }
@@ -142,10 +142,10 @@ fn vet_errors(
             .get(index)
             .filter(|n| n.starts_with(char::is_whitespace))
         {
-            index += 1;
+            index = index.saturating_add(1);
             if let Some((path, row, column)) = path_row_col(next.trim()) {
-                let path = path.strip_prefix("./").unwrap_or(path);
-                if let Ok(file) = known_relative(TOOL, known, cwd, path) {
+                let relative = path.strip_prefix("./").unwrap_or(path);
+                if let Ok(file) = known_relative(TOOL, known, cwd, relative) {
                     located.push((file, row, column));
                 }
             }
@@ -160,14 +160,14 @@ fn vet_errors(
                 format!("error without a known location: {message}"),
             ));
         };
-        let (row, column) = within_file(file, row, column);
+        let (line, col) = within_file(file, row, column);
         findings.push(finding(
             TOOL,
             file,
             String::new(),
             message,
             ToolSeverity::Error,
-            TextPosition { line: row, column },
+            TextPosition { line, column: col },
             ColumnEncoding::Scalars,
         ));
     }
@@ -180,11 +180,11 @@ fn within_file(file: &str, row: u64, column: u64) -> (u64, u64) {
     };
     let rows: Vec<&str> = text.lines().collect();
     let last = rows.len().max(1) as u64;
-    let row = row.clamp(1, last);
+    let line = row.clamp(1, last);
     let width = rows
-        .get(usize::try_from(row).map_or(0, |row| row - 1))
-        .map_or(0, |line| line.len()) as u64;
-    (row, column.clamp(1, width + 1))
+        .get(usize::try_from(line.saturating_sub(1)).unwrap_or(0))
+        .map_or(0, |text_line| text_line.len()) as u64;
+    (line, column.clamp(1, width.saturating_add(1)))
 }
 
 #[cfg(test)]
@@ -276,8 +276,8 @@ mod tests {
             scratch(),
         )
         .expect_err("unchecked file fails");
-        assert!(matches!(err, ParseError::UnknownFile { tool: _, path: _ }));
-        let err = parse_cue(
+        assert!(matches!(err, ParseError::UnknownFile { .. }));
+        let second = parse_cue(
             b"",
             b"expected '}', found 'EOF':\n    ./elsewhere.cue:2:8\n",
             Some(1i32),
@@ -285,7 +285,7 @@ mod tests {
             scratch(),
         )
         .expect_err("unchecked file fails");
-        assert!(matches!(err, ParseError::UnknownFile { tool: _, path: _ }));
+        assert!(matches!(second, ParseError::UnknownFile { .. }));
     }
     const VET: &str = "greeting.name: conflicting values 1 and string (mismatched types int and string):\n    ./lib/g.cue:4:11\n    ./main.cue:5:11\n    ./main.cue:6:8\n";
 

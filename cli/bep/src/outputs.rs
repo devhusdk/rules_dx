@@ -13,63 +13,63 @@ use super::{
 #[derive(Debug)]
 struct RawFile {
     line: u64,
-    uri: Option<String>,
     name: Option<String>,
     path_prefix: Vec<String>,
+    uri: Option<String>,
 }
 
 #[derive(Debug)]
 struct RawSet {
-    line: u64,
-    files: Vec<RawFile>,
     children: Vec<String>,
+    files: Vec<RawFile>,
+    line: u64,
 }
 
 #[derive(Debug)]
 struct RawCompletion {
-    line: u64,
-    label: String,
     aspect: Option<String>,
     configuration: Option<String>,
-    success: bool,
+    label: String,
+    line: u64,
     output_groups: Option<Value>,
+    success: bool,
 }
 
 struct PendingTarget {
-    line: u64,
-    label: String,
     aspect: Option<String>,
     configuration: Option<String>,
-    success: bool,
     declared: bool,
     incomplete: bool,
+    label: String,
+    line: u64,
     set_ids: Vec<String>,
+    success: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 /// Output account.
 pub struct OutputAccount {
-    /// The targets.
-    pub targets: Vec<TargetOutput>,
-    /// The no work.
-    pub no_work: Vec<TargetOutput>,
     /// The ended.
     pub ended: bool,
     /// The gaps.
     pub gaps: Vec<EventGap>,
+    /// The no work.
+    pub no_work: Vec<TargetOutput>,
     /// The problem.
     pub problem: Option<String>,
+    /// The targets.
+    pub targets: Vec<TargetOutput>,
 }
 
 #[derive(Debug, Default)]
 /// Output events.
 pub struct OutputEvents {
-    sets: BTreeMap<String, RawSet>,
     completions: Vec<RawCompletion>,
     ended: bool,
-    gaps: Vec<EventGap>,
-    tail: Option<(u64, String)>,
     error: Option<BepError>,
+    gaps: Vec<EventGap>,
+    sets: BTreeMap<String, RawSet>,
+    tail: Option<(u64, String)>,
 }
 
 fn named_set_id(id: &serde_json::Map<String, Value>) -> Option<&str> {
@@ -133,13 +133,11 @@ where
     R: BufRead,
 {
     for next in lines.by_ref() {
-        let (line_no, mut event) = next?;
-        let object = event
-            .as_object_mut()
-            .ok_or_else(|| BepError::MalformedEvent {
-                line: line_no,
-                reason: "event must be a JSON object".to_owned(),
-            })?;
+        let (line_no, event) = next?;
+        let object = event.as_object().ok_or_else(|| BepError::MalformedEvent {
+            line: line_no,
+            reason: "event must be a JSON object".to_owned(),
+        })?;
         let id = object.get("id").and_then(Value::as_object).ok_or_else(|| {
             BepError::MalformedEvent {
                 line: line_no,
@@ -148,118 +146,135 @@ where
         })?;
         ledger.observe(object);
         if let Some(set_id) = named_set_id(id) {
-            let named = object.get("namedSetOfFiles").and_then(Value::as_object);
-            let mut raw = Vec::new();
-            if let Some(files) = named.and_then(|named| named.get("files")) {
-                let files = files.as_array().ok_or_else(|| BepError::MalformedEvent {
-                    line: line_no,
-                    reason: "named set files must be an array".to_owned(),
-                })?;
-                for file in files {
-                    let obj = file.as_object();
-                    let uri = obj
-                        .and_then(|entry| entry.get("uri"))
-                        .and_then(Value::as_str)
-                        .map(str::to_owned);
-                    let name = obj
-                        .and_then(|entry| entry.get("name"))
-                        .and_then(Value::as_str)
-                        .map(str::to_owned);
-                    let mut path_prefix = Vec::new();
-                    if let Some(prefix) = obj
-                        .and_then(|entry| entry.get("pathPrefix"))
-                        .and_then(Value::as_array)
-                    {
-                        for part in prefix {
-                            if let Some(text) = part.as_str() {
-                                path_prefix.push(text.to_owned());
-                            }
-                        }
+            read_named_set(object, set_id, line_no, events)?;
+        }
+        read_completion(object, id, line_no, events)?;
+    }
+    Ok(())
+}
+
+fn read_named_set(
+    object: &serde_json::Map<String, Value>,
+    set_id: &str,
+    line_no: u64,
+    events: &mut OutputEvents,
+) -> Result<(), BepError> {
+    let named = object.get("namedSetOfFiles").and_then(Value::as_object);
+    let mut raw = Vec::new();
+    if let Some(files) = named.and_then(|named| named.get("files")) {
+        let entries = files.as_array().ok_or_else(|| BepError::MalformedEvent {
+            line: line_no,
+            reason: "named set files must be an array".to_owned(),
+        })?;
+        for file in entries {
+            let obj = file.as_object();
+            let uri = obj
+                .and_then(|entry| entry.get("uri"))
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let name = obj
+                .and_then(|entry| entry.get("name"))
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let mut path_prefix = Vec::new();
+            if let Some(prefix) = obj
+                .and_then(|entry| entry.get("pathPrefix"))
+                .and_then(Value::as_array)
+            {
+                for part in prefix {
+                    if let Some(text) = part.as_str() {
+                        path_prefix.push(text.to_owned());
                     }
-                    raw.push(RawFile {
-                        line: line_no,
-                        uri,
-                        name,
-                        path_prefix,
-                    });
                 }
             }
-            let mut children = Vec::new();
-            if let Some(sets) = named.and_then(|named| named.get("fileSets")) {
-                let sets = sets.as_array().ok_or_else(|| BepError::MalformedEvent {
-                    line: line_no,
-                    reason: "named set fileSets must be an array".to_owned(),
-                })?;
-                for child in sets {
-                    let child_id = child
-                        .as_object()
-                        .and_then(|set| set.get("id"))
-                        .and_then(Value::as_str)
-                        .ok_or_else(|| BepError::MalformedEvent {
-                            line: line_no,
-                            reason: "named set child without id".to_owned(),
-                        })?;
-                    children.push(child_id.to_owned());
-                }
-            }
-            let _set = events.sets.entry(set_id.to_owned()).or_insert(RawSet {
+            raw.push(RawFile {
                 line: line_no,
-                files: raw,
-                children,
+                name,
+                path_prefix,
+                uri,
             });
         }
-        let Some(completed) = object.get("completed") else {
-            continue;
-        };
-        if completed.is_null() {
-            continue;
-        }
-        let completed = completed
-            .as_object()
-            .ok_or_else(|| BepError::MalformedEvent {
-                line: line_no,
-                reason: "completed must be an object".to_owned(),
-            })?;
-        let target_id = id.get("targetCompleted").and_then(Value::as_object);
-        let label = target_id
-            .and_then(|target| target.get("label"))
-            .and_then(Value::as_str)
-            .ok_or_else(|| BepError::MalformedEvent {
-                line: line_no,
-                reason: "completed event without target label".to_owned(),
-            })?
-            .to_owned();
-        let aspect = target_id
-            .and_then(|target| target.get("aspect"))
-            .and_then(Value::as_str)
-            .map(str::to_owned);
-        let configuration = target_id
-            .and_then(|target| target.get("configuration"))
-            .and_then(Value::as_object)
-            .and_then(|configuration| configuration.get("id"))
-            .and_then(Value::as_str)
-            .map(str::to_owned);
-        let success = completed
-            .get("success")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        let output_groups = if success {
-            object
-                .get_mut("completed")
-                .and_then(Value::as_object_mut)
-                .and_then(|completed| completed.remove("outputGroup"))
-        } else {
-            None
-        };
-        events.completions.push(RawCompletion {
-            line: line_no,
-            label,
-            aspect,
-            configuration,
-            success,
-            output_groups,
-        });
     }
+    let mut children = Vec::new();
+    if let Some(sets) = named.and_then(|named| named.get("fileSets")) {
+        let items = sets.as_array().ok_or_else(|| BepError::MalformedEvent {
+            line: line_no,
+            reason: "named set fileSets must be an array".to_owned(),
+        })?;
+        for child in items {
+            let child_id = child
+                .as_object()
+                .and_then(|set| set.get("id"))
+                .and_then(Value::as_str)
+                .ok_or_else(|| BepError::MalformedEvent {
+                    line: line_no,
+                    reason: "named set child without id".to_owned(),
+                })?;
+            children.push(child_id.to_owned());
+        }
+    }
+    let _set = events.sets.entry(set_id.to_owned()).or_insert(RawSet {
+        children,
+        files: raw,
+        line: line_no,
+    });
+    Ok(())
+}
+
+fn read_completion(
+    object: &serde_json::Map<String, Value>,
+    id: &serde_json::Map<String, Value>,
+    line_no: u64,
+    events: &mut OutputEvents,
+) -> Result<(), BepError> {
+    let Some(completed) = object.get("completed") else {
+        return Ok(());
+    };
+    if completed.is_null() {
+        return Ok(());
+    }
+    let body = completed
+        .as_object()
+        .ok_or_else(|| BepError::MalformedEvent {
+            line: line_no,
+            reason: "completed must be an object".to_owned(),
+        })?;
+    let target_id = id.get("targetCompleted").and_then(Value::as_object);
+    let label = target_id
+        .and_then(|target| target.get("label"))
+        .and_then(Value::as_str)
+        .ok_or_else(|| BepError::MalformedEvent {
+            line: line_no,
+            reason: "completed event without target label".to_owned(),
+        })?
+        .to_owned();
+    let aspect = target_id
+        .and_then(|target| target.get("aspect"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let configuration = target_id
+        .and_then(|target| target.get("configuration"))
+        .and_then(Value::as_object)
+        .and_then(|configuration| configuration.get("id"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let success = body
+        .get("success")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let output_groups = if success {
+        body.get("outputGroup").cloned()
+    } else {
+        None
+    };
+    events.completions.push(RawCompletion {
+        aspect,
+        configuration,
+        label,
+        line: line_no,
+        output_groups,
+        success,
+    });
     Ok(())
 }
 
@@ -282,49 +297,7 @@ impl OutputEvents {
             if config.is_foreign(Some(&completion.label), completion.aspect.as_deref()) {
                 continue;
             }
-            let line_no = completion.line;
-            let mut set_ids = Vec::new();
-            let mut declared = false;
-            let mut incomplete = false;
-            if let Some(groups) = &completion.output_groups {
-                let groups = groups.as_array().ok_or_else(|| BepError::MalformedEvent {
-                    line: line_no,
-                    reason: "outputGroup must be an array".to_owned(),
-                })?;
-                for group in groups {
-                    let group = group.as_object().ok_or_else(|| BepError::MalformedEvent {
-                        line: line_no,
-                        reason: "output group must be an object".to_owned(),
-                    })?;
-                    if group.get("name").and_then(Value::as_str) != Some(&config.output_group) {
-                        continue;
-                    }
-                    if group.get("incomplete").and_then(Value::as_bool) == Some(true) {
-                        incomplete = true;
-                    }
-                    if let Some(file_sets) = group.get("fileSets") {
-                        let file_sets =
-                            file_sets
-                                .as_array()
-                                .ok_or_else(|| BepError::MalformedEvent {
-                                    line: line_no,
-                                    reason: "fileSets must be an array".to_owned(),
-                                })?;
-                        for set in file_sets {
-                            let set_id = set
-                                .as_object()
-                                .and_then(|set| set.get("id"))
-                                .and_then(Value::as_str)
-                                .ok_or_else(|| BepError::MalformedEvent {
-                                    line: line_no,
-                                    reason: "file set without id".to_owned(),
-                                })?;
-                            set_ids.push(set_id.to_owned());
-                            declared = true;
-                        }
-                    }
-                }
-            }
+            let (set_ids, incomplete) = output_group_sets(completion, config)?;
             if completion.success
                 && set_ids.is_empty()
                 && !mentions_group(completion.output_groups.as_ref(), config.output_group())
@@ -341,90 +314,22 @@ impl OutputEvents {
                 continue;
             }
             pending.push(PendingTarget {
-                line: line_no,
-                label: completion.label.clone(),
                 aspect: completion.aspect.clone(),
                 configuration: completion.configuration.clone(),
-                success: completion.success,
-                declared,
+                declared: !set_ids.is_empty(),
                 incomplete,
+                label: completion.label.clone(),
+                line: completion.line,
                 set_ids,
+                success: completion.success,
             });
         }
-        if let Some(error) = &self.error {
+        if let Some(error) = self.error.as_ref() {
             return Err(error.clone());
         }
-        let sets = &self.sets;
         let mut outputs = Vec::with_capacity(pending.len());
         for target in &pending {
-            let mut seen: BTreeMap<String, (u64, Option<String>, Vec<String>)> = BTreeMap::new();
-            let mut visited: BTreeSet<String> = BTreeSet::new();
-            let mut stack: Vec<(String, u64)> = target
-                .set_ids
-                .iter()
-                .map(|set_id| (set_id.clone(), target.line))
-                .collect();
-            while let Some((set_id, line)) = stack.pop() {
-                if !visited.insert(set_id.clone()) {
-                    continue;
-                }
-                let set = sets.get(&set_id).ok_or_else(|| BepError::MissingNamedSet {
-                    id: set_id.clone(),
-                    line,
-                })?;
-                for file in &set.files {
-                    let uri = file.uri.clone().ok_or_else(|| BepError::MalformedEvent {
-                        line: file.line,
-                        reason: "named set file without uri".to_owned(),
-                    })?;
-                    let _entry = seen.entry(uri).or_insert_with(|| {
-                        (file.line, file.name.clone(), file.path_prefix.clone())
-                    });
-                }
-                for child in &set.children {
-                    stack.push((child.clone(), set.line));
-                }
-            }
-            let mut collected = Vec::with_capacity(seen.len());
-            for (uri, (line, name, path_prefix)) in &seen {
-                let path = if is_bytestream_uri(uri) {
-                    let Some(ws) = workspace else {
-                        return Err(BepError::UnsupportedUri { uri: uri.clone() });
-                    };
-                    let Some(file_name) = name else {
-                        return Err(BepError::UnsupportedUri { uri: uri.clone() });
-                    };
-                    if !is_plain_relative(file_name)
-                        || !path_prefix.iter().all(|part| is_path_segment(part))
-                    {
-                        return Err(BepError::MalformedEvent {
-                            line: *line,
-                            reason: format!(
-                                "bytestream file {file_name:?} does not stay under the workspace"
-                            ),
-                        });
-                    }
-                    local_path_for_bep_file(ws, path_prefix, file_name)
-                } else {
-                    file_uri_to_path(uri)?
-                };
-                let bytes = artifacts.read_artifact(&path).map_err(|error| {
-                    BepError::UnreadableArtifact {
-                        path: path.display().to_string(),
-                        message: error.to_string(),
-                    }
-                })?;
-                collected.push(CollectedArtifact {
-                    exec_path: path,
-                    bytes,
-                });
-            }
-            collected.sort_by(|left, right| {
-                left.exec_path
-                    .as_os_str()
-                    .as_encoded_bytes()
-                    .cmp(right.exec_path.as_os_str().as_encoded_bytes())
-            });
+            let seen = referenced_files(&self.sets, target)?;
             outputs.push(TargetOutput {
                 label: target.label.clone(),
                 aspect: target.aspect.clone(),
@@ -432,14 +337,12 @@ impl OutputEvents {
                 success: target.success,
                 declared: target.declared,
                 incomplete: target.incomplete,
-                artifacts: collected,
+                artifacts: target_artifacts(&seen, artifacts, workspace)?,
             });
         }
         outputs.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
         no_work.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
         Ok(OutputAccount {
-            targets: outputs,
-            no_work,
             ended: self.ended,
             gaps: self
                 .gaps
@@ -447,12 +350,144 @@ impl OutputEvents {
                 .filter(|gap| !config.is_foreign(gap.label.as_deref(), gap.aspect.as_deref()))
                 .cloned()
                 .collect(),
+            no_work,
             problem: self
                 .tail
-                .as_ref()
+                .clone()
                 .map(|(line, reason)| format!("line {line}: {reason}")),
+            targets: outputs,
         })
     }
+}
+
+fn output_group_sets(
+    completion: &RawCompletion,
+    config: &CollectorConfig,
+) -> Result<(Vec<String>, bool), BepError> {
+    let mut set_ids = Vec::new();
+    let mut incomplete = false;
+    let Some(groups) = completion.output_groups.as_ref() else {
+        return Ok((set_ids, incomplete));
+    };
+    let line_no = completion.line;
+    let entries = groups.as_array().ok_or_else(|| BepError::MalformedEvent {
+        line: line_no,
+        reason: "outputGroup must be an array".to_owned(),
+    })?;
+    for group in entries {
+        let fields = group.as_object().ok_or_else(|| BepError::MalformedEvent {
+            line: line_no,
+            reason: "output group must be an object".to_owned(),
+        })?;
+        if fields.get("name").and_then(Value::as_str) != Some(&config.output_group) {
+            continue;
+        }
+        if fields.get("incomplete").and_then(Value::as_bool) == Some(true) {
+            incomplete = true;
+        }
+        if let Some(file_sets) = fields.get("fileSets") {
+            let sets = file_sets.as_array().ok_or_else(|| BepError::MalformedEvent {
+                line: line_no,
+                reason: "fileSets must be an array".to_owned(),
+            })?;
+            for set in sets {
+                let set_id = set
+                    .as_object()
+                    .and_then(|set| set.get("id"))
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| BepError::MalformedEvent {
+                        line: line_no,
+                        reason: "file set without id".to_owned(),
+                    })?;
+                set_ids.push(set_id.to_owned());
+            }
+        }
+    }
+    Ok((set_ids, incomplete))
+}
+
+fn referenced_files(
+    sets: &BTreeMap<String, RawSet>,
+    target: &PendingTarget,
+) -> Result<BTreeMap<String, (u64, Option<String>, Vec<String>)>, BepError> {
+    let mut seen: BTreeMap<String, (u64, Option<String>, Vec<String>)> = BTreeMap::new();
+    let mut visited: BTreeSet<String> = BTreeSet::new();
+    let mut stack: Vec<(String, u64)> = target
+        .set_ids
+        .iter()
+        .map(|set_id| (set_id.clone(), target.line))
+        .collect();
+    while let Some((set_id, line)) = stack.pop() {
+        if !visited.insert(set_id.clone()) {
+            continue;
+        }
+        let set = sets.get(&set_id).ok_or_else(|| BepError::MissingNamedSet {
+            id: set_id.clone(),
+            line,
+        })?;
+        for file in &set.files {
+            let uri = file.uri.clone().ok_or_else(|| BepError::MalformedEvent {
+                line: file.line,
+                reason: "named set file without uri".to_owned(),
+            })?;
+            let _entry = seen
+                .entry(uri)
+                .or_insert_with(|| (file.line, file.name.clone(), file.path_prefix.clone()));
+        }
+        for child in &set.children {
+            stack.push((child.clone(), set.line));
+        }
+    }
+    Ok(seen)
+}
+
+fn target_artifacts(
+    seen: &BTreeMap<String, (u64, Option<String>, Vec<String>)>,
+    artifacts: &dyn ArtifactReader,
+    workspace: Option<&Path>,
+) -> Result<Vec<CollectedArtifact>, BepError> {
+    let mut collected = Vec::with_capacity(seen.len());
+    for (uri, entry) in seen {
+        let (line, name, path_prefix) = (entry.0, &entry.1, &entry.2);
+        let path = if is_bytestream_uri(uri) {
+            let Some(ws) = workspace else {
+                return Err(BepError::UnsupportedUri { uri: uri.clone() });
+            };
+            let Some(file_name) = name.as_deref() else {
+                return Err(BepError::UnsupportedUri { uri: uri.clone() });
+            };
+            if !is_plain_relative(file_name)
+                || !path_prefix.iter().all(|part| is_path_segment(part))
+            {
+                return Err(BepError::MalformedEvent {
+                    line,
+                    reason: format!(
+                        "bytestream file {file_name:?} does not stay under the workspace"
+                    ),
+                });
+            }
+            local_path_for_bep_file(ws, path_prefix, file_name)
+        } else {
+            file_uri_to_path(uri)?
+        };
+        let bytes = artifacts.read_artifact(&path).map_err(|error| {
+            BepError::UnreadableArtifact {
+                path: path.display().to_string(),
+                message: error.to_string(),
+            }
+        })?;
+        collected.push(CollectedArtifact {
+            exec_path: path,
+            bytes,
+        });
+    }
+    collected.sort_by(|left, right| {
+        left.exec_path
+            .as_os_str()
+            .as_encoded_bytes()
+            .cmp(right.exec_path.as_os_str().as_encoded_bytes())
+    });
+    Ok(collected)
 }
 
 fn mentions_group(output_groups: Option<&Value>, group: &str) -> bool {
@@ -714,7 +749,7 @@ mod tests {
             .expect_err("unreadable line");
         assert!(matches!(
             err,
-            BepError::MalformedEvent { line: _, reason: _ }
+            BepError::MalformedEvent { .. }
         ));
     }
 
@@ -810,7 +845,7 @@ mod tests {
             .expect_err("object files");
         assert!(matches!(
             err,
-            BepError::MalformedEvent { line: _, reason: _ }
+            BepError::MalformedEvent { .. }
         ));
     }
 
@@ -918,7 +953,7 @@ mod tests {
             .expect_err("child id");
         assert!(matches!(
             err,
-            BepError::MalformedEvent { line: _, reason: _ }
+            BepError::MalformedEvent { .. }
         ));
     }
 
@@ -935,7 +970,7 @@ mod tests {
             err,
             BepError::MalformedEvent {
                 reason,
-                line: _
+                ..
             } if reason.contains("fileSets must be an array")
         ));
     }
@@ -983,15 +1018,15 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
-        let stream = r#"{"id": {"targetCompleted": {"label": "//q:a"}}, "completed": []}"#;
+        let array_completed = r#"{"id": {"targetCompleted": {"label": "//q:a"}}, "completed": []}"#;
         assert!(matches!(
-            collect_account(Cursor::new(stream), &config(), &artifacts, None),
-            Err(BepError::MalformedEvent { line: _, reason: _ })
+            collect_account(Cursor::new(array_completed), &config(), &artifacts, None),
+            Err(BepError::MalformedEvent { .. })
         ));
-        let stream = r#"{"id": {}, "completed": {"success": true}}"#;
+        let missing_target = r#"{"id": {}, "completed": {"success": true}}"#;
         assert!(matches!(
-            collect_account(Cursor::new(stream), &config(), &artifacts, None),
-            Err(BepError::MalformedEvent { line: _, reason: _ })
+            collect_account(Cursor::new(missing_target), &config(), &artifacts, None),
+            Err(BepError::MalformedEvent { .. })
         ));
     }
 
@@ -1021,25 +1056,25 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
-        let stream = r#"{"id": {"targetCompleted": {"label": "//q:a"}}, "completed": {"success": true, "outputGroup": {}}}"#;
+        let object_groups = r#"{"id": {"targetCompleted": {"label": "//q:a"}}, "completed": {"success": true, "outputGroup": {}}}"#;
         assert!(matches!(
-            collect_account(Cursor::new(stream), &config(), &artifacts, None),
-            Err(BepError::MalformedEvent { line: _, reason: _ })
+            collect_account(Cursor::new(object_groups), &config(), &artifacts, None),
+            Err(BepError::MalformedEvent { .. })
         ));
-        let stream = r#"{"id": {"targetCompleted": {"label": "//q:a"}}, "completed": {"success": true, "outputGroup": ["dx_results"]}}"#;
+        let scalar_groups = r#"{"id": {"targetCompleted": {"label": "//q:a"}}, "completed": {"success": true, "outputGroup": ["dx_results"]}}"#;
         assert!(matches!(
-            collect_account(Cursor::new(stream), &config(), &artifacts, None),
-            Err(BepError::MalformedEvent { line: _, reason: _ })
+            collect_account(Cursor::new(scalar_groups), &config(), &artifacts, None),
+            Err(BepError::MalformedEvent { .. })
         ));
-        let stream = r#"{"id": {"targetCompleted": {"label": "//q:a"}}, "completed": {"success": true, "outputGroup": [{"name": "dx_results", "fileSets": {}}]}}"#;
+        let object_sets = r#"{"id": {"targetCompleted": {"label": "//q:a"}}, "completed": {"success": true, "outputGroup": [{"name": "dx_results", "fileSets": {}}]}}"#;
         assert!(matches!(
-            collect_account(Cursor::new(stream), &config(), &artifacts, None),
-            Err(BepError::MalformedEvent { line: _, reason: _ })
+            collect_account(Cursor::new(object_sets), &config(), &artifacts, None),
+            Err(BepError::MalformedEvent { .. })
         ));
-        let stream = r#"{"id": {"targetCompleted": {"label": "//q:a"}}, "completed": {"success": true, "outputGroup": [{"name": "dx_results", "fileSets": [{}]}]}}"#;
+        let id_less_sets = r#"{"id": {"targetCompleted": {"label": "//q:a"}}, "completed": {"success": true, "outputGroup": [{"name": "dx_results", "fileSets": [{}]}]}}"#;
         assert!(matches!(
-            collect_account(Cursor::new(stream), &config(), &artifacts, None),
-            Err(BepError::MalformedEvent { line: _, reason: _ })
+            collect_account(Cursor::new(id_less_sets), &config(), &artifacts, None),
+            Err(BepError::MalformedEvent { .. })
         ));
     }
 
@@ -1102,7 +1137,7 @@ mod tests {
             .expect_err("uri missing");
         assert!(matches!(
             err,
-            BepError::MalformedEvent { line: _, reason: _ }
+            BepError::MalformedEvent { .. }
         ));
     }
 
@@ -1206,11 +1241,11 @@ mod tests {
                 .problem
                 .is_some_and(|problem| problem.starts_with("line 1:"))
         );
-        let err = collect_account(Cursor::new("[1,2]\n"), &config(), &artifacts, None)
+        let array_err = collect_account(Cursor::new("[1,2]\n"), &config(), &artifacts, None)
             .expect_err("array");
         assert!(matches!(
-            err,
-            BepError::MalformedEvent { line: _, reason: _ }
+            array_err,
+            BepError::MalformedEvent { .. }
         ));
         let err = collect_account(
             Cursor::new(r#"{"completed": {"success": true}}"#),
@@ -1221,7 +1256,7 @@ mod tests {
         .expect_err("no id");
         assert!(matches!(
             err,
-            BepError::MalformedEvent { line: _, reason: _ }
+            BepError::MalformedEvent { .. }
         ));
     }
 
@@ -1291,7 +1326,7 @@ mod tests {
         ];
         let names = &all[..if cfg!(windows) { 2 } else { 4 }];
         let mut uris = Vec::new();
-        for (name, escaped) in names {
+        for &(name, escaped) in names {
             let path = dir.path().join(name);
             fs::write(&path, name.as_bytes()).expect("write");
             uris.push(format!(
@@ -1317,7 +1352,7 @@ mod tests {
         read.sort();
         let mut want = names
             .iter()
-            .map(|(name, _)| {
+            .map(|&(name, _)| {
                 let path = dir.path().join(name);
                 let bytes = fs::read(&path).expect("read");
                 (path, bytes)
@@ -1372,17 +1407,17 @@ mod tests {
             files: HashMap::new(),
         };
         let dir = tempfile::TempDir::new().expect("scratch");
-        let err = collect_account(
+        let nameless_err = collect_account(
             Cursor::new(stream.clone()),
             &config(),
             &artifacts,
             Some(dir.path()),
         )
         .expect_err("nameless bytestream must fail");
-        assert!(matches!(err, BepError::UnsupportedUri { uri: _ }));
+        assert!(matches!(nameless_err, BepError::UnsupportedUri { .. }));
         let err = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect_err("no workspace");
-        assert!(matches!(err, BepError::UnsupportedUri { uri: _ }));
+        assert!(matches!(err, BepError::UnsupportedUri { .. }));
     }
 
     #[test]
@@ -1399,10 +1434,7 @@ mod tests {
             collect_account(Cursor::new(stream), &config(), &artifacts, None).expect_err("missing");
         assert!(matches!(
             err,
-            BepError::UnreadableArtifact {
-                path: _,
-                message: _
-            }
+            BepError::UnreadableArtifact { .. }
         ));
     }
 
@@ -1481,9 +1513,9 @@ mod tests {
             ("x.pb", r#"[".."]"#),
             ("x.pb", r#"["/etc"]"#),
         ] {
-            let name = name.replace('\\', "\\\\");
+            let escaped = name.replace('\\', "\\\\");
             let file = format!(
-                r#"{{"name": "{name}", "uri": "bytestream://r/blobs/a/1", "pathPrefix": {prefix}}}"#
+                r#"{{"name": "{escaped}", "uri": "bytestream://r/blobs/a/1", "pathPrefix": {prefix}}}"#
             );
             let stream = [
                 format!(
@@ -1495,7 +1527,7 @@ mod tests {
             let result =
                 collect_account(Cursor::new(stream), &config(), &artifacts, Some(dir.path()));
             assert!(
-                matches!(result, Err(BepError::MalformedEvent { line: _, reason: _ })),
+                matches!(result, Err(BepError::MalformedEvent { .. })),
                 "{name} {prefix}: {result:?}"
             );
         }
@@ -1537,7 +1569,7 @@ mod tests {
             assert!(problem.starts_with("line 5: invalid JSON"), "{problem}");
         }
         let links = account(&CollectorConfig::new("dx_links").expect("group"));
-        assert_eq!(links.targets, [] as [TargetOutput; 0]);
+        assert_eq!(links.targets, Vec::<TargetOutput>::new());
         assert_eq!(links.no_work[0].label, "//a:x");
         let foreign = crate::Foreign {
             aspects: BTreeSet::new(),

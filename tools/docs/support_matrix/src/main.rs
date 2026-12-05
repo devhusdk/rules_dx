@@ -2,10 +2,10 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::error;
+use core::fmt;
 use serde as _;
 use serde_json as _;
 use std::env;
-use std::fmt;
 use std::path::Path;
 use std::process::ExitCode;
 use yaml_serde as _;
@@ -22,8 +22,8 @@ const FACTS: &str = "tools/docs/support_matrix/facts.json";
 
 #[derive(Debug)]
 enum UpdateError {
-    Matrix(SupportMatrixError),
     Io(PathIoError),
+    Matrix(SupportMatrixError),
     NoWorkspace,
     Unlisted(Vec<String>),
     Usage(String),
@@ -31,15 +31,15 @@ enum UpdateError {
 
 impl fmt::Display for UpdateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Matrix(source) => source.fmt(f),
-            Self::Io(source) => source.fmt(f),
+        match *self {
+            Self::Matrix(ref source) => source.fmt(f),
+            Self::Io(ref source) => source.fmt(f),
             Self::NoWorkspace => write!(f, "--write needs `{UPDATE_COMMAND}`"),
-            Self::Unlisted(dirs) => write!(
+            Self::Unlisted(ref dirs) => write!(
                 f,
                 "top-level dirs {dirs:?} are neither rows nor NOT_LANGUAGES in tools/docs/support_matrix/languages.bzl"
             ),
-            Self::Usage(got) => write!(
+            Self::Usage(ref got) => write!(
                 f,
                 "usage: support_matrix --write | --matrix OUT (got {got:?})"
             ),
@@ -49,9 +49,9 @@ impl fmt::Display for UpdateError {
 
 impl error::Error for UpdateError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match self {
-            Self::Matrix(source) => Some(source),
-            Self::Io(source) => Some(source),
+        match *self {
+            Self::Matrix(ref source) => Some(source),
+            Self::Io(ref source) => Some(source),
             Self::NoWorkspace | Self::Unlisted(_) | Self::Usage(_) => None,
         }
     }
@@ -106,16 +106,16 @@ fn run() -> Result<ExitCode, UpdateError> {
     let matrix = generate(&facts, &source)?;
     match mode.as_str() {
         "--write" => {
-            let Ok(workspace) = env::var("BUILD_WORKSPACE_DIRECTORY") else {
+            let Ok(workspace_dir) = env::var("BUILD_WORKSPACE_DIRECTORY") else {
                 return Err(UpdateError::NoWorkspace);
             };
-            let workspace = Path::new(&workspace);
-            let facts = parse_facts(&facts)?;
-            let unlisted = unlisted_dirs(workspace, &facts)?;
+            let workspace = Path::new(&workspace_dir);
+            let parsed = parse_facts(&facts)?;
+            let unlisted = unlisted_dirs(workspace, &parsed)?;
             if !unlisted.is_empty() {
                 return Err(UpdateError::Unlisted(unlisted));
             }
-            write(workspace, UNSUPPORTED_PATH, &unsupported_json(&facts))?;
+            write(workspace, UNSUPPORTED_PATH, &unsupported_json(&parsed))?;
             Ok(ExitCode::SUCCESS)
         }
         "--matrix" => {

@@ -323,23 +323,23 @@ pub fn decode_shards(outputs: &[TargetOutput]) -> Result<Vec<CodegenRecord>, Col
                 continue;
             }
             let shard = decode_validated(&artifact.bytes).map_err(|error| CollectError::Shard {
-                path: artifact.exec_path.display().to_string(),
                 error,
+                path: artifact.exec_path.display().to_string(),
             })?;
             records.push(CodegenRecord {
-                producer: shard.producer,
-                language: shard.language,
                 entries: shard
                     .entries
                     .into_iter()
                     .map(|entry| CodegenEntry {
-                        logical_path: entry.logical_path,
-                        import_root: entry.import_root,
-                        namespace: entry.namespace,
                         exec_path: entry.exec_path,
+                        import_root: entry.import_root,
+                        logical_path: entry.logical_path,
+                        namespace: entry.namespace,
                         replaces: entry.replaces,
                     })
                     .collect(),
+                language: shard.language,
+                producer: shard.producer,
             });
         }
     }
@@ -354,6 +354,7 @@ fn generated_artifact_paths(outputs: &[TargetOutput]) -> Result<Vec<String>, Col
 
 /// Lists the source files named by the build outputs.
 #[inline]
+#[must_use]
 pub fn decode_sources(outputs: &[TargetOutput]) -> Vec<String> {
     let mut sources = BTreeSet::new();
     for output in outputs {
@@ -392,16 +393,16 @@ fn bind_artifacts<'paths>(
         match (matches.first(), matches.len()) {
             (None, _) => {
                 return Err(CollectError::MissingArtifact {
-                    producer: record.producer.clone(),
-                    logical_path: entry.logical_path.clone(),
                     exec_path: entry.exec_path.clone(),
+                    logical_path: entry.logical_path.clone(),
+                    producer: record.producer.clone(),
                 });
             }
             (Some(only), 1) => resolved.push(only.as_str()),
             (Some(_), _) => {
                 return Err(CollectError::DuplicateArtifact {
-                    exec_path: entry.exec_path.clone(),
                     claimants: matches.into_iter().cloned().collect(),
+                    exec_path: entry.exec_path.clone(),
                 });
             }
         }
@@ -422,8 +423,8 @@ fn bind_artifacts<'paths>(
                 .map(|&(record, entry)| format!("{}:{}", record.producer, entry.logical_path))
                 .collect();
             return Err(CollectError::DuplicateArtifact {
-                exec_path: exec,
                 claimants: rendered,
+                exec_path: exec,
             });
         }
     }
@@ -454,9 +455,9 @@ pub fn merge_records(records: &[CodegenRecord]) -> Vec<CodegenRecord> {
     owners
         .into_iter()
         .map(|((producer, language), entries)| CodegenRecord {
-            producer: producer.to_owned(),
-            language: language.to_owned(),
             entries: entries.into_values().cloned().collect(),
+            language: language.to_owned(),
+            producer: producer.to_owned(),
         })
         .collect()
 }
@@ -560,10 +561,10 @@ pub fn collect_plan(outputs: &[TargetOutput]) -> Result<CollectedPlan, CollectEr
     let digest = digest(rendered.as_bytes());
     let projection = plan_projection(&merged, outputs)?;
     Ok(CollectedPlan {
-        records: merged,
-        fingerprint: rendered,
         digest,
+        fingerprint: rendered,
         projection,
+        records: merged,
         sources: decode_sources(outputs),
     })
 }
@@ -579,9 +580,9 @@ fn plan_projection(
         .iter()
         .zip(&resolved)
         .map(|(pair, artifact)| ProjectionEntry {
-            logical_path: pair.1.logical_path.clone(),
             artifact: (*artifact).to_owned(),
             import_root: pair.1.import_root.clone(),
+            logical_path: pair.1.logical_path.clone(),
             namespace: pair.1.namespace.clone(),
             replaces: pair.1.replaces.clone(),
         })

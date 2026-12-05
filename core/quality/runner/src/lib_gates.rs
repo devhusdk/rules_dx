@@ -106,10 +106,10 @@ fn newline_variants_yield_distinct_manifests() {
 fn quality_originated_file_creates_emit_no_replacements() {
     let stages = vec![stage("lint-a", &["rust"], &["src/a.rs"])];
     let mut initial = BTreeMap::new();
-    let _unused = initial.insert("src/a.rs".to_owned(), "BAD\n".to_owned());
+    drop(initial.insert("src/a.rs".to_owned(), "BAD\n".to_owned()));
     let mut terminal = BTreeMap::new();
-    let _unused = terminal.insert("src/a.rs".to_owned(), "GOOD\n".to_owned());
-    let _unused = terminal.insert("src/extra.rs".to_owned(), "GOOD extra\n".to_owned());
+    drop(terminal.insert("src/a.rs".to_owned(), "GOOD\n".to_owned()));
+    drop(terminal.insert("src/extra.rs".to_owned(), "GOOD extra\n".to_owned()));
     let result = assemble(
         "//core/quality:test",
         i32::from(Capability::Lint),
@@ -203,7 +203,7 @@ fn permutation_ranking_prefers_stable_fewer_rounds() {
 fn permutation_ranking_orders_convergence_outcomes() {
     let stages = vec![stage("lint-a", &["rust"], &["src/lib.rs"])];
     let mut initial = BTreeMap::new();
-    let _unused = initial.insert("src/lib.rs".to_owned(), "BAD".to_owned());
+    drop(initial.insert("src/lib.rs".to_owned(), "BAD".to_owned()));
     let direct = |_: &str, _: &str, text: &str| {
         if text == "BAD" {
             Ok("GOOD".to_owned())
@@ -251,7 +251,7 @@ fn permutation_ranking_orders_convergence_outcomes() {
         }
     };
     let mut flip_initial = BTreeMap::new();
-    let _unused = flip_initial.insert("src/lib.rs".to_owned(), "a".to_owned());
+    drop(flip_initial.insert("src/lib.rs".to_owned(), "a".to_owned()));
     let (_, _, flip_conv) = run_convergence(
         &flip_initial,
         &stages,
@@ -271,9 +271,9 @@ fn permutation_ranking_orders_convergence_outcomes() {
     )
     .unwrap();
     assert_eq!(grow_conv, Convergence::IterationLimit);
-    let stable_rank = (0, fast_rounds);
-    let oscillation_rank = (1, 2);
-    let limit_rank = (1, 3);
+    let stable_rank = (0_i32, fast_rounds);
+    let oscillation_rank = (1_i32, 2);
+    let limit_rank = (1_i32, 3);
     assert!(stable_rank < oscillation_rank);
     assert!(stable_rank < limit_rank);
     let fix_stages = vec![stage("lint-a", &["rust"], &["src/lib.rs"])];
@@ -294,13 +294,13 @@ fn interruption_leaves_no_partially_written_file() {
         &["src/c.rs", "src/a.rs", "src/b.rs"],
     )];
     let mut initial = BTreeMap::new();
-    let _unused = initial.insert("src/c.rs".to_owned(), "BAD c\n".to_owned());
-    let _unused = initial.insert("src/b.rs".to_owned(), "BAD b\n".to_owned());
-    let _unused = initial.insert("src/a.rs".to_owned(), "BAD a\n".to_owned());
+    drop(initial.insert("src/c.rs".to_owned(), "BAD c\n".to_owned()));
+    drop(initial.insert("src/b.rs".to_owned(), "BAD b\n".to_owned()));
+    drop(initial.insert("src/a.rs".to_owned(), "BAD a\n".to_owned()));
     let mut terminal = BTreeMap::new();
-    let _unused = terminal.insert("src/c.rs".to_owned(), "GOOD c\n".to_owned());
-    let _unused = terminal.insert("src/b.rs".to_owned(), "GOOD b\n".to_owned());
-    let _unused = terminal.insert("src/a.rs".to_owned(), "GOOD a\n".to_owned());
+    drop(terminal.insert("src/c.rs".to_owned(), "GOOD c\n".to_owned()));
+    drop(terminal.insert("src/b.rs".to_owned(), "GOOD b\n".to_owned()));
+    drop(terminal.insert("src/a.rs".to_owned(), "GOOD a\n".to_owned()));
     let result = assemble(
         "//core/quality:test",
         i32::from(Capability::Lint),
@@ -342,7 +342,7 @@ fn interruption_leaves_no_partially_written_file() {
             spliced.extend_from_slice(&edit.replacement);
             spliced
                 .extend_from_slice(&original.as_bytes()[usize::try_from(edit.end_byte).unwrap()..]);
-            let _unused = state.insert(edits.path.clone(), String::from_utf8(spliced).unwrap());
+            drop(state.insert(edits.path.clone(), String::from_utf8(spliced).unwrap()));
         }
         for (path, body) in &state {
             let original = initial.get(path).expect("staged path");
@@ -359,7 +359,7 @@ fn interruption_leaves_no_partially_written_file() {
             .extend_from_slice(&original.as_bytes()[..usize::try_from(edit.start_byte).unwrap()]);
         spliced.extend_from_slice(&edit.replacement);
         spliced.extend_from_slice(&original.as_bytes()[usize::try_from(edit.end_byte).unwrap()..]);
-        let _unused = full.insert(edits.path.clone(), String::from_utf8(spliced).unwrap());
+        drop(full.insert(edits.path.clone(), String::from_utf8(spliced).unwrap()));
     }
     assert_eq!(full, terminal);
     assert!(validate(&result).is_ok());
@@ -429,7 +429,7 @@ fn permutation_ranking_uses_process_starts_then_wall_time_tiebreak() {
         stage("lint-b", &["rust"], &["src/lib.rs"]),
     ];
     let mut initial = BTreeMap::new();
-    let _unused = initial.insert("src/lib.rs".to_owned(), "BAD\n".to_owned());
+    drop(initial.insert("src/lib.rs".to_owned(), "BAD\n".to_owned()));
     let single_calls = RefCell::new(0u32);
     let single_counting = |tool: &str, _: &str, text: &str| {
         *single_calls.borrow_mut() += 1;
@@ -497,8 +497,8 @@ fn each_stage_runs_once_per_round_without_hidden_passes() {
         stage("fmt-a", &["rust"], &["src/a.rs"]),
     ];
     let mut initial = BTreeMap::new();
-    let _unused = initial.insert("src/a.rs".to_owned(), "BAD   \n".to_owned());
-    let _unused = initial.insert("src/b.rs".to_owned(), "BAD\n".to_owned());
+    drop(initial.insert("src/a.rs".to_owned(), "BAD   \n".to_owned()));
+    drop(initial.insert("src/b.rs".to_owned(), "BAD\n".to_owned()));
     let calls = RefCell::new(BTreeMap::new());
     let counting = |tool: &str, path: &str, text: &str| {
         *calls
@@ -519,16 +519,16 @@ fn each_stage_runs_once_per_round_without_hidden_passes() {
     assert_eq!(completed, 2);
     assert_eq!(terminal["src/a.rs"], "GOOD\n");
     assert_eq!(terminal["src/b.rs"], "GOOD\n");
-    let calls = calls.borrow();
-    assert_eq!(calls.values().sum::<u32>(), 6);
-    assert_eq!(calls.len(), 3);
+    let recorded = calls.borrow();
+    assert_eq!(recorded.values().sum::<u32>(), 6);
+    assert_eq!(recorded.len(), 3);
     for pair in [
         ("lint-a", "src/a.rs"),
         ("lint-a", "src/b.rs"),
         ("fmt-a", "src/a.rs"),
     ] {
         assert_eq!(
-            calls[&(pair.0.to_owned(), pair.1.to_owned())],
+            recorded[&(pair.0.to_owned(), pair.1.to_owned())],
             2,
             "each staged (tool, path) runs once per round"
         );
@@ -604,9 +604,9 @@ fn each_stage_spawns_once_per_round_on_changed_files() {
         stage("lint-b", &["rust"], &["src/b.rs"]),
     ];
     let mut initial = BTreeMap::new();
-    let _unused = initial.insert("src/a.rs".to_owned(), "BAD  \n".to_owned());
-    let _unused = initial.insert("src/b.rs".to_owned(), "fine\n".to_owned());
-    let _unused = initial.insert("src/c.rs".to_owned(), "fine\n".to_owned());
+    drop(initial.insert("src/a.rs".to_owned(), "BAD  \n".to_owned()));
+    drop(initial.insert("src/b.rs".to_owned(), "fine\n".to_owned()));
+    drop(initial.insert("src/c.rs".to_owned(), "fine\n".to_owned()));
     let mut round = 0u32;
     let mut calls: Vec<(u32, usize, Vec<String>)> = Vec::new();
     let mut lifted = per_path(|tool, _, text| Ok(apply_synthetic(tool, text)));
@@ -660,7 +660,7 @@ fn dirty_tracking_matches_full_rerun() {
                     let body = current[path].clone();
                     let next = apply(&stage.tool_id, path, &body).unwrap();
                     changed |= next != body;
-                    let _unused = current.insert(path.clone(), next);
+                    drop(current.insert(path.clone(), next));
                 }
             }
             if !changed {
@@ -697,11 +697,11 @@ fn dirty_tracking_matches_full_rerun() {
         stage("fmt-a", &["rust"], &["src/b.rs"]),
     ];
     let mut flat = BTreeMap::new();
-    let _unused = flat.insert("src/a.rs".to_owned(), "a".to_owned());
-    let _unused = flat.insert("src/b.rs".to_owned(), "a".to_owned());
+    drop(flat.insert("src/a.rs".to_owned(), "a".to_owned()));
+    drop(flat.insert("src/b.rs".to_owned(), "a".to_owned()));
     let mut dirty = BTreeMap::new();
-    let _unused = dirty.insert("src/a.rs".to_owned(), "BAD\n".to_owned());
-    let _unused = dirty.insert("src/b.rs".to_owned(), "BAD  \nok\n".to_owned());
+    drop(dirty.insert("src/a.rs".to_owned(), "BAD\n".to_owned()));
+    drop(dirty.insert("src/b.rs".to_owned(), "BAD  \nok\n".to_owned()));
     let cases: [(&[StageSpec], &BTreeMap<String, String>, Fixer); 5] = [
         (&one, &flat, flip),
         (&one, &flat, cycle),
@@ -727,8 +727,8 @@ fn dirty_tracking_matches_full_rerun() {
 fn batch_fixers_must_return_exactly_their_targets() {
     let stages = vec![stage("lint-a", &["rust"], &["src/a.rs"])];
     let mut initial = BTreeMap::new();
-    let _unused = initial.insert("src/a.rs".to_owned(), "a".to_owned());
-    let _unused = initial.insert("src/b.rs".to_owned(), "b".to_owned());
+    drop(initial.insert("src/a.rs".to_owned(), "a".to_owned()));
+    drop(initial.insert("src/b.rs".to_owned(), "b".to_owned()));
     let short = run_convergence(
         &initial,
         &stages,
@@ -749,11 +749,5 @@ fn batch_fixers_must_return_exactly_their_targets() {
         &full_selection(&stages),
         |_, _, current, _| Ok(current.clone()),
     );
-    assert!(matches!(
-        extra,
-        Err(RunnerError::ToolOutput {
-            tool_id: _,
-            detail: _
-        })
-    ));
+    assert!(matches!(extra, Err(RunnerError::ToolOutput { .. })));
 }

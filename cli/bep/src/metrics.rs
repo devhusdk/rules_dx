@@ -7,14 +7,14 @@ use serde_json::Value;
 pub struct ActionSummary {
     /// The created.
     pub created: u64,
-    /// The executed.
-    pub executed: u64,
     /// The disk cache hits.
     pub disk_cache_hits: u64,
-    /// The remote cache hits.
-    pub remote_cache_hits: u64,
+    /// The executed.
+    pub executed: u64,
     /// The local cache hits.
     pub local_cache_hits: u64,
+    /// The remote cache hits.
+    pub remote_cache_hits: u64,
 }
 
 const DISK_RUNNER: &str = "disk cache hit";
@@ -23,6 +23,7 @@ const TOTAL_RUNNER: &str = "total";
 const INTERNAL_RUNNER: &str = "internal";
 
 /// Collect action summary.
+#[must_use]
 #[inline]
 pub fn collect_action_summary<R>(reader: R) -> Option<ActionSummary>
 where
@@ -47,6 +48,7 @@ where
 }
 
 /// Collect bytes received.
+#[must_use]
 #[inline]
 pub fn collect_bytes_received<R>(reader: R) -> Option<u64>
 where
@@ -72,28 +74,29 @@ where
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Mnemonic time.
 pub struct MnemonicTime {
-    /// The mnemonic.
-    pub mnemonic: String,
-    /// The executed.
-    pub executed: u64,
     /// The cpu ms.
     pub cpu_ms: u64,
+    /// The executed.
+    pub executed: u64,
+    /// The mnemonic.
+    pub mnemonic: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 /// Build totals.
 pub struct BuildTotals {
-    /// The wall ms.
-    pub wall_ms: Option<u64>,
-    /// The peak heap bytes.
-    pub peak_heap_bytes: Option<u64>,
     /// The critical path ms.
     pub critical_path_ms: Option<u64>,
     /// The mnemonics.
     pub mnemonics: Vec<MnemonicTime>,
+    /// The peak heap bytes.
+    pub peak_heap_bytes: Option<u64>,
+    /// The wall ms.
+    pub wall_ms: Option<u64>,
 }
 
 /// Collect build totals.
+#[must_use]
 #[inline]
 pub fn collect_build_totals<R>(reader: R) -> Option<BuildTotals>
 where
@@ -123,14 +126,14 @@ fn parse_totals(metrics: &Value) -> BuildTotals {
         .map(|rows| {
             rows.iter()
                 .map(|row| MnemonicTime {
+                    cpu_ms: duration_ms(row.get("userTime"))
+                        .saturating_add(duration_ms(row.get("systemTime"))),
+                    executed: count_of(row.get("actionsExecuted")),
                     mnemonic: row
                         .get("mnemonic")
                         .and_then(Value::as_str)
                         .unwrap_or_default()
                         .to_owned(),
-                    executed: count_of(row.get("actionsExecuted")),
-                    cpu_ms: duration_ms(row.get("userTime"))
-                        .saturating_add(duration_ms(row.get("systemTime"))),
                 })
                 .collect()
         })
@@ -142,12 +145,12 @@ fn parse_totals(metrics: &Value) -> BuildTotals {
             .then_with(|| left.mnemonic.cmp(&right.mnemonic))
     });
     BuildTotals {
-        wall_ms: present("/timingMetrics/wallTimeInMs"),
-        peak_heap_bytes: present("/memoryMetrics/peakPostGcHeapSize"),
         critical_path_ms: metrics
             .pointer("/timingMetrics/criticalPathTime")
             .map(|value| duration_ms(Some(value))),
         mnemonics,
+        peak_heap_bytes: present("/memoryMetrics/peakPostGcHeapSize"),
+        wall_ms: present("/timingMetrics/wallTimeInMs"),
     }
 }
 
@@ -168,10 +171,10 @@ fn parse_summary(summary: &Value) -> ActionSummary {
     }
     ActionSummary {
         created: count_of(summary.get("actionsCreated")),
-        executed: spawned,
         disk_cache_hits: disk,
-        remote_cache_hits: remote,
+        executed: spawned,
         local_cache_hits: count_of(summary.pointer("/actionCacheStatistics/hits")),
+        remote_cache_hits: remote,
     }
 }
 
@@ -219,10 +222,10 @@ mod tests {
             summary,
             Some(ActionSummary {
                 created: 12,
-                executed: 4,
                 disk_cache_hits: 2,
-                remote_cache_hits: 3,
+                executed: 4,
                 local_cache_hits: 5,
+                remote_cache_hits: 3,
             })
         );
     }

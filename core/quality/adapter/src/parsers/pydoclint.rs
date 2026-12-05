@@ -5,22 +5,22 @@ use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 fn pydoclint_violation(line: &str) -> Result<(u64, &str, String), ParseError> {
     const TOOL: &str = "pydoclint";
-    let (line_text, rest) = line
+    let (line_text, after_line) = line
         .split_once(':')
         .ok_or_else(|| missing(TOOL, "violation", line))?;
     let number = line_text
         .parse::<u64>()
         .map_err(|error| ParseError::Shape {
-            tool: TOOL,
             detail: format!("malformed violation: {line:?}: {error}"),
+            tool: TOOL,
         })?;
-    let rest = rest
+    let rest = after_line
         .strip_prefix(' ')
         .ok_or_else(|| missing(TOOL, "violation", line))?;
-    let (rule, message) = rest
+    let (rule, detail) = rest
         .split_once(':')
         .ok_or_else(|| missing(TOOL, "violation", line))?;
-    let message = message.strip_prefix(' ').unwrap_or(message);
+    let message = detail.strip_prefix(' ').unwrap_or(detail);
     if !(rule.len() > 3
         && rule
             .strip_prefix("DOC")
@@ -28,8 +28,8 @@ fn pydoclint_violation(line: &str) -> Result<(u64, &str, String), ParseError> {
         || message.is_empty()
     {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("malformed violation: {line:?}"),
+            tool: TOOL,
         });
     }
     Ok((number, rule, message.to_owned()))
@@ -48,8 +48,8 @@ pub fn parse_pydoclint(
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "pydoclint";
     let text = core::str::from_utf8(stderr).map_err(|err| ParseError::Shape {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let mut findings = Vec::new();
     let mut current: Option<&str> = None;
@@ -60,8 +60,8 @@ pub fn parse_pydoclint(
         if raw.starts_with(char::is_whitespace) {
             let (number, rule, message) = pydoclint_violation(raw.trim())?;
             let header = current.ok_or_else(|| ParseError::Shape {
-                tool: TOOL,
                 detail: format!("violation without a file header: {raw:?}"),
+                tool: TOOL,
             })?;
             let checked = known_spelled(TOOL, files, header)?;
             let (start, end) = point(number.max(1), 1);
@@ -87,8 +87,8 @@ pub fn parse_pydoclint(
     }
     if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {} with no violations", code_name(code)),
+            tool: TOOL,
         });
     }
     Ok(findings)

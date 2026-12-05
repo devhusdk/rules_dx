@@ -11,8 +11,7 @@ mod tests {
     const RUFF_BASE: &str = ".dx/config/ruff/base.toml";
     const STARTER_CONFIGS: &[&str] = &["android"];
     const BAZELRC_COMMANDS: &[&str] = &["common", "always", "build", "test", "coverage", "run"];
-    /// Options that put a value into the test configuration. Under a `test`-only section they make
-    /// test rules analyse differently from `dx build`, so every switch between the two re-analyses.
+    /// Options that set the test configuration; in a test-only section they make dx test re-analyse.
     const TEST_CONFIGURATION_OPTIONS: &[&str] = &["--test_env"];
 
     fn squeezed(text: &str) -> String {
@@ -42,14 +41,14 @@ mod tests {
         let mut items = Vec::new();
         for (index, line) in text.lines().skip(start).enumerate() {
             let code = line.split('#').next().unwrap_or_default().trim();
-            let line = if index == 0 {
+            let content = if index == 0 {
                 code.get(prefix.len()..)?
             } else {
                 code
             };
-            let (body, done) = match line.split_once(']') {
+            let (body, done) = match content.split_once(']') {
                 Some((body, _)) => (body, true),
-                None => (line, false),
+                None => (content, false),
             };
             items.extend(
                 body.split(',')
@@ -467,8 +466,7 @@ mod tests {
         );
     }
 
-    /// The extension results and facts in `lock` that only one kind of host writes: CRLF line ends and
-    /// inputs at an absolute path.
+    /// Extension results and facts in `lock` that differ by host: CRLF text and absolute inputs.
     fn host_dependent_values(lock: &serde_json::Value) -> Vec<String> {
         fn walk(at: &str, value: &serde_json::Value, found: &mut Vec<String>) {
             match *value {

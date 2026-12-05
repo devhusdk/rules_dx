@@ -331,8 +331,8 @@ pub(super) fn plan_package_json(
         return Err(unsupported("manifest root is not an object".to_owned()));
     }
     let mut scan = JsonScan {
-        text: content,
         at: 0,
+        text: content,
     };
     scan.skip_ws();
     let mut sections = Vec::new();
@@ -621,9 +621,9 @@ fn literals<'a>(line: &'a str, keyword: &str) -> Vec<Literal<'a>> {
             return found;
         };
         found.push(Literal {
-            text,
-            start: start.saturating_add(1),
             end: start.saturating_add(1).saturating_add(close),
+            start: start.saturating_add(1),
+            text,
         });
         cursor = start.saturating_add(close).saturating_add(2);
     }
@@ -864,29 +864,7 @@ pub(super) fn plan_pubspec(
             .map_or_else(|| (String::new(), body), |inner| (query.to_string(), inner)),
         _ => (String::new(), body),
     };
-    let replaced = inner.strip_prefix('^').map_or_else(
-        || {
-            if inner.starts_with(|ch: char| ch.is_ascii_digit()) && !inner.contains(' ') {
-                Some(new.to_string())
-            } else if let Some(range) = inner.strip_prefix(">=") {
-                let upper = range.split_once(' ').map_or("", |(_, upper)| upper);
-                Some(if upper.is_empty() {
-                    format!(">={new}")
-                } else {
-                    format!(">={new} {upper}")
-                })
-            } else {
-                None
-            }
-        },
-        |plain| {
-            plain
-                .chars()
-                .next()
-                .filter(char::is_ascii_digit)
-                .map(|_| format!("^{new}"))
-        },
-    );
+    let replaced = pubspec_replacement(inner, &new.to_string());
     let Some(present) = replaced else {
         return Err(unsupported(
             "the dependency needs a scalar `^x.y.z`, `x.y.z` or `>=x.y.z <a.b.c` constraint",
@@ -899,6 +877,28 @@ pub(super) fn plan_pubspec(
         &format!("{quote}{present}{quote}"),
     );
     Ok(edited)
+}
+
+fn pubspec_replacement(inner: &str, new: &str) -> Option<String> {
+    match inner.strip_prefix('^') {
+        Some(plain) => plain
+            .chars()
+            .next()
+            .filter(char::is_ascii_digit)
+            .map(|_| format!("^{new}")),
+        None if inner.starts_with(|ch: char| ch.is_ascii_digit()) && !inner.contains(' ') => {
+            Some(new.to_owned())
+        }
+        None => {
+            let range = inner.strip_prefix(">=")?;
+            let upper = range.split_once(' ').map_or("", |(_, upper)| upper);
+            Some(if upper.is_empty() {
+                format!(">={new}")
+            } else {
+                format!(">={new} {upper}")
+            })
+        }
+    }
 }
 
 pub(super) fn plan_package_swift(
@@ -1182,7 +1182,7 @@ pub(super) fn plan_maven_module_bazel(
         if !identity {
             continue;
         }
-        if !(3..=5).contains(&parts.len()) || parts.iter().any(|part| part.trim().is_empty()) {
+        if !(3_usize..=5_usize).contains(&parts.len()) || parts.iter().any(|part| part.trim().is_empty()) {
             return Err(EditError::UnsupportedManifest {
                 manifest: manifest.to_owned(),
                 reason: format!("malformed Maven coordinate {:?}", literal.value),
@@ -1556,162 +1556,144 @@ pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
         UpdateSet::Go => identity::validate_go(package),
         UpdateSet::Maven => identity::validate_maven(package),
         UpdateSet::NuGet => identity::validate_nuget(package),
-        UpdateSet::Composer => {
-            let part = |text: &str| {
-                !text.is_empty()
-                    && text
-                        .chars()
-                        .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
-            };
-            match package.split_once('/') {
-                Some((vendor, name)) if part(vendor) && part(name) => Ok(()),
-                _ => Err("composer packages are vendor/name"),
-            }
-        }
-        UpdateSet::Ruby => {
-            if !package.is_empty()
-                && package
-                    .chars()
-                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
-            {
-                Ok(())
-            } else {
-                Err("gem names use letters, digits, '-', '_' and '.'")
-            }
-        }
-        UpdateSet::Cpan => {
-            if !package.is_empty()
-                && package.split("::").all(|part| {
-                    !part.is_empty()
-                        && part
-                            .chars()
-                            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-                })
-            {
-                Ok(())
-            } else {
-                Err("cpan module names are words joined by '::'")
-            }
-        }
-        UpdateSet::Cabal => {
-            if !package.is_empty()
-                && package
-                    .chars()
-                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
-            {
-                Ok(())
-            } else {
-                Err("cabal package names use letters, digits and '-'")
-            }
-        }
-        UpdateSet::SwiftPm => {
-            if !package.is_empty()
-                && package
-                    .chars()
-                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
-            {
-                Ok(())
-            } else {
-                Err("swiftpm package identities use letters, digits, '-', '_' and '.'")
-            }
-        }
-        UpdateSet::Julia => {
-            if !package.is_empty()
-                && package.starts_with(|ch: char| ch.is_ascii_alphabetic())
-                && package
-                    .chars()
-                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-            {
-                Ok(())
-            } else {
-                Err("julia package names use letters, digits and '_'")
-            }
-        }
-        UpdateSet::Pub => {
-            if !package.is_empty()
-                && package.starts_with(|ch: char| ch.is_ascii_lowercase())
-                && package
-                    .chars()
-                    .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_')
-            {
-                Ok(())
-            } else {
-                Err("pub package names use lowercase letters, digits and '_'")
-            }
-        }
-        UpdateSet::Opam => {
-            if !package.is_empty()
-                && package
-                    .chars()
-                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '+'))
-            {
-                Ok(())
-            } else {
-                Err("opam package names use letters, digits, '-', '_' and '+'")
-            }
-        }
-        UpdateSet::Hex => {
-            if !package.is_empty()
-                && package.starts_with(|ch: char| ch.is_ascii_lowercase())
-                && package
-                    .chars()
-                    .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_')
-            {
-                Ok(())
-            } else {
-                Err("hex package names use lowercase letters, digits and '_'")
-            }
-        }
-        UpdateSet::Containers => {
-            if !package.is_empty()
-                && package
-                    .chars()
-                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
-            {
-                Ok(())
-            } else {
-                Err("oci.pull names use letters, digits, '-', '_' and '.'")
-            }
-        }
-        UpdateSet::Pins => {
-            let (path, archive) = pins::split(package);
-            let ok = path.ends_with("pins.json")
-                && !path.starts_with('/')
-                && path
-                    .split('/')
-                    .all(|part| !part.is_empty() && part != "." && part != "..")
-                && path
-                    .chars()
-                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.' | '/'))
-                && archive.is_none_or(|name| {
-                    !name.is_empty()
-                        && name
-                            .chars()
-                            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
-                });
-            if ok {
-                Ok(())
-            } else {
-                Err(
-                    "pins identities are workspace-relative pins.json paths, optionally with #<archive>",
-                )
-            }
-        }
-        UpdateSet::GithubActions => match package.split_once('/') {
-            None => Err("github-actions identities are owner/repo"),
-            Some((owner, repo)) => {
-                if owner.is_empty()
-                    || repo.is_empty()
-                    || repo.contains('/')
-                    || repo.contains(' ')
-                    || owner.contains(' ')
-                {
-                    Err("github-actions identities are owner/repo")
-                } else {
-                    identity::validate_dotted_pair(owner, repo, GITHUB_ACTIONS_CHARSET)
-                }
-            }
-        },
+        UpdateSet::Composer => composer_reason(package),
+        UpdateSet::Ruby => all_chars(
+            package,
+            |ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'),
+            "gem names use letters, digits, '-', '_' and '.'",
+        ),
+        UpdateSet::Cpan => cpan_reason(package),
+        UpdateSet::Cabal => all_chars(
+            package,
+            |ch: char| ch.is_ascii_alphanumeric() || ch == '-',
+            "cabal package names use letters, digits and '-'",
+        ),
+        UpdateSet::SwiftPm => all_chars(
+            package,
+            |ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'),
+            "swiftpm package identities use letters, digits, '-', '_' and '.'",
+        ),
+        UpdateSet::Julia => julia_reason(package),
+        UpdateSet::Pub => lower_snake(
+            package,
+            "pub package names use lowercase letters, digits and '_'",
+        ),
+        UpdateSet::Opam => all_chars(
+            package,
+            |ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '+'),
+            "opam package names use letters, digits, '-', '_' and '+'",
+        ),
+        UpdateSet::Hex => lower_snake(
+            package,
+            "hex package names use lowercase letters, digits and '_'",
+        ),
+        UpdateSet::Containers => all_chars(
+            package,
+            |ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'),
+            "oci.pull names use letters, digits, '-', '_' and '.'",
+        ),
+        UpdateSet::Pins => pins_reason(package),
+        UpdateSet::GithubActions => github_actions_reason(package),
     };
     reason.map_err(invalid)
+}
+
+fn all_chars(package: &str, ok: fn(char) -> bool, reason: &'static str) -> Result<(), &'static str> {
+    if !package.is_empty() && package.chars().all(ok) {
+        Ok(())
+    } else {
+        Err(reason)
+    }
+}
+
+fn lower_snake(package: &str, reason: &'static str) -> Result<(), &'static str> {
+    if !package.is_empty()
+        && package.starts_with(|ch: char| ch.is_ascii_lowercase())
+        && package
+            .chars()
+            .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_')
+    {
+        Ok(())
+    } else {
+        Err(reason)
+    }
+}
+
+fn composer_reason(package: &str) -> Result<(), &'static str> {
+    let part = |text: &str| {
+        !text.is_empty()
+            && text
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
+    };
+    match package.split_once('/') {
+        Some((vendor, name)) if part(vendor) && part(name) => Ok(()),
+        _ => Err("composer packages are vendor/name"),
+    }
+}
+
+fn cpan_reason(package: &str) -> Result<(), &'static str> {
+    if !package.is_empty()
+        && package.split("::").all(|part| {
+            !part.is_empty() && part.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+        })
+    {
+        Ok(())
+    } else {
+        Err("cpan module names are words joined by '::'")
+    }
+}
+
+fn julia_reason(package: &str) -> Result<(), &'static str> {
+    if !package.is_empty()
+        && package.starts_with(|ch: char| ch.is_ascii_alphabetic())
+        && package
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+    {
+        Ok(())
+    } else {
+        Err("julia package names use letters, digits and '_'")
+    }
+}
+
+fn pins_reason(package: &str) -> Result<(), &'static str> {
+    let (path, archive) = pins::split(package);
+    let ok = path.ends_with("pins.json")
+        && !path.starts_with('/')
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+        && path
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.' | '/'))
+        && archive.is_none_or(|name| {
+            !name.is_empty()
+                && name
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
+        });
+    if ok {
+        Ok(())
+    } else {
+        Err("pins identities are workspace-relative pins.json paths, optionally with #<archive>")
+    }
+}
+
+fn github_actions_reason(package: &str) -> Result<(), &'static str> {
+    match package.split_once('/') {
+        None => Err("github-actions identities are owner/repo"),
+        Some((owner, repo)) => {
+            if owner.is_empty()
+                || repo.is_empty()
+                || repo.contains('/')
+                || repo.contains(' ')
+                || owner.contains(' ')
+            {
+                Err("github-actions identities are owner/repo")
+            } else {
+                identity::validate_dotted_pair(owner, repo, GITHUB_ACTIONS_CHARSET)
+            }
+        }
+    }
 }

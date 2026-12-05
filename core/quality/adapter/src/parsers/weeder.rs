@@ -47,8 +47,8 @@ pub fn parse_weeder(
         .filter(|line| !line.trim().is_empty() && !line.starts_with(UNMATCHED_ROOT))
     {
         let (path, line_number, column, message) = weed(line)
-            .filter(|(_, line_number, column, message)| {
-                *line_number > 0 && *column > 0 && !message.is_empty()
+            .filter(|&(_, line_number, column, message)| {
+                line_number > 0 && column > 0 && !message.is_empty()
             })
             .ok_or_else(|| ParseError::shape(TOOL, format!("unexpected line: {line}")))?;
         findings.push(FileFinding {

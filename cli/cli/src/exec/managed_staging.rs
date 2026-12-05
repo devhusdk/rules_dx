@@ -70,7 +70,7 @@ pub(crate) fn symlink_leaf(target: &Path, link: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::*;
+    use super::super::test_support::temp_dir;
     use super::*;
     use dx_path::state;
     use dx_setup::GENERATED_DIR_NAME;

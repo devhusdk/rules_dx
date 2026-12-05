@@ -9,7 +9,7 @@ const HOME_RC: &str = "/home/u/.bazelrc";
 const WS_RC: &str = "/ws/.bazelrc";
 
 const EXTRA_RC: &str = "/rc/extra";
-const REMOTE_RC: &str = "build --remote_executor=grpcs://x\n";
+const PROBE_RC: &str = "build --probe=on://x\n";
 
 struct Host {
     files: HashMap<PathBuf, String>,
@@ -33,11 +33,11 @@ impl Host {
         }
     }
 
-    fn remote(&self, flags: &[&str]) -> bool {
-        self.remote_with(&[], &[("HOME", "/home/u")], flags)
+    fn probe(&self, flags: &[&str]) -> bool {
+        self.probe_with(&[], &[("HOME", "/home/u")], flags)
     }
 
-    fn remote_with(&self, startup: &[&str], env: &[(&str, &str)], flags: &[&str]) -> bool {
+    fn probe_with(&self, startup: &[&str], env: &[(&str, &str)], flags: &[&str]) -> bool {
         let env_get = |name: &str| {
             env.iter()
                 .find(|entry| entry.0 == name)
@@ -46,94 +46,89 @@ impl Host {
         let read = |path: &Path| self.files.get(path).cloned();
         let owned_startup: Vec<String> = startup.iter().map(|opt| (*opt).to_owned()).collect();
         let owned_flags: Vec<String> = flags.iter().map(|flag| (*flag).to_owned()).collect();
-        remote_execution(
-            &env_get,
-            Path::new(WS),
-            &read,
-            self.read_user_rc,
-            &owned_startup,
-            &owned_flags,
-        )
+        let lines = load_rc(&env_get, Path::new(WS), &read, self.read_user_rc, &owned_startup);
+        let options = effective_options(&lines, "build", &owned_flags);
+        last_value(&options, "--probe").is_some_and(|value| !value.is_empty())
     }
 }
 
 #[test]
-fn an_enabled_config_sets_remote_execution() {
+fn an_enabled_config_sets_the_option() {
     let host = Host::new().file(
         HOME_RC,
-        "build:rbe --remote_executor=grpcs://x\nbuild --config=rbe\n",
+        "build:probe --probe=on://x\nbuild --config=probe\n",
     );
-    assert!(host.remote(&[]));
+    assert!(host.probe(&[]));
 }
 
 #[test]
 fn a_config_that_is_never_enabled_does_nothing() {
-    let host = Host::new().file(HOME_RC, "build:rbe --remote_executor=grpcs://x\n");
-    assert!(!host.remote(&[]));
+    let host = Host::new().file(HOME_RC, "build:probe --probe=on://x\n");
+    assert!(!host.probe(&[]));
 }
 
 #[test]
 fn common_and_nested_configs_expand() {
     let common = Host::new().file(
         WS_RC,
-        "common:x --remote_executor=grpc://a\ncommon --config=x\n",
+        "common:x --probe=on://a\ncommon --config=x\n",
     );
-    assert!(common.remote(&[]));
+    assert!(common.probe(&[]));
     let nested = Host::new().file(
         WS_RC,
-        "build:inner --remote_executor=grpc://a\nbuild:outer --config=inner\nbuild --config outer\n",
+        "build:inner --probe=on://a\nbuild:outer --config=inner\nbuild --config outer\n",
     );
-    assert!(nested.remote(&[]));
+    assert!(nested.probe(&[]));
 }
 
 #[test]
 fn a_config_cycle_ends() {
     let host = Host::new().file(
         WS_RC,
-        "build:a --config=b\nbuild:b --config=a\nbuild:b --remote_executor=grpc://a\nbuild --config=a\n",
+        "build:a --config=b\nbuild:b --config=a\nbuild:b --probe=on://a\nbuild --config=a\n",
     );
-    assert!(host.remote(&[]));
+    assert!(host.probe(&[]));
 }
 
 #[test]
 fn passed_flags_come_last() {
-    let host = Host::new().file(WS_RC, "build:rbe --remote_executor=grpcs://x\n");
-    assert!(host.remote(&["--config=rbe"]));
-    assert!(!host.remote(&["--config=rbe", "--remote_executor="]));
-    assert!(host.remote(&["--remote_executor", "grpcs://y"]));
+    let host = Host::new().file(WS_RC, "build:probe --probe=on://x\n");
+    assert!(host.probe(&["--config=probe"]));
+    assert!(!host.probe(&["--config=probe", "--probe="]));
+    assert!(host.probe(&["--probe", "on://y"]));
 }
 
 #[test]
 fn home_rc_overrides_workspace_rc() {
     let host = Host::new()
-        .file(WS_RC, "build --remote_executor=grpcs://x\n")
-        .file(HOME_RC, "build --remote_executor=\n");
-    assert!(!host.remote(&[]));
+        .file(WS_RC, "build --probe=on://x\n")
+        .file(HOME_RC, "build --probe=\n");
+    assert!(!host.probe(&[]));
 }
 
 #[test]
 fn build_lines_beat_common_lines() {
     let host = Host::new()
-        .file(WS_RC, "build --remote_executor=grpcs://x\n")
-        .file(HOME_RC, "common --remote_executor=\n");
-    assert!(host.remote(&[]));
+        .file(WS_RC, "build --probe=on://x\n")
+        .file(HOME_RC, "common --probe=\n");
+    assert!(host.probe(&[]));
 }
 
 #[test]
-fn a_test_only_executor_does_not_count() {
-    let host = Host::new().file(WS_RC, "test --remote_executor=grpcs://x\n");
-    assert!(!host.remote(&[]));
+fn a_test_only_option_does_not_count() {
+    let host = Host::new().file(WS_RC, "test --probe=on://x\n");
+    assert!(!host.probe(&[]));
 }
 
 #[test]
 fn platform_configs_expand_when_enabled() {
     let os = OS;
     let text = format!(
-        "common --enable_platform_specific_config\nbuild:{os} --remote_executor=grpc://a\n"
+        "common --enable_platform_specific_config\nbuild:{os} --probe=on://a\n"
     );
-    assert!(Host::new().file(WS_RC, &text).remote(&[]));
-    let off = format!("build:{os} --remote_executor=grpc://a\n");
-    assert!(!Host::new().file(WS_RC, &off).remote(&[]));
+    assert!(Host::new().file(WS_RC, &text).probe(&[]));
+    let off = format!("build:{os} --probe=on://a\n");
+    assert!(!Host::new().file(WS_RC, &off).probe(&[]));
 }
 
 #[test]
@@ -141,87 +136,87 @@ fn platform_config_accepts_every_bazel_boolean_spelling() {
     let os = OS;
     for on in ["True", "TRUE", "yes", "t", "y", "1"] {
         let text = format!(
-            "common --enable_platform_specific_config={on}\nbuild:{os} --remote_executor=grpc://a\n"
+            "common --enable_platform_specific_config={on}\nbuild:{os} --probe=on://a\n"
         );
-        assert!(Host::new().file(WS_RC, &text).remote(&[]), "{on}");
+        assert!(Host::new().file(WS_RC, &text).probe(&[]), "{on}");
     }
     for off in ["False", "NO", "n", "f", "0"] {
         let text = format!(
-            "common --enable_platform_specific_config\ncommon --enable_platform_specific_config={off}\nbuild:{os} --remote_executor=grpc://a\n"
+            "common --enable_platform_specific_config\ncommon --enable_platform_specific_config={off}\nbuild:{os} --probe=on://a\n"
         );
-        assert!(!Host::new().file(WS_RC, &text).remote(&[]), "{off}");
+        assert!(!Host::new().file(WS_RC, &text).probe(&[]), "{off}");
     }
 }
 
 #[test]
 fn imports_are_read_in_place() {
     let host = Host::new()
-        .file(WS_RC, "import %workspace%/tools/remote.bazelrc\n")
+        .file(WS_RC, "import %workspace%/tools/probe.bazelrc\n")
         .file(
-            "/ws/tools/remote.bazelrc",
-            "build --remote_executor=grpc://a\n",
+            "/ws/tools/probe.bazelrc",
+            "build --probe=on://a\n",
         );
-    assert!(host.remote(&[]));
+    assert!(host.probe(&[]));
     let later = Host::new()
         .file(
             WS_RC,
-            "try-import %workspace%/tools/remote.bazelrc\nbuild --remote_executor=\n",
+            "try-import %workspace%/tools/probe.bazelrc\nbuild --probe=\n",
         )
         .file(
-            "/ws/tools/remote.bazelrc",
-            "build --remote_executor=grpc://a\n",
+            "/ws/tools/probe.bazelrc",
+            "build --probe=on://a\n",
         );
-    assert!(!later.remote(&[]));
+    assert!(!later.probe(&[]));
 }
 
 #[test]
 fn hermetic_runs_skip_the_home_rc() {
     let host = Host::new()
-        .file(HOME_RC, "build --remote_executor=grpcs://x\n")
+        .file(HOME_RC, "build --probe=on://x\n")
         .hermetic();
-    assert!(!host.remote(&[]));
+    assert!(!host.probe(&[]));
 }
 
 #[test]
 fn split_and_quoted_tokens_parse() {
-    let split = Host::new().file(WS_RC, "build --remote_executor grpcs://x\n");
-    assert!(split.remote(&[]));
-    let quoted = Host::new().file(WS_RC, "build \"--remote_executor=grpcs://x\"\n");
-    assert!(quoted.remote(&[]));
-    let comment = Host::new().file(WS_RC, "# build --remote_executor=grpcs://x\n");
-    assert!(!comment.remote(&[]));
+    let split = Host::new().file(WS_RC, "build --probe on://x\n");
+    assert!(split.probe(&[]));
+    let quoted = Host::new().file(WS_RC, "build \"--probe=on://x\"\n");
+    assert!(quoted.probe(&[]));
+    let comment = Host::new().file(WS_RC, "# build --probe=on://x\n");
+    assert!(!comment.probe(&[]));
 }
 
 #[test]
-fn a_bazelrc_env_file_sets_remote_execution() {
-    let host = Host::new().file(EXTRA_RC, REMOTE_RC);
-    assert!(host.remote_with(&[], &[("HOME", "/home/u"), ("BAZELRC", EXTRA_RC)], &[]));
+fn a_bazelrc_env_file_sets_the_option() {
+    let host = Host::new().file(EXTRA_RC, PROBE_RC);
+    assert!(host.probe_with(&[], &[("HOME", "/home/u"), ("BAZELRC", EXTRA_RC)], &[]));
 }
 
 #[test]
 fn a_comma_separated_bazelrc_env_is_read_in_order() {
-    let host = Host::new().file("/rc/b", REMOTE_RC);
+    let host = Host::new().file("/rc/b", PROBE_RC);
     let env = [("BAZELRC", "/rc/a,/rc/b")];
-    assert!(host.remote_with(&[], &env, &[]));
+    assert!(host.probe_with(&[], &env, &[]));
 }
 
 #[test]
-fn a_bazelrc_startup_option_sets_remote_execution() {
-    let host = Host::new().file(EXTRA_RC, REMOTE_RC);
-    assert!(host.remote_with(&["--bazelrc=/rc/extra"], &[], &[]));
-    assert!(host.remote_with(&["--bazelrc", "/rc/extra"], &[], &[]));
+fn a_bazelrc_startup_option_sets_the_option() {
+    let host = Host::new().file(EXTRA_RC, PROBE_RC);
+    assert!(host.probe_with(&["--bazelrc=/rc/extra"], &[], &[]));
+    assert!(host.probe_with(&["--bazelrc", "/rc/extra"], &[], &[]));
 }
 
 #[test]
 fn a_dev_null_bazelrc_ends_the_list() {
-    let host = Host::new().file(EXTRA_RC, REMOTE_RC);
-    assert!(!host.remote_with(&["--bazelrc=/dev/null", "--bazelrc=/rc/extra"], &[], &[]));
+    let host = Host::new().file(EXTRA_RC, PROBE_RC);
+    assert!(!host.probe_with(&["--bazelrc=/dev/null", "--bazelrc=/rc/extra"], &[], &[]));
 }
 
 #[test]
 fn bazelrc_files_are_not_read_when_hermetic() {
-    let host = Host::new().file(EXTRA_RC, REMOTE_RC).hermetic();
-    assert!(!host.remote_with(&["--bazelrc=/rc/extra"], &[("BAZELRC", EXTRA_RC)], &[]));
+    let host = Host::new().file(EXTRA_RC, PROBE_RC).hermetic();
+    assert!(!host.probe_with(&["--bazelrc=/rc/extra"], &[("BAZELRC", EXTRA_RC)], &[]));
 }
 
 fn options(host: &Host, command: &str, flags: &[&str]) -> Vec<String> {

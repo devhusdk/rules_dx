@@ -104,10 +104,7 @@ impl error::Error for OciError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
             Self::DockerConfigDir(ref source) | Self::Layout(ref source) => Some(source),
-            Self::Parse {
-                path: _,
-                ref source,
-            } => Some(source),
+            Self::Parse { ref source, .. } => Some(source),
             Self::Push(ref source) => Some(source),
             Self::Read(ref source) => Some(source),
             Self::Sign(ref source) => Some(source),

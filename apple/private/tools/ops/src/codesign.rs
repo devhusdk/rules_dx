@@ -18,17 +18,17 @@ const HELP: &str = "usage: bazel run <sign> -- (--certificate <identity.p12> --p
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
     Framework,
-    Nested,
     Main,
+    Nested,
 }
 
 struct Plan<'a> {
-    tools: &'a Tools<'a>,
     app: PathBuf,
-    name: String,
-    steps: Vec<(Step, PathBuf)>,
     files: Vec<PathBuf>,
+    name: String,
     prefixes: Vec<String>,
+    steps: Vec<(Step, PathBuf)>,
+    tools: &'a Tools<'a>,
 }
 
 const NESTED_DIRS: [&str; 7] = [
@@ -42,38 +42,6 @@ const NESTED_DIRS: [&str; 7] = [
 ];
 
 impl Plan<'_> {
-    fn inside(&self, path: &Path) -> String {
-        if path == self.app {
-            self.name.clone()
-        } else {
-            text(path.strip_prefix(&self.app).unwrap_or(path))
-        }
-    }
-
-    fn refuse_debuggable(&self, path: &Path) -> Result<(), Failure> {
-        let out = self.tools.tool(
-            CODESIGN,
-            &["-d", "--entitlements", "-", "--xml", &text(path)],
-        );
-        if out.success() && debuggable(&out.stdout) {
-            return Err(usage(format!(
-                "{} sets entitlement 'com.apple.security.get-task-allow'; notarization rejects debuggable code",
-                self.inside(path)
-            )));
-        }
-        Ok(())
-    }
-
-    fn nested(&mut self, item: &Path) -> Result<(), Failure> {
-        if item.is_dir() {
-            return self.bundle(item, Step::Nested);
-        }
-        self.refuse_debuggable(item)?;
-        self.files.push(item.to_path_buf());
-        self.steps.push((Step::Nested, item.to_path_buf()));
-        Ok(())
-    }
-
     fn bundle(&mut self, bundle: &Path, kind: Step) -> Result<(), Failure> {
         let contents = bundle.join("Contents");
         let info = contents.join("Info.plist");
@@ -146,6 +114,38 @@ impl Plan<'_> {
                 .prefixes
                 .iter()
                 .any(|prefix| text(file).starts_with(prefix.as_str()))
+    }
+
+    fn inside(&self, path: &Path) -> String {
+        if path == self.app {
+            self.name.clone()
+        } else {
+            text(path.strip_prefix(&self.app).unwrap_or(path))
+        }
+    }
+
+    fn nested(&mut self, item: &Path) -> Result<(), Failure> {
+        if item.is_dir() {
+            return self.bundle(item, Step::Nested);
+        }
+        self.refuse_debuggable(item)?;
+        self.files.push(item.to_path_buf());
+        self.steps.push((Step::Nested, item.to_path_buf()));
+        Ok(())
+    }
+
+    fn refuse_debuggable(&self, path: &Path) -> Result<(), Failure> {
+        let out = self.tools.tool(
+            CODESIGN,
+            &["-d", "--entitlements", "-", "--xml", &text(path)],
+        );
+        if out.success() && debuggable(&out.stdout) {
+            return Err(usage(format!(
+                "{} sets entitlement 'com.apple.security.get-task-allow'; notarization rejects debuggable code",
+                self.inside(path)
+            )));
+        }
+        Ok(())
     }
 }
 
@@ -232,7 +232,7 @@ fn identity_sha1(
 #[inline]
 pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     private_files();
-    let [bundle_id, archive, declared, flag_args @ ..] = args else {
+    let [bundle_id, archive_arg, declared_arg, flag_args @ ..] = args else {
         return Err(usage("run the signing launcher with bazel run"));
     };
     let flags = Flags::parse(
@@ -290,7 +290,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         return Err(usage(format!("--out names the .app to write; {HELP}")));
     }
     let caller = caller(env);
-    let out = absolute(flags.get("out"), &caller);
+    let requested_out = absolute(flags.get("out"), &caller);
     if !identity.is_empty() {
         if user_keychain.contains('/') {
             let path = absolute(&user_keychain, &caller);
@@ -305,35 +305,35 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
             user_keychain = text(&caller.join(&user_keychain));
         }
     }
-    let cert = absolute(cert, &caller);
-    let password_file = absolute(password_file, &caller);
+    let cert_file = absolute(cert, &caller);
+    let password_path = absolute(password_file, &caller);
     if identity.is_empty() {
-        if !cert.is_file() {
+        if !cert_file.is_file() {
             return Err(usage(format!(
                 "--certificate {} is not a file",
-                cert.display()
+                cert_file.display()
             )));
         }
-        if !password_file.is_file() {
+        if !password_path.is_file() {
             return Err(usage(format!(
                 "--password-file {} is not a file",
-                password_file.display()
+                password_path.display()
             )));
         }
     }
-    let out = output_path(&out, env, ".app", "an .app bundle")?;
+    let out = output_path(&requested_out, env, ".app", "an .app bundle")?;
 
     if bundle_id.is_empty() {
         return Err(usage("the launcher names no bundle_id"));
     }
-    let archive = PathBuf::from(archive);
+    let archive = PathBuf::from(archive_arg);
     if !archive.exists() {
         return Err(usage(format!(
             "built app archive {} is missing",
             archive.display()
         )));
     }
-    let declared = PathBuf::from(declared);
+    let declared = PathBuf::from(declared_arg);
     if !declared.as_os_str().is_empty() && !declared.is_file() {
         return Err(usage(format!(
             "declared entitlements {} are missing",
@@ -376,12 +376,12 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         .into_owned();
 
     let mut plan = Plan {
-        tools,
         app: app.clone(),
-        name: name.clone(),
-        steps: Vec::new(),
         files: Vec::new(),
+        name: name.clone(),
         prefixes: Vec::new(),
+        steps: Vec::new(),
+        tools,
     };
     plan.bundle(&app, Step::Main)?;
     for file in descendants(&app) {
@@ -425,8 +425,8 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
 
     let (sha1, _keychain, sign_keychain);
     if identity.is_empty() {
-        let opened = read_identity(tools, work.path(), &cert, &password_file)?;
-        let keychain = Keychain::open(tools, work.path(), &opened, &cert, "signing")?;
+        let opened = read_identity(tools, work.path(), &cert_file, &password_path)?;
+        let keychain = Keychain::open(tools, work.path(), &opened, &cert_file, "signing")?;
         sha1 = opened.sha1;
         sign_keychain = text(&keychain.path);
         _keychain = Some(keychain);
@@ -437,19 +437,19 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     }
 
     for (step, target) in &plan.steps {
-        let target = text(target);
+        let target_text = text(target);
         let mut sign = vec!["--force", "--options", "runtime", "--timestamp"];
         if !sign_keychain.is_empty() {
             sign.extend(["--keychain", &sign_keychain]);
         }
         sign.extend(["--sign", &sha1]);
         let entitlements_text = entitlements.as_ref().map(|path| text(path));
-        match (step, &entitlements_text) {
+        match (*step, entitlements_text.as_deref()) {
             (Step::Nested, _) => sign.push("--preserve-metadata=entitlements"),
             (Step::Main, Some(path)) => sign.extend(["--entitlements", path]),
             _ => {}
         }
-        sign.push(&target);
+        sign.push(&target_text);
         codesign(tools, &sign)?;
     }
 

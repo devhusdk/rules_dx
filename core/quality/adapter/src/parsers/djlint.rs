@@ -63,7 +63,7 @@ pub fn parse_djlint(
             ToolSeverity::Warning,
             TextPosition {
                 line: line_no,
-                column: column + 1,
+                column: column.saturating_add(1),
             },
             ColumnEncoding::Scalars,
         ));
@@ -137,14 +137,14 @@ fn is_rule(text: &str) -> bool {
 fn split_location(line: &str) -> Option<(&str, u64, u64, &str)> {
     for (index, _) in line.match_indices(':') {
         let (head, rest) = line.split_at_checked(index)?;
-        let rest = rest.get(1..)?;
-        let mut parts = rest.splitn(3, ':');
+        let after = rest.get(1..)?;
+        let mut parts = after.splitn(3, ':');
         let (Some(row), Some(column), Some(tail)) = (parts.next(), parts.next(), parts.next())
         else {
             continue;
         };
-        if let (Ok(row), Ok(column)) = (row.parse(), column.parse()) {
-            return Some((head, row, column, tail.trim()));
+        if let (Ok(line_no), Ok(column_no)) = (row.parse(), column.parse()) {
+            return Some((head, line_no, column_no, tail.trim()));
         }
     }
     None
@@ -152,11 +152,11 @@ fn split_location(line: &str) -> Option<(&str, u64, u64, &str)> {
 
 fn updated_count(line: &str) -> Option<usize> {
     let rest = line.trim().strip_suffix(" updated.")?;
-    let rest = rest
+    let counted = rest
         .strip_suffix(" would be")
         .or_else(|| rest.strip_suffix(" was"))
         .or_else(|| rest.strip_suffix(" were"))?;
-    let (count, noun) = rest.split_once(' ')?;
+    let (count, noun) = counted.split_once(' ')?;
     if noun != "file" && noun != "files" {
         return None;
     }
@@ -165,8 +165,8 @@ fn updated_count(line: &str) -> Option<usize> {
 
 fn named<'input>(files: &[&'input str], name: &str) -> Result<&'input str, ParseError> {
     let unknown = || ParseError::UnknownFile {
-        tool: TOOL,
         path: name.to_owned(),
+        tool: TOOL,
     };
     if name.is_empty() {
         return Err(unknown());

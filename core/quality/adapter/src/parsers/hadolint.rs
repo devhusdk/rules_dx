@@ -36,9 +36,9 @@ pub fn parse_hadolint(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let stderr = String::from_utf8_lossy(stderr);
-    if stderr.contains(CONFIG_ERROR) {
-        let first = stderr.trim().lines().next().unwrap_or_default();
+    let stderr_text = String::from_utf8_lossy(stderr);
+    if stderr_text.contains(CONFIG_ERROR) {
+        let first = stderr_text.trim().lines().next().unwrap_or_default();
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -49,29 +49,29 @@ pub fn parse_hadolint(
     if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
-            format!("exit {}: {}", code_name(code), stderr.trim()),
+            format!("exit {}: {}", code_name(code), stderr_text.trim()),
         ));
     }
     let report = as_text(TOOL, stdout)?.trim();
     let entries: Vec<serde_json::Value> = if report.starts_with('[') {
         serde_json::from_str(report).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: format!(
                 "stdout must be one JSON array ({err}); remove `format` and `output` from the hadolint config"
             ),
+            tool: TOOL,
         })?
     } else {
         return Err(ParseError::Json {
-            tool: TOOL,
             detail: format!(
                 "stdout must be one JSON array, got {:?}{}; remove `format` and `output` from the hadolint config",
                 report.chars().take(80).collect::<String>(),
-                if stderr.trim().is_empty() {
+                if stderr_text.trim().is_empty() {
                     String::new()
                 } else {
-                    format!(" (stderr: {})", stderr.trim())
+                    format!(" (stderr: {})", stderr_text.trim())
                 },
             ),
+            tool: TOOL,
         });
     };
     let mut findings = Vec::with_capacity(entries.len());
@@ -280,7 +280,7 @@ mod tests {
         let err = parse_hadolint(DIRTY.as_bytes(), b"", Some(1i32), &["other/Dockerfile"])
             .expect_err("unknown file");
         assert!(
-            matches!(err, ParseError::UnknownFile { tool: _, path: _ }),
+            matches!(err, ParseError::UnknownFile { .. }),
             "{err}"
         );
     }

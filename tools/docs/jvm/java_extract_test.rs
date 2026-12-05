@@ -43,7 +43,7 @@ mod tests {
             } else {
                 format!("{SHAPES}{suffix}")
             };
-            assert_eq!(symbol(&shard, &id).unwrap().kind, kind as i32, "{id}");
+            assert_eq!(symbol(&shard, &id).unwrap().kind, i32::from(kind), "{id}");
         }
         for hidden in ["hidden", "secret", "Internal", "inside"] {
             assert!(

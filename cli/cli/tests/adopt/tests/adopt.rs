@@ -4,15 +4,16 @@
     reason = "tests run local programs under the Bazel test timeout"
 )]
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+extern crate alloc;
 
+use alloc::collections::BTreeMap;
+use core::str;
 use dx_test_scratch::{TempDir, scratch};
 use dx_testing::{env_file, resolve_runfiles};
 use std::env;
 use std::fs;
-use std::str;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 struct Out {
     code: i32,
@@ -368,8 +369,8 @@ fn init_is_idempotent_for_each_language_alone() {
         let after = snapshot(&root);
         let changed: Vec<_> = after
             .iter()
-            .filter(|(path, bytes)| {
-                !path.starts_with(".dx/local") && before.get(*path) != Some(*bytes)
+            .filter(|&(path, bytes)| {
+                !path.starts_with(".dx/local") && before.get(path) != Some(bytes)
             })
             .map(|(path, _)| path)
             .collect();

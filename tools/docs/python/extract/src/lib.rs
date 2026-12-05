@@ -106,12 +106,17 @@ const fn usage() -> &'static str {
 fn parse(args: &[String]) -> Result<Options, String> {
     let mut flags =
         tool::flags(args, &["--json", "--package", "--root", "--srcs", "--out"])?;
+    let json = flags.one("--json")?;
+    let package = flags.one("--package")?;
+    let root = flags.one("--root")?;
+    let srcs = flags.one("--srcs")?;
+    let out = flags.one("--out")?;
     Ok(Options {
-        json: flags.one("--json")?,
-        package: flags.one("--package")?,
-        root: flags.one("--root")?,
-        srcs: flags.one("--srcs")?,
-        out: flags.one("--out")?,
+        json,
+        out,
+        package,
+        root,
+        srcs,
     })
 }
 
@@ -584,9 +589,9 @@ fn walk_module<'val>(module: &'val Value, package: &str) -> Walker<'val> {
     index(module, &mut defs);
     let mut walker = Walker {
         defs,
+        pending: BTreeMap::new(),
         reached: BTreeMap::new(),
         walked: BTreeSet::new(),
-        pending: BTreeMap::new(),
     };
     walker.record(module, package.to_owned(), "");
     walker.walked.insert(package.to_owned());

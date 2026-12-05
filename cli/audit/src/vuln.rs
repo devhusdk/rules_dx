@@ -12,6 +12,9 @@ mod vuln_pypi;
 mod vuln_ruby;
 #[path = "vuln_snapshot.rs"]
 mod vuln_snapshot;
+#[cfg(test)]
+#[path = "vuln_tests.rs"]
+mod vuln_tests;
 #[path = "vuln_types.rs"]
 mod vuln_types;
 #[path = "vuln_versions.rs"]
@@ -33,7 +36,3 @@ pub(crate) use vuln_go::strip_go_v;
 pub(crate) use vuln_snapshot::{
     interval_to_scope, project_osv_snapshot, range_events_to_intervals,
 };
-
-#[cfg(test)]
-#[path = "vuln_tests.rs"]
-mod vuln_tests;

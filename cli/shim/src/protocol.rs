@@ -139,8 +139,8 @@ pub fn pinned_hash(text: &str, version: &str, asset: &str) -> Option<String> {
 #[inline]
 #[must_use]
 pub fn module_version(text: &str) -> Option<String> {
-    let text = without_bom(text);
-    let names_rules_dx = text.lines().any(|line| {
+    let body = without_bom(text);
+    let names_rules_dx = body.lines().any(|line| {
         line.split_once("module_name")
             .and_then(|(_, rest)| rest.trim_start().strip_prefix('='))
             .is_some_and(|rest| rest.trim_start().starts_with("\"rules_dx\""))
@@ -148,7 +148,7 @@ pub fn module_version(text: &str) -> Option<String> {
     if names_rules_dx {
         return None;
     }
-    let mut deps = text.lines().filter_map(|line| {
+    let mut deps = body.lines().filter_map(|line| {
         let rest = line.strip_prefix("bazel_dep(name = \"rules_dx\", version = \"")?;
         let (version, tail) = rest.split_once('"')?;
         (tail.strip_prefix(')')?.trim().is_empty()).then_some(version)
@@ -205,18 +205,21 @@ pub(crate) fn find_module_file(cwd: &Path) -> Option<PathBuf> {
 #[inline]
 #[must_use]
 pub fn platform(os: &str, arch: &str) -> Option<Platform> {
-    let os = match os {
+    let os_name = match os {
         "linux" => "linux",
         "macos" => "macos",
         "windows" => "windows",
         _ => return None,
     };
-    let arch = match arch {
+    let arch_name = match arch {
         "x86_64" => "x86_64",
         "aarch64" => "arm64",
         _ => return None,
     };
-    Some(Platform { arch, os })
+    Some(Platform {
+        arch: arch_name,
+        os: os_name,
+    })
 }
 
 pub(crate) fn unsupported_platform(version: &str, os: &str, arch: &str) -> LaunchError {
@@ -286,14 +289,14 @@ pub fn cache_file_name(platform: Platform) -> String {
 pub fn cache_root(env_get: EnvGet<'_>, windows: bool) -> Result<Option<PathBuf>, LaunchError> {
     let non_empty = |name: &str| env_get(name).filter(|value| !value.is_empty());
     if let Some(dir) = non_empty("DX_CACHE_DIR") {
-        let dir = PathBuf::from(dir);
-        if !dir.has_root() {
+        let path = PathBuf::from(dir);
+        if !path.has_root() {
             return Err(LaunchError::usage(format!(
                 "DX_CACHE_DIR must be an absolute path, got '{}'",
-                dir.display()
+                path.display()
             )));
         }
-        return Ok(Some(dir));
+        return Ok(Some(path));
     }
     if let Some(xdg) = non_empty("XDG_CACHE_HOME").map(PathBuf::from)
         && xdg.has_root()

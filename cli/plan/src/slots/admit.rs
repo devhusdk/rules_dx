@@ -1,7 +1,8 @@
 use std::fs::File;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use core::time::Duration;
+use std::time::SystemTime;
 
 use dx_adopt::defaults::BuildSlots;
 use dx_worktree::host::{self, Host as _, Server, SystemHost};
@@ -10,14 +11,18 @@ pub(crate) const HEADROOM: u64 = 2 << 30;
 
 pub(crate) const YOUNG: Duration = Duration::from_secs(180);
 
+/// How long to wait for a slot before giving up.
 pub const WAIT: Duration = Duration::from_secs(60);
 
 const POLL: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
+    /// Slot number.
     pub slot: u64,
+    /// Free slots.
     pub free: u64,
+    /// Servers available.
     pub servers: usize,
 }
 
@@ -37,6 +42,7 @@ impl Limits {
     }
 }
 
+/// Host view used to decide slot admission.
 pub trait Machine {
     fn mem_available(&self) -> Option<u64>;
     fn servers(&self) -> Vec<Server>;
@@ -182,10 +188,13 @@ fn free_after_growth(
 }
 
 pub struct Wait<'a> {
+    /// Longest time to wait for a slot.
     pub limit: Duration,
+    /// Reaps stale slots and returns how many were freed.
     pub reap: &'a mut dyn FnMut() -> usize,
 }
 
+/// Admits a build slot, waiting up to the configured limit.
 pub fn admit(
     machine: &dyn Machine,
     dir: &Path,
@@ -277,6 +286,7 @@ pub fn env_setting(env_get: &dyn Fn(&str) -> Option<String>, is_ci: bool) -> Opt
     BuildSlots::parse(&value)
 }
 
+/// Admits a slot for the given workspace.
 pub fn admit_here(
     workspace: &Path,
     setting: BuildSlots,
@@ -286,8 +296,7 @@ pub fn admit_here(
     let Some(host) = super::HostResources::detect() else {
         return Ok(());
     };
-    let Some(gate) = super::Gate::from_args(workspace, env_get, false, &[], setting, host, &[])
-    else {
+    let Some(gate) = super::Gate::from_args(workspace, env_get, false, setting, host, &[]) else {
         return Ok(());
     };
     let wait = dx_adopt::defaults::env_string(env_get, dx_adopt::defaults::DX_BUILD_SLOTS_WAIT_ENV)

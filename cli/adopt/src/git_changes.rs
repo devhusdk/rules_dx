@@ -213,19 +213,19 @@ mod tests {
         );
         let changes = vec![
             GitChange {
-                path: "pkg/b.py".to_owned(),
                 from: None,
                 kind: ChangeKind::Added,
+                path: "pkg/b.py".to_owned(),
             },
             GitChange {
-                path: "pkg/a.py".to_owned(),
                 from: Some("pkg/was.py".to_owned()),
                 kind: ChangeKind::Renamed,
+                path: "pkg/a.py".to_owned(),
             },
             GitChange {
-                path: "pkg/a.py".to_owned(),
                 from: None,
                 kind: ChangeKind::Modified,
+                path: "pkg/a.py".to_owned(),
             },
         ];
         let deduped = dedupe_changes(changes);
@@ -238,14 +238,14 @@ mod tests {
     #[test]
     fn dedupe_keeps_rename_source_in_either_order() {
         let modified = || GitChange {
-            path: "pkg2/x.py".to_owned(),
             from: None,
             kind: ChangeKind::Modified,
+            path: "pkg2/x.py".to_owned(),
         };
         let renamed = || GitChange {
-            path: "pkg2/x.py".to_owned(),
             from: Some("pkg1/x.py".to_owned()),
             kind: ChangeKind::Renamed,
+            path: "pkg2/x.py".to_owned(),
         };
         for input in [vec![modified(), renamed()], vec![renamed(), modified()]] {
             let deduped = dedupe_changes(input);

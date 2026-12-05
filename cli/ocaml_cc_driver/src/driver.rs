@@ -11,8 +11,8 @@ pub(crate) const TOOLS: [&str; 7] = ["ar", "as", "cc", "ld", "mkdll", "mkexe", "
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Plan {
-    pub program: String,
     pub args: Vec<OsString>,
+    pub program: String,
 }
 
 pub(crate) fn tool_of(program: &str) -> Result<&'static str, String> {
@@ -45,8 +45,8 @@ pub(crate) fn plan(
         let mut planned = vec![OsString::from("-static"), OsString::from("-o"), out];
         planned.extend(rest);
         return Ok(Plan {
-            program: libtool,
             args: planned,
+            program: libtool,
         });
     }
     let variable = format!("CONDA_OCAML_{}", tool.to_uppercase());
@@ -61,10 +61,10 @@ pub(crate) fn plan(
         planned.push(OsString::from(format!("-L{lib}")));
     }
     if tool == "as" && set(env, "DX_OCAML_AS_DROP_DEBUG_PREFIX_MAP").is_some() {
-        let mut args = args.into_iter();
-        while let Some(arg) = args.next() {
+        let mut remaining = args.into_iter();
+        while let Some(arg) = remaining.next() {
             if arg == "--debug-prefix-map" {
-                let _unused1 = args.next();
+                let _unused1 = remaining.next();
             } else {
                 planned.push(arg);
             }
@@ -73,8 +73,8 @@ pub(crate) fn plan(
         planned.extend(args);
     }
     Ok(Plan {
-        program: program.to_string_lossy().into_owned(),
         args: planned,
+        program: program.to_string_lossy().into_owned(),
     })
 }
 

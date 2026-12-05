@@ -33,47 +33,18 @@ fn run() -> Result<String, String> {
         env::set_current_dir(&dir)
             .map_err(|error| format!("cannot enter {}: {error}", dir.display()))?;
     }
-    let mut args = env::args().skip(1);
-    let tag = args.next().ok_or(USAGE)?;
-    let mut repo = "devhusdk/rules_dx".to_owned();
-    let mut manifests = Vec::new();
-    let mut filled = false;
-    let mut dir = None;
-    let mut pins = PathBuf::from("cli/prebuilt/pins.bzl");
-    let mut runtimes = PathBuf::from("cc/llvm/runtimes_prebuilt.json");
-    let mut inputs = PathBuf::from("cli/prebuilt/inputs.json");
-    let mut check = false;
-    let mut expect_inputs = None;
-    while let Some(flag) = args.next() {
-        if flag == "--check" {
-            check = true;
-            continue;
-        }
-        if flag == "--filled" {
-            filled = true;
-            continue;
-        }
-        let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
-        match flag.as_str() {
-            "--dir" => dir = Some(PathBuf::from(value)),
-            "--pins" => pins = PathBuf::from(value),
-            "--runtimes" => runtimes = PathBuf::from(value),
-            "--inputs" => inputs = PathBuf::from(value),
-            "--expect-inputs" => expect_inputs = Some(PathBuf::from(value)),
-            "--repo" => repo = value,
-            "--manifest" => manifests.push(PathBuf::from(value)),
-            _ => return Err(format!("unknown flag {flag}")),
-        }
-    }
-    if filled && !check {
-        return Err("--filled only works with --check".to_owned());
-    }
-    if expect_inputs.is_some() && (check || !manifests.is_empty()) {
-        return Err("--expect-inputs only works when filling from a release".to_owned());
-    }
-    if !manifests.is_empty() && (check || dir.is_some()) {
-        return Err("--manifest cannot be combined with --check or --dir".to_owned());
-    }
+    let Options {
+        check,
+        dir,
+        expect_inputs,
+        filled,
+        inputs,
+        manifests,
+        pins,
+        repo,
+        runtimes,
+        tag,
+    } = parse_args(env::args().skip(1))?;
     let text = fill_pins::read(&pins)?;
     let inputs_text = fill_pins::read(&inputs)?;
     let write = |pinned: fill_pins::Pinned| {
@@ -140,6 +111,66 @@ fn run() -> Result<String, String> {
     }
 }
 
+struct Options {
+    check: bool,
+    dir: Option<PathBuf>,
+    expect_inputs: Option<PathBuf>,
+    filled: bool,
+    inputs: PathBuf,
+    manifests: Vec<PathBuf>,
+    pins: PathBuf,
+    repo: String,
+    runtimes: PathBuf,
+    tag: String,
+}
+
+fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Options, String> {
+    let tag = args.next().ok_or(USAGE)?;
+    let mut options = Options {
+        check: false,
+        dir: None,
+        expect_inputs: None,
+        filled: false,
+        inputs: PathBuf::from("cli/prebuilt/inputs.json"),
+        manifests: Vec::new(),
+        pins: PathBuf::from("cli/prebuilt/pins.bzl"),
+        repo: "devhusdk/rules_dx".to_owned(),
+        runtimes: PathBuf::from("cc/llvm/runtimes_prebuilt.json"),
+        tag,
+    };
+    while let Some(flag) = args.next() {
+        if flag == "--check" {
+            options.check = true;
+            continue;
+        }
+        if flag == "--filled" {
+            options.filled = true;
+            continue;
+        }
+        let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
+        match flag.as_str() {
+            "--dir" => options.dir = Some(PathBuf::from(value)),
+            "--pins" => options.pins = PathBuf::from(value),
+            "--runtimes" => options.runtimes = PathBuf::from(value),
+            "--inputs" => options.inputs = PathBuf::from(value),
+            "--expect-inputs" => options.expect_inputs = Some(PathBuf::from(value)),
+            "--repo" => options.repo = value,
+            "--manifest" => options.manifests.push(PathBuf::from(value)),
+            _ => return Err(format!("unknown flag {flag}")),
+        }
+    }
+    if options.filled && !options.check {
+        return Err("--filled only works with --check".to_owned());
+    }
+    if options.expect_inputs.is_some() && (options.check || !options.manifests.is_empty()) {
+        return Err("--expect-inputs only works when filling from a release".to_owned());
+    }
+    if !options.manifests.is_empty() && (options.check || options.dir.is_some()) {
+        return Err("--manifest cannot be combined with --check or --dir".to_owned());
+    }
+    Ok(options)
+}
+
 fn read_manifests(manifests: &[PathBuf]) -> Result<Vec<(String, String)>, String> {
     manifests
         .iter()
@@ -157,7 +188,7 @@ fn download(tag: &str, repo: &str, dir: &Path) -> Result<(), String> {
         .args(["release", "download", tag, "--repo", repo, "--dir"])
         .arg(dir);
     for name in fill_pins::MANIFESTS.iter().chain([&fill_pins::BUNDLE]) {
-        let _configured: &mut Command = command.args(["--pattern", name]);
+        let _with_pattern: &mut Command = command.args(["--pattern", name]);
     }
     run_command(&mut command)
 }

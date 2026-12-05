@@ -161,21 +161,21 @@ pub fn plan(
     let restore_command = restore_command(&restore);
     let message = recovery_message(
         &RecoveryPlan {
-            retry_sets: retry.clone(),
+            message: String::new(),
+            restore_command: restore_command.clone(),
             restore_paths: restore.clone(),
             retry_command: retry_command.clone(),
-            restore_command: restore_command.clone(),
-            message: String::new(),
+            retry_sets: retry.clone(),
         },
         succeeded,
         failed,
     );
     Some(RecoveryPlan {
-        retry_sets: retry,
+        message,
+        restore_command,
         restore_paths: restore,
         retry_command,
-        restore_command,
-        message,
+        retry_sets: retry,
     })
 }
 

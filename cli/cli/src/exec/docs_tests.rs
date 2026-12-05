@@ -1,10 +1,12 @@
-use super::test_support::*;
+use super::test_support::{
+    Harness, event, event_kinds, events_of_kind, graph_rule, invocation, json_events,
+};
+use core::cell::RefCell;
 use dx_exec_docs::{CODE_SERVE_FAILED, PreviewServer, RunningPreview, execute_docs_with};
 use dx_plan::args;
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::resolve::QueryResult;
 use dx_testing::cli::strings;
-use std::cell::RefCell;
 use std::fs;
 use std::io;
 use std::io::Error;
@@ -14,8 +16,8 @@ use std::path::PathBuf;
 #[derive(Default)]
 struct FakePreview {
     bind_error: bool,
-    run_error: bool,
     bound: RefCell<Vec<(String, u16, PathBuf)>>,
+    run_error: bool,
 }
 
 struct FakeRunning {
@@ -47,10 +49,10 @@ impl RunningPreview for FakeRunning {
 }
 
 struct Served {
-    code: i32,
-    out: String,
-    err: String,
     argvs: Vec<Vec<String>>,
+    code: i32,
+    err: String,
+    out: String,
 }
 
 fn site_bep(harness: &Harness, rels: &[&str]) -> Vec<String> {
@@ -82,7 +84,7 @@ fn site_bep(harness: &Harness, rels: &[&str]) -> Vec<String> {
 
 fn group_bep(harness: &Harness, groups: &[(&str, &[&str])]) -> Vec<String> {
     let mut lines = Vec::new();
-    for (index, (group, files)) in groups.iter().enumerate() {
+    for (index, &(group, files)) in groups.iter().enumerate() {
         let files_2: Vec<_> = files
             .iter()
             .map(|file| {
@@ -187,7 +189,7 @@ fn docs_argv(harness: &Harness, words: &[&str]) -> Vec<String> {
         .expect("output groups");
     for group in ["dx_docs_sites", "dx_docs_shards", "dx_docs_tools"] {
         assert!(
-            groups.split(',').any(|group| group == group),
+            groups.split(',').any(|candidate| candidate == group),
             "{group}: {argv:?}"
         );
     }
@@ -211,10 +213,10 @@ fn docs_explicit_scopes_and_process_failures_keep_exit_contract() {
         assert_eq!(code, 0i32, "{out}{err}");
         assert!(out.contains("//docs:page"), "{out}");
         for signalled in [false, true] {
-            let mut harness = Harness::new("docs-process-failure");
-            harness.signalled = signalled;
-            harness.io_error = !signalled;
-            let (code_4, out_4, err_2) = harness.run(&["docs", output]);
+            let mut failing = Harness::new("docs-process-failure");
+            failing.signalled = signalled;
+            failing.io_error = !signalled;
+            let (code_4, out_4, err_2) = failing.run(&["docs", output]);
             assert_eq!(code_4, 1i32, "{out_4}{err_2}");
             assert!(err_2.contains(if signalled { "signal" } else { "launch" }));
         }
@@ -408,8 +410,8 @@ fn docs_scope_resolution_failures_use_resolve_codes() {
     fs::write(harness_2.workspace.join("docs/BUILD.bazel"), "").expect("build");
     harness_2.query.outputs.borrow_mut().push(QueryResult {
         code: Some(1i32),
-        stdout: Vec::new(),
         stderr: b"no such package\n".to_vec(),
+        stdout: Vec::new(),
     });
     let (code_2, out_2, _) = harness_2.run(&["docs", "docs/page.md", "--output=json"]);
     assert_eq!(code_2, 2i32, "{out_2}");
@@ -520,10 +522,10 @@ fn serve(harness: &Harness, preview: &FakePreview, words: &[&str]) -> Served {
         preview,
     );
     Served {
-        code,
-        out: String::from_utf8(out).expect("stdout"),
-        err: String::from_utf8(err).expect("stderr"),
         argvs: harness.build_argv.borrow().clone(),
+        code,
+        err: String::from_utf8(err).expect("stderr"),
+        out: String::from_utf8(out).expect("stdout"),
     }
 }
 

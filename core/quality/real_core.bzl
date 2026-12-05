@@ -2,7 +2,6 @@
 
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set")
 load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
-load("//core/quality:execution_requirements.bzl", "dx_stage_execution_requirements")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "aspect_family_selections", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "pipeline_tool_error", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "upstream_source_class")
@@ -566,8 +565,6 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         if len(found.env) > 0:
             tool_env_entries.setdefault(tool, []).extend(found.env)
         run_tools = run_tools + found.run_tools
-    path_tool_names = [helper[0] for tool in stage_tools if contexts.get(tool) != None for helper in contexts[tool].options.get("path_tools", [])]
-    requirements = dict(dx_stage_execution_requirements(stage_tools, capability, [name for (name, _) in run_tools], path_tool_names))
     if "buf" in stage_tools and capability == "lint" and hasattr(ctx.attr, "_breaking_against"):
         images = ctx.files._breaking_against
         if len(images) > 1:
@@ -669,7 +666,6 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         tools = [ftr for (_, ftr) in run_tools],
         outputs = [out],
         arguments = [args],
-        execution_requirements = requirements,
         mnemonic = "DxRealQuality" + capability.capitalize(),
         resource_set = real_quality_resource_set(cfg, sorted(tool_binaries.keys())),
         progress_message = "Dx real quality " + capability + " (" + shard_name + ") %{label}",

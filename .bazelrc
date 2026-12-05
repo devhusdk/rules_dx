@@ -49,14 +49,6 @@ common:ci-cov --instrument_test_targets
 common:ci-cov --instrumentation_filter=^//
 common:ci-cov --enable_runfiles
 
-common:rbe --remote_executor=grpcs://remote.buildbuddy.io
-common:rbe --remote_default_exec_properties=OSFamily=Linux
-common:rbe --remote_default_exec_properties=Arch=amd64
-common:rbe --remote_default_exec_properties=container-image=docker://gcr.io/flame-public/rbe-ubuntu24-04@sha256:be9853fc45092d2cf2bda3abed30d22182881659a50bf35c7125161d7cfc8a75
-common:rbe --remote_default_exec_properties=dockerUser=nobody
-common:rbe --remote_local_fallback
-common:rbe --strategy=TestRunner=remote,sandboxed,local
-
 build:linux --//rust/private/toolchain:test_browser=firefox
 
 build --//ruby/private/quality:rubocop=@gems//bin:rubocop

@@ -43,8 +43,9 @@ pub fn parse_phpstan(
     }
     let mut findings: Vec<FileFinding> = Vec::new();
     let mut dependency_trait = false;
-    match report.get("files") {
-        Some(serde_json::Value::Object(by_file)) => {
+    let listed = report.get("files");
+    match listed.and_then(serde_json::Value::as_object) {
+        Some(by_file) => {
             for (key, entry) in by_file {
                 let (path, in_context) = match key
                     .strip_suffix(')')
@@ -66,8 +67,10 @@ pub fn parse_phpstan(
                 }
             }
         }
-        Some(serde_json::Value::Array(empty)) if empty.is_empty() => {}
-        _ => return Err(ParseError::shape(TOOL, "report without files".to_owned())),
+        None if listed
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(Vec::is_empty) => {}
+        None => return Err(ParseError::shape(TOOL, "report without files".to_owned())),
     }
     findings.sort_by(|a, b| {
         (&a.file, a.finding.start.line, &a.finding.rule_id).cmp(&(

@@ -21,8 +21,8 @@ pub fn parse_zig_compile(
         if line.contains(": error:") && prefixed(line, files).is_none() {
             let path = line.split(':').next().unwrap_or(line);
             return Err(ParseError::UnknownFile {
-                tool: TOOL,
                 path: path.to_owned(),
+                tool: TOOL,
             });
         }
     }

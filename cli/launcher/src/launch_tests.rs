@@ -1,4 +1,7 @@
-use crate::launch::*;
+use crate::launch::{
+    Item, Plan, arguments, child_env, command, copy_into, descriptor_candidates, descriptor_keys,
+    descriptor_path, parse, plan, run, runfiles_env,
+};
 use dx_path::Resolver;
 use std::env::current_dir;
 use std::ffi::{OsStr, OsString};
@@ -344,8 +347,8 @@ fn parses_unset_lines_apart_from_items() {
 #[test]
 fn command_removes_unset_names_and_sets_runfiles() {
     let plan = Plan {
-        program: PathBuf::from("prog"),
         args: Vec::new(),
+        program: PathBuf::from("prog"),
     };
     let unset = ["QT_PLUGIN_PATH".to_owned()];
     let built = command(
@@ -404,8 +407,8 @@ fn parses_env_lines_apart_from_items() {
 #[test]
 fn command_sets_descriptor_env() {
     let plan = Plan {
-        program: PathBuf::from("prog"),
         args: Vec::new(),
+        program: PathBuf::from("prog"),
     };
     let env = [("MIX_HOME".to_owned(), "/h".to_owned())];
     let built = command(&plan, &[], &env, ("RUNFILES_DIR", PathBuf::from("/r")), &[]);
@@ -421,8 +424,8 @@ fn command_sets_descriptor_env() {
 fn command_forwards_non_utf8_arguments() {
     use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
     let plan = Plan {
-        program: PathBuf::from("prog"),
         args: Vec::new(),
+        program: PathBuf::from("prog"),
     };
     let raw = OsString::from_vec(vec![0x66, 0xff, 0x6f]);
     let built = command(
@@ -433,6 +436,7 @@ fn command_forwards_non_utf8_arguments() {
         &[raw],
     );
     let args: Vec<_> = built.get_args().collect();
+    assert_eq!(args.len(), 1);
     assert_eq!(args[0].as_bytes(), &[0x66, 0xff, 0x6f]);
 }
 

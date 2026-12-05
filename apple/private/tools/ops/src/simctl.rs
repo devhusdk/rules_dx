@@ -56,7 +56,7 @@ fn udid(tools: &Tools<'_>, env: Env<'_>) -> Result<String, Failure> {
     let mut found: Vec<&str> = listing
         .lines()
         .filter_map(device)
-        .filter(|(name, udid)| *name == want || *udid == want)
+        .filter(|&(name, udid)| name == want || udid == want)
         .map(|(_, udid)| udid)
         .collect();
     match found.len() {
@@ -101,8 +101,8 @@ fn install(tools: &Tools<'_>, env: Env<'_>, udid: &str, app: &str) -> Outcome {
     let Some(bundle) = bundles.first() else {
         return Err(usage(format!("{app} holds no Payload/*.app bundle")));
     };
-    let bundle = bundle.to_string_lossy();
-    done(tools.xcrun_inherit(&["simctl", "install", udid, &bundle]))
+    let bundle_text = bundle.to_string_lossy();
+    done(tools.xcrun_inherit(&["simctl", "install", udid, &bundle_text]))
 }
 
 /// # Errors
@@ -114,9 +114,9 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     };
     let udid = udid(tools, env)?;
     match (op.as_str(), rest) {
-        ("boot", []) => done(tools.xcrun_inherit(&["simctl", "bootstatus", &udid, "-b"])),
-        ("install", [app]) => install(tools, env, &udid, app),
-        ("launch", []) => {
+        ("boot", &[]) => done(tools.xcrun_inherit(&["simctl", "bootstatus", &udid, "-b"])),
+        ("install", &[ref app]) => install(tools, env, &udid, app),
+        ("launch", &[]) => {
             let bundle_id = env("DX_SIMCTL_BUNDLE_ID")
                 .ok_or_else(|| usage("DX_SIMCTL_BUNDLE_ID names the installed app"))?;
             done(tools.xcrun_inherit(&[

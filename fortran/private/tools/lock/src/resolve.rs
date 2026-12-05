@@ -11,7 +11,7 @@ use dx_lock::{
 use std::fs;
 use std::io::{self, Cursor};
 
-const MEMBER_LIMIT: u64 = 8 << 20;
+const MEMBER_LIMIT: u64 = 8 << 20_i32;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Dependency {
@@ -34,19 +34,19 @@ impl<'download> Fpm<'download> {
         let (strip_prefix, manifest) = read_archive(&bytes, &self.manifest).map_err(failed)?;
         let deps = parse_dependencies(&manifest, false).map_err(failed)?;
         let package = Package {
-            name: name.clone(),
-            version: dependency.reference.clone(),
             archives: vec![Archive {
-                urls: vec![dependency.url.clone()],
+                kind: String::new(),
+                platform: String::new(),
                 sha256: dx_digest::sha256_hex(&bytes),
                 strip_prefix,
-                platform: String::new(),
-                kind: String::new(),
+                urls: vec![dependency.url.clone()],
             }],
             deps: deps.iter().map(|dep| dep.name.clone()).collect(),
-            provides: vec![name.clone()],
             dev: false,
             extra: BTreeMap::new(),
+            name: name.clone(),
+            provides: vec![name.clone()],
+            version: dependency.reference.clone(),
         };
         Ok((package, deps))
     }
@@ -202,9 +202,9 @@ fn parse_dependencies(text: &str, with_dev: bool) -> Result<Vec<Dependency>, Err
 #[inline]
 pub fn read_archive(bytes: &[u8], manifest_name: &str) -> Result<(String, String), Error> {
     let limits = dx_archive::Limits {
-        max_entries: 1 << 16,
+        max_entries: 1 << 16_i32,
         max_entry_bytes: MEMBER_LIMIT,
-        max_total_bytes: 64 << 20,
+        max_total_bytes: 64 << 20_i32,
     };
     let mut top: Option<String> = None;
     let mut manifest = None;

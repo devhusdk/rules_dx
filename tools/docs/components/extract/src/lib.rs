@@ -2,46 +2,30 @@
 
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
 mod convert;
 
 pub use convert::{SCHEMA, Settings, convert};
 use core::error;
+use core::fmt;
 use documentation_ir::tool;
 
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
-use std::fmt;
 use std::path::Path;
 
 /// Why one component metadata document could not become a shard.
 #[derive(Debug)]
 pub enum ComponentExtractError {
-    /// The `Read` variant.
-    Read(PathIoError),
-    /// The `Malformed` variant.
-    Malformed(serde_json::Error),
-    /// The `UnsupportedSchema` variant.
-    UnsupportedSchema {
-        /// The `found` field.
-        found: String,
-    },
-    /// The `WrongFramework` variant.
-    WrongFramework {
-        /// The `found` field.
-        found: String,
-        /// The `expected` field.
-        expected: String,
+    /// The `BadName` variant.
+    BadName {
+        /// The `name` field.
+        name: String,
+        /// The `what` field.
+        what: &'static str,
     },
     /// The `ComponentsNotArray` variant.
     ComponentsNotArray,
-    /// The `NoComponents` variant.
-    NoComponents,
-    /// The `BadName` variant.
-    BadName {
-        /// The `what` field.
-        what: &'static str,
-        /// The `name` field.
-        name: String,
-    },
     /// The `DottedName` variant.
     DottedName {
         /// The `name` field.
@@ -54,15 +38,33 @@ pub enum ComponentExtractError {
     },
     /// The `DuplicateMember` variant.
     DuplicateMember {
-        /// The `what` field.
-        what: &'static str,
-        /// The `member` field.
-        member: String,
         /// The `component` field.
         component: String,
+        /// The `member` field.
+        member: String,
+        /// The `what` field.
+        what: &'static str,
     },
     /// The `InvalidIr` variant.
     InvalidIr(documentation_ir::Error),
+    /// The `Malformed` variant.
+    Malformed(serde_json::Error),
+    /// The `NoComponents` variant.
+    NoComponents,
+    /// The `Read` variant.
+    Read(PathIoError),
+    /// The `UnsupportedSchema` variant.
+    UnsupportedSchema {
+        /// The `found` field.
+        found: String,
+    },
+    /// The `WrongFramework` variant.
+    WrongFramework {
+        /// The `expected` field.
+        expected: String,
+        /// The `found` field.
+        found: String,
+    },
     /// The `Write` variant.
     Write(WriteShardError),
 }
@@ -106,21 +108,14 @@ impl error::Error for ComponentExtractError {
             Self::Read(error) => Some(error),
             Self::Malformed(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::UnsupportedSchema { found: _ }
-            | Self::WrongFramework {
-                found: _,
-                expected: _,
-            }
+            Self::UnsupportedSchema { .. }
+            | Self::WrongFramework { .. }
             | Self::ComponentsNotArray
             | Self::NoComponents
-            | Self::BadName { what: _, name: _ }
-            | Self::DottedName { name: _ }
-            | Self::DuplicateComponent { name: _ }
-            | Self::DuplicateMember {
-                what: _,
-                member: _,
-                component: _,
-            }
+            | Self::BadName { .. }
+            | Self::DottedName { .. }
+            | Self::DuplicateComponent { .. }
+            | Self::DuplicateMember { .. }
             | Self::InvalidIr(_) => None,
         }
     }
@@ -175,13 +170,19 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
             "--config",
         ],
     )?;
+    let meta = flags.one("--meta")?;
+    let out = flags.one("--out")?;
+    let language = flags.one("--language")?;
+    let package = flags.one("--package")?;
+    let source_prefix = flags.optional("--source-prefix")?.unwrap_or_default();
+    let config = flags.optional("--config")?.unwrap_or_default();
     Ok(Options {
-        meta: flags.one("--meta")?,
-        out: flags.one("--out")?,
-        language: flags.one("--language")?,
-        package: flags.one("--package")?,
-        source_prefix: flags.optional("--source-prefix")?.unwrap_or_default(),
-        config: flags.optional("--config")?.unwrap_or_default(),
+        config,
+        language,
+        meta,
+        out,
+        package,
+        source_prefix,
     })
 }
 
@@ -197,10 +198,10 @@ pub fn run(options: &Options) -> Result<(), ComponentExtractError> {
     let shard = convert(
         &json,
         &Settings {
+            config: options.config.clone(),
             language: options.language.clone(),
             package: options.package.clone(),
             source_prefix: options.source_prefix.clone(),
-            config: options.config.clone(),
         },
     )?;
     documentation_ir::validate_shard(&shard).map_err(ComponentExtractError::InvalidIr)?;

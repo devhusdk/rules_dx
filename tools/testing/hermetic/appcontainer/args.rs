@@ -6,35 +6,47 @@ pub enum Backend {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
+    EnsureHostDenies,
+    RemoveHostDenies,
     Run,
     SetupGroup,
     TeardownGroup,
-    EnsureHostDenies,
-    RemoveHostDenies,
 }
 
 pub const HOST_GROUP: &str = "dxh-host";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Config {
+    pub backend: Backend,
+    pub command: Vec<String>,
+    pub denies: Vec<String>,
+    pub grants: Vec<String>,
+    pub group: Option<String>,
     pub mode: Mode,
     pub name: String,
-    pub backend: Backend,
     pub net: bool,
-    pub group: Option<String>,
-    pub grants: Vec<String>,
-    pub denies: Vec<String>,
-    pub command: Vec<String>,
+}
+
+struct Scan {
+    backend: Backend,
+    command: Option<Vec<String>>,
+    denies: Vec<String>,
+    grants: Vec<String>,
+    host: Option<Mode>,
+    managed: Option<(Mode, String)>,
+    member_of: Option<String>,
+    name: Option<String>,
+    net: bool,
 }
 
 fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
 }
 
-pub fn parse(args: &[String]) -> Result<Config, String> {
+fn scan_args(args: &[String]) -> Result<Scan, String> {
     let mut name = None;
     let mut net = false;
     let mut backend = Backend::AppContainer;
@@ -60,7 +72,10 @@ pub fn parse(args: &[String]) -> Result<Config, String> {
                 } else {
                     Mode::TeardownGroup
                 };
-                let group = iter.next().ok_or(format!("{arg} needs a name"))?.clone();
+                let group = iter
+                    .next()
+                    .ok_or_else(|| format!("{arg} needs a name"))?
+                    .clone();
                 managed = Some((mode, group));
             }
             "--ensure-host-denies" | "--remove-host-denies" => {
@@ -90,61 +105,77 @@ pub fn parse(args: &[String]) -> Result<Config, String> {
             other => return Err(format!("unknown argument {other}")),
         }
     }
-    if let Some(mode) = host {
-        if backend != Backend::User {
-            return Err("host denies need --backend user".to_owned());
-        }
-        if managed.is_some()
-            || member_of.is_some()
-            || command.is_some()
-            || name.is_some()
-            || net
-            || !grants.is_empty()
-        {
-            return Err("host denies take only --deny".to_owned());
-        }
-        return Ok(Config {
-            mode,
-            name: String::new(),
-            backend,
-            net,
-            group: Some(HOST_GROUP.to_owned()),
-            grants,
-            denies,
-            command: Vec::new(),
-        });
+    Ok(Scan {
+        backend,
+        command,
+        denies,
+        grants,
+        host,
+        managed,
+        member_of,
+        name,
+        net,
+    })
+}
+
+fn host_config(scan: Scan, mode: Mode) -> Result<Config, String> {
+    if scan.backend != Backend::User {
+        return Err("host denies need --backend user".to_owned());
     }
-    if let Some((mode, group)) = managed {
-        if backend != Backend::User {
-            return Err("group setup and teardown need --backend user".to_owned());
-        }
-        if member_of.is_some() || command.is_some() || name.is_some() || net {
-            return Err("group setup and teardown take only --grant and --deny".to_owned());
-        }
-        if !valid_name(&group) {
-            return Err(format!("invalid group name {group:?}"));
-        }
-        return Ok(Config {
-            mode,
-            name: String::new(),
-            backend,
-            net,
-            group: Some(group),
-            grants,
-            denies,
-            command: Vec::new(),
-        });
+    if scan.managed.is_some()
+        || scan.member_of.is_some()
+        || scan.command.is_some()
+        || scan.name.is_some()
+        || scan.net
+        || !scan.grants.is_empty()
+    {
+        return Err("host denies take only --deny".to_owned());
     }
-    let command = command.ok_or("missing -- before the command")?;
+    Ok(Config {
+        backend: scan.backend,
+        command: Vec::new(),
+        denies: scan.denies,
+        grants: scan.grants,
+        group: Some(HOST_GROUP.to_owned()),
+        mode,
+        name: String::new(),
+        net: scan.net,
+    })
+}
+
+fn managed_config(scan: Scan, mode: Mode, group: String) -> Result<Config, String> {
+    if scan.backend != Backend::User {
+        return Err("group setup and teardown need --backend user".to_owned());
+    }
+    if scan.member_of.is_some() || scan.command.is_some() || scan.name.is_some() || scan.net {
+        return Err("group setup and teardown take only --grant and --deny".to_owned());
+    }
+    if !valid_name(&group) {
+        return Err(format!("invalid group name {group:?}"));
+    }
+    Ok(Config {
+        backend: scan.backend,
+        command: Vec::new(),
+        denies: scan.denies,
+        grants: scan.grants,
+        group: Some(group),
+        mode,
+        name: String::new(),
+        net: scan.net,
+    })
+}
+
+fn run_config(scan: Scan) -> Result<Config, String> {
+    let command = scan.command.ok_or("missing -- before the command")?;
     if command.is_empty() {
         return Err("no command after --".to_owned());
     }
-    let name = name.ok_or("--name is required")?;
+    let name = scan.name.ok_or("--name is required")?;
     if !valid_name(&name) {
         return Err(format!("invalid container name {name:?}"));
     }
-    if let Some(group) = &member_of {
-        if backend != Backend::User {
+    if let Some(group) = scan.member_of.as_ref() {
+        if scan.backend != Backend::User {
             return Err("--group needs --backend user".to_owned());
         }
         if !valid_name(group) {
@@ -152,15 +183,26 @@ pub fn parse(args: &[String]) -> Result<Config, String> {
         }
     }
     Ok(Config {
+        backend: scan.backend,
+        command,
+        denies: scan.denies,
+        grants: scan.grants,
+        group: scan.member_of,
         mode: Mode::Run,
         name,
-        backend,
-        net,
-        group: member_of,
-        grants,
-        denies,
-        command,
+        net: scan.net,
     })
+}
+
+pub fn parse(args: &[String]) -> Result<Config, String> {
+    let mut scan = scan_args(args)?;
+    if let Some(mode) = scan.host {
+        return host_config(scan, mode);
+    }
+    if let Some((mode, group)) = scan.managed.take() {
+        return managed_config(scan, mode, group);
+    }
+    run_config(scan)
 }
 
 pub fn ancestors(grants: &[String]) -> Result<Vec<String>, String> {
@@ -170,23 +212,17 @@ pub fn ancestors(grants: &[String]) -> Result<Vec<String>, String> {
         let parts: Vec<&str> = path.split('\\').filter(|part| !part.is_empty()).collect();
         let drive = parts.first().map_or(&[] as &[u8], |part| part.as_bytes());
         if path.starts_with('\\')
-            || !matches!(drive, [letter, b':'] if letter.is_ascii_alphabetic())
+            || !matches!(*drive, [letter, b':'] if letter.is_ascii_alphabetic())
         {
             return Err(format!("grant {grant:?} is not a drive letter path"));
         }
-        granted.push(
-            parts
-                .iter()
-                .map(|part| part.to_owned())
-                .collect::<Vec<_>>()
-                .join("\\"),
-        );
+        granted.push(parts.join("\\"));
     }
-    let covered = |dir: &str| {
-        let dir = dir.trim_end_matches('\\').to_lowercase();
+    let covered = |candidate: &str| {
+        let dir = candidate.trim_end_matches('\\').to_lowercase();
         granted.iter().any(|grant| {
-            let grant = grant.to_lowercase();
-            dir == grant || dir.starts_with(&format!("{grant}\\"))
+            let lower = grant.to_lowercase();
+            dir == lower || dir.starts_with(&format!("{lower}\\"))
         })
     };
     let mut out: Vec<String> = Vec::new();
@@ -194,7 +230,7 @@ pub fn ancestors(grants: &[String]) -> Result<Vec<String>, String> {
         let parts: Vec<&str> = path.split('\\').collect();
         for depth in 1..parts.len() {
             let above = parts.get(..depth).unwrap_or_default();
-            let dir = match above {
+            let dir = match *above {
                 [drive] => format!("{drive}\\"),
                 _ => above.join("\\"),
             };
@@ -224,8 +260,8 @@ pub fn acl_waves(paths: &[&str]) -> Vec<Vec<usize>> {
         let wave = norm
             .iter()
             .zip(&wave_of)
-            .filter(|(before, _)| nested(path, before))
-            .map(|(_, wave)| wave + 1)
+            .filter(|pair| nested(path, pair.0))
+            .map(|(_, depth)| depth + 1)
             .max()
             .unwrap_or(0);
         wave_of.push(wave);
@@ -238,8 +274,8 @@ pub fn acl_waves(paths: &[&str]) -> Vec<Vec<usize>> {
 }
 
 pub fn path_key(path: &str) -> String {
-    let path = path.replace('/', "\\");
-    dx_path::without_verbatim_str(&path)
+    let normalized = path.replace('/', "\\");
+    dx_path::without_verbatim_str(&normalized)
         .trim_end_matches('\\')
         .to_lowercase()
 }
@@ -350,18 +386,18 @@ pub fn environment(
     let mut vars: Vec<(String, String)> = parent.to_vec();
     let mut added = Vec::new();
     for name in ESSENTIAL {
-        if vars.iter().any(|(have, _)| have.eq_ignore_ascii_case(name)) {
+        if vars.iter().any(|pair| pair.0.eq_ignore_ascii_case(name)) {
             continue;
         }
-        if let Some((_, value)) = defaults
+        if let Some(pair) = defaults
             .iter()
-            .find(|(have, _)| have.eq_ignore_ascii_case(name))
+            .find(|pair| pair.0.eq_ignore_ascii_case(name))
         {
-            vars.push((name.to_owned(), value.clone()));
+            vars.push((name.to_owned(), pair.1.clone()));
             added.push(name.to_owned());
         }
     }
-    vars.sort_by_key(|(name, _)| name.to_uppercase());
+    vars.sort_by_key(|pair| pair.0.to_uppercase());
     let mut block = Vec::new();
     for (name, value) in vars {
         block.extend(format!("{name}={value}").encode_utf16());
@@ -640,7 +676,7 @@ mod tests {
 
     fn pairs(vars: &[(&str, &str)]) -> Vec<(String, String)> {
         vars.iter()
-            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+            .map(|&(a, b)| (a.to_owned(), b.to_owned()))
             .collect()
     }
 

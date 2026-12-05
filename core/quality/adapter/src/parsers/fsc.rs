@@ -8,12 +8,12 @@ use crate::{ColumnEncoding, TextPosition};
 const TOOL: &str = "fsc";
 
 struct Diagnostic<'input> {
+    code: &'input str,
+    column: u64,
     file: &'input str,
     line: u64,
-    column: u64,
-    severity: Option<ToolSeverity>,
-    code: &'input str,
     message: &'input str,
+    severity: Option<ToolSeverity>,
 }
 
 fn head(text: &str) -> Option<(Option<ToolSeverity>, &str, &str)> {
@@ -24,8 +24,8 @@ fn head(text: &str) -> Option<(Option<ToolSeverity>, &str, &str)> {
         "info" | "informational" => None,
         _ => return None,
     };
-    let (code, message) = rest.split_once(':')?;
-    let code = code.trim();
+    let (raw_code, message) = rest.split_once(':')?;
+    let code = raw_code.trim();
     let numbered = code.strip_prefix("FS").is_some_and(|digits| {
         !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
     });
@@ -34,8 +34,8 @@ fn head(text: &str) -> Option<(Option<ToolSeverity>, &str, &str)> {
 
 fn position(text: &str) -> Option<(u64, u64)> {
     let inner = text.strip_prefix('(')?;
-    let (inner, _) = inner.split_once(')')?;
-    let mut numbers = inner
+    let (inside, _) = inner.split_once(')')?;
+    let mut numbers = inside
         .split(['-', ',', ')', '('])
         .filter(|part| !part.is_empty());
     let line = numbers.next()?.parse().ok()?;
@@ -56,18 +56,20 @@ fn diagnostic(line: &str) -> Option<Diagnostic<'_>> {
     }
     let mut from = 0;
     while let Some(at) = line.get(from..).and_then(|tail| tail.find("): ")) {
-        let end = from + at + 1;
+        let end = from.saturating_add(at).saturating_add(1);
         let location = line.get(..end)?;
-        if let Some((severity, code, message)) = head(line.get(end + 1..)?.trim_start()) {
+        if let Some((severity, code, message)) =
+            head(line.get(end.saturating_add(1)..)?.trim_start())
+        {
             let open = location.rfind('(')?;
-            let open = location
+            let start = location
                 .get(..open)?
                 .strip_suffix('-')
                 .and_then(|before| before.rfind('('))
                 .unwrap_or(open);
-            let (line_no, column) = position(location.get(open..)?)?;
+            let (line_no, column) = position(location.get(start..)?)?;
             return Some(Diagnostic {
-                file: location.get(..open)?,
+                file: location.get(..start)?,
                 line: line_no,
                 column,
                 severity,
@@ -89,12 +91,12 @@ fn tidy(message: &str) -> String {
 }
 
 fn owned<'input>(path: &str, files: &[&'input str]) -> Option<&'input str> {
-    let path = path.replace('\\', "/");
+    let normalized = path.replace('\\', "/");
     files
         .iter()
         .filter(|file| {
-            path == **file
-                || path
+            normalized == **file
+                || normalized
                     .strip_suffix(**file)
                     .is_some_and(|head| head.ends_with('/'))
         })
@@ -130,7 +132,7 @@ pub fn parse_fsc(
                         format!("error {} outside the target: {line}", found.code),
                     ));
                 };
-                errors += 1usize;
+                errors = errors.saturating_add(1usize);
                 ToolSeverity::Error
             }
             Some(severity) => severity,

@@ -33,8 +33,8 @@ struct Found {
 
 fn refuse(detail: impl Display) -> AdoptError {
     AdoptError::ModulePin {
-        path: MODULE_FILE.to_owned(),
         detail: detail.to_string(),
+        path: MODULE_FILE.to_owned(),
     }
 }
 
@@ -87,7 +87,9 @@ fn scan(root: &Path) -> Found {
 
 fn overrides(file: &ModuleFile, binding: &str) -> bool {
     file.calls_named("override_repo").any(|call| {
-        matches!(call.positional.first(), Some(Value::Ident(name)) if name == binding)
+        call.positional
+            .first()
+            .is_some_and(|value| *value == Value::Ident(binding.to_owned()))
             && call.named.iter().any(|pair| pair.0 == REPO)
     })
 }
@@ -206,9 +208,9 @@ pub fn plan_avro_cpp(root: &Path) -> Result<AvroCpp, AdoptError> {
     drop(ModuleFile::parse(&out).map_err(refuse)?);
     if out != text {
         edits.push(ModuleEdit {
-            path: MODULE_FILE.to_owned(),
-            old: text,
             new: out,
+            old: text,
+            path: MODULE_FILE.to_owned(),
         });
     }
     Ok(AvroCpp {

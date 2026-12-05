@@ -8,10 +8,10 @@ use serde_json::Value;
 use std::fs;
 
 struct Toolchain {
-    name: String,
     constraints: BTreeSet<String>,
-    sided: BTreeSet<String>,
     labels: Vec<String>,
+    name: String,
+    sided: BTreeSet<String>,
 }
 
 fn json(path: &Path) -> Value {
@@ -55,18 +55,18 @@ fn toolchains(build: &str) -> Vec<Toolchain> {
                 })
                 .collect();
             Toolchain {
-                sided,
+                constraints: quoted(exec).into_iter().collect(),
+                labels: quoted(block)
+                    .into_iter()
+                    .filter(|text| text.contains("//"))
+                    .collect(),
                 name: block
                     .split("name = \"")
                     .nth(1)
                     .and_then(|rest| rest.split('"').next())
                     .expect("toolchain name")
                     .to_owned(),
-                constraints: quoted(exec).into_iter().collect(),
-                labels: quoted(block)
-                    .into_iter()
-                    .filter(|text| text.contains("//"))
-                    .collect(),
+                sided,
             }
         })
         .collect()

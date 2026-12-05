@@ -3,28 +3,44 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::config::{DxConfig, FamilyConfig};
 use crate::curated_defaults_gen::{FAMILIES, OPT_IN_FAMILIES, OVERLAPS, TOOLS};
 
+/// A family with its curated tools for each capability.
 #[derive(Clone, Copy)]
 pub struct CuratedFamily {
-    pub id: &'static str,
-    pub lint: &'static [&'static str],
-    pub format: &'static [&'static str],
-    pub typecheck: &'static [&'static str],
+    /// Tools the audit phase runs.
     pub audit: &'static [&'static str],
+    /// Tools the format phase runs.
+    pub format: &'static [&'static str],
+    /// The family id.
+    pub id: &'static str,
+    /// Tools the lint phase runs.
+    pub lint: &'static [&'static str],
+    /// Tools the typecheck phase runs.
+    pub typecheck: &'static [&'static str],
 }
 
+/// Two tools in one family that must not both be selected.
 pub struct Overlap {
-    pub family: &'static str,
+    /// The capability class the tools share.
     pub class: &'static str,
+    /// The concern the two tools address.
     pub concern: &'static str,
+    /// The family the overlap applies to.
+    pub family: &'static str,
+    /// The two tools and the capability each one belongs to.
     pub tools: [(&'static str, &'static str); 2],
 }
 
+/// The tools selected for one family, per capability.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FamilySelection {
-    pub lint: Vec<String>,
-    pub format: Vec<String>,
-    pub typecheck: Vec<String>,
+    /// Selected audit tools.
     pub audit: Vec<String>,
+    /// Selected format tools.
+    pub format: Vec<String>,
+    /// Selected lint tools.
+    pub lint: Vec<String>,
+    /// Selected typecheck tools.
+    pub typecheck: Vec<String>,
 }
 
 impl FamilySelection {
@@ -38,26 +54,20 @@ impl FamilySelection {
     }
 }
 
+/// The effective selection for a workspace.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Selection {
-    pub families: BTreeMap<String, FamilySelection>,
+    /// Ids of families that were turned off.
     pub disabled: BTreeSet<String>,
+    /// Label patterns dx leaves out.
     pub exclude: Vec<String>,
+    /// Selected tools for each enabled family, by id.
+    pub families: BTreeMap<String, FamilySelection>,
 }
 
+/// Why the tool selection in dx.toml cannot be used.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum SelectionProblem {
-    #[error("unknown family `{family}` in dx.toml{}", suggestion(.hint))]
-    UnknownFamily {
-        family: String,
-        hint: Option<String>,
-    },
-    #[error("unknown tool `{tool}` for family `{family}` in dx.toml{}", suggestion(.hint))]
-    UnknownTool {
-        family: String,
-        tool: String,
-        hint: Option<String>,
-    },
     #[error(
         "family `{family}` mixes `+`/`-` entries with plain tool names in `{tool}`; \
          use either a full list or only `+tool` and `-tool` entries"
@@ -68,11 +78,22 @@ pub enum SelectionProblem {
          select one of them"
     )]
     OverlappingTools {
-        family: String,
         class: String,
         concern: String,
+        family: String,
         first: String,
         second: String,
+    },
+    #[error("unknown family `{family}` in dx.toml{}", suggestion(.hint))]
+    UnknownFamily {
+        family: String,
+        hint: Option<String>,
+    },
+    #[error("unknown tool `{tool}` for family `{family}` in dx.toml{}", suggestion(.hint))]
+    UnknownTool {
+        family: String,
+        hint: Option<String>,
+        tool: String,
     },
 }
 
@@ -93,12 +114,12 @@ fn closest(name: &str, candidates: impl Iterator<Item = &'static str>) -> Option
 }
 
 fn distance(a: &str, b: &str) -> usize {
-    let b: Vec<char> = b.chars().collect();
-    let mut row: Vec<usize> = (0..=b.len()).collect();
+    let b_chars: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b_chars.len()).collect();
     for (i, ca) in a.chars().enumerate() {
         let mut previous = i;
         let mut left = i + 1;
-        for (cell, cb) in row.iter_mut().skip(1).zip(&b) {
+        for (cell, cb) in row.iter_mut().skip(1).zip(&b_chars) {
             let held = *cell;
             left = (previous + usize::from(ca != *cb))
                 .min(left + 1)
@@ -123,8 +144,8 @@ fn check_known(family: &str, tool: &str) -> Result<(), SelectionProblem> {
     }
     Err(SelectionProblem::UnknownTool {
         family: family.to_owned(),
-        tool: tool.to_owned(),
         hint: closest(tool, TOOLS.iter().copied()),
+        tool: tool.to_owned(),
     })
 }
 
@@ -173,34 +194,35 @@ fn pick(
 
 fn apply(
     curated: &CuratedFamily,
-    over: Option<&FamilyConfig>,
+    overrides: Option<&FamilyConfig>,
     skip: &[String],
 ) -> Result<FamilySelection, SelectionProblem> {
-    let none = FamilyConfig::default();
-    let over = over.unwrap_or(&none);
+    let defaults = FamilyConfig::default();
+    let over = overrides.unwrap_or(&defaults);
     let id = curated.id;
     Ok(FamilySelection {
-        lint: pick(id, &over.lint, curated.lint, skip)?,
-        format: pick(id, &over.format, curated.format, skip)?,
-        typecheck: pick(id, &over.typecheck, curated.typecheck, skip)?,
         audit: pick(id, &over.audit, curated.audit, skip)?,
+        format: pick(id, &over.format, curated.format, skip)?,
+        lint: pick(id, &over.lint, curated.lint, skip)?,
+        typecheck: pick(id, &over.typecheck, curated.typecheck, skip)?,
     })
 }
 
+/// Resolves the tool selection for `config`, or the curated defaults when there is none.
 pub fn effective(config: Option<&DxConfig>) -> Result<Selection, SelectionProblem> {
     let skip = config
-        .map(|config| config.skip_tools.as_slice())
+        .map(|loaded| loaded.skip_tools.as_slice())
         .unwrap_or(&[]);
     for tool in skip {
         check_known("skip_tools", tool)?;
     }
-    if let Some(config) = config {
-        for id in config.families.keys() {
+    if let Some(loaded) = config {
+        for id in loaded.families.keys() {
             let known = FAMILIES.iter().map(|family| family.id);
             if !known
                 .clone()
                 .chain(OPT_IN_FAMILIES.iter().copied())
-                .any(|known| known == id)
+                .any(|candidate| candidate == id)
             {
                 return Err(SelectionProblem::UnknownFamily {
                     family: id.clone(),
@@ -213,16 +235,16 @@ pub fn effective(config: Option<&DxConfig>) -> Result<Selection, SelectionProble
     let mut disabled = BTreeSet::new();
     let opt_in = OPT_IN_FAMILIES
         .iter()
-        .filter(|id| config.is_some_and(|config| config.families.contains_key(**id)))
+        .filter(|id| config.is_some_and(|loaded| loaded.families.contains_key(**id)))
         .map(|id| CuratedFamily {
+            audit: &[],
+            format: &[],
             id,
             lint: &[],
-            format: &[],
             typecheck: &[],
-            audit: &[],
         });
     for curated in FAMILIES.iter().copied().chain(opt_in) {
-        let over = config.and_then(|config| config.families.get(curated.id));
+        let over = config.and_then(|loaded| loaded.families.get(curated.id));
         let selection = apply(&curated, over, skip)?;
         if over.is_some_and(|over| over.disabled) {
             disabled.insert(curated.id.to_owned());
@@ -232,11 +254,11 @@ pub fn effective(config: Option<&DxConfig>) -> Result<Selection, SelectionProble
     }
     check_overlaps(&families)?;
     Ok(Selection {
-        families,
         disabled,
         exclude: config
-            .map(|config| config.scope.exclude.clone())
+            .map(|loaded| loaded.scope.exclude.clone())
             .unwrap_or_default(),
+        families,
     })
 }
 
@@ -250,9 +272,9 @@ fn check_overlaps(families: &BTreeMap<String, FamilySelection>) -> Result<(), Se
             |tool: &str, capability: &str| family.capability(capability).iter().any(|t| t == tool);
         if selected(first, first_capability) && selected(second, second_capability) {
             return Err(SelectionProblem::OverlappingTools {
-                family: overlap.family.to_owned(),
                 class: overlap.class.to_owned(),
                 concern: overlap.concern.to_owned(),
+                family: overlap.family.to_owned(),
                 first: first.to_owned(),
                 second: second.to_owned(),
             });

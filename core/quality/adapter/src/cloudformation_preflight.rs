@@ -17,19 +17,19 @@ const ALLOWED_CONFIG_KEYS: &[&str] = &[
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
-    pub rule: &'static str,
-    pub line: u64,
     pub column: u64,
+    pub line: u64,
     pub message: String,
+    pub rule: &'static str,
 }
 
 #[derive(Debug, Default)]
 struct Scanned {
-    root_is_map: bool,
-    root_keys: Vec<String>,
     aws_resource: bool,
     metadata_keys: Vec<(String, u64, u64)>,
     root_alias: Option<(u64, u64)>,
+    root_is_map: bool,
+    root_keys: Vec<String>,
 }
 
 enum Frame {
@@ -42,28 +42,24 @@ enum Frame {
 
 fn syntax(line: usize, col: usize, detail: &str) -> Problem {
     Problem {
-        rule: RULE_SYNTAX,
-        line: line.max(1) as u64,
         column: col as u64 + 1,
+        line: line.max(1) as u64,
         message: format!("not valid YAML or JSON: {detail}"),
+        rule: RULE_SYNTAX,
     }
 }
 
 fn root_problem(message: &str) -> Problem {
     Problem {
-        rule: RULE_ROOT,
-        line: 1,
         column: 1,
+        line: 1,
         message: message.to_owned(),
+        rule: RULE_ROOT,
     }
 }
 
 fn value_done(stack: &mut [Frame]) {
-    if let Some(Frame::Map {
-        expecting_key,
-        key: _,
-    }) = stack.last_mut()
-    {
+    if let Some(Frame::Map { expecting_key, .. }) = stack.last_mut() {
         *expecting_key = true;
     }
 }
@@ -71,10 +67,7 @@ fn value_done(stack: &mut [Frame]) {
 fn scan_scalar(out: &mut Scanned, stack: &mut [Frame], value: &str, start: saphyr_parser::Marker) {
     let expecting = matches!(
         stack.last(),
-        Some(Frame::Map {
-            expecting_key: true,
-            key: _
-        })
+        Some(Frame::Map { expecting_key: true, .. })
     );
     if expecting {
         if stack.len() == 1 {
@@ -108,10 +101,7 @@ fn scan_alias(
 ) -> Result<(), Problem> {
     if matches!(
         stack.last(),
-        Some(Frame::Map {
-            expecting_key: true,
-            key: _
-        })
+        Some(Frame::Map { expecting_key: true, .. })
     ) {
         return Err(syntax(
             start.line(),
@@ -153,10 +143,7 @@ fn scan_yaml(text: &str) -> Result<Scanned, Problem> {
             Event::MappingStart(..) | Event::SequenceStart(..) => {
                 if matches!(
                     stack.last(),
-                    Some(Frame::Map {
-                        expecting_key: true,
-                        key: _
-                    })
+                    Some(Frame::Map { expecting_key: true, .. })
                 ) {
                     return Err(syntax(
                         span.start.line(),
@@ -194,7 +181,7 @@ fn path_matches(stack: &[Frame], n: usize) -> bool {
             names
                 .iter()
                 .zip(open)
-                .all(|(name, frame)| matches!(frame, Frame::Map { key: Some(k), expecting_key: _ } if k == name))
+                .all(|(name, frame)| matches!(frame, Frame::Map { key: Some(k), .. } if k == name))
         })
 }
 
@@ -204,20 +191,17 @@ fn in_metadata_config(stack: &[Frame]) -> bool {
         && names
             .iter()
             .zip(stack)
-            .all(|(name, frame)| matches!(frame, Frame::Map { key: Some(k), expecting_key: _ } if k == name))
+            .all(|(name, frame)| matches!(frame, Frame::Map { key: Some(k), .. } if k == name))
 }
 
 fn is_resource_type(stack: &[Frame]) -> bool {
     let key_of = |frame: &Frame| match frame {
-        Frame::Map {
-            key,
-            expecting_key: _,
-        } => key.clone(),
+        Frame::Map { key, .. } => key.clone(),
         Frame::Seq => None,
     };
     matches!(
         stack,
-        [first, Frame::Map { expecting_key: _, key: _ }, third @ Frame::Map { expecting_key: _, key: _ }]
+        [first, Frame::Map { .. }, third @ Frame::Map { .. }]
             if key_of(first).as_deref() == Some("Resources")
                 && key_of(third).as_deref() == Some("Type")
     )
@@ -278,10 +262,10 @@ fn decode(bytes: &[u8]) -> Result<&str, Problem> {
 pub fn check_template(path: &str, bytes: &[u8]) -> Option<Problem> {
     if path.contains(['*', '?', '[']) {
         return Some(Problem {
-            rule: RULE_CONFIG,
-            line: 1,
             column: 1,
+            line: 1,
             message: format!("the path `{path}` has a glob character that cfn-lint would expand"),
+            rule: RULE_CONFIG,
         });
     }
     let text = match decode(bytes) {
@@ -308,12 +292,12 @@ pub fn check_template(path: &str, bytes: &[u8]) -> Option<Problem> {
         .find(|(key, ..)| !ALLOWED_CONFIG_KEYS.contains(&key.as_str()))
     {
         return Some(Problem {
-            rule: RULE_CONFIG,
-            line: *line,
             column: *column,
+            line: *line,
             message: format!(
                 "Metadata cfn-lint config key `{key}` is not allowed: it can load code, read other files or hide failures"
             ),
+            rule: RULE_CONFIG,
         });
     }
     if scanned

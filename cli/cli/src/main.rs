@@ -526,13 +526,10 @@ fn build_gate(
     env_get: &dyn Fn(&str) -> Option<String>,
 ) -> Option<Gate> {
     slots::inherit_share(env_get);
-    let mut slot_options = vec![invocation.build_mode().config_flag()];
-    slot_options.extend(invocation.raw_bazel_options().iter().cloned());
     Gate::from_env(
         workspace,
         env_get,
         invocation.output == OutputMode::Json,
-        &slot_options,
         slots::effective_setting(invocation.build_slots, workspace),
     )
     .map(|gate| gate.waiting_at_most(invocation.build_slots_wait))

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 
 use crate::lang::{LineComment, has_suffix, line_comment_syntax};
 use crate::{
@@ -83,21 +83,12 @@ pub struct CellAccount {
 
 impl CellAccount {
     #[must_use]
-    /// Summary.
+    /// Meets.
     #[inline]
-    pub fn summary(&self) -> String {
-        format!(
-            "coverage sources {}: {} raw, {} excluded, {} eligible, {} covered lines; {} eligible, {} support, {} excluded, {} unsupported files",
-            self.cell,
-            self.raw_lines,
-            self.excluded_lines,
-            self.eligible_lines,
-            self.covered_lines,
-            self.eligible_files,
-            self.support_files,
-            self.excluded_files,
-            self.unsupported_files,
-        )
+    pub fn meets(&self, minimum: u32) -> bool {
+        self.errors.is_empty()
+            && self.eligible_lines > 0
+            && self.covered_lines * 100 >= u64::from(minimum) * self.eligible_lines
     }
 
     /// Record orphans.
@@ -113,12 +104,21 @@ impl CellAccount {
     }
 
     #[must_use]
-    /// Meets.
+    /// Summary.
     #[inline]
-    pub fn meets(&self, minimum: u32) -> bool {
-        self.errors.is_empty()
-            && self.eligible_lines > 0
-            && self.covered_lines * 100 >= u64::from(minimum) * self.eligible_lines
+    pub fn summary(&self) -> String {
+        format!(
+            "coverage sources {}: {} raw, {} excluded, {} eligible, {} covered lines; {} eligible, {} support, {} excluded, {} unsupported files",
+            self.cell,
+            self.raw_lines,
+            self.excluded_lines,
+            self.eligible_lines,
+            self.covered_lines,
+            self.eligible_files,
+            self.support_files,
+            self.excluded_files,
+            self.unsupported_files,
+        )
     }
 }
 
@@ -193,7 +193,9 @@ pub(crate) fn resolve_dart_uris(document: &str, owned: &BTreeSet<String>) -> Str
         if let Some(uri) = line.strip_prefix("SF:") {
             match resolve_dart_uri(uri.trim_end(), owned) {
                 Resolved::Path(path) => {
-                    out.push_str(&format!("SF:{path}\n"));
+                    out.push_str("SF:");
+                    out.push_str(&path);
+                    out.push('\n');
                     continue;
                 }
                 Resolved::Dependency => dropping = true,
@@ -246,7 +248,7 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, DxError> {
     let mut lines = text.lines();
     let header: Vec<&str> = lines.next().unwrap_or_default().split(' ').collect();
     let cell = match header.as_slice() {
-        [MANIFEST_VERSION, "cell", cell] if !cell.is_empty() => (*cell).to_owned(),
+        &[MANIFEST_VERSION, "cell", cell] if !cell.is_empty() => cell.to_owned(),
         _ => {
             return Err(DxError::failure(format!(
                 "unsupported source manifest header: {:?}",
@@ -265,17 +267,17 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, DxError> {
     for (index, line) in lines.enumerate() {
         let lineno = index + 2;
         let fields: Vec<&str> = line.splitn(3, ' ').collect();
-        let [kind, origin, path] = fields.as_slice() else {
+        let &[kind, origin, path] = fields.as_slice() else {
             return Err(DxError::failure(format!(
                 "malformed source manifest row {lineno}: {line:?}"
             )));
         };
-        if *kind == "cell" {
+        if kind == "cell" {
             return Err(DxError::failure(format!(
                 "source manifest names more than one cell at row {lineno}"
             )));
         }
-        let test = match *kind {
+        let test = match kind {
             "prod" => false,
             "test" => true,
             _ => {
@@ -284,7 +286,7 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, DxError> {
                 )));
             }
         };
-        let generated = match *origin {
+        let generated = match origin {
             "source" => false,
             "generated" => true,
             _ => {
@@ -299,19 +301,19 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, DxError> {
             )));
         }
         let row = SourceRow {
-            path: (*path).to_owned(),
-            test,
             generated,
+            path: path.to_owned(),
+            test,
         };
         let pair = unpaired
-            .get(*path)
+            .get(path)
             .and_then(|&at| manifest.rows.get_mut(at))
             .filter(|held| held.test != test && held.generated == generated);
         if let Some(held) = pair {
             held.test = false;
-            unpaired.remove(*path);
+            unpaired.remove(path);
         } else {
-            unpaired.insert((*path).to_owned(), manifest.rows.len());
+            unpaired.insert(path.to_owned(), manifest.rows.len());
             manifest.rows.push(row);
         }
     }
@@ -354,7 +356,7 @@ fn whole_file_excluded(path: &str, source: &str) -> bool {
         Some(LineComment::Percent) => "%",
         Some(LineComment::DashDash) => "--",
         Some(LineComment::ParenStar) => "(*",
-        _ => "//",
+        Some(LineComment::SlashSlash) | None => "//",
     };
     source.lines().zip(1u32..).all(|(line, number)| {
         let text = line.trim();
@@ -371,8 +373,8 @@ fn ignore_hygiene_errors(path: &str, hits: &FileHits, ignores: &Ignores) -> Vec<
             ));
         }
     }
-    for (start, stop, _) in &ignores.ranges {
-        if !hits.lines.keys().any(|line| start <= line && line <= stop) {
+    for &(start, stop, _) in &ignores.ranges {
+        if !hits.lines.keys().any(|line| start <= *line && *line <= stop) {
             errors.push(format!(
                 "stale coverage range at {path}:{start}-{stop}: covers no instrumented lines; remove it"
             ));
@@ -387,6 +389,7 @@ fn ignore_hygiene_errors(path: &str, hits: &FileHits, ignores: &Ignores) -> Vec<
     errors
 }
 
+#[must_use]
 /// Account.
 #[inline]
 pub fn account(
@@ -417,19 +420,13 @@ pub fn account(
             names.join(", ")
         ));
     }
-    let mut owned: BTreeMap<String, (String, bool)> = BTreeMap::new();
-    for row in manifests.iter().flat_map(|module| &module.rows) {
-        let slot = owned
-            .entry(source_key(&row.path))
-            .or_insert_with(|| (row.path.clone(), row.test));
-        slot.1 = slot.1 && row.test;
-    }
+    let owned = owned_sources(manifests);
     let owned_keys: BTreeSet<String> = owned.keys().cloned().collect();
-    let lcov_documents: Vec<String> = lcov_documents
+    let resolved: Vec<String> = lcov_documents
         .iter()
         .map(|document| resolve_dart_uris(document, &owned_keys))
         .collect();
-    let report = match merge_lcov_reports(&lcov_documents) {
+    let report = match merge_lcov_reports(&resolved) {
         Ok(report) => report,
         Err(error) => {
             result
@@ -438,18 +435,10 @@ pub fn account(
             BTreeMap::new()
         }
     };
-    let mut reported: BTreeMap<String, FileHits> = BTreeMap::new();
-    for (path, hits) in report {
-        let key = source_key(&path);
-        if !owned.contains_key(&key) {
-            result.errors.push(format!(
-                "coverage report path not owned by any target: {path}"
-            ));
-        }
-        reported.entry(key).or_default().merge(hits);
-    }
-    for (key, (path, test)) in &owned {
-        let disposition = if *test || is_declaration_stub(path) {
+    let reported = reported_hits(report, &owned, &mut result.errors);
+    for (key, entry) in &owned {
+        let (path, test) = (entry.0.as_str(), entry.1);
+        let disposition = if test || is_declaration_stub(path) {
             Disposition::Support
         } else if !is_covered_language(path) {
             Disposition::Unsupported
@@ -457,39 +446,9 @@ pub fn account(
             if hits.lines.is_empty() {
                 Disposition::Support
             } else {
-                let ignores = match load_source(path) {
-                    Ok(text) => match find_ignores(path, &text) {
-                        Ok(valid) => valid,
-                        Err(error) => {
-                            result.errors.push(error.to_string());
-                            Ignores::default()
-                        }
-                    },
-                    Err(error) => {
-                        result.errors.push(read_error(path, &error));
-                        Ignores::default()
-                    }
-                };
-                result
-                    .errors
-                    .extend(ignore_hygiene_errors(path, hits, &ignores));
-                let count = count_lines(hits, &ignores);
-                result.raw_lines += count.eligible + count.ignored;
-                result.excluded_lines += count.ignored;
-                result.eligible_lines += count.eligible;
-                result.covered_lines += count.covered;
-                result
-                    .file_lines
-                    .insert(path.clone(), (count.covered, count.eligible));
-                Disposition::Eligible
+                measure(&mut result, load_source, path, hits)
             }
-        } else if whole_file_excluded(
-            path,
-            &load_source(path).unwrap_or_else(|error| {
-                result.errors.push(read_error(path, &error));
-                String::new()
-            }),
-        ) {
+        } else if whole_file_excluded(path, &load_text(&mut result, load_source, path)) {
             Disposition::Excluded
         } else if is_header(path) {
             Disposition::Support
@@ -497,7 +456,7 @@ pub fn account(
             result.errors.push(format!(
                 "production source absent from coverage report: {path}"
             ));
-            result.absent.push(path.clone());
+            result.absent.push(path.to_owned());
             continue;
         };
         match disposition {
@@ -506,14 +465,83 @@ pub fn account(
             Disposition::Excluded => result.excluded_files += 1,
             Disposition::Unsupported => result.unsupported_files += 1,
         }
-        result.files.insert(path.clone(), disposition);
+        result.files.insert(path.to_owned(), disposition);
     }
     result
 }
 
-#[cfg(test)]
-#[path = "accounting_tests.rs"]
-mod accounting_tests;
+fn owned_sources(manifests: &[SourceManifest]) -> BTreeMap<String, (String, bool)> {
+    let mut owned: BTreeMap<String, (String, bool)> = BTreeMap::new();
+    for row in manifests.iter().flat_map(|module| &module.rows) {
+        let slot = owned
+            .entry(source_key(&row.path))
+            .or_insert_with(|| (row.path.clone(), row.test));
+        slot.1 = slot.1 && row.test;
+    }
+    owned
+}
+
+fn reported_hits(
+    report: BTreeMap<String, FileHits>,
+    owned: &BTreeMap<String, (String, bool)>,
+    errors: &mut Vec<String>,
+) -> BTreeMap<String, FileHits> {
+    let mut reported: BTreeMap<String, FileHits> = BTreeMap::new();
+    for (path, hits) in report {
+        let key = source_key(&path);
+        if !owned.contains_key(&key) {
+            errors.push(format!(
+                "coverage report path not owned by any target: {path}"
+            ));
+        }
+        reported.entry(key).or_default().merge(hits);
+    }
+    reported
+}
+
+fn measure(
+    result: &mut CellAccount,
+    load_source: &dyn Fn(&str) -> Result<String, LcovError>,
+    path: &str,
+    hits: &FileHits,
+) -> Disposition {
+    let ignores = match load_source(path) {
+        Ok(text) => match find_ignores(path, &text) {
+            Ok(valid) => valid,
+            Err(error) => {
+                result.errors.push(error.to_string());
+                Ignores::default()
+            }
+        },
+        Err(error) => {
+            result.errors.push(read_error(path, &error));
+            Ignores::default()
+        }
+    };
+    result
+        .errors
+        .extend(ignore_hygiene_errors(path, hits, &ignores));
+    let count = count_lines(hits, &ignores);
+    result.raw_lines += count.eligible + count.ignored;
+    result.excluded_lines += count.ignored;
+    result.eligible_lines += count.eligible;
+    result.covered_lines += count.covered;
+    result
+        .file_lines
+        .insert(path.to_owned(), (count.covered, count.eligible));
+    Disposition::Eligible
+}
+
+fn load_text(
+    result: &mut CellAccount,
+    load_source: &dyn Fn(&str) -> Result<String, LcovError>,
+    path: &str,
+) -> String {
+    load_source(path).unwrap_or_else(|error| {
+        result.errors.push(read_error(path, &error));
+        String::new()
+    })
+}
 
 fn normalize_path(path: &str) -> String {
     let slashed = path.replace('\\', "/");
@@ -539,3 +567,7 @@ fn alias_errors(label: &str, paths: &[&str], errors: &mut Vec<String>) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "accounting_tests.rs"]
+mod accounting_tests;

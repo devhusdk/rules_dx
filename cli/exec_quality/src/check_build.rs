@@ -9,7 +9,7 @@ use dx_plan::plan::{
     Consumer, OUTPUT_GROUP, Selection, bundle_event_key, bundles, plan_shared_build,
 };
 use dx_plan::resolve::{ResolvedScope, resolve, widen_config_scopes};
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -276,7 +276,7 @@ impl SharedBuild {
         let code = run_build(request, env, kind, &plan.argv, &bep, &mut actions)?;
         let events = read_output_events(&bep).ok().map(Rc::new);
         let failing = failing_targets(events.as_deref(), code, env);
-        let members = members
+        let resolved_members = members
             .iter()
             .map(|(command, resolved)| Member {
                 command: *command,
@@ -291,7 +291,7 @@ impl SharedBuild {
         let build = Self {
             bep,
             events,
-            members,
+            members: resolved_members,
             bazel_options: request.bazel_options.clone(),
             code,
             failing,

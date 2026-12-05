@@ -1,6 +1,3 @@
-#[cfg(test)]
-#[path = "rc_sections_tests.rs"]
-mod rc_sections_tests;
 use alloc::collections::BTreeSet;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -73,22 +70,8 @@ fn logical_lines(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Remote execution.
-#[inline]
-pub fn remote_execution(
-    env_get: &dyn Fn(&str) -> Option<String>,
-    workspace: &Path,
-    read_file: &dyn Fn(&Path) -> Option<String>,
-    read_user_rc: bool,
-    startup: &[String],
-    flags: &[String],
-) -> bool {
-    let lines = load_rc(env_get, workspace, read_file, read_user_rc, startup);
-    let options = effective_options(&lines, "build", flags);
-    last_value(&options, "--remote_executor").is_some_and(|value| !value.is_empty())
-}
-
 /// Startup output paths.
+#[must_use]
 #[inline]
 pub fn startup_output_paths(
     env_get: &dyn Fn(&str) -> Option<String>,
@@ -135,12 +118,13 @@ fn startup_output_paths_for_os(
             .map(|value| workspace.join(value))
     };
     StartupPaths {
-        output_user_root: last("--output_user_root"),
         output_base: last("--output_base"),
+        output_user_root: last("--output_user_root"),
     }
 }
 
 /// Nested bazel selected.
+#[must_use]
 #[inline]
 pub fn nested_bazel_selected(
     env_get: &dyn Fn(&str) -> Option<String>,
@@ -264,6 +248,7 @@ fn rc_files(
 }
 
 /// Explicit rc files.
+#[must_use]
 #[inline]
 pub fn explicit_rc_files(
     env_get: &dyn Fn(&str) -> Option<String>,
@@ -438,3 +423,7 @@ pub(super) fn last_value<'opts>(options: &'opts [String], flag: &str) -> Option<
     }
     value
 }
+
+#[cfg(test)]
+#[path = "rc_sections_tests.rs"]
+mod rc_sections_tests;

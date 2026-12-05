@@ -149,7 +149,7 @@ where
     let Some(root) = workspace else { return };
     if matches!(
         read_version_pin(root),
-        Err(AdoptError::MissingVersionPin { command: _ })
+        Err(AdoptError::MissingVersionPin { .. })
     ) {
         return;
     }
@@ -216,10 +216,10 @@ pub fn parse_module_dependency(
     read_include: &dyn Fn(&str) -> Result<String, DxError>,
 ) -> Result<ModuleDependency, DxError> {
     let mut dependency = ModuleDependency {
-        workspace_module: None,
         declared: None,
         override_kind: None,
         override_source: None,
+        workspace_module: None,
     };
     let modules = load_with_includes(text, read_include)
         .map_err(|error| error.into_error(DxError::failure))?;
@@ -315,7 +315,7 @@ pub fn module_rules_dx_version(root: &Path) -> Option<String> {
 #[must_use]
 #[inline]
 pub fn module_dependency_status(dependency: &ModuleDependency) -> &'static str {
-    if let Some((name, _)) = dependency.workspace_module.as_ref()
+    if let Some(&(ref name, _)) = dependency.workspace_module.as_ref()
         && name == "rules_dx"
     {
         return "ok";
@@ -331,7 +331,7 @@ pub fn module_dependency_status(dependency: &ModuleDependency) -> &'static str {
 #[must_use]
 #[inline]
 pub fn render_module_dependency(dependency: &ModuleDependency) -> String {
-    if let Some((name, version)) = dependency.workspace_module.as_ref()
+    if let Some(&(ref name, ref version)) = dependency.workspace_module.as_ref()
         && name == "rules_dx"
     {
         return version.as_ref().map_or_else(
@@ -401,14 +401,14 @@ pub(crate) mod consumer_setup {
             self.deps
                 .iter()
                 .find(|&(dep, _)| dep == name)
-                .map(|(_, version)| version.as_str())
+                .map(|&(_, ref version)| version.as_str())
         }
 
         pub(crate) fn repo_name(&self, name: &str) -> Option<&str> {
             self.repo_names
                 .iter()
                 .find(|&(dep, _)| dep == name)
-                .map(|(_, repo)| repo.as_str())
+                .map(|&(_, ref repo)| repo.as_str())
         }
 
         fn tag(&self, tag: &str) -> Option<&Call> {
@@ -431,7 +431,7 @@ pub(crate) mod consumer_setup {
     fn literal(value: &Value) -> Option<String> {
         match *value {
             Value::Str(ref literal) => Some(literal.value.clone()),
-            Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { line: _ } => None,
+            Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. } => None,
         }
     }
 
@@ -439,10 +439,10 @@ pub(crate) mod consumer_setup {
         let mut setup = ConsumerSetup {
             deps: Vec::new(),
             extensions: Vec::new(),
-            repos: Vec::new(),
             registered: Vec::new(),
-            tags: Vec::new(),
             repo_names: Vec::new(),
+            repos: Vec::new(),
+            tags: Vec::new(),
         };
         let Ok(module) = ModuleFile::parse(text) else {
             return setup;
@@ -458,7 +458,7 @@ pub(crate) mod consumer_setup {
                     }
                 }
                 "use_extension" => {
-                    if let [first, second, ..] = call.positional.as_slice()
+                    if let &[ref first, ref second, ..] = call.positional.as_slice()
                         && let (Some(label), Some(tag)) = (literal(first), literal(second))
                     {
                         setup.extensions.push((label, tag));
@@ -740,12 +740,12 @@ mod tests {
         fs::create_dir_all(&root).expect("dir");
         assert!(matches!(
             read_module_dependency(&root),
-            Err(AdoptError::ReadModuleFile { detail: _ })
+            Err(AdoptError::ReadModuleFile { .. })
         ));
         fs::create_dir_all(root.join("MODULE.bazel")).expect("module dir");
         assert!(matches!(
             read_module_dependency(&root),
-            Err(AdoptError::ReadModuleFile { detail: _ })
+            Err(AdoptError::ReadModuleFile { .. })
         ));
         dx_atomic_fs::discard_dir(&root);
     }

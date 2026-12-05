@@ -1,4 +1,4 @@
-use crate::opa::*;
+use crate::opa::{opa_args, parse, run, stage};
 use core::fmt::Write as _;
 use dx_path::Resolver;
 use std::fs;

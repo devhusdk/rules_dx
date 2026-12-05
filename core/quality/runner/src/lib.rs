@@ -1,3 +1,4 @@
+//! Runs quality tools until the file set stops changing.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![cfg_attr(
     test,
@@ -9,7 +10,8 @@
 
 extern crate alloc;
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use alloc::collections::{BTreeMap, BTreeSet};
+use std::collections::HashSet;
 
 use dx_digest::{DIGEST_LEN, blake3 as digest};
 use quality_result::{
@@ -19,10 +21,13 @@ use quality_result::{
     },
 };
 
+/// Entry point for quality runs.
 pub mod entry;
 mod real;
+/// Requests for quality runs.
 pub mod request;
 
+/// Returns the round limit for a capability.
 #[must_use]
 pub fn max_rounds_for_capability(capability: &str) -> u32 {
     if matches!(capability, "audit" | "typecheck") {
@@ -32,47 +37,109 @@ pub fn max_rounds_for_capability(capability: &str) -> u32 {
     }
 }
 
+/// One stage of a quality run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StageSpec {
-    pub tool_id: String,
+    /// Classes the stage applies to.
     pub class_ids: Vec<String>,
+    /// Files the stage reads and fixes.
     pub source_paths: Vec<String>,
+    /// Tool that runs the stage.
+    pub tool_id: String,
 }
 
+/// A file passed to a quality run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileInput {
-    pub path: String,
+    /// File contents.
     pub bytes: Vec<u8>,
+    /// Repository path.
+    pub path: String,
 }
 
+/// Errors from a quality run.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RunnerError {
+    /// A file path was given twice.
+    #[error("duplicate file {path:?}")]
+    DuplicateFile {
+        /// Repeated path.
+        path: String,
+    },
+    /// A stage has no class ids.
+    #[error("empty class ids at stage {stage}")]
+    EmptyClassIds {
+        /// Stage index.
+        stage: usize,
+    },
+    /// The producer name is empty.
     #[error("empty producer: want a non-empty producer")]
     EmptyProducer,
-    #[error("unknown capability {capability:?}: want lint, typecheck, format, or audit")]
-    UnknownCapability { capability: String },
+    /// A stage has no source paths.
+    #[error("empty stage sources at stage {stage}")]
+    EmptyStageSources {
+        /// Stage index.
+        stage: usize,
+    },
+    /// The request has no stages.
     #[error("empty stages: want at least one stage")]
     EmptyStages,
+    /// A stage has an empty tool id.
     #[error("empty tool id at stage {stage}")]
-    EmptyToolId { stage: usize },
-    #[error("unknown tool {tool_id:?}")]
-    UnknownTool { tool_id: String },
-    #[error("empty class ids at stage {stage}")]
-    EmptyClassIds { stage: usize },
-    #[error("empty stage sources at stage {stage}")]
-    EmptyStageSources { stage: usize },
-    #[error("duplicate file {path:?}")]
-    DuplicateFile { path: String },
+    EmptyToolId {
+        /// Stage index.
+        stage: usize,
+    },
+    /// A file is not valid UTF-8.
     #[error("invalid UTF-8 for {path:?}: {reason}")]
-    InvalidUtf8 { path: String, reason: String },
+    InvalidUtf8 {
+        /// File path.
+        path: String,
+        /// Decoder error text.
+        reason: String,
+    },
+    /// A stage refers to a file that was not given.
     #[error("missing file {path:?}")]
-    MissingFile { path: String },
+    MissingFile {
+        /// Missing path.
+        path: String,
+    },
+    /// A tool could not run.
     #[error("tool execution failed for {tool_id}: {detail}")]
-    ToolExecution { tool_id: String, detail: String },
+    ToolExecution {
+        /// Failure text.
+        detail: String,
+        /// Tool id.
+        tool_id: String,
+    },
+    /// A tool returned output that could not be used.
     #[error("invalid tool output for {tool_id}: {detail}")]
-    ToolOutput { tool_id: String, detail: String },
+    ToolOutput {
+        /// Output problem.
+        detail: String,
+        /// Tool id.
+        tool_id: String,
+    },
+    /// A capability name is not known.
+    #[error("unknown capability {capability:?}: want lint, typecheck, format, or audit")]
+    UnknownCapability {
+        /// Name given.
+        capability: String,
+    },
+    /// A tool id is not registered.
+    #[error("unknown tool {tool_id:?}")]
+    UnknownTool {
+        /// Tool id given.
+        tool_id: String,
+    },
+    /// A finding has no place in the file.
     #[error("unplaceable finding for {tool_id}: {detail}")]
-    UnplaceableFinding { tool_id: String, detail: String },
+    UnplaceableFinding {
+        /// Finding text.
+        detail: String,
+        /// Tool id.
+        tool_id: String,
+    },
 }
 
 fn parse_capability(capability: &str) -> Result<i32, RunnerError> {
@@ -120,13 +187,16 @@ fn round_targets(
     targets
 }
 
-fn run_convergence(
+fn run_convergence<F>(
     initial: &BTreeMap<String, String>,
     stages: &[StageSpec],
     max_rounds: u32,
     round1: &[BTreeSet<String>],
-    mut apply: impl FnMut(usize, &StageSpec, &Texts, &[String]) -> Result<Texts, RunnerError>,
-) -> Result<(BTreeMap<String, String>, u32, Convergence), RunnerError> {
+    mut apply: F,
+) -> Result<(BTreeMap<String, String>, u32, Convergence), RunnerError>
+where
+    F: FnMut(usize, &StageSpec, &Texts, &[String]) -> Result<Texts, RunnerError>,
+{
     let mut current = initial.clone();
     let mut seen = HashSet::with_capacity(max_rounds.min(1024) as usize + 1);
     let mut prev_id = state_digest(initial);
@@ -154,8 +224,8 @@ fn run_convergence(
             let mut fixed = apply(index, stage, &current, &targets)?;
             if let Some(extra) = fixed.keys().find(|path| !targets.contains(path)) {
                 return Err(RunnerError::ToolOutput {
-                    tool_id: stage.tool_id.clone(),
                     detail: format!("fixer returned unrequested file {extra:?}"),
+                    tool_id: stage.tool_id.clone(),
                 });
             }
             for path in &targets {
@@ -250,13 +320,16 @@ fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {
     });
 }
 
-fn validate_request(
+fn validate_request<F>(
     producer: &str,
     capability: &str,
     stages: &[StageSpec],
     files: &[FileInput],
-    tool_known: impl Fn(&str) -> bool,
-) -> Result<(i32, BTreeMap<String, String>), RunnerError> {
+    tool_known: F,
+) -> Result<(i32, BTreeMap<String, String>), RunnerError>
+where
+    F: Fn(&str) -> bool,
+{
     if producer.is_empty() {
         return Err(RunnerError::EmptyProducer);
     }

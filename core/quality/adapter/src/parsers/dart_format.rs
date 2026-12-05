@@ -29,9 +29,9 @@ pub fn parse_dart_format(
     let mut summary = None;
     for line in out.lines() {
         if let Some(path) = line.strip_prefix(CHANGED) {
-            let path = known(TOOL, files, path)?;
-            if !changed.contains(&path) {
-                changed.push(path);
+            let file = known(TOOL, files, path)?;
+            if !changed.contains(&file) {
+                changed.push(file);
             }
         } else if let Some(counts) = summary_counts(line)
             && summary.replace(counts).is_some()
@@ -95,11 +95,11 @@ fn summary_counts(line: &str) -> Option<(usize, usize)> {
     if rest.starts_with("no files") {
         return Some((0, 0));
     }
-    let (count, rest) = rest.split_once(' ')?;
-    let rest = rest
+    let (count, tail) = rest.split_once(' ')?;
+    let counted = tail
         .strip_prefix("files (")
-        .or_else(|| rest.strip_prefix("file ("))?;
-    let (changed, _) = rest.split_once(" changed)")?;
+        .or_else(|| tail.strip_prefix("file ("))?;
+    let (changed, _) = counted.split_once(" changed)")?;
     Some((count.parse().ok()?, changed.parse().ok()?))
 }
 
@@ -120,8 +120,8 @@ fn syntax_errors(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, Parse
         };
         let Some((path, message)) = split_path(tail, files) else {
             return Err(ParseError::UnknownFile {
-                tool: TOOL,
                 path: tail.split(": ").next().unwrap_or(tail).to_owned(),
+                tool: TOOL,
             });
         };
         out.push(finding(

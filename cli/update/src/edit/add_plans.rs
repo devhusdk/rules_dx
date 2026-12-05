@@ -34,9 +34,7 @@ pub(super) fn insert_cargo_dependency(
         )));
     }
     let keys: Vec<String> = table.iter().map(|(key, _)| key.to_owned()).collect();
-    let sorted = keys
-        .windows(2)
-        .all(|pair| matches!(pair, [lhs, rhs] if lhs <= rhs));
+    let sorted = keys.is_sorted();
     drop(table.insert(package, toml_edit::value(version)));
     if sorted && !keys.is_empty() {
         table.sort_values();
@@ -66,82 +64,9 @@ pub(super) fn insert_npm_dependency(
     let Some(root_object) = root.as_object() else {
         return Err(DxError::failure("manifest root is not an object"));
     };
-    let eol = line_ending(content);
     let key = serde_json::to_string(package).map_err(bad)?;
     let value = serde_json::to_string(version).map_err(bad)?;
-    let mut scan = JsonScan {
-        text: content,
-        at: 0,
-    };
-    scan.skip_ws();
-    let root_open = scan.at;
-    let members = scan
-        .members()
-        .map_err(|error| DxError::failure(format!("manifest is not valid JSON: {error}")))?;
-    let root_close = scan.at;
-    let Some(&(_, last_root_value)) = members.last() else {
-        return Err(DxError::failure("manifest root has no members"));
-    };
-    let unit = line_indent(content, last_root_value)?;
-    let multiline = part(content, root_open..root_close)?.contains('\n');
-    let out = if let Some(&(_, at)) = members.iter().find(|member| member.0 == "dependencies") {
-        if !part(content, at..)?.starts_with('{') {
-            return Err(DxError::failure("dependency section is not an object"));
-        }
-        scan.at = at;
-        let entries = scan
-            .members()
-            .map_err(|error| DxError::failure(format!("manifest is not valid JSON: {error}")))?;
-        let close = scan.at;
-        if let Some(&(_, last)) = entries.last() {
-            scan.at = last;
-            scan.skip_value().map_err(|error| {
-                DxError::failure(format!("manifest is not valid JSON: {error}"))
-            })?;
-            let end = scan.at;
-            let entry = if part(content, at..close)?.contains('\n') {
-                format!(",{eol}{}{key}: {value}", line_indent(content, last)?)
-            } else {
-                format!(", {key}: {value}")
-            };
-            splice(content, end, &entry)?
-        } else {
-            let parent = line_indent(content, at)?;
-            let entry = if multiline {
-                format!("{{{eol}{parent}{unit}{key}: {value}{eol}{parent}}}")
-            } else {
-                format!("{{ {key}: {value} }}")
-            };
-            format!(
-                "{}{entry}{}",
-                part(content, ..at)?,
-                part(content, close.saturating_add(1)..)?
-            )
-        }
-    } else {
-        let section = if multiline {
-            format!("\"dependencies\": {{{eol}{unit}{unit}{key}: {value}{eol}{unit}}}")
-        } else {
-            format!("\"dependencies\": {{ {key}: {value} }}")
-        };
-        let before_dev = members
-            .iter()
-            .position(|member| member.0 == "devDependencies")
-            .filter(|index| *index > 0);
-        let after = before_dev
-            .and_then(|index| members.get(index.saturating_sub(1)))
-            .map_or(last_root_value, |member| member.1);
-        scan.at = after;
-        scan.skip_value()
-            .map_err(|error| DxError::failure(format!("manifest is not valid JSON: {error}")))?;
-        let end = scan.at;
-        let entry = if multiline {
-            format!(",{eol}{unit}{section}")
-        } else {
-            format!(", {section}")
-        };
-        splice(content, end, &entry)?
-    };
+    let out = npm_splice(content, &key, &value)?;
     let reparsed: Value = serde_json::from_str(&out)
         .map_err(|error| DxError::failure(format!("edit did not round-trip: {error}")))?;
     let mut expected = root_object.clone();
@@ -167,6 +92,113 @@ pub(super) fn insert_npm_dependency(
         return Err(DxError::failure("edit did not round-trip"));
     }
     Ok(out)
+}
+
+fn npm_splice(content: &str, key: &str, value: &str) -> Result<String, DxError> {
+    let mut scan = JsonScan { at: 0, text: content };
+    scan.skip_ws();
+    let root_open = scan.at;
+    let members = scan
+        .members()
+        .map_err(|error| DxError::failure(format!("manifest is not valid JSON: {error}")))?;
+    let root_close = scan.at;
+    let Some(&(_, last_root_value)) = members.last() else {
+        return Err(DxError::failure("manifest root has no members"));
+    };
+    let unit = line_indent(content, last_root_value)?;
+    let multiline = part(content, root_open..root_close)?.contains('\n');
+    if let Some(&(_, at)) = members.iter().find(|member| member.0 == "dependencies") {
+        return npm_add_to_section(content, at, unit, key, value, multiline);
+    }
+    let before_dev = members
+        .iter()
+        .position(|member| member.0 == "devDependencies")
+        .filter(|index| *index > 0);
+    let after = before_dev
+        .and_then(|index| members.get(index.saturating_sub(1)))
+        .map_or(last_root_value, |member| member.1);
+    npm_add_section(content, after, unit, key, value, multiline)
+}
+
+fn npm_add_to_section(
+    content: &str,
+    at: usize,
+    unit: &str,
+    key: &str,
+    value: &str,
+    multiline: bool,
+) -> Result<String, DxError> {
+    if !part(content, at..)?.starts_with('{') {
+        return Err(DxError::failure("dependency section is not an object"));
+    }
+    let eol = line_ending(content);
+    let mut scan = JsonScan { at, text: content };
+    let entries = scan
+        .members()
+        .map_err(|error| DxError::failure(format!("manifest is not valid JSON: {error}")))?;
+    let close = scan.at;
+    let Some(&(_, last)) = entries.last() else {
+        return npm_fill_empty_section(content, at, close, unit, key, value, multiline);
+    };
+    scan.at = last;
+    scan.skip_value()
+        .map_err(|error| DxError::failure(format!("manifest is not valid JSON: {error}")))?;
+    let end = scan.at;
+    let entry = if part(content, at..close)?.contains('\n') {
+        format!(",{eol}{}{key}: {value}", line_indent(content, last)?)
+    } else {
+        format!(", {key}: {value}")
+    };
+    splice(content, end, &entry)
+}
+
+fn npm_fill_empty_section(
+    content: &str,
+    at: usize,
+    close: usize,
+    unit: &str,
+    key: &str,
+    value: &str,
+    multiline: bool,
+) -> Result<String, DxError> {
+    let eol = line_ending(content);
+    let parent = line_indent(content, at)?;
+    let entry = if multiline {
+        format!("{{{eol}{parent}{unit}{key}: {value}{eol}{parent}}}")
+    } else {
+        format!("{{ {key}: {value} }}")
+    };
+    Ok(format!(
+        "{}{entry}{}",
+        part(content, ..at)?,
+        part(content, close.saturating_add(1)..)?
+    ))
+}
+
+fn npm_add_section(
+    content: &str,
+    after: usize,
+    unit: &str,
+    key: &str,
+    value: &str,
+    multiline: bool,
+) -> Result<String, DxError> {
+    let eol = line_ending(content);
+    let section = if multiline {
+        format!("\"dependencies\": {{{eol}{unit}{unit}{key}: {value}{eol}{unit}}}")
+    } else {
+        format!("\"dependencies\": {{ {key}: {value} }}")
+    };
+    let mut scan = JsonScan { at: after, text: content };
+    scan.skip_value()
+        .map_err(|error| DxError::failure(format!("manifest is not valid JSON: {error}")))?;
+    let end = scan.at;
+    let entry = if multiline {
+        format!(",{eol}{unit}{section}")
+    } else {
+        format!(", {section}")
+    };
+    splice(content, end, &entry)
 }
 
 fn line_indent(content: &str, at: usize) -> Result<&str, DxError> {
@@ -302,7 +334,11 @@ pub(super) fn insert_pyproject_dependency(
     Ok(out)
 }
 
-pub(super) fn insert_gem(content: &str, package: &str, version: &str) -> Result<String, DxError> {
+pub(super) fn insert_gem(
+    content: &str,
+    package: &str,
+    version: &str,
+) -> Result<String, DxError> {
     let mut parts = version.split('.');
     let requirement = match (parts.next(), parts.next()) {
         (Some(major), Some(minor)) => format!("{major}.{minor}"),

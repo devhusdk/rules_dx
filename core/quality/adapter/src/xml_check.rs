@@ -7,6 +7,7 @@ use quick_xml::name::ResolveResult;
 use quick_xml::reader::NsReader;
 use serde::{Deserialize, Serialize};
 
+/// Rule ids this checker reports.
 pub const RULES: &[&str] = &["encoding", "namespace", "syntax"];
 
 const USAGE: &str = "usage: quality_xml FILE...";
@@ -17,32 +18,42 @@ const PREDEFINED: &[&str] = &["amp", "apos", "gt", "lt", "quot"];
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct XmlFinding {
-    pub path: String,
-    pub line: u64,
+    /// One-based column of the error.
     pub column: u64,
-    pub rule: String,
+    /// One-based line of the error.
+    pub line: u64,
+    /// Human-readable description of the error.
     pub message: String,
+    /// The file the error was found in.
+    pub path: String,
+    /// The rule that reported the error.
+    pub rule: String,
 }
 
+/// A well-formedness error located in a document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
-    pub line: u64,
+    /// One-based column of the error.
     pub column: u64,
-    pub rule: &'static str,
+    /// One-based line of the error.
+    pub line: u64,
+    /// Human-readable description of the error.
     pub message: String,
+    /// The rule that reported the error.
+    pub rule: &'static str,
 }
 
 struct Located {
+    message: String,
     offset: usize,
     rule: &'static str,
-    message: String,
 }
 
 fn syntax(offset: usize, message: impl Into<String>) -> Located {
     Located {
+        message: message.into(),
         offset,
         rule: "syntax",
-        message: message.into(),
     }
 }
 
@@ -53,20 +64,20 @@ pub fn check(bytes: &[u8]) -> Option<Problem> {
         Ok(text) => text,
         Err(message) => {
             return Some(Problem {
-                line: 1,
                 column: 1,
-                rule: "encoding",
+                line: 1,
                 message,
+                rule: "encoding",
             });
         }
     };
     let found = illegal_char(&text).or_else(|| parse(&text))?;
     let (line, column) = line_column(&text, found.offset);
     Some(Problem {
-        line,
         column,
-        rule: found.rule,
+        line,
         message: found.message,
+        rule: found.rule,
     })
 }
 
@@ -97,11 +108,11 @@ pub fn run_cli(
             continue;
         };
         let finding = XmlFinding {
-            path: path.clone(),
-            line: problem.line,
             column: problem.column,
-            rule: problem.rule.to_owned(),
+            line: problem.line,
             message: problem.message,
+            path: path.clone(),
+            rule: problem.rule.to_owned(),
         };
         match serde_json::to_string(&finding) {
             Ok(line) => out(&line),
@@ -115,19 +126,19 @@ pub fn run_cli(
 }
 
 // LCOV_EXCL_START - reason: process shim, issue: 2321
+/// Runs the checker over the process arguments and returns its exit code.
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     use std::io::Write as _;
-    let stdout = std::io::stdout();
-    let mut stdout = stdout.lock();
+    let mut out = std::io::stdout().lock();
     let mut failed = false;
     let code = run_cli(
         args,
         &|path| std::fs::read(path),
-        &mut |line| failed |= writeln!(stdout, "{line}").is_err(),
+        &mut |line| failed |= writeln!(out, "{line}").is_err(),
         &mut |line| eprintln!("{line}"),
     );
-    if failed || stdout.flush().is_err() {
+    if failed || out.flush().is_err() {
         return 2;
     }
     code
@@ -187,10 +198,10 @@ fn declared_encoding(bytes: &[u8]) -> Option<String> {
     let head = bytes.strip_prefix(b"<?xml")?;
     let end = head.windows(2).position(|pair| pair == b"?>")?;
     let decl = core::str::from_utf8(head.get(..end)?).ok()?;
-    let rest = decl.split_once("encoding")?.1.trim_start();
-    let rest = rest.strip_prefix('=')?.trim_start();
-    let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
-    let value = rest.get(1..)?;
+    let after_name = decl.split_once("encoding")?.1.trim_start();
+    let after_eq = after_name.strip_prefix('=')?.trim_start();
+    let quote = after_eq.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+    let value = after_eq.get(1..)?;
     Some(value.get(..value.find(quote)?)?.to_owned())
 }
 
@@ -199,7 +210,7 @@ fn is_xml_char(c: char) -> bool {
 }
 
 fn illegal_char(text: &str) -> Option<Located> {
-    let (offset, c) = text.char_indices().find(|(_, c)| !is_xml_char(*c))?;
+    let (offset, c) = text.char_indices().find(|&(_, c)| !is_xml_char(c))?;
     Some(syntax(
         offset,
         format!("character U+{:04X} is not allowed in XML", u32::from(c)),
@@ -250,11 +261,11 @@ impl Entities {
             entities.open = true;
         }
         for decl in subset.split("<!ENTITY").skip(1) {
-            let decl = decl.trim_start();
-            if decl.starts_with('%') {
+            let trimmed = decl.trim_start();
+            if trimmed.starts_with('%') {
                 continue;
             }
-            let name: String = decl.chars().take_while(|c| is_name_char(*c)).collect();
+            let name: String = trimmed.chars().take_while(|c| is_name_char(*c)).collect();
             entities.declared.insert(name);
         }
         if parameter_reference(subset) {
@@ -320,16 +331,16 @@ fn parameter_reference(subset: &str) -> bool {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Root {
+    After,
     Before,
     Inside,
-    After,
 }
 
 struct Walk {
-    open: Vec<String>,
-    root: Root,
     doctype: bool,
     entities: Entities,
+    open: Vec<String>,
+    root: Root,
 }
 
 impl Walk {
@@ -348,12 +359,12 @@ impl Walk {
         }
         if let ResolveResult::Unknown(prefix) = reader.resolver().resolve_element(tag.name()).0 {
             return Err(Located {
-                offset,
-                rule: "namespace",
                 message: format!(
                     "namespace prefix {} on {name} is not defined",
                     String::from_utf8_lossy(&prefix)
                 ),
+                offset,
+                rule: "namespace",
             });
         }
         for attribute in tag.attributes() {
@@ -369,12 +380,12 @@ impl Walk {
                 reader.resolver().resolve_attribute(attribute.key).0
             {
                 return Err(Located {
-                    offset,
-                    rule: "namespace",
                     message: format!(
                         "namespace prefix {} for {key} on {name} is not defined",
                         String::from_utf8_lossy(&prefix)
                     ),
+                    offset,
+                    rule: "namespace",
                 });
             }
             let value = String::from_utf8_lossy(&attribute.value);
@@ -429,8 +440,8 @@ impl Walk {
                     self.root = Root::After;
                 }
             }
-            Event::Text(text) => {
-                let text = String::from_utf8_lossy(&text);
+            Event::Text(bytes) => {
+                let text = String::from_utf8_lossy(&bytes);
                 if self.open.is_empty()
                     && !text.chars().all(|c| matches!(c, ' ' | '\t' | '\n' | '\r'))
                 {
@@ -480,10 +491,10 @@ fn parse(text: &str) -> Option<Located> {
     let mut reader = NsReader::from_str(text);
     reader.config_mut().check_comments = true;
     let mut walk = Walk {
-        open: Vec::new(),
-        root: Root::Before,
         doctype: false,
         entities: Entities::default(),
+        open: Vec::new(),
+        root: Root::Before,
     };
     loop {
         let offset = position(reader.buffer_position());
@@ -505,13 +516,13 @@ fn position(offset: u64) -> usize {
 
 fn reader_error(error: &XmlError, offset: usize) -> Located {
     Located {
+        message: error.to_string(),
         offset,
         rule: if matches!(error, XmlError::Namespace(_)) {
             "namespace"
         } else {
             "syntax"
         },
-        message: error.to_string(),
     }
 }
 

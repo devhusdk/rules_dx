@@ -49,16 +49,20 @@ def pe_imports(data: bytes) -> list[str]:
 
 def test_extension_is_compiled() -> None:
     """The extension file carries the interpreter extension suffix."""
-    assert _geohash.__file__.endswith(sysconfig.get_config_var("EXT_SUFFIX"))
+    path = _geohash.__file__
+    assert path is not None
+    assert path.endswith(sysconfig.get_config_var("EXT_SUFFIX"))
 
 
 def test_windows_extension_imports() -> None:
     """The Windows extension imports the Python and C runtime DLLs."""
     if sys.platform != "win32":
         return
-    data = Path(_geohash.__file__).read_bytes()
+    path = _geohash.__file__
+    assert path is not None
+    data = Path(path).read_bytes()
     dlls = pe_imports(data)
-    sys.stdout.write(f"pyd {_geohash.__file__}\n")
+    sys.stdout.write(f"pyd {path}\n")
     sys.stdout.write(f"pyd sha256 {hashlib.sha256(data).hexdigest()}\n")
     sys.stdout.write(f"ext suffix {sysconfig.get_config_var('EXT_SUFFIX')}\n")
     sys.stdout.write(f"python compiler {sys.version}\n")

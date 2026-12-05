@@ -17,48 +17,48 @@ pub fn parse_stylelint(
     const TOOL: &str = "stylelint";
     let value: serde_json::Value =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     let entries = value.as_array().ok_or_else(|| ParseError::Shape {
-        tool: TOOL,
         detail: "expected JSON array".to_owned(),
+        tool: TOOL,
     })?;
     let mut findings = Vec::new();
     let mut reported: Vec<&str> = Vec::new();
     for entry in entries {
         let source = entry
             .get("source")
-            .and_then(|v| v.as_str())
+            .and_then(serde_json::Value::as_str)
             .ok_or_else(|| ParseError::Shape {
-                tool: TOOL,
                 detail: "missing source".to_owned(),
+                tool: TOOL,
             })?;
         let checked = known(TOOL, files, source)?;
         reported.push(checked);
         if entry.get("ignored").and_then(serde_json::Value::as_bool) == Some(true) {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("{checked} was ignored, so it was not checked"),
+                tool: TOOL,
             });
         }
         if let Some(option) = entry
             .get("invalidOptionWarnings")
-            .and_then(|v| v.as_array())
+            .and_then(serde_json::Value::as_array)
             .and_then(|items| items.first())
         {
-            let text = option.get("text").and_then(|v| v.as_str()).unwrap_or("");
+            let text = option.get("text").and_then(serde_json::Value::as_str).unwrap_or("");
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("invalid configuration: {text}"),
+                tool: TOOL,
             });
         }
         let warnings = entry
             .get("warnings")
-            .and_then(|v| v.as_array())
+            .and_then(serde_json::Value::as_array)
             .ok_or_else(|| ParseError::Shape {
-                tool: TOOL,
                 detail: "missing warnings".to_owned(),
+                tool: TOOL,
             })?;
         for warn in warnings {
             findings.push(warning_finding(warn, checked)?);
@@ -66,14 +66,14 @@ pub fn parse_stylelint(
     }
     if let Some(missing) = files.iter().find(|file| !reported.contains(file)) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("no result for {missing}"),
+            tool: TOOL,
         });
     }
     if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {} with no diagnostics", code_name(code)),
+            tool: TOOL,
         });
     }
     Ok(findings)
@@ -85,46 +85,46 @@ fn warning_finding(warn: &serde_json::Value, checked: &str) -> Result<FileFindin
         .get("line")
         .and_then(serde_json::Value::as_u64)
         .ok_or_else(|| ParseError::Shape {
-            tool: TOOL,
             detail: "missing line".to_owned(),
+            tool: TOOL,
         })?;
     let col = warn
         .get("column")
         .and_then(serde_json::Value::as_u64)
         .ok_or_else(|| ParseError::Shape {
-            tool: TOOL,
             detail: "missing column".to_owned(),
+            tool: TOOL,
         })?;
     let rule = warn
         .get("rule")
-        .and_then(|v| v.as_str())
+        .and_then(serde_json::Value::as_str)
         .unwrap_or("")
         .to_owned();
     let text = warn
         .get("text")
-        .and_then(|v| v.as_str())
+        .and_then(serde_json::Value::as_str)
         .unwrap_or("")
         .to_owned();
     if text.is_empty() {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: "missing text".to_owned(),
+            tool: TOOL,
         });
     }
-    let severity = match warn.get("severity").and_then(|v| v.as_str()) {
+    let severity = match warn.get("severity").and_then(serde_json::Value::as_str) {
         Some("error") => ToolSeverity::Error,
         Some("warning") => ToolSeverity::Warning,
         other => {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("unknown severity {other:?}"),
+                tool: TOOL,
             });
         }
     };
     if line == 0 || col == 0 {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: "positions must be nonzero".to_owned(),
+            tool: TOOL,
         });
     }
     let (start, end) = point(line, col);
@@ -198,10 +198,11 @@ mod tests {
         let placed = crate::place_finding(&findings[0].finding, "a.css", source).expect("placed");
         assert_eq!(placed.start_byte, Some(28));
         let end = "x\u{1f600}\n";
-        let report = r#"[{"source":"/s/a.css","warnings":[{"line":1,"column":4,"rule":"r","text":"m","severity":"error"}]}]"#;
-        let findings =
-            parse_stylelint(report.as_bytes(), Some(2i32), &["/s/a.css"]).expect("parsed");
-        let placed = crate::place_finding(&findings[0].finding, "a.css", end).expect("placed");
-        assert_eq!(placed.start_byte, Some(5));
+        let narrow = r#"[{"source":"/s/a.css","warnings":[{"line":1,"column":4,"rule":"r","text":"m","severity":"error"}]}]"#;
+        let narrow_findings =
+            parse_stylelint(narrow.as_bytes(), Some(2i32), &["/s/a.css"]).expect("parsed");
+        let narrow_placed =
+            crate::place_finding(&narrow_findings[0].finding, "a.css", end).expect("placed");
+        assert_eq!(narrow_placed.start_byte, Some(5));
     }
 }

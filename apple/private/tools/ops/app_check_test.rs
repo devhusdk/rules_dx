@@ -45,25 +45,9 @@ enum Entry {
 struct Bundle(Vec<(String, Entry)>);
 
 impl Bundle {
-    fn new() -> Self {
-        let mut bundle = Self(Vec::new());
-        bundle.file("Info.plist", plist("com.example.ledger", "1.0"));
-        bundle.file(
-            "MacOS/Ledger",
-            mach_o("arm64", &loads(&load("/usr/lib/libSystem.B.dylib"))),
-        );
-        bundle.file("Resources/rates.txt", b"tea 450\n".to_vec());
-        bundle
-    }
-
     fn file(&mut self, path: &str, bytes: Vec<u8>) {
         self.0.retain(|(have, _)| have != path);
         self.0.push((path.to_owned(), Entry::File(bytes)));
-    }
-
-    fn link(&mut self, path: &str, target: &str) {
-        self.0
-            .push((path.to_owned(), Entry::Link(target.to_owned())));
     }
 
     fn framework(&mut self, name: &str, versioned: bool, exe_loads: &str) {
@@ -90,13 +74,29 @@ impl Bundle {
         }
     }
 
+    fn link(&mut self, path: &str, target: &str) {
+        self.0
+            .push((path.to_owned(), Entry::Link(target.to_owned())));
+    }
+
+    fn new() -> Self {
+        let mut bundle = Self(Vec::new());
+        bundle.file("Info.plist", plist("com.example.ledger", "1.0"));
+        bundle.file(
+            "MacOS/Ledger",
+            mach_o("arm64", &loads(&load("/usr/lib/libSystem.B.dylib"))),
+        );
+        bundle.file("Resources/rates.txt", b"tea 450\n".to_vec());
+        bundle
+    }
+
     fn write(&self, path: &Path) {
         let mut writer = dx_archive_testing::RawZip::new();
         for (name, entry) in &self.0 {
             let full = format!("Ledger.app/Contents/{name}");
-            match entry {
-                Entry::File(bytes) => writer.add_file(&full, bytes).unwrap(),
-                Entry::Link(target) => writer.add_symlink(&full, target).unwrap(),
+            match *entry {
+                Entry::File(ref bytes) => writer.add_file(&full, bytes).unwrap(),
+                Entry::Link(ref target) => writer.add_symlink(&full, target).unwrap(),
             }
         }
         std::fs::write(path, writer.finish().unwrap()).unwrap();
@@ -104,28 +104,28 @@ impl Bundle {
 }
 
 struct Checked {
-    outcome: Result<u8, String>,
     identity: PathBuf,
     out: PathBuf,
+    outcome: Result<u8, String>,
     root: dx_test_scratch::TempDir,
 }
 
 struct Want<'a> {
     bundle_id: &'a str,
-    version: &'a str,
+    codesign: &'a str,
     frameworks: &'a str,
     plugins: &'a str,
     resources: &'a str,
-    codesign: &'a str,
+    version: &'a str,
 }
 
 const WANT: Want = Want {
     bundle_id: "com.example.ledger",
-    version: "1.0",
+    codesign: "Executable=/x/Ledger\nSignature=adhoc\n",
     frameworks: "",
     plugins: "",
     resources: "rates.txt",
-    codesign: "Executable=/x/Ledger\nSignature=adhoc\n",
+    version: "1.0",
 };
 
 fn read(path: &str) -> Option<Vec<u8>> {
@@ -136,8 +136,8 @@ fn tool(cmd: &dx_apple_ops::util::Cmd, codesign: &str) -> Output {
     if cmd.program == CODESIGN {
         return Output {
             code: Some(0),
-            stdout: String::new(),
             stderr: codesign.to_owned(),
+            stdout: String::new(),
         };
     }
     if cmd.program == PLUTIL {
@@ -201,9 +201,9 @@ fn check_with(bundle: &Bundle, want: &Want, arch: &str) -> Checked {
     ]);
     let outcome = run(&tools, &argv).map_err(|failure| failure.message);
     Checked {
-        outcome,
         identity,
         out,
+        outcome,
         root,
     }
 }
@@ -358,7 +358,7 @@ fn a_wrong_arch_on_the_executable_or_a_plugin_fails() {
         &check(&bundle),
         "Ledger.app/Contents/MacOS/Ledger carries 'x86_64', want arm64",
     );
-    let mut bundle = Bundle::new();
+    bundle = Bundle::new();
     bundle.file(
         "PlugIns/Share.appex/Contents/MacOS/Share",
         mach_o("arm64 x86_64", &loads("")),
@@ -430,7 +430,7 @@ fn a_plist_mismatch_or_a_bad_platform_or_minos_fails() {
         &check(&bundle),
         "Ledger.app/Contents/MacOS/Ledger declares build platform '2', want 1 for macosx",
     );
-    let mut bundle = Bundle::new();
+    bundle = Bundle::new();
     bundle.file(
         "MacOS/Ledger",
         mach_o("arm64", &loads("").replace("minos 14.0", "minos 15.0")),

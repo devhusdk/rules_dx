@@ -1,4 +1,7 @@
-use crate::conventions::*;
+use crate::conventions::{
+    ConventionProblem, check_exception, check_expiry, check_schema_version, is_valid_pattern,
+    pattern_covers, recursive_dir,
+};
 
 fn value(text: &str) -> toml::Value {
     text.parse().unwrap()
@@ -13,7 +16,7 @@ fn schema_version_is_required_and_checked() {
     assert_eq!(check_schema_version(Some(&value("1"))), Ok(()));
     assert!(matches!(
         check_schema_version(Some(&value("\"1\""))),
-        Err(ConventionProblem::BadSchemaVersion { found: _ })
+        Err(ConventionProblem::BadSchemaVersion { .. })
     ));
     for (text, found) in [("2", 2), ("0", 0), ("-1", -1)] {
         let problem = check_schema_version(Some(&value(text))).unwrap_err();
@@ -33,10 +36,7 @@ fn expiry_needs_a_valid_future_date() {
     assert_eq!(check_expiry("2030-01-01", "2029-12-31"), Ok(()));
     assert!(matches!(
         check_expiry("2029-12-31", "2029-12-31"),
-        Err(ConventionProblem::Expired {
-            expires: _,
-            today: _
-        })
+        Err(ConventionProblem::Expired { .. })
     ));
     for bad in [
         "",
@@ -49,7 +49,7 @@ fn expiry_needs_a_valid_future_date() {
         assert!(
             matches!(
                 check_expiry(bad, "2029-01-01"),
-                Err(ConventionProblem::InvalidDate { value: _ })
+                Err(ConventionProblem::InvalidDate { .. })
             ),
             "{bad}"
         );

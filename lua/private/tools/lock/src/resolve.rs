@@ -1,10 +1,12 @@
 //! The resolve crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
 mod rockspec;
 
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use dx_lock::{
@@ -23,8 +25,8 @@ const WIDTH: usize = 16;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Version {
-    parts: Vec<(i64, u64)>,
     count: usize,
+    parts: Vec<(i64, u64)>,
     revision: Option<u64>,
 }
 
@@ -78,14 +80,14 @@ impl Version {
         let count = parts.len();
         parts.resize(WIDTH.max(count), (0, 0));
         Self {
-            parts,
             count,
+            parts,
             revision,
         }
     }
 
     fn release(&self) -> bool {
-        self.parts.iter().all(|(rank, _)| *rank >= 0)
+        self.parts.iter().all(|&(rank, _)| rank >= 0)
     }
 
     fn core_cmp(&self, other: &Self) -> Ordering {
@@ -117,11 +119,11 @@ impl Version {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Op {
     Eq,
-    Ne,
     Ge,
     Gt,
     Le,
     Lt,
+    Ne,
     Pessimistic,
 }
 
@@ -152,12 +154,12 @@ impl Bound {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Need {
-    name: String,
     bounds: Vec<Bound>,
+    name: String,
 }
 
-fn parse_need(entry: &str) -> Result<Need, String> {
-    let entry = entry.trim();
+fn parse_need(raw: &str) -> Result<Need, String> {
+    let entry = raw.trim();
     let end = entry
         .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')))
         .unwrap_or(entry.len());
@@ -182,10 +184,10 @@ fn parse_need(entry: &str) -> Result<Need, String> {
             ("=", Op::Eq),
         ]
         .iter()
-        .find_map(|(text, op)| {
+        .find_map(|&(text, op)| {
             piece
                 .strip_prefix(text)
-                .map(|version| (*op, version.trim()))
+                .map(|version| (op, version.trim()))
         })
         .unwrap_or((Op::Eq, piece));
         if version.is_empty() {
@@ -197,8 +199,8 @@ fn parse_need(entry: &str) -> Result<Need, String> {
         });
     }
     Ok(Need {
-        name: name.to_owned(),
         bounds,
+        name: name.to_owned(),
     })
 }
 
@@ -218,10 +220,10 @@ fn needs_of(table: Option<&Value>) -> Result<Vec<Need>, String> {
 }
 
 struct Described {
-    urls: Vec<String>,
-    strip_prefix: String,
-    modules: BTreeMap<String, String>,
     deps: Vec<Need>,
+    modules: BTreeMap<String, String>,
+    strip_prefix: String,
+    urls: Vec<String>,
 }
 
 fn archive_dir(url: &str) -> String {
@@ -317,8 +319,8 @@ fn describe(rock: &str, version: &str, text: &str) -> Result<Described, String> 
     let listed = build
         .and_then(|build| build.map.get("modules"))
         .and_then(Value::table);
-    for (module, path) in listed.map_or_else(BTreeMap::new, |table| table.map.clone()) {
-        let path = path.text().ok_or_else(|| {
+    for (module, raw) in listed.map_or_else(BTreeMap::new, |table| table.map.clone()) {
+        let path = raw.text().ok_or_else(|| {
             format!("{rock}: module {module} is a C module; only Lua sources are supported")
         })?;
         if path.starts_with('/') || path.split('/').any(|part| part == "..") {
@@ -333,10 +335,10 @@ fn describe(rock: &str, version: &str, text: &str) -> Result<Described, String> 
     }
     let _unused2 = root_of(rock, &modules)?;
     Ok(Described {
-        urls,
-        strip_prefix,
-        modules,
         deps: needs_of(globals.get("dependencies"))?,
+        modules,
+        strip_prefix,
+        urls,
     })
 }
 
@@ -361,9 +363,9 @@ fn root_of(rock: &str, modules: &BTreeMap<String, String>) -> Result<String, Str
 
 /// The lua.
 pub struct Lua<'a> {
-    manifest: String,
     base: String,
     download: &'a dyn Download,
+    manifest: String,
 }
 
 impl<'a> Lua<'a> {
@@ -372,9 +374,9 @@ impl<'a> Lua<'a> {
     #[inline]
     pub fn new(spec: &Spec, base: &str, download: &'a dyn Download) -> Self {
         Self {
-            manifest: spec.manifest.first().cloned().unwrap_or_default(),
             base: base.to_owned(),
             download,
+            manifest: spec.manifest.first().cloned().unwrap_or_default(),
         }
     }
 
@@ -407,7 +409,7 @@ impl<'a> Lua<'a> {
         Ok(versions
             .keys()
             .map(|text| (Version::parse(text), text.clone()))
-            .filter(|(version, _)| version.release())
+            .filter(|&(ref version, _)| version.release())
             .collect())
     }
 }
@@ -423,48 +425,45 @@ fn locked(old: Option<&Lock>, need: &Need) -> Option<Package> {
     .then(|| package.clone())
 }
 
+/// The needs of every rockspec in the set that the manifest pattern names.
+fn queued(scratch: &Scratch, manifest: &str) -> Result<Vec<Need>, Error> {
+    let (head, tail) = manifest.split_once('*').unwrap_or((manifest, ""));
+    let mut names: Vec<String> = fs::read_dir(scratch.set())
+        .map_err(|error| Error::new(format!("{manifest}: {error}")))?
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| {
+            name.len() >= head.len() + tail.len() && name.starts_with(head) && name.ends_with(tail)
+        })
+        .collect();
+    names.sort();
+    if names.is_empty() {
+        return Err(Error::new(format!("no {manifest} in the set")));
+    }
+    let mut queue: Vec<Need> = Vec::new();
+    for name in &names {
+        let text = fs::read_to_string(scratch.set().join(name))
+            .map_err(|error| Error::new(format!("{name}: {error}")))?;
+        let globals =
+            rockspec::parse(&text).map_err(|error| Error::new(format!("{name}: {error}")))?;
+        queue.extend(
+            needs_of(globals.get("dependencies"))
+                .map_err(|error| Error::new(format!("{name}: {error}")))?,
+        );
+    }
+    Ok(queue)
+}
+
 impl Resolver for Lua<'_> {
     #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
-        let (head, tail) = self
-            .manifest
-            .split_once('*')
-            .unwrap_or((&self.manifest, ""));
-        let mut names: Vec<String> = fs::read_dir(scratch.set())
-            .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?
-            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-            .filter(|name| {
-                name.len() >= head.len() + tail.len()
-                    && name.starts_with(head)
-                    && name.ends_with(tail)
-            })
-            .collect();
-        names.sort();
-        if names.is_empty() {
-            return Err(Error::new(format!("no {} in the set", self.manifest)));
-        }
-        let mut queue: Vec<Need> = Vec::new();
-        for name in &names {
-            let text = fs::read_to_string(scratch.set().join(name))
-                .map_err(|error| Error::new(format!("{name}: {error}")))?;
-            let globals =
-                rockspec::parse(&text).map_err(|error| Error::new(format!("{name}: {error}")))?;
-            queue.extend(
-                needs_of(globals.get("dependencies"))
-                    .map_err(|error| Error::new(format!("{name}: {error}")))?,
-            );
-        }
+        let mut queue = queued(scratch, &self.manifest)?;
         let mut wanted: BTreeMap<String, Vec<Bound>> = BTreeMap::new();
         let mut chosen: BTreeMap<String, Package> = BTreeMap::new();
         let mut index: Option<Json> = None;
-        while let Some(need) = queue.pop() {
+        while let Some(mut need) = queue.pop() {
             let bounds = wanted.entry(need.name.clone()).or_default();
             bounds.extend(need.bounds.iter().cloned());
-            let bounds = bounds.clone();
-            let need = Need {
-                name: need.name,
-                bounds,
-            };
+            need.bounds = bounds.clone();
             if let Some(package) = chosen.get(&need.name) {
                 let version = Version::parse(&package.version);
                 if need.bounds.iter().all(|bound| bound.allows(&version)) {
@@ -490,7 +489,9 @@ impl Resolver for Lua<'_> {
                 );
             }
             let mut releases = self.releases(index.as_ref().unwrap_or(&Json::Null), &need.name)?;
-            releases.retain(|(version, _)| need.bounds.iter().all(|bound| bound.allows(version)));
+            releases.retain(|&(ref version, _)| {
+                need.bounds.iter().all(|bound| bound.allows(version))
+            });
             releases.sort_by(|left, right| left.0.full_cmp(&right.0));
             let (_, version) = releases.pop().ok_or_else(|| {
                 Error::new(format!(
@@ -510,19 +511,19 @@ impl Resolver for Lua<'_> {
             let _unused5 = chosen.insert(
                 need.name.clone(),
                 Package {
-                    name: need.name,
-                    version,
                     archives: vec![Archive {
-                        urls: described.urls,
+                        kind: String::new(),
+                        platform: String::new(),
                         sha256: String::new(),
                         strip_prefix: described.strip_prefix,
-                        platform: String::new(),
-                        kind: String::new(),
+                        urls: described.urls,
                     }],
                     deps,
-                    provides,
                     dev: false,
                     extra,
+                    name: need.name,
+                    provides,
+                    version,
                 },
             );
         }
@@ -539,6 +540,10 @@ impl Resolver for Lua<'_> {
             groups: BTreeMap::new(),
             packages: chosen.into_values().collect(),
         })
+    }
+
+    fn sources(&self) -> Vec<String> {
+        Vec::new()
     }
 }
 

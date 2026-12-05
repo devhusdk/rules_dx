@@ -67,8 +67,8 @@ mod tests {
         run(
             &spec,
             &Args {
-                dir: dir.to_owned(),
                 check: false,
+                dir: dir.to_owned(),
                 upgrade: Vec::new(),
             },
             &Php::new(&spec, remote),
@@ -158,8 +158,8 @@ mod tests {
         let error = run(
             &spec,
             &Args {
-                dir: dir.path().to_owned(),
                 check: false,
+                dir: dir.path().to_owned(),
                 upgrade: Vec::new(),
             },
             &Php::new(&spec, &UnsafeArchive),

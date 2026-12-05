@@ -113,9 +113,9 @@ impl Error for DExtractError {
             Self::Sources(ref error) => Some(error),
             Self::Write(ref error) => Some(error),
             Self::InvalidIr(_)
-            | Self::NoModuleName { file: _ }
+            | Self::NoModuleName { .. }
             | Self::NotArray
-            | Self::NotInManifest { file: _ } => None,
+            | Self::NotInManifest { .. } => None,
         }
     }
 }
@@ -205,12 +205,17 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
         args,
         &["--api", "--sources", "--out", "--package", "--config"],
     )?;
+    let api = flags.one("--api")?;
+    let sources = flags.one("--sources")?;
+    let out = flags.one("--out")?;
+    let package = flags.one("--package")?;
+    let config = flags.optional("--config")?.unwrap_or_default();
     Ok(Options {
-        api: flags.one("--api")?,
-        sources: flags.one("--sources")?,
-        out: flags.one("--out")?,
-        package: flags.one("--package")?,
-        config: flags.optional("--config")?.unwrap_or_default(),
+        api,
+        config,
+        out,
+        package,
+        sources,
     })
 }
 
@@ -275,8 +280,8 @@ pub fn convert(
         write!(text, ";config={config}").unwrap_or_default();
     }
     let context = Context {
-        package,
         config: text,
+        package,
         sources,
         texts,
     };
@@ -468,10 +473,14 @@ fn symbol(
     };
     let params = parameter_names(node)
         .into_iter()
-        .map(|param| Param {
-            r#type: parameter_type(&signature, &param),
-            doc: docs.params.get(&param).cloned().unwrap_or_default(),
-            name: param,
+        .map(|param| {
+            let r#type = parameter_type(&signature, &param);
+            let doc = docs.params.get(&param).cloned().unwrap_or_default();
+            Param {
+                name: param,
+                r#type,
+                doc,
+            }
         })
         .collect();
     let returns = docs.returns.clone().map(|doc| Returns {

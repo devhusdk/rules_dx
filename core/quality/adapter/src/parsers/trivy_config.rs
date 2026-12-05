@@ -37,8 +37,8 @@ pub fn parse_trivy_config(
     }
     let report: serde_json::Value =
         serde_json::from_str(as_text(TOOL, stdout)?.trim()).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     let results = match report.get("Results") {
         None | Some(serde_json::Value::Null) => return Ok(Vec::new()),

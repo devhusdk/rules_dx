@@ -166,9 +166,9 @@ impl Fetch for HttpFetch {
                 } => DxError::failure(format!("HTTP {code} for {url_next}")),
                 other @ (dx_http::Error::Config(_)
                 | dx_http::Error::Blocked(_)
-                | dx_http::Error::Transport { url: _, message: _ }
-                | dx_http::Error::TooLarge { url: _, limit: _ }
-                | dx_http::Error::Write { url: _, message: _ }) => http_error(other),
+                | dx_http::Error::Transport { .. }
+                | dx_http::Error::TooLarge { .. }
+                | dx_http::Error::Write { .. }) => http_error(other),
             })
     }
 
@@ -270,21 +270,7 @@ pub(crate) fn execute_update_outdated(invocation: &Invocation, env: Env<'_>) -> 
 }
 
 fn run(invocation: &Invocation, env: Env<'_>, fetch: &dyn Fetch) -> i32 {
-    let Env {
-        workspace,
-        query_runner,
-        out,
-        err,
-        runner: _,
-        temp_dir: _,
-        pid: _,
-        nonce: _,
-        ci: _,
-        audit_today: _,
-        actions: _,
-        proc_root: _,
-        edit_commit_json: _,
-    } = env;
+    let Env { workspace, query_runner, out, err, .. } = env;
     if invocation.offline {
         return operational(
             invocation,
@@ -316,12 +302,7 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &dyn Fetch) -> i32 {
     if json && let Err(exit) = emit_built(out, command_started("update", COMMAND_MODE)) {
         return exit;
     }
-    let Collected {
-        found,
-        unsupported,
-        ecosystems,
-        registries: _,
-    } = collect(workspace, &resolved, &builtins, false, fetch);
+    let Collected { found, unsupported, ecosystems, .. } = collect(workspace, &resolved, &builtins, false, fetch);
     let unused = match update_unused::find(
         workspace,
         &resolved,
@@ -390,22 +371,12 @@ fn opam_snapshot_dir(workspace: &Path) -> Result<PathBuf, DxError> {
         },
     )
     .map_err(|error| match error {
-        RunError::Spawn { source, command: _ } => {
+        RunError::Spawn { source, .. } => {
             DxError::infra(format!("cannot run bazel for the opam snapshot: {source}"))
         }
-        RunError::TimedOut {
-            command: _,
-            timeout: _,
-        }
-        | RunError::OutputTooLarge {
-            command: _,
-            limit: _,
-        }
-        | RunError::Failed {
-            code: _,
-            command: _,
-            stderr: _,
-        } => DxError::failure("bazel could not provide the opam-repository snapshot"),
+        RunError::TimedOut { .. }
+        | RunError::OutputTooLarge { .. }
+        | RunError::Failed { .. } => DxError::failure("bazel could not provide the opam-repository snapshot"),
     })?;
     let text = output.stdout_text();
     match text
@@ -690,14 +661,7 @@ fn collect_composer(acc: &mut Acc, cx: &Ctx<'_>) {
 }
 
 fn collect_cabal(acc: &mut Acc, cx: &Ctx<'_>) {
-    let Ctx {
-        workspace,
-        target,
-        only,
-        name,
-        fetch,
-        prereleases: _,
-    } = *cx;
+    let Ctx { workspace, target, only, name, fetch, .. } = *cx;
     let _unused12 = acc.registries.insert(name.to_owned(), Registry::Hackage);
     let cabal_files = cabal::cabal_files(workspace, &target.set.manifests);
     let freezes: Vec<String> = target
@@ -763,14 +727,7 @@ fn collect_swiftpm(acc: &mut Acc, cx: &Ctx<'_>) {
 }
 
 fn collect_opam(acc: &mut Acc, cx: &Ctx<'_>) {
-    let Ctx {
-        workspace,
-        target,
-        only,
-        name,
-        prereleases,
-        fetch: _,
-    } = *cx;
+    let Ctx { workspace, target, only, name, prereleases, .. } = *cx;
     let _unused14 = acc.registries.insert(name.to_owned(), Registry::Opam);
     let texts = read_texts(workspace, name, &target.set.locks, &mut acc.read_errors);
     match opam_snapshot_dir(workspace) {
@@ -1275,13 +1232,13 @@ fn http_settings(https_only: bool) -> dx_http::Settings {
 
 fn http_error(error: dx_http::Error) -> DxError {
     match error {
-        dx_http::Error::Status { code, url: _ } => DxError::failure(format!("HTTP {code}")),
+        dx_http::Error::Status { code, .. } => DxError::failure(format!("HTTP {code}")),
         dx_http::Error::Config(message) | dx_http::Error::Blocked(message) => {
             DxError::failure(message)
         }
-        other @ (dx_http::Error::Transport { url: _, message: _ }
-        | dx_http::Error::TooLarge { url: _, limit: _ }
-        | dx_http::Error::Write { url: _, message: _ }) => DxError::infra(other.to_string()),
+        other @ (dx_http::Error::Transport { .. }
+        | dx_http::Error::TooLarge { .. }
+        | dx_http::Error::Write { .. }) => DxError::infra(other.to_string()),
     }
 }
 

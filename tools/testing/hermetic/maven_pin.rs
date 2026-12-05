@@ -84,7 +84,7 @@ fn run() -> Result<String, String> {
     if !hermetic::lock_differs(&committed, &pinned) {
         return Ok(format!("{rel} is up to date"));
     }
-    fs::write(&lock, &pinned)
+    fs::write(&lock, pinned)
         .map_err(|error| format!("cannot write {}: {error}", lock.display()))?;
     Ok(format!("{rel} updated"))
 }

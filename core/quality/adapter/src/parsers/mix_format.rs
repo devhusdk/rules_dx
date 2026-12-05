@@ -199,9 +199,10 @@ mod tests {
         assert_eq!(error.message, "unexpected reserved word: end");
         assert_eq!(error.start, TextPosition { line: 3, column: 1 });
 
-        let files = ["/s/lib/d.ex"];
-        let missing = parse_mix_format(b"", MISSING_TOKEN.as_bytes(), Some(1i32), &files, cwd())
-            .expect("parsed");
+        let token_files = ["/s/lib/d.ex"];
+        let missing =
+            parse_mix_format(b"", MISSING_TOKEN.as_bytes(), Some(1i32), &token_files, cwd())
+                .expect("parsed");
         assert_eq!(missing[0].finding.message, "missing terminator: end");
         assert_eq!(
             missing[0].finding.start,
@@ -223,11 +224,11 @@ mod tests {
             }
         );
         let headless = "mix format failed for file: lib/d.ex\n";
-        let findings =
+        let headless_findings =
             parse_mix_format(b"", headless.as_bytes(), Some(1i32), &files, cwd()).expect("parsed");
-        assert_eq!(findings[0].finding.message, "could not parse the file");
+        assert_eq!(headless_findings[0].finding.message, "could not parse the file");
         assert_eq!(
-            findings[0].finding.start,
+            headless_findings[0].finding.start,
             TextPosition { line: 1, column: 1 }
         );
     }
@@ -235,8 +236,8 @@ mod tests {
     #[test]
     fn mix_format_rejects_unshaped_output() {
         let files = ["/s/b.ex"];
-        let actual = parse_mix_format(b"", b"", Some(0i32), &files, cwd()).expect("parsed");
-        assert!(actual.is_empty(), "{actual:?}");
+        let empty = parse_mix_format(b"", b"", Some(0i32), &files, cwd()).expect("parsed");
+        assert!(empty.is_empty(), "{empty:?}");
         assert!(
             parse_mix_format(
                 b"",
@@ -291,11 +292,11 @@ mod tests {
         );
         assert!(matches!(
             parse_mix_format(b"", DIRTY.as_bytes(), Some(1i32), &files, cwd()),
-            Err(ParseError::UnknownFile { path, tool: _ }) if path == "/s/lib/c.ex"
+            Err(ParseError::UnknownFile { path, .. }) if path == "/s/lib/c.ex"
         ));
         assert!(matches!(
             parse_mix_format(b"", MISMATCHED.as_bytes(), Some(1i32), &files, cwd()),
-            Err(ParseError::UnknownFile { path, tool: _ }) if path == "syn.ex"
+            Err(ParseError::UnknownFile { path, .. }) if path == "syn.ex"
         ));
     }
 

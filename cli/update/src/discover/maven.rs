@@ -26,9 +26,9 @@ pub fn outdated(
         Ok(artifacts) => artifacts,
         Err(error) => {
             found.errors.push(LookupError {
-                set: set.to_owned(),
                 package: "maven.install".to_owned(),
                 reason: error.to_string(),
+                set: set.to_owned(),
             });
             return found;
         }
@@ -50,10 +50,10 @@ pub fn outdated(
         let current = resolved.get(&package).map_or(requested, String::as_str);
         if current != requested {
             found.overridden.push(Overridden {
-                set: set.to_owned(),
                 package: package.clone(),
                 requested: requested.to_owned(),
                 resolved: current.to_owned(),
+                set: set.to_owned(),
             });
         }
         let url = format!(
@@ -66,21 +66,21 @@ pub fn outdated(
                 if ComparableVersion::new(&latest) > ComparableVersion::new(current) {
                     let prerelease = !is_release(&latest);
                     found.candidates.push(Candidate {
-                        set: set.to_owned(),
-                        package,
                         current: current.to_owned(),
                         latest,
-                        published: None,
+                        package,
                         prerelease,
+                        published: None,
                         repo: None,
+                        set: set.to_owned(),
                         tags: None,
                     });
                 }
             }
             Err(reason) => found.errors.push(LookupError {
-                set: set.to_owned(),
                 package,
                 reason: reason.to_string(),
+                set: set.to_owned(),
             }),
         }
     }
@@ -197,13 +197,13 @@ mod tests {
                 .iter()
                 .find(|cand| cand.package == "junit:junit"),
             Some(&Candidate {
-                set: "maven".into(),
-                package: "junit:junit".into(),
                 current: "4.12".into(),
                 latest: "4.13.2".into(),
-                published: None,
+                package: "junit:junit".into(),
                 prerelease: false,
+                published: None,
                 repo: None,
+                set: "maven".into(),
                 tags: None,
             })
         );
@@ -319,10 +319,10 @@ mod tests {
         assert_eq!(
             found.overridden,
             [Overridden {
-                set: "maven".into(),
                 package: "junit:junit".into(),
                 requested: "4.12".into(),
                 resolved: "4.13.2".into(),
+                set: "maven".into(),
             }]
         );
         let long = found.candidates.iter().find(|cand| cand.package == "g:a");

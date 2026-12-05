@@ -19,7 +19,6 @@ rust_test(
     tags = [
         "block-network",
         "no-coverage",
-        "no-remote-exec",
     ],
     target_compatible_with = FLUTTER_COMPATIBLE_WITH,
     deps = [

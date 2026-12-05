@@ -18,12 +18,12 @@ pub use libc::{
 /// The `Presence` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Presence {
-    /// The `Reachable` variant.
-    Reachable,
-    /// The `NotPermitted` variant.
-    NotPermitted,
     /// The `Missing` variant.
     Missing,
+    /// The `NotPermitted` variant.
+    NotPermitted,
+    /// The `Reachable` variant.
+    Reachable,
     /// The `Unknown` variant.
     Unknown,
 }
@@ -100,9 +100,9 @@ pub fn own_session() -> io::Result<i32> {
 /// Returns an error when the operation fails.
 #[inline]
 pub fn group_of(target: i32) -> io::Result<i32> {
-    let target = pid(target)?.as_raw_nonzero().get();
+    let raw = pid(target)?.as_raw_nonzero().get();
     // SAFETY: getpgid takes a plain pid and has no memory preconditions.
-    id_result(unsafe { libc::getpgid(target) })
+    id_result(unsafe { libc::getpgid(raw) })
 }
 
 /// The `user_id` function.
@@ -192,14 +192,13 @@ pub fn stop_self() -> io::Result<()> {
 #[cfg(target_os = "linux")]
 #[inline]
 pub fn queue_unattributed(target: i32, signo: i32) -> io::Result<()> {
-    let target = pid(target)?.as_raw_nonzero().get();
+    let raw = pid(target)?.as_raw_nonzero().get();
     // SAFETY: siginfo_t is plain C data for which all-zero is valid.
     let mut info: libc::siginfo_t = unsafe { mem::zeroed() };
     info.si_signo = signo;
     info.si_code = libc::SI_QUEUE;
     // SAFETY: info outlives the call and is the siginfo_t that rt_sigqueueinfo reads.
-    let status =
-        unsafe { libc::syscall(libc::SYS_rt_sigqueueinfo, target, signo, &raw const info) };
+    let status = unsafe { libc::syscall(libc::SYS_rt_sigqueueinfo, raw, signo, &raw const info) };
     if status < 0 {
         Err(io::Error::last_os_error())
     } else {
@@ -241,6 +240,7 @@ pub fn start_time(pid: u32) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The `start_time` function.
 #[cfg(target_os = "macos")]
 #[must_use]
 pub fn start_time(pid: u32) -> Option<String> {

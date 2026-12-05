@@ -27,11 +27,11 @@ impl QueryRunner for Recorder {
 
 fn unreadable_lock_error(ecosystem: Ecosystem, lock: &str) -> String {
     let set = ResolvedSet {
-        name: "deps".to_owned(),
-        ecosystem,
         dir: String::new(),
-        manifests: Vec::new(),
+        ecosystem,
         locks: vec![lock.to_owned()],
+        manifests: Vec::new(),
+        name: "deps".to_owned(),
         repository: None,
     };
     let locks = vec![(lock.to_owned(), "{}".to_owned())];
@@ -81,11 +81,11 @@ fn set_without_a_readable_lock_fails() {
 
 fn locked_names(ecosystem: Ecosystem, lock: &str, text: &str) -> Vec<(String, String)> {
     let set = ResolvedSet {
-        name: "deps".to_owned(),
-        ecosystem,
         dir: String::new(),
-        manifests: Vec::new(),
+        ecosystem,
         locks: vec![lock.to_owned()],
+        manifests: Vec::new(),
+        name: "deps".to_owned(),
         repository: None,
     };
     let locks = vec![(lock.to_owned(), text.to_owned())];
@@ -117,14 +117,14 @@ fn hex_lock_packages_are_audited() {
 #[test]
 fn opam_set_audits_the_opam_locked_files_only() {
     let set = ResolvedSet {
-        name: "app_opam".to_owned(),
-        ecosystem: Ecosystem::Opam,
         dir: String::new(),
-        manifests: Vec::new(),
+        ecosystem: Ecosystem::Opam,
         locks: vec![
             "app/app.opam.locked".to_owned(),
             "app/opam.lock.json".to_owned(),
         ],
+        manifests: Vec::new(),
+        name: "app_opam".to_owned(),
         repository: None,
     };
     let locks = vec![

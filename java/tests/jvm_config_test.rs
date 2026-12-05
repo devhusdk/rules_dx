@@ -72,8 +72,8 @@ fn jar_entry(jar: &std::path::Path, name: &str) -> String {
 }
 
 fn attribute(element: &BytesStart<'_>, key: &str) -> Option<String> {
-    element.attributes().find_map(|attr| {
-        let attr = attr.unwrap_or_else(|error| panic!("bad attribute: {error}"));
+    element.attributes().find_map(|candidate| {
+        let attr = candidate.unwrap_or_else(|error| panic!("bad attribute: {error}"));
         (attr.key.as_ref() == key.as_bytes()).then(|| {
             attr.normalized_value(XmlVersion::Implicit1_0)
                 .unwrap_or_else(|error| panic!("bad {key} value: {error}"))
@@ -91,26 +91,26 @@ fn ruleset_rules(xml: &str, key: &str) -> Vec<(String, bool)> {
             .read_event()
             .unwrap_or_else(|error| panic!("bad XML: {error}"));
         let (element, opens) = match &event {
-            Event::Start(element) => (Some(element), true),
-            Event::Empty(element) => (Some(element), false),
-            Event::End(_) => {
+            &Event::Start(ref element) => (Some(element), true),
+            &Event::Empty(ref element) => (Some(element), false),
+            &Event::End(_) => {
                 depth -= 1;
                 (None, false)
             }
-            Event::Eof => return rules,
-            Event::Text(_)
+            &Event::Eof => return rules,
+            &(Event::Text(_)
             | Event::CData(_)
             | Event::Comment(_)
             | Event::Decl(_)
             | Event::PI(_)
             | Event::DocType(_)
-            | Event::GeneralRef(_) => (None, false),
+            | Event::GeneralRef(_)) => (None, false),
         };
-        if let Some(element) = element {
-            if depth == 1 && element.name().as_ref() == b"rule" {
-                let value = attribute(element, key)
+        if let Some(opened) = element {
+            if depth == 1 && opened.name().as_ref() == b"rule" {
+                let value = attribute(opened, key)
                     .unwrap_or_else(|| panic!("<rule> without a {key} attribute"));
-                let deprecated = attribute(element, "deprecated").as_deref() == Some("true");
+                let deprecated = attribute(opened, "deprecated").as_deref() == Some("true");
                 rules.push((value, deprecated));
             }
             if opens {
@@ -186,7 +186,7 @@ fn pmd_config_is_every_rule_of_the_pinned_pmd_minus_the_documented_exclusions() 
     assert!(all.len() > 250, "read only {} PMD rules", all.len());
     let excluded = PMD_EXCLUDED
         .iter()
-        .map(|(rule, _)| (*rule).to_owned())
+        .map(|&(rule, _)| rule.to_owned())
         .collect();
     let shipped = unique(pmd_config("pmd/config.xml"), "PMD config");
     assert_eq!(
@@ -212,7 +212,7 @@ fn detekt_rules(text: &str, what: &str) -> Vec<(String, bool)> {
         yaml_serde::from_str(text).unwrap_or_else(|error| panic!("{what}: {error}"));
     let mut rules = Vec::new();
     for (ruleset, body) in document.as_mapping().expect("detekt config is a mapping") {
-        let ruleset = ruleset.as_str().expect("ruleset names are strings");
+        let ruleset_name = ruleset.as_str().expect("ruleset names are strings");
         if [
             "build",
             "config",
@@ -220,7 +220,7 @@ fn detekt_rules(text: &str, what: &str) -> Vec<(String, bool)> {
             "console-reports",
             "output-reports",
         ]
-        .contains(&ruleset)
+        .contains(&ruleset_name)
         {
             continue;
         }
@@ -228,8 +228,11 @@ fn detekt_rules(text: &str, what: &str) -> Vec<(String, bool)> {
             let Some(active) = settings.get("active") else {
                 continue;
             };
-            let rule = rule.as_str().expect("rule names are strings");
-            rules.push((format!("{ruleset}/{rule}"), active.as_bool() == Some(true)));
+            let rule_name = rule.as_str().expect("rule names are strings");
+            rules.push((
+                format!("{ruleset_name}/{rule_name}"),
+                active.as_bool() == Some(true),
+            ));
         }
     }
     rules
@@ -238,8 +241,8 @@ fn detekt_rules(text: &str, what: &str) -> Vec<(String, bool)> {
 fn active(rules: &[(String, bool)]) -> Set {
     rules
         .iter()
-        .filter(|(_, on)| *on)
-        .map(|(rule, _)| rule.clone())
+        .filter(|&&(_, on)| on)
+        .map(|&(ref rule, _)| rule.clone())
         .collect()
 }
 
@@ -253,12 +256,12 @@ fn detekt_config_is_every_rule_of_the_pinned_detekt_minus_the_documented_exclusi
         &jar_entry(&env_file("DETEKT_JAR"), "default-detekt-config.yml"),
         "default detekt config",
     );
-    let all: Set = default.iter().map(|(rule, _)| rule.clone()).collect();
+    let all: Set = default.iter().map(|&(ref rule, _)| rule.clone()).collect();
     assert!(all.len() > 200, "read only {} detekt rules", all.len());
     let shipped = detekt_config("detekt/config.yml");
     assert_eq!(
         unique(
-            shipped.iter().map(|(rule, _)| rule.clone()).collect(),
+            shipped.iter().map(|&(ref rule, _)| rule.clone()).collect(),
             "detekt config"
         ),
         all,
@@ -266,7 +269,7 @@ fn detekt_config_is_every_rule_of_the_pinned_detekt_minus_the_documented_exclusi
     );
     let excluded: Set = DETEKT_EXCLUDED
         .iter()
-        .map(|(rule, _)| (*rule).to_owned())
+        .map(|&(rule, _)| rule.to_owned())
         .collect();
     assert_eq!(diff(&all, &active(&shipped)), diff(&excluded, &Set::new()));
     assert!(config("detekt/config.yml").contains("warningsAsErrors: true"));
@@ -299,7 +302,7 @@ fn jar_names(jar: &std::path::Path) -> Vec<String> {
 fn grouped(groups: &[(&str, &[&str])]) -> Set {
     groups
         .iter()
-        .flat_map(|(_, names)| names.iter().map(|name| (*name).to_owned()))
+        .flat_map(|&(_, names)| names.iter().map(|name| (*name).to_owned()))
         .collect()
 }
 

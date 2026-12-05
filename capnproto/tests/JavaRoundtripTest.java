@@ -11,21 +11,21 @@ public final class JavaRoundtripTest {
   private JavaRoundtripTest() {}
 
   /** Runs the round trip. */
-  public static void main(String[] args) throws Exception {
-    MessageBuilder message = new MessageBuilder();
-    ShapeSchema.Shape.Builder shape = message.initRoot(ShapeSchema.Shape.factory);
+  public static void main(final String[] args) throws Exception {
+    final MessageBuilder message = new MessageBuilder();
+    final ShapeSchema.Shape.Builder shape = message.initRoot(ShapeSchema.Shape.factory);
     shape.setName("circle");
     shape.initOrigin().setX(1.5F);
     shape.getOrigin().setY(-2.0F);
     shape.setKind(KindSchema.Kind.SQUARE);
 
-    ByteBuffer bytes =
+    final ByteBuffer bytes =
         ByteBuffer.allocate((int) Serialize.computeSerializedSizeInWords(message) * 8);
     Serialize.write(new ArrayOutputStream(bytes), message);
     bytes.rewind();
 
-    MessageReader reader = Serialize.read(bytes);
-    ShapeSchema.Shape.Reader read = reader.getRoot(ShapeSchema.Shape.factory);
+    final MessageReader reader = Serialize.read(bytes);
+    final ShapeSchema.Shape.Reader read = reader.getRoot(ShapeSchema.Shape.factory);
     if (!read.getName().toString().equals("circle")
         || read.getOrigin().getX() != 1.5F
         || read.getOrigin().getY() != -2.0F

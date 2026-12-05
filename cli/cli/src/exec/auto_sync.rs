@@ -39,9 +39,9 @@ pub(crate) fn after_success(invocation: &Invocation, env: Env<'_>) {
             return;
         }
         Check::Missing => Record {
-            targets: Vec::new(),
             artifacts: Vec::new(),
             sources: Vec::new(),
+            targets: Vec::new(),
         },
         Check::Changed(record) => record,
     };
@@ -60,9 +60,9 @@ pub(crate) fn after_success(invocation: &Invocation, env: Env<'_>) {
     let code = managed::execute_managed(
         &sync,
         Env {
+            nonce: env.nonce.wrapping_add(1),
             out: &mut io::sink(),
             err: &mut captured,
-            nonce: env.nonce.wrapping_add(1),
             actions: &actions,
             ..env
         },
@@ -140,9 +140,9 @@ mod tests {
         let artifact = harness.temp.join("gen.rs");
         fs::write(&artifact, "pub fn a() {}\n").expect("artifact");
         let record = Record {
-            targets: Vec::new(),
             artifacts: vec![artifact.clone()],
             sources: Vec::new(),
+            targets: Vec::new(),
         };
         sync_fingerprint::record(&harness.workspace, &record, None).expect("record");
         fs::write(&artifact, "pub fn a() {}\npub fn b() {}\n").expect("rebuild");

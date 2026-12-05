@@ -5,9 +5,9 @@ use crate::win32::{
     resume_thread, resume_threads, suspend, system_dirs, terminate, total_physical_memory, wait,
     working_set_bytes,
 };
+use core::time::Duration;
 use std::os::windows::io::AsHandle;
 use std::process::{Command, Stdio};
-use std::time::Duration;
 
 const CHILD: &str = "DX_OS_SYS_TEST_CHILD";
 
@@ -17,7 +17,7 @@ pub(crate) fn child(code: Option<i32>) -> Command {
         .args(["--exact", "win32_tests::child_main"])
         .env(
             CHILD,
-            code.map_or_else(|| "block".to_owned(), |code| code.to_string()),
+            code.map_or_else(|| "block".to_owned(), |value| value.to_string()),
         )
         .stdin(code.map_or_else(Stdio::piped, |_| Stdio::null()));
     command

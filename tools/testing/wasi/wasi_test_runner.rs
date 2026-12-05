@@ -1,6 +1,7 @@
 //! The wasi test runner crate.
 use std::collections::BTreeMap;
 use std::env;
+use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -15,9 +16,10 @@ fn run() -> Result<i32, String> {
     let runtime = dx_testing::resolve_runfiles(&var("DX_WASI_RUNTIME")?);
     let env: BTreeMap<String, String> = serde_json::from_str(&var("DX_WASI_ENV")?)
         .map_err(|error| format!("DX_WASI_ENV must be a JSON object: {error}"))?;
-    let preopens: BTreeMap<String, String> = serde_json::from_str(&var("DX_WASI_PREOPENS")?)
-        .map_err(|error| format!("DX_WASI_PREOPENS must be a JSON object: {error}"))?;
-    let preopens: Vec<(String, PathBuf)> = preopens
+    let preopen_hosts: BTreeMap<String, String> =
+        serde_json::from_str(&var("DX_WASI_PREOPENS")?)
+            .map_err(|error| format!("DX_WASI_PREOPENS must be a JSON object: {error}"))?;
+    let preopens: Vec<(String, PathBuf)> = preopen_hosts
         .into_iter()
         .map(|(guest, host)| (guest, PathBuf::from(host)))
         .collect();
@@ -35,7 +37,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
         Err(error) => {
-            eprintln!("{error}");
+            drop(writeln!(io::stderr(), "{error}"));
             ExitCode::FAILURE
         }
     }

@@ -3,7 +3,7 @@ use std::io::{self, Read as _, Write as _};
 
 fn name_len(text: &str) -> usize {
     text.bytes()
-        .take_while(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-'))
+        .take_while(|byte| byte.is_ascii_alphanumeric() || matches!(*byte, b'_' | b'.' | b'-'))
         .count()
 }
 
@@ -25,7 +25,7 @@ fn url_len(text: &str) -> Option<usize> {
     }
     let kind = ["pull/", "issues/"]
         .into_iter()
-        .find(|kind| tail.starts_with(kind))?;
+        .find(|candidate| tail.starts_with(candidate))?;
     let digits = digits_len(after(tail, kind.len()));
     (digits > 0).then_some(used.saturating_add(kind.len()).saturating_add(digits))
 }

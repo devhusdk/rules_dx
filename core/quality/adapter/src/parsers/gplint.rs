@@ -10,8 +10,8 @@ fn gplint_error(
 ) -> Result<FileFinding, ParseError> {
     const TOOL: &str = "gplint";
     let shape = |detail: &str| ParseError::Shape {
-        tool: TOOL,
         detail: detail.to_owned(),
+        tool: TOOL,
     };
     let line = error
         .get("line")
@@ -24,12 +24,12 @@ fn gplint_error(
         .unwrap_or(0);
     let rule = error
         .get("rule")
-        .and_then(|v| v.as_str())
+        .and_then(serde_json::Value::as_str)
         .unwrap_or("")
         .to_owned();
     let message = error
         .get("message")
-        .and_then(|v| v.as_str())
+        .and_then(serde_json::Value::as_str)
         .filter(|text| !text.is_empty())
         .ok_or_else(|| shape("missing message"))?
         .to_owned();
@@ -41,8 +41,8 @@ fn gplint_error(
         Some(1) => ToolSeverity::Warning,
         other => {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("unknown level {other:?}"),
+                tool: TOOL,
             });
         }
     };
@@ -87,22 +87,22 @@ pub fn parse_gplint(
     const TOOL: &str = "gplint";
     if stdout.iter().all(u8::is_ascii_whitespace) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("no report (exit {})", code_name(code)),
+            tool: TOOL,
         });
     }
     let value: serde_json::Value =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     let entries = value.as_array().ok_or_else(|| ParseError::Shape {
-        tool: TOOL,
         detail: "expected JSON array".to_owned(),
+        tool: TOOL,
     })?;
     let shape = |detail: &str| ParseError::Shape {
-        tool: TOOL,
         detail: detail.to_owned(),
+        tool: TOOL,
     };
     let mut findings = Vec::new();
     let mut reported: Vec<&str> = Vec::new();
@@ -110,19 +110,19 @@ pub fn parse_gplint(
     for entry in entries {
         let path = entry
             .get("filePath")
-            .and_then(|v| v.as_str())
+            .and_then(serde_json::Value::as_str)
             .ok_or_else(|| shape("missing filePath"))?;
         let checked = known(TOOL, files, path)?;
         if reported.contains(&checked) {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("{checked} was reported twice"),
+                tool: TOOL,
             });
         }
         reported.push(checked);
         let errors = entry
             .get("errors")
-            .and_then(|v| v.as_array())
+            .and_then(serde_json::Value::as_array)
             .ok_or_else(|| shape("missing errors"))?;
         for error in errors {
             findings.push(gplint_error(error, checked, &mut saw_error)?);
@@ -130,20 +130,20 @@ pub fn parse_gplint(
     }
     if let Some(missing) = files.iter().find(|file| !reported.contains(file)) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("no result for {missing}"),
+            tool: TOOL,
         });
     }
     if code == Some(0i32) && saw_error {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: "errors reported but exit 0".to_owned(),
+            tool: TOOL,
         });
     }
     if !saw_error && code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {} with no errors", code_name(code)),
+            tool: TOOL,
         });
     }
     Ok(findings)

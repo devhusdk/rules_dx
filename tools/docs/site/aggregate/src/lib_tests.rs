@@ -91,25 +91,25 @@ fn parse_needs_a_shard_and_every_output() {
     assert_eq!(
         options,
         Options {
-            shards: vec!["a.pb".to_owned(), "b.pb".to_owned()],
-            source_url: "https://x/".to_owned(),
-            summary: "s".to_owned(),
             api: "a".to_owned(),
             api_tree: "t".to_owned(),
             records: "r".to_owned(),
+            shards: vec!["a.pb".to_owned(), "b.pb".to_owned()],
+            source_url: "https://x/".to_owned(),
+            summary: "s".to_owned(),
         }
     );
     let no_shard = parse(&full[4..]).unwrap_err();
-    assert!(matches!(&no_shard, ArgsError::Required { flag } if flag == "--shard"));
+    assert!(matches!(no_shard, ArgsError::Required { ref flag } if flag == "--shard"));
     assert_eq!(no_shard.to_string(), "--shard is required");
     let no_records = parse(&full[..12]).unwrap_err();
-    assert!(matches!(&no_records, ArgsError::Required { flag } if flag == "--records"));
+    assert!(matches!(no_records, ArgsError::Required { ref flag } if flag == "--records"));
     assert_eq!(no_records.to_string(), "--records is required");
     let unknown = parse(&args(&["--x", "y"])).unwrap_err();
-    assert!(matches!(&unknown, ArgsError::Unknown { flag } if flag == "--x"));
+    assert!(matches!(unknown, ArgsError::Unknown { ref flag } if flag == "--x"));
     assert_eq!(unknown.to_string(), "unknown argument '--x'");
     let no_value = parse(&args(&["--shard"])).unwrap_err();
-    assert!(matches!(&no_value, ArgsError::MissingValue { flag: _ }));
+    assert!(matches!(no_value, ArgsError::MissingValue { .. }));
     assert_eq!(no_value.to_string(), "--shard needs a value");
 }
 
@@ -268,7 +268,7 @@ fn without_a_source_url_the_source_is_plain_text() {
 #[test]
 fn duplicate_pages_and_empty_shards_fail() {
     let error = render(&[shard(), shard()], "").unwrap_err();
-    assert!(matches!(&error, AggregateError::DuplicatePage { id } if id == "rust:demo:VERSION"));
+    assert!(matches!(error, AggregateError::DuplicatePage { ref id } if id == "rust:demo:VERSION"));
     assert_eq!(
         error.to_string(),
         "two shards define the API page for 'rust:demo:VERSION'"
@@ -488,13 +488,7 @@ fn pages_that_differ_only_in_case_fail() {
     let mut shard = java_shard("");
     shard.symbols[1].id = "java:demo:a.circle".to_owned();
     let error = render(&[shard], "").expect_err("collision");
-    assert!(matches!(
-        error,
-        AggregateError::CaseCollision {
-            first: _,
-            second: _
-        }
-    ));
+    assert!(matches!(error, AggregateError::CaseCollision { .. }));
     let message = error.to_string();
     assert!(message.contains("differ only in case"), "{message}");
     assert!(
@@ -510,13 +504,7 @@ fn dotnet_pages_that_differ_only_in_case_fail() {
         shard.symbols[0].id = format!("{language}:demo:a.Circle");
         shard.symbols[1].id = format!("{language}:demo:a.circle");
         let error = render(&[shard], "").expect_err("collision");
-        assert!(matches!(
-            error,
-            AggregateError::CaseCollision {
-                first: _,
-                second: _
-            }
-        ));
+        assert!(matches!(error, AggregateError::CaseCollision { .. }));
         assert!(error.to_string().contains("differ only in case"));
     }
 }

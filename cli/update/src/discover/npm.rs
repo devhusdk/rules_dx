@@ -62,9 +62,9 @@ pub fn outdated(
             continue;
         }
         let error = |reason: String| LookupError {
-            set: set.to_owned(),
             package: name.clone(),
             reason,
+            set: set.to_owned(),
         };
         let (release, repo) = match fetch.get(&format!("{base}/{name}")).and_then(|body| {
             let release = latest(&body, prereleases)?;
@@ -86,13 +86,13 @@ pub fn outdated(
             };
             if !range.satisfies(&version) {
                 found.candidates.push(Candidate {
-                    set: set.to_owned(),
-                    package: name.clone(),
                     current,
                     latest: version.to_string(),
-                    published: published.clone(),
+                    package: name.clone(),
                     prerelease: version.is_prerelease(),
+                    published: published.clone(),
                     repo: repo.clone(),
+                    set: set.to_owned(),
                     tags: None,
                 });
             }
@@ -191,20 +191,20 @@ mod tests {
   "optionalDependencies": { "pre": "^1.0.0" }
 }"#;
 
-    fn doc(latest: &str, time: &str) -> Result<String, DxError> {
-        Ok(format!(
+    fn doc(latest: &str, time: &str) -> String {
+        format!(
             r#"{{"dist-tags":{{"latest":"{latest}"}},"versions":{{"{latest}":{{}}}},"time":{{"{latest}":"{time}"}}}}"#
-        ))
+        )
     }
 
     fn registry(name: &str) -> Result<String, DxError> {
         match name {
-            "fresh" => doc("1.9.0", "2026-01-01T00:00:00.000Z"),
-            "old" => doc("2.0.0", "2026-01-02T00:00:00.000Z"),
-            "@scope/pkg" => doc("2.1.0", "2026-01-03T00:00:00.000Z"),
-            "tool" => doc("3.1.0", "2026-01-04T00:00:00.000Z"),
-            "bad" => doc("1.0.0", "2026-01-05T00:00:00.000Z"),
-            "pre" => doc("2.0.0-beta.1", "2026-01-06T00:00:00.000Z"),
+            "fresh" => Ok(doc("1.9.0", "2026-01-01T00:00:00.000Z")),
+            "old" => Ok(doc("2.0.0", "2026-01-02T00:00:00.000Z")),
+            "@scope/pkg" => Ok(doc("2.1.0", "2026-01-03T00:00:00.000Z")),
+            "tool" => Ok(doc("3.1.0", "2026-01-04T00:00:00.000Z")),
+            "bad" => Ok(doc("1.0.0", "2026-01-05T00:00:00.000Z")),
+            "pre" => Ok(doc("2.0.0-beta.1", "2026-01-06T00:00:00.000Z")),
             _ => Err(DxError::failure("HTTP 404")),
         }
     }
@@ -259,13 +259,13 @@ mod tests {
     fn a_latest_outside_the_range_is_listed_with_its_publish_time() {
         let found = run(&[]);
         assert!(found.candidates.contains(&Candidate {
-            set: "npm".into(),
-            package: "old".into(),
             current: "^1.0.0".into(),
             latest: "2.0.0".into(),
-            published: Some("2026-01-02T00:00:00.000Z".into()),
+            package: "old".into(),
             prerelease: false,
+            published: Some("2026-01-02T00:00:00.000Z".into()),
             repo: None,
+            set: "npm".into(),
             tags: None,
         }));
     }

@@ -11,8 +11,8 @@ const FAILED: i32 = 255;
 
 #[derive(Debug, Deserialize)]
 struct QmlLintReport {
-    revision: u64,
     files: Vec<QmlLintFile>,
+    revision: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -24,9 +24,9 @@ struct QmlLintFile {
 
 #[derive(Debug, Deserialize)]
 struct QmlLintRecord {
-    line: Option<u64>,
     column: Option<u64>,
     id: String,
+    line: Option<u64>,
     message: String,
     #[serde(rename = "type")]
     severity: String,
@@ -89,8 +89,8 @@ fn read_report(stdout: &[u8]) -> Result<QmlLintReport, ParseError> {
     let text =
         core::str::from_utf8(stdout).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
     let report: QmlLintReport = serde_json::from_str(text).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     if report.revision != REVISION {
         return Err(ParseError::shape(

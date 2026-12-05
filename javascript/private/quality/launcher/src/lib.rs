@@ -98,9 +98,9 @@ pub fn descriptor(path: &Path) -> io::Result<Descriptor> {
     Ok(Descriptor {
         entry: need(path, entry, "entry")?,
         node: need(path, node, "node")?,
+        node_options,
         require: need(path, require, "require")?,
         wrapper: need(path, wrapper, "wrapper")?,
-        node_options,
     })
 }
 
@@ -142,13 +142,12 @@ pub fn plan_in(exe: &Path, args: &[String], cwd: &Path) -> io::Result<Plan> {
     let tree = lossy(&root);
     let binary = lossy(&program);
     Ok(Plan {
-        program,
-        node_args,
-        entry,
         args: script_args,
-        path_prefix: wrapper
-            .parent()
-            .map_or_else(|| PathBuf::from(""), Path::to_path_buf),
+        entry,
+        env_default: vec![
+            ("JS_BINARY__PATCH_NODE_FS".to_owned(), "1".to_owned()),
+            ("NODE_DISABLE_COMPILE_CACHE".to_owned(), "1".to_owned()),
+        ],
         env_set: vec![
             ("JS_BINARY__EXECROOT".to_owned(), execroot.clone()),
             ("JS_BINARY__RUNFILES".to_owned(), tree.clone()),
@@ -160,10 +159,11 @@ pub fn plan_in(exe: &Path, args: &[String], cwd: &Path) -> io::Result<Plan> {
                 format!("{execroot}:{tree}"),
             ),
         ],
-        env_default: vec![
-            ("JS_BINARY__PATCH_NODE_FS".to_owned(), "1".to_owned()),
-            ("NODE_DISABLE_COMPILE_CACHE".to_owned(), "1".to_owned()),
-        ],
+        node_args,
+        path_prefix: wrapper
+            .parent()
+            .map_or_else(|| PathBuf::from(""), Path::to_path_buf),
+        program,
     })
 }
 

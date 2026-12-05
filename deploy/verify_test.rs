@@ -837,6 +837,19 @@ mod tests {
         }
     }
 
+    fn assert_native_links(core: &Path) {
+        let dynamic = readelf_dynamic(core);
+        note!("readelf -d {}\n{dynamic}", core.display());
+        note!("readelf -V\n{}", readelf_output("-V", core));
+        assert!(!dynamic.contains("libpython"), "{dynamic}");
+        for line in dynamic.lines().filter(|line| line.contains("RUNPATH")) {
+            assert!(
+                !line.contains("bazel-out") && !line.contains("[/"),
+                "{line}"
+            );
+        }
+    }
+
     fn pypi_native_case() {
         let python = env_file("DX_PYPI_PYTHON");
         let version = probe(
@@ -895,17 +908,7 @@ mod tests {
             );
         }
         if cfg!(target_os = "linux") {
-            let core = natives[0];
-            let dynamic = readelf_dynamic(core);
-            note!("readelf -d {}\n{dynamic}", core.display());
-            note!("readelf -V\n{}", readelf_output("-V", core));
-            assert!(!dynamic.contains("libpython"), "{dynamic}");
-            for line in dynamic.lines().filter(|line| line.contains("RUNPATH")) {
-                assert!(
-                    !line.contains("bazel-out") && !line.contains("[/"),
-                    "{line}"
-                );
-            }
+            assert_native_links(natives[0]);
         }
 
         let cwd_dir = dx_test_scratch::scratch("pypi-native-cwd").unwrap();
@@ -1239,14 +1242,14 @@ mod tests {
         let mut archive = tar::Archive::new(source);
         archive.set_ignore_zeros(true);
         let mut names = Vec::new();
-        for entry in archive.entries().expect("read tar entries") {
-            let entry = entry.expect("read tar entry");
+        for item in archive.entries().expect("read tar entries") {
+            let entry = item.expect("read tar entry");
             let kind = entry.header().entry_type();
             if !(kind.is_file() || kind.is_symlink() || kind.is_hard_link()) {
                 continue;
             }
-            let path = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
-            let path = path.trim_start_matches("./");
+            let raw = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
+            let path = raw.trim_start_matches("./");
             if !path.starts_with('.') {
                 names.push(path.to_owned());
             }

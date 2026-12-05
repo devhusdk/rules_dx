@@ -24,7 +24,7 @@ pub fn parse_zig_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depc
     let Some(block) = dependencies_block(&text) else {
         return Ok(deps);
     };
-    let mut at = 0;
+    let mut at = 0usize;
     while let Some(caps) = block.get(at..).and_then(|tail| entry_re.captures(tail)) {
         let whole = caps.get(0).map_or(0, |found| found.end());
         let body_start = at.saturating_add(whole);
@@ -43,16 +43,16 @@ pub fn parse_zig_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depc
         let _previous = deps.insert(
             name.clone(),
             DepInfo {
-                spec: "*".to_owned(),
                 category: "prod".to_owned(),
                 optional: lazy_re.is_match(body),
+                package: String::new(),
+                peer: false,
                 platform: false,
                 raw: name,
-                peer: false,
                 sha256: hash_re
                     .captures(body)
                     .map_or(String::new(), |hash| hash[1].to_owned()),
-                package: String::new(),
+                spec: "*".to_owned(),
             },
         );
     }
@@ -113,8 +113,6 @@ fn matching_brace(text: &str) -> usize {
             if depth == 0 {
                 return at;
             }
-        } else {
-            // Any other character leaves the nesting depth unchanged.
         }
         prev = ch;
     }

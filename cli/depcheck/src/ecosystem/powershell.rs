@@ -63,8 +63,6 @@ pub fn parse_powershell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo
                     bounds.push(format!("<= {version}"));
                 } else if let Some(version) = get(&min_re) {
                     bounds.push(format!(">= {version}"));
-                } else {
-                    // Neither an exact nor a minimum version: no lower bound.
                 }
                 if let (Some(version), false) = (get(&max_re), get(&exact_re).is_some()) {
                     bounds.push(format!("<= {version}"));
@@ -81,18 +79,18 @@ pub fn parse_powershell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo
                 &mut deps,
                 name.to_lowercase(),
                 DepInfo {
+                    category: "prod".to_owned(),
+                    optional: false,
+                    package: String::new(),
+                    peer: false,
+                    platform: false,
+                    raw: name,
+                    sha256: String::new(),
                     spec: if spec.is_empty() {
                         "*".to_owned()
                     } else {
                         spec
                     },
-                    category: "prod".to_owned(),
-                    optional: false,
-                    platform: false,
-                    raw: name,
-                    peer: false,
-                    sha256: String::new(),
-                    package: String::new(),
                 },
             );
         }

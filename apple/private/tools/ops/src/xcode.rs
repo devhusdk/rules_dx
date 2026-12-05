@@ -137,7 +137,6 @@ pub struct Tools<'a> {
 impl Tools<'_> {
     fn cmd(&self, program: &str, args: &[&str]) -> Cmd {
         Cmd {
-            program: program.to_owned(),
             args: args.iter().map(|arg| (*arg).to_owned()).collect(),
             env: self
                 .developer_dir
@@ -149,7 +148,22 @@ impl Tools<'_> {
                     )
                 })
                 .collect(),
+            program: program.to_owned(),
         }
+    }
+
+    #[must_use]
+    /// Implements run program.
+    #[inline]
+    pub fn run_program(&self, program: &str, args: &[&str]) -> Option<i32> {
+        self.runner.inherit(&self.cmd(program, args))
+    }
+
+    #[must_use]
+    /// Implements tool.
+    #[inline]
+    pub fn tool(&self, program: &str, args: &[&str]) -> Output {
+        self.runner.capture(&self.cmd(program, args))
     }
 
     #[must_use]
@@ -164,19 +178,5 @@ impl Tools<'_> {
     #[inline]
     pub fn xcrun_inherit(&self, args: &[&str]) -> Option<i32> {
         self.runner.inherit(&self.cmd(XCRUN, args))
-    }
-
-    #[must_use]
-    /// Implements tool.
-    #[inline]
-    pub fn tool(&self, program: &str, args: &[&str]) -> Output {
-        self.runner.capture(&self.cmd(program, args))
-    }
-
-    #[must_use]
-    /// Implements run program.
-    #[inline]
-    pub fn run_program(&self, program: &str, args: &[&str]) -> Option<i32> {
-        self.runner.inherit(&self.cmd(program, args))
     }
 }

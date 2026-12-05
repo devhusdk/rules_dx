@@ -8,7 +8,7 @@ use rustix::io::FdFlags;
 use rustix::process::Pid;
 use rustix::pty;
 use rustix::termios;
-use std::ffi::CString;
+use alloc::ffi::CString;
 use std::io;
 use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
 

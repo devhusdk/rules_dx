@@ -323,8 +323,8 @@ def wrapper_shape_kwargs_tests(name):
             ),
             expect_equal(
                 "library upstream appends manual after user tags",
-                dx_wrap_upstream_kwargs({"tags": ["no-remote-exec", "no-lint"]}, [])["tags"],
-                ["no-remote-exec", "dx:no-lint", DX_UPSTREAM_TAG],
+                dx_wrap_upstream_kwargs({"tags": ["no-lint"]}, [])["tags"],
+                ["dx:no-lint", DX_UPSTREAM_TAG],
             ),
             expect_equal(
                 "upstream tags for none are manual",
@@ -348,8 +348,8 @@ def wrapper_shape_kwargs_tests(name):
             ),
             expect_equal(
                 "library upstream keeps execution tags in order and rewrites skip tags",
-                dx_wrap_upstream_kwargs({"tags": [DX_UPSTREAM_TAG, "no-remote-exec", "block-network", "no-lint"]}, ["lib.cc"])["tags"],
-                [DX_UPSTREAM_TAG, "no-remote-exec", "block-network", "dx:no-lint"],
+                dx_wrap_upstream_kwargs({"tags": [DX_UPSTREAM_TAG, "block-network", "no-lint"]}, ["lib.cc"])["tags"],
+                [DX_UPSTREAM_TAG, "block-network", "dx:no-lint"],
             ),
             expect_equal(
                 "library upstream forces private visibility and passes srcs and copts",
@@ -478,8 +478,8 @@ def wrapper_shape_kwargs_tests(name):
             ),
             expect_equal(
                 "test upstream rewrites skip tags after manual",
-                dx_test_upstream_kwargs({"tags": [DX_UPSTREAM_TAG, "no-format", "no-remote-exec"]})["tags"],
-                [DX_UPSTREAM_TAG, "dx:no-format", "no-remote-exec"],
+                dx_test_upstream_kwargs({"tags": [DX_UPSTREAM_TAG, "no-format"]})["tags"],
+                [DX_UPSTREAM_TAG, "dx:no-format"],
             ),
             expect_equal(
                 "test upstream sets small size, srcs and rewrites skip tags",
@@ -791,11 +791,6 @@ def wrapper_resource_tags_tests(name):
                 "large tests declare two cpus and 2 GB",
                 dx_test_resource_tags("large", ["a"]),
                 ["a", "resources:cpu:2", "resources:memory:2048"],
-            ),
-            expect_equal(
-                "browser tests keep the no-remote tag and declare large cost",
-                dx_test_resource_tags("large", ["no-remote-exec"]),
-                ["no-remote-exec", "resources:cpu:2", "resources:memory:2048"],
             ),
             expect_equal(
                 "enormous tests declare four cpus and 4 GB",

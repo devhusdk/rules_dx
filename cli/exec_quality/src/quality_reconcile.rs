@@ -4,7 +4,7 @@ use dx_exec_core::common::{
     apply_to_bytes, read_verified,
 };
 use dx_output::{DiagnosticEvent, Snapshot};
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub(crate) struct Producer {

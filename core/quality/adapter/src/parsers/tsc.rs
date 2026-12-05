@@ -4,11 +4,11 @@ use super::common::{FileFinding, ParseError, as_text, finding, missing, require_
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 struct Diagnostic<'input> {
-    path: &'input str,
-    line: u64,
     column: u64,
-    rule: &'input str,
+    line: u64,
     message: String,
+    path: &'input str,
+    rule: &'input str,
 }
 
 fn malformed(tool: &'static str, line: &str) -> ParseError {
@@ -64,11 +64,11 @@ fn diagnostic<'input>(
         return Err(malformed(tool, line));
     }
     Ok(Diagnostic {
-        path,
-        line: line_no,
         column,
-        rule,
+        line: line_no,
         message: message.to_owned(),
+        path,
+        rule,
     })
 }
 

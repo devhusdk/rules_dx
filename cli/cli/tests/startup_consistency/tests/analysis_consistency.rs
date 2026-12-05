@@ -35,17 +35,17 @@ mod tests {
     }
 
     impl QueryRunner for Recorder {
+        fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
+            None
+        }
+
         fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
             self.calls.borrow_mut().push(argv.to_vec());
             Ok(QueryResult {
                 code: Some(0),
-                stdout: Vec::new(),
                 stderr: Vec::new(),
+                stdout: Vec::new(),
             })
-        }
-
-        fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
-            None
         }
     }
 
@@ -59,10 +59,10 @@ mod tests {
 
     fn resolved() -> ResolvedScope {
         ResolvedScope {
-            scope: Scope::Labels(vec!["//a:x".to_owned()]),
-            targets: vec!["//a:x".to_owned()],
             excluded: Vec::new(),
             kept: Vec::new(),
+            scope: Scope::Labels(vec!["//a:x".to_owned()]),
+            targets: vec!["//a:x".to_owned()],
         }
     }
 

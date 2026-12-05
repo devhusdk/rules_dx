@@ -152,7 +152,7 @@ class _Dumper:
         signature = f"{kind} {procedure.name}({names})"
         if attributes:
             signature = f"{attributes} {signature}"
-        returns = None
+        returns: dict[str, Dynamic] | None = None
         if is_function and procedure.retvar is not None:
             returns = {
                 "type": procedure.retvar.full_type,

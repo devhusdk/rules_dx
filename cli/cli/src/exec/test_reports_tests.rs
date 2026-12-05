@@ -1,4 +1,9 @@
-use super::test_support::*;
+use super::test_support::{
+    Harness, coverage_harness, coverage_minimums, event, events_of_kind, graph_rule, invocation,
+    json_events, test_flaky_summary_line, test_result_full_line, test_result_identity_line,
+    test_result_line, test_summary_line, write_bep_artifact, write_manifest_sources,
+};
+use core::fmt::Write as _;
 use dx_plan::args;
 use dx_plan::args::AffectedHandoff;
 use dx_plan::args::ArgsError;
@@ -667,7 +672,7 @@ fn coverage_event_reports_the_cell_account() {
     assert!(
         events
             .iter()
-            .any(|event| event["code"] == "coverage_below_minimum"),
+            .any(|item| item["code"] == "coverage_below_minimum"),
         "{out}"
     );
 }
@@ -970,11 +975,11 @@ fn cut_off_bep_keeps_bazel_code_and_results() {
     let uri = write_bep_artifact(&harness, "ok.xml", MINIMAL_TEST_XML.as_bytes());
     let harness_91 = Harness {
         bazel_code: 37,
-        unterminated_bep: true,
         raw_bep: Some(vec![
             test_result_line("//a:t", &[(String::from("test.xml"), uri)]),
             String::from(r#"{"id":{"testRes"#),
         ]),
+        unterminated_bep: true,
         ..harness
     };
     let (code, out, _) = harness_91.run(&[
@@ -1014,11 +1019,11 @@ fn cut_off_bep_with_bazel_success_is_operational() {
     let harness = Harness::new("test-cutbep-passed");
     let uri = write_bep_artifact(&harness, "ok.xml", MINIMAL_TEST_XML.as_bytes());
     let harness_90 = Harness {
-        unterminated_bep: true,
         raw_bep: Some(vec![
             test_result_line("//a:t", &[(String::from("test.xml"), uri)]),
             String::from(r#"{"id":{"testRes"#),
         ]),
+        unterminated_bep: true,
         ..harness
     };
     let (code, _, err) = harness_90.run(&["test", "--output=text"]);
@@ -1195,6 +1200,7 @@ fn single_missing_xml_fails_when_bazel_failed() {
     let harness = Harness::new("test-partial-bazelfail");
     let uri = write_bep_artifact(&harness, "ok2.xml", MINIMAL_TEST_XML.as_bytes());
     let harness_85 = Harness {
+        bazel_code: 1,
         raw_bep: Some(vec![
             test_result_line("//a:ok", &[(String::from("test.xml"), uri)]),
             test_result_line(
@@ -1202,7 +1208,6 @@ fn single_missing_xml_fails_when_bazel_failed() {
                 &[(String::from("test.xml"), missing_uri("missing2.xml"))],
             ),
         ]),
-        bazel_code: 1,
         ..harness
     };
     let (code, _, err) = harness_85.run(&["test", "--output=text"]);
@@ -1624,6 +1629,7 @@ fn coverage_single_missing_dat_fails_when_bazel_failed() {
     let harness = Harness::new("cov-partial-bazelfail");
     let uri = write_bep_artifact(&harness, "ok2.dat", MINIMAL_LCOV.as_bytes());
     let harness_67 = Harness {
+        bazel_code: 1,
         raw_bep: Some(vec![
             test_result_line("//a:ok", &[(String::from("coverage.dat"), uri)]),
             test_result_line(
@@ -1631,7 +1637,6 @@ fn coverage_single_missing_dat_fails_when_bazel_failed() {
                 &[(String::from("coverage.dat"), missing_uri("missing2.dat"))],
             ),
         ]),
-        bazel_code: 1,
         ..harness
     };
     let (code, _, err) = harness_67.run(&["coverage", "--output=text"]);
@@ -2853,18 +2858,18 @@ fn attempts_run(
     let mut lines: Vec<String> = attempts
         .iter()
         .enumerate()
-        .map(|(index, (label, attempt, status))| {
+        .map(|(index, entry)| {
             let uri = write_bep_artifact(
                 &harness,
                 &format!("{index}.xml"),
                 MINIMAL_TEST_XML.as_bytes(),
             );
             test_result_full_line(
-                label,
+                entry.0,
                 1,
                 1,
-                *attempt,
-                status,
+                entry.1,
+                entry.2,
                 None,
                 Some(false),
                 None,
@@ -3404,7 +3409,7 @@ fn failing_case_past_the_case_limit_is_still_reported() {
     let harness = Harness::new("test-late-failure");
     let mut xml = String::from("<testsuites><testsuite name=\"s\">");
     for index in 0i32..1500i32 {
-        xml.push_str(&format!("<testcase name=\"case{index}\"/>"));
+        write!(xml, "<testcase name=\"case{index}\"/>").expect("write");
     }
     xml.push_str("<testcase name=\"late\"><failure message=\"late boom\"/></testcase>");
     xml.push_str("</testsuite></testsuites>");
@@ -3539,11 +3544,13 @@ fn case_detail_is_bounded_and_says_so() {
     let harness = Harness::new("test-case-bounds");
     let long = "\u{e9}".repeat(3000);
     let mut xml = String::from("<testsuites><testsuite name=\"s\">");
-    xml.push_str(&format!(
+    write!(
+        xml,
         "<testcase name=\"long\"><failure message=\"{long}\"/></testcase>"
-    ));
+    )
+    .expect("write");
     for index in 0i32..1000i32 {
-        xml.push_str(&format!("<testcase name=\"case{index}\"/>"));
+        write!(xml, "<testcase name=\"case{index}\"/>").expect("write");
     }
     xml.push_str("</testsuite></testsuites>");
     let uri = write_bep_artifact(&harness, "many.xml", xml.as_bytes());
@@ -3658,11 +3665,11 @@ fn a_stream_without_bazels_last_event_is_incomplete() {
     let harness = Harness::new("test-unterminated");
     let uri = write_bep_artifact(&harness, "ok.xml", MINIMAL_TEST_XML.as_bytes());
     let harness_17 = Harness {
-        unterminated_bep: true,
         raw_bep: Some(vec![test_result_line(
             "//a:t",
             &[(String::from("test.xml"), uri)],
         )]),
+        unterminated_bep: true,
         ..harness
     };
     let (code, _, err) = harness_17.run(&["test", "--output=text"]);

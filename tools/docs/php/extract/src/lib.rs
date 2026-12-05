@@ -86,6 +86,11 @@ impl Error for PhpExtractError {
     }
 
     #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Read(ref error) => Some(error),
@@ -192,11 +197,10 @@ pub const fn usage() -> &'static str {
 /// Returns an error when the operation fails.
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(args, &["--json", "--package", "--out"])?;
-    Ok(Options {
-        json: flags.one("--json")?,
-        package: flags.one("--package")?,
-        out: flags.one("--out")?,
-    })
+    let json = flags.one("--json")?;
+    let package = flags.one("--package")?;
+    let out = flags.one("--out")?;
+    Ok(Options { json, out, package })
 }
 
 /// Run.
@@ -223,8 +227,8 @@ fn tags(object: &Map<String, Value>, at: &str) -> Result<Vec<Tag>, PhpExtractErr
             Ok(Tag {
                 kind: string(tag, "tag", &place)?,
                 name: string(tag, "name", &place)?,
-                types: string(tag, "type", &place)?,
                 text: string(tag, "text", &place)?,
+                types: string(tag, "type", &place)?,
             })
         })
         .collect()
@@ -240,11 +244,11 @@ fn arguments(object: &Map<String, Value>, at: &str) -> Result<Vec<Argument>, Php
             let place = format!("{at} param {index}");
             let argument = entry.as_object().ok_or_else(|| not_object(&place))?;
             Ok(Argument {
+                by_ref: boolean(argument, "by_ref", &place)?,
+                default: string(argument, "default", &place)?,
                 name: string(argument, "name", &place)?,
                 r#type: string(argument, "type", &place)?,
-                default: string(argument, "default", &place)?,
                 variadic: boolean(argument, "variadic", &place)?,
-                by_ref: boolean(argument, "by_ref", &place)?,
             })
         })
         .collect()
@@ -273,28 +277,28 @@ fn element(value: &Value, at: &str) -> Result<Element, PhpExtractError> {
         return Err(PhpExtractError::EmptyFqsenOrName(at.to_owned()));
     }
     Ok(Element {
-        kind,
-        fqsen,
-        name,
-        parent: string(object, "parent", at)?,
-        file: string(object, "file", at)?,
-        generated: boolean(object, "generated", at)?,
-        line: number(object, "line", at)?,
-        summary: string(object, "summary", at)?,
         description: string(object, "description", at)?,
-        tags: tags(object, at)?,
-        visibility: string(object, "visibility", at)?,
+        file: string(object, "file", at)?,
+        fqsen,
+        generated: boolean(object, "generated", at)?,
+        interfaces: strings(object, "interfaces", at)?,
         is_abstract: boolean(object, "abstract", at)?,
         is_final: boolean(object, "final", at)?,
-        is_static: boolean(object, "static", at)?,
         is_readonly: boolean(object, "readonly", at)?,
-        superclass: string(object, "superclass", at)?,
-        interfaces: strings(object, "interfaces", at)?,
-        traits: strings(object, "traits", at)?,
+        is_static: boolean(object, "static", at)?,
+        kind,
+        line: number(object, "line", at)?,
+        name,
         params: arguments(object, at)?,
+        parent: string(object, "parent", at)?,
         return_type: string(object, "return_type", at)?,
-        value_type: string(object, "value_type", at)?,
+        summary: string(object, "summary", at)?,
+        superclass: string(object, "superclass", at)?,
+        tags: tags(object, at)?,
+        traits: strings(object, "traits", at)?,
         value: string(object, "value", at)?,
+        value_type: string(object, "value_type", at)?,
+        visibility: string(object, "visibility", at)?,
     })
 }
 

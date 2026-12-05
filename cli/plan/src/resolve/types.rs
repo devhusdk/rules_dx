@@ -83,35 +83,26 @@ mod tests {
 
     fn failure(result: Result<QueryResult, ResolveError>) -> QueryFailure {
         match result.expect_err("failed") {
-            ResolveError::QueryFailed { failure, label: _ } => failure,
+            ResolveError::QueryFailed { failure, .. } => failure,
             other @ (ResolveError::EmptyScope
-            | ResolveError::RelativeLabel { scope: _ }
-            | ResolveError::ExternalScope { scope: _ }
-            | ResolveError::OutsideWorkspace { scope: _ }
-            | ResolveError::PathNotFound { scope: _ }
-            | ResolveError::NoTargets {
-                scope: _,
-                suggestions: _,
-            }
-            | ResolveError::NotFileOrDir { scope: _ }
-            | ResolveError::NotAPackage { scope: _ }
-            | ResolveError::UnsupportedName { scope: _ }
-            | ResolveError::NoOwner {
-                files: _,
-                labels: _,
-            }
-            | ResolveError::NoTests { owners: _ }
-            | ResolveError::NoRunnable { scopes: _ }
-            | ResolveError::AmbiguousRunnable { candidates: _ }
-            | ResolveError::ChooseRunnable {
-                candidates: _,
-                total: _,
-            }
-            | ResolveError::DeployCount { count: _ }
-            | ResolveError::DeployScope { scope: _ }
-            | ResolveError::NotDeployable { label: _ }
-            | ResolveError::Config { message: _ }
-            | ResolveError::AllExcluded { scopes: _ }) => panic!("{other}"),
+            | ResolveError::RelativeLabel { .. }
+            | ResolveError::ExternalScope { .. }
+            | ResolveError::OutsideWorkspace { .. }
+            | ResolveError::PathNotFound { .. }
+            | ResolveError::NoTargets { .. }
+            | ResolveError::NotFileOrDir { .. }
+            | ResolveError::NotAPackage { .. }
+            | ResolveError::UnsupportedName { .. }
+            | ResolveError::NoOwner { .. }
+            | ResolveError::NoTests { .. }
+            | ResolveError::NoRunnable { .. }
+            | ResolveError::AmbiguousRunnable { .. }
+            | ResolveError::ChooseRunnable { .. }
+            | ResolveError::DeployCount { .. }
+            | ResolveError::DeployScope { .. }
+            | ResolveError::NotDeployable { .. }
+            | ResolveError::Config { .. }
+            | ResolveError::AllExcluded { .. }) => panic!("{other}"),
         }
     }
 
@@ -168,7 +159,7 @@ use dx_process::Scope;
 const EXCERPT_LINES: usize = 20;
 const EXCERPT_BYTES: usize = 4096;
 
-const KEEP_GOING_PARTIAL: i32 = 3;
+pub(crate) const KEEP_GOING_PARTIAL: i32 = 3;
 
 /// Query result.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -412,41 +403,29 @@ impl From<ResolveError> for dx_error::DxError {
         let message = error.to_string();
         match error {
             ResolveError::EmptyScope
-            | ResolveError::RelativeLabel { scope: _ }
-            | ResolveError::ExternalScope { scope: _ }
-            | ResolveError::OutsideWorkspace { scope: _ }
-            | ResolveError::PathNotFound { scope: _ }
-            | ResolveError::NoTargets {
-                scope: _,
-                suggestions: _,
-            }
-            | ResolveError::NotFileOrDir { scope: _ }
-            | ResolveError::NotAPackage { scope: _ }
-            | ResolveError::UnsupportedName { scope: _ }
-            | ResolveError::DeployCount { count: _ }
-            | ResolveError::DeployScope { scope: _ }
+            | ResolveError::RelativeLabel { .. }
+            | ResolveError::ExternalScope { .. }
+            | ResolveError::OutsideWorkspace { .. }
+            | ResolveError::PathNotFound { .. }
+            | ResolveError::NoTargets { .. }
+            | ResolveError::NotFileOrDir { .. }
+            | ResolveError::NotAPackage { .. }
+            | ResolveError::UnsupportedName { .. }
+            | ResolveError::DeployCount { .. }
+            | ResolveError::DeployScope { .. }
             | ResolveError::QueryFailed {
-                failure: QueryFailure::Prepare { detail: _ },
-                label: _,
+                failure: QueryFailure::Prepare { .. },
+                ..
             } => Self::usage(message),
-            ResolveError::NoOwner {
-                files: _,
-                labels: _,
-            }
-            | ResolveError::NoTests { owners: _ }
-            | ResolveError::NoRunnable { scopes: _ }
-            | ResolveError::AmbiguousRunnable { candidates: _ }
-            | ResolveError::ChooseRunnable {
-                candidates: _,
-                total: _,
-            }
-            | ResolveError::NotDeployable { label: _ }
-            | ResolveError::Config { message: _ }
-            | ResolveError::AllExcluded { scopes: _ } => Self::failure(message),
-            ResolveError::QueryFailed {
-                label: _,
-                failure: _,
-            } => Self::infra(message),
+            ResolveError::NoOwner { .. }
+            | ResolveError::NoTests { .. }
+            | ResolveError::NoRunnable { .. }
+            | ResolveError::AmbiguousRunnable { .. }
+            | ResolveError::ChooseRunnable { .. }
+            | ResolveError::NotDeployable { .. }
+            | ResolveError::Config { .. }
+            | ResolveError::AllExcluded { .. } => Self::failure(message),
+            ResolveError::QueryFailed { .. } => Self::infra(message),
         }
     }
 }
@@ -495,7 +474,7 @@ pub enum QueryFailure {
 }
 
 impl QueryFailure {
-    fn exited(result: &QueryResult) -> Self {
+    pub(crate) fn exited(result: &QueryResult) -> Self {
         Self::Exit {
             status: result.code,
             excerpt: dx_output::diagnostic_excerpt(&result.stderr, EXCERPT_LINES, EXCERPT_BYTES),

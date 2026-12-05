@@ -54,16 +54,16 @@ with zipfile.ZipFile(path, "w") as z:
         );
         match url {
             None => format!("{head}dependencies = []\n"),
-            Some(url) => {
+            Some(index_url) => {
                 let names: Vec<&str> = wheels
                     .iter()
                     .filter_map(|wheel| wheel.split('-').next())
                     .collect();
-                let deps: Vec<String> = names.iter().map(|name| format!("\"{name}\"")).collect();
+                let deps: Vec<String> = names.iter().map(|entry| format!("\"{entry}\"")).collect();
                 let sources: Vec<String> = wheels
                     .iter()
                     .zip(&names)
-                    .map(|(wheel, name)| format!("{name} = {{ url = \"{url}/{wheel}\" }}"))
+                    .map(|(wheel, package)| format!("{package} = {{ url = \"{index_url}/{wheel}\" }}"))
                     .collect();
                 format!(
                     "{head}dependencies = [{}]\n\n[tool.uv.sources]\n{}\n",
@@ -75,27 +75,27 @@ with zipfile.ZipFile(path, "w") as z:
     }
 
     struct Index {
-        url: String,
         seen: RequestLog,
+        url: String,
     }
 
     impl Index {
+        fn requests(&self) -> Vec<String> {
+            requests(&self.seen)
+        }
+
         fn start(wheels: Vec<(String, Vec<u8>)>) -> Self {
             let (url, seen) = serve(move |path| {
                 wheels
                     .iter()
-                    .find(|(name, _)| path.ends_with(name.as_str()))
-                    .map(|(_, bytes)| Reply {
+                    .find(|entry| path.ends_with(entry.0.as_str()))
+                    .map(|entry| Reply {
+                        body: entry.1.clone(),
                         content_type: "application/octet-stream",
-                        body: bytes.clone(),
                     })
             })
             .unwrap_or_else(|error| panic!("serve: {error}"));
-            Self { url, seen }
-        }
-
-        fn requests(&self) -> Vec<String> {
-            requests(&self.seen)
+            Self { seen, url }
         }
     }
 
@@ -116,13 +116,48 @@ with zipfile.ZipFile(path, "w") as z:
     }
 
     struct Consumer {
-        root: PathBuf,
+        _guard: TempDir,
         ambient: PathBuf,
         index: Index,
-        _guard: TempDir,
+        root: PathBuf,
     }
 
     impl Consumer {
+        fn ambient_uv_ran(&self) -> bool {
+            self.ambient.join("ambient-uv-ran").exists()
+        }
+
+        fn dx(&self, args: &[&str], uv: Option<&str>) -> Run {
+            let workspace = self.root.to_string_lossy().into_owned();
+            let mut full: Vec<&str> = args.to_vec();
+            full.push("--workspace");
+            full.push(workspace.as_str());
+            let pinned_uv = runfile("UV_SETS_UV").to_string_lossy().into_owned();
+            let python = runfile("UV_SETS_PYTHON").to_string_lossy().into_owned();
+            let home = self.ambient.join("home").to_string_lossy().into_owned();
+            let xdg = self.ambient.join("xdg").to_string_lossy().into_owned();
+            let mut entries = vec![self.ambient.join("bin")];
+            entries.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
+            let path = env::join_paths(entries)
+                .unwrap_or_else(|error| panic!("PATH: {error}"))
+                .to_string_lossy()
+                .into_owned();
+            let envs = [
+                ("DX_UV_BIN", uv.unwrap_or(pinned_uv.as_str())),
+                ("DX_UV_PYTHON", python.as_str()),
+                ("HOME", home.as_str()),
+                ("USERPROFILE", home.as_str()),
+                ("XDG_CONFIG_HOME", xdg.as_str()),
+                ("UV_OFFLINE", "1"),
+                ("PATH", path.as_str()),
+            ];
+            run(&env_file("DX_BIN"), &full, &envs).unwrap_or_else(|error| panic!("run dx: {error}"))
+        }
+
+        fn lock(&self, dir: &str) -> Option<Vec<u8>> {
+            read(&self.root.join(dir).join("uv.lock"))
+        }
+
         fn new(name: &str) -> Self {
             let guard = scratch(name).unwrap();
             let base = guard.path().to_path_buf();
@@ -133,12 +168,12 @@ with zipfile.ZipFile(path, "w") as z:
                 .into_iter()
                 .map(|file| {
                     let path = base.join(file);
-                    let name = file.split('-').next().unwrap_or_default();
+                    let package = file.split('-').next().unwrap_or_default();
                     let built = Command::new(&python)
                         .arg("-c")
                         .arg(WHEEL_SCRIPT)
                         .arg(&path)
-                        .arg(name)
+                        .arg(package)
                         .status()
                         .unwrap_or_else(|error| {
                             panic!("build wheel with {}: {error}", python.display())
@@ -179,46 +214,11 @@ with zipfile.ZipFile(path, "w") as z:
                 );
             }
             Self {
-                root,
+                _guard: guard,
                 ambient,
                 index,
-                _guard: guard,
+                root,
             }
-        }
-
-        fn lock(&self, dir: &str) -> Option<Vec<u8>> {
-            read(&self.root.join(dir).join("uv.lock"))
-        }
-
-        fn dx(&self, args: &[&str], uv: Option<&str>) -> Run {
-            let workspace = self.root.to_string_lossy().into_owned();
-            let mut full: Vec<&str> = args.to_vec();
-            full.push("--workspace");
-            full.push(workspace.as_str());
-            let pinned_uv = runfile("UV_SETS_UV").to_string_lossy().into_owned();
-            let python = runfile("UV_SETS_PYTHON").to_string_lossy().into_owned();
-            let home = self.ambient.join("home").to_string_lossy().into_owned();
-            let xdg = self.ambient.join("xdg").to_string_lossy().into_owned();
-            let mut entries = vec![self.ambient.join("bin")];
-            entries.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
-            let path = env::join_paths(entries)
-                .unwrap_or_else(|error| panic!("PATH: {error}"))
-                .to_string_lossy()
-                .into_owned();
-            let envs = [
-                ("DX_UV_BIN", uv.unwrap_or(pinned_uv.as_str())),
-                ("DX_UV_PYTHON", python.as_str()),
-                ("HOME", home.as_str()),
-                ("USERPROFILE", home.as_str()),
-                ("XDG_CONFIG_HOME", xdg.as_str()),
-                ("UV_OFFLINE", "1"),
-                ("PATH", path.as_str()),
-            ];
-            run(&env_file("DX_BIN"), &full, &envs).unwrap_or_else(|error| panic!("run dx: {error}"))
-        }
-
-        fn ambient_uv_ran(&self) -> bool {
-            self.ambient.join("ambient-uv-ran").exists()
         }
     }
 
@@ -226,31 +226,19 @@ with zipfile.ZipFile(path, "w") as z:
         assert_eq!(run.status.code(), Some(code), "{}", run.combined());
     }
 
-    #[test]
-    fn pinned_uv_checks_and_applies_only_the_selected_set() {
-        let consumer = Consumer::new("uv-sets-flow-");
-
-        let missing = consumer.dx(&["update"], None);
-        assert_code(&missing, 1);
+    fn apply_frontend(consumer: &Consumer) -> Vec<u8> {
+        let frontend_applied = consumer.dx(&["update", "--apply", "pypi-frontend"], None);
+        assert_code(&frontend_applied, 0);
         assert!(
-            missing.stderr.contains("is missing"),
-            "{}",
-            missing.combined()
-        );
-        assert_eq!(consumer.lock(FRONTEND), None);
-
-        let applied = consumer.dx(&["update", "--apply", "pypi-frontend"], None);
-        assert_code(&applied, 0);
-        assert!(
-            applied
+            frontend_applied
                 .stdout
                 .contains("updated pypi-frontend (apps/frontend/uv.lock)"),
             "{}",
-            applied.combined()
+            frontend_applied.combined()
         );
         let frontend = consumer.lock(FRONTEND).expect("frontend lock");
         assert_eq!(consumer.lock(WORKER), None, "worker was not selected");
-        let text = String::from_utf8_lossy(&frontend);
+        let text = String::from_utf8_lossy(&frontend).into_owned();
         assert!(text.contains("name = \"frontend\""), "{text}");
         assert!(
             text.contains(&format!("{}/{WHEEL}", consumer.index.url)),
@@ -264,12 +252,10 @@ with zipfile.ZipFile(path, "w") as z:
             !text.contains("exclude-newer"),
             "ambient config leaked: {text}"
         );
+        frontend
+    }
 
-        let applied = consumer.dx(&["update", "--apply", "pypi-worker"], None);
-        assert_code(&applied, 0);
-        let worker = consumer.lock(WORKER).expect("worker lock");
-        assert_eq!(consumer.lock(FRONTEND), Some(frontend.clone()));
-
+    fn assert_checks_current(consumer: &Consumer, frontend: &[u8], worker: &[u8]) {
         for args in [&["update"][..], &["update", "--frozen"][..]] {
             let checked = consumer.dx(args, None);
             assert_code(&checked, 0);
@@ -287,10 +273,12 @@ with zipfile.ZipFile(path, "w") as z:
                 "{}",
                 checked.combined()
             );
-            assert_eq!(consumer.lock(FRONTEND), Some(frontend.clone()));
-            assert_eq!(consumer.lock(WORKER), Some(worker.clone()));
+            assert_eq!(consumer.lock(FRONTEND), Some(frontend.to_vec()));
+            assert_eq!(consumer.lock(WORKER), Some(worker.to_vec()));
         }
+    }
 
+    fn assert_stale_and_refused(consumer: &Consumer, frontend: &[u8]) {
         write(
             &consumer.root.join(FRONTEND).join("pyproject.toml"),
             &pyproject("frontend", ">=3.10", Some(&consumer.index.url)),
@@ -311,7 +299,7 @@ with zipfile.ZipFile(path, "w") as z:
             "{}",
             stale.combined()
         );
-        assert_eq!(consumer.lock(FRONTEND), Some(frontend.clone()));
+        assert_eq!(consumer.lock(FRONTEND), Some(frontend.to_vec()));
 
         for (args, reason) in [
             (
@@ -326,15 +314,42 @@ with zipfile.ZipFile(path, "w") as z:
             let refused = consumer.dx(args, None);
             assert_code(&refused, 1);
             assert!(refused.stderr.contains(reason), "{}", refused.combined());
-            assert_eq!(consumer.lock(FRONTEND), Some(frontend.clone()));
+            assert_eq!(consumer.lock(FRONTEND), Some(frontend.to_vec()));
         }
+    }
 
-        let applied = consumer.dx(&["update", "--apply", "pypi-frontend"], None);
-        assert_code(&applied, 0);
+    #[test]
+    fn pinned_uv_checks_and_applies_only_the_selected_set() {
+        let consumer = Consumer::new("uv-sets-flow-");
+
+        let missing = consumer.dx(&["update"], None);
+        assert_code(&missing, 1);
+        assert!(
+            missing.stderr.contains("is missing"),
+            "{}",
+            missing.combined()
+        );
+        assert_eq!(consumer.lock(FRONTEND), None);
+
+        let frontend = apply_frontend(&consumer);
+
+        let worker_applied = consumer.dx(&["update", "--apply", "pypi-worker"], None);
+        assert_code(&worker_applied, 0);
+        let worker = consumer.lock(WORKER).expect("worker lock");
+        assert_eq!(consumer.lock(FRONTEND), Some(frontend.clone()));
+
+        assert_checks_current(&consumer, &frontend, &worker);
+        assert_stale_and_refused(&consumer, &frontend);
+
+        let retry_applied = consumer.dx(&["update", "--apply", "pypi-frontend"], None);
+        assert_code(&retry_applied, 0);
         let refreshed = consumer.lock(FRONTEND).expect("frontend lock");
         assert_ne!(refreshed, frontend);
-        let text = String::from_utf8_lossy(&refreshed);
-        assert!(text.contains("requires-python = \">=3.10\""), "{text}");
+        let refreshed_text = String::from_utf8_lossy(&refreshed);
+        assert!(
+            refreshed_text.contains("requires-python = \">=3.10\""),
+            "{refreshed_text}"
+        );
         assert_eq!(consumer.lock(WORKER), Some(worker));
         assert!(!consumer.ambient_uv_ran(), "ambient uv on PATH ran");
     }

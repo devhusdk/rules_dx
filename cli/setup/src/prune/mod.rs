@@ -1,10 +1,16 @@
 //! Prunes setup records and generations that nothing selects.
 
+/// Applies prune plans.
 pub mod apply;
+/// Holds prune state.
 pub mod hold;
+/// Collects the prune inventory.
 pub mod inventory;
+/// Observes live use of generations.
 pub mod live;
+/// Plans prunes.
 pub mod planning;
+/// Validates setup records.
 pub mod records;
 
 use std::path::PathBuf;
@@ -17,10 +23,10 @@ pub enum Failure {
     /// Another process holds the setup lock.
     #[error("{}", busy_message(path, holder.as_deref()))]
     Busy {
-        /// Lock file that is held.
-        path: PathBuf,
         /// Description of the process that holds it.
         holder: Option<String>,
+        /// Lock file that is held.
+        path: PathBuf,
     },
     /// The current selection is not a valid setup record.
     #[error("invalid current selection: {reason}")]

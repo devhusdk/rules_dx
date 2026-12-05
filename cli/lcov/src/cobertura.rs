@@ -1,9 +1,9 @@
+use alloc::collections::BTreeMap;
 use core::num::NonZeroU32;
-use std::collections::BTreeMap;
+use core::str::FromStr;
 
 use crate::LcovError;
 use crate::xml::{attribute, tags, unescape};
-use core::str::FromStr;
 
 /// Cobertura to lcov.
 ///
@@ -16,8 +16,8 @@ pub fn cobertura_to_lcov(xml: &str) -> Result<String, LcovError> {
     let mut current: Option<String> = None;
     let mut in_methods = false;
     let mut source: Option<String> = None;
-    for tag in tags(xml) {
-        let tag = tag.map_err(|end| cobertura_error(&format!("unterminated {}", end.0)))?;
+    for item in tags(xml) {
+        let tag = item.map_err(|end| cobertura_error(&format!("unterminated {}", end.0)))?;
         let attrs = tag.attrs;
         match tag.name {
             "source" if source.is_none() => {
@@ -25,18 +25,18 @@ pub fn cobertura_to_lcov(xml: &str) -> Result<String, LcovError> {
                 source = Some(unescape(text.trim().trim_end_matches(['/', '\\'])));
             }
             "class" => {
-                let path = attribute(attrs, "filename")
-                    .filter(|path| !path.is_empty())
+                let filename = attribute(attrs, "filename")
+                    .filter(|value| !value.is_empty())
                     .ok_or_else(|| cobertura_error("class element without a filename"))?;
-                let path = match &source {
+                let path = match source.as_ref() {
                     Some(dir)
-                        if !dx_path::is_absolute(&path)
-                            && !path.starts_with('\\')
+                        if !dx_path::is_absolute(&filename)
+                            && !filename.starts_with('\\')
                             && !dir.is_empty() =>
                     {
-                        format!("{dir}/{path}")
+                        format!("{dir}/{filename}")
                     }
-                    _ => path,
+                    _ => filename,
                 };
                 if path.contains(['\n', '\r']) {
                     return Err(cobertura_error(&format!(
@@ -70,12 +70,22 @@ pub fn cobertura_to_lcov(xml: &str) -> Result<String, LcovError> {
     }
     let mut out = String::new();
     for (path, lines) in &files {
-        out.push_str(&format!("SF:{path}\n"));
+        out.push_str("SF:");
+        out.push_str(path);
+        out.push('\n');
         for (num, count) in lines {
-            out.push_str(&format!("DA:{num},{count}\n"));
+            out.push_str("DA:");
+            out.push_str(&num.to_string());
+            out.push(',');
+            out.push_str(&count.to_string());
+            out.push('\n');
         }
         let hit = lines.values().filter(|count| **count > 0).count();
-        out.push_str(&format!("LF:{}\nLH:{hit}\nend_of_record\n", lines.len()));
+        out.push_str("LF:");
+        out.push_str(&lines.len().to_string());
+        out.push_str("\nLH:");
+        out.push_str(&hit.to_string());
+        out.push_str("\nend_of_record\n");
     }
     Ok(out)
 }

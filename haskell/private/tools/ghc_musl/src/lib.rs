@@ -47,17 +47,17 @@ pub fn repo_root(wrapper_dir: &Path) -> Result<PathBuf, String> {
         .parent()
         .ok_or_else(|| format!("{} has no parent", wrapper_dir.display()))?;
     let parts: Vec<Component<'_>> = package.components().collect();
-    if let [
-        prefix @ ..,
+    if let &[
+        ref prefix @ ..,
         Component::Normal(out),
         _,
         Component::Normal(bin),
         Component::Normal(external),
         repo,
     ] = parts.as_slice()
-        && *out == "bazel-out"
-        && *bin == "bin"
-        && *external == "external"
+        && out == "bazel-out"
+        && bin == "bin"
+        && external == "external"
     {
         let mut root: PathBuf = prefix.iter().collect();
         root.push("external");
@@ -107,30 +107,30 @@ pub fn plan(
     );
     planned.extend(args);
     Ok(Plan {
-        loader: root.join(&config.loader),
         args: planned,
+        loader: root.join(&config.loader),
     })
 }
 
 fn resolve(argv0: &OsStr, args: Vec<OsString>) -> Result<Plan, String> {
-    let argv0 = Path::new(argv0);
-    if argv0.parent().is_none_or(|dir| dir.as_os_str().is_empty()) {
+    let given = Path::new(argv0);
+    if given.parent().is_none_or(|dir| dir.as_os_str().is_empty()) {
         return Err(format!(
             "{} must be started by its path, not from PATH",
-            argv0.display()
+            given.display()
         ));
     }
-    let argv0 = path::absolute(argv0).map_err(|error| format!("{}: {error}", argv0.display()))?;
-    let wrapper_dir = argv0
+    let absolute = path::absolute(given).map_err(|error| format!("{}: {error}", given.display()))?;
+    let wrapper_dir = absolute
         .parent()
-        .ok_or_else(|| format!("{} has no directory", argv0.display()))?;
+        .ok_or_else(|| format!("{} has no directory", absolute.display()))?;
     let root = repo_root(wrapper_dir)?;
     let path = root.join(CONFIG);
     let text = fs::read_to_string(&path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
     let config: Config =
         serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
-    plan(&argv0, &config, &root, args)
+    plan(&absolute, &config, &root, args)
 }
 
 #[cfg(unix)]

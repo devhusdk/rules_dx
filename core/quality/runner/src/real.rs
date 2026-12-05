@@ -1,5 +1,5 @@
+use alloc::collections::{BTreeMap, BTreeSet};
 use quality_adapter::parsers::common::ParseError;
-use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -52,16 +52,16 @@ const SELENE_STD_FILE: &str = "lua54.yml";
 const SELENE_STD_BYTES: &[u8] = include_bytes!("../../../../lua/private/quality/lua54.yml");
 
 pub(crate) struct RealTool {
-    pub binary: PathBuf,
-    pub extra_env: Vec<(String, String)>,
-    pub config_rel: Option<String>,
-    pub edition: Option<String>,
-    pub dialect: Option<String>,
     pub args: Vec<String>,
+    pub binary: PathBuf,
+    pub config_rel: Option<String>,
+    pub dialect: Option<String>,
+    pub edition: Option<String>,
+    pub extra_env: Vec<(String, String)>,
+    pub path_tools: Vec<PathTool>,
+    pub search_paths: Vec<PathBuf>,
     pub tool_files: Vec<(String, Vec<u8>)>,
     pub upstream_diagnostics: Vec<PathBuf>,
-    pub search_paths: Vec<PathBuf>,
-    pub path_tools: Vec<PathTool>,
 }
 
 fn yamlfmt_document_start(tool: &RealTool) -> bool {
@@ -70,9 +70,9 @@ fn yamlfmt_document_start(tool: &RealTool) -> bool {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PathTool {
-    pub name: String,
-    pub binary: PathBuf,
     pub args: Vec<String>,
+    pub binary: PathBuf,
+    pub name: String,
 }
 
 pub(crate) type SpawnFn =
@@ -81,20 +81,20 @@ pub(crate) type SpawnFn =
 type StagedPair = (String, PathBuf);
 
 struct StagedScratch {
-    scratch: Scratch,
     pairs: Vec<StagedPair>,
-    sibling_pairs: Vec<StagedPair>,
     resolve_pairs: Vec<StagedPair>,
+    scratch: Scratch,
+    sibling_pairs: Vec<StagedPair>,
 }
 
 pub(crate) struct RealBackend {
-    tools: BTreeMap<String, RealTool>,
-    scratch_parent: PathBuf,
-    spawn: SpawnFn,
     argv_limit: fn(&OsStr) -> Option<usize>,
-    shard: String,
-    unsafe_fixes: bool,
     last_stderr: core::cell::RefCell<Vec<u8>>,
+    scratch_parent: PathBuf,
+    shard: String,
+    spawn: SpawnFn,
+    tools: BTreeMap<String, RealTool>,
+    unsafe_fixes: bool,
 }
 
 pub(crate) fn real_spawn(
@@ -169,7 +169,7 @@ const UNIX_WRAPPER_SHEBANG: &str = "#!/bin/sh\n";
 fn unix_wrapper(binary: &str, args: &[String], env: &[(String, String)]) -> String {
     use dx_process_core::shell::quote;
     let mut out = String::from(UNIX_WRAPPER_SHEBANG);
-    for (key, value) in env {
+    for &(ref key, ref value) in env {
         out.push_str(&format!("{key}={}\nexport {key}\n", quote(value)));
     }
     out.push_str("unset PATH\n");
@@ -191,7 +191,7 @@ fn windows_wrapper(
             .any(|c| matches!(c, '%' | '"' | '^' | '!' | '\n' | '\r'))
     };
     let mut out = String::from("@echo off\r\n");
-    for (key, value) in env {
+    for &(ref key, ref value) in env {
         if bad(key) || bad(value) {
             return Err(format!("unsafe character in {key} value"));
         }
@@ -218,9 +218,9 @@ fn write_path_wrapper(
     env: &[(OsString, OsString)],
 ) -> Result<(), String> {
     let name = tool.name.as_str();
-    let env: Vec<(String, String)> = env
+    let vars: Vec<(String, String)> = env
         .iter()
-        .map(|(key, value)| {
+        .map(|&(ref key, ref value)| {
             (
                 key.to_string_lossy().into_owned(),
                 value.to_string_lossy().into_owned(),
@@ -229,11 +229,11 @@ fn write_path_wrapper(
         .collect();
     let binary = tool.binary.to_string_lossy();
     if cfg!(windows) {
-        let body = windows_wrapper(&binary, &tool.args, &env)?;
+        let body = windows_wrapper(&binary, &tool.args, &vars)?;
         std::fs::write(dir.join(format!("{name}.cmd")), body).map_err(|err| err.to_string())
     } else {
         let path = dir.join(name);
-        std::fs::write(&path, unix_wrapper(&binary, &tool.args, &env))
+        std::fs::write(&path, unix_wrapper(&binary, &tool.args, &vars))
             .map_err(|err| err.to_string())?;
         #[cfg(unix)]
         {
@@ -260,12 +260,12 @@ fn dependency_failure(
 ) -> RunnerError {
     let mut names: Vec<String> = resolve_pairs
         .iter()
-        .filter(|(_, absolute)| {
+        .filter(|&&(_, ref absolute)| {
             reported
                 .iter()
                 .any(|r| r.as_str() == absolute.to_string_lossy())
         })
-        .map(|(workspace, _)| workspace.clone())
+        .map(|&(ref workspace, _)| workspace.clone())
         .collect();
     names.sort();
     names.dedup();
@@ -283,11 +283,11 @@ fn missing_base(tool_id: &str) -> RunnerError {
 
 fn parsed<T>(tool_id: &str, result: Result<T, ParseError>) -> Result<T, RunnerError> {
     result.map_err(|err| match err {
-        ParseError::Incomplete { tool: _, detail: _ } => execution(tool_id, err.to_string()),
-        other @ (ParseError::Json { tool: _, detail: _ }
-        | ParseError::Shape { tool: _, detail: _ }
-        | ParseError::UnknownFile { tool: _, path: _ }
-        | ParseError::ValeConfig { detail: _ }) => RunnerError::ToolOutput {
+        ParseError::Incomplete { .. } => execution(tool_id, err.to_string()),
+        other @ (ParseError::Json { .. }
+        | ParseError::Shape { .. }
+        | ParseError::UnknownFile { .. }
+        | ParseError::ValeConfig { .. }) => RunnerError::ToolOutput {
             tool_id: tool_id.to_owned(),
             detail: other.to_string(),
         },
@@ -302,7 +302,7 @@ fn with_stderr(err: RunnerError, stderr: &[u8]) -> RunnerError {
         .unwrap_or_default()
         .join("\n");
     let already = matches!(&err,
-        RunnerError::ToolOutput { detail, tool_id: _ } | RunnerError::ToolExecution { detail, tool_id: _ }
+        &RunnerError::ToolOutput { ref detail, .. } | &RunnerError::ToolExecution { ref detail, .. }
         if detail.contains(&tail));
     if tail.is_empty() || already {
         return err;
@@ -317,19 +317,16 @@ fn with_stderr(err: RunnerError, stderr: &[u8]) -> RunnerError {
             detail: format!("{detail}: {tail}"),
         },
         other @ (RunnerError::EmptyProducer
-        | RunnerError::UnknownCapability { capability: _ }
+        | RunnerError::UnknownCapability { .. }
         | RunnerError::EmptyStages
-        | RunnerError::EmptyToolId { stage: _ }
-        | RunnerError::UnknownTool { tool_id: _ }
-        | RunnerError::EmptyClassIds { stage: _ }
-        | RunnerError::EmptyStageSources { stage: _ }
-        | RunnerError::DuplicateFile { path: _ }
-        | RunnerError::InvalidUtf8 { path: _, reason: _ }
-        | RunnerError::MissingFile { path: _ }
-        | RunnerError::UnplaceableFinding {
-            tool_id: _,
-            detail: _,
-        }) => other,
+        | RunnerError::EmptyToolId { .. }
+        | RunnerError::UnknownTool { .. }
+        | RunnerError::EmptyClassIds { .. }
+        | RunnerError::EmptyStageSources { .. }
+        | RunnerError::DuplicateFile { .. }
+        | RunnerError::InvalidUtf8 { .. }
+        | RunnerError::MissingFile { .. }
+        | RunnerError::UnplaceableFinding { .. }) => other,
     }
 }
 
@@ -340,8 +337,8 @@ fn reanchor(
 ) -> Result<PathBuf, RunnerError> {
     pairs
         .iter()
-        .find(|(known, _)| known == workspace)
-        .map(|(_, absolute)| absolute.clone())
+        .find(|&&(ref known, _)| known == workspace)
+        .map(|&(_, ref absolute)| absolute.clone())
         .ok_or_else(|| RunnerError::UnplaceableFinding {
             tool_id: tool_id.to_owned(),
             detail: format!("finding names unstaged file: {workspace}"),
@@ -366,7 +363,7 @@ fn cleaned<T>(tool_id: &str, scratch: Scratch, value: T) -> Result<T, RunnerErro
     Ok(value)
 }
 
-fn hint_dir<'a>(config_rel: Option<&'a str>, cwd_rel: &'a str) -> Option<&'a str> {
+fn hint_dir<'text>(config_rel: Option<&'text str>, cwd_rel: &'text str) -> Option<&'text str> {
     config_rel.map(|_| cwd_rel)
 }
 
@@ -385,34 +382,15 @@ fn parent_rel(rel: &str) -> String {
 }
 
 impl RealBackend {
-    #[must_use]
-    pub(crate) fn new(tools: BTreeMap<String, RealTool>, scratch_parent: PathBuf) -> Self {
-        Self {
-            tools,
-            scratch_parent,
-            spawn: real_spawn,
-            argv_limit: commands::native_argv_limit,
-            shard: String::new(),
-            unsafe_fixes: false,
-            last_stderr: core::cell::RefCell::new(Vec::new()),
-        }
-    }
-
-    #[must_use]
-    pub(crate) fn with_unsafe_fixes(mut self, unsafe_fixes: bool) -> Self {
-        self.unsafe_fixes = unsafe_fixes;
-        self
-    }
-
-    #[must_use]
-    pub(crate) fn with_shard(mut self, shard: &str) -> Self {
-        shard.clone_into(&mut self.shard);
-        self
-    }
-
     pub(crate) fn located(&self, err: RunnerError) -> RunnerError {
-        let (RunnerError::ToolExecution { tool_id, detail }
-        | RunnerError::ToolOutput { tool_id, detail }) = &err
+        let (&RunnerError::ToolExecution {
+            ref tool_id,
+            ref detail,
+        }
+        | &RunnerError::ToolOutput {
+            ref tool_id,
+            ref detail,
+        }) = &err
         else {
             return err;
         };
@@ -427,45 +405,45 @@ impl RealBackend {
         {
             place.push(format!("config {config}"));
         }
-        let mut detail = detail.clone();
+        let mut text = detail.clone();
         if !place.is_empty() {
-            detail = format!("{detail} ({})", place.join(", "));
+            text = format!("{text} ({})", place.join(", "));
         }
-        let err = match err {
-            RunnerError::ToolExecution { tool_id, detail: _ } => {
-                RunnerError::ToolExecution { tool_id, detail }
-            }
-            RunnerError::ToolOutput { tool_id, detail: _ } => {
-                RunnerError::ToolOutput { tool_id, detail }
-            }
+        let mapped = match err {
+            RunnerError::ToolExecution { tool_id, .. } => RunnerError::ToolExecution {
+                tool_id,
+                detail: text,
+            },
+            RunnerError::ToolOutput { tool_id, .. } => RunnerError::ToolOutput {
+                tool_id,
+                detail: text,
+            },
             other @ (RunnerError::EmptyProducer
-            | RunnerError::UnknownCapability { capability: _ }
+            | RunnerError::UnknownCapability { .. }
             | RunnerError::EmptyStages
-            | RunnerError::EmptyToolId { stage: _ }
-            | RunnerError::UnknownTool { tool_id: _ }
-            | RunnerError::EmptyClassIds { stage: _ }
-            | RunnerError::EmptyStageSources { stage: _ }
-            | RunnerError::DuplicateFile { path: _ }
-            | RunnerError::InvalidUtf8 { path: _, reason: _ }
-            | RunnerError::MissingFile { path: _ }
-            | RunnerError::UnplaceableFinding {
-                tool_id: _,
-                detail: _,
-            }) => other,
+            | RunnerError::EmptyToolId { .. }
+            | RunnerError::UnknownTool { .. }
+            | RunnerError::EmptyClassIds { .. }
+            | RunnerError::EmptyStageSources { .. }
+            | RunnerError::DuplicateFile { .. }
+            | RunnerError::InvalidUtf8 { .. }
+            | RunnerError::MissingFile { .. }
+            | RunnerError::UnplaceableFinding { .. }) => other,
         };
-        with_stderr(err, &self.last_stderr.borrow())
+        with_stderr(mapped, &self.last_stderr.borrow())
     }
 
-    pub(crate) fn supports(&self, tool_id: &str) -> bool {
-        self.tools.contains_key(tool_id)
-    }
-
-    fn tool(&self, tool_id: &str) -> Result<&RealTool, RunnerError> {
-        self.tools
-            .get(tool_id)
-            .ok_or_else(|| RunnerError::UnknownTool {
-                tool_id: tool_id.to_owned(),
-            })
+    #[must_use]
+    pub(crate) fn new(tools: BTreeMap<String, RealTool>, scratch_parent: PathBuf) -> Self {
+        Self {
+            argv_limit: commands::native_argv_limit,
+            last_stderr: core::cell::RefCell::new(Vec::new()),
+            scratch_parent,
+            shard: String::new(),
+            spawn: real_spawn,
+            tools,
+            unsafe_fixes: false,
+        }
     }
 
     fn run(
@@ -481,7 +459,7 @@ impl RealBackend {
         let socket_dir = if cfg!(unix) && (tool_id == "terraform" || tool_id == "tflint") {
             let short = short_socket_dir()
                 .map_err(|err| execution(tool_id, format!("socket dir: {err}")))?;
-            for (key, value) in &mut env {
+            for &mut (ref key, ref mut value) in &mut env {
                 if key == "TMPDIR" || key == "TEMP" || key == "TMP" {
                     short.path().as_os_str().clone_into(value);
                 }
@@ -503,12 +481,36 @@ impl RealBackend {
                 ));
             }
         }
-        let out = (self.spawn)(&argv, &cwd, &env)
+        let spawned = (self.spawn)(&argv, &cwd, &env)
             .map_err(|err| execution(tool_id, format!("spawn: {err}")));
         drop(socket_dir);
-        let out = out?;
+        let out = spawned?;
         self.last_stderr.borrow_mut().clone_from(&out.stderr);
         Ok(out)
+    }
+
+    pub(crate) fn supports(&self, tool_id: &str) -> bool {
+        self.tools.contains_key(tool_id)
+    }
+
+    fn tool(&self, tool_id: &str) -> Result<&RealTool, RunnerError> {
+        self.tools
+            .get(tool_id)
+            .ok_or_else(|| RunnerError::UnknownTool {
+                tool_id: tool_id.to_owned(),
+            })
+    }
+
+    #[must_use]
+    pub(crate) fn with_shard(mut self, shard: &str) -> Self {
+        shard.clone_into(&mut self.shard);
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn with_unsafe_fixes(mut self, unsafe_fixes: bool) -> Self {
+        self.unsafe_fixes = unsafe_fixes;
+        self
     }
 }
 
@@ -520,7 +522,7 @@ fn base_env(
     let extra: Vec<(OsString, OsString)> = tool
         .extra_env
         .iter()
-        .map(|(key, value)| (OsString::from(key), OsString::from(value)))
+        .map(|&(ref key, ref value)| (OsString::from(key), OsString::from(value)))
         .collect();
     let ambient: Vec<(OsString, OsString)> = std::env::vars_os().collect();
     let mut env = exec::hermetic_env(scratch.root(), &extra, &ambient);
@@ -534,17 +536,17 @@ fn base_env(
             write_path_wrapper(&dir, helper, &wrapper_env)
                 .map_err(|err| execution(tool_id, format!("path tool {}: {err}", helper.name)))?;
         }
-        env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
+        env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
         env.push((OsString::from("PATH"), dir.into_os_string()));
     }
     if tool_id == "terraform" {
-        env.retain(|(key, _)| {
-            let key = key.to_string_lossy();
-            key != TERRAFORM_PLUGIN_DIRS_ENV
-                && key != "TF_DATA_DIR"
-                && key != "TF_PLUGIN_CACHE_DIR"
-                && !key.starts_with("TF_CLI_ARGS")
-                && key != "TF_CLI_CONFIG_FILE"
+        env.retain(|&(ref key, _)| {
+            let name = key.to_string_lossy();
+            name != TERRAFORM_PLUGIN_DIRS_ENV
+                && name != "TF_DATA_DIR"
+                && name != "TF_PLUGIN_CACHE_DIR"
+                && !name.starts_with("TF_CLI_ARGS")
+                && name != "TF_CLI_CONFIG_FILE"
         });
         let config = scratch.root().join(TERRAFORM_CLI_CONFIG_REL);
         if let Some(parent) = config.parent() {
@@ -564,7 +566,7 @@ fn base_env(
         let plugins = scratch.root().join(TFLINT_PLUGIN_DIR_REL);
         std::fs::create_dir_all(&plugins)
             .map_err(|err| execution(tool_id, format!("plugin dir: {err}")))?;
-        env.retain(|(key, _)| key != "TFLINT_CONFIG_FILE");
+        env.retain(|&(ref key, _)| key != "TFLINT_CONFIG_FILE");
         env.push((
             OsString::from("TFLINT_PLUGIN_DIR"),
             plugins.into_os_string(),
@@ -591,7 +593,7 @@ fn tool_specific_env(
         let home = scratch.root().join(BICEP_HOME_REL);
         std::fs::create_dir_all(&home)
             .map_err(|err| execution(tool_id, format!("bicep home: {err}")))?;
-        env.retain(|(key, _)| {
+        env.retain(|&(ref key, _)| {
             !["HOME", "USERPROFILE", "DOTNET_BUNDLE_EXTRACT_BASE_DIR"]
                 .iter()
                 .any(|name| key.to_string_lossy().eq_ignore_ascii_case(name))
@@ -614,7 +616,7 @@ fn tool_specific_env(
         let cache = scratch.root().join(BUF_CACHE_REL);
         std::fs::create_dir_all(&cache)
             .map_err(|err| execution(tool_id, format!("buf cache: {err}")))?;
-        env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case("BUF_CACHE_DIR"));
+        env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("BUF_CACHE_DIR"));
         env.push((OsString::from("BUF_CACHE_DIR"), cache.into_os_string()));
     }
     if tool_id == "latexindent" {
@@ -622,7 +624,7 @@ fn tool_specific_env(
         std::fs::create_dir_all(&home)
             .map_err(|err| execution(tool_id, format!("latexindent home: {err}")))?;
         for name in ["HOME", "USERPROFILE"] {
-            env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case(name));
+            env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case(name));
             env.push((OsString::from(name), home.clone().into_os_string()));
         }
         if cfg!(windows) {
@@ -634,7 +636,7 @@ fn tool_specific_env(
         }
     }
     if tool_id == "chktex" {
-        env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case("TEXMFCNF"));
+        env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("TEXMFCNF"));
         env.push((
             OsString::from("TEXMFCNF"),
             chktex_texmfcnf(tool_id, &tool.binary)?.into_os_string(),
@@ -645,17 +647,17 @@ fn tool_specific_env(
 }
 
 fn chktex_texmfcnf(tool_id: &str, binary: &Path) -> Result<PathBuf, RunnerError> {
-    let binary = if binary.is_absolute() {
+    let absolute = if binary.is_absolute() {
         binary.to_owned()
     } else {
         std::env::current_dir()
             .map_err(|err| execution(tool_id, format!("current dir: {err}")))?
             .join(binary)
     };
-    let root = binary.ancestors().nth(3).ok_or_else(|| {
+    let root = absolute.ancestors().nth(3).ok_or_else(|| {
         execution(
             tool_id,
-            format!("{} is not in a TeX Live bin dir", binary.display()),
+            format!("{} is not in a TeX Live bin dir", absolute.display()),
         )
     })?;
     Ok(root.join("texmf-dist").join("web2c"))
@@ -676,11 +678,11 @@ fn tool_quirk_env(tool_id: &str, scratch: &Scratch, env: &mut Vec<(OsString, OsS
     if tool_id == "pkl_lsp" {
         let home = scratch.root().join(PKL_LSP_HOME_REL);
         for name in ["USERPROFILE", "APPDATA", "LOCALAPPDATA"] {
-            env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case(name));
+            env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case(name));
             env.push((OsString::from(name), home.clone().into_os_string()));
         }
         if let Some(root) = std::env::var_os("SystemRoot") {
-            env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
+            env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
             env.push((
                 OsString::from("PATH"),
                 Path::new(&root).join("System32").into_os_string(),
@@ -690,7 +692,7 @@ fn tool_quirk_env(tool_id: &str, scratch: &Scratch, env: &mut Vec<(OsString, OsS
     if tool_id == "dialyzer" {
         // The Windows erlexec stops with "No PATH variable (!)" when PATH is unset.
         if let Some(root) = std::env::var_os("SystemRoot") {
-            env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
+            env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
             env.push((
                 OsString::from("PATH"),
                 Path::new(&root).join("System32").into_os_string(),
@@ -699,7 +701,7 @@ fn tool_quirk_env(tool_id: &str, scratch: &Scratch, env: &mut Vec<(OsString, OsS
     }
     if tool_id == "zanuda" {
         let cwd = std::env::current_dir().unwrap_or_default();
-        for (key, value) in env.iter_mut() {
+        for &mut (ref key, ref mut value) in &mut *env {
             if key == "OCAMLLIB" && Path::new(value.as_os_str()).is_relative() {
                 *value = cwd.join(&*value).into_os_string();
             }
@@ -796,7 +798,7 @@ fn spawn_argv(tool_id: &str, invocation: &Invocation) -> Vec<OsString> {
     argv
 }
 
-fn has_extension(path: impl AsRef<Path>, extension: &str) -> bool {
+fn has_extension<P: AsRef<Path>>(path: P, extension: &str) -> bool {
     path.as_ref()
         .extension()
         .is_some_and(|found| found == extension)
@@ -873,21 +875,12 @@ mod tests {
             let err = parsed::<()>(
                 tool,
                 Err(ParseError::Incomplete {
-                    tool: "tool",
                     detail: "import failed".to_owned(),
+                    tool: "tool",
                 }),
             )
             .expect_err("incomplete fails");
-            assert!(
-                matches!(
-                    err,
-                    RunnerError::ToolExecution {
-                        tool_id: _,
-                        detail: _
-                    }
-                ),
-                "{err}"
-            );
+            assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
             let text = err.to_string();
             assert!(!text.contains("invalid tool output"), "{text}");
             assert!(
@@ -902,21 +895,12 @@ mod tests {
         let err = parsed::<()>(
             "taplo",
             Err(ParseError::Json {
-                tool: "taplo",
                 detail: "bad".to_owned(),
+                tool: "taplo",
             }),
         )
         .expect_err("json fails");
-        assert!(
-            matches!(
-                err,
-                RunnerError::ToolOutput {
-                    tool_id: _,
-                    detail: _
-                }
-            ),
-            "{err}"
-        );
+        assert!(matches!(err, RunnerError::ToolOutput { .. }), "{err}");
     }
 
     #[test]
@@ -953,12 +937,11 @@ mod tests {
             tool_id: "fsharplint".to_owned(),
             detail: "exit 1 (want 0)".to_owned(),
         };
-        let stderr = (1..=25).fold(String::new(), |mut text, n| {
+        let stderr = (1_i32..=25_i32).fold(String::new(), |mut text, n| {
             writeln!(text, "line {n}").unwrap();
             text
         });
-        let RunnerError::ToolOutput { detail, tool_id: _ } =
-            super::with_stderr(error(), stderr.as_bytes())
+        let RunnerError::ToolOutput { detail, .. } = super::with_stderr(error(), stderr.as_bytes())
         else {
             panic!("kind changed");
         };
@@ -1146,9 +1129,9 @@ mod tests {
         std::fs::write(&launcher, "#!/bin/sh\necho \"$1:$K\"\n").expect("write");
         std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).expect("mode");
         let helper = |name: &str, args: &[&str]| super::PathTool {
-            name: name.to_owned(),
-            binary: launcher.clone(),
             args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+            binary: launcher.clone(),
+            name: name.to_owned(),
         };
         let env = [(OsString::from("K"), OsString::from("v"))];
         super::write_path_wrapper(dir.path(), &helper("rst2html", &[]), &env).expect("wrapper");
@@ -1159,11 +1142,11 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&out.stdout), "arg:v\n");
         super::write_path_wrapper(dir.path(), &helper("diff", &["buf_diff"]), &env)
             .expect("wrapper");
-        let out = std::process::Command::new(dir.path().join("diff"))
+        let diff_out = std::process::Command::new(dir.path().join("diff"))
             .arg("arg")
             .output()
             .expect("run");
-        assert_eq!(String::from_utf8_lossy(&out.stdout), "buf_diff:v\n");
+        assert_eq!(String::from_utf8_lossy(&diff_out.stdout), "buf_diff:v\n");
     }
 
     #[cfg(unix)]
@@ -1175,9 +1158,9 @@ mod tests {
         std::fs::write(&launcher, "#!/usr/bin/env sh\necho ok\n").expect("write");
         std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).expect("mode");
         let helper = super::PathTool {
-            name: "tool".to_owned(),
-            binary: launcher,
             args: Vec::new(),
+            binary: launcher,
+            name: "tool".to_owned(),
         };
         super::write_path_wrapper(dir.path(), &helper, &[]).expect("wrapper");
         let body = std::fs::read_to_string(dir.path().join("tool")).expect("read");

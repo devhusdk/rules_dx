@@ -34,7 +34,7 @@ fn deploy_label(
         let mut failure = Failure::resolve(&error);
         if matches!(
             error,
-            ResolveError::DeployCount { count: _ } | ResolveError::DeployScope { scope: _ }
+            ResolveError::DeployCount { .. } | ResolveError::DeployScope { .. }
         ) {
             failure.message.push_str(&deploy_label_hint(
                 workspace,
@@ -133,16 +133,10 @@ pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
         workspace,
         runner,
         query_runner,
-        temp_dir: _,
-        pid: _,
-        nonce: _,
         out,
         err,
         ci,
-        audit_today: _,
-        actions: _,
-        proc_root: _,
-        edit_commit_json: _,
+        ..
     } = env;
     let planned_reports = match plan_reports(
         workspace,

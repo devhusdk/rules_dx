@@ -12,21 +12,21 @@ pub const VULN_RULE_PREFIX: &str = "vuln";
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 /// The locked package type.
 pub struct LockedPackage {
-    /// The name.
-    pub name: String,
-    /// The version.
-    pub version: String,
-    /// The set.
-    pub set: String,
     /// The is git.
     pub is_git: bool,
     /// The is private.
     pub is_private: bool,
     /// The location.
     pub location: Option<String>,
+    /// The name.
+    pub name: String,
     #[serde(default)]
     /// The platform.
     pub platform: Option<String>,
+    /// The set.
+    pub set: String,
+    /// The version.
+    pub version: String,
 }
 
 impl LockedPackage {
@@ -38,13 +38,13 @@ impl LockedPackage {
         version: impl Into<String>,
     ) -> Self {
         Self {
-            name: name.into(),
-            version: version.into(),
-            set: set.into(),
             is_git: false,
             is_private: false,
             location: None,
+            name: name.into(),
             platform: None,
+            set: set.into(),
+            version: version.into(),
         }
     }
 }
@@ -87,21 +87,21 @@ impl AdvisoryKind {
 /// The advisory type.
 #[non_exhaustive]
 pub struct Advisory {
-    /// The id.
-    pub id: String,
-    /// The package.
-    pub package: String,
-    /// The versions.
-    pub versions: String,
-    /// The severity.
-    pub severity: String,
     /// The fixed.
     pub fixed: Vec<String>,
-    /// The set.
-    pub set: String,
+    /// The id.
+    pub id: String,
     #[serde(default)]
     /// The kind.
     pub kind: AdvisoryKind,
+    /// The package.
+    pub package: String,
+    /// The set.
+    pub set: String,
+    /// The severity.
+    pub severity: String,
+    /// The versions.
+    pub versions: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

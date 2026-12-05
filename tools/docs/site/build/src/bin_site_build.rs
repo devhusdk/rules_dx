@@ -3,8 +3,8 @@
 
 use std::env;
 use std::process;
-const SUBCOMMAND: &str = "site_build";
 const EXIT_USAGE: i32 = 2;
+const SUBCOMMAND: &str = "site_build";
 
 // LCOV_EXCL_START - reason: thin subcommand shim, issue: 6517
 fn main() {
@@ -13,7 +13,7 @@ fn main() {
         eprintln!("{SUBCOMMAND}: the first argument must be {SUBCOMMAND}");
         process::exit(EXIT_USAGE);
     }
-    let args: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
-    process::exit(dx_site_build::run_process(&args));
+    let rest: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
+    process::exit(dx_site_build::run_process(&rest));
 }
 // LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517

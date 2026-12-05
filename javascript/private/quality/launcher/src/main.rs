@@ -29,14 +29,14 @@ fn run() -> io::Result<ExitCode> {
         .ok_or_else(|| bad("no argv[0]"))?;
     let plan = dx_js_launcher::plan(&exe, argv.get(1..).unwrap_or_default())?;
     let mut command = Command::new(&plan.program);
-    let _configured: &mut Command = command.args(&plan.node_args).arg("--").arg(&plan.entry);
-    let _configured: &mut Command = command.args(&plan.args);
+    let _: &mut Command = command.args(&plan.node_args).arg("--").arg(&plan.entry);
+    let _: &mut Command = command.args(&plan.args);
     for (name, value) in plan.env_set.iter().map(|pair| (&pair.0, &pair.1)) {
-        let _configured: &mut Command = command.env(name, value);
+        let _: &mut Command = command.env(name, value);
     }
     for (name, value) in plan.env_default.iter().map(|pair| (&pair.0, &pair.1)) {
         if env::var_os(name).is_none() {
-            let _configured: &mut Command = command.env(name, value);
+            let _: &mut Command = command.env(name, value);
         }
     }
     prepend_path(&mut command, &plan.path_prefix);
@@ -58,7 +58,7 @@ fn prepend_path(command: &mut Command, prefix: &Path) {
         path.push(path_separator());
         path.push(current);
     }
-    let _configured: &mut Command = command.env("PATH", path);
+    let _: &mut Command = command.env("PATH", path);
 }
 
 const fn path_separator() -> &'static str {

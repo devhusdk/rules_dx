@@ -44,7 +44,7 @@ fn parse_opam_vulnerabilities(text: &str) -> serde_json::Result<Vec<schema::Vuln
     reason = "osv Ecosystem is non_exhaustive"
 )]
 fn ecosystem_to_set(ecosystem: &Ecosystem) -> Option<&'static str> {
-    match ecosystem {
+    match *ecosystem {
         Ecosystem::CratesIO => Some("cargo"),
         Ecosystem::Npm => Some("npm"),
         Ecosystem::Go => Some("go"),
@@ -95,8 +95,8 @@ fn osv_severity_text(vuln: &schema::Vulnerability, affected: &schema::Affected) 
         affected.ecosystem_specific.as_ref(),
         vuln.database_specific.as_ref(),
     ] {
-        if let Some(serde_json::Value::Object(map)) = value
-            && let Some(serde_json::Value::String(score)) = map.get("severity")
+        if let Some(map) = value.and_then(serde_json::Value::as_object)
+            && let Some(score) = map.get("severity").and_then(serde_json::Value::as_str)
             && let Some(word) = known_severity_word(score)
         {
             return word;
@@ -106,12 +106,15 @@ fn osv_severity_text(vuln: &schema::Vulnerability, affected: &schema::Affected) 
 }
 
 fn osv_kind(affected: &schema::Affected) -> AdvisoryKind {
-    let word = match affected.database_specific.as_ref() {
-        Some(serde_json::Value::Object(map)) => match map.get("informational") {
-            Some(serde_json::Value::String(word)) => word.trim().to_ascii_lowercase(),
-            _ => return AdvisoryKind::Vulnerability,
-        },
-        _ => return AdvisoryKind::Vulnerability,
+    let Some(word) = affected
+        .database_specific
+        .as_ref()
+        .and_then(serde_json::Value::as_object)
+        .and_then(|map| map.get("informational"))
+        .and_then(serde_json::Value::as_str)
+        .map(|word| word.trim().to_ascii_lowercase())
+    else {
+        return AdvisoryKind::Vulnerability;
     };
     match word.as_str() {
         "unmaintained" => AdvisoryKind::Unmaintained,
@@ -126,8 +129,8 @@ pub(crate) fn range_events_to_intervals(
     let mut out: Vec<(Option<String>, Option<String>, bool)> = Vec::new();
     let mut open: Option<Option<String>> = None;
     for event in events {
-        match event {
-            Event::Introduced(version) => {
+        match *event {
+            Event::Introduced(ref version) => {
                 if let Some(prev) = open.take() {
                     out.push((prev, None, false));
                 }
@@ -138,7 +141,7 @@ pub(crate) fn range_events_to_intervals(
                     open = Some(Some(trimmed.to_owned()));
                 }
             }
-            Event::Fixed(version) | Event::Limit(version) => {
+            Event::Fixed(ref version) | Event::Limit(ref version) => {
                 let upper = version.trim().to_owned();
                 if let Some(lower) = open.take() {
                     out.push((lower, Some(upper), false));
@@ -146,7 +149,7 @@ pub(crate) fn range_events_to_intervals(
                     out.push((None, Some(upper), false));
                 }
             }
-            Event::LastAffected(version) => {
+            Event::LastAffected(ref version) => {
                 let upper = version.trim().to_owned();
                 if let Some(lower) = open.take() {
                     out.push((lower, Some(upper), true));
@@ -186,15 +189,15 @@ fn range_scope(lower: Option<&str>, upper: Option<&str>, upper_inclusive: bool) 
 
 pub(crate) fn interval_to_scope(
     set: &str,
-    lower: &Option<String>,
-    upper: &Option<String>,
+    lower_raw: &Option<String>,
+    upper_raw: &Option<String>,
     upper_inclusive: bool,
 ) -> Option<String> {
-    let lower = lower
+    let lower = lower_raw
         .as_ref()
         .map(|value| value.trim())
         .filter(|value| !value.is_empty());
-    let upper = upper
+    let upper = upper_raw
         .as_ref()
         .map(|value| value.trim())
         .filter(|value| !value.is_empty());
@@ -248,11 +251,11 @@ fn project_osv_affected(
     let mut fixed: Vec<String> = Vec::new();
     if let Some(ranges) = affected.ranges.as_ref() {
         for range in ranges {
-            if matches!(&range.range_type, RangeType::Git) {
+            if matches!(range.range_type, RangeType::Git) {
                 continue;
             }
             for event in &range.events {
-                if let Event::Fixed(version) = event {
+                if let &Event::Fixed(ref version) = event {
                     let trimmed = version.trim();
                     if !trimmed.is_empty() && !fixed.iter().any(|seen| seen == trimmed) {
                         fixed.push(trimmed.to_owned());
@@ -281,7 +284,7 @@ fn project_osv_affected(
     }
     if let Some(ranges) = affected.ranges.as_ref() {
         for range in ranges {
-            if matches!(&range.range_type, RangeType::Git) {
+            if matches!(range.range_type, RangeType::Git) {
                 continue;
             }
             for (lower, upper, inclusive) in range_events_to_intervals(&range.events) {
@@ -297,13 +300,13 @@ fn project_osv_affected(
     scopes
         .into_iter()
         .map(|versions| Advisory {
-            id: id.to_owned(),
-            package: name.to_owned(),
-            versions,
-            severity: severity.clone(),
             fixed: fixed.clone(),
-            set: set.to_owned(),
+            id: id.to_owned(),
             kind,
+            package: name.to_owned(),
+            set: set.to_owned(),
+            severity: severity.clone(),
+            versions,
         })
         .collect()
 }

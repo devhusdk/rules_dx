@@ -299,20 +299,20 @@ fn yarn_entry_package(entry: &yarn_lock_parser::Entry) -> Option<LockedPackage> 
     let is_workspace = entry
         .descriptors
         .iter()
-        .any(|(_, range)| range.trim().starts_with("workspace:"));
+        .any(|descriptor| descriptor.1.trim().starts_with("workspace:"));
     if yarn_is_local_protocol(version) || yarn_is_local_protocol(resolved) || is_workspace {
         return None;
     }
     let is_git = entry
         .descriptors
         .iter()
-        .any(|(_, range)| is_npm_git_reference(range))
+        .any(|descriptor| is_npm_git_reference(&descriptor.1))
         || is_npm_git_reference(version)
         || is_npm_git_reference(yarn_resolution_spec(resolved));
     let alias = entry
         .descriptors
         .iter()
-        .find_map(|(_, range)| yarn_alias_target(range))
+        .find_map(|descriptor| yarn_alias_target(&descriptor.1))
         .filter(|real| real != name);
     let mut package = LockedPackage {
         is_git,
@@ -328,7 +328,7 @@ fn yarn_resolution_spec(resolved: &str) -> &str {
     if resolved.starts_with("git@") {
         return resolved;
     }
-    match resolved.char_indices().skip(1).find(|(_, ch)| *ch == '@') {
+    match resolved.char_indices().skip(1).find(|&(_, ch)| ch == '@') {
         Some((at, _)) => match resolved.split_at_checked(at) {
             Some((name, tail)) if super::locks_npm::valid_package_name(name) => {
                 tail.get(1..).unwrap_or(resolved)
@@ -341,7 +341,7 @@ fn yarn_resolution_spec(resolved: &str) -> &str {
 
 fn yarn_alias_target(range: &str) -> Option<String> {
     let spec = range.trim().strip_prefix("npm:")?;
-    let split = spec.char_indices().skip(1).find(|(_, ch)| *ch == '@')?.0;
+    let split = spec.char_indices().skip(1).find(|&(_, ch)| ch == '@')?.0;
     let real = spec.get(..split)?;
     super::locks_npm::valid_package_name(real).then(|| real.to_owned())
 }
@@ -405,10 +405,10 @@ pub(crate) fn split_pnpm_key(key: &str) -> Option<(String, String)> {
     if base.starts_with('@') {
         if let Some(re) = scoped_pnpm_re() {
             if let Some(caps) = re.captures(base) {
-                let name = format!("@{}/{}", &caps["scope"], &caps["name"])
-                    .trim()
-                    .to_owned();
-                let version = caps["version"].trim().to_owned();
+                let scope = caps.name("scope")?.as_str();
+                let package = caps.name("name")?.as_str();
+                let name = format!("@{scope}/{package}").trim().to_owned();
+                let version = caps.name("version")?.as_str().trim().to_owned();
                 if !name.is_empty() && !version.is_empty() {
                     return Some((name, version));
                 }
@@ -420,8 +420,8 @@ pub(crate) fn split_pnpm_key(key: &str) -> Option<(String, String)> {
     }
     if let Some(re) = unscoped_pnpm_re() {
         if let Some(caps) = re.captures(base) {
-            let name = caps["name"].trim().to_owned();
-            let version = caps["version"].trim().to_owned();
+            let name = caps.name("name")?.as_str().trim().to_owned();
+            let version = caps.name("version")?.as_str().trim().to_owned();
             if !name.is_empty() && !version.is_empty() {
                 return Some((name, version));
             }

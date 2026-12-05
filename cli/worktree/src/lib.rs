@@ -100,8 +100,8 @@ impl WorktreeError {
         Self {
             code,
             message: message.to_owned(),
-            usage: false,
             signal: None,
+            usage: false,
         }
     }
 
@@ -112,8 +112,8 @@ impl WorktreeError {
         Self {
             code: "cancelled",
             message: format!("stopped by signal {signo}"),
-            usage: false,
             signal: Some(signo),
+            usage: false,
         }
     }
 
@@ -124,8 +124,8 @@ impl WorktreeError {
         Self {
             code,
             message: message.to_owned(),
-            usage: true,
             signal: None,
+            usage: true,
         }
     }
 }

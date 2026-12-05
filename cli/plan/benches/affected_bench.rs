@@ -23,6 +23,10 @@ struct CountingQuery {
 }
 
 impl QueryRunner for CountingQuery {
+    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
+        None
+    }
+
     fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
         self.calls.set(self.calls.get().saturating_add(1));
         Ok(QueryResult {
@@ -30,10 +34,6 @@ impl QueryRunner for CountingQuery {
             stdout: self.graph.clone(),
             stderr: Vec::new(),
         })
-    }
-
-    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
-        None
     }
 }
 

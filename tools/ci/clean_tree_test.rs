@@ -18,19 +18,19 @@ mod tests {
         dx_test_scratch::write(&root, ".gitignore", "/e2e/.dx/\n").expect("write");
         dx_test_scratch::write(&root, "e2e/MODULE.bazel", "module(name = \"c\")\n").expect("write");
         let git = |args: &[&str]| dx_test_scratch::git(&root, sandbox.path(), args).expect("git");
-        let _unused = git(&["init", "-q"]);
-        let _unused = git(&["add", "-A"]);
-        let _unused = git(&["commit", "-q", "-m", "init"]);
+        let _init = git(&["init", "-q"]);
+        let _add = git(&["add", "-A"]);
+        let _commit = git(&["commit", "-q", "-m", "init"]);
         (sandbox, root)
     }
 
     fn run(sandbox: &Path, root: &Path) -> (i32, String) {
         let mut command = Command::new(dx_testing::env_file("DX_NODE"));
-        let _unused = command
+        let _configured = command
             .arg(dx_testing::env_file("DX_CLEAN_CJS"))
             .current_dir(root)
             .env("INPUT_PATH", "e2e");
-        let _unused = dx_test_scratch::isolate_git(&mut command, sandbox);
+        let _isolated = dx_test_scratch::isolate_git(&mut command, sandbox);
         if let Some(dir) = dx_test_scratch::git_program()
             .parent()
             .filter(|dir| !dir.as_os_str().is_empty())
@@ -38,7 +38,7 @@ mod tests {
             let mut path = OsString::from(dir);
             path.push(if cfg!(windows) { ";" } else { ":" });
             path.push(env::var_os("PATH").unwrap_or_default());
-            let _unused = command.env("PATH", path);
+            let _with_path = command.env("PATH", path);
         }
         let done = command.output().expect("run node");
         let mut output = String::from_utf8_lossy(&done.stdout).into_owned();

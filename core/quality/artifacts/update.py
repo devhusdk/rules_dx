@@ -117,7 +117,7 @@ def load_tools(path: pathlib.Path = PINS_PATH) -> dict[str, Spec]:
     """
     with path.open(encoding="utf-8") as handle:
         pins = json.load(handle)["tools"]
-    tools = {}
+    tools: dict[str, Spec] = {}
     for name, entry in pins.items():
         version = entry["version"]
         spec = {"upstream_version": version}
@@ -155,7 +155,7 @@ def require_tool(name: str) -> str:
 def _run(argv: Sequence[str]) -> str:
     process = subprocess.run(argv, capture_output=True, text=True, check=False)
     if process.returncode != 0:
-        sys.exit("update: {} failed:\n{}".format(" ".join(argv), process.stderr))
+        sys.exit(f"update: {' '.join(argv)} failed:\n{process.stderr}")
     return process.stdout
 
 
@@ -241,7 +241,7 @@ def _check_member_name(asset: str, name: str) -> None:
     None
 
     """
-    reason = None
+    reason: str | None = None
     if not name:
         reason = "empty name"
     elif name.startswith("/") or re.match(r"^[A-Za-z]:", name):
@@ -328,7 +328,7 @@ def tar_members(
     asset = asset_path.name
     members: list[Member] = []
     seen: set[str] = set()
-    exe_member = None
+    exe_member: tarfile.TarInfo | None = None
     with tarfile.open(asset_path, TAR_READ_MODES[kind]) as archive_file:
         for member in archive_file.getmembers():
             _check_member_name(asset, member.name)
@@ -385,7 +385,7 @@ def zip_members(
     asset = asset_path.name
     members: list[Member] = []
     seen: set[str] = set()
-    exe_info = None
+    exe_info: zipfile.ZipInfo | None = None
     with zipfile.ZipFile(asset_path) as archive_file:
         for info in archive_file.infolist():
             _check_member_name(asset, info.filename)
@@ -546,7 +546,7 @@ def _version_names(
     image: _Image, strtab: int, pos: int, count: int, table: _VersionTable
 ) -> list[str]:
     data, end = image
-    names = []
+    names: list[str] = []
     for _ in range(count):
         fields = struct.unpack_from(end + table.header, data, pos)
         aux = pos + fields[table.aux_at]
@@ -601,7 +601,7 @@ def read_elf(path: pathlib.Path) -> ElfInfo:
     interpreter, dynamic, abi = _scan_segments(data, end, word, segments)
 
     tags: dict[int, int] = {}
-    needed_offsets = []
+    needed_offsets: list[int] = []
     for tag, value in dynamic:
         if tag == DT_NEEDED:
             needed_offsets.append(value)
@@ -751,23 +751,18 @@ def check_pe_machine(asset: str, spec: Spec, exe_path: pathlib.Path) -> None:
     """
     expected = PE_MACHINES.get(spec["cpu"])
     if expected is None:
-        sys.exit(
-            "update: {}: no PE machine type known for cpu {!r}".format(
-                asset, spec["cpu"]
-            )
-        )
+        sys.exit(f"update: {asset}: no PE machine type known for cpu {spec['cpu']!r}")
     machine = _pe_machine(exe_path)
     if machine != expected:
         sys.exit(
-            "update: {}: PE machine 0x{:04X}, expected 0x{:04X} for {}".format(
-                asset, machine, expected, spec["cpu"]
-            )
+            f"update: {asset}: PE machine 0x{machine:04X}, "
+            f"expected 0x{expected:04X} for {spec['cpu']}"
         )
 
 
 def _starlark_str(value: str) -> str:
-    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
-    return '"{}"'.format(escaped.replace("\n", "\\n"))
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+    return f'"{escaped}"'
 
 
 def _starlark_list(value: list[object], indent: int) -> str:
@@ -775,7 +770,8 @@ def _starlark_list(value: list[object], indent: int) -> str:
         return "[]"
     pad = " " * indent
     items = [pad + starlark(item, indent + 4) for item in value]
-    return "[\n{},\n{}]".format(",\n".join(items), " " * (indent - 4))
+    joined = ",\n".join(items)
+    return f"[\n{joined},\n{' ' * (indent - 4)}]"
 
 
 def _starlark_dict(value: dict[str, object], indent: int) -> str:
@@ -786,7 +782,8 @@ def _starlark_dict(value: dict[str, object], indent: int) -> str:
         f"{pad}{starlark(key)}: {starlark(item, indent + 4)}"
         for key, item in sorted(value.items())
     ]
-    return "{{\n{},\n{}}}".format(",\n".join(items), " " * (indent - 4))
+    joined = ",\n".join(items)
+    return f"{{\n{joined},\n{' ' * (indent - 4)}}}"
 
 
 def starlark(value: object, indent: int = 4) -> str:
@@ -991,9 +988,8 @@ def _tar_runtime_file(entry: Spec, workdir: pathlib.Path) -> Spec:
                 continue
             if not member.isfile():
                 sys.exit(
-                    "update: {} member {!r}: not a regular file".format(
-                        entry["asset"], member.name
-                    )
+                    f"update: {entry['asset']} member {member.name!r}: "
+                    "not a regular file"
                 )
             source = archive_file.extractfile(member)
             if source is None:
@@ -1001,9 +997,7 @@ def _tar_runtime_file(entry: Spec, workdir: pathlib.Path) -> Spec:
                 raise RuntimeError(msg)
             member_digest = hashlib.sha256(source.read()).hexdigest()
     if member_digest is None:
-        sys.exit(
-            "update: {} member {!r}: missing".format(entry["asset"], entry["member"])
-        )
+        sys.exit(f"update: {entry['asset']} member {entry['member']!r}: missing")
     return {
         "path": entry["path"],
         "url": entry["url"],
@@ -1030,7 +1024,7 @@ def runtime_files(spec: Spec, workdir: pathlib.Path) -> list[Spec]:
         One pinned record per runtime entry.
 
     """
-    files = []
+    files: list[Spec] = []
     for entry in spec.get("runtime", []):
         if "content" in entry:
             files.append(
@@ -1070,10 +1064,8 @@ def release_build_error(spec: Spec) -> str | None:
     url = spec.get("checksums_url", "")
     if not url.endswith(RELEASE_BUILD_MANIFEST):
         return (
-            "update: {} is release built and needs a checksums_url ending in {}".format(
-                spec.get("asset"),
-                RELEASE_BUILD_MANIFEST,
-            )
+            f"update: {spec.get('asset')} is release built and needs "
+            f"a checksums_url ending in {RELEASE_BUILD_MANIFEST}"
         )
     return None
 
@@ -1094,7 +1086,7 @@ def published_digests(text: str, asset: str) -> dict[str, str]:
         The lowercase digest per asset name.
 
     """
-    published = {}
+    published: dict[str, str] = {}
     for line in text.splitlines():
         parts = line.split()
         if (
@@ -1128,9 +1120,8 @@ def _verify_digest(tool: str, spec: Spec, digest: str, workdir: pathlib.Path) ->
         expected = published.get(spec["asset"])
         if expected != digest:
             sys.exit(
-                "update: {} digest {} does not match published {}".format(
-                    spec["asset"], digest, expected
-                )
+                f"update: {spec['asset']} digest {digest} "
+                f"does not match published {expected}"
             )
         checksum_source = "upstream published checksums file"
         if spec.get("origin") == RELEASE_BUILD_ORIGIN:
@@ -1391,7 +1382,7 @@ def parse_args(argv: Sequence[str]) -> tuple[str | None, bool]:
 
     """
     usage = "usage: update [--verify-only] [--tool NAME]"
-    tool = None
+    tool: str | None = None
     verify_only = False
     args = list(argv)
     while args:
@@ -1411,7 +1402,7 @@ def _collect_tools(only_tool: str | None, lock: Spec) -> None:
     for tool, config in TOOLS.items():
         if only_tool is not None and tool != only_tool:
             continue
-        artifacts = {}
+        artifacts: dict[str, Spec] = {}
         for platform_key, spec in config["platforms"].items():
             with tempfile.TemporaryDirectory(prefix="dx-artifacts-") as workdir:
                 artifacts[platform_key] = collect(tool, spec, pathlib.Path(workdir))

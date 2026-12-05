@@ -1,6 +1,8 @@
 //! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
 /// The `render` module.
 pub mod render;
 /// The `runfiles_source` module.
@@ -8,10 +10,10 @@ pub mod runfiles_source;
 /// The `workflows` module.
 pub mod workflows;
 
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::error;
+use core::fmt::{self, Write as _};
 use dx_atomic_fs::path_io::PathIoError;
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::{self, Write as _};
 
 use serde::Deserialize;
 
@@ -20,8 +22,31 @@ pub use workflows::WorkflowError;
 /// The `SupportMatrixError` enum.
 #[derive(Debug)]
 pub enum SupportMatrixError {
-    /// The `Runfiles` variant.
-    Runfiles(runfiles::RunfilesError),
+    /// The `Facts` variant.
+    Facts(serde_json::Error),
+    /// The `FilteredConsumer` variant.
+    FilteredConsumer {
+        /// The `label` field.
+        label: String,
+    },
+    /// The `Json` variant.
+    Json {
+        /// The `path` field.
+        path: String,
+        /// The `source` field.
+        source: serde_json::Error,
+    },
+    /// The `ManifestEntries` variant.
+    ManifestEntries {
+        /// The `row` field.
+        row: String,
+        /// The `test` field.
+        test: String,
+        /// The `platform` field.
+        platform: String,
+        /// The `count` field.
+        count: usize,
+    },
     /// The `NotInRunfiles` variant.
     NotInRunfiles {
         /// The `path` field.
@@ -34,17 +59,17 @@ pub enum SupportMatrixError {
         /// The `source` field.
         source: PathIoError,
     },
-    /// The `Facts` variant.
-    Facts(serde_json::Error),
-    /// The `Json` variant.
-    Json {
-        /// The `path` field.
-        path: String,
-        /// The `source` field.
-        source: serde_json::Error,
+    /// The `Runfiles` variant.
+    Runfiles(runfiles::RunfilesError),
+    /// The `UndeclaredSuiteTest` variant.
+    UndeclaredSuiteTest {
+        /// The `row` field.
+        row: String,
+        /// The `test` field.
+        test: String,
+        /// The `platform` field.
+        platform: String,
     },
-    /// The `Workflow` variant.
-    Workflow(WorkflowError),
     /// The `UnknownPlatform` variant.
     UnknownPlatform {
         /// The `platform` field.
@@ -73,83 +98,60 @@ pub enum SupportMatrixError {
         /// The `label` field.
         label: String,
     },
-    /// The `FilteredConsumer` variant.
-    FilteredConsumer {
-        /// The `label` field.
-        label: String,
-    },
-    /// The `UndeclaredSuiteTest` variant.
-    UndeclaredSuiteTest {
-        /// The `row` field.
-        row: String,
-        /// The `test` field.
-        test: String,
-        /// The `platform` field.
-        platform: String,
-    },
-    /// The `ManifestEntries` variant.
-    ManifestEntries {
-        /// The `row` field.
-        row: String,
-        /// The `test` field.
-        test: String,
-        /// The `platform` field.
-        platform: String,
-        /// The `count` field.
-        count: usize,
-    },
+    /// The `Workflow` variant.
+    Workflow(WorkflowError),
 }
 
 impl fmt::Display for SupportMatrixError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Runfiles(source) => write!(f, "cannot open runfiles: {source}"),
-            Self::NotInRunfiles { path } => write!(f, "{path} is not in the runfiles"),
-            Self::Read { path, source } => write!(
+        match *self {
+            Self::Runfiles(ref source) => write!(f, "cannot open runfiles: {source}"),
+            Self::NotInRunfiles { ref path } => write!(f, "{path} is not in the runfiles"),
+            Self::Read { ref path, ref source } => write!(
                 f,
                 "{source}; add {path} to the support_matrix data and export it"
             ),
-            Self::Facts(source) => write!(f, "facts JSON is invalid: {source}"),
-            Self::Json { path, source } => write!(f, "{path} is invalid: {source}"),
-            Self::Workflow(source) => source.fmt(f),
-            Self::UnknownPlatform { platform } => write!(
+            Self::Facts(ref source) => write!(f, "facts JSON is invalid: {source}"),
+            Self::Json { ref path, ref source } => write!(f, "{path} is invalid: {source}"),
+            Self::Workflow(ref source) => source.fmt(f),
+            Self::UnknownPlatform { ref platform } => write!(
                 f,
                 "languages.bzl or {CI_WORKFLOW} names platform {platform}, which {} does not list",
                 workflows::HOSTS_TABLE
             ),
             Self::UnknownRow {
-                labels_path,
-                tag,
-                row,
+                ref labels_path,
+                ref tag,
+                ref row,
             } => write!(
                 f,
                 "{labels_path} lists {tag}{row}, which names no row in languages.bzl; run `{ROW_TESTS_COMMAND}`"
             ),
-            Self::UnknownWorkflow { row, workflow } => {
+            Self::UnknownWorkflow { ref row, ref workflow } => {
                 write!(f, "row {row} names unknown workflow {workflow}")
             }
-            Self::UnqueriedLabel { row, label } => write!(
+            Self::UnqueriedLabel { ref row, ref label } => write!(
                 f,
                 "{label} of row {row} is in no row_tests/<platform>.json; run `{ROW_TESTS_COMMAND}` on each platform"
             ),
-            Self::FilteredConsumer { label } => write!(
+            Self::FilteredConsumer { ref label } => write!(
                 f,
                 "{label} is filtered out of tag-selected CI jobs, so it cannot be a consumer test"
             ),
             Self::UndeclaredSuiteTest {
-                row,
-                test,
-                platform,
+                ref row,
+                ref test,
+                ref platform,
             } => write!(
                 f,
                 "{row} {test} on {platform} runs but its suite declares no test; add a pending.bzl line or a not_applicable entry"
             ),
             Self::ManifestEntries {
-                row,
-                test,
-                platform,
-                count,
+                ref row,
+                ref test,
+                ref platform,
+                ref count,
             } => write!(
                 f,
                 "{row} {test} on {platform} has {count} conformance manifest entries, want 1; add a pending.bzl line or a not_applicable entry"
@@ -161,35 +163,19 @@ impl fmt::Display for SupportMatrixError {
 impl error::Error for SupportMatrixError {
     #[inline]
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match self {
-            Self::Runfiles(source) => Some(source),
-            Self::Read { source, path: _ } => Some(source),
-            Self::Facts(source) | Self::Json { source, path: _ } => Some(source),
-            Self::Workflow(source) => Some(source),
-            Self::NotInRunfiles { path: _ }
-            | Self::UnknownPlatform { platform: _ }
-            | Self::UnknownRow {
-                labels_path: _,
-                tag: _,
-                row: _,
-            }
-            | Self::UnknownWorkflow {
-                row: _,
-                workflow: _,
-            }
-            | Self::UnqueriedLabel { row: _, label: _ }
-            | Self::FilteredConsumer { label: _ }
-            | Self::UndeclaredSuiteTest {
-                row: _,
-                test: _,
-                platform: _,
-            }
-            | Self::ManifestEntries {
-                row: _,
-                test: _,
-                platform: _,
-                count: _,
-            } => None,
+        match *self {
+            Self::Runfiles(ref source) => Some(source),
+            Self::Read { ref source, .. } => Some(source),
+            Self::Facts(ref source) | Self::Json { ref source, .. } => Some(source),
+            Self::Workflow(ref source) => Some(source),
+            Self::NotInRunfiles { .. }
+            | Self::UnknownPlatform { .. }
+            | Self::UnknownRow { .. }
+            | Self::UnknownWorkflow { .. }
+            | Self::UnqueriedLabel { .. }
+            | Self::FilteredConsumer { .. }
+            | Self::UndeclaredSuiteTest { .. }
+            | Self::ManifestEntries { .. } => None,
         }
     }
 }
@@ -456,17 +442,17 @@ impl Context {
     fn tested_on(&self, row: &Row, labels: &[String]) -> Result<Vec<String>, SupportMatrixError> {
         let mut on = BTreeSet::new();
         for label in labels {
-            let mut tags = None;
+            let mut found_tags = None;
             for platform in &self.platforms {
                 if let Some(found) = self
                     .row_tests
                     .get(platform)
                     .and_then(|tests| tests.get(label))
                 {
-                    tags = Some(found);
+                    found_tags = Some(found);
                 }
             }
-            let Some(tags) = tags else {
+            let Some(tags) = found_tags else {
                 return Err(SupportMatrixError::UnqueriedLabel {
                     row: row.name.clone(),
                     label: label.clone(),
@@ -582,11 +568,11 @@ pub fn row_platforms(
         let _unused5 = extra.insert(workflow.clone(), (platforms, text));
     }
     let context = Context {
+        check,
+        extra,
         platforms: ids.iter().map(|id| (*id).to_owned()).collect(),
         row_tests: read_row_tests(facts, source)?,
-        check,
         tag_jobs,
-        extra,
     };
     let row_labels = read_row_labels(source)?;
     for name in row_labels.keys() {
@@ -648,7 +634,7 @@ pub fn check_conformance(facts: &Facts) -> Result<(), SupportMatrixError> {
                         err.lang == row.name && err.capability == test && &err.platform == platform
                     })
                     .collect();
-                match entries.as_slice() {
+                match *entries.as_slice() {
                     [entry] if entry.status != "run" || !entry.label.is_empty() => {}
                     [_] => {
                         return Err(SupportMatrixError::UndeclaredSuiteTest {
@@ -729,11 +715,11 @@ pub fn diff(have: &str, want: &str) -> Option<String> {
         if old == new {
             continue;
         }
-        if let Some(old) = old {
-            writeln!(out, "-{}: {old}", index + 1).unwrap_or_default();
+        if let Some(old_line) = old {
+            writeln!(out, "-{}: {old_line}", index + 1).unwrap_or_default();
         }
-        if let Some(new) = new {
-            writeln!(out, "+{}: {new}", index + 1).unwrap_or_default();
+        if let Some(new_line) = new {
+            writeln!(out, "+{}: {new_line}", index + 1).unwrap_or_default();
         }
     }
     if out.is_empty() {

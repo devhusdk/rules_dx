@@ -144,7 +144,7 @@ fn controlled_launch_delivers_only_the_declared_environment() {
             stdout: ref _stdout,
         } => assert_eq!(exit.code(), Some(0i32)),
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("controlled probe must exit zero, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
@@ -171,7 +171,7 @@ fn inherited_launch_keeps_the_parent_environment() {
             stdout: ref _stdout,
         } => assert_eq!(exit.code(), Some(0i32)),
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("inherited probe must see TEST_SRCDIR, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
@@ -200,7 +200,7 @@ fn inherited_launch_forwards_extra_entries() {
             stdout: ref _stdout,
         } => assert_eq!(exit.code(), Some(0i32)),
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("extra entry must reach the child, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
@@ -232,7 +232,7 @@ fn exit_code_and_both_streams_round_trip() {
             assert_eq!(stderr, b"err:\0");
         }
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("probe must finish with code 5, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
@@ -254,7 +254,7 @@ fn signal_exit_is_distinct_from_an_exit_code() {
             stdout: ref _stdout,
         } => assert_eq!(exit, Exit::Code(3)),
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("probe must exit 3, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
@@ -305,7 +305,7 @@ fn a_signaled_child_reports_its_signal() {
             stdout: ref _stdout,
         } => assert_eq!(exit, Exit::Signal(15)),
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("raised signal must surface, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
@@ -322,7 +322,7 @@ fn an_unbounded_timeout_does_not_overflow_the_deadline() {
             stderr: ref _stderr,
             stdout: ref _stdout,
         } => assert_eq!(exit.code(), Some(0i32)),
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("unexpected outcome {outcome:?}")
         }
     }
@@ -683,7 +683,7 @@ fn an_owned_run_ends_an_attached_descendant_after_a_clean_exit() {
             stdout: ref _stdout,
         } => assert_eq!(exit.code(), Some(0i32)),
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("the probe must finish, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
@@ -726,7 +726,7 @@ fn large_output_drains_without_a_timeout() {
             assert_eq!(stderr, [] as [u8; 0]);
         }
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("megabyte must drain, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
@@ -745,11 +745,7 @@ fn output_past_the_caller_limit_reports_the_limit() {
     match run(&spec).expect("oversize is an outcome") {
         ChildOutcome::OutputTooLarge { limit } => assert_eq!(limit, 16),
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::Finished {
-            exit: _,
-            stderr: _,
-            stdout: _,
-        }
+        outcome @ (ChildOutcome::Finished { .. }
         | ChildOutcome::TimedOut) => {
             panic!("oversize must report the limit, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
@@ -1827,7 +1823,7 @@ fn a_prepared_command_keeps_its_removed_variable_out_of_the_child() {
             exit: ref _exit,
         } => assert_eq!(stdout, b"unset"),
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        other @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
+        other @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("unexpected outcome {other:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }

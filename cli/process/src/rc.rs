@@ -1,10 +1,6 @@
 #[path = "rc_sections.rs"]
 mod sections;
 
-#[cfg(test)]
-#[expect(clippy::disallowed_methods, reason = "test asserts the launcher head")]
-#[path = "rc_tests.rs"]
-mod rc_tests;
 use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicU64, Ordering};
@@ -17,7 +13,7 @@ use crate::{WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
 use core::mem;
 use dx_error::stdio;
 pub use sections::{
-    StartupPaths, explicit_rc_files, nested_bazel_selected, remote_execution, startup_output_paths,
+    StartupPaths, explicit_rc_files, nested_bazel_selected, startup_output_paths,
 };
 use std::env;
 use std::fs;
@@ -63,19 +59,19 @@ const BAZEL_GC_IDLE_DELAY_SECS: u64 = 300;
 const RESOURCE_VERBS: [&str; 4] = ["build", "test", "coverage", "run"];
 
 static HERMETIC: RcPolicy = RcPolicy {
-    read_user_rc: false,
-    disk_cache: None,
     bazel_disk_cache: None,
+    contents_cache_gc: false,
+    disk_cache: None,
+    disk_cache_gc: false,
+    gc_idle_delay_secs: None,
     local_cpu: VerbMask::ALL,
     local_memory: VerbMask::ALL,
-    disk_cache_gc: false,
-    contents_cache_gc: false,
-    gc_idle_delay_secs: None,
-    slot_idle_secs: None,
-    slot_heap_arg: None,
-    rc_color: RcColor::NONE,
-    remote_cache_read_only: false,
     profile_dir: None,
+    rc_color: RcColor::NONE,
+    read_user_rc: false,
+    remote_cache_read_only: false,
+    slot_heap_arg: None,
+    slot_idle_secs: None,
 };
 
 static CURRENT: OnceLock<RcPolicy> = OnceLock::new();
@@ -150,11 +146,12 @@ pub struct RcColor {
 impl RcColor {
     /// None.
     pub const NONE: Self = Self {
-        plain: VerbMask::NONE,
         configs: Vec::new(),
+        plain: VerbMask::NONE,
     };
 
     /// Chosen.
+    #[must_use]
     #[inline]
     pub fn chosen(&self, argv: &[String]) -> bool {
         let Some((at, verb)) = argv
@@ -212,8 +209,8 @@ impl RcColor {
             })
             .collect();
         Self {
-            plain: VerbMask::where_rc_sets(lines, "--color"),
             configs,
+            plain: VerbMask::where_rc_sets(lines, "--color"),
         }
     }
 }
@@ -308,6 +305,7 @@ impl RcPolicy {
     }
 
     /// From env.
+    #[must_use]
     #[inline]
     pub fn from_env(
         env_get: &dyn Fn(&str) -> Option<String>,
@@ -318,6 +316,7 @@ impl RcPolicy {
     }
 
     /// From env in.
+    #[must_use]
     #[inline]
     pub fn from_env_in(
         env_get: &dyn Fn(&str) -> Option<String>,
@@ -361,23 +360,23 @@ impl RcPolicy {
             idle.and_then(gc_idle_delay_for)
         };
         Self {
-            read_user_rc: true,
-            disk_cache,
             bazel_disk_cache,
+            contents_cache_gc,
+            disk_cache,
+            disk_cache_gc,
+            gc_idle_delay_secs,
             local_cpu: VerbMask::where_rc_leaves_free(&lines, "cpu"),
             local_memory: VerbMask::where_rc_leaves_free(&lines, "memory"),
-            disk_cache_gc,
-            contents_cache_gc,
-            gc_idle_delay_secs,
-            slot_idle_secs: active_idle_secs,
-            slot_heap_arg: active_idle_secs
-                .filter(|_| !user_sets_heap(&lines, env_get))
-                .map(|_| slot_pool::slot_heap_arg(slot_pool::available_memory())),
-            rc_color: RcColor::from_lines(&lines),
-            remote_cache_read_only: is_ci_value(env_get("DX_REMOTE_CACHE_READ_ONLY").as_deref()),
             profile_dir: env_get(PROFILE_DIR_ENV)
                 .filter(|dir| !dir.is_empty())
                 .map(|dir| expand_path(&dir, env_get, workspace)),
+            rc_color: RcColor::from_lines(&lines),
+            read_user_rc: true,
+            remote_cache_read_only: is_ci_value(env_get("DX_REMOTE_CACHE_READ_ONLY").as_deref()),
+            slot_heap_arg: active_idle_secs
+                .filter(|_| !user_sets_heap(&lines, env_get))
+                .map(|_| slot_pool::slot_heap_arg(slot_pool::available_memory())),
+            slot_idle_secs: active_idle_secs,
         }
     }
     /// Hermetic.
@@ -503,13 +502,14 @@ pub fn set_share(share: Option<LocalShare>) {
 #[inline]
 pub fn clear_share(share: &LocalShare) {
     if let Ok(mut current) = SHARE.write()
-        && matches!(current.as_ref(), Some(ShareSource::Fixed(fixed)) if fixed == share)
+        && matches!(current.as_ref(), Some(&ShareSource::Fixed(fixed)) if fixed == *share)
     {
         *current = None;
     }
 }
 
 /// Set share source.
+#[must_use]
 #[inline]
 pub fn set_share_source<Source>(source: Source) -> ShareToken
 where
@@ -531,7 +531,7 @@ pub fn clear_share_source(token: ShareToken) {
     if let Ok(mut current) = SHARE.write()
         && matches!(current.as_ref(), Some(&ShareSource::Live {
             token: live,
-            source: ref _ignored,
+            ..
         }) if live == token.0)
     {
         *current = None;
@@ -539,6 +539,7 @@ pub fn clear_share_source(token: ShareToken) {
 }
 
 /// Share.
+#[must_use]
 #[inline]
 pub fn share() -> Option<LocalShare> {
     let source = SHARE.read().ok().and_then(|current| current.clone())?;
@@ -641,6 +642,7 @@ fn report_unreadable(path: &Path, error: &Error) {
 }
 
 /// Current.
+#[must_use]
 #[inline]
 pub fn current() -> &'static RcPolicy {
     CURRENT.get().unwrap_or(&HERMETIC)
@@ -654,6 +656,7 @@ pub fn build_verb_options(bazel_command: &str, user_options: &[String]) -> Vec<S
 }
 
 /// User cache dir.
+#[must_use]
 #[inline]
 pub fn user_cache_dir(env_get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     let non_empty = |name: &str| env_get(name).filter(|value| !value.is_empty());
@@ -694,6 +697,7 @@ pub(crate) fn system_rc(
 }
 
 /// Repository caches.
+#[must_use]
 #[inline]
 pub fn repository_caches(
     env_get: &dyn Fn(&str) -> Option<String>,
@@ -768,6 +772,7 @@ pub fn repository_caches(
 }
 
 /// Downloader config.
+#[must_use]
 #[inline]
 pub fn downloader_config(
     env_get: &dyn Fn(&str) -> Option<String>,
@@ -893,3 +898,8 @@ pub(crate) fn import_path(raw: &str, workspace: &Path) -> PathBuf {
     path.extend(relative.split(['/', '\\']).filter(|part| !part.is_empty()));
     path
 }
+
+#[cfg(test)]
+#[expect(clippy::disallowed_methods, reason = "test asserts the launcher head")]
+#[path = "rc_tests.rs"]
+mod rc_tests;

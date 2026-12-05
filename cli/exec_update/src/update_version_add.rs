@@ -136,18 +136,9 @@ fn plan_insert(request: &AddRequest, workspace: &Path, manifest: &str) -> Result
         ))
     })?;
     request.plan_insert(&text).map_err(|error| match error {
-        declared @ AddError::Declared {
-            selector: _,
-            manifest: _,
-        } => DxError::failure(declared.to_string()),
-        other @ (AddError::UnsupportedSet {
-            selector: _,
-            hint: _,
-        }
-        | AddError::UnsupportedManifest {
-            manifest: _,
-            reason: _,
-        }
+        declared @ AddError::Declared { .. } => DxError::failure(declared.to_string()),
+        other @ (AddError::UnsupportedSet { .. }
+        | AddError::UnsupportedManifest { .. }
         | AddError::Update(_)) => {
             DxError::failure(format!("failed to add {}: {other}", request.selector))
         }

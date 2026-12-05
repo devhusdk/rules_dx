@@ -13,25 +13,25 @@ const UPSTREAM_SUFFIX: &str = "_upstream";
 
 #[derive(Debug, Deserialize)]
 struct Header {
+    label: String,
     package: String,
     target: String,
-    label: String,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
 enum Entry {
+    Classpath { jar: String, label: String },
     Dep { dep: String, jars: Vec<String> },
     Known { known: String },
-    Classpath { jar: String, label: String },
 }
 
 #[derive(Debug)]
 struct DepsMap {
-    package: String,
-    target: String,
     deps: Vec<Dep>,
     indirect: Vec<Indirect>,
+    package: String,
+    target: String,
 }
 
 #[derive(Debug)]
@@ -42,22 +42,22 @@ struct Indirect {
 
 #[derive(Debug)]
 struct Dep {
-    label: String,
     jars: Vec<String>,
+    label: String,
 }
 
 fn read_map(tool: &'static str, bytes: &[u8]) -> Result<DepsMap, ParseError> {
     let json = |err: serde_json::Error| ParseError::Json {
-        tool,
         detail: err.to_string(),
+        tool,
     };
     let mut lines = bytes
         .split(|byte| *byte == b'\n')
         .filter(|line| !line.iter().all(u8::is_ascii_whitespace));
     let Some(first) = lines.next() else {
         return Err(ParseError::Shape {
-            tool,
             detail: "empty dependency map".to_owned(),
+            tool,
         });
     };
     let header: Header = serde_json::from_slice(first).map_err(json)?;
@@ -68,7 +68,7 @@ fn read_map(tool: &'static str, bytes: &[u8]) -> Result<DepsMap, ParseError> {
         match serde_json::from_slice(line).map_err(json)? {
             Entry::Dep { dep, jars } => {
                 known.extend(jars.iter().cloned());
-                deps.push(Dep { label: dep, jars });
+                deps.push(Dep { jars, label: dep });
             }
             Entry::Known { known: jar } => {
                 known.insert(jar);
@@ -80,19 +80,19 @@ fn read_map(tool: &'static str, bytes: &[u8]) -> Result<DepsMap, ParseError> {
         .into_iter()
         .filter(|item| !known.contains(&item.jar) && item.label != header.label)
         .map(|item| Indirect {
+            jar: item.jar,
             label: item
                 .label
                 .strip_suffix(UPSTREAM_SUFFIX)
                 .unwrap_or(&item.label)
                 .to_owned(),
-            jar: item.jar,
         })
         .collect();
     Ok(DepsMap {
-        package: header.package,
-        target: header.target,
         deps,
         indirect,
+        package: header.package,
+        target: header.target,
     })
 }
 
@@ -101,19 +101,19 @@ pub fn parse_unused_dependencies(
     map: &[u8],
     jdeps: &[u8],
 ) -> Result<Vec<UnusedDependency>, ParseError> {
-    let map = read_map(tool, map)?;
-    let used = used_jars(jdeps).map_err(|detail| ParseError::Shape { tool, detail })?;
-    Ok(map
+    let deps_map = read_map(tool, map)?;
+    let used = used_jars(jdeps).map_err(|detail| ParseError::Shape { detail, tool })?;
+    Ok(deps_map
         .deps
         .iter()
         .filter(|dep| !dep.jars.is_empty() && !dep.jars.iter().any(|jar| used.contains(jar)))
         .map(|dep| {
             let name = dep.label.rsplit(':').next().unwrap_or(&dep.label);
             UnusedDependency {
-                package: map.package.clone(),
-                target: map.target.clone(),
-                dependency: name.to_owned(),
                 crate_name: dep.label.clone(),
+                dependency: name.to_owned(),
+                package: deps_map.package.clone(),
+                target: deps_map.target.clone(),
             }
         })
         .collect())
@@ -121,9 +121,9 @@ pub fn parse_unused_dependencies(
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MissingDependency {
+    pub label: String,
     pub package: String,
     pub target: String,
-    pub label: String,
 }
 
 impl MissingDependency {
@@ -141,18 +141,18 @@ pub fn parse_missing_dependencies(
     map: &[u8],
     jdeps: &[u8],
 ) -> Result<Vec<MissingDependency>, ParseError> {
-    let map = read_map(tool, map)?;
-    let used = used_jars(jdeps).map_err(|detail| ParseError::Shape { tool, detail })?;
+    let deps_map = read_map(tool, map)?;
+    let used = used_jars(jdeps).map_err(|detail| ParseError::Shape { detail, tool })?;
     let mut labels = BTreeSet::new();
-    for item in map.indirect.iter().filter(|item| used.contains(&item.jar)) {
+    for item in deps_map.indirect.iter().filter(|item| used.contains(&item.jar)) {
         labels.insert(item.label.clone());
     }
     Ok(labels
         .into_iter()
         .map(|label| MissingDependency {
-            package: map.package.clone(),
-            target: map.target.clone(),
             label,
+            package: deps_map.package.clone(),
+            target: deps_map.target.clone(),
         })
         .collect())
 }
@@ -176,14 +176,14 @@ pub fn parse_scalac_unused_dependencies(
 ) -> Result<Vec<UnusedDependency>, ParseError> {
     let tool = "scalac";
     let json = |err: serde_json::Error| ParseError::Json {
-        tool,
         detail: err.to_string(),
+        tool,
     };
-    let map = read_map(tool, map)?;
-    let log: ScalacLog = serde_json::from_slice(log).map_err(json)?;
+    let deps_map = read_map(tool, map)?;
+    let scalac_log: ScalacLog = serde_json::from_slice(log).map_err(json)?;
     let bare = |label: &str| label.trim_start_matches('@').to_owned();
     let mut found = Vec::new();
-    for diagnostic in log
+    for diagnostic in scalac_log
         .diagnostics
         .iter()
         .filter(|d| d.code == SCALAC_UNUSED_DEP_CODE)
@@ -194,16 +194,20 @@ pub fn parse_scalac_unused_dependencies(
         let Some((label, _)) = rest.split_once('\'') else {
             continue;
         };
-        let label = bare(label);
-        let Some(dep) = map.deps.iter().find(|dep| bare(&dep.label) == label) else {
+        let bare_label = bare(label);
+        let Some(dep) = deps_map
+            .deps
+            .iter()
+            .find(|dep| bare(&dep.label) == bare_label)
+        else {
             continue;
         };
         let name = dep.label.rsplit(':').next().unwrap_or(&dep.label);
         found.push(UnusedDependency {
-            package: map.package.clone(),
-            target: map.target.clone(),
-            dependency: name.to_owned(),
             crate_name: dep.label.clone(),
+            dependency: name.to_owned(),
+            package: deps_map.package.clone(),
+            target: deps_map.target.clone(),
         });
     }
     Ok(found)
@@ -217,17 +221,17 @@ pub fn parse_scalac_missing_dependencies(
 ) -> Result<Vec<MissingDependency>, ParseError> {
     let tool = "scalac";
     let json = |err: serde_json::Error| ParseError::Json {
-        tool,
         detail: err.to_string(),
+        tool,
     };
-    let map = read_map(tool, map)?;
-    let log: ScalacLog = serde_json::from_slice(log).map_err(json)?;
+    let deps_map = read_map(tool, map)?;
+    let scalac_log: ScalacLog = serde_json::from_slice(log).map_err(json)?;
     let bare = |label: &str| {
-        let label = label.trim_start_matches('@');
-        label.strip_suffix("_upstream").unwrap_or(label).to_owned()
+        let trimmed = label.trim_start_matches('@');
+        trimmed.strip_suffix("_upstream").unwrap_or(trimmed).to_owned()
     };
     let mut labels = BTreeSet::new();
-    for diagnostic in log
+    for diagnostic in scalac_log
         .diagnostics
         .iter()
         .filter(|d| d.code == SCALAC_MISSING_DEP_CODE)
@@ -239,17 +243,21 @@ pub fn parse_scalac_missing_dependencies(
         else {
             continue;
         };
-        let label = bare(label);
-        if let Some(item) = map.indirect.iter().find(|item| bare(&item.label) == label) {
+        let bare_label = bare(label);
+        if let Some(item) = deps_map
+            .indirect
+            .iter()
+            .find(|item| bare(&item.label) == bare_label)
+        {
             labels.insert(item.label.clone());
         }
     }
     Ok(labels
         .into_iter()
         .map(|label| MissingDependency {
-            package: map.package.clone(),
-            target: map.target.clone(),
             label,
+            package: deps_map.package.clone(),
+            target: deps_map.target.clone(),
         })
         .collect())
 }
@@ -267,15 +275,15 @@ fn used_jars(bytes: &[u8]) -> Result<BTreeSet<String>, String> {
         let mut kind = 0;
         let mut inner = value;
         while !inner.is_empty() {
-            let (field, wire, value) = next_field(&mut inner)?;
-            match (field, wire) {
-                (1, 2) => path = Some(String::from_utf8_lossy(value).into_owned()),
-                (2, 0) => kind = varint(value)?.0,
+            let (inner_field, inner_wire, inner_value) = next_field(&mut inner)?;
+            match (inner_field, inner_wire) {
+                (1, 2) => path = Some(String::from_utf8_lossy(inner_value).into_owned()),
+                (2, 0) => kind = varint(inner_value)?.0,
                 _ => {}
             }
         }
-        if let Some(path) = path.filter(|_| !NOT_USED.contains(&kind)) {
-            used.insert(path);
+        if let Some(found_path) = path.filter(|_| !NOT_USED.contains(&kind)) {
+            used.insert(found_path);
         }
     }
     Ok(used)
@@ -292,10 +300,10 @@ fn next_field<'input>(rest: &mut &'input [u8]) -> Result<(u64, u64, &'input [u8]
         1 => split(body, 8)?,
         5 => split(body, 4)?,
         2 => {
-            let (len, used) = varint(body)?;
+            let (raw_len, prefix) = varint(body)?;
             let len =
-                usize::try_from(len).map_err(|error| format!("length out of range: {error}"))?;
-            let (_, tail) = split(body, used)?;
+                usize::try_from(raw_len).map_err(|error| format!("length out of range: {error}"))?;
+            let (_, tail) = split(body, prefix)?;
             split(tail, len)?
         }
         wire => return Err(format!("unsupported wire type {wire}")),

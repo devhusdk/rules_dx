@@ -22,15 +22,7 @@ pub(crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
         runner,
         out,
         err,
-        query_runner: _,
-        temp_dir: _,
-        pid: _,
-        nonce: _,
-        ci: _,
-        audit_today: _,
-        actions: _,
-        proc_root: _,
-        edit_commit_json: _,
+        ..
     } = env;
     let json = invocation.output == OutputMode::Json;
     if json && let Err(exit) = emit_started(invocation, out) {
@@ -106,7 +98,7 @@ pub(crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::*;
+    use super::super::test_support::Harness;
     use std::fs;
 
     fn lock_workspace(name: &str, recorded: &str) -> Harness {

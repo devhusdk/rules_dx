@@ -7,29 +7,29 @@ use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
 struct BiomeReport {
-    diagnostics: Vec<BiomeDiagnostic>,
     command: String,
+    diagnostics: Vec<BiomeDiagnostic>,
 }
 
 #[derive(Debug, Deserialize)]
 struct BiomeDiagnostic {
-    severity: String,
-    message: String,
     category: String,
     location: BiomeLocation,
+    message: String,
+    severity: String,
 }
 
 #[derive(Debug, Deserialize)]
 struct BiomeLocation {
+    end: BiomePosition,
     path: String,
     start: BiomePosition,
-    end: BiomePosition,
 }
 
 #[derive(Debug, Deserialize)]
 struct BiomePosition {
-    line: u64,
     column: u64,
+    line: u64,
 }
 
 fn biome_severity(level: &str) -> Result<ToolSeverity, ParseError> {
@@ -38,8 +38,8 @@ fn biome_severity(level: &str) -> Result<ToolSeverity, ParseError> {
         "warning" => Ok(ToolSeverity::Warning),
         "info" => Ok(ToolSeverity::Info),
         _ => Err(ParseError::Shape {
-            tool: "biome",
             detail: format!("unknown severity: {level}"),
+            tool: "biome",
         }),
     }
 }
@@ -51,8 +51,8 @@ fn biome_position(
 ) -> Result<TextPosition, ParseError> {
     if position.line < 1 || position.column < 1 {
         return Err(ParseError::Shape {
-            tool,
             detail: format!("bad {what} position {}:{}", position.line, position.column),
+            tool,
         });
     }
     Ok(TextPosition {
@@ -74,13 +74,13 @@ pub fn parse_biome_lint(
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "biome";
     let report: BiomeReport = serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     if report.command != "lint" {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("unexpected command {:?}", report.command),
+            tool: TOOL,
         });
     }
     let mut findings = Vec::with_capacity(report.diagnostics.len());
@@ -88,8 +88,8 @@ pub fn parse_biome_lint(
         let checked = known_native(TOOL, files, &diagnostic.location.path)?;
         if diagnostic.category.is_empty() || diagnostic.message.is_empty() {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: "diagnostic with an empty category or message".to_owned(),
+                tool: TOOL,
             });
         }
         let start = biome_position(TOOL, "start", &diagnostic.location.start)?;
@@ -111,8 +111,8 @@ pub fn parse_biome_lint(
     }
     if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {} with an empty diagnostics array", code_name(code)),
+            tool: TOOL,
         });
     }
     Ok(findings)
@@ -132,21 +132,21 @@ pub fn parse_biome_format(
     const TOOL: &str = "biome_format";
     const REGISTRY: &str = "biome";
     let report: BiomeReport = serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     if report.command != "format" {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("unexpected command {:?}", report.command),
+            tool: TOOL,
         });
     }
     let mut findings = Vec::with_capacity(report.diagnostics.len());
     for diagnostic in &report.diagnostics {
         if diagnostic.category != "format" {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("unexpected category {:?}", diagnostic.category),
+                tool: TOOL,
             });
         }
         let zero = diagnostic.location.start.line == 0
@@ -155,8 +155,8 @@ pub fn parse_biome_format(
             && diagnostic.location.end.column == 0;
         if !zero {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: "format diagnostic outside 0:0".to_owned(),
+                tool: TOOL,
             });
         }
         let checked = known_native(TOOL, files, &diagnostic.location.path)?;
@@ -170,8 +170,8 @@ pub fn parse_biome_format(
     }
     if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {} with an empty diagnostics array", code_name(code)),
+            tool: TOOL,
         });
     }
     Ok(findings)

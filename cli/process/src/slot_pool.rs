@@ -19,10 +19,10 @@ pub const UNKNOWN_MEMORY_HEAP_GIB: u64 = 8;
 pub const GROWING_SERVERS: u64 = 2;
 
 /// Bytes per slot.
-pub const BYTES_PER_SLOT: u64 = 3 << 30;
+pub const BYTES_PER_SLOT: u64 = 3 << 30i32;
 
 /// Bytes per nested bazel.
-pub const BYTES_PER_NESTED_BAZEL: u64 = 2 << 30;
+pub const BYTES_PER_NESTED_BAZEL: u64 = 2 << 30i32;
 
 /// Max slots.
 pub const MAX_SLOTS: usize = 16;
@@ -43,7 +43,7 @@ pub fn slot_heap_gib(memory: Option<u64>) -> u64 {
     let Some(bytes) = memory else {
         return UNKNOWN_MEMORY_HEAP_GIB;
     };
-    (bytes >> 30)
+    (bytes >> 30i32)
         .checked_div(GROWING_SERVERS)
         .unwrap_or(0)
         .clamp(1, MAX_HEAP_GIB)
@@ -137,16 +137,19 @@ pub fn available_memory() -> Option<u64> {
     tightest(total, cgroup_limit())
 }
 
+/// Available memory.
 #[cfg(target_os = "macos")]
 pub fn available_memory() -> Option<u64> {
     dx_os_sys::macos::memsize()
 }
 
+/// Available memory.
 #[cfg(windows)]
 pub fn available_memory() -> Option<u64> {
     dx_os_sys::win32::total_physical_memory().ok()
 }
 
+/// Available memory.
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 pub fn available_memory() -> Option<u64> {
     None

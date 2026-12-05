@@ -64,18 +64,19 @@ fn accepted_ids(files: &BTreeMap<String, String>) -> Vec<String> {
 }
 
 fn init(root: &Path, licenses: &[String]) -> dx_testing::Run {
-    let home = root.with_file_name("home");
-    fs::create_dir_all(&home).unwrap_or_else(|error| panic!("{}: {error}", home.display()));
-    let home = dx_testing::path_text(&home);
+    let home_dir = root.with_file_name("home");
+    fs::create_dir_all(&home_dir)
+        .unwrap_or_else(|error| panic!("{}: {error}", home_dir.display()));
+    let home = dx_testing::path_text(&home_dir);
     let dx = dx_testing::env_file("DX_BIN");
-    let bin = root.with_file_name("bin");
+    let bin_dir = root.with_file_name("bin");
     drop(dx_testing::fake_generate_bazel_path(
-        &bin,
+        &bin_dir,
         &dx_testing::env_file("DX_FAKE_GENERATE"),
     ));
-    let bin = dx_testing::path_text(&bin);
-    let gazelle = dx_testing::resolve_runfiles(&dx_testing::env_text("DX_GAZELLE_BIN"));
-    let gazelle = dx_testing::path_text(&gazelle);
+    let bin = dx_testing::path_text(&bin_dir);
+    let gazelle_bin = dx_testing::resolve_runfiles(&dx_testing::env_text("DX_GAZELLE_BIN"));
+    let gazelle = dx_testing::path_text(&gazelle_bin);
     let gazelle_args = dx_testing::env_text("DX_FAKE_GAZELLE_ARGS");
     let envs = [
         ("DX_FAKE_GAZELLE", gazelle.as_str()),

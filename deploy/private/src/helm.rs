@@ -81,10 +81,10 @@ impl error::Error for HelmError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
             Self::Stage { ref source } | Self::ReadChart { ref source } => Some(source),
-            Self::BadName { name: _ }
+            Self::BadName { .. }
             | Self::NoVersion
-            | Self::OutsideChart { path: _ }
-            | Self::Unresolved { rloc: _ } => None,
+            | Self::OutsideChart { .. }
+            | Self::Unresolved { .. } => None,
         }
     }
 }

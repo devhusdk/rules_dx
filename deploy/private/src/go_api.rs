@@ -240,7 +240,7 @@ pub(crate) fn go_api_check(
         if !workspace.join(manifest_name()).is_file() {
             return Ok(Vec::new());
         }
-        &detected[..]
+        detected.as_slice()
     } else {
         modules
     };
@@ -386,7 +386,7 @@ mod tests {
         );
         assert_eq!(
             incompatible_changes("Compatible changes:\n- New: added\n"),
-            [] as [std::string::String; 0]
+            [] as [alloc::string::String; 0]
         );
     }
 

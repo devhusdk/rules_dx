@@ -25,7 +25,7 @@ public final class JavacCheckTest {
   private JavacCheckTest() {}
 
   /** Runs the program. */
-  public static void main(String[] args) throws Exception {
+  public static void main(final String[] args) throws Exception {
     final Path dir = Files.createTempDirectory("javac_check_test");
     clean(dir);
     strictFlags(dir);

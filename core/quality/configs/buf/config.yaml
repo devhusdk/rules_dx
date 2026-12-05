@@ -1,9 +1,10 @@
-version: v2
+---
+breaking:
+  use:
+    - FILE
 lint:
   use:
     - STANDARD
     - COMMENTS
     - UNARY_RPC
-breaking:
-  use:
-    - FILE
+version: v2

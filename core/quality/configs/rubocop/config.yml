@@ -1,60 +1,61 @@
-plugins:
-  - rubocop-performance
-  - rubocop-rspec
-  - rubocop-minitest
-  - rubocop-sorbet
+---
 AllCops:
   EnabledByDefault: true
   NewCops: disable
   SuggestExtensions: false
-Lint/RedundantCopDisableDirective:
-  Enabled: true
-Style/DisableCopsWithinSourceCodeDirective:
-  Enabled: true
-Style/Copyright:
-  Enabled: false
 Layout/EndOfLine:
   EnforcedStyle: lf
 Lint/Debugger:
   Enabled: true
-Lint/SuppressedException:
+Lint/RedundantCopDisableDirective:
   Enabled: true
-  AllowComments: false
 Lint/RescueException:
+  Enabled: true
+Lint/SuppressedException:
+  AllowComments: false
   Enabled: true
 Lint/UselessAssignment:
   Enabled: true
 Lint/Void:
   Enabled: true
+Minitest/NoAssertions:
+  Enabled: true
+Minitest/SkipEnsure:
+  Enabled: true
+RSpec/EmptyExampleGroup:
+  Enabled: true
+RSpec/Focus:
+  Enabled: true
+RSpec/NoExpectationExample:
+  Enabled: true
+RSpec/Pending:
+  Enabled: true
 Security/Eval:
+  Enabled: true
+Security/IoMethods:
+  Enabled: true
+Security/JSONLoad:
+  Enabled: true
+Security/MarshalLoad:
   Enabled: true
 Security/Open:
   Enabled: true
 Security/YAMLLoad:
   Enabled: true
-Security/MarshalLoad:
-  Enabled: true
-Security/JSONLoad:
-  Enabled: true
-Security/IoMethods:
-  Enabled: true
-RSpec/Focus:
-  Enabled: true
-RSpec/Pending:
-  Enabled: true
-RSpec/NoExpectationExample:
-  Enabled: true
-RSpec/EmptyExampleGroup:
-  Enabled: true
-Minitest/SkipEnsure:
-  Enabled: true
-Minitest/NoAssertions:
-  Enabled: true
 Sorbet:
   Enabled: false
-Sorbet/StrictSigil:
-  Enabled: true
 Sorbet/ForbidTUnsafe:
   Enabled: true
 Sorbet/ForbidTUntyped:
   Enabled: true
+Sorbet/StrictSigil:
+  Enabled: true
+Style/Copyright:
+  Enabled: false
+Style/DisableCopsWithinSourceCodeDirective:
+  Enabled: true
+plugins:
+  - rubocop-performance
+  - rubocop-rspec
+  - rubocop-minitest
+  - rubocop-sorbet

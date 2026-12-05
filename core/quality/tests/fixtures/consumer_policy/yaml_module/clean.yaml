@@ -1,3 +1,4 @@
+---
 defaults: &defaults
   retries: 3
 service:

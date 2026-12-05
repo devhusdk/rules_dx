@@ -17,7 +17,9 @@ e2e/**/MODULE.bazel.lock
 # (dx generate --apply in CI, the release candidate for the source archive),
 # so no copy can go stale against it.
 /e2e/.dx/
+/e2e/*/.dx/
 /e2e/third_party/rules_dx/
+/e2e/*/third_party/rules_dx/
 
 # dx managed state.
 **/.dx/local/

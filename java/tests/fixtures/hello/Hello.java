@@ -1,10 +1,12 @@
 // Seed Java library; consumer of java_library.
 package hello;
 
+/** The Hello fixture. */
 public final class Hello {
   private Hello() {}
 
-  public static String hello(String name) {
+  /** The hello method. */
+  public static String hello(final String name) {
     return "hello " + name;
   }
 }

@@ -11,11 +11,13 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import org.junit.Test;
 
+/** Tests for classpath. */
 public class ClasspathTest {
-  private static Path jarOf(Class<?> type) throws URISyntaxException {
+  private static Path jarOf(final Class<?> type) throws URISyntaxException {
     return Paths.get(type.getProtectionDomain().getCodeSource().getLocation().toURI());
   }
 
+  /** Test case: owned classes come from the billing jar. */
   @Test
   public void ownedClassesComeFromTheBillingJar() throws Exception {
     assertTrue(jarOf(Invoice.class).getFileName().toString().startsWith("libbilling"));
@@ -23,6 +25,7 @@ public class ClasspathTest {
     assertEquals(jarOf(Invoice.class), jarOf(BuildInfo.class));
   }
 
+  /** Test case: dependency classes come from their own jars. */
   @Test
   public void dependencyClassesComeFromTheirOwnJars() throws Exception {
     assertNotEquals(jarOf(Invoice.class), jarOf(JsonParser.class));

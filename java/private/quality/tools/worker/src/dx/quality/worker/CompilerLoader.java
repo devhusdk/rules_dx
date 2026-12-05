@@ -18,16 +18,22 @@ import java.util.concurrent.atomic.AtomicReference;
  * under the same path gets a fresh loader. Only one loader is kept: a build normally uses one
  * toolchain per language, and holding several compilers would multiply the worker's heap.
  */
-@SuppressWarnings("PMD.CloseResource") // the cached loader is closed when it is replaced
 public final class CompilerLoader {
+  /** The lock. */
   private static final Object LOCK = new Object();
+
+  /** The cache. */
   private static final AtomicReference<Cached> CACHE = new AtomicReference<>();
 
+  /** Tests for cached. */
   private static final class Cached {
+    /** The key. */
     private final List<String> key;
+
+    /** The loader. */
     private final URLClassLoader loader;
 
-    private Cached(List<String> key, URLClassLoader loader) {
+    private Cached(final List<String> key, final URLClassLoader loader) {
       this.key = key;
       this.loader = loader;
     }
@@ -36,20 +42,21 @@ public final class CompilerLoader {
   private CompilerLoader() {}
 
   /** The loader for {@code jars}; callers must not close it. */
-  public static ClassLoader get(List<String> jars) throws IOException {
+  public static ClassLoader get(final List<String> jars) throws IOException {
     return get(jars, URLClassLoader::new);
   }
 
-  static ClassLoader get(List<String> jars, Factory factory) throws IOException {
-    List<String> wanted = new ArrayList<>();
-    URL[] urls = new URL[jars.size()];
+  /* default */ static ClassLoader get(final List<String> jars, final Factory factory)
+      throws IOException {
+    final List<String> wanted = new ArrayList<>();
+    final URL[] urls = new URL[jars.size()];
     for (int i = 0; i < urls.length; i++) {
-      Path jar = Path.of(jars.get(i));
+      final Path jar = Path.of(jars.get(i));
       wanted.add(jar + "\0" + Files.size(jar) + "\0" + Files.getLastModifiedTime(jar).toMillis());
       urls[i] = jar.toUri().toURL();
     }
     synchronized (LOCK) {
-      Cached held = CACHE.get();
+      final Cached held = CACHE.get();
       if (held != null && wanted.equals(held.key)) {
         return held.loader;
       }
@@ -59,7 +66,7 @@ public final class CompilerLoader {
       if (held != null) {
         held.loader.close();
       }
-      URLClassLoader opened = factory.open(urls, ClassLoader.getPlatformClassLoader());
+      final URLClassLoader opened = factory.open(urls, ClassLoader.getPlatformClassLoader());
       CACHE.set(new Cached(wanted, opened));
       return opened;
     }
@@ -67,7 +74,8 @@ public final class CompilerLoader {
 
   /** Opens a loader over {@code urls}; a test replaces it to make closing fail. */
   @FunctionalInterface
-  interface Factory {
+  /* default */ interface Factory {
+    /** Handles open. */
     URLClassLoader open(URL[] urls, ClassLoader parent);
   }
 }

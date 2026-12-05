@@ -21,15 +21,17 @@ import java.util.List;
  * <p>Each argument is the runfiles path of one compiler or library jar.
  */
 public final class ScalacCheckTest {
+  /** The jars. */
   private static List<String> jars = new ArrayList<>();
 
   private ScalacCheckTest() {}
 
-  public static void main(String[] args) throws IOException {
+  /** Runs the program. */
+  public static void main(final String[] args) throws IOException {
     jars =
         compilerRequest(
             args, part -> part.contains("scala-library") || part.contains("scala_library"));
-    Path dir = Files.createTempDirectory("scalac_check_test");
+    final Path dir = Files.createTempDirectory("scalac_check_test");
     clean(dir);
     strictFlags(dir);
     wartremover(dir);
@@ -51,11 +53,11 @@ public final class ScalacCheckTest {
     System.out.println("ok");
   }
 
-  private static String check(List<String> request) throws IOException {
+  private static String check(final List<String> request) throws IOException {
     return ScalacCheck.check(with(request, jars));
   }
 
-  private static void wartremover(Path dir) throws IOException {
+  private static void wartremover(final Path dir) throws IOException {
     CheckTestSupport.wartremoverCheck(
         request -> {
           try {
@@ -71,7 +73,7 @@ public final class ScalacCheckTest {
         "object Style { var n: Int = 0 }\n");
   }
 
-  private static void strictFlags(Path dir) throws IOException {
+  private static void strictFlags(final Path dir) throws IOException {
     CheckTestSupport.strictFlagsCheck(
         request -> {
           try {
@@ -88,21 +90,21 @@ public final class ScalacCheckTest {
         "toString");
   }
 
-  private static void clean(Path dir) throws IOException {
-    Path a = write(dir, "clean/A.scala", "object A { def f: Int = 1 }\n");
-    String log = check(List.of("source=" + a));
+  private static void clean(final Path dir) throws IOException {
+    final Path source = write(dir, "clean/A.scala", "object A { def f: Int = 1 }\n");
+    final String log = check(List.of("source=" + source));
     expect(log.contains("\"exit\":0"), "clean exits 0", log);
     expect(log.contains("\"diagnostics\":[]"), "clean has no diagnostics", log);
   }
 
   private static void typeError() throws IOException {
     // A tab and a non-BMP character (two UTF-16 units) precede the error on line 2.
-    Path a =
+    final Path source =
         write(
             Path.of(""),
             "scalac_err/B.scala",
             "object B {\n\tval s = \"😀\"; val n: Int = \"s\"\n}\n");
-    String log = check(List.of("source=" + a));
+    final String log = check(List.of("source=" + source));
     expect(log.contains("\"exit\":1"), "error exits 1", log);
     expect(log.contains("\"file\":\"scalac_err/B.scala\""), "file is relative to the cwd", log);
     expect(log.contains("\"line\":2,\"column\":29"), "UTF-16 column, tab not expanded", log);
@@ -115,68 +117,74 @@ public final class ScalacCheckTest {
         log);
   }
 
+  /** The deprecated. */
   private static final String DEPRECATED =
       "object D {\n  @deprecated(\"no\", \"1\") def old: Int = 1\n  def g: Int = old\n}\n";
 
-  private static void deprecation(Path dir) throws IOException {
-    Path a = write(dir, "deprecation/D.scala", DEPRECATED);
-    String log = check(List.of("source=" + a, "scalacopt=-deprecation"));
+  private static void deprecation(final Path dir) throws IOException {
+    final Path source = write(dir, "deprecation/D.scala", DEPRECATED);
+    final String log = check(List.of("source=" + source, "scalacopt=-deprecation"));
     expect(log.contains("\"exit\":0"), "warnings do not fail", log);
     expect(log.contains("\"severity\":\"warning\""), "deprecation warning", log);
     expect(log.contains("\"line\":3"), "warning line", log);
   }
 
-  private static void werror(Path dir) throws IOException {
-    Path a = write(dir, "werror/D.scala", DEPRECATED);
-    String log = check(List.of("source=" + a, "scalacopt=-deprecation", "scalacopt=-Werror"));
+  private static void werror(final Path dir) throws IOException {
+    final Path source = write(dir, "werror/D.scala", DEPRECATED);
+    final String log =
+        check(List.of("source=" + source, "scalacopt=-deprecation", "scalacopt=-Werror"));
     expect(log.contains("\"exit\":1"), "werror exits 1", log);
     expect(log.contains("\"severity\":\"warning\""), "warning kept", log);
     expect(log.contains("\"code\":\"" + ScalacCheck.WERROR_CODE + "\""), "werror sentinel", log);
   }
 
-  private static final String UNUSED =
+  /** The unused. */
+  private static final String UNUSED_SOURCE =
       "import scala.collection.mutable\nobject U {\n  private val n: Int = 1\n"
           + "  def f: Int = 2\n}\n";
 
-  private static void unused(Path dir) throws IOException {
-    Path a = write(dir, "unused/U.scala", UNUSED);
-    String log = check(List.of("source=" + a, "scalacopt=-Wunused:_"));
+  private static void unused(final Path dir) throws IOException {
+    final Path source = write(dir, "unused/U.scala", UNUSED_SOURCE);
+    final String log = check(List.of("source=" + source, "scalacopt=-Wunused:_"));
     expect(log.contains("\"exit\":0"), "unused code does not fail", log);
-    String warning = "\"severity\":\"warning\"";
+    final String warning = "\"severity\":\"warning\"";
     expect(occurrences(log, warning) == 2, "one import and one private val", log);
     expect(log.contains("Unused import"), "unused import reported", log);
     expect(log.contains("is never used"), "unused private val reported", log);
   }
 
-  private static void unusedOverridesInfo(Path dir) throws IOException {
-    Path a = write(dir, "unused_info/U.scala", UNUSED);
-    String log =
+  private static void unusedOverridesInfo(final Path dir) throws IOException {
+    final Path source = write(dir, "unused_info/U.scala", UNUSED_SOURCE);
+    final String log =
         check(
             List.of(
-                "source=" + a,
+                "source=" + source,
                 "scalacopt=-Wunused:_",
                 "scalacopt=-Wconf:cat=unused:info",
                 "scalacopt=-Wconf:cat=unused:w"));
     expect(occurrences(log, "\"severity\":\"warning\"") == 2, "last -Wconf keeps warnings", log);
   }
 
-  private static final List<String> GUARDS =
+  /** The guards. */
+  private static final List<String> GUARD_SOURCES =
       List.of(
           "scalacopt=-Wvalue-discard",
           "scalacopt=-Wnonunit-statement",
           "scalacopt=-Xlint:missing-interpolator,nonlocal-return",
           "scalacopt=-Werror");
 
-  private static void guard(Path dir, String name, String body, String message) throws IOException {
-    Path a = write(dir, "guards/" + name + ".scala", body);
-    List<String> request = new ArrayList<>(GUARDS);
-    request.add("source=" + a);
-    String log = check(request);
+  private static void guard(
+      final Path dir, final String name, final String body, final String message)
+      throws IOException {
+    final Path source = write(dir, "guards/" + name + ".scala", body);
+    final List<String> request = new ArrayList<>(GUARD_SOURCES);
+    request.add("source=" + source);
+    final String log = check(request);
     expect(log.contains("\"exit\":1"), name + " fails under -Werror", log);
     expect(log.contains(message), name + " reported", log);
   }
 
-  private static void guards(Path dir) throws IOException {
+  private static void guards(final Path dir) throws IOException {
     guard(
         dir,
         "Discard",
@@ -203,18 +211,18 @@ public final class ScalacCheckTest {
         "return statement uses an exception");
   }
 
-  private static void srcjar(Path dir) throws IOException {
-    Path jar = writeSrcjar(dir, "pkg/G.scala", "object G { val n: Int = \"s\" }\n");
-    String log = check(List.of("srcjar=" + jar));
+  private static void srcjar(final Path dir) throws IOException {
+    final Path jar = writeSrcjar(dir, "pkg/G.scala", "object G { val n: Int = \"s\" }\n");
+    final String log = check(List.of("srcjar=" + jar));
     expect(log.contains("\"exit\":1"), "srcjar error exits 1", log);
     expect(log.contains("gen.srcjar!/pkg/G.scala"), "srcjar entry named stably", log);
   }
 
-  private static void javaSource(Path dir) throws IOException {
-    Path j =
+  private static void javaSource(final Path dir) throws IOException {
+    final Path javaSource =
         write(dir, "mixed/J.java", "public class J { public static int one() { return 1; } }\n");
-    Path s = write(dir, "mixed/S.scala", "object S { def f: Int = J.one() }\n");
-    String log = check(List.of("source=" + s, "source=" + j));
+    final Path scalaSource = write(dir, "mixed/S.scala", "object S { def f: Int = J.one() }\n");
+    final String log = check(List.of("source=" + scalaSource, "source=" + javaSource));
     expect(log.contains("\"exit\":0"), "java symbols resolve without a false error", log);
   }
 
@@ -227,12 +235,12 @@ public final class ScalacCheckTest {
     throw new AssertionError("a malformed request line must fail");
   }
 
-  private static Entry entry(String severity, String code) {
+  private static Entry entry(final String severity, final String code) {
     return new Entry("", 0, 0, severity, code, "m");
   }
 
   private static void settleDropsDepOnlyWerror() {
-    List<Entry> entries = new ArrayList<>();
+    final List<Entry> entries = new ArrayList<>();
     entries.add(entry("warning", ScalacCheck.UNUSED_DEP_CODE));
     entries.add(entry("error", ScalacCheck.WERROR_CODE));
     expect(ScalacCheck.settle(entries) == 0, "dep-only warnings exit 0", "");
@@ -240,7 +248,7 @@ public final class ScalacCheckTest {
   }
 
   private static void missingDepWarningHasItsOwnCode() {
-    String message =
+    final String message =
         "Target '//p:dep' is used but isn't explicitly declared, please add it to the deps.";
     expect(
         ScalacCheck.codeOf("warning", "", message).equals(ScalacCheck.MISSING_DEP_CODE),
@@ -250,14 +258,14 @@ public final class ScalacCheckTest {
         ScalacCheck.codeOf("warning", "A.scala", message).equals(ScalacCheck.MISSING_DEP_CODE),
         "positioned missing dep code",
         "");
-    List<Entry> entries = new ArrayList<>();
+    final List<Entry> entries = new ArrayList<>();
     entries.add(entry("warning", ScalacCheck.MISSING_DEP_CODE));
     entries.add(entry("error", ScalacCheck.WERROR_CODE));
     expect(ScalacCheck.settle(entries) == 0, "missing dep only warnings exit 0", "");
   }
 
   private static void settleKeepsMixedWerror() {
-    List<Entry> entries = new ArrayList<>();
+    final List<Entry> entries = new ArrayList<>();
     entries.add(entry("warning", ScalacCheck.UNUSED_DEP_CODE));
     entries.add(entry("warning", ScalacCheck.GENERIC_CODE));
     entries.add(entry("error", ScalacCheck.WERROR_CODE));
@@ -265,10 +273,10 @@ public final class ScalacCheckTest {
     expect(entries.size() == 3, "werror entry is kept", "");
   }
 
-  private static void analyzerKeyIsAccepted(Path dir) throws IOException {
-    Path a = write(dir, "analyzer/A.scala", "object A { def f: Int = 1 }\n");
+  private static void analyzerKeyIsAccepted(final Path dir) throws IOException {
+    final Path source = write(dir, "analyzer/A.scala", "object A { def f: Int = 1 }\n");
     try {
-      check(List.of("source=" + a, "analyzer=" + dir.resolve("missing.jar")));
+      check(List.of("source=" + source, "analyzer=" + dir.resolve("missing.jar")));
     } catch (IOException err) {
       expect(
           !String.valueOf(err.getMessage()).contains("unknown request key"),
@@ -278,10 +286,10 @@ public final class ScalacCheckTest {
   }
 
   private static void directOptionsPairJarsWithTargets() throws IOException {
-    List<String> options =
+    final List<String> options =
         ScalacCheck.directOptions(
             List.of("a/x.jar\t//a:x", "a/y.jar\t//a:x", "b/z\\;1.jar\t//b:z\\;1"));
-    String log = String.join("\n", options);
+    final String log = String.join("\n", options);
     expect(
         options.equals(
             List.of(
@@ -297,10 +305,10 @@ public final class ScalacCheckTest {
     }
   }
 
-  private static void directWithoutAnalyzerFails(Path dir) throws IOException {
-    Path a = write(dir, "direct/A.scala", "object A { def f: Int = 1 }\n");
+  private static void directWithoutAnalyzerFails(final Path dir) throws IOException {
+    final Path source = write(dir, "direct/A.scala", "object A { def f: Int = 1 }\n");
     try {
-      check(List.of("source=" + a, "direct=a/x.jar\t//a:x"));
+      check(List.of("source=" + source, "direct=a/x.jar\t//a:x"));
       expect(false, "direct= without analyzer= fails", "");
     } catch (IOException err) {
       expect(err.getMessage().contains("no analyzer="), "direct= without analyzer= message", "");

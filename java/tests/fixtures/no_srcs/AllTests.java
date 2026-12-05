@@ -5,9 +5,11 @@ import static org.junit.Assert.assertEquals;
 
 import org.junit.Test;
 
+/** The AllTests fixture. */
 public class AllTests {
+  /** Test case: test answer. */
   @Test
-  public void testAnswer() {
+  public void answer() {
     assertEquals(42, Impl.answer());
   }
 }

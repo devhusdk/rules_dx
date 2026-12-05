@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
@@ -27,7 +28,8 @@ public final class JavacCheck {
 
   private JavacCheck() {}
 
-  private static final Set<String> JAVABUILDER_IGNORED_WARNINGS =
+  /** The javabuilder ignored warnings. */
+  private static final Set<String> IGNORED_WARNINGS =
       Set.of(
           "compiler.warn.proc.unmatched.processor.options",
           "compiler.warn.big.major.version",
@@ -37,6 +39,7 @@ public final class JavacCheck {
           "compiler.warn.annotation.method.not.found",
           "compiler.warn.annotation.method.not.found.reason");
 
+  /** The werror code. */
   private static final String WERROR_CODE = "compiler.err.warnings.and.werror";
 
   /**
@@ -48,24 +51,24 @@ public final class JavacCheck {
    * -proc:none}. Each {@code errorprone} value is a file with one Error Prone flag per line; the
    * plugin itself must be on the {@code processorpath}.
    */
-  public static String check(List<String> request) throws IOException {
-    List<String> sources = new ArrayList<>();
-    List<String> srcjars = new ArrayList<>();
-    List<String> classpath = new ArrayList<>();
-    List<String> bootclasspath = new ArrayList<>();
-    List<String> processorpath = new ArrayList<>();
-    List<String> processors = new ArrayList<>();
-    List<String> options = new ArrayList<>();
-    List<String> errorProne = new ArrayList<>();
-    for (String line : request) {
+  public static String check(final List<String> request) throws IOException {
+    final List<String> sources = new ArrayList<>();
+    final List<String> srcjars = new ArrayList<>();
+    final List<String> classpath = new ArrayList<>();
+    final List<String> bootclasspath = new ArrayList<>();
+    final List<String> processorpath = new ArrayList<>();
+    final List<String> processors = new ArrayList<>();
+    final List<String> options = new ArrayList<>();
+    final List<String> errorProne = new ArrayList<>();
+    for (final String line : request) {
       if (line.isEmpty()) {
         continue;
       }
-      int split = line.indexOf('=');
+      final int split = line.indexOf('=');
       if (split < 0) {
         throw new IOException("malformed request line: " + line);
       }
-      String value = line.substring(split + 1);
+      final String value = line.substring(split + 1);
       switch (line.substring(0, split)) {
         case "source":
           sources.add(value);
@@ -95,28 +98,29 @@ public final class JavacCheck {
           throw new IOException("unknown request key: " + line.substring(0, split));
       }
     }
-    JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+    final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     if (compiler == null) {
       throw new IOException("the running JVM has no system java compiler");
     }
-    Path work = Files.createTempDirectory("javac_check");
+    final Path work = Files.createTempDirectory("javac_check");
     try {
-      Path classes = Files.createDirectory(work.resolve("classes"));
-      List<String> inputs = new ArrayList<>(sources);
-      Map<String, String> names = new LinkedHashMap<>();
+      final Path classes = Files.createDirectory(work.resolve("classes"));
+      final List<String> inputs = new ArrayList<>(sources);
+      final Map<String, String> names = new LinkedHashMap<>();
       int index = 0;
-      for (String srcjar : srcjars) {
+      for (final String srcjar : srcjars) {
         inputs.addAll(
             Diagnostics.extract(
                 srcjar, Files.createDirectory(work.resolve("srcjar" + index)), names, ".java"));
         index++;
       }
-      boolean werror = options.removeIf("-Werror"::equals);
+      final boolean werror = options.removeIf("-Werror"::equals);
       // -Xep flags are plugin arguments, not javac options; they follow the config flags so a
       // consumer's own -Xep:Check:OFF wins.
-      List<String> consumerFlags = options.stream().filter(o -> o.startsWith("-Xep")).toList();
+      final List<String> consumerFlags =
+          options.stream().filter(o -> o.startsWith("-Xep")).toList();
       options.removeAll(consumerFlags);
-      List<String> args = new ArrayList<>(options);
+      final List<String> args = new ArrayList<>(options);
       args.addAll(
           List.of(
               "-XDshould-stop.ifError=FLOW",
@@ -140,28 +144,28 @@ public final class JavacCheck {
       }
       if (!errorProne.isEmpty()) {
         args.add("-XDcompilePolicy=simple");
-        List<String> flags = new ArrayList<>(errorProne);
+        final List<String> flags = new ArrayList<>(errorProne);
         flags.addAll(consumerFlags);
         args.add("-Xplugin:ErrorProne " + String.join(" ", flags));
       }
-      DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
+      final DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
       int exit;
       try (StandardJavaFileManager files =
           compiler.getStandardFileManager(collector, Locale.ROOT, StandardCharsets.UTF_8)) {
         if (!bootclasspath.isEmpty()) {
           // The -bootclasspath flag is rejected with -source/-target 9+; JavaBuilder sets the
           // location on the file manager instead.
-          List<Path> boot = new ArrayList<>();
-          for (String entry : bootclasspath) {
+          final List<Path> boot = new ArrayList<>();
+          for (final String entry : bootclasspath) {
             boot.add(Path.of(entry));
           }
           files.setLocationFromPaths(StandardLocation.PLATFORM_CLASS_PATH, boot);
         }
-        List<File> units = new ArrayList<>();
-        for (String input : inputs) {
+        final List<File> units = new ArrayList<>();
+        for (final String input : inputs) {
           units.add(new File(input));
         }
-        boolean ok =
+        final boolean succeeded =
             compiler
                 .getTask(
                     new StringWriter(),
@@ -171,15 +175,15 @@ public final class JavacCheck {
                     null,
                     files.getJavaFileObjectsFromFiles(units))
                 .call();
-        exit = ok ? 0 : 1;
+        exit = succeeded ? 0 : 1;
       }
-      List<Entry> entries = new ArrayList<>();
-      for (Diagnostic<? extends JavaFileObject> d : collector.getDiagnostics()) {
-        if (!JAVABUILDER_IGNORED_WARNINGS.contains(d.getCode())) {
+      final List<Entry> entries = new ArrayList<>();
+      for (final Diagnostic<? extends JavaFileObject> d : collector.getDiagnostics()) {
+        if (!IGNORED_WARNINGS.contains(d.getCode())) {
           entries.add(entry(d, names));
         }
       }
-      if (werror && entries.stream().anyMatch(e -> "warning".equals(e.severity()))) {
+      if (werror && entries.stream().anyMatch(e -> Objects.equals(e.severity(), "warning"))) {
         entries.add(
             new Entry("", 0, 0, "error", WERROR_CODE, "warnings found and -Werror specified"));
         exit = 1;
@@ -191,16 +195,17 @@ public final class JavacCheck {
     }
   }
 
-  private static List<String> flagLines(Path file) throws IOException {
+  private static List<String> flagLines(final Path file) throws IOException {
     return Files.readAllLines(file, StandardCharsets.UTF_8).stream()
         .map(String::strip)
         .filter(flag -> !flag.isEmpty())
         .toList();
   }
 
-  private static Entry entry(Diagnostic<? extends JavaFileObject> d, Map<String, String> names) {
-    String severity;
-    switch (d.getKind()) {
+  private static Entry entry(
+      final Diagnostic<? extends JavaFileObject> diagnostic, final Map<String, String> names) {
+    final String severity;
+    switch (diagnostic.getKind()) {
       case ERROR:
         severity = "error";
         break;
@@ -212,14 +217,15 @@ public final class JavacCheck {
         severity = "note";
         break;
     }
-    JavaFileObject source = d.getSource();
-    boolean located = source != null && d.getLineNumber() > 0 && d.getColumnNumber() > 0;
+    final JavaFileObject source = diagnostic.getSource();
+    final boolean located =
+        source != null && diagnostic.getLineNumber() > 0 && diagnostic.getColumnNumber() > 0;
     return new Entry(
         source == null ? "" : names.getOrDefault(source.getName(), source.getName()),
-        located ? d.getLineNumber() : 0,
-        located ? d.getColumnNumber() : 0,
+        located ? diagnostic.getLineNumber() : 0,
+        located ? diagnostic.getColumnNumber() : 0,
         severity,
-        String.valueOf(d.getCode()),
-        Diagnostics.stable(d.getMessage(Locale.ROOT), names));
+        String.valueOf(diagnostic.getCode()),
+        Diagnostics.stable(diagnostic.getMessage(Locale.ROOT), names));
   }
 }

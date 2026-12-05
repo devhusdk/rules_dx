@@ -24,8 +24,9 @@ import javax.tools.ToolProvider;
 public final class JavacCheckTest {
   private JavacCheckTest() {}
 
+  /** Runs the program. */
   public static void main(String[] args) throws Exception {
-    Path dir = Files.createTempDirectory("javac_check_test");
+    final Path dir = Files.createTempDirectory("javac_check_test");
     clean(dir);
     strictFlags(dir);
     typeError(dir);
@@ -42,7 +43,7 @@ public final class JavacCheckTest {
     System.out.println("ok");
   }
 
-  private static void strictFlags(Path dir) throws IOException {
+  private static void strictFlags(final Path dir) throws IOException {
     CheckTestSupport.strictFlagsCheck(
         request -> {
           try {
@@ -59,11 +60,11 @@ public final class JavacCheckTest {
         "compiler.warn.raw.class.use");
   }
 
-  private static String errorProneCheck(Path source, boolean werror, List<String> javacopts)
-      throws IOException {
-    List<String> request = new ArrayList<>();
+  private static String errorProneCheck(
+      final Path source, final boolean werror, final List<String> javacopts) throws IOException {
+    final List<String> request = new ArrayList<>();
     request.add("source=" + source);
-    for (String option : javacopts) {
+    for (final String option : javacopts) {
       request.add("javacopt=" + option);
     }
     request.add("processorpath=" + runfile("ERROR_PRONE_JAR"));
@@ -75,13 +76,13 @@ public final class JavacCheckTest {
     return JavacCheck.check(request);
   }
 
-  private static String runfile(String variable) {
+  private static String runfile(final String variable) {
     return Path.of(System.getenv("TEST_SRCDIR"), System.getenv(variable)).toString();
   }
 
   /** Error Prone: the shipped config fails real bugs and warning-level checks. */
-  private static void errorProne(Path dir) throws Exception {
-    Path clean =
+  private static void errorProne(final Path dir) throws Exception {
+    final Path clean =
         write(
             dir,
             "ep_clean/p/Clean.java",
@@ -89,12 +90,12 @@ public final class JavacCheckTest {
     String log = errorProneCheck(clean, true, List.of());
     expect(log.contains("\"exit\":0"), "Error Prone accepts clean code", log);
     expect(log.contains("\"diagnostics\":[]"), "Error Prone is silent on clean code", log);
-    String[][] cases = {
+    final String[][] cases = {
       {"bug", "void f() {\n    \"s\".trim();\n  }", "ReturnValueIgnored"},
       {"style", "void f(boolean b) {\n    if (b) return;\n  }", "MissingBraces"},
     };
-    for (String[] row : cases) {
-      Path source =
+    for (final String[] row : cases) {
+      final Path source =
           write(
               dir,
               "ep_" + row[0] + "/p/Dirty.java",
@@ -105,8 +106,8 @@ public final class JavacCheckTest {
     }
   }
 
-  private static void errorProneConsumerFlags(Path dir) throws IOException {
-    Path style =
+  private static void errorProneConsumerFlags(final Path dir) throws IOException {
+    final Path style =
         write(
             dir,
             "ep_off/p/Style.java",
@@ -118,8 +119,8 @@ public final class JavacCheckTest {
   }
 
   /** A dataflow-based check needs the dataflow jar on the processor path or javac crashes. */
-  private static void errorProneDataflowCheck(Path dir) throws IOException {
-    Path nulls =
+  private static void errorProneDataflowCheck(final Path dir) throws IOException {
+    final Path nulls =
         write(
             dir,
             "ep_dataflow/p/Nulls.java",
@@ -133,37 +134,37 @@ public final class JavacCheckTest {
                 + "    return s;\n"
                 + "  }\n"
                 + "}\n");
-    String log = errorProneCheck(nulls, false, List.of("-Xep:ReturnMissingNullable:WARN"));
+    final String log = errorProneCheck(nulls, false, List.of("-Xep:ReturnMissingNullable:WARN"));
     expect(!log.contains("error.prone.crash"), "dataflow checks do not crash javac", log);
     expect(log.contains("\"exit\":1"), "the dataflow finding fails the build", log);
     expect(log.contains("DereferenceWithNullBranch"), "the dataflow check reports", log);
   }
 
   /** An old Guava on a consumer's processor path must not shadow the one Error Prone brings. */
-  private static void errorProneBeforeConsumerProcessors(Path dir) throws IOException {
-    Path stub =
+  private static void errorProneBeforeConsumerProcessors(final Path dir) throws IOException {
+    final Path stub =
         write(
             dir,
             "old_guava/com/google/common/collect/ImmutableList.java",
             "package com.google.common.collect;\npublic final class ImmutableList {}\n");
-    Path classes = Files.createDirectories(dir.resolve("old_guava_classes"));
-    int status =
+    final Path classes = Files.createDirectories(dir.resolve("old_guava_classes"));
+    final int status =
         ToolProvider.getSystemJavaCompiler()
             .run(null, null, null, "-d", classes.toString(), stub.toString());
     expect(status == 0, "the stub Guava compiles", String.valueOf(status));
-    Path jar = dir.resolve("old_guava.jar");
+    final Path jar = dir.resolve("old_guava.jar");
     try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
       out.putNextEntry(new JarEntry("com/google/common/collect/ImmutableList.class"));
       out.write(
           Files.readAllBytes(classes.resolve("com/google/common/collect/ImmutableList.class")));
       out.closeEntry();
     }
-    Path clean =
+    final Path clean =
         write(
             dir,
             "ep_old/p/Clean.java",
             "package p;\nfinal class Clean {\n  int f() {\n    return 1;\n  }\n}\n");
-    String log =
+    final String log =
         JavacCheck.check(
             List.of(
                 "source=" + clean,
@@ -177,73 +178,74 @@ public final class JavacCheckTest {
 
   /** The config names every off-by-default check of the pinned Error Prone: enabled or excluded. */
   private static void errorProneConfigAccountsForEveryCheck() throws Exception {
-    Set<String> disabled = new TreeSet<>();
+    final Set<String> disabled = new TreeSet<>();
     try (URLClassLoader loader =
         new URLClassLoader(
             new URL[] {Path.of(runfile("ERROR_PRONE_JAR")).toUri().toURL()},
             ClassLoader.getPlatformClassLoader())) {
-      Class<?> suppliers =
+      final Class<?> suppliers =
           loader.loadClass("com.google.errorprone.scanner.BuiltInCheckerSuppliers");
-      for (Object info : (Iterable<?>) suppliers.getField("DISABLED_CHECKS").get(null)) {
+      for (final Object info : (Iterable<?>) suppliers.getField("DISABLED_CHECKS").get(null)) {
         disabled.add((String) info.getClass().getMethod("canonicalName").invoke(info));
       }
     }
-    Set<String> enabled = new TreeSet<>();
-    for (String line : Files.readAllLines(Path.of(runfile("ERROR_PRONE_CONFIG")))) {
-      Matcher flag = Pattern.compile("-Xep:(\\w+):WARN").matcher(line);
+    final Set<String> enabled = new TreeSet<>();
+    for (final String line : Files.readAllLines(Path.of(runfile("ERROR_PRONE_CONFIG")))) {
+      final Matcher flag = Pattern.compile("-Xep:(\\w+):WARN").matcher(line);
       if (flag.matches()) {
         enabled.add(flag.group(1));
       }
     }
-    Set<String> excluded = new TreeSet<>();
-    for (String line : Files.readAllLines(Path.of(runfile("ERROR_PRONE_EXCLUDED")))) {
-      int colon = line.indexOf(": ");
+    final Set<String> excluded = new TreeSet<>();
+    for (final String line : Files.readAllLines(Path.of(runfile("ERROR_PRONE_EXCLUDED")))) {
+      final int colon = line.indexOf(": ");
       expect(colon > 0 && line.length() > colon + 2, "an exclusion has a reason", line);
       excluded.add(line.substring(0, colon));
     }
-    Set<String> overlap = new TreeSet<>(enabled);
+    final Set<String> overlap = new TreeSet<>(enabled);
     overlap.retainAll(excluded);
     expect(overlap.isEmpty(), "no check is both enabled and excluded", overlap.toString());
-    Set<String> missing = new TreeSet<>(disabled);
+    final Set<String> missing = new TreeSet<>(disabled);
     missing.removeAll(enabled);
     missing.removeAll(excluded);
     expect(
         missing.isEmpty(), "every off-by-default check is enabled or excluded", missing.toString());
-    Set<String> unknown = new TreeSet<>(enabled);
+    final Set<String> unknown = new TreeSet<>(enabled);
     unknown.addAll(excluded);
     unknown.removeAll(disabled);
     expect(unknown.isEmpty(), "strict names only off-by-default checks", unknown.toString());
   }
 
-  private static void clean(Path dir) throws IOException {
-    Path a = write(dir, "clean/A.java", "class A { int f() { return 1; } }\n");
-    String log = JavacCheck.check(List.of("source=" + a));
+  private static void clean(final Path dir) throws IOException {
+    final Path source = write(dir, "clean/A.java", "class A { int f() { return 1; } }\n");
+    final String log = JavacCheck.check(List.of("source=" + source));
     expect(log.contains("\"exit\":0"), "clean exits 0", log);
     expect(log.contains("\"diagnostics\":[]"), "clean has no diagnostics", log);
   }
 
-  private static void typeError(Path dir) throws IOException {
-    Path a = write(dir, "err/B.java", "class B {\n  int f() { return \"s\"; }\n}\n");
-    String log = JavacCheck.check(List.of("source=" + a));
+  private static void typeError(final Path dir) throws IOException {
+    final Path source = write(dir, "err/B.java", "class B {\n  int f() { return \"s\"; }\n}\n");
+    final String log = JavacCheck.check(List.of("source=" + source));
     expect(log.contains("\"exit\":1"), "error exits 1", log);
     expect(log.contains("\"line\":2"), "error is on line 2", log);
     expect(log.contains("\"severity\":\"error\""), "severity error", log);
     expect(log.contains("compiler.err.prob.found.req"), "error code", log);
-    expect(log.contains(a.toString().replace('\\', '/')), "file is the path javac received", log);
+    expect(
+        log.contains(source.toString().replace('\\', '/')), "file is the path javac received", log);
   }
 
-  private static void werror(Path dir) throws IOException {
-    Path a =
+  private static void werror(final Path dir) throws IOException {
+    final Path source =
         write(dir, "werror/C.java", "import java.util.*;\nclass C { List l = new ArrayList(); }\n");
-    String log =
-        JavacCheck.check(List.of("source=" + a, "javacopt=-Xlint:all", "javacopt=-Werror"));
+    final String log =
+        JavacCheck.check(List.of("source=" + source, "javacopt=-Xlint:all", "javacopt=-Werror"));
     expect(log.contains("\"exit\":1"), "werror exits 1", log);
     expect(log.contains("\"severity\":\"warning\""), "warning kept", log);
     expect(log.contains("compiler.err.warnings.and.werror"), "unlocated werror error", log);
   }
 
-  private static void unmatchedProcessorOption(Path dir) throws IOException {
-    Path processor =
+  private static void unmatchedProcessorOption(final Path dir) throws IOException {
+    final Path processor =
         write(
             dir,
             "proc/src/p/Proc.java",
@@ -263,16 +265,16 @@ public final class JavacCheckTest {
                 + "    return false;\n"
                 + "  }\n"
                 + "}\n");
-    Path classes = Files.createDirectories(dir.resolve("proc/classes"));
-    int built =
+    final Path classes = Files.createDirectories(dir.resolve("proc/classes"));
+    final int built =
         ToolProvider.getSystemJavaCompiler()
             .run(null, null, null, "-d", classes.toString(), processor.toString());
     expect(built == 0, "the test processor compiles", "");
-    Path a = write(dir, "proc/F.java", "class F { int f() { return 1; } }\n");
-    String log =
+    final Path source = write(dir, "proc/F.java", "class F { int f() { return 1; } }\n");
+    final String log =
         JavacCheck.check(
             List.of(
-                "source=" + a,
+                "source=" + source,
                 "processorpath=" + classes,
                 "processor=p.Proc",
                 "javacopt=-Ap.option=",
@@ -282,12 +284,12 @@ public final class JavacCheckTest {
     expect(log.contains("\"diagnostics\":[]"), "an unused processor option is no finding", log);
   }
 
-  private static void sourceTarget(Path dir) throws IOException {
-    Path a = write(dir, "st/E.java", "class E { int f() { return 1; } }\n");
-    String log =
+  private static void sourceTarget(final Path dir) throws IOException {
+    final Path source = write(dir, "st/E.java", "class E { int f() { return 1; } }\n");
+    final String log =
         JavacCheck.check(
             List.of(
-                "source=" + a,
+                "source=" + source,
                 "javacopt=-source",
                 "javacopt=17",
                 "javacopt=-target",
@@ -295,25 +297,28 @@ public final class JavacCheckTest {
     expect(log.contains("\"exit\":0"), "-source/-target 17 exits 0", log);
   }
 
-  private static void srcjar(Path dir) throws IOException {
-    Path jar = writeSrcjar(dir, "p/D.java", "package p;\nclass D { void f() { missing(); } }\n");
-    String log = JavacCheck.check(List.of("srcjar=" + jar));
+  private static void srcjar(final Path dir) throws IOException {
+    final Path jar =
+        writeSrcjar(dir, "p/D.java", "package p;\nclass D { void f() { missing(); } }\n");
+    final String log = JavacCheck.check(List.of("srcjar=" + jar));
     expect(log.contains("\"exit\":1"), "srcjar error exits 1", log);
     expect(log.contains("compiler.err.cant.resolve.location.args"), "srcjar error seen", log);
     expect(log.contains("gen.srcjar!/p/D.java"), "stable srcjar name", log);
     expect(!log.contains("srcjar0"), "no temp path leaks", log);
     expect(log.equals(JavacCheck.check(List.of("srcjar=" + jar))), "srcjar deterministic", log);
-    Path tabs = write(dir, "tabs/T.java", "class T {\n\t\tint f() { return \"s\"; }\n}\n");
-    String tabLog = JavacCheck.check(List.of("source=" + tabs));
+    final Path tabs = write(dir, "tabs/T.java", "class T {\n\t\tint f() { return \"s\"; }\n}\n");
+    final String tabLog = JavacCheck.check(List.of("source=" + tabs));
     expect(tabLog.contains("\"column\":34"), "tab column is javac's expanded column", tabLog);
   }
 
-  private static void sorted(Path dir) throws IOException {
-    Path b = write(dir, "sorted/Z.java", "class Z { void f() { zz(); } }\n");
-    Path a = write(dir, "sorted/A.java", "class A { void f() { aa(); } }\n");
-    String log = JavacCheck.check(List.of("source=" + b, "source=" + a));
+  private static void sorted(final Path dir) throws IOException {
+    final Path zSource = write(dir, "sorted/Z.java", "class Z { void f() { zz(); } }\n");
+    final Path aSource = write(dir, "sorted/A.java", "class A { void f() { aa(); } }\n");
+    final String log = JavacCheck.check(List.of("source=" + zSource, "source=" + aSource));
     expect(log.indexOf("sorted/A.java") < log.indexOf("sorted/Z.java"), "sorted by file", log);
     expect(
-        log.equals(JavacCheck.check(List.of("source=" + a, "source=" + b))), "deterministic", log);
+        log.equals(JavacCheck.check(List.of("source=" + aSource, "source=" + zSource))),
+        "deterministic",
+        log);
   }
 }

@@ -18,13 +18,15 @@ import java.util.List;
  * <p>Each argument is the runfiles path of one compiler jar.
  */
 public final class KotlincCheckTest {
+  /** The compiler. */
   private static List<String> compiler = new ArrayList<>();
 
   private KotlincCheckTest() {}
 
-  public static void main(String[] args) throws IOException {
+  /** Runs the program. */
+  public static void main(final String[] args) throws IOException {
     compiler = compilerRequest(args, part -> part.endsWith("kotlin-stdlib.jar"));
-    Path dir = Files.createTempDirectory("kotlinc_check_test");
+    final Path dir = Files.createTempDirectory("kotlinc_check_test");
     clean(dir);
     strictFlags(dir);
     typeError();
@@ -34,11 +36,11 @@ public final class KotlincCheckTest {
     System.out.println("ok");
   }
 
-  private static String check(List<String> request) throws IOException {
+  private static String check(final List<String> request) throws IOException {
     return KotlincCheck.check(with(request, compiler));
   }
 
-  private static void strictFlags(Path dir) throws IOException {
+  private static void strictFlags(final Path dir) throws IOException {
     CheckTestSupport.strictFlagsCheck(
         KotlincCheckTest::checkUnchecked,
         "kotlincopt",
@@ -49,7 +51,7 @@ public final class KotlincCheckTest {
         "UNUSED_VARIABLE");
   }
 
-  private static String checkUnchecked(List<String> request) {
+  private static String checkUnchecked(final List<String> request) {
     try {
       return check(request);
     } catch (IOException err) {
@@ -57,16 +59,17 @@ public final class KotlincCheckTest {
     }
   }
 
-  private static void clean(Path dir) throws IOException {
-    Path a = write(dir, "clean/A.kt", "fun f(): Int = 1\n");
-    String log = check(List.of("source=" + a));
+  private static void clean(final Path dir) throws IOException {
+    final Path source = write(dir, "clean/A.kt", "fun f(): Int = 1\n");
+    final String log = check(List.of("source=" + source));
     expect(log.contains("\"exit\":0"), "clean exits 0", log);
     expect(log.contains("\"diagnostics\":[]"), "clean has no diagnostics", log);
   }
 
   private static void typeError() throws IOException {
-    Path a = write(Path.of(""), "kotlinc_err/B.kt", "fun f(): Int {\n\treturn \"s\"\n}\n");
-    String log = check(List.of("source=" + a));
+    final Path source =
+        write(Path.of(""), "kotlinc_err/B.kt", "fun f(): Int {\n\treturn \"s\"\n}\n");
+    final String log = check(List.of("source=" + source));
     expect(log.contains("\"exit\":1"), "error exits 1", log);
     expect(log.contains("\"file\":\"kotlinc_err/B.kt\""), "file is relative to the cwd", log);
     expect(log.contains("\"line\":2,\"column\":9"), "UTF-16 column, tab not expanded", log);
@@ -78,26 +81,27 @@ public final class KotlincCheckTest {
         log);
   }
 
-  private static void werror(Path dir) throws IOException {
-    Path a = write(dir, "werror/C.kt", "fun f(): Int { val a = 1 as Int; return a }\n");
-    String log = check(List.of("source=" + a, "kotlincopt=-Werror"));
+  private static void werror(final Path dir) throws IOException {
+    final Path source = write(dir, "werror/C.kt", "fun f(): Int { val a = 1 as Int; return a }\n");
+    final String log = check(List.of("source=" + source, "kotlincopt=-Werror"));
     expect(log.contains("\"exit\":1"), "werror exits 1", log);
     expect(log.contains("\"severity\":\"warning\""), "warning kept", log);
     expect(log.contains("\"code\":\"" + KotlincCheck.WERROR_CODE + "\""), "werror sentinel", log);
   }
 
-  private static void javaSource(Path dir) throws IOException {
-    Path j =
+  private static void javaSource(final Path dir) throws IOException {
+    final Path javaSource =
         write(dir, "mixed/J.java", "public class J { public static int one() { return 1; } }\n");
-    Path k = write(dir, "mixed/K.kt", "fun f(): Int = J.one()\n");
-    String log = check(List.of("source=" + k, "source=" + j));
+    final Path kotlinSource = write(dir, "mixed/K.kt", "fun f(): Int = J.one()\n");
+    final String log = check(List.of("source=" + kotlinSource, "source=" + javaSource));
     expect(log.contains("\"exit\":0"), "java symbols resolve without a false error", log);
   }
 
-  private static void friend(Path dir) throws IOException {
+  private static void friend(final Path dir) throws IOException {
     // A friend path is a class directory or jar. Without one, the internal member is an error.
-    Path a = write(dir, "friend/A.kt", "fun f(): Int = 1\n");
-    String log = check(List.of("source=" + a, "module=lib", "friend=" + dir.resolve("none.jar")));
+    final Path source = write(dir, "friend/A.kt", "fun f(): Int = 1\n");
+    final String log =
+        check(List.of("source=" + source, "module=lib", "friend=" + dir.resolve("none.jar")));
     expect(log.contains("\"exit\":0"), "module and friend flags are accepted", log);
   }
 }

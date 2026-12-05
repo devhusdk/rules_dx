@@ -11,7 +11,8 @@ import dx.quality.worker.Worker;
 public final class Main {
   private Main() {}
 
-  public static void main(String[] args) {
+  /** Runs the program. */
+  public static void main(final String[] args) {
     Worker.main("kotlinc_check", args, KotlincCheck::check);
   }
 }

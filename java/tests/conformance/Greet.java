@@ -1,9 +1,11 @@
 package conformance;
 
+/** The Greet fixture. */
 public final class Greet {
   private Greet() {}
 
-  public static String greet(String name) {
+  /** The greet method. */
+  public static String greet(final String name) {
     return "hello " + name;
   }
 }

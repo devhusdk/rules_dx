@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Shared entry point of the JVM check drivers, as a one-shot command or a Bazel persistent worker.
@@ -34,14 +35,16 @@ public final class Worker {
   /** One check run: the request lines without {@code output=}, returning the rendered log. */
   @FunctionalInterface
   public interface Check {
+    /** Handles run. */
     String run(List<String> request) throws IOException;
   }
 
+  /** Runs the program. */
   @SuppressWarnings("PMD.CloseResource") // System.out is the process's stream, never ours to close
-  public static void main(String name, String[] args, Check check) {
-    if (args.length == 1 && args[0].equals("--persistent_worker")) {
+  public static void main(final String name, final String[] args, final Check check) {
+    if (args.length == 1 && Objects.equals(args[0], "--persistent_worker")) {
       // stdout carries the protocol; anything a compiler prints there would corrupt it.
-      PrintStream protocol = System.out;
+      final PrintStream protocol = System.out;
       try {
         serve(name, System.in, protocol, check);
       } catch (IOException | RuntimeException err) {
@@ -63,32 +66,33 @@ public final class Worker {
 
   /** Answers work requests from {@code in} on {@code out} until {@code in} ends. */
   @SuppressWarnings("PMD.CloseResource") // the process streams are restored, not closed
-  public static void serve(String name, InputStream in, OutputStream out, Check check)
+  public static void serve(
+      final String name, final InputStream input, final OutputStream out, final Check check)
       throws IOException {
-    Reader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
-    PrintStream stdout = System.out;
-    PrintStream stderr = System.err;
+    final Reader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
+    final PrintStream stdout = System.out;
+    final PrintStream stderr = System.err;
     while (true) {
-      Object message = Json.read(reader);
+      final Object message = Json.read(reader);
       if (message == null) {
         return;
       }
       if (!(message instanceof Map<?, ?>)) {
         throw new IOException("work request is not a JSON object");
       }
-      Map<?, ?> request = (Map<?, ?>) message;
-      List<String> lines = new ArrayList<>();
-      Object arguments = request.get("arguments");
+      final Map<?, ?> request = (Map<?, ?>) message;
+      final List<String> lines = new ArrayList<>();
+      final Object arguments = request.get("arguments");
       if (arguments instanceof List<?>) {
-        for (Object argument : (List<?>) arguments) {
+        for (final Object argument : (List<?>) arguments) {
           lines.add(String.valueOf(argument));
         }
       }
       // JSON omits a zero requestId, as singleplex requests always have.
-      Object requestId = request.get("requestId");
-      long id = requestId instanceof Number ? ((Number) requestId).longValue() : 0;
-      ByteArrayOutputStream captured = new ByteArrayOutputStream();
-      PrintStream capture = new PrintStream(captured, true, StandardCharsets.UTF_8);
+      final Object requestId = request.get("requestId");
+      final long responseId = requestId instanceof Number ? ((Number) requestId).longValue() : 0;
+      final ByteArrayOutputStream captured = new ByteArrayOutputStream();
+      final PrintStream capture = new PrintStream(captured, true, StandardCharsets.UTF_8);
       int exit = 0;
       System.setOut(capture);
       System.setErr(capture);
@@ -102,23 +106,23 @@ public final class Worker {
         System.setErr(stderr);
       }
       capture.flush();
-      String response =
+      final String response =
           "{\"exitCode\":"
               + exit
               + ",\"output\":"
               + Json.quote(captured.toString(StandardCharsets.UTF_8))
               + ",\"requestId\":"
-              + id
+              + responseId
               + "}\n";
       out.write(response.getBytes(StandardCharsets.UTF_8));
       out.flush();
     }
   }
 
-  private static void handle(List<String> lines, Check check) throws IOException {
+  private static void handle(final List<String> lines, final Check check) throws IOException {
     String output = null;
-    List<String> request = new ArrayList<>();
-    for (String line : lines) {
+    final List<String> request = new ArrayList<>();
+    for (final String line : lines) {
       if (line.startsWith("output=")) {
         output = line.substring("output=".length());
       } else {

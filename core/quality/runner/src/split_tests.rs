@@ -252,7 +252,7 @@ fn parse_reports_the_captured_check() {
 }
 
 #[test]
-fn jsonnet_and_typst_tools_plan_and_parse_a_clean_check() {
+fn single_spawn_tools_plan_and_parse_a_clean_check() {
     let cases = [
         (
             Tool {
@@ -277,6 +277,14 @@ fn jsonnet_and_typst_tools_plan_and_parse_a_clean_check() {
                 id: "typstyle",
             },
             "format",
+        ),
+        (
+            Tool {
+                class: "xml",
+                file: "a.xml",
+                id: "xml_check",
+            },
+            "lint",
         ),
     ];
     for (tool, capability) in cases {

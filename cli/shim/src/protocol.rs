@@ -48,15 +48,19 @@ pub(crate) enum Route {
 /// A launch failure with the process exit code to report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaunchError {
-    pub(crate) code: i32,
-    message: String,
+    /// Process exit code to report.
+    pub code: i32,
+    /// Failure message.
+    pub message: String,
 }
 
 /// A supported host operating system and architecture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Platform {
-    pub(crate) arch: &'static str,
-    pub(crate) os: &'static str,
+    /// Architecture name.
+    pub arch: &'static str,
+    /// Operating system name.
+    pub os: &'static str,
 }
 
 impl LaunchError {

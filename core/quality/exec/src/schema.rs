@@ -5,7 +5,7 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 1;
+pub const SCHEMA_VERSION: u64 = 2;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
 /// An argv element that expands to the scratch paths of the files one spawn reads.
@@ -57,6 +57,8 @@ pub struct Fix {
 pub struct Stage {
     /// The check spawn.
     pub check: Command,
+    /// Command-line budget of one check spawn, or none when one spawn checks every file.
+    pub check_budget: Option<u64>,
     /// Workspace paths the stage checks, in request order.
     pub files: Vec<String>,
     /// The fix, when the stage rewrites files.
@@ -122,7 +124,7 @@ pub struct Capture {
     pub convergence: Convergence,
     /// Fix rounds run.
     pub rounds: u32,
-    /// Check spawns in run order: the initial checks of every stage, then the final ones when a fix changed a file.
+    /// Check spawns in run order, one per batch: the initial checks of every stage, then the final ones when a fix changed a file.
     pub runs: Vec<Run>,
 }
 
@@ -188,8 +190,14 @@ impl Stage {
     fn from_value(value: &Value) -> Result<Self, Malformed> {
         let doc = object(value, "stage")?;
         let fix = field(doc, "fix")?;
+        let budget = field(doc, "check_budget")?;
         Ok(Self {
             check: Command::from_value(field(doc, "check")?)?,
+            check_budget: if budget.is_null() {
+                None
+            } else {
+                Some(unsigned(budget, "check_budget")?)
+            },
             files: texts(field(doc, "files")?, "files")?,
             fix: if fix.is_null() {
                 None
@@ -207,6 +215,10 @@ impl Stage {
     fn to_value(&self) -> Value {
         document(vec![
             ("check", self.check.to_value()),
+            (
+                "check_budget",
+                self.check_budget.map_or(Value::Null, Value::from),
+            ),
             ("files", string_array(&self.files)),
             ("fix", self.fix.as_ref().map_or(Value::Null, Fix::to_value)),
             ("per_file_on_failure", Value::Bool(self.per_file_on_failure)),

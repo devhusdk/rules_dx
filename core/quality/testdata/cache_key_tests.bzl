@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/quality:bundles.bzl", "format", "lint")
-load(":all_languages.bzl", "real_format_aspect", "real_jsonnet_format_aspect", "real_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect")
+load(":all_languages.bzl", "real_format_aspect", "real_jsonnet_format_aspect", "real_lint_aspect", "real_text_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect")
 load(":test_configs.bzl", "TEST_CONFIGS")
 
 visibility("private")
@@ -10,6 +10,8 @@ visibility("private")
 _SHARED = {str(Label(flag)): value for flag, value in TEST_CONFIGS["shared"].items()}
 
 _TOML_TYPECHECK = dict(_SHARED, **{str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:typecheck_toml_policy"))})
+
+_WORKSPACE = {str(Label(flag)): value for flag, value in TEST_CONFIGS["workspace"].items()}
 
 _VOLATILE = ["/home/", "/Users/", "/tmp/", "/var/", "execroot", "sandbox"]
 
@@ -97,6 +99,13 @@ quality_exec_key_family_test = analysistest.make(
     attrs = {"plans": attr.int(mandatory = True)},
     extra_target_under_test_aspects = [real_jsonnet_format_aspect, real_typst_format_aspect],
     config_settings = _SHARED,
+)
+
+quality_exec_key_workspace_test = analysistest.make(
+    _exec_key_impl,
+    attrs = {"plans": attr.int(mandatory = True)},
+    extra_target_under_test_aspects = [real_format_aspect, real_lint_aspect, real_text_lint_aspect],
+    config_settings = _WORKSPACE,
 )
 
 def _runner_only_impl(ctx):

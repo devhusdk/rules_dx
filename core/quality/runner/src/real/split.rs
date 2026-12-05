@@ -1,3 +1,4 @@
+use super::native::buildifier_check_invocation;
 use super::real_fix::split_fix;
 use super::web::taplo_check_invocation;
 use super::{
@@ -11,29 +12,46 @@ use std::path::Path;
 
 struct SplitCheck {
     id: &'static str,
-    invocation: fn(&Path, &str, &[&Path], Option<&Path>) -> Invocation,
+    invocation: fn(&RealTool, &str, &[&Path], Option<&Path>) -> Invocation,
     per_file_on_failure: fn(&str) -> bool,
 }
 
 const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
+        id: "buildifier",
+        invocation: |tool, _, refs, _| buildifier_check_invocation(tool, refs),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
         id: "jsonnet_lint",
-        invocation: |binary, _, refs, _| commands::jsonnet_lint_check(binary, refs),
+        invocation: |tool, _, refs, _| commands::jsonnet_lint_check(&tool.binary, refs),
         per_file_on_failure: |_| false,
     },
     SplitCheck {
         id: "jsonnetfmt",
-        invocation: |binary, _, refs, _| commands::jsonnetfmt_check(binary, refs),
+        invocation: |tool, _, refs, _| commands::jsonnetfmt_check(&tool.binary, refs),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        id: "keep_sorted",
+        invocation: |tool, _, refs, _| commands::keep_sorted_check(&tool.binary, refs),
         per_file_on_failure: |_| false,
     },
     SplitCheck {
         id: "taplo",
-        invocation: taplo_check_invocation,
+        invocation: |tool, capability, refs, config| {
+            taplo_check_invocation(&tool.binary, capability, refs, config)
+        },
         per_file_on_failure: |capability| capability == "format",
     },
     SplitCheck {
+        id: "typos",
+        invocation: |tool, _, refs, config| commands::typos_check(&tool.binary, refs, config),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
         id: "typstyle",
-        invocation: |binary, _, refs, _| commands::typstyle_check(binary, refs),
+        invocation: |tool, _, refs, _| commands::typstyle_check(&tool.binary, refs),
         per_file_on_failure: |_| false,
     },
 ];
@@ -65,6 +83,49 @@ impl Replay {
 
     pub(crate) fn new(runs: Vec<Run>) -> Self {
         Self { runs: runs.into() }
+    }
+
+    /// Splits `files` into the batches exec checked, read from the captured runs still to come, so the parser spawns what exec ran.
+    pub(crate) fn batches<'path>(
+        &self,
+        tool_id: &str,
+        scratch_root: &Path,
+        files: &[&'path Path],
+    ) -> Result<Vec<Vec<&'path Path>>, RunnerError> {
+        let root = text(tool_id, scratch_root.as_os_str())?;
+        let mut runs = self.runs.iter().filter(|run| !run.optional);
+        let mut rest = files;
+        let mut batches = Vec::new();
+        while !rest.is_empty() {
+            let run = runs.next().ok_or_else(|| {
+                execution(tool_id, "capture has no run for the remaining files".to_owned())
+            })?;
+            let mut taken = 0usize;
+            for file in rest {
+                if !run
+                    .args
+                    .contains(&tokenized(tool_id, root, file.as_os_str())?)
+                {
+                    break;
+                }
+                taken += 1;
+            }
+            let (batch, tail) = rest
+                .split_at_checked(taken)
+                .filter(|_| taken > 0)
+                .ok_or_else(|| {
+                    execution(
+                        tool_id,
+                        format!("capture run {:?} checks none of the next files", run.args),
+                    )
+                })?;
+            batches.push(batch.to_vec());
+            rest = tail;
+        }
+        if batches.is_empty() {
+            batches.push(Vec::new());
+        }
+        Ok(batches)
     }
 
     pub(crate) fn next(
@@ -195,7 +256,7 @@ fn split_stage_in(
     let root = text(tool_id, scratch.root().as_os_str())?;
     let config = backend.config_abs(tool_id, tool, scratch)?;
     let refs = [Path::new(FILES)];
-    let invocation = (check.invocation)(&tool.binary, capability, &refs, config.as_deref());
+    let invocation = (check.invocation)(tool, capability, &refs, config.as_deref());
     let fix = match split_fix(backend, tool_id, tool, capability, &refs, scratch)? {
         Some(planned) => {
             let mut fix = Fix::default();
@@ -207,6 +268,13 @@ fn split_stage_in(
         None => None,
     };
     let mut stage = Stage::default();
+    stage.check_budget = match commands::transport_for(tool_id) {
+        commands::ArgTransport::Batched => invocation
+            .argv
+            .first()
+            .map(|program| u64::try_from(commands::argv_budget(program)).unwrap_or(u64::MAX)),
+        commands::ArgTransport::Single => None,
+    };
     stage.check = planned_command(tool_id, tool, &invocation, root)?;
     stage.files = files;
     stage.fix = fix;

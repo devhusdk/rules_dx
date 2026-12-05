@@ -46,12 +46,13 @@ struct Session {
 impl Engine<'_> {
     fn batches(
         &self,
-        fix: &Fix,
+        command: &Command,
+        budget: u64,
         root: &str,
         files: &[String],
     ) -> Result<Vec<Vec<usize>>, ExecError> {
-        let budget = usize::try_from(fix.batch_budget).unwrap_or(usize::MAX);
-        let (head_bytes, head_units) = argv_units(&self.expand(&fix.command, root, &[])?);
+        let budget = usize::try_from(budget).unwrap_or(usize::MAX);
+        let (head_bytes, head_units) = argv_units(&self.expand(command, root, &[])?);
         let mut batches: Vec<Vec<usize>> = Vec::new();
         let mut current: Vec<usize> = Vec::new();
         let mut bytes = head_bytes;
@@ -103,14 +104,29 @@ impl Engine<'_> {
             let _staged = Self::write(&scratch, tool, &pair.0, &pair.1)?;
         }
         let root = utf8_root(&scratch)?.to_owned();
-        let (args, out) = self.spawn(tool, &stage.check, &scratch, &files)?;
-        let failing = out.code != Some(0i32);
-        runs.push(Self::record(args, &out, &root, false));
-        if stage.per_file_on_failure && files.len() >= 2 && failing {
-            for file in &files {
-                let (single, alone) =
-                    self.spawn(tool, &stage.check, &scratch, slice::from_ref(file))?;
-                runs.push(Self::record(single, &alone, &root, true));
+        let layout = match stage.check_budget {
+            Some(budget) => self.batches(&stage.check, budget, &root, &files)?,
+            None => vec![(0..files.len()).collect()],
+        };
+        for batch in layout {
+            let mut batch_files = Vec::with_capacity(batch.len());
+            for at in batch {
+                batch_files.push(
+                    files
+                        .get(at)
+                        .cloned()
+                        .ok_or_else(|| failed(tool, "check batch out of range"))?,
+                );
+            }
+            let (args, out) = self.spawn(tool, &stage.check, &scratch, &batch_files)?;
+            let failing = out.code != Some(0i32);
+            runs.push(Self::record(args, &out, &root, false));
+            if stage.per_file_on_failure && batch_files.len() >= 2 && failing {
+                for file in &batch_files {
+                    let (single, alone) =
+                        self.spawn(tool, &stage.check, &scratch, slice::from_ref(file))?;
+                    runs.push(Self::record(single, &alone, &root, true));
+                }
             }
         }
         scratch
@@ -206,7 +222,7 @@ impl Engine<'_> {
         }
         let root = utf8_root(&session.scratch)?.to_owned();
         let mut fixed = Texts::new();
-        for batch in self.batches(fix, &root, &absolute)? {
+        for batch in self.batches(&fix.command, fix.batch_budget, &root, &absolute)? {
             let mut batch_targets = Vec::with_capacity(batch.len());
             let mut batch_files = Vec::with_capacity(batch.len());
             for at in &batch {

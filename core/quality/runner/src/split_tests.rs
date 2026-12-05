@@ -20,6 +20,12 @@ struct Tool {
     id: &'static str,
 }
 
+const TYPOS: Tool = Tool {
+    class: "text",
+    file: "a.txt",
+    id: "typos",
+};
+
 const TAPLO: Tool = Tool {
     class: "toml",
     file: "a.toml",
@@ -52,6 +58,44 @@ fn tool_request(
     fs::write(&request, serde_json::to_vec(&doc).unwrap()).unwrap();
     fs::create_dir_all(root.join("scratch")).unwrap();
     (dir, root, request)
+}
+
+fn batched_fixture(tool: &Tool, capability: &str, files: &[(&str, &str)]) -> Fixture {
+    let (dir, root, request) = tool_request(tool, capability, "");
+    let mut doc: serde_json::Value = serde_json::from_slice(&fs::read(&request).unwrap()).unwrap();
+    let mut sources = Vec::new();
+    for &(rel, text) in files {
+        let source = root.join(rel);
+        fs::write(&source, text).unwrap();
+        sources.push(json!({"workspace": rel, "exec": source.to_str().unwrap()}));
+    }
+    doc["sources"] = json!(sources);
+    doc["stages"][0]["sources"] = json!(files.iter().map(|pair| pair.0).collect::<Vec<_>>());
+    fs::write(&request, serde_json::to_vec(&doc).unwrap()).unwrap();
+    let plan_path = root.join("plan.json");
+    plan(request.to_str().unwrap(), plan_path.to_str().unwrap()).unwrap();
+    Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    }
+}
+
+fn batch_args(fixture: &Fixture, rels: &[&str]) -> Vec<String> {
+    let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
+    let mut args = Vec::new();
+    for arg in planned.stages[0].check.argv.iter().skip(1) {
+        if arg == FILES {
+            args.extend(
+                rels.iter()
+                    .map(|rel| Path::new(SCRATCH).join(rel).to_str().unwrap().to_owned()),
+            );
+        } else {
+            args.push(arg.clone());
+        }
+    }
+    args
 }
 
 fn run(args: Vec<String>, code: i32, stderr: Vec<u8>) -> Run {
@@ -272,4 +316,71 @@ fn split_flags_name_what_is_missing() {
         super::plan_args(&["--bogus".to_owned()]),
         Err("unknown argument --bogus".to_owned())
     );
+}
+
+#[test]
+fn batched_tools_plan_a_check_budget() {
+    let budget = u64::try_from(quality_adapter::commands::ARGV_BATCH_BUDGET).unwrap();
+    for (id, class, file, capability) in [
+        ("buildifier", "starlark", "BUILD.bazel", "format"),
+        ("buildifier", "starlark", "BUILD.bazel", "lint"),
+        ("keep_sorted", "text", "a.txt", "lint"),
+        ("typos", "text", "a.txt", "lint"),
+    ] {
+        let tool = Tool { class, file, id };
+        let fixture = tool_fixture(&tool, capability, "x = 1\n");
+        let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
+        assert_eq!(planned.stages[0].check_budget, Some(budget), "{id}");
+        assert!(planned.stages[0].check.argv.contains(&FILES.to_owned()), "{id}");
+    }
+    let single = fixture("format", "a = 1\n");
+    let planned = Plan::from_json(&fs::read(&single.plan).unwrap()).unwrap();
+    assert_eq!(planned.stages[0].check_budget, None);
+}
+
+#[test]
+fn parse_replays_the_batches_exec_ran() {
+    let fixture = batched_fixture(&TYPOS, "lint", &[("a.txt", "the\n"), ("b.txt", "teh\n")]);
+    let staged = Path::new(SCRATCH).join("b.txt");
+    let typo = json!({
+        "type": "typo",
+        "path": staged.to_str().unwrap(),
+        "line_num": 1i32,
+        "byte_offset": 0i32,
+        "typo": "teh",
+        "corrections": ["the"],
+    });
+    let mut second = run(batch_args(&fixture, &["b.txt"]), 2i32, Vec::new());
+    second.stdout = format!("{typo}\n").into_bytes();
+    let mut split = capture(vec![
+        run(batch_args(&fixture, &["a.txt"]), 0i32, Vec::new()),
+        second,
+    ]);
+    split.convergence = Convergence::Stable;
+    split.rounds = 1;
+    let result = parsed(&fixture, &split).unwrap();
+    let paths: Vec<&str> = result
+        .initial_diagnostics
+        .iter()
+        .map(|found| found.path.as_str())
+        .collect();
+    assert_eq!(paths, vec!["b.txt"]);
+    let mut whole = capture(vec![run(
+        batch_args(&fixture, &["a.txt", "b.txt"]),
+        0i32,
+        Vec::new(),
+    )]);
+    whole.convergence = Convergence::Stable;
+    whole.rounds = 1;
+    assert_eq!(parsed(&fixture, &whole).unwrap().initial_diagnostics, Vec::new());
+}
+
+#[test]
+fn parse_rejects_a_batch_that_checks_none_of_the_files() {
+    let fixture = batched_fixture(&TYPOS, "lint", &[("a.txt", "the\n"), ("b.txt", "the\n")]);
+    let mut stray = capture(vec![run(batch_args(&fixture, &["c.txt"]), 0i32, Vec::new())]);
+    stray.convergence = Convergence::Stable;
+    stray.rounds = 1;
+    let error = parsed(&fixture, &stray).unwrap_err();
+    assert!(error.contains("checks none of the next files"), "{error}");
 }

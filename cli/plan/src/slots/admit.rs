@@ -328,7 +328,6 @@ mod tests {
             install_base: None,
             pid,
             rss_bytes: rss,
-            install_base: None,
             workspace: Some(PathBuf::from(workspace)),
             output_base: None,
             output_user_root: None,

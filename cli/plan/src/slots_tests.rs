@@ -2390,7 +2390,6 @@ fn server(pid: u32, workspace: &str, root: &str, base: &str) -> Server {
         install_base: None,
         pid,
         rss_bytes: 0,
-        install_base: None,
         workspace: Some(PathBuf::from(workspace)),
         output_base: Some(PathBuf::from(base)),
         output_user_root: Some(PathBuf::from(root)),

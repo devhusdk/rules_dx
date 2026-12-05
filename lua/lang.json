@@ -57,6 +57,17 @@
     "classes": [
       "lua"
     ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "selene",
+        "typos"
+      ],
+      "typecheck": [
+        "luals"
+      ]
+    },
     "file_extensions": [
       ".lua"
     ],

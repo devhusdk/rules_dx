@@ -36,6 +36,7 @@ workspace_policy(
         "//core/quality/configs/detekt:config",
         "//core/quality/configs/docstrfmt:config",
         "//core/quality/configs/elvis:config",
+        "//core/quality/configs/perlcritic:config",
         "//core/quality/configs/pmd:config",
         "//core/quality/configs/regal:config",
         "//core/quality/configs/roslyn:config",

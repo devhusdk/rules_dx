@@ -197,6 +197,15 @@
     "classes": [
       "perl"
     ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "perlcritic",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".pl",
       ".pm"

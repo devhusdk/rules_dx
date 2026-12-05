@@ -82,8 +82,9 @@ Import-Module Pester -RequiredVersion 5.7.1
 
 ### Formatting and linting
 
-The default policy runs only `typos` for the `powershell` family. To format
-and lint with `psscriptanalyzer`, list it in your `dx.toml`:
+The default policy formats and lints the `powershell` family with
+`psscriptanalyzer` and lints it with `typos`. To select the tools yourself,
+list them in your `dx.toml`:
 
 ```toml
 [families.powershell]

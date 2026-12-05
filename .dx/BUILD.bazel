@@ -264,6 +264,17 @@ dx_generated_policy(
             ],
             "typecheck": ["kotlinc"],
         },
+        "lua": {
+            "disabled": [
+                "audit",
+                "format",
+            ],
+            "lint": [
+                "selene",
+                "typos",
+            ],
+            "typecheck": ["luals"],
+        },
         "markdown": {
             "disabled": [
                 "audit",
@@ -313,13 +324,27 @@ dx_generated_policy(
             "lint": ["trivy_image_config"],
             "typecheck": ["container_structure_test"],
         },
-        "powershell": {
+        "perl": {
             "disabled": [
                 "audit",
                 "format",
                 "typecheck",
             ],
-            "lint": ["typos"],
+            "lint": [
+                "perlcritic",
+                "typos",
+            ],
+        },
+        "powershell": {
+            "disabled": [
+                "audit",
+                "typecheck",
+            ],
+            "format": ["psscriptanalyzer"],
+            "lint": [
+                "psscriptanalyzer",
+                "typos",
+            ],
         },
         "python": {
             "disabled": ["audit"],

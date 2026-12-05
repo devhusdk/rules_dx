@@ -68,8 +68,11 @@
     ],
     "defaults": {
       "audit": [],
-      "format": [],
+      "format": [
+        "psscriptanalyzer"
+      ],
       "lint": [
+        "psscriptanalyzer",
         "typos"
       ],
       "typecheck": []

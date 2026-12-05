@@ -293,11 +293,10 @@ consumer_policy_tests(
         },
         {
             "case": "default_powershell",
-            "absent_keys": [
-                "format-powershell",
-                "lint-powershell",
+            "expected_dx_results": [
+                "hello-real-format-powershell.pb",
+                "hello-real-lint-powershell.pb",
             ],
-            "expected_dx_results": [],
             "config": "default",
             "subject": "//powershell/tests/fixtures/hello:hello",
         },

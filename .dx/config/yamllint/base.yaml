@@ -1,3 +1,4 @@
+---
 rules:
   anchors:
     forbid-duplicated-anchors: true

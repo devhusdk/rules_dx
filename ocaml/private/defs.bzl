@@ -30,9 +30,9 @@ load("//core:fuzz_bench.bzl", "merge_tags", "split_test_kwargs", "with_default_s
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_warnings_as_errors", "dx_wrap_forward_kwargs")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load(":kwargs.bzl", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_link_kwargs", "ocaml_test_upstream_kwargs", "ocaml_upstream_tags", "ocaml_with_defaults", _OCAML_COMPATIBLE_WITH = "OCAML_COMPATIBLE_WITH")
+load(":kwargs.bzl", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_link_kwargs", "ocaml_test_upstream_kwargs", "ocaml_with_defaults", _OCAML_COMPATIBLE_WITH = "OCAML_COMPATIBLE_WITH")
 load(":providers.bzl", "OCamlCmtInfo", "WARNINGS_AS_ERRORS_OPTS", "bin_annot_opts", "cmt_entries", "warning_opts")
 
 OCAML_COMPATIBLE_WITH = _OCAML_COMPATIBLE_WITH
@@ -286,7 +286,7 @@ def owned_sources(*files):
 def _library_shape(name, upstream_rule, forward_rule, srcs, visibility, kwargs, forward_extra = {}):
     kwargs = ocaml_with_defaults(kwargs)
     upstream = dict(kwargs)
-    upstream["tags"] = ocaml_upstream_tags(kwargs.get("tags"))
+    upstream["tags"] = dx_upstream_tags(kwargs.get("tags"))
     upstream_rule(name = name + "_upstream", visibility = ["//visibility:private"], **upstream)
     forward_rule(name = name, upstream = ":" + name + "_upstream", srcs = srcs, visibility = visibility, **dict(dx_wrap_forward_kwargs(kwargs), **forward_extra))
 
@@ -318,7 +318,7 @@ def ocaml_binary(name, *, visibility = None, **kwargs):
     """Binary on the pinned ocamlrun, compatible only with the qualified OCaml cells."""
     kwargs = ocaml_with_defaults(kwargs)
     upstream = dx_binary_upstream_kwargs(ocaml_link_kwargs(kwargs), None)
-    upstream["tags"] = ocaml_upstream_tags(kwargs.get("tags"))
+    upstream["tags"] = dx_upstream_tags(kwargs.get("tags"))
     _ocaml_binary(name = name + "_upstream", **upstream)
     _ocaml_forward_binary(name = name, upstream = ":" + name + "_upstream", srcs = [], visibility = visibility, **dx_binary_forward_kwargs(kwargs))
 
@@ -329,7 +329,7 @@ def ocaml_test(name, *, visibility = None, **kwargs):
 def _test_shape(name, forward_rule, visibility, kwargs):
     kwargs = ocaml_with_defaults(kwargs)
     upstream = ocaml_test_upstream_kwargs(dx_test_upstream_kwargs(ocaml_link_kwargs(kwargs)))
-    upstream["tags"] = ocaml_upstream_tags(kwargs.get("tags"))
+    upstream["tags"] = dx_upstream_tags(kwargs.get("tags"))
     _ocaml_binary(name = name + "_upstream", testonly = True, **upstream)
     forward_rule(name = name, testonly = True, upstream = ":" + name + "_upstream", srcs = [], visibility = visibility, **dx_test_forward_kwargs(kwargs))
 
@@ -368,7 +368,7 @@ def ocaml_bench(name, *, main = None, deps = None, visibility = None, tags = Non
     _ocaml_benchmark_lib(
         name = name + "_dx_bench",
         testonly = True,
-        tags = ocaml_upstream_tags(tags),
+        tags = dx_upstream_tags(tags),
         visibility = ["//visibility:private"],
     )
     ocaml_module(

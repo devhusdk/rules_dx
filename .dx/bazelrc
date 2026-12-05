@@ -137,9 +137,6 @@ build:dx_build_release --compilation_mode=opt
 # The dx_build_release config also optimizes host tools.
 build:dx_build_release --host_compilation_mode=opt
 
-# The dx_dev_remote config builds unoptimized on remote executors.
-build:dx_dev_remote --compilation_mode=fastbuild
-
 # The dx_toolchain config builds toolchains unoptimized.
 build:dx_toolchain --compilation_mode=fastbuild
 
@@ -248,7 +245,6 @@ common --@rules_dx//config:tool_djlint=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_docstrfmt=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_elvis=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_erlfmt=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_eslint=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_fantomas=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_flatc=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_fsharplint=@rules_dx//config:off_tool

@@ -99,7 +99,6 @@ rust_test(
         "DX_HERMETIC_DX": "$(rootpath //dx/launch:dx)",
         "DX_HERMETIC_MANIFEST": "$(rootpath :cpp_rust_manifest)",
     },
-    tags = ["no-remote-exec"],
     target_compatible_with = MANIFEST_HOSTS,
     deps = all_crate_deps(
         package_name = "tools/testing/hermetic",

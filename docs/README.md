@@ -34,7 +34,6 @@ Read these in order:
 - [Adopting rules_dx without Bazel experience](adopting-without-bazel.md)
 - [Use a remote cache](remote-cache.md)
 - [Use your own C/C++ toolchain](own-cc-toolchain.md)
-- [Use remote execution](remote-execution.md)
 - [Use JetBrains IDEs and other editors](editors.md)
 - [Corporate proxy and custom CA](proxy-and-ca.md)
 - [GitHub CI](github-ci.md)

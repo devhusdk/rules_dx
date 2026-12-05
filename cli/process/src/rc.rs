@@ -17,7 +17,7 @@ use crate::{WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
 use core::mem;
 use dx_error::stdio;
 pub use sections::{
-    StartupPaths, explicit_rc_files, nested_bazel_selected, remote_execution, startup_output_paths,
+    StartupPaths, explicit_rc_files, nested_bazel_selected, startup_output_paths,
 };
 use std::env;
 use std::fs;

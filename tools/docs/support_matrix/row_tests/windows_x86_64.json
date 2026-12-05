@@ -22,8 +22,7 @@
   ],
   "//python/tests:python_init_adopt_test": [],
   "//qt/tests:qt_test": [
-    "block-network",
-    "no-remote-exec"
+    "block-network"
   ],
   "//rust/tests/fixtures/wasi_guest:wasi_guest_analysis_test": [],
   "//rust/tests/fixtures/wasi_guest:wasi_guest_test": [

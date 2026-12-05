@@ -122,7 +122,6 @@ rust_test(
     },
     tags = [
         "no-coverage",
-        "no-remote-exec",
     ],
     deps = [
         "//cli/test_scratch:dx_test_scratch",

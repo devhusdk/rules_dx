@@ -385,6 +385,7 @@ rust_test(
     rustc_env = {
         "DX_SEVERITY_GEN": "$(execpath :severity_gen)",
     },
+    shard_count = 4,
     tags = ["no-remote-exec"],
     deps = all_crate_deps(
         package_name = "core/quality/quality_adapter",

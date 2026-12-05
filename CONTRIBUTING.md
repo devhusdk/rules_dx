@@ -104,16 +104,24 @@ tools/dx run //tools/testing:locks -- --check
 
 ## Use the remote cache
 
-A remote cache lets Bazel reuse results that other machines already built. Export your BuildBuddy API key and add `--config=bb`:
+A remote cache lets Bazel reuse results that other machines already built. Export your BuildBuddy API key, and `tools/dx` reads the remote cache from then on:
 
 ```sh
 export BUILDBUDDY_API_KEY=<key>
+tools/dx test --affected
+```
+
+Outside CI, when `BUILDBUDDY_API_KEY` or `REMOTE_CACHE_HEADER` is set, `tools/dx` and `tools\dx.cmd` write `common --config=bb-ro` to `.dx/local/remote_cache.bazelrc`, which `.bazelrc` imports. The file holds no key. Without a key they delete it, so builds run without the remote cache. `--config=bb-ro` reads the cache without writing to it, and builds an action on this machine when the cache fails or does not answer.
+
+To write to the cache too, add `--config=bb`:
+
+```sh
 tools/dx test --affected -- --config=bb
 ```
 
 `--config=bb` reads the key from the environment through `tools/buildbuddy-credential-helper.sh` on Linux and macOS. Never put the key in `user.bazelrc` or any other rc file, and never pass `--announce_rc`.
 
-With a read-only key, Bazel warns on every build that it cannot upload results. Use `--config=bb-ro` instead.
+A cache hit needs the same action key as CI. `--remote_default_exec_properties`, which `--config=rbe` sets, is part of every action key, even for actions that run on this machine. Keep `--config=rbe` out of your `~/.bazelrc` defaults, or no action hits the cache.
 
 ## Work in a cloud container
 
@@ -125,18 +133,10 @@ Use these steps when you or an agent start from a fresh Linux checkout, such as 
    tools/dx --version
    ```
 
-   With a read-only key in `BUILDBUDDY_API_KEY` and `remote.buildbuddy.io` reachable, write this line to `user.bazelrc` before `tools/dx --version`, so the first build and every later one read the remote cache:
+   With a read-only key in `BUILDBUDDY_API_KEY` and `remote.buildbuddy.io` reachable, the first build and every later one read the remote cache, as [Use the remote cache](#use-the-remote-cache) says. To see the `remote cache hit` count of the launcher's build of dx:
 
    ```sh
-   echo 'common --config=bb-ro' >> user.bazelrc
-   ```
-
-   The line holds no key; `--config=bb-ro` reads it from `BUILDBUDDY_API_KEY`.
-
-   Or export the flags for the launcher instead. They apply only to the launcher's build of dx, in every checkout, slots included. Add `--ui_event_filters=+info` to see the `remote cache hit` count:
-
-   ```sh
-   export DX_LAUNCHER_BAZEL_FLAGS='--config=bb-ro --ui_event_filters=+info'
+   export DX_LAUNCHER_BAZEL_FLAGS='--ui_event_filters=+info'
    ```
 
    Outside CI, the launcher runs the actions of its dx build on this machine, even when an rc file sets `--remote_executor`. It still reads the remote cache.
@@ -159,7 +159,7 @@ Use these steps when you or an agent start from a fresh Linux checkout, such as 
    tools/dx --version
    ```
 
-   The slot gets a copy of your `user.bazelrc`, so it reads the remote cache too. The copy leaves out `startup` lines that set `--output_base`.
+   The slot gets a copy of your `user.bazelrc`. The copy leaves out `startup` lines that set `--output_base`.
 
 3. Run one test:
 
@@ -173,7 +173,7 @@ Until dx is built, the hooks in `.claude/settings.json` let commands run without
 
 Without user namespaces, Bazel uses `processwrapper-sandbox` instead of `linux-sandbox` on its own. You need no flag.
 
-Without a key, the remote cache returns no hits, so leave `--config=bb` and `--config=ci` off. With a read-only key, the `user.bazelrc` line from step 1 already turns on `--config=bb-ro`.
+Without a key, the remote cache returns no hits, so leave `--config=bb` and `--config=ci` off. With a key, `tools/dx` already turns on `--config=bb-ro`.
 
 ## Add a language
 

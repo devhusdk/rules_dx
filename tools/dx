@@ -132,6 +132,15 @@ if [ -e "$root/.git" ] && command -v git >/dev/null 2>&1; then
   md_have=$(git -C "$root" config --get merge.dx-module-lock.driver 2>/dev/null) || md_have=
   [ "$md_have" = "$md_want" ] || git -C "$root" config merge.dx-module-lock.driver "$md_want" 2>/dev/null || :
 fi
+# Outside CI, a BuildBuddy key in the environment turns on --config=bb-ro through this file, which .bazelrc imports, so
+# contributors and agents read the remote cache by default. Without a key the file goes away: BuildBuddy refuses a
+# missing key, so a keyless read only adds an error to every build. Keep in sync with tools/dx.cmd.
+rcache="$root/.dx/local/remote_cache.bazelrc"
+if ! is_ci && [ -n "${BUILDBUDDY_API_KEY:-}${REMOTE_CACHE_HEADER:-}" ]; then
+  [ -f "$rcache" ] || { mkdir -p "${rcache%/*}" && printf '%s\n' 'common --config=bb-ro' >"$rcache.$$" && mv -f "$rcache.$$" "$rcache"; } 2>/dev/null || rm -f "$rcache.$$"
+else
+  rm -f "$rcache"
+fi
 # Without bazel on PATH, the Bazelisk pinned in tools/bazelisk/pin.env is kept under the user cache and used as
 # bazel. dx runs bazel from PATH, so its directory goes on PATH for dx too. Sets bz_dir; fails when there is no pin.
 bazelisk_pin() {

@@ -2520,10 +2520,7 @@ fn run_init(manifest: &Manifest, workspace: &Path) -> Result<(), String> {
     Ok(())
 }
 
-const APPLE_SUPPORT_SKIP: [(&str, &str); 2] = [
-    ("apple_support", "toolchains_gate.patch"),
-    ("apple_support", "xcode_absolute_tools.patch"),
-];
+const APPLE_SUPPORT_SKIP: [(&str, &str); 1] = [("apple_support", "toolchains_gate.patch")];
 
 fn materialize_init(manifest: &Manifest, workspace: &Path, source: &Path) -> Result<(), String> {
     run_init(manifest, workspace)?;

@@ -10,13 +10,12 @@ mod tests {
             .expect("read probe");
         assert_eq!(
             output,
-            "id,done,title
-    1,false,Review the shared core
-    2,true,Wire the consumer app
-    3,false,Consumer native task
-    summary tasks=3 done=1 open=2 assets=1
-    runtime=default
-    ",
+            "id,done,title\n\
+             1,false,Review the shared core\n\
+             2,true,Wire the consumer app\n\
+             3,false,Consumer native task\n\
+             summary tasks=3 done=1 open=2 assets=1\n\
+             runtime=default\n",
         );
     }
 

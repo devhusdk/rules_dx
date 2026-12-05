@@ -746,7 +746,7 @@ fn qualify_rejects_format_name_digest_and_rebuild_mismatches() {
     let record_5 = qualify(
         &QualifyInputs {
             work: fixture_2.inputs.work.join("again"),
-            ..fixture.inputs
+            ..fixture_2.inputs
         },
         &FakeRunner::new(),
     );

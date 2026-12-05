@@ -290,7 +290,7 @@ impl AqueryGraph {
                 .get(&action.target_id)
                 .copied()
                 .unwrap_or("")
-                .to_string();
+                .to_owned();
             let identity = mnemonics
                 .get(&action.configuration_id)
                 .and_then(|mnemonic| {
@@ -309,7 +309,7 @@ impl AqueryGraph {
                 }
                 _ => arguments,
             };
-            let source = source_argument(&target, &arguments)?.to_string();
+            let source = source_argument(&target, &arguments)?.to_owned();
             commands.push(CompileCommand {
                 configuration: configurations
                     .get(&action.configuration_id)
@@ -336,8 +336,8 @@ pub fn owns_label(action_target: &str, label: &str) -> bool {
 
 fn source_argument<'a>(target: &str, arguments: &'a [String]) -> Result<&'a str, Error> {
     let missing = |flag: &str| Error::MissingSourceFlag {
-        target: target.to_string(),
-        flag: flag.to_string(),
+        target: target.to_owned(),
+        flag: flag.to_owned(),
     };
     for (index, argument) in arguments.iter().enumerate() {
         let flag = argument.as_str();
@@ -426,7 +426,7 @@ pub fn version_probe(execroot: &Path, output_base: &Path, argv0: &str) -> (PathB
     let args = if is_cl {
         Vec::new()
     } else {
-        vec!["--version".to_string()]
+        vec!["--version".to_owned()]
     };
     (path, args)
 }
@@ -445,8 +445,8 @@ fn msvc_context_arguments(
             .map_or("", |variable| variable.value.as_str())
     };
     let missing = |what: &str| Error::MissingMsvcContext {
-        target: target.to_string(),
-        missing: what.to_string(),
+        target: target.to_owned(),
+        missing: what.to_owned(),
     };
     let mut flags: Vec<String> = ["INCLUDE", "EXTERNAL_INCLUDE"]
         .iter()
@@ -465,7 +465,7 @@ fn msvc_context_arguments(
         }
         return Err(missing("INCLUDE in the action env or /imsvc in argv"));
     }
-    flags.push("/X".to_string());
+    flags.push("/X".to_owned());
     let has_target = arguments
         .iter()
         .any(|argument| argument == "-target" || argument.starts_with("--target"));
@@ -487,7 +487,7 @@ pub fn clang_tidy_projection(commands: &[CompileCommand]) -> Result<(), Error> {
     for command in commands {
         if !matches!(&command.identity, Some(i) if i.driver != Driver::Unknown) {
             return Err(Error::UnsupportedProjection {
-                tool: "clang-tidy".to_string(),
+                tool: "clang-tidy".to_owned(),
                 target: command.target.clone(),
                 compiler: command
                     .identity
@@ -531,7 +531,7 @@ pub fn qualify(
             .ok_or_else(|| fail(format!("no action with key '{}'", command.action_key)))?;
         let identity = match &command.identity {
             Some(identity) if identity.driver != Driver::Unknown => identity,
-            _ => return Err(fail("no compiler identity with a known driver".to_string())),
+            _ => return Err(fail("no compiler identity with a known driver".to_owned())),
         };
         let mut expected = Vec::new();
         for argument in &action.arguments {
@@ -641,12 +641,12 @@ fn expand_into(
         };
         if chain.iter().any(|open| open == path) {
             return Err(Error::ResponseFileCycle {
-                path: path.to_string(),
+                path: path.to_owned(),
             });
         }
         let response = read_response_file(execroot, path)?;
         let tokens = tokenize_response(path, &response, quoting)?;
-        chain.push(path.to_string());
+        chain.push(path.to_owned());
         expand_into(&tokens, execroot, quoting, chain, expanded)?;
         chain.pop();
     }
@@ -711,7 +711,7 @@ fn tokenize_gnu(path: &str, text: &str) -> Result<Vec<String>, Error> {
             in_token = true;
         } else if ch.is_whitespace() {
             if in_token {
-                tokens.push(std::mem::take(&mut current));
+                tokens.push(core::mem::take(&mut current));
                 in_token = false;
             }
         } else {
@@ -721,7 +721,7 @@ fn tokenize_gnu(path: &str, text: &str) -> Result<Vec<String>, Error> {
     }
     if quote.is_some() || escaped {
         return Err(Error::UnterminatedQuote {
-            path: path.to_string(),
+            path: path.to_owned(),
         });
     }
     if in_token {
@@ -746,13 +746,13 @@ fn tokenize_windows(path: &str, text: &str) -> Result<Vec<String>, Error> {
             }
             in_token = true;
             if chars.get(index) == Some(&'"') {
-                current.extend(std::iter::repeat_n('\\', slashes / 2));
+                current.extend(core::iter::repeat_n('\\', slashes / 2));
                 if slashes % 2 == 1 {
                     current.push('"');
                     index += 1;
                 }
             } else {
-                current.extend(std::iter::repeat_n('\\', slashes));
+                current.extend(core::iter::repeat_n('\\', slashes));
             }
             continue;
         }
@@ -766,7 +766,7 @@ fn tokenize_windows(path: &str, text: &str) -> Result<Vec<String>, Error> {
             }
         } else if ch.is_whitespace() && !quoted {
             if in_token {
-                tokens.push(std::mem::take(&mut current));
+                tokens.push(core::mem::take(&mut current));
                 in_token = false;
             }
         } else {
@@ -777,7 +777,7 @@ fn tokenize_windows(path: &str, text: &str) -> Result<Vec<String>, Error> {
     }
     if quoted {
         return Err(Error::UnterminatedQuote {
-            path: path.to_string(),
+            path: path.to_owned(),
         });
     }
     if in_token {
@@ -832,7 +832,7 @@ fn resolve_inputs(
             pending.push(*nested);
         }
     }
-    paths.into_iter().map(str::to_string).collect()
+    paths.into_iter().map(str::to_owned).collect()
 }
 
 fn sorted_paths(ids: &[i64], artifacts: &BTreeMap<i64, &str>) -> Vec<String> {
@@ -842,7 +842,7 @@ fn sorted_paths(ids: &[i64], artifacts: &BTreeMap<i64, &str>) -> Vec<String> {
             paths.insert(path);
         }
     }
-    paths.into_iter().map(str::to_string).collect()
+    paths.into_iter().map(str::to_owned).collect()
 }
 
 pub fn database(
@@ -862,8 +862,8 @@ pub fn database(
         .count();
     if owned == 0 {
         return Err(Error::NoCompileAction {
-            mnemonic: COMPILE_MNEMONIC.to_string(),
-            label: label.to_string(),
+            mnemonic: COMPILE_MNEMONIC.to_owned(),
+            label: label.to_owned(),
         });
     }
     let directory = execroot.to_string_lossy().into_owned();
@@ -880,7 +880,7 @@ pub fn database(
     }
     if let Some((source, count)) = conflicts.iter().next() {
         return Err(Error::ConflictingSource {
-            input: (*source).to_string(),
+            input: (*source).to_owned(),
             count: *count,
         });
     }
@@ -923,7 +923,7 @@ pub fn read_policy(path: &Path) -> Result<String, Error> {
     if !text.ends_with(POLICY_EXTENSION) {
         return Err(Error::WrongPolicyExtension {
             path: text,
-            want: POLICY_EXTENSION.to_string(),
+            want: POLICY_EXTENSION.to_owned(),
         });
     }
     let body = fs::read_to_string(path).map_err(|err| Error::UnreadablePolicy {
@@ -963,14 +963,14 @@ pub fn read_input(path: &str) -> Result<String, Error> {
         let mut text = String::new();
         std::io::Read::read_to_string(&mut std::io::stdin(), &mut text).map_err(|err| {
             Error::UnreadablePolicy {
-                path: "stdin".to_string(),
+                path: "stdin".to_owned(),
                 reason: err.to_string(),
             }
         })?;
         return Ok(text);
     }
     fs::read_to_string(PathBuf::from(path)).map_err(|err| Error::ResponseFile {
-        path: path.to_string(),
+        path: path.to_owned(),
         reason: err.to_string(),
     })
 }

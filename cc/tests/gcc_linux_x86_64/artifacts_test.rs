@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-    use contains_bytes;
+
     use std::env;
     use std::fs;
     use std::path::Path;

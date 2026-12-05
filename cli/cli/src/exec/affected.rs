@@ -1246,6 +1246,75 @@ mod tests {
     }
 
     #[test]
+    fn a_changed_quality_aspect_widens_only_the_rule_kinds_it_checks() {
+        let rust_lint = "@rules_dx//rust/private/quality:rust.bzl%real_rust_lint_aspect";
+        let python_lint = "@rules_dx//python/private/quality:python.bzl%real_python_lint_aspect";
+        let rust = vec!["//rs:gen", "//rs:lib", "//rs:lib_test"];
+        let python = vec!["//py:lib"];
+        let cases = [
+            (
+                "rust/private/quality/rust_clippy.bzl",
+                "kind('^(rust_library|rust_test) rule$', //...)",
+                rust,
+            ),
+            (
+                "python/private/quality/python.bzl",
+                "kind('^(py_library) rule$', //...)",
+                python,
+            ),
+        ];
+        for (changed, scope, selected) in cases {
+            let dir = repo();
+            let root = dir.path();
+            write(root, "MODULE.bazel", "module(name = \"rules_dx\")\n").unwrap();
+            write(
+                root,
+                "rust/private/quality/rust.bzl",
+                "load(\"//rust/private/quality:rust_clippy.bzl\", \"CLIPPY\")\n",
+            )
+            .unwrap();
+            write(root, "rust/private/quality/rust_clippy.bzl", "CLIPPY = 1\n").unwrap();
+            write(root, "python/private/quality/python.bzl", "PY = 1\n").unwrap();
+            drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+            drop(
+                dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "aspects"]).unwrap(),
+            );
+            drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
+            write(root, changed, "CHANGED = 1\n").unwrap();
+            let graph = rules_graph(&[
+                json!({"name": "//rs:lib", "ruleClass": "rust_library", "ruleInput": ["//rs:lib.rs"]}),
+                json!({"name": "//rs:gen", "ruleClass": "rust_library", "ruleInput": ["//rs:gen_srcs"]}),
+                json!({"name": "//rs:lib_test", "ruleClass": "rust_test", "ruleInput": ["//rs:lib", "//rs:test.rs"]}),
+                json!({"name": "//rs:skipped", "ruleClass": "rust_library", "ruleInput": ["//rs:skipped.rs"], "attribute": [{"name": "tags", "stringListValue": ["manual"]}]}),
+                json!({"name": "//py:lib", "ruleClass": "py_library", "ruleInput": ["//py:a.py"]}),
+                json!({"name": "//sh:tool", "ruleClass": "sh_binary", "ruleInput": ["//sh:tool.sh"]}),
+                json!({"name": "//a:lib", "ruleInput": ["//a:a.txt"]}),
+            ]);
+            let aspects = [rust_lint.to_owned(), python_lint.to_owned()];
+            for command in [Command::Lint, Command::Check] {
+                let plan =
+                    run_with_aspects(root, command, LintScope::DirectUsers, &aspects, &[&graph]).0;
+                assert!(!plan.whole_repo, "{changed} {command:?}");
+                assert_eq!(plan.targets, selected, "{changed} {command:?}");
+                assert_eq!(
+                    plan.widened,
+                    [WidenedScope {
+                        scope: scope.to_owned(),
+                        reason: format!("aspect input {changed}"),
+                        repos: Vec::new(),
+                    }],
+                    "{changed} {command:?}"
+                );
+                if command == Command::Check {
+                    assert_eq!(plan.format, selected, "{changed}");
+                    assert_eq!(plan.lint, selected, "{changed}");
+                    assert_eq!(plan.typecheck, selected, "{changed}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn check_widened_to_everything_keeps_generate_and_format_repo_wide() {
         let dir = repo();
         write(dir.path(), "MODULE.bazel", "module(name = \"changed\")\n").unwrap();
@@ -1667,11 +1736,12 @@ use dx_plan::args::{Command, Invocation, TagFilter};
 use dx_plan::plan::registry;
 use dx_plan::resolve::base::{PlanError, affected_base, since_base, whole_repo_tests};
 use dx_plan::resolve::{
-    AffectedSelection, QueryRunner, RuleGraph, WidenedScope, collect_range, collect_working_tree,
-    exclude, local_override_changes, resolve, resolve_affected,
+    AffectedSelection, AspectWidening, QueryRunner, RuleGraph, WidenedScope, collect_range,
+    collect_working_tree, exclude, local_override_changes, resolve, resolve_affected,
 };
 use dx_process::capture;
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use std::io;
 use std::io::Write;
 use std::path::Path;
@@ -2024,12 +2094,18 @@ pub(crate) fn plan(
         )?
     };
     widen_overrides(&mut selection, &overrides);
-    let aspects_widen = runs_aspects(command) && !selection.aspect_widened.is_empty();
-    if aspects_widen {
-        selection.widened.append(&mut selection.aspect_widened);
-    }
+    let aspect_widened = if runs_aspects(command) {
+        std::mem::take(&mut selection.aspect_widened)
+    } else {
+        Vec::new()
+    };
     plan.widened.clone_from(&selection.widened);
     if command != Command::Deploy && selection.targets.iter().any(|target| target == "//...") {
+        plan.widened.extend(
+            aspect_widened
+                .into_iter()
+                .map(|widening| everything_for(widening.reason)),
+        );
         whole_repo_plan(&mut plan, command, &mut selection);
         return Ok(plan);
     }
@@ -2042,8 +2118,18 @@ pub(crate) fn plan(
         startup_options,
         lint,
     )?;
-    if aspects_widen {
-        widen_aspect_scopes(&mut plan, command);
+    if !aspect_widened.is_empty() {
+        if plan.graph.is_none() {
+            plan.graph = selection.graph.take();
+        }
+        widen_aspect_scopes(
+            &mut plan,
+            command,
+            aspect_widened,
+            workspace,
+            runner,
+            startup_options,
+        )?;
     }
     Ok(plan)
 }
@@ -2078,14 +2164,101 @@ fn runs_aspects(command: Command) -> bool {
     command == Command::Check || !registry::spec(command).aspects.is_empty()
 }
 
-fn widen_aspect_scopes(plan: &mut AffectedPlan, command: Command) {
-    let everything = vec!["//...".to_owned()];
-    if command == Command::Check {
-        plan.format.clone_from(&everything);
-        plan.lint.clone_from(&everything);
-        plan.typecheck.clone_from(&everything);
+fn everything_for(reason: String) -> WidenedScope {
+    WidenedScope {
+        scope: "//...".to_owned(),
+        reason,
+        repos: Vec::new(),
     }
-    plan.targets = everything;
+}
+
+fn file_marks(name: &str) -> [Option<String>; 2] {
+    let extension = name
+        .rsplit_once('.')
+        .filter(|(stem, _)| !stem.is_empty())
+        .map(|(_, extension)| format!(".{}", extension.to_ascii_lowercase()));
+    [extension, Some(name.to_owned())]
+}
+
+fn aspect_kinds(graph: &RuleGraph, widened: &[AspectWidening]) -> Option<BTreeSet<String>> {
+    let mut marks: BTreeSet<String> = BTreeSet::new();
+    for aspect in widened.iter().flat_map(|widening| &widening.aspects) {
+        marks.extend(registry::aspect_marks(aspect)?);
+    }
+    Some(graph.kinds_reading(|name| {
+        file_marks(name)
+            .into_iter()
+            .flatten()
+            .any(|mark| marks.contains(&mark))
+    }))
+}
+
+fn widen_aspect_scopes(
+    plan: &mut AffectedPlan,
+    command: Command,
+    widened: Vec<AspectWidening>,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<(), PlanError> {
+    let graph = plan
+        .graph
+        .take()
+        .map_or_else(|| RuleGraph::load(workspace, runner, startup_options), Ok)?;
+    let Some(kinds) = aspect_kinds(&graph, &widened) else {
+        plan.widened.extend(
+            widened
+                .into_iter()
+                .map(|widening| everything_for(widening.reason)),
+        );
+        let everything = vec!["//...".to_owned()];
+        if command == Command::Check {
+            plan.format.clone_from(&everything);
+            plan.lint.clone_from(&everything);
+            plan.typecheck.clone_from(&everything);
+        }
+        plan.targets = everything;
+        plan.graph = Some(graph);
+        return Ok(());
+    };
+    if kinds.is_empty() {
+        plan.graph = Some(graph);
+        return Ok(());
+    }
+    let scope = format!(
+        "kind('^({}) rule$', //...)",
+        kinds
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join("|")
+    );
+    plan.widened
+        .extend(widened.into_iter().map(|widening| WidenedScope {
+            scope: scope.clone(),
+            reason: widening.reason,
+            repos: Vec::new(),
+        }));
+    let excludes = exclude::load(workspace)?;
+    let mut rules = graph.checked(graph.rules_of_kinds(&kinds));
+    rules.retain(|rule| !exclude::covered(&excludes, rule));
+    let scopes: &mut [&mut Vec<String>] = if command == Command::Check {
+        &mut [
+            &mut plan.targets,
+            &mut plan.format,
+            &mut plan.lint,
+            &mut plan.typecheck,
+        ]
+    } else {
+        &mut [&mut plan.targets]
+    };
+    for scope in scopes {
+        scope.extend(rules.iter().cloned());
+        scope.sort();
+        scope.dedup();
+    }
+    plan.graph = Some(graph);
+    Ok(())
 }
 
 fn under(path: &str, prefix: &str) -> bool {

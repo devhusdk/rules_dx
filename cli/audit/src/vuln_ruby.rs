@@ -15,15 +15,15 @@ struct GemVersion {
 impl GemVersion {
     fn bump(&self) -> Option<Self> {
         let mut segments = self.segments.clone();
-        while matches!(segments.last(), Some(Segment::Text(_))) {
+        while matches!(segments.last(), Some(&Segment::Text(_))) {
             let _last = segments.pop();
         }
         if segments.len() > 1 {
             let _last = segments.pop();
         }
         match segments.last_mut()? {
-            Segment::Num(value) => *value = value.checked_add(1)?,
-            Segment::Text(_) => return None,
+            &mut Segment::Num(ref mut value) => *value = value.checked_add(1)?,
+            &mut Segment::Text(_) => return None,
         }
         Some(Self { segments })
     }
@@ -32,13 +32,13 @@ impl GemVersion {
         let split = self
             .segments
             .iter()
-            .position(|segment| matches!(segment, Segment::Text(_)))
+            .position(|segment| matches!(segment, &Segment::Text(_)))
             .unwrap_or(self.segments.len());
         let (head_part, tail_part) = self.segments.split_at_checked(split).unwrap_or_default();
         let mut head = head_part.to_vec();
         let mut tail = tail_part.to_vec();
         for part in [&mut head, &mut tail] {
-            while matches!(part.last(), Some(Segment::Num(0))) {
+            while matches!(part.last(), Some(&Segment::Num(0))) {
                 let _last = part.pop();
             }
         }
@@ -54,10 +54,10 @@ impl GemVersion {
             let left_seg = left.get(index).unwrap_or(&zero);
             let right_seg = right.get(index).unwrap_or(&zero);
             let order = match (left_seg, right_seg) {
-                (Segment::Num(lhs), Segment::Num(rhs)) => lhs.cmp(rhs),
-                (Segment::Text(lhs), Segment::Text(rhs)) => lhs.cmp(rhs),
-                (Segment::Text(_), Segment::Num(_)) => Ordering::Less,
-                (Segment::Num(_), Segment::Text(_)) => Ordering::Greater,
+                (&Segment::Num(lhs), &Segment::Num(rhs)) => lhs.cmp(&rhs),
+                (&Segment::Text(ref lhs), &Segment::Text(ref rhs)) => lhs.cmp(rhs),
+                (&Segment::Text(_), &Segment::Num(_)) => Ordering::Less,
+                (&Segment::Num(_), &Segment::Text(_)) => Ordering::Greater,
             };
             if order != Ordering::Equal {
                 return order;
@@ -211,7 +211,7 @@ pub(crate) fn ruby_assess(scope: &str, version: &str, platform: Option<&str>) ->
         return VersionScope::Unaffected;
     }
     let display = match platform {
-        Some(platform) => format!("{version_trimmed}-{platform}"),
+        Some(name) => format!("{version_trimmed}-{name}"),
         None => version_trimmed.to_owned(),
     };
     if scope_trimmed == version_trimmed || scope_trimmed == display {

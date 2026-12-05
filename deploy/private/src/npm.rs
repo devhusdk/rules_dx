@@ -320,7 +320,7 @@ pub(crate) fn npm_verify_pack(
         provenance,
         sha256: expected,
         files,
-        tarball: _,
+        ..
     } = parse_npm_feed(&body)?;
     let actual = dx_digest::sha256_file_hex(tgz_path)?;
     if !dx_digest::verify(&expected, &actual) {
@@ -982,7 +982,7 @@ mod tests {
         assert_eq!(previous.as_deref(), Some("1.0.0"));
         assert_eq!(
             npm_published("not json"),
-            [] as [(std::string::String, std::string::String); 0]
+            [] as [(alloc::string::String, alloc::string::String); 0]
         );
     }
 

@@ -11,12 +11,6 @@ pub enum VersionError {
     #[error("invalid version {text:?}: it does not start with a number")]
     /// The no number.
     NoNumber { text: String },
-    #[error("invalid version {text:?}: {part:?} is too large")]
-    /// The too large.
-    TooLarge { text: String, part: String },
-    #[error("invalid version {text:?}: {part:?} is a wildcard, not a version")]
-    /// The wildcard.
-    Wildcard { text: String, part: String },
     #[error("invalid version {text:?}: {part:?} after a dot is not a number")]
     /// The not number.
     NotNumber { text: String, part: String },
@@ -32,6 +26,12 @@ pub enum VersionError {
         /// The source.
         source: semver::Error,
     },
+    #[error("invalid version {text:?}: {part:?} is too large")]
+    /// The too large.
+    TooLarge { text: String, part: String },
+    #[error("invalid version {text:?}: {part:?} is a wildcard, not a version")]
+    /// The wildcard.
+    Wildcard { text: String, part: String },
 }
 
 #[derive(Debug, Clone)]
@@ -43,6 +43,41 @@ pub struct Version {
 }
 
 impl Version {
+    #[must_use]
+    /// Implements build.
+    #[inline]
+    pub fn build(&self) -> &str {
+        self.core.build.as_str()
+    }
+
+    #[must_use]
+    /// Implements is prerelease.
+    #[inline]
+    pub fn is_prerelease(&self) -> bool {
+        !self.core.pre.is_empty()
+    }
+
+    #[must_use]
+    /// Implements major.
+    #[inline]
+    pub const fn major(&self) -> u64 {
+        self.core.major
+    }
+
+    #[must_use]
+    /// Implements minor.
+    #[inline]
+    pub const fn minor(&self) -> u64 {
+        self.core.minor
+    }
+
+    fn numbers(&self) -> impl Iterator<Item = u64> + '_ {
+        [self.core.major, self.core.minor, self.core.patch]
+            .into_iter()
+            .chain(self.extra.iter().copied())
+            .chain(iter::repeat(0))
+    }
+
     /// Implements parse.
     ///
     /// # Errors
@@ -55,9 +90,9 @@ impl Version {
             Some(rest) if rest.starts_with(|c: char| c.is_ascii_digit()) => rest,
             _ => trimmed,
         };
-        let (body, build) = body.split_once('+').unwrap_or((body, ""));
+        let (numeric, build) = body.split_once('+').unwrap_or((body, ""));
         let mut numbers = Vec::new();
-        let mut rest = body;
+        let mut rest = numeric;
         loop {
             let tail = rest.trim_start_matches(|c: char| c.is_ascii_digit());
             let number = rest.strip_suffix(tail).unwrap_or_default();
@@ -81,11 +116,11 @@ impl Version {
         }
         if let Some(after) = rest.strip_prefix('.') {
             let part = after.split(['.', '-']).next().unwrap_or(after).to_owned();
-            let text = text.to_owned();
+            let owned = text.to_owned();
             return Err(match part.as_str() {
-                "" => VersionError::Separator { text },
-                "x" | "X" | "*" => VersionError::Wildcard { text, part },
-                _ => VersionError::NotNumber { text, part },
+                "" => VersionError::Separator { text: owned },
+                "x" | "X" | "*" => VersionError::Wildcard { text: owned, part },
+                _ => VersionError::NotNumber { text: owned, part },
             });
         }
         let pre = rest.strip_prefix('-').unwrap_or(rest);
@@ -98,40 +133,33 @@ impl Version {
             text: text.to_owned(),
             source,
         };
-        let pre = semver::Prerelease::new(pre).map_err(suffix)?;
-        let build = semver::BuildMetadata::new(build).map_err(suffix)?;
+        let prerelease = semver::Prerelease::new(pre).map_err(suffix)?;
+        let build_metadata = semver::BuildMetadata::new(build).map_err(suffix)?;
         let parts = numbers.len();
-        let mut numbers = numbers.into_iter();
+        let mut digits = numbers.into_iter();
         let (major, minor, patch) = (
-            numbers.next().unwrap_or(0),
-            numbers.next().unwrap_or(0),
-            numbers.next().unwrap_or(0),
+            digits.next().unwrap_or(0),
+            digits.next().unwrap_or(0),
+            digits.next().unwrap_or(0),
         );
         Ok(Self {
             core: semver::Version {
                 major,
                 minor,
                 patch,
-                pre,
-                build,
+                pre: prerelease,
+                build: build_metadata,
             },
-            extra: numbers.collect(),
+            extra: digits.collect(),
             parts,
         })
     }
 
     #[must_use]
-    /// Implements major.
+    /// Implements parts.
     #[inline]
-    pub const fn major(&self) -> u64 {
-        self.core.major
-    }
-
-    #[must_use]
-    /// Implements minor.
-    #[inline]
-    pub const fn minor(&self) -> u64 {
-        self.core.minor
+    pub const fn parts(&self) -> usize {
+        self.parts
     }
 
     #[must_use]
@@ -149,27 +177,6 @@ impl Version {
     }
 
     #[must_use]
-    /// Implements build.
-    #[inline]
-    pub fn build(&self) -> &str {
-        self.core.build.as_str()
-    }
-
-    #[must_use]
-    /// Implements is prerelease.
-    #[inline]
-    pub fn is_prerelease(&self) -> bool {
-        !self.core.pre.is_empty()
-    }
-
-    #[must_use]
-    /// Implements parts.
-    #[inline]
-    pub const fn parts(&self) -> usize {
-        self.parts
-    }
-
-    #[must_use]
     /// Implements same prefix.
     #[inline]
     pub fn same_prefix(&self, other: &Self, count: usize) -> bool {
@@ -177,13 +184,6 @@ impl Version {
             .zip(other.numbers())
             .take(count)
             .all(|(left, right)| left == right)
-    }
-
-    fn numbers(&self) -> impl Iterator<Item = u64> + '_ {
-        [self.core.major, self.core.minor, self.core.patch]
-            .into_iter()
-            .chain(self.extra.iter().copied())
-            .chain(iter::repeat(0))
     }
 }
 
@@ -288,19 +288,19 @@ mod tests {
         }
         assert!(matches!(
             Version::parse("99999999999999999999"),
-            Err(VersionError::TooLarge { text: _, part: _ })
+            Err(VersionError::TooLarge { .. })
         ));
         assert!(matches!(
             Version::parse("1.0.0-rc..1"),
-            Err(VersionError::Suffix { text: _, source: _ })
+            Err(VersionError::Suffix { .. })
         ));
         assert!(matches!(
             Version::parse("8.x"),
-            Err(VersionError::Wildcard { text: _, part: _ })
+            Err(VersionError::Wildcard { .. })
         ));
         assert!(matches!(
             Version::parse("1.5.0.post1"),
-            Err(VersionError::NotNumber { text: _, part: _ })
+            Err(VersionError::NotNumber { .. })
         ));
     }
 }

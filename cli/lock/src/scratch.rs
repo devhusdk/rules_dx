@@ -27,6 +27,7 @@ pub struct Scratch {
 
 impl Scratch {
     /// Command.
+    #[must_use]
     #[inline]
     pub fn command<P>(&self, program: P) -> Command
     where

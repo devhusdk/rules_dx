@@ -70,9 +70,9 @@ pub fn outdated(
 ) -> Findings {
     let mut found = Findings::default();
     let problem = |package: &str, reason: String| LookupError {
-        set: SET.to_owned(),
         package: package.to_owned(),
         reason,
+        set: SET.to_owned(),
     };
     let pins: Value = match serde_json::from_str(text) {
         Ok(pins) => pins,
@@ -113,13 +113,13 @@ pub fn outdated(
 fn push_newer(found: &mut Findings, package: &str, current: &str, latest: String) {
     if latest != current {
         found.candidates.push(Candidate {
-            set: SET.to_owned(),
-            package: package.to_owned(),
             current: current.to_owned(),
             latest,
-            published: None,
+            package: package.to_owned(),
             prerelease: false,
+            published: None,
             repo: None,
+            set: SET.to_owned(),
             tags: None,
         });
     }
@@ -319,8 +319,8 @@ fn sorted(value: &Value) -> Value {
 }
 
 fn version_of(pins: &Value) -> Result<&str, DxError> {
-    pins["version"]
-        .as_str()
+    pins.get("version")
+        .and_then(Value::as_str)
         .ok_or_else(|| DxError::failure("pins.json has no version"))
 }
 

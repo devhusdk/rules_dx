@@ -3,6 +3,7 @@ use crate::ecosystem::swift;
 use crate::missing;
 use alloc::collections::BTreeMap;
 use core::error::Error;
+use core::fmt::Write as _;
 use dx_ecosystems::Language;
 use dx_error::{DxError, ErrorKind};
 use std::env;
@@ -174,13 +175,13 @@ fn ansible_manifest_reads_named_and_bare_collections() {
     assert_eq!(deps["ansible.posix"].spec, "2.2.2");
     assert_eq!(deps["community.general"].spec, "*");
     write_file(&manifest, "collections: ansible.posix\n");
-    assert!(parse_ansible_manifest(&manifest).is_err());
+    assert!(matches!(parse_ansible_manifest(&manifest), Err(_)));
 }
 
 #[cfg(unix)]
 fn assert_unreadable_sources(error: DepcheckError, path: &Path) {
     assert!(
-        matches!(&error, DepcheckError::SourcesIo { path: at, source: _ } if at == path),
+        matches!(&error, &DepcheckError::SourcesIo { path: ref at, .. } if at == path),
         "{error:?}"
     );
     let message = error.to_string();
@@ -193,11 +194,11 @@ fn assert_unused_and_missing(eco: Language, unused: &[&str], missing: &[(&str, &
     let manifest = base.join(manifest_name(eco));
     let lock = base.join(lock_name(eco));
     assert_eq!(consistency(eco, "mixed"), 0);
-    let found = find_unused(eco, &manifest, &base, &[]).expect("unused");
-    let names: Vec<&str> = found.iter().map(|dep| dep.name.as_str()).collect();
+    let unused_found = find_unused(eco, &manifest, &base, &[]).expect("unused");
+    let names: Vec<&str> = unused_found.iter().map(|dep| dep.name.as_str()).collect();
     assert_eq!(names, unused);
-    let found = find_missing(eco, &manifest, &lock, &base, &[]).expect("missing");
-    let got: Vec<(&str, &str, usize)> = found
+    let missing_found = find_missing(eco, &manifest, &lock, &base, &[]).expect("missing");
+    let got: Vec<(&str, &str, usize)> = missing_found
         .iter()
         .map(|dep| (dep.name.as_str(), dep.file.as_str(), dep.line))
         .collect();
@@ -281,14 +282,14 @@ fn cc_pair_checks_sha256_through_the_shared_body() {
         &manifest,
         "[[dep]]\nname = \"greet\"\nversion = \"1.0.0\"\nsha256 = \"def\"\nscope = \"prod\"\n",
     );
-    let mut out = String::new();
-    let mut err = String::new();
-    let code = exit_code(consistency::check_pair(
+    out.clear();
+    err.clear();
+    let stale_code = exit_code(consistency::check_pair(
         consistency::lock_pair(Language::Cc, &manifest, &lock),
         &mut out,
         &mut err,
     ));
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(stale_code, 1, "{err}");
     assert!(err.contains("stale sha256"), "{err}");
 }
 
@@ -327,15 +328,18 @@ fn consistency_cmd_error_paths() {
         &lock,
         "[[package]]\nname = \"anyhow\"\nversion = \"1.0.0\"\n",
     );
-    let result = cmd_consistency(Language::Rust, &man, &lock, &mut out, &mut err);
-    assert_eq!(result.expect_err("bad manifest").kind(), ErrorKind::Failure);
+    let bad_manifest = cmd_consistency(Language::Rust, &man, &lock, &mut out, &mut err);
+    assert_eq!(
+        bad_manifest.expect_err("bad manifest").kind(),
+        ErrorKind::Failure
+    );
     assert!(err.contains("unreadable manifest"), "{err}");
 
     err.clear();
     write_file(&man, "[dependencies]\nanyhow = \"1\"\n");
     write_file(&lock, "[[package]");
-    let result = cmd_consistency(Language::Rust, &man, &lock, &mut out, &mut err);
-    assert_eq!(result.expect_err("bad lock").kind(), ErrorKind::Failure);
+    let bad_lock = cmd_consistency(Language::Rust, &man, &lock, &mut out, &mut err);
+    assert_eq!(bad_lock.expect_err("bad lock").kind(), ErrorKind::Failure);
     assert!(err.contains("unreadable lock"), "{err}");
 }
 
@@ -375,15 +379,15 @@ fn consistency_finds_renamed_crate() {
         &lock,
         "[[package]]\nname = \"serde_json\"\nversion = \"0.9.0\"\n",
     );
-    let mut err = String::new();
-    let code = exit_code(cmd_consistency(
+    err.clear();
+    let stale_code = exit_code(cmd_consistency(
         Language::Rust,
         &man,
         &lock,
         &mut out,
         &mut err,
     ));
-    assert_eq!(code, 1);
+    assert_eq!(stale_code, 1);
     assert!(err.contains("stale lock entry for 'json'"), "{err}");
 }
 
@@ -501,13 +505,13 @@ fn d_and_fortran_usage_patterns() {
         &dir.path().join("m.f90"),
         "USE Stdlib_Ascii\nuse, intrinsic :: iso_c_binding\nuse stdlibx\n",
     );
-    let names: Vec<String> = ["stdlib", "iso-c-binding"]
+    let fortran_names: Vec<String> = ["stdlib", "iso-c-binding"]
         .iter()
         .map(|name| (*name).to_owned())
         .collect();
-    let hits = find_usages(Language::Fortran, dir.path(), &names).expect("usages");
-    assert!(hits["stdlib"].src);
-    assert!(hits["iso-c-binding"].src);
+    let fortran_hits = find_usages(Language::Fortran, dir.path(), &fortran_names).expect("usages");
+    assert!(fortran_hits["stdlib"].src);
+    assert!(fortran_hits["iso-c-binding"].src);
 }
 
 #[test]
@@ -537,10 +541,10 @@ fn d_manifest_reads_json_and_sdl() {
         &sdl,
         "name \"x\"\ndependency \"vibe-d\" version=\"~>0.9.4\"\ndependency \"c\" path=\"../c\" optional=true\n",
     );
-    let deps = parse_d_manifest(&sdl).expect("sdl");
-    assert_eq!(deps["vibe-d"].spec, "~>0.9.4");
-    assert!(deps["c"].optional);
-    assert_eq!(deps["c"].spec, "*");
+    let sdl_deps = parse_d_manifest(&sdl).expect("sdl");
+    assert_eq!(sdl_deps["vibe-d"].spec, "~>0.9.4");
+    assert!(sdl_deps["c"].optional);
+    assert_eq!(sdl_deps["c"].spec, "*");
     let lock = dir.path().join("dub.selections.json");
     write_file(
         &lock,
@@ -887,8 +891,8 @@ fn go_lock_strips_go_mod_suffix() {
         &lock,
         "example.com/greet v0.9.0/go.mod h1:a\nexample.com/greet v1.0.0 h1:abc\nexample.com/greet v1.0.0/go.mod h1:def\nexample.com/greet v1.10.0 h1:x\nexample.com/greet v1.9.0 h1:y\n",
     );
-    let pkgs = parse_go_lock(&lock).expect("parse");
-    assert_eq!(pkgs["example.com/greet"], "v1.10.0");
+    let updated = parse_go_lock(&lock).expect("parse");
+    assert_eq!(updated["example.com/greet"], "v1.10.0");
 }
 
 #[test]
@@ -1080,23 +1084,27 @@ fn js_fixture(manifest: &str, lock_pkgs: &[(&str, &str)], source: &str) -> tempf
     let data: serde_json::Value = serde_json::from_str(manifest).unwrap_or_default();
     let mut lock = String::from("lockfileVersion: '9.0'\n\nimporters:\n  .:\n    dependencies:\n");
     for field in ["dependencies", "devDependencies", "optionalDependencies"] {
-        let Some(map) = data.get(field).and_then(|value| value.as_object()) else {
+        let Some(map) = data.get(field).and_then(serde_json::Value::as_object) else {
             continue;
         };
-        for (name, spec) in map {
-            let Some(spec) = spec.as_str() else { continue };
-            if let Some((_, ver)) = lock_pkgs.iter().find(|(n, _)| n == name) {
-                lock.push_str(&format!(
+        for (name, value) in map {
+            let Some(spec) = value.as_str() else { continue };
+            if let Some(&(_, ver)) = lock_pkgs.iter().find(|&&(n, _)| n == name) {
+                write!(
+                    lock,
                     "      '{name}':\n        specifier: '{spec}'\n        version: {ver}\n"
-                ));
+                )
+                .expect("format");
             }
         }
     }
     lock.push_str("\npackages:\n");
-    for (name, ver) in lock_pkgs {
-        lock.push_str(&format!(
+    for &(name, ver) in lock_pkgs {
+        write!(
+            lock,
             "  '{name}@{ver}':\n    resolution: {{integrity: sha512-x}}\n"
-        ));
+        )
+        .expect("format");
     }
     write_file(&dir.path().join("pnpm-lock.yaml"), &lock);
     write_file(&dir.path().join("src/index.js"), source);
@@ -1184,7 +1192,7 @@ fn js_manifest_rejects_malformed_values() {
         r#"{"peerDependencies":"react"}"#,
     ] {
         write_file(&man, text);
-        assert!(parse_js_manifest(&man).is_err(), "{text}");
+        assert!(matches!(parse_js_manifest(&man), Err(_)), "{text}");
     }
 }
 
@@ -1383,20 +1391,20 @@ fn locks_case(dir: &Path, stale_cargo: bool) -> i32 {
     .into_iter()
     .collect::<Vec<_>>();
     let locks = WorkspaceLocks {
-        cargo_manifest: &owned[0],
         cargo_lock: &owned[1],
-        uv_manifest: &owned[2],
-        uv_lock: &owned[3],
-        pnpm_manifest: &owned[4],
-        pnpm_lock: &owned[5],
-        go_manifest: &owned[6],
+        cargo_manifest: &owned[0],
         go_lock: &owned[7],
+        go_manifest: &owned[6],
         maven_artifacts: &owned[8],
         maven_lock: &owned[9],
-        paket_manifest: &owned[10],
         paket_lock: &owned[11],
-        ruby_manifest: &owned[12],
+        paket_manifest: &owned[10],
+        pnpm_lock: &owned[5],
+        pnpm_manifest: &owned[4],
         ruby_lock: &owned[13],
+        ruby_manifest: &owned[12],
+        uv_lock: &owned[3],
+        uv_manifest: &owned[2],
     };
     let mut out = String::new();
     let mut err = String::new();
@@ -1437,20 +1445,20 @@ fn locks_cmd_error_paths() {
 
 fn locks_from(paths: &[PathBuf; 14]) -> WorkspaceLocks<'_> {
     WorkspaceLocks {
-        cargo_manifest: &paths[0],
         cargo_lock: &paths[1],
-        uv_manifest: &paths[2],
-        uv_lock: &paths[3],
-        pnpm_manifest: &paths[4],
-        pnpm_lock: &paths[5],
-        go_manifest: &paths[6],
+        cargo_manifest: &paths[0],
         go_lock: &paths[7],
+        go_manifest: &paths[6],
         maven_artifacts: &paths[8],
         maven_lock: &paths[9],
-        paket_manifest: &paths[10],
         paket_lock: &paths[11],
-        ruby_manifest: &paths[12],
+        paket_manifest: &paths[10],
+        pnpm_lock: &paths[5],
+        pnpm_manifest: &paths[4],
         ruby_lock: &paths[13],
+        ruby_manifest: &paths[12],
+        uv_lock: &paths[3],
+        uv_manifest: &paths[2],
     }
 }
 
@@ -1473,20 +1481,20 @@ fn locks_missing_file_is_actionable() {
     let ruby_lock = dir.path().join("Gemfile.lock");
     let cargo_manifest = dir.path().join("Cargo.toml");
     let locks = WorkspaceLocks {
-        cargo_manifest: &cargo_manifest,
         cargo_lock: &missing,
-        uv_manifest: &uv_manifest,
-        uv_lock: &uv_lock,
-        pnpm_manifest: &pnpm_manifest,
-        pnpm_lock: &pnpm_lock,
-        go_manifest: &go_manifest,
+        cargo_manifest: &cargo_manifest,
         go_lock: &go_lock,
+        go_manifest: &go_manifest,
         maven_artifacts: &maven_artifacts,
         maven_lock: &maven_lock,
-        paket_manifest: &paket_manifest,
         paket_lock: &paket_lock,
-        ruby_manifest: &ruby_manifest,
+        paket_manifest: &paket_manifest,
+        pnpm_lock: &pnpm_lock,
+        pnpm_manifest: &pnpm_manifest,
         ruby_lock: &ruby_lock,
+        ruby_manifest: &ruby_manifest,
+        uv_lock: &uv_lock,
+        uv_manifest: &uv_manifest,
     };
     let mut out = String::new();
     let mut err = String::new();
@@ -1647,7 +1655,10 @@ fn maven_artifacts_list_rejects_a_catalog_without_libraries() {
 fn maven_artifacts_list_rejects_empty() {
     let dir = tempfile::tempdir().expect("scratch");
     write_file(&dir.path().join("MODULE.bazel"), MODULE_EMPTY);
-    assert!(parse_maven_artifacts_list(&dir.path().join("MODULE.bazel")).is_err());
+    assert!(matches!(
+        parse_maven_artifacts_list(&dir.path().join("MODULE.bazel")),
+        Err(_)
+    ));
 }
 
 #[test]
@@ -1657,7 +1668,10 @@ fn maven_artifacts_list_rejects_missing_install() {
         &dir.path().join("MODULE.bazel"),
         "bazel_dep(name = \"x\")\n",
     );
-    assert!(parse_maven_artifacts_list(&dir.path().join("MODULE.bazel")).is_err());
+    assert!(matches!(
+        parse_maven_artifacts_list(&dir.path().join("MODULE.bazel")),
+        Err(_)
+    ));
 }
 
 #[test]
@@ -1970,10 +1984,10 @@ fn parser_error_paths_are_typed() {
 
     let cc = dir.path().join("cc_deps.toml");
     write_file(&cc, "[[dep]]\nversion = \"1.0.0\"\n");
-    let err = parse_cc_manifest(&cc).expect_err("missing name");
+    let cc_err = parse_cc_manifest(&cc).expect_err("missing name");
     assert!(
-        err.to_string().contains("cc dep entry without name"),
-        "{err}"
+        cc_err.to_string().contains("cc dep entry without name"),
+        "{cc_err}"
     );
 }
 
@@ -1994,9 +2008,9 @@ fn parsers_skip_unrecognized_lines() {
         &gemfile,
         "# frozen\nsource \"https://rubygems.org\"\nruby \"3.2.0\"\nputs \"skip\"\ngem \"rake\", \"1.0.0\"\n",
     );
-    let deps = parse_ruby_manifest(&gemfile).expect("parse");
-    assert_eq!(deps.len(), 1);
-    assert_eq!(deps["rake"].spec, "1.0.0");
+    let gem_deps = parse_ruby_manifest(&gemfile).expect("parse");
+    assert_eq!(gem_deps.len(), 1);
+    assert_eq!(gem_deps["rake"].spec, "1.0.0");
 }
 
 #[test]
@@ -2014,13 +2028,13 @@ fn parsers_tolerate_missing_sections() {
 
     let maven = dir.path().join("maven_install.json");
     write_file(&maven, "{\"compilation_level\": \"A\"}");
-    let pkgs = parse_jvm_lock(&maven).expect("parse");
-    assert!(pkgs.is_empty());
+    let maven_pkgs = parse_jvm_lock(&maven).expect("parse");
+    assert!(maven_pkgs.is_empty());
 
     let cc = dir.path().join("cc_lock.json");
     write_file(&cc, "{\"other\": {}}");
-    let pkgs = parse_cc_lock(&cc).expect("parse");
-    assert!(pkgs.is_empty());
+    let cc_pkgs = parse_cc_lock(&cc).expect("parse");
+    assert!(cc_pkgs.is_empty());
     assert!(parse_cc_lock_sha(&cc).is_empty());
 
     let missing = dir.path().join("MISSING.json");
@@ -2252,7 +2266,7 @@ fn pnpm_lock_lists_every_version() {
     assert!(parsed.has_package("foo", "1.0.0"));
     assert!(parsed.has_package("foo", "2.0.0"));
     assert!(parsed.has_package("@S/n", "1.0.0"));
-    assert_eq!(parsed.importer_keys(), [] as [&str; 0]);
+    assert!(parsed.importer_keys().is_empty());
 }
 
 #[test]
@@ -2287,9 +2301,9 @@ fn pnpm_missing_entry_and_missing_package_fail() {
     let (code, _, err) = pnpm_check(r#"{"dependencies":{"foo":"^1.0.0"}}"#, lock);
     assert_eq!(code, 1);
     assert!(err.contains("missing package entry for 'foo'"), "{err}");
-    let (code, _, err) = pnpm_check(r#"{"dependencies":{"bar":"^1.0.0"}}"#, lock);
-    assert_eq!(code, 1);
-    assert!(err.contains("missing lock entry for 'bar'"), "{err}");
+    let (bar_code, _, bar_err) = pnpm_check(r#"{"dependencies":{"bar":"^1.0.0"}}"#, lock);
+    assert_eq!(bar_code, 1);
+    assert!(bar_err.contains("missing lock entry for 'bar'"), "{bar_err}");
 }
 
 #[test]
@@ -2531,13 +2545,13 @@ fn python_manifest_malformed_entries() {
         &groups_only,
         "[dependency-groups]\ndev = [\"left-pad==1.0\"]\n",
     );
-    let deps = parse_python_manifest(&groups_only).expect("parse");
-    assert!(deps.contains_key("left_pad"));
+    let groups_deps = parse_python_manifest(&groups_only).expect("parse");
+    assert!(groups_deps.contains_key("left_pad"));
 
     let no_deps = dir.path().join("no_deps.toml");
     write_file(&no_deps, "[project]\nname = \"hello\"\n");
-    let deps = parse_python_manifest(&no_deps).expect("parse");
-    assert!(deps.is_empty());
+    let no_deps_map = parse_python_manifest(&no_deps).expect("parse");
+    assert!(no_deps_map.is_empty());
 
     let odd = dir.path().join("odd.toml");
     write_file(
@@ -2555,9 +2569,9 @@ grp = 5
 grp2 = [""]
 "#,
     );
-    let deps = parse_python_manifest(&odd).expect("parse");
-    assert_eq!(deps.len(), 1);
-    assert_eq!(deps["extras"].spec, "*");
+    let odd_deps = parse_python_manifest(&odd).expect("parse");
+    assert_eq!(odd_deps.len(), 1);
+    assert_eq!(odd_deps["extras"].spec, "*");
 }
 
 #[test]
@@ -2965,15 +2979,15 @@ fn rust_manifest_same_crate_in_two_tables() {
             true,
         ),
     ];
-    for (i, (toml, cat, spec, platform)) in cases.iter().enumerate() {
+    for (i, &(toml, cat, spec, platform)) in cases.iter().enumerate() {
         let man = dir.path().join(format!("Cargo{i}.toml"));
         write_file(&man, toml);
         let deps = parse_rust_manifest(&man).expect("parse");
         assert_eq!(deps.len(), 1, "{toml}");
         let foo = &deps["foo"];
-        assert_eq!(foo.category, *cat, "{toml}");
-        assert_eq!(foo.spec, *spec, "{toml}");
-        assert_eq!(foo.platform, *platform, "{toml}");
+        assert_eq!(foo.category, cat, "{toml}");
+        assert_eq!(foo.spec, spec, "{toml}");
+        assert_eq!(foo.platform, platform, "{toml}");
         assert_eq!(foo.optional, toml.contains("optional"), "{toml}");
     }
 }
@@ -3032,8 +3046,8 @@ fn swift_lock_reads_every_resolved_format() {
         r#"{"object":{"pins":[{"package":"Foo","repositoryURL":"https://github.com/a/Foo.git","state":{"branch":null,"revision":"abc","version":"1.0.0"}}]},"version":1}"#,
     );
     assert_eq!(parse_swift_lock(&v1).expect("v1")["foo"], "1.0.0");
-    let lock = testdata_root().join("swift/mixed/Package.resolved");
-    let lock = parse_swift_lock(&lock).expect("v2");
+    let lock_path = testdata_root().join("swift/mixed/Package.resolved");
+    let lock = parse_swift_lock(&lock_path).expect("v2");
     assert_eq!(lock["swift-argument-parser"], "1.2.3");
 }
 
@@ -3086,8 +3100,8 @@ fn swift_missing_reads_library_products_from_checkouts() {
     );
     let names = swift::module_candidates(&lock, "swift-log");
     assert_eq!(names, ["Logging"]);
-    let names = swift::module_candidates(&lock, "swift-nio");
-    assert_eq!(names, ["SwiftNio", "Nio"]);
+    let nio_names = swift::module_candidates(&lock, "swift-nio");
+    assert_eq!(nio_names, ["SwiftNio", "Nio"]);
 }
 
 #[test]
@@ -3166,9 +3180,9 @@ fn typed_errors_keep_display_and_source_chain() {
     assert!(Error::source(&err).is_some(), "chains io cause");
     let bad = dir.path().join("bad.toml");
     write_file(&bad, "not = [valid");
-    let err = parse_rust_manifest(&bad).expect_err("bad toml");
-    assert!(err.to_string().contains("unreadable manifest"), "{err}");
-    assert!(Error::source(&err).is_some(), "chains toml cause");
+    let bad_err = parse_rust_manifest(&bad).expect_err("bad toml");
+    assert!(bad_err.to_string().contains("unreadable manifest"), "{bad_err}");
+    assert!(Error::source(&bad_err).is_some(), "chains toml cause");
 }
 
 #[cfg(unix)]
@@ -3220,14 +3234,14 @@ fn usage_cmd_error_paths() {
     assert!(err.contains("manifest missing"), "{err}");
 
     err.clear();
-    let code = exit_code(cmd_usage(
+    let missing_dir_code = exit_code(cmd_usage(
         Language::Rust,
         &man,
         &dir.path().join("MISSING_DIR"),
         &mut out,
         &mut err,
     ));
-    assert_eq!(code, 2);
+    assert_eq!(missing_dir_code, 2);
     assert!(err.contains("sources missing"), "{err}");
 
     err.clear();
@@ -3258,7 +3272,7 @@ fn usage_matches_renamed_crate_by_alias() {
 
 fn usage_of(eco: Language, files: &[(&str, &str)], dep: &str) -> Usage {
     let dir = tempfile::tempdir().expect("scratch");
-    for (rel, text) in files {
+    for &(rel, text) in files {
         write_file(&dir.path().join(rel), text);
     }
     find_usages(eco, dir.path(), &[dep.to_owned()]).expect("usages")[dep]

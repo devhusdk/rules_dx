@@ -47,14 +47,14 @@ pub fn parse_ruby_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
         let _previous = deps.insert(
             normalize_lower(&name),
             DepInfo {
-                spec,
                 category: "prod".to_owned(),
                 optional: optional_re.is_match(line),
+                package: String::new(),
+                peer: false,
                 platform: platform_re.is_match(line),
                 raw: name,
-                peer: false,
                 sha256: String::new(),
-                package: String::new(),
+                spec,
             },
         );
     }

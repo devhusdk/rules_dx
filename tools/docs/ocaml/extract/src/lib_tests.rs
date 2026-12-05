@@ -37,11 +37,11 @@ fn converts_pages_and_specs() {
     let shard = convert(&pages(), "geo", "").unwrap();
     assert_eq!(shard.language, "ocaml");
     let module = find(&shard, "Shapes");
-    assert_eq!(module.kind, SymbolKind::Module as i32);
+    assert_eq!(module.kind, i32::from(SymbolKind::Module));
     assert_eq!(module.doc_markdown, "Shapes doc.");
     assert_eq!(module.signature_text, "module Shapes");
     let area = find(&shard, "Shapes.area");
-    assert_eq!(area.kind, SymbolKind::Function as i32);
+    assert_eq!(area.kind, i32::from(SymbolKind::Function));
     assert_eq!(area.signature_text, "val area : t -> float");
     assert_eq!(area.doc_markdown, "Area of a `t` & more.");
     assert_eq!(
@@ -65,7 +65,7 @@ fn nested_and_signature_pages_get_their_own_symbols() {
         vec!["ocaml:geo:Shapes.Sub".to_owned()]
     );
     let signature = find(&shard, "Shapes.S");
-    assert_eq!(signature.kind, SymbolKind::Interface as i32);
+    assert_eq!(signature.kind, i32::from(SymbolKind::Interface));
     assert_eq!(signature.signature_text, "module type S");
 }
 
@@ -73,7 +73,7 @@ fn nested_and_signature_pages_get_their_own_symbols() {
 fn colliding_names_stay_unique_and_undocumented_items_are_incomplete() {
     let shard = convert(&pages(), "geo", "").unwrap();
     let value = find(&shard, "Shapes.t~2Dval");
-    assert_eq!(value.kind, SymbolKind::Function as i32);
+    assert_eq!(value.kind, i32::from(SymbolKind::Function));
     assert!(value.extensions.iter().any(|err| err.key == KEY_INCOMPLETE));
 }
 
@@ -81,17 +81,17 @@ fn colliding_names_stay_unique_and_undocumented_items_are_incomplete() {
 fn rejects_bad_input() {
     assert!(matches!(
         convert(&pages(), "a b", ""),
-        Err(OcamlExtractError::InvalidPackage { package: _ })
+        Err(OcamlExtractError::InvalidPackage { .. })
     ));
     assert!(matches!(
         convert(&[], "geo", ""),
-        Err(OcamlExtractError::NoPublicApi { package: _ })
+        Err(OcamlExtractError::NoPublicApi { .. })
     ));
     let bad = vec![("geo/M".to_owned(), "{".to_owned())];
     let error = convert(&bad, "geo", "").unwrap_err();
     assert!(matches!(
         error,
-        OcamlExtractError::Malformed { key: _, source: _ }
+        OcamlExtractError::Malformed { .. }
     ));
     assert!(
         error
@@ -108,10 +108,10 @@ fn rejects_bad_input() {
 #[test]
 fn run_reports_a_missing_html_directory() {
     let options = Options {
-        html: vec!["/nonexistent/odoc".to_owned()],
-        package: "geo".to_owned(),
         config: String::new(),
+        html: vec!["/nonexistent/odoc".to_owned()],
         out: "/nonexistent/out.ir.pb".to_owned(),
+        package: "geo".to_owned(),
     };
     let error = run(&options).unwrap_err();
     assert!(matches!(error, OcamlExtractError::Io(_)));
@@ -161,7 +161,7 @@ fn parse_args_reads_every_flag_and_requires_html() {
 #[test]
 fn config_is_recorded_on_every_symbol() {
     let shard = convert(&pages(), "geo", "odoc=3.2.2").unwrap();
-    assert_ne!(shard.symbols, [] as [Symbol; 0]);
+    assert!(!shard.symbols.is_empty());
     for symbol in &shard.symbols {
         let found = symbol
             .extensions

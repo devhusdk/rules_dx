@@ -29,9 +29,9 @@ pub fn outdated(
             .and_then(|body| newest(&body, prereleases))?;
         Ok(Some(Latest {
             prerelease: latest.contains('-'),
-            version: latest,
             published: None,
             repo: None,
+            version: latest,
         }))
     })
 }
@@ -67,7 +67,7 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(|value| value.as_str())
+        .filter_map(Value::as_str)
         .filter(|value| {
             (prereleases || !value.contains('-'))
                 && value.starts_with(|ch: char| ch.is_ascii_digit())
@@ -131,13 +131,13 @@ mod tests {
         assert_eq!(
             found.candidates,
             [Candidate {
-                set: "nuget".into(),
-                package: "Newtonsoft.Json".into(),
                 current: "12.0".into(),
                 latest: "13.0.3".into(),
-                published: None,
+                package: "Newtonsoft.Json".into(),
                 prerelease: false,
+                published: None,
                 repo: None,
+                set: "nuget".into(),
                 tags: None,
             }]
         );

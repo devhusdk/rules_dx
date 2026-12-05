@@ -146,35 +146,19 @@ impl fmt::Display for CosignError {
 impl error::Error for CosignError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
-            Self::Run {
-                ref source,
-                argv: _,
-            } => Some(source),
-            Self::Hash {
-                ref source,
-                path: _,
+            Self::Run { ref source, .. } => Some(source),
+            Self::Hash { ref source, .. } | Self::WriteDockerConfig { ref source, .. } => {
+                Some(source)
             }
-            | Self::WriteDockerConfig {
-                ref source,
-                path: _,
-            } => Some(source),
             Self::CreateDir(ref source) => Some(source),
             Self::NoIdentity
             | Self::EmptyArgv
-            | Self::Digest {
-                path: _,
-                actual: _,
-                want: _,
-            }
-            | Self::Version { want: _, got: _ }
-            | Self::SignFailed { argv: _, asset: _ }
-            | Self::VerifyFailed { argv: _, asset: _ }
-            | Self::ImageStepFailed {
-                argv: _,
-                reference: _,
-                stderr: _,
-            }
-            | Self::NoFileName { path: _ } => None,
+            | Self::Digest { .. }
+            | Self::Version { .. }
+            | Self::SignFailed { .. }
+            | Self::VerifyFailed { .. }
+            | Self::ImageStepFailed { .. }
+            | Self::NoFileName { .. } => None,
         }
     }
 }

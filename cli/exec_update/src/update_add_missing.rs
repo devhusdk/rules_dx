@@ -96,7 +96,7 @@ fn plan(
 ) -> Result<Option<Added>, DxError> {
     let set = &target.set;
     let near = match item.via {
-        Via::Import { ref file, line: _ } => file.as_str(),
+        Via::Import { ref file, .. } => file.as_str(),
         Via::Label(ref label) => label
             .trim_start_matches('/')
             .split(':')
@@ -124,10 +124,7 @@ fn plan(
         .map_err(|error| DxError::failure(error.to_string()))
     };
     match request_for("0.0.0")?.plan_insert(&texts[&manifest]) {
-        Err(AddError::Declared {
-            selector: _,
-            manifest: _,
-        }) => return Ok(None),
+        Err(AddError::Declared { .. }) => return Ok(None),
         Err(_) if named => return Ok(None),
         Err(error) => return Err(DxError::failure(error.to_string())),
         Ok(_) => {}

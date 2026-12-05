@@ -43,20 +43,20 @@ pub fn parse_sorbet(
             })?);
             continue;
         }
-        let Some((path, number, message)) = header(line) else {
+        let Some((path, number, raw)) = header(line) else {
             continue;
         };
         headers += 1;
         if !files.contains(&path) {
             continue;
         }
-        let url = message
+        let url = raw
             .rfind(URL_PREFIX)
-            .and_then(|at| message.split_at_checked(at))
+            .and_then(|at| raw.split_at_checked(at))
             .and_then(|(head, from)| Some((head, from.strip_prefix(URL_PREFIX)?)));
         let (message, rule) = match url {
             Some((head, tail)) if !tail.is_empty() => (head.trim_end(), format!("sorbet/{tail}")),
-            _ => (message, "sorbet/error".to_owned()),
+            _ => (raw, "sorbet/error".to_owned()),
         };
         findings.push(finding(
             TOOL,
@@ -171,9 +171,9 @@ mod tests {
         let actual =
             parse_sorbet(b"No errors! Great job.\n", Some(0i32), &["/s/a.rb"]).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
-        let actual = parse_sorbet(ERRORS.as_bytes(), Some(100i32), &["/s/other.rb"])
+        let dependency_only = parse_sorbet(ERRORS.as_bytes(), Some(100i32), &["/s/other.rb"])
             .expect("dependency only");
-        assert!(actual.is_empty(), "{actual:?}");
+        assert!(dependency_only.is_empty(), "{dependency_only:?}");
     }
 
     #[test]

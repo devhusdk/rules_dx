@@ -71,14 +71,14 @@ fn command(
     let runtime_path = resolve_runfiles(&runtime.to_string_lossy());
     let module_path = resolve_runfiles(&module.to_string_lossy());
     let mut command = Command::new(runtime_path);
-    let _command = command
+    command
         .args(runtime_argv(env, &mounts, &module_path, args))
         .env_clear()
         .env("DX_WASI_MANAGED_RUNTIME", &managed)
         .env("XDG_CACHE_HOME", cache.path());
     for name in RUNFILES_ENV {
         if let Some(value) = env::var_os(name) {
-            let _command = command.env(name, value);
+            command.env(name, value);
         }
     }
     let mut guards = stages;

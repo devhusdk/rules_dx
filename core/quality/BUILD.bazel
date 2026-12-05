@@ -759,6 +759,7 @@ test_suite(
         ":registry_unit",
         ":sources_registry",
         ":support_unit",
+        ":tools_gen_unit",
         ":tools_unit",
         ":wrapper_owners_unit",
     ],

@@ -5,6 +5,7 @@ mod tests {
 
     use core::cell::RefCell;
     use std::fs;
+    use std::path::Path;
 
     use dx_archive_testing::RawTar;
     use dx_lock::{Args, Download, Error, Lock, Outcome, run};
@@ -128,8 +129,8 @@ mod tests {
         run(
             &spec,
             &Args {
-                dir: dir.to_owned(),
                 check,
+                dir: dir.to_owned(),
                 upgrade: Vec::new(),
             },
             &Ruby::new(&spec, index),

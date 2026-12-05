@@ -32,14 +32,14 @@ pub fn parse_fortran_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, 
                 &mut deps,
                 normalize_lower(name),
                 DepInfo {
-                    spec: spec.trim().to_owned(),
                     category: category.to_owned(),
                     optional: false,
+                    package: String::new(),
+                    peer: false,
                     platform: false,
                     raw: name.clone(),
-                    peer: false,
                     sha256: String::new(),
-                    package: String::new(),
+                    spec: spec.trim().to_owned(),
                 },
             );
         }

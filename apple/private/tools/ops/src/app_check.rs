@@ -19,14 +19,14 @@ const LOAD_COMMANDS: [&str; 4] = [
 #[derive(Debug, Default, PartialEq, Eq)]
 /// The loads.
 pub struct Loads {
-    /// The platforms.
-    pub platforms: BTreeSet<String>,
-    /// The minos.
-    pub minos: Vec<String>,
-    /// The rpaths.
-    pub rpaths: Vec<String>,
     /// The loads.
     pub loads: Vec<String>,
+    /// The minos.
+    pub minos: Vec<String>,
+    /// The platforms.
+    pub platforms: BTreeSet<String>,
+    /// The rpaths.
+    pub rpaths: Vec<String>,
 }
 
 #[must_use]
@@ -98,24 +98,15 @@ fn files_below(dir: &Path, found: &mut Vec<PathBuf>) {
 }
 
 struct Check<'a> {
-    tools: &'a Tools<'a>,
     arch: &'a str,
+    contents: PathBuf,
     deployment: &'a str,
     name: String,
     root: PathBuf,
-    contents: PathBuf,
+    tools: &'a Tools<'a>,
 }
 
 impl Check<'_> {
-    fn value(&self, key: &str, plist: &Path) -> Option<String> {
-        let out = self.tools.tool(
-            PLUTIL,
-            &["-extract", key, "raw", "-o", "-", &plist.to_string_lossy()],
-        );
-        out.success()
-            .then(|| out.stdout.trim_end_matches('\n').to_owned())
-    }
-
     fn expect(&self, key: &str, plist: &Path, want: &str) -> Result<(), Failure> {
         let got = self.value(key, plist).unwrap_or_default();
         if got == want {
@@ -234,6 +225,15 @@ impl Check<'_> {
         }
         Ok(Some(minos.to_owned()))
     }
+
+    fn value(&self, key: &str, plist: &Path) -> Option<String> {
+        let out = self.tools.tool(
+            PLUTIL,
+            &["-extract", key, "raw", "-o", "-", &plist.to_string_lossy()],
+        );
+        out.success()
+            .then(|| out.stdout.trim_end_matches('\n').to_owned())
+    }
 }
 
 fn system_path(path: &str) -> bool {
@@ -241,6 +241,117 @@ fn system_path(path: &str) -> bool {
         || path == "/System/Library"
         || path.starts_with("/usr/lib/")
         || path.starts_with("/System/Library/")
+}
+
+fn unpack(archive_path: &Path, tree: &Path) -> Result<(), Failure> {
+    unzip(archive_path, tree).map_err(|error| {
+        let detail = error.to_string();
+        let last = detail.lines().last().unwrap_or_default();
+        reject(format!(
+            "{} does not unpack: {last}",
+            archive_path
+                .file_name()
+                .map_or_else(String::new, |base| base.to_string_lossy().into_owned())
+        ))
+    })
+}
+
+fn check_plist(
+    check: &Check<'_>,
+    plist: &Path,
+    bundle_id: &str,
+    executable: &str,
+    version: &str,
+    deployment: &str,
+) -> Result<(), Failure> {
+    check.expect("CFBundleIdentifier", plist, bundle_id)?;
+    check.expect("CFBundleExecutable", plist, executable)?;
+    check.expect("CFBundleShortVersionString", plist, version)?;
+    check.expect("CFBundleVersion", plist, version)?;
+    check.expect("LSMinimumSystemVersion", plist, deployment)?;
+    check.expect("CFBundlePackageType", plist, "APPL")?;
+    check.expect("CFBundleSupportedPlatforms.0", plist, "MacOSX")
+}
+
+fn check_members(
+    check: &Check<'_>,
+    executable: &str,
+    frameworks: &str,
+    plugins: &str,
+    resources: &str,
+) -> Result<(), Failure> {
+    let main = check.contents.join("MacOS").join(executable);
+    if !main.is_file() {
+        return Err(reject(format!(
+            "{} has no Contents/MacOS/{executable}",
+            check.name
+        )));
+    }
+    for framework in names(frameworks) {
+        check.framework(framework)?;
+    }
+    for plugin in names(plugins) {
+        if !check.contents.join("PlugIns").join(plugin).exists() {
+            return Err(reject(format!(
+                "declared plugin {plugin} is missing from the bundle"
+            )));
+        }
+    }
+    for resource in names(resources) {
+        if !check.contents.join("Resources").join(resource).exists() {
+            return Err(reject(format!(
+                "declared resource {resource} is missing from the bundle"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn scan_mach_o(
+    check: &Check<'_>,
+) -> Result<(String, BTreeSet<String>, BTreeSet<String>), Failure> {
+    let mut files = Vec::new();
+    files_below(&check.contents, &mut files);
+    files.sort();
+    let mut rpaths = BTreeSet::new();
+    let mut loads = BTreeSet::new();
+    let mut minimums: Vec<String> = Vec::new();
+    for file in &files {
+        if let Some(minos) = check.mach_o(file, &mut rpaths, &mut loads)? {
+            minimums.push(minos);
+        }
+    }
+    let minos = newest(&minimums).to_owned();
+    if minos.is_empty() {
+        return Err(reject(format!("{} holds no Mach-O file", check.name)));
+    }
+    Ok((minos, rpaths, loads))
+}
+
+fn check_signature(check: &Check<'_>) -> Result<(), Failure> {
+    let signed = check
+        .tools
+        .tool(CODESIGN, &["-dv", &check.root.to_string_lossy()]);
+    let signature = format!("{}\n{}", signed.stdout, signed.stderr)
+        .lines()
+        .find_map(|line| {
+            line.split_once('=')
+                .filter(|&(key, _)| key == "Signature")
+                .map(|(_, value)| value.to_owned())
+        })
+        .unwrap_or_default();
+    if signature != "adhoc" {
+        let shown = if signature.is_empty() {
+            "none"
+        } else {
+            &signature
+        };
+        return Err(reject(format!(
+            "{} has signature '{shown}', want adhoc",
+            check.name
+        )));
+    }
+    Ok(())
 }
 
 fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Failure> {
@@ -270,16 +381,7 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
     fs::create_dir_all(&tree)
         .map_err(|error| usage(format!("cannot create {}: {error}", tree.display())))?;
     let archive_path = Path::new(archive);
-    unzip(archive_path, &tree).map_err(|error| {
-        let error = error.to_string();
-        let last = error.lines().last().unwrap_or_default();
-        reject(format!(
-            "{} does not unpack: {last}",
-            archive_path
-                .file_name()
-                .map_or_else(String::new, |base| base.to_string_lossy().into_owned())
-        ))
-    })?;
+    unpack(archive_path, &tree)?;
     let bundle = format!("{name}{extension}");
     let root = tree.join(&bundle);
     let contents = root.join("Contents");
@@ -291,79 +393,18 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
         return Err(reject(format!("{bundle} has no Contents/Info.plist")));
     }
     let check = Check {
-        tools,
         arch,
-        deployment,
-        name: bundle.clone(),
-        root: root.clone(),
         contents: contents.clone(),
+        deployment,
+        name: bundle,
+        root,
+        tools,
     };
-    check.expect("CFBundleIdentifier", &plist, bundle_id)?;
-    check.expect("CFBundleExecutable", &plist, executable)?;
-    check.expect("CFBundleShortVersionString", &plist, version)?;
-    check.expect("CFBundleVersion", &plist, version)?;
-    check.expect("LSMinimumSystemVersion", &plist, deployment)?;
-    check.expect("CFBundlePackageType", &plist, "APPL")?;
-    check.expect("CFBundleSupportedPlatforms.0", &plist, "MacOSX")?;
+    check_plist(&check, &plist, bundle_id, executable, version, deployment)?;
+    check_members(&check, executable, frameworks, plugins, resources)?;
+    let (minos, rpaths, loads) = scan_mach_o(&check)?;
+    check_signature(&check)?;
     let main = contents.join("MacOS").join(executable);
-    if !main.is_file() {
-        return Err(reject(format!(
-            "{bundle} has no Contents/MacOS/{executable}"
-        )));
-    }
-    for framework in names(frameworks) {
-        check.framework(framework)?;
-    }
-    for plugin in names(plugins) {
-        if !contents.join("PlugIns").join(plugin).exists() {
-            return Err(reject(format!(
-                "declared plugin {plugin} is missing from the bundle"
-            )));
-        }
-    }
-    for resource in names(resources) {
-        if !contents.join("Resources").join(resource).exists() {
-            return Err(reject(format!(
-                "declared resource {resource} is missing from the bundle"
-            )));
-        }
-    }
-
-    let mut files = Vec::new();
-    files_below(&contents, &mut files);
-    files.sort();
-    let mut rpaths = BTreeSet::new();
-    let mut loads = BTreeSet::new();
-    let mut minimums: Vec<String> = Vec::new();
-    for file in &files {
-        if let Some(minos) = check.mach_o(file, &mut rpaths, &mut loads)? {
-            minimums.push(minos);
-        }
-    }
-    let minos = newest(&minimums).to_owned();
-    if minos.is_empty() {
-        return Err(reject(format!("{bundle} holds no Mach-O file")));
-    }
-
-    let signed = tools.tool(CODESIGN, &["-dv", &root.to_string_lossy()]);
-    let signature = format!("{}\n{}", signed.stdout, signed.stderr)
-        .lines()
-        .find_map(|line| {
-            line.split_once('=')
-                .filter(|(key, _)| *key == "Signature")
-                .map(|(_, value)| value.to_owned())
-        })
-        .unwrap_or_default();
-    if signature != "adhoc" {
-        let shown = if signature.is_empty() {
-            "none"
-        } else {
-            &signature
-        };
-        return Err(reject(format!(
-            "{bundle} has signature '{shown}', want adhoc"
-        )));
-    }
     let bytes = fs::read(&main)
         .map_err(|error| usage(format!("cannot read {}: {error}", main.display())))?;
     let sha = dx_digest::sha256_hex(&bytes);

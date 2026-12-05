@@ -15,7 +15,6 @@ const LICENSE_CELL: &str = "dx-linux-x86_64";
 const LINUX_X86_64_LIBRARIES: [Tool; 2] = [
     PCOV_LIBRARY,
     Tool {
-        name: "julia-internal",
         label: "//julia/private/runtime:libjulia_internal",
         licenses: &[
             "@julia_src//:LICENSE.md",
@@ -23,43 +22,44 @@ const LINUX_X86_64_LIBRARIES: [Tool; 2] = [
             "@julia_src_utf8proc//:LICENSE.md",
             "@julia_src_libllvm//:share/licenses/libLLVM/LICENSE.TXT",
         ],
+        name: "julia-internal",
     },
 ];
 const NATIVE_TOOLS: [Tool; 5] = [
     Tool {
-        name: "capnp",
         label: "@dx_capnproto//src/capnp:capnp_tool",
         licenses: &["@dx_capnproto//:LICENSE.txt"],
+        name: "capnp",
     },
     Tool {
-        name: "flatc",
         label: "@dx_flatbuffers//:flatc",
         licenses: &["@dx_flatbuffers//:LICENSE"],
+        name: "flatc",
     },
     Tool {
-        name: "ldoc-main",
         label: "//tools/docs/lua:ldoc_main",
         licenses: &[
             "//lua/private:lua_LICENSE.txt",
             "@dx_luafilesystem//:LICENSE",
         ],
+        name: "ldoc-main",
     },
     Tool {
-        name: "runtime",
         label: "//cli/runtime:dx_runtime",
         licenses: &[],
+        name: "runtime",
     },
     Tool {
-        name: "thrift",
         label: "@dx_thrift//:thrift_compiler",
         licenses: &["@dx_thrift//:LICENSE", "@dx_thrift//:NOTICE"],
+        name: "thrift",
     },
 ];
 const PCOV: [Tool; 1] = [PCOV_LIBRARY];
 const PCOV_LIBRARY: Tool = Tool {
-    name: "pcov",
     label: "@dx_php_pcov//:pcov.so",
     licenses: &["@dx_php_pcov//:pcov-1.0.12/LICENSE"],
+    name: "pcov",
 };
 const PURE: &str = "--@rules_go//go/config:pure";
 const QUERY_TIMEOUT: Duration = Duration::from_mins(30);
@@ -67,23 +67,23 @@ const RELEASE: &str = "//deploy/private/release";
 const TOOL_TIMEOUT: Duration = Duration::from_mins(5);
 const WINDOWS_ARM64_LIBRARIES: [Tool; 2] = [
     Tool {
-        name: "tree-sitter",
         label: "@jvm_tree_sitter//:tree-sitter.dll",
         licenses: &["@jvm_tree_sitter//:LICENSE"],
+        name: "tree-sitter",
     },
     Tool {
-        name: "tree-sitter-pkl",
         label: "@jvm_tree_sitter_pkl//:tree-sitter-pkl.dll",
         licenses: &[
             "@jvm_tree_sitter_pkl//:LICENSE.txt",
             "@jvm_tree_sitter_pkl//:NOTICE.txt",
         ],
+        name: "tree-sitter-pkl",
     },
 ];
 const WINDOWS_TOOLS: [Tool; 1] = [Tool {
-    name: "msvc-link",
     label: "//rust/private/tools/msvc_paths:msvc_link",
     licenses: &[],
+    name: "msvc-link",
 }];
 
 struct Bazel {
@@ -185,14 +185,14 @@ impl Bazel {
 impl Env {
     fn read() -> Result<Self, String> {
         let env = Self {
+            accept_licenses: env::var("ACCEPT_LICENSES").unwrap_or_default(),
             cell: var("CELL")?,
+            job: var("JOB")?,
+            run_id: var("RUN_ID")?,
+            sha: var("SHA")?,
+            temp: PathBuf::from(var("RUNNER_TEMP")?),
             workflow_ref: var("WORKFLOW_REF")?,
             workflow_sha: var("WORKFLOW_SHA")?,
-            run_id: var("RUN_ID")?,
-            job: var("JOB")?,
-            sha: var("SHA")?,
-            accept_licenses: env::var("ACCEPT_LICENSES").unwrap_or_default(),
-            temp: PathBuf::from(var("RUNNER_TEMP")?),
             workspace: PathBuf::from(var("GITHUB_WORKSPACE")?),
         };
         if env.workflow_ref.is_empty() || env.workflow_sha.is_empty() {
@@ -530,7 +530,7 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
     let matrix = main.file(&root, &[], &format!("{RELEASE}:release_matrix"))?;
     let built = main.file(&root, &[], &format!("{RELEASE}:dx_host_cell"))?;
     let version = run_output(
-        Command::new(&tool).args(["version", "--exe"]).arg(&dx),
+        Command::new(&tool).args(["version", "--exe"]).arg(dx),
         TOOL_TIMEOUT,
     )?;
     let archive_name = name_of(&built)?;

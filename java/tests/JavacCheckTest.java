@@ -25,7 +25,7 @@ public final class JavacCheckTest {
   private JavacCheckTest() {}
 
   /** Runs the program. */
-  public static void main(String[] args) throws Exception {
+  public static void main(final String[] args) throws Exception {
     final Path dir = Files.createTempDirectory("javac_check_test");
     clean(dir);
     strictFlags(dir);
@@ -134,7 +134,7 @@ public final class JavacCheckTest {
                 + "    return s;\n"
                 + "  }\n"
                 + "}\n");
-    final String log = errorProneCheck(nulls, false, List.of("-Xep:ReturnMissingNullable:WARN"));
+    final String log = errorProneCheck(nulls, true, List.of());
     expect(!log.contains("error.prone.crash"), "dataflow checks do not crash javac", log);
     expect(log.contains("\"exit\":1"), "the dataflow finding fails the build", log);
     expect(log.contains("DereferenceWithNullBranch"), "the dataflow check reports", log);

@@ -9,17 +9,18 @@ use super::HookKind;
 
 /// The `HookFile` struct.
 pub struct HookFile {
-    /// The `path` field.
-    pub path: &'static str,
-    /// The `hooks` field.
-    pub hooks: &'static [(HookKind, &'static str, Option<&'static str>)],
     allow: bool,
     flat: bool,
+    /// The `hooks` field.
+    pub hooks: &'static [(HookKind, &'static str, Option<&'static str>)],
+    /// The `path` field.
+    pub path: &'static str,
 }
 
 /// The `CLAUDE` constant.
 pub const CLAUDE: HookFile = HookFile {
-    path: ".claude/settings.json",
+    allow: true,
+    flat: false,
     hooks: &[
         (HookKind::Create, "WorktreeCreate", None),
         (HookKind::Remove, "WorktreeRemove", None),
@@ -30,8 +31,7 @@ pub const CLAUDE: HookFile = HookFile {
             Some("Bash|Edit|Write|NotebookEdit"),
         ),
     ],
-    allow: true,
-    flat: false,
+    path: ".claude/settings.json",
 };
 
 /// The `SETTINGS` constant.
@@ -39,30 +39,30 @@ pub const SETTINGS: &str = CLAUDE.path;
 
 /// The `CODEX` constant.
 pub const CODEX: HookFile = HookFile {
-    path: ".codex/hooks.json",
-    hooks: &[(HookKind::Guard, "PreToolUse", Some("Bash"))],
     allow: false,
     flat: false,
+    hooks: &[(HookKind::Guard, "PreToolUse", Some("Bash"))],
+    path: ".codex/hooks.json",
 };
 
 /// The `GEMINI` constant.
 pub const GEMINI: HookFile = HookFile {
-    path: ".gemini/settings.json",
+    allow: false,
+    flat: false,
     hooks: &[(
         HookKind::Guard,
         "BeforeTool",
         Some("run_shell_command|write_file|replace"),
     )],
-    allow: false,
-    flat: false,
+    path: ".gemini/settings.json",
 };
 
 /// The `COPILOT` constant.
 pub const COPILOT: HookFile = HookFile {
-    path: ".github/hooks/dx.json",
-    hooks: &[(HookKind::Guard, "PreToolUse", Some("Bash"))],
     allow: false,
     flat: true,
+    hooks: &[(HookKind::Guard, "PreToolUse", Some("Bash"))],
+    path: ".github/hooks/dx.json",
 };
 
 /// The `HOOK_FILES` constant.
@@ -78,23 +78,23 @@ fn hook_command(kind: HookKind) -> String {
 fn entries(file: &HookFile) -> Vec<(&'static str, Option<&'static str>, String)> {
     file.hooks
         .iter()
-        .map(|(kind, event, matcher)| (*event, *matcher, hook_command(*kind)))
+        .map(|&(kind, event, matcher)| (event, matcher, hook_command(kind)))
         .collect()
 }
 
 fn entry_value(file: &HookFile, matcher: Option<&str>, command: &str) -> Value {
     if file.flat {
         let mut entry = json!({ "type": "command", "bash": command });
-        if let Some(matcher) = matcher
+        if let Some(name) = matcher
             && let Some(object) = entry.as_object_mut()
         {
-            let _unused1 = object.insert("matcher".to_owned(), json!(matcher));
+            let _unused1 = object.insert("matcher".to_owned(), json!(name));
         }
         return entry;
     }
     let hooks = json!([{ "type": "command", "command": command }]);
     match matcher {
-        Some(matcher) => json!({ "matcher": matcher, "hooks": hooks }),
+        Some(name) => json!({ "matcher": name, "hooks": hooks }),
         None => json!({ "hooks": hooks }),
     }
 }
@@ -254,9 +254,9 @@ pub fn missing_entries(file: &HookFile, existing: &str) -> Vec<String> {
     let parsed = parse(existing);
     entries(file)
         .into_iter()
-        .filter(|(event, matcher, command)| !has_command(file, &parsed, event, *matcher, command))
+        .filter(|entry| !has_command(file, &parsed, entry.0, entry.1, &entry.2))
         .map(|(event, matcher, command)| match matcher {
-            Some(matcher) => format!("{event} ({matcher}): {command}"),
+            Some(name) => format!("{event} ({name}): {command}"),
             None => format!("{event}: {command}"),
         })
         .collect()
@@ -727,7 +727,7 @@ mod tests {
                 .map(|event| commands(&settings, event).len())
                 .sum();
             assert_eq!(total, file.hooks.len(), "{}", file.path);
-            for (kind, event, _) in file.hooks {
+            for &(kind, event, _) in file.hooks {
                 let expected = match kind {
                     HookKind::Create => {
                         "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook create"
@@ -746,14 +746,14 @@ mod tests {
 
     #[test]
     fn the_claude_file_carries_every_hook_at_its_claude_event() {
-        let kinds: Vec<HookKind> = CLAUDE.hooks.iter().map(|(kind, _, _)| *kind).collect();
+        let kinds: Vec<HookKind> = CLAUDE.hooks.iter().map(|&(kind, _, _)| kind).collect();
         let agent_kinds: Vec<HookKind> = HookKind::ALL
             .into_iter()
             .filter(|kind| kind.event().is_some())
             .collect();
         assert_eq!(kinds, agent_kinds);
-        for (kind, event, _) in CLAUDE.hooks {
-            assert_eq!(kind.event(), Some(*event));
+        for &(kind, event, _) in CLAUDE.hooks {
+            assert_eq!(kind.event(), Some(event));
         }
     }
 

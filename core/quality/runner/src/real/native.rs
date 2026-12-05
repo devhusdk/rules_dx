@@ -33,13 +33,13 @@ fn paths<'a>(call: &'a CheckCall<'a>) -> (Vec<&'a Path>, Vec<String>) {
         .staged
         .pairs
         .iter()
-        .map(|(_, absolute)| absolute.as_path())
+        .map(|pair| pair.1.as_path())
         .collect();
     let names = call
         .staged
         .pairs
         .iter()
-        .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+        .map(|pair| pair.1.to_string_lossy().into_owned())
         .collect();
     (refs, names)
 }
@@ -61,12 +61,16 @@ fn need_config<'a>(call: &CheckCall<'a>) -> Result<&'a Path, RunnerError> {
     })
 }
 
-fn per_file(
+fn per_file<B, P>(
     backend: &RealBackend,
     call: &CheckCall<'_>,
-    build: impl Fn(&Path) -> Invocation,
-    parse: impl Fn(&quality_adapter::exec::ChildOutput, &str) -> Result<Vec<FileFinding>, RunnerError>,
-) -> Result<Vec<FileFinding>, RunnerError> {
+    build: B,
+    parse: P,
+) -> Result<Vec<FileFinding>, RunnerError>
+where
+    B: Fn(&Path) -> Invocation,
+    P: Fn(&quality_adapter::exec::ChildOutput, &str) -> Result<Vec<FileFinding>, RunnerError>,
+{
     let (refs, names) = paths(call);
     let mut merged = Vec::new();
     for (name, path) in names.iter().zip(refs.iter()) {
@@ -137,7 +141,9 @@ fn buildifier(
 
 fn qmlformat(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     let mut findings = Vec::new();
-    for (workspace, absolute) in &call.staged.pairs {
+    for pair in &call.staged.pairs {
+        let workspace = &pair.0;
+        let absolute = &pair.1;
         let invocation =
             commands::qmlformat_check(&call.tool.binary, &[absolute.as_path()], call.config);
         let out = run(backend, call, &invocation)?;
@@ -216,16 +222,18 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
         .map(|real| dx_path::without_verbatim(&real))
         .map_err(|err| execution(tool_id, format!("canonicalize scratch root: {err}")))?;
     let mut files: Vec<(String, PathBuf)> = Vec::with_capacity(call.staged.pairs.len());
-    for (workspace, absolute) in &call.staged.pairs {
+    for pair in &call.staged.pairs {
+        let workspace = &pair.0;
+        let absolute = &pair.1;
         let file = std::fs::canonicalize(absolute)
             .map(|real| dx_path::without_verbatim(&real))
             .map_err(|err| execution(tool_id, format!("resolve {workspace}: {err}")))?;
         files.push((workspace.clone(), file));
     }
-    let file_refs: Vec<&Path> = files.iter().map(|(_, file)| file.as_path()).collect();
+    let file_refs: Vec<&Path> = files.iter().map(|pair| pair.1.as_path()).collect();
     let file_names: Vec<String> = files
         .iter()
-        .map(|(_, file)| file.to_string_lossy().into_owned())
+        .map(|pair| pair.1.to_string_lossy().into_owned())
         .collect();
     let file_strs: Vec<&str> = file_names.iter().map(String::as_str).collect();
     let options = root.join("analysis_options.yaml");
@@ -407,7 +415,9 @@ pub(super) const TOOLS: &[ToolDef] = &[
         run: |backend, call| {
             let config = backend.config_abs(call.tool_id, call.tool, &call.staged.scratch)?;
             let mut findings = Vec::new();
-            for (workspace, absolute) in &call.staged.pairs {
+            for pair in &call.staged.pairs {
+                let workspace = &pair.0;
+                let absolute = &pair.1;
                 let invocation = commands::swift_format_check(
                     &call.tool.binary,
                     absolute.as_path(),
@@ -565,11 +575,11 @@ fn clamp_to_text(found: &mut FileFinding) {
     if quality_adapter::line_col_to_byte(&text, start.line, start.column, encoding).is_some() {
         return;
     }
-    let lines = text.split_inclusive('\n').count().max(1);
+    let lines = u64::try_from(text.split_inclusive('\n').count().max(1)).unwrap_or(u64::MAX);
     let last = text.split_inclusive('\n').next_back().unwrap_or("");
     let body = last.strip_suffix('\n').unwrap_or(last);
     found.finding.start = quality_adapter::TextPosition {
-        line: lines as u64,
+        line: lines,
         column: quality_adapter::column_width(body, encoding) + 1,
     };
 }
@@ -612,14 +622,18 @@ mod clamp_tests {
         let text = "x = 1\ny = \"\u{1F600}\u{e9}\"";
         let (start, byte) = clamped(text, ColumnEncoding::Utf16);
         assert_eq!((start.line, start.column), (2, 10));
-        assert_eq!(byte, Some(text.len() as u64));
+        assert_eq!(byte, Some(u64::try_from(text.len()).expect("len")));
         for encoding in [
             ColumnEncoding::Scalars,
             ColumnEncoding::Utf8,
             ColumnEncoding::ScalarsTabs { width: 4 },
         ] {
-            let (_, byte) = clamped(&format!("{text}\t\r"), encoding);
-            assert_eq!(byte, Some(text.len() as u64 + 2), "{encoding:?}");
+            let (_, other) = clamped(&format!("{text}\t\r"), encoding);
+            assert_eq!(
+                other,
+                Some(u64::try_from(text.len()).expect("len") + 2),
+                "{encoding:?}"
+            );
         }
     }
 }

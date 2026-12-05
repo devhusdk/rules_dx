@@ -40,75 +40,28 @@ pub struct AdoptEnv<'input> {
 
 pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError {
     use dx_adopt::AdoptError as E;
-    let message = match error {
-        E::NotADirectory { path } => format!("{prefix}{path} is not a directory"),
-        E::CreateParent {
-            parent: _,
-            detail: _,
-        }
-        | E::WriteFile { path: _, detail: _ }
-        | E::ReadFile { path: _, detail: _ }
-        | E::ReadVersionPin { detail: _ }
-        | E::MissingVersionPin { command: _ }
-        | E::ReadModuleFile { detail: _ }
-        | E::LoadModuleFile { detail: _ }
-        | E::ModulePin { path: _, detail: _ }
-        | E::EmptyVersion
-        | E::InvalidVersionPin { version: _ }
-        | E::LauncherPins { detail: _ }
-        | E::CreateDxDir { detail: _ }
-        | E::WriteVersionPin { detail: _ }
-        | E::WatchRefusesCi
-        | E::NotWatchable { command: _ }
-        | E::UnknownShell { shell: _ }
-        | E::WatchSpawn { detail: _ }
-        | E::WatchFailed { detail: _ }
-        | E::InitInvalidDir { dir: _, reason: _ }
-        | E::InitInvalidModule {
-            module: _,
-            reason: _,
-        }
-        | E::ScaffoldEscapesRoot { path: _ }
-        | E::WorkspaceScan { detail: _ }
-        | E::Generate { detail: _ }
-        | E::InvalidDefaults { detail: _ }
-        | E::DxConfig { detail: _ } => error.to_string(),
+    let message = match *error {
+        E::NotADirectory { ref path } => format!("{prefix}{path} is not a directory"),
         _ => error.to_string(),
     };
-    match error {
-        E::InitInvalidDir { dir: _, reason: _ }
-        | E::InitInvalidModule {
-            module: _,
-            reason: _,
-        }
-        | E::UnknownShell { shell: _ }
-        | E::NotWatchable { command: _ }
+    match *error {
+        E::InitInvalidDir { .. }
+        | E::InitInvalidModule { .. }
+        | E::UnknownShell { .. }
+        | E::NotWatchable { .. }
         | E::WatchRefusesCi
         | E::EmptyVersion
-        | E::InvalidDefaults { detail: _ } => DxError::usage(message),
-        E::CreateParent {
-            parent: _,
-            detail: _,
-        }
-        | E::WriteFile { path: _, detail: _ }
-        | E::ReadFile { path: _, detail: _ }
-        | E::ReadVersionPin { detail: _ }
-        | E::ReadModuleFile { detail: _ }
-        | E::CreateDxDir { detail: _ }
-        | E::WriteVersionPin { detail: _ }
-        | E::WatchSpawn { detail: _ }
-        | E::WorkspaceScan { detail: _ } => DxError::infra(message),
-        E::MissingVersionPin { command: _ }
-        | E::LoadModuleFile { detail: _ }
-        | E::ModulePin { path: _, detail: _ }
-        | E::InvalidVersionPin { version: _ }
-        | E::LauncherPins { detail: _ }
-        | E::WatchFailed { detail: _ }
-        | E::ScaffoldEscapesRoot { path: _ }
-        | E::NotADirectory { path: _ }
-        | E::Generate { detail: _ }
-        | E::DxConfig { detail: _ }
-        | _ => DxError::failure(message),
+        | E::InvalidDefaults { .. } => DxError::usage(message),
+        E::CreateParent { .. }
+        | E::WriteFile { .. }
+        | E::ReadFile { .. }
+        | E::ReadVersionPin { .. }
+        | E::ReadModuleFile { .. }
+        | E::CreateDxDir { .. }
+        | E::WriteVersionPin { .. }
+        | E::WatchSpawn { .. }
+        | E::WorkspaceScan { .. } => DxError::infra(message),
+        _ => DxError::failure(message),
     }
 }
 
@@ -164,6 +117,7 @@ pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
 mod tests {
     use super::*;
     use dx_adopt::{DX_VERSION, MODULE_VERSION};
+    use crate::adopt::test_support::{Truncated, env, invocation, run};
     use std::fs;
 
     #[test]
@@ -202,7 +156,6 @@ mod tests {
             "d/p is not a directory"
         );
     }
-    use crate::adopt::test_support::{Truncated, env, invocation, run};
 
     #[test]
     fn status_missing_pin_json_truncation_never_reports_success() {
@@ -253,7 +206,7 @@ mod tests {
         for remaining in baseline
             .iter()
             .enumerate()
-            .filter(|(_, byte)| **byte == b'\n')
+            .filter(|&(_, byte)| *byte == b'\n')
             .map(|(index, _)| index + 1)
             .filter(|offset| *offset < baseline.len())
         {
@@ -358,25 +311,25 @@ mod tests {
 
     #[test]
     fn quiet_suppresses_summaries_but_not_results() {
-        let inv = invocation(&["init", "--quiet", "demo"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-cmd-quiet-init-").unwrap();
-        let root = scratch.path().to_path_buf();
-        let (code, out, _err) = run(&inv, &root);
-        assert_eq!(code, 1);
-        assert!(out.is_empty(), "{out:?}");
+        let init_inv = invocation(&["init", "--quiet", "demo"]);
+        let init_scratch = dx_test_scratch::scratch("dx-adopt-cmd-quiet-init-").unwrap();
+        let init_root = init_scratch.path().to_path_buf();
+        let (init_code, init_out, _init_err) = run(&init_inv, &init_root);
+        assert_eq!(init_code, 1);
+        assert!(init_out.is_empty(), "{init_out:?}");
 
-        let inv = invocation(&["status", "--quiet"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-cmd-quiet-status-").unwrap();
-        let root = scratch.path().to_path_buf();
-        fs::create_dir_all(root.join(".dx")).expect("dx");
-        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
+        let status_inv = invocation(&["status", "--quiet"]);
+        let status_scratch = dx_test_scratch::scratch("dx-adopt-cmd-quiet-status-").unwrap();
+        let status_root = status_scratch.path().to_path_buf();
+        fs::create_dir_all(status_root.join(".dx")).expect("dx");
+        fs::write(status_root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         fs::write(
-            root.join("MODULE.bazel"),
+            status_root.join("MODULE.bazel"),
             format!("bazel_dep(name = \"rules_dx\", version = \"{MODULE_VERSION}\")\n"),
         )
         .expect("module");
-        let (code, out, _err) = run(&inv, &root);
-        assert_eq!(code, 0);
-        assert!(!out.is_empty(), "expected non-empty");
+        let (status_code, status_out, _status_err) = run(&status_inv, &status_root);
+        assert_eq!(status_code, 0);
+        assert!(!status_out.is_empty(), "expected non-empty");
     }
 }

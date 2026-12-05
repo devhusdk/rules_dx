@@ -20,16 +20,16 @@ struct BuildifierFile {
 
 #[derive(Debug, Deserialize)]
 struct BuildifierWarning {
-    start: BuildifierPosition,
-    end: BuildifierPosition,
     category: String,
+    end: BuildifierPosition,
     message: String,
+    start: BuildifierPosition,
 }
 
 #[derive(Debug, Deserialize)]
 struct BuildifierPosition {
-    line: u64,
     column: u64,
+    line: u64,
 }
 
 /// Parses buildifier.
@@ -45,12 +45,12 @@ pub fn parse_buildifier(
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "buildifier";
     let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let report: BuildifierReport = serde_json::from_str(text).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let stderr_text = String::from_utf8_lossy(stderr);
     let mut findings = Vec::new();
@@ -105,18 +105,18 @@ fn buildifier_syntax(stderr: &str, filename: &str) -> (u64, u64, String) {
             let mut parts = rest.splitn(3, ':');
             if let (Some(line_text), Some(column_text), Some(message)) =
                 (parts.next(), parts.next(), parts.next())
-                && let (Ok(line), Ok(column)) =
+                && let (Ok(line_no), Ok(column_no)) =
                     (line_text.parse::<u64>(), column_text.parse::<u64>())
-                && line >= 1
-                && column >= 1
+                && line_no >= 1
+                && column_no >= 1
             {
-                let message = message.trim().to_owned();
-                let message = if message.is_empty() {
+                let trimmed = message.trim();
+                let text = if trimmed.is_empty() {
                     "syntax error".to_owned()
                 } else {
-                    message
+                    trimmed.to_owned()
                 };
-                return (line, column, message);
+                return (line_no, column_no, text);
             }
         }
     }

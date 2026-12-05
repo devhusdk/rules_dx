@@ -15,7 +15,10 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import pytest
 import update
 
-RELEASE_URL = "https://github.com/devhusdk/rules_dx/releases/download/v1.0.0/dx-tool-sha256sums.txt"
+RELEASE_URL = (
+    "https://github.com/devhusdk/rules_dx/releases/download/v1.0.0/"
+    "dx-tool-sha256sums.txt"
+)
 PYPI_URL = "https://files.example/a.whl"
 PYPI_SPEC = {"url": PYPI_URL, "pypi": {"filename": "a.whl"}}
 EXE_MODE = 0o755
@@ -112,11 +115,11 @@ class ChecksumsFilePinTest(unittest.TestCase):
 
     def _check(self, tool: str, checksums_name: str) -> None:
         spec = update.TOOLS[tool]
-        checksums_path = "/v{}/{}".format(spec["upstream_version"], checksums_name)
+        checksums_path = f"/v{spec['upstream_version']}/{checksums_name}"
         assert spec["platforms"]
         for platform in spec["platforms"].values():
             assert platform["checksums_url"].endswith(checksums_path)
-            assert "/v{}/".format(spec["upstream_version"]) in platform["url"]
+            assert f"/v{spec['upstream_version']}/" in platform["url"]
 
     def test_yamlfmt(self) -> None:
         """Check that yamlfmt.
@@ -217,7 +220,7 @@ class HelmPinTest(unittest.TestCase):
         assert spec["platforms"]
         for platform in spec["platforms"].values():
             assert platform["checksums_url"] == platform["url"] + ".sha256sum"
-            assert "/helm-v{}-".format(spec["upstream_version"]) in platform["url"]
+            assert f"/helm-v{spec['upstream_version']}-" in platform["url"]
 
 
 class PublishedDigestsTest(unittest.TestCase):
@@ -308,7 +311,10 @@ class TrivyPinTest(unittest.TestCase):
         spec = update.TOOLS["trivy"]
         assert spec["platforms"]
         version = spec["upstream_version"]
-        checksums_url = f"https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_checksums.txt"
+        checksums_url = (
+            f"https://github.com/aquasecurity/trivy/releases/download/v{version}"
+            f"/trivy_{version}_checksums.txt"
+        )
         for platform in spec["platforms"].values():
             assert platform["checksums_url"] == checksums_url
             assert f"/v{version}/" in platform["url"]

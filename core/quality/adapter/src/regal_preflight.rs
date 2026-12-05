@@ -11,11 +11,17 @@ use crate::pointer_index::scan_yaml;
 const URL: &str = "/capabilities/from/url";
 const FILE: &str = "/capabilities/from/file";
 
+/// Rejects regal configs that reach outside the offline, relative policy.
+///
+/// # Errors
+///
+/// Returns an error when the config is invalid YAML or uses aliases, tags,
+/// merge keys, a remote capability URL, or an unsafe capability file path.
 pub fn check_config(text: &str) -> Result<(), String> {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    for item in Parser::new_from_str(text) {
+    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
+    for item in Parser::new_from_str(body) {
         let (event, _) = item.map_err(|err| format!("regal config is not valid YAML: {err}"))?;
-        let tagged = match &event {
+        let tagged = match event {
             Event::Alias(_) => {
                 return Err("regal config may not use YAML aliases".to_owned());
             }
@@ -28,7 +34,7 @@ pub fn check_config(text: &str) -> Result<(), String> {
             return Err("regal config may not use YAML tags".to_owned());
         }
     }
-    let documents = scan_yaml(text, &[FILE]).map_err(|err| {
+    let documents = scan_yaml(body, &[FILE]).map_err(|err| {
         format!(
             "regal config is not valid YAML at {}:{}: {}",
             err.line + 1,

@@ -46,7 +46,6 @@ pub fn parse_cfn_lint(
         .filter(|exit| *exit >= 0i32 && exit & !(EXIT_ERROR | EXIT_WARNING | EXIT_INFO) == 0i32)
     else {
         return Err(ParseError::Incomplete {
-            tool: TOOL,
             detail: format!(
                 "exit {}: {}",
                 code_name(code),
@@ -57,13 +56,14 @@ pub fn parse_cfn_lint(
                     .unwrap_or("no output")
                     .trim()
             ),
+            tool: TOOL,
         });
     };
     let report = as_text(TOOL, stdout)?;
     let entries: Vec<serde_json::Value> =
         serde_json::from_str(report.trim()).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: format!("stdout must be one JSON array ({err})"),
+            tool: TOOL,
         })?;
     let mut seen = 0i32;
     let mut findings = Vec::with_capacity(entries.len());
@@ -246,14 +246,14 @@ mod tests {
     fn finding_without_a_file_is_not_clean() {
         let err = parse_cfn_lint(MISSING_FILE.as_bytes(), b"", Some(2i32), &files())
             .expect_err("null filename fails");
-        assert!(matches!(err, ParseError::Shape { tool: _, detail: _ }));
+        assert!(matches!(err, ParseError::Shape { .. }));
     }
 
     #[test]
     fn unknown_file_is_rejected() {
         let body = DIRTY_ERROR.replace("/scratch/err.yaml", "/elsewhere/x.yaml");
         let err = parse_cfn_lint(body.as_bytes(), b"", Some(2i32), &files()).expect_err("unknown");
-        assert!(matches!(err, ParseError::UnknownFile { tool: _, path: _ }));
+        assert!(matches!(err, ParseError::UnknownFile { .. }));
     }
 
     #[test]

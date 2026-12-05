@@ -44,7 +44,7 @@ class BootstrapTestCase(unittest.TestCase):
     def manifest(self, lines: Iterable[str]) -> pathlib.Path:
         """Write a runfiles manifest and points the environment at it."""
         path = self.root / "MANIFEST"
-        path.write_text("".join(line + "\n" for line in lines))
+        path.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
         os.environ["RUNFILES_MANIFEST_FILE"] = str(path)
         return path
 
@@ -153,7 +153,7 @@ class ImportToolTest(BootstrapTestCase):
     def test_missing_graph_is_retried_through_the_manifest(self) -> None:
         """A wheel reachable only from the manifest still imports."""
         site = self.site_packages_dir()
-        (site / (PROBE + ".py")).write_text("VALUE = 'wired'\n")
+        (site / (PROBE + ".py")).write_text("VALUE = 'wired'\n", encoding="utf-8")
         self.manifest([f"wheels/probe {site}/{PROBE}.py"])
         assert import_tool(PROBE, "VALUE") == "wired"
         assert sys.path[0] == str(site)

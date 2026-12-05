@@ -164,8 +164,8 @@ fn simctl_failures_keep_their_exit_code() {
 fn a_host_without_xcrun_fails_with_127() {
     let fake = Fake::new(|_| dx_apple_ops::util::Output {
         code: None,
-        stdout: String::new(),
         stderr: "No such file or directory".to_owned(),
+        stdout: String::new(),
     });
     let failure = run(
         &tools(&fake),
@@ -207,8 +207,8 @@ fn install_unpacks_the_ipa_and_installs_its_app_bundle() {
     std::fs::write(&ipa, writer.finish().unwrap()).unwrap();
     let tmp = root.path().join("tmp");
     std::fs::create_dir_all(&tmp).unwrap();
-    let tmp = tmp.to_string_lossy().into_owned();
-    let ipa = ipa.to_string_lossy().into_owned();
+    let tmp_text = tmp.to_string_lossy().into_owned();
+    let ipa_text = ipa.to_string_lossy().into_owned();
     let seen = std::rc::Rc::new(core::cell::RefCell::new(String::new()));
     let record = seen.clone();
     let fake = Fake::new(move |cmd| {
@@ -221,8 +221,8 @@ fn install_unpacks_the_ipa_and_installs_its_app_bundle() {
     });
     let outcome = run(
         &tools(&fake),
-        &args(&["install", &ipa]),
-        &env(&[("DX_SIMCTL_DEVICE", "iPhone 16"), ("TMPDIR", &tmp)]),
+        &args(&["install", &ipa_text]),
+        &env(&[("DX_SIMCTL_DEVICE", "iPhone 16"), ("TMPDIR", &tmp_text)]),
     );
     assert_eq!(outcome, Ok(0));
     assert_eq!(*seen.borrow(), "plist");
@@ -243,13 +243,13 @@ fn install_refuses_an_ipa_with_an_escaping_symlink() {
     std::fs::write(&ipa, writer.finish().unwrap()).unwrap();
     let tmp = root.path().join("tmp");
     std::fs::create_dir_all(&tmp).unwrap();
-    let tmp = tmp.to_string_lossy().into_owned();
-    let ipa = ipa.to_string_lossy().into_owned();
+    let tmp_text = tmp.to_string_lossy().into_owned();
+    let ipa_text = ipa.to_string_lossy().into_owned();
     let fake = simulator();
     let failure = run(
         &tools(&fake),
-        &args(&["install", &ipa]),
-        &env(&[("DX_SIMCTL_DEVICE", "iPhone 16"), ("TMPDIR", &tmp)]),
+        &args(&["install", &ipa_text]),
+        &env(&[("DX_SIMCTL_DEVICE", "iPhone 16"), ("TMPDIR", &tmp_text)]),
     )
     .unwrap_err();
     assert!(

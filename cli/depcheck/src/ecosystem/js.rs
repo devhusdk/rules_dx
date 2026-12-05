@@ -117,14 +117,14 @@ pub fn parse_js_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depch
             let _previous = deps.insert(
                 key,
                 DepInfo {
-                    spec,
                     category: category.to_owned(),
                     optional,
+                    package: String::new(),
+                    peer: false,
                     platform: optional,
                     raw: name.clone(),
-                    peer: false,
                     sha256: String::new(),
-                    package: String::new(),
+                    spec,
                 },
             );
         }
@@ -135,21 +135,21 @@ pub fn parse_js_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depch
             let _previous = deps
                 .entry(normalize_lower(name))
                 .or_insert_with(|| DepInfo {
-                    spec,
                     category: "prod".to_owned(),
                     optional: false,
+                    package: String::new(),
+                    peer: true,
                     platform: false,
                     raw: name.clone(),
-                    peer: true,
                     sha256: String::new(),
-                    package: String::new(),
+                    spec,
                 });
         }
     }
     Ok(deps)
 }
 
-fn lock_error(message: impl Into<String>) -> DepcheckError {
+fn lock_error<T: Into<String>>(message: T) -> DepcheckError {
     DepcheckError::LockParse(message.into())
 }
 
@@ -420,15 +420,15 @@ pub fn pnpm_failures(
         } else {
             (info.raw.as_str(), spec, resolved)
         };
-        if !satisfies_for(Language::Js, range, locked) {
-            failures.push(stale(version));
-        } else if !lock.has_package(target, locked) {
-            failures.push(format!(
-                "missing package entry for '{}': lock selects {target}@{locked} but lists no such package",
-                info.raw
-            ));
+        if satisfies_for(Language::Js, range, locked) {
+            if !lock.has_package(target, locked) {
+                failures.push(format!(
+                    "missing package entry for '{}': lock selects {target}@{locked} but lists no such package",
+                    info.raw
+                ));
+            }
         } else {
-            // The lock entry satisfies the manifest and lists the package.
+            failures.push(stale(version));
         }
     }
     Ok(failures)

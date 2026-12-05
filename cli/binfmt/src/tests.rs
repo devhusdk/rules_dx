@@ -102,11 +102,11 @@ fn elf_with(machine: u16, interp: Option<&str>, needed: &[&str], sections: bool)
 
 fn elf_comment(comment: Option<&[u8]>) -> Vec<u8> {
     let mut image = elf_with(62, None, &[], false);
-    let Some(comment) = comment else {
+    let Some(payload) = comment else {
         return image;
     };
     let names = b"\0.comment\0.shstrtab\0";
-    put(&mut image, 128, comment);
+    put(&mut image, 128, payload);
     put(&mut image, 256, names);
     image.resize(512 + 3 * 64, 0);
     let mut section = |index: usize, name: u32, kind: u32, at: usize, size: usize| {
@@ -116,7 +116,7 @@ fn elf_comment(comment: Option<&[u8]>) -> Vec<u8> {
         put(&mut image, base + 24, &(at as u64).to_le_bytes());
         put(&mut image, base + 32, &(size as u64).to_le_bytes());
     };
-    section(1, 1, elf::SHT_PROGBITS, 128, comment.len());
+    section(1, 1, elf::SHT_PROGBITS, 128, payload.len());
     section(2, 10, elf::SHT_STRTAB, 256, names.len());
     put(&mut image, 40, &512u64.to_le_bytes());
     put(&mut image, 58, &64u16.to_le_bytes());
@@ -541,8 +541,10 @@ fn import_object(machine: u16) -> Vec<u8> {
 fn archive(members: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let mut out = b"!<arch>\n".to_vec();
     let linker = [("/", vec![0u8; 4]), ("/", vec![0u8; 4]), ("//", Vec::new())];
-    for (name, data) in linker.iter().chain(members.iter()) {
-        out.extend_from_slice(format!("{name:<16}{:<12}{:<6}{:<6}{:<8}", 0, 0, 0, 0).as_bytes());
+    for &(name, ref data) in linker.iter().chain(members.iter()) {
+        out.extend_from_slice(
+            format!("{name:<16}{:<12}{:<6}{:<6}{:<8}", 0_i32, 0_i32, 0_i32, 0_i32).as_bytes(),
+        );
         out.extend_from_slice(format!("{:<10}`\n", data.len()).as_bytes());
         out.extend_from_slice(data);
         if data.len() % 2 == 1 {
@@ -613,8 +615,8 @@ fn pe_with_rich(entries: &[(u16, u16, u32)]) -> Vec<u8> {
         put(&mut image, 0x40 + slot * 4, &mask.to_le_bytes());
     }
     let mut at = 0x50;
-    for (prodid, build, count) in entries {
-        let id = (u32::from(*prodid) << 16) | u32::from(*build);
+    for &(prodid, build, count) in entries {
+        let id = (u32::from(prodid) << 16_i32) | u32::from(build);
         put(&mut image, at, &(id ^ mask).to_le_bytes());
         put(&mut image, at + 4, &(count ^ mask).to_le_bytes());
         at += 8;

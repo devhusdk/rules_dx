@@ -1,9 +1,10 @@
 #![expect(unsafe_code, reason = "signal masks have no safe std or rustix API")]
 
+use alloc::ffi::CString;
+use core::ffi::c_char;
 use core::mem;
 use core::ptr;
 use core::sync::atomic::{AtomicPtr, Ordering};
-use std::ffi::{CString, c_char};
 use std::io;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
@@ -60,6 +61,7 @@ pub fn blocked(signo: i32) -> bool {
 
 /// The `pending` function.
 #[inline]
+#[must_use]
 pub fn pending(signals: &[i32]) -> impl Iterator<Item = i32> {
     let mut set = empty_set();
     // SAFETY: set is a valid sigset_t out-pointer.
@@ -141,7 +143,7 @@ extern "C" fn unlink_and_exit(signo: i32) {
 /// Returns an error when the operation fails.
 #[inline]
 pub fn unlink_on_stop(path: &Path) -> io::Result<()> {
-    let path = CString::new(path.as_os_str().as_bytes()).map_err(|error| {
+    let c_path = CString::new(path.as_os_str().as_bytes()).map_err(|error| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
             format!(
@@ -151,7 +153,7 @@ pub fn unlink_on_stop(path: &Path) -> io::Result<()> {
             ),
         )
     })?;
-    UNLINK_ON_STOP.store(path.into_raw(), Ordering::SeqCst);
+    UNLINK_ON_STOP.store(c_path.into_raw(), Ordering::SeqCst);
     // SAFETY: sigaction is plain C data for which all-zero is valid.
     let mut action: libc::sigaction = unsafe { mem::zeroed() };
     action.sa_sigaction = unlink_and_exit as *const () as libc::sighandler_t;

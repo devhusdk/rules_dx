@@ -7,16 +7,11 @@ use std::{
 
 /// Strips a trailing `.exe` (any case) so launcher names compare equal across platforms.
 pub(crate) fn launcher_stem(name: &str) -> &str {
-    match name.len().checked_sub(4) {
-        Some(cut)
-            if name.is_char_boundary(cut)
-                && name
-                    .get(cut..)
-                    .expect("string slice within bounds")
-                    .eq_ignore_ascii_case(".exe") =>
-        {
-            name.get(..cut).expect("string slice within bounds")
-        }
+    let Some(cut) = name.len().checked_sub(4) else {
+        return name;
+    };
+    match (name.get(..cut), name.get(cut..)) {
+        (Some(stem), Some(ext)) if ext.eq_ignore_ascii_case(".exe") => stem,
         _ => name,
     }
 }

@@ -19,20 +19,20 @@ use std::time::{Duration, Instant};
 #[derive(Debug, PartialEq, Eq)]
 /// The error.
 pub enum Error {
-    /// The unavailable case.
-    Unavailable(String),
-    /// The transport case.
-    Transport(String),
+    /// The io case.
+    Io(String),
     /// The malformed case.
     Malformed(String),
+    /// The missing context case.
+    MissingContext(String),
     /// The server case.
     Server(i64, String),
     /// The timeout case.
     Timeout(String),
-    /// The missing context case.
-    MissingContext(String),
-    /// The io case.
-    Io(String),
+    /// The transport case.
+    Transport(String),
+    /// The unavailable case.
+    Unavailable(String),
 }
 
 impl Display for Error {
@@ -59,7 +59,7 @@ impl core::error::Error for Error {}
 /// The max header bytes.
 pub const MAX_HEADER_BYTES: usize = 65536;
 /// The max body bytes.
-pub const MAX_BODY_BYTES: usize = 1 << 30;
+pub const MAX_BODY_BYTES: usize = 1 << 30_i32;
 
 /// Implements encode.
 ///
@@ -190,12 +190,12 @@ pub fn diagnostics_for(message: &serde_json::Value, uri: &str) -> Option<serde_j
 
 /// The session.
 pub struct Session {
-    stdin: ChildStdin,
-    events: Receiver<Result<serde_json::Value, Error>>,
-    next_id: i64,
     child: Child,
+    events: Receiver<Result<serde_json::Value, Error>>,
     log: RefCell<Vec<serde_json::Value>>,
+    next_id: i64,
     stderr: Arc<StderrLog>,
+    stdin: ChildStdin,
 }
 
 #[derive(Default)]
@@ -207,19 +207,20 @@ struct StderrLog {
 const STDERR_KEEP_BYTES: usize = 64 * 1024;
 
 impl Session {
-    /// Implements spawn.
+    /// Implements drain.
     ///
     /// # Errors
     ///
     /// Returns an error when the operation fails.
     #[inline]
-    pub fn spawn(binary: &Path, args: &[&str], vars: &[(String, String)]) -> Result<Self, Error> {
-        let mut command = Command::new(binary);
-        let _unused1 = command.args(args).env_clear();
-        for (key, value) in vars {
-            let _unused2 = command.env(key, value);
+    pub fn drain(&self) -> Result<(), Error> {
+        loop {
+            match self.events.try_recv() {
+                Ok(Ok(message)) => self.log.borrow_mut().push(message),
+                Ok(Err(err)) => return Err(err),
+                Err(TryRecvError::Empty | TryRecvError::Disconnected) => return Ok(()),
+            }
         }
-        Self::from_command(command)
     }
 
     /// Implements from command.
@@ -282,80 +283,39 @@ impl Session {
             }
         });
         Ok(Self {
-            stdin,
-            events,
-            next_id: 0,
             child,
+            events,
             log: RefCell::new(Vec::new()),
+            next_id: 0,
             stderr: stderr_log,
+            stdin,
         })
     }
 
-    /// Implements send.
+    /// Implements initialize.
     ///
     /// # Errors
     ///
     /// Returns an error when the operation fails.
     #[inline]
-    pub fn send(&mut self, message: &serde_json::Value) -> Result<(), Error> {
-        let bytes = encode(message)?;
-        self.stdin
-            .write_all(&bytes)
-            .map_err(|err| Error::Transport(format!("cannot write lsp message: {err}")))?;
-        self.stdin
-            .flush()
-            .map_err(|err| Error::Transport(format!("cannot flush lsp message: {err}")))
-    }
-
-    /// Implements request.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn request(&mut self, method: &str, params: serde_json::Value) -> Result<i64, Error> {
-        self.next_id += 1;
-        let id = self.next_id;
-        let message = serde_json::json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "method": method,
-            "params": params,
-        });
-        self.send(&message)?;
-        Ok(id)
-    }
-
-    /// Implements notify.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn notify(&mut self, method: &str, params: serde_json::Value) -> Result<(), Error> {
-        let message = serde_json::json!({
-            "jsonrpc": "2.0",
-            "method": method,
-            "params": params,
-        });
-        self.send(&message)
-    }
-
-    fn stderr_tail(&self) -> String {
-        let bytes = self
-            .stderr
-            .bytes
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        let text = String::from_utf8_lossy(&bytes);
-        let lines: Vec<&str> = text.lines().collect();
-        lines
-            .iter()
-            .skip(lines.len().saturating_sub(5))
-            .copied()
-            .collect::<Vec<_>>()
-            .join("\n")
+    pub fn initialize(
+        &mut self,
+        root_uri: &str,
+        what: &str,
+        deadline: Instant,
+    ) -> Result<(), Error> {
+        let id = self.request(
+            "initialize",
+            serde_json::json!({
+                "processId": null,
+                "rootUri": root_uri,
+                "capabilities": {"experimental": {"serverStatusNotification": true}},
+                "initializationOptions": null,
+            }),
+        )?;
+        let response = self.wait_response(id, what, deadline)?;
+        let _unused9 = ok_result(&response)?;
+        self.notify("initialized", serde_json::json!({}))
     }
 
     /// Implements next event.
@@ -384,48 +344,19 @@ impl Session {
         }
     }
 
-    /// Implements wait response.
+    /// Implements notify.
     ///
     /// # Errors
     ///
     /// Returns an error when the operation fails.
     #[inline]
-    pub fn wait_response(
-        &self,
-        id: i64,
-        what: &str,
-        deadline: Instant,
-    ) -> Result<serde_json::Value, Error> {
-        if let Some(found) = self
-            .log
-            .borrow()
-            .iter()
-            .find(|message| is_response_for(message, id))
-        {
-            return Ok(found.clone());
-        }
-        loop {
-            let message = self.next_event(what, deadline)?;
-            if is_response_for(&message, id) {
-                return Ok(message);
-            }
-        }
-    }
-
-    /// Implements drain.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn drain(&self) -> Result<(), Error> {
-        loop {
-            match self.events.try_recv() {
-                Ok(Ok(message)) => self.log.borrow_mut().push(message),
-                Ok(Err(err)) => return Err(err),
-                Err(TryRecvError::Empty | TryRecvError::Disconnected) => return Ok(()),
-            }
-        }
+    pub fn notify(&mut self, method: &str, params: serde_json::Value) -> Result<(), Error> {
+        let message = serde_json::json!({
+            "jsonrpc": "2.0",
+            "method": method,
+            "params": params,
+        });
+        self.send(&message)
     }
 
     /// Implements publications.
@@ -450,6 +381,115 @@ impl Session {
             })
             .filter_map(|message| message.get("params").cloned())
             .collect())
+    }
+
+    /// Implements request.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn request(&mut self, method: &str, params: serde_json::Value) -> Result<i64, Error> {
+        self.next_id += 1;
+        let id = self.next_id;
+        let message = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": method,
+            "params": params,
+        });
+        self.send(&message)?;
+        Ok(id)
+    }
+
+    /// Implements send.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn send(&mut self, message: &serde_json::Value) -> Result<(), Error> {
+        let bytes = encode(message)?;
+        self.stdin
+            .write_all(&bytes)
+            .map_err(|err| Error::Transport(format!("cannot write lsp message: {err}")))?;
+        self.stdin
+            .flush()
+            .map_err(|err| Error::Transport(format!("cannot flush lsp message: {err}")))
+    }
+
+    /// Implements shutdown.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn shutdown(mut self) -> Result<(), Error> {
+        let id = self.request("shutdown", serde_json::Value::Null)?;
+        let response =
+            self.wait_response(id, "shutdown", Instant::now() + Duration::from_secs(15))?;
+        let _unused10 = ok_result(&response)?;
+        self.notify("exit", serde_json::Value::Null)?;
+        match dx_test_wait::child_exits(&mut self.child, Duration::from_secs(15)) {
+            Ok(_) => Ok(()),
+            Err(error) => {
+                drop(self.child.kill());
+                drop(self.child.wait());
+                Err(Error::Timeout(format!("lsp server exit: {error}")))
+            }
+        }
+    }
+
+    /// Implements spawn.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn spawn(binary: &Path, args: &[&str], vars: &[(String, String)]) -> Result<Self, Error> {
+        let mut command = Command::new(binary);
+        let _unused1 = command.args(args).env_clear();
+        for (key, value) in vars {
+            let _unused2 = command.env(key, value);
+        }
+        Self::from_command(command)
+    }
+
+    fn stderr_tail(&self) -> String {
+        let bytes = self
+            .stderr
+            .bytes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let text = String::from_utf8_lossy(&bytes);
+        let lines: Vec<&str> = text.lines().collect();
+        lines
+            .iter()
+            .skip(lines.len().saturating_sub(5))
+            .copied()
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// Implements wait diagnostics.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn wait_diagnostics(
+        &self,
+        uri: &str,
+        what: &str,
+        deadline: Instant,
+    ) -> Result<serde_json::Value, Error> {
+        loop {
+            let message = self.next_event(what, deadline)?;
+            if let Some(diagnostics) = diagnostics_for(&message, uri) {
+                return Ok(diagnostics);
+            }
+        }
     }
 
     /// Implements wait publication.
@@ -479,6 +519,53 @@ impl Session {
             }
             seen = publications.len();
             let _unused7 = self.next_event(what, deadline)?;
+        }
+    }
+
+    /// Implements wait quiescent.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn wait_quiescent(&self, what: &str, deadline: Instant) -> Result<(), Error> {
+        self.drain()?;
+        let latest = self.log.borrow().iter().rev().find_map(server_quiescent);
+        if latest == Some(true) {
+            return Ok(());
+        }
+        loop {
+            if server_quiescent(&self.next_event(what, deadline)?) == Some(true) {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Implements wait response.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn wait_response(
+        &self,
+        id: i64,
+        what: &str,
+        deadline: Instant,
+    ) -> Result<serde_json::Value, Error> {
+        if let Some(found) = self
+            .log
+            .borrow()
+            .iter()
+            .find(|message| is_response_for(message, id))
+        {
+            return Ok(found.clone());
+        }
+        loop {
+            let message = self.next_event(what, deadline)?;
+            if is_response_for(&message, id) {
+                return Ok(message);
+            }
         }
     }
 
@@ -555,93 +642,6 @@ impl Session {
                 .wait_timeout(kept, left)
                 .unwrap_or_else(PoisonError::into_inner)
                 .0;
-        }
-    }
-
-    /// Implements wait quiescent.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn wait_quiescent(&self, what: &str, deadline: Instant) -> Result<(), Error> {
-        self.drain()?;
-        let latest = self.log.borrow().iter().rev().find_map(server_quiescent);
-        if latest == Some(true) {
-            return Ok(());
-        }
-        loop {
-            if server_quiescent(&self.next_event(what, deadline)?) == Some(true) {
-                return Ok(());
-            }
-        }
-    }
-
-    /// Implements wait diagnostics.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn wait_diagnostics(
-        &self,
-        uri: &str,
-        what: &str,
-        deadline: Instant,
-    ) -> Result<serde_json::Value, Error> {
-        loop {
-            let message = self.next_event(what, deadline)?;
-            if let Some(diagnostics) = diagnostics_for(&message, uri) {
-                return Ok(diagnostics);
-            }
-        }
-    }
-
-    /// Implements initialize.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn initialize(
-        &mut self,
-        root_uri: &str,
-        what: &str,
-        deadline: Instant,
-    ) -> Result<(), Error> {
-        let id = self.request(
-            "initialize",
-            serde_json::json!({
-                "processId": null,
-                "rootUri": root_uri,
-                "capabilities": {"experimental": {"serverStatusNotification": true}},
-                "initializationOptions": null,
-            }),
-        )?;
-        let response = self.wait_response(id, what, deadline)?;
-        let _unused9 = ok_result(&response)?;
-        self.notify("initialized", serde_json::json!({}))
-    }
-
-    /// Implements shutdown.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn shutdown(mut self) -> Result<(), Error> {
-        let id = self.request("shutdown", serde_json::Value::Null)?;
-        let response =
-            self.wait_response(id, "shutdown", Instant::now() + Duration::from_secs(15))?;
-        let _unused10 = ok_result(&response)?;
-        self.notify("exit", serde_json::Value::Null)?;
-        match dx_test_wait::child_exits(&mut self.child, Duration::from_secs(15)) {
-            Ok(_) => Ok(()),
-            Err(error) => {
-                drop(self.child.kill());
-                drop(self.child.wait());
-                Err(Error::Timeout(format!("lsp server exit: {error}")))
-            }
         }
     }
 }

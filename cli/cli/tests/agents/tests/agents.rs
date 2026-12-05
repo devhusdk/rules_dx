@@ -15,8 +15,8 @@ mod tests {
 
     struct Out {
         code: i32,
-        stdout: String,
         stderr: String,
+        stdout: String,
     }
 
     fn read(path: &Path) -> String {
@@ -33,8 +33,8 @@ mod tests {
     struct Env {
         base: PathBuf,
         home: PathBuf,
-        session: &'static str,
         project: PathBuf,
+        session: &'static str,
     }
 
     fn run_with(program: &str, args: &[&str], cwd: &Path, env: &Env, stdin: &str) -> Out {
@@ -72,8 +72,8 @@ mod tests {
         let output = child.wait_with_output().expect("wait");
         Out {
             code: output.status.code().unwrap_or(-1),
-            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
         }
     }
 
@@ -124,8 +124,8 @@ mod tests {
         let env = Env {
             base,
             home,
-            session: "session-a",
             project: root.clone(),
+            session: "session-a",
         };
         (guard, root, env)
     }
@@ -162,8 +162,8 @@ mod tests {
     fn hook(commands: &[(String, String)], event: &str) -> String {
         commands
             .iter()
-            .find(|(name, _)| name == event)
-            .map_or_else(|| panic!("no {event} hook"), |(_, command)| command.clone())
+            .find(|entry| entry.0 == event)
+            .map_or_else(|| panic!("no {event} hook"), |entry| entry.1.clone())
     }
 
     fn cache_dx(env: &Env, version: &str) {
@@ -182,9 +182,7 @@ mod tests {
         fs::copy(env_file("DX_BIN"), dir.join(format!("dx-{os}-{arch}"))).expect("cache dx");
     }
 
-    #[test]
-    fn an_agent_session_in_a_fresh_consumer_uses_the_launcher_and_hooks() {
-        let (_guard, root, env) = scratch_env("dx-agents-consumer-");
+    fn consumer_repo(root: &Path, env: &Env, version: &str) {
         let origin = root.parent().expect("base").join("origin.git");
         dx_test_scratch::git(
             root.parent().expect("base"),
@@ -198,42 +196,32 @@ mod tests {
             ],
         )
         .unwrap();
-        dx_test_scratch::git(&root, &root, &["init", "--quiet", "--initial-branch=main"]).unwrap();
-        let version = dx_testing::rules_dx_source()
-            .and_then(|source| dx_testing::rules_dx_version(&source))
-            .expect("rules_dx version");
+        dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap();
         write(
             &root.join("MODULE.bazel"),
             &format!(
                 "module(name = \"consumer\")\n\nbazel_dep(name = \"rules_dx\", version = \"{version}\")\n"
             ),
         );
-        init(&root, &env);
-        cache_dx(&env, &version);
-        dx_test_scratch::git(&root, &root, &["add", "."]).unwrap();
-        dx_test_scratch::git(&root, &root, &["commit", "--quiet", "-m", "base"]).unwrap();
+        init(root, env);
+        cache_dx(env, version);
+        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
+        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap();
         dx_test_scratch::git(
-            &root,
-            &root,
+            root,
+            root,
             &["remote", "add", "origin", origin.to_str().expect("utf8")],
         )
         .unwrap();
-        dx_test_scratch::git(&root, &root, &["push", "--quiet", "-u", "origin", "main"]).unwrap();
+        dx_test_scratch::git(root, root, &["push", "--quiet", "-u", "origin", "main"]).unwrap();
+    }
 
-        let launcher = root.join("tools/dx");
-        let launcher = launcher.to_str().expect("utf8");
-        let version = run_with(launcher, &["--version"], &root, &env, "");
-        assert_eq!(version.code, 0, "{}{}", version.stdout, version.stderr);
-
-        let commands = hook_commands(&read(&root.join(".claude/settings.json")));
-        assert_eq!(commands.len(), 4);
-
-        let guard = hook(&commands, "PreToolUse");
+    fn assert_guard_hook(root: &Path, env: &Env, guard: &str) {
         let blocked = run_with(
             "sh",
-            &["-c", &guard],
-            &root,
-            &env,
+            &["-c", guard],
+            root,
+            env,
             "{\"tool_input\":{\"command\":\"git worktree add ../x\"}}",
         );
         assert_eq!(blocked.code, 2, "{}{}", blocked.stdout, blocked.stderr);
@@ -244,17 +232,17 @@ mod tests {
         );
         let allowed = run_with(
             "sh",
-            &["-c", &guard],
-            &root,
-            &env,
+            &["-c", guard],
+            root,
+            env,
             "{\"tool_input\":{\"command\":\"ls\"}}",
         );
         assert_eq!(allowed.code, 0, "{}{}", allowed.stdout, allowed.stderr);
         let named = run_with(
             "sh",
-            &["-c", &guard],
-            &root,
-            &env,
+            &["-c", guard],
+            root,
+            env,
             "{\"agent_id\":\"a1\",\"tool_input\":{\"command\":\"tools/dx worktree release\"}}",
         );
         assert_eq!(named.code, 0, "{}{}", named.stdout, named.stderr);
@@ -268,9 +256,9 @@ mod tests {
 
         let test = run_with(
             "sh",
-            &["-c", &guard],
-            &root,
-            &env,
+            &["-c", guard],
+            root,
+            env,
             "{\"agent_id\":\"a1\",\"tool_input\":{\"command\":\"tools/dx test //x\"}}",
         );
         assert_eq!(test.code, 0, "{}{}", test.stdout, test.stderr);
@@ -280,7 +268,14 @@ mod tests {
             "{}",
             test.stdout
         );
+    }
 
+    fn add_slot_and_refuse_second_session(
+        launcher: &str,
+        root: &Path,
+        env: &Env,
+        other: &Env,
+    ) -> PathBuf {
         let added = run_with(
             launcher,
             &[
@@ -290,8 +285,8 @@ mod tests {
                 "--create=origin/main",
                 "--path-only",
             ],
-            &root,
-            &env,
+            root,
+            env,
             "",
         );
         assert_eq!(added.code, 0, "{}{}", added.stdout, added.stderr);
@@ -299,22 +294,109 @@ mod tests {
         assert!(slot.join(".git").exists(), "{slot:?}");
         assert!(slot.join("tools/dx").exists());
 
-        let other = Env {
-            base: env.base.clone(),
-            home: env.home.clone(),
-            session: "session-b",
-            project: root.clone(),
-        };
         let taken = run_with(
             launcher,
             &["worktree", "add", "issue-1", "--path-only"],
-            &root,
-            &other,
+            root,
+            other,
             "",
         );
         assert_eq!(taken.code, 1, "{}{}", taken.stdout, taken.stderr);
-        let busy = run_with(launcher, &["status"], &slot, &other, "");
+        let busy = run_with(launcher, &["status"], &slot, other, "");
         assert_eq!(busy.code, 2, "{}{}", busy.stdout, busy.stderr);
+        slot
+    }
+
+    fn assert_unknown_hook_keeps_leases(
+        launcher: &str,
+        root: &Path,
+        env: &Env,
+        remove: &str,
+        remove_input: &str,
+    ) {
+        assert!(remove.contains("hook remove"), "{remove}");
+        let before = run_with(launcher, &["worktree", "list"], root, env, "");
+        assert_eq!(before.code, 0, "{}{}", before.stdout, before.stderr);
+        let bogus = run_with(
+            "sh",
+            &["-c", &remove.replace("hook remove", "hook bogus")],
+            root,
+            env,
+            remove_input,
+        );
+        assert_eq!(bogus.code, 2, "{}{}", bogus.stdout, bogus.stderr);
+        assert!(
+            bogus
+                .stderr
+                .contains("want one of: create, remove, stop, guard, bazel"),
+            "{}",
+            bogus.stderr
+        );
+        let after = run_with(launcher, &["worktree", "list"], root, env, "");
+        let slots = |text: &str| {
+            text.lines()
+                .filter(|line| line.contains('\t'))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        assert_eq!(
+            slots(&before.stdout),
+            slots(&after.stdout),
+            "an unknown hook changed a lease"
+        );
+        assert!(
+            slots(&after.stdout).contains("worktree-sub-one"),
+            "{}",
+            after.stdout
+        );
+    }
+
+    fn assert_status_and_bazel_hook(launcher: &str, root: &Path, env: &Env) {
+        let status = run_with(launcher, &["status"], root, env, "");
+        assert!(
+            status.stdout.contains("init: ok"),
+            "{}{}",
+            status.stdout,
+            status.stderr
+        );
+
+        let bazel_hook = run_with(
+            launcher,
+            &["worktree", "hook", "bazel", "--", "build", "//..."],
+            root,
+            env,
+            "",
+        );
+        assert_eq!(bazel_hook.code, 0, "{}{}", bazel_hook.stdout, bazel_hook.stderr);
+        assert!(!bazel_hook.stderr.contains("refused"), "{}", bazel_hook.stderr);
+    }
+
+    #[test]
+    fn an_agent_session_in_a_fresh_consumer_uses_the_launcher_and_hooks() {
+        let (_guard, root, env) = scratch_env("dx-agents-consumer-");
+        let version = dx_testing::rules_dx_source()
+            .and_then(|source| dx_testing::rules_dx_version(&source))
+            .expect("rules_dx version");
+        consumer_repo(&root, &env, &version);
+
+        let launcher_path = root.join("tools/dx");
+        let launcher = launcher_path.to_str().expect("utf8");
+        let launched = run_with(launcher, &["--version"], &root, &env, "");
+        assert_eq!(launched.code, 0, "{}{}", launched.stdout, launched.stderr);
+
+        let commands = hook_commands(&read(&root.join(".claude/settings.json")));
+        assert_eq!(commands.len(), 4);
+
+        let guard = hook(&commands, "PreToolUse");
+        assert_guard_hook(&root, &env, &guard);
+
+        let other = Env {
+            base: env.base.clone(),
+            home: env.home.clone(),
+            project: root.clone(),
+            session: "session-b",
+        };
+        let slot = add_slot_and_refuse_second_session(launcher, &root, &env, &other);
 
         let create = hook(&commands, "WorktreeCreate");
         let sub = run_with(
@@ -337,41 +419,7 @@ mod tests {
             "{{\"worktree_path\":{:?}}}",
             sub_path.to_str().expect("utf8")
         );
-        assert!(remove.contains("hook remove"), "{remove}");
-        let before = run_with(launcher, &["worktree", "list"], &root, &env, "");
-        assert_eq!(before.code, 0, "{}{}", before.stdout, before.stderr);
-        let bogus = run_with(
-            "sh",
-            &["-c", &remove.replace("hook remove", "hook bogus")],
-            &root,
-            &env,
-            &remove_input,
-        );
-        assert_eq!(bogus.code, 2, "{}{}", bogus.stdout, bogus.stderr);
-        assert!(
-            bogus
-                .stderr
-                .contains("want one of: create, remove, stop, guard, bazel"),
-            "{}",
-            bogus.stderr
-        );
-        let after = run_with(launcher, &["worktree", "list"], &root, &env, "");
-        let slots = |text: &str| {
-            text.lines()
-                .filter(|line| line.contains('\t'))
-                .collect::<Vec<_>>()
-                .join("\n")
-        };
-        assert_eq!(
-            slots(&before.stdout),
-            slots(&after.stdout),
-            "an unknown hook changed a lease"
-        );
-        assert!(
-            slots(&after.stdout).contains("worktree-sub-one"),
-            "{}",
-            after.stdout
-        );
+        assert_unknown_hook_keeps_leases(launcher, &root, &env, &remove, &remove_input);
 
         let removed = run_with("sh", &["-c", &remove], &root, &env, &remove_input);
         assert_eq!(removed.code, 0, "{}{}", removed.stdout, removed.stderr);
@@ -396,23 +444,7 @@ mod tests {
         let warm = PathBuf::from(again.stdout.trim());
         assert!(warm == slot || warm == sub_path, "{warm:?} is a new slot");
 
-        let status = run_with(launcher, &["status"], &root, &env, "");
-        assert!(
-            status.stdout.contains("init: ok"),
-            "{}{}",
-            status.stdout,
-            status.stderr
-        );
-
-        let hook = run_with(
-            launcher,
-            &["worktree", "hook", "bazel", "--", "build", "//..."],
-            &root,
-            &env,
-            "",
-        );
-        assert_eq!(hook.code, 0, "{}{}", hook.stdout, hook.stderr);
-        assert!(!hook.stderr.contains("refused"), "{}", hook.stderr);
+        assert_status_and_bazel_hook(launcher, &root, &env);
     }
 
     fn hook_repo(name: &str) -> (TempDir, PathBuf, Env) {
@@ -448,8 +480,8 @@ mod tests {
     fn hooks_ignore_bad_defaults_and_bad_input() {
         let (_guard, root, env) = hook_repo("dx-agents-hooks-");
 
-        let dx = env_file("DX_BIN");
-        let dx = dx.to_str().expect("utf8");
+        let dx_bin = env_file("DX_BIN");
+        let dx = dx_bin.to_str().expect("utf8");
         let bad = [("DX_OUTPUT", "yaml")];
         let run = |args: &[&str], stdin: &str| run_env(dx, args, &root, &env, stdin, &bad);
 
@@ -509,8 +541,8 @@ mod tests {
         let base = root.parent().expect("base");
         let runfiles = base.join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
-        let dx = env_file("DX_BIN");
-        let dx = dx.to_str().expect("utf8");
+        let dx_bin = env_file("DX_BIN");
+        let dx = dx_bin.to_str().expect("utf8");
         let user_dir = [
             ("BUILD_WORKSPACE_DIRECTORY", root.to_str().expect("utf8")),
             ("BUILD_WORKING_DIRECTORY", root.to_str().expect("utf8")),

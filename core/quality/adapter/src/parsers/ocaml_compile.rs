@@ -8,9 +8,9 @@ use super::common::{FileFinding, ParseError, as_text, code_name, finding};
 const TOOL: &str = "ocaml";
 
 struct Pending {
+    column: u64,
     file: String,
     line: u64,
-    column: u64,
     message: Vec<String>,
 }
 
@@ -37,14 +37,14 @@ pub fn parse_ocaml_compile(
                 .find(|file| *file == path || path.strip_prefix("./") == Some(*file))
             else {
                 return Err(ParseError::UnknownFile {
-                    tool: TOOL,
                     path: path.to_owned(),
+                    tool: TOOL,
                 });
             };
             pending = Some(Pending {
+                column: col,
                 file: owned.to_owned(),
                 line: row,
-                column: col,
                 message: Vec::new(),
             });
         } else if let Some(open) = pending.as_mut() {
@@ -86,12 +86,12 @@ pub fn parse_ocaml_compile(
 
 fn header(line: &str) -> Option<(&str, u64, u64)> {
     let rest = line.strip_prefix("File \"")?;
-    let (path, rest) = rest.split_once("\", line")?;
-    let rest = rest.strip_prefix('s').unwrap_or(rest).trim_start();
-    let rest = rest.strip_suffix(':')?;
-    let (lines, chars) = match rest.split_once(", characters ") {
+    let (path, after_path) = rest.split_once("\", line")?;
+    let after_s = after_path.strip_prefix('s').unwrap_or(after_path).trim_start();
+    let body = after_s.strip_suffix(':')?;
+    let (lines, chars) = match body.split_once(", characters ") {
         Some((lines, chars)) => (lines, Some(chars)),
-        None => (rest, None),
+        None => (body, None),
     };
     let row = lines.split('-').next()?.trim().parse::<u64>().ok()?;
     let col = match chars {
@@ -105,8 +105,8 @@ fn flush(pending: &mut Option<Pending>, found: &mut Vec<FileFinding>) {
     let Some(done) = pending.take() else {
         return;
     };
-    let joined = done.message.join(" ");
-    let joined = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+    let raw = done.message.join(" ");
+    let joined = raw.split_whitespace().collect::<Vec<_>>().join(" ");
     let Some((severity, rule, message)) = classify(&joined) else {
         return;
     };

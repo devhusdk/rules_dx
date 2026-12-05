@@ -1,4 +1,5 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+extern crate alloc;
 
 use proto::{
     AncestorOwned, FileResult, GenerationManifest, IgnoredImport, Mode, Modification, Scope,
@@ -132,7 +133,7 @@ fn validate_scopes(scopes: &[Scope]) -> Result<(), Error> {
     if scopes.is_empty() {
         return Err(Error::EmptyScopes);
     }
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = alloc::collections::BTreeSet::new();
     for (index, scope) in scopes.iter().enumerate() {
         if scope.value.is_empty() {
             return Err(Error::EmptyScope { index });
@@ -277,6 +278,7 @@ fn modification_text<'a>(
     })
 }
 
+/// Returns the UTF-8 text of a file result.
 pub fn file_text(file: &FileResult) -> Result<FileText<'_>, Error> {
     let change = file.change.as_ref().ok_or_else(|| Error::MissingChange {
         path: file.path.clone(),
@@ -294,6 +296,7 @@ pub fn file_text(file: &FileResult) -> Result<FileText<'_>, Error> {
     }
 }
 
+/// Returns the candidate bytes of a file result.
 pub fn candidate(file: &FileResult) -> Result<Vec<u8>, Error> {
     Ok(match file_text(file)? {
         FileText::Created { content } => content.as_bytes().to_vec(),
@@ -435,6 +438,7 @@ fn validate_ancestor_owned(items: &[AncestorOwned]) -> Result<(), Error> {
     Ok(())
 }
 
+/// Checks a generation manifest for internal consistency.
 pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
     let mode = Mode::try_from(manifest.mode)
         .ok()
@@ -455,7 +459,7 @@ pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
             }
         }
     }
-    let mut files = std::collections::BTreeSet::new();
+    let mut files = alloc::collections::BTreeSet::new();
     for file in &manifest.files {
         validate_file(file, mode, manifest.scopes.len())?;
         dx_path::proto_validate::check_unique_insert(&mut files, &file.path, |existing| {
@@ -468,10 +472,12 @@ pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
     validate_ancestor_owned(&manifest.ancestor_owned)
 }
 
+/// Validates a generation manifest and encodes it.
 pub fn encode_validated(manifest: &GenerationManifest) -> Result<Vec<u8>, Error> {
     dx_path::proto_validate::encode_with_validation(manifest, validate)
 }
 
+/// Decodes a generation manifest and validates it.
 pub fn decode_validated(bytes: &[u8]) -> Result<GenerationManifest, Error> {
     dx_path::proto_validate::decode_with_validation(bytes, validate, Error::Decode)
 }
@@ -653,11 +659,7 @@ mod tests {
         assert!(
             matches!(
                 result,
-                Err(Error::BadPath {
-                    at: _,
-                    path: _,
-                    reason: _
-                })
+                Err(Error::BadPath { .. })
             ),
             "{result:?}"
         );
@@ -739,11 +741,7 @@ mod tests {
             manifest.files[0].path = path.into();
             assert!(matches!(
                 validate(&manifest),
-                Err(Error::BadPath {
-                    at: _,
-                    path: _,
-                    reason: _
-                })
+                Err(Error::BadPath { .. })
             ));
         }
         assert_error(
@@ -828,12 +826,12 @@ mod tests {
         manifest.files[0].change = Some(file_result::Change::CreateContent(vec![0xff]));
         assert!(matches!(
             validate(&manifest),
-            Err(Error::InvalidUtf8 { at: _, reason: _ })
+            Err(Error::InvalidUtf8 { .. })
         ));
         manifest.files[0].change = None;
         assert!(matches!(
             validate(&manifest),
-            Err(Error::MissingChange { path: _ })
+            Err(Error::MissingChange { .. })
         ));
     }
 
@@ -848,12 +846,12 @@ mod tests {
         manifest.files[0].change = Some(file_result::Change::CreateContent(vec![0xff]));
         assert!(matches!(
             file_text(&manifest.files[0]),
-            Err(Error::InvalidUtf8 { at: _, reason: _ })
+            Err(Error::InvalidUtf8 { .. })
         ));
         manifest.files[0].change = None;
         assert!(matches!(
             file_text(&manifest.files[0]),
-            Err(Error::MissingChange { path: _ })
+            Err(Error::MissingChange { .. })
         ));
 
         let mut inner = modification(b"abc\n");
@@ -889,17 +887,13 @@ mod tests {
         invalid.original_content = vec![0xff];
         assert!(matches!(
             file_text(&sample_with(Mode::Check, invalid).files[0]),
-            Err(Error::InvalidUtf8 { at: _, reason: _ })
+            Err(Error::InvalidUtf8 { .. })
         ));
         let mut invalid = modification(b"abc\n");
         invalid.edits[0].replacement = vec![0xff];
         assert!(matches!(
             file_text(&sample_with(Mode::Check, invalid).files[0]),
-            Err(Error::InvalidUtf8Replacement {
-                path: _,
-                index: _,
-                reason: _
-            })
+            Err(Error::InvalidUtf8Replacement { .. })
         ));
     }
 
@@ -911,7 +905,7 @@ mod tests {
         invalid.original_content = vec![0xff];
         assert!(matches!(
             validate(&sample_with(Mode::Check, invalid)),
-            Err(Error::InvalidUtf8 { at: _, reason: _ })
+            Err(Error::InvalidUtf8 { .. })
         ));
 
         let cases: Vec<(Box<dyn Fn(&mut Modification)>, Error)> = vec![
@@ -990,7 +984,7 @@ mod tests {
         split.edits[0].end_byte = 1;
         assert!(matches!(
             validate(&sample_with(Mode::Check, split)),
-            Err(Error::EditNotUtf8Boundary { path: _, index: _ })
+            Err(Error::EditNotUtf8Boundary { .. })
         ));
 
         let mut overlapping = modification(b"abc\n");
@@ -1008,7 +1002,7 @@ mod tests {
         ];
         assert!(matches!(
             validate(&sample_with(Mode::Check, overlapping)),
-            Err(Error::EditOrder { index: 1, path: _ })
+            Err(Error::EditOrder { index: 1, .. })
         ));
 
         let mut same_start = modification(b"abc\n");
@@ -1026,7 +1020,7 @@ mod tests {
         ];
         assert!(matches!(
             validate(&sample_with(Mode::Check, same_start)),
-            Err(Error::EditOrder { index: 1, path: _ })
+            Err(Error::EditOrder { index: 1, .. })
         ));
 
         let mut compensated = modification(b"abc\n");

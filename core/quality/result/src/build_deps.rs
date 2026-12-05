@@ -66,7 +66,7 @@ pub fn locate(text: &str, target: &str, dependency: &str) -> Option<(usize, usiz
     let (_, open, close) = find_list(text, rule, rule_end, "deps")?;
     literals(sub(text, open, close), open)
         .into_iter()
-        .find(|(start, end)| target_name(sub(text, start + 1, end - 1)) == dependency)
+        .find(|&(start, end)| target_name(sub(text, start + 1, end - 1)) == dependency)
 }
 
 #[must_use]
@@ -162,13 +162,13 @@ pub fn insertion(text: &str, target: &str, label: &str) -> Option<(usize, String
     let entries = literals(sub(text, open, close), open);
     if entries
         .iter()
-        .any(|(start, end)| sub(text, start + 1, end - 1) == label)
+        .any(|&(start, end)| sub(text, start + 1, end - 1) == label)
     {
         return None;
     }
     if !sub(text, open, close).contains('\n') {
         return Some(match entries.last() {
-            Some((_, end)) => (*end, format!(", \"{label}\"")),
+            Some(&(_, end)) => (end, format!(", \"{label}\"")),
             None => (open, format!("\"{label}\"")),
         });
     }
@@ -179,17 +179,17 @@ pub fn insertion(text: &str, target: &str, label: &str) -> Option<(usize, String
             .take_while(|c| *c == ' ' || *c == '\t')
             .collect()
     };
-    let Some((start, end)) = entries.last() else {
+    let Some(&(start, end)) = entries.last() else {
         let line_end = from_(text, open).find('\n').map_or(close, |at| open + at);
         return Some((line_end, format!("\n{}    \"{label}\",", indent_of(close))));
     };
-    let indent = indent_of(*start);
-    let tail = sub(text, *end, close);
+    let indent = indent_of(start);
+    let tail = sub(text, end, close);
     if tail.trim_start().starts_with(',') {
         let line_end = tail.find('\n').map_or(close, |at| end + at);
         Some((line_end, format!("\n{indent}\"{label}\",")))
     } else {
-        Some((*end, format!(",\n{indent}\"{label}\",")))
+        Some((end, format!(",\n{indent}\"{label}\",")))
     }
 }
 
@@ -292,10 +292,10 @@ mod tests {
         assert!(locate(text, "bin", "a").is_none());
         let (start, end) = locate(text, "bin", "b").expect("located");
         assert_eq!(sub(text, start, end), "\"//b:b\"");
-        let (start, _) = locate_deps_list(text, "bin").expect("located");
-        assert!(start > text.find("rust_binary").expect("second rule"));
+        let (deps, _) = locate_deps_list(text, "bin").expect("located");
+        assert!(deps > text.find("rust_binary").expect("second rule"));
         let (at, _) = insertion(text, "bin", "//c:c").expect("inserted");
-        assert!(at > start);
+        assert!(at > deps);
         assert!(locate(text, "missing", "a").is_none());
     }
 
@@ -394,9 +394,9 @@ mod tests {
             "deps = ["
         );
         let build = "rust_library(\n    name = \"lib\",\n)\n";
-        let (start, end) = locate_deps_list(build, "lib").expect("located");
+        let (first, last) = locate_deps_list(build, "lib").expect("located");
         assert_eq!(
-            build.get(start..end).expect("string slice within bounds"),
+            build.get(first..last).expect("string slice within bounds"),
             "    name = \"lib\","
         );
     }

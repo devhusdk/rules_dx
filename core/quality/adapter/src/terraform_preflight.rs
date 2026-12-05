@@ -1,22 +1,32 @@
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
+/// Rule id for module sources dx cannot check.
 pub const RULE_MODULE_SOURCE: &str = "dx/terraform-module-source";
 
+/// A problem found in Terraform module sources, at a one-based position.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
-    pub line: u64,
+    /// One-based column of the problem.
     pub column: u64,
+    /// One-based line of the problem.
+    pub line: u64,
+    /// Human-readable description of the problem.
     pub message: String,
 }
 
+/// A `source` attribute of a module block.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModuleSource {
-    pub value: Option<String>,
-    pub line: u64,
+    /// One-based column of the attribute.
     pub column: u64,
+    /// One-based line of the attribute.
+    pub line: u64,
+    /// The literal source string, or `None` when it is not a plain string.
+    pub value: Option<String>,
 }
 
+/// Reports whether a path is a Terraform configuration file.
 #[must_use]
 pub fn is_terraform(path: &Path) -> bool {
     let name = path
@@ -26,6 +36,7 @@ pub fn is_terraform(path: &Path) -> bool {
     name.ends_with(".tf") || name.ends_with(".tf.json")
 }
 
+/// Reports whether a path is a Terraform test file.
 #[must_use]
 pub fn is_terraform_test(path: &Path) -> bool {
     let name = path
@@ -37,9 +48,14 @@ pub fn is_terraform_test(path: &Path) -> bool {
 
 const TEST_DIR: &str = "tests";
 
+/// Lists the module `source` attributes in a Terraform file, by its file name.
+///
+/// # Errors
+///
+/// Returns an error when the file is not valid UTF-8 or not parseable.
 pub fn module_sources(name: &str, bytes: &[u8]) -> Result<Vec<ModuleSource>, String> {
-    let text = core::str::from_utf8(bytes).map_err(|err| format!("not valid UTF-8: {err}"))?;
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let raw = core::str::from_utf8(bytes).map_err(|err| format!("not valid UTF-8: {err}"))?;
+    let text = raw.strip_prefix('\u{feff}').unwrap_or(raw);
     if name.ends_with(".tftest.json") {
         json_test_sources(text)
     } else if name.ends_with(".tftest.hcl") {
@@ -51,6 +67,7 @@ pub fn module_sources(name: &str, bytes: &[u8]) -> Result<Vec<ModuleSource>, Str
     }
 }
 
+/// Returns the source as a local `./` or `../` path, or `None` for anything else.
 #[must_use]
 pub fn local_path(source: &str) -> Option<&str> {
     let local = source.starts_with("./") || source.starts_with("../");
@@ -58,33 +75,43 @@ pub fn local_path(source: &str) -> Option<&str> {
     (local && plain).then_some(source)
 }
 
+/// Checks the module sources of one Terraform file under `root`.
+///
+/// # Errors
+///
+/// Returns an error when the file or a module it reaches cannot be read.
 pub fn check_file(root: &Path, file: &Path) -> Result<Option<Problem>, String> {
-    let root = normalize(root).ok_or_else(|| format!("bad scan root {}", root.display()))?;
-    let Some(file) = normalize(file) else {
+    let scan_root = normalize(root).ok_or_else(|| format!("bad scan root {}", root.display()))?;
+    let Some(normal) = normalize(file) else {
         return Err(format!("bad Terraform path {}", file.display()));
     };
-    let Some(dir) = file.parent() else {
+    let Some(dir) = normal.parent() else {
         return Err(format!(
             "Terraform file {} has no directory",
-            file.display()
+            normal.display()
         ));
     };
-    check_sources(&root, &file, dir)
+    check_sources(&scan_root, &normal, dir)
 }
 
+/// Checks every Terraform file and test in a directory under `root`.
+///
+/// # Errors
+///
+/// Returns an error when the directory or a module it reaches cannot be read.
 pub fn check_init_dir(root: &Path, dir: &Path) -> Result<Vec<(PathBuf, Problem)>, String> {
-    let root = normalize(root).ok_or_else(|| format!("bad scan root {}", root.display()))?;
-    let Some(dir) = normalize(dir) else {
+    let scan_root = normalize(root).ok_or_else(|| format!("bad scan root {}", root.display()))?;
+    let Some(target) = normalize(dir) else {
         return Err(format!("bad Terraform directory {}", dir.display()));
     };
-    let mut files = files_in(&dir, |path| is_terraform(path) || is_terraform_test(path))?;
-    let tests = dir.join(TEST_DIR);
+    let mut files = files_in(&target, |path| is_terraform(path) || is_terraform_test(path))?;
+    let tests = target.join(TEST_DIR);
     if tests.is_dir() {
         files.extend(files_in(&tests, is_terraform_test)?);
     }
     let mut out = Vec::new();
     for file in files {
-        if let Some(problem) = check_sources(&root, &file, &dir)? {
+        if let Some(problem) = check_sources(&scan_root, &file, &target)? {
             out.push((file, problem));
         }
     }
@@ -122,10 +149,10 @@ fn check_sources(root: &Path, file: &Path, dir: &Path) -> Result<Option<Problem>
                 .unwrap_or(&path)
                 .display()
                 .to_string();
-            let bytes =
+            let file_bytes =
                 std::fs::read(&path).map_err(|err| format!("read {}: {err}", path.display()))?;
-            let sources = match module_sources(&path.to_string_lossy(), &bytes) {
-                Ok(sources) => sources,
+            let nested = match module_sources(&path.to_string_lossy(), &file_bytes) {
+                Ok(nested) => nested,
                 Err(err) => {
                     return Ok(Some(at(
                         line,
@@ -134,7 +161,7 @@ fn check_sources(root: &Path, file: &Path, dir: &Path) -> Result<Option<Problem>
                     )));
                 }
             };
-            for source in sources {
+            for source in nested {
                 match follow(root, &module, &source) {
                     Ok(next) => queue.push((next, line, column)),
                     Err(message) => {
@@ -153,14 +180,14 @@ fn check_sources(root: &Path, file: &Path, dir: &Path) -> Result<Option<Problem>
 
 fn at(line: u64, column: u64, message: String) -> Problem {
     Problem {
-        line,
         column,
+        line,
         message,
     }
 }
 
 fn follow(root: &Path, dir: &Path, source: &ModuleSource) -> Result<PathBuf, String> {
-    let Some(value) = &source.value else {
+    let Some(value) = source.value.as_ref() else {
         return Err(
             "module source must be a plain string: dx never downloads Terraform modules".to_owned(),
         );
@@ -217,9 +244,9 @@ fn json_sources(text: &str) -> Result<Vec<ModuleSource>, String> {
         for body in json_bodies(modules) {
             if let Some(source) = body.get("source") {
                 out.push(ModuleSource {
-                    value: source.as_str().map(str::to_owned),
-                    line: 1,
                     column: 1,
+                    line: 1,
+                    value: source.as_str().map(str::to_owned),
                 });
             }
         }
@@ -234,7 +261,7 @@ fn json_test_sources(text: &str) -> Result<Vec<ModuleSource>, String> {
     if let Some(runs) = value.get("run") {
         for run in json_bodies(runs) {
             let modules: Vec<&serde_json::Value> = match run.get("module") {
-                Some(serde_json::Value::Array(items)) => items.iter().collect(),
+                Some(&serde_json::Value::Array(ref items)) => items.iter().collect(),
                 Some(module) => vec![module],
                 None => Vec::new(),
             };
@@ -243,9 +270,9 @@ fn json_test_sources(text: &str) -> Result<Vec<ModuleSource>, String> {
                 .filter_map(|module| module.get("source"))
             {
                 out.push(ModuleSource {
-                    value: source.as_str().map(str::to_owned),
-                    line: 1,
                     column: 1,
+                    line: 1,
+                    value: source.as_str().map(str::to_owned),
                 });
             }
         }
@@ -255,8 +282,8 @@ fn json_test_sources(text: &str) -> Result<Vec<ModuleSource>, String> {
 
 fn json_bodies(modules: &serde_json::Value) -> Vec<&serde_json::Map<String, serde_json::Value>> {
     let mut out = Vec::new();
-    let tops: Vec<&serde_json::Value> = match modules {
-        serde_json::Value::Array(items) => items.iter().collect(),
+    let tops: Vec<&serde_json::Value> = match *modules {
+        serde_json::Value::Array(ref items) => items.iter().collect(),
         serde_json::Value::Null
         | serde_json::Value::Bool(_)
         | serde_json::Value::Number(_)
@@ -268,9 +295,9 @@ fn json_bodies(modules: &serde_json::Value) -> Vec<&serde_json::Map<String, serd
             continue;
         };
         for body in named.values() {
-            match body {
-                serde_json::Value::Object(map) => out.push(map),
-                serde_json::Value::Array(items) => {
+            match *body {
+                serde_json::Value::Object(ref map) => out.push(map),
+                serde_json::Value::Array(ref items) => {
                     out.extend(items.iter().filter_map(serde_json::Value::as_object));
                 }
                 serde_json::Value::Null
@@ -285,28 +312,24 @@ fn json_bodies(modules: &serde_json::Value) -> Vec<&serde_json::Map<String, serd
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Token {
-    Ident(String),
-    Str(Option<String>),
-    Heredoc,
-    Open,
     Close,
     Equals,
+    Heredoc,
+    Ident(String),
     Newline,
+    Open,
     Other,
+    Str(Option<String>),
 }
 
 struct Lexer {
     chars: Vec<char>,
-    pos: usize,
-    line: u64,
     column: u64,
+    line: u64,
+    pos: usize,
 }
 
 impl Lexer {
-    fn peek(&self, ahead: usize) -> Option<char> {
-        self.chars.get(self.pos + ahead).copied()
-    }
-
     fn bump(&mut self) -> Option<char> {
         let next = self.chars.get(self.pos).copied()?;
         self.pos += 1;
@@ -319,8 +342,135 @@ impl Lexer {
         Some(next)
     }
 
+    fn block_comment(&mut self) -> Result<bool, String> {
+        let start = self.line;
+        self.bump();
+        self.bump();
+        loop {
+            match self.bump() {
+                Some('*') if self.peek(0) == Some('/') => {
+                    self.bump();
+                    return Ok(self.line != start);
+                }
+                Some(_) => {}
+                None => return Err(self.fail("unterminated comment")),
+            }
+        }
+    }
+
     fn fail(&self, what: &str) -> String {
         format!("{what} at line {}", self.line)
+    }
+
+    fn heredoc(&mut self) -> Result<(), String> {
+        self.bump();
+        self.bump();
+        if self.peek(0) == Some('-') {
+            self.bump();
+        }
+        let marker = self.ident();
+        if marker.is_empty() {
+            return Err(self.fail("heredoc without a marker"));
+        }
+        while self.peek(0).is_some_and(|c| c != '\n') {
+            self.bump();
+        }
+        loop {
+            if self.bump().is_none() {
+                return Err(self.fail("unterminated heredoc"));
+            }
+            let mut text = String::new();
+            while let Some(next) = self.peek(0) {
+                if next == '\n' {
+                    break;
+                }
+                text.push(next);
+                self.bump();
+            }
+            if text.trim() == marker {
+                return Ok(());
+            }
+        }
+    }
+
+    fn ident(&mut self) -> String {
+        let mut out = String::new();
+        while let Some(next) = self.peek(0) {
+            if next.is_alphanumeric() || next == '_' || next == '-' {
+                out.push(next);
+                self.bump();
+            } else {
+                break;
+            }
+        }
+        out
+    }
+
+    fn line_comment(&mut self) {
+        while let Some(next) = self.peek(0) {
+            if next == '\n' {
+                return;
+            }
+            self.bump();
+        }
+    }
+
+    fn peek(&self, ahead: usize) -> Option<char> {
+        self.chars.get(self.pos + ahead).copied()
+    }
+
+    fn string(&mut self) -> Result<Option<String>, String> {
+        self.bump();
+        let mut out = String::new();
+        let mut plain = true;
+        loop {
+            match self.bump() {
+                Some('"') => return Ok(plain.then_some(out)),
+                Some('\\') => match self.bump() {
+                    Some('n') => out.push('\n'),
+                    Some('t') => out.push('\t'),
+                    Some('r') => out.push('\r'),
+                    Some(c @ ('"' | '\\')) => out.push(c),
+                    Some(_) => plain = false,
+                    None => return Err(self.fail("unterminated string")),
+                },
+                Some(c @ ('$' | '%')) if self.peek(0) == Some(c) && self.peek(1) == Some('{') => {
+                    self.bump();
+                    out.push(c);
+                }
+                Some('$' | '%') if self.peek(0) == Some('{') => {
+                    self.bump();
+                    plain = false;
+                    self.template()?;
+                }
+                Some('\n') | None => return Err(self.fail("unterminated string")),
+                Some(c) => out.push(c),
+            }
+        }
+    }
+
+    fn template(&mut self) -> Result<(), String> {
+        let mut depth = 1usize;
+        while depth > 0 {
+            match self.peek(0) {
+                Some('"') => {
+                    self.string()?;
+                }
+                Some('{') => {
+                    self.bump();
+                    depth += 1;
+                }
+                Some('}') => {
+                    self.bump();
+                    depth -= 1;
+                }
+                Some(_) => {
+                    self.bump();
+                }
+                None => return Err(self.fail("unterminated template")),
+            }
+        }
+        Ok(())
     }
 
     fn tokens(mut self) -> Result<Vec<(Token, u64, u64)>, String> {
@@ -378,137 +528,14 @@ impl Lexer {
         }
         Ok(out)
     }
-
-    fn line_comment(&mut self) {
-        while let Some(next) = self.peek(0) {
-            if next == '\n' {
-                return;
-            }
-            self.bump();
-        }
-    }
-
-    fn block_comment(&mut self) -> Result<bool, String> {
-        let start = self.line;
-        self.bump();
-        self.bump();
-        loop {
-            match self.bump() {
-                Some('*') if self.peek(0) == Some('/') => {
-                    self.bump();
-                    return Ok(self.line != start);
-                }
-                Some(_) => {}
-                None => return Err(self.fail("unterminated comment")),
-            }
-        }
-    }
-
-    fn ident(&mut self) -> String {
-        let mut out = String::new();
-        while let Some(next) = self.peek(0) {
-            if next.is_alphanumeric() || next == '_' || next == '-' {
-                out.push(next);
-                self.bump();
-            } else {
-                break;
-            }
-        }
-        out
-    }
-
-    fn string(&mut self) -> Result<Option<String>, String> {
-        self.bump();
-        let mut out = String::new();
-        let mut plain = true;
-        loop {
-            match self.bump() {
-                Some('"') => return Ok(plain.then_some(out)),
-                Some('\\') => match self.bump() {
-                    Some('n') => out.push('\n'),
-                    Some('t') => out.push('\t'),
-                    Some('r') => out.push('\r'),
-                    Some(c @ ('"' | '\\')) => out.push(c),
-                    Some(_) => plain = false,
-                    None => return Err(self.fail("unterminated string")),
-                },
-                Some(c @ ('$' | '%')) if self.peek(0) == Some(c) && self.peek(1) == Some('{') => {
-                    self.bump();
-                    out.push(c);
-                }
-                Some('$' | '%') if self.peek(0) == Some('{') => {
-                    self.bump();
-                    plain = false;
-                    self.template()?;
-                }
-                Some('\n') | None => return Err(self.fail("unterminated string")),
-                Some(c) => out.push(c),
-            }
-        }
-    }
-
-    fn template(&mut self) -> Result<(), String> {
-        let mut depth = 1usize;
-        while depth > 0 {
-            match self.peek(0) {
-                Some('"') => {
-                    self.string()?;
-                }
-                Some('{') => {
-                    self.bump();
-                    depth += 1;
-                }
-                Some('}') => {
-                    self.bump();
-                    depth -= 1;
-                }
-                Some(_) => {
-                    self.bump();
-                }
-                None => return Err(self.fail("unterminated template")),
-            }
-        }
-        Ok(())
-    }
-
-    fn heredoc(&mut self) -> Result<(), String> {
-        self.bump();
-        self.bump();
-        if self.peek(0) == Some('-') {
-            self.bump();
-        }
-        let marker = self.ident();
-        if marker.is_empty() {
-            return Err(self.fail("heredoc without a marker"));
-        }
-        while self.peek(0).is_some_and(|c| c != '\n') {
-            self.bump();
-        }
-        loop {
-            if self.bump().is_none() {
-                return Err(self.fail("unterminated heredoc"));
-            }
-            let mut text = String::new();
-            while let Some(next) = self.peek(0) {
-                if next == '\n' {
-                    break;
-                }
-                text.push(next);
-                self.bump();
-            }
-            if text.trim() == marker {
-                return Ok(());
-            }
-        }
-    }
 }
 
 fn hcl_sources(text: &str, path: &[&str]) -> Result<Vec<ModuleSource>, String> {
     let lexer = Lexer {
         chars: text.chars().collect(),
-        pos: 0,
-        line: 1,
         column: 1,
+        line: 1,
+        pos: 0,
     };
     let tokens = lexer.tokens()?;
     let mut out = Vec::new();
@@ -516,14 +543,14 @@ fn hcl_sources(text: &str, path: &[&str]) -> Result<Vec<ModuleSource>, String> {
     let mut header: Option<(&str, usize)> = None;
     let mut statement_start = true;
     let mut index = 0;
-    while let Some((token, line, column)) = tokens.get(index) {
+    while let Some(&(ref token, line, column)) = tokens.get(index) {
         let at_start = statement_start;
-        statement_start = matches!(token, Token::Newline | Token::Open | Token::Close);
-        match token {
+        statement_start = matches!(*token, Token::Newline | Token::Open | Token::Close);
+        match *token {
             Token::Open => {
                 let kind = header
                     .take()
-                    .filter(|(_, open)| *open == index)
+                    .filter(|&(_, open)| open == index)
                     .map(|(kind, _)| kind);
                 blocks.push(kind);
             }
@@ -532,10 +559,10 @@ fn hcl_sources(text: &str, path: &[&str]) -> Result<Vec<ModuleSource>, String> {
                     return Err(format!("unbalanced braces at line {line}"));
                 }
             }
-            Token::Ident(word)
+            Token::Ident(ref word)
                 if at_start
                     && word == "source"
-                    && matches!(tokens.get(index + 1), Some((Token::Equals, _, _))) =>
+                    && matches!(tokens.get(index + 1), Some(&(Token::Equals, _, _))) =>
             {
                 let inside = blocks.len() == path.len()
                     && blocks
@@ -545,27 +572,27 @@ fn hcl_sources(text: &str, path: &[&str]) -> Result<Vec<ModuleSource>, String> {
                 if inside {
                     let value = match (tokens.get(index + 2), tokens.get(index + 3)) {
                         (
-                            Some((Token::Str(value), _, _)),
-                            None | Some((Token::Newline | Token::Close, _, _)),
+                            Some(&(Token::Str(ref value), _, _)),
+                            None | Some(&(Token::Newline | Token::Close, _, _)),
                         ) => value.clone(),
                         _ => None,
                     };
                     out.push(ModuleSource {
+                        column,
+                        line,
                         value,
-                        line: *line,
-                        column: *column,
                     });
                 }
             }
-            Token::Ident(word) if at_start => {
+            Token::Ident(ref word) if at_start => {
                 let mut ahead = index + 1;
                 while matches!(
                     tokens.get(ahead),
-                    Some((Token::Str(_) | Token::Ident(_), _, _))
+                    Some(&(Token::Str(_) | Token::Ident(_), _, _))
                 ) {
                     ahead += 1;
                 }
-                if matches!(tokens.get(ahead), Some((Token::Open, _, _))) {
+                if matches!(tokens.get(ahead), Some(&(Token::Open, _, _))) {
                     header = Some((word.as_str(), ahead));
                 }
             }
@@ -658,9 +685,9 @@ module "parent" {
         assert_eq!(
             sources,
             vec![ModuleSource {
-                value: some("x"),
+                column: 3,
                 line: 2,
-                column: 3
+                value: some("x"),
             }]
         );
     }
@@ -758,13 +785,13 @@ module "parent" {
         );
 
         write("top.tf", "module \"out\" {\n  source = \"../outside\"\n}\n");
-        let problem = check_file(root, &root.join("top.tf"))
+        let outside = check_file(root, &root.join("top.tf"))
             .expect("check")
             .expect("problem");
         assert!(
-            problem.message.contains("leaves the files"),
+            outside.message.contains("leaves the files"),
             "{}",
-            problem.message
+            outside.message
         );
 
         write(
@@ -777,13 +804,13 @@ module "parent" {
         );
 
         write("bad.tf", "module \"m\" {\n");
-        let problem = check_file(root, &root.join("bad.tf"))
+        let unreadable = check_file(root, &root.join("bad.tf"))
             .expect("check")
             .expect("problem");
         assert!(
-            problem.message.contains("cannot read"),
+            unreadable.message.contains("cannot read"),
             "{}",
-            problem.message
+            unreadable.message
         );
 
         check_file(root, &root.join("absent.tf")).expect_err("absent file");

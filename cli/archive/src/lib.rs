@@ -1,9 +1,8 @@
 //! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-mod write;
-
 #[cfg(test)]
 mod tests;
+mod write;
 
 use core::fmt::Display;
 use flate2::read::GzDecoder;
@@ -230,21 +229,21 @@ impl<'ext> Extraction<'ext> {
     fn new(dest: &'ext Path, keep: &'ext dyn Fn(&str) -> bool, limits: Limits) -> Self {
         Extraction {
             dest,
+            entries: 0,
             keep,
             limits,
-            entries: 0,
-            seen: HashSet::new(),
             links: HashMap::new(),
-            pending: Vec::new(),
-            total: 0,
             members: Vec::new(),
+            pending: Vec::new(),
+            seen: HashSet::new(),
+            total: 0,
         }
     }
 
     fn resolve(&self, name: &str, target: &str) -> Option<String> {
         let mut parts: Vec<&str> = name.split('/').collect();
         let _parent = parts.pop();
-        let mut hops = 0;
+        let mut hops = 0_usize;
         self.follow(&mut parts, target, &mut hops)?;
         Some(parts.join("/"))
     }
@@ -279,9 +278,9 @@ impl<'ext> Extraction<'ext> {
         let executable = mode.is_some_and(|bits| bits & 0o111 != 0);
         set_mode(&out, executable).map_err(context(&what))?;
         self.members.push(Member {
+            executable,
             name,
             size: written,
-            executable,
         });
         Ok(())
     }
@@ -357,14 +356,14 @@ impl<F: FnMut(&Entry<'_>, &mut dyn Read) -> io::Result<()>> Visit<F> {
                 .limits
                 .max_entry_bytes
                 .min(self.limits.max_total_bytes.saturating_sub(self.total)),
-            read: 0,
             name: &name,
+            read: 0,
         };
         let entry = Entry {
-            name: &name,
             kind,
-            mode,
             link_target,
+            mode,
+            name: &name,
         };
         (self.callback)(&entry, &mut capped)?;
         self.total = self.total.saturating_add(capped.read);
@@ -512,11 +511,11 @@ fn symlink(target: &str, path: &Path, _dir: bool) -> io::Result<()> {
 
 #[cfg(windows)]
 fn symlink(target: &str, path: &Path, dir: bool) -> io::Result<()> {
-    let target = target.replace('/', "\\");
+    let native = target.replace('/', "\\");
     let made = if dir {
-        std::os::windows::fs::symlink_dir(&target, path)
+        std::os::windows::fs::symlink_dir(&native, path)
     } else {
-        std::os::windows::fs::symlink_file(&target, path)
+        std::os::windows::fs::symlink_file(&native, path)
     };
     made.map_err(|error| {
         if error.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD) {
@@ -716,10 +715,10 @@ where
 {
     check_magic(&mut source, "the archive", format)?;
     let mut run = Visit {
-        limits,
-        entries: 0,
-        total: 0,
         callback,
+        entries: 0,
+        limits,
+        total: 0,
     };
     match format {
         Format::Tar => walk_tar(source, &mut run),
@@ -772,10 +771,10 @@ where
     Callback: FnMut(&Entry<'_>, &mut dyn Read) -> io::Result<()>,
 {
     let mut run = Visit {
-        limits,
-        entries: 0,
-        total: 0,
         callback,
+        entries: 0,
+        limits,
+        total: 0,
     };
     walk_tar(source, &mut run)
 }
@@ -933,7 +932,7 @@ where
 }
 
 fn read_head(file: &mut impl Read, head: &mut [u8]) -> io::Result<usize> {
-    let mut filled = 0;
+    let mut filled = 0_usize;
     while let Some(rest) = head.get_mut(filled..).filter(|rest| !rest.is_empty()) {
         let count = file.read(rest)?;
         if count == 0 {

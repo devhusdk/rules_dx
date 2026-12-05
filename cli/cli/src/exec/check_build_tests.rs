@@ -52,11 +52,10 @@ fn both_ways_for(
     let request = inv.umbrella_request().expect("umbrella request");
     let mut runs = [Vec::new(), Vec::new()];
     let mut builds = [Vec::new(), Vec::new()];
-    for (way, shared) in [None, Some(SharedChecks::new(&request))]
+    for (way, mut shared) in [None, Some(SharedChecks::new(&request))]
         .into_iter()
         .enumerate()
     {
-        let mut shared = shared;
         let runner = AspectRunner {
             inner: harness.runner(),
             events: events.to_vec(),

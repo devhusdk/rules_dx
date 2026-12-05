@@ -23,8 +23,8 @@ pub fn parse_scalafmt(
                 listed_paths("scalafmt", stdout, code, files, &[], Spelling::Below(cwd))?;
             if code == Some(0_i32) && !findings.is_empty() {
                 Err(ParseError::Shape {
-                    tool: "scalafmt",
                     detail: "exit 0 with listed files".to_owned(),
+                    tool: "scalafmt",
                 })
             } else {
                 Ok(findings)

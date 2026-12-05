@@ -25,9 +25,9 @@ mod tests {
     ];
 
     struct Fetched {
-        status: u32,
-        content_type: String,
         body: String,
+        content_type: String,
+        status: u32,
     }
 
     fn fetch(browser: &mut Browser, url: &str) -> Fetched {
@@ -55,9 +55,9 @@ mod tests {
         .unwrap_or_else(|error| panic!("poll {url}: {error}"));
         if !settled {
             return Fetched {
-                status: 0,
-                content_type: String::new(),
                 body: String::new(),
+                content_type: String::new(),
+                status: 0,
             };
         }
         let status = browser
@@ -72,9 +72,9 @@ mod tests {
             .text("return window.__dxSmoke.body")
             .unwrap_or_default();
         Fetched {
-            status,
-            content_type,
             body,
+            content_type,
+            status,
         }
     }
 

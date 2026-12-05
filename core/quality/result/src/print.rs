@@ -4,7 +4,7 @@
 use clap::Parser;
 use quality_result::{decode_validated, proto};
 use std::fs;
-use std::process;
+use std::process::ExitCode;
 use thiserror as _;
 
 const fn severity_name(value: i32) -> &'static str {
@@ -64,13 +64,13 @@ fn print_diagnostics(prefix: &str, diagnostics: &[proto::Diagnostic]) {
 #[derive(Parser, Debug)]
 #[command(disable_help_flag = true, disable_version_flag = true)]
 struct Cli {
-    #[arg(value_name = "OUT.pb")]
-    input: Option<String>,
     #[arg(long = "help", short = 'h', action = clap::ArgAction::SetTrue)]
     help: bool,
+    #[arg(value_name = "OUT.pb")]
+    input: Option<String>,
 }
 
-fn main() {
+fn main() -> ExitCode {
     dx_output::init_diagnostics(false);
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
@@ -83,29 +83,29 @@ fn main() {
                 .to_owned();
             tracing::error!("{first}");
             tracing::error!("usage: print_result OUT.pb");
-            process::exit(2);
+            return ExitCode::from(2);
         }
     };
     if cli.help {
         tracing::error!("usage: print_result OUT.pb");
-        process::exit(2);
+        return ExitCode::from(2);
     }
     let Some(path) = cli.input else {
         tracing::error!("usage: print_result OUT.pb");
-        process::exit(2);
+        return ExitCode::from(2);
     };
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
         Err(err) => {
             tracing::error!("print_result: cannot read {path}: {err}");
-            process::exit(1);
+            return ExitCode::from(1);
         }
     };
     let result = match decode_validated(&bytes) {
         Ok(result) => result,
         Err(err) => {
             tracing::error!("print_result: invalid result protobuf {path}: {err}");
-            process::exit(1);
+            return ExitCode::from(1);
         }
     };
     println!("producer {}", result.producer);
@@ -135,4 +135,5 @@ fn main() {
             );
         }
     }
+    ExitCode::SUCCESS
 }

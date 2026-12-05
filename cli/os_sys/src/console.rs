@@ -6,10 +6,10 @@
 /// The `CtrlEvent` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CtrlEvent {
-    /// The `C` variant.
-    C,
     /// The `Break` variant.
     Break,
+    /// The `C` variant.
+    C,
     /// The `Close` variant.
     Close,
     /// The `Logoff` variant.

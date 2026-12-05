@@ -21,10 +21,10 @@ pub enum FindingKind {
 /// Finding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
-    /// Line.
-    pub line: u32,
     /// Kind.
     pub kind: FindingKind,
+    /// Line.
+    pub line: u32,
     /// Message.
     pub message: String,
 }
@@ -94,18 +94,18 @@ pub(crate) fn push_finding(
     message: &str,
 ) {
     outcome.findings.push(Finding {
-        line,
         kind,
+        line,
         message: message.to_owned(),
     });
 }
 
 #[derive(Serialize)]
 pub(crate) struct FindingLine<'a> {
-    pub(crate) path: &'a str,
-    pub(crate) line: u32,
-    pub(crate) kind: &'static str,
-    pub(crate) message: &'a str,
+    pub kind: &'static str,
+    pub line: u32,
+    pub message: &'a str,
+    pub path: &'a str,
 }
 /// Kind id.
 #[must_use]
@@ -124,25 +124,25 @@ fn usage() -> String {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Mapping {
-    ws: String,
     exec: String,
+    ws: String,
 }
 
 #[derive(ClapParser)]
 #[command(disable_help_flag = true)]
 struct Cli {
-    #[arg(long, allow_hyphen_values = true, value_parser = parse_source_mapping)]
-    source: Vec<Mapping>,
-    #[arg(long, allow_hyphen_values = true, value_parser = parse_sibling_mapping)]
-    sibling: Vec<Mapping>,
     #[arg(long)]
     kind: Vec<String>,
+    #[arg(long, allow_hyphen_values = true, value_parser = parse_sibling_mapping)]
+    sibling: Vec<Mapping>,
+    #[arg(long, allow_hyphen_values = true, value_parser = parse_source_mapping)]
+    source: Vec<Mapping>,
 }
 
 enum EmptyRejection {
     Attached(String),
-    Separate(&'static str),
     Neither,
+    Separate(&'static str),
 }
 
 fn previous_arg(args: &[String], index: usize) -> Option<&str> {
@@ -236,8 +236,8 @@ fn parse_args(args: &[String]) -> Result<Cli, Vec<String>> {
 fn parse_mapping(flag: &'static str, raw: &str) -> Result<Mapping, String> {
     match raw.split_once('=') {
         Some((ws, exec)) if !ws.is_empty() && !exec.is_empty() => Ok(Mapping {
-            ws: ws.to_owned(),
             exec: exec.to_owned(),
+            ws: ws.to_owned(),
         }),
         _ => Err(format!("malformed {flag} {raw:?}, want WS_PATH=EXEC_PATH")),
     }
@@ -302,13 +302,13 @@ pub fn run_cli(
         .map(|mapping| (mapping.ws, mapping.exec))
         .collect();
     let mut ordered_ws: Vec<String> = Vec::new();
-    for (ws, _) in &sources {
+    for &(ref ws, _) in &sources {
         if !ordered_ws.contains(ws) {
             ordered_ws.push(ws.clone());
         }
     }
     let mut texts: BTreeMap<String, String> = BTreeMap::new();
-    for (ws, exec) in &sources {
+    for &(ref ws, ref exec) in &sources {
         if texts.contains_key(ws) {
             continue;
         }
@@ -331,10 +331,10 @@ pub fn run_cli(
         let outcome = check_markdown(text);
         for finding in outcome.findings.iter().filter(|f| kinds.contains(&f.kind)) {
             let line = FindingLine {
-                path: ws.as_str(),
-                line: finding.line,
                 kind: kind_id(finding.kind),
+                line: finding.line,
                 message: finding.message.as_str(),
+                path: ws.as_str(),
             };
             match dx_fingerprint::to_json(&line) {
                 Ok(rendered) => print_out(&rendered),

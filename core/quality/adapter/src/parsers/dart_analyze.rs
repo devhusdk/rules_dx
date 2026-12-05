@@ -19,21 +19,21 @@ pub enum DartAnalyzeView {
 
 #[derive(Debug, Deserialize)]
 struct Report {
-    version: u64,
     diagnostics: Vec<Diagnostic>,
+    version: u64,
 }
 
 #[derive(Debug, Deserialize)]
 struct Diagnostic {
     code: String,
-    severity: String,
+    #[serde(rename = "correctionMessage")]
+    correction_message: Option<String>,
     #[serde(rename = "type")]
     kind: String,
     location: Location,
     #[serde(rename = "problemMessage")]
     problem_message: String,
-    #[serde(rename = "correctionMessage")]
-    correction_message: Option<String>,
+    severity: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -49,8 +49,8 @@ struct Range {
 
 #[derive(Debug, Deserialize)]
 struct Position {
-    line: u64,
     column: u64,
+    line: u64,
 }
 
 fn shape(detail: String) -> ParseError {
@@ -79,8 +79,8 @@ pub fn parse_dart_analyze(
     view: DartAnalyzeView,
 ) -> Result<Vec<FileFinding>, ParseError> {
     let report: Report = serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     if report.version != 1 {
         return Err(shape(format!(
@@ -123,8 +123,8 @@ pub fn parse_dart_analyze(
             .find(|known| same_drive_path(known, file))
         else {
             return Err(ParseError::UnknownFile {
-                tool: TOOL,
                 path: file.to_owned(),
+                tool: TOOL,
             });
         };
         let start = &diagnostic.location.range.start;

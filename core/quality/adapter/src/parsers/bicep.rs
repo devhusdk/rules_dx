@@ -19,8 +19,8 @@ pub fn parse_bicep_lint(
 ) -> Result<Vec<FileFinding>, ParseError> {
     let mut log: serde_json::Value =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     let runs = log.get_mut("runs").and_then(|v| v.as_array_mut());
     for run in runs.into_iter().flatten() {
@@ -28,11 +28,11 @@ pub fn parse_bicep_lint(
         for result in results.into_iter().flatten() {
             let locations = result.get_mut("locations").and_then(|v| v.as_array_mut());
             for location in locations.into_iter().flatten() {
-                let region = location
+                let region_value = location
                     .get_mut("physicalLocation")
                     .and_then(|v| v.get_mut("region"))
                     .and_then(|v| v.as_object_mut());
-                let Some(region) = region else {
+                let Some(region) = region_value else {
                     continue;
                 };
                 if !region.contains_key("startColumn")
@@ -44,8 +44,8 @@ pub fn parse_bicep_lint(
         }
     }
     let rewritten = serde_json::to_vec(&log).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     parse_sarif(TOOL, &rewritten, code, files, ColumnEncoding::Utf16)
 }
@@ -87,8 +87,8 @@ pub fn parse_bicep_format(
     input: &[u8],
     file: &str,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let stderr = String::from_utf8_lossy(stderr);
-    if let Some(line) = stderr.lines().find(|line| line.contains("Error BCP")) {
+    let stderr_text = String::from_utf8_lossy(stderr);
+    if let Some(line) = stderr_text.lines().find(|line| line.contains("Error BCP")) {
         return Err(ParseError::shape(
             TOOL,
             format!("file does not parse: {line}"),
@@ -148,13 +148,13 @@ mod tests {
     }
 
     fn result(rule: &str, level: &str, file: &str, line: u64, column: u64) -> String {
-        let level = if level.is_empty() {
+        let level_field = if level.is_empty() {
             String::new()
         } else {
             format!("\"level\":\"{level}\",")
         };
         format!(
-            "{{\"ruleId\":\"{rule}\",{level}\"message\":{{\"text\":\"message {rule}\"}},\"locations\":[{{\"physicalLocation\":{{\"artifactLocation\":{{\"uri\":\"file://{file}\"}},\"region\":{{\"startLine\":{line},\"charOffset\":{column}}}}}}}]}}"
+            "{{\"ruleId\":\"{rule}\",{level_field}\"message\":{{\"text\":\"message {rule}\"}},\"locations\":[{{\"physicalLocation\":{{\"artifactLocation\":{{\"uri\":\"file://{file}\"}},\"region\":{{\"startLine\":{line},\"charOffset\":{column}}}}}}}]}}"
         )
     }
 
@@ -300,8 +300,8 @@ mod tests {
             parse_bicep_format(source, b"", Some(0i32), b"param   x string\n", FILE).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.start.line, 1);
-        let found = parse_bicep_format(b"a\nb\n", b"", Some(0i32), b"a\nb  \n", FILE).unwrap();
-        assert_eq!(found[0].finding.start.line, 2);
+        let reflowed = parse_bicep_format(b"a\nb\n", b"", Some(0i32), b"a\nb  \n", FILE).unwrap();
+        assert_eq!(reflowed[0].finding.start.line, 2);
     }
 
     #[test]

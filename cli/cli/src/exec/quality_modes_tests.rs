@@ -1,4 +1,7 @@
-use super::test_support::*;
+use super::test_support::{
+    RENDERED_E0308, Harness, event, event_kinds, events_of_kind, failed_action, graph_rule,
+    invocation, json_events, stderr_file, two_file_replacements, umbrella_findings,
+};
 use dx_digest::blake3 as digest;
 use dx_exec_core::common::PhaseEffects;
 use dx_exec_core::common::PhaseKind;
@@ -715,7 +718,7 @@ fn stale_source_without_diagnostics_fails_every_quality_command() {
 
 #[test]
 fn mixed_apply_without_diagnostics_fails_and_keeps_the_written_file() {
-    let harness = two_file_replacements("mixed-apply-no-diagnostics");
+    let mut harness = two_file_replacements("mixed-apply-no-diagnostics");
     let changes = vec![
         harness.replacement_in("src/a.py", b"y"),
         harness.replacement_in("src/b.py", b"b"),
@@ -737,7 +740,6 @@ fn mixed_apply_without_diagnostics_fails_and_keeps_the_written_file() {
             },
         ],
     );
-    let mut harness = harness;
     drop(harness.results.insert("//test:corpus".to_owned(), bytes));
     harness.write_source("src/b.py", "z = 2\n");
     let (code, out, err) = harness.run(&["format", "--apply", "--output=text"]);

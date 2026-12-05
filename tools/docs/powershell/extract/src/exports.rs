@@ -114,8 +114,8 @@ fn require_defined(
             .any(|public| wildcard_match(pattern, &public.function.name))
         {
             return Err(ExtractError::UndefinedExport {
-                rel: rel.to_owned(),
                 pattern: pattern.clone(),
+                rel: rel.to_owned(),
             });
         }
     }
@@ -133,13 +133,13 @@ fn reject_case_duplicates(chosen: &[Public<'_>]) -> Result<(), ExtractError> {
                 "differs only by case from"
             };
             return Err(ExtractError::DuplicateFunction(Box::new(Duplicate {
-                rel: public.file.rel.clone(),
+                first: first.function.name.clone(),
+                first_line: first.function.line,
+                first_rel: first.file.rel.clone(),
                 line: public.function.line,
                 name: public.function.name.clone(),
                 reason,
-                first: first.function.name.clone(),
-                first_rel: first.file.rel.clone(),
-                first_line: first.function.line,
+                rel: public.file.rel.clone(),
             })));
         }
         seen.insert(key, public);

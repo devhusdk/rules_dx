@@ -52,6 +52,7 @@ pub fn all() -> Result<Vec<(String, Value)>, String> {
 }
 
 /// Implements jobs of.
+#[must_use]
 #[inline]
 pub fn jobs_of(document: &Value) -> Vec<(&str, &Value)> {
     document
@@ -62,6 +63,7 @@ pub fn jobs_of(document: &Value) -> Vec<(&str, &Value)> {
 }
 
 /// Implements steps of.
+#[must_use]
 #[inline]
 pub fn steps_of(job: &Value) -> &[Value] {
     job.get("steps")
@@ -70,6 +72,7 @@ pub fn steps_of(job: &Value) -> &[Value] {
 }
 
 /// Implements step code.
+#[must_use]
 #[inline]
 pub fn step_code(step: &Value) -> Vec<&str> {
     let mut code = Vec::new();
@@ -86,8 +89,8 @@ pub fn step_code(step: &Value) -> Vec<&str> {
     code
 }
 
-#[must_use]
 /// Implements effective permissions.
+#[must_use]
 #[inline]
 pub fn effective_permissions<'a>(document: &'a Value, job: &'a Value) -> &'a Value {
     job.get("permissions")
@@ -96,6 +99,7 @@ pub fn effective_permissions<'a>(document: &'a Value, job: &'a Value) -> &'a Val
 }
 
 /// Implements matrix keys.
+#[must_use]
 #[inline]
 pub fn matrix_keys(job: &Value) -> Vec<String> {
     let Some(matrix) = job.pointer("/strategy/matrix").and_then(Value::as_object) else {
@@ -125,22 +129,22 @@ pub fn matrix_keys(job: &Value) -> Vec<String> {
 /// Implements matrix refs.
 #[inline]
 pub fn matrix_refs(value: &Value, found: &mut Vec<String>) {
-    match value {
-        Value::String(text) => {
+    match *value {
+        Value::String(ref text) => {
             for expression in text.split("${{").skip(1) {
-                let expression = expression.split("}}").next().unwrap_or_default();
-                for (at, _) in expression.match_indices("matrix.") {
-                    let Some((head, tail)) = expression.split_at_checked(at) else {
+                let body = expression.split("}}").next().unwrap_or_default();
+                for (at, _) in body.match_indices("matrix.") {
+                    let Some((head, tail)) = body.split_at_checked(at) else {
                         continue;
                     };
                     let before = head.chars().next_back();
                     if before.is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '-')) {
                         continue;
                     }
-                    let Some(tail) = tail.strip_prefix("matrix.") else {
+                    let Some(rest) = tail.strip_prefix("matrix.") else {
                         continue;
                     };
-                    let name: String = tail
+                    let name: String = rest
                         .chars()
                         .take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '-'))
                         .collect();
@@ -150,8 +154,8 @@ pub fn matrix_refs(value: &Value, found: &mut Vec<String>) {
                 }
             }
         }
-        Value::Array(items) => items.iter().for_each(|item| matrix_refs(item, found)),
-        Value::Object(map) => map.values().for_each(|item| matrix_refs(item, found)),
+        Value::Array(ref items) => items.iter().for_each(|item| matrix_refs(item, found)),
+        Value::Object(ref map) => map.values().for_each(|item| matrix_refs(item, found)),
         Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }
 }
@@ -258,8 +262,8 @@ pub fn workflow_call(path: &str) -> Result<Value, String> {
         .ok_or_else(|| format!("{path} declares no on.workflow_call"))
 }
 
-#[must_use]
 /// Implements called workflow.
+#[must_use]
 #[inline]
 pub fn called_workflow(uses: &str) -> Option<String> {
     if !uses.contains("/.github/workflows/") {
@@ -293,10 +297,10 @@ pub fn reusable_calls(path: &str) -> Result<Vec<(String, String, Value)>, String
 #[inline]
 pub fn strings(path: &str) -> Result<Vec<String>, String> {
     fn walk(value: &Value, out: &mut Vec<String>) {
-        match value {
-            Value::String(text) => out.push(text.clone()),
-            Value::Array(items) => items.iter().for_each(|item| walk(item, out)),
-            Value::Object(map) => map.values().for_each(|item| walk(item, out)),
+        match *value {
+            Value::String(ref text) => out.push(text.clone()),
+            Value::Array(ref items) => items.iter().for_each(|item| walk(item, out)),
+            Value::Object(ref map) => map.values().for_each(|item| walk(item, out)),
             Value::Null | Value::Bool(_) | Value::Number(_) => {}
         }
     }

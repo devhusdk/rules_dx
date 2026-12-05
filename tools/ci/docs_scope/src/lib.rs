@@ -19,10 +19,9 @@ fn is_pattern(pattern: &str) -> bool {
     let Some(label) = rest.strip_prefix("//") else {
         return false;
     };
-    let (package, name) = match label.split_once(':') {
-        Some((package, name)) => (package, Some(name)),
-        None => (label, None),
-    };
+    let (package, name) = label
+        .split_once(':')
+        .map_or((label, None), |(package, name)| (package, Some(name)));
     package.chars().all(is_package_char)
         && name.is_none_or(|name| !name.is_empty() && name.chars().all(is_package_char))
 }

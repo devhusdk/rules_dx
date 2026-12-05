@@ -2,7 +2,7 @@ use super::{Unterminated, attribute, tags};
 
 fn names(xml: &str) -> Vec<Result<String, Unterminated>> {
     tags(xml)
-        .map(|tag| tag.map(|tag| format!("{}|{}", tag.name, tag.attrs)))
+        .map(|tag| tag.map(|parsed| format!("{}|{}", parsed.name, parsed.attrs)))
         .collect()
 }
 

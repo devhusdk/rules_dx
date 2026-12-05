@@ -44,8 +44,8 @@ impl BinaryRunner {
     pub fn new(inherit_stdout: bool, on_stop: fn(i32)) -> Self {
         Self {
             inherit_stdout,
-            stop: crate::interrupted,
             on_stop,
+            stop: crate::interrupted,
         }
     }
 

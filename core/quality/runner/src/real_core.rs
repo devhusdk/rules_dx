@@ -147,14 +147,12 @@ pub(super) fn binary_fix(
 
 #[test]
 pub(super) fn real_spawn_reports_missing_binaries() {
-    assert!(
-        real_spawn(
-            &[OsString::from("/nonexistent-dx-tool-binary")],
-            Path::new("/tmp"),
-            &[]
-        )
-        .is_err()
-    );
+    real_spawn(
+        &[OsString::from("/nonexistent-dx-tool-binary")],
+        Path::new("/tmp"),
+        &[],
+    )
+    .expect_err("missing binary fails");
 }
 
 #[test]
@@ -185,7 +183,7 @@ pub(super) fn rustfmt_pipeline_fixes_dirty_files_to_stable() {
     assert_eq!(result.replacements[0].edits[0].start_byte, 1);
     assert_eq!(result.replacements[0].edits[0].end_byte, 6);
     assert_eq!(result.replacements[0].edits[0].replacement, b"\ny");
-    assert!(encode_validated(&result).is_ok());
+    encode_validated(&result).expect("result encodes");
 }
 
 #[test]
@@ -285,16 +283,7 @@ pub(super) fn rustfmt_missing_module_fails_with_rustfmt_stderr() {
     let files = vec![file("src/lib.rs", "mod child;\n")];
     let err = run_real_pipeline("//core/quality:test", "format", &stages, &files, &backend)
         .expect_err("missing module fails");
-    assert!(
-        matches!(
-            err,
-            RunnerError::ToolExecution {
-                tool_id: _,
-                detail: _
-            }
-        ),
-        "{err}"
-    );
+    assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
     let text = err.to_string();
     let head = format!(
         "tool execution failed for rustfmt: rustfmt failed with exit 1: Error writing files: \
@@ -473,15 +462,15 @@ pub(super) fn vale_pipeline_reports_without_rewriting() {
     assert!(!result.initial_diagnostics[0].fixable);
     assert_eq!(result.terminal_diagnostics.len(), 1);
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
-    assert!(encode_validated(&result).is_ok());
+    encode_validated(&result).expect("result encodes");
 }
 
 #[test]
 pub(super) fn markdown_check_reports_workspace_keyed_findings() {
     let backend = backend_for("markdown_check", plain_tool(), markdown_links);
     let mut inputs = BTreeMap::new();
-    let _unused = inputs.insert("doc/guide.md".to_owned(), "# Guide\n\nBROKEN\n".to_owned());
-    let _unused = inputs.insert("README.md".to_owned(), "# Readme\n".to_owned());
+    let _guide = inputs.insert("doc/guide.md".to_owned(), "# Guide\n\nBROKEN\n".to_owned());
+    let _readme = inputs.insert("README.md".to_owned(), "# Readme\n".to_owned());
     let findings = backend
         .diagnose("markdown_check", "lint", &inputs)
         .expect("diagnosed");
@@ -507,7 +496,7 @@ pub(super) fn markdown_check_pipeline_is_stable_without_rewriting() {
     assert_eq!(result.initial_diagnostics[0].tool_id, "markdown_check");
     assert_eq!(result.terminal_diagnostics.len(), 1);
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
-    assert!(encode_validated(&result).is_ok());
+    encode_validated(&result).expect("result encodes");
 }
 
 pub(super) fn markdown_sibling_links(
@@ -587,7 +576,7 @@ pub(super) fn markdown_siblings_stay_out_of_snapshots_and_stages() {
     assert_eq!(result.original_snapshot[0].path, "doc/guide.md");
     assert_eq!(result.terminal_snapshot.len(), 1);
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
-    assert!(encode_validated(&result).is_ok());
+    encode_validated(&result).expect("result encodes");
 }
 
 #[test]
@@ -628,7 +617,7 @@ fn resolve_inputs_are_staged_but_never_become_quality_sources() {
                 &duplicate,
                 &backend
             ),
-            Err(RunnerError::DuplicateFile { path: _ })
+            Err(RunnerError::DuplicateFile { .. })
         ));
     }
     let invalid = vec![FileInput {
@@ -733,13 +722,7 @@ pub(super) fn markdown_check_failure_fails_the_action() {
             &single("doc/guide.md", "# Guide\n"),
         )
         .expect_err("exit 2 fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolOutput {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolOutput { .. }));
     assert!(err.to_string().contains("findings exist only on exit 0"));
 }
 
@@ -875,7 +858,7 @@ pub(super) fn taplo_pipeline_formats_a_config_source_to_stable() {
     assert_eq!(result.initial_diagnostics.len(), 1);
     assert!(result.initial_diagnostics.iter().all(|item| item.fixable));
     assert_eq!(result.replacements.len(), 1);
-    assert!(encode_validated(&result).is_ok());
+    encode_validated(&result).expect("result encodes");
 }
 
 #[test]
@@ -964,25 +947,13 @@ pub(super) fn rustfmt_without_edition_fails_the_action() {
             &single("src/main.rs", "fn main() {}\n"),
         )
         .expect_err("missing edition fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("request tool edition"));
-    let err = backend
+    let fix_err = backend
         .apply_fix("rustfmt", "src/main.rs", "fn main() {}\n", "format")
         .expect_err("missing edition fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
-    assert!(err.to_string().contains("request tool edition"));
+    assert!(matches!(fix_err, RunnerError::ToolExecution { .. }));
+    assert!(fix_err.to_string().contains("request tool edition"));
 }
 
 pub(super) fn gofumpt_lang_passthrough(
@@ -1021,25 +992,13 @@ pub(super) fn gofumpt_without_lang_fails_the_action() {
     let err = backend
         .diagnose("gofumpt", "format", &single("a.go", "package a\n"))
         .expect_err("missing lang fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("--tool-edition"));
-    let err = backend
+    let fix_err = backend
         .apply_fix("gofumpt", "a.go", "package a\n", "format")
         .expect_err("missing lang fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
-    assert!(err.to_string().contains("--tool-edition"));
+    assert!(matches!(fix_err, RunnerError::ToolExecution { .. }));
+    assert!(fix_err.to_string().contains("--tool-edition"));
 }
 
 pub(super) fn no_spawn(
@@ -1220,13 +1179,7 @@ pub(super) fn xml_check_without_a_declared_binary_fails_closed() {
         .diagnose("xml_check", "lint", &single("a.xml", "<a/>\n"))
         .expect_err("xml_check without a binary is rejected");
     assert!(
-        matches!(
-            error,
-            RunnerError::ToolExecution {
-                tool_id: _,
-                detail: _
-            }
-        ),
+        matches!(error, RunnerError::ToolExecution { .. }),
         "{error}"
     );
     assert!(error.to_string().contains("xml_check"), "{error}");
@@ -1301,24 +1254,12 @@ pub(super) fn custom_tool_ids_have_no_dispatch() {
     let err = backend
         .diagnose("custom", "format", &single("src/main.rs", "x\n"))
         .expect_err("no dispatch");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("unsupported real tool"));
-    let err = backend
+    let fix_err = backend
         .apply_fix("custom", "src/main.rs", "x\n", "lint")
         .expect_err("no dispatch");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(fix_err, RunnerError::ToolExecution { .. }));
 }
 
 #[test]
@@ -1327,13 +1268,7 @@ pub(super) fn spawn_failure_fails_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
         .expect_err("spawn fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("spawn"));
 }
 
@@ -1343,13 +1278,7 @@ pub(super) fn grammar_failure_fails_the_action() {
     let err = backend
         .diagnose("buildifier", "lint", &single("a.bzl", "x = 1\n"))
         .expect_err("grammar fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolOutput {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolOutput { .. }));
 }
 
 #[test]
@@ -1358,17 +1287,11 @@ pub(super) fn taplo_grammar_failure_fails_the_action() {
     let err = backend
         .diagnose("taplo", "lint", &single("a.toml", "a = 1\n"))
         .expect_err("grammar fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolOutput {
-            tool_id: _,
-            detail: _
-        }
-    ));
-    let err = backend
+    assert!(matches!(err, RunnerError::ToolOutput { .. }));
+    let fix_err = backend
         .apply_fix("clippy", "src/main.rs", "x\n", "lint")
         .expect_err("clippy without resolution fails");
-    assert!(matches!(err, RunnerError::UnknownTool { tool_id: _ }));
+    assert!(matches!(fix_err, RunnerError::UnknownTool { .. }));
 }
 
 #[test]
@@ -1377,13 +1300,7 @@ pub(super) fn unplaceable_findings_fail_the_action() {
     let err = backend
         .diagnose("buildifier", "lint", &single("a.bzl", "x = 1\n"))
         .expect_err("placement fails");
-    assert!(matches!(
-        err,
-        RunnerError::UnplaceableFinding {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::UnplaceableFinding { .. }));
 }
 
 #[test]
@@ -1392,12 +1309,6 @@ pub(super) fn vale_without_config_fails_fast() {
     let err = backend
         .diagnose("vale", "lint", &single("doc.md", "cotton\n"))
         .expect_err("vale needs a config");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("invariant"));
 }

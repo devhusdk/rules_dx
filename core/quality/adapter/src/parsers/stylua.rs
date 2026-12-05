@@ -14,12 +14,12 @@ const TOOL: &str = "stylua";
 struct Report {
     #[serde(default)]
     file: Option<String>,
-    #[serde(default)]
-    mismatches: Vec<Mismatch>,
     #[serde(default, rename = "type")]
     kind: Option<String>,
     #[serde(default)]
     message: Option<String>,
+    #[serde(default)]
+    mismatches: Vec<Mismatch>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -30,16 +30,16 @@ struct Mismatch {
 #[derive(Debug, Deserialize)]
 struct SyntaxError {
     filename: String,
-    location: Location,
-    message: String,
     #[serde(rename = "type")]
     kind: String,
+    location: Location,
+    message: String,
 }
 
 #[derive(Debug, Deserialize)]
 struct Location {
-    start_line: u64,
     start_column: u64,
+    start_line: u64,
 }
 
 /// Parses stylua.
@@ -60,10 +60,10 @@ pub fn parse_stylua(
     let mut mismatched = false;
     for line in listed.lines().map(str::trim).filter(|l| !l.is_empty()) {
         let report: Report = serde_json::from_str(line).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
-        if let Some(kind) = &report.kind {
+        if let Some(kind) = report.kind.as_ref() {
             return Err(ParseError::shape(
                 TOOL,
                 format!(
@@ -120,10 +120,10 @@ fn syntax_errors(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, Parse
     if stderr.trim().is_empty() {
         return Ok(findings);
     }
-    for batch in serde_json::Deserializer::from_str(stderr).into_iter::<Vec<SyntaxError>>() {
-        let batch = batch.map_err(|err| ParseError::Json {
-            tool: TOOL,
+    for parsed in serde_json::Deserializer::from_str(stderr).into_iter::<Vec<SyntaxError>>() {
+        let batch = parsed.map_err(|err| ParseError::Json {
             detail: err.to_string(),
+            tool: TOOL,
         })?;
         for error in batch {
             let file = known_native(TOOL, files, &error.filename)?;

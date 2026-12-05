@@ -1,4 +1,7 @@
-use super::test_support::*;
+use super::test_support::{
+    FailingWrites, Harness, event, events_of_kind, json_events, two_file_replacements,
+    umbrella_findings, unused_build_dep,
+};
 use dx_digest::blake3 as digest;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
@@ -44,8 +47,7 @@ fn json_mixed_applied_and_not_applied_fail_together() {
     assert_eq!(changes[1]["reason"], serde_json::json!("stale_source"));
     assert!(
         events_of_kind(&events, "mutation").is_empty(),
-        "{:?}",
-        events_of_kind(&events, "mutation")
+        "{out}"
     );
     let finished = event(&events, "command_finished");
     assert_eq!(finished["exit_code"], serde_json::json!(1i32));
@@ -436,6 +438,7 @@ fn json_apply_reports_a_reappearing_finding_once_at_its_written_position() {
         }],
     );
     let mut result = quality_result::decode_validated(&bytes).expect("valid result");
+    assert_eq!(result.terminal_snapshot.len(), 1);
     result.terminal_snapshot[0].digest = digest(written).to_vec();
     drop(harness.results.insert(
         "//test:corpus".to_owned(),
@@ -675,16 +678,16 @@ fn json_apply_removes_unused_build_deps() {
     harness.write_source("p/BUILD.bazel", build);
     let found: Vec<proto::Diagnostic> = [("one", "a"), ("two", "b")]
         .iter()
-        .map(|(target, dependency)| {
+        .map(|&(target, dependency)| {
             let mut diagnostic = Harness::diagnostic("unused", false);
             diagnostic.path = String::new();
             diagnostic.start_byte = None;
             diagnostic.end_byte = None;
             diagnostic.build_dep = Some(proto::BuildDep {
                 package: "p".to_owned(),
-                target: (*target).to_owned(),
-                dependency: (*dependency).to_owned(),
-                ..Default::default()
+                target: target.to_owned(),
+                dependency: dependency.to_owned(),
+                ..proto::BuildDep::default()
             });
             diagnostic
         })
@@ -742,7 +745,7 @@ fn missing_and_unused_dep(name: &str, missing_label: &str) -> Harness {
     );
     let found: Vec<proto::Diagnostic> = [("clean", false), ("needed", true)]
         .iter()
-        .map(|(dependency, missing)| {
+        .map(|&(dependency, missing)| {
             let mut diagnostic = Harness::diagnostic("deps", false);
             diagnostic.path = String::new();
             diagnostic.start_byte = None;
@@ -751,9 +754,9 @@ fn missing_and_unused_dep(name: &str, missing_label: &str) -> Harness {
             diagnostic.build_dep = Some(proto::BuildDep {
                 package: "p".to_owned(),
                 target: "lib".to_owned(),
-                dependency: (*dependency).to_owned(),
-                missing: *missing,
-                label: if *missing {
+                dependency: dependency.to_owned(),
+                missing,
+                label: if missing {
                     missing_label.to_owned()
                 } else {
                     String::new()
@@ -782,7 +785,7 @@ fn missing_and_unused_deps_are_placed_and_apply_fixes_both() {
         })
         .map(|event| event["range"]["start_line"].as_i64().expect("line"))
         .collect();
-    assert_eq!(lines, vec![3], "{out}");
+    assert_eq!(lines, vec![3_i64], "{out}");
 
     let (code_2, out_2, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code_2, 0i32, "{out_2}");
@@ -873,11 +876,7 @@ fn main_repo_missing_dep_runs_no_repo_mapping() {
     let harness = missing_and_unused_dep("missing-no-mapping-call", "@@//q:needed");
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 0i32, "{out}");
-    assert!(
-        mapping_call(&harness).is_empty(),
-        "{:?}",
-        mapping_call(&harness)
-    );
+    assert!(mapping_call(&harness).is_empty(), "{out}");
 }
 
 #[test]

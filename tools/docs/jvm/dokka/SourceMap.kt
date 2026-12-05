@@ -4,7 +4,7 @@ import java.io.File
 import java.nio.charset.StandardCharsets
 
 /** Maps the absolute paths Dokka reports back to the exact execution paths of the srcs manifest. */
-internal class SourceMap(val execPaths: List<String>) {
+internal class SourceMap(execPaths: List<String>) {
     private val byPath = HashMap<String, String>()
     private val lines = HashMap<String, List<String>>()
 

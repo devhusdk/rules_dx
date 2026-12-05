@@ -6,10 +6,12 @@
     reason = "runs local tools that exit on their own"
 )]
 
+extern crate alloc;
+
+use alloc::collections::BTreeSet;
 use core::error::Error;
-use std::collections::BTreeSet;
+use core::fmt;
 use std::env;
-use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf, StripPrefixError};
@@ -81,23 +83,23 @@ pub fn usage() -> String {
 /// A rejected command line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ArgsError {
-    /// The missing value.
-    MissingValue { flag: String },
-    /// The unknown.
-    Unknown { flag: String },
-    /// The required.
-    Required { flag: String },
     /// The api pair case.
     ApiPair,
+    /// The missing value.
+    MissingValue { flag: String },
+    /// The required.
+    Required { flag: String },
+    /// The unknown.
+    Unknown { flag: String },
 }
 
 impl fmt::Display for ArgsError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::MissingValue { flag } => write!(f, "{flag} needs a value"),
-            Self::Unknown { flag } => write!(f, "unknown argument '{flag}'"),
-            Self::Required { flag } => write!(f, "{flag} is required"),
+        match *self {
+            Self::MissingValue { ref flag } => write!(f, "{flag} needs a value"),
+            Self::Unknown { ref flag } => write!(f, "unknown argument '{flag}'"),
+            Self::Required { ref flag } => write!(f, "{flag} is required"),
             Self::ApiPair => f.write_str("--api-tree and --api-summary go together"),
         }
     }
@@ -108,25 +110,15 @@ impl Error for ArgsError {}
 /// Why the book cannot be assembled or rendered.
 #[derive(Debug)]
 pub enum BuildError {
-    /// The empty route case.
-    EmptyRoute,
-    /// The not markdown case.
-    NotMarkdown {
-        /// The route.
-        route: String,
-    },
-    /// The not clean case.
-    NotClean {
-        /// The route.
-        route: String,
+    /// The alias case.
+    Alias {
+        /// The target.
+        target: PathBuf,
+        /// The source.
+        source: io::Error,
     },
     /// The bad segment case.
     BadSegment {
-        /// The route.
-        route: String,
-    },
-    /// The no source case.
-    NoSource {
         /// The route.
         route: String,
     },
@@ -135,6 +127,20 @@ pub enum BuildError {
         /// The route.
         route: String,
     },
+    /// The empty api tree case.
+    EmptyApiTree {
+        /// The tree.
+        tree: PathBuf,
+    },
+    /// The empty manifest case.
+    EmptyManifest {
+        /// The path.
+        path: String,
+    },
+    /// The empty route case.
+    EmptyRoute,
+    /// The io case.
+    Io(PathIoError),
     /// The manifest line case.
     ManifestLine {
         /// The line.
@@ -145,13 +151,40 @@ pub enum BuildError {
         /// The route.
         route: String,
     },
-    /// The empty manifest case.
-    EmptyManifest {
-        /// The path.
-        path: String,
+    /// The mdbook exit case.
+    MdbookExit {
+        /// The mdbook.
+        mdbook: String,
+        /// The status.
+        status: ExitStatus,
     },
-    /// The io case.
-    Io(PathIoError),
+    /// The mdbook reported case.
+    MdbookReported {
+        /// The line.
+        line: String,
+    },
+    /// The no rendered index case.
+    NoRenderedIndex {
+        /// The index.
+        index: PathBuf,
+        /// The route.
+        route: String,
+    },
+    /// The no source case.
+    NoSource {
+        /// The route.
+        route: String,
+    },
+    /// The not clean case.
+    NotClean {
+        /// The route.
+        route: String,
+    },
+    /// The not markdown case.
+    NotMarkdown {
+        /// The route.
+        route: String,
+    },
     /// The outside api tree case.
     OutsideApiTree {
         /// The path.
@@ -159,13 +192,13 @@ pub enum BuildError {
         /// The source.
         source: StripPrefixError,
     },
-    /// The empty api tree case.
-    EmptyApiTree {
-        /// The tree.
-        tree: PathBuf,
+    /// The run mdbook case.
+    RunMdbook {
+        /// The mdbook.
+        mdbook: String,
+        /// The source.
+        source: io::Error,
     },
-    /// The staging case.
-    Staging(io::Error),
     /// The stage case.
     Stage {
         /// The from.
@@ -175,102 +208,90 @@ pub enum BuildError {
         /// The source.
         source: io::Error,
     },
-    /// The run mdbook case.
-    RunMdbook {
-        /// The mdbook.
-        mdbook: String,
-        /// The source.
-        source: io::Error,
-    },
-    /// The mdbook reported case.
-    MdbookReported {
-        /// The line.
-        line: String,
-    },
-    /// The mdbook exit case.
-    MdbookExit {
-        /// The mdbook.
-        mdbook: String,
-        /// The status.
-        status: ExitStatus,
-    },
-    /// The no rendered index case.
-    NoRenderedIndex {
-        /// The index.
-        index: PathBuf,
-        /// The route.
-        route: String,
-    },
-    /// The alias case.
-    Alias {
-        /// The target.
-        target: PathBuf,
-        /// The source.
-        source: io::Error,
-    },
+    /// The staging case.
+    Staging(io::Error),
 }
 
 impl fmt::Display for BuildError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
+        match *self {
             Self::EmptyRoute => f.write_str("docs_site: a source route is empty"),
-            Self::NotMarkdown { route } => {
+            Self::NotMarkdown { ref route } => {
                 write!(f, "docs_site: route '{route}' is not a Markdown page")
             }
-            Self::NotClean { route } => {
+            Self::NotClean { ref route } => {
                 write!(f, "docs_site: route '{route}' is not a relative clean path")
             }
-            Self::BadSegment { route } => write!(
+            Self::BadSegment { ref route } => write!(
                 f,
                 "docs_site: route '{route}' has an empty or relative segment"
             ),
-            Self::NoSource { route } => {
+            Self::NoSource { ref route } => {
                 write!(f, "docs_site: route '{route}' names no source page")
             }
-            Self::DuplicateRoute { route } => {
+            Self::DuplicateRoute { ref route } => {
                 write!(f, "docs_site: route '{route}' is declared twice")
             }
-            Self::ManifestLine { line } => {
+            Self::ManifestLine { ref line } => {
                 write!(f, "docs_site: page line needs a route and a path: {line}")
             }
-            Self::ManifestPath { route } => {
+            Self::ManifestPath { ref route } => {
                 write!(f, "docs_site: page line for route '{route}' names no path")
             }
-            Self::EmptyManifest { path } => {
+            Self::EmptyManifest { ref path } => {
                 write!(f, "docs_site: page manifest '{path}' holds no page")
             }
-            Self::Io(error) => write!(f, "docs_site: {error}"),
-            Self::OutsideApiTree { path, source } => write!(
+            Self::Io(ref error) => write!(f, "docs_site: {error}"),
+            Self::OutsideApiTree {
+                ref path,
+                ref source,
+            } => write!(
                 f,
                 "docs_site: '{}' is outside the API tree: {source}",
                 path.display()
             ),
-            Self::EmptyApiTree { tree } => {
+            Self::EmptyApiTree { ref tree } => {
                 write!(f, "docs_site: API tree '{}' holds no page", tree.display())
             }
-            Self::Staging(error) => {
+            Self::Staging(ref error) => {
                 write!(f, "docs_site: cannot create a staging directory: {error}")
             }
-            Self::Stage { from, to, source } => write!(
+            Self::Stage {
+                ref from,
+                ref to,
+                ref source,
+            } => write!(
                 f,
                 "docs_site: cannot stage '{}' as '{}': {source}",
                 from.display(),
                 to.display()
             ),
-            Self::RunMdbook { mdbook, source } => {
+            Self::RunMdbook {
+                ref mdbook,
+                ref source,
+            } => {
                 write!(f, "cannot run mdbook '{mdbook}': {source}")
             }
-            Self::MdbookReported { line } => write!(f, "mdbook reported {line}"),
-            Self::MdbookExit { mdbook, status } => {
+            Self::MdbookReported { ref line } => write!(f, "mdbook reported {line}"),
+            Self::MdbookExit {
+                ref mdbook,
+                ref status,
+            } => {
                 write!(f, "mdbook {mdbook} exited with {status}")
             }
-            Self::NoRenderedIndex { index, route } => write!(
+            Self::NoRenderedIndex {
+                ref index,
+                ref route,
+            } => write!(
                 f,
                 "docs_site: mdbook rendered no '{}' for route '{route}'",
                 index.display()
             ),
-            Self::Alias { target, source } => {
+            Self::Alias {
+                ref target,
+                ref source,
+            } => {
                 write!(
                     f,
                     "docs_site: cannot alias '{}': {source}",
@@ -284,33 +305,26 @@ impl fmt::Display for BuildError {
 impl Error for BuildError {
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Io(error) => Some(error),
-            Self::OutsideApiTree { source, path: _ } => Some(source),
-            Self::Staging(source)
-            | Self::Stage {
-                source,
-                from: _,
-                to: _,
-            }
-            | Self::RunMdbook { source, mdbook: _ }
-            | Self::Alias { source, target: _ } => Some(source),
+        match *self {
+            Self::Io(ref error) => Some(error),
+            Self::OutsideApiTree { ref source, .. } => Some(source),
+            Self::Staging(ref source)
+            | Self::Stage { ref source, .. }
+            | Self::RunMdbook { ref source, .. }
+            | Self::Alias { ref source, .. } => Some(source),
             Self::EmptyRoute
-            | Self::NotMarkdown { route: _ }
-            | Self::NotClean { route: _ }
-            | Self::BadSegment { route: _ }
-            | Self::NoSource { route: _ }
-            | Self::DuplicateRoute { route: _ }
-            | Self::ManifestLine { line: _ }
-            | Self::ManifestPath { route: _ }
-            | Self::EmptyManifest { path: _ }
-            | Self::EmptyApiTree { tree: _ }
-            | Self::MdbookReported { line: _ }
-            | Self::MdbookExit {
-                mdbook: _,
-                status: _,
-            }
-            | Self::NoRenderedIndex { index: _, route: _ } => None,
+            | Self::NotMarkdown { .. }
+            | Self::NotClean { .. }
+            | Self::BadSegment { .. }
+            | Self::NoSource { .. }
+            | Self::DuplicateRoute { .. }
+            | Self::ManifestLine { .. }
+            | Self::ManifestPath { .. }
+            | Self::EmptyManifest { .. }
+            | Self::EmptyApiTree { .. }
+            | Self::MdbookReported { .. }
+            | Self::MdbookExit { .. }
+            | Self::NoRenderedIndex { .. } => None,
         }
     }
 }
@@ -538,20 +552,20 @@ pub fn run(options: &Options) -> Result<(), BuildError> {
         .arg(&book)
         .output();
     drop(scratch);
-    let build = build.map_err(|source| BuildError::RunMdbook {
+    let output = build.map_err(|source| BuildError::RunMdbook {
         mdbook: options.mdbook.clone(),
         source,
     })?;
     let log = format!(
         "{}{}",
-        String::from_utf8_lossy(&build.stdout),
-        String::from_utf8_lossy(&build.stderr)
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
     );
     check_log(&log)?;
-    if !build.status.success() {
+    if !output.status.success() {
         return Err(BuildError::MdbookExit {
             mdbook: options.mdbook.clone(),
-            status: build.status,
+            status: output.status,
         });
     }
     write_aliases(&pages, &out)
@@ -618,7 +632,7 @@ pub fn api_pages(tree: &Path) -> Result<Vec<Page>, BuildError> {
 }
 
 fn copy(from: &Path, to: &Path) -> Result<(), BuildError> {
-    let _unused1 = fs::copy(from, to).map_err(|source| BuildError::Stage {
+    fs::copy(from, to).map_err(|source| BuildError::Stage {
         from: from.to_path_buf(),
         to: to.to_path_buf(),
         source,
@@ -639,8 +653,7 @@ fn write_aliases(pages: &[Page], out: &Path) -> Result<(), BuildError> {
                 route: page.route.clone(),
             });
         }
-        let _unused2 =
-            fs::copy(&index, &target).map_err(|source| BuildError::Alias { target, source })?;
+        fs::copy(&index, &target).map_err(|source| BuildError::Alias { target, source })?;
     }
     Ok(())
 }

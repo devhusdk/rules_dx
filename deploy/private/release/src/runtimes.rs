@@ -41,7 +41,7 @@ mod tests {
         let build_only = runtime(dir.path(), "sdk", "build_only", false);
         let error = build(&[build_only]).expect_err("build_only");
         assert!(
-            matches!(error, RuntimesError::BuildOnly { name: _ }),
+            matches!(error, RuntimesError::BuildOnly { .. }),
             "{error:?}"
         );
         assert_eq!(
@@ -51,7 +51,7 @@ mod tests {
         let no_notice = runtime(dir.path(), "vc", "app_local", false);
         let error = build(&[no_notice]).expect_err("no notice");
         assert!(
-            matches!(error, RuntimesError::NoNotice { name: _ }),
+            matches!(error, RuntimesError::NoNotice { .. }),
             "{error:?}"
         );
         assert_eq!(
@@ -78,7 +78,7 @@ mod tests {
         let error = parse_records(r#"{"schema":"runtime-inventory/v0","runtimes":[]}"#)
             .expect_err("schema");
         assert!(
-            matches!(error, RuntimesError::Schema { found: _ }),
+            matches!(error, RuntimesError::Schema { .. }),
             "{error:?}"
         );
         assert_eq!(
@@ -263,18 +263,15 @@ impl core::error::Error for RuntimesError {
         match *self {
             Self::Hash {
                 ref source,
-                path: _,
+                ..
             } => Some(source),
             Self::Notice(ref source) | Self::Io(ref source) => Some(source),
             Self::Json(ref source) => Some(source),
-            Self::BuildOnly { name: _ }
-            | Self::NoNotice { name: _ }
-            | Self::Redistribution {
-                name: _,
-                redistribution: _,
-            }
-            | Self::FileName { path: _ }
-            | Self::Schema { found: _ } => None,
+            Self::BuildOnly { .. }
+            | Self::NoNotice { .. }
+            | Self::Redistribution { .. }
+            | Self::FileName { .. }
+            | Self::Schema { .. } => None,
         }
     }
 

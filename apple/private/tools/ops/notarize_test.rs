@@ -18,10 +18,8 @@ fn setup(prefix: &str) -> Setup {
     let root = scratch(prefix).unwrap();
     write(root.path(), "dist/Ledger.app/Contents/Info.plist", "plist").unwrap();
     write(root.path(), "tmp/keep", "").unwrap();
-    Setup {
-        tmp: root.path().join("tmp").to_string_lossy().into_owned(),
-        root,
-    }
+    let tmp = root.path().join("tmp").to_string_lossy().into_owned();
+    Setup { root, tmp }
 }
 
 fn notary(status: &'static str, details: &'static str, submit_stderr: &'static str) -> Fake {
@@ -37,13 +35,13 @@ fn notary(status: &'static str, details: &'static str, submit_stderr: &'static s
             },
             CODESIGN => Output {
                 code: Some(0),
-                stdout: String::new(),
                 stderr: details.to_owned(),
+                stdout: String::new(),
             },
             XCRUN if arg(0) == "notarytool" && arg(1) == "submit" => Output {
                 code: Some(i32::from(!submit_stderr.is_empty())),
-                stdout: "{}".to_owned(),
                 stderr: submit_stderr.to_owned(),
+                stdout: "{}".to_owned(),
             },
             _ => ok(""),
         }
@@ -173,7 +171,7 @@ fn an_unreachable_notary_service_exits_with_three() {
 fn an_app_without_the_hardened_runtime_is_refused() {
     let set = setup("notarize-plain");
     let fake = notary("Accepted", "Signature size=9000\n", "");
-    let failure = call(
+    let mut failure = call(
         &set,
         &fake,
         &["--app", "dist/Ledger.app", "--keychain-profile", "ci"],
@@ -185,7 +183,7 @@ fn an_app_without_the_hardened_runtime_is_refused() {
             .contains("is not signed with the hardened runtime")
     );
     let adhoc = notary("Accepted", "Signature=adhoc\n", "");
-    let failure = call(
+    failure = call(
         &set,
         &adhoc,
         &["--app", "dist/Ledger.app", "--keychain-profile", "ci"],

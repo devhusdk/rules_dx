@@ -63,23 +63,11 @@ fn host_spelling(file: &str) -> String {
 }
 
 struct FileIndex<'input> {
-    spelled: Vec<(String, &'input str)>,
     exact: HashMap<String, &'input str>,
+    spelled: Vec<(String, &'input str)>,
 }
 
 impl<'input> FileIndex<'input> {
-    fn new(files: &[&'input str]) -> Self {
-        let spelled: Vec<(String, &'input str)> = files
-            .iter()
-            .map(|file| (host_spelling(file), *file))
-            .collect();
-        let mut exact = HashMap::with_capacity(spelled.len());
-        for (spelling, file) in &spelled {
-            exact.entry(spelling.clone()).or_insert(*file);
-        }
-        Self { spelled, exact }
-    }
-
     fn exact(&self, spelling: &str) -> Option<&'input str> {
         self.exact.get(spelling).copied()
     }
@@ -89,13 +77,25 @@ impl<'input> FileIndex<'input> {
             .or_else(|| self.unique_suffix(&suffix_for(path)))
     }
 
+    fn new(files: &[&'input str]) -> Self {
+        let spelled: Vec<(String, &'input str)> = files
+            .iter()
+            .map(|file| (host_spelling(file), *file))
+            .collect();
+        let mut exact = HashMap::with_capacity(spelled.len());
+        for entry in &spelled {
+            exact.entry(entry.0.clone()).or_insert(entry.1);
+        }
+        Self { exact, spelled }
+    }
+
     fn unique_suffix(&self, suffix: &str) -> Option<&'input str> {
         let mut hits = self
             .spelled
             .iter()
-            .filter(|(spelling, _)| spelling.ends_with(suffix));
-        let (_, hit) = hits.next()?;
-        hits.next().is_none().then_some(*hit)
+            .filter(|entry| entry.0.ends_with(suffix));
+        let &(_, hit) = hits.next()?;
+        hits.next().is_none().then_some(hit)
     }
 }
 
@@ -103,22 +103,22 @@ fn parse_reference(tool: &'static str, base: &Url, text: &str) -> Result<Url, Pa
     let mut chars = text.chars();
     let drive_like =
         matches!((chars.next(), chars.next()), (Some(c), Some(':')) if c.is_ascii_alphabetic());
-    let text = if drive_like {
+    let reference = if drive_like {
         format!("./{text}")
     } else {
         text.to_owned()
     };
     let url = Url::options()
         .base_url(Some(base))
-        .parse(&text)
+        .parse(&reference)
         .map_err(|err| ParseError::Shape {
+            detail: format!("malformed URI {reference:?}: {err}"),
             tool,
-            detail: format!("malformed URI {text:?}: {err}"),
         })?;
     if url.scheme() != "file" {
         return Err(ParseError::Shape {
+            detail: format!("unsupported URI scheme in {reference:?}"),
             tool,
-            detail: format!("unsupported URI scheme in {text:?}"),
         });
     }
     Ok(url)
@@ -163,32 +163,32 @@ fn resolve_file<'input>(
     files: &FileIndex<'input>,
     uri: &str,
     base_id: Option<&str>,
-    bases: &std::collections::BTreeMap<String, ArtifactLocation>,
+    bases: &alloc::collections::BTreeMap<String, ArtifactLocation>,
 ) -> Result<&'input str, ParseError> {
     let root = Url::parse("file:///").map_err(|err| ParseError::Shape {
-        tool,
         detail: format!("no root URL: {err}"),
+        tool,
     })?;
     let base = match base_id {
         Some(id) => {
             let location = bases.get(id).ok_or_else(|| ParseError::Shape {
-                tool,
                 detail: format!("unknown uriBaseId: {id}"),
+                tool,
             })?;
             let text = location.uri.as_deref().unwrap_or_default();
-            let text = if text.ends_with('/') {
+            let base_text = if text.ends_with('/') {
                 text.to_owned()
             } else {
                 format!("{text}/")
             };
-            parse_reference(tool, &root, &text)?
+            parse_reference(tool, &root, &base_text)?
         }
         None => root,
     };
     let target = parse_reference(tool, &base, uri)?;
     let spelled = file_url_path(&target).map_err(|err| ParseError::Shape {
-        tool,
         detail: format!("unsupported file URI {uri:?}: {err}"),
+        tool,
     })?;
     let normalized = normalize_path(&spelled);
     if base_id.is_none() && !uri.starts_with('/') && !uri.starts_with("file:") {
@@ -201,21 +201,21 @@ fn resolve_file<'input>(
         return Ok(hit);
     }
     Err(ParseError::UnknownFile {
-        tool,
         path: uri.to_owned(),
+        tool,
     })
 }
 
-fn start(tool: &'static str, region: &Region) -> Result<TextPosition, ParseError> {
+fn start_position(tool: &'static str, region: &Region) -> Result<TextPosition, ParseError> {
     let line = region.start_line.ok_or_else(|| ParseError::Shape {
-        tool,
         detail: "location without start line".to_owned(),
+        tool,
     })?;
     let column = region.start_column.unwrap_or(1);
     if line < 1 || column < 1 {
         return Err(ParseError::Shape {
-            tool,
             detail: format!("bad start position {line}:{column}"),
+            tool,
         });
     }
     Ok(TextPosition {
@@ -224,7 +224,7 @@ fn start(tool: &'static str, region: &Region) -> Result<TextPosition, ParseError
     })
 }
 
-fn end(
+fn end_position(
     tool: &'static str,
     region: &Region,
     start: TextPosition,
@@ -239,14 +239,14 @@ fn end(
         && (line < 1 || column < 1)
     {
         return Err(ParseError::Shape {
-            tool,
             detail: format!("bad end position {line}:{column}"),
+            tool,
         });
     }
     if line < 1 || line.unsigned_abs() < start.line {
         return Err(ParseError::Shape {
-            tool,
             detail: format!("end line {line} precedes start line {}", start.line),
+            tool,
         });
     }
     Ok(Some(TextPosition {
@@ -264,16 +264,16 @@ fn column_encoding(
         .map(serde_json::to_value)
         .transpose()
         .map_err(|err| ParseError::Shape {
-            tool,
             detail: err.to_string(),
+            tool,
         })?;
     match value.as_ref().and_then(|value| value.as_str()) {
         None => Ok(absent),
         Some("utf16CodeUnits") => Ok(ColumnEncoding::Utf16),
         Some("unicodeCodePoints") => Ok(ColumnEncoding::Scalars),
         Some(other) => Err(ParseError::Shape {
-            tool,
             detail: format!("unknown columnKind: {other}"),
+            tool,
         }),
     }
 }
@@ -313,11 +313,12 @@ fn check_invocations(tool: &'static str, invocations: &[Invocation]) -> Result<(
             detail.push_str(": ");
             detail.push_str(&errors.join("; "));
         }
-        return Err(ParseError::Incomplete { tool, detail });
+        return Err(ParseError::Incomplete { detail, tool });
     }
     Ok(())
 }
 
+/// Parses a SARIF log from a tool's stdout into findings.
 pub fn parse_sarif(
     tool: &'static str,
     stdout: &[u8],
@@ -331,8 +332,8 @@ pub fn parse_sarif(
 
 pub(super) fn read_sarif(tool: &'static str, stdout: &[u8]) -> Result<Sarif, ParseError> {
     serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-        tool,
         detail: err.to_string(),
+        tool,
     })
 }
 
@@ -355,7 +356,7 @@ fn related_locations(
     tool: &'static str,
     result: &serde_sarif::sarif::Result,
     files: &FileIndex<'_>,
-    bases: &std::collections::BTreeMap<String, ArtifactLocation>,
+    bases: &alloc::collections::BTreeMap<String, ArtifactLocation>,
 ) -> Vec<Related> {
     let mut out = Vec::new();
     for location in result.related_locations.iter().flatten() {
@@ -369,8 +370,8 @@ fn related_locations(
             let artifact = physical.artifact_location.as_ref()?;
             let uri = artifact.uri.as_deref().filter(|uri| !uri.is_empty())?;
             let region = physical.region.as_ref()?;
-            let start = start(tool, region).ok()?;
-            let end = end(tool, region, start).ok()?;
+            let start = start_position(tool, region).ok()?;
+            let end = end_position(tool, region, start).ok()?;
             let file =
                 resolve_file(tool, files, uri, artifact.uri_base_id.as_deref(), bases).ok()?;
             Some(RelatedLocation {
@@ -396,20 +397,19 @@ pub(super) fn sarif_findings(
     absent: ColumnEncoding,
 ) -> Result<Vec<FileFinding>, ParseError> {
     let index = FileIndex::new(files);
-    let files = &index;
     let mut findings = Vec::new();
     for run in &log.runs {
         check_invocations(tool, run.invocations.as_deref().unwrap_or_default())?;
         let encoding = column_encoding(tool, run.column_kind.as_ref(), absent)?;
-        let bases = run.original_uri_base_ids.as_ref();
-        let empty = std::collections::BTreeMap::new();
-        let bases = bases.unwrap_or(&empty);
+        let base_ids = run.original_uri_base_ids.as_ref();
+        let empty = alloc::collections::BTreeMap::new();
+        let bases = base_ids.unwrap_or(&empty);
         for result in run.results.iter().flatten() {
             let text = result.message.text.as_deref().unwrap_or_default();
             if text.is_empty() {
                 return Err(ParseError::Shape {
-                    tool,
                     detail: "result with empty message".to_owned(),
+                    tool,
                 });
             }
             if suppressed(
@@ -426,18 +426,18 @@ pub(super) fn sarif_findings(
             let locations = result.locations.as_deref().unwrap_or_default();
             if locations.is_empty() {
                 return Err(ParseError::Shape {
-                    tool,
                     detail: "result with no locations".to_owned(),
+                    tool,
                 });
             }
-            let related = related_locations(tool, result, files, bases);
+            let related = related_locations(tool, result, &index, bases);
             for location in locations {
                 let physical = location
                     .physical_location
                     .as_ref()
                     .ok_or(ParseError::Shape {
-                        tool,
                         detail: "location without physicalLocation".to_owned(),
+                        tool,
                     })?;
                 let artifact = physical.artifact_location.as_ref();
                 let uri = artifact
@@ -445,19 +445,19 @@ pub(super) fn sarif_findings(
                     .unwrap_or_default();
                 if uri.is_empty() {
                     return Err(ParseError::Shape {
-                        tool,
                         detail: "location without artifact uri".to_owned(),
+                        tool,
                     });
                 }
                 let region = physical.region.as_ref().ok_or(ParseError::Shape {
-                    tool,
                     detail: "location without region".to_owned(),
+                    tool,
                 })?;
-                let start = start(tool, region)?;
-                let end = end(tool, region, start)?;
+                let start = start_position(tool, region)?;
+                let end = end_position(tool, region, start)?;
                 let checked = resolve_file(
                     tool,
-                    files,
+                    &index,
                     uri,
                     artifact.and_then(|artifact| artifact.uri_base_id.as_deref()),
                     bases,
@@ -481,8 +481,8 @@ pub(super) fn sarif_findings(
     }
     if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool,
             detail: format!("exit {} with no results", code_name(code)),
+            tool,
         });
     }
     Ok(findings)

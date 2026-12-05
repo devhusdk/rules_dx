@@ -4,72 +4,48 @@ use std::io::ErrorKind;
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 /// The output error.
 pub enum OutputError {
-    #[error("unknown output mode {value:?}")]
-    /// The unknown output mode case.
-    UnknownOutputMode { value: String },
-    #[error("conflicting stdout report with {mode} mode: reports must target files")]
-    /// The conflicting stdout report case.
-    ConflictingStdoutReport { mode: &'static str },
-    #[error("second stdout report: at most one report may target stdout")]
-    /// The second stdout report case.
-    SecondStdoutReport,
-    #[error("empty {field}: want a non-empty value")]
-    /// The empty field case.
-    EmptyField { field: &'static str },
-    #[error("invalid command mode {value:?}: want default or check")]
-    /// The bad command mode case.
-    BadCommandMode { value: String },
-    #[error("invalid severity {value:?}")]
-    /// The bad severity case.
-    BadSeverity { value: String },
-    #[error("invalid capability source {value:?}: want cli-grammar|workspace-record|unobserved")]
-    /// The bad source case.
-    BadSource { value: String },
     #[error("invalid capability availability {value:?}: want available|unavailable|unknown")]
     /// The bad availability case.
     BadAvailability { value: String },
-    #[error("invalid {field} {value:?}")]
-    /// The bad value case.
-    BadValue { field: &'static str, value: String },
-    #[error("invalid threshold {value:?}")]
-    /// The bad threshold case.
-    BadThreshold { value: String },
     #[error("invalid color {value:?}: want auto|always|never")]
     /// The bad color case.
     BadColor { value: String },
-    #[error("invalid path {path:?}: {reason}")]
-    /// The bad path case.
-    BadPath { path: String, reason: &'static str },
+    #[error("invalid command mode {value:?}: want default or check")]
+    /// The bad command mode case.
+    BadCommandMode { value: String },
+    #[error("invalid correlation {value:?}: want 1-128 chars of [A-Za-z0-9/_:.-]")]
+    /// The bad correlation case.
+    BadCorrelation { value: String },
     #[error("invalid digest for {field} {value:?}")]
     /// The bad digest case.
     BadDigest { field: &'static str, value: String },
     #[error("invalid edit at index {index}: {reason}")]
     /// The bad edit case.
     BadEdit { index: usize, reason: &'static str },
-    #[error("range without path: ranges require a file path")]
-    /// The range without path case.
-    RangeWithoutPath,
+    #[error("invalid path {path:?}: {reason}")]
+    /// The bad path case.
+    BadPath { path: String, reason: &'static str },
+    #[error("invalid severity {value:?}")]
+    /// The bad severity case.
+    BadSeverity { value: String },
+    #[error("invalid capability source {value:?}: want cli-grammar|workspace-record|unobserved")]
+    /// The bad source case.
+    BadSource { value: String },
+    #[error("invalid threshold {value:?}")]
+    /// The bad threshold case.
+    BadThreshold { value: String },
+    #[error("invalid {field} {value:?}")]
+    /// The bad value case.
+    BadValue { field: &'static str, value: String },
+    #[error("conflicting stdout report with {mode} mode: reports must target files")]
+    /// The conflicting stdout report case.
+    ConflictingStdoutReport { mode: &'static str },
+    #[error("empty {field}: want a non-empty value")]
+    /// The empty field case.
+    EmptyField { field: &'static str },
     #[error("inverted range: start must not exceed end")]
     /// The inverted range case.
     InvertedRange,
-    #[error("unexpected resolution: check-mode diagnostics carry no resolution")]
-    /// The unexpected resolution case.
-    UnexpectedResolution,
-    #[error("missing failure reason for {path:?}")]
-    /// The missing reason case.
-    MissingReason { path: String },
-    #[error("unexpected failure reason for {path:?}: only refused changes carry a reason")]
-    /// The unexpected reason case.
-    UnexpectedReason { path: String },
-    #[error("not an event: value is not an NDJSON event object")]
-    /// The not an event case.
-    NotAnEvent,
-    #[error("unregistered event {event:?}")]
-    /// The unregistered event case.
-    UnregisteredEvent { event: String },
-    #[error("unsupported schema {major}.{minor}: want major {want}", want = SCHEMA_MAJOR)]
-    /// The unsupported schema case.
-    UnsupportedSchema { major: u64, minor: u64 },
     #[error("I/O error: {message}")]
     /// The io case.
     Io {
@@ -78,9 +54,33 @@ pub enum OutputError {
         /// The message.
         message: String,
     },
-    #[error("invalid correlation {value:?}: want 1-128 chars of [A-Za-z0-9/_:.-]")]
-    /// The bad correlation case.
-    BadCorrelation { value: String },
+    #[error("missing failure reason for {path:?}")]
+    /// The missing reason case.
+    MissingReason { path: String },
+    #[error("not an event: value is not an NDJSON event object")]
+    /// The not an event case.
+    NotAnEvent,
+    #[error("range without path: ranges require a file path")]
+    /// The range without path case.
+    RangeWithoutPath,
+    #[error("second stdout report: at most one report may target stdout")]
+    /// The second stdout report case.
+    SecondStdoutReport,
+    #[error("unexpected failure reason for {path:?}: only refused changes carry a reason")]
+    /// The unexpected reason case.
+    UnexpectedReason { path: String },
+    #[error("unexpected resolution: check-mode diagnostics carry no resolution")]
+    /// The unexpected resolution case.
+    UnexpectedResolution,
+    #[error("unknown output mode {value:?}")]
+    /// The unknown output mode case.
+    UnknownOutputMode { value: String },
+    #[error("unregistered event {event:?}")]
+    /// The unregistered event case.
+    UnregisteredEvent { event: String },
+    #[error("unsupported schema {major}.{minor}: want major {want}", want = SCHEMA_MAJOR)]
+    /// The unsupported schema case.
+    UnsupportedSchema { major: u64, minor: u64 },
 }
 
 impl OutputError {
@@ -88,34 +88,31 @@ impl OutputError {
     /// Implements is broken pipe.
     #[inline]
     pub fn is_broken_pipe(&self) -> bool {
-        match self {
-            Self::Io { kind, message: _ } => *kind == ErrorKind::BrokenPipe,
-            Self::UnknownOutputMode { value: _ }
-            | Self::ConflictingStdoutReport { mode: _ }
+        match *self {
+            Self::Io { kind, .. } => kind == ErrorKind::BrokenPipe,
+            Self::UnknownOutputMode { .. }
+            | Self::ConflictingStdoutReport { .. }
             | Self::SecondStdoutReport
-            | Self::EmptyField { field: _ }
-            | Self::BadCommandMode { value: _ }
-            | Self::BadSeverity { value: _ }
-            | Self::BadSource { value: _ }
-            | Self::BadAvailability { value: _ }
-            | Self::BadValue { field: _, value: _ }
-            | Self::BadThreshold { value: _ }
-            | Self::BadColor { value: _ }
-            | Self::BadPath { path: _, reason: _ }
-            | Self::BadDigest { field: _, value: _ }
-            | Self::BadEdit {
-                index: _,
-                reason: _,
-            }
+            | Self::EmptyField { .. }
+            | Self::BadCommandMode { .. }
+            | Self::BadSeverity { .. }
+            | Self::BadSource { .. }
+            | Self::BadAvailability { .. }
+            | Self::BadValue { .. }
+            | Self::BadThreshold { .. }
+            | Self::BadColor { .. }
+            | Self::BadPath { .. }
+            | Self::BadDigest { .. }
+            | Self::BadEdit { .. }
             | Self::RangeWithoutPath
             | Self::InvertedRange
             | Self::UnexpectedResolution
-            | Self::MissingReason { path: _ }
-            | Self::UnexpectedReason { path: _ }
+            | Self::MissingReason { .. }
+            | Self::UnexpectedReason { .. }
             | Self::NotAnEvent
-            | Self::UnregisteredEvent { event: _ }
-            | Self::UnsupportedSchema { major: _, minor: _ }
-            | Self::BadCorrelation { value: _ } => false,
+            | Self::UnregisteredEvent { .. }
+            | Self::UnsupportedSchema { .. }
+            | Self::BadCorrelation { .. } => false,
         }
     }
 }
@@ -187,12 +184,12 @@ pub fn check_correlation(value: &str) -> Result<(), OutputError> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// The edit.
 pub struct Edit {
-    /// The start.
-    pub start: u64,
     /// The end.
     pub end: u64,
     /// The replacement.
     pub replacement: String,
+    /// The start.
+    pub start: u64,
 }
 
 /// Implements check edits.
@@ -215,7 +212,7 @@ pub fn check_edits(edits: &[Edit]) -> Result<(), OutputError> {
                 reason: "start must not exceed end",
             });
         }
-        if let Some(prev) = index.checked_sub(1).and_then(|prev| edits.get(prev)) {
+        if let Some(prev) = index.checked_sub(1).and_then(|before| edits.get(before)) {
             if edit.start <= prev.start {
                 return Err(OutputError::BadEdit {
                     index,
@@ -306,37 +303,37 @@ mod tests {
     fn edit_shapes_validated() {
         let edits = vec![
             Edit {
-                start: 0,
                 end: 5,
                 replacement: String::new(),
+                start: 0,
             },
             Edit {
-                start: 5,
                 end: 5,
                 replacement: "x".to_owned(),
+                start: 5,
             },
         ];
         check_edits(&edits).expect("adjacent ok");
         assert!(check_edits(&[]).is_err());
         assert!(
             check_edits(&[Edit {
-                start: 9,
                 end: 3,
                 replacement: String::new(),
+                start: 9,
             }])
             .is_err()
         );
         assert!(
             check_edits(&[
                 Edit {
-                    start: 4,
                     end: 4,
                     replacement: "a".to_owned(),
+                    start: 4,
                 },
                 Edit {
-                    start: 4,
                     end: 4,
                     replacement: "b".to_owned(),
+                    start: 4,
                 },
             ])
             .is_err()
@@ -344,14 +341,14 @@ mod tests {
         assert!(
             check_edits(&[
                 Edit {
-                    start: 2,
                     end: 8,
                     replacement: "a".to_owned(),
+                    start: 2,
                 },
                 Edit {
-                    start: 5,
                     end: 5,
                     replacement: "b".to_owned(),
+                    start: 5,
                 },
             ])
             .is_err()

@@ -289,8 +289,8 @@ fn copy_tree(src: &Path, dst: &Path) -> io::Result<()> {
         return fs::copy(src, dst).map(|_| ());
     }
     fs::create_dir_all(dst)?;
-    for item in fs::read_dir(src)? {
-        let item = item?;
+    for entry in fs::read_dir(src)? {
+        let item = entry?;
         copy_tree(&item.path(), &dst.join(item.file_name()))?;
     }
     Ok(())
@@ -346,6 +346,30 @@ fn owner_only_dir(dir: &Path) -> io::Result<()> {
         fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
     }
     Ok(())
+}
+
+fn run_coverlet(root: &Path, tmp: &Path, config: &Config, args: &[String]) -> Result<i32, String> {
+    let coverlet = root.join(&config.coverlet).to_string_lossy().into_owned();
+    let manifest = root.join("MANIFEST");
+    let test_tmp = env::var_os("TEST_TMPDIR").unwrap_or_else(|| tmp.as_os_str().to_owned());
+    let home = tmp.join("home");
+    owner_only_dir(&home).map_err(|error| format!("cannot create {}: {error}", home.display()))?;
+    let status = Command::new(&coverlet)
+        .args(args)
+        .current_dir(root.join(&config.workspace))
+        .env("RUNFILES_DIR", root)
+        .env("TEST_SRCDIR", root)
+        .env("JAVA_RUNFILES", root)
+        .env("RUNFILES_MANIFEST_FILE", &manifest)
+        .env("TMPDIR", &test_tmp)
+        .env("TMP", &test_tmp)
+        .env("TEMP", &test_tmp)
+        .env("HOME", &home)
+        .status()
+        .map_err(|error| format!("cannot run coverlet {coverlet}: {error}"))?;
+    status
+        .code()
+        .ok_or_else(|| "coverlet was killed by a signal".to_owned())
 }
 
 fn run() -> Result<i32, String> {
@@ -404,27 +428,7 @@ fn run() -> Result<i32, String> {
     if env::var_os("VERBOSE_COVERAGE").is_some() {
         args.extend(["--verbosity".to_owned(), "detailed".to_owned()]);
     }
-    let coverlet = in_mirror(&config.coverlet);
-    let manifest = root.join("MANIFEST");
-    let test_tmp = env::var_os("TEST_TMPDIR").unwrap_or_else(|| tmp.clone().into_os_string());
-    let home = tmp.join("home");
-    owner_only_dir(&home).map_err(|error| format!("cannot create {}: {error}", home.display()))?;
-    let status = Command::new(&coverlet)
-        .args(&args)
-        .current_dir(root.join(&config.workspace))
-        .env("RUNFILES_DIR", &root)
-        .env("TEST_SRCDIR", &root)
-        .env("JAVA_RUNFILES", &root)
-        .env("RUNFILES_MANIFEST_FILE", &manifest)
-        .env("TMPDIR", &test_tmp)
-        .env("TMP", &test_tmp)
-        .env("TEMP", &test_tmp)
-        .env("HOME", &home)
-        .status()
-        .map_err(|error| format!("cannot run coverlet {coverlet}: {error}"))?;
-    let Some(raw_code) = status.code() else {
-        return Err("coverlet was killed by a signal".to_owned());
-    };
+    let raw_code = run_coverlet(&root, &tmp, &config, &args)?;
     let code = match outcome(raw_code) {
         Outcome::CoverletFailed(failed) => {
             writeln!(io::stderr().lock(), "dx: coverlet failed").unwrap_or_default();

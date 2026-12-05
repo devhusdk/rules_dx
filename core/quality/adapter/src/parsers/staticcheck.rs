@@ -6,7 +6,7 @@ use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 const TOOL: &str = "staticcheck";
 
 fn json_fail(tool: &'static str, detail: String) -> ParseError {
-    ParseError::Json { tool, detail }
+    ParseError::Json { detail, tool }
 }
 
 fn position(value: &serde_json::Value, what: &str) -> Result<TextPosition, ParseError> {
@@ -42,12 +42,12 @@ pub fn parse_staticcheck(
         core::str::from_utf8(stdout).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
     let mut findings = Vec::new();
     for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
             continue;
         }
         let item: serde_json::Value =
-            serde_json::from_str(line).map_err(|err| json_fail(TOOL, err.to_string()))?;
+            serde_json::from_str(trimmed).map_err(|err| json_fail(TOOL, err.to_string()))?;
         if !item.is_object() {
             return Err(ParseError::shape(TOOL, "staticcheck line is not an object"));
         }

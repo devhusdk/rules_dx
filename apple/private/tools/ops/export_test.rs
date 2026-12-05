@@ -16,11 +16,11 @@ const OTOOL: &str =
     "Load command 9\n      cmd LC_BUILD_VERSION\n  cmdsize 32\n platform 2\n    minos 17.0\n";
 
 struct Setup {
+    ipa: String,
+    out: String,
+    profile: String,
     root: dx_test_scratch::TempDir,
     tmp: String,
-    ipa: String,
-    profile: String,
-    out: String,
 }
 
 fn setup(prefix: &str, with_extension: bool) -> Setup {
@@ -47,20 +47,23 @@ fn setup(prefix: &str, with_extension: bool) -> Setup {
         writer.add_file(name, text.as_bytes(), 0o644).unwrap();
     }
     std::fs::write(&ipa, writer.finish().unwrap()).unwrap();
+    let tmp = root.path().join("tmp").to_string_lossy().into_owned();
+    let profile = root
+        .path()
+        .join("profile.mobileprovision")
+        .to_string_lossy()
+        .into_owned();
+    let out = root
+        .path()
+        .join("out/Ledger.ipa")
+        .to_string_lossy()
+        .into_owned();
     Setup {
-        tmp: root.path().join("tmp").to_string_lossy().into_owned(),
         ipa: ipa.to_string_lossy().into_owned(),
-        profile: root
-            .path()
-            .join("profile.mobileprovision")
-            .to_string_lossy()
-            .into_owned(),
-        out: root
-            .path()
-            .join("out/Ledger.ipa")
-            .to_string_lossy()
-            .into_owned(),
+        out,
+        profile,
         root,
+        tmp,
     }
 }
 
@@ -113,8 +116,8 @@ fn devices(expires: &'static str, identifier: &'static str, extra_entitlement: b
             }
             CODESIGN if arg(0) == "-dvv" => Output {
                 code: Some(0),
-                stdout: String::new(),
                 stderr: DETAILS.to_owned(),
+                stdout: String::new(),
             },
             CODESIGN => ok(""),
             DITTO => {

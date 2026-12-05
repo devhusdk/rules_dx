@@ -64,7 +64,7 @@ fn npm_branch_assess(branch: &str, locked: &Version) -> VersionScope {
         return VersionScope::Incomplete;
     }
     let tokens: Vec<&str> = normalized.split_whitespace().collect();
-    let hyphen = matches!(tokens.as_slice(), [_, "-", _]);
+    let hyphen = matches!(tokens.as_slice(), &[_, "-", _]);
     for bound in npm_bounds(&tokens, hyphen) {
         if !npm_wildcard_is_trailing(bound) || npm_has_leading_zero(bound) {
             return VersionScope::Incomplete;
@@ -89,8 +89,8 @@ fn npm_branch_assess(branch: &str, locked: &Version) -> VersionScope {
 }
 
 fn npm_bounds<'t>(tokens: &'t [&'t str], hyphen: bool) -> Vec<&'t str> {
-    match tokens {
-        [first, _, last] if hyphen => vec![*first, *last],
+    match *tokens {
+        [first, _, last] if hyphen => vec![first, last],
         _ => tokens.to_vec(),
     }
 }
@@ -108,7 +108,7 @@ fn npm_normalize_branch(branch: &str) -> String {
         };
         return format!(">={bound}");
     }
-    if let [only] = tokens.as_slice()
+    if let &[only] = tokens.as_slice()
         && npm_is_bare_wildcard(only)
     {
         return "*".to_owned();

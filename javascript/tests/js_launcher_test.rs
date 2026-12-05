@@ -212,7 +212,7 @@ fn a_launcher_sets_the_execution_environment() {
         planned
             .env_set
             .iter()
-            .find(|(key, _)| key == name)
+            .find(|&&(ref key, _)| key == name)
             .unwrap_or_else(|| panic!("{name} is set"))
             .1
             .clone()
@@ -229,7 +229,7 @@ fn a_launcher_sets_the_execution_environment() {
     let defaults: Vec<(&str, &str)> = planned
         .env_default
         .iter()
-        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .map(|&(ref key, ref value)| (key.as_str(), value.as_str()))
         .collect();
     assert!(defaults.contains(&("JS_BINARY__PATCH_NODE_FS", "1")));
     assert!(defaults.contains(&("NODE_DISABLE_COMPILE_CACHE", "1")));
@@ -411,8 +411,8 @@ mod probe {
     use super::{staged, write};
 
     fn declared(key: &str) -> PathBuf {
-        let relative = env::var(key).unwrap_or_else(|_| panic!("{key} names no binary"));
-        let relative = Path::new(&relative);
+        let value = env::var(key).unwrap_or_else(|_| panic!("{key} names no binary"));
+        let relative = Path::new(&value);
         let mut candidates = vec![relative.to_path_buf()];
         if let Ok(root) = env::var("TEST_SRCDIR") {
             let workspace = env::var("TEST_WORKSPACE").unwrap_or_else(|_| "_main".to_owned());
@@ -464,11 +464,11 @@ exit "${PROBE_EXIT:-0}"
             .args(args)
             .env("PROBE_OUT", &out)
             .env_remove("RUNFILES_DIR");
-        for (key, value) in extra_env {
+        for &(key, value) in extra_env {
             command.env(key, value);
         }
-        if let Some(cwd) = cwd {
-            command.current_dir(cwd);
+        if let Some(working) = cwd {
+            command.current_dir(working);
         }
         let status = command.status().expect("run the launcher");
         let text = fs::read_to_string(&out).expect("probe output");
@@ -520,7 +520,7 @@ exit "${PROBE_EXIT:-0}"
     fn env_of(run: &Run, name: &str) -> String {
         run.env
             .iter()
-            .find(|(key, _)| key == name)
+            .find(|&&(ref key, _)| key == name)
             .unwrap_or_else(|| panic!("{name} reached the runtime"))
             .1
             .clone()

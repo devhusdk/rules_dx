@@ -31,8 +31,8 @@ pub fn parse_chktex(
     if let Some(line) = diagnostics.lines().map(str::trim).find(|l| !l.is_empty()) {
         if line.contains(UNREADABLE) {
             return Err(ParseError::Incomplete {
-                tool: TOOL,
                 detail: line.to_owned(),
+                tool: TOOL,
             });
         }
         return Err(ParseError::shape(
@@ -66,23 +66,23 @@ pub fn parse_chktex(
 fn diagnostic(line: &str, files: &[&str]) -> Result<(FileFinding, i32), ParseError> {
     let (file, rest) = located(TOOL, line, files)?;
     let fields: Vec<&str> = rest.splitn(FIELDS, ':').collect();
-    let &[row, column, length, kind, rule, message] = fields.as_slice() else {
+    let &[row_text, column_text, length_text, kind, rule, message_text] = fields.as_slice() else {
         return Err(missing(TOOL, "diagnostic", line));
     };
     let number = |text: &str, least: u64| match text.parse::<u64>() {
         Ok(value) if value >= least => Ok(value),
         _ => Err(missing(TOOL, "position", line)),
     };
-    let row = number(row, 1)?;
-    let column = number(column, 1)?;
-    let length = number(length, 0)?;
+    let row = number(row_text, 1)?;
+    let column = number(column_text, 1)?;
+    let length = number(length_text, 0)?;
     let (severity, level) = match kind {
         "Error" => (ToolSeverity::Error, 3i32),
         "Warning" => (ToolSeverity::Warning, 2i32),
         "Message" => (ToolSeverity::Warning, 0i32),
         _ => return Err(missing(TOOL, "kind", line)),
     };
-    let message = message.trim();
+    let message = message_text.trim();
     if rule.is_empty() || message.is_empty() {
         return Err(missing(TOOL, "diagnostic", line));
     }
@@ -168,12 +168,12 @@ mod tests {
         )
         .expect_err("unreadable");
         assert!(
-            matches!(error, ParseError::Incomplete { tool: _, detail: _ }),
+            matches!(error, ParseError::Incomplete { .. }),
             "{error}"
         );
         assert!(matches!(
             run("", "other\n", Some(0i32)),
-            Err(ParseError::Shape { tool: _, detail: _ })
+            Err(ParseError::Shape { .. })
         ));
     }
 

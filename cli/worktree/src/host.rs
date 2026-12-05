@@ -123,11 +123,11 @@ pub(crate) fn resolved(path: &Path) -> PathBuf {
 
 fn normalize(path: &Path) -> String {
     let text = dx_path::posix(&dx_path::without_verbatim(path));
-    let text = text.trim_end_matches('/').to_owned();
+    let trimmed = text.trim_end_matches('/').to_owned();
     if cfg!(windows) {
-        text.to_lowercase()
+        trimmed.to_lowercase()
     } else {
-        text
+        trimmed
     }
 }
 
@@ -154,11 +154,11 @@ fn ps_flag_value(args: &str, flag: &str) -> Option<PathBuf> {
 }
 
 fn non_empty_path(value: &str) -> Option<PathBuf> {
-    let value = value.trim();
-    if value.is_empty() {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
         None
     } else {
-        Some(PathBuf::from(value))
+        Some(PathBuf::from(trimmed))
     }
 }
 
@@ -210,32 +210,32 @@ fn windows_args(line: &str) -> Vec<String> {
 }
 
 pub(crate) fn server_from(pid: u32, rss_bytes: u64, args: &str) -> Option<Server> {
-    let args = format!(" {}", args.trim_start());
-    if !args.contains("A-server.jar") {
+    let padded = format!(" {}", args.trim_start());
+    if !padded.contains("A-server.jar") {
         return None;
     }
     Some(Server {
+        output_base: flag_value(&padded, "--output_base"),
+        output_user_root: flag_value(&padded, "--output_user_root"),
         pid,
         rss_bytes,
-        workspace: flag_value(&args, "--workspace_directory"),
-        output_base: flag_value(&args, "--output_base"),
-        output_user_root: flag_value(&args, "--output_user_root"),
+        workspace: flag_value(&padded, "--workspace_directory"),
     })
 }
 
 #[cfg(unix)]
 pub(crate) fn parse_servers(text: &str) -> Vec<Server> {
     let mut servers = Vec::new();
-    for line in text.lines() {
-        let line = line.trim();
+    for raw in text.lines() {
+        let line = raw.trim();
         let mut parts = line.splitn(3, char::is_whitespace);
         let (Some(pid), Some(rss), Some(args)) = (parts.next(), parts.next(), parts.next()) else {
             continue;
         };
-        let (Ok(pid), Ok(rss)) = (pid.parse::<u32>(), rss.parse::<u64>()) else {
+        let (Ok(pid_value), Ok(rss_value)) = (pid.parse::<u32>(), rss.parse::<u64>()) else {
             continue;
         };
-        servers.extend(server_from(pid, rss.saturating_mul(1024), args));
+        servers.extend(server_from(pid_value, rss_value.saturating_mul(1024), args));
     }
     servers
 }
@@ -384,28 +384,29 @@ fn shutdown_spec(bazel: &Path, opts: &[&str], workspace: &Path) -> SpawnSpec {
     argv.push("shutdown".into());
     SpawnSpec {
         argv,
+        capture: CapturePolicy {
+            max_bytes: 1 << 16_i32,
+        },
         cwd: workspace.to_path_buf(),
-        env: EnvPolicy::Inherited { extra: Vec::new() },
-        capture: CapturePolicy { max_bytes: 1 << 16 },
-        timeout: SHUTDOWN_TIMEOUT,
         descendants: Descendants::Detachable,
+        env: EnvPolicy::Inherited { extra: Vec::new() },
+        timeout: SHUTDOWN_TIMEOUT,
     }
 }
 
 fn du_bytes(path: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<u64> {
     let spec = SpawnSpec {
         argv: vec!["du".into(), "-sk".into(), path.as_os_str().to_owned()],
+        capture: CapturePolicy {
+            max_bytes: 1 << 20_i32,
+        },
         cwd: env::current_dir().unwrap_or_else(|_| PathBuf::from("/")),
-        env: EnvPolicy::Inherited { extra: Vec::new() },
-        capture: CapturePolicy { max_bytes: 1 << 20 },
-        timeout: Duration::from_secs(3600),
         descendants: Descendants::Owned,
+        env: EnvPolicy::Inherited { extra: Vec::new() },
+        timeout: Duration::from_secs(3600),
     };
-    let ChildOutcome::Finished {
-        stdout,
-        exit: _,
-        stderr: _,
-    } = run_within_until(&spec, CleanupBudget::STANDARD, stop).ok()?
+    let ChildOutcome::Finished { stdout, .. } =
+        run_within_until(&spec, CleanupBudget::STANDARD, stop).ok()?
     else {
         return None;
     };
@@ -545,10 +546,10 @@ pub fn rc_output_roots(files: Vec<PathBuf>, workspace: &Path) -> Vec<PathBuf> {
                             "--output_user_root" => words.next(),
                             _ => token.strip_prefix("--output_user_root="),
                         };
-                        if let Some(root) = root.map(|root| workspace.join(root))
-                            && !roots.contains(&root)
+                        if let Some(output_root) = root.map(|dir| workspace.join(dir))
+                            && !roots.contains(&output_root)
                         {
-                            roots.push(root);
+                            roots.push(output_root);
                         }
                     }
                 }
@@ -568,7 +569,7 @@ pub fn rc_output_roots(files: Vec<PathBuf>, workspace: &Path) -> Vec<PathBuf> {
 
 #[cfg(target_os = "linux")]
 fn process_in(dir: &Path) -> bool {
-    let dir = resolved(dir);
+    let root = resolved(dir);
     let Ok(entries) = fs::read_dir("/proc") else {
         return false;
     };
@@ -578,7 +579,7 @@ fn process_in(dir: &Path) -> bool {
             .file_name()
             .to_str()
             .is_some_and(|name| name.bytes().all(|byte| byte.is_ascii_digit()))
-            && fs::read_link(path.join("cwd")).is_ok_and(|cwd| cwd.starts_with(&dir))
+            && fs::read_link(path.join("cwd")).is_ok_and(|cwd| cwd.starts_with(&root))
             && fs::read_to_string(path.join("comm")).is_ok_and(|comm| comm.trim() != "git")
     })
 }
@@ -604,7 +605,7 @@ impl Host for SystemHost {
         let spec = shutdown_spec(&bazel, dx_process::current().startup_opts(), workspace);
         run_within_until(&spec, CleanupBudget::STANDARD, &dx_process::interrupted)
             .is_ok_and(|outcome| {
-                matches!(outcome, ChildOutcome::Finished { exit, stderr: _, stdout: _ } if exit.code() == Some(0))
+                matches!(outcome, ChildOutcome::Finished { exit, .. } if exit.code() == Some(0))
             })
     }
 
@@ -765,11 +766,13 @@ impl Host for SystemHost {
             .unwrap_or_else(|| PathBuf::from("/"));
         let spec = SpawnSpec {
             argv,
+            capture: CapturePolicy {
+                max_bytes: 1 << 16_i32,
+            },
             cwd,
-            env: EnvPolicy::Inherited { extra: Vec::new() },
-            capture: CapturePolicy { max_bytes: 1 << 16 },
-            timeout: SHUTDOWN_TIMEOUT,
             descendants: Descendants::Detachable,
+            env: EnvPolicy::Inherited { extra: Vec::new() },
+            timeout: SHUTDOWN_TIMEOUT,
         };
         let stop: &dyn Fn() -> Option<i32> = &dx_process::interrupted;
         drop(run_within_until(&spec, CleanupBudget::STANDARD, stop));

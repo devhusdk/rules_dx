@@ -7,13 +7,13 @@ use crate::{ColumnEncoding, ToolSeverity};
 const TOOL: &str = "swift_format";
 
 const SYNTAX: Dialect = Dialect {
-    tool: TOOL,
+    bracket_rule: false,
     encoding: ColumnEncoding::Utf8,
     severity: |word| match word {
         "error" => Some(Disposition::Report(ToolSeverity::Error)),
         _ => None,
     },
-    bracket_rule: false,
+    tool: TOOL,
 };
 
 /// Parses swift format.
@@ -35,8 +35,8 @@ pub fn parse_swift_format(
         Some(0) => rewrite_format(TOOL, stdout, Some(0), input, file, ColumnEncoding::Utf8),
         Some(1) => syntax_errors(stderr, code, file),
         other => Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {} (want 0 or 1)", code_name(other)),
+            tool: TOOL,
         }),
     }
 }

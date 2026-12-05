@@ -153,13 +153,19 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--out",
         ],
     )?;
+    let json = flags.one("--json")?;
+    let language = flags.one("--language")?;
+    let package = flags.one("--package")?;
+    let srcs_manifest = flags.one("--srcs-manifest")?;
+    let dep_shards = flags.many("--dep-shard");
+    let out = flags.one("--out")?;
     let options = Options {
-        json: flags.one("--json")?,
-        language: flags.one("--language")?,
-        package: flags.one("--package")?,
-        srcs_manifest: flags.one("--srcs-manifest")?,
-        dep_shards: flags.many("--dep-shard"),
-        out: flags.one("--out")?,
+        dep_shards,
+        json,
+        language,
+        out,
+        package,
+        srcs_manifest,
     };
     if !LANGUAGES.contains(&options.language.as_str()) {
         return Err(format!(
@@ -425,10 +431,12 @@ fn record(
         Some(value) => strings(value, "implements", &at)?,
         None => Vec::new(),
     };
+    let signature_text = string(item, "signature", &at)?;
+    let doc = string(item, "doc", &at)?;
     let symbol = Symbol {
         id: id.clone(),
         kind: i32::from(kind.kind),
-        signature_text: string(item, "signature", &at)?,
+        signature_text,
         params,
         returns,
         source: Some(SourceRef {
@@ -441,12 +449,12 @@ fn record(
         ..Symbol::default()
     };
     Ok(Record {
+        doc,
         id,
-        key,
-        symbol,
-        member_of,
         implements,
-        doc: string(item, "doc", &at)?,
+        key,
+        member_of,
+        symbol,
     })
 }
 

@@ -61,10 +61,8 @@ pub fn outdated(
                 .ok()
                 .and_then(|body| serde_json::from_str::<Value>(&body).ok())
                 .and_then(|info| info.get("Time").and_then(Value::as_str).map(str::to_owned));
-            let (repo, tags) = match tags(module, current, &latest.1) {
-                Some((repo, tags)) => (Some(repo), Some(tags)),
-                None => (None, None),
-            };
+            let (repo, tags) = tags(module, current, &latest.1)
+                .map_or((None, None), |(repo, tags)| (Some(repo), Some(tags)));
             found.candidates.push(Candidate {
                 set: set.to_owned(),
                 package: module.to_owned(),
@@ -95,7 +93,7 @@ fn tags(module: &str, current: &str, latest: &str) -> Option<(String, (String, S
     let strip = |version: &str| version.trim_end_matches("+incompatible").to_owned();
     let old = pseudo_hash(current).map_or_else(
         || format!("{prefix}v{}", strip(current)),
-        |hash| hash.to_owned(),
+        str::to_owned,
     );
     Some((repo, (old, format!("{prefix}v{}", strip(latest)))))
 }

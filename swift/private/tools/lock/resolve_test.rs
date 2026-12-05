@@ -80,8 +80,8 @@ let package = Package(
         run(
             &spec,
             &Args {
-                dir: dir.to_owned(),
                 check: false,
+                dir: dir.to_owned(),
                 upgrade: Vec::new(),
             },
             &resolver,
@@ -219,8 +219,8 @@ let package = Package(
         let error = run(
             &spec,
             &Args {
-                dir: dir.path().to_owned(),
                 check: false,
+                dir: dir.path().to_owned(),
                 upgrade: Vec::new(),
             },
             &resolver,

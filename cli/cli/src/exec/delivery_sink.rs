@@ -28,10 +28,10 @@ impl Sink {
 
     pub(crate) fn new(fault: Fault, fail_from_write: usize) -> Self {
         Self {
-            fault,
-            fail_from_write,
-            writes: 0,
             bytes: Vec::new(),
+            fail_from_write,
+            fault,
+            writes: 0,
         }
     }
 

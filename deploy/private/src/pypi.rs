@@ -279,29 +279,12 @@ impl Error for PypiError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Basename(ref source)
-            | Self::OpenWheel {
-                ref source,
-                name: _,
-            }
-            | Self::NotZip {
-                ref source,
-                name: _,
-            }
-            | Self::ReadMember {
-                ref source,
-                member: _,
-                name: _,
-            }
-            | Self::Copy {
-                ref source,
-                path: _,
-            }
+            | Self::OpenWheel { ref source, .. }
+            | Self::NotZip { ref source, .. }
+            | Self::ReadMember { ref source, .. }
+            | Self::Copy { ref source, .. }
             | Self::TempDir(ref source) => Some(source),
-            Self::MemberUtf8 {
-                ref source,
-                member: _,
-                name: _,
-            } => Some(source),
+            Self::MemberUtf8 { ref source, .. } => Some(source),
             Self::Wheelhouse(ref source) => Some(source),
             Self::HttpClient(ref source)
             | Self::IdentityRequest(ref source)
@@ -313,33 +296,18 @@ impl Error for PypiError {
             | Self::UnsupportedArtifact(_)
             | Self::InvalidIdentity(_)
             | Self::NoRecord(_)
-            | Self::MissingMember { member: _, name: _ }
-            | Self::NativeInNoneAny { name: _, path: _ }
-            | Self::BuildOnlyFile { name: _, path: _ }
-            | Self::TagNotListed { name: _, tag: _ }
+            | Self::MissingMember { .. }
+            | Self::NativeInNoneAny { .. }
+            | Self::BuildOnlyFile { .. }
+            | Self::TagNotListed { .. }
             | Self::PurelibWithPlatform(_)
-            | Self::WrongPlatform {
-                name: _,
-                platforms: _,
-                path: _,
-            }
-            | Self::WrongAbi {
-                name: _,
-                abi: _,
-                path: _,
-                built: _,
-            }
+            | Self::WrongPlatform { .. }
+            | Self::WrongAbi { .. }
             | Self::PairMismatch(_)
             | Self::NoTrustedPublishing(_)
             | Self::IdentityNoValue
-            | Self::CrossRepo {
-                workflow_ref: _,
-                repository: _,
-            }
-            | Self::ExchangeRefused {
-                status: _,
-                detail: _,
-            }
+            | Self::CrossRepo { .. }
+            | Self::ExchangeRefused { .. }
             | Self::MissingCredentials
             | Self::SignFailed(_)
             | Self::NoAttestation(_)

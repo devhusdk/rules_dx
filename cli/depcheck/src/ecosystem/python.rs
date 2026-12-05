@@ -63,8 +63,8 @@ fn parse_requirement(item: &str) -> Option<Requirement> {
     });
     Some(Requirement {
         name: name.to_owned(),
-        spec,
         platform,
+        spec,
     })
 }
 
@@ -86,8 +86,8 @@ pub fn satisfies_py(spec: &str, locked: &str) -> Option<bool> {
 pub fn parse_python_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let data = parse_toml_file(path)?;
     let mut deps: BTreeMap<String, DepInfo> = BTreeMap::new();
-    if let Some(proj) = data.get("project").and_then(|found| found.as_table()) {
-        if let Some(list) = proj.get("dependencies").and_then(|found| found.as_array()) {
+    if let Some(proj) = data.get("project").and_then(toml::Value::as_table) {
+        if let Some(list) = proj.get("dependencies").and_then(toml::Value::as_array) {
             for item in list {
                 let Some(text) = item.as_str() else { continue };
                 let Some(requirement) = parse_requirement(text) else {
@@ -97,21 +97,21 @@ pub fn parse_python_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, D
                     &mut deps,
                     normalize_py(&requirement.name),
                     DepInfo {
-                        spec: requirement.spec,
                         category: "prod".to_owned(),
                         optional: false,
+                        package: String::new(),
+                        peer: false,
                         platform: requirement.platform,
                         raw: requirement.name,
-                        peer: false,
                         sha256: String::new(),
-                        package: String::new(),
+                        spec: requirement.spec,
                     },
                 );
             }
         }
         if let Some(opt) = proj
             .get("optional-dependencies")
-            .and_then(|found| found.as_table())
+            .and_then(toml::Value::as_table)
         {
             for items in opt.values() {
                 let Some(list) = items.as_array() else {
@@ -126,14 +126,14 @@ pub fn parse_python_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, D
                         &mut deps,
                         normalize_py(&requirement.name),
                         DepInfo {
-                            spec: requirement.spec,
                             category: "dev".to_owned(),
                             optional: true,
+                            package: String::new(),
+                            peer: false,
                             platform: false,
                             raw: requirement.name,
-                            peer: false,
                             sha256: String::new(),
-                            package: String::new(),
+                            spec: requirement.spec,
                         },
                     );
                 }
@@ -142,7 +142,7 @@ pub fn parse_python_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, D
     }
     if let Some(groups) = data
         .get("dependency-groups")
-        .and_then(|found| found.as_table())
+        .and_then(toml::Value::as_table)
     {
         for items in groups.values() {
             let Some(list) = items.as_array() else {
@@ -157,14 +157,14 @@ pub fn parse_python_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, D
                     &mut deps,
                     normalize_py(&requirement.name),
                     DepInfo {
-                        spec: requirement.spec,
                         category: "dev".to_owned(),
                         optional: false,
+                        package: String::new(),
+                        peer: false,
                         platform: false,
                         raw: requirement.name,
-                        peer: false,
                         sha256: String::new(),
-                        package: String::new(),
+                        spec: requirement.spec,
                     },
                 );
             }
@@ -183,7 +183,7 @@ pub fn parse_python_lock(path: &Path) -> Result<crate::LockVersions, DepcheckErr
     let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
     let data: toml::Value = toml::from_str(&text).map_err(DepcheckError::LockToml)?;
     let mut pkgs = crate::LockVersions::new();
-    if let Some(list) = data.get("package").and_then(|found| found.as_array()) {
+    if let Some(list) = data.get("package").and_then(toml::Value::as_array) {
         for item in list {
             let name = item.get("name").and_then(toml_string).unwrap_or_default();
             let ver = item

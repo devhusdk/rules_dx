@@ -1,15 +1,20 @@
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-enum { kPathMax = 4096 };
+enum {
+  kPathMax = 4096,
+  kExitError = 2,
+  kExitMakeAppxFailed = 3
+};
 
 static int copy_file(const char *source, const char *target) {
   FILE *input = fopen(source, "rb");
   FILE *output = NULL;
   char buffer[kPathMax];
   size_t count = 0;
-  int failed = 0;
+  bool failed = false;
   if (!input) {
     return 1;
   }
@@ -22,7 +27,7 @@ static int copy_file(const char *source, const char *target) {
     failed = fwrite(buffer, 1, count, output) != count;
   }
   failed = (fclose(input) != 0) || failed;
-  return (fclose(output) != 0) || failed;
+  return ((fclose(output) != 0) || failed) ? 1 : 0;
 }
 
 static void join(char *dst, size_t size, const char *dir, const char *name) {
@@ -34,24 +39,24 @@ static void join(char *dst, size_t size, const char *dir, const char *name) {
 static int write_args(const char *path, int argc, char **argv) {
   FILE *args = fopen(path, "wb");
   int index = 0;
-  int failed = 0;
+  bool failed = false;
   if (!args) {
     return 1;
   }
   for (index = 1; index < argc; index++) {
     failed = (fprintf(args, "%s\n", argv[index]) < 0) || failed;
   }
-  return (fclose(args) != 0) || failed;
+  return ((fclose(args) != 0) || failed) ? 1 : 0;
 }
 
 static int write_package(const char *path) {
   FILE *pkg = fopen(path, "wb");
-  int failed = 0;
+  bool failed = false;
   if (!pkg) {
     return 1;
   }
   failed = fputs("fake package\n", pkg) < 0;
-  return (fclose(pkg) != 0) || failed;
+  return ((fclose(pkg) != 0) || failed) ? 1 : 0;
 }
 
 int main(int argc, char **argv) {
@@ -65,17 +70,17 @@ int main(int argc, char **argv) {
   char *slash = NULL;
   int index = 0;
   if (!capture) {
-    return 2;
+    return kExitError;
   }
   join(path, sizeof path, capture, "args.txt");
-  if (write_args(path, argc, argv)) {
-    return 2;
+  if (write_args(path, argc, argv) != 0) {
+    return kExitError;
   }
-  if (fail && *fail) {
+  if (fail != NULL && *fail != '\0') {
     if (fputs("MakeAppx : error: fake failure\n", stderr) < 0) {
-      return 2;
+      return kExitError;
     }
-    return 3;
+    return kExitMakeAppxFailed;
   }
   for (index = 1; index + 1 < argc; index++) {
     if (!strcmp(argv[index], "/f")) {
@@ -85,20 +90,20 @@ int main(int argc, char **argv) {
     }
   }
   if (!map || !out) {
-    return 2;
+    return kExitError;
   }
   join(path, sizeof path, capture, "mapping.txt");
-  if (copy_file(map, path)) {
-    return 2;
+  if (copy_file(map, path) != 0) {
+    return kExitError;
   }
   if (snprintf(src, sizeof src, "%s", map) < 0) {
-    return 2;
+    return kExitError;
   }
   slash = strrchr(src, '/');
   if (!slash) {
     slash = strrchr(src, '\\');
   }
-  if (slash) {
+  if (slash != NULL) {
     *slash = '\0';
   } else {
     src[0] = '.';
@@ -106,11 +111,11 @@ int main(int argc, char **argv) {
   }
   join(manifest, sizeof manifest, src, "AppxManifest.xml");
   join(path, sizeof path, capture, "AppxManifest.xml");
-  if (copy_file(manifest, path)) {
-    return 2;
+  if (copy_file(manifest, path) != 0) {
+    return kExitError;
   }
-  if (write_package(out)) {
-    return 2;
+  if (write_package(out) != 0) {
+    return kExitError;
   }
   return 0;
 }

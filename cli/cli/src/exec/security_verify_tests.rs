@@ -17,6 +17,11 @@ struct VerifyRunner {
 }
 
 impl Runner for VerifyRunner {
+    fn pinned_tool(&self, var: &str) -> PinnedVar {
+        assert_eq!(var, COSIGN_VAR);
+        PinnedVar::Path(PathBuf::from("/pinned/cosign"))
+    }
+
     fn run(&self, argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         self.calls.borrow_mut().push(argv.to_vec());
         if argv.first().map(String::as_str) == Some("gh") {
@@ -26,11 +31,6 @@ impl Runner for VerifyRunner {
                 .ok_or_else(|| ErrorKind::NotFound.into());
         }
         Ok(ChildStatus::exited(self.cosign))
-    }
-
-    fn pinned_tool(&self, var: &str) -> PinnedVar {
-        assert_eq!(var, COSIGN_VAR);
-        PinnedVar::Path(PathBuf::from("/pinned/cosign"))
     }
 }
 

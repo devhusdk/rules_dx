@@ -49,7 +49,7 @@ def _fcntl_module() -> types.ModuleType:
         return 0
 
     def flock(_fd: int, _operation: int) -> None:
-        return None
+        """Accept every lock request without locking anything."""
 
     def ioctl(_fd: int, _request: int, _arg: int = 0, _mutate_flag: int = 1) -> Never:
         msg = "ioctl is not available on Windows"

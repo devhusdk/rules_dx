@@ -129,10 +129,10 @@ mod tests {
             parse_spotbugs(SARIF.as_bytes(), Some(1i32), &["/s/Dirty.java"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "NP_NULL_ON_SOME_PATH");
-        let clean =
+        let clean_json =
             r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[]}]}"#;
         let clean =
-            parse_spotbugs(clean.as_bytes(), Some(0i32), &["/s/Dirty.java"]).expect("clean");
+            parse_spotbugs(clean_json.as_bytes(), Some(0i32), &["/s/Dirty.java"]).expect("clean");
         assert!(clean.is_empty(), "{clean:?}");
         let missing = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[],"invocations":[{"executionSuccessful":false,"toolConfigurationNotifications":[{"level":"error","message":{"text":"Classes needed for analysis were missing: [example.Dependency]"}}]}]}]}"#;
         let err = parse_spotbugs(missing.as_bytes(), Some(0i32), &["/s/Dirty.java"])
@@ -180,20 +180,17 @@ mod tests {
             &["/s/Dirty.java"],
         )
         .expect_err("unknown file");
-        assert!(
-            matches!(err, ParseError::UnknownFile { tool: _, path: _ }),
-            "{err}"
-        );
+        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
         // A look-alike name is not a generated-output component.
-        let err = parse_spotbugs(
+        let lookalike = parse_spotbugs(
             sarif_at("externals/Other.java").as_bytes(),
             Some(1i32),
             &["/s/Dirty.java"],
         )
         .expect_err("unknown file");
         assert!(
-            matches!(err, ParseError::UnknownFile { tool: _, path: _ }),
-            "{err}"
+            matches!(lookalike, ParseError::UnknownFile { .. }),
+            "{lookalike}"
         );
     }
 
@@ -217,9 +214,6 @@ mod tests {
             &["/s/one/Dirty.java", "/s/two/Dirty.java"],
         )
         .expect_err("ambiguous");
-        assert!(
-            matches!(err, ParseError::UnknownFile { tool: _, path: _ }),
-            "{err}"
-        );
+        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
     }
 }

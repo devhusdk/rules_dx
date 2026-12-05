@@ -44,16 +44,16 @@ impl Runner for Fake {
 pub(crate) fn ok(stdout: &str) -> Output {
     Output {
         code: Some(0),
-        stdout: stdout.to_owned(),
         stderr: String::new(),
+        stdout: stdout.to_owned(),
     }
 }
 
 pub(crate) fn fail(code: i32, stderr: &str) -> Output {
     Output {
         code: Some(code),
-        stdout: String::new(),
         stderr: stderr.to_owned(),
+        stdout: String::new(),
     }
 }
 
@@ -64,7 +64,7 @@ pub(crate) fn args(values: &[&str]) -> Vec<String> {
 pub(crate) fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     let map: HashMap<String, String> = pairs
         .iter()
-        .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+        .map(|&(key, value)| (key.to_owned(), value.to_owned()))
         .collect();
     move |name| map.get(name).cloned().filter(|value| !value.is_empty())
 }

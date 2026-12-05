@@ -6,7 +6,7 @@ import sys
 
 def main() -> None:
     """Exit non-zero when the packaged greeting data file is missing."""
-    data = importlib.resources.files(__package__).joinpath("data", "greeting.txt")
+    data = importlib.resources.files(__name__).joinpath("data", "greeting.txt")
     if not data.is_file():
         sys.stderr.write("dx-typed-probe: missing data/greeting.txt\n")
         sys.exit(1)

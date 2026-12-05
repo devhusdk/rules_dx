@@ -1,4 +1,4 @@
-use super::test_support::*;
+use super::test_support::{Harness, invocation};
 use dx_plan::args::parse;
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::resolve::QueryResult;
@@ -6,8 +6,8 @@ use dx_plan::resolve::QueryResult;
 fn deploy_query_output(output: &str) -> QueryResult {
     QueryResult {
         code: Some(0),
-        stdout: output.as_bytes().to_vec(),
         stderr: Vec::new(),
+        stdout: output.as_bytes().to_vec(),
     }
 }
 
@@ -154,15 +154,15 @@ fn deploy_apply_in_an_agent_session_needs_a_human() {
     assert!(harness.seen_env.borrow().is_empty(), "nothing ran");
     let harness_8 = harness_with_deploy("deploy-agent-ci", "True|release|None|True");
     let runner_2 = harness_8.runner();
-    let (mut out, mut err_8) = (Vec::new(), Vec::new());
-    let mut env = harness_8.env(&runner_2, &mut out, &mut err_8);
+    let (mut out_2, mut err_9) = (Vec::new(), Vec::new());
+    let mut env = harness_8.env(&runner_2, &mut out_2, &mut err_9);
     env.ci = true;
     let code_2 = dx_exec_deploy::execute_deploy(&inv, env);
-    assert_eq!(code_2, 0i32, "{}", String::from_utf8_lossy(&err_8));
+    assert_eq!(code_2, 0i32, "{}", String::from_utf8_lossy(&err_9));
     let harness_7 = harness_with_deploy("deploy-agent-dry", "True|release|None|True");
-    let mut inv = invocation(&["deploy", "//deploy:prod"]);
-    inv.agent = true;
-    let run = harness_7.probe_with(&inv, &[Some(0i32), Some(0i32)]);
+    let mut inv_2 = invocation(&["deploy", "//deploy:prod"]);
+    inv_2.agent = true;
+    let run = harness_7.probe_with(&inv_2, &[Some(0i32), Some(0i32)]);
     assert_eq!(run.code, 0i32, "an agent may dry run: {run:?}");
 }
 
@@ -261,11 +261,11 @@ fn deploy_app_exit_36_on_a_nearly_full_disk_keeps_the_code() {
     assert_eq!(run.argv.len(), 2, "{run:?}");
     assert!(!out_2.contains("disk_full"), "{out_2}");
     assert!(!err_7.contains("disk_full"), "{err_7}");
-    let mut harness = harness_with_deploy("deploy-build-36", "True|release|None|True");
-    harness.free_disk_bytes = Some(1 << 20i32);
-    let mut err_7 = Vec::new();
-    let run_2 = harness.probe_streams(&inv, &[Some(36i32)], &mut Vec::new(), &mut err_7);
-    let err_6 = String::from_utf8(err_7).expect("stderr");
+    let mut harness_2 = harness_with_deploy("deploy-build-36", "True|release|None|True");
+    harness_2.free_disk_bytes = Some(1 << 20i32);
+    let mut err_8 = Vec::new();
+    let run_2 = harness_2.probe_streams(&inv, &[Some(36i32)], &mut Vec::new(), &mut err_8);
+    let err_6 = String::from_utf8(err_8).expect("stderr");
     assert_eq!(run_2.code, 36i32, "{err_6}");
     assert_eq!(run_2.argv.len(), 1, "{run_2:?}");
     assert!(err_6.contains("dx: disk_full: "), "{err_6}");

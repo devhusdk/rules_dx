@@ -31,23 +31,23 @@ pub fn parse_lychee(
     }
     let report: serde_json::Value =
         serde_json::from_str(as_text(TOOL, stdout)?).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     let mut findings = Vec::new();
     for key in ["error_map", "fail_map", "timeout_map"] {
-        let Some(map) = report.get(key) else {
+        let Some(section) = report.get(key) else {
             continue;
         };
-        let map = map
+        let map = section
             .as_object()
             .ok_or_else(|| ParseError::shape(TOOL, format!("{key} is not an object")))?;
         for (file, links) in map {
             let checked = known_spelled(TOOL, files, file)?;
-            let links = links
+            let list = links
                 .as_array()
                 .ok_or_else(|| ParseError::shape(TOOL, format!("{key} entry is not a list")))?;
-            for link in links {
+            for link in list {
                 findings.push(link_finding(checked, link)?);
             }
         }

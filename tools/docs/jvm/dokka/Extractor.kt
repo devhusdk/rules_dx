@@ -206,10 +206,10 @@ internal class Extractor(
         constructor: Boolean,
         owner: Doc?,
     ) {
-        if (!isPublic(item) || item.sources.isEmpty()) {
+        val callable = item.dri.callable
+        if (!isPublic(item) || item.sources.isEmpty() || callable == null) {
             return
         }
-        val callable = item.dri.callable ?: return
         val qualified = Keys.qualified(item.dri)
         val located = locate(item, qualified) ?: return
         val doc = Docs.render(one(item.documentation))
@@ -253,10 +253,10 @@ internal class Extractor(
         item: DProperty,
         container: String,
     ) {
-        if (!isPublic(item) || item.sources.isEmpty()) {
+        val callable = item.dri.callable
+        if (!isPublic(item) || item.sources.isEmpty() || callable == null) {
             return
         }
-        val callable = item.dri.callable ?: return
         val qualified = Keys.qualified(item.dri)
         val located = locate(item, qualified) ?: return
         checkType(Types.unresolved(item.type), qualified)
@@ -304,16 +304,18 @@ internal class Extractor(
         val sources = (item as? org.jetbrains.dokka.model.WithSources)?.sources
         val source: DocumentableSource = sources?.let { one(it) } ?: return null
         val exec = files.lookup(source.path)
-        if (exec == null) {
-            problems.add("$qualified is declared in ${source.path}, which is not one of the srcs")
-            return null
-        }
         val line = source.computeLineNumber()
-        if (line == null || line < 1) {
-            problems.add("$qualified has no source line")
-            return null
+        return when {
+            exec == null ->
+                reject("$qualified is declared in ${source.path}, which is not one of the srcs")
+            line == null || line < 1 -> reject("$qualified has no source line")
+            else -> exec to line
         }
-        return exec to line
+    }
+
+    private fun reject(problem: String): Pair<String, Int>? {
+        problems.add(problem)
+        return null
     }
 
     private fun signature(item: Documentable): String = flatten(signatures.signature(item)).trim()

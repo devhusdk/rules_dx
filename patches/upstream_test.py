@@ -167,11 +167,11 @@ class ReportTest(unittest.TestCase):
                 "m/bcr_open.patch",
                 "Upstream: bazelbuild/bazel-central-registry#8\n--- a/x\n",
             )
-            _write(root, "m/commit.patch", "Upstream: o/r@%s\n--- a/x\n" % ("1" * 40))
+            _write(root, "m/commit.patch", f"Upstream: o/r@{'1' * 40}\n--- a/x\n")
             _write(
-                root, "m/unreleased.patch", "Upstream: o/r@%s\n--- a/x\n" % ("2" * 40)
+                root, "m/unreleased.patch", f"Upstream: o/r@{'2' * 40}\n--- a/x\n"
             )
-            _write(root, "m/unknown.patch", "Upstream: o/r@%s\n--- a/x\n" % ("3" * 40))
+            _write(root, "m/unknown.patch", f"Upstream: o/r@{'3' * 40}\n--- a/x\n")
             text = upstream.report(api, root)
         assert (
             "`patches/m/released.patch`: "
@@ -190,14 +190,13 @@ class ReportTest(unittest.TestCase):
         assert "bcr_open.patch" not in text
         assert (
             "`patches/m/commit.patch`: "
-            "[o/r@1111111](https://github.com/o/r/commit/%s) is in v2"
-            % ("1" * 40)
+            f"[o/r@1111111](https://github.com/o/r/commit/{'1' * 40}) is in v2"
             in text
         )
         assert "unreleased.patch" not in text
         assert (
             "## Unreadable `Upstream:` header\n\n"
-            "- `patches/m/unknown.patch`: o/r@%s does not exist" % ("3" * 40) in text
+            f"- `patches/m/unknown.patch`: o/r@{'3' * 40} does not exist" in text
         )
         assert "## Upstream ref closed without a merge" in text
         assert "`patches/m/closed.patch`" in text

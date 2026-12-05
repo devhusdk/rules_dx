@@ -23,8 +23,8 @@ const TS_BINDING: &str = "rules_ts";
 
 fn refuse(detail: impl Display) -> AdoptError {
     AdoptError::ModulePin {
-        path: MODULE_FILE.to_owned(),
         detail: detail.to_string(),
+        path: MODULE_FILE.to_owned(),
     }
 }
 
@@ -69,7 +69,6 @@ pub fn plan_loaded_deps(root: &Path) -> Result<LockHubs, AdoptError> {
             .unwrap_or(TS_MODULE)
             .to_owned();
         let deps = NewTag {
-            name: "deps".to_owned(),
             args: vec![
                 (
                     "integrity".to_owned(),
@@ -80,6 +79,7 @@ pub fn plan_loaded_deps(root: &Path) -> Result<LockHubs, AdoptError> {
                     Arg::Str(dx_versions::TYPESCRIPT_VERSION.to_owned()),
                 ),
             ],
+            name: "deps".to_owned(),
         };
         new = ModuleFile::parse(&new)
             .and_then(|file| {
@@ -97,9 +97,9 @@ pub fn plan_loaded_deps(root: &Path) -> Result<LockHubs, AdoptError> {
         ));
     }
     let edit = (new != text).then(|| ModuleEdit {
-        path: MODULE_FILE.to_owned(),
-        old: text,
         new,
+        old: text,
+        path: MODULE_FILE.to_owned(),
     });
     Ok(LockHubs { edit, notes })
 }

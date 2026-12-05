@@ -1,3 +1,5 @@
+//! Flag parsing, srcs manifests and shard writing shared by the docs extractors.
+
 use core::error::Error;
 use core::fmt::{self, Display};
 use core::mem;
@@ -56,6 +58,14 @@ impl Error for FlagError {
     #[inline]
     fn cause(&self) -> Option<&dyn Error> {
         self.source()
+    }
+
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        None
     }
 }
 
@@ -144,6 +154,14 @@ impl Error for SourcesError {
     fn cause(&self) -> Option<&dyn Error> {
         self.source()
     }
+
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        None
+    }
 }
 
 impl From<SourcesError> for String {
@@ -177,6 +195,10 @@ impl Error for WriteShardError {
     #[inline]
     fn cause(&self) -> Option<&dyn Error> {
         self.source()
+    }
+
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
     }
 
     #[inline]
@@ -533,7 +555,7 @@ mod tests {
         };
         let error = write_shard(&out, &shard).expect_err("unwritable");
         assert!(
-            matches!(&error, WriteShardError::Write(PathIoError::Write { path, source: _ }) if path == Path::new(&out)),
+            matches!(error, WriteShardError::Write(PathIoError::Write { ref path, .. }) if path == Path::new(&out)),
             "{error:?}"
         );
         let detail = error.to_string();

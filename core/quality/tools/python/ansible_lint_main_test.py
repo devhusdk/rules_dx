@@ -102,7 +102,8 @@ class AnsibleLintMainTest(unittest.TestCase):
             (package / "dataloader.py").write_text(
                 "import os\nimport re\n"
                 "RE_TASKS = re.compile('(?:^|%s)+tasks%s?$' "
-                "% (os.path.sep, os.path.sep))\n"
+                "% (os.path.sep, os.path.sep))\n",
+                encoding="utf-8",
             )
             with (
                 mock.patch.dict(sys.modules),

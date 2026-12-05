@@ -1,13 +1,15 @@
 //! The crate.
+extern crate alloc;
+
 mod preview_server;
 
 #[cfg(test)]
 mod tests {
     use super::preview_server::{Server, firefox_binary, search_query, user_site};
+    use alloc::collections::BTreeSet;
     use core::ops::Deref;
     use core::ops::DerefMut;
     use dx_site_browser::{Browser, wait_for};
-    use std::collections::BTreeSet;
     use std::path::Path;
 
     const DESKTOP: (u64, u64) = (1280, 900);
@@ -95,14 +97,14 @@ mod tests {
             "the sidebar must list the whole book"
         );
 
-        let routes = sidebar_routes(&mut browser);
+        let sidebar = sidebar_routes(&mut browser);
         assert!(
-            routes.len() >= 30,
+            sidebar.len() >= 30,
             "the sidebar names {} rendered pages",
-            routes.len()
+            sidebar.len()
         );
         let mut crates = BTreeSet::new();
-        let routes: Vec<String> = routes
+        let routes: Vec<String> = sidebar
             .into_iter()
             .filter(|route| match route.strip_prefix("api/") {
                 Some(rest) => {

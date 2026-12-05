@@ -278,11 +278,11 @@ pub fn run_process(args: &[String]) -> i32 {
         return 2;
     };
     let request = Request {
-        dir: parsed.dir,
-        manifest: hub.manifest.clone(),
-        lock: hub.lock.clone().unwrap_or_default(),
-        repositories: Vec::new(),
         check: parsed.check,
+        dir: parsed.dir,
+        lock: hub.lock.clone().unwrap_or_default(),
+        manifest: hub.manifest.clone(),
+        repositories: Vec::new(),
     };
     match lock(&tools, &request) {
         Ok(Outcome::Fresh | Outcome::Written) => 0,

@@ -348,6 +348,7 @@ pub(crate) fn owners_in_graph(
     graph: &RuleGraph,
 ) -> Result<Vec<String>, ResolveError> {
     let labels: Vec<String> = files.iter().map(|file| file.label.clone()).collect();
+    graph.require_loaded(labels.iter().map(String::as_str))?;
     let owners = graph.owners_of(&labels);
     if owners.is_empty() {
         return Err(no_owner_error(files));
@@ -393,10 +394,7 @@ mod tests {
         assert!(
             matches!(
                 err,
-                ResolveError::NoTargets {
-                    scope: _,
-                    suggestions: _
-                }
+                ResolveError::NoTargets { .. }
             ),
             "{err:?}"
         );
@@ -404,10 +402,7 @@ mod tests {
         assert!(
             matches!(
                 err,
-                ResolveError::NoTargets {
-                    scope: _,
-                    suggestions: _
-                }
+                ResolveError::NoTargets { .. }
             ),
             "{err:?}"
         );
@@ -1039,7 +1034,7 @@ mod tests {
             let query = NeverQuery;
             assert!(matches!(
                 resolve(&strings(&["link"]), &workspace, &query, &[]).expect_err("link"),
-                ResolveError::NotFileOrDir { scope: _ }
+                ResolveError::NotFileOrDir { .. }
             ));
             assert!(matches!(
                 resolve_for_test_with_selection(
@@ -1050,11 +1045,11 @@ mod tests {
                     &SelectionContext::unconfigured(&[])
                 )
                 .expect_err("link"),
-                ResolveError::NotFileOrDir { scope: _ }
+                ResolveError::NotFileOrDir { .. }
             ));
             assert!(matches!(
                 resolve_run(&strings(&["link"]), &workspace, &query, &[]).expect_err("link"),
-                ResolveError::NotFileOrDir { scope: _ }
+                ResolveError::NotFileOrDir { .. }
             ));
         }
     }

@@ -1,5 +1,5 @@
 package conformance
 
 object Main {
-  def main(args: Array[String]): Unit = println(Greet.greet("world"))
+  def main(_: Array[String]): Unit = println(Greet.greet("world"))
 }

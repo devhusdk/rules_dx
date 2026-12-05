@@ -31,7 +31,8 @@ def index(source: str, name: str) -> object:
             target.id for target in node.targets if isinstance(target, ast.Name)
         ] == [name]:
             return ast.literal_eval(node.value)
-    raise AssertionError(name + " is not assigned")
+    msg = name + " is not assigned"
+    raise AssertionError(msg)
 
 
 class ShippedIndexTest(unittest.TestCase):

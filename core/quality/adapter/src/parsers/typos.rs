@@ -9,13 +9,13 @@ const TOOL: &str = "typos";
 
 #[derive(Debug, Deserialize)]
 struct Record {
+    byte_offset: Option<u64>,
+    corrections: Option<Vec<String>>,
     #[serde(rename = "type")]
     kind: String,
-    path: Option<String>,
     line_num: Option<u64>,
-    byte_offset: Option<u64>,
+    path: Option<String>,
     typo: Option<String>,
-    corrections: Option<Vec<String>>,
 }
 
 /// Parses typos.
@@ -40,8 +40,8 @@ pub fn parse_typos(
     let mut findings = Vec::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let record: Record = serde_json::from_str(line).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
         match record.kind.as_str() {
             "typo" => {}
@@ -128,8 +128,8 @@ mod tests {
         let actual = parse_typos(b"", Some(0i32), &["a.txt"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
         let binary = "{\"type\":\"binary_file\",\"path\":\"a.txt\"}\n";
-        let actual = parse_typos(binary.as_bytes(), Some(0i32), &["a.txt"]).expect("parsed");
-        assert!(actual.is_empty(), "{actual:?}");
+        let from_binary = parse_typos(binary.as_bytes(), Some(0i32), &["a.txt"]).expect("parsed");
+        assert!(from_binary.is_empty(), "{from_binary:?}");
     }
 
     #[test]

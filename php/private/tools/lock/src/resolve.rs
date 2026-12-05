@@ -151,11 +151,11 @@ impl<'download> Php<'download> {
             _ => String::new(),
         };
         Ok(Archive {
-            urls: vec![url.to_owned()],
+            kind: "zip".to_owned(),
+            platform: String::new(),
             sha256: dx_digest::sha256_hex(&bytes),
             strip_prefix,
-            platform: String::new(),
-            kind: "zip".to_owned(),
+            urls: vec![url.to_owned()],
         })
     }
 
@@ -352,13 +352,13 @@ impl Resolver for Php<'_> {
                 (self.archive(name, &package.entry)?, extra)
             };
             packages.push(Package {
-                name: name.clone(),
-                version,
                 archives: vec![archive],
                 deps: edges(&chosen, &provided, name),
-                provides: namespaces(&package.entry),
                 dev,
                 extra,
+                name: name.clone(),
+                provides: namespaces(&package.entry),
+                version,
             });
             if dev {
                 locked_dev.push(state_entry(&package.entry));
@@ -786,7 +786,7 @@ fn unchanged<'lock>(
     old?.packages.iter().find(|package| {
         package.name == name
             && package.version == version
-            && matches!(package.archives.as_slice(), [archive] if archive.urls == [url])
+            && matches!(package.archives.as_slice(), &[ref archive] if archive.urls == [url])
             && package.extra.contains_key("composer_manifest")
     })
 }

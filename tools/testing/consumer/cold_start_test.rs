@@ -57,12 +57,12 @@ fn list_problems(stem: &str, text: &str) -> Vec<String> {
 }
 
 fn budget_problems(stems: &BTreeSet<&str>, budget: &Value) -> Vec<String> {
-    let Some(budget) = budget.as_object() else {
+    let Some(object) = budget.as_object() else {
         return vec!["the byte budget is not a JSON object".to_owned()];
     };
     let mut problems = Vec::new();
     for stem in stems.iter().filter(|stem| !stem.ends_with(ANALYSIS_SUFFIX)) {
-        match budget.get(*stem).and_then(Value::as_u64) {
+        match object.get(*stem).and_then(Value::as_u64) {
             Some(bytes) if bytes > 0 => {}
             Some(_) => problems.push(format!("{stem} has a byte budget of 0")),
             None => problems.push(format!(
@@ -70,7 +70,7 @@ fn budget_problems(stems: &BTreeSet<&str>, budget: &Value) -> Vec<String> {
             )),
         }
     }
-    for key in budget.keys() {
+    for key in object.keys() {
         if key.ends_with(ANALYSIS_SUFFIX) || !stems.contains(key.as_str()) {
             problems.push(format!(
                 "{key} has a byte budget but no recorded build list"
@@ -119,7 +119,7 @@ fn a_list_with_a_duplicate_a_label_or_no_main_repository_is_reported() {
 #[test]
 fn a_build_list_without_a_budget_and_a_budget_without_a_list_are_reported() {
     let stems: BTreeSet<&str> = ["go", "java", "java_check"].into_iter().collect();
-    let budget = dx_testing::serde_json::json!({"go": 1000, "java": 0, "rust": 7, "java_check": 3});
+    let budget = dx_testing::serde_json::json!({"go": 1000_i32, "java": 0_i32, "rust": 7_i32, "java_check": 3_i32});
     assert_eq!(
         budget_problems(&stems, &budget),
         [

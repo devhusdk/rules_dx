@@ -195,6 +195,7 @@ pub const HOME_CONFIG: &[&str] = &[
 pub const SHIM: &str = "#!/bin/sh\necho \"dx-hermetic: undeclared ambient tool $0\" >&2\nexit 97\n";
 
 #[cfg(windows)]
+/// The shim.
 pub const SHIM: &str =
     "@echo off\r\necho dx-hermetic: undeclared ambient tool %0 1>&2\r\nexit /b 97\r\n";
 
@@ -292,7 +293,7 @@ pub fn windows_msvc_denies(
         (program_files, "Windows Kits"),
         (program_files_x86, "Microsoft SDKs"),
     ] {
-        if let Some(dir) = root.map(|root| root.join(name)).filter(|dir| dir.is_dir())
+        if let Some(dir) = root.map(|base| base.join(name)).filter(|dir| dir.is_dir())
             && !dirs.contains(&dir)
         {
             dirs.push(dir);
@@ -441,44 +442,44 @@ const ACTION_FLAGS: &[&str] = &[
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// The manifest.
 pub struct Manifest {
-    /// The label.
-    pub label: String,
-    /// The languages.
-    pub languages: Vec<String>,
-    /// The module.
-    pub module: String,
-    /// The repo name.
-    pub repo_name: String,
-    /// The workspace dir.
-    pub workspace_dir: String,
-    /// The patterns.
-    pub patterns: Vec<String>,
-    /// The failures.
-    pub failures: Vec<(String, String)>,
-    /// The fetch fails.
-    pub fetch_fails: bool,
+    /// The bazelversion.
+    pub bazelversion: PathBuf,
+    /// The compiler.
+    pub compiler: Option<(String, String)>,
     /// The coverage.
     pub coverage: Vec<String>,
     /// The covered.
     pub covered: Vec<String>,
-    /// The generate.
-    pub generate: bool,
-    /// The files.
-    pub files: Vec<(PathBuf, String)>,
-    /// The module fragment.
-    pub module_fragment: Option<PathBuf>,
-    /// The compiler.
-    pub compiler: Option<(String, String)>,
-    /// The platform.
-    pub platform: String,
-    /// The lint findings.
-    pub lint_findings: Vec<(String, u64)>,
     /// The dx.
     pub dx: PathBuf,
+    /// The failures.
+    pub failures: Vec<(String, String)>,
+    /// The fetch fails.
+    pub fetch_fails: bool,
+    /// The files.
+    pub files: Vec<(PathBuf, String)>,
+    /// The generate.
+    pub generate: bool,
+    /// The label.
+    pub label: String,
+    /// The languages.
+    pub languages: Vec<String>,
+    /// The lint findings.
+    pub lint_findings: Vec<(String, u64)>,
+    /// The module.
+    pub module: String,
     /// The module file.
     pub module_file: PathBuf,
-    /// The bazelversion.
-    pub bazelversion: PathBuf,
+    /// The module fragment.
+    pub module_fragment: Option<PathBuf>,
+    /// The patterns.
+    pub patterns: Vec<String>,
+    /// The platform.
+    pub platform: String,
+    /// The repo name.
+    pub repo_name: String,
+    /// The workspace dir.
+    pub workspace_dir: String,
 }
 
 impl Manifest {
@@ -573,22 +574,22 @@ fn parse_failures(value: &Value) -> Result<Vec<(String, String)>, String> {
         if !label.starts_with("//") {
             return Err(format!("failure target {label} must be a //label"));
         }
-        let marker = marker
+        let text = marker
             .as_str()
-            .filter(|marker| !marker.is_empty())
+            .filter(|text| !text.is_empty())
             .ok_or_else(|| format!("failure target {label} needs a non-empty marker"))?;
-        failures.push((label.clone(), marker.to_owned()));
+        failures.push((label.clone(), text.to_owned()));
     }
     failures.sort();
     let mut names: Vec<String> = failures
         .iter()
-        .map(|(label, _)| failure_probe_name(label))
+        .map(|&(ref label, _)| failure_probe_name(label))
         .collect();
     names.sort();
     if let Some(pair) = names
         .iter()
         .zip(names.iter().skip(1))
-        .find(|(left, right)| left == right)
+        .find(|&(left, right)| left == right)
     {
         return Err(format!(
             "two failure targets share the probe name {}",
@@ -630,11 +631,11 @@ fn parse_lint_findings(value: &Value) -> Result<Vec<(String, u64)>, String> {
         if !key.contains(':') {
             return Err(format!("lint_findings key {key} must be tool:rule"));
         }
-        let count = count
+        let parsed = count
             .as_str()
             .and_then(|text| text.parse::<u64>().ok())
             .ok_or_else(|| format!("lint_findings count for {key} must be a whole number"))?;
-        findings.push((key.clone(), count));
+        findings.push((key.clone(), parsed));
     }
     findings.sort();
     Ok(findings)
@@ -695,25 +696,25 @@ pub fn parse_manifest(text: &str, base: &Path) -> Result<Manifest, String> {
         Some(base.join(fragment))
     };
     Ok(Manifest {
-        label: string(&value, "label")?,
-        languages,
-        module: string(&value, "module")?,
-        repo_name,
-        workspace_dir: checked_dest(&string(&value, "workspace_dir")?)?,
-        patterns,
-        failures,
-        fetch_fails: at(&value, "/fetch_fails").as_bool().unwrap_or(false),
+        bazelversion: base.join(string(&value, "bazelversion")?),
+        compiler,
         coverage,
         covered,
-        generate: at(&value, "/generate").as_bool().unwrap_or(false),
-        files,
-        module_fragment,
-        compiler,
-        platform: at(&value, "/platform").as_str().unwrap_or("").to_owned(),
-        lint_findings: parse_lint_findings(&value)?,
         dx: base.join(string(&value, "dx")?),
+        failures,
+        fetch_fails: at(&value, "/fetch_fails").as_bool().unwrap_or(false),
+        files,
+        generate: at(&value, "/generate").as_bool().unwrap_or(false),
+        label: string(&value, "label")?,
+        languages,
+        lint_findings: parse_lint_findings(&value)?,
+        module: string(&value, "module")?,
         module_file: base.join(string(&value, "module_file")?),
-        bazelversion: base.join(string(&value, "bazelversion")?),
+        module_fragment,
+        patterns,
+        platform: at(&value, "/platform").as_str().unwrap_or("").to_owned(),
+        repo_name,
+        workspace_dir: checked_dest(&string(&value, "workspace_dir")?)?,
     })
 }
 
@@ -752,12 +753,12 @@ pub fn leaks_build_host(tool: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// The expect.
 pub enum Expect {
-    /// The pass case.
-    Pass,
-    /// Exit 0, or exit 1 when the linter reported findings.
-    Findings,
     /// The fail case.
     Fail(String),
+    /// Exit 0, or exit 1 when the linter reported findings.
+    Findings,
+    /// The pass case.
+    Pass,
 }
 
 /// Reports whether one probe ended the way the qualification requires.
@@ -767,14 +768,14 @@ pub enum Expect {
 /// Returns `Err` when the operation fails.
 #[inline]
 pub fn verdict(expect: &Expect, exit: i32, log: &str) -> Result<(), String> {
-    match expect {
+    match *expect {
         Expect::Pass if exit == 0 => Ok(()),
         Expect::Pass => Err(format!("exited {exit}, want 0")),
         Expect::Findings if exit == 0 || exit == 1 => Ok(()),
         Expect::Findings => Err(format!("exited {exit}, want 0 or 1")),
         Expect::Fail(_) if exit == 0 => Err("succeeded, want a failure".to_owned()),
-        Expect::Fail(marker) if log.contains(marker.as_str()) => Ok(()),
-        Expect::Fail(marker) => Err(format!("exited {exit} without {marker:?}")),
+        Expect::Fail(ref marker) if log.contains(marker.as_str()) => Ok(()),
+        Expect::Fail(ref marker) => Err(format!("exited {exit} without {marker:?}")),
     }
 }
 
@@ -837,7 +838,7 @@ pub fn ambient_tools(dirs: &[PathBuf], names: &[&str]) -> Vec<(String, PathBuf)>
                 let Some(real) = canonical(&dir.join(&file)) else {
                     continue;
                 };
-                if real.is_file() && !found.iter().any(|(_, seen)| *seen == real) {
+                if real.is_file() && !found.iter().any(|&(_, ref seen)| *seen == real) {
                     found.push((entry, real));
                 }
             }
@@ -862,45 +863,44 @@ pub enum Net {
 #[derive(Debug, Clone, Default)]
 /// The isolation.
 pub struct Isolation {
-    /// The shim.
-    pub shim: PathBuf,
-    /// The tools.
-    pub tools: Vec<PathBuf>,
-    /// The sdk dirs.
-    pub sdk_dirs: Vec<PathBuf>,
+    /// Paths the Windows user backend must not read, even where the account could.
+    pub denies: Vec<PathBuf>,
+    /// The gid.
+    pub gid: u32,
+    /// The paths the Windows run may use: everything the run itself needs.
+    pub grants: Vec<PathBuf>,
+    /// The local group that holds the grants and denies on Windows, set up once by `AclGroup`.
+    pub group: Option<String>,
     /// The home dirs.
     pub home_dirs: Vec<PathBuf>,
     /// The home files.
     pub home_files: Vec<PathBuf>,
     /// The ip.
     pub ip: PathBuf,
-    /// The uid.
-    pub uid: u32,
-    /// The gid.
-    pub gid: u32,
     /// The Windows launcher, from `DX_HERMETIC_APPCONTAINER`.
     pub launcher: PathBuf,
-    /// The paths the Windows run may use: everything the run itself needs.
-    pub grants: Vec<PathBuf>,
-    /// Paths the Windows user backend must not read, even where the account could.
-    pub denies: Vec<PathBuf>,
-    /// The local group that holds the grants and denies on Windows, set up once by `AclGroup`.
-    pub group: Option<String>,
+    /// The sdk dirs.
+    pub sdk_dirs: Vec<PathBuf>,
+    /// The shim.
+    pub shim: PathBuf,
+    /// The tools.
+    pub tools: Vec<PathBuf>,
+    /// The uid.
+    pub uid: u32,
 }
 
 impl Isolation {
-    /// Plans the masks for this host, keeping every path the run itself needs.
+    /// Plans the masks for the live host; see `plan_with` for the injectable form.
     ///
     /// # Errors
     ///
     /// Returns `Err` when the operation fails.
-    /// Probes the live host; see `plan_with` for the injectable form.
     #[inline]
     pub fn plan(shim: &Path, keep: &[PathBuf], home: Option<&Path>) -> Result<Self, String> {
         Self::plan_with(&HostPaths::detect(), shim, keep, home)
     }
 
-    /// Plans the masks against the given host locations.
+    /// Plans the masks against the given host locations, keeping every path the run needs.
     ///
     /// # Errors
     ///
@@ -953,20 +953,20 @@ impl Isolation {
             }
         }
         let mut isolation = Self {
-            shim: shim.to_path_buf(),
-            tools,
-            sdk_dirs,
+            denies: Vec::new(),
+            gid,
+            grants: keep.to_vec(),
+            group: None,
             home_dirs,
             home_files,
             ip,
-            uid,
-            gid,
             launcher: env::var_os(APPCONTAINER_ENV)
                 .map(PathBuf::from)
                 .unwrap_or_default(),
-            grants: keep.to_vec(),
-            denies: Vec::new(),
-            group: None,
+            sdk_dirs,
+            shim: shim.to_path_buf(),
+            tools,
+            uid,
         };
         if cfg!(windows) {
             isolation.denies = isolation.windows_denies();
@@ -1184,11 +1184,11 @@ pub struct AclGroup {
 
 impl AclGroup {
     /// Creates the group and points `isolation` at it. The time spent on each path, at setup and
+    /// at teardown, goes to `out`'s timeline.
     ///
     /// # Errors
     ///
     /// Returns `Err` when the operation fails.
-    /// at teardown, goes to `out`'s timeline.
     #[inline]
     pub fn setup(isolation: &mut Isolation, name: &str, out: &Path) -> Result<Self, String> {
         for (command, group) in [
@@ -1317,10 +1317,10 @@ fn real_ids() -> Result<(u32, u32), String> {
 pub struct Outcome {
     /// The exit.
     pub exit: i32,
-    /// The stdout.
-    pub stdout: String,
     /// The stderr.
     pub stderr: String,
+    /// The stdout.
+    pub stdout: String,
 }
 
 /// Runs one command, capturing its exit code and output.
@@ -1335,87 +1335,87 @@ pub fn capture(mut command: Command) -> Result<Outcome, String> {
         .map_err(|err| format!("cannot start {command:?}: {err}"))?;
     Ok(Outcome {
         exit: output.status.code().unwrap_or(-1),
-        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
         stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
     })
 }
 
 /// The probe.
 pub struct Probe<'a> {
+    /// The command.
+    pub command: &'static str,
+    /// The expect.
+    pub expect: Expect,
+    /// The extra.
+    pub extra: Vec<String>,
+    /// The home.
+    pub home: &'a Path,
     /// The name.
     pub name: String,
     /// The net.
     pub net: Net,
-    /// The home.
-    pub home: &'a Path,
     /// The output root.
     pub output_root: &'a Path,
     /// The repos.
     pub repos: &'a Path,
-    /// The command.
-    pub command: &'static str,
     /// The targets.
     pub targets: Vec<String>,
-    /// The extra.
-    pub extra: Vec<String>,
-    /// The expect.
-    pub expect: Expect,
 }
 
 /// The dx run.
 pub struct DxRun<'a> {
+    /// The command.
+    pub command: &'a str,
+    /// The home.
+    pub home: &'a Path,
     /// The name.
     pub name: &'a str,
     /// The net.
     pub net: Net,
-    /// The command.
-    pub command: &'a str,
-    /// The targets.
-    pub targets: &'a [String],
-    /// The home.
-    pub home: &'a Path,
     /// The output root.
     pub output_root: &'a Path,
     /// The repos.
     pub repos: &'a Path,
+    /// The targets.
+    pub targets: &'a [String],
 }
 
 struct Exec<'a> {
+    argv: &'a [String],
+    expect: &'a Expect,
+    home: &'a Path,
     name: &'a str,
     net: Net,
-    home: &'a Path,
-    argv: &'a [String],
     recorded: Vec<String>,
-    expect: &'a Expect,
     windows: Option<WindowsRun>,
 }
 
 /// The session.
 pub struct Session {
-    /// The manifest.
-    pub manifest: Manifest,
-    /// The root.
-    pub root: PathBuf,
-    /// The workspace.
-    pub workspace: PathBuf,
-    /// The out.
-    pub out: PathBuf,
-    /// The source.
-    pub source: PathBuf,
-    /// The bazelisk.
-    pub bazelisk: PathBuf,
+    /// The absolute pinned coreutils applet directory; empty on Windows.
+    pub applets: PathBuf,
+    /// The MSYS bash the Windows Bazel runs genrules with.
+    pub bash: Option<PathBuf>,
     /// The binary every probe runs: bazelisk, or on Windows the Bazel it resolved.
     pub bazel: PathBuf,
+    /// The bazelisk.
+    pub bazelisk: PathBuf,
     /// The bazelisk home.
     pub bazelisk_home: PathBuf,
     /// The isolation.
     pub isolation: Isolation,
+    /// The manifest.
+    pub manifest: Manifest,
+    /// The out.
+    pub out: PathBuf,
     /// The probes.
     pub probes: Vec<Value>,
-    /// The MSYS bash the Windows Bazel runs genrules with.
-    pub bash: Option<PathBuf>,
-    /// The absolute pinned coreutils applet directory; empty on Windows.
-    pub applets: PathBuf,
+    /// The root.
+    pub root: PathBuf,
+    /// The source.
+    pub source: PathBuf,
+    /// The workspace.
+    pub workspace: PathBuf,
 }
 
 impl Session {
@@ -1647,18 +1647,18 @@ impl Session {
             };
             let mut env = self.windows_env(home, &path);
             env.push(xdg_cache_home(output_root));
-            let run = WindowsRun {
+            let windows_run = WindowsRun {
                 env,
                 output_base: PathBuf::from(windows_output_base(output_root)),
             };
             return self.execute(Exec {
+                argv: &invocation,
+                expect: &expect,
+                home,
                 name,
                 net,
-                home,
-                argv: &invocation,
                 recorded: invocation.clone(),
-                expect: &expect,
-                windows: Some(run),
+                windows: Some(windows_run),
             });
         }
         let mut invocation = vec![
@@ -1688,12 +1688,12 @@ impl Session {
             Expect::Pass
         };
         self.execute(Exec {
+            argv: &invocation,
+            expect: &expect,
+            home,
             name,
             net,
-            home,
-            argv: &invocation,
             recorded,
-            expect: &expect,
             windows: None,
         })
     }
@@ -1714,24 +1714,24 @@ impl Session {
                 output_base: PathBuf::from(windows_output_base(probe.output_root)),
             };
             return self.execute(Exec {
+                argv: &argv,
+                expect: &probe.expect,
+                home: probe.home,
                 name: &probe.name,
                 net: probe.net,
-                home: probe.home,
-                argv: &argv,
                 recorded: argv.clone(),
-                expect: &probe.expect,
                 windows: Some(run),
             });
         }
         let argv = self.bazel_argv(probe);
         let recorded = argv.get(UNIX_ENV_PREFIX..).unwrap_or_default().to_vec();
         self.execute(Exec {
+            argv: &argv,
+            expect: &probe.expect,
+            home: probe.home,
             name: &probe.name,
             net: probe.net,
-            home: probe.home,
-            argv: &argv,
             recorded,
-            expect: &probe.expect,
             windows: None,
         })
     }
@@ -1899,12 +1899,12 @@ fn unique_machines(artifacts: &[Value]) -> Vec<String> {
 /// One source file of a coverage report with its line counts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoveredSource {
-    /// The path.
-    pub path: String,
     /// The lines found.
     pub lines_found: u64,
     /// The lines hit.
     pub lines_hit: u64,
+    /// The path.
+    pub path: String,
 }
 
 /// Turns coverage patterns into the workspace path prefixes they own.
@@ -1939,9 +1939,9 @@ pub fn coverage_sources(report: &str) -> Result<Vec<CoveredSource>, String> {
     Ok(files
         .into_iter()
         .map(|(path, hits)| CoveredSource {
-            path,
             lines_found: hits.lines.len() as u64,
             lines_hit: hits.lines.values().filter(|count| **count > 0).count() as u64,
+            path,
         })
         .collect())
 }
@@ -1959,16 +1959,16 @@ pub fn sources_from_json(value: &Value) -> Result<Vec<CoveredSource>, String> {
         .iter()
         .map(|source| {
             Ok(CoveredSource {
-                path: at(source, "/path")
-                    .as_str()
-                    .ok_or_else(|| "coverage source has no path".to_owned())?
-                    .to_owned(),
                 lines_found: at(source, "/lines_found")
                     .as_u64()
                     .ok_or_else(|| "coverage source has no lines_found".to_owned())?,
                 lines_hit: at(source, "/lines_hit")
                     .as_u64()
                     .ok_or_else(|| "coverage source has no lines_hit".to_owned())?,
+                path: at(source, "/path")
+                    .as_str()
+                    .ok_or_else(|| "coverage source has no path".to_owned())?
+                    .to_owned(),
             })
         })
         .collect()
@@ -2256,7 +2256,7 @@ fn verify_probes(evidence: &Value, manifest: &Manifest) -> Result<(), String> {
 }
 
 fn check_compiler(name: &str, producer: &str, artifacts: &[Value]) -> Result<(), String> {
-    let mut signed = 0;
+    let mut signed = 0_usize;
     for artifact in artifacts {
         let found: Vec<&str> = at(artifact, "/producers")
             .as_array()
@@ -2343,26 +2343,25 @@ pub fn relocatable(head: &[u8]) -> bool {
         .is_none_or(|characteristics| characteristics & 0x1 == 0)
 }
 
-/// The Bazel binary `bazelisk --print_env` resolved: `BAZEL_REAL` when a wrapper is
+/// The Bazel binary `bazelisk --print_env` resolved: `BAZEL_REAL` when a wrapper is configured, otherwise the directory bazelisk puts first on the `PATH` it prints.
 ///
 /// # Errors
 ///
 /// Returns `Err` when the operation fails.
-/// configured, otherwise the directory bazelisk puts first on the `PATH` it prints.
 #[inline]
 pub fn bazel_real(stdout: &str) -> Result<PathBuf, String> {
-    let value = |key: &str| {
+    let lookup = |key: &str| {
         stdout.lines().find_map(|line| {
-            let (name, value) = line.trim_end().split_once('=')?;
-            Some(value)
-                .filter(|value| name.eq_ignore_ascii_case(key) && !value.is_empty())
+            let (name, found) = line.trim_end().split_once('=')?;
+            Some(found)
+                .filter(|found| name.eq_ignore_ascii_case(key) && !found.is_empty())
                 .map(str::to_owned)
         })
     };
-    if let Some(real) = value("BAZEL_REAL") {
+    if let Some(real) = lookup("BAZEL_REAL") {
         return Ok(PathBuf::from(real));
     }
-    value("PATH")
+    lookup("PATH")
         .and_then(|path| path.split(';').next().map(str::to_owned))
         .filter(|dir| !dir.is_empty())
         .map(|dir| Path::new(&dir).join(format!("bazel{EXE_SUFFIX}")))
@@ -2439,15 +2438,15 @@ pub fn consumer_build(text: &str, repo_name: &str) -> String {
         }
         out.push(line.replace("@rules_dx//", &format!("@{repo_name}//")));
     }
-    let mut text = String::new();
+    let mut joined = String::new();
     for line in out {
-        if line.is_empty() && (text.is_empty() || text.ends_with("\n\n")) {
+        if line.is_empty() && (joined.is_empty() || joined.ends_with("\n\n")) {
             continue;
         }
-        text.push_str(&line);
-        text.push('\n');
+        joined.push_str(&line);
+        joined.push('\n');
     }
-    format!("{}\n", text.trim_end())
+    format!("{}\n", joined.trim_end())
 }
 
 #[cfg(windows)]
@@ -2512,8 +2511,8 @@ fn run_init(manifest: &Manifest, workspace: &Path) -> Result<(), String> {
             args.push(id);
         }
     }
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let init = dx_testing::run(&manifest.dx, &args, &[])
+    let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let init = dx_testing::run(&manifest.dx, &arg_refs, &[])
         .map_err(|err| format!("cannot run dx init: {err}"))?;
     if !init.status.success() {
         return Err(format!("dx init failed: {}", init.combined()));
@@ -2530,13 +2529,13 @@ fn materialize_init(manifest: &Manifest, workspace: &Path, source: &Path) -> Res
     run_init(manifest, workspace)?;
     let snippet = fs::read_to_string(workspace.join("MODULE.bazel"))
         .map_err(|err| format!("dx init wrote no MODULE.bazel: {err}"))?;
-    let fragment = match &manifest.module_fragment {
+    let raw_fragment = match &manifest.module_fragment {
         Some(path) => fs::read_to_string(path)
             .map_err(|err| format!("cannot read {}: {err}", path.display()))?,
         None => String::new(),
     };
-    let fragment = without_license_tags(&fragment);
-    let module = compose_module(
+    let fragment = without_license_tags(&raw_fragment);
+    let composed = compose_module(
         &snippet,
         &manifest.module,
         &manifest.repo_name,
@@ -2546,9 +2545,9 @@ fn materialize_init(manifest: &Manifest, workspace: &Path, source: &Path) -> Res
     // A floor search resolves candidate versions: DX_CONSUMER_OVERRIDES=module=version,...
     let module = match env::var(dx_floor::OVERRIDES_ENV) {
         Ok(spec) if !spec.trim().is_empty() => {
-            dx_floor::apply_overrides(&module, &dx_floor::parse_pairs(&spec)?)?
+            dx_floor::apply_overrides(&composed, &dx_floor::parse_pairs(&spec)?)?
         }
-        _ => module,
+        _ => composed,
     };
     write(&workspace.join("MODULE.bazel"), &module)?;
     let _unused26 = write_user_patches(workspace, &APPLE_SUPPORT_SKIP)?;
@@ -2806,7 +2805,7 @@ fn local_rule_repo(
 #[inline]
 pub fn declares_local_rule(source: &str, rule: &str) -> bool {
     let mut name = rule.to_owned();
-    for _ in 0..8 {
+    for _ in 0_u8..8_u8 {
         let Some(value) = top_level_value(source, &name) else {
             return false;
         };
@@ -2840,9 +2839,9 @@ fn top_level_value<'a>(source: &'a str, name: &str) -> Option<&'a str> {
             .map(|after| after.trim_start_matches([' ', '\t']))
             .and_then(|after| after.strip_prefix('='))
             .filter(|value| !value.starts_with('='));
-        if let Some(value) = value {
+        if let Some(found) = value {
             return source
-                .get(end.saturating_sub(value.len())..)
+                .get(end.saturating_sub(found.len())..)
                 .map(str::trim_start);
         }
         start = end;
@@ -2913,19 +2912,18 @@ pub fn detected_windows_sh(output_base: &Path) -> Option<String> {
         })?
         .path();
     let build = fs::read_to_string(repo.join("BUILD")).ok()?;
-    let (_, rest) = build.split_once("name = \"windows_sh\"")?;
-    let (_, rest) = rest.split_once("path = ")?;
+    let (_, after_name) = build.split_once("name = \"windows_sh\"")?;
+    let (_, rest) = after_name.split_once("path = ")?;
     let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
     let value = rest.get(quote.len_utf8()..)?;
     Some(value.get(..value.find(quote)?)?.to_owned())
 }
 
-/// Fails when `rules_shell` gave the Windows sh toolchain no bash, or System32's bash.exe,
+/// Fails when `rules_shell` gave the Windows sh toolchain no bash, or System32's bash.exe, which is the WSL stub.
 ///
 /// # Errors
 ///
 /// Returns `Err` when the operation fails.
-/// which is the WSL stub.
 #[inline]
 pub fn check_windows_sh(detected: &str, system_root: &str) -> Result<(), String> {
     let normal = |path: &str| path.replace('\\', "/").to_lowercase();
@@ -3069,14 +3067,14 @@ fn preflight_error(outcome: &Outcome) -> String {
 /// Returns `Err` when the operation fails.
 #[inline]
 pub fn preflight(isolation: &Isolation) -> Result<(), String> {
-    let probe: &[&str] = if cfg!(windows) {
+    let argv: &[&str] = if cfg!(windows) {
         &["cmd.exe", "/c", "exit 0"]
     } else if cfg!(target_os = "macos") {
         &["/usr/bin/true"]
     } else {
         &["/bin/true"]
     };
-    let probe: Vec<String> = probe.iter().map(|arg| (*arg).to_owned()).collect();
+    let probe: Vec<String> = argv.iter().map(|arg| (*arg).to_owned()).collect();
     let outcome = capture(isolation.command(Net::Denied, &probe))?;
     if outcome.exit != 0 {
         return Err(preflight_error(&outcome));
@@ -3084,12 +3082,11 @@ pub fn preflight(isolation: &Isolation) -> Result<(), String> {
     Ok(())
 }
 
-/// Runs the Windows preflight, deny and bash checks as one script in one launch, since each
+/// Runs the Windows preflight, deny and bash checks as one script in one launch, since each launch logs a fresh account on. `script` must be in a granted directory.
 ///
 /// # Errors
 ///
 /// Returns `Err` when the operation fails.
-/// launch logs a fresh account on. `script` must be in a granted directory.
 #[inline]
 pub fn isolation_check(
     isolation: &Isolation,
@@ -3137,8 +3134,8 @@ pub fn qualify(manifest: Manifest, root: &Path, out: &Path) -> Value {
     });
     let mut session = None;
     let outcome = run_all(manifest, root, out, &mut evidence, &mut session);
-    if let Some(session) = session {
-        set(&mut evidence, "probes", json!(session.probes));
+    if let Some(finished) = session {
+        set(&mut evidence, "probes", json!(finished.probes));
     }
     match outcome {
         Ok(()) => set(&mut evidence, "result", json!("qualified")),
@@ -3216,7 +3213,7 @@ fn run_all(
     if cfg!(windows) && manifest.is_msvc() {
         isolation.denies.extend(windows_host_msvc_denies());
     }
-    let started = Instant::now();
+    let acl_started = Instant::now();
     let _acl_group = if cfg!(windows) {
         Some(AclGroup::setup(
             &mut isolation,
@@ -3226,10 +3223,13 @@ fn run_all(
     } else {
         None
     };
-    timeline(out, &format!("acl setup: {}s", started.elapsed().as_secs()));
+    timeline(
+        out,
+        &format!("acl setup: {}s", acl_started.elapsed().as_secs()),
+    );
     let ambient = ambient_tools(&host.tool_dirs, AMBIENT_TOOLS)
         .into_iter()
-        .find(|(_, path)| {
+        .find(|&(_, ref path)| {
             isolation.tools.contains(path)
                 || (cfg!(windows) && isolation.sdk_dirs.iter().any(|dir| covers(dir, path)))
         })
@@ -3291,7 +3291,7 @@ fn run_all(
             "acl_scope": isolation.group.as_ref().map(|_| "group"),
         }),
     );
-    let started = Instant::now();
+    let check_started = Instant::now();
     if cfg!(windows) {
         isolation_check(
             &isolation,
@@ -3306,7 +3306,7 @@ fn run_all(
         &format!(
             "isolation check ({} deny paths): {}s",
             isolation.denies.len(),
-            started.elapsed().as_secs()
+            check_started.elapsed().as_secs()
         ),
     );
     let workspace = root.join(&manifest.workspace_dir);
@@ -3328,24 +3328,24 @@ fn run_all(
         );
     }
     let session = slot.insert(Session {
-        manifest,
-        root: root.to_path_buf(),
-        workspace,
-        out: out.to_path_buf(),
-        source,
+        applets,
+        bash,
         bazel: bazelisk.clone(),
         bazelisk,
         bazelisk_home: root.join("bazelisk"),
         isolation,
+        manifest,
+        out: out.to_path_buf(),
         probes: Vec::new(),
-        bash,
-        applets,
+        root: root.to_path_buf(),
+        source,
+        workspace,
     });
     let clean_home = root.join("home");
     let planted_home = root.join("home-planted");
     fs::create_dir_all(&clean_home)
         .map_err(|err| format!("cannot create {}: {err}", clean_home.display()))?;
-    let started = Instant::now();
+    let materialize_started = Instant::now();
     materialize(
         &session.manifest,
         &session.workspace,
@@ -3384,7 +3384,7 @@ fn run_all(
     }
     timeline(
         out,
-        &format!("materialize: {}s", started.elapsed().as_secs()),
+        &format!("materialize: {}s", materialize_started.elapsed().as_secs()),
     );
     write(&planted_home.join(".bazelrc"), HOME_RC)?;
     let repos = root.join("repos");
@@ -3402,18 +3402,18 @@ fn run_all(
         let download_log = root.join("downloads.log");
         for (label, marker) in failures {
             let _unused29 = session.run(&Probe {
-                name: failure_probe_name(&label),
-                net: Net::Denied,
-                home: &clean_home,
-                output_root: &cold,
-                repos: &repos,
                 command: "build",
-                targets: vec![label],
+                expect: Expect::Fail(marker),
                 extra: vec![format!(
                     "--experimental_workspace_rules_log_file={}",
                     download_log.display()
                 )],
-                expect: Expect::Fail(marker),
+                home: &clean_home,
+                name: failure_probe_name(&label),
+                net: Net::Denied,
+                output_root: &cold,
+                repos: &repos,
+                targets: vec![label],
             })?;
         }
         let downloaded = record::downloads(&fs::read(&download_log).unwrap_or_default());
@@ -3422,25 +3422,25 @@ fn run_all(
     }
     if session.manifest.generate {
         let _unused30 = session.run_dx(&DxRun {
+            command: "generate",
+            home: &clean_home,
             name: "dx_generate",
             net: Net::Allowed,
-            command: "generate",
-            targets: &patterns,
-            home: &clean_home,
             output_root: &cold,
             repos: &repos,
+            targets: &patterns,
         })?;
     }
     let _unused31 = session.run(&Probe {
+        command: "build",
+        expect: Expect::Pass,
+        extra: vec!["--nobuild".to_owned()],
+        home: &clean_home,
         name: "fetch".to_owned(),
         net: Net::Allowed,
-        home: &clean_home,
         output_root: &cold,
         repos: &repos,
-        command: "build",
         targets: patterns.clone(),
-        extra: vec!["--nobuild".to_owned()],
-        expect: Expect::Pass,
     })?;
     if !coverage.is_empty() {
         let mut fetched = coverage.clone();
@@ -3449,19 +3449,19 @@ fn run_all(
             session.manifest.repo_name
         ));
         let _unused32 = session.run(&Probe {
-            name: "fetch_coverage".to_owned(),
-            net: Net::Allowed,
-            home: &clean_home,
-            output_root: &cold,
-            repos: &repos,
             command: "build",
-            targets: fetched,
+            expect: Expect::Pass,
             extra: vec![
                 "--nobuild".to_owned(),
                 "--collect_code_coverage".to_owned(),
                 "--combined_report=lcov".to_owned(),
             ],
-            expect: Expect::Pass,
+            home: &clean_home,
+            name: "fetch_coverage".to_owned(),
+            net: Net::Allowed,
+            output_root: &cold,
+            repos: &repos,
+            targets: fetched,
         })?;
     }
     let version = capture({
@@ -3489,35 +3489,35 @@ fn run_all(
     // repository cache with `fetch`, downloads disabled and the network denied, so it
     // also proves the repository cache alone is enough. Every later probe reuses `warm`.
     let _unused34 = session.run(&Probe {
-        name: "hermetic_test".to_owned(),
-        net: Net::Denied,
-        home: &clean_home,
-        output_root: &warm,
-        repos: &repos,
         command: "test",
-        targets: session.hermetic_test_targets(),
+        expect: Expect::Pass,
         extra: vec![
             "--repository_disable_download".to_owned(),
             "--test_output=errors".to_owned(),
         ],
-        expect: Expect::Pass,
+        home: &clean_home,
+        name: "hermetic_test".to_owned(),
+        net: Net::Denied,
+        output_root: &warm,
+        repos: &repos,
+        targets: session.hermetic_test_targets(),
     })?;
     // From a file: on Windows the run account's command line is capped at 1024 characters.
     let query = clean_home.join("artifacts.query");
     write(&query, &built_query(&patterns))?;
     let listed = session.run(&Probe {
-        name: "artifacts".to_owned(),
-        net: Net::Denied,
-        home: &clean_home,
-        output_root: &warm,
-        repos: &repos,
         command: "cquery",
-        targets: Vec::new(),
+        expect: Expect::Pass,
         extra: vec![
             "--output=files".to_owned(),
             format!("--query_file={}", query.display()),
         ],
-        expect: Expect::Pass,
+        home: &clean_home,
+        name: "artifacts".to_owned(),
+        net: Net::Denied,
+        output_root: &warm,
+        repos: &repos,
+        targets: Vec::new(),
     })?;
     let built = artifacts(&session.workspace, &listed.stdout)?;
     set(
@@ -3534,42 +3534,42 @@ fn run_all(
         ("home_config", home_marker),
     ] {
         let _unused35 = session.run(&Probe {
+            command: "build",
+            expect: Expect::Fail(marker.to_owned()),
+            extra: leak_flags(name),
+            home: &clean_home,
             name: name.to_owned(),
             net: Net::Denied,
-            home: &clean_home,
             output_root: &cold,
             repos: &repos,
-            command: "build",
             targets: leak(name),
-            extra: leak_flags(name),
-            expect: Expect::Fail(marker.to_owned()),
         })?;
     }
     let _unused36 = session.run(&Probe {
+        command: "build",
+        expect: Expect::Pass,
+        extra: Vec::new(),
+        home: &planted_home,
         name: "home_config_control".to_owned(),
         net: Net::Denied,
-        home: &planted_home,
         output_root: &cold,
         repos: &repos,
-        command: "build",
         targets: leak("home_config"),
-        extra: Vec::new(),
-        expect: Expect::Pass,
     })?;
     let refetch_log = root.join("refetch.log");
     let _unused37 = session.run(&Probe {
-        name: "no_refetch".to_owned(),
-        net: Net::Denied,
-        home: &clean_home,
-        output_root: &warm,
-        repos: &repos,
         command: "build",
-        targets: patterns.clone(),
+        expect: Expect::Pass,
         extra: vec![format!(
             "--experimental_workspace_rules_log_file={}",
             refetch_log.display()
         )],
-        expect: Expect::Pass,
+        home: &clean_home,
+        name: "no_refetch".to_owned(),
+        net: Net::Denied,
+        output_root: &warm,
+        repos: &repos,
+        targets: patterns.clone(),
     })?;
     let module = fs::read_to_string(session.workspace.join("MODULE.bazel")).unwrap_or_default();
     let mut refetched = refetch_candidates(
@@ -3584,15 +3584,15 @@ fn run_all(
             .collect();
         let rules_repos = root.join("refetch_rules_repos");
         let refetch_probe = |name: String, targets: Vec<String>| Probe {
+            command: "mod",
+            expect: Expect::Pass,
+            extra: vec!["--output=streamed_jsonproto".to_owned()],
+            home: &clean_home,
             name,
             net: Net::Allowed,
-            home: &clean_home,
             output_root: &cold,
             repos: &rules_repos,
-            command: "mod",
             targets,
-            extra: vec!["--output=streamed_jsonproto".to_owned()],
-            expect: Expect::Pass,
         };
         let fixed_len = session
             .bazel_tail(&refetch_probe(String::new(), vec!["show_repo".to_owned()]))
@@ -3619,18 +3619,18 @@ fn run_all(
     }
     if !coverage.is_empty() {
         let _unused38 = session.run(&Probe {
-            name: "coverage".to_owned(),
-            net: Net::Denied,
-            home: &clean_home,
-            output_root: &warm,
-            repos: &repos,
             command: "coverage",
-            targets: coverage,
+            expect: Expect::Pass,
             extra: vec![
                 "--combined_report=lcov".to_owned(),
                 "--test_output=errors".to_owned(),
             ],
-            expect: Expect::Pass,
+            home: &clean_home,
+            name: "coverage".to_owned(),
+            net: Net::Denied,
+            output_root: &warm,
+            repos: &repos,
+            targets: coverage,
         })?;
         let report_path = session
             .workspace
@@ -3660,8 +3660,8 @@ fn run_all(
             let detected = detected_windows_sh(&output_base);
             set(evidence, "sh_toolchain", json!(detected));
             let system_root = env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
-            if let Some(detected) = &detected {
-                check_windows_sh(detected, &system_root)?;
+            if let Some(found_sh) = detected.as_deref() {
+                check_windows_sh(found_sh, &system_root)?;
             }
         }
         let coverage_targets = session.manifest.coverage.clone();
@@ -3670,25 +3670,25 @@ fn run_all(
             ("dx_coverage", "coverage", &warm),
         ] {
             let _unused39 = session.run_dx(&DxRun {
+                command,
+                home: &clean_home,
                 name,
                 net: Net::Denied,
-                command,
-                targets: &coverage_targets,
-                home: &clean_home,
                 output_root: root,
                 repos: &repos,
+                targets: &coverage_targets,
             })?;
         }
     }
     if !session.manifest.lint_findings.is_empty() {
         let lint = session.run_dx(&DxRun {
+            command: "lint",
+            home: &clean_home,
             name: "dx_lint",
             net: Net::Denied,
-            command: "lint",
-            targets: &["//...".to_owned()],
-            home: &clean_home,
             output_root: &warm,
             repos: &repos,
+            targets: &["//...".to_owned()],
         })?;
         let counts = lint_counts(&lint.stdout);
         if lint.exit == 1 && counts.is_empty() {
@@ -3698,27 +3698,27 @@ fn run_all(
     }
     for (label, marker) in failures {
         let _unused40 = session.run(&Probe {
+            command: "build",
+            expect: Expect::Fail(marker),
+            extra: Vec::new(),
+            home: &clean_home,
             name: failure_probe_name(&label),
             net: Net::Denied,
-            home: &clean_home,
             output_root: &warm,
             repos: &repos,
-            command: "build",
             targets: vec![label],
-            extra: Vec::new(),
-            expect: Expect::Fail(marker),
         })?;
     }
     let _unused41 = session.run(&Probe {
+        command: "build",
+        expect: Expect::Fail(miss_marker(OS).to_owned()),
+        extra: Vec::new(),
+        home: &clean_home,
         name: "cache_miss".to_owned(),
         net: Net::Denied,
-        home: &clean_home,
         output_root: &miss,
         repos: &empty_repos,
-        command: "build",
         targets: patterns,
-        extra: Vec::new(),
-        expect: Expect::Fail(miss_marker(OS).to_owned()),
     })?;
     Ok(())
 }

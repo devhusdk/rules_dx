@@ -1,4 +1,4 @@
-use std::fmt;
+use core::fmt;
 
 use serde::Deserialize;
 
@@ -50,6 +50,7 @@ pub(crate) struct Statement {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// A failure reading or checking a provenance statement.
 pub enum ProvenanceError {
     StatementType,
     PredicateType,
@@ -73,7 +74,22 @@ impl fmt::Display for ProvenanceError {
     }
 }
 
-impl core::error::Error for ProvenanceError {}
+impl core::error::Error for ProvenanceError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        None
+    }
+}
 
 pub(crate) fn statement_error(
     statement: &Statement,
@@ -184,7 +200,7 @@ mod tests {
             statement.subject[0].digest.sha256 = digest.to_owned();
             let err = check(&statement, PROVENANCE_BUILDER_RELEASE).expect_err("subject");
             assert!(
-                matches!(err, ProvenanceError::Subject { digest: _, base: _ }),
+                matches!(err, ProvenanceError::Subject { .. }),
                 "{err:?}"
             );
             assert_eq!(
@@ -203,7 +219,7 @@ mod tests {
         ] {
             let err = check(&good(id), want).expect_err("builder");
             assert!(
-                matches!(err, ProvenanceError::Builder { id: _, detail: _ }),
+                matches!(err, ProvenanceError::Builder { .. }),
                 "{err:?}"
             );
             let err = err.to_string();

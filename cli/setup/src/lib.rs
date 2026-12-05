@@ -1,6 +1,8 @@
 //! Commits and reads the setup pair that selects the current environment and generated trees.
 #![deny(clippy::indexing_slicing, clippy::panic, clippy::string_slice)]
 
+extern crate alloc;
+
 pub mod prune;
 
 use core::time::Duration;
@@ -48,10 +50,10 @@ pub enum CommitError {
     /// Another process holds the setup lock.
     #[error("{}", busy_message(path, holder.as_deref()))]
     Busy {
-        /// Lock file that is held.
-        path: PathBuf,
         /// Description of the process that holds it.
         holder: Option<String>,
+        /// Lock file that is held.
+        path: PathBuf,
     },
     /// The current selection is not a valid setup record.
     #[error("invalid current selection: {reason}")]
@@ -307,14 +309,14 @@ fn expected_generated_target(pair: &SetupPair) -> String {
 
 fn map_lock_error(error: LockError) -> CommitError {
     match error {
-        LockError::Busy { path, holder } => CommitError::Busy { path, holder },
+        LockError::Busy { path, holder } => CommitError::Busy { holder, path },
         LockError::LockFailed { path, reason } => CommitError::LockFailed { path, reason },
     }
 }
 
 fn map_commit_error(error: StageError) -> CommitError {
     match error {
-        StageError::Foreign { path: _, reason } | StageError::Install { reason } => {
+        StageError::Foreign { reason, .. } | StageError::Install { reason } => {
             CommitError::Install { reason }
         }
     }
@@ -495,9 +497,9 @@ fn install_and_swap(
     let fresh = prior.is_none();
     publish_pointer_swap(&PointerSwap {
         current,
+        kind: PointerKind::Directory,
         stage,
         target: record_name.into(),
-        kind: PointerKind::Directory,
     })
     .map_err(map_commit_error)?;
     if fresh {
@@ -575,10 +577,10 @@ pub fn commit_prepared_with_timeout(
     let _lock = acquire_setup_commit_lock(&dx_dir, timeout)?;
     let current = read_current_pair(workspace_root)?;
     let PreparedSides {
-        prepared_environment,
-        prepared_generated,
         empty_environment,
         empty_generated,
+        prepared_environment,
+        prepared_generated,
     } = sides;
     let pair = resolve_pair(PairInputs {
         current,

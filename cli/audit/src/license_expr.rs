@@ -106,10 +106,11 @@ fn leaf_expr(req: &expression::ExpressionReq) -> LicenseExpr {
         Some(ref addition) => {
             let base = req.req.license.to_string();
             let exception = addition.to_string();
+            let text = format!("{base} WITH {exception}");
             LicenseExpr::With {
-                text: format!("{base} WITH {exception}"),
                 base: Box::new(LicenseExpr::Ident(base)),
                 exception,
+                text,
             }
         }
         None => LicenseExpr::Ident(req.req.license.to_string()),
@@ -181,6 +182,7 @@ fn merge_and(lhs: LicenseExpr, rhs: LicenseExpr) -> LicenseExpr {
 }
 
 /// Evaluate license.
+#[must_use]
 #[inline]
 pub fn evaluate_license(
     text: &str,
@@ -195,6 +197,7 @@ pub fn evaluate_license(
 }
 
 /// Evaluate.
+#[must_use]
 #[inline]
 pub fn evaluate(
     expr: &LicenseExpr,
@@ -237,7 +240,7 @@ pub fn evaluate(
         LicenseExpr::With {
             ref base,
             ref text,
-            exception: ref _exception,
+            ..
         } => {
             if approved(text) {
                 return TierOutcome::Allow;
@@ -253,7 +256,7 @@ pub fn evaluate(
 #[must_use]
 /// Fails in tier.
 #[inline]
-pub fn fails_in_tier(outcome: TierOutcome, tier: Tier) -> bool {
+pub const fn fails_in_tier(outcome: TierOutcome, tier: Tier) -> bool {
     match (outcome, tier) {
         (TierOutcome::Deny, _) | (TierOutcome::Review, Tier::Distributed) => true,
         (TierOutcome::Review, Tier::Internal) | (TierOutcome::Allow, _) => false,
@@ -289,7 +292,7 @@ mod tests {
     fn table(entries: &[(&str, IdClass)]) -> HashMap<String, IdClass> {
         entries
             .iter()
-            .map(|(id, class)| ((*id).to_owned(), *class))
+            .map(|&(id, class)| (id.to_owned(), class))
             .collect()
     }
 

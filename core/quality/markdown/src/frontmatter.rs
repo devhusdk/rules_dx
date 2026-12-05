@@ -4,9 +4,9 @@ use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};
 use super::check::{CheckOutcome, FindingKind, push_finding};
 
 pub(crate) struct Heading {
-    pub(crate) level: usize,
-    pub(crate) line: u32,
-    pub(crate) top_level: bool,
+    pub level: usize,
+    pub line: u32,
+    pub top_level: bool,
 }
 
 pub(crate) fn check_headings(headings: &[Heading], outcome: &mut CheckOutcome) {
@@ -77,12 +77,12 @@ pub(crate) fn headings(text: &str, starts: &[usize]) -> Vec<Heading> {
                 ));
             }
             Event::Text(t) | Event::Code(t) => {
-                if let Some((_, _, _, buf)) = open.as_mut() {
+                if let Some(&mut (_, _, _, ref mut buf)) = open.as_mut() {
                     buf.push_str(&t);
                 }
             }
             Event::SoftBreak | Event::HardBreak => {
-                if let Some((_, _, _, buf)) = open.as_mut() {
+                if let Some(&mut (_, _, _, ref mut buf)) = open.as_mut() {
                     buf.push(' ');
                 }
             }
@@ -124,9 +124,9 @@ pub(crate) fn line_of(starts: &[usize], offset: usize) -> u32 {
 }
 
 pub(crate) struct CodeRegion {
-    pub(crate) start_line: u32,
-    pub(crate) fence_info: Option<String>,
-    pub(crate) unclosed: bool,
+    pub start_line: u32,
+    pub fence_info: Option<String>,
+    pub unclosed: bool,
 }
 
 pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {

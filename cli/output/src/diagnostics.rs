@@ -1,10 +1,10 @@
-/// The default log filter.
 use core::fmt::Arguments;
 use core::sync::atomic::AtomicU8;
 use core::sync::atomic::Ordering;
 use std::env;
 use std::io;
 use std::io::Write;
+/// The default log filter.
 pub const DEFAULT_LOG_FILTER: &str = "warn";
 /// The verbose log filter.
 pub const VERBOSE_LOG_FILTER: &str = "info";
@@ -12,11 +12,11 @@ pub const VERBOSE_LOG_FILTER: &str = "info";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 /// The color mode.
 pub enum ColorMode {
+    /// The always case.
+    Always,
     #[default]
     /// The auto case.
     Auto,
-    /// The always case.
-    Always,
     /// The never case.
     Never,
 }
@@ -96,7 +96,7 @@ pub fn init_diagnostics(verbose: bool) {
 #[must_use]
 /// Implements colors allowed.
 #[inline]
-pub fn colors_allowed(no_color_present: bool, tty: bool) -> bool {
+pub const fn colors_allowed(no_color_present: bool, tty: bool) -> bool {
     colors_allowed_for(ColorMode::Auto, no_color_present, tty)
 }
 
@@ -156,6 +156,7 @@ pub fn truncate_line(line: &str, limit: usize) -> String {
     format!("{head}...")
 }
 
+#[must_use]
 /// Implements first diagnostic line.
 #[inline]
 pub fn first_diagnostic_line(bytes: &[u8], limit: usize, fallback: &str) -> String {
@@ -175,12 +176,13 @@ pub struct Excerpt {
     pub truncated: bool,
 }
 
+#[must_use]
 /// Implements diagnostic excerpt.
 #[inline]
 pub fn diagnostic_excerpt(bytes: &[u8], max_lines: usize, max_bytes: usize) -> Option<Excerpt> {
     const HEAD_AFTER: usize = 5;
-    let text = String::from_utf8_lossy(bytes);
-    let lines: Vec<&str> = text
+    let raw = String::from_utf8_lossy(bytes);
+    let lines: Vec<&str> = raw
         .lines()
         .map(str::trim_end)
         .filter(|line| !line.trim().is_empty())
@@ -212,12 +214,12 @@ pub fn diagnostic_excerpt(bytes: &[u8], max_lines: usize, max_bytes: usize) -> O
         ),
     };
     let gap = split.is_some();
-    let joined = |head: &[&str], tail: &[&str]| {
-        let mut all: Vec<&str> = head.to_vec();
-        if gap && !tail.is_empty() {
+    let joined = |leading: &[&str], trailing: &[&str]| {
+        let mut all: Vec<&str> = leading.to_vec();
+        if gap && !trailing.is_empty() {
             all.push("...");
         }
-        all.extend_from_slice(tail);
+        all.extend_from_slice(trailing);
         all.join("\n")
     };
     while tail.len() > usize::from(!gap) && joined(&head, &tail).len() > max_bytes {
@@ -258,6 +260,7 @@ pub fn write_stderr(err: &mut dyn Write, text: Arguments<'_>) {
 mod tests {
     use super::*;
     use std::env;
+    use std::fmt::Write as _;
     use std::fs;
     use std::io::Error;
     use std::io::ErrorKind;
@@ -278,11 +281,11 @@ mod tests {
     struct BrokenWriter;
 
     impl Write for BrokenWriter {
-        fn write(&mut self, _: &[u8]) -> Result<usize> {
+        fn flush(&mut self) -> Result<()> {
             Err(Error::other("closed"))
         }
 
-        fn flush(&mut self) -> Result<()> {
+        fn write(&mut self, _: &[u8]) -> Result<usize> {
             Err(Error::other("closed"))
         }
     }
@@ -290,7 +293,7 @@ mod tests {
     #[test]
     fn write_stderr_writes_the_text_unchanged() {
         let mut err = Vec::new();
-        write_stderr(&mut err, format_args!("dx: {} {}\n", "a", 1));
+        write_stderr(&mut err, format_args!("dx: {} {}\n", "a", 1_i32));
         assert_eq!(err, b"dx: a 1\n");
     }
 
@@ -302,8 +305,8 @@ mod tests {
     #[test]
     fn excerpt_keeps_the_first_error_and_the_tail() {
         let mut stderr = String::from("INFO: start\nERROR: boom\n");
-        for i in 0..50 {
-            stderr.push_str(&format!("line {i}\n"));
+        for i in 0_i32..50_i32 {
+            writeln!(stderr, "line {i}").expect("write");
         }
         let got = diagnostic_excerpt(stderr.as_bytes(), 20, 4096).expect("excerpt");
         let lines: Vec<&str> = got.text.lines().collect();
@@ -317,7 +320,10 @@ mod tests {
 
     #[test]
     fn excerpt_without_error_is_the_plain_tail() {
-        let stderr: String = (0..50).map(|i| format!("line {i}\n")).collect();
+        let mut stderr = String::new();
+        for i in 0_i32..50_i32 {
+            writeln!(stderr, "line {i}").expect("write");
+        }
         let got = diagnostic_excerpt(stderr.as_bytes(), 20, 4096).expect("excerpt");
         assert_eq!(got.text.lines().count(), 20);
         assert!(got.text.starts_with("line 30"));
@@ -327,7 +333,10 @@ mod tests {
 
     #[test]
     fn excerpt_error_near_the_tail_is_the_plain_tail() {
-        let mut stderr: String = (0..30).map(|i| format!("line {i}\n")).collect();
+        let mut stderr = String::new();
+        for i in 0_i32..30_i32 {
+            writeln!(stderr, "line {i}").expect("write");
+        }
         stderr.push_str("ERROR: late\nafter\n");
         let got = diagnostic_excerpt(stderr.as_bytes(), 20, 4096).expect("excerpt");
         assert_eq!(got.text.lines().count(), 20);
@@ -338,8 +347,8 @@ mod tests {
     #[test]
     fn excerpt_byte_cap_keeps_the_error_line() {
         let mut stderr = String::from("ERROR: boom\n");
-        for i in 0..50 {
-            stderr.push_str(&format!("line number {i}\n"));
+        for i in 0_i32..50_i32 {
+            writeln!(stderr, "line number {i}").expect("write");
         }
         let got = diagnostic_excerpt(stderr.as_bytes(), 20, 60).expect("excerpt");
         assert!(got.text.len() <= 60);
@@ -438,7 +447,7 @@ mod tests {
         assert_eq!(got, format!("{}...", "x".repeat(298)));
         assert!(got.len() <= 303, "bounded: {}", got.len());
 
-        let short = first_diagnostic_line(&vec![b'y'; 400], 300, "none");
+        let short = first_diagnostic_line(&[b'y'; 400], 300, "none");
         assert_eq!(short, format!("{}...", "y".repeat(300)));
         assert_eq!(first_diagnostic_line(b"tiny", 300, "none"), "tiny");
     }
@@ -452,10 +461,10 @@ mod tests {
             excerpt.text,
             "Loading: 0 packages loaded\nAnalyzing: target\nERROR: no such target '//pkg:zz'\nERROR: Evaluation of query failed"
         );
-        let excerpt = diagnostic_excerpt(stderr, 2, 4096).expect("excerpt");
-        assert!(excerpt.truncated);
+        let short_excerpt = diagnostic_excerpt(stderr, 2, 4096).expect("excerpt");
+        assert!(short_excerpt.truncated);
         assert_eq!(
-            excerpt.text,
+            short_excerpt.text,
             "ERROR: no such target '//pkg:zz'\nERROR: Evaluation of query failed"
         );
     }
@@ -467,10 +476,10 @@ mod tests {
         assert_eq!(excerpt.text, "ERROR: last");
         assert!(excerpt.truncated);
         let long = format!("ERROR: {}", "\u{20ac}".repeat(40));
-        let excerpt = diagnostic_excerpt(long.as_bytes(), 20, 50).expect("excerpt");
-        assert!(excerpt.truncated);
-        assert!(excerpt.text.len() <= 53, "{}", excerpt.text);
-        assert!(excerpt.text.ends_with("..."));
+        let long_excerpt = diagnostic_excerpt(long.as_bytes(), 20, 50).expect("excerpt");
+        assert!(long_excerpt.truncated);
+        assert!(long_excerpt.text.len() <= 53, "{}", long_excerpt.text);
+        assert!(long_excerpt.text.ends_with("..."));
     }
 
     #[test]
@@ -487,9 +496,9 @@ mod tests {
     fn diagnostics_init_filters_levels_and_follows_color_gate() {
         const ANSI: &str = "\x1b[";
         if let Ok(spec) = env::var("DX_OUTPUT_DIAG_CHILD") {
-            let (verbose, mode) = spec.split_once(':').expect("verbose:mode");
-            let verbose = verbose == "true";
-            let mode = ColorMode::parse(mode).expect("mode");
+            let (verbose_text, mode_text) = spec.split_once(':').expect("verbose:mode");
+            let verbose = verbose_text == "true";
+            let mode = ColorMode::parse(mode_text).expect("mode");
             init_diagnostics_with_color(verbose, mode);
             init_diagnostics(!verbose);
             tracing::debug!("dx-probe-debug");
@@ -505,7 +514,7 @@ mod tests {
                 let _unused4 = cmd.env_remove(key);
             }
             let _unused5 = cmd.env("DX_OUTPUT_DIAG_CHILD", spec);
-            for (k, v) in envs {
+            for &(k, v) in envs {
                 let _unused6 = cmd.env(k, v);
             }
             let output = cmd.output().expect("spawn diagnostics child");
@@ -607,16 +616,16 @@ mod tests {
     #[test]
     fn no_color_env_lookup_sees_empty_values() {
         if let Some(raw) = env::var_os("DX_OUTPUT_NO_COLOR_CHILD") {
-            let raw = raw.to_string_lossy().into_owned();
-            let (_, sentinel) = raw.split_once(':').expect("mode:path");
+            let text = raw.to_string_lossy().into_owned();
+            let (_, sentinel) = text.split_once(':').expect("mode:path");
             // SAFETY: this child runs only this test, so no other thread reads the environment.
-            unsafe { env::set_var("NO_COLOR", "") }
+            unsafe { env::set_var("NO_COLOR", ""); }
             assert!(!no_color_present(), "an empty NO_COLOR is ignored");
             // SAFETY: this child runs only this test, so no other thread reads the environment.
-            unsafe { env::set_var("NO_COLOR", "1") }
+            unsafe { env::set_var("NO_COLOR", "1"); }
             assert!(no_color_present(), "a non-empty NO_COLOR counts");
             // SAFETY: this child runs only this test, so no other thread reads the environment.
-            unsafe { env::remove_var("NO_COLOR") }
+            unsafe { env::remove_var("NO_COLOR"); }
             assert!(!no_color_present(), "removing NO_COLOR restores absence");
             fs::write(sentinel, b"ok").expect("sentinel");
             return;

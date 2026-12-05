@@ -14,19 +14,19 @@ struct EslintFile {
 
 #[derive(Debug, Deserialize)]
 struct EslintMessage {
-    #[serde(rename = "ruleId")]
-    rule_id: Option<String>,
-    fatal: Option<bool>,
-    severity: u64,
-    message: String,
-    #[serde(default)]
-    line: u64,
     #[serde(default)]
     column: u64,
-    #[serde(rename = "endLine")]
-    end_line: Option<u64>,
     #[serde(rename = "endColumn")]
     end_column: Option<u64>,
+    #[serde(rename = "endLine")]
+    end_line: Option<u64>,
+    fatal: Option<bool>,
+    #[serde(default)]
+    line: u64,
+    message: String,
+    #[serde(rename = "ruleId")]
+    rule_id: Option<String>,
+    severity: u64,
 }
 
 fn eslint_severity(tool: &'static str, severity: u64) -> Result<ToolSeverity, ParseError> {
@@ -34,8 +34,8 @@ fn eslint_severity(tool: &'static str, severity: u64) -> Result<ToolSeverity, Pa
         2 => Ok(ToolSeverity::Error),
         1 => Ok(ToolSeverity::Warning),
         _ => Err(ParseError::Shape {
-            tool,
             detail: format!("unknown severity: {severity}"),
+            tool,
         }),
     }
 }
@@ -77,15 +77,15 @@ fn parse_eslint_json(
 ) -> Result<Vec<FileFinding>, ParseError> {
     let reports: Vec<EslintFile> =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-            tool,
             detail: err.to_string(),
+            tool,
         })?;
     if require_every_file {
         for file in files {
             if !reports.iter().any(|report| report.file_path == *file) {
                 return Err(ParseError::Shape {
-                    tool,
                     detail: format!("no result for {file}"),
+                    tool,
                 });
             }
         }
@@ -96,8 +96,8 @@ fn parse_eslint_json(
         for message in &report.messages {
             if message.message.is_empty() {
                 return Err(ParseError::Shape {
-                    tool,
                     detail: "message with empty text".to_owned(),
+                    tool,
                 });
             }
             let rule_id = match (&message.rule_id, message.fatal) {
@@ -105,15 +105,15 @@ fn parse_eslint_json(
                 (Some(_) | None, _) if message.fatal == Some(true) => String::new(),
                 _ => {
                     return Err(ParseError::Shape {
-                        tool,
                         detail: format!("ignored file {:?}", report.file_path),
+                        tool,
                     });
                 }
             };
             if message.line < 1 || message.column < 1 {
                 return Err(ParseError::Shape {
-                    tool,
                     detail: format!("bad position {}:{}", message.line, message.column),
+                    tool,
                 });
             }
             let start = TextPosition {
@@ -124,8 +124,8 @@ fn parse_eslint_json(
                 (Some(line), Some(column)) => {
                     if line < 1 || column < 1 {
                         return Err(ParseError::Shape {
-                            tool,
                             detail: "bad end position".to_owned(),
+                            tool,
                         });
                     }
                     Some(TextPosition { line, column })
@@ -133,8 +133,8 @@ fn parse_eslint_json(
                 (None, None) => None,
                 _ => {
                     return Err(ParseError::Shape {
-                        tool,
                         detail: "partial end position".to_owned(),
+                        tool,
                     });
                 }
             };
@@ -156,8 +156,8 @@ fn parse_eslint_json(
     }
     if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool,
             detail: format!("exit {} with no messages", code_name(code)),
+            tool,
         });
     }
     Ok(findings)
@@ -190,16 +190,16 @@ mod tests {
                 .is_some()
         );
         let fatal_null = r#"[{"filePath":"/s/broken.js","messages":[{"ruleId":null,"fatal":true,"severity":2,"message":"Parsing error: Unexpected token","line":2,"column":1}],"errorCount":1}]"#;
-        let findings =
+        let fatal_findings =
             parse_eslint(fatal_null.as_bytes(), Some(1i32), &["/s/broken.js"]).expect("parsed");
-        assert_eq!(findings[0].finding.rule_id, "");
+        assert_eq!(fatal_findings[0].finding.rule_id, "");
         let ignored = r#"[{"filePath":"/s/a.js","messages":[{"ruleId":null,"fatal":false,"severity":1,"message":"File ignored because outside of base path.","line":1,"column":1}],"warningCount":1}]"#;
-        let err = parse_eslint(ignored.as_bytes(), Some(0i32), &["/s/a.js"]).expect_err("ignored");
-        assert!(err.to_string().contains("ignored file"));
+        let ignored_err = parse_eslint(ignored.as_bytes(), Some(0i32), &["/s/a.js"]).expect_err("ignored");
+        assert!(ignored_err.to_string().contains("ignored file"));
         let unmatched = r#"[{"filePath":"/s/App.vue","messages":[{"ruleId":null,"fatal":false,"severity":1,"message":"File ignored because no matching configuration was supplied."}],"warningCount":1}]"#;
-        let err =
+        let unmatched_err =
             parse_eslint(unmatched.as_bytes(), Some(0i32), &["/s/App.vue"]).expect_err("unmatched");
-        assert!(err.to_string().contains("ignored file"));
+        assert!(unmatched_err.to_string().contains("ignored file"));
         let bad_sev = ESLINT_DIRTY.replace("\"severity\":2", "\"severity\":3");
         assert!(
             parse_eslint(bad_sev.as_bytes(), Some(1i32), &["/s/dirty.js"])
@@ -207,9 +207,9 @@ mod tests {
                 .is_some()
         );
         let warning = ESLINT_DIRTY.replace("\"severity\":2", "\"severity\":1");
-        let findings =
+        let warning_findings =
             parse_eslint(warning.as_bytes(), Some(1i32), &["/s/dirty.js"]).expect("parsed");
-        assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
+        assert_eq!(warning_findings[0].finding.severity, ToolSeverity::Warning);
         let empty_message = ESLINT_DIRTY.replace(
             "\"message\":\"'unusedVar' is assigned a value but never used.\"",
             "\"message\":\"\"",
@@ -255,9 +255,11 @@ mod tests {
         let placed = crate::place_finding(&findings[0].finding, "a.js", source).expect("placed");
         assert_eq!((placed.start_byte, placed.end_byte), (Some(18), Some(25)));
         let at_end = r#"[{"filePath":"/s/a.js","messages":[{"ruleId":"no-undef","severity":2,"message":"m","line":1,"column":17,"endLine":1,"endColumn":27}]}]"#;
-        let findings = parse_eslint(at_end.as_bytes(), Some(1i32), &["/s/a.js"]).expect("parsed");
-        let placed = crate::place_finding(&findings[0].finding, "a.js", source).expect("placed");
-        assert_eq!(placed.end_byte, Some(28));
+        let at_end_findings =
+            parse_eslint(at_end.as_bytes(), Some(1i32), &["/s/a.js"]).expect("parsed");
+        let at_end_placed =
+            crate::place_finding(&at_end_findings[0].finding, "a.js", source).expect("placed");
+        assert_eq!(at_end_placed.end_byte, Some(28));
     }
 
     const GRAPHQL_DIRTY: &str = r#"[{"filePath":"/s/api/query.graphql","messages":[{"ruleId":"@graphql-eslint/fields-on-correct-type","severity":2,"message":"Cannot query field \"email\" on type \"User\".","line":3,"column":5,"endLine":3,"endColumn":10}],"errorCount":1,"warningCount":0}]"#;

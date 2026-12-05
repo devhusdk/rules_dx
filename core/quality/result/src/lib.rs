@@ -1,11 +1,13 @@
 //! The result crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
+use alloc::collections::BTreeSet;
 use clap as _;
 use core::fmt::Debug;
 use dx_path::proto_validate;
 use prost as _;
-use std::collections::BTreeSet;
 use tracing as _;
 
 /// The build deps module.
@@ -31,46 +33,6 @@ pub fn digest(bytes: &[u8]) -> [u8; 32] {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 /// The error.
 pub enum Error {
-    #[error("cannot decode quality result: {0}")]
-    /// The decode case.
-    Decode(String),
-    #[error("empty producer: want a non-empty tool identity")]
-    /// The empty producer case.
-    EmptyProducer,
-    #[error("invalid capability: want a known capability")]
-    /// The invalid capability case.
-    InvalidCapability,
-    #[error("invalid convergence: want a known convergence state")]
-    /// The invalid convergence case.
-    InvalidConvergence,
-    #[error("too many completed rounds ({found}): want at most {max}", max = MAX_COMPLETED_ROUNDS)]
-    /// The too many rounds.
-    TooManyRounds { found: u32 },
-    #[error("empty stages: want at least one stage")]
-    /// The empty stages case.
-    EmptyStages,
-    #[error("empty tool id at stage {stage}: want a non-empty tool identity")]
-    /// The empty stage tool id.
-    EmptyStageToolId { stage: usize },
-    #[error("empty classes at stage {stage}: want at least one file class")]
-    /// The empty stage classes.
-    EmptyStageClasses { stage: usize },
-    #[error("empty sources at stage {stage}: want at least one source")]
-    /// The empty stage sources.
-    EmptyStageSources { stage: usize },
-    #[error("invalid path at {at} {path:?}: {reason}")]
-    /// The bad path case.
-    BadPath {
-        /// The at.
-        at: String,
-        /// The path.
-        path: String,
-        /// The reason.
-        reason: &'static str,
-    },
-    #[error("duplicate snapshot path {path:?}")]
-    /// The duplicate snapshot path.
-    DuplicateSnapshotPath { path: String },
     #[error("invalid digest length at {at} {path:?}: found {found} bytes, want {len}", len = DIGEST_LEN)]
     /// The bad digest len case.
     BadDigestLen {
@@ -81,56 +43,168 @@ pub enum Error {
         /// The found.
         found: usize,
     },
-    #[error("invalid severity at diagnostic[{index}]: want info, warning, or error")]
-    /// The bad severity.
-    BadSeverity { index: usize },
-    #[error("empty message at diagnostic[{index}]: want a non-empty message")]
-    /// The empty diagnostic message.
-    EmptyDiagnosticMessage { index: usize },
-    #[error("empty tool id at diagnostic[{index}]: want a non-empty tool identity")]
-    /// The empty diagnostic tool id.
-    EmptyDiagnosticToolId { index: usize },
-    #[error("range without path at diagnostic[{index}]: ranges require a path")]
-    /// The range without path.
-    RangeWithoutPath { index: usize },
-    #[error("build dependency with path at diagnostic[{index}]: the CLI sets the path")]
-    /// The build dep with path.
-    BuildDepWithPath { index: usize },
-    #[error("missing range at diagnostic[{index}]: path diagnostics require a byte range")]
-    /// The missing range.
-    MissingRange { index: usize },
-    #[error("inverted range at diagnostic[{index}]: start must not exceed end")]
-    /// The inverted range.
-    InvertedRange { index: usize },
-    #[error("empty role at diagnostic[{index}].related[{item}]: want a non-empty role")]
-    /// The empty related role.
-    EmptyRelatedRole { index: usize, item: usize },
+    #[error("invalid path at {at} {path:?}: {reason}")]
+    /// The bad path case.
+    BadPath {
+        /// The at.
+        at: String,
+        /// The path.
+        path: String,
+        /// The reason.
+        reason: &'static str,
+    },
     #[error(
         "invalid location at diagnostic[{index}].related[{item}]: want a path with an ordered range, or neither"
     )]
     /// The bad related location.
-    BadRelatedLocation { index: usize, item: usize },
-    #[error("empty edits for {path:?}: want at least one edit")]
-    /// The empty edits.
-    EmptyEdits { path: String },
-    #[error("no-op edit at {path:?}[{index}]: replacement is identical")]
-    /// The noop edit.
-    NoopEdit { path: String, index: usize },
-    #[error("inverted edit at {path:?}[{index}]: start must not exceed end")]
-    /// The inverted edit.
-    InvertedEdit { path: String, index: usize },
-    #[error("invalid UTF-8 replacement at {path:?}[{index}]")]
-    /// The invalid utf8 replacement.
-    InvalidUtf8Replacement { path: String, index: usize },
-    #[error("unordered edit at {path:?}[{index}]: edits must be ordered and non-overlapping")]
-    /// The edit order.
-    EditOrder { path: String, index: usize },
+    BadRelatedLocation {
+        /// The diagnostic index.
+        index: usize,
+        /// The related index.
+        item: usize,
+    },
+    #[error("invalid severity at diagnostic[{index}]: want info, warning, or error")]
+    /// The bad severity.
+    BadSeverity {
+        /// The diagnostic index.
+        index: usize,
+    },
+    #[error("build dependency with path at diagnostic[{index}]: the CLI sets the path")]
+    /// The build dep with path.
+    BuildDepWithPath {
+        /// The diagnostic index.
+        index: usize,
+    },
+    #[error("cannot decode quality result: {0}")]
+    /// The decode case.
+    Decode(String),
     #[error("duplicate replacements path {path:?}")]
     /// The duplicate replacements path.
-    DuplicateReplacementsPath { path: String },
+    DuplicateReplacementsPath {
+        /// The path.
+        path: String,
+    },
+    #[error("duplicate snapshot path {path:?}")]
+    /// The duplicate snapshot path.
+    DuplicateSnapshotPath {
+        /// The path.
+        path: String,
+    },
+    #[error("unordered edit at {path:?}[{index}]: edits must be ordered and non-overlapping")]
+    /// The edit order.
+    EditOrder {
+        /// The path.
+        path: String,
+        /// The edit index.
+        index: usize,
+    },
+    #[error("empty message at diagnostic[{index}]: want a non-empty message")]
+    /// The empty diagnostic message.
+    EmptyDiagnosticMessage {
+        /// The diagnostic index.
+        index: usize,
+    },
+    #[error("empty tool id at diagnostic[{index}]: want a non-empty tool identity")]
+    /// The empty diagnostic tool id.
+    EmptyDiagnosticToolId {
+        /// The diagnostic index.
+        index: usize,
+    },
+    #[error("empty edits for {path:?}: want at least one edit")]
+    /// The empty edits.
+    EmptyEdits {
+        /// The path.
+        path: String,
+    },
+    #[error("empty producer: want a non-empty tool identity")]
+    /// The empty producer case.
+    EmptyProducer,
+    #[error("empty role at diagnostic[{index}].related[{item}]: want a non-empty role")]
+    /// The empty related role.
+    EmptyRelatedRole {
+        /// The diagnostic index.
+        index: usize,
+        /// The related index.
+        item: usize,
+    },
+    #[error("empty classes at stage {stage}: want at least one file class")]
+    /// The empty stage classes.
+    EmptyStageClasses {
+        /// The stage index.
+        stage: usize,
+    },
+    #[error("empty sources at stage {stage}: want at least one source")]
+    /// The empty stage sources.
+    EmptyStageSources {
+        /// The stage index.
+        stage: usize,
+    },
+    #[error("empty tool id at stage {stage}: want a non-empty tool identity")]
+    /// The empty stage tool id.
+    EmptyStageToolId {
+        /// The stage index.
+        stage: usize,
+    },
+    #[error("empty stages: want at least one stage")]
+    /// The empty stages case.
+    EmptyStages,
+    #[error("invalid capability: want a known capability")]
+    /// The invalid capability case.
+    InvalidCapability,
+    #[error("invalid convergence: want a known convergence state")]
+    /// The invalid convergence case.
+    InvalidConvergence,
+    #[error("invalid UTF-8 replacement at {path:?}[{index}]")]
+    /// The invalid utf8 replacement.
+    InvalidUtf8Replacement {
+        /// The path.
+        path: String,
+        /// The edit index.
+        index: usize,
+    },
+    #[error("inverted edit at {path:?}[{index}]: start must not exceed end")]
+    /// The inverted edit.
+    InvertedEdit {
+        /// The path.
+        path: String,
+        /// The edit index.
+        index: usize,
+    },
+    #[error("inverted range at diagnostic[{index}]: start must not exceed end")]
+    /// The inverted range.
+    InvertedRange {
+        /// The diagnostic index.
+        index: usize,
+    },
+    #[error("missing range at diagnostic[{index}]: path diagnostics require a byte range")]
+    /// The missing range.
+    MissingRange {
+        /// The diagnostic index.
+        index: usize,
+    },
+    #[error("no-op edit at {path:?}[{index}]: replacement is identical")]
+    /// The noop edit.
+    NoopEdit {
+        /// The path.
+        path: String,
+        /// The edit index.
+        index: usize,
+    },
+    #[error("range without path at diagnostic[{index}]: ranges require a path")]
+    /// The range without path.
+    RangeWithoutPath {
+        /// The diagnostic index.
+        index: usize,
+    },
     #[error("replacements without a stable terminal snapshot")]
     /// The replacements without stability case.
     ReplacementsWithoutStability,
+    #[error("too many completed rounds ({found}): want at most {max}", max = MAX_COMPLETED_ROUNDS)]
+    /// The too many rounds.
+    TooManyRounds {
+        /// The found rounds.
+        found: u32,
+    },
 }
 
 fn check_path(at: &str, path: &str) -> Result<(), Error> {
@@ -188,10 +262,11 @@ fn check_snapshot(snapshot: &FileSnapshot, at: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn check_unique_paths(
-    paths: impl Iterator<Item = String>,
-    duplicate: impl Fn(String) -> Error,
-) -> Result<(), Error> {
+fn check_unique_paths<I, F>(paths: I, duplicate: F) -> Result<(), Error>
+where
+    I: Iterator<Item = String>,
+    F: Fn(String) -> Error,
+{
     let mut seen = BTreeSet::new();
     for path in paths {
         proto_validate::check_unique_insert(&mut seen, path, |existing| {
@@ -484,7 +559,7 @@ mod tests {
 
     #[test]
     fn digest_empty_matches_official_vector() {
-        let expected = [
+        let expected: [u8; 32] = [
             0xaf, 0x13, 0x49, 0xb9, 0xf5, 0xf9, 0xa1, 0xa6, 0xa0, 0x40, 0x4d, 0xea, 0x36, 0xdc,
             0xc9, 0x49, 0x9b, 0xcb, 0x25, 0xc9, 0xad, 0xc1, 0x12, 0xb7, 0xcc, 0x9a, 0x93, 0xca,
             0xe4, 0x1f, 0x32, 0x62,
@@ -566,7 +641,7 @@ mod tests {
                 reason: "path must be workspace-relative, not absolute",
             })
         );
-        let mut result = sample();
+        result = sample();
         result.stages[0].source_paths = vec!["a/./../b".to_owned()];
         assert_eq!(
             validate(&result),
@@ -601,7 +676,7 @@ mod tests {
         }];
         assert_eq!(validate(&result), Err(Error::BadSeverity { index: 0 }));
 
-        let mut result = sample();
+        result = sample();
         result.terminal_diagnostics = vec![Diagnostic {
             severity: Severity::Error as i32,
             start_byte: Some(0),
@@ -609,7 +684,7 @@ mod tests {
         }];
         assert!(validate(&result).is_err());
 
-        let mut result = sample();
+        result = sample();
         result.terminal_diagnostics = vec![Diagnostic {
             severity: Severity::Error as i32,
             message: "m".to_owned(),
@@ -645,7 +720,7 @@ mod tests {
             })
         );
 
-        let mut result = sample();
+        result = sample();
         result.replacements[0].edits = vec![
             Edit {
                 start_byte: 0,
@@ -660,7 +735,7 @@ mod tests {
         ];
         assert!(validate(&result).is_err());
 
-        let mut result = sample();
+        result = sample();
         result.replacements[0].edits = vec![Edit {
             start_byte: 1,
             end_byte: 1,
@@ -674,7 +749,7 @@ mod tests {
             })
         );
 
-        let mut result = sample();
+        result = sample();
         result.replacements[0].edits = vec![Edit {
             start_byte: 0,
             end_byte: 1,
@@ -688,7 +763,7 @@ mod tests {
             })
         );
 
-        let mut result = sample();
+        result = sample();
         result.replacements[0].edits = vec![
             Edit {
                 start_byte: 0,
@@ -710,7 +785,7 @@ mod tests {
         result.convergence = Convergence::IterationLimit as i32;
         assert_eq!(validate(&result), Err(Error::ReplacementsWithoutStability));
 
-        let mut result = sample();
+        result = sample();
         result.convergence = Convergence::IterationLimit as i32;
         result.replacements = vec![];
         validate(&result).expect("expected success");
@@ -722,15 +797,15 @@ mod tests {
         result.producer.clear();
         assert_eq!(validate(&result), Err(Error::EmptyProducer));
 
-        let mut result = sample();
+        result = sample();
         result.capability = Capability::Unspecified as i32;
         assert_eq!(validate(&result), Err(Error::InvalidCapability));
 
-        let mut result = sample();
+        result = sample();
         result.convergence = Convergence::Unspecified as i32;
         assert_eq!(validate(&result), Err(Error::InvalidConvergence));
 
-        let mut result = sample();
+        result = sample();
         result.completed_rounds = MAX_COMPLETED_ROUNDS + 1;
         assert_eq!(
             validate(&result),
@@ -739,7 +814,7 @@ mod tests {
             })
         );
 
-        let mut result = sample();
+        result = sample();
         result.stages = vec![];
         assert_eq!(validate(&result), Err(Error::EmptyStages));
     }
@@ -750,19 +825,19 @@ mod tests {
         result.capability = 6;
         assert_eq!(validate(&result), Err(Error::InvalidCapability));
 
-        let mut result = sample();
+        result = sample();
         result.capability = Capability::Unused as i32;
         assert_eq!(validate(&result), Ok(()));
 
-        let mut result = sample();
+        result = sample();
         result.convergence = 4;
         assert_eq!(validate(&result), Err(Error::InvalidConvergence));
 
-        let mut result = sample();
+        result = sample();
         result.initial_diagnostics[0].severity = 7;
         assert_eq!(validate(&result), Err(Error::BadSeverity { index: 0 }));
 
-        let mut result = sample();
+        result = sample();
         result.terminal_diagnostics = vec![Diagnostic {
             severity: 4,
             message: "m".to_owned(),
@@ -778,14 +853,14 @@ mod tests {
         result.stages[0].tool_id.clear();
         assert_eq!(validate(&result), Err(Error::EmptyStageToolId { stage: 0 }));
 
-        let mut result = sample();
+        result = sample();
         result.stages[0].class_ids = vec![];
         assert_eq!(
             validate(&result),
             Err(Error::EmptyStageClasses { stage: 0 })
         );
 
-        let mut result = sample();
+        result = sample();
         result.stages[0].source_paths = vec![];
         assert_eq!(
             validate(&result),
@@ -808,35 +883,35 @@ mod tests {
         result.terminal_diagnostics = vec![diagnostic];
         assert_eq!(validate(&result), Err(Error::RangeWithoutPath { index: 0 }));
 
-        let mut result = sample();
+        result = sample();
         result.terminal_diagnostics = vec![valid()];
         validate(&result).expect("expected success");
 
-        let mut diagnostic = valid();
+        diagnostic = valid();
         diagnostic.build_dep = Some(proto::BuildDep::default());
-        let mut result = sample();
+        result = sample();
         result.terminal_diagnostics = vec![diagnostic.clone()];
         validate(&result).expect("expected success");
         diagnostic.path = "p/BUILD.bazel".to_owned();
         diagnostic.start_byte = Some(0);
         diagnostic.end_byte = Some(1);
-        let mut result = sample();
+        result = sample();
         result.terminal_diagnostics = vec![diagnostic];
         assert_eq!(validate(&result), Err(Error::BuildDepWithPath { index: 0 }));
 
-        let mut diagnostic = valid();
+        diagnostic = valid();
         diagnostic.tool_id.clear();
-        let mut result = sample();
+        result = sample();
         result.terminal_diagnostics = vec![diagnostic];
         assert_eq!(
             validate(&result),
             Err(Error::EmptyDiagnosticToolId { index: 0 })
         );
 
-        let mut diagnostic = valid();
+        diagnostic = valid();
         diagnostic.path = "src/lib.rs".to_owned();
         diagnostic.start_byte = Some(0);
-        let mut result = sample();
+        result = sample();
         result.terminal_diagnostics = vec![diagnostic];
         assert_eq!(validate(&result), Err(Error::MissingRange { index: 0 }));
     }
@@ -854,7 +929,7 @@ mod tests {
             })
         );
 
-        let mut result = sample();
+        result = sample();
         result.replacements[0].edits = vec![];
         assert_eq!(
             validate(&result),
@@ -863,7 +938,7 @@ mod tests {
             })
         );
 
-        let mut result = sample();
+        result = sample();
         result.replacements[0].edits = vec![Edit {
             start_byte: 2,
             end_byte: 1,
@@ -877,7 +952,7 @@ mod tests {
             })
         );
 
-        let mut result = sample();
+        result = sample();
         result.replacements.push(result.replacements[0].clone());
         assert_eq!(
             validate(&result),
@@ -900,7 +975,7 @@ mod tests {
             })
         );
 
-        let mut result = sample();
+        result = sample();
         result
             .terminal_snapshot
             .push(result.terminal_snapshot[0].clone());
@@ -983,11 +1058,7 @@ mod tests {
                 path: "/abs".to_owned(),
                 ..located
             }),
-            Err(Error::BadPath {
-                at: _,
-                path: _,
-                reason: _
-            })
+            Err(Error::BadPath { .. })
         ));
     }
 }

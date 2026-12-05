@@ -52,13 +52,14 @@ pub(crate) fn rewrite_paths(report: &str, root: &Path) -> String {
     report
         .split_inclusive('\n')
         .map(|line| {
-            match line
-                .strip_prefix("SF:")
-                .and_then(|path| Some((path.trim_end(), path.strip_prefix(path.trim_end())?)))
-            {
-                Some((path, end)) => format!("SF:{}{end}", source_path(path, &prefix)),
-                None => line.to_owned(),
-            }
+            line.strip_prefix("SF:").map_or_else(
+                || line.to_owned(),
+                |path| {
+                    let trimmed = path.trim_end();
+                    let end = path.get(trimmed.len()..).unwrap_or_default();
+                    format!("SF:{}{end}", source_path(trimmed, &prefix))
+                },
+            )
         })
         .collect()
 }

@@ -8,7 +8,7 @@ use std::process;
 use std::time::SystemTime;
 
 /// Default limit.
-pub const DEFAULT_LIMIT: u64 = 6 << 30;
+pub const DEFAULT_LIMIT: u64 = 6 << 30_i32;
 /// Trash.
 pub const TRASH: &str = "_trash";
 const LOCK: &str = ".lock";
@@ -152,13 +152,16 @@ fn read_record(path: &Path) -> Option<Held> {
     let since =
         SystemTime::UNIX_EPOCH.checked_add(Duration::from_nanos(lines.next()?.parse().ok()?))?;
     let mut next = || lines.next().map(PathBuf::from);
+    let install = next()?;
+    let downloads = next()?;
+    let fetched = next()?;
     Some(Held {
-        since,
         holds: Holds {
-            install: next()?,
-            downloads: next()?,
-            fetched: next()?,
+            downloads,
+            fetched,
+            install,
         },
+        since,
     })
 }
 
@@ -317,9 +320,9 @@ mod tests {
     fn holds(root: &Path, install: &str, bucket: &str) -> Holds {
         let bucket_dir = root.join(bucket);
         Holds {
-            install: root.join("install").join(install),
             downloads: bucket_dir.join("repository-cache"),
             fetched: bucket_dir.join("repo-contents"),
+            install: root.join("install").join(install),
         }
     }
 

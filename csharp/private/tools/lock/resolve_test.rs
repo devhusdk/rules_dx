@@ -205,8 +205,8 @@ NUGET
             found.get("net10.0").map(Vec::as_slice),
             Some(
                 [Tool {
-                    name: "tool".to_owned(),
                     entrypoint: "Tool.dll".to_owned(),
+                    name: "tool".to_owned(),
                     runner: "dotnet".to_owned(),
                 }]
                 .as_slice()

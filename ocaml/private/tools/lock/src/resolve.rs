@@ -43,15 +43,139 @@ enum Kind {
     Word,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct Token {
-    kind: Kind,
-    text: String,
+/// Resolves opam packages from a repository checkout.
+pub struct Opam<'src> {
+    download: &'src dyn Download,
+    repository: &'src str,
 }
 
-impl Token {
-    const fn new(kind: Kind, text: String) -> Self {
-        Self { kind, text }
+impl fmt::Debug for Opam<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Opam")
+            .field("repository", &self.repository)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'src> Opam<'src> {
+    /// Builds a resolver that downloads opam files under `repository`.
+    #[must_use]
+    #[inline]
+    pub const fn new(repository: &'src str, download: &'src dyn Download) -> Self {
+        Self {
+            download,
+            repository,
+        }
+    }
+
+    fn opam_file(&self, name: &str, version: &str) -> Result<String, Error> {
+        let url = format!("{}/{name}/{name}.{version}/opam", self.repository);
+        let bytes = self
+            .download
+            .bytes(&url)
+            .map_err(|error| Error::new(format!("{url}: {error}")))?;
+        String::from_utf8(bytes).map_err(|error| Error::new(format!("{url} is not UTF-8: {error}")))
+    }
+
+    /// Builds the packages for the pinned versions.
+    ///
+    /// # Errors
+    ///
+    /// Fails when an opam file cannot be read or has no usable url section.
+    #[inline]
+    pub fn packages(&self, pins: &BTreeMap<String, String>) -> Result<Vec<Package>, Error> {
+        let mut out = Vec::new();
+        for (name, version) in pins {
+            if is_toolchain_package(name) {
+                continue;
+            }
+            let text = self.opam_file(name, version)?;
+            let source = parse_url(&text)
+                .map_err(|error| Error::new(format!("{name} {version} {error}")))?;
+            let mut deps = BTreeSet::new();
+            let mut unpinned = BTreeSet::new();
+            for dep in parse_depend_names(&text)? {
+                if is_toolchain_package(&dep) || dep == *name {
+                    continue;
+                }
+                let _inserted = if pins.contains_key(&dep) {
+                    deps.insert(dep)
+                } else {
+                    unpinned.insert(dep)
+                };
+            }
+            let mut extra = BTreeMap::new();
+            if !unpinned.is_empty() {
+                let _previous = extra.insert(UNPINNED.to_owned(), serde_json::json!(unpinned));
+            }
+            out.push(Package {
+                archives: vec![Archive {
+                    sha256: source.sha256,
+                    strip_prefix: format!("{name}-{version}"),
+                    urls: vec![source.src],
+                    ..Archive::default()
+                }],
+                deps: deps.into_iter().collect(),
+                extra,
+                name: name.clone(),
+                provides: vec![library(name)],
+                version: version.clone(),
+                ..Package::default()
+            });
+        }
+        Ok(out)
+    }
+
+    /// Builds the lock spec for an opam hub.
+    #[must_use]
+    #[inline]
+    pub fn spec(hub: &dx_families::Hub) -> Spec {
+        Spec {
+            ecosystem: hub.ecosystem.clone(),
+            manifest: vec![hub.manifest.clone()],
+            state: hub.state.iter().cloned().collect(),
+        }
+    }
+}
+
+impl Resolver for Opam<'_> {
+    fn resolve(&self, scratch: &Scratch, _old: Option<&Lock>) -> Result<Resolution, Error> {
+        let mut names: Vec<String> = fs::read_dir(scratch.set())
+            .map_err(|error| Error::new(error.to_string()))?
+            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .filter(|name| name.ends_with(LOCKED))
+            .collect();
+        names.sort();
+        if names.is_empty() {
+            return Err(Error::new(format!(
+                "the set has no {LOCKED} file; run opam lock"
+            )));
+        }
+        let mut pins = BTreeMap::new();
+        for name in &names {
+            let text = fs::read_to_string(scratch.set().join(name))
+                .map_err(|error| Error::new(format!("{name}: {error}")))?;
+            for (package, version) in
+                parse_locked(&text).map_err(|error| Error::new(format!("{name} {error}")))?
+            {
+                if let Some(other) = pins.insert(package.clone(), version.clone())
+                    && other != version
+                {
+                    return Err(Error::new(format!(
+                        "{package} is pinned at {other} and {version}"
+                    )));
+                }
+            }
+        }
+        Ok(Resolution {
+            groups: BTreeMap::new(),
+            packages: self.packages(&pins)?,
+        })
+    }
+
+    fn sources(&self) -> Vec<String> {
+        Vec::new()
     }
 }
 
@@ -63,6 +187,18 @@ pub struct Source {
     pub sha256: String,
     /// The https archive url.
     pub src: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Token {
+    kind: Kind,
+    text: String,
+}
+
+impl Token {
+    const fn new(kind: Kind, text: String) -> Self {
+        Self { kind, text }
+    }
 }
 
 fn is_toolchain_package(name: &str) -> bool {
@@ -317,142 +453,6 @@ pub fn parse_url(text: &str) -> Result<Source, Error> {
         .find_map(|token| token.text.strip_prefix("sha256=").map(str::to_owned))
         .unwrap_or_default();
     Ok(Source { sha256, src })
-}
-
-/// Resolves opam packages from a repository checkout.
-pub struct Opam<'src> {
-    download: &'src dyn Download,
-    repository: &'src str,
-}
-
-impl fmt::Debug for Opam<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Opam")
-            .field("repository", &self.repository)
-            .finish_non_exhaustive()
-    }
-}
-
-impl<'src> Opam<'src> {
-    /// Builds a resolver that downloads opam files under `repository`.
-    #[must_use]
-    #[inline]
-    pub const fn new(repository: &'src str, download: &'src dyn Download) -> Self {
-        Self {
-            download,
-            repository,
-        }
-    }
-
-    fn opam_file(&self, name: &str, version: &str) -> Result<String, Error> {
-        let url = format!("{}/{name}/{name}.{version}/opam", self.repository);
-        let bytes = self
-            .download
-            .bytes(&url)
-            .map_err(|error| Error::new(format!("{url}: {error}")))?;
-        String::from_utf8(bytes).map_err(|error| Error::new(format!("{url} is not UTF-8: {error}")))
-    }
-
-    /// Builds the packages for the pinned versions.
-    ///
-    /// # Errors
-    ///
-    /// Fails when an opam file cannot be read or has no usable url section.
-    #[inline]
-    pub fn packages(&self, pins: &BTreeMap<String, String>) -> Result<Vec<Package>, Error> {
-        let mut out = Vec::new();
-        for (name, version) in pins {
-            if is_toolchain_package(name) {
-                continue;
-            }
-            let text = self.opam_file(name, version)?;
-            let source = parse_url(&text)
-                .map_err(|error| Error::new(format!("{name} {version} {error}")))?;
-            let mut deps = BTreeSet::new();
-            let mut unpinned = BTreeSet::new();
-            for dep in parse_depend_names(&text)? {
-                if is_toolchain_package(&dep) || dep == *name {
-                    continue;
-                }
-                let _inserted = if pins.contains_key(&dep) {
-                    deps.insert(dep)
-                } else {
-                    unpinned.insert(dep)
-                };
-            }
-            let mut extra = BTreeMap::new();
-            if !unpinned.is_empty() {
-                let _previous = extra.insert(UNPINNED.to_owned(), serde_json::json!(unpinned));
-            }
-            out.push(Package {
-                name: name.clone(),
-                version: version.clone(),
-                archives: vec![Archive {
-                    urls: vec![source.src],
-                    sha256: source.sha256,
-                    strip_prefix: format!("{name}-{version}"),
-                    ..Archive::default()
-                }],
-                deps: deps.into_iter().collect(),
-                provides: vec![library(name)],
-                extra,
-                ..Package::default()
-            });
-        }
-        Ok(out)
-    }
-
-    /// Builds the lock spec for an opam hub.
-    #[must_use]
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
-}
-
-impl Resolver for Opam<'_> {
-    fn resolve(&self, scratch: &Scratch, _old: Option<&Lock>) -> Result<Resolution, Error> {
-        let mut names: Vec<String> = fs::read_dir(scratch.set())
-            .map_err(|error| Error::new(error.to_string()))?
-            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-            .filter(|name| name.ends_with(LOCKED))
-            .collect();
-        names.sort();
-        if names.is_empty() {
-            return Err(Error::new(format!(
-                "the set has no {LOCKED} file; run opam lock"
-            )));
-        }
-        let mut pins = BTreeMap::new();
-        for name in &names {
-            let text = fs::read_to_string(scratch.set().join(name))
-                .map_err(|error| Error::new(format!("{name}: {error}")))?;
-            for (package, version) in
-                parse_locked(&text).map_err(|error| Error::new(format!("{name} {error}")))?
-            {
-                if let Some(other) = pins.insert(package.clone(), version.clone())
-                    && other != version
-                {
-                    return Err(Error::new(format!(
-                        "{package} is pinned at {other} and {version}"
-                    )));
-                }
-            }
-        }
-        Ok(Resolution {
-            groups: BTreeMap::new(),
-            packages: self.packages(&pins)?,
-        })
-    }
-
-    fn sources(&self) -> Vec<String> {
-        Vec::new()
-    }
 }
 
 /// Runs the lock process for the opam hub.

@@ -89,12 +89,12 @@ fn located_finding(line: &str, files: &[&str]) -> Result<FileFinding, ParseError
     if message.is_empty() {
         return Err(missing(TOOL, "message", line));
     }
-    let (column, message) = positioned(row, message);
+    let (column, text) = positioned(row, message);
     Ok(finding(
         TOOL,
         file,
         rule.to_owned(),
-        message.to_owned(),
+        text.to_owned(),
         ToolSeverity::Warning,
         TextPosition { line: row, column },
         ColumnEncoding::Scalars,
@@ -111,7 +111,7 @@ fn positioned(row: u64, message: &str) -> (u64, &str) {
     };
     match after.split_once(", ") {
         Some((column, rest)) if !rest.is_empty() => match column.parse::<u64>() {
-            Ok(column) => (column.max(1), rest),
+            Ok(parsed) => (parsed.max(1), rest),
             Err(_) => (1, tail),
         },
         _ => (1, tail),
@@ -158,8 +158,8 @@ mod tests {
         );
         let actual = parse_elvis(b"", b"", Some(0i32), &files).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
-        let actual = parse_elvis(b"\n", b"\n", Some(0i32), &files).expect("parsed");
-        assert!(actual.is_empty(), "{actual:?}");
+        let quiet = parse_elvis(b"\n", b"\n", Some(0i32), &files).expect("parsed");
+        assert!(quiet.is_empty(), "{quiet:?}");
     }
 
     #[test]
@@ -209,7 +209,7 @@ mod tests {
         let files = ["a.erl"];
         assert!(matches!(
             parse_elvis(b"b.erl:1:r:m\n", b"", Some(1i32), &files),
-            Err(ParseError::UnknownFile { path, tool: _ }) if path == "b.erl"
+            Err(ParseError::UnknownFile { path, .. }) if path == "b.erl"
         ));
         assert!(
             parse_elvis(b"something else\n", b"", Some(1i32), &files)

@@ -11,18 +11,18 @@ pub(super) enum Disposition {
 }
 
 pub(super) struct Dialect {
-    pub tool: &'static str,
+    pub bracket_rule: bool,
     pub encoding: ColumnEncoding,
     pub severity: fn(&str) -> Option<Disposition>,
-    pub bracket_rule: bool,
+    pub tool: &'static str,
 }
 
 struct Header<'input> {
+    column: u64,
     file: &'input str,
     line: u64,
-    column: u64,
-    severity: &'input str,
     message: &'input str,
+    severity: &'input str,
 }
 
 fn header(line: &str) -> Option<Header<'_>> {
@@ -31,17 +31,17 @@ fn header(line: &str) -> Option<Header<'_>> {
     while let Some(at) = line.get(from..).and_then(|tail| tail.find(':')) {
         let colon = from + at;
         from = colon + 1;
-        let rest = line.get(colon + 1..)?;
-        let (line_text, rest) = rest.split_once(':')?;
+        let after_colon = line.get(colon + 1..)?;
+        let (line_text, after_line) = after_colon.split_once(':')?;
         let Ok(line_no) = line_text.parse::<u64>() else {
             continue;
         };
-        let (column, rest) = match rest.split_once(':') {
+        let (column, after_column) = match after_line.split_once(':') {
             Some((col, after)) if col.parse::<u64>().is_ok() => (col.parse().ok()?, after),
-            _ => (1, rest),
+            _ => (1, after_line),
         };
-        let rest = rest.strip_prefix(' ')?;
-        let (severity, message) = rest.split_once(':')?;
+        let spaced = after_column.strip_prefix(' ')?;
+        let (severity, message) = spaced.split_once(':')?;
         if severity.is_empty()
             || !severity
                 .chars()
@@ -52,11 +52,11 @@ fn header(line: &str) -> Option<Header<'_>> {
             continue;
         }
         return Some(Header {
+            column,
             file: line.get(..colon)?,
             line: line_no,
-            column,
-            severity,
             message: message.trim(),
+            severity,
         });
     }
     None
@@ -89,8 +89,8 @@ pub(super) fn read(
         let Some(file) = owned else {
             if severity == ToolSeverity::Error {
                 return Err(ParseError::UnknownFile {
-                    tool,
                     path: name.to_owned(),
+                    tool,
                 });
             }
             continue;
@@ -146,10 +146,10 @@ mod tests {
     }
 
     const DIALECT: Dialect = Dialect {
-        tool: "gnu",
+        bracket_rule: true,
         encoding: ColumnEncoding::Utf8,
         severity: word,
-        bracket_rule: true,
+        tool: "gnu",
     };
 
     fn run(text: &str, code: i32) -> Result<Vec<FileFinding>, ParseError> {
@@ -209,9 +209,9 @@ mod tests {
             ..DIALECT
         };
         let text = "src/a.c:1:1: warning: unused [-Wunused]\n";
-        let found = read(&plain, text.as_bytes(), Some(0i32), &[FILE]).expect("parsed");
-        assert_eq!(found[0].finding.rule_id, "");
-        assert_eq!(found[0].finding.message, "unused [-Wunused]");
+        let found_plain = read(&plain, text.as_bytes(), Some(0i32), &[FILE]).expect("parsed");
+        assert_eq!(found_plain[0].finding.rule_id, "");
+        assert_eq!(found_plain[0].finding.message, "unused [-Wunused]");
     }
 
     #[test]
@@ -230,7 +230,7 @@ mod tests {
         let dep = "dep/b.c:1:1: error: broken\n";
         assert!(matches!(
             run(dep, 1),
-            Err(ParseError::UnknownFile { tool: _, path: _ })
+            Err(ParseError::UnknownFile { .. })
         ));
     }
 

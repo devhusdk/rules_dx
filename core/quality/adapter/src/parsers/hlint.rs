@@ -12,15 +12,15 @@ const PARSE_ERROR: &str = "Parse error";
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Hint {
-    severity: String,
+    end_column: u64,
+    end_line: u64,
+    file: String,
+    from: Option<String>,
     #[serde(rename = "hint")]
     message: String,
-    file: String,
-    start_line: u64,
+    severity: String,
     start_column: u64,
-    end_line: u64,
-    end_column: u64,
-    from: Option<String>,
+    start_line: u64,
     to: Option<String>,
 }
 
@@ -42,10 +42,10 @@ fn message(hint: &Hint) -> String {
     }
     match (hint.from.as_deref(), hint.to.as_deref()) {
         (Some(from), Some(to)) if !from.is_empty() => {
-            format!("{}: found `{}`, perhaps `{}`", hint.message, from, to)
+            format!("{}: found `{from}`, perhaps `{to}`", hint.message)
         }
         (Some(from), None) if !from.is_empty() => {
-            format!("{}: found `{}`, perhaps remove it", hint.message, from)
+            format!("{}: found `{from}`, perhaps remove it", hint.message)
         }
         _ => hint.message.clone(),
     }
@@ -77,8 +77,8 @@ pub fn parse_hlint(
         ));
     }
     let hints: Vec<Hint> = serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     if hints.is_empty() != (code == Some(0i32)) {
         return Err(ParseError::shape(

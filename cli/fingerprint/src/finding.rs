@@ -82,11 +82,10 @@ fn key_of(
     message: &str,
     context: &[u8; 32],
 ) -> String {
-    let path = path_key(path);
-    let path = path.as_str();
-    let context = dx_digest::to_hex(context);
+    let normalized = path_key(path);
+    let context_hex = dx_digest::to_hex(context);
     let mut key = String::new();
-    for field in [tool, rule, path, message, context.as_str()] {
+    for field in [tool, rule, normalized.as_str(), message, context_hex.as_str()] {
         push_field(&mut key, field);
     }
     if !target.is_empty() {

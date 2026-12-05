@@ -5,9 +5,7 @@
     reason = "the object crate's FileKind is non-exhaustive"
 )]
 
-extern crate alloc;
-
-use alloc::fmt;
+use core::fmt;
 use object::elf;
 use object::macho;
 use object::pe;
@@ -28,7 +26,7 @@ const WASM_MAGIC: &[u8] = b"\0asm\x01\0\0\0";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Abi {
     /// Apple.
-    Apple { platform: String, minos: String },
+    Apple { minos: String, platform: String },
     /// Gnu.
     Gnu,
     /// Msvc.
@@ -76,7 +74,22 @@ impl fmt::Display for Error {
     }
 }
 
-impl core::error::Error for Error {}
+impl core::error::Error for Error {
+    #[inline]
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        None
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+}
 
 impl Format {
     /// Name.
@@ -97,12 +110,15 @@ impl Abi {
     #[must_use]
     #[inline]
     pub fn name(&self) -> String {
-        match self {
+        match *self {
             Self::Gnu => "gnu".to_owned(),
             Self::Musl => "musl".to_owned(),
             Self::Static => "static".to_owned(),
-            Self::Apple { platform, minos } => format!("{platform} {minos}"),
-            Self::Msvc { subsystem } => format!("msvc {subsystem}"),
+            Self::Apple {
+                ref platform,
+                ref minos,
+            } => format!("{platform} {minos}"),
+            Self::Msvc { ref subsystem } => format!("msvc {subsystem}"),
         }
     }
 }
@@ -120,7 +136,7 @@ fn apple_platform(raw: u32) -> String {
 }
 
 fn apple_version(raw: u32) -> String {
-    let (major, minor, patch) = (raw >> 16, (raw >> 8) & 0xff, raw & 0xff);
+    let (major, minor, patch) = (raw >> 16_i32, (raw >> 8_i32) & 0xff, raw & 0xff);
     if patch == 0 {
         format!("{major}.{minor}")
     } else {
@@ -357,8 +373,8 @@ where
             }
             LoadCommandVariant::BuildVersion(build) => {
                 abi = Some(Abi::Apple {
-                    platform: apple_platform(build.platform.get(endian)),
                     minos: apple_version(build.minos.get(endian)),
+                    platform: apple_platform(build.platform.get(endian)),
                 });
             }
             LoadCommandVariant::VersionMin(min) if abi.is_none() => {
@@ -370,8 +386,8 @@ where
                     _ => continue,
                 };
                 abi = Some(Abi::Apple {
-                    platform: apple_platform(platform),
                     minos: apple_version(min.version.get(endian)),
+                    platform: apple_platform(platform),
                 });
             }
             _ => {}
@@ -427,10 +443,10 @@ pub fn machine(head: &[u8]) -> Option<String> {
         return Some(WASM_MACHINE.to_owned());
     }
     if head.len() >= 20 && head.starts_with(b"\x7fELF") {
-        let raw = bytes_at::<2>(head, 18)?;
-        let raw = match head.get(5)? {
-            1 => u16::from_le_bytes(raw),
-            2 => u16::from_be_bytes(raw),
+        let pair = bytes_at::<2>(head, 18)?;
+        let raw = match *head.get(5)? {
+            1 => u16::from_le_bytes(pair),
+            2 => u16::from_be_bytes(pair),
             _ => return None,
         };
         return Some(elf_machine_name(raw));
@@ -482,11 +498,11 @@ pub fn machines(bytes: &[u8]) -> Result<Vec<String>, Error> {
                 .map_err(|error| fail("bad archive", error))?;
             let mut names = Vec::new();
             for member in archive.members() {
-                let member = member.map_err(|error| fail("bad archive member", error))?;
-                let data = member
+                let entry = member.map_err(|error| fail("bad archive member", error))?;
+                let data = entry
                     .data(bytes)
                     .map_err(|error| fail("bad archive member", error))?;
-                if FileKind::parse(data).is_ok_and(|kind| kind == FileKind::Archive) {
+                if FileKind::parse(data).is_ok_and(|found| found == FileKind::Archive) {
                     return Err(Error("archive member is another archive".to_owned()));
                 }
                 names.extend(machines(data)?);
@@ -583,7 +599,7 @@ fn rich_entries(bytes: &[u8]) -> Option<Vec<String>> {
         if count ^ key == 0 {
             continue;
         }
-        let producer = format!("msvc {}.{}", id >> 16, id & 0xffff);
+        let producer = format!("msvc {}.{}", id >> 16_i32, id & 0xffff);
         if !found.contains(&producer) {
             found.push(producer);
         }

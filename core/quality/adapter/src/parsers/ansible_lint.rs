@@ -43,8 +43,8 @@ pub fn parse_ansible_lint(
 ) -> Result<Vec<FileFinding>, ParseError> {
     if !matches!(code, Some(0i32 | 2i32)) {
         return Err(ParseError::Incomplete {
-            tool: TOOL,
             detail: format!("exit {}: {}", code_name(code), last_line(stderr)),
+            tool: TOOL,
         });
     }
     let log = read_sarif(TOOL, stdout)?;
@@ -59,14 +59,14 @@ pub fn parse_ansible_lint(
         .any(|item| item.finding.severity == ToolSeverity::Error);
     if code == Some(2i32) && !errors {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit 2 without an error result: {}", last_line(stderr)),
+            tool: TOOL,
         });
     }
     if code == Some(0i32) && errors {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: "exit 0 with an error result".to_owned(),
+            tool: TOOL,
         });
     }
     Ok(findings)

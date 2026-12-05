@@ -73,12 +73,12 @@ mod tests {
         write_text(&root.join("rust-project.json"), &format!("{rendered}\n"))
             .expect("write fixture");
         RustFixture {
-            lib_uri: file_uri(&lib),
-            lib_text: RUST_LIB.to_owned(),
-            typed_uri: file_uri(&typed),
-            broken_uri: file_uri(&broken),
-            root,
             _scratch: root_tmp,
+            broken_uri: file_uri(&broken),
+            lib_text: RUST_LIB.to_owned(),
+            lib_uri: file_uri(&lib),
+            root,
+            typed_uri: file_uri(&typed),
         }
     }
 

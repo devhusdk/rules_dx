@@ -176,13 +176,7 @@ fn a_browser_that_exits_at_launch_fails_with_its_log() {
         panic!("a browser that exits must not start");
     };
     assert!(
-        matches!(
-            error,
-            BrowserError::Exited {
-                report: ref _report,
-                status: ref _status
-            }
-        ),
+        matches!(error, BrowserError::Exited { .. }),
         "{error:?}"
     );
     let message = error.to_string();
@@ -256,13 +250,7 @@ fn a_browser_that_never_opens_its_port_reports_the_timeout() {
         panic!("a silent browser must time out as retryable");
     };
     assert!(
-        matches!(
-            error,
-            BrowserError::NoControlPort {
-                last: ref _last,
-                tail: ref _tail
-            }
-        ),
+        matches!(error, BrowserError::NoControlPort { .. }),
         "{error:?}"
     );
     let message = error.to_string();

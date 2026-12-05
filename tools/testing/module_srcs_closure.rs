@@ -10,7 +10,7 @@ pub(crate) struct Bzl {
     pub path: String,
 }
 
-pub(crate) fn resolve(label: &str, package: &str) -> Option<Bzl> {
+pub(crate) fn resolve(label: &str, current: &str) -> Option<Bzl> {
     let local = if let Some(rest) = label.strip_prefix("@rules_dx//") {
         format!("//{rest}")
     } else if let Some(rest) = label.strip_prefix("@//") {
@@ -28,7 +28,7 @@ pub(crate) fn resolve(label: &str, package: &str) -> Option<Bzl> {
             (package.to_owned(), name.to_owned())
         }
         None => (
-            package.to_owned(),
+            current.to_owned(),
             local.strip_prefix(':').unwrap_or(&local).to_owned(),
         ),
     };
@@ -45,29 +45,23 @@ pub(crate) fn loads(text: &str) -> Vec<String> {
     for (start, _) in text.match_indices("load(") {
         let line_start = text
             .get(..start)
-            .expect("string slice within bounds")
+            .unwrap_or_default()
             .rfind('\n')
             .map_or(0, |at| at + 1);
-        let prefix = text
-            .get(line_start..start)
-            .expect("string slice within bounds");
+        let prefix = text.get(line_start..start).unwrap_or_default();
         if !prefix.trim().is_empty() {
             continue;
         }
         let rest = text
             .get(start + "load(".len()..)
-            .expect("string slice within bounds")
+            .unwrap_or_default()
             .trim_start();
         let Some(quote) = rest.chars().next().filter(|ch| *ch == '"' || *ch == '\'') else {
             continue;
         };
-        let body = rest.get(1..).expect("string slice within bounds");
+        let body = rest.get(1..).unwrap_or_default();
         if let Some(end) = body.find(quote) {
-            found.push(
-                body.get(..end)
-                    .expect("string slice within bounds")
-                    .to_owned(),
-            );
+            found.push(body.get(..end).unwrap_or_default().to_owned());
         }
     }
     found

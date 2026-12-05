@@ -23,9 +23,9 @@ pub fn outdated(
             Ok(pinned) => pinned,
             Err(reason) => {
                 found.errors.push(LookupError {
-                    set: set.to_owned(),
                     package: "selections file".to_owned(),
                     reason: reason.to_string(),
+                    set: set.to_owned(),
                 });
                 continue;
             }
@@ -39,24 +39,25 @@ pub fn outdated(
                 Ok(latest) => latest,
                 Err(reason) => {
                     found.errors.push(LookupError {
-                        set: set.to_owned(),
                         package: name,
                         reason: reason.to_string(),
+                        set: set.to_owned(),
                     });
                     continue;
                 }
             };
-            if (prereleases || !latest.contains('-'))
+            let prerelease = latest.contains('-');
+            if (prereleases || !prerelease)
                 && release_cmp(&latest, &current) == Ordering::Greater
             {
                 found.candidates.push(Candidate {
-                    set: set.to_owned(),
-                    package: name,
                     current,
-                    prerelease: latest.contains('-'),
                     latest,
+                    package: name,
+                    prerelease,
                     published: None,
                     repo: None,
+                    set: set.to_owned(),
                     tags: None,
                 });
             }

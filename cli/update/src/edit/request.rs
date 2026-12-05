@@ -261,14 +261,14 @@ impl DepTarget {
     /// Is configured bazel.
     #[inline]
     pub fn is_configured_bazel(&self) -> bool {
-        matches!(&self.configured, Some(set) if set.kind == ConfiguredKind::Bazel)
+        matches!(self.configured.as_ref(), Some(set) if set.kind == ConfiguredKind::Bazel)
     }
 
     #[must_use]
     /// Is configured ruby.
     #[inline]
     pub fn is_configured_ruby(&self) -> bool {
-        matches!(&self.configured, Some(set) if set.kind == ConfiguredKind::Ruby)
+        matches!(self.configured.as_ref(), Some(set) if set.kind == ConfiguredKind::Ruby)
     }
     #[must_use]
     /// Needs update refresh.
@@ -334,15 +334,15 @@ impl UpdateRequest {
         raw_version: &str,
     ) -> Self {
         Self {
-            set: target.set,
-            package: target.package.clone(),
-            version,
-            selector: selector.to_owned(),
-            raw_version: raw_version.to_owned(),
-            manifest: target.manifest.clone(),
             configured: target.configured.clone(),
-            resolved_tag: None,
+            manifest: target.manifest.clone(),
+            package: target.package.clone(),
+            raw_version: raw_version.to_owned(),
             resolved_pins: None,
+            resolved_tag: None,
+            selector: selector.to_owned(),
+            set: target.set,
+            version,
         }
     }
 
@@ -445,20 +445,20 @@ impl UpdateRequest {
         let set = kind.grammar();
         let parsed = version::parse(set, version)?;
         Ok(Self {
-            set,
-            package,
-            version: parsed,
-            selector: selector.to_owned(),
-            raw_version: version.to_owned(),
-            manifest: manifests.first().cloned(),
             configured: Some(ConfiguredSet {
-                name: set_name.to_owned(),
                 kind,
                 manifests: manifests.to_vec(),
+                name: set_name.to_owned(),
                 repository: repository.map(str::to_owned),
             }),
-            resolved_tag: None,
+            manifest: manifests.first().cloned(),
+            package,
+            raw_version: version.to_owned(),
             resolved_pins: None,
+            resolved_tag: None,
+            selector: selector.to_owned(),
+            set,
+            version: parsed,
         })
     }
 
@@ -469,15 +469,15 @@ impl UpdateRequest {
         let (set, package) = parse_selector(selector)?;
         let parsed = version::parse(set, version)?;
         Ok(Self {
-            set,
-            package,
-            version: parsed,
-            selector: selector.to_owned(),
-            raw_version: version.to_owned(),
-            manifest: None,
             configured: None,
-            resolved_tag: None,
+            manifest: None,
+            package,
+            raw_version: version.to_owned(),
             resolved_pins: None,
+            resolved_tag: None,
+            selector: selector.to_owned(),
+            set,
+            version: parsed,
         })
     }
 
@@ -498,7 +498,7 @@ impl UpdateRequest {
     /// Returns an error when the operation fails.
     #[inline]
     pub fn plan_edit_in(&self, manifest: &str, content: &str) -> Result<String, EditError> {
-        if matches!(&self.configured, Some(set) if set.kind == ConfiguredKind::Uv) {
+        if matches!(self.configured.as_ref(), Some(set) if set.kind == ConfiguredKind::Uv) {
             return plan_pyproject_toml(content, &self.package, &self.version);
         }
         match self.set {
@@ -619,10 +619,10 @@ impl UpdateRequest {
     #[inline]
     pub fn target(&self) -> DepTarget {
         DepTarget {
-            set: self.set,
-            package: self.package.clone(),
-            manifest: self.manifest.clone(),
             configured: self.configured.clone(),
+            manifest: self.manifest.clone(),
+            package: self.package.clone(),
+            set: self.set,
         }
     }
 

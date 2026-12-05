@@ -12,8 +12,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import javax.tools.Diagnostic;
@@ -27,6 +29,13 @@ import javax.tools.ToolProvider;
 public final class Main {
   private static final PrintStream STDERR =
       new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8);
+  private static final String SRCS_MANIFEST = "--srcs-manifest";
+  private static final String CLASSPATH_FILE = "--classpath-file";
+  private static final String OWN_JARS_FILE = "--own-jars-file";
+  private static final String RELEASE = "--release";
+  private static final String OUT = "--out";
+  private static final List<String> REQUIRED_OPTIONS =
+      List.of(SRCS_MANIFEST, CLASSPATH_FILE, OWN_JARS_FILE, RELEASE, OUT);
 
   private Main() {}
 
@@ -41,41 +50,17 @@ public final class Main {
   }
 
   private static int run(final String[] args) throws IOException {
-    String manifest = null;
-    String classpathFile = null;
-    String ownJarsFile = null;
-    String release = null;
-    String out = null;
+    final Map<String, String> options = new HashMap<>();
     for (int index = 0; index < args.length; index += 2) {
       if (index + 1 >= args.length) {
         return usage(args[index] + " needs a value");
       }
-      final String value = args[index + 1];
-      switch (args[index]) {
-        case "--srcs-manifest":
-          manifest = value;
-          break;
-        case "--classpath-file":
-          classpathFile = value;
-          break;
-        case "--own-jars-file":
-          ownJarsFile = value;
-          break;
-        case "--release":
-          release = value;
-          break;
-        case "--out":
-          out = value;
-          break;
-        default:
-          return usage("unknown argument '" + args[index] + "'");
+      if (!REQUIRED_OPTIONS.contains(args[index])) {
+        return usage("unknown argument '" + args[index] + "'");
       }
+      options.put(args[index], args[index + 1]);
     }
-    if (manifest == null
-        || classpathFile == null
-        || ownJarsFile == null
-        || release == null
-        || out == null) {
+    if (!options.keySet().containsAll(REQUIRED_OPTIONS)) {
       return usage(
           "--srcs-manifest, --classpath-file, --own-jars-file, --release and --out are required");
     }
@@ -84,6 +69,21 @@ public final class Main {
       STDERR.println("javadoc_extract: the Java runtime has no jdk.javadoc module; use a full JDK");
       return 1;
     }
+    final String manifest = options.get(SRCS_MANIFEST);
+    final List<Path> sources = readSources(manifest);
+    if (sources == null) {
+      return 1;
+    }
+    final Set<String> classpath =
+        readClasspath(options.get(CLASSPATH_FILE), options.get(OWN_JARS_FILE));
+    if (classpath == null) {
+      return 1;
+    }
+    return document(tool, options.get(RELEASE), manifest, options.get(OUT), sources, classpath);
+  }
+
+  /** Returns the existing sources of the manifest, or null after reporting why there are none. */
+  private static List<Path> readSources(final String manifest) throws IOException {
     final List<Path> sources = new ArrayList<>();
     for (final String line : Files.readAllLines(Paths.get(manifest), StandardCharsets.UTF_8)) {
       if (line.isEmpty()) {
@@ -92,14 +92,20 @@ public final class Main {
       final Path source = Paths.get(line.split("\t", -1)[0]);
       if (!Files.isRegularFile(source)) {
         STDERR.println("javadoc_extract: missing source " + source);
-        return 1;
+        return null;
       }
       sources.add(source);
     }
     if (sources.isEmpty()) {
       STDERR.println("javadoc_extract: the srcs manifest lists no sources");
-      return 1;
+      return null;
     }
+    return sources;
+  }
+
+  /** Returns the classpath jars this target does not own, or null when one is missing. */
+  private static Set<String> readClasspath(final String classpathFile, final String ownJarsFile)
+      throws IOException {
     final Set<String> ownJars =
         new HashSet<>(Files.readAllLines(Paths.get(ownJarsFile), StandardCharsets.UTF_8));
     // The classpath file lists every jar once in build order; sorting keeps the output stable.
@@ -110,10 +116,21 @@ public final class Main {
       }
       if (!Files.exists(Paths.get(line))) {
         STDERR.println("javadoc_extract: missing classpath entry " + line);
-        return 1;
+        return null;
       }
       classpath.add(line);
     }
+    return classpath;
+  }
+
+  private static int document(
+      final DocumentationTool tool,
+      final String release,
+      final String manifest,
+      final String out,
+      final List<Path> sources,
+      final Set<String> classpath)
+      throws IOException {
     final Path output = Paths.get(out);
     Files.deleteIfExists(output);
     final DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();

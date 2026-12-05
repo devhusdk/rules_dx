@@ -331,9 +331,6 @@ CLIPPY_DEBT = {
             "missing_docs": 1,
             "unused_results": 2,
         },
-        "astro/private/ide:ide_acquisition_test": {
-            "clippy::exit": 1,
-        },
         "bicep/private/tools/lock:bicep_lock_lib": {
             "clippy::missing_inline_in_public_items": 3,
             "clippy::renamed_function_params": 1,
@@ -446,9 +443,6 @@ CLIPPY_DEBT = {
         },
         "cc/tests:context_clang_tidy_test": {
             "clippy::separated_literal_suffix": 5,
-        },
-        "cc/tests:ide_acquisition_test": {
-            "clippy::exit": 1,
         },
         "cli/adopt:dx_adopt": {
             "clippy::arbitrary_source_item_ordering": 16,
@@ -3040,9 +3034,6 @@ CLIPPY_DEBT = {
         "core/quality/tools/diff:diff_test": {
             "clippy::pattern_type_mismatch": 1,
         },
-        "csharp/private/ide:ide_acquisition_test": {
-            "clippy::exit": 1,
-        },
         "csharp/private/tools/lock:csharp_lock": {
             "missing_docs": 1,
         },
@@ -3582,9 +3573,6 @@ CLIPPY_DEBT = {
             "clippy::renamed_function_params": 1,
             "clippy::separated_literal_suffix": 3,
         },
-        "fsharp/private/ide:ide_acquisition_test": {
-            "clippy::exit": 1,
-        },
         "fsharp/tests/fixtures/fsharplint_config:fsharplint_config_test": {
             "clippy::absolute_paths": 3,
             "clippy::expect_used": 2,
@@ -3614,9 +3602,6 @@ CLIPPY_DEBT = {
             "clippy::pattern_type_mismatch": 1,
             "clippy::print_stdout": 6,
             "clippy::std_instead_of_alloc": 1,
-        },
-        "go/tests:ide_acquisition_test": {
-            "clippy::exit": 1,
         },
         "haskell/private/tools/ghc_musl:ghc_musl": {
             "clippy::exhaustive_structs": 2,
@@ -3654,9 +3639,6 @@ CLIPPY_DEBT = {
         "java/tests/fixtures/java_app/diagnostics:format_test": {
             "clippy::literal_string_with_formatting_args": 1,
         },
-        "java/tests:ide_acquisition_test": {
-            "clippy::exit": 1,
-        },
         "java/tests:jvm_config_test": {
             "clippy::absolute_paths": 10,
             "clippy::arbitrary_source_item_ordering": 1,
@@ -3685,9 +3667,6 @@ CLIPPY_DEBT = {
         },
         "javascript/tests/fixtures/node_app/diagnostics:format_test": {
             "clippy::literal_string_with_formatting_args": 1,
-        },
-        "javascript/tests:ide_acquisition_test": {
-            "clippy::exit": 1,
         },
         "javascript/tests:js_launcher_test": {
             "clippy::absolute_paths": 1,
@@ -3797,18 +3776,6 @@ CLIPPY_DEBT = {
             "clippy::arbitrary_source_item_ordering": 2,
             "unused_results": 1,
         },
-        "powershell/private/tools/lock:powershell_lock_lib": {
-            "clippy::std_instead_of_alloc": 1,
-        },
-        "powershell/private/tools/lock:resolve_test": {
-            "clippy::assert_is_empty": 1,
-        },
-        "powershell/tests:ide_acquisition_test": {
-            "clippy::exit": 1,
-        },
-        "python/tests:ide_acquisition_test": {
-            "clippy::exit": 1,
-        },
         "qt/tests/fixtures/qt_rust/ledger:ledger": {
             "clippy::default_numeric_fallback": 1,
             "clippy::exhaustive_enums": 1,
@@ -3845,9 +3812,6 @@ CLIPPY_DEBT = {
         "ruby/private/tools/lock:ruby_lock_lib": {
             "clippy::needless_borrowed_reference": 1,
             "clippy::separated_literal_suffix": 3,
-        },
-        "ruby/tests:ide_acquisition_test": {
-            "clippy::exit": 1,
         },
         "rust/private/tools/topiary:dx_topiary_bin_test": {
             "clippy::rest_pattern_accessible_field": 2,
@@ -3966,9 +3930,6 @@ CLIPPY_DEBT = {
             "clippy::must_use_candidate": 1,
             "clippy::print_stdout": 1,
             "missing_docs": 2,
-        },
-        "rust/tests:ide_acquisition_test": {
-            "clippy::exit": 1,
         },
         "rust/tests:lint_verdict_test": {
             "clippy::absolute_paths": 1,
@@ -5511,9 +5472,6 @@ CLIPPY_DEBT = {
             "clippy::single_char_lifetime_names": 1,
             "clippy::unwrap_in_result": 2,
             "unused_results": 13,
-        },
-        "typescript/private/ide:ide_acquisition_test": {
-            "clippy::exit": 1,
         },
         "zig/private/tools/lock:zig_lock_lib": {
             "clippy::arbitrary_source_item_ordering": 6,

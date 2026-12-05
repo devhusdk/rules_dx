@@ -18,7 +18,7 @@ mod tests {
 
     fn assert_refused(text: &str) {
         let refusal = parse_requirements(text).unwrap_err();
-        assert!(!format!("{refusal:?}").is_empty());
+        assert_ne!(format!("{refusal:?}"), "");
     }
 
     fn archives() -> FixtureFetch {

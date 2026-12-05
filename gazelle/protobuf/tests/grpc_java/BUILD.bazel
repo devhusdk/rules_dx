@@ -6,7 +6,7 @@ load("@rules_dx//java:defs.bzl", "java_test")
 proto_library(
     name = "greeter_proto",
     testonly = True,
-    srcs = ["greeter.proto"],
+    srcs = ["v1/greeter.proto"],
     strip_import_prefix = "/",
 )
 

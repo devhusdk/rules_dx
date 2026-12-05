@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package dx.codegen.twin.v1;
+
+// A message that shares a descriptor pool with the codegen result.
+message Twin {
+  // Opaque payload.
+  string value = 1;
+}

@@ -7,21 +7,21 @@ package(default_visibility = VIS_TOOLS)
 
 exports_files(
     [
-        "common.proto",
-        "shop.proto",
+        "shop/v1/common.proto",
+        "shop/v1/shop.proto",
     ],
     visibility = VIS_TOOLS,
 )
 
 proto_library(
     name = "common_proto",
-    srcs = ["common.proto"],
+    srcs = ["shop/v1/common.proto"],
     deps = ["@protobuf//:timestamp_proto"],
 )
 
 proto_library(
     name = "shop_proto",
-    srcs = ["shop.proto"],
+    srcs = ["shop/v1/shop.proto"],
     deps = [":common_proto"],
 )
 

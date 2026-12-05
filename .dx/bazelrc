@@ -237,7 +237,6 @@ common --@rules_dx//config:workspace=//.dx:policy
 
 # The tools no family runs.
 common --@rules_dx//config:tool_ansible_lint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_buf=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_cfn_lint=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_chktex=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_credo=@rules_dx//config:off_tool

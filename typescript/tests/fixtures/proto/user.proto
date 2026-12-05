@@ -1,7 +1,0 @@
-syntax = "proto3";
-
-package fixture;
-
-message User {
-  string name = 1;
-}

@@ -6,13 +6,14 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
-    "result.proto",
-    "codegen.proto",
+    "dx/codegen/v1/codegen.proto",
+    "dx/generation/v1/result.proto",
 ])
 
 proto_library(
     name = "result_proto",
-    srcs = ["result.proto"],
+    srcs = ["dx/generation/v1/result.proto"],
+    strip_import_prefix = "/core/codegen/proto",
 )
 
 rust_prost_library(
@@ -22,7 +23,8 @@ rust_prost_library(
 
 proto_library(
     name = "codegen_proto",
-    srcs = ["codegen.proto"],
+    srcs = ["dx/codegen/v1/codegen.proto"],
+    strip_import_prefix = "/core/codegen/proto",
 )
 
 rust_prost_library(

@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package fixture.v1;
+
+// A user in the TypeScript proto fixture.
+message User {
+  // Display name of the user.
+  string name = 1;
+}

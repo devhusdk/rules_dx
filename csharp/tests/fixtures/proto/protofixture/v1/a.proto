@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package protofixture.v1;
+
+option csharp_namespace = "ProtoFixture";
+
+// An item in the C# proto fixture.
+message Item {
+  // Name of the item.
+  string name = 1;
+}

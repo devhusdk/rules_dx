@@ -15,3 +15,5 @@ lint = ["taplo", "typos"]
 [families.jupyter]
 
 [families.xml]
+
+[families.protobuf]

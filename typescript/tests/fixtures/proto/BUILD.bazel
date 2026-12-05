@@ -10,12 +10,12 @@ package(
 
 proto_library(
     name = "user_proto",
-    srcs = ["user.proto"],
+    srcs = ["fixture/v1/user.proto"],
     visibility = [
         "//:__subpackages__",
         "//gazelle/protobuf/tests/grpc:__pkg__",
     ],
-    strip_import_prefix = "/",
+    strip_import_prefix = "/typescript/tests/fixtures/proto",
 )
 
 typescript_proto_library(
@@ -27,8 +27,8 @@ typescript_proto_library(
 
 proto_library(
     name = "order_proto",
-    srcs = ["v1/order.proto"],
-    strip_import_prefix = "/",
+    srcs = ["fixtures/v1/order.proto"],
+    strip_import_prefix = "/typescript/tests/fixtures/proto",
 )
 
 typescript_proto_library(
@@ -40,7 +40,7 @@ typescript_proto_library(
 
 proto_library(
     name = "item_proto",
-    srcs = ["stripped/item.proto"],
+    srcs = ["stripped/fixtures/stripped/v1/item.proto"],
     strip_import_prefix = "stripped",
 )
 
@@ -53,8 +53,8 @@ typescript_proto_library(
 
 proto_library(
     name = "event_proto",
-    srcs = ["event.proto"],
-    strip_import_prefix = "/",
+    srcs = ["fixture/v1/event.proto"],
+    strip_import_prefix = "/typescript/tests/fixtures/proto",
     deps = ["@protobuf//:timestamp_proto"],
 )
 

@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+// Greeter messages and service used by the Java gRPC test.
+package gazelle.protobuf.tests.grpc_java.v1;
+
+option java_package = "example.grpcjava";
+option java_multiple_files = true;
+
+// Request to greet one caller.
+message SayHelloRequest {
+  // Name of the caller.
+  string name = 1;
+}
+
+// Greeting for one caller.
+message SayHelloResponse {
+  // Greeting text.
+  string message = 1;
+}
+
+// Greets callers.
+service GreeterService {
+  // Returns a greeting for the caller.
+  rpc SayHello(SayHelloRequest) returns (SayHelloResponse);
+}

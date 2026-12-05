@@ -6,8 +6,8 @@ load("@rules_dx//cc:defs.bzl", "cc_test")
 proto_library(
     name = "greeter_proto",
     testonly = True,
-    srcs = ["greeter.proto"],
-    strip_import_prefix = "/",
+    srcs = ["greeter/v1/greeter.proto"],
+    strip_import_prefix = "/gazelle/protobuf/tests/roundtrip/grpc_app",
 )
 
 cc_proto_library(

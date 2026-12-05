@@ -259,8 +259,9 @@ load("//javascript:defs.bzl", "javascript_library")
 # gazelle:exclude typescript/tests/tags
 # gazelle:exclude typescript/tests/fixtures/declarations
 # gazelle:exclude typescript/tests/fixtures/hello
+# gazelle:exclude typescript/tests/fixtures/proto/fixture
+# gazelle:exclude typescript/tests/fixtures/proto/fixtures
 # gazelle:exclude typescript/tests/fixtures/proto/stripped
-# gazelle:exclude typescript/tests/fixtures/proto/v1
 # gazelle:exclude vue/tests/fixtures/app
 # gazelle:exclude vue/tests/fixtures/typecheck
 # gazelle:exclude .github/actions/assert-clean-tree

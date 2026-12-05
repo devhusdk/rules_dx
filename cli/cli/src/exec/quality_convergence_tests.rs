@@ -1,6 +1,6 @@
 use super::test_support::*;
 use quality_result::proto::{self, Convergence};
-use quality_result::{decode_validated, encode_validated};
+use quality_result::{convergence_name, decode_validated, encode_validated};
 use std::fs;
 
 const SOURCE: &[u8] = b"x = 1\n";
@@ -35,7 +35,7 @@ fn harness_with(
 fn cause(convergence: Convergence, rounds: u32) -> String {
     format!(
         "//test:corpus did not converge: {} after {rounds} round(s) of lint-tool",
-        convergence.as_str_name()
+        convergence_name(convergence)
     )
 }
 

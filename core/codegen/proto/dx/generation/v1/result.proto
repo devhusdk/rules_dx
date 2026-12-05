@@ -1,0 +1,137 @@
+// Generation Result Protocol schema.
+//
+// Private binary contract between the canonical Gazelle workflow and `dx`.
+
+syntax = "proto3";
+
+package dx.generation.v1;
+
+// How the generation run treats BUILD files.
+enum Mode {
+  // No mode was set.
+  MODE_UNSPECIFIED = 0;
+  // Report changes without writing them.
+  MODE_CHECK = 1;
+  // Write changes.
+  MODE_DEFAULT = 2;
+}
+
+// Whether a change reached the workspace.
+enum WriteOutcome {
+  // No outcome was recorded.
+  WRITE_OUTCOME_UNSPECIFIED = 0;
+  // The change was written.
+  WRITE_OUTCOME_APPLIED = 1;
+  // The change was not written.
+  WRITE_OUTCOME_NOT_APPLIED = 2;
+}
+
+// One resolved command-line scope element. Completion is optional so a
+// producer can distinguish an unvisited scope from a visited incomplete one.
+message Scope {
+  // The scope text as given on the command line.
+  string value = 1;
+  // Whether the scope was fully visited; unset when it was not visited.
+  optional bool results_complete = 2;
+}
+
+// One half-open UTF-8 byte edit against Modification.original_content.
+message Edit {
+  // First replaced byte offset.
+  uint64 start_byte = 1;
+  // Offset one past the last replaced byte.
+  uint64 end_byte = 2;
+  // Bytes written in place of the range.
+  bytes replacement = 3;
+}
+
+// Exact change to an existing BUILD file. The digest is BLAKE3-256 over the
+// embedded original bytes; embedding them makes the artifact self-validating.
+message Modification {
+  // BLAKE3-256 digest of the original content.
+  bytes original_digest = 1;
+  // The file bytes the edits apply to.
+  bytes original_content = 2;
+  // Edits in ascending, non-overlapping order.
+  repeated Edit edits = 3;
+}
+
+// One changed BUILD file in deterministic Gazelle attempt order.
+message FileResult {
+  // Workspace-relative path of the BUILD file.
+  string path = 1;
+  // Index of the scope that produced the change.
+  uint32 scope_index = 2;
+  // The kind of change made to the file.
+  oneof change {
+    // Full content of a file that did not exist.
+    bytes create_content = 3;
+    // Edits to a file that already existed.
+    Modification modification = 4;
+  }
+  // Whether the change was written.
+  WriteOutcome outcome = 5;
+  // Machine-readable reason the change was not written; empty on success.
+  string failure_code = 6;
+}
+
+// One accepted exact ignored-import directive use.
+message IgnoredImport {
+  // Workspace-relative path of the importing file.
+  string path = 1;
+  // Language of the import.
+  string language = 2;
+  // The import that the directive ignored.
+  string import = 3;
+  // Index of the scope that reported the use.
+  uint32 scope_index = 4;
+}
+
+// A package in which no BUILD file is created because a rule in an ancestor
+// package already lists files under it.
+message AncestorOwned {
+  // Workspace-relative directory of the skipped package.
+  string package = 1;
+  // Label of the ancestor rule, such as "//tests:mixed".
+  string rule = 2;
+}
+
+// One generation failure reported by a language extension.
+message GenerationError {
+  // Language extension that reported the failure.
+  string language = 1;
+  // Unset when the failing package is unknown; "" is the root package.
+  optional string package = 2;
+  // Human-readable failure text.
+  string message = 3;
+  // Set for import failures: "unresolved_import" or "ambiguous_import".
+  optional string kind = 4;
+  // The import that failed; set for import failures.
+  optional string import = 5;
+  // The directive that resolves the failure, when one exists.
+  optional Fix fix = 6;
+}
+
+// The directive that resolves a failure and the BUILD file that takes it.
+message Fix {
+  // BUILD file that takes the directive.
+  string file = 1;
+  // The directive text.
+  string directive = 2;
+}
+
+// The full result of one generation run.
+message GenerationManifest {
+  // How the run treated BUILD files.
+  Mode mode = 1;
+  // Resolved scopes in command-line order.
+  repeated Scope scopes = 2;
+  // Changed BUILD files in attempt order.
+  repeated FileResult files = 3;
+  // Ignored-import directives that matched an import.
+  repeated IgnoredImport ignored_imports = 4;
+  // Failures reported by language extensions.
+  repeated GenerationError errors = 5;
+  // Packages skipped because an ancestor rule already owns their files.
+  repeated AncestorOwned ancestor_owned = 6;
+}

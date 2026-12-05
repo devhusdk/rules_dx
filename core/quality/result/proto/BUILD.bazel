@@ -5,11 +5,12 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["result.proto"])
+exports_files(["dx/quality/v1/result.proto"])
 
 proto_library(
     name = "result_proto",
-    srcs = ["result.proto"],
+    srcs = ["dx/quality/v1/result.proto"],
+    strip_import_prefix = "/core/quality/result/proto",
 )
 
 rust_prost_library(

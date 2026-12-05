@@ -7,7 +7,8 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 proto_library(
     name = "greeter_proto",
-    srcs = ["greeter.proto"],
+    srcs = ["dx/tonic/v1/greeter.proto"],
+    strip_import_prefix = "/rust/tests/tonic",
 )
 
 rust_prost_library(

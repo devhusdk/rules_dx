@@ -1,0 +1,200 @@
+// Quality Result Protocol schema.
+//
+// Internal binary contract between quality pipeline actions, Bazel
+// evaluators, and the `dx` CLI. Distinct from the public NDJSON output
+// protocol.
+
+syntax = "proto3";
+
+package dx.quality.v1;
+
+// Severity of one diagnostic. Zero is invalid: every recorded diagnostic
+// carries an explicit severity.
+enum Severity {
+  // No severity recorded; invalid.
+  SEVERITY_UNSPECIFIED = 0;
+  // Informational finding.
+  SEVERITY_INFO = 1;
+  // Finding that fails the gate at the default threshold.
+  SEVERITY_WARNING = 2;
+  // Finding that always fails the gate.
+  SEVERITY_ERROR = 3;
+}
+
+// Pipeline capability that produced the result. Zero is invalid.
+enum Capability {
+  // No capability recorded; invalid.
+  CAPABILITY_UNSPECIFIED = 0;
+  // Lint analysis.
+  CAPABILITY_LINT = 1;
+  // Type checking.
+  CAPABILITY_TYPECHECK = 2;
+  // Formatting.
+  CAPABILITY_FORMAT = 3;
+  // Dependency and security audit.
+  CAPABILITY_AUDIT = 4;
+  // Unused dependency detection.
+  CAPABILITY_UNUSED = 5;
+}
+
+// Terminal state of a completed pipeline. Tool launch, configuration,
+// native-output, or protocol failure fails the Bazel action instead of
+// producing a result, so every stored result completed analysis. Zero is
+// invalid: every result states its outcome.
+enum Convergence {
+  // No outcome recorded; invalid.
+  CONVERGENCE_UNSPECIFIED = 0;
+  // Every nonempty stage left its subset unchanged on the final round.
+  CONVERGENCE_STABLE = 1;
+  // Repeated-state detection ended the pipeline early.
+  CONVERGENCE_OSCILLATION = 2;
+  // Round ten changed a virtual file; no eleventh round runs.
+  CONVERGENCE_ITERATION_LIMIT = 3;
+}
+
+// One normalized diagnostic. Ranges are half-open UTF-8 byte offsets:
+// `start_byte` inclusive, `end_byte` exclusive. `fixable` is a guarantee,
+// not a hint: true only for an initial diagnostic with a workspace path
+// when the same converged result carries an exact replacement for that
+// path and the finding is absent from the terminal set because of it.
+message Diagnostic {
+  // How serious the finding is.
+  Severity severity = 1;
+  // Human-readable finding text.
+  string message = 2;
+  // Identity of the tool that reported the finding.
+  string tool_id = 3;
+  // Native or normalized rule identity; empty means absent.
+  string rule_id = 4;
+  // Workspace source path; empty means retained without a path (for
+  // example a finding attributed only to generated context).
+  string path = 5;
+  // Range presence is required exactly when `path` is set.
+  optional uint64 start_byte = 6;
+  // Exclusive end byte offset of the range.
+  optional uint64 end_byte = 7;
+  // Whether the finding is guaranteed to be fixed by the result's replacements.
+  bool fixable = 8;
+  // Tool-provided labels, notes, help, and related locations in tool order.
+  // They explain the diagnostic and never count as findings or edits.
+  repeated Related related = 9;
+  // Why `fixable` is false for an initial diagnostic with a path; empty
+  // when fixable or unknown. One of: no_change, unstable, persists.
+  string unfixable_reason = 16;
+  // An unused or missing dependency of a build target. It has no path: the CLI
+  // finds the entry (or the `deps` list) in the package's BUILD file and sets
+  // the path and range.
+  BuildDep build_dep = 17;
+}
+
+// A `deps` problem of a build target. By default an entry that no source
+// uses; `dependency` is the target name of the entry, not its full label.
+// With `missing` set, a dependency the sources use but `deps` lacks, and
+// `label` is the full label to add.
+message BuildDep {
+  // Bazel package of the build target.
+  string package = 1;
+  // Name of the build target.
+  string target = 2;
+  // Target name of the dependency entry.
+  string dependency = 3;
+  // True when the dependency is used but absent from `deps`.
+  bool missing = 4;
+  // Full label to add when `missing` is set.
+  string label = 5;
+}
+
+// One explanatory item attached to a diagnostic. `role` is the native
+// kind (for example `label`, `note`, `help`). `path` empty means the item
+// has no resolvable workspace location; ranges follow the same rules as
+// `Diagnostic`. `replacement` and `applicability` describe a tool-suggested
+// edit for display only and never authorize applying it.
+message Related {
+  // Native kind of the item, such as label, note or help.
+  string role = 1;
+  // Text of the item.
+  string message = 2;
+  // Workspace source path; empty when unresolved.
+  string path = 3;
+  // Inclusive start byte offset of the range.
+  optional uint64 start_byte = 4;
+  // Exclusive end byte offset of the range.
+  optional uint64 end_byte = 5;
+  // Tool-suggested replacement text, display only.
+  optional string replacement = 6;
+  // Tool-reported applicability of the replacement.
+  string applicability = 7;
+}
+
+// One source snapshot: workspace path plus BLAKE3-256 over exact file
+// bytes, stored as exactly 32 raw bytes. There is no digest algorithm
+// enum; changing the algorithm is a schema-major bump.
+message FileSnapshot {
+  // Workspace path of the file.
+  string path = 1;
+  // BLAKE3-256 digest of the file bytes, 32 raw bytes.
+  bytes digest = 2;
+}
+
+// One normalized byte-range edit against original file bytes. Empty
+// `start_byte == end_byte` inserts; empty `replacement` deletes. An edit
+// with an empty range and empty replacement is an invalid no-op.
+message Edit {
+  // Inclusive start byte offset in the original bytes.
+  uint64 start_byte = 1;
+  // Exclusive end byte offset in the original bytes.
+  uint64 end_byte = 2;
+  // Bytes that replace the range.
+  bytes replacement = 3;
+}
+
+// Replacement set for one workspace path: original digest plus strictly
+// start-byte-sorted, non-overlapping edits with distinct start offsets.
+// Adjacent edits are valid; same-offset edits and insertions strictly
+// inside a replaced range are invalid.
+message FileEdits {
+  // Workspace path the edits apply to.
+  string path = 1;
+  // BLAKE3-256 digest of the original file bytes.
+  bytes original_digest = 2;
+  // Sorted, non-overlapping edits.
+  repeated Edit edits = 3;
+}
+
+// One executed stage: tool identity plus its fixed source subset.
+message Stage {
+  // Identity of the tool the stage runs.
+  string tool_id = 1;
+  // Source classes the stage handles.
+  repeated string class_ids = 2;
+  // Workspace paths in the stage's subset.
+  repeated string source_paths = 3;
+}
+
+// One pipeline result. `original_snapshot` is the analyzed snapshot;
+// `terminal_snapshot` is the stable snapshot after convergence.
+// `initial_diagnostics` are never removed by fix-capable stages;
+// `terminal_diagnostics` use ranges relative to the terminal snapshot.
+// Only `STABLE` results may carry `replacements`.
+message QualityResult {
+  // Configured producer target label (internal identity).
+  string producer = 1;
+  // Capability that produced the result.
+  Capability capability = 2;
+  // Stages in versioned ruleset order.
+  repeated Stage stages = 3;
+  // Complete cross-tool rounds executed; at most ten.
+  uint32 completed_rounds = 4;
+  // How the pipeline ended.
+  Convergence convergence = 5;
+  // Snapshots of the analyzed files.
+  repeated FileSnapshot original_snapshot = 6;
+  // Snapshots of the files after convergence.
+  repeated FileSnapshot terminal_snapshot = 7;
+  // Diagnostics found on the original files.
+  repeated Diagnostic initial_diagnostics = 8;
+  // Diagnostics found on the terminal files.
+  repeated Diagnostic terminal_diagnostics = 9;
+  // Edits that turn the original files into the terminal files.
+  repeated FileEdits replacements = 10;
+}

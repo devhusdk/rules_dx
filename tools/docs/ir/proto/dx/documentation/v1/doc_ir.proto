@@ -1,0 +1,138 @@
+// Documentation IR schema.
+
+syntax = "proto3";
+
+package dx.documentation.v1;
+
+// Kind of a documented symbol.
+enum SymbolKind {
+  // Kind not set.
+  SYMBOL_KIND_UNSPECIFIED = 0;
+  // A module or package.
+  SYMBOL_KIND_MODULE = 1;
+  // A class or struct.
+  SYMBOL_KIND_CLASS = 2;
+  // An interface or trait.
+  SYMBOL_KIND_INTERFACE = 3;
+  // A free function.
+  SYMBOL_KIND_FUNCTION = 4;
+  // A method on a type.
+  SYMBOL_KIND_METHOD = 5;
+  // A data field.
+  SYMBOL_KIND_FIELD = 6;
+  // A property.
+  SYMBOL_KIND_PROPERTY = 7;
+  // A constant.
+  SYMBOL_KIND_CONSTANT = 8;
+  // An enumeration type.
+  SYMBOL_KIND_ENUM = 9;
+  // One variant of an enumeration.
+  SYMBOL_KIND_ENUM_VARIANT = 10;
+  // A type alias.
+  SYMBOL_KIND_TYPE_ALIAS = 11;
+  // A macro.
+  SYMBOL_KIND_MACRO = 12;
+  // A variable.
+  SYMBOL_KIND_VARIABLE = 13;
+  // A UI component.
+  SYMBOL_KIND_COMPONENT = 14;
+  // A component event.
+  SYMBOL_KIND_EVENT = 15;
+  // A component slot.
+  SYMBOL_KIND_SLOT = 16;
+}
+
+// Who can see a symbol.
+enum Visibility {
+  // Visibility not set.
+  VISIBILITY_UNSPECIFIED = 0;
+  // Part of the public API.
+  VISIBILITY_PUBLIC = 1;
+}
+
+// One parameter of a callable symbol.
+message Param {
+  // Parameter name.
+  string name = 1;
+  // Parameter type as written in the source.
+  string type = 2;
+  // Parameter description.
+  string doc = 3;
+}
+
+// The return value of a callable symbol.
+message Returns {
+  // Return type as written in the source.
+  string type = 1;
+  // Return value description.
+  string doc = 2;
+}
+
+// Where a symbol is defined.
+message SourceRef {
+  // Workspace-relative path; must be clean and stay inside the workspace.
+  string file = 1;
+  // One-based line of the definition.
+  uint64 line = 2;
+  // True when the file is build output, not a checked-in source.
+  bool generated = 3;
+}
+
+// Links between a symbol and other symbols.
+message Relations {
+  // Ids of the symbols that contain this one.
+  repeated string member_of = 1;
+  // Ids of the interfaces this symbol implements.
+  repeated string implements = 2;
+  // Public alias ids under which a re-export exposes this symbol.
+  repeated string reexported_as = 3;
+}
+
+// A language-specific payload attached to a symbol.
+message Extension {
+  // Payload key.
+  string key = 1;
+  // Opaque payload bytes.
+  bytes value = 2;
+}
+
+// One documented symbol.
+message Symbol {
+  // Stable identity: language:package:qualified_name plus the normalized
+  // disambiguating suffix where applicable. `@` introduces it, for example
+  // `@fn` or `@method-2` for Rust items that share a name.
+  string id = 1;
+  // What kind of symbol this is.
+  SymbolKind kind = 2;
+  // Declaration text of the symbol.
+  string signature_text = 3;
+  // Links to other symbols use the target dx:<symbol id>.
+  string doc_markdown = 4;
+  // Parameters in declaration order.
+  repeated Param params = 5;
+  // Return value, when the symbol returns one.
+  Returns returns = 6;
+  // Usage examples.
+  repeated string examples = 7;
+  // Where the symbol is defined.
+  SourceRef source = 8;
+  // Who can see the symbol.
+  Visibility visibility = 9;
+  // Links to other symbols.
+  Relations relations = 10;
+  // Language-specific payloads, strictly increasing key order, never dropped.
+  repeated Extension extensions = 11;
+  // Reader-facing title when the id cannot spell it, such as Foo#empty?.
+  // Empty means the renderer derives the title from the id.
+  string display_name = 12;
+}
+
+// The symbols one extractor run found in one package.
+message DocIr {
+  // Source language of the package.
+  string language = 1;
+  // Package the symbols belong to.
+  string package = 2;
+  // Symbols found in the package.
+  repeated Symbol symbols = 3;
+}

@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+// Ping messages and service for the stripped import prefix test.
+package grpc_test.stripped.v1;
+
+// Request to ping the service.
+message SendRequest {}
+
+// Reply to a ping.
+message SendResponse {}
+
+// Answers pings.
+service PingService {
+  // Sends one ping.
+  rpc Send(SendRequest) returns (SendResponse);
+}

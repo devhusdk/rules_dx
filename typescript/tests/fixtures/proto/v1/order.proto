@@ -1,7 +1,0 @@
-syntax = "proto3";
-
-package fixtures.v1;
-
-message Order {
-  string id = 1;
-}

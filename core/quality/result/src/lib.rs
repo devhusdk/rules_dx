@@ -239,13 +239,23 @@ fn known_convergence(value: i32) -> bool {
     )
 }
 
+const CONVERGENCE_PREFIX: &str = "CONVERGENCE_";
+
+#[must_use]
+/// Returns the convergence name without its enum prefix.
+#[inline]
+pub fn convergence_name(convergence: Convergence) -> &'static str {
+    let name = convergence.as_str_name();
+    name.strip_prefix(CONVERGENCE_PREFIX).unwrap_or(name)
+}
+
 #[must_use]
 /// Implements unstable.
 #[inline]
 pub fn unstable(convergence: i32) -> Option<&'static str> {
     match Convergence::try_from(convergence) {
         Ok(Convergence::Stable) => None,
-        Ok(other) => Some(other.as_str_name()),
+        Ok(other) => Some(convergence_name(other)),
         Err(_) => Some("UNKNOWN"),
     }
 }
@@ -511,7 +521,7 @@ mod tests {
         );
         assert_eq!(
             unstable(Convergence::Unspecified as i32),
-            Some("CONVERGENCE_UNSPECIFIED")
+            Some("UNSPECIFIED")
         );
         assert_eq!(unstable(9), Some("UNKNOWN"));
     }

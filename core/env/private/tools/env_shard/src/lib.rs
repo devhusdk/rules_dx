@@ -10,7 +10,7 @@ use prost as _;
 /// Writer binary entry point for env shards.
 pub mod writer;
 
-pub use plan_proto::rules_dx::env as proto;
+pub use plan_proto::dx::env::plan::v1 as proto;
 use proto::{DxEnvEntry, DxEnvShard};
 
 /// The textual shape of one `--entry` value.

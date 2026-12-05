@@ -1,15 +1,24 @@
 syntax = "proto3";
 
-package grpc_test.v1;
+// Echo messages and service used by the gRPC stub tests.
+package gazelle.protobuf.tests.grpc.v1;
 
-message EchoRequest {
+option go_package = "example.com/grpc_test;greeterpb";
+
+// Request to echo some text.
+message SayRequest {
+  // Text to echo.
   string text = 1;
 }
 
-message EchoReply {
+// Echoed text.
+message SayResponse {
+  // Text echoed back.
   string text = 1;
 }
 
-service Echo {
-  rpc Say(EchoRequest) returns (EchoReply);
+// Echoes text back.
+service EchoService {
+  // Returns the text it was given.
+  rpc Say(SayRequest) returns (SayResponse);
 }

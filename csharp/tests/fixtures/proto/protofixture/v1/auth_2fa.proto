@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package protofixture.v1;
+
+option csharp_namespace = "ProtoFixture";
+
+// A two-factor code in the C# proto fixture.
+message Code {
+  // Identifier of the code.
+  string id = 1;
+}

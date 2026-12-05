@@ -23,16 +23,28 @@ mod tests {
             assert!(!symbol.doc_markdown.is_empty(), "{} has no doc", symbol.id);
         }
         for (qualified, kind, doc) in [
-            ("shop.v1.Order", SymbolKind::Class, "A customer order."),
             (
-                "shop.v1.Order.Line",
+                "tools.docs.protobuf.fixture.shop.v1.Order",
+                SymbolKind::Class,
+                "A customer order.",
+            ),
+            (
+                "tools.docs.protobuf.fixture.shop.v1.Order.Line",
                 SymbolKind::Class,
                 "One line of an order.",
             ),
-            ("shop.v1.Order.id", SymbolKind::Field, "The order id."),
-            ("shop.v1.Shop", SymbolKind::Interface, "The order API."),
             (
-                "shop.v1.Shop.GetOrder",
+                "tools.docs.protobuf.fixture.shop.v1.Order.id",
+                SymbolKind::Field,
+                "The order id.",
+            ),
+            (
+                "tools.docs.protobuf.fixture.shop.v1.ShopService",
+                SymbolKind::Interface,
+                "The order API.",
+            ),
+            (
+                "tools.docs.protobuf.fixture.shop.v1.ShopService.GetOrder",
                 SymbolKind::Method,
                 "Reads one order.",
             ),
@@ -41,7 +53,7 @@ mod tests {
             assert_eq!(found.kind, i32::from(kind), "{qualified}");
             assert_eq!(found.doc_markdown, doc, "{qualified}");
         }
-        let map = symbol(&shard, "shop.v1.Order.labels");
+        let map = symbol(&shard, "tools.docs.protobuf.fixture.shop.v1.Order.labels");
         assert_eq!(map.signature_text, "map<string, string> labels = 4;");
         assert!(
             !shard
@@ -49,24 +61,33 @@ mod tests {
                 .iter()
                 .any(|sym| sym.id.contains("LabelsEntry"))
         );
-        let watch = symbol(&shard, "shop.v1.Shop.Watch");
+        let watch = symbol(
+            &shard,
+            "tools.docs.protobuf.fixture.shop.v1.ShopService.Watch",
+        );
         assert_eq!(
             watch.signature_text,
-            "rpc Watch(stream shop.v1.GetOrderRequest) returns (stream shop.v1.Order);"
+            "rpc Watch(tools.docs.protobuf.fixture.shop.v1.WatchRequest) returns (tools.docs.protobuf.fixture.shop.v1.WatchResponse);"
         );
-        let status = symbol(&shard, "shop.v1.Order.status");
-        assert_eq!(status.signature_text, "shop.v1.Status status = 2;");
+        let status = symbol(&shard, "tools.docs.protobuf.fixture.shop.v1.Order.status");
+        assert_eq!(
+            status.signature_text,
+            "tools.docs.protobuf.fixture.shop.v1.Status status = 2;"
+        );
     }
 
     #[test]
     fn the_imported_proto_is_not_documented_by_the_importing_shard() {
         let shard = shard("DX_FIXTURE_SHARD").unwrap();
         assert!(!shard.symbols.iter().any(|sym| sym.id.contains("Stamp")));
-        let source = symbol(&shard, "shop.v1.Order")
+        let source = symbol(&shard, "tools.docs.protobuf.fixture.shop.v1.Order")
             .source
             .clone()
             .expect("source");
-        assert_eq!(source.file, "tools/docs/protobuf/fixture/shop.proto");
+        assert_eq!(
+            source.file,
+            "tools/docs/protobuf/fixture/shop/v1/shop.proto"
+        );
         assert_eq!(source.line, 8);
         assert!(!source.generated);
     }

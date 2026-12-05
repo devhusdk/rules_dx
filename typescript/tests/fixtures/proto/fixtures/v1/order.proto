@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package fixtures.v1;
+
+// An order in the TypeScript proto fixture.
+message Order {
+  // Identifier of the order.
+  string id = 1;
+}

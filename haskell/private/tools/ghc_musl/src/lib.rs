@@ -8,6 +8,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path;
 use std::path::{Component, Path, PathBuf};
+#[cfg(unix)]
 use std::process::Command;
 
 #[cfg(test)]

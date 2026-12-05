@@ -695,6 +695,7 @@ pub fn non_shard_artifact_paths(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::ffi::OsString;
     use std::fs;
     use std::io;

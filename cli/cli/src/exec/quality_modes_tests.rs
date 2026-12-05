@@ -1,5 +1,5 @@
 use super::test_support::{
-    RENDERED_E0308, Harness, event, event_kinds, events_of_kind, failed_action, graph_rule,
+    Harness, RENDERED_E0308, event, event_kinds, events_of_kind, failed_action, graph_rule,
     invocation, json_events, stderr_file, two_file_replacements, umbrella_findings,
 };
 use dx_digest::blake3 as digest;

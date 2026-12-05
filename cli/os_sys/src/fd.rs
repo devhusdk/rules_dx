@@ -19,11 +19,13 @@ pub fn pipe_nonblocking() -> io::Result<(OwnedFd, OwnedFd)> {
     }
     #[cfg(not(any(target_os = "linux", target_os = "android")))]
     {
-        let (read, write) = rustix::pipe::pipe()?;
+        use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
+        use rustix::io::fcntl_setfd;
+        let (read, write) = pipe::pipe()?;
         for end in [&read, &write] {
-            rustix::io::fcntl_setfd(end, FdFlags::CLOEXEC)?;
-            let flags = rustix::fs::fcntl_getfl(end)?;
-            rustix::fs::fcntl_setfl(end, flags | rustix::fs::OFlags::NONBLOCK)?;
+            fcntl_setfd(end, FdFlags::CLOEXEC)?;
+            let flags = fcntl_getfl(end)?;
+            fcntl_setfl(end, flags | OFlags::NONBLOCK)?;
         }
         Ok((read, write))
     }
@@ -34,9 +36,13 @@ pub fn pipe_nonblocking() -> io::Result<(OwnedFd, OwnedFd)> {
 /// # Errors
 /// Returns an error when the operation fails.
 #[inline]
-pub fn set_inheritable(fd: impl AsFd) -> io::Result<()> {
-    let flags = rustix::io::fcntl_getfd(&fd)?;
-    rustix::io::fcntl_setfd(&fd, flags.difference(FdFlags::CLOEXEC))?;
+pub fn set_inheritable<Fd>(fd: Fd) -> io::Result<()>
+where
+    Fd: AsFd,
+{
+    use rustix::io::{fcntl_getfd, fcntl_setfd};
+    let flags = fcntl_getfd(&fd)?;
+    fcntl_setfd(&fd, flags.difference(FdFlags::CLOEXEC))?;
     Ok(())
 }
 
@@ -45,7 +51,10 @@ pub fn set_inheritable(fd: impl AsFd) -> io::Result<()> {
 /// # Errors
 /// Returns an error when the operation fails.
 #[inline]
-pub fn wait_readable(fd: impl AsFd, wait: Duration) -> io::Result<bool> {
+pub fn wait_readable<Fd>(fd: Fd, wait: Duration) -> io::Result<bool>
+where
+    Fd: AsFd,
+{
     let timeout = Timespec::try_from(wait).map_err(|error| {
         io::Error::new(
             io::ErrorKind::InvalidInput,

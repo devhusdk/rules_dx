@@ -4,6 +4,7 @@ mod tests {
         Harness, event, event_kinds, events_of_kind, graph_rule, invocation, json_events,
     };
     use super::*;
+    use core::cell::RefCell;
     use dx_exec_core::failure::Failure;
     use dx_output::validation;
     use dx_plan::args::Command;
@@ -14,7 +15,6 @@ mod tests {
     use dx_plan::slots;
     use dx_plan::slots::Gate;
     use dx_plan::slots::SLOT_ENV_VAR;
-    use core::cell::RefCell;
     use std::fs;
     use std::io;
     use std::path::PathBuf;
@@ -1000,10 +1000,7 @@ impl Launcher<'_> {
             Some(held_runner) => held_runner,
             None => self.runner,
         };
-        let builder = Launcher {
-            runner,
-            ..*self
-        };
+        let builder = Launcher { runner, ..*self };
         let launched = builder.launch(out, err, &plan.argv);
         drop(phase);
         let code = match launched {

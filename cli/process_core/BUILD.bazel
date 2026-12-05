@@ -17,10 +17,12 @@ rust_library(
         "src/shell.rs",
     ] + select({
         "@platforms//os:windows": [
+            "src/groups_windows.rs",
             "src/lifecycle_windows.rs",
             "src/procs_windows.rs",
         ],
         "//conditions:default": [
+            "src/groups_unix.rs",
             "src/lifecycle_unix.rs",
             "src/procs.rs",
             "src/terminal.rs",
@@ -53,10 +55,12 @@ rust_test(
         "src/shell_tests.rs",
     ] + select({
         "@platforms//os:windows": [
+            "src/groups_windows.rs",
             "src/lifecycle_windows.rs",
             "src/procs_windows.rs",
         ],
         "//conditions:default": [
+            "src/groups_unix.rs",
             "src/lifecycle_unix.rs",
             "src/procs.rs",
             "src/terminal.rs",

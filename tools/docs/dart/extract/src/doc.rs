@@ -7,7 +7,7 @@ use std::process::Command;
 
 use documentation_ir::tool::{FlagError, PathIoError, path_io};
 use dx_ecosystems::Ecosystem;
-use dx_process::capture::{RunError, run_captured};
+use dx_process_core::capture::{RunError, run_captured};
 
 const DART_DOC_TIMEOUT: Duration = Duration::from_secs(3600);
 
@@ -44,7 +44,10 @@ impl fmt::Display for DartDocError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::Io(ref error) => error.fmt(f),
-            Self::Remove { ref path, ref source } => {
+            Self::Remove {
+                ref path,
+                ref source,
+            } => {
                 write!(f, "cannot remove {}: {source}", path.display())
             }
             Self::Cwd(ref error) => write!(f, "cannot read the cwd: {error}"),
@@ -83,9 +86,9 @@ impl core::error::Error for DartDocError {
             | Self::Cwd(ref source)
             | Self::Stage { ref source, .. } => Some(source),
             Self::Run(ref error) => Some(error),
-            Self::MalformedRow { .. }
-            | Self::StageClash { .. }
-            | Self::DartDocFailed { .. } => None,
+            Self::MalformedRow { .. } | Self::StageClash { .. } | Self::DartDocFailed { .. } => {
+                None
+            }
         }
     }
 }

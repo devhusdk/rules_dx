@@ -22,7 +22,7 @@ use dx_adopt::lock_hubs;
 use dx_error::DxError;
 use dx_process::rc;
 use dx_process::root_lock;
-use dx_process::shell;
+use dx_process_core::shell;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -543,10 +543,7 @@ pub fn maven_env(apply: bool) -> Vec<(String, String)> {
 /// Maven pin argv.
 #[inline]
 pub fn maven_pin_argv(head: &dx_process::BazelHead, repository: &str) -> Vec<String> {
-    let pin_head = dx_process::BazelHead {
-        settings: Vec::new(),
-        ..head.clone()
-    };
+    let pin_head = head.clone().with_settings(Vec::new());
     bazel(&pin_head, "run", &[&format!("@{repository}//:pin")])
 }
 
@@ -811,11 +808,11 @@ pub fn plan_ruby_lock(
 /// Resolver env.
 #[inline]
 pub fn resolver_env(workspace: &Path, head: &dx_process::BazelHead) -> Vec<(String, String)> {
-    dx_process::downloader_config(
+    dx_process::rc::downloader_config(
         &|name| std::env::var(name).ok(),
         workspace,
         &rc::read_file,
-        dx_process::current().read_user_rc,
+        dx_process::rc::current().read_user_rc,
         &head.startup,
         &head.options,
     )
@@ -1025,10 +1022,7 @@ fn go_staged(
             set: set.name.clone(),
         });
     }
-    let pin_head = dx_process::BazelHead {
-        settings: Vec::new(),
-        ..head.clone()
-    };
+    let pin_head = head.clone().with_settings(Vec::new());
     let go_sum = lock_hubs::lock_of("go")?;
     let sum_missing = go_sum_missing()?;
     let sum = set
@@ -1067,10 +1061,7 @@ fn hex_staged(
             set: set.name.clone(),
         });
     }
-    let pin_head = dx_process::BazelHead {
-        settings: Vec::new(),
-        ..head.clone()
-    };
+    let pin_head = head.clone().with_settings(Vec::new());
     let mix_lock = dependency_sets::mix_lock()?;
     let lock_missing = hex_lock_missing()?;
     let lock = set
@@ -1110,10 +1101,7 @@ fn rebar_staged(
             set: set.name.clone(),
         });
     }
-    let pin_head = dx_process::BazelHead {
-        settings: Vec::new(),
-        ..head.clone()
-    };
+    let pin_head = head.clone().with_settings(Vec::new());
     let lock = set
         .locks
         .iter()
@@ -1219,7 +1207,7 @@ pub fn uv_lock_argv(
 #[inline]
 pub fn runs_bazel(argv: &[String]) -> bool {
     argv.first()
-        .is_some_and(|program| program == dx_process::launcher_argv0())
+        .is_some_and(|program| program == dx_process_core::launcher_argv0())
 }
 
 fn strings(words: &[&str]) -> Vec<String> {

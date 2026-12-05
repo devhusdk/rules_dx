@@ -220,26 +220,10 @@ pub fn protected_flags(required: &[String]) -> Result<Vec<ProtectedFlag>, DxErro
         .cloned()
         .ok_or_else(|| dx_process::invalid_required_option("keep_going"))?;
     let mut protected = vec![
-        ProtectedFlag {
-            name: "aspects".to_owned(),
-            required: None,
-            allowed: Vec::new(),
-        },
-        ProtectedFlag {
-            name: "output_groups".to_owned(),
-            required: None,
-            allowed: Vec::new(),
-        },
-        ProtectedFlag {
-            name: "keep_going".to_owned(),
-            required: Some(keep_going),
-            allowed: Vec::new(),
-        },
-        ProtectedFlag {
-            name: "nokeep_going".to_owned(),
-            required: None,
-            allowed: Vec::new(),
-        },
+        ProtectedFlag::new(Vec::new(), "aspects".to_owned(), None),
+        ProtectedFlag::new(Vec::new(), "output_groups".to_owned(), None),
+        ProtectedFlag::new(Vec::new(), "keep_going".to_owned(), Some(keep_going)),
+        ProtectedFlag::new(Vec::new(), "nokeep_going".to_owned(), None),
     ];
     protected.extend(bep_guards());
     protected.extend(download_guards());

@@ -13,8 +13,8 @@ use dx_plan::args::Invocation;
 
 use dx_adopt::ownership;
 use dx_exec_core::common::{check_stdout_write, emit_built, report_dx_error};
-use dx_process::capture;
-use dx_process::capture::DEFAULT_TIMEOUT;
+use dx_process_core::capture;
+use dx_process_core::capture::DEFAULT_TIMEOUT;
 use std::fs;
 
 const CODE_CONFIG_FAILED: &str = "config_failed";
@@ -315,8 +315,8 @@ mod tests {
     use crate::adopt::test_support::{env, events_of_kind, invocation, json_events};
     use dx_adopt::ownership;
     use dx_error::ErrorKind;
-    use dx_process::capture;
-    use dx_process::capture::DEFAULT_TIMEOUT;
+    use dx_process_core::capture;
+    use dx_process_core::capture::DEFAULT_TIMEOUT;
     use serde_json::Value;
     use std::fs;
 

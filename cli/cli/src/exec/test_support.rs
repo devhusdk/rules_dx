@@ -759,10 +759,7 @@ impl Runner for ArgvProbe {
                 .map(|&(key, value)| (key.to_owned(), value.to_owned()))
                 .collect(),
         );
-        Ok(ChildStatus {
-            code: self.codes[launch.min(last)],
-            signal: None,
-        })
+        Ok(ChildStatus::new(self.codes[launch.min(last)], None))
     }
 }
 
@@ -849,7 +846,7 @@ impl Runner for FakeRunner {
             return Ok(ChildStatus::exited(if current { 0 } else { 37 }));
         }
         if bazel_subcommand(argv) == Some("run")
-            || argv.first().map(String::as_str) != Some(dx_process::launcher_argv0())
+            || argv.first().map(String::as_str) != Some(dx_process_core::launcher_argv0())
         {
             if let Some(signo) = self.app_signal {
                 return Ok(ChildStatus::signalled(Some(signo)));
@@ -862,7 +859,7 @@ impl Runner for FakeRunner {
             Some(last) => Some(*self.launch_codes.get(launch).unwrap_or(last)),
             None => self.code,
         };
-        Ok(ChildStatus { code, signal: None })
+        Ok(ChildStatus::new(code, None))
     }
 }
 

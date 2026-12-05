@@ -220,7 +220,7 @@ fn evict(root: &Path, limit: u64, held: &[Held], tag: &str) {
 
 fn empty_trash(root: &Path) {
     for path in dirs(&root.join(TRASH)) {
-        dx_process::make_writable(&path);
+        dx_process_core::make_writable(&path);
         if let Err(error) = fs::remove_dir_all(&path)
             && error.kind() != ErrorKind::NotFound
         {

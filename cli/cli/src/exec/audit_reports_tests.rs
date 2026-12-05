@@ -1,6 +1,8 @@
 use super::audit_live_tests::*;
 use super::test_support::*;
 use crate::exec::execute;
+use alloc::collections::BTreeMap;
+use core::iter;
 use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
 use dx_audit::exception::SecurityProblem;
 use dx_audit::license_expr::Tier;
@@ -10,11 +12,9 @@ use dx_audit::secrets::BASE_CONFIG_PATH;
 use dx_audit::secrets::IGNORED_QUERY;
 use dx_audit::secrets::TOOL_ENV_VAR;
 use serde_sarif::sarif::Sarif;
-use alloc::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::io::ErrorKind;
-use core::iter;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -521,7 +521,11 @@ fn secrets_scan_skips_git_ignored_paths() {
     let config = config_arg(&argv).expect("--config");
     let config_2 = PathBuf::from(config);
     assert!(config_2.is_absolute(), "{}", config_2.display());
-    assert!(config_2.starts_with(&harness.temp), "{}", config_2.display());
+    assert!(
+        config_2.starts_with(&harness.temp),
+        "{}",
+        config_2.display()
+    );
     let written = fs::read_to_string(&config_2).expect("config");
     let base =
         std::path::absolute(harness.workspace.join(BASE_CONFIG_PATH)).expect("absolute base");

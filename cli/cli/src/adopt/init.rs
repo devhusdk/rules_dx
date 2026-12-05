@@ -638,9 +638,9 @@ mod tests {
     use alloc::collections::BTreeSet;
     use dx_adopt::licenses;
     use dx_adopt::licenses::LICENSE_EXTENSION_LINE;
-    use dx_process::capture;
-    use dx_process::capture::DEFAULT_TIMEOUT;
     use dx_process::pre_exec_code;
+    use dx_process_core::capture;
+    use dx_process_core::capture::DEFAULT_TIMEOUT;
     use dx_worktree::setup;
     use std::fs;
     use std::path::Path;

@@ -1,10 +1,10 @@
+use alloc::sync::Arc;
 use core::time::Duration;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use alloc::sync::Arc;
 use std::sync::OnceLock;
 
-use dx_process::lifecycle::{
+use dx_process_core::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, Exit, SpawnSpec,
 };
 
@@ -13,13 +13,13 @@ use clap_complete::engine::{ArgValueCompleter, CompletionCandidate, ValueComplet
 use super::ArgsError;
 use super::command::{COMMANDS, Command, FirstSlot};
 use super::grammar::option_at;
+use core::str;
 use dx_adopt::dependency_sets;
 use dx_path::bazel_package;
-use dx_process::lifecycle;
+use dx_process_core::lifecycle;
 use dx_update::edit::UpdateSet;
 use std::env;
 use std::fs;
-use core::str;
 
 /// Completion shells.
 pub const COMPLETION_SHELLS: &[&str] = &["bash", "zsh", "fish", "powershell"];
@@ -37,11 +37,11 @@ const MAX_VISITED_DIRS: usize = 2000;
 
 const QUERY_TIMEOUT: Duration = Duration::from_millis(1200);
 
-const QUERY_CLEANUP: CleanupBudget = CleanupBudget {
-    graceful: Duration::from_millis(100),
-    forced: Duration::from_millis(100),
-    drain: Duration::from_millis(100),
-};
+const QUERY_CLEANUP: CleanupBudget = CleanupBudget::new(
+    Duration::from_millis(100),
+    Duration::from_millis(100),
+    Duration::from_millis(100),
+);
 
 const QUERY_STARTUP_OPTS: &[&str] = &["--noblock_for_lock"];
 
@@ -70,7 +70,7 @@ impl Request {
             .map(|raw| dx_process::resolve_override_display(Path::new(&raw), &self.base));
         let workspace = dx_process::discover_real(&self.start, override_dir.as_deref())
             .unwrap_or_else(|_| dx_process::canonicalize_or_keep(&self.start));
-        dx_process::configure_real(&workspace);
+        dx_process::rc::configure_real(&workspace);
         let startup = tokens
             .iter()
             .filter_map(|token| dx_process::validate_startup_option(token).ok())
@@ -335,9 +335,9 @@ fn query_expression(package: &str) -> String {
 }
 
 fn query_spec(workspace: &Path, startup: &[String], package: &str) -> SpawnSpec {
-    let mut argv: Vec<OsString> = vec![OsString::from(dx_process::launcher_argv0())];
+    let mut argv: Vec<OsString> = vec![OsString::from(dx_process_core::launcher_argv0())];
     argv.extend(
-        dx_process::current()
+        dx_process::rc::current()
             .startup_opts()
             .iter()
             .chain(QUERY_STARTUP_OPTS)
@@ -346,16 +346,14 @@ fn query_spec(workspace: &Path, startup: &[String], package: &str) -> SpawnSpec 
     argv.extend(startup.iter().map(OsString::from));
     argv.extend(["query", "--output=label"].into_iter().map(OsString::from));
     argv.push(OsString::from(query_expression(package)));
-    SpawnSpec {
+    SpawnSpec::new(
         argv,
-        cwd: workspace.to_path_buf(),
-        env: EnvPolicy::Inherited { extra: Vec::new() },
-        capture: CapturePolicy {
-            max_bytes: QUERY_MAX_BYTES,
-        },
-        timeout: QUERY_TIMEOUT,
-        descendants: Descendants::Detachable,
-    }
+        CapturePolicy::new(QUERY_MAX_BYTES),
+        workspace.to_path_buf(),
+        Descendants::Detachable,
+        EnvPolicy::Inherited { extra: Vec::new() },
+        QUERY_TIMEOUT,
+    )
 }
 
 fn run_label_query(spec: &SpawnSpec) -> Vec<String> {
@@ -563,7 +561,7 @@ mod tests {
     use super::*;
     use clap::{CommandFactory as _, ValueEnum as _};
     use clap_complete::engine;
-    use dx_process::lifecycle;
+    use dx_process_core::lifecycle;
     use dx_update::edit::UpdateSet;
     use std::env;
     use std::fs;
@@ -1515,14 +1513,14 @@ mod tests {
     fn probe_spec(flags: &[&str], max_bytes: usize) -> SpawnSpec {
         let mut argv = vec![dx_testing::process_probe().into_os_string()];
         argv.extend(flags.iter().map(OsString::from));
-        SpawnSpec {
+        SpawnSpec::new(
             argv,
-            cwd: env::temp_dir(),
-            env: EnvPolicy::Inherited { extra: Vec::new() },
-            capture: CapturePolicy { max_bytes },
-            timeout: QUERY_TIMEOUT,
-            descendants: Descendants::Detachable,
-        }
+            CapturePolicy::new(max_bytes),
+            env::temp_dir(),
+            Descendants::Detachable,
+            EnvPolicy::Inherited { extra: Vec::new() },
+            QUERY_TIMEOUT,
+        )
     }
 
     #[test]

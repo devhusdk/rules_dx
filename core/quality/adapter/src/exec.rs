@@ -339,16 +339,14 @@ fn spawn_within(
     timeout: Duration,
     cleanup: CleanupBudget,
 ) -> io::Result<ChildOutput> {
-    let spec = SpawnSpec {
-        argv: argv.iter().map(|arg| arg.as_ref().to_owned()).collect(),
-        cwd: cwd.to_path_buf(),
-        env: EnvPolicy::Controlled { vars: env.to_vec() },
-        capture: CapturePolicy {
-            max_bytes: usize::MAX,
-        },
+    let spec = SpawnSpec::new(
+        argv.iter().map(|arg| arg.as_ref().to_owned()).collect(),
+        CapturePolicy::new(usize::MAX),
+        cwd.to_path_buf(),
+        Descendants::Owned,
+        EnvPolicy::Controlled { vars: env.to_vec() },
         timeout,
-        descendants: Descendants::Owned,
-    };
+    );
     match dx_process_core::lifecycle::run_within(&spec, cleanup)? {
         ChildOutcome::Finished {
             exit,
@@ -367,6 +365,7 @@ fn spawn_within(
             io::ErrorKind::InvalidData,
             format!("tool output exceeds {limit} bytes"),
         )),
+        _ => Err(io::Error::other("tool ended in an unknown way")),
     }
 }
 
@@ -1162,11 +1161,11 @@ mod tests {
             &cwd,
             &env,
             Duration::from_millis(500),
-            CleanupBudget {
-                graceful: Duration::from_millis(200),
-                forced: Duration::from_millis(200),
-                drain: Duration::from_secs(1),
-            },
+            CleanupBudget::new(
+                Duration::from_secs(1),
+                Duration::from_millis(200),
+                Duration::from_millis(200),
+            ),
         )
         .expect("a clean exit finishes once its descendants are ended");
         assert_eq!(out.code, Some(0));

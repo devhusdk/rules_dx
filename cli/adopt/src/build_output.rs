@@ -5,8 +5,8 @@ use std::path::Path;
 use std::process::Command;
 
 use dx_error::DxError;
-use dx_process::capture::git as git_command;
-use dx_process::capture::{Captured, DEFAULT_TIMEOUT, RunError, run_captured};
+use dx_process_core::capture::git as git_command;
+use dx_process_core::capture::{Captured, DEFAULT_TIMEOUT, RunError, run_captured};
 
 use crate::AdoptError;
 use crate::git_changes::{
@@ -416,7 +416,7 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    use dx_process::capture::run_checked;
+    use dx_process_core::capture::run_checked;
 
     use super::*;
 

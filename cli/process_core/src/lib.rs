@@ -47,6 +47,7 @@ static INTERRUPT: AtomicI32 = AtomicI32::new(0);
 
 /// One change dx makes to the environment of each Bazel it starts.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum EnvChange {
     /// Remove the variable.
     Remove,

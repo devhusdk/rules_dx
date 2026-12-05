@@ -9,7 +9,7 @@ use crate::stage::{
 use core::error::Error;
 use core::fmt;
 use dx_atomic_fs::path_io::{self, PathIoError};
-use dx_process::capture::RunError;
+use dx_process_core::capture::RunError;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};

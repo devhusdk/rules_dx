@@ -43,9 +43,7 @@ pub(crate) fn map_commit_error(error: dx_setup::CommitError) -> dx_error::DxErro
         | dx_setup::CommitError::LockFailed { .. }
         | dx_setup::CommitError::CurrentInvalid { .. }
         | dx_setup::CommitError::RecordMismatch { .. }
-        | dx_setup::CommitError::Install { .. }) => {
-            dx_error::DxError::failure(other.to_string())
-        }
+        | dx_setup::CommitError::Install { .. }) => dx_error::DxError::failure(other.to_string()),
     }
 }
 

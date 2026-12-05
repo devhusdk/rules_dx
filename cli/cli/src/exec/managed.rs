@@ -341,12 +341,12 @@ mod tests {
         Harness, build_metrics_line, commit_clean_pair, event, event_kinds, finished_actions,
         json_events, quiet_proc, temp_dir,
     };
+    use core::time::Duration;
     use dx_atomic_fs::lease;
     use dx_atomic_fs::lease::GenerationUse;
     use dx_path::state;
     use dx_setup::{ENVIRONMENTS_DIR_NAME, GENERATED_DIR_NAME, read_current_pair};
     use std::fs;
-    use core::time::Duration;
 
     #[test]
     fn sync_shell_flag_is_a_usage_error() {

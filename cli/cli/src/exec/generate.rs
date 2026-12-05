@@ -1789,10 +1789,7 @@ fn root_lock(
     use dx_process::root_lock::{
         CRATE_DIGEST_CHECK, Freshness, ROOT_LOCK, ROOT_MODULE, RootLock, Tidiness,
     };
-    let head = dx_process::BazelHead {
-        startup: request.bazel_head().startup,
-        ..dx_process::BazelHead::default()
-    };
+    let head = dx_process::BazelHead::default().with_startup(request.bazel_head().startup);
     if !env.workspace.join(ROOT_LOCK).exists() {
         return;
     }
@@ -2133,10 +2130,7 @@ fn seed_uv_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wirin
         }
     };
     let host = common::windows_env();
-    let pairs: Vec<(&str, &str)> = host
-        .iter()
-        .map(|pair| (pair.0, pair.1.as_str()))
-        .collect();
+    let pairs: Vec<(&str, &str)> = host.iter().map(|pair| (pair.0, pair.1.as_str())).collect();
     report_seed(
         env.workspace,
         env.err,

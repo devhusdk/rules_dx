@@ -10,11 +10,11 @@ use std::process::Stdio;
 fn this_process_and_its_group_are_reachable() {
     let me = i32::try_from(process::id()).expect("pid");
     assert_eq!(probe(me), Presence::Reachable);
-    if own_group() > 0 {
+    if own_group() > 0i32 {
         assert_eq!(probe(-own_group()), Presence::Reachable);
     }
     assert_eq!(group_of(me).expect("getpgid"), own_group());
-    assert!(own_session().expect("getsid") >= 0);
+    assert!(own_session().expect("getsid") >= 0i32);
 }
 
 #[test]

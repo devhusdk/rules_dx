@@ -13,9 +13,9 @@ use dx_output::{
 };
 use dx_path::workspace;
 use dx_plan::args::Invocation;
-use dx_process::capture;
-use dx_process::capture::RunError;
-use dx_process::capture::RunOptions;
+use dx_process_core::capture;
+use dx_process_core::capture::RunError;
+use dx_process_core::capture::RunOptions;
 use dx_update::discover::LookupError;
 use dx_update::discover::Overridden;
 use dx_update::discover::{
@@ -270,7 +270,13 @@ pub(crate) fn execute_update_outdated(invocation: &Invocation, env: Env<'_>) -> 
 }
 
 fn run(invocation: &Invocation, env: Env<'_>, fetch: &dyn Fetch) -> i32 {
-    let Env { workspace, query_runner, out, err, .. } = env;
+    let Env {
+        workspace,
+        query_runner,
+        out,
+        err,
+        ..
+    } = env;
     if invocation.offline {
         return operational(
             invocation,
@@ -302,7 +308,12 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &dyn Fetch) -> i32 {
     if json && let Err(exit) = emit_built(out, command_started("update", COMMAND_MODE)) {
         return exit;
     }
-    let Collected { found, unsupported, ecosystems, .. } = collect(workspace, &resolved, &builtins, false, fetch);
+    let Collected {
+        found,
+        unsupported,
+        ecosystems,
+        ..
+    } = collect(workspace, &resolved, &builtins, false, fetch);
     let unused = match update_unused::find(
         workspace,
         &resolved,
@@ -365,18 +376,15 @@ fn opam_snapshot_dir(workspace: &Path) -> Result<PathBuf, DxError> {
     let output = capture::run_checked_with(
         Command::new(program).args(tail).current_dir(workspace),
         BAZEL_TIMEOUT,
-        RunOptions {
-            foreground: true,
-            ..Default::default()
-        },
+        RunOptions::default().with_foreground(),
     )
     .map_err(|error| match error {
         RunError::Spawn { source, .. } => {
             DxError::infra(format!("cannot run bazel for the opam snapshot: {source}"))
         }
-        RunError::TimedOut { .. }
-        | RunError::OutputTooLarge { .. }
-        | RunError::Failed { .. } => DxError::failure("bazel could not provide the opam-repository snapshot"),
+        RunError::TimedOut { .. } | RunError::OutputTooLarge { .. } | RunError::Failed { .. } => {
+            DxError::failure("bazel could not provide the opam-repository snapshot")
+        }
     })?;
     let text = output.stdout_text();
     match text
@@ -661,7 +669,14 @@ fn collect_composer(acc: &mut Acc, cx: &Ctx<'_>) {
 }
 
 fn collect_cabal(acc: &mut Acc, cx: &Ctx<'_>) {
-    let Ctx { workspace, target, only, name, fetch, .. } = *cx;
+    let Ctx {
+        workspace,
+        target,
+        only,
+        name,
+        fetch,
+        ..
+    } = *cx;
     let _unused12 = acc.registries.insert(name.to_owned(), Registry::Hackage);
     let cabal_files = cabal::cabal_files(workspace, &target.set.manifests);
     let freezes: Vec<String> = target
@@ -727,7 +742,14 @@ fn collect_swiftpm(acc: &mut Acc, cx: &Ctx<'_>) {
 }
 
 fn collect_opam(acc: &mut Acc, cx: &Ctx<'_>) {
-    let Ctx { workspace, target, only, name, prereleases, .. } = *cx;
+    let Ctx {
+        workspace,
+        target,
+        only,
+        name,
+        prereleases,
+        ..
+    } = *cx;
     let _unused14 = acc.registries.insert(name.to_owned(), Registry::Opam);
     let texts = read_texts(workspace, name, &target.set.locks, &mut acc.read_errors);
     match opam_snapshot_dir(workspace) {

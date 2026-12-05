@@ -3,6 +3,19 @@ use crate::ChildStatus;
 use core::cell::RefCell;
 use std::fs;
 
+const INCLUDE: &str = "include(\"//deps:x.MODULE.bazel\")\n";
+
+type TidyCase = (
+    &'static str,
+    &'static str,
+    Option<&'static str>,
+    bool,
+    i32,
+    Result<Tidiness, i32>,
+    &'static str,
+    Option<&'static str>,
+);
+
 struct FakeBazel {
     argv: RefCell<Vec<String>>,
     exit: i32,
@@ -20,6 +33,8 @@ impl FakeBazel {
 }
 
 impl Runner for FakeBazel {
+    runner_head!();
+
     fn run(&self, argv: &[String], cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         *self.argv.borrow_mut() = argv.to_vec();
         if argv.iter().any(|arg| arg == "tidy") {
@@ -55,6 +70,8 @@ impl Runner for FakeBazel {
         }
         Ok(ChildStatus::exited(self.exit))
     }
+
+    runner_tail!();
 }
 
 fn ran(bazel: &FakeBazel, words: &[&str]) -> bool {
@@ -183,11 +200,8 @@ fn the_crate_digest_check_fails_a_stale_crate_lock() {
     }
 }
 
-#[test]
-fn the_tidy_check_restores_an_untidy_module_and_the_apply_keeps_the_tidied_one() {
-    let scratch = dx_test_scratch::scratch("dx-root-lock-tidy-").unwrap();
-    let include = "include(\"//deps:x.MODULE.bazel\")\n";
-    for (name, module, included, apply, exit, outcome, left_module, left_included) in [
+fn tidy_cases() -> [TidyCase; 8] {
+    [
         (
             "untidy",
             "untidy",
@@ -240,35 +254,41 @@ fn the_tidy_check_restores_an_untidy_module_and_the_apply_keeps_the_tidied_one()
         ),
         (
             "untidy include",
-            include,
+            INCLUDE,
             Some("untidy"),
             false,
             0i32,
             Ok(Tidiness::Untidy),
-            include,
+            INCLUDE,
             Some("untidy"),
         ),
         (
             "applied include",
-            include,
+            INCLUDE,
             Some("untidy"),
             true,
             0i32,
             Ok(Tidiness::Tidied),
-            include,
+            INCLUDE,
             Some("tidy"),
         ),
         (
             "failed include",
-            include,
+            INCLUDE,
             Some("untidy"),
             true,
             3i32,
             Err(3i32),
-            include,
+            INCLUDE,
             Some("untidy"),
         ),
-    ] {
+    ]
+}
+
+#[test]
+fn the_tidy_check_restores_an_untidy_module_and_the_apply_keeps_the_tidied_one() {
+    let scratch = dx_test_scratch::scratch("dx-root-lock-tidy-").unwrap();
+    for (name, module, included, apply, exit, outcome, left_module, left_included) in tidy_cases() {
         let dir = scratch.path().join(name);
         fs::create_dir_all(dir.join("deps")).unwrap();
         fs::write(dir.join(ROOT_MODULE), module).unwrap();

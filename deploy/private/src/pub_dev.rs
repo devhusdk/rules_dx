@@ -15,7 +15,7 @@ use core::error;
 use core::fmt;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_ecosystems::Ecosystem;
-use dx_process::capture::RunError;
+use dx_process_core::capture::RunError;
 use std::env;
 use std::env::JoinPathsError;
 use std::fs;
@@ -424,7 +424,7 @@ fn pub_api_check(
 
 #[cfg(unix)]
 fn flutter_sdk_tree(flutter_dart: &Path, work: &Path) -> Result<PathBuf, PubError> {
-    use dx_process::shell;
+    use dx_process_core::shell;
     use std::fs::Permissions;
     use std::os::unix::fs::{PermissionsExt as _, symlink};
     let fail = PubError::FlutterSdk;

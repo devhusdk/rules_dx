@@ -14,7 +14,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use core::time::Duration;
 use dx_atomic_fs::lease;
 use dx_atomic_fs::lease::SharedLease;
-use dx_process::capture;
+use dx_process_core::capture;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::fs::File;
@@ -34,14 +34,8 @@ use super::pool::{Pool, Who};
 
 const DAY: u64 = 24 * 60 * 60;
 const GIB: u64 = 1024 * 1024 * 1024;
-const LOW: DiskSpace = DiskSpace {
-    free: 5 * GIB,
-    total: 400 * GIB,
-};
-const OK: DiskSpace = DiskSpace {
-    free: 50 * GIB,
-    total: 400 * GIB,
-};
+const LOW: DiskSpace = DiskSpace::new(5 * GIB, 400 * GIB);
+const OK: DiskSpace = DiskSpace::new(50 * GIB, 400 * GIB);
 
 struct FakeHost {
     alive: Mutex<BTreeSet<u32>>,
@@ -2251,10 +2245,7 @@ fn low_disk_still_reuses_the_newest_free_slot() {
     let newest = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
     assert_eq!(newest.slot, right_value.slot, "most recently used first");
     let _unused93 = ops::release(&pool, &host, &me, &newest.path, true).expect("release c");
-    host.script_space(&[DiskSpace {
-        free: 19 * GIB,
-        total: 400 * GIB,
-    }]);
+    host.script_space(&[DiskSpace::new(19 * GIB, 400 * GIB)]);
     let warm = ops::add(&pool, &host, &me, &create("feature/d")).expect("d");
     assert_eq!(
         warm.slot, right_value.slot,
@@ -2320,15 +2311,9 @@ fn low_disk_add_leases_the_warmest_slot_and_drops_other_free_bases_oldest_first(
     );
 }
 
-const FULL: DiskSpace = DiskSpace {
-    free: 512 * 1024 * 1024,
-    total: 400 * GIB,
-};
+const FULL: DiskSpace = DiskSpace::new(512 * 1024 * 1024, 400 * GIB);
 
-const TINY_FULL: DiskSpace = DiskSpace {
-    free: 512 * 1024 * 1024,
-    total: 2 * GIB,
-};
+const TINY_FULL: DiskSpace = DiskSpace::new(512 * 1024 * 1024, 2 * GIB);
 
 #[test]
 fn add_refuses_disk_full_after_reclaim() {
@@ -3007,10 +2992,7 @@ fn plenty_of_disk_reclaims_nothing_and_takes_no_lock() {
         None,
         "an unknown free space is not low"
     );
-    host.script_space(&[DiskSpace {
-        free: 10 * GIB,
-        total: 50 * GIB,
-    }]);
+    host.script_space(&[DiskSpace::new(10 * GIB, 50 * GIB)]);
     assert_eq!(
         ops::reclaim_if_low(&pool, &host, None).expect("small disk"),
         None,
@@ -3090,10 +3072,7 @@ fn release_on_low_disk_drops_the_least_recently_used_free_base_first() {
     );
 }
 
-const ROOT_LOW: DiskSpace = DiskSpace {
-    free: 3 * GIB,
-    total: 400 * GIB,
-};
+const ROOT_LOW: DiskSpace = DiskSpace::new(3 * GIB, 400 * GIB);
 
 #[test]
 fn low_disk_on_another_output_root_reclaims_bases_on_that_root() {
@@ -6553,13 +6532,7 @@ fn missing_output_root_is_not_read_as_a_low_ancestor_disk() {
         .lock()
         .expect("roots")
         .push(fixture.cache.join("no-such-root"));
-    host.script_space(&[
-        OK,
-        DiskSpace {
-            free: GIB,
-            total: 50 * GIB,
-        },
-    ]);
+    host.script_space(&[OK, DiskSpace::new(GIB, 50 * GIB)]);
     assert_eq!(ops::low_disk(&host, &fixture.cache), None);
 }
 

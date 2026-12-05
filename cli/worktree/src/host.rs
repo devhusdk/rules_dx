@@ -3,8 +3,8 @@ use core::mem;
 use core::time::Duration;
 use dx_os_sys::host;
 use dx_path::lookup;
-use dx_process::procs;
 use dx_process::rc;
+use dx_process_core::procs;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
@@ -15,7 +15,7 @@ use std::time;
 use std::time::Instant;
 use std::time::SystemTime;
 
-use dx_process::lifecycle::{
+use dx_process_core::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, SpawnSpec, run_within_until,
 };
 
@@ -382,29 +382,25 @@ fn shutdown_spec(bazel: &Path, opts: &[&str], workspace: &Path) -> SpawnSpec {
     argv.extend(opts.iter().map(OsString::from));
     argv.push("--noblock_for_lock".into());
     argv.push("shutdown".into());
-    SpawnSpec {
+    SpawnSpec::new(
         argv,
-        capture: CapturePolicy {
-            max_bytes: 1 << 16_i32,
-        },
-        cwd: workspace.to_path_buf(),
-        descendants: Descendants::Detachable,
-        env: EnvPolicy::Inherited { extra: Vec::new() },
-        timeout: SHUTDOWN_TIMEOUT,
-    }
+        CapturePolicy::new(1 << 16_i32),
+        workspace.to_path_buf(),
+        Descendants::Detachable,
+        EnvPolicy::Inherited { extra: Vec::new() },
+        SHUTDOWN_TIMEOUT,
+    )
 }
 
 fn du_bytes(path: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<u64> {
-    let spec = SpawnSpec {
-        argv: vec!["du".into(), "-sk".into(), path.as_os_str().to_owned()],
-        capture: CapturePolicy {
-            max_bytes: 1 << 20_i32,
-        },
-        cwd: env::current_dir().unwrap_or_else(|_| PathBuf::from("/")),
-        descendants: Descendants::Owned,
-        env: EnvPolicy::Inherited { extra: Vec::new() },
-        timeout: Duration::from_secs(3600),
-    };
+    let spec = SpawnSpec::new(
+        vec!["du".into(), "-sk".into(), path.as_os_str().to_owned()],
+        CapturePolicy::new(1 << 20_i32),
+        env::current_dir().unwrap_or_else(|_| PathBuf::from("/")),
+        Descendants::Owned,
+        EnvPolicy::Inherited { extra: Vec::new() },
+        Duration::from_secs(3600),
+    );
     let ChildOutcome::Finished { stdout, .. } =
         run_within_until(&spec, CleanupBudget::STANDARD, stop).ok()?
     else {
@@ -507,7 +503,7 @@ fn user_name(env_get: &dyn Fn(&str) -> Option<String>) -> String {
 pub fn default_output_roots(env_get: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
     let user = user_name(env_get);
     let mut roots = Vec::new();
-    if let Some(cache) = dx_process::user_cache_dir(env_get) {
+    if let Some(cache) = dx_process::rc::user_cache_dir(env_get) {
         roots.push(cache.join("bazel").join(format!("_bazel_{user}")));
     }
     if cfg!(windows)
@@ -602,8 +598,8 @@ impl Host for SystemHost {
         let Some(bazel) = find_bazel() else {
             return false;
         };
-        let spec = shutdown_spec(&bazel, dx_process::current().startup_opts(), workspace);
-        run_within_until(&spec, CleanupBudget::STANDARD, &dx_process::interrupted)
+        let spec = shutdown_spec(&bazel, dx_process::rc::current().startup_opts(), workspace);
+        run_within_until(&spec, CleanupBudget::STANDARD, &dx_process_core::interrupted)
             .is_ok_and(|outcome| {
                 matches!(outcome, ChildOutcome::Finished { exit, .. } if exit.code() == Some(0))
             })
@@ -633,7 +629,7 @@ impl Host for SystemHost {
 
     #[inline]
     fn disk_bytes(&self, path: &Path) -> u64 {
-        let stop: &dyn Fn() -> Option<i32> = &dx_process::interrupted;
+        let stop: &dyn Fn() -> Option<i32> = &dx_process_core::interrupted;
         if cfg!(unix)
             && let Some(bytes) = du_bytes(path, stop)
         {
@@ -647,7 +643,7 @@ impl Host for SystemHost {
 
     #[inline]
     fn disk_cache(&self) -> Option<PathBuf> {
-        dx_process::current().bazel_disk_cache.clone()
+        dx_process::rc::current().bazel_disk_cache.clone()
     }
 
     #[inline]
@@ -657,7 +653,7 @@ impl Host for SystemHost {
 
     #[inline]
     fn interrupted(&self) -> Option<i32> {
-        dx_process::interrupted()
+        dx_process_core::interrupted()
     }
 
     #[inline]
@@ -731,7 +727,7 @@ impl Host for SystemHost {
         }
         #[cfg(windows)]
         {
-            dx_process::procs::command_lines()
+            dx_process_core::procs::command_lines()
                 .into_iter()
                 .filter_map(|info| server_from(info.pid, info.rss_bytes, &info.command_line))
                 .collect()
@@ -755,7 +751,8 @@ impl Host for SystemHost {
         let Some(bazel) = find_bazel() else {
             return false;
         };
-        let Some(argv) = shutdown_argv(&bazel, dx_process::current().startup_opts(), server) else {
+        let Some(argv) = shutdown_argv(&bazel, dx_process::rc::current().startup_opts(), server)
+        else {
             return false;
         };
         let cwd = server
@@ -764,17 +761,15 @@ impl Host for SystemHost {
             .filter(|dir| dir.is_dir())
             .or_else(|| server.output_user_root.clone())
             .unwrap_or_else(|| PathBuf::from("/"));
-        let spec = SpawnSpec {
+        let spec = SpawnSpec::new(
             argv,
-            capture: CapturePolicy {
-                max_bytes: 1 << 16_i32,
-            },
+            CapturePolicy::new(1 << 16_i32),
             cwd,
-            descendants: Descendants::Detachable,
-            env: EnvPolicy::Inherited { extra: Vec::new() },
-            timeout: SHUTDOWN_TIMEOUT,
-        };
-        let stop: &dyn Fn() -> Option<i32> = &dx_process::interrupted;
+            Descendants::Detachable,
+            EnvPolicy::Inherited { extra: Vec::new() },
+            SHUTDOWN_TIMEOUT,
+        );
+        let stop: &dyn Fn() -> Option<i32> = &dx_process_core::interrupted;
         drop(run_within_until(&spec, CleanupBudget::STANDARD, stop));
         let deadline = Instant::now() + EXIT_WAIT;
         while self.process_alive(server.pid) {

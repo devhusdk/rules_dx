@@ -487,13 +487,10 @@ where
     for token in &startup_tokens {
         match dx_process::validate_startup_option(token) {
             Ok(kept) => bazel_startup_options.push(kept),
-            Err(dx_process::StartupOptionError::MissingValue { flag }) => {
+            Err(error) => {
                 return Err(ArgsError::BadStartupOption {
-                    value: format!("--{flag}"),
+                    value: error.offending(),
                 });
-            }
-            Err(dx_process::StartupOptionError::UnsupportedStartup { flag }) => {
-                return Err(ArgsError::BadStartupOption { value: flag });
             }
         }
     }

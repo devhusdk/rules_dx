@@ -12,9 +12,9 @@ use dx_plan::args;
 use dx_plan::args::AffectedHandoff;
 use dx_plan::resolve::QueryResult;
 use dx_plan::resolve::QueryRunner;
-use dx_process::capture;
-use dx_process::capture::DEFAULT_TIMEOUT;
 use dx_process::{ChildStatus, Runner};
+use dx_process_core::capture;
+use dx_process_core::capture::DEFAULT_TIMEOUT;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -101,10 +101,7 @@ impl Runner for AuditRunner {
                 }
             }
         }
-        Ok(ChildStatus {
-            code: self.code,
-            signal: None,
-        })
+        Ok(ChildStatus::new(self.code, None))
     }
 
     fn run_hermetic(
@@ -161,7 +158,7 @@ impl Runner for RealGitleaks {
         cwd: &Path,
         env: &[(&str, &str)],
     ) -> io::Result<ChildStatus> {
-        dx_process::BinaryRunner::new(false, |_| {}).run_hermetic(argv, cwd, env)
+        dx_process::runner::BinaryLauncher::new(false, |_| {}).run_hermetic(argv, cwd, env)
     }
 }
 
@@ -508,7 +505,11 @@ pub(super) fn audit_live_clean_runs_gitleaks_and_exits_zero() {
             .iter()
             .any(|entry| entry.0 == "TMPDIR")
     );
-    assert!(!runner.envs.borrow()[0].iter().any(|entry| entry.0 == "PATH"));
+    assert!(
+        !runner.envs.borrow()[0]
+            .iter()
+            .any(|entry| entry.0 == "PATH")
+    );
     assert!(
         !runner.envs.borrow()[0]
             .iter()

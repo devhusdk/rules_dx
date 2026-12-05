@@ -15,16 +15,16 @@ static STOPPED: AtomicI32 = AtomicI32::new(0);
 
 static VERSION_STOPPED: AtomicI32 = AtomicI32::new(0);
 
-fn runner() -> BinaryRunner {
-    BinaryRunner {
+fn runner() -> BinaryLauncher {
+    BinaryLauncher {
         inherit_stdout: false,
         on_stop: |_| {}, // LCOV_EXCL_LINE - reason: the stop hook is never called by these tests, issue: 8104
         stop: || None,
     }
 }
 
-fn cancelling() -> BinaryRunner {
-    BinaryRunner {
+fn cancelling() -> BinaryLauncher {
+    BinaryLauncher {
         inherit_stdout: false,
         on_stop: |signo| STOPPED.store(signo, Ordering::SeqCst),
         stop: || Some(15i32),
@@ -227,7 +227,7 @@ fn free_disk_bytes_delegates() {
 fn a_stopped_version_probe_reports_through_on_stop() {
     let _fork = dx_testing::forking();
     let tool = PathBuf::from(&probe_argv(&[])[0]);
-    let stopping = BinaryRunner {
+    let stopping = BinaryLauncher {
         inherit_stdout: false,
         on_stop: |signo| VERSION_STOPPED.store(signo, Ordering::SeqCst),
         stop: || Some(15i32),
@@ -340,7 +340,7 @@ fn lock_holders(path: &Path) -> String {
 
 #[test]
 fn new_stops_on_process_interrupts() {
-    let runner = BinaryRunner::new(true, |_| {});
+    let runner = BinaryLauncher::new(true, |_| {});
     assert!(runner.inherit_stdout);
     assert_eq!((runner.stop)(), crate::interrupted());
 }

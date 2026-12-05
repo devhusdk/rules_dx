@@ -2,6 +2,7 @@
 
 use alloc::ffi::CString;
 use core::ffi::c_char;
+use core::fmt;
 use core::mem;
 use core::ptr;
 use core::sync::atomic::{AtomicPtr, Ordering};
@@ -11,9 +12,18 @@ use std::path::Path;
 
 static UNLINK_ON_STOP: AtomicPtr<c_char> = AtomicPtr::new(ptr::null_mut());
 
+pub(crate) type InfoHandler = extern "C" fn(libc::c_int, *mut libc::siginfo_t, *mut libc::c_void);
+
 /// The `Blocked` struct.
 pub struct Blocked {
     previous: libc::sigset_t,
+}
+
+impl fmt::Debug for Blocked {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Blocked").finish_non_exhaustive()
+    }
 }
 
 impl Blocked {
@@ -61,7 +71,6 @@ pub fn blocked(signo: i32) -> bool {
 
 /// The `pending` function.
 #[inline]
-#[must_use]
 pub fn pending(signals: &[i32]) -> impl Iterator<Item = i32> {
     let mut set = empty_set();
     // SAFETY: set is a valid sigset_t out-pointer.
@@ -83,7 +92,7 @@ pub fn pending(signals: &[i32]) -> impl Iterator<Item = i32> {
 pub unsafe fn handle_stops(handler: extern "C" fn(i32)) -> io::Result<()> {
     // SAFETY: sigaction is plain C data for which all-zero is valid.
     let mut action: libc::sigaction = unsafe { mem::zeroed() };
-    action.sa_sigaction = handler as *const () as libc::sighandler_t;
+    action.sa_sigaction = plain_handler(handler);
     action.sa_flags = libc::SA_RESTART;
     action.sa_mask = empty_set();
     for signo in crate::STOP_SIGNALS {
@@ -134,7 +143,7 @@ extern "C" fn unlink_and_exit(signo: i32) {
         let _unused6 = unsafe { libc::unlink(path) };
     }
     // SAFETY: _exit is async-signal-safe.
-    unsafe { libc::_exit(128 + signo) }
+    unsafe { libc::_exit(128i32.saturating_add(signo)) }
 }
 
 /// The `unlink_on_stop` function.
@@ -156,7 +165,7 @@ pub fn unlink_on_stop(path: &Path) -> io::Result<()> {
     UNLINK_ON_STOP.store(c_path.into_raw(), Ordering::SeqCst);
     // SAFETY: sigaction is plain C data for which all-zero is valid.
     let mut action: libc::sigaction = unsafe { mem::zeroed() };
-    action.sa_sigaction = unlink_and_exit as *const () as libc::sighandler_t;
+    action.sa_sigaction = plain_handler(unlink_and_exit);
     action.sa_mask = empty_set();
     for signo in [libc::SIGINT, libc::SIGTERM] {
         // SAFETY: action is a valid sigaction whose handler calls only unlink and _exit.
@@ -176,6 +185,14 @@ pub fn hold_stop() -> Blocked {
 #[inline]
 pub fn keep_on_stop() {
     UNLINK_ON_STOP.store(ptr::null_mut(), Ordering::SeqCst);
+}
+
+pub(crate) fn plain_handler(handler: extern "C" fn(libc::c_int)) -> libc::sighandler_t {
+    handler as *const () as libc::sighandler_t
+}
+
+pub(crate) fn info_handler(handler: InfoHandler) -> libc::sighandler_t {
+    handler as *const () as libc::sighandler_t
 }
 
 fn check(status: libc::c_int) -> io::Result<()> {

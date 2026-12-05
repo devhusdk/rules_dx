@@ -436,8 +436,8 @@ fn rosetta_on_apple_silicon_resolves_the_arm64_asset() {
         )
         .expect("resolves")
         .expect("downloads");
-        assert_eq!(asset_name(resolved.platform), "dx-macos-arm64");
-        assert!(resolved.bin.ends_with("dx-macos-arm64"));
+        assert_eq!(asset_name(resolved.platform()), "dx-macos-arm64");
+        assert!(resolved.bin().ends_with("dx-macos-arm64"));
     }
 }
 

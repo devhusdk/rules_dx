@@ -30,11 +30,24 @@ impl Line {
 
 /// Startup paths.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct StartupPaths {
     /// Output base.
     pub output_base: Option<PathBuf>,
     /// Output user root.
     pub output_user_root: Option<PathBuf>,
+}
+
+impl StartupPaths {
+    /// New.
+    #[must_use]
+    #[inline]
+    pub const fn new(output_base: Option<PathBuf>, output_user_root: Option<PathBuf>) -> Self {
+        Self {
+            output_base,
+            output_user_root,
+        }
+    }
 }
 
 fn levels(command: &str) -> &'static [&'static [&'static str]] {
@@ -223,7 +236,7 @@ pub(super) fn any_line_sets(lines: &[Line], names: &[&str]) -> bool {
     })
 }
 
-pub(super) fn last_disk_cache(options: &[String]) -> Option<Option<&str>> {
+pub(super) fn last_disk_cache(options: &[String]) -> Option<&str> {
     let mut winner = None;
     for (index, option) in options.iter().enumerate() {
         let next = options.get(index.saturating_add(1)).map(String::as_str);
@@ -231,11 +244,9 @@ pub(super) fn last_disk_cache(options: &[String]) -> Option<Option<&str>> {
             sets_flag(option, "--nodisk_cache"),
             sets_flag(option, "--disk_cache"),
         ) {
-            (true, _) => winner = Some(None),
+            (true, _) => winner = None,
             (false, true) => {
-                let value =
-                    flag_value(option, next, "--disk_cache").filter(|value| !value.is_empty());
-                winner = Some(value);
+                winner = flag_value(option, next, "--disk_cache").filter(|value| !value.is_empty());
             }
             (false, false) => {}
         }

@@ -1,8 +1,9 @@
-/// The `ErrnoGuard` struct.
+/// The `Guard` struct.
+#[derive(Debug)]
 #[must_use = "errno is restored when the guard drops"]
-pub struct ErrnoGuard(::errno::Errno);
+pub struct Guard(::errno::Errno);
 
-impl ErrnoGuard {
+impl Guard {
     /// The `save` function.
     #[inline]
     pub fn save() -> Self {
@@ -10,7 +11,7 @@ impl ErrnoGuard {
     }
 }
 
-impl Drop for ErrnoGuard {
+impl Drop for Guard {
     #[inline]
     fn drop(&mut self) {
         ::errno::set_errno(self.0);

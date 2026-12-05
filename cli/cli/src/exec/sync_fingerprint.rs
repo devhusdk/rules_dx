@@ -148,10 +148,10 @@ fn stat(path: &Path) -> Option<(u64, u128)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::time::Duration;
     use dx_path::state;
     use std::fs;
     use std::fs::File;
-    use core::time::Duration;
 
     fn workspace() -> tempfile::TempDir {
         let temp = tempfile::tempdir().expect("temp");

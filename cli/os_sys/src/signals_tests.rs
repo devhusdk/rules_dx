@@ -7,6 +7,8 @@ use std::process;
 use std::process::Command;
 use std::thread;
 
+const UNLINK_CHILD: &str = "DX_OS_SYS_UNLINK_ON_STOP_CHILD";
+
 #[test]
 fn blocked_signals_come_back_when_dropped() {
     thread::spawn(|| {
@@ -51,17 +53,16 @@ fn raising_an_ignored_by_default_signal_returns() {
     raise_default(libc::SIGURG).expect("raise");
 }
 
-const UNLINK_CHILD: &str = "DX_OS_SYS_UNLINK_ON_STOP_CHILD";
-
 #[test]
 fn unlink_on_stop_child() {
+    use crate::process::signal;
     let Some(path) = env::var_os(UNLINK_CHILD) else {
         return;
     };
     unlink_on_stop(Path::new("first")).expect("watch the first path");
     unlink_on_stop(Path::new(&path)).expect("watch");
     let pid = i32::try_from(process::id()).expect("pid fits pid_t");
-    crate::process::signal(pid, libc::SIGTERM).expect("signal self");
+    signal(pid, libc::SIGTERM).expect("signal self");
     park_forever();
 }
 
@@ -84,7 +85,7 @@ fn sigterm_removes_the_watched_path_and_exits_143() {
     let exit =
         dx_test_wait::exit_within(child, Duration::from_secs(30)).expect("wait for the child");
     let exited_143 =
-        matches!(&exit, &dx_test_wait::Exit::Exited(ref status) if status.code() == Some(143));
+        matches!(exit, dx_test_wait::Exit::Exited(ref status) if status.code() == Some(143i32));
     assert!(exited_143, "{exit:?}");
     assert!(!part.exists());
 }

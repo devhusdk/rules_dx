@@ -15,7 +15,7 @@ use core::fmt;
 use core::num::ParseIntError;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_fingerprint::FingerprintError;
-use dx_process::capture::{
+use dx_process_core::capture::{
     self, Captured, DEFAULT_TIMEOUT, RunError, run_captured, run_captured_with_input,
 };
 use std::fs;
@@ -711,8 +711,9 @@ impl Error for CandidateError {
             | Self::ScratchDir(ref source)
             | Self::BatchRead(ref source) => Some(source),
             Self::BadSize { ref source, .. } => Some(source),
-            Self::SourceJsonNotUtf8(ref source)
-            | Self::MemberNotUtf8 { ref source, .. } => Some(source),
+            Self::SourceJsonNotUtf8(ref source) | Self::MemberNotUtf8 { ref source, .. } => {
+                Some(source)
+            }
             Self::Bcr(ref source) | Self::SourceJsonWrite(ref source) => Some(source),
             Self::Module(ref source) => Some(source),
             Self::Render(ref source) => Some(source),
@@ -1024,7 +1025,11 @@ fn consumer_files(files: &[TreeFile]) -> Result<Vec<TreeFile>, CandidateError> {
         dx_adopt::plan_user_patches(&scratch.0).map_err(|error| not_wired(error.to_string()))?;
     let mut out: Vec<TreeFile> = planned
         .into_iter()
-        .filter(|(rel, _)| E2E_GENERATED.first().is_some_and(|dir| rel.starts_with(dir)))
+        .filter(|(rel, _)| {
+            E2E_GENERATED
+                .first()
+                .is_some_and(|dir| rel.starts_with(dir))
+        })
         .chain(
             patches
                 .edits
@@ -1834,10 +1839,7 @@ mod tests {
         }
         for bad in ["a948904", "", &SHA.to_uppercase(), &format!("{SHA}00")] {
             let error_2 = Candidate::new("1.2.3", bad).expect_err("bad commit");
-            assert!(matches!(
-                error_2,
-                CandidateError::InvalidCommit { .. }
-            ));
+            assert!(matches!(error_2, CandidateError::InvalidCommit { .. }));
             let error_3 = error_2.to_string();
             assert!(error_3.contains("invalid commit"), "{bad:?}: {error_3}");
         }
@@ -1866,10 +1868,7 @@ mod tests {
     fn candidate_module_file_rejects_foreign_and_ambiguous_modules() {
         let foreign = MODULE.replacen("\"rules_dx\"", "\"other\"", 1);
         let error = candidate_module_file(&foreign, "1.2.3").expect_err("foreign");
-        assert!(matches!(
-            error,
-            CandidateError::ModuleName { .. }
-        ));
+        assert!(matches!(error, CandidateError::ModuleName { .. }));
         assert_eq!(
             error.to_string(),
             "candidate: MODULE.bazel module() name is [\"other\"], want [\"rules_dx\"]"
@@ -1923,10 +1922,7 @@ mod tests {
             format!("{SHA}\trefs/tags/v1.2.3 extra\n"),
         ] {
             let error = remote_tag_commit(&bad, "v1.2.3").expect_err("malformed");
-            assert!(matches!(
-                error,
-                CandidateError::MalformedLsRemote { .. }
-            ));
+            assert!(matches!(error, CandidateError::MalformedLsRemote { .. }));
             let error_2 = error.to_string();
             assert!(
                 error_2.contains("malformed git ls-remote line"),
@@ -1939,10 +1935,7 @@ mod tests {
     fn remote_tag_commit_rejects_duplicate_and_conflicting_lines() {
         let duplicate = format!("{SHA}\trefs/tags/v1.2.3\n{SHA}\trefs/tags/v1.2.3\n");
         let error = remote_tag_commit(&duplicate, "v1.2.3").expect_err("duplicate");
-        assert!(matches!(
-            error,
-            CandidateError::AmbiguousLsRemote { .. }
-        ));
+        assert!(matches!(error, CandidateError::AmbiguousLsRemote { .. }));
         assert!(error.to_string().contains("ambiguous"));
         let conflicting =
             format!("{SHA}\trefs/tags/v1.2.3^{{}}\n{PEELED}\trefs/tags/v1.2.3^{{}}\n");
@@ -1979,10 +1972,7 @@ mod tests {
         );
         let twice = format!("refs/tags/v1.2.3 {SHA} \nrefs/tags/v1.2.3 {PEELED} \n");
         let error = local_tag_commit(&twice, "v1.2.3").expect_err("twice");
-        assert!(matches!(
-            error,
-            CandidateError::AmbiguousForEachRef { .. }
-        ));
+        assert!(matches!(error, CandidateError::AmbiguousForEachRef { .. }));
         assert!(error.to_string().contains("ambiguous"));
         for bad in ["v1.2.3\n".to_owned(), "refs/tags/v1.2.3 xyz \n".to_owned()] {
             let error_2 = local_tag_commit(&bad, "v1.2.3").expect_err("malformed");
@@ -2066,10 +2056,7 @@ mod tests {
         };
         let failed = captured(Some(1i32), Vec::new(), b"fatal: not a git repository\n");
         let error = git_output_of(&["status", "--porcelain"], Ok(failed)).expect_err("failed");
-        assert!(matches!(
-            error,
-            GitError::Exit { .. }
-        ));
+        assert!(matches!(error, GitError::Exit { .. }));
         assert_eq!(
             error.to_string(),
             "git status --porcelain failed: fatal: not a git repository"
@@ -2084,17 +2071,11 @@ mod tests {
             source: io::Error::new(io::ErrorKind::NotFound, "no git"),
         };
         let error_2 = git_output_of(&["tag"], Err(spawn)).expect_err("spawn failure");
-        assert!(matches!(
-            error_2,
-            GitError::Run { .. }
-        ));
+        assert!(matches!(error_2, GitError::Run { .. }));
         assert!(error_2.to_string().starts_with("git tag failed: "));
         let binary = captured(Some(0i32), vec![0xffu8], b"");
         let error_3 = git_output_of(&["status"], Ok(binary)).expect_err("binary");
-        assert!(matches!(
-            error_3,
-            GitError::NotUtf8 { .. }
-        ));
+        assert!(matches!(error_3, GitError::NotUtf8 { .. }));
         assert!(Error::source(&error_3).is_some_and(<dyn Error>::is::<FromUtf8Error>));
         assert_eq!(error_3.to_string(), "git status printed non-UTF-8 output");
     }
@@ -2107,31 +2088,19 @@ mod tests {
             vec![b"hi".to_vec()]
         );
         let error = read_batch(&b"a.txt missing\n"[..], SHA, &entries).expect_err("missing");
-        assert!(matches!(
-            error,
-            CandidateError::BlobMissing { .. }
-        ));
+        assert!(matches!(error, CandidateError::BlobMissing { .. }));
         assert!(error.to_string().contains("is missing"));
         let error_2 = read_batch(&b"0123 blob 5\nhi\n"[..], SHA, &entries).expect_err("short");
-        assert!(matches!(
-            error_2,
-            CandidateError::ShortRead { .. }
-        ));
+        assert!(matches!(error_2, CandidateError::ShortRead { .. }));
         assert!(error_2.to_string().contains("short read"));
         let error_3 = read_batch(&b"0123 blob 1\nhi\n"[..], SHA, &entries).expect_err("size");
         assert!(matches!(error_3, CandidateError::SizeMismatch { .. }));
         assert!(error_3.to_string().contains("size mismatch"));
         let error_4 = read_batch(&b"0123 tree 1\nh\n"[..], SHA, &entries).expect_err("tree");
-        assert!(matches!(
-            error_4,
-            CandidateError::BadHeader { .. }
-        ));
+        assert!(matches!(error_4, CandidateError::BadHeader { .. }));
         assert!(error_4.to_string().contains("bad header"));
         let error_5 = read_batch(&b"0123 blob x\nh\n"[..], SHA, &entries).expect_err("size");
-        assert!(matches!(
-            error_5,
-            CandidateError::BadSize { .. }
-        ));
+        assert!(matches!(error_5, CandidateError::BadSize { .. }));
         assert!(error_5.to_string().contains("bad size"));
     }
 

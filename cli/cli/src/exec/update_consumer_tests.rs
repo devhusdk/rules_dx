@@ -683,7 +683,7 @@ fn npm_call(
 ) -> Vec<String> {
     let mut argv = dx_process::startup_argv(startup);
     argv.push("run".to_owned());
-    argv.extend(dx_process::build_verb_options(
+    argv.extend(dx_process::rc::build_verb_options(
         "run",
         &["--config=dx_build_dev".to_owned()],
     ));
@@ -1056,7 +1056,7 @@ fn cargo_harness(name: &str) -> Harness {
 fn cargo_call(startup: &[String], offline: bool, repository: &str) -> Vec<String> {
     let mut argv = dx_process::startup_argv(startup);
     argv.push("fetch".to_owned());
-    argv.extend(dx_process::build_verb_options(
+    argv.extend(dx_process::rc::build_verb_options(
         "fetch",
         &["--config=dx_build_dev".to_owned()],
     ));

@@ -11,7 +11,7 @@ use dx_atomic_fs::lease;
 use dx_os_sys::process;
 use dx_os_sys::process::Presence;
 use dx_path::nested_bazel;
-use dx_process::rc::StartupPaths;
+use dx_process::rc::sections::StartupPaths;
 use dx_process::slot_pool;
 use std::env;
 use std::fs;
@@ -786,19 +786,16 @@ fn take_sets_the_share() {
     let gate = Gate::new(dir.clone(), 2, "me".to_owned(), false).sharing(600, 9 << 30, 1 << 30);
     let other = try_take(&dir, 2, "other").expect("try").expect("other");
     let (slot, _, _) = take_gate(&gate);
-    let want = dx_process::LocalShare {
-        cpus: 300,
-        memory_mb: 4096,
-    };
+    let want = dx_process::rc::LocalShare::new(300, 4096);
     assert_eq!(slot.share(), Some(want));
-    assert_eq!(dx_process::share(), Some(want));
+    assert_eq!(dx_process::rc::share(), Some(want));
     drop(slot);
-    assert_eq!(dx_process::share(), None);
+    assert_eq!(dx_process::rc::share(), None);
     drop(other);
     let plain = Gate::new(dir, 2, "plain".to_owned(), false);
     let (slot, _, _) = take_gate(&plain);
     assert_eq!(slot.share(), None);
-    assert_eq!(dx_process::share(), None);
+    assert_eq!(dx_process::rc::share(), None);
 }
 
 #[test]
@@ -808,7 +805,7 @@ fn share_shrinks_when_another_slot_is_taken() {
         let dir = scratch.path().join("slots");
         let gate = Gate::new(dir.clone(), 2, "me".to_owned(), false).sharing(12, 12 << 30, 0);
         let (slot, _, _) = take_gate(&gate);
-        let cpus = || dx_process::share().map(|share| share.cpus);
+        let cpus = || dx_process::rc::share().map(|share| share.cpus);
         assert_eq!(cpus(), Some(12));
         let other = try_take(&dir, 2, "other").expect("try").expect("other");
         assert_eq!(cpus(), Some(6));
@@ -863,18 +860,15 @@ fn nested_reuses_the_share() {
             _ => None,
         }
     };
-    dx_process::set_share(None);
+    dx_process::rc::set_share(None);
     inherit_share(&env(None, "cpu=5,memory=700"));
-    assert_eq!(dx_process::share(), None);
+    assert_eq!(dx_process::rc::share(), None);
     inherit_share(&env(Some("1"), "cpu=5,memory=bad"));
-    assert_eq!(dx_process::share(), None);
+    assert_eq!(dx_process::rc::share(), None);
     inherit_share(&env(Some("1"), "cpu=5,memory=700"));
-    let want = dx_process::LocalShare {
-        cpus: 5,
-        memory_mb: 700,
-    };
-    assert_eq!(dx_process::share(), Some(want));
-    dx_process::clear_share(&want);
+    let want = dx_process::rc::LocalShare::new(5, 700);
+    assert_eq!(dx_process::rc::share(), Some(want));
+    dx_process::rc::clear_share(&want);
 }
 
 fn rules_dx_layout(prefix: &str) -> tempfile::TempDir {
@@ -2777,10 +2771,7 @@ fn reap_roots_add_the_rc_root_to_the_defaults() {
     let defaults = vec![PathBuf::from("/c/_bazel_u")];
     let none = StartupPaths::default();
     assert_eq!(reap_roots(&defaults, &none), defaults);
-    let paths = StartupPaths {
-        output_user_root: Some(PathBuf::from("/r")),
-        output_base: None,
-    };
+    let paths = StartupPaths::new(None, Some(PathBuf::from("/r")));
     assert_eq!(
         reap_roots(&defaults, &paths),
         vec![PathBuf::from("/c/_bazel_u"), PathBuf::from("/r")]

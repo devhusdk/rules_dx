@@ -32,7 +32,7 @@ mod signal;
 #[cfg(unix)]
 mod tests {
     use super::*;
-    use dx_process::procs;
+    use dx_process_core::procs;
     use std::env;
     use std::ffi::OsStr;
     use std::fs;
@@ -1179,8 +1179,8 @@ use std::time::Instant;
 
 use core::ops::Deref;
 use dx_os_sys::exit;
-use dx_process::lifecycle::Exit;
-use dx_process::procs;
+use dx_process_core::lifecycle::Exit;
+use dx_process_core::procs;
 use dx_testing::Run;
 use std::env;
 use std::env::consts::EXE_SUFFIX;
@@ -1419,7 +1419,7 @@ impl Processes {
     #[cfg(windows)]
     fn snapshot() -> Self {
         Self {
-            table: dx_process::procs::command_lines()
+            table: dx_process_core::procs::command_lines()
                 .into_iter()
                 .map(|info| (info.pid, info.command_line))
                 .collect(),
@@ -2082,7 +2082,7 @@ pub fn reset(root: &Path) -> Result<(), String> {
         let path = entry.path();
         let is_dir = fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_dir());
         let removed = if is_dir {
-            dx_process::make_writable(&path);
+            dx_process_core::make_writable(&path);
             fs::remove_dir_all(&path)
         } else {
             // On Windows a directory symlink or junction is removed with remove_dir, never followed.
@@ -2741,14 +2741,12 @@ fn call_deadline(test_timeout: Option<&str>) -> Duration {
 /// Runs `command` with stdin null and both streams captured; past `limit` the owned tree is stopped.
 /// A Bazel server the command starts may outlive it.
 fn output_within(command: &mut Command, limit: Duration) -> Result<Run, String> {
-    use dx_process::lifecycle::{
+    use dx_process_core::lifecycle::{
         CapturePolicy, ChildOutcome, CleanupBudget, Descendants, run_command_until,
     };
     let outcome = run_command_until(
         command,
-        &CapturePolicy {
-            max_bytes: usize::MAX,
-        },
+        &CapturePolicy::new(usize::MAX),
         limit,
         Descendants::Detachable,
         CleanupBudget::STANDARD,
@@ -2765,7 +2763,7 @@ fn output_within(command: &mut Command, limit: Duration) -> Result<Run, String> 
             stdout: String::from_utf8_lossy(&stdout).into_owned(),
             stderr: String::from_utf8_lossy(&stderr).into_owned(),
         }),
-        ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. } => Err(format!(
+        ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. } | _ => Err(format!(
             "{command:?} did not finish within {}s and was stopped",
             limit.as_secs()
         )),
@@ -2774,7 +2772,7 @@ fn output_within(command: &mut Command, limit: Duration) -> Result<Run, String> 
 
 #[cfg(unix)]
 fn exit_status(exit: Exit) -> ExitStatus {
-    use dx_process::lifecycle::Exit;
+    use dx_process_core::lifecycle::Exit;
     use std::os::unix::process::ExitStatusExt as _;
     match exit {
         Exit::Code(code) => ExitStatus::from_raw((code & 0xff) << 8_i32),
@@ -2783,7 +2781,7 @@ fn exit_status(exit: Exit) -> ExitStatus {
 }
 
 #[cfg(windows)]
-fn exit_status(exit: dx_process::lifecycle::Exit) -> std::process::ExitStatus {
+fn exit_status(exit: dx_process_core::lifecycle::Exit) -> std::process::ExitStatus {
     use std::os::windows::process::ExitStatusExt as _;
     let code = exit.code().unwrap_or(1);
     std::process::ExitStatus::from_raw(code.cast_unsigned())

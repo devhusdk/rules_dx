@@ -7,7 +7,7 @@ use dx_audit::image_scan::{
     ImageFinding, covers, parse_report, severity_list, trivy_args, trivy_cache, trivy_download_args,
 };
 use dx_error::DxError;
-use dx_process::capture::RunError;
+use dx_process_core::capture::RunError;
 use std::env;
 use std::ffi::OsString;
 use std::fs;

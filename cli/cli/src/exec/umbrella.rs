@@ -27,8 +27,9 @@ use dx_plan::args::{Command, Invocation, ReportRequest, UmbrellaRequest};
 use dx_plan::plan::spec;
 use dx_plan::reports::{StandardFormat, plan_reports};
 use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner, path_filter, widen_config_scopes};
-use dx_process::capture::DEFAULT_TIMEOUT;
-use dx_process::{Runner, interrupted};
+use dx_process::Runner;
+use dx_process_core::capture::DEFAULT_TIMEOUT;
+use dx_process_core::interrupted;
 use dx_update::conventional;
 use dx_update::conventional::LOG_ARGS;
 use relay::{Relay, Tee};
@@ -1655,9 +1656,9 @@ pub(super) fn lint_commits(
 }
 
 fn git(workspace: &Path, args: &[&str]) -> Option<String> {
-    let mut command = dx_process::capture::git(workspace);
+    let mut command = dx_process_core::capture::git(workspace);
     command.args(args);
-    match dx_process::capture::run_checked(&mut command, DEFAULT_TIMEOUT) {
+    match dx_process_core::capture::run_checked(&mut command, DEFAULT_TIMEOUT) {
         Ok(output) => Some(output.stdout_text()),
         Err(error) => {
             tracing::info!(%error, ?args, "git failed");

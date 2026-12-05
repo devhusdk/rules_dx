@@ -91,7 +91,7 @@ mod tests {
     use super::*;
     use core::time::Duration;
     use dx_plan::resolve::QueryResult;
-    use dx_process::capture;
+    use dx_process_core::capture;
     use std::io;
     use std::process::Command;
 

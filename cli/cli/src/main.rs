@@ -29,7 +29,7 @@ use dx_exec_core::common::flush_out;
 use dx_http::Client;
 use dx_http::Settings;
 use dx_merge::lock;
-use dx_os_sys::errno::ErrnoGuard;
+use dx_os_sys::errno::Guard;
 use dx_os_sys::signals;
 use dx_output::NoticeEvent;
 use dx_output::{OutputMode, write_stderr};
@@ -49,12 +49,12 @@ use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_plan::slots;
 use dx_plan::slots::AfterFirstLine;
 use dx_plan::slots::Gate;
-use dx_process::BinaryRunner;
-use dx_process::groups;
-use dx_process::groups::CODE_ORPHAN_PROCESS_GROUP_STOPPED;
-use dx_process::groups::Reaped;
-use dx_process::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStdin};
+use dx_process::runner::BinaryLauncher;
 use dx_process::{discover_real, operational_code, pre_exec_code, stdout_io_code};
+use dx_process_core::groups;
+use dx_process_core::groups::CODE_ORPHAN_PROCESS_GROUP_STOPPED;
+use dx_process_core::groups::Reaped;
+use dx_process_core::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStdin};
 use dx_tool_resolve::cli;
 use env_shard::writer;
 use quality_adapter::xml_check;
@@ -71,7 +71,7 @@ use std::sync::PoisonError;
 
 #[cfg(unix)]
 extern "C" fn forward_to_child(signo: i32) {
-    let _errno = ErrnoGuard::save();
+    let _errno = Guard::save();
     lifecycle::forward_stop(signo);
 }
 
@@ -131,7 +131,7 @@ impl Write for Captured {
 }
 
 struct BinaryQueryRunner {
-    runner: BinaryRunner,
+    runner: BinaryLauncher,
 }
 
 impl QueryRunner for BinaryQueryRunner {
@@ -150,16 +150,15 @@ impl QueryRunner for BinaryQueryRunner {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         let stdout = Captured::default();
         let stderr = Captured::default();
-        let spec = StreamSpec {
-            argv: argv.iter().map(Into::into).collect(),
-            cwd: cwd.to_path_buf(),
-            env: EnvPolicy::Inherited { extra: Vec::new() },
-            stdin: StreamStdin::Null,
-            stdout: StreamOutput::Forward(Box::new(stdout.clone())),
-            stderr: StreamOutput::Forward(Box::new(stderr.clone())),
-            group: lifecycle::stream_group(),
-            held: Vec::new(),
-        };
+        let mut spec = StreamSpec::new(
+            argv.iter().map(Into::into).collect(),
+            cwd.to_path_buf(),
+            EnvPolicy::Inherited { extra: Vec::new() },
+            lifecycle::stream_group(),
+        );
+        spec.stdin = StreamStdin::Null;
+        spec.stdout = StreamOutput::Forward(Box::new(stdout.clone()));
+        spec.stderr = StreamOutput::Forward(Box::new(stderr.clone()));
         let status = self.runner.stream(spec).map_err(|error| {
             if error.kind() == ErrorKind::InvalidInput {
                 io::Error::new(ErrorKind::InvalidInput, "query needs a binary")
@@ -320,23 +319,25 @@ fn run_as_tool() -> Option<i32> {
 // LCOV_EXCL_STOP - reason: end thin multicall shim, issue: 6517
 
 fn apply_bazel_sh(invocation: &Invocation) {
-    use dx_process::EnvChange;
-    use dx_process::bazel_sh::{BazelSh, explicit_bazel_sh};
+    use dx_process::bazel_sh::{BazelSh, explicit};
+    use dx_process_core::EnvChange;
     if !(cfg!(windows) && help::runs_bazel(invocation.command)) {
         return;
     }
     let get = |name: &str| env::var_os(name);
     let read = |path: &Path| fs::read(path).ok();
-    match explicit_bazel_sh(&get, &read) {
-        Some(BazelSh::Unset) => dx_process::init_bazel_env(vec![("BAZEL_SH", EnvChange::Remove)]),
+    match explicit(&get, &read) {
+        Some(BazelSh::Unset) => {
+            dx_process_core::init_bazel_env(vec![("BAZEL_SH", EnvChange::Remove)])
+        }
         Some(BazelSh::Keep) => {}
         None => match portable_git::provision(&get).and_then(|git| {
             let env = git.bazel_env(get("PATH"))?;
             Ok((git, env))
         }) {
             Ok((git, env)) => {
-                dx_process::capture::init_git_program(git.git());
-                dx_process::init_bazel_env(env);
+                dx_process_core::capture::init_git_program(git.git());
+                dx_process_core::init_bazel_env(env);
             }
             Err(message) => write_stderr(
                 &mut io::stderr(),
@@ -553,8 +554,8 @@ fn remove_run_dir(temp_dir: RunTempDir) {
 fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
     let cwd = current_dir_or_fail(invocation)?;
     let workspace = resolve_workspace(invocation, &cwd)?;
-    dx_process::configure_real_in(&workspace, slots::slot_idle_secs(&workspace));
-    if let Err(message) = dx_process::current().ensure_profile_dir() {
+    dx_process::rc::configure_real_in(&workspace, slots::slot_idle_secs(&workspace));
+    if let Err(message) = dx_process::rc::current().ensure_profile_dir() {
         return Err(startup_failure(
             &format!("dx: {message}"),
             "unwritable_profile_dir",
@@ -604,9 +605,9 @@ fn run() -> i32 {
     }
     plan::remove_stale_run_dirs(&temp_base);
     let reaped = groups::reap_orphans();
-    let runner = BinaryRunner::new(inherit_stdout, die_by_signal);
+    let runner = BinaryLauncher::new(inherit_stdout, die_by_signal);
     let bazel_query_runner = BinaryQueryRunner {
-        runner: BinaryRunner::new(inherit_stdout, die_by_signal),
+        runner: BinaryLauncher::new(inherit_stdout, die_by_signal),
     };
     let stdout = io::stdout();
     let mut out = stdout.lock();

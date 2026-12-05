@@ -2,7 +2,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use dx_atomic_fs::lease;
 use dx_path::state;
 use dx_path::state::RESULTS;
-use dx_process::procs;
+use dx_process_core::procs;
 use std::fs;
 use std::fs::File;
 use std::io::{self, ErrorKind};

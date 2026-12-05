@@ -4,7 +4,7 @@ use core::time::Duration;
 use dx_atomic_fs::lease;
 use dx_atomic_fs::lease::ExclusiveLease;
 use dx_atomic_fs::lease::SharedLease;
-use dx_process::procs;
+use dx_process_core::procs;
 use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
@@ -122,7 +122,7 @@ fn ancestors() -> Vec<(u32, String)> {
 }
 
 #[cfg(windows)]
-use dx_process::procs::process_table;
+use dx_process_core::procs::process_table;
 
 #[cfg(windows)]
 fn chain_in(table: &[(u32, u32, String)], own: u32) -> Vec<(u32, String)> {
@@ -307,7 +307,7 @@ pub struct Pool {
 /// Returns an error when the operation fails.
 #[inline]
 pub fn cache_base(env_get: &dyn Fn(&str) -> Option<String>) -> Result<PathBuf, WorktreeError> {
-    let cache = dx_process::user_cache_dir(env_get).ok_or_else(|| {
+    let cache = dx_process::rc::user_cache_dir(env_get).ok_or_else(|| {
         WorktreeError::refused(
             "no_home",
             "cannot find a cache directory for the worktree pool; set XDG_CACHE_HOME, HOME or LOCALAPPDATA",
@@ -789,16 +789,17 @@ mod tests {
             })
             .collect();
         assert_eq!(outliving_ancestor(&chain, None), Some(14));
-        let wrapped: Vec<(u32, String)> = ["flock", "/usr/bin/timeout", "gtimeout", "bash", "claude"]
-            .iter()
-            .enumerate()
-            .map(|(index, name)| {
-                (
-                    u32::try_from(index).expect("index") + 10,
-                    (*name).to_owned(),
-                )
-            })
-            .collect();
+        let wrapped: Vec<(u32, String)> =
+            ["flock", "/usr/bin/timeout", "gtimeout", "bash", "claude"]
+                .iter()
+                .enumerate()
+                .map(|(index, name)| {
+                    (
+                        u32::try_from(index).expect("index") + 10,
+                        (*name).to_owned(),
+                    )
+                })
+                .collect();
         assert_eq!(outliving_ancestor(&wrapped, None), Some(14));
     }
 

@@ -1,7 +1,7 @@
+use core::time::Duration;
 use std::fs::File;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use core::time::Duration;
 use std::time::SystemTime;
 
 use dx_adopt::defaults::BuildSlots;
@@ -94,7 +94,7 @@ impl Machine for SystemMachine {
 
     fn pause(&self) -> Option<i32> {
         std::thread::sleep(POLL);
-        dx_process::interrupted()
+        dx_process_core::interrupted()
     }
 
     fn try_lock(&self, path: &Path) -> io::Result<Option<File>> {

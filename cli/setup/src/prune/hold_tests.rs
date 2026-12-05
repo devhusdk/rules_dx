@@ -325,7 +325,7 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
 
 #[test]
 fn a_streamed_child_keeps_its_selection_through_cleanup() {
-    use dx_process::lifecycle::{
+    use dx_process_core::lifecycle::{
         CleanupBudget, EnvPolicy, Exit, StreamGroup, StreamOutcome, StreamOutput, StreamSpec,
         StreamStdin, run_streamed,
     };
@@ -336,20 +336,18 @@ fn a_streamed_child_keeps_its_selection_through_cleanup() {
         .expect("hold")
         .expect("a selection");
     let alive = scratch.path().join("child.alive");
-    let spec = StreamSpec {
-        argv: vec![
+    let mut spec = StreamSpec::new(
+        vec![
             dx_testing::process_probe().into_os_string(),
             "--sleep-ms=2000".into(),
             format!("--alive-lock={}", alive.display()).into(),
         ],
-        cwd: workspace.clone(),
-        env: EnvPolicy::Inherited { extra: vec![] },
-        stdin: StreamStdin::Null,
-        stdout: StreamOutput::Inherit,
-        stderr: StreamOutput::Inherit,
-        group: StreamGroup::Owned,
-        held: held.into_files(),
-    };
+        workspace.clone(),
+        EnvPolicy::Inherited { extra: vec![] },
+        StreamGroup::Owned,
+    );
+    spec.stdin = StreamStdin::Null;
+    spec.held = held.into_files();
     let run = thread::spawn(move || run_streamed(spec, CleanupBudget::STANDARD, &|| None));
     dx_testing::wait_armed(&alive);
     assert!(

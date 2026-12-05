@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use dx_http::Client;
 use dx_http::Settings;
-use dx_process::EnvChange;
+use dx_process_core::EnvChange;
 use dx_shim::protocol;
 use dx_shim::protocol::EnvGet;
 use std::env;

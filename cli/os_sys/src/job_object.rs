@@ -1,9 +1,9 @@
 #![expect(unsafe_code, reason = "Job objects have no safe std API")]
 
 use crate::win32::{Access, open, owned_or_last_error, struct_size};
+use core::ptr::{null, null_mut};
 use std::io;
 use std::os::windows::io::{AsRawHandle, BorrowedHandle, HandleOrNull, OwnedHandle};
-use core::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::ERROR_MORE_DATA;
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob, JOB_OBJECT_LIMIT_BREAKAWAY_OK,

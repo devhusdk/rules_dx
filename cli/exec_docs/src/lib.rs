@@ -82,7 +82,8 @@ impl PreviewServer for StdPreview {
 
 impl RunningPreview for StdRunning {
     fn run(self: Box<Self>) -> io::Result<()> {
-        self.0.serve_until(&|| dx_process::interrupted().is_some())
+        self.0
+            .serve_until(&|| dx_process_core::interrupted().is_some())
     }
 }
 
@@ -406,7 +407,7 @@ fn serve_docs(
             &format!("docs preview at {url} stopped: {error}"),
         );
     }
-    let code = dx_process::interrupted().map_or(0, dx_process::interrupted_code);
+    let code = dx_process_core::interrupted().map_or(0, dx_process::interrupted_code);
     if json
         && let Err(exit) = emit_event(env.out, &command_finished(code, &FinishedCounts::default()))
     {

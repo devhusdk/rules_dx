@@ -445,7 +445,7 @@ fn workspace_rc_files(workspace: &Path, startup_options: &[String]) -> BTreeSet<
     let mut visited: BTreeSet<String> = BTreeSet::from([".bazelrc".to_owned()]);
     let mut stack = vec![".bazelrc".to_owned()];
     let env_get = |name: &str| std::env::var(name).ok();
-    for path in dx_process::rc::explicit_rc_files(&env_get, startup_options) {
+    for path in dx_process::rc::sections::explicit_rc_files(&env_get, startup_options) {
         let relative = path.strip_prefix(workspace).unwrap_or(&path);
         if relative.is_absolute() {
             continue;
@@ -1053,7 +1053,7 @@ fn module_cache<'a>(
     runner: &'a dyn QueryRunner,
     registries: &[&[module_inputs::RegistryFile]],
 ) -> impl Fn(&str) -> Option<String> + 'a {
-    let caches = dx_process::repository_caches(
+    let caches = dx_process::rc::repository_caches(
         &|name| std::env::var(name).ok(),
         workspace,
         &|path| std::fs::read_to_string(path).ok(),

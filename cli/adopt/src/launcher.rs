@@ -2497,7 +2497,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
     use core::time::Duration;
     use std::process::Command;
 
-    use dx_process::capture;
+    use dx_process_core::capture;
 
     use super::*;
     use crate::write_version_pins;

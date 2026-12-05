@@ -11,12 +11,30 @@ use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, WaitOptions};
 use std::fs;
 use std::io;
 
-pub use libc::{
-    SIGCONT, SIGHUP, SIGINT, SIGKILL, SIGSTOP, SIGTERM, SIGTSTP, SIGTTIN, SIGTTOU, SIGUSR1,
-};
+/// The `SIGCONT` constant.
+pub const SIGCONT: i32 = libc::SIGCONT;
+/// The `SIGHUP` constant.
+pub const SIGHUP: i32 = libc::SIGHUP;
+/// The `SIGINT` constant.
+pub const SIGINT: i32 = libc::SIGINT;
+/// The `SIGKILL` constant.
+pub const SIGKILL: i32 = libc::SIGKILL;
+/// The `SIGSTOP` constant.
+pub const SIGSTOP: i32 = libc::SIGSTOP;
+/// The `SIGTERM` constant.
+pub const SIGTERM: i32 = libc::SIGTERM;
+/// The `SIGTSTP` constant.
+pub const SIGTSTP: i32 = libc::SIGTSTP;
+/// The `SIGTTIN` constant.
+pub const SIGTTIN: i32 = libc::SIGTTIN;
+/// The `SIGTTOU` constant.
+pub const SIGTTOU: i32 = libc::SIGTTOU;
+/// The `SIGUSR1` constant.
+pub const SIGUSR1: i32 = libc::SIGUSR1;
 
 /// The `Presence` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Presence {
     /// The `Missing` variant.
     Missing,
@@ -29,11 +47,11 @@ pub enum Presence {
 }
 
 fn pid(raw: i32) -> io::Result<Pid> {
-    Pid::from_raw(raw).ok_or(io::Error::from(io::ErrorKind::InvalidInput))
+    Pid::from_raw(raw).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))
 }
 
 fn signal_of(signo: i32) -> io::Result<Signal> {
-    Signal::from_named_raw(signo).ok_or(io::Error::from(io::ErrorKind::InvalidInput))
+    Signal::from_named_raw(signo).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))
 }
 
 /// The `signal` function.
@@ -43,7 +61,7 @@ fn signal_of(signo: i32) -> io::Result<Signal> {
 #[inline]
 pub fn signal(target: i32, signo: i32) -> io::Result<()> {
     let sig = signal_of(signo)?;
-    if target < 0 {
+    if target < 0i32 {
         process::kill_process_group(pid(target.saturating_neg())?, sig)?;
     } else {
         process::kill_process(pid(target)?, sig)?;
@@ -55,7 +73,7 @@ pub fn signal(target: i32, signo: i32) -> io::Result<()> {
 #[must_use]
 #[inline]
 pub fn probe(target: i32) -> Presence {
-    let probed = if target < 0 {
+    let probed = if target < 0i32 {
         Pid::from_raw(target.saturating_neg()).map(process::test_kill_process_group)
     } else {
         Pid::from_raw(target).map(process::test_kill_process)
@@ -139,7 +157,7 @@ pub fn stopped_by(child: i32) -> io::Result<Option<i32>> {
         WaitId::Pid(pid(child)?),
         WaitIdOptions::STOPPED | WaitIdOptions::NOHANG,
     )?;
-    Ok(status.and_then(|status| status.stopping_signal()))
+    Ok(status.and_then(|stopped| stopped.stopping_signal()))
 }
 
 /// The `await_stop` function.
@@ -149,7 +167,7 @@ pub fn stopped_by(child: i32) -> io::Result<Option<i32>> {
 #[inline]
 pub fn await_stop(child: i32) -> io::Result<Option<i32>> {
     let status = process::waitid(WaitId::Pid(pid(child)?), WaitIdOptions::STOPPED)?;
-    Ok(status.and_then(|status| status.stopping_signal()))
+    Ok(status.and_then(|stopped| stopped.stopping_signal()))
 }
 
 /// The `await_exit_unreaped` function.
@@ -223,7 +241,7 @@ pub fn die_with_parent(signo: i32) -> io::Result<()> {
 #[inline]
 pub fn stat_start(stat: &[u8]) -> Option<&[u8]> {
     let close = stat.iter().rposition(|&byte| byte == b')')?;
-    stat.get(close + 1..)?
+    stat.get(close.saturating_add(1)..)?
         .split(u8::is_ascii_whitespace)
         .filter(|field| !field.is_empty())
         .nth(19)

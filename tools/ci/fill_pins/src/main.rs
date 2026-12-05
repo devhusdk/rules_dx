@@ -9,7 +9,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use dx_process::capture::run_checked;
+use dx_process_core::capture::run_checked;
 
 const GH_TIMEOUT: Duration = Duration::from_secs(600);
 

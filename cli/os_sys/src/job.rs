@@ -4,9 +4,9 @@
 )]
 
 use crate::STOP_SIGNALS;
-use crate::errno::ErrnoGuard;
+use crate::errno::Guard;
 use crate::signals;
-use crate::signals::{Blocked, set_of};
+use crate::signals::{Blocked, info_handler, set_of};
 use core::mem;
 use core::ptr;
 use core::sync::atomic::{AtomicI32, Ordering};
@@ -27,7 +27,7 @@ const WATCHED: [i32; 4] = {
     let [first, second, third] = STOP_SIGNALS;
     [first, second, third, SETTLE]
 };
-const MAX_CLOSE: i32 = 65536;
+const MAX_CLOSE: i32 = 0x10000;
 
 static WATCHER_PARENT: AtomicI32 = AtomicI32::new(0);
 static WATCHER_REPORT: AtomicI32 = AtomicI32::new(-1);
@@ -46,10 +46,10 @@ pub fn spawn_watcher(report: OwnedFd) -> io::Result<i32> {
         let _blocked = Blocked::new(&WATCHED);
         // SAFETY: fork takes no arguments; the child immediately enters `watch`.
         let pid = unsafe { libc::fork() };
-        if pid == 0 {
+        if pid == 0i32 {
             watch(parent, report.as_raw_fd());
         }
-        if pid < 0 {
+        if pid < 0i32 {
             Err(io::Error::last_os_error())
         } else {
             Ok(pid)
@@ -80,7 +80,7 @@ fn from_parent(info: Option<&libc::siginfo_t>) -> bool {
 }
 
 extern "C" fn report_signal(signo: libc::c_int, info: *mut libc::siginfo_t, _: *mut libc::c_void) {
-    let _errno = ErrnoGuard::save();
+    let _errno = Guard::save();
     // SAFETY: info is null or the siginfo_t the kernel passed to this handler.
     if !from_parent(unsafe { info.as_ref() }) {
         report(signo);
@@ -88,7 +88,7 @@ extern "C" fn report_signal(signo: libc::c_int, info: *mut libc::siginfo_t, _: *
 }
 
 extern "C" fn report_settled(_: libc::c_int, _: *mut libc::siginfo_t, _: *mut libc::c_void) {
-    let _errno = ErrnoGuard::save();
+    let _errno = Guard::save();
     for signo in signals::pending(&STOP_SIGNALS) {
         report(signo);
     }
@@ -114,15 +114,21 @@ fn close_others(keep: i32) {
         let all = libc::c_uint::MAX;
         let keep_u = libc::c_uint::try_from(keep).unwrap_or(0);
         let ranges: [(libc::c_uint, libc::c_uint); 2] = if keep_u >= 3 {
-            [(3, keep_u - 1), (keep_u.saturating_add(1), all)]
+            [
+                (3, keep_u.saturating_sub(1)),
+                (keep_u.saturating_add(1), all),
+            ]
         } else {
             [(3, all), (1, 0)]
         };
         let mut closed = true;
         for (first, last) in ranges {
+            if first > last {
+                continue;
+            }
             // SAFETY: close_range takes plain integers and only closes descriptors.
-            if first <= last && unsafe { libc::syscall(libc::SYS_close_range, first, last, 0_i32) } != 0
-            {
+            let status = unsafe { libc::syscall(libc::SYS_close_range, first, last, 0i32) };
+            if status != 0 {
                 closed = false;
             }
         }
@@ -134,7 +140,7 @@ fn close_others(keep: i32) {
         .current
         .and_then(|current| i32::try_from(current).ok())
         .map_or(MAX_CLOSE, |current| current.min(MAX_CLOSE));
-    for fd in (3..top).filter(|&fd| fd != keep) {
+    for fd in (3i32..top).filter(|&fd| fd != keep) {
         // SAFETY: the forked watcher uses no descriptor other than the kept report pipe.
         let _unused2 = unsafe { libc::close(fd) };
     }
@@ -146,12 +152,14 @@ fn quit() -> ! {
 }
 
 fn watch(parent: i32, report: i32) -> ! {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    use crate::process::die_with_parent;
     match process::setpgid(None, None) {
         Ok(()) | Err(_) => {}
     }
     close_others(report);
     #[cfg(any(target_os = "linux", target_os = "android"))]
-    drop(crate::process::die_with_parent(libc::SIGKILL));
+    drop(die_with_parent(libc::SIGKILL));
     if process::getppid().map(|pid| pid.as_raw_nonzero().get()) != Some(parent) {
         quit();
     }
@@ -164,9 +172,9 @@ fn watch(parent: i32, report: i32) -> ! {
         // SAFETY: sigaction is plain C data for which all-zero is valid.
         let mut action: libc::sigaction = unsafe { mem::zeroed() };
         action.sa_sigaction = if signo == SETTLE {
-            report_settled as *const () as libc::sighandler_t
+            info_handler(report_settled)
         } else {
-            report_signal as *const () as libc::sighandler_t
+            info_handler(report_signal)
         };
         action.sa_flags = libc::SA_SIGINFO | libc::SA_RESTART;
         action.sa_mask = unblock;

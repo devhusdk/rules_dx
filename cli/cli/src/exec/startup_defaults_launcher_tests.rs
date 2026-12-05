@@ -1,7 +1,7 @@
 use dx_adopt::defaults::DX_OUTPUT_ENV;
 use dx_adopt::{DX_VERSION, MODULE_VERSION};
-use dx_process::capture;
-use dx_process::capture::DEFAULT_TIMEOUT;
+use dx_process_core::capture;
+use dx_process_core::capture::DEFAULT_TIMEOUT;
 use std::env;
 use std::env::consts::EXE_SUFFIX;
 use std::fs;

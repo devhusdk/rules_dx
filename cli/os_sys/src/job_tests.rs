@@ -11,18 +11,24 @@ use std::thread;
 static STATICS: Mutex<()> = Mutex::new(());
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
+const KERNEL: (i32, bool) = (libc::SI_KERNEL, false);
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+const KERNEL: (i32, bool) = (0x80, true);
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn info_from(pid: i32, code: i32) -> libc::siginfo_t {
     // SAFETY: siginfo_t is plain C data for which all-zero is valid.
     let mut info: libc::siginfo_t = unsafe { mem::zeroed() };
     info.si_code = code;
     let align = size_of::<usize>();
-    let offset = (12 + align - 1) & !(align - 1);
+    let offset = 12usize.next_multiple_of(align);
+    let bytes = pid.to_ne_bytes();
     let base = ptr::addr_of_mut!(info).cast::<u8>();
     // SAFETY: si_pid follows the three ints of siginfo_t, padded to pointer alignment,
-    let pid_field = unsafe { base.add(offset) }.cast::<i32>();
-    // SAFETY: pid_field points at the aligned si_pid field of the live info.
+    let pid_field = unsafe { base.add(offset) };
+    // SAFETY: pid_field points at the si_pid field of the live info, which has room for four bytes.
     unsafe {
-        pid_field.write(pid);
+        ptr::copy_nonoverlapping(bytes.as_ptr(), pid_field, bytes.len());
     }
     info
 }
@@ -35,11 +41,6 @@ fn info_from(pid: i32, code: i32) -> libc::siginfo_t {
     info.si_pid = pid;
     info
 }
-
-#[cfg(any(target_os = "linux", target_os = "android"))]
-const KERNEL: (i32, bool) = (libc::SI_KERNEL, false);
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
-const KERNEL: (i32, bool) = (0x80, true);
 
 #[test]
 fn a_missing_signal_info_is_not_from_dx() {
@@ -64,7 +65,7 @@ fn the_signal_handler_reports_foreign_signals_and_keeps_errno() {
     WATCHER_REPORT.store(write.as_raw_fd(), Ordering::SeqCst);
     errno::set(9);
     report_signal(libc::SIGTERM, ptr::null_mut(), ptr::null_mut());
-    assert_eq!(errno::get(), 9);
+    assert_eq!(errno::get(), 9i32);
     let mut byte = [0u8; 1];
     let got = File::from(read).read(&mut byte).expect("read");
     assert_eq!((got, i32::from(byte[0])), (1, libc::SIGTERM));
@@ -84,9 +85,9 @@ fn settling_reports_pending_stop_signals_before_the_settled_byte() {
         let _unused1 = unsafe { libc::pthread_kill(me, libc::SIGHUP) };
         errno::set(9);
         report_settled(libc::SIGUSR1, ptr::null_mut(), ptr::null_mut());
-        assert_eq!(errno::get(), 9);
+        assert_eq!(errno::get(), 9i32);
         let hup = set_of(&[libc::SIGHUP]);
-        let mut taken = 0;
+        let mut taken = 0i32;
         // SAFETY: hup and taken are valid; SIGHUP is pending and blocked, so sigwait returns.
         let _unused2 = unsafe { libc::sigwait(&raw const hup, &raw mut taken) };
         assert_eq!(taken, libc::SIGHUP);

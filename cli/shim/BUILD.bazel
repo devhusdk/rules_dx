@@ -30,7 +30,7 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/http:dx_http",
         "//cli/os_sys:dx_os_sys",
-        "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
     ],
 )
 
@@ -79,7 +79,7 @@ rust_test(
         "//cli/families:dx_families",
         "//cli/http:dx_http",
         "//cli/os_sys:dx_os_sys",
-        "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
     ],
 )
 

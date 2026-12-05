@@ -5,7 +5,7 @@ use crate::run::{
 use crate::stage::copy_verified;
 use core::error;
 use core::fmt;
-use dx_process::capture;
+use dx_process_core::capture;
 use std::ffi::OsStr;
 use std::ffi::OsString;
 use std::fs;

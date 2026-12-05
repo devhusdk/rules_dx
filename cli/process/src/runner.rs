@@ -22,13 +22,13 @@ const STREAM_CLEANUP: CleanupBudget = CleanupBudget {
 
 /// Binary runner.
 #[derive(Clone, Copy, Debug)]
-pub struct BinaryRunner {
+pub struct BinaryLauncher {
     inherit_stdout: bool,
     on_stop: fn(i32),
     stop: fn() -> Option<i32>,
 }
 
-impl BinaryRunner {
+impl BinaryLauncher {
     fn child_status(&self, outcome: StreamOutcome) -> Option<ChildStatus> {
         match outcome {
             StreamOutcome::Exited(exit) => Some(exit.into()),
@@ -82,7 +82,7 @@ impl BinaryRunner {
     }
 }
 
-impl Runner for BinaryRunner {
+impl Runner for BinaryLauncher {
     #[inline]
     fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
         crate::disk_space(path).map(|space| space.free)

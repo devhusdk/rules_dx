@@ -1082,7 +1082,9 @@ fn lease_once(
         quiet = pool.try_quiet(slot)?;
     }
     let _quiet = quiet;
-    let reuse = chosen.filter(|record| !record.held).map(|record| record.slot);
+    let reuse = chosen
+        .filter(|record| !record.held)
+        .map(|record| record.slot);
     let (low_now, disk_warning) = disk_pressure(pool, host, branch, slot, reuse, &lock)?;
     warnings.extend(disk_warning);
     warnings.extend(holder_gone(host, who));
@@ -1147,7 +1149,7 @@ fn clean_slot(host: &dyn Host, path: &Path) -> Result<(), WorktreeError> {
         .filter(|entry| !entry.is_empty() && !entry.starts_with("bazel-"))
     {
         let full = path.join(entry.trim_end_matches('/'));
-        dx_process::make_writable(&full);
+        dx_process_core::make_writable(&full);
         if entry.ends_with('/') && !host.remove_tree(&full) {
             return Err(unclean(format!("{entry} cannot be deleted")));
         }
@@ -1245,7 +1247,14 @@ fn switch_slot(
     let _unused7 = match start.clone() {
         Start::Create(base) => git::run(
             &path,
-            &["switch", "--quiet", "-c", branch, "--no-track", base.as_str()],
+            &[
+                "switch",
+                "--quiet",
+                "-c",
+                branch,
+                "--no-track",
+                base.as_str(),
+            ],
         )?,
         Start::Local => git::run(&path, &["switch", "--quiet", branch])?,
         Start::Remote => git::run(
@@ -1891,9 +1900,7 @@ pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, Worktre
     };
     let records = pool.records();
     let prunable = prunable_slots(pool, host, &records, disk);
-    let (mut rows, slot_disk) = slot_rows(
-        pool, host, records, &prunable, &servers, &bases, disk,
-    )?;
+    let (mut rows, slot_disk) = slot_rows(pool, host, records, &prunable, &servers, &bases, disk)?;
     rows.extend(external_rows(pool, host, &servers, disk)?);
     let disk_cache_bytes = if disk {
         Some(disk_cache_bytes(host)?)

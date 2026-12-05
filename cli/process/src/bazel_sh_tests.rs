@@ -20,7 +20,7 @@ fn run_with_server(vars: &[(&str, &str)], cmdline: Option<&[u8]>) -> Option<Baze
             .flatten()
             .map(<[u8]>::to_vec)
     };
-    explicit_bazel_sh(&get, &read)
+    explicit(&get, &read)
 }
 
 fn server(root: &str) -> Vec<u8> {

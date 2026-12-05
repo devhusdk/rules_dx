@@ -194,8 +194,7 @@ fn configured_uv_plans_run_the_pinned_closure_in_the_set_directory() {
     assert_uv_argv(&argv, false, false);
     for offline in [false, true] {
         let CheckPlan::Run {
-            argv: check_argv,
-            ..
+            argv: check_argv, ..
         } = check_configured(
             ws(),
             &set,
@@ -284,11 +283,11 @@ fn configured_uv_without_a_pinned_closure_is_unavailable() {
 #[test]
 fn configured_bazel_lock_plans_a_nested_mod_deps() {
     let set = bazel_set("tools", "tools/MODULE.bazel.lock");
-    let head = BazelHead {
-        startup: vec!["--output_base=/x".to_owned()],
-        options: vec!["--config=ci".to_owned()],
-        settings: Vec::new(),
-    };
+    let head = BazelHead::new(
+        vec!["--config=ci".to_owned()],
+        Vec::new(),
+        vec!["--output_base=/x".to_owned()],
+    );
     let plan = plan_configured_bazel_lock(&set, false, false, &head).expect("plan");
     assert_eq!(plan.dir, "tools");
     assert_eq!(
@@ -450,8 +449,7 @@ fn composer_update_runs_the_lock_step() {
 #[test]
 fn composer_update_upgrades_only_the_requested_packages() {
     let set = composer_set(&COMPOSER_LOCKS);
-    let BackendPlan::Run { argv, .. } = composer_update(&set, false, false).expect("plan")
-    else {
+    let BackendPlan::Run { argv, .. } = composer_update(&set, false, false).expect("plan") else {
         panic!("expected a run");
     };
     assert_eq!(
@@ -784,8 +782,7 @@ fn ansible_update_runs_the_lock_step() {
             &UvClosure::default(),
         )
     };
-    let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false, false).expect("plan")
-    else {
+    let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false, false).expect("plan") else {
         panic!("expected a run");
     };
     assert_eq!(
@@ -885,8 +882,7 @@ fn dub_runs_the_lock_step_for_the_whole_set() {
             &UvClosure::default(),
         )
     };
-    let BackendPlan::Run { argv, .. } = run(&Selection::Full, false, false).expect("plan")
-    else {
+    let BackendPlan::Run { argv, .. } = run(&Selection::Full, false, false).expect("plan") else {
         panic!("expected a run");
     };
     assert_eq!(
@@ -947,8 +943,7 @@ fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
         let at = argv.iter().position(|arg| arg == from).expect("run");
         argv[at..].join(" ")
     };
-    let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false, false).expect("plan")
-    else {
+    let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false, false).expect("plan") else {
         panic!("expected a run");
     };
     assert_eq!(
@@ -957,8 +952,7 @@ fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
     );
     let named = Selection::Packages(vec!["rack".to_owned(), "rake".to_owned()]);
     let BackendPlan::Run {
-        argv: plan_argv,
-        ..
+        argv: plan_argv, ..
     } = plan(&named, false, false).expect("plan")
     else {
         panic!("expected a run");
@@ -970,8 +964,7 @@ fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
         )
     );
     let CheckPlan::Run {
-        argv: check_argv,
-        ..
+        argv: check_argv, ..
     } = check(&Selection::Full, false).expect("check")
     else {
         panic!("expected a run");
@@ -1063,8 +1056,7 @@ fn zig_and_fpm_run_their_lock_steps() {
             )
         };
         let CheckPlan::Run {
-            argv: check_argv,
-            ..
+            argv: check_argv, ..
         } = check(&Selection::Full).expect("check")
         else {
             panic!("expected a run");
@@ -1111,8 +1103,7 @@ fn cabal_update_runs_the_lock_step() {
             &UvClosure::default(),
         )
     };
-    let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false, false).expect("plan")
-    else {
+    let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false, false).expect("plan") else {
         panic!("expected a run");
     };
     assert!(argv.contains(&"@rules_dx//haskell/private/tools/lock".to_owned()));
@@ -1429,8 +1420,7 @@ fn pub_update_runs_the_lock_step_with_upgrade() {
         )
     );
     let BackendPlan::Run {
-        argv: plan_argv,
-        ..
+        argv: plan_argv, ..
     } = pub_plan(dir.path(), &Selection::Full, false, false).expect("plan")
     else {
         panic!("expected a run");
@@ -1636,14 +1626,12 @@ fn bicep_check_and_update_run_the_lock_step() {
         "run @rules_dx//bicep/private/tools/lock -- --dir {}",
         dir.path().join("infra").display()
     );
-    let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false, false).expect("plan")
-    else {
+    let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false, false).expect("plan") else {
         panic!("expected a run");
     };
     assert_eq!(argv[argv.len() - 5..].join(" "), lock_step);
     let CheckPlan::Run {
-        argv: check_argv,
-        ..
+        argv: check_argv, ..
     } = check(&Selection::Full, false).expect("check")
     else {
         panic!("expected a run");
@@ -1814,11 +1802,7 @@ fn non_utf8_set_directory_is_refused_before_any_tool_runs() {
 #[test]
 fn configured_npm_update_runs_the_consumer_pnpm_in_the_set_directory() {
     let set = npm_set("frontend", "apps/web");
-    let head = BazelHead {
-        startup: vec!["--output_base=/ob".to_owned()],
-        options: vec![],
-        settings: vec![],
-    };
+    let head = BazelHead::new(vec![], vec![], vec!["--output_base=/ob".to_owned()]);
     let planned = plan_configured(
         ws(),
         &set,
@@ -2043,11 +2027,11 @@ fn cargo_fetch(head: &BazelHead, args: &[&str]) -> Vec<String> {
 
 #[test]
 fn configured_cargo_update_repins_only_its_crate_universe_repository() {
-    let head = BazelHead {
-        startup: vec!["--output_base=/ob".to_owned()],
-        options: vec!["--config=dx_build_dev".to_owned()],
-        settings: vec![],
-    };
+    let head = BazelHead::new(
+        vec!["--config=dx_build_dev".to_owned()],
+        vec![],
+        vec!["--output_base=/ob".to_owned()],
+    );
     for set in [
         cargo_set("crates", "apps/rs", "crates"),
         cargo_set("root", ".", "crates"),
@@ -2227,8 +2211,7 @@ fn nuget_runs_the_lock_step_for_the_whole_set() {
     let run = |request: &Selection, offline: bool, frozen: bool| {
         plan_configured(ws(), &set, request, offline, frozen, &no_head(), &closure)
     };
-    let BackendPlan::Run { argv, .. } = run(&Selection::Full, false, false).expect("plan")
-    else {
+    let BackendPlan::Run { argv, .. } = run(&Selection::Full, false, false).expect("plan") else {
         panic!("expected a run");
     };
     assert_eq!(
@@ -2266,20 +2249,16 @@ fn go_set() -> ResolvedSet {
 
 #[test]
 fn configured_go_stages_go_mod_download_with_forced_env() {
-    let head = BazelHead {
-        startup: vec!["--output_base=/ob".to_owned()],
-        options: vec!["--config=dx_build_dev".to_owned()],
-        settings: vec!["--@rules_dx//config:x=true".to_owned()],
-    };
+    let head = BazelHead::new(
+        vec!["--config=dx_build_dev".to_owned()],
+        vec!["--@rules_dx//config:x=true".to_owned()],
+        vec!["--output_base=/ob".to_owned()],
+    );
     let set = go_set();
     let expected = StagedRun {
         tool: StagedTool::GoModDownload,
         argv_head: [
-            BazelHead {
-                settings: Vec::new(),
-                ..head.clone()
-            }
-            .argv("run"),
+            head.clone().with_settings(Vec::new()).argv("run"),
             strings(&["@rules_dx//go/private/tools:go", "--"]),
         ]
         .concat(),
@@ -2664,8 +2643,7 @@ fn dx_written_maven_set_runs_the_lock_step() {
         Err(BackendError::Unsupported { reason, .. }) if reason.contains("version catalog")
     ));
     let Ok(CheckPlan::Run {
-        argv: check_argv,
-        ..
+        argv: check_argv, ..
     }) = check_configured(
         dir.path(),
         &catalog_set(),
@@ -2708,11 +2686,11 @@ fn rules_jvm_external_pinned_catalog_set_keeps_the_pin_target() {
 
 #[test]
 fn configured_maven_update_runs_only_its_pin_target() {
-    let head = BazelHead {
-        startup: vec!["--output_base=/ob".to_owned()],
-        options: vec!["--config=dx_build_dev".to_owned()],
-        settings: vec!["--@rules_dx//config:x=true".to_owned()],
-    };
+    let head = BazelHead::new(
+        vec!["--config=dx_build_dev".to_owned()],
+        vec!["--@rules_dx//config:x=true".to_owned()],
+        vec!["--output_base=/ob".to_owned()],
+    );
     let set = maven_set("tools", "tool_maven");
     let plan = plan_configured(
         ws(),
@@ -2728,11 +2706,7 @@ fn configured_maven_update_runs_only_its_pin_target() {
         plan,
         BackendPlan::Run {
             argv: [
-                BazelHead {
-                    settings: Vec::new(),
-                    ..head
-                }
-                .argv("run"),
+                head.with_settings(Vec::new()).argv("run"),
                 strings(&["@tool_maven//:pin"])
             ]
             .concat(),

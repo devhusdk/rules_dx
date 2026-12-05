@@ -82,20 +82,20 @@ pub fn workflow_options(
 pub fn workflow_protected(verb: WorkflowVerb) -> Vec<ProtectedFlag> {
     let mut protected = Vec::new();
     if verb == WorkflowVerb::Coverage {
-        protected.push(ProtectedFlag {
-            name: "combined_report".to_owned(),
-            required: Some(COVERAGE_COMBINED_REPORT_FLAG.to_owned()),
-            allowed: Vec::new(),
-        });
-        protected.push(ProtectedFlag {
-            name: "build_tests_only".to_owned(),
-            required: None,
-            allowed: vec![
+        protected.push(ProtectedFlag::new(
+            Vec::new(),
+            "combined_report".to_owned(),
+            Some(COVERAGE_COMBINED_REPORT_FLAG.to_owned()),
+        ));
+        protected.push(ProtectedFlag::new(
+            vec![
                 "--build_tests_only=false".to_owned(),
                 "--build_tests_only=0".to_owned(),
                 "--build_tests_only=no".to_owned(),
             ],
-        });
+            "build_tests_only".to_owned(),
+            None,
+        ));
     }
     if verb == WorkflowVerb::Bench {
         for (name, required) in [
@@ -104,11 +104,11 @@ pub fn workflow_protected(verb: WorkflowVerb) -> Vec<ProtectedFlag> {
             ("cache_test_results", None),
             ("local_test_jobs", Some("--local_test_jobs=1")),
         ] {
-            protected.push(ProtectedFlag {
-                name: name.to_owned(),
-                required: required.map(ToOwned::to_owned),
-                allowed: Vec::new(),
-            });
+            protected.push(ProtectedFlag::new(
+                Vec::new(),
+                name.to_owned(),
+                required.map(ToOwned::to_owned),
+            ));
         }
     }
     if verb.collects_reports() {

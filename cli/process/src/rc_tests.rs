@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use crate::slot_pool;
 use crate::{ArgvPolicy, build_workflow_argv_with, startup_argv_with};
 use std::env::consts::OS;
+use std::ffi::OsStr;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -29,8 +30,8 @@ struct Machine {
 }
 
 impl Machine {
-    fn contents_policy(&self) -> RcPolicy {
-        RcPolicy::from_env(
+    fn contents_policy(&self) -> BazelRcPolicy {
+        BazelRcPolicy::from_env(
             &|name| self.env.get(name).cloned(),
             Path::new("/ws"),
             &|path| self.files.get(path).cloned(),
@@ -58,11 +59,10 @@ impl Machine {
     }
 
     /// The policy with the contents cache flags off, so disk cache tests see only their own flags.
-    fn policy(&self) -> RcPolicy {
-        RcPolicy {
-            contents_cache_gc: false,
-            ..self.contents_policy()
-        }
+    fn policy(&self) -> BazelRcPolicy {
+        let mut policy = self.contents_policy();
+        policy.gc.contents = false;
+        policy
     }
 }
 
@@ -80,10 +80,7 @@ fn gc_pair() -> [String; 2] {
 }
 
 fn cache_and_gc() -> Vec<String> {
-    let mut options = vec![format!(
-        "--disk_cache={}",
-        local_cache()
-    )];
+    let mut options = vec![format!("--disk_cache={}", local_cache())];
     options.extend(gc_pair());
     options
 }
@@ -95,7 +92,7 @@ fn ci_reads_user_rc_but_adds_no_cache() {
     assert_eq!(policy.startup_opts(), <[&str; 0]>::default());
     assert_eq!(policy.disk_cache, None);
     assert_eq!(policy.bazel_disk_cache, None);
-    assert!(!policy.disk_cache_gc);
+    assert!(!policy.gc.disk);
     assert_eq!(policy.gc_idle_delay_secs, None);
 }
 
@@ -118,7 +115,7 @@ fn ci_reads_the_setup_bazel_rc_without_adding_a_cache_flag() {
 #[test]
 fn bazel_test_keeps_bazel_hermetic() {
     let policy = Machine::local().env("BAZEL_TEST", "1").policy();
-    assert_eq!(policy, RcPolicy::hermetic());
+    assert_eq!(policy, BazelRcPolicy::hermetic());
 }
 
 #[test]
@@ -151,7 +148,7 @@ fn local_reads_user_rc_and_shares_the_disk_cache() {
     assert!(policy.read_user_rc);
     assert_eq!(policy.startup_opts(), <[&str; 0]>::default());
     assert_eq!(policy.disk_cache, Some(local_cache()));
-    assert!(policy.disk_cache_gc);
+    assert!(policy.gc.disk);
     assert_eq!(policy.gc_idle_delay_secs, None);
     assert_eq!(policy.verb_options("test", None, &[]), cache_and_gc());
 }
@@ -247,11 +244,8 @@ fn disk_cache_forms_and_config_groups_resolve() {
 #[test]
 fn no_rc_setting_reports_the_dx_default() {
     let policy = Machine::local().policy();
-    assert_eq!(
-        policy.bazel_disk_cache,
-        Some(PathBuf::from(local_cache()))
-    );
-    assert_eq!(RcPolicy::hermetic().bazel_disk_cache, None);
+    assert_eq!(policy.bazel_disk_cache, Some(PathBuf::from(local_cache())));
+    assert_eq!(BazelRcPolicy::hermetic().bazel_disk_cache, None);
 }
 
 #[test]
@@ -370,7 +364,7 @@ fn user_cache_dir_ignores_relative_xdg() {
 
 #[test]
 fn no_cache_dir_means_no_disk_cache() {
-    let policy = RcPolicy::from_env(&|_| None, Path::new("/ws"), &|_| None);
+    let policy = BazelRcPolicy::from_env(&|_| None, Path::new("/ws"), &|_| None);
     assert!(policy.read_user_rc);
     assert_eq!(policy.disk_cache, None);
 }
@@ -378,21 +372,23 @@ fn no_cache_dir_means_no_disk_cache() {
 #[test]
 fn configure_real_under_bazel_test_stays_hermetic() {
     configure_real(Path::new("/nonexistent-dx-workspace"));
-    assert_eq!(current(), &RcPolicy::hermetic());
+    assert_eq!(current(), &BazelRcPolicy::hermetic());
     assert_eq!(build_verb_options("build", &[]), <[String; 0]>::default());
 }
 
-fn local_policy() -> RcPolicy {
-    RcPolicy {
+fn local_policy() -> BazelRcPolicy {
+    BazelRcPolicy {
         bazel_disk_cache: Some(PathBuf::from("/c/dx/disk-cache")),
-        contents_cache_gc: false,
+        gc: CacheGc {
+            contents: false,
+            disk: true,
+        },
         disk_cache: Some("/c/dx/disk-cache".to_owned()),
-        disk_cache_gc: true,
         gc_idle_delay_secs: None,
         local_cpu: VerbMask::ALL,
         local_memory: VerbMask::ALL,
         profile_dir: None,
-        rc_color: RcColor::NONE,
+        rc_color: BazelRcColor::NONE,
         read_user_rc: true,
         remote_cache_read_only: false,
         slot_heap_arg: None,
@@ -469,7 +465,7 @@ fn local_cache_flags() -> Vec<String> {
 }
 
 fn workflow(
-    policy: &RcPolicy,
+    policy: &BazelRcPolicy,
     share: Option<&LocalShare>,
     verb: &str,
     user: &[&str],
@@ -530,7 +526,7 @@ fn no_share_adds_no_local_resources() {
 
 #[test]
 fn hermetic_caps_local_resources_only_with_a_share() {
-    let hermetic = RcPolicy::hermetic();
+    let hermetic = BazelRcPolicy::hermetic();
     assert_eq!(
         hermetic.verb_options("build", None, &[]),
         <[String; 0]>::default()
@@ -542,13 +538,13 @@ fn hermetic_caps_local_resources_only_with_a_share() {
             "--local_resources=memory=8192".to_owned()
         ]
     );
-    assert!(!hermetic.disk_cache_gc);
+    assert!(!hermetic.gc.disk);
     assert_eq!(hermetic.gc_idle_delay_secs, None);
     let ci = Machine::local().env("CI", "true").policy();
     assert!(ci.local_cpu == VerbMask::ALL && ci.local_memory == VerbMask::ALL);
 }
 
-fn resources(policy: &RcPolicy) -> (bool, bool) {
+fn resources(policy: &BazelRcPolicy) -> (bool, bool) {
     (
         policy.local_cpu.contains("build"),
         policy.local_memory.contains("build"),
@@ -787,7 +783,7 @@ fn the_gc_pair_follows_only_build_verbs_and_never_hermetic_runs() {
         .env("BAZEL_TEST", "1")
         .file("/ws/.bazelrc", "startup --max_idle_secs=90\n")
         .policy();
-    assert_eq!(hermetic_policy, RcPolicy::hermetic());
+    assert_eq!(hermetic_policy, BazelRcPolicy::hermetic());
     assert_eq!(
         hermetic_policy.verb_options("build", None, &[]),
         <[String; 0]>::default()
@@ -796,7 +792,7 @@ fn the_gc_pair_follows_only_build_verbs_and_never_hermetic_runs() {
         .env("CI", "true")
         .file("/ws/.bazelrc", "startup --max_idle_secs=90\n")
         .policy();
-    assert_ne!(ci, RcPolicy::hermetic());
+    assert_ne!(ci, BazelRcPolicy::hermetic());
     assert_eq!(
         ci.verb_options("build", None, &[]),
         <[String; 0]>::default()
@@ -834,13 +830,10 @@ fn any_rc_gc_bound_drops_the_pair_and_keeps_the_cache() {
     for (path, text) in cases {
         let policy = Machine::local().file(path, text).policy();
         assert_eq!(policy.disk_cache, Some(local_cache()), "{path}: {text}");
-        assert!(!policy.disk_cache_gc, "{path}: {text}");
+        assert!(!policy.gc.disk, "{path}: {text}");
         assert_eq!(
             policy.verb_options("build", None, &[]),
-            vec![format!(
-                "--disk_cache={}",
-                local_cache()
-            )],
+            vec![format!("--disk_cache={}", local_cache())],
             "{path}: {text}"
         );
     }
@@ -851,7 +844,7 @@ fn any_rc_gc_bound_drops_the_pair_and_keeps_the_cache() {
             "common --experimental_disk_cache_gc_max_size=5G\n",
         )
         .policy();
-    assert!(!imported.disk_cache_gc);
+    assert!(!imported.gc.disk);
 }
 
 #[test]
@@ -862,7 +855,7 @@ fn a_longer_flag_with_the_same_prefix_keeps_the_pair() {
             "common --experimental_disk_cache_gc_max_size_extra=1\n# common --experimental_disk_cache_gc_max_age=1d\n",
         )
         .policy();
-    assert!(policy.disk_cache_gc);
+    assert!(policy.gc.disk);
 }
 
 #[test]
@@ -871,7 +864,7 @@ fn an_rc_disk_cache_drops_the_cache_and_the_pair() {
         .file("/ws/.bazelrc", "build --disk_cache=/d\n")
         .policy();
     assert_eq!(policy.disk_cache, None);
-    assert!(!policy.disk_cache_gc);
+    assert!(!policy.gc.disk);
     assert_eq!(
         policy.verb_options("build", None, &[]),
         <[String; 0]>::default()
@@ -1077,7 +1070,7 @@ fn no_user_name_means_no_default_user_roots() {
     );
 }
 
-fn ws_policy(text: &str) -> RcPolicy {
+fn ws_policy(text: &str) -> BazelRcPolicy {
     Machine::local().file("/ws/.bazelrc", text).policy()
 }
 
@@ -1275,7 +1268,7 @@ fn an_rc_color_choice_counts_only_when_its_section_and_config_are_active() {
 
 #[test]
 fn a_slot_idle_adds_a_startup_flag_and_an_idle_delay() {
-    let policy = RcPolicy::from_env_in(
+    let policy = BazelRcPolicy::from_env_in(
         &|name| (name == "HOME").then(|| "/home/u".to_owned()),
         Path::new("/ws"),
         &|_| None,
@@ -1289,7 +1282,7 @@ fn a_slot_idle_adds_a_startup_flag_and_an_idle_delay() {
         head.last(),
         Some(&slot_pool::slot_heap_arg(slot_pool::available_memory()))
     );
-    let plain = RcPolicy::from_env_in(&|_| None, Path::new("/ws"), &|_| None, None);
+    let plain = BazelRcPolicy::from_env_in(&|_| None, Path::new("/ws"), &|_| None, None);
     assert_eq!(plain.slot_idle_secs, None);
     assert!(
         !startup_argv_with(&plain, &[])
@@ -1330,7 +1323,7 @@ fn profile_dir_gives_each_build_call_its_own_trace_and_execution_log() {
         assert_eq!(trace_path.parent(), policy.profile_dir.as_deref());
         let name = trace_path
             .file_name()
-            .and_then(std::ffi::OsStr::to_str)
+            .and_then(OsStr::to_str)
             .unwrap_or_default();
         assert!(name.ends_with(&format!("-{verb}.json.gz")), "{name}");
     }
@@ -1373,24 +1366,24 @@ fn profile_dir_gives_each_build_call_its_own_trace_and_execution_log() {
 fn ensure_profile_dir_creates_the_directory_or_reports_why_not() {
     let scratch = dx_test_scratch::scratch("dx-rc-profile-").unwrap();
     let nested = scratch.path().join("a").join("b");
-    let policy = RcPolicy {
+    let policy = BazelRcPolicy {
         profile_dir: Some(nested.clone()),
-        ..RcPolicy::hermetic()
+        ..BazelRcPolicy::hermetic()
     };
     assert_eq!(policy.ensure_profile_dir(), Ok(()));
     assert!(nested.is_dir());
     let file = scratch.path().join("file");
     fs::write(&file, "").unwrap();
-    let blocked = RcPolicy {
+    let blocked = BazelRcPolicy {
         profile_dir: Some(file.join("sub")),
-        ..RcPolicy::hermetic()
+        ..BazelRcPolicy::hermetic()
     };
     let error = blocked.ensure_profile_dir().unwrap_err();
     assert!(
         error.starts_with("cannot create DX_PROFILE_DIR directory "),
         "{error}"
     );
-    assert_eq!(RcPolicy::hermetic().ensure_profile_dir(), Ok(()));
+    assert_eq!(BazelRcPolicy::hermetic().ensure_profile_dir(), Ok(()));
 }
 
 #[test]
@@ -1402,7 +1395,7 @@ fn bazelrc_env_file_counts_for_the_gc_bound() {
             "build --experimental_disk_cache_gc_max_size=50G\n",
         )
         .policy();
-    assert!(!policy.disk_cache_gc);
+    assert!(!policy.gc.disk);
 }
 
 #[test]
@@ -1421,7 +1414,7 @@ fn continued_line_flag_is_seen() {
             "build --jobs=4 \\\n  --experimental_disk_cache_gc_max_age=3d\n",
         )
         .policy();
-    assert!(!policy.disk_cache_gc);
+    assert!(!policy.gc.disk);
 }
 
 fn downloader(machine: &Machine, read_user_rc: bool, options: &[&str]) -> Option<PathBuf> {
@@ -1464,8 +1457,8 @@ fn no_downloader_config_is_none() {
     assert_eq!(downloader(&machine, true, &[]), None);
 }
 
-fn slot_policy(rc: &str, env: &[(&str, &str)]) -> RcPolicy {
-    RcPolicy::from_env_in(
+fn slot_policy(rc: &str, env: &[(&str, &str)]) -> BazelRcPolicy {
+    BazelRcPolicy::from_env_in(
         &|name| {
             env.iter()
                 .find(|entry| entry.0 == name)
@@ -1522,7 +1515,7 @@ fn other_jvm_args_and_build_lines_leave_the_slot_heap_ours() {
 
 #[test]
 fn no_slot_idle_means_no_heap_flag() {
-    let policy = RcPolicy::from_env_in(&|_| None, Path::new("/ws"), &|_| None, None);
+    let policy = BazelRcPolicy::from_env_in(&|_| None, Path::new("/ws"), &|_| None, None);
     assert_eq!(policy.slot_heap_arg, None);
 }
 
@@ -1533,7 +1526,7 @@ fn contents_flag() -> String {
 #[test]
 fn a_local_run_collects_the_contents_cache() {
     let policy = Machine::local().contents_policy();
-    assert!(policy.contents_cache_gc);
+    assert!(policy.gc.contents);
     let options = policy.verb_options("build", None, &[]);
     assert_eq!(options[options.len() - 1], contents_flag());
     assert_eq!(
@@ -1546,8 +1539,8 @@ fn a_local_run_collects_the_contents_cache() {
 #[test]
 fn ci_and_hermetic_runs_leave_the_contents_cache_flag_alone() {
     let ci = Machine::local().env("CI", "true").contents_policy();
-    assert!(!ci.contents_cache_gc);
-    assert!(!RcPolicy::hermetic().contents_cache_gc);
+    assert!(!ci.gc.contents);
+    assert!(!BazelRcPolicy::hermetic().gc.contents);
     assert_eq!(
         ci.verb_options("build", None, &[]),
         <[String; 0]>::default()
@@ -1562,7 +1555,7 @@ fn an_rc_or_argument_flag_wins_over_the_contents_cache_default() {
             "common --repo_contents_cache_gc_max_age=60d\n",
         )
         .contents_policy();
-    assert!(!rc.contents_cache_gc);
+    assert!(!rc.gc.contents);
     let policy = Machine::local().contents_policy();
     let user = ["--repo_contents_cache_gc_max_age=9d".to_owned()];
     assert!(

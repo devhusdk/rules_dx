@@ -245,11 +245,11 @@ impl GenerateRequest {
     pub fn bazel_head(&self) -> dx_process::BazelHead {
         let mut options = vec![BuildMode::default_for(Command::Generate).config_flag()];
         options.extend(self.bazel_options.iter().cloned());
-        dx_process::BazelHead {
-            startup: self.bazel_startup_options.clone(),
+        dx_process::BazelHead::new(
             options,
-            settings: plan::shared_settings("build"),
-        }
+            plan::shared_settings("build"),
+            self.bazel_startup_options.clone(),
+        )
     }
 
     /// Chatty.
@@ -608,11 +608,11 @@ impl Invocation {
     #[must_use]
     #[inline]
     pub fn bazel_head(&self) -> dx_process::BazelHead {
-        dx_process::BazelHead {
-            startup: self.bazel_startup_options.clone(),
-            options: vec![self.build_mode().config_flag()],
-            settings: plan::shared_settings("build"),
-        }
+        dx_process::BazelHead::new(
+            vec![self.build_mode().config_flag()],
+            plan::shared_settings("build"),
+            self.bazel_startup_options.clone(),
+        )
     }
 
     /// Build mode.

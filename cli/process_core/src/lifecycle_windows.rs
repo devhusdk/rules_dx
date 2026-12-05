@@ -160,11 +160,11 @@ pub struct StreamTree {
 /// Returns an error when the process cannot be spawned.
 pub fn spawn_streamed(
     command: &mut Command,
-    group: super::backend::Group,
+    group: super::Group,
     held: &[std::fs::File],
 ) -> io::Result<(std::process::Child, StreamTree)> {
     use std::os::windows::process::CommandExt;
-    if held.is_empty() && !matches!(group, super::backend::Group::Owned) {
+    if held.is_empty() && !matches!(group, super::Group::Owned) {
         return Ok((command.spawn()?, StreamTree { _job: None }));
     }
     let job = Job::create(Descendants::Owned)?;
@@ -197,7 +197,7 @@ pub fn termination_signal(_status: ExitStatus) -> Option<i32> {
 }
 
 /// The process group a streamed child runs in.
-pub fn stream_target(_child: &Child, _group: super::backend::Group) -> i32 {
+pub fn stream_target(_child: &Child, _group: super::Group) -> i32 {
     0
 }
 

@@ -171,10 +171,7 @@ impl Runner for ProbeRunner {
                 .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
                 .collect(),
         );
-        Ok(dx_process::ChildStatus {
-            code: self.code,
-            signal: self.signal,
-        })
+        Ok(dx_process::ChildStatus::new(self.code, self.signal))
     }
 }
 
@@ -239,10 +236,7 @@ impl Runner for CallRunner {
         withdraw: &dyn Fn() -> bool,
     ) -> io::Result<Option<dx_process::ChildStatus>> {
         self.calls.borrow_mut().push("run_withdrawable");
-        Ok((!withdraw()).then_some(dx_process::ChildStatus {
-            code: Some(7),
-            signal: None,
-        }))
+        Ok((!withdraw()).then_some(dx_process::ChildStatus::new(Some(7), None)))
     }
 
     fn run_app(
@@ -254,12 +248,8 @@ impl Runner for CallRunner {
         _held: &[&File],
     ) -> io::Result<Option<dx_process::ChildStatus>> {
         self.calls.borrow_mut().push("run_app");
-        Ok(
-            (!withdraw.is_some_and(|withdraw| withdraw())).then_some(dx_process::ChildStatus {
-                code: Some(7),
-                signal: None,
-            }),
-        )
+        Ok((!withdraw.is_some_and(|withdraw| withdraw()))
+            .then_some(dx_process::ChildStatus::new(Some(7), None)))
     }
 }
 

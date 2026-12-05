@@ -1,9 +1,9 @@
 use super::super::test_support::{
-    AspectRunner, FakeRunner, FORMAT_ASPECT, Harness, LAST_EVENT, LINT_ASPECT, RENDERED_E0308,
+    AspectRunner, FORMAT_ASPECT, FakeRunner, Harness, LAST_EVENT, LINT_ASPECT, RENDERED_E0308,
     TYPECHECK_ASPECT, aspect_events, build_metrics_line, event, events_of_kind, failed_action,
     failed_target, finished_actions, graph_rule, intended_modify, intended_witness,
-    intended_witness_failed, invocation, json_events, stderr_file, temp_dir,
-    test_result_full_line, umbrella_clean, umbrella_findings, write_bep_artifact,
+    intended_witness_failed, invocation, json_events, stderr_file, temp_dir, test_result_full_line,
+    umbrella_clean, umbrella_findings, write_bep_artifact,
 };
 use super::*;
 use alloc::collections::BTreeMap;
@@ -21,8 +21,8 @@ use dx_plan::plan::WorkflowVerb;
 use dx_plan::reports;
 use dx_plan::resolve::ResolvedScope;
 use dx_plan::resolve::SelectionContext;
-use dx_process::capture::DEFAULT_TIMEOUT;
 use dx_process::{ChildStatus, Runner};
+use dx_process_core::capture::DEFAULT_TIMEOUT;
 use quality_result::proto::Convergence;
 use std::fs;
 use std::io::ErrorKind;
@@ -206,10 +206,7 @@ impl Runner for StagedRunner {
         {
             fs::write(bep, self.bep_lines.join("\n"))?;
         }
-        Ok(ChildStatus {
-            code: self.code,
-            signal: None,
-        })
+        Ok(ChildStatus::new(self.code, None))
     }
 }
 
@@ -506,8 +503,8 @@ fn check_rejects_build_output_and_names_the_file() {
     let harness = umbrella_clean("umbrella-check-build-output");
     let git = |args: &[&str]| {
         drop(
-            dx_process::capture::run_checked(
-                dx_process::capture::git(&harness.workspace).args(args),
+            dx_process_core::capture::run_checked(
+                dx_process_core::capture::git(&harness.workspace).args(args),
                 DEFAULT_TIMEOUT,
             )
             .unwrap_or_else(|error| panic!("{error}")),
@@ -525,8 +522,8 @@ fn check_rejects_build_output_and_names_the_file() {
 fn dirty_build_output(name: &str) -> Harness {
     let harness = umbrella_clean(name);
     drop(
-        dx_process::capture::run_checked(
-            dx_process::capture::git(&harness.workspace).args(["init", "-q"]),
+        dx_process_core::capture::run_checked(
+            dx_process_core::capture::git(&harness.workspace).args(["init", "-q"]),
             DEFAULT_TIMEOUT,
         )
         .unwrap_or_else(|error| panic!("{error}")),
@@ -590,8 +587,8 @@ fn check_reports_a_git_failure_from_the_build_output_check() {
     let harness = umbrella_clean("umbrella-check-git-failed");
     let git = |args: &[&str]| {
         drop(
-            dx_process::capture::run_checked(
-                dx_process::capture::git(&harness.workspace).args(args),
+            dx_process_core::capture::run_checked(
+                dx_process_core::capture::git(&harness.workspace).args(args),
                 DEFAULT_TIMEOUT,
             )
             .unwrap_or_else(|error| panic!("{error}")),

@@ -1,9 +1,9 @@
 use crate::{deploy_outdir, resolve_runfile, resolve_runfile_anchored};
 use alloc::collections::BTreeMap;
 use core::time::Duration;
-use dx_process::capture;
-use dx_process::capture::Captured;
-use dx_process::capture::RunError;
+use dx_process_core::capture;
+use dx_process_core::capture::Captured;
+use dx_process_core::capture::RunError;
 use std::env;
 use std::fs;
 use std::io;

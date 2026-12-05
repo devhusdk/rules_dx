@@ -28,10 +28,7 @@ pub(crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
     if json && let Err(exit) = emit_started(invocation, out) {
         return exit;
     }
-    let head = BazelHead {
-        startup: invocation.bazel_head().startup,
-        ..BazelHead::default()
-    };
+    let head = BazelHead::default().with_startup(invocation.bazel_head().startup);
     let outcome = if invocation.check {
         match root_lock::check(runner, workspace, &head) {
             Ok(Freshness::Current) => {

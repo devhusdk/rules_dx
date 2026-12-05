@@ -2,7 +2,7 @@ use crate::console::CtrlEvent;
 
 #[test]
 fn every_defined_ctrl_event_maps_from_its_raw_value() {
-    assert_eq!(CtrlEvent::from_raw(0), Some(CtrlEvent::C));
+    assert_eq!(CtrlEvent::from_raw(0), Some(CtrlEvent::Interrupt));
     assert_eq!(CtrlEvent::from_raw(1), Some(CtrlEvent::Break));
     assert_eq!(CtrlEvent::from_raw(2), Some(CtrlEvent::Close));
     assert_eq!(CtrlEvent::from_raw(5), Some(CtrlEvent::Logoff));
@@ -35,7 +35,7 @@ mod windows {
 
     impl CtrlHandler for TakeCtrlC {
         fn handle(event: CtrlEvent) -> bool {
-            event == CtrlEvent::C
+            event == CtrlEvent::Interrupt
         }
     }
 

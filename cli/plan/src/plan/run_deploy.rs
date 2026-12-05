@@ -3,7 +3,7 @@ use dx_error::DxError;
 
 use crate::args;
 use crate::args::BuildMode;
-pub use dx_process::shell::{join as shell_join, word as shell_quote};
+pub use dx_process_core::shell::{join as shell_join, word as shell_quote};
 
 /// Plan run targets.
 #[inline]
@@ -138,7 +138,7 @@ mod tests {
             .position(|arg| !arg.starts_with("--"))
             .unwrap_or(rest.len());
         let mut argv = strings(&["bazel", "--nohome_rc", "--nosystem_rc", verb]);
-        argv.extend(dx_process::build_verb_options(verb, &[]));
+        argv.extend(dx_process::rc::build_verb_options(verb, &[]));
         argv.extend(strings(&rest[..split]));
         argv.extend(strings(&BAZEL_SETTINGS));
         argv.extend(strings(&rest[split..]));

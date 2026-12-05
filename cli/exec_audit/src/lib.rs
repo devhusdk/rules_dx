@@ -87,7 +87,7 @@ use dx_exec_core::audit_policy;
 use dx_plan::reports;
 use dx_plan::reports::PlannedReport;
 use dx_plan::resolve::exclude;
-use dx_process::capture;
+use dx_process_core::capture;
 use std::env;
 use std::fs;
 use std::io::Error;

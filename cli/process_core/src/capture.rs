@@ -27,6 +27,7 @@ static GIT_PROGRAM: OnceLock<PathBuf> = OnceLock::new();
 
 /// How to run a captured command.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct RunOptions {
     /// Leave the child in the foreground process group.
     pub foreground: bool,
@@ -34,8 +35,27 @@ pub struct RunOptions {
     pub max_bytes: Option<usize>,
 }
 
+impl RunOptions {
+    /// Leaves the child in the foreground process group.
+    #[inline]
+    #[must_use]
+    pub const fn with_foreground(mut self) -> Self {
+        self.foreground = true;
+        self
+    }
+
+    /// Fails when the child writes more than `max_bytes`.
+    #[inline]
+    #[must_use]
+    pub const fn with_max_bytes(mut self, max_bytes: usize) -> Self {
+        self.max_bytes = Some(max_bytes);
+        self
+    }
+}
+
 /// The finished result of a captured command.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Captured {
     /// The exit code, or `None` when a signal ended the child.
     pub code: Option<i32>,
@@ -89,6 +109,7 @@ impl Captured {
 
 /// Why a captured command did not succeed.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum RunError {
     /// The command ran and failed.
     Failed {
@@ -141,6 +162,7 @@ impl RunError {
 }
 
 impl fmt::Display for RunError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::Spawn {
@@ -151,7 +173,7 @@ impl fmt::Display for RunError {
                 ref command,
                 ref timeout,
             } => {
-                write!(f, "{command} timed out after {timeout:?}")
+                write!(f, "{command} timed out after {}ms", timeout.as_millis())
             }
             Self::OutputTooLarge {
                 ref command,
@@ -179,10 +201,35 @@ impl fmt::Display for RunError {
 }
 
 impl Error for RunError {
+    #[inline]
     fn cause(&self) -> Option<&dyn Error> {
         self.source()
     }
 
+    #[inline]
+    fn description(&self) -> &str {
+        match *self {
+            Self::Failed {
+                code: ref _code,
+                command: ref _command,
+                stderr: ref _stderr,
+            } => "command failed",
+            Self::OutputTooLarge {
+                command: ref _command,
+                limit: ref _limit,
+            } => "command wrote too much",
+            Self::Spawn {
+                command: ref _command,
+                source: ref _source,
+            } => "command could not start",
+            Self::TimedOut {
+                command: ref _command,
+                timeout: ref _timeout,
+            } => "command timed out",
+        }
+    }
+
+    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         if let Self::Spawn {
             ref source,

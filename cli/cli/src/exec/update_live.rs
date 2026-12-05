@@ -157,8 +157,13 @@ impl ScriptRunner {
             }
         }
         let key = Self::key_for(argv);
-        let code = self.codes.borrow().get(&key).copied().unwrap_or(Some(0_i32));
-        Ok(ChildStatus { code, signal: None })
+        let code = self
+            .codes
+            .borrow()
+            .get(&key)
+            .copied()
+            .unwrap_or(Some(0_i32));
+        Ok(ChildStatus::new(code, None))
     }
 
     pub(super) fn new(codes: &[(&str, Option<i32>)]) -> Self {

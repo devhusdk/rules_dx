@@ -100,16 +100,8 @@ fn managed_argv(
     required.push(super::download_flag(bazel_options).to_owned());
     required.extend(bep_options(bep_path));
     let mut protected = vec![
-        ProtectedFlag {
-            name: "aspects".to_owned(),
-            required: None,
-            allowed: Vec::new(),
-        },
-        ProtectedFlag {
-            name: "output_groups".to_owned(),
-            required: None,
-            allowed: Vec::new(),
-        },
+        ProtectedFlag::new(Vec::new(), "aspects".to_owned(), None),
+        ProtectedFlag::new(Vec::new(), "output_groups".to_owned(), None),
     ];
     protected.extend(super::download_guards());
     protected.extend(bep_guards());

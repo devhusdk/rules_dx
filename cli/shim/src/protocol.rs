@@ -10,7 +10,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use dx_process::capture;
+use dx_process_core::capture;
 
 pub(crate) const DEFAULT_RELEASE_BASE: &str =
     "https://github.com/devhusdk/rules_dx/releases/download";
@@ -47,6 +47,7 @@ pub(crate) enum Route {
 
 /// A launch failure with the process exit code to report.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct LaunchError {
     /// Process exit code to report.
     pub code: i32,
@@ -56,6 +57,7 @@ pub struct LaunchError {
 
 /// A supported host operating system and architecture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Platform {
     /// Architecture name.
     pub arch: &'static str,
@@ -87,14 +89,14 @@ impl LaunchError {
 
 impl Display for LaunchError {
     #[inline]
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        write!(formatter, "dx: {}", self.message)
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "dx: {}", self.message)
     }
 }
 
 impl Display for VersionSource {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match *self {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str(match *self {
             Self::Bazel => "bazel",
             Self::Env => "DX_VERSION",
             Self::ModuleBazel => "MODULE.bazel",
@@ -163,14 +165,13 @@ pub fn module_version(text: &str) -> Option<String> {
 }
 
 fn utf8_env(env_get: EnvGet<'_>, name: &str) -> Result<Option<String>, LaunchError> {
-    match env_get(name).filter(|value| !value.is_empty()) {
-        None => Ok(None),
-        Some(value) => value
-            .into_string()
-            .ok()
-            .map(Some)
-            .ok_or_else(|| LaunchError::usage(format!("{name} must be valid UTF-8"))),
-    }
+    let Some(value) = env_get(name).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    value
+        .into_string()
+        .map(Some)
+        .map_err(|_raw| LaunchError::usage(format!("{name} must be valid UTF-8")))
 }
 
 pub(crate) fn resolve_version(env_get: EnvGet<'_>, cwd: &Path) -> Result<Route, LaunchError> {
@@ -250,7 +251,7 @@ fn read_sysctl(key: &str) -> Option<String> {
     let mut dirs: Vec<_> = env::split_paths(&path).collect();
     dirs.extend(["/usr/sbin".into(), "/sbin".into()]);
     let mut command = Command::new("sysctl");
-    command
+    let _configured = command
         .args(["-n", key])
         .env("PATH", env::join_paths(dirs).ok()?);
     let output = capture::run_captured(&mut command, SYSCTL_TIMEOUT).ok()?;

@@ -16,7 +16,7 @@ use alloc::collections::BTreeMap;
 use core::error::Error;
 use core::fmt;
 use dx_ecosystems::Ecosystem;
-use dx_process::capture::RunError;
+use dx_process_core::capture::RunError;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
@@ -906,7 +906,7 @@ mod tests {
     use crate::archive::archive_tree;
     use crate::test_support::*;
     use core::slice;
-    use dx_process::capture;
+    use dx_process_core::capture;
     use flate2::read::GzDecoder;
     use std::fs::Permissions;
     use std::process::Command;

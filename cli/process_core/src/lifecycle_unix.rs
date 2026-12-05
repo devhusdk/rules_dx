@@ -1,4 +1,4 @@
-use super::backend::Group;
+use super::Group;
 use super::{Command, Descendants, ExitStatus};
 use dx_os_sys::process::{Presence, SIGKILL, SIGTERM};
 use dx_os_sys::{errno, host, process, spawn, tty};
@@ -116,7 +116,7 @@ pub(crate) fn stream_target(child: &Child, group: Group) -> i32 {
 
 pub(crate) fn send(target: i32, signo: i32) {
     if target != 0i32 {
-        let _errno = errno::ErrnoGuard::save();
+        let _errno = errno::Guard::save();
         drop(process::signal(target, signo));
     }
 }

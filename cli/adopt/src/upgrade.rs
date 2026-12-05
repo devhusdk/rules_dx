@@ -4,7 +4,7 @@ use core::str::from_utf8;
 use dx_generate::base_path;
 use dx_generate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 use dx_merge::merge3::{Labels, Merge3, merge3};
-use dx_process::shell::word as shell_word;
+use dx_process_core::shell::word as shell_word;
 
 use crate::ownership::split_override_header;
 use crate::rule_keys::{rule_report, rule_settings};

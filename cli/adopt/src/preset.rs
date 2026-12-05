@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use dx_atomic_fs::write_atomic;
 use dx_module_bazel::rules_dx_repo;
 use dx_preset::PresetError;
-use dx_process::capture::{DEFAULT_TIMEOUT, git, run_checked};
+use dx_process_core::capture::{DEFAULT_TIMEOUT, git, run_checked};
 
 use crate::Ownership;
 use crate::build_output::IGNORE_LINES;

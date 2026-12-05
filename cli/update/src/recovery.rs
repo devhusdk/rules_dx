@@ -1,7 +1,7 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 
 use super::outcome::{ReportedStatus, UpdateReport};
-use dx_process::shell;
+use dx_process_core::shell;
 
 /// The recovery code constant.
 pub const RECOVERY_CODE: &str = "update_recovery";

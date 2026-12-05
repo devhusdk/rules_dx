@@ -44,7 +44,10 @@ rust_test(
 
 host_build_test(
     name = "host_build_test",
-    targets = [":ghc_musl"],
+    targets = [
+        ":ghc_musl",
+        ":ghc_musl_test",
+    ],
 )
 
 real_source_target(

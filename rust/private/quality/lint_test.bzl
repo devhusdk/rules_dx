@@ -69,3 +69,32 @@ lint_binary = rule(
     executable = True,
     attrs = _ATTRS,
 )
+
+def _platform_transition_impl(_settings, attr):
+    return {"//command_line_option:platforms": str(attr.platform)}
+
+_platform_transition = transition(
+    implementation = _platform_transition_impl,
+    inputs = [],
+    outputs = ["//command_line_option:platforms"],
+)
+
+cross_lint_test = rule(
+    implementation = _lint_impl,
+    doc = "The lint_test check with clippy run for platform, so host-gated code is linted on every host from one machine.",
+    test = True,
+    attrs = _ATTRS | {
+        "platform": attr.label(
+            doc = "The platform clippy lints the targets for.",
+            mandatory = True,
+        ),
+        "targets": attr.label_list(
+            doc = "Rust crates and tests to lint for platform.",
+            allow_empty = False,
+            aspects = [dx_clippy_aspect],
+            cfg = _platform_transition,
+            mandatory = True,
+            providers = [[rust_common.crate_info], [rust_common.test_crate_info]],
+        ),
+    },
+)

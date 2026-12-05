@@ -136,14 +136,14 @@ fn resolve(argv0: &OsStr, args: Vec<OsString>) -> Result<Plan, String> {
 }
 
 #[cfg(unix)]
-fn exec(plan: Plan) -> String {
+fn exec(plan: &Plan) -> String {
     use std::os::unix::process::CommandExt as _;
-    let error = Command::new(&plan.loader).args(plan.args).exec();
+    let error = Command::new(&plan.loader).args(&plan.args).exec();
     format!("cannot run {}: {error}", plan.loader.display())
 }
 
 #[cfg(not(unix))]
-fn exec(plan: Plan) -> String {
+fn exec(plan: &Plan) -> String {
     format!("{} runs only on Linux exec hosts", plan.loader.display())
 }
 
@@ -152,7 +152,7 @@ fn exec(plan: Plan) -> String {
 #[inline]
 pub fn run_tool(argv0: &OsStr, args: Vec<OsString>) -> i32 {
     let message = match resolve(argv0, args) {
-        Ok(plan) => exec(plan),
+        Ok(plan) => exec(&plan),
         Err(error) => error,
     };
     eprintln!("ghc_musl: {message}");

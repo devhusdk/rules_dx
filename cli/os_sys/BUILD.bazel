@@ -94,7 +94,10 @@ rust_test(
 
 host_build_test(
     name = "host_build_test",
-    targets = [":dx_os_sys"],
+    targets = [
+        ":dx_os_sys",
+        ":dx_os_sys_test",
+    ],
 )
 
 rust_test_srcs_split_tests(

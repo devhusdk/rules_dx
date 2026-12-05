@@ -5,6 +5,6 @@ import org.scalatest.flatspec.AnyFlatSpec
 
 class HelloTest extends AnyFlatSpec {
   "Hello.hello" should "greet by name" in {
-    assert(Hello.hello("world") == "hello world")
+    assert(Hello.hello("world").equals("hello world"))
   }
 }

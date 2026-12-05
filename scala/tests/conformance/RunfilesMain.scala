@@ -1,7 +1,9 @@
 package conformance
 
 import com.google.devtools.build.runfiles.Runfiles
-import java.nio.file.{Files, Paths}
+
+import java.nio.file.Files
+import java.nio.file.Paths
 
 object RunfilesMain {
   def main(args: Array[String]): Unit = {

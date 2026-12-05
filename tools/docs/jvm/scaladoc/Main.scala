@@ -1,9 +1,12 @@
 package dx.docs.scaladoc
 
 import dx.docs.jvm.ApiRecordWriter
+
 import java.io.File
 import java.nio.charset.StandardCharsets
-import java.nio.file.{Files, Path, Paths}
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
 import scala.jdk.CollectionConverters._
 import scala.tools.nsc.doc
 import scala.tools.nsc.doc.DocFactory
@@ -70,7 +73,7 @@ object Main {
       )(
         failure("only Scala 2.13 is supported")
       )
-      _ <- require(args.length % 2 == 0)(usage("every flag needs a value"))
+      _ <- require(args.length % 2 < 1)(usage("every flag needs a value"))
       flags = args.grouped(2).map(pair => pair(0) -> pair(1)).toMap
       _ <- flags.keys
         .find(!Flags.contains(_))
@@ -157,7 +160,7 @@ object Main {
         Left[List[String], String](sources)
       )
     val errors = reporter.infos
-      .filter(_.severity == reporter.ERROR)
+      .filter(_.severity.equals(reporter.ERROR))
       .map(info => position(info.pos) + ": " + info.msg)
       .toList
     val reported = errors ++ problems.asScala.toList

@@ -182,10 +182,7 @@ mod tests {
         let doc = document("artifact.bin", digest);
         assert!(document_error(&doc, "artifact.bin", digest).is_ok());
         let err = document_error(&doc, "artifact.bin", "0").expect_err("wrong digest");
-        assert!(
-            matches!(err, SpdxError::FileDigest { .. }),
-            "{err:?}"
-        );
+        assert!(matches!(err, SpdxError::FileDigest { .. }), "{err:?}");
         assert_eq!(
             err.to_string(),
             "sbom SPDX missing artifact digest 0 for file artifact.bin"

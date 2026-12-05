@@ -210,7 +210,9 @@ public final class JavacCheckTest {
     final List<String> checks = List.of("CannotMockFinalClass", "CannotMockMethod");
     String log =
         errorProneCheck(
-            sources, false, List.of("-Xep:CannotMockFinalClass:WARN", "-Xep:CannotMockMethod:WARN"));
+            sources,
+            false,
+            List.of("-Xep:CannotMockFinalClass:WARN", "-Xep:CannotMockMethod:WARN"));
     for (final String check : checks) {
       expect(log.contains(check), "the fixture trips " + check + " when enabled", log);
     }

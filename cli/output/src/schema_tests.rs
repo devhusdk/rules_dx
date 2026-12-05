@@ -1,16 +1,15 @@
 use crate::{
     ActionCounts, BuildFailureEvent, CapabilityEvent, ChangeEffect, ChangeEvent, ChangeKind,
     ChangedLineCoverageEvent, ConfigFileEvent, CoverageEvent, DiagnosticEvent, EVENTS, Edit,
-    Excerpt, FailureDiagnostic, FailureFacts, FailureRelated, FamilyToolsEvent, FinishedCounts,
-    FindingRecord, GenerationDetail, NoticeEvent, OwnedFileEvent, Origin, PackageRef,
+    Excerpt, FailureDiagnostic, FailureFacts, FailureRelated, FamilyToolsEvent, FindingRecord,
+    FinishedCounts, GenerationDetail, NoticeEvent, Origin, OwnedFileEvent, PackageRef,
     PlanFindingEvent, Position, RelatedEvent, SCHEMA_MAJOR, SCHEMA_MINOR, Severity, SlotEvent,
     StatusEvent, SummaryEvent, TestCase, TestCounts, TestOutcome, build_failure_event,
-    capability_event, change_event, changed_line_coverage_event, command_finished,
-    command_started, config_file_event, coverage_event, diagnostic_event, error_event,
-    failure_event, family_tools_event, finding_value, generation_error_event, init_plan_event,
-    nest_phase_event, notice_event, notice_value, operation_event, owned_file_event,
-    report_event, selection_event, slot_event, status_event, summary_event,
-    test_outcome_event, with_correlation,
+    capability_event, change_event, changed_line_coverage_event, command_finished, command_started,
+    config_file_event, coverage_event, diagnostic_event, error_event, failure_event,
+    family_tools_event, finding_value, generation_error_event, init_plan_event, nest_phase_event,
+    notice_event, notice_value, operation_event, owned_file_event, report_event, selection_event,
+    slot_event, status_event, summary_event, test_outcome_event, with_correlation,
 };
 use jsonschema::draft202012;
 use serde_json::{Value, json};

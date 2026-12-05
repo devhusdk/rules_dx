@@ -52,7 +52,9 @@ internal object Keys {
             dri.target !is PointingToDeclaration -> null
             callable == null -> classQualified(dri).ifEmpty { null }
             callable.isProperty ->
-                qualified(dri).let { base -> callable.receiver?.let { "$base@${erased(it)}" } ?: base }
+                qualified(dri).let { base ->
+                    callable.receiver?.let { "$base@${erased(it)}" } ?: base
+                }
             else -> qualified(dri) + "(" + overload(callable).joinToString(",") + ")"
         }
     }

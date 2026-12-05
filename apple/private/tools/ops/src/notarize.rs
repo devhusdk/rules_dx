@@ -252,10 +252,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         .path()
         .join(format!("{}.zip", name.trim_end_matches(".app")));
     let app_text = text(&app);
-    let zipped = tools.tool(
-        DITTO,
-        &["-c", "-k", "--keepParent", &app_text, &text(&zip)],
-    );
+    let zipped = tools.tool(DITTO, &["-c", "-k", "--keepParent", &app_text, &text(&zip)]);
     if !zipped.success() {
         return Err(usage(format!("cannot zip {}", app.display())));
     }

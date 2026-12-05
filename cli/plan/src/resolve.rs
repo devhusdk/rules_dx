@@ -142,19 +142,13 @@ mod tests {
         let resolve_err =
             resolve(&strings(&["pkg/a.py"]), &workspace, &FailIo, &[]).expect_err("io");
         assert!(
-            matches!(
-                resolve_err,
-                ResolveError::QueryFailed { .. }
-            ),
+            matches!(resolve_err, ResolveError::QueryFailed { .. }),
             "{resolve_err:?}"
         );
         let run_err =
             resolve_run(&strings(&["pkg/a.py"]), &workspace, &FailIo, &[]).expect_err("io");
         assert!(
-            matches!(
-                run_err,
-                ResolveError::QueryFailed { .. }
-            ),
+            matches!(run_err, ResolveError::QueryFailed { .. }),
             "{run_err:?}"
         );
         let owners_err = map_owners_to_tests_with_selection(
@@ -165,10 +159,7 @@ mod tests {
         )
         .expect_err("io");
         assert!(
-            matches!(
-                owners_err,
-                ResolveError::QueryFailed { .. }
-            ),
+            matches!(owners_err, ResolveError::QueryFailed { .. }),
             "{owners_err:?}"
         );
     }

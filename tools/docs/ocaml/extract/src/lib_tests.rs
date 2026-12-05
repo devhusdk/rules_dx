@@ -89,10 +89,7 @@ fn rejects_bad_input() {
     ));
     let bad = vec![("geo/M".to_owned(), "{".to_owned())];
     let error = convert(&bad, "geo", "").unwrap_err();
-    assert!(matches!(
-        error,
-        OcamlExtractError::Malformed { .. }
-    ));
+    assert!(matches!(error, OcamlExtractError::Malformed { .. }));
     assert!(
         error
             .to_string()

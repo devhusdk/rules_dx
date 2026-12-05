@@ -47,7 +47,10 @@ pub fn parse_stylelint(
             .and_then(serde_json::Value::as_array)
             .and_then(|items| items.first())
         {
-            let text = option.get("text").and_then(serde_json::Value::as_str).unwrap_or("");
+            let text = option
+                .get("text")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
             return Err(ParseError::Shape {
                 detail: format!("invalid configuration: {text}"),
                 tool: TOOL,

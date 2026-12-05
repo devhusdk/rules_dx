@@ -1,7 +1,7 @@
+use alloc::collections::BTreeMap;
 use core::str;
 use dx_diff::{FilePatch, PatchKind, render_patch};
 use dx_exec_core::common::{FileChange, SourceRead, apply_to_bytes};
-use alloc::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum PatchError {
@@ -66,8 +66,8 @@ pub(crate) fn render_diff_patch(
 #[cfg(test)]
 mod tests {
     use super::{PatchError, render_diff_patch};
-    use dx_exec_core::common::{FileChange, SourceRead};
     use alloc::collections::BTreeMap;
+    use dx_exec_core::common::{FileChange, SourceRead};
 
     #[test]
     fn diff_patch_is_deterministic_and_untruncated() {

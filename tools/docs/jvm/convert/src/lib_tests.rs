@@ -253,8 +253,7 @@ fn kotlin_rejects_foreign_kinds_and_duplicate_overloads() {
         trait_error.contains("not valid for kotlin"),
         "{trait_error}"
     );
-    let method_error =
-        run_kotlin(&one(sym("a.X", "method", json!([]), ""))).expect_err("method");
+    let method_error = run_kotlin(&one(sym("a.X", "method", json!([]), ""))).expect_err("method");
     assert!(
         method_error.contains("not valid for kotlin"),
         "{method_error}"

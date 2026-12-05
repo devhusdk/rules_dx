@@ -1,10 +1,10 @@
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::mem;
 use dx_exec_core::common::{
     FileChange, REASON_CONFLICTING_CANDIDATES, REASON_CONFLICTING_DIGESTS, SourceRead,
     apply_to_bytes, read_verified,
 };
 use dx_output::{DiagnosticEvent, Snapshot};
-use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub(crate) struct Producer {

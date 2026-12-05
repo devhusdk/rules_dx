@@ -99,7 +99,10 @@ impl Ord for Version {
 
 impl PartialOrd for Version {
     fn ge(&self, other: &Self) -> bool {
-        matches!(self.partial_cmp(other), Some(Ordering::Greater | Ordering::Equal))
+        matches!(
+            self.partial_cmp(other),
+            Some(Ordering::Greater | Ordering::Equal)
+        )
     }
 
     fn gt(&self, other: &Self) -> bool {
@@ -107,7 +110,10 @@ impl PartialOrd for Version {
     }
 
     fn le(&self, other: &Self) -> bool {
-        matches!(self.partial_cmp(other), Some(Ordering::Less | Ordering::Equal))
+        matches!(
+            self.partial_cmp(other),
+            Some(Ordering::Less | Ordering::Equal)
+        )
     }
 
     fn lt(&self, other: &Self) -> bool {

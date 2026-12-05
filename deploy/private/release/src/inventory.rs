@@ -742,10 +742,7 @@ mod tests {
 
         let wrong = r#"{"schema":"shipped-inventory/v0","crates":[]}"#;
         let error = parse_shipped(wrong).expect_err("schema");
-        assert!(
-            matches!(error, InventoryError::Schema { .. }),
-            "{error:?}"
-        );
+        assert!(matches!(error, InventoryError::Schema { .. }), "{error:?}");
         assert_eq!(
             error.to_string(),
             "inventory: schema \"shipped-inventory/v0\", want \"shipped-inventory/v1\""
@@ -768,10 +765,7 @@ mod tests {
             {"crate":"a","version":"1","label":"@y//:a"}]}"#;
         let error_third = parse_shipped(twice).expect_err("twice");
         assert!(
-            matches!(
-                error_third,
-                InventoryError::Duplicate { .. }
-            ),
+            matches!(error_third, InventoryError::Duplicate { .. }),
             "{error_third:?}"
         );
         assert_eq!(
@@ -1034,10 +1028,7 @@ mod tests {
         krate.manifest = Some(text(dir.path(), &format!("c/{manifest}"), "[package]\n"));
         let error = join(&[krate.clone()], LOCK, "", &BTreeMap::new()).expect_err("no license");
         assert!(
-            matches!(
-                error,
-                InventoryError::NoManifestLicense { .. }
-            ),
+            matches!(error, InventoryError::NoManifestLicense { .. }),
             "{error:?}"
         );
         assert_eq!(
@@ -1050,10 +1041,7 @@ mod tests {
         krate.manifest = Some(dir.path().join("absent").join(manifest));
         let error_fourth = join(&[krate], LOCK, "", &BTreeMap::new()).expect_err("unreadable");
         assert!(
-            matches!(
-                error_fourth,
-                InventoryError::Read { .. }
-            ),
+            matches!(error_fourth, InventoryError::Read { .. }),
             "{error_fourth:?}"
         );
         assert!(
@@ -1169,10 +1157,7 @@ expires = "2099-01-01"
 
         let error = join(&[beta()], LOCK, &policy, &BTreeMap::new()).expect_err("not fetched");
         assert!(
-            matches!(
-                error,
-                InventoryError::InventoryTextMissing { .. }
-            ),
+            matches!(error, InventoryError::InventoryTextMissing { .. }),
             "{error:?}"
         );
         assert_eq!(
@@ -1191,20 +1176,14 @@ expires = "2099-01-01"
             .collect();
         let error_second = join(&[beta()], LOCK, &policy, &tampered).expect_err("wrong sha256");
         assert!(
-            matches!(
-                error_second,
-                InventoryError::InventoryTextDigest { .. }
-            ),
+            matches!(error_second, InventoryError::InventoryTextDigest { .. }),
             "{error_second:?}"
         );
 
         let other = policy.replace("license = \"MIT\"", "license = \"Apache-2.0\"");
         let error_third = join(&[beta()], LOCK, &other, &texts).expect_err("license mismatch");
         assert!(
-            matches!(
-                error_third,
-                InventoryError::InventoryLicense { .. }
-            ),
+            matches!(error_third, InventoryError::InventoryLicense { .. }),
             "{error_third:?}"
         );
         assert_eq!(
@@ -1221,20 +1200,14 @@ expires = "2099-01-01"
         )
         .expect_err("blank");
         assert!(
-            matches!(
-                error_fourth,
-                InventoryError::EmptyText { .. }
-            ),
+            matches!(error_fourth, InventoryError::EmptyText { .. }),
             "{error_fourth:?}"
         );
 
         let other_second = policy.replace("=2.0.0", "=9.9.9");
         let error_fifth = join(&[beta()], LOCK, &other_second, &texts).expect_err("other version");
         assert!(
-            matches!(
-                error_fifth,
-                InventoryError::MissingNotice { .. }
-            ),
+            matches!(error_fifth, InventoryError::MissingNotice { .. }),
             "{error_fifth:?}"
         );
 
@@ -1307,10 +1280,7 @@ expires = "2099-01-01"
         let error_fourth = write_inventory(&shipped_json, &lock, &licenses, &out, dir.path(), None)
             .expect_err("not in lock");
         assert!(
-            matches!(
-                error_fourth,
-                InventoryError::NoManifestLicense { .. }
-            ),
+            matches!(error_fourth, InventoryError::NoManifestLicense { .. }),
             "{error_fourth:?}"
         );
     }

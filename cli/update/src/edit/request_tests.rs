@@ -287,10 +287,7 @@ fn widen_rejects_missing_ambiguous_and_malformed_requirements() {
         };
         let (duplicate_text, malformed_text) = (duplicate_owned.as_str(), malformed_owned.as_str());
         assert!(
-            matches!(
-                update.plan_edit(missing),
-                Err(EditError::NotFound { .. })
-            ),
+            matches!(update.plan_edit(missing), Err(EditError::NotFound { .. })),
             "{selector}"
         );
         assert!(
@@ -467,10 +464,7 @@ fn workflow_widen_ignores_text_that_is_not_a_real_pin() {
         "jobs:\n  b:\n    steps:\n      - uses: actions/checkout\n",
     ] {
         assert!(
-            matches!(
-                widen(source),
-                Err(EditError::NotFound { .. })
-            ),
+            matches!(widen(source), Err(EditError::NotFound { .. })),
             "{source}"
         );
     }
@@ -503,10 +497,7 @@ fn workflow_widen_reports_unsupported_yaml_without_edits() {
         "jobs:\n  b:\n    steps:\n      - uses: \"actions/checkout@v\\x31\"\n",
     ] {
         assert!(
-            matches!(
-                widen(source),
-                Err(EditError::UnsupportedManifest { .. })
-            ),
+            matches!(widen(source), Err(EditError::UnsupportedManifest { .. })),
             "{source}"
         );
     }
@@ -935,10 +926,7 @@ fn paket_malformed_requirements_fail_without_edits() {
         "nuget Newtonsoft.Json >=1.0$",
     ] {
         assert!(
-            matches!(
-                paket_edit(line),
-                Err(EditError::UnsupportedManifest { .. })
-            ),
+            matches!(paket_edit(line), Err(EditError::UnsupportedManifest { .. })),
             "{line}"
         );
     }
@@ -1184,10 +1172,7 @@ fn npm_rejects_ambiguous_malformed_and_unselected_shapes() {
         r#"{"dependencies":{"lodash":"1"},"devDependencies":{"lodash":"2"}}"#,
     ] {
         assert!(
-            matches!(
-                update.plan_edit(source),
-                Err(EditError::Ambiguous { .. })
-            ),
+            matches!(update.plan_edit(source), Err(EditError::Ambiguous { .. })),
             "{source}"
         );
     }
@@ -1211,10 +1196,7 @@ fn npm_rejects_ambiguous_malformed_and_unselected_shapes() {
         r#"{"dependencies":{"other":"1"}}"#,
     ] {
         assert!(
-            matches!(
-                update.plan_edit(source),
-                Err(EditError::NotFound { .. })
-            ),
+            matches!(update.plan_edit(source), Err(EditError::NotFound { .. })),
             "{source}"
         );
     }

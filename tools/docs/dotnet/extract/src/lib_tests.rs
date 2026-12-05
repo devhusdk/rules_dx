@@ -13,7 +13,8 @@ fn settings() -> Settings {
 }
 
 fn item(doc_id: &str, kind: &str, name: &str, parent: Option<&str>) -> String {
-    let parent_json = parent.map_or_else(|| "null".to_owned(), |parent_id| format!("\"{parent_id}\""));
+    let parent_json =
+        parent.map_or_else(|| "null".to_owned(), |parent_id| format!("\"{parent_id}\""));
     format!(
         r#"{{"doc_id":"{doc_id}","kind":"{kind}","name":"{name}","parent_doc_id":{parent_json},"summary":"Docs.","file":"lib/A.cs","line":3}}"#
     )
@@ -282,10 +283,7 @@ fn parse_reads_flags_and_requires_a_known_language() {
     let mut bad = full.to_vec();
     bad[3] = "vb";
     let error = parse(&args(&bad)).unwrap_err();
-    assert!(matches!(
-        error,
-        DotnetExtractError::UnknownLanguage { .. }
-    ));
+    assert!(matches!(error, DotnetExtractError::UnknownLanguage { .. }));
     assert_eq!(
         error.to_string(),
         "--language must be csharp or fsharp, got 'vb'"

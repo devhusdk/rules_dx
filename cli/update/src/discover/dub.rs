@@ -47,9 +47,7 @@ pub fn outdated(
                 }
             };
             let prerelease = latest.contains('-');
-            if (prereleases || !prerelease)
-                && release_cmp(&latest, &current) == Ordering::Greater
-            {
+            if (prereleases || !prerelease) && release_cmp(&latest, &current) == Ordering::Greater {
                 found.candidates.push(Candidate {
                     current,
                     latest,

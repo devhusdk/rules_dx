@@ -200,7 +200,10 @@ fn declared_encoding(bytes: &[u8]) -> Option<String> {
     let decl = core::str::from_utf8(head.get(..end)?).ok()?;
     let after_name = decl.split_once("encoding")?.1.trim_start();
     let after_eq = after_name.strip_prefix('=')?.trim_start();
-    let quote = after_eq.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+    let quote = after_eq
+        .chars()
+        .next()
+        .filter(|c| *c == '"' || *c == '\'')?;
     let value = after_eq.get(1..)?;
     Some(value.get(..value.find(quote)?)?.to_owned())
 }

@@ -107,10 +107,7 @@ mod tests {
         let fatal = "FATAL: I couldn't find a.tex, are you sure it exists?\n  Exiting\n";
         for code in [0i32, 1i32, 3i32] {
             let error = parse(fatal, "", code).expect_err("fatal");
-            assert!(
-                matches!(error, ParseError::Incomplete { .. }),
-                "{error}"
-            );
+            assert!(matches!(error, ParseError::Incomplete { .. }), "{error}");
         }
         assert!(matches!(
             parse("", fatal, 3).expect_err("fatal"),

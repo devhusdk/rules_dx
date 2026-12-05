@@ -587,19 +587,13 @@ fn an_asset_that_is_missing_or_repeated_is_refused() {
     write(dir, "css/general.css", "");
     write(dir, "css/general-00ff.css", "");
     let several = asset(dir, "css/general.css").expect_err("two candidates");
-    assert!(
-        matches!(several, AssetError::Several { .. }),
-        "{several:?}"
-    );
+    assert!(matches!(several, AssetError::Several { .. }), "{several:?}");
     assert_eq!(
         several.to_string(),
         "rendered site has several css/general.css files"
     );
     let missing = asset(dir, "css/print.css").expect_err("no candidate");
-    assert!(
-        matches!(missing, AssetError::Missing { .. }),
-        "{missing:?}"
-    );
+    assert!(matches!(missing, AssetError::Missing { .. }), "{missing:?}");
     assert_eq!(missing.to_string(), "rendered site has no css/print.css");
     let unlisted = asset(dir, "fonts/fonts.css").expect_err("no directory");
     assert!(

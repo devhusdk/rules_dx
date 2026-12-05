@@ -549,8 +549,7 @@ struct Resources {
 
 impl Gate {
     fn admit(&self, waited: Duration, err: &mut dyn Write) -> Result<(), i32> {
-        let Some(&(ref workspace, ref limits)) = self.admission.as_ref()
-        else {
+        let Some(&(ref workspace, ref limits)) = self.admission.as_ref() else {
             return Ok(());
         };
         let layout = self.layout();
@@ -589,10 +588,7 @@ impl Gate {
         let HostResources { memory, cpus } = host;
         let reserved = nested_reserve(workspace, env_get);
         let per_slot = slot_bytes(env_get);
-        let Sizing {
-            count,
-            pool,
-        } = sizing(
+        let Sizing { count, pool } = sizing(
             setting,
             per_slot_scaled(memory, per_slot),
             per_slot_scaled(reserved, per_slot),
@@ -649,14 +645,7 @@ impl Gate {
     ) -> Option<Self> {
         let args: Vec<OsString> = env::args_os().skip(1).collect();
         let host = HostResources::detect()?;
-        Self::from_args(
-            workspace,
-            env_get,
-            json,
-            setting,
-            host,
-            &args,
-        )
+        Self::from_args(workspace, env_get, json, setting, host, &args)
     }
 
     /// Hold.

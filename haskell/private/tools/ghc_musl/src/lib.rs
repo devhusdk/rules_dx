@@ -121,7 +121,8 @@ fn resolve(argv0: &OsStr, args: Vec<OsString>) -> Result<Plan, String> {
             given.display()
         ));
     }
-    let absolute = path::absolute(given).map_err(|error| format!("{}: {error}", given.display()))?;
+    let absolute =
+        path::absolute(given).map_err(|error| format!("{}: {error}", given.display()))?;
     let wrapper_dir = absolute
         .parent()
         .ok_or_else(|| format!("{} has no directory", absolute.display()))?;

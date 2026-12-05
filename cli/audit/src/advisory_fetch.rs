@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use super::advisory;
 use super::vuln::{Advisory, AdvisoryKind};
-use core::str;
 use alloc::collections;
+use core::str;
 use std::fs;
 use std::io::Cursor;
 use std::path::Path;

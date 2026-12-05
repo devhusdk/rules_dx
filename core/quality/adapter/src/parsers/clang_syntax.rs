@@ -24,7 +24,13 @@ pub(super) fn diagnostic(line: &str) -> Option<(&str, u64, u64, Option<ToolSever
     let column = parts.next()?.parse().ok()?;
     let line_no = parts.next()?.parse().ok()?;
     let file = parts.next()?;
-    Some((file, line_no, column, severity, line.get(at.saturating_add(word)..)?))
+    Some((
+        file,
+        line_no,
+        column,
+        severity,
+        line.get(at.saturating_add(word)..)?,
+    ))
 }
 
 pub(super) fn include_entry(line: &str) -> Option<(&str, u64)> {

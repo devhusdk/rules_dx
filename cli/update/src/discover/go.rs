@@ -91,10 +91,8 @@ fn tags(module: &str, current: &str, latest: &str) -> Option<(String, (String, S
         format!("{}/", parts.join("/"))
     };
     let strip = |version: &str| version.trim_end_matches("+incompatible").to_owned();
-    let old = pseudo_hash(current).map_or_else(
-        || format!("{prefix}v{}", strip(current)),
-        str::to_owned,
-    );
+    let old =
+        pseudo_hash(current).map_or_else(|| format!("{prefix}v{}", strip(current)), str::to_owned);
     Some((repo, (old, format!("{prefix}v{}", strip(latest)))))
 }
 

@@ -81,14 +81,14 @@ pub fn cmd_usage(
             DxError::usage(format!("sources missing: {}", sources.display())),
         ));
     }
-    let mut deps = consistency::load_manifest(eco, manifest)
-        .map_err(|err| reported(stderr, err.into()))?;
+    let mut deps =
+        consistency::load_manifest(eco, manifest).map_err(|err| reported(stderr, err.into()))?;
     if matches!(eco, Language::Js | Language::Ts) {
         deps.retain(|_, value| !value.peer);
     }
     let dep_names: Vec<String> = deps.keys().cloned().collect();
-    let usages = find_usages(eco, sources, &dep_names)
-        .map_err(|err| reported(stderr, err.into()))?;
+    let usages =
+        find_usages(eco, sources, &dep_names).map_err(|err| reported(stderr, err.into()))?;
     let mut failures = Vec::new();
     for (name, info) in &deps {
         let usage = usages.get(name).copied().unwrap_or_default();

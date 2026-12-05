@@ -367,8 +367,16 @@ mod tests {
             env,
             "",
         );
-        assert_eq!(bazel_hook.code, 0, "{}{}", bazel_hook.stdout, bazel_hook.stderr);
-        assert!(!bazel_hook.stderr.contains("refused"), "{}", bazel_hook.stderr);
+        assert_eq!(
+            bazel_hook.code, 0,
+            "{}{}",
+            bazel_hook.stdout, bazel_hook.stderr
+        );
+        assert!(
+            !bazel_hook.stderr.contains("refused"),
+            "{}",
+            bazel_hook.stderr
+        );
     }
 
     #[test]

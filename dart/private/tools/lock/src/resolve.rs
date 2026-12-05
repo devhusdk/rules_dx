@@ -124,8 +124,7 @@ pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
     let resolved = fs::read_to_string(&resolved_path)
         .map_err(|error| format!("dart pub {verb} wrote no {}: {error}", request.lock))?;
     let marked = with_marker(&without_marker(&resolved), &digest);
-    fs::write(&lock_path, &marked)
-        .map_err(|error| format!("{}: {error}", lock_path.display()))?;
+    fs::write(&lock_path, &marked).map_err(|error| format!("{}: {error}", lock_path.display()))?;
     Ok(Outcome::Written)
 }
 

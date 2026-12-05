@@ -1,6 +1,6 @@
 use crate::tools_gen;
-use dx_config::config;
 use alloc::collections::{BTreeMap, BTreeSet};
+use dx_config::config;
 use std::env;
 use std::fs;
 use std::path::Path;

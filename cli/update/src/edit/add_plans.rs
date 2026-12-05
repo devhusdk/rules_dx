@@ -95,7 +95,10 @@ pub(super) fn insert_npm_dependency(
 }
 
 fn npm_splice(content: &str, key: &str, value: &str) -> Result<String, DxError> {
-    let mut scan = JsonScan { at: 0, text: content };
+    let mut scan = JsonScan {
+        at: 0,
+        text: content,
+    };
     scan.skip_ws();
     let root_open = scan.at;
     let members = scan
@@ -189,7 +192,10 @@ fn npm_add_section(
     } else {
         format!("\"dependencies\": {{ {key}: {value} }}")
     };
-    let mut scan = JsonScan { at: after, text: content };
+    let mut scan = JsonScan {
+        at: after,
+        text: content,
+    };
     scan.skip_value()
         .map_err(|error| DxError::failure(format!("manifest is not valid JSON: {error}")))?;
     let end = scan.at;
@@ -334,11 +340,7 @@ pub(super) fn insert_pyproject_dependency(
     Ok(out)
 }
 
-pub(super) fn insert_gem(
-    content: &str,
-    package: &str,
-    version: &str,
-) -> Result<String, DxError> {
+pub(super) fn insert_gem(content: &str, package: &str, version: &str) -> Result<String, DxError> {
     let mut parts = version.split('.');
     let requirement = match (parts.next(), parts.next()) {
         (Some(major), Some(minor)) => format!("{major}.{minor}"),

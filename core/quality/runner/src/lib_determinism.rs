@@ -686,6 +686,9 @@ fn per_stage_malformed_digests_and_paths_rejected_by_validate_gate() {
     ] {
         let mut malformed_path = valid.clone();
         malformed_path.replacements[0].path = bad.to_owned();
-        assert!(matches!(validate(&malformed_path), Err(_)), "path accepted: {bad:?}");
+        assert!(
+            matches!(validate(&malformed_path), Err(_)),
+            "path accepted: {bad:?}"
+        );
     }
 }

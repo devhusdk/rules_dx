@@ -121,12 +121,9 @@ pub fn parse_jvm_diagnostics(
                 },
             ))
         } else if diagnostic.file.is_empty() && diagnostic.severity != "note" {
-            files.first().map(|&first| {
-                (
-                    first.to_owned(),
-                    TextPosition { line: 1, column: 1 },
-                )
-            })
+            files
+                .first()
+                .map(|&first| (first.to_owned(), TextPosition { line: 1, column: 1 }))
         } else {
             None
         };
@@ -379,10 +376,7 @@ mod tests {
             assert_eq!(found[0].file, "j/A.java");
             assert_eq!(found[0].finding.severity, ToolSeverity::Error);
             assert_eq!(found[0].finding.rule_id, warnings_as_errors(tool));
-            assert!(
-                found[0].finding.message.contains("gen/B.java"),
-                "{found:?}"
-            );
+            assert!(found[0].finding.message.contains("gen/B.java"), "{found:?}");
             assert!(parse_jvm_diagnostics(tool, &bytes, Some(0i32), &[]).is_err());
         }
         let failed = [

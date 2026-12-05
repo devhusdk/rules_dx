@@ -105,7 +105,14 @@ pub(super) fn execute_configured(
     verbose: bool,
     mode: RunMode,
 ) -> i32 {
-    let Env { workspace, runner, query_runner, out, err, .. } = env;
+    let Env {
+        workspace,
+        runner,
+        query_runner,
+        out,
+        err,
+        ..
+    } = env;
     let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
         Ok(resolved) => resolved,
         Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),

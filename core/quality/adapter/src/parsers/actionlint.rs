@@ -161,10 +161,7 @@ mod tests {
             Path::new(""),
         )
         .expect_err("unknown file");
-        assert!(
-            matches!(err, ParseError::UnknownFile { .. }),
-            "{err}"
-        );
+        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
     }
 
     #[test]

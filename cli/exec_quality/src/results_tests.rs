@@ -3,12 +3,12 @@ use super::{
     stage_result,
 };
 use crate::quality_apply;
+use alloc::collections::BTreeMap;
 use dx_exec_core::common::{FileChange, apply_to_bytes, read_output_events};
 use dx_exec_quality_testing::{LAST_EVENT, QualityWorkspace, diagnostic, result_full, temp_dir};
 use dx_output::{DiagnosticEvent, Severity, Snapshot};
 use quality_result::decode_validated;
 use quality_result::{encode_validated, proto};
-use alloc::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -615,7 +615,10 @@ fn missing_dep_is_added_while_the_only_entry_is_removed() {
     let change = &collected.changes[0];
     let after = apply_to_bytes(TWO_DEPS.as_bytes(), &change.edits).expect("applied");
     let after_text = String::from_utf8(after).expect("utf8");
-    assert!(after_text.contains("deps = [\"//q:needed\"]"), "{after_text}");
+    assert!(
+        after_text.contains("deps = [\"//q:needed\"]"),
+        "{after_text}"
+    );
     assert!(
         !after_text.contains("//a:a") && after_text.contains("//b:b"),
         "{after_text}"

@@ -1,9 +1,9 @@
 use super::ReportError;
 use super::junit_types::{JunitCase, JunitMessage};
 use alloc::borrow::Cow;
+use core::str;
 use quick_xml::events::BytesStart;
 use quick_xml::events::attributes::Attribute;
-use core::str;
 
 fn junit_error(detail: impl Into<String>) -> ReportError {
     ReportError::InvalidJunit {

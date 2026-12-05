@@ -256,9 +256,7 @@ fn has_kwargs(params: &[FunctionParamInfo]) -> bool {
         .any(|param| param.role() == FunctionParamRole::ParamRoleKwargs)
 }
 
-fn forwards_by_function(
-    forwards_json: &str,
-) -> Result<BTreeMap<String, Forwards>, Box<dyn Error>> {
+fn forwards_by_function(forwards_json: &str) -> Result<BTreeMap<String, Forwards>, Box<dyn Error>> {
     let records: Vec<Forward> = serde_json::from_str(forwards_json)?;
     let mut forwards: BTreeMap<String, Forwards> = BTreeMap::new();
     for record in records {

@@ -64,7 +64,10 @@ fn a_run_needs_the_test_the_converter_and_the_separator() {
     let none = |_: &str| -> Option<OsString> { None };
     assert_eq!(run(&[], &none), Err(USAGE.to_owned()));
     assert_eq!(run(&["test".into()], &none), Err(USAGE.to_owned()));
-    assert_eq!(run(&["test".into(), "lcov".into()], &none), Err(USAGE.to_owned()));
+    assert_eq!(
+        run(&["test".into(), "lcov".into()], &none),
+        Err(USAGE.to_owned())
+    );
 }
 
 #[test]

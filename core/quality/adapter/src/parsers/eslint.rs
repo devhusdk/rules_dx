@@ -194,7 +194,8 @@ mod tests {
             parse_eslint(fatal_null.as_bytes(), Some(1i32), &["/s/broken.js"]).expect("parsed");
         assert_eq!(fatal_findings[0].finding.rule_id, "");
         let ignored = r#"[{"filePath":"/s/a.js","messages":[{"ruleId":null,"fatal":false,"severity":1,"message":"File ignored because outside of base path.","line":1,"column":1}],"warningCount":1}]"#;
-        let ignored_err = parse_eslint(ignored.as_bytes(), Some(0i32), &["/s/a.js"]).expect_err("ignored");
+        let ignored_err =
+            parse_eslint(ignored.as_bytes(), Some(0i32), &["/s/a.js"]).expect_err("ignored");
         assert!(ignored_err.to_string().contains("ignored file"));
         let unmatched = r#"[{"filePath":"/s/App.vue","messages":[{"ruleId":null,"fatal":false,"severity":1,"message":"File ignored because no matching configuration was supplied."}],"warningCount":1}]"#;
         let unmatched_err =

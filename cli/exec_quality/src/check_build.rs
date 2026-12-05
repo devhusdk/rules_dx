@@ -1,4 +1,5 @@
 use crate::run_build;
+use alloc::collections::BTreeSet;
 use dx_bep::{Foreign, aspect_key, target_key};
 use dx_exec_core::common::{
     BAZEL_INTERRUPTED, Env, PhaseKind, own_account, read_output_events, resolve_failed, server_died,
@@ -9,7 +10,6 @@ use dx_plan::plan::{
     Consumer, OUTPUT_GROUP, Selection, bundle_event_key, bundles, plan_shared_build,
 };
 use dx_plan::resolve::{ResolvedScope, resolve, widen_config_scopes};
-use alloc::collections::BTreeSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 

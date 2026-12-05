@@ -107,7 +107,6 @@ mod tests {
         }
     }
 
-
     fn var(name: &str) -> String {
         env::var(name).unwrap_or_else(|_| panic!("{name} is set"))
     }

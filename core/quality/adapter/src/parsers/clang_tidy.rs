@@ -42,10 +42,9 @@ fn checked_file<'input>(files: &[&'input str], path: &str) -> Option<&'input str
         return None;
     }
     let normalized = path.replace('\\', "/");
-    files
-        .iter()
-        .copied()
-        .find(|f| !f.starts_with('/') && normalized.ends_with(&format!("/{}", f.replace('\\', "/"))))
+    files.iter().copied().find(|f| {
+        !f.starts_with('/') && normalized.ends_with(&format!("/{}", f.replace('\\', "/")))
+    })
 }
 
 /// Whether a diagnostic path lies outside the sources a user writes: an external

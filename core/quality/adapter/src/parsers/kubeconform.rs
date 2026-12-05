@@ -365,10 +365,7 @@ mod tests {
         let unknown = INVALID.replace("docs/0.yaml", "docs/9.yaml");
         let err =
             parse_kubeconform(unknown.as_bytes(), b"", Some(1i32), &targets).expect_err("unknown");
-        assert!(
-            matches!(err, ParseError::UnknownFile { .. }),
-            "{err}"
-        );
+        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
         let status = INVALID.replace("statusInvalid", "statusWeird");
         assert!(
             parse_kubeconform(status.as_bytes(), b"", Some(1i32), &targets)

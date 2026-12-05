@@ -228,10 +228,7 @@ mod tests {
         let text = "dep/b.c:1:1: warning: noise\nsrc/a.c:1:1: error: bad\n";
         assert_eq!(run(text, 1).expect("parsed").len(), 1);
         let dep = "dep/b.c:1:1: error: broken\n";
-        assert!(matches!(
-            run(dep, 1),
-            Err(ParseError::UnknownFile { .. })
-        ));
+        assert!(matches!(run(dep, 1), Err(ParseError::UnknownFile { .. })));
     }
 
     #[test]

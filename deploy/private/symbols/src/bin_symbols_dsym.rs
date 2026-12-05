@@ -1,8 +1,8 @@
 //! Runs the `symbols_dsym` subcommand.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::io::{self, Write as _};
 use core::iter;
+use std::io::{self, Write as _};
 use std::{env, process};
 
 const SUBCOMMAND: &str = "symbols_dsym";

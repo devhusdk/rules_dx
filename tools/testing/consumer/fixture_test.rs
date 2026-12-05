@@ -65,8 +65,7 @@ fn accepted_ids(files: &BTreeMap<String, String>) -> Vec<String> {
 
 fn init(root: &Path, licenses: &[String]) -> dx_testing::Run {
     let home_dir = root.with_file_name("home");
-    fs::create_dir_all(&home_dir)
-        .unwrap_or_else(|error| panic!("{}: {error}", home_dir.display()));
+    fs::create_dir_all(&home_dir).unwrap_or_else(|error| panic!("{}: {error}", home_dir.display()));
     let home = dx_testing::path_text(&home_dir);
     let dx = dx_testing::env_file("DX_BIN");
     let bin_dir = root.with_file_name("bin");

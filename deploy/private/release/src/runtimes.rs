@@ -50,10 +50,7 @@ mod tests {
         );
         let no_notice = runtime(dir.path(), "vc", "app_local", false);
         let error = build(&[no_notice]).expect_err("no notice");
-        assert!(
-            matches!(error, RuntimesError::NoNotice { .. }),
-            "{error:?}"
-        );
+        assert!(matches!(error, RuntimesError::NoNotice { .. }), "{error:?}");
         assert_eq!(
             error.to_string(),
             "inventory: app_local runtime vc has no notice"
@@ -77,10 +74,7 @@ mod tests {
         assert!(error.source().is_some());
         let error = parse_records(r#"{"schema":"runtime-inventory/v0","runtimes":[]}"#)
             .expect_err("schema");
-        assert!(
-            matches!(error, RuntimesError::Schema { .. }),
-            "{error:?}"
-        );
+        assert!(matches!(error, RuntimesError::Schema { .. }), "{error:?}");
         assert_eq!(
             error.to_string(),
             "runtimes: schema \"runtime-inventory/v0\", want \"runtime-inventory/v1\""
@@ -261,10 +255,7 @@ impl core::error::Error for RuntimesError {
     #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match *self {
-            Self::Hash {
-                ref source,
-                ..
-            } => Some(source),
+            Self::Hash { ref source, .. } => Some(source),
             Self::Notice(ref source) | Self::Io(ref source) => Some(source),
             Self::Json(ref source) => Some(source),
             Self::BuildOnly { .. }

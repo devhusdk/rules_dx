@@ -494,7 +494,10 @@ mod tests {
         assert_eq!(COMMANDS.len(), Command::value_variants().len());
         for command in Command::value_variants() {
             assert_eq!(
-                COMMANDS.iter().filter(|entry| entry.command == *command).count(),
+                COMMANDS
+                    .iter()
+                    .filter(|entry| entry.command == *command)
+                    .count(),
                 1,
                 "{command:?} must appear in the table exactly once"
             );

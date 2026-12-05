@@ -57,7 +57,9 @@ mod tests {
 
     fn selected(attr: Option<&Value>) -> Vec<(Value, &Value)> {
         match attr {
-            Some(&Value::Array(ref items)) => items.iter().map(|item| (Value::Null, item)).collect(),
+            Some(&Value::Array(ref items)) => {
+                items.iter().map(|item| (Value::Null, item)).collect()
+            }
             Some(&Value::Object(ref split)) => {
                 let common = split
                     .get("common")

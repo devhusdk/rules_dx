@@ -144,7 +144,11 @@ pub fn parse_missing_dependencies(
     let deps_map = read_map(tool, map)?;
     let used = used_jars(jdeps).map_err(|detail| ParseError::Shape { detail, tool })?;
     let mut labels = BTreeSet::new();
-    for item in deps_map.indirect.iter().filter(|item| used.contains(&item.jar)) {
+    for item in deps_map
+        .indirect
+        .iter()
+        .filter(|item| used.contains(&item.jar))
+    {
         labels.insert(item.label.clone());
     }
     Ok(labels
@@ -228,7 +232,10 @@ pub fn parse_scalac_missing_dependencies(
     let scalac_log: ScalacLog = serde_json::from_slice(log).map_err(json)?;
     let bare = |label: &str| {
         let trimmed = label.trim_start_matches('@');
-        trimmed.strip_suffix("_upstream").unwrap_or(trimmed).to_owned()
+        trimmed
+            .strip_suffix("_upstream")
+            .unwrap_or(trimmed)
+            .to_owned()
     };
     let mut labels = BTreeSet::new();
     for diagnostic in scalac_log
@@ -301,8 +308,8 @@ fn next_field<'input>(rest: &mut &'input [u8]) -> Result<(u64, u64, &'input [u8]
         5 => split(body, 4)?,
         2 => {
             let (raw_len, prefix) = varint(body)?;
-            let len =
-                usize::try_from(raw_len).map_err(|error| format!("length out of range: {error}"))?;
+            let len = usize::try_from(raw_len)
+                .map_err(|error| format!("length out of range: {error}"))?;
             let (_, tail) = split(body, prefix)?;
             split(tail, len)?
         }

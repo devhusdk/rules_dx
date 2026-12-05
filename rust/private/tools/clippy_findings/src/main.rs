@@ -157,7 +157,9 @@ fn verdict(lint: &Lint, counts: &Counts) -> (bool, String) {
 
 fn record(lint: &Lint, counts: Counts) -> Result<String, String> {
     if lint.key.is_empty() {
-        return Err(format!("{DEBT_KEY_ENV} is not set; run {UPDATE} on a <name>_lint_test"));
+        return Err(format!(
+            "{DEBT_KEY_ENV} is not set; run {UPDATE} on a <name>_lint_test"
+        ));
     }
     let root = env::var(WORKSPACE_ENV)
         .map_err(|error| format!("{WORKSPACE_ENV}: {error}; run `{}`", command(&lint.key)))?;
@@ -181,8 +183,12 @@ fn record(lint: &Lint, counts: Counts) -> Result<String, String> {
             .collect()
     };
     table::set(&mut table, &lint.host, &lint.key, entry);
-    fs::write(&path, table::render(&table)).map_err(|error| format!("{}: {error}", path.display()))?;
-    Ok(format!("recorded {} on {} in {DEBT_FILE}", lint.key, lint.host))
+    fs::write(&path, table::render(&table))
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(format!(
+        "recorded {} on {} in {DEBT_FILE}",
+        lint.key, lint.host
+    ))
 }
 
 fn measure() -> Result<Counts, String> {

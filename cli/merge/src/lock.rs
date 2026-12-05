@@ -217,11 +217,7 @@ fn render(members: &[(&str, String)], depth: usize) -> String {
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn merge_lock(
-    base_text: &str,
-    ours: &str,
-    theirs: &str,
-) -> Result<(String, usize), LockError> {
+pub fn merge_lock(base_text: &str, ours: &str, theirs: &str) -> Result<(String, usize), LockError> {
     let base = if base_text.trim().is_empty() {
         "{}"
     } else {

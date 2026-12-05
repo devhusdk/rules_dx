@@ -445,10 +445,7 @@ fn product_owners<'a>(
     owners
 }
 
-fn check_kept_products(
-    kept: &[Package],
-    owners: &BTreeMap<&str, Vec<&str>>,
-) -> Result<(), Error> {
+fn check_kept_products(kept: &[Package], owners: &BTreeMap<&str, Vec<&str>>) -> Result<(), Error> {
     for package in kept {
         for target in package
             .extra
@@ -499,8 +496,8 @@ fn target_json(
         product_deps.push(format!("{owner}:{product}"));
         deps.push(owner.to_owned());
     }
-    let path = field(target, "path")
-        .map_err(|error| Error::new(format!("pin {identity}: {error}")))?;
+    let path =
+        field(target, "path").map_err(|error| Error::new(format!("pin {identity}: {error}")))?;
     let srcs: Vec<String> = strings(&target["sources"])
         .iter()
         .map(|source| format!("{path}/{source}"))

@@ -376,8 +376,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
         run: |backend, call| {
             let (refs, names) = paths(call);
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            let Some(config) =
-                backend.config_abs(call.tool_id, call.tool, &call.staged.scratch)?
+            let Some(config) = backend.config_abs(call.tool_id, call.tool, &call.staged.scratch)?
             else {
                 return Err(execution(
                     call.tool_id,

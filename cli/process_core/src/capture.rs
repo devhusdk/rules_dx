@@ -192,11 +192,7 @@ impl fmt::Display for RunError {
                 ref command,
                 ref timeout,
             } => {
-                write!(
-                    f,
-                    "{command} timed out after {}",
-                    format_duration(timeout)
-                )
+                write!(f, "{command} timed out after {}", format_duration(timeout))
             }
             Self::OutputTooLarge {
                 ref command,

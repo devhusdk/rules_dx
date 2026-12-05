@@ -104,7 +104,10 @@ pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             .map(|replacement| &replacement.target)
         {
             Some(&GoReplacementTarget::FilePath(_)) => continue,
-            Some(&GoReplacementTarget::Module { ref module, ref version }) => {
+            Some(&GoReplacementTarget::Module {
+                ref module,
+                ref version,
+            }) => {
                 out.push(LockedPackage::new("go", module, version));
             }
             Some(&_) => continue,

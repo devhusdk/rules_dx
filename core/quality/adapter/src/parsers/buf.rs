@@ -313,7 +313,10 @@ mod tests {
         let twice_err = parse_buf_lint(twice.as_bytes(), Some(100i32), &files, &context)
             .expect_err("broken import");
         assert_eq!(
-            twice_err.to_string().matches("item/v1/item.proto:5:19").count(),
+            twice_err
+                .to_string()
+                .matches("item/v1/item.proto:5:19")
+                .count(),
             1
         );
         let both = format!(

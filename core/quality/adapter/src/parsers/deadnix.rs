@@ -260,9 +260,6 @@ mod tests {
     fn deadnix_rejects_unknown_files() {
         let err = parse_deadnix(DIRTY.as_bytes(), b"", Some(1i32), &["other.nix"])
             .expect_err("unknown file");
-        assert!(
-            matches!(err, ParseError::UnknownFile { .. }),
-            "{err}"
-        );
+        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
     }
 }

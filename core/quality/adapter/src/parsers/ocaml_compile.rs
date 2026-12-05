@@ -87,7 +87,10 @@ pub fn parse_ocaml_compile(
 fn header(line: &str) -> Option<(&str, u64, u64)> {
     let rest = line.strip_prefix("File \"")?;
     let (path, after_path) = rest.split_once("\", line")?;
-    let after_s = after_path.strip_prefix('s').unwrap_or(after_path).trim_start();
+    let after_s = after_path
+        .strip_prefix('s')
+        .unwrap_or(after_path)
+        .trim_start();
     let body = after_s.strip_suffix(':')?;
     let (lines, chars) = match body.split_once(", characters ") {
         Some((lines, chars)) => (lines, Some(chars)),

@@ -125,17 +125,11 @@ fn the_required_arguments_are_checked_in_order() {
     let error = |argv: &[&str]| parse_args(&args(argv)).unwrap_err();
     let unknown = error(&["--nope", "x"]);
     assert_eq!(unknown.to_string(), "unknown argument '--nope'");
-    assert!(
-        matches!(unknown, ArgsError::Unknown { .. }),
-        "{unknown:?}"
-    );
+    assert!(matches!(unknown, ArgsError::Unknown { .. }), "{unknown:?}");
     let missing = error(&["--book"]);
     assert_eq!(missing.to_string(), "--book needs a FILE");
     assert!(
-        matches!(
-            missing,
-            ArgsError::MissingValue { .. }
-        ),
+        matches!(missing, ArgsError::MissingValue { .. }),
         "{missing:?}"
     );
     for (argv, flag) in [

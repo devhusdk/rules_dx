@@ -167,10 +167,7 @@ mod tests {
             Some(0i32),
         )
         .expect_err("unreadable");
-        assert!(
-            matches!(error, ParseError::Incomplete { .. }),
-            "{error}"
-        );
+        assert!(matches!(error, ParseError::Incomplete { .. }), "{error}");
         assert!(matches!(
             run("", "other\n", Some(0i32)),
             Err(ParseError::Shape { .. })

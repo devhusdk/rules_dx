@@ -66,7 +66,10 @@ fn serializes_none_as_absent() {
     let mut analyzed = valid();
     analyzed.packages[0].files_analyzed = Some(false);
     let analyzed_text = serde_json::to_string(&analyzed).expect("render");
-    assert!(analyzed_text.contains("\"filesAnalyzed\":false"), "{analyzed_text}");
+    assert!(
+        analyzed_text.contains("\"filesAnalyzed\":false"),
+        "{analyzed_text}"
+    );
     assert!(!analyzed_text.contains("null"), "{analyzed_text}");
 }
 

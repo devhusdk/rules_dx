@@ -1182,7 +1182,9 @@ pub(super) fn plan_maven_module_bazel(
         if !identity {
             continue;
         }
-        if !(3_usize..=5_usize).contains(&parts.len()) || parts.iter().any(|part| part.trim().is_empty()) {
+        if !(3_usize..=5_usize).contains(&parts.len())
+            || parts.iter().any(|part| part.trim().is_empty())
+        {
             return Err(EditError::UnsupportedManifest {
                 manifest: manifest.to_owned(),
                 reason: format!("malformed Maven coordinate {:?}", literal.value),
@@ -1598,7 +1600,11 @@ pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
     reason.map_err(invalid)
 }
 
-fn all_chars(package: &str, ok: fn(char) -> bool, reason: &'static str) -> Result<(), &'static str> {
+fn all_chars(
+    package: &str,
+    ok: fn(char) -> bool,
+    reason: &'static str,
+) -> Result<(), &'static str> {
     if !package.is_empty() && package.chars().all(ok) {
         Ok(())
     } else {
@@ -1635,7 +1641,10 @@ fn composer_reason(package: &str) -> Result<(), &'static str> {
 fn cpan_reason(package: &str) -> Result<(), &'static str> {
     if !package.is_empty()
         && package.split("::").all(|part| {
-            !part.is_empty() && part.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+            !part.is_empty()
+                && part
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
         })
     {
         Ok(())

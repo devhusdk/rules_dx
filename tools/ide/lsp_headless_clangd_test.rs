@@ -43,8 +43,7 @@ mod tests {
                 "-std=c++17".to_owned(),
             ],
         };
-        let database =
-            serde_json::to_string_pretty(&[entry]).expect("compile commands serialize");
+        let database = serde_json::to_string_pretty(&[entry]).expect("compile commands serialize");
         write_text(
             &root.join(cc_context::DATABASE_FILE),
             &format!("{database}\n"),

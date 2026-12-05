@@ -238,9 +238,7 @@ pub fn evaluate(
             outcome
         }
         LicenseExpr::With {
-            ref base,
-            ref text,
-            ..
+            ref base, ref text, ..
         } => {
             if approved(text) {
                 return TierOutcome::Allow;

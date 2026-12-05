@@ -120,7 +120,10 @@ mod tests {
         assert!(error.to_string().starts_with("cannot read "), "{error}");
         assert!(error.to_string().contains("missing.txt"), "{error}");
         let list_error = read_dir(&missing).expect_err("missing dir");
-        assert!(list_error.to_string().starts_with("cannot list "), "{list_error}");
+        assert!(
+            list_error.to_string().starts_with("cannot list "),
+            "{list_error}"
+        );
         let file = dir.path().join("file");
         write_scratch(&file, b"x").expect("write file");
         let create_error = create_dir_all(&file.join("sub")).expect_err("dir under a file");

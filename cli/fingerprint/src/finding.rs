@@ -85,7 +85,13 @@ fn key_of(
     let normalized = path_key(path);
     let context_hex = dx_digest::to_hex(context);
     let mut key = String::new();
-    for field in [tool, rule, normalized.as_str(), message, context_hex.as_str()] {
+    for field in [
+        tool,
+        rule,
+        normalized.as_str(),
+        message,
+        context_hex.as_str(),
+    ] {
         push_field(&mut key, field);
     }
     if !target.is_empty() {

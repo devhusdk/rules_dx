@@ -97,19 +97,33 @@ mod tests {
     #[test]
     fn a_failing_run_that_names_the_error_meets_the_fails_expectation() {
         let output = "ERROR: file is not visible for loading";
-        assert_eq!(judge(Expectation::Fails, false, NOT_VISIBLE, output), Ok(()));
+        assert_eq!(
+            judge(Expectation::Fails, false, NOT_VISIBLE, output),
+            Ok(())
+        );
     }
 
     #[test]
     fn a_run_that_succeeds_or_fails_for_another_reason_breaks_the_fails_expectation() {
         assert!(judge(Expectation::Fails, true, NOT_VISIBLE, NOT_VISIBLE).is_err());
-        assert!(judge(Expectation::Fails, false, NOT_VISIBLE, "ERROR: no such package").is_err());
+        assert!(
+            judge(
+                Expectation::Fails,
+                false,
+                NOT_VISIBLE,
+                "ERROR: no such package"
+            )
+            .is_err()
+        );
     }
 
     #[test]
     fn one_warning_on_a_successful_run_meets_the_warns_once_expectation() {
         let output = format!("{WARNING} ignored\nINFO: done");
-        assert_eq!(judge(Expectation::WarnsOnce, true, WARNING, &output), Ok(()));
+        assert_eq!(
+            judge(Expectation::WarnsOnce, true, WARNING, &output),
+            Ok(())
+        );
     }
 
     #[test]

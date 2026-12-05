@@ -243,9 +243,7 @@ mod tests {
     fn dirty_input_is_reformatted() {
         match format_source(Lang::Ocaml, "let   x=1\n") {
             Outcome::Changed(out) => assert_eq!(out, "let x = 1\n"),
-            other @ (Outcome::Clean
-            | Outcome::Syntax { .. }
-            | Outcome::Error(_)) => {
+            other @ (Outcome::Clean | Outcome::Syntax { .. } | Outcome::Error(_)) => {
                 panic!("unexpected {other:?}")
             }
         }

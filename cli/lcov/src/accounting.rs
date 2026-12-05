@@ -374,7 +374,11 @@ fn ignore_hygiene_errors(path: &str, hits: &FileHits, ignores: &Ignores) -> Vec<
         }
     }
     for &(start, stop, _) in &ignores.ranges {
-        if !hits.lines.keys().any(|line| start <= *line && *line <= stop) {
+        if !hits
+            .lines
+            .keys()
+            .any(|line| start <= *line && *line <= stop)
+        {
             errors.push(format!(
                 "stale coverage range at {path}:{start}-{stop}: covers no instrumented lines; remove it"
             ));

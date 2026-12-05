@@ -27,10 +27,7 @@ fn lock_entries_read_each_ecosystem() {
     let entries_second = lock_entries("go", go).expect("go");
     assert_eq!(entries_second[0].set, "go");
     let err = lock_entries("cargo", "").expect_err("cargo is not a lock kind");
-    assert!(
-        matches!(err, SbomError::LockKind { .. }),
-        "got {err:?}"
-    );
+    assert!(matches!(err, SbomError::LockKind { .. }), "got {err:?}");
     assert_eq!(
         err.to_string(),
         "unknown lock kind 'cargo': want npm, go, maven or pip"
@@ -63,10 +60,7 @@ fn write_artifact(dir: &Path, name: &str, data: &[u8]) -> PathBuf {
 #[test]
 fn basename_rejects_missing_name() {
     let err = basename(Path::new("/")).expect_err("root has no basename");
-    assert!(
-        matches!(err, SbomError::Basename { .. }),
-        "got {err:?}"
-    );
+    assert!(matches!(err, SbomError::Basename { .. }), "got {err:?}");
     assert_eq!(err.to_string(), "path / has no UTF-8 basename");
     assert_eq!(
         basename(Path::new("/tmp/artifact.bin")).expect("base"),
@@ -335,10 +329,7 @@ fn bcr_dry_run_matches_shell() {
     let ok = bcr_run("rules_dx", "0.0.0", &[], true).expect("dry");
     assert!(ok.contains("would submit, submitting nothing"));
     let err = bcr_run("other", "0.0.0", &[], true).expect_err("other");
-    assert!(
-        matches!(err, BcrError::InvalidModule { .. }),
-        "got {err:?}"
-    );
+    assert!(matches!(err, BcrError::InvalidModule { .. }), "got {err:?}");
     for version in ["0.0.0", "1.2.3"] {
         let err_fifth =
             bcr_run("rules_dx", version, &["/x/y.json".to_owned()], false).expect_err(version);
@@ -718,10 +709,7 @@ fn candidate_source_rejects_a_swapped_archive_digest() {
     let text = render_bcr_source_for_digest("rules_dx", "1.2.3-rc1", digest).expect("candidate");
     let zeros = "0".repeat(64);
     let error = bcr_candidate_error(&text, "rules_dx", "1.2.3-rc1", &zeros).expect_err("swapped");
-    assert!(matches!(
-        error,
-        BcrError::IntegrityMismatch { .. }
-    ));
+    assert!(matches!(error, BcrError::IntegrityMismatch { .. }));
     let error_second = error.to_string();
     assert!(
         error_second.contains("integrity mismatch"),
@@ -738,10 +726,7 @@ fn candidate_source_rejects_wrong_prefix_and_url() {
     let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
     let text = render_bcr_source_for_digest("rules_dx", "1.2.3-rc1", digest).expect("candidate");
     let error = bcr_candidate_error(&text, "rules_dx", "1.2.4", digest).expect_err("wrong version");
-    assert!(matches!(
-        error,
-        BcrError::StripPrefixMismatch { .. }
-    ));
+    assert!(matches!(error, BcrError::StripPrefixMismatch { .. }));
     assert!(
         error.to_string().contains("strip_prefix mismatch"),
         "got {error}"
@@ -757,10 +742,7 @@ fn candidate_source_rejects_wrong_prefix_and_url() {
     let tampered = text.replace("v1.2.3-rc1/rules_dx-1.2.3-rc1", "v9.9.9/rules_dx-9.9.9");
     let error_fourth =
         bcr_candidate_error(&tampered, "rules_dx", "1.2.3-rc1", digest).expect_err("tampered");
-    assert!(matches!(
-        error_fourth,
-        BcrError::UrlMismatch { .. }
-    ));
+    assert!(matches!(error_fourth, BcrError::UrlMismatch { .. }));
     assert!(
         error_fourth.to_string().contains("url mismatch"),
         "got {error_fourth}"
@@ -789,10 +771,7 @@ fn interrupted_candidate_publication_fails_closed() {
     );
     let error_sixth =
         bcr_candidate_error(&text, "rules_dx", "1.2.3-rc1", "not-hex").expect_err("bad digest");
-    assert!(matches!(
-        error_sixth,
-        BcrError::InvalidDigest { .. }
-    ));
+    assert!(matches!(error_sixth, BcrError::InvalidDigest { .. }));
     assert!(
         error_sixth.to_string().contains("invalid sha256 digest"),
         "got {error_sixth}"
@@ -829,10 +808,7 @@ fn write_candidate_source_round_trips_the_archive() {
     let err_third = write_bcr_source_for_archive(&src.join("out.source.json"), "1.2.3-rc1", &src)
         .expect_err("parent is a file");
     assert!(
-        matches!(
-            err_third,
-            BcrError::Io(PathIoError::Write { .. })
-        ),
+        matches!(err_third, BcrError::Io(PathIoError::Write { .. })),
         "got {err_third:?}"
     );
     assert!(
@@ -851,10 +827,7 @@ fn remote_tag_error_fails_closed_without_network_or_tag() {
     );
     let error = release_remote_error(&candidate, Err(ls_remote_failed("fatal: unable to access")))
         .expect_err("no network");
-    assert!(matches!(
-        error,
-        TagError::RemoteUnreadable { .. }
-    ));
+    assert!(matches!(error, TagError::RemoteUnreadable { .. }));
     let error_second = error.to_string();
     assert!(
         error_second.contains("cannot verify remote tag v1.2.3"),
@@ -891,10 +864,7 @@ fn remote_tag_error_rejects_a_tag_pointing_elsewhere() {
     let candidate = candidate::Candidate::new("1.2.3", SHA).expect("candidate");
     let output = format!("{OTHER}\trefs/tags/v1.2.3\n");
     let error = release_remote_error(&candidate, Ok(output)).expect_err("elsewhere");
-    assert!(matches!(
-        error,
-        TagError::RemoteMismatch { .. }
-    ));
+    assert!(matches!(error, TagError::RemoteMismatch { .. }));
     assert_eq!(
         error.to_string(),
         format!(
@@ -941,10 +911,7 @@ fn release_errors_keep_their_sources() {
         .source()
         .and_then(|source| source.source())
         .and_then(|source| source.downcast_ref::<GitError>());
-    assert!(matches!(
-        git,
-        Some(GitError::Exit { .. })
-    ));
+    assert!(matches!(git, Some(GitError::Exit { .. })));
     let error_second = ReleaseError::Io {
         tool: "source_archive",
         source: path_io::read(Path::new("/nonexistent/pins.bzl")).expect_err("missing"),
@@ -1173,10 +1140,7 @@ fn replaced_digest(
 fn provenance_builder_allowlist_rejects_forgeries() {
     provenance_builder_error(PROVENANCE_BUILDER_RELEASE).expect("expected success");
     let err = provenance_builder_error(FORGED_BUILDER_ID).expect_err("forged");
-    assert!(
-        matches!(err, SbomError::Builder { .. }),
-        "got {err:?}"
-    );
+    assert!(matches!(err, SbomError::Builder { .. }), "got {err:?}");
     assert_eq!(
         err.to_string(),
         format!(
@@ -1469,10 +1433,7 @@ fn sbom_verify_rejects_broken_bindings() {
 fn notice_text_map_fails_actionable() {
     let scratch = scratch_dir();
     let err = read_texts(&[PathBuf::from("/")]).expect_err("root has no basename");
-    assert!(
-        matches!(err, NoticeError::TextName { .. }),
-        "got {err:?}"
-    );
+    assert!(matches!(err, NoticeError::TextName { .. }), "got {err:?}");
     assert_eq!(
         err.to_string(),
         "notice: text input / has no UTF-8 basename"
@@ -1573,10 +1534,7 @@ fn notice_text_inputs_match_by_path_suffix() {
         )
         .expect_err("bare basename is ambiguous");
         assert!(
-            matches!(
-                err_tenth_second,
-                NoticeError::Ambiguous { .. }
-            ),
+            matches!(err_tenth_second, NoticeError::Ambiguous { .. }),
             "got {err_tenth_second:?}"
         );
         let err_tenth_third = err_tenth_second.to_string();

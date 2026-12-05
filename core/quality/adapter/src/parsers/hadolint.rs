@@ -279,9 +279,6 @@ mod tests {
     fn hadolint_rejects_unknown_files() {
         let err = parse_hadolint(DIRTY.as_bytes(), b"", Some(1i32), &["other/Dockerfile"])
             .expect_err("unknown file");
-        assert!(
-            matches!(err, ParseError::UnknownFile { .. }),
-            "{err}"
-        );
+        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
     }
 }

@@ -169,7 +169,10 @@ fn failure(json: &str) -> ComponentExtractError {
 fn rejects_malformed_or_mismatched_metadata() {
     let malformed = failure("{");
     assert!(matches!(malformed, ComponentExtractError::Malformed(_)));
-    assert!(malformed.to_string().starts_with("invalid JSON: "), "{malformed}");
+    assert!(
+        malformed.to_string().starts_with("invalid JSON: "),
+        "{malformed}"
+    );
     let unsupported = failure(
         &json!({"schema": "x/2", "framework": "vue", "components": [{"name": "A"}]}).to_string(),
     );
@@ -196,7 +199,10 @@ fn rejects_malformed_or_mismatched_metadata() {
     assert!(matches!(no_components, ComponentExtractError::NoComponents));
     assert_eq!(no_components.to_string(), "metadata has no components");
     let not_array = failure(&json!({"schema": SCHEMA, "framework": "vue"}).to_string());
-    assert!(matches!(not_array, ComponentExtractError::ComponentsNotArray));
+    assert!(matches!(
+        not_array,
+        ComponentExtractError::ComponentsNotArray
+    ));
     assert_eq!(not_array.to_string(), "components must be an array");
 }
 
@@ -230,10 +236,7 @@ fn rejects_duplicates_and_unusable_names() {
     let duplicate_member = failure(&doc(json!([twice])));
     assert!(matches!(
         duplicate_member,
-        ComponentExtractError::DuplicateMember {
-            what: "prop",
-            ..
-        }
+        ComponentExtractError::DuplicateMember { what: "prop", .. }
     ));
     assert_eq!(
         duplicate_member.to_string(),

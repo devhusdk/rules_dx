@@ -106,7 +106,11 @@ impl Check<'_> {
                 )));
             }
         }
-        for resource in self.resources.iter().filter(|resource| !resource.is_empty()) {
+        for resource in self
+            .resources
+            .iter()
+            .filter(|resource| !resource.is_empty())
+        {
             if !framework.join(resource).is_file() {
                 return Err(reject(format!(
                     "library {identifier} misses resource {path}/{resource}"

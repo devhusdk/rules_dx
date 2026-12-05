@@ -46,7 +46,13 @@ impl Host {
         let read = |path: &Path| self.files.get(path).cloned();
         let owned_startup: Vec<String> = startup.iter().map(|opt| (*opt).to_owned()).collect();
         let owned_flags: Vec<String> = flags.iter().map(|flag| (*flag).to_owned()).collect();
-        let lines = load_rc(&env_get, Path::new(WS), &read, self.read_user_rc, &owned_startup);
+        let lines = load_rc(
+            &env_get,
+            Path::new(WS),
+            &read,
+            self.read_user_rc,
+            &owned_startup,
+        );
         let options = effective_options(&lines, "build", &owned_flags);
         last_value(&options, "--probe").is_some_and(|value| !value.is_empty())
     }
@@ -69,10 +75,7 @@ fn a_config_that_is_never_enabled_does_nothing() {
 
 #[test]
 fn common_and_nested_configs_expand() {
-    let common = Host::new().file(
-        WS_RC,
-        "common:x --probe=on://a\ncommon --config=x\n",
-    );
+    let common = Host::new().file(WS_RC, "common:x --probe=on://a\ncommon --config=x\n");
     assert!(common.probe(&[]));
     let nested = Host::new().file(
         WS_RC,
@@ -123,9 +126,7 @@ fn a_test_only_option_does_not_count() {
 #[test]
 fn platform_configs_expand_when_enabled() {
     let os = OS;
-    let text = format!(
-        "common --enable_platform_specific_config\nbuild:{os} --probe=on://a\n"
-    );
+    let text = format!("common --enable_platform_specific_config\nbuild:{os} --probe=on://a\n");
     assert!(Host::new().file(WS_RC, &text).probe(&[]));
     let off = format!("build:{os} --probe=on://a\n");
     assert!(!Host::new().file(WS_RC, &off).probe(&[]));
@@ -135,9 +136,8 @@ fn platform_configs_expand_when_enabled() {
 fn platform_config_accepts_every_bazel_boolean_spelling() {
     let os = OS;
     for on in ["True", "TRUE", "yes", "t", "y", "1"] {
-        let text = format!(
-            "common --enable_platform_specific_config={on}\nbuild:{os} --probe=on://a\n"
-        );
+        let text =
+            format!("common --enable_platform_specific_config={on}\nbuild:{os} --probe=on://a\n");
         assert!(Host::new().file(WS_RC, &text).probe(&[]), "{on}");
     }
     for off in ["False", "NO", "n", "f", "0"] {
@@ -152,20 +152,14 @@ fn platform_config_accepts_every_bazel_boolean_spelling() {
 fn imports_are_read_in_place() {
     let host = Host::new()
         .file(WS_RC, "import %workspace%/tools/probe.bazelrc\n")
-        .file(
-            "/ws/tools/probe.bazelrc",
-            "build --probe=on://a\n",
-        );
+        .file("/ws/tools/probe.bazelrc", "build --probe=on://a\n");
     assert!(host.probe(&[]));
     let later = Host::new()
         .file(
             WS_RC,
             "try-import %workspace%/tools/probe.bazelrc\nbuild --probe=\n",
         )
-        .file(
-            "/ws/tools/probe.bazelrc",
-            "build --probe=on://a\n",
-        );
+        .file("/ws/tools/probe.bazelrc", "build --probe=on://a\n");
     assert!(!later.probe(&[]));
 }
 

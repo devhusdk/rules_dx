@@ -50,7 +50,15 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
         invocation.edits_version(),
         "update dispatch guards commands"
     );
-    let Env { workspace, runner, query_runner, out, err, edit_commit_json, .. } = env;
+    let Env {
+        workspace,
+        runner,
+        query_runner,
+        out,
+        err,
+        edit_commit_json,
+        ..
+    } = env;
     match plan_reports(
         workspace,
         invocation.command,
@@ -499,9 +507,7 @@ fn plan_widens(
                 planned.push((manifest_owned, text, false));
             }
             Err(EditError::NotFound { .. }) if request.set.spans_manifests() => {}
-            Err(
-                error @ EditError::NotFound { .. },
-            ) => {
+            Err(error @ EditError::NotFound { .. }) => {
                 return Err(WidenFailure::Missing(format!(
                     "failed to widen {}: {error}",
                     request.selector

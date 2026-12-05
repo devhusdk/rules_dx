@@ -200,9 +200,14 @@ mod tests {
         assert_eq!(error.start, TextPosition { line: 3, column: 1 });
 
         let token_files = ["/s/lib/d.ex"];
-        let missing =
-            parse_mix_format(b"", MISSING_TOKEN.as_bytes(), Some(1i32), &token_files, cwd())
-                .expect("parsed");
+        let missing = parse_mix_format(
+            b"",
+            MISSING_TOKEN.as_bytes(),
+            Some(1i32),
+            &token_files,
+            cwd(),
+        )
+        .expect("parsed");
         assert_eq!(missing[0].finding.message, "missing terminator: end");
         assert_eq!(
             missing[0].finding.start,
@@ -226,7 +231,10 @@ mod tests {
         let headless = "mix format failed for file: lib/d.ex\n";
         let headless_findings =
             parse_mix_format(b"", headless.as_bytes(), Some(1i32), &files, cwd()).expect("parsed");
-        assert_eq!(headless_findings[0].finding.message, "could not parse the file");
+        assert_eq!(
+            headless_findings[0].finding.message,
+            "could not parse the file"
+        );
         assert_eq!(
             headless_findings[0].finding.start,
             TextPosition { line: 1, column: 1 }

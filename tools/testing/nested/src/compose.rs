@@ -377,7 +377,7 @@ mod tests {
             "{include}"
         );
         let patches = dir.path().join("third_party/rules_dx");
-        assert!(patches.join("apple_support.gcov_gcno_file.patch").is_file());
+        assert!(patches.join("apple_support.macos_x86_64_adhoc_codesign.patch").is_file());
         assert!(!patches.join("apple_support.toolchains_gate.patch").exists());
         assert!(!patches.join("rules_flutter.lock_extension.patch").exists());
         assert!(!patches.join("windows_support.pins.patch").exists());

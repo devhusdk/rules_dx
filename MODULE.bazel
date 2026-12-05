@@ -263,18 +263,16 @@ bazel_dep(name = "gazelle", version = "0.54.0")
 bazel_dep(name = "rules_shell", version = "0.10.0")
 
 # floor: equals tested
-bazel_dep(name = "apple_support", version = "2.12.0")
+bazel_dep(name = "apple_support", version = "2.13.0")
 single_version_override(
     module_name = "apple_support",
     patch_strip = 1,
     patches = [
-        "//patches/apple_support:gcov_gcno_file.patch",
         "//patches/apple_support:macos_x86_64_adhoc_codesign.patch",
         "//patches/apple_support:registered_toolchains_lazy.patch",
         "//patches/apple_support:toolchains_gate.patch",
-        "//patches/apple_support:xcode_absolute_tools.patch",
     ],
-    version = "2.12.0",
+    version = "2.13.0",
 )
 
 # floor: equals tested

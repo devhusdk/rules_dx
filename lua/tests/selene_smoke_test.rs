@@ -37,7 +37,7 @@ mod tests {
             .unwrap_or_else(|| panic!("unexpected version output: {}", out.stdout));
         let parts: Vec<&str> = version.split('.').collect();
         assert!(
-            parts.len() >= 3_usize
+            parts.len() >= 3usize
                 && parts
                     .iter()
                     .all(|part| !part.is_empty() && part.chars().all(|ch| ch.is_ascii_digit())),

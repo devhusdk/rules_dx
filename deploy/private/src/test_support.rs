@@ -103,6 +103,10 @@ pub(crate) struct FakeRegistry {
 }
 
 impl FakeRegistry {
+    pub(crate) fn requests(&self) -> Vec<FakeRequest> {
+        self.state.lock().expect("state").requests.clone()
+    }
+
     pub(crate) fn start(config: FakeConfig) -> Self {
         let main = TcpListener::bind("127.0.0.1:0").expect("bind");
         let other = TcpListener::bind("127.0.0.1:0").expect("bind other");
@@ -136,10 +140,6 @@ impl FakeRegistry {
             other_origin,
             state: shared,
         }
-    }
-
-    pub(crate) fn requests(&self) -> Vec<FakeRequest> {
-        self.state.lock().expect("state").requests.clone()
     }
 }
 

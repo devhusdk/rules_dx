@@ -37,6 +37,24 @@ impl Drop for Scratch {
     }
 }
 
+pub(super) struct ToolRun {
+    pub launched: io::Result<dx_process::ChildStatus>,
+    pub wrote: Option<Vec<String>>,
+}
+
+pub(super) enum StagedError {
+    Exit(i32),
+    Failed {
+        message: String,
+        code: Option<&'static str>,
+    },
+}
+
+pub(super) type LaunchTool<'input> =
+    dyn FnMut(&[String], &[(String, String)]) -> Result<ToolRun, i32> + 'input;
+
+pub(super) type Differing = (String, Vec<u8>);
+
 fn open_up(dir: &Path) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -82,24 +100,6 @@ fn remove_tree(dir: &Path) {
 pub(super) fn file_name(rel: &str) -> &str {
     rel.rsplit('/').next().unwrap_or(rel)
 }
-
-pub(super) struct ToolRun {
-    pub launched: io::Result<dx_process::ChildStatus>,
-    pub wrote: Option<Vec<String>>,
-}
-
-pub(super) enum StagedError {
-    Failed {
-        message: String,
-        code: Option<&'static str>,
-    },
-    Exit(i32),
-}
-
-pub(super) type LaunchTool<'input> =
-    dyn FnMut(&[String], &[(String, String)]) -> Result<ToolRun, i32> + 'input;
-
-pub(super) type Differing = (String, Vec<u8>);
 
 pub(super) fn run_staged_core(
     run: &StagedRun,

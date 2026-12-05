@@ -235,6 +235,10 @@ impl fmt::Display for MavenError {
 }
 
 impl Error for MavenError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::PomUtf8(ref source) => Some(source),
@@ -268,10 +272,6 @@ impl Error for MavenError {
                 text: ref _text,
             } => None,
         }
-    }
-
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
     }
 }
 
@@ -1114,6 +1114,31 @@ pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
 pub(crate) mod tests {
     use pgp::composed::SignedPublicKey;
 
+    use super::*;
+
+    use crate::resolve_runfile;
+    use crate::test_support::{env_test_in_child, scratch_dir, with_env};
+    use pgp::composed::{EncryptionCaps, KeyType, SecretKeyParamsBuilder, SubkeyParamsBuilder};
+    use std::env;
+    use std::io::Cursor;
+    use std::net::TcpListener;
+    use std::os::unix::fs::symlink;
+    use std::sync::mpsc;
+    use std::sync::mpsc::Receiver;
+    use std::thread;
+    const PASSPHRASE: &str = "maven-test-passphrase";
+
+    const APPROVED: [(&str, &str); 3] = [
+        ("MAVEN_USERNAME", "user"),
+        ("MAVEN_PASSWORD", "pass"),
+        ("MAVEN_PUBLISH_APPROVED", "1"),
+    ];
+
+    struct Stub {
+        request: Receiver<Vec<u8>>,
+        url: String,
+    }
+
     fn maven_verify_detached(
         public_armored: &str,
         data: &[u8],
@@ -1134,20 +1159,6 @@ pub(crate) mod tests {
             Err(MavenError::SignatureMismatch)
         }
     }
-
-    use super::*;
-    use crate::resolve_runfile;
-    use crate::test_support::{env_test_in_child, scratch_dir, with_env};
-    use pgp::composed::{EncryptionCaps, KeyType, SecretKeyParamsBuilder, SubkeyParamsBuilder};
-    use std::env;
-    use std::io::Cursor;
-    use std::net::TcpListener;
-    use std::os::unix::fs::symlink;
-    use std::sync::mpsc;
-    use std::sync::mpsc::Receiver;
-    use std::thread;
-
-    const PASSPHRASE: &str = "maven-test-passphrase";
 
     pub(crate) fn central_pom(group: &str, artifact: &str, version: &str) -> String {
         format!(
@@ -1204,12 +1215,6 @@ pub(crate) mod tests {
                 .unwrap_or_default()
         }
     }
-
-    const APPROVED: [(&str, &str); 3] = [
-        ("MAVEN_USERNAME", "user"),
-        ("MAVEN_PASSWORD", "pass"),
-        ("MAVEN_PUBLISH_APPROVED", "1"),
-    ];
 
     fn gate_error(vars: &[(&str, &str)], version: &str) -> Option<String> {
         maven_live_gate(&gate_env(vars), version)
@@ -1576,11 +1581,6 @@ pub(crate) mod tests {
         }
         want.sort();
         assert_eq!(names, want);
-    }
-
-    struct Stub {
-        request: Receiver<Vec<u8>>,
-        url: String,
     }
 
     fn stub_server(status: &str, body: String) -> Stub {

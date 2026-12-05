@@ -22,8 +22,6 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-type Tools = (PathBuf, PathBuf);
-
 const PUB_CHILD_ENV_EXTRA: &[&str] = &["PUB_CACHE", "PUB_HOSTED_URL", "FLUTTER_ROOT"];
 
 const PUB_FAILURE_LINES: usize = 40;
@@ -34,6 +32,8 @@ const PUB_GATE: OwnerGate = OwnerGate {
     credentials: &["PUB_API_TOKEN"],
     approved: "PUB_PUBLISH_APPROVED",
 };
+
+type Tools = (PathBuf, PathBuf);
 
 #[derive(Debug)]
 enum PubError {

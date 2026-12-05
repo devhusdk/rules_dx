@@ -9,8 +9,17 @@ use std::path::{Path, PathBuf};
 pub(crate) const OCI_BAD_CREDENTIALS: &str =
     "registry refused the credentials; check OCI_API_USER and OCI_API_TOKEN";
 
+const MANIFEST_TYPES: [&str; 2] = [
+    "application/vnd.oci.image.manifest.v1+json",
+    "application/vnd.docker.distribution.manifest.v2+json",
+];
+
 #[derive(Debug)]
 pub(crate) enum RegistryError {
+    BadCredentials,
+    BadDigest {
+        digest: String,
+    },
     BadHost {
         registry: String,
     },
@@ -20,31 +29,6 @@ pub(crate) enum RegistryError {
     BadTag {
         tag: String,
     },
-    BadDigest {
-        digest: String,
-    },
-    UnsupportedChallenge,
-    NoRealm,
-    MalformedChallenge,
-    NoChallenge,
-    RefusedRealm,
-    Transport {
-        what: &'static str,
-        source: dx_http::Error,
-    },
-    BadCredentials,
-    Status {
-        what: String,
-        status: u16,
-    },
-    MalformedToken {
-        source: serde_json::Error,
-    },
-    NoToken,
-    NoLocation,
-    RelativeLocation,
-    NonHttpLocation,
-    WeakerScheme,
     BlobOpen {
         digest: String,
         source: io::Error,
@@ -57,12 +41,16 @@ pub(crate) enum RegistryError {
         pushed: String,
         staged: String,
     },
-    ReadLayout {
-        source: PathIoError,
-    },
+    MalformedChallenge,
     MalformedLayout {
         what: &'static str,
         source: serde_json::Error,
+    },
+    MalformedToken {
+        source: serde_json::Error,
+    },
+    ManifestCount {
+        count: usize,
     },
     ManifestMismatch {
         digest: String,
@@ -70,9 +58,26 @@ pub(crate) enum RegistryError {
     MediaType {
         media_type: String,
     },
-    ManifestCount {
-        count: usize,
+    NoChallenge,
+    NoLocation,
+    NoRealm,
+    NoToken,
+    NonHttpLocation,
+    ReadLayout {
+        source: PathIoError,
     },
+    RefusedRealm,
+    RelativeLocation,
+    Status {
+        what: String,
+        status: u16,
+    },
+    Transport {
+        what: &'static str,
+        source: dx_http::Error,
+    },
+    UnsupportedChallenge,
+    WeakerScheme,
 }
 
 impl fmt::Display for RegistryError {
@@ -172,27 +177,22 @@ impl error::Error for RegistryError {
     }
 }
 
-const MANIFEST_TYPES: [&str; 2] = [
-    "application/vnd.oci.image.manifest.v1+json",
-    "application/vnd.docker.distribution.manifest.v2+json",
-];
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Endpoint {
     origin: String,
 }
 
 impl Endpoint {
-    fn https(host: &str) -> Self {
-        Self {
-            origin: format!("https://{}", host.to_ascii_lowercase()),
-        }
-    }
-
     #[cfg(test)]
     pub(crate) fn for_test(origin: &str) -> Self {
         Self {
             origin: origin.to_owned(),
+        }
+    }
+
+    fn https(host: &str) -> Self {
+        Self {
+            origin: format!("https://{}", host.to_ascii_lowercase()),
         }
     }
 
@@ -260,17 +260,264 @@ impl RegistryRef {
 
 #[derive(Clone, Copy)]
 pub(crate) struct Credentials<'src> {
-    pub(crate) user: &'src str,
     pub(crate) secret: &'src str,
+    pub(crate) user: &'src str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Challenge {
+    Basic,
     Bearer {
         realm: String,
         service: Option<String>,
     },
-    Basic,
+}
+
+struct Session<'src> {
+    authorization: Option<String>,
+    client: &'src dx_http::Client,
+    target: &'src RegistryRef,
+}
+
+impl<'src> Session<'src> {
+    fn auth(&self) -> Vec<(&str, &str)> {
+        self.authorization
+            .iter()
+            .map(|value| ("Authorization", value.as_str()))
+            .collect()
+    }
+
+    fn open(
+        client: &'src dx_http::Client,
+        target: &'src RegistryRef,
+        creds: Credentials<'_>,
+    ) -> Result<Self, RegistryError> {
+        let origin = &target.endpoint.origin;
+        let ping = client
+            .send(
+                dx_http::Method::Get,
+                &format!("{origin}/v2/"),
+                &[],
+                dx_http::Body::Empty,
+                0,
+            )
+            .map_err(transport("ping"))?;
+        let status = ping.status;
+        if status == 200 {
+            return Ok(Self {
+                client,
+                target,
+                authorization: None,
+            });
+        }
+        if status != 401 {
+            return Err(RegistryError::Status {
+                what: "ping".to_owned(),
+                status,
+            });
+        }
+        let challenges: Vec<String> = ping
+            .headers
+            .get_all("www-authenticate")
+            .iter()
+            .filter_map(|value| value.to_str().ok().map(str::to_owned))
+            .collect();
+        let mut parsed = Vec::new();
+        let mut last_error = RegistryError::NoChallenge;
+        for value in &challenges {
+            match parse_challenge(value) {
+                Ok(challenge) => parsed.push(challenge),
+                Err(error) => last_error = error,
+            }
+        }
+        let challenge = parsed
+            .iter()
+            .find(|challenge| matches!(challenge, Challenge::Bearer { .. }))
+            .or_else(|| parsed.first())
+            .ok_or(last_error)?;
+        let authorization = match *challenge {
+            Challenge::Basic => basic_auth(creds.user, creds.secret),
+            Challenge::Bearer {
+                ref realm,
+                ref service,
+            } => {
+                check_realm(&target.endpoint, realm)?;
+                let mut url = realm.clone();
+                url.push(if url.contains('?') { '&' } else { '?' });
+                if let Some(ref service_next) = *service {
+                    url.push_str(&format!("service={}&", query_escape(service_next)));
+                }
+                let scope = format!("repository:{}:pull,push", target.name);
+                url.push_str(&format!("scope={}", query_escape(&scope)));
+                let basic = basic_auth(creds.user, creds.secret);
+                let reply = client
+                    .send(
+                        dx_http::Method::Get,
+                        &url,
+                        &[("Authorization", basic.as_str())],
+                        dx_http::Body::Empty,
+                        1 << 20,
+                    )
+                    .map_err(transport("token request"))?;
+                if reply.status != 200 {
+                    return Err(status_error("token request", reply.status));
+                }
+                let json: serde_json::Value = serde_json::from_slice(&reply.body)
+                    .map_err(|source| RegistryError::MalformedToken { source })?;
+                let token = ["token", "access_token"]
+                    .iter()
+                    .find_map(|key| {
+                        json.get(*key)
+                            .and_then(serde_json::Value::as_str)
+                            .filter(|token| !token.is_empty())
+                    })
+                    .ok_or(RegistryError::NoToken)?;
+                format!("Bearer {token}")
+            }
+        };
+        Ok(Self {
+            client,
+            target,
+            authorization: Some(authorization),
+        })
+    }
+
+    fn push_blob(&self, layout: &Path, digest: &str) -> Result<(), RegistryError> {
+        let path = blob_path(layout, digest)?;
+        let head = self
+            .client
+            .send(
+                dx_http::Method::Head,
+                &self.url(&format!("blobs/{digest}")),
+                &self.auth(),
+                dx_http::Body::Empty,
+                0,
+            )
+            .map_err(transport("blob check"))?;
+        if head.status == 200 {
+            return Ok(());
+        }
+        let start = self
+            .client
+            .send(
+                dx_http::Method::Post,
+                &self.url("blobs/uploads/"),
+                &self.auth(),
+                dx_http::Body::Empty,
+                0,
+            )
+            .map_err(transport("blob upload start"))?;
+        if start.status != 202 {
+            return Err(status_error("blob upload start", start.status));
+        }
+        let location = start.header("location").ok_or(RegistryError::NoLocation)?;
+        let url = self.upload_url(location, digest)?;
+        let origin = origin_of(&url).ok_or(RegistryError::NonHttpLocation)?;
+        let same_origin = origin == self.target.endpoint.origin;
+        if !same_origin && !origin.starts_with(&format!("{}://", self.target.endpoint.scheme())) {
+            return Err(RegistryError::WeakerScheme);
+        }
+        let file = File::open(&path).map_err(|source| RegistryError::BlobOpen {
+            digest: digest.to_owned(),
+            source,
+        })?;
+        let length = file
+            .metadata()
+            .map_err(|source| RegistryError::BlobStat {
+                digest: digest.to_owned(),
+                source,
+            })?
+            .len();
+        let length_owned = length.to_string();
+        let mut headers = vec![
+            ("Content-Type", "application/octet-stream"),
+            ("Content-Length", length_owned.as_str()),
+        ];
+        if same_origin {
+            headers.extend(self.auth());
+        }
+        let done = self
+            .client
+            .send(
+                dx_http::Method::Put,
+                &url,
+                &headers,
+                dx_http::Body::File(file),
+                0,
+            )
+            .map_err(transport("blob upload"))?;
+        let status = done.status;
+        if status != 201 {
+            return Err(status_error(format!("blob upload of {digest}"), status));
+        }
+        Ok(())
+    }
+
+    fn push_manifest(
+        &self,
+        tag: &str,
+        digest: &str,
+        media_type: &str,
+        bytes: &[u8],
+    ) -> Result<(), RegistryError> {
+        let mut headers = self.auth();
+        headers.push(("Content-Type", media_type));
+        let done = self
+            .client
+            .send(
+                dx_http::Method::Put,
+                &self.url(&format!("manifests/{tag}")),
+                &headers,
+                dx_http::Body::Bytes(bytes),
+                0,
+            )
+            .map_err(transport("manifest upload"))?;
+        if done.status != 201 {
+            return Err(status_error("manifest upload", done.status));
+        }
+        if let Some(pushed) = done.header("docker-content-digest")
+            && pushed.trim() != digest
+        {
+            return Err(RegistryError::DigestMismatch {
+                pushed: pushed.trim().to_owned(),
+                staged: digest.to_owned(),
+            });
+        }
+        Ok(())
+    }
+
+    fn upload_url(&self, location: &str, digest: &str) -> Result<String, RegistryError> {
+        let origin = &self.target.endpoint.origin;
+        let mut url = if location.starts_with("https://") || location.starts_with("http://") {
+            location.to_owned()
+        } else if let Some(rest) = location.strip_prefix("//") {
+            format!("{}://{rest}", self.target.endpoint.scheme())
+        } else if location.starts_with('/') {
+            format!("{origin}{location}")
+        } else {
+            return Err(RegistryError::RelativeLocation);
+        };
+        if let Some(hash) = url.find('#') {
+            url.truncate(hash);
+        }
+        url.push(if url.contains('?') { '&' } else { '?' });
+        url.push_str(&format!("digest={}", query_escape(digest)));
+        Ok(url)
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!(
+            "{}/v2/{}/{path}",
+            self.target.endpoint.origin, self.target.name
+        )
+    }
+}
+
+struct StagedManifest {
+    blobs: Vec<String>,
+    bytes: Vec<u8>,
+    digest: String,
+    media_type: String,
 }
 
 pub(crate) fn parse_challenge(header: &str) -> Result<Challenge, RegistryError> {
@@ -430,246 +677,6 @@ fn blob_path(layout: &Path, digest: &str) -> Result<PathBuf, RegistryError> {
         .join(digest.trim_start_matches("sha256:")))
 }
 
-struct Session<'src> {
-    client: &'src dx_http::Client,
-    target: &'src RegistryRef,
-    authorization: Option<String>,
-}
-
-impl<'src> Session<'src> {
-    fn open(
-        client: &'src dx_http::Client,
-        target: &'src RegistryRef,
-        creds: Credentials<'_>,
-    ) -> Result<Self, RegistryError> {
-        let origin = &target.endpoint.origin;
-        let ping = client
-            .send(
-                dx_http::Method::Get,
-                &format!("{origin}/v2/"),
-                &[],
-                dx_http::Body::Empty,
-                0,
-            )
-            .map_err(transport("ping"))?;
-        let status = ping.status;
-        if status == 200 {
-            return Ok(Self {
-                client,
-                target,
-                authorization: None,
-            });
-        }
-        if status != 401 {
-            return Err(RegistryError::Status {
-                what: "ping".to_owned(),
-                status,
-            });
-        }
-        let challenges: Vec<String> = ping
-            .headers
-            .get_all("www-authenticate")
-            .iter()
-            .filter_map(|value| value.to_str().ok().map(str::to_owned))
-            .collect();
-        let mut parsed = Vec::new();
-        let mut last_error = RegistryError::NoChallenge;
-        for value in &challenges {
-            match parse_challenge(value) {
-                Ok(challenge) => parsed.push(challenge),
-                Err(error) => last_error = error,
-            }
-        }
-        let challenge = parsed
-            .iter()
-            .find(|challenge| matches!(challenge, Challenge::Bearer { .. }))
-            .or_else(|| parsed.first())
-            .ok_or(last_error)?;
-        let authorization = match *challenge {
-            Challenge::Basic => basic_auth(creds.user, creds.secret),
-            Challenge::Bearer {
-                ref realm,
-                ref service,
-            } => {
-                check_realm(&target.endpoint, realm)?;
-                let mut url = realm.clone();
-                url.push(if url.contains('?') { '&' } else { '?' });
-                if let Some(ref service_next) = *service {
-                    url.push_str(&format!("service={}&", query_escape(service_next)));
-                }
-                let scope = format!("repository:{}:pull,push", target.name);
-                url.push_str(&format!("scope={}", query_escape(&scope)));
-                let basic = basic_auth(creds.user, creds.secret);
-                let reply = client
-                    .send(
-                        dx_http::Method::Get,
-                        &url,
-                        &[("Authorization", basic.as_str())],
-                        dx_http::Body::Empty,
-                        1 << 20,
-                    )
-                    .map_err(transport("token request"))?;
-                if reply.status != 200 {
-                    return Err(status_error("token request", reply.status));
-                }
-                let json: serde_json::Value = serde_json::from_slice(&reply.body)
-                    .map_err(|source| RegistryError::MalformedToken { source })?;
-                let token = ["token", "access_token"]
-                    .iter()
-                    .find_map(|key| {
-                        json.get(*key)
-                            .and_then(serde_json::Value::as_str)
-                            .filter(|token| !token.is_empty())
-                    })
-                    .ok_or(RegistryError::NoToken)?;
-                format!("Bearer {token}")
-            }
-        };
-        Ok(Self {
-            client,
-            target,
-            authorization: Some(authorization),
-        })
-    }
-
-    fn url(&self, path: &str) -> String {
-        format!(
-            "{}/v2/{}/{path}",
-            self.target.endpoint.origin, self.target.name
-        )
-    }
-
-    fn auth(&self) -> Vec<(&str, &str)> {
-        self.authorization
-            .iter()
-            .map(|value| ("Authorization", value.as_str()))
-            .collect()
-    }
-
-    fn upload_url(&self, location: &str, digest: &str) -> Result<String, RegistryError> {
-        let origin = &self.target.endpoint.origin;
-        let mut url = if location.starts_with("https://") || location.starts_with("http://") {
-            location.to_owned()
-        } else if let Some(rest) = location.strip_prefix("//") {
-            format!("{}://{rest}", self.target.endpoint.scheme())
-        } else if location.starts_with('/') {
-            format!("{origin}{location}")
-        } else {
-            return Err(RegistryError::RelativeLocation);
-        };
-        if let Some(hash) = url.find('#') {
-            url.truncate(hash);
-        }
-        url.push(if url.contains('?') { '&' } else { '?' });
-        url.push_str(&format!("digest={}", query_escape(digest)));
-        Ok(url)
-    }
-
-    fn push_blob(&self, layout: &Path, digest: &str) -> Result<(), RegistryError> {
-        let path = blob_path(layout, digest)?;
-        let head = self
-            .client
-            .send(
-                dx_http::Method::Head,
-                &self.url(&format!("blobs/{digest}")),
-                &self.auth(),
-                dx_http::Body::Empty,
-                0,
-            )
-            .map_err(transport("blob check"))?;
-        if head.status == 200 {
-            return Ok(());
-        }
-        let start = self
-            .client
-            .send(
-                dx_http::Method::Post,
-                &self.url("blobs/uploads/"),
-                &self.auth(),
-                dx_http::Body::Empty,
-                0,
-            )
-            .map_err(transport("blob upload start"))?;
-        if start.status != 202 {
-            return Err(status_error("blob upload start", start.status));
-        }
-        let location = start.header("location").ok_or(RegistryError::NoLocation)?;
-        let url = self.upload_url(location, digest)?;
-        let origin = origin_of(&url).ok_or(RegistryError::NonHttpLocation)?;
-        let same_origin = origin == self.target.endpoint.origin;
-        if !same_origin && !origin.starts_with(&format!("{}://", self.target.endpoint.scheme())) {
-            return Err(RegistryError::WeakerScheme);
-        }
-        let file = File::open(&path).map_err(|source| RegistryError::BlobOpen {
-            digest: digest.to_owned(),
-            source,
-        })?;
-        let length = file
-            .metadata()
-            .map_err(|source| RegistryError::BlobStat {
-                digest: digest.to_owned(),
-                source,
-            })?
-            .len();
-        let length_owned = length.to_string();
-        let mut headers = vec![
-            ("Content-Type", "application/octet-stream"),
-            ("Content-Length", length_owned.as_str()),
-        ];
-        if same_origin {
-            headers.extend(self.auth());
-        }
-        let done = self
-            .client
-            .send(
-                dx_http::Method::Put,
-                &url,
-                &headers,
-                dx_http::Body::File(file),
-                0,
-            )
-            .map_err(transport("blob upload"))?;
-        let status = done.status;
-        if status != 201 {
-            return Err(status_error(format!("blob upload of {digest}"), status));
-        }
-        Ok(())
-    }
-
-    fn push_manifest(
-        &self,
-        tag: &str,
-        digest: &str,
-        media_type: &str,
-        bytes: &[u8],
-    ) -> Result<(), RegistryError> {
-        let mut headers = self.auth();
-        headers.push(("Content-Type", media_type));
-        let done = self
-            .client
-            .send(
-                dx_http::Method::Put,
-                &self.url(&format!("manifests/{tag}")),
-                &headers,
-                dx_http::Body::Bytes(bytes),
-                0,
-            )
-            .map_err(transport("manifest upload"))?;
-        if done.status != 201 {
-            return Err(status_error("manifest upload", done.status));
-        }
-        if let Some(pushed) = done.header("docker-content-digest")
-            && pushed.trim() != digest
-        {
-            return Err(RegistryError::DigestMismatch {
-                pushed: pushed.trim().to_owned(),
-                staged: digest.to_owned(),
-            });
-        }
-        Ok(())
-    }
-}
-
 fn valid_tag(tag: &str) -> bool {
     !tag.is_empty()
         && tag.len() <= 128
@@ -677,13 +684,6 @@ fn valid_tag(tag: &str) -> bool {
         && tag
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-'))
-}
-
-struct StagedManifest {
-    digest: String,
-    media_type: String,
-    bytes: Vec<u8>,
-    blobs: Vec<String>,
 }
 
 fn read_json(

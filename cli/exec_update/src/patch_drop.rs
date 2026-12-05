@@ -15,10 +15,6 @@ pub(crate) struct PatchDrops {
     patched: BTreeSet<(String, String)>,
 }
 
-fn key(candidate: &Candidate) -> (String, String) {
-    (candidate.set.clone(), candidate.package.clone())
-}
-
 impl PatchDrops {
     pub(crate) fn drop_fixed(&self, root: &Path, candidate: &Candidate) -> Result<(), DxError> {
         for patch in self.fixed.get(&key(candidate)).into_iter().flatten() {
@@ -52,6 +48,10 @@ impl PatchDrops {
     pub(crate) fn urgent(&self, candidate: &Candidate) -> bool {
         self.fixed.contains_key(&key(candidate))
     }
+}
+
+fn key(candidate: &Candidate) -> (String, String) {
+    (candidate.set.clone(), candidate.package.clone())
 }
 
 fn edit(

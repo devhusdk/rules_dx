@@ -8,10 +8,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process;
 
-pub(crate) fn temp_dir(prefix: &str) -> tempfile::TempDir {
-    dx_test_scratch::scratch(&format!("dx-exec-update-test-{prefix}-")).unwrap()
-}
-
 pub(crate) struct NoQuery;
 
 impl QueryRunner for NoQuery {
@@ -91,14 +87,6 @@ impl TestEnv {
     }
 }
 
-pub(crate) fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
-    if invocation.command == Command::Update {
-        crate::execute_update(invocation, env, &dispatch)
-    } else {
-        1
-    }
-}
-
 pub(crate) struct Released {
     pub code: i32,
     pub json: &'static str,
@@ -122,5 +110,17 @@ impl Runner for Released {
             fs::write(&argv[at + 1], self.json)?;
         }
         Ok(ChildStatus::exited(self.code))
+    }
+}
+
+pub(crate) fn temp_dir(prefix: &str) -> tempfile::TempDir {
+    dx_test_scratch::scratch(&format!("dx-exec-update-test-{prefix}-")).unwrap()
+}
+
+pub(crate) fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
+    if invocation.command == Command::Update {
+        crate::execute_update(invocation, env, &dispatch)
+    } else {
+        1
     }
 }

@@ -31,6 +31,73 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+#[derive(Default)]
+struct Outcomes {
+    attempted: Vec<SetOutcome>,
+    details: BTreeMap<String, SetDetail>,
+}
+
+type GuardedFile = (String, Option<PathBuf>, Option<Vec<u8>>);
+
+struct CheckGuard {
+    files: Vec<GuardedFile>,
+}
+
+impl CheckGuard {
+    fn restore(self, workspace: &Path) -> Option<Vec<String>> {
+        let mut wrote = Vec::new();
+        for (rel, stored, before) in self.files {
+            let Some(stored_next) = stored else {
+                continue;
+            };
+            let now = workspace::resolve_target_in_workspace(workspace, &rel);
+            if now.as_ref().ok() != Some(&stored_next) {
+                let link = workspace.join(&rel);
+                if fs::symlink_metadata(&link)
+                    .is_ok_and(|metadata| metadata.file_type().is_symlink())
+                    && let Err(error) = fs::remove_file(&link)
+                {
+                    tracing::warn!(%error, path = %link.display(), "cannot remove the escaping link");
+                }
+                if let Some(ref bytes) = before
+                    && let Err(error) = dx_atomic_fs::write_atomic(&stored_next, bytes)
+                {
+                    tracing::warn!(%error, path = %stored_next.display(), "cannot restore the checked file");
+                }
+                wrote.push(rel);
+                continue;
+            }
+            if fs::read(&stored_next).ok() == before {
+                continue;
+            }
+            if let Err(error) = match before {
+                Some(ref bytes) => dx_atomic_fs::write_atomic(&stored_next, bytes),
+                None => fs::remove_file(&stored_next),
+            } {
+                tracing::warn!(%error, path = %stored_next.display(), "cannot restore the checked file");
+            }
+            wrote.push(rel);
+        }
+        (!wrote.is_empty()).then_some(wrote)
+    }
+
+    fn take(workspace: &Path, set: &ResolvedSet) -> Self {
+        let mut paths: Vec<&String> = set.manifests.iter().chain(set.locks.iter()).collect();
+        paths.sort();
+        paths.dedup();
+        Self {
+            files: paths
+                .into_iter()
+                .map(|rel| {
+                    let resolved = workspace::resolve_target_in_workspace(workspace, rel).ok();
+                    let before = resolved.as_ref().and_then(|path| fs::read(path).ok());
+                    (rel.clone(), resolved, before)
+                })
+                .collect(),
+        }
+    }
+}
+
 pub(super) fn execute_configured(
     invocation: &Invocation,
     env: Env<'_>,
@@ -126,12 +193,6 @@ pub(super) fn execute_configured(
         refresh_failure: refresh_failure
             .map(|error| format!("{} not refreshed: {error}", root_lock::ROOT_LOCK)),
     })
-}
-
-#[derive(Default)]
-struct Outcomes {
-    attempted: Vec<SetOutcome>,
-    details: BTreeMap<String, SetDetail>,
 }
 
 fn stop_of(gate: &mut SlotGate<'_>, code: i32) -> Stop {
@@ -539,67 +600,6 @@ fn run_staged(
         },
     }
     Ok(())
-}
-
-type GuardedFile = (String, Option<PathBuf>, Option<Vec<u8>>);
-
-struct CheckGuard {
-    files: Vec<GuardedFile>,
-}
-
-impl CheckGuard {
-    fn restore(self, workspace: &Path) -> Option<Vec<String>> {
-        let mut wrote = Vec::new();
-        for (rel, stored, before) in self.files {
-            let Some(stored_next) = stored else {
-                continue;
-            };
-            let now = workspace::resolve_target_in_workspace(workspace, &rel);
-            if now.as_ref().ok() != Some(&stored_next) {
-                let link = workspace.join(&rel);
-                if fs::symlink_metadata(&link)
-                    .is_ok_and(|metadata| metadata.file_type().is_symlink())
-                    && let Err(error) = fs::remove_file(&link)
-                {
-                    tracing::warn!(%error, path = %link.display(), "cannot remove the escaping link");
-                }
-                if let Some(ref bytes) = before
-                    && let Err(error) = dx_atomic_fs::write_atomic(&stored_next, bytes)
-                {
-                    tracing::warn!(%error, path = %stored_next.display(), "cannot restore the checked file");
-                }
-                wrote.push(rel);
-                continue;
-            }
-            if fs::read(&stored_next).ok() == before {
-                continue;
-            }
-            if let Err(error) = match before {
-                Some(ref bytes) => dx_atomic_fs::write_atomic(&stored_next, bytes),
-                None => fs::remove_file(&stored_next),
-            } {
-                tracing::warn!(%error, path = %stored_next.display(), "cannot restore the checked file");
-            }
-            wrote.push(rel);
-        }
-        (!wrote.is_empty()).then_some(wrote)
-    }
-
-    fn take(workspace: &Path, set: &ResolvedSet) -> Self {
-        let mut paths: Vec<&String> = set.manifests.iter().chain(set.locks.iter()).collect();
-        paths.sort();
-        paths.dedup();
-        Self {
-            files: paths
-                .into_iter()
-                .map(|rel| {
-                    let resolved = workspace::resolve_target_in_workspace(workspace, rel).ok();
-                    let before = resolved.as_ref().and_then(|path| fs::read(path).ok());
-                    (rel.clone(), resolved, before)
-                })
-                .collect(),
-        }
-    }
 }
 
 fn display_summary(resolved: &[ResolvedTarget], mode: RunMode) -> String {

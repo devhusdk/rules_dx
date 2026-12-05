@@ -26,6 +26,25 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 
+const EDIT_VERB: dep_edit::EditVerb = dep_edit::EditVerb {
+    command: "update",
+    noun: "widen",
+    notice_code: CODE_UPDATE_WIDENED,
+    failure_code: CODE_UPDATE_WIDEN_FAILED,
+    noop_note: "pinned module lock; no-op success",
+};
+
+enum WidenFailure {
+    Failed(DxError),
+    Missing(String),
+}
+
+impl From<DxError> for WidenFailure {
+    fn from(error: DxError) -> Self {
+        Self::Failed(error)
+    }
+}
+
 pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i32 {
     debug_assert!(
         invocation.edits_version(),
@@ -255,14 +274,6 @@ fn build_request(
     Ok(request_inner)
 }
 
-const EDIT_VERB: dep_edit::EditVerb = dep_edit::EditVerb {
-    command: "update",
-    noun: "widen",
-    notice_code: CODE_UPDATE_WIDENED,
-    failure_code: CODE_UPDATE_WIDEN_FAILED,
-    noop_note: "pinned module lock; no-op success",
-};
-
 fn configured_request(
     invocation: &Invocation,
     out: &mut dyn Write,
@@ -417,17 +428,6 @@ fn widen_targets(request: &UpdateRequest, workspace: &Path) -> Result<Vec<String
             &error,
         )
     })
-}
-
-enum WidenFailure {
-    Missing(String),
-    Failed(DxError),
-}
-
-impl From<DxError> for WidenFailure {
-    fn from(error: DxError) -> Self {
-        Self::Failed(error)
-    }
 }
 
 fn plan_widens(

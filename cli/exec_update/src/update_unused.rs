@@ -614,24 +614,6 @@ mod tests {
     use std::io;
     use std::sync::Mutex;
 
-    fn manifest_of(ecosystem: Ecosystem) -> &'static str {
-        ecosystem.manifest_name()
-    }
-
-    fn target(set: &str, ecosystem: Ecosystem, manifest: &str) -> ResolvedTarget {
-        ResolvedTarget {
-            set: ResolvedSet::of(&DependencySet {
-                name: set.to_owned(),
-                ecosystem,
-                manifests: vec![manifest.to_owned()],
-                locks: Vec::new(),
-                scopes: Vec::new(),
-                repository: None,
-            }),
-            request: Selection::Full,
-        }
-    }
-
     struct NoQuery;
 
     impl QueryRunner for NoQuery {
@@ -643,14 +625,6 @@ mod tests {
     struct Labels<'input>(&'input str);
 
     struct HubAndUser<'input>(&'input str, &'input str);
-
-    fn at_hub(ecosystem: &str, text: &str) -> String {
-        let hub = dx_families::hub(ecosystem)
-            .unwrap_or_else(|| panic!("setup.hubs entry {ecosystem}"))
-            .hub
-            .as_str();
-        text.replace("{hub}", hub)
-    }
 
     impl QueryRunner for HubAndUser<'_> {
         fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
@@ -671,6 +645,49 @@ mod tests {
                 stderr: Vec::new(),
             })
         }
+    }
+
+    struct Recorded(Mutex<Vec<String>>, &'static str);
+
+    impl QueryRunner for Recorded {
+        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+            for arg in argv {
+                if let Some(file) = arg.strip_prefix("--query_file=") {
+                    let text = fs::read_to_string(file)?;
+                    self.0
+                        .lock()
+                        .map_err(|poisoned| io::Error::other(poisoned.to_string()))?
+                        .push(text);
+                }
+            }
+            Labels(self.1).run_query(argv, cwd)
+        }
+    }
+
+    fn manifest_of(ecosystem: Ecosystem) -> &'static str {
+        ecosystem.manifest_name()
+    }
+
+    fn target(set: &str, ecosystem: Ecosystem, manifest: &str) -> ResolvedTarget {
+        ResolvedTarget {
+            set: ResolvedSet::of(&DependencySet {
+                name: set.to_owned(),
+                ecosystem,
+                manifests: vec![manifest.to_owned()],
+                locks: Vec::new(),
+                scopes: Vec::new(),
+                repository: None,
+            }),
+            request: Selection::Full,
+        }
+    }
+
+    fn at_hub(ecosystem: &str, text: &str) -> String {
+        let hub = dx_families::hub(ecosystem)
+            .unwrap_or_else(|| panic!("setup.hubs entry {ecosystem}"))
+            .hub
+            .as_str();
+        text.replace("{hub}", hub)
     }
 
     fn cargo_set(root: &Path, manifest: &str) -> Vec<ResolvedTarget> {
@@ -700,23 +717,6 @@ mod tests {
         resolved[0].set.repository = Some("dx_crates".to_owned());
         resolved[0].set.locks = vec![format!("rs/{}", Ecosystem::Cargo.lockfile())];
         resolved
-    }
-
-    struct Recorded(Mutex<Vec<String>>, &'static str);
-
-    impl QueryRunner for Recorded {
-        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-            for arg in argv {
-                if let Some(file) = arg.strip_prefix("--query_file=") {
-                    let text = fs::read_to_string(file)?;
-                    self.0
-                        .lock()
-                        .map_err(|poisoned| io::Error::other(poisoned.to_string()))?
-                        .push(text);
-                }
-            }
-            Labels(self.1).run_query(argv, cwd)
-        }
     }
 
     #[test]

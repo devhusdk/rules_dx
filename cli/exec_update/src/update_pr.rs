@@ -43,6 +43,17 @@ pub(crate) const CODE_UPDATE_PR_LOOKUP: &str = "update_pr_lookup_failed";
 pub(super) const BOT_NAME: &str = "github-actions[bot]";
 pub(super) const BOT_EMAIL: &str = "41898282+github-actions[bot]@users.noreply.github.com";
 
+const DEFAULT_MIN_AGE: u32 = 7;
+
+const DEFAULT_MAX_PRS: usize = 5;
+
+const NETWORK_TIMEOUT: Duration = Duration::from_secs(600);
+pub(super) const WORKFLOW_SKIP: &str = "skipped: token cannot push workflow files";
+
+pub(super) const ACTIONS_PR_REFUSAL: &str = "not permitted to create or approve pull requests";
+
+const AUTO_MERGE_HINT: &str = "turn on Allow auto-merge or pass --automerge=none";
+
 pub(crate) struct Tools {
     pub forge: Box<dyn Forge>,
     pub git: PathBuf,
@@ -58,9 +69,6 @@ impl Tools {
     }
 }
 
-const DEFAULT_MIN_AGE: u32 = 7;
-const DEFAULT_MAX_PRS: usize = 5;
-
 struct Rules {
     automerge: Option<Level>,
     max_prs: usize,
@@ -72,6 +80,59 @@ type Step<'input> = dyn FnMut(&[String]) -> Result<(), DxError> + 'input;
 struct Outcome {
     branch: String,
     result: Result<String, DxError>,
+}
+
+struct Advisories<'input> {
+    ecosystems: &'input BTreeMap<String, Ecosystem>,
+    errors: Vec<LookupError>,
+    loaded: BTreeMap<&'static str, Vec<Advisory>>,
+    today: String,
+    workspace: &'input Path,
+}
+
+impl Advisories<'_> {
+    fn fixed(&mut self, candidate: &Candidate) -> bool {
+        let Some(family) = self
+            .ecosystems
+            .get(&candidate.set)
+            .and_then(|ecosystem| ecosystem.advisory_family())
+        else {
+            return false;
+        };
+        let advisories = self.loaded.entry(family).or_insert_with(|| {
+            let base = advisory::source_base();
+            dx_exec_audit::load_advisories(
+                self.workspace,
+                family,
+                &candidate.set,
+                &self.today,
+                false,
+                base.as_deref(),
+            )
+            .unwrap_or_else(|error| {
+                self.errors.push(LookupError {
+                    set: candidate.set.clone(),
+                    package: candidate.package.clone(),
+                    reason: error.to_string(),
+                });
+                Vec::new()
+            })
+        });
+        vuln::fixes_advisory(
+            advisories,
+            &candidate.package,
+            &candidate.current,
+            &candidate.latest,
+        )
+    }
+}
+
+struct Target<'input> {
+    base: &'input str,
+    existing: Option<u64>,
+    locks: &'input [String],
+    rules: &'input Rules,
+    sha: &'input str,
 }
 
 pub(crate) fn execute_update_pr(
@@ -204,51 +265,6 @@ fn run(
         }
     };
     report_outcomes(out, err, &outcomes, &found.errors, json)
-}
-
-struct Advisories<'input> {
-    ecosystems: &'input BTreeMap<String, Ecosystem>,
-    errors: Vec<LookupError>,
-    loaded: BTreeMap<&'static str, Vec<Advisory>>,
-    today: String,
-    workspace: &'input Path,
-}
-
-impl Advisories<'_> {
-    fn fixed(&mut self, candidate: &Candidate) -> bool {
-        let Some(family) = self
-            .ecosystems
-            .get(&candidate.set)
-            .and_then(|ecosystem| ecosystem.advisory_family())
-        else {
-            return false;
-        };
-        let advisories = self.loaded.entry(family).or_insert_with(|| {
-            let base = advisory::source_base();
-            dx_exec_audit::load_advisories(
-                self.workspace,
-                family,
-                &candidate.set,
-                &self.today,
-                false,
-                base.as_deref(),
-            )
-            .unwrap_or_else(|error| {
-                self.errors.push(LookupError {
-                    set: candidate.set.clone(),
-                    package: candidate.package.clone(),
-                    reason: error.to_string(),
-                });
-                Vec::new()
-            })
-        });
-        vuln::fixes_advisory(
-            advisories,
-            &candidate.package,
-            &candidate.current,
-            &candidate.latest,
-        )
-    }
 }
 
 fn step_failure(words: &[String], code: i32, step_err: &[u8], step_out: &[u8]) -> DxError {
@@ -434,7 +450,6 @@ pub(super) fn tail(text: &str) -> String {
         .unwrap_or_default()
         .to_owned()
 }
-
 fn emit(out: &mut dyn Write, outcomes: &[Outcome], json: bool, exit: i32) -> Result<(), i32> {
     if outcomes.is_empty() && !json {
         return check_stdout_write(writeln!(out, "nothing is outdated"));
@@ -481,8 +496,6 @@ fn emit(out: &mut dyn Write, outcomes: &[Outcome], json: bool, exit: i32) -> Res
     Ok(())
 }
 
-const NETWORK_TIMEOUT: Duration = Duration::from_secs(600);
-
 pub(super) fn program(program: &Path, root: &Path, args: &[&str]) -> Result<String, DxError> {
     let label = format!("{} {}", program.display(), args.join(" "));
     capture::run_checked_with(
@@ -503,11 +516,6 @@ pub(super) fn program(program: &Path, root: &Path, args: &[&str]) -> Result<Stri
         | RunError::OutputTooLarge { .. }) => DxError::infra(format!("{label}: {other}")),
     })
 }
-
-pub(super) const WORKFLOW_SKIP: &str = "skipped: token cannot push workflow files";
-
-pub(super) const ACTIONS_PR_REFUSAL: &str = "not permitted to create or approve pull requests";
-const AUTO_MERGE_HINT: &str = "turn on Allow auto-merge or pass --automerge=none";
 
 pub(super) fn enable_auto_merge(forge: &dyn Forge, number: u64) -> String {
     match forge.set_auto_merge(number, true) {
@@ -642,14 +650,6 @@ fn publish(
         });
     }
     Ok(outcomes)
-}
-
-struct Target<'input> {
-    base: &'input str,
-    existing: Option<u64>,
-    locks: &'input [String],
-    rules: &'input Rules,
-    sha: &'input str,
 }
 
 pub(super) fn open_update_prs(tools: &Tools, base: &str) -> Result<Vec<(u64, String)>, DxError> {
@@ -830,10 +830,6 @@ mod tests {
     use std::fs::OpenOptions;
     use std::fs::Permissions;
 
-    fn manifest_of(ecosystem: Ecosystem) -> &'static str {
-        ecosystem.manifest_name()
-    }
-
     struct Recorder {
         fail: Option<(String, String)>,
         listing: serde_json::Value,
@@ -925,6 +921,10 @@ mod tests {
         origin: PathBuf,
         tools: Tools,
         work: PathBuf,
+    }
+
+    fn manifest_of(ecosystem: Ecosystem) -> &'static str {
+        ecosystem.manifest_name()
     }
 
     fn fixture(list_output: &str) -> Fixture {

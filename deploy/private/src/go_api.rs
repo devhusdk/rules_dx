@@ -89,6 +89,10 @@ impl fmt::Display for GoApiError {
 }
 
 impl Error for GoApiError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Apidiff { ref source } | Self::Git { ref source } => Some(source),
@@ -108,10 +112,6 @@ impl Error for GoApiError {
             } => None,
             Self::ProxyMissing { url: ref _url } => None,
         }
-    }
-
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
     }
 }
 

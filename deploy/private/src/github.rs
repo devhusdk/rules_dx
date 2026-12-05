@@ -23,23 +23,49 @@ use std::io::{self, Write as _};
 use std::path;
 use std::path::{Path, PathBuf};
 
+const SIGNER_WORKFLOW: &str = "devhusdk/rules_dx/.github/workflows/reusable-release.yml";
+
+pub(crate) const GITHUB_GATE: OwnerGate = OwnerGate {
+    tool: "github_deploy",
+    action: "publish",
+    credentials: &[],
+    approved: "GITHUB_PUBLISH_APPROVED",
+};
+
+const GH_CHILD_ENV_EXTRA: &[&str] = &[
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_ENTERPRISE_TOKEN",
+    "GITHUB_ENTERPRISE_TOKEN",
+    "GH_HOST",
+    "GH_REPO",
+    "GH_CONFIG_DIR",
+    "GH_PROMPT_DISABLED",
+    "XDG_CONFIG_HOME",
+    "XDG_RUNTIME_DIR",
+    "DBUS_SESSION_BUS_ADDRESS",
+];
+
+const PREVIOUS_RELEASE_JQ: &str =
+    r#""tag\t\(.tagName)", (.assets[] | "asset\t\(.name)\t\(.size)")"#;
+
 #[derive(Debug)]
 pub(crate) enum GithubError {
-    Unresolved(String),
-    CrateVersion(crates::CratesError),
-    NoFileName(PathBuf),
-    UnknownRegistry(String),
-    Git(RunError),
-    NoTagAtHead,
-    Gh(RunError),
-    GhFailed(String),
     AssetSize {
         name: String,
         source: num::ParseIntError,
     },
-    UnexpectedGhOutput(String),
+    CrateVersion(crates::CratesError),
+    Gh(RunError),
+    GhFailed(String),
+    Git(RunError),
+    NoFileName(PathBuf),
     NoRelease,
+    NoTagAtHead,
     Notes(PathIoError),
+    UnexpectedGhOutput(String),
+    UnknownRegistry(String),
+    Unresolved(String),
 }
 
 impl fmt::Display for GithubError {
@@ -86,9 +112,9 @@ impl error::Error for GithubError {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Notes {
-    None,
     Commits(Vec<String>),
     File(String),
+    None,
 }
 
 impl Notes {
@@ -104,20 +130,41 @@ impl Notes {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Attestation {
+    #[serde(default)]
+    pub(crate) attach: bool,
+    #[serde(default)]
+    pub(crate) crate_name: String,
     pub(crate) registry: String,
     pub(crate) rlocs: Vec<String>,
     #[serde(default)]
-    pub(crate) crate_name: String,
-    #[serde(default)]
     pub(crate) version: String,
-    #[serde(default)]
-    pub(crate) attach: bool,
 }
 
 struct AttachedCrate {
+    files: Vec<PathBuf>,
     name: String,
     version: String,
-    files: Vec<PathBuf>,
+}
+
+pub(crate) struct ReleaseBody<'src> {
+    pub(crate) attestations: &'src [Attestation],
+    pub(crate) gh_rloc: &'src str,
+    pub(crate) notes: &'src Notes,
+}
+
+pub(crate) struct GoApi<'src> {
+    pub(crate) apidiff_rloc: &'src str,
+    pub(crate) baseline: &'src str,
+    pub(crate) go_rloc: &'src str,
+    pub(crate) mode: &'src str,
+    pub(crate) modules: &'src [String],
+}
+
+pub(crate) struct Signing<'src> {
+    pub(crate) cosign_rloc: &'src str,
+    pub(crate) cosign_sha256: &'src str,
+    pub(crate) cosign_version: &'src str,
+    pub(crate) mode: &'src str,
 }
 
 fn attached_crate_lines(crates: &[AttachedCrate]) -> Vec<String> {
@@ -188,8 +235,6 @@ fn attested_names(
     Ok(names)
 }
 
-const SIGNER_WORKFLOW: &str = "devhusdk/rules_dx/.github/workflows/reusable-release.yml";
-
 pub(crate) fn attestation_section(repo: &str, names: &[String]) -> String {
     let mut text = String::from("## Attestations\n\n```sh\n");
     for name in names {
@@ -214,12 +259,6 @@ fn with_attestations(notes: Option<String>, section: Option<&str>) -> Option<Str
             }
         }
     }
-}
-
-pub(crate) struct ReleaseBody<'src> {
-    pub(crate) notes: &'src Notes,
-    pub(crate) attestations: &'src [Attestation],
-    pub(crate) gh_rloc: &'src str,
 }
 
 #[cfg(test)]
@@ -397,30 +436,6 @@ pub(crate) fn github_build_staging_with_notes(
     Ok(staging)
 }
 
-pub(crate) const GITHUB_GATE: OwnerGate = OwnerGate {
-    tool: "github_deploy",
-    action: "publish",
-    credentials: &[],
-    approved: "GITHUB_PUBLISH_APPROVED",
-};
-
-const GH_CHILD_ENV_EXTRA: &[&str] = &[
-    "GH_TOKEN",
-    "GITHUB_TOKEN",
-    "GH_ENTERPRISE_TOKEN",
-    "GITHUB_ENTERPRISE_TOKEN",
-    "GH_HOST",
-    "GH_REPO",
-    "GH_CONFIG_DIR",
-    "GH_PROMPT_DISABLED",
-    "XDG_CONFIG_HOME",
-    "XDG_RUNTIME_DIR",
-    "DBUS_SESSION_BUS_ADDRESS",
-];
-
-const PREVIOUS_RELEASE_JQ: &str =
-    r#""tag\t\(.tagName)", (.assets[] | "asset\t\(.name)\t\(.size)")"#;
-
 fn previous_release(
     gh: &Path,
     workspace: Option<ffi::OsString>,
@@ -544,21 +559,6 @@ pub(crate) fn github_main_with_notes(
         &signing,
         argv,
     )
-}
-
-pub(crate) struct GoApi<'src> {
-    pub(crate) mode: &'src str,
-    pub(crate) baseline: &'src str,
-    pub(crate) apidiff_rloc: &'src str,
-    pub(crate) go_rloc: &'src str,
-    pub(crate) modules: &'src [String],
-}
-
-pub(crate) struct Signing<'src> {
-    pub(crate) mode: &'src str,
-    pub(crate) cosign_rloc: &'src str,
-    pub(crate) cosign_version: &'src str,
-    pub(crate) cosign_sha256: &'src str,
 }
 
 pub(crate) fn github_main_checked(

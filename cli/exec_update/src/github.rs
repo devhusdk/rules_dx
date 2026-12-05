@@ -6,6 +6,10 @@ use std::path::Path;
 const PAGE: usize = 100;
 const MAX_PAGES: usize = 10;
 
+const ENABLE_AUTO_MERGE: &str = "mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH}) { clientMutationId } }";
+
+const DISABLE_AUTO_MERGE: &str = "mutation($id: ID!) { disablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }";
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct OpenPr {
     pub cross_repository: bool,
@@ -30,7 +34,6 @@ pub(super) trait Forge {
 pub(super) struct GitHub {
     api: Api,
 }
-
 impl GitHub {
     fn call(
         &self,
@@ -85,9 +88,6 @@ impl GitHub {
             .map_err(|error| DxError::failure(error.to_string()))
     }
 }
-
-const ENABLE_AUTO_MERGE: &str = "mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH}) { clientMutationId } }";
-const DISABLE_AUTO_MERGE: &str = "mutation($id: ID!) { disablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }";
 
 impl Forge for GitHub {
     fn close(&self, number: u64, head: &str, comment: &str) -> Result<(), DxError> {

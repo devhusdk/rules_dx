@@ -387,6 +387,11 @@ mod tests {
 
     const CHART: &str = "apiVersion: v2\nname: demo\nversion: \"1.2.3\" # release\n";
 
+    struct Fixture {
+        dir: tempfile::TempDir,
+        files: Vec<HelmFile>,
+    }
+
     #[test]
     fn identity_reads_name_and_version() {
         assert_eq!(
@@ -412,11 +417,6 @@ mod tests {
         );
         dx_testing::executable_script(&path, &script);
         path
-    }
-
-    struct Fixture {
-        dir: tempfile::TempDir,
-        files: Vec<HelmFile>,
     }
 
     fn fixture(chart: &str) -> Fixture {

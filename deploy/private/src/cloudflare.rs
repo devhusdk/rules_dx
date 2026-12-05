@@ -36,51 +36,50 @@ const PASSTHROUGH_ENV: [&str; 11] = [
     "LC_ALL",
 ];
 
+const CLOUDFLARE_GATE: OwnerGate = OwnerGate {
+    tool: "cloudflare_pages_deploy",
+    action: "upload",
+    credentials: &["CLOUDFLARE_API_TOKEN"],
+    approved: "CLOUDFLARE_PUBLISH_APPROVED",
+};
+
 pub(crate) struct PagesLaunch<'src> {
-    pub(crate) deploy_name: &'src str,
     pub(crate) account_id: &'src str,
-    pub(crate) project: &'src str,
     pub(crate) branch: &'src str,
+    pub(crate) deploy_name: &'src str,
     pub(crate) production_branch: &'src str,
+    pub(crate) project: &'src str,
     pub(crate) site_rloc: &'src str,
     pub(crate) wrangler_rloc: &'src str,
 }
 
 pub(crate) struct PagesEnv {
-    pub(crate) token: String,
     pub(crate) account_id: Option<String>,
-    pub(crate) passthrough: Vec<(String, String)>,
     pub(crate) build_mode: String,
+    pub(crate) passthrough: Vec<(String, String)>,
+    pub(crate) token: String,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct PagesFile {
     pub(crate) path: String,
-    pub(crate) source: PathBuf,
     pub(crate) size: u64,
+    pub(crate) source: PathBuf,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct PagesDeployment {
+    pub(crate) environment: String,
     pub(crate) id: String,
     pub(crate) url: String,
-    pub(crate) environment: String,
 }
 
 #[derive(Debug)]
 pub(crate) enum PagesError {
-    Identity(String),
     AccountMismatch,
-    NotUtf8 {
-        dir: PathBuf,
-        name: String,
-    },
-    UnsafePath {
-        rel: String,
-        control: bool,
-    },
-    List(PathIoError),
-    Stat {
+    BadId,
+    BadUrl,
+    BrokenSymlink {
         rel: String,
         source: Error,
     },
@@ -88,10 +87,38 @@ pub(crate) enum PagesError {
         rel: String,
         what: &'static str,
     },
+    Identity(String),
+    List(PathIoError),
+    MalformedOutput(serde_json::Error),
+    NoIndex {
+        root: PathBuf,
+    },
+    NoRecord,
+    NotUtf8 {
+        dir: PathBuf,
+        name: String,
+    },
+    SiteEmpty {
+        root: PathBuf,
+    },
+    SiteMissing {
+        root: PathBuf,
+        source: Error,
+    },
+    SiteNotDir {
+        root: PathBuf,
+    },
     Skipped {
         rel: String,
     },
-    BrokenSymlink {
+    Special {
+        rel: String,
+    },
+    Stage {
+        rel: String,
+        source: Error,
+    },
+    Stat {
         rel: String,
         source: Error,
     },
@@ -102,39 +129,19 @@ pub(crate) enum PagesError {
         rel: String,
         bytes: u64,
     },
-    Special {
-        rel: String,
-    },
     TooManyFiles,
-    SiteMissing {
-        root: PathBuf,
-        source: Error,
-    },
-    SiteNotDir {
-        root: PathBuf,
-    },
-    SiteEmpty {
-        root: PathBuf,
-    },
-    NoIndex {
-        root: PathBuf,
-    },
-    Stage {
+    UnsafePath {
         rel: String,
-        source: Error,
-    },
-    MalformedOutput(serde_json::Error),
-    NoRecord,
-    BadId,
-    BadUrl,
-    WrongProject {
-        reported: String,
-        project: String,
+        control: bool,
     },
     WrongEnvironment {
         id: String,
         reported: String,
         expected: String,
+    },
+    WrongProject {
+        reported: String,
+        project: String,
     },
 }
 
@@ -630,13 +637,6 @@ fn pages_check_run(
     )
 }
 
-const CLOUDFLARE_GATE: OwnerGate = OwnerGate {
-    tool: "cloudflare_pages_deploy",
-    action: "upload",
-    credentials: &["CLOUDFLARE_API_TOKEN"],
-    approved: "CLOUDFLARE_PUBLISH_APPROVED",
-};
-
 fn pages_deploy_with(
     launch: &PagesLaunch<'_>,
     site: &Path,
@@ -915,6 +915,30 @@ mod tests {
     const ACCOUNT: &str = "0123456789abcdef0123456789abcdef";
     const TOKEN: &str = "cf-secret-token-123";
 
+    const RECORD_AND_SUCCEED: &str = r#"
+{
+  echo "argv: $*"
+  echo "cwd: $(pwd)"
+  echo "token: $CLOUDFLARE_API_TOKEN"
+  echo "account: $CLOUDFLARE_ACCOUNT_ID"
+  echo "ci: $CI"
+  echo "metrics: $WRANGLER_SEND_METRICS"
+  echo "home: $HOME"
+  echo "leak: ${AMBIENT_SECRET:-unset}"
+  echo "closure:"
+  walk() { for p in "$1"/* "$1"/.[!.]*; do [ -e "$p" ] || continue; if [ -d "$p" ]; then walk "$p"; else echo "$p"; fi; done; }
+  cd "$3" && walk .
+} > "$RECORD"
+printf '%s\n' '{"type":"wrangler-session","version":1}' > "$WRANGLER_OUTPUT_FILE_PATH"
+printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project\":\"my-site\",\"deployment_id\":\"dep-123\",\"url\":\"https://abc.my-site.pages.dev\",\"environment\":\"$ENVIRONMENT\"}" >> "$WRANGLER_OUTPUT_FILE_PATH"
+"#;
+
+    const SITE: [(&str, &str); 3] = [
+        ("index.html", "<html></html>"),
+        ("assets/data.txt", "data"),
+        ("app/app_bg.wasm", "wasm"),
+    ];
+
     fn launch(branch: &str) -> PagesLaunch<'_> {
         PagesLaunch {
             deploy_name: "pages_demo",
@@ -974,24 +998,6 @@ mod tests {
         path
     }
 
-    const RECORD_AND_SUCCEED: &str = r#"
-{
-  echo "argv: $*"
-  echo "cwd: $(pwd)"
-  echo "token: $CLOUDFLARE_API_TOKEN"
-  echo "account: $CLOUDFLARE_ACCOUNT_ID"
-  echo "ci: $CI"
-  echo "metrics: $WRANGLER_SEND_METRICS"
-  echo "home: $HOME"
-  echo "leak: ${AMBIENT_SECRET:-unset}"
-  echo "closure:"
-  walk() { for p in "$1"/* "$1"/.[!.]*; do [ -e "$p" ] || continue; if [ -d "$p" ]; then walk "$p"; else echo "$p"; fi; done; }
-  cd "$3" && walk .
-} > "$RECORD"
-printf '%s\n' '{"type":"wrangler-session","version":1}' > "$WRANGLER_OUTPUT_FILE_PATH"
-printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project\":\"my-site\",\"deployment_id\":\"dep-123\",\"url\":\"https://abc.my-site.pages.dev\",\"environment\":\"$ENVIRONMENT\"}" >> "$WRANGLER_OUTPUT_FILE_PATH"
-"#;
-
     fn run_capture(
         branch: &str,
         files: &[(&str, &str)],
@@ -1024,12 +1030,6 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
             fs::read_to_string(&record).unwrap_or_default(),
         )
     }
-
-    const SITE: [(&str, &str); 3] = [
-        ("index.html", "<html></html>"),
-        ("assets/data.txt", "data"),
-        ("app/app_bg.wasm", "wasm"),
-    ];
 
     #[test]
     fn preview_deploy_passes_pinned_argv_and_reports_identity() {

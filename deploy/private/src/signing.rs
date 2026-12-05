@@ -227,6 +227,27 @@ impl SignIdentity {
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct ImageSigning {
+    pub(crate) cosign_rloc: String,
+    pub(crate) cosign_sha256: String,
+    pub(crate) cosign_version: String,
+    pub(crate) mode: String,
+    pub(crate) sbom_rloc: String,
+}
+
+impl Default for ImageSigning {
+    fn default() -> Self {
+        Self {
+            mode: "off".to_owned(),
+            cosign_rloc: String::new(),
+            cosign_version: String::new(),
+            cosign_sha256: String::new(),
+            sbom_rloc: String::new(),
+        }
+    }
+}
+
 pub(crate) fn detect_identity(env: &dyn Fn(&str) -> String) -> Option<SignIdentity> {
     if !env("COSIGN_KEY").is_empty() {
         return Some(SignIdentity::Key);
@@ -479,27 +500,6 @@ pub(crate) fn sign_assets(
         bundles.push(bundle);
     }
     Ok(bundles)
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct ImageSigning {
-    pub(crate) cosign_rloc: String,
-    pub(crate) cosign_sha256: String,
-    pub(crate) cosign_version: String,
-    pub(crate) mode: String,
-    pub(crate) sbom_rloc: String,
-}
-
-impl Default for ImageSigning {
-    fn default() -> Self {
-        Self {
-            mode: "off".to_owned(),
-            cosign_rloc: String::new(),
-            cosign_version: String::new(),
-            cosign_sha256: String::new(),
-            sbom_rloc: String::new(),
-        }
-    }
 }
 
 fn with_key(mut argv: Vec<String>, keyed: bool) -> Vec<String> {

@@ -21,68 +21,79 @@ use std::fs::File;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
+pub(crate) const NUGET_GATE: OwnerGate = OwnerGate {
+    tool: "nuget_deploy",
+    action: "push",
+    credentials: &["NUGET_API_TOKEN"],
+    approved: "NUGET_PUBLISH_APPROVED",
+};
+
+const DUPLICATE_NOTICE: &str = "already exists";
+
+const NUGET_ENV_KEY_MIN: (u32, u32) = (7, 6);
+
 #[derive(Debug)]
 pub(crate) enum NugetError {
-    InvalidVersion {
-        text: String,
-        reason: &'static str,
-    },
-    VersionPartTooLarge {
-        text: String,
-        source: num::ParseIntError,
-    },
-    NuspecXml(quick_xml::Error),
-    NuspecText(encoding::EncodingError),
-    NuspecEntity,
-    NuspecMissing(&'static str),
-    NuspecEmpty(&'static str),
-    NuspecDuplicate(&'static str),
-    Open {
-        path: PathBuf,
-        source: io::Error,
-    },
-    NotZip {
-        path: PathBuf,
-        source: io::Error,
-    },
-    NoNuspec(PathBuf),
-    ManyNuspecs {
-        path: PathBuf,
-        names: Vec<String>,
-    },
-    ReadNuspec {
-        name: String,
-        source: io::Error,
-    },
-    NuspecGone {
-        name: String,
-        path: PathBuf,
-    },
-    NuspecUtf8 {
-        name: String,
-        source: string::FromUtf8Error,
+    ApiCheck(ApiCheckError),
+    ApiCheckHome(PathIoError),
+    ApiCheckRun(RunError),
+    IdMismatch {
+        packaged: String,
+        declared: String,
     },
     InNuspec {
         name: String,
         source: Box<Self>,
     },
+    InvalidBaseline(String),
     InvalidId {
         name: String,
         id: String,
     },
-    IdMismatch {
-        packaged: String,
-        declared: String,
+    InvalidVersion {
+        text: String,
+        reason: &'static str,
     },
+    ManyNuspecs {
+        path: PathBuf,
+        names: Vec<String>,
+    },
+    NoNuspec(PathBuf),
+    NotZip {
+        path: PathBuf,
+        source: io::Error,
+    },
+    NuspecDuplicate(&'static str),
+    NuspecEmpty(&'static str),
+    NuspecEntity,
+    NuspecGone {
+        name: String,
+        path: PathBuf,
+    },
+    NuspecMissing(&'static str),
+    NuspecText(encoding::EncodingError),
+    NuspecUtf8 {
+        name: String,
+        source: string::FromUtf8Error,
+    },
+    NuspecXml(quick_xml::Error),
+    Open {
+        path: PathBuf,
+        source: io::Error,
+    },
+    ReadNuspec {
+        name: String,
+        source: io::Error,
+    },
+    TempDir(io::Error),
     VersionMismatch {
         packaged: String,
         declared: String,
     },
-    InvalidBaseline(String),
-    TempDir(io::Error),
-    ApiCheckHome(PathIoError),
-    ApiCheckRun(RunError),
-    ApiCheck(ApiCheckError),
+    VersionPartTooLarge {
+        text: String,
+        source: num::ParseIntError,
+    },
 }
 
 impl fmt::Display for NugetError {
@@ -204,6 +215,13 @@ impl error::Error for NugetError {
             | Self::InvalidBaseline(_) => None,
         }
     }
+}
+
+pub(crate) struct NugetApiCheck<'src> {
+    pub(crate) apicompat_rloc: &'src str,
+    pub(crate) baseline: &'src str,
+    pub(crate) dotnet_rloc: &'src str,
+    pub(crate) mode: &'src str,
 }
 
 pub(crate) fn nuget_normalize_version(raw: &str) -> Result<String, NugetError> {
@@ -430,15 +448,6 @@ pub(crate) fn nuget_build_feed(
     Ok(feed)
 }
 
-pub(crate) const NUGET_GATE: OwnerGate = OwnerGate {
-    tool: "nuget_deploy",
-    action: "push",
-    credentials: &["NUGET_API_TOKEN"],
-    approved: "NUGET_PUBLISH_APPROVED",
-};
-
-const DUPLICATE_NOTICE: &str = "already exists";
-
 fn is_duplicate_notice(output: &str) -> bool {
     output.to_lowercase().contains(DUPLICATE_NOTICE)
 }
@@ -450,8 +459,6 @@ fn push_result(duplicate: bool, id: &str, version: &str, source: &str) -> String
         format!("nuget_deploy: pushed {id} {version}")
     }
 }
-
-const NUGET_ENV_KEY_MIN: (u32, u32) = (7, 6);
 
 fn nuget_parse_version(output: &str) -> Option<(u32, u32)> {
     let last = output.lines().rev().find(|line| !line.trim().is_empty())?;
@@ -540,13 +547,6 @@ pub(crate) fn nuget_live_push(
             1
         }
     }
-}
-
-pub(crate) struct NugetApiCheck<'src> {
-    pub(crate) mode: &'src str,
-    pub(crate) baseline: &'src str,
-    pub(crate) dotnet_rloc: &'src str,
-    pub(crate) apicompat_rloc: &'src str,
 }
 
 fn nuget_package_base(service_index: &str) -> Option<String> {
@@ -851,6 +851,14 @@ mod tests {
     use super::*;
     use crate::test_support::*;
 
+    const APICOMPAT_SAMPLE: &str = "\
+API compatibility errors between 'lib/net10.0/Demo.dll' (demo.1.0.0.nupkg) and 'lib/net10.0/Demo.dll' (demo.1.1.0.nupkg):
+CP0002: Member 'void Demo.Api.Hello()' exists on [Baseline] lib/net10.0/Demo.dll but not on lib/net10.0/Demo.dll
+CP0002: Member 'int Demo.Api.Count(string)' exists on [Baseline] lib/net10.0/Demo.dll but not on lib/net10.0/Demo.dll
+CP0006: Cannot add interface member 'void Demo.IThing.Stop()' to lib/net10.0/Demo.dll because it does not exist on [Baseline] lib/net10.0/Demo.dll
+API breaking changes found. If those are intentional, the APICompat suppression file can be updated by specifying the '--generate-suppression-file' parameter.
+";
+
     fn deploy_env<R>(live: bool, f: impl FnOnce() -> R) -> R {
         let mut vars: Vec<(&str, Option<&str>)> = vec![
             ("RUNFILES_DIR", None),
@@ -866,14 +874,6 @@ mod tests {
         }
         with_env(&vars, f)
     }
-
-    const APICOMPAT_SAMPLE: &str = "\
-API compatibility errors between 'lib/net10.0/Demo.dll' (demo.1.0.0.nupkg) and 'lib/net10.0/Demo.dll' (demo.1.1.0.nupkg):
-CP0002: Member 'void Demo.Api.Hello()' exists on [Baseline] lib/net10.0/Demo.dll but not on lib/net10.0/Demo.dll
-CP0002: Member 'int Demo.Api.Count(string)' exists on [Baseline] lib/net10.0/Demo.dll but not on lib/net10.0/Demo.dll
-CP0006: Cannot add interface member 'void Demo.IThing.Stop()' to lib/net10.0/Demo.dll because it does not exist on [Baseline] lib/net10.0/Demo.dll
-API breaking changes found. If those are intentional, the APICompat suppression file can be updated by specifying the '--generate-suppression-file' parameter.
-";
 
     #[test]
     fn apicompat_output_counts_one_change_per_diagnostic() {

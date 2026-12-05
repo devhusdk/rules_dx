@@ -16,21 +16,20 @@ use std::fs::File;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
+pub(crate) const RUBYGEMS_GATE: OwnerGate = OwnerGate {
+    tool: "rubygems_deploy",
+    action: "push",
+    credentials: &["RUBYGEMS_API_TOKEN"],
+    approved: "RUBYGEMS_PUBLISH_APPROVED",
+};
+
+const GEM_CHILD_ENV_EXTRA: &[&str] = &["GEM_HOME", "GEM_PATH"];
+
+const GEM_FAILURE_LINES: usize = 40;
+
 #[derive(Debug)]
 pub(crate) enum RubygemsError {
-    Paths(io::Error),
-    Stage(StageError),
-    TempDir(io::Error),
-    Io(PathIoError),
-    Run(RunError),
-    NameMismatch {
-        found: Option<String>,
-        target: String,
-    },
-    Refused(String),
-    NoDataArchive {
-        gem: PathBuf,
-    },
+    Copy(io::Error),
     FileListMismatch {
         missing: Vec<String>,
         extra: Vec<String>,
@@ -40,7 +39,19 @@ pub(crate) enum RubygemsError {
         status: String,
         lines: Vec<String>,
     },
-    Copy(io::Error),
+    Io(PathIoError),
+    NameMismatch {
+        found: Option<String>,
+        target: String,
+    },
+    NoDataArchive {
+        gem: PathBuf,
+    },
+    Paths(io::Error),
+    Refused(String),
+    Run(RunError),
+    Stage(StageError),
+    TempDir(io::Error),
 }
 
 impl fmt::Display for RubygemsError {
@@ -103,17 +114,6 @@ impl error::Error for RubygemsError {
         }
     }
 }
-
-pub(crate) const RUBYGEMS_GATE: OwnerGate = OwnerGate {
-    tool: "rubygems_deploy",
-    action: "push",
-    credentials: &["RUBYGEMS_API_TOKEN"],
-    approved: "RUBYGEMS_PUBLISH_APPROVED",
-};
-
-const GEM_CHILD_ENV_EXTRA: &[&str] = &["GEM_HOME", "GEM_PATH"];
-
-const GEM_FAILURE_LINES: usize = 40;
 
 fn gemspec_value(text: &str, field: &str) -> Option<String> {
     for line in text.lines() {

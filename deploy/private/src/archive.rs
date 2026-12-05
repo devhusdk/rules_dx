@@ -1,16 +1,16 @@
 use crate::run::{DeployRun, deploy_build_mode};
 use crate::stage::resolve_runfile;
+use core::fmt::Display;
+use flate2::read::MultiGzDecoder;
+use ruzstd::decoding::FrameDecoder;
+use std::collections::HashSet;
+use std::fs;
+use std::fs::File;
+use std::fs::OpenOptions;
+use std::fs::Permissions;
 use std::io::{self, BufRead, Read, Write};
 use std::path::Path;
-use core::fmt::Display;
-use ruzstd::decoding::FrameDecoder;
 use std::path::PathBuf;
-use std::fs;
-use flate2::read::MultiGzDecoder;
-use std::fs::Permissions;
-use std::fs::OpenOptions;
-use std::fs::File;
-use std::collections::HashSet;
 
 #[cfg(test)]
 pub(crate) const RECORDSIZE: usize = 20 * 512;
@@ -80,7 +80,8 @@ impl<R: BufRead> Read for ZstdFrames<R> {
                     self.active = false;
                     continue;
                 }
-                let _unused6 = self.decoder
+                let _unused6 = self
+                    .decoder
                     .decode_blocks(&mut self.source, BlockDecodingStrategy::UptoBlocks(1))
                     .map_err(zstd_invalid)?;
                 continue;
@@ -114,8 +115,8 @@ impl<R: BufRead> Read for ZstdFrames<R> {
     }
 }
 
-pub(crate) fn tar_archive<'a>(
-    members: impl Iterator<Item = (&'a str, &'a [u8], u32)>,
+pub(crate) fn tar_archive<'src>(
+    members: impl Iterator<Item = (&'src str, &'src [u8], u32)>,
 ) -> io::Result<Vec<u8>> {
     let mut writer = dx_archive::TarWriter::new();
     for (name, data, mode) in members {
@@ -320,7 +321,7 @@ fn archive_entries<T>(
         }
         Ok(())
     })
-    .map_err(|e| io::Error::new(e.kind(), format!("archive listing: {e}")))?;
+    .map_err(|error| io::Error::new(error.kind(), format!("archive listing: {error}")))?;
     Ok(out)
 }
 
@@ -463,18 +464,18 @@ pub(crate) fn archive_image(
         let bytes = fs::read(layer)?;
         let digest = dx_digest::sha256_hex(&bytes);
         let diff_id = match oci_compression(&bytes) {
-            OciCompression::Gzip => {
-                dx_digest::sha256_reader_hex(MultiGzDecoder::new(bytes.as_slice()))
-                    .map_err(|error| {
-                        io::Error::new(
-                            io::ErrorKind::InvalidInput,
-                            format!(
-                                "archive image: layer {} is not valid gzip: {error}",
-                                layer.display()
-                            ),
-                        )
-                    })?
-            }
+            OciCompression::Gzip => dx_digest::sha256_reader_hex(MultiGzDecoder::new(
+                bytes.as_slice(),
+            ))
+            .map_err(|error| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!(
+                        "archive image: layer {} is not valid gzip: {error}",
+                        layer.display()
+                    ),
+                )
+            })?,
             OciCompression::Zstd => {
                 let invalid = |error: &dyn Display| {
                     io::Error::new(
@@ -599,9 +600,20 @@ pub(crate) fn archive_main(
     match resolved {
         Ok((app_name, tarball_dest, checksum_dest)) => {
             let build_mode = deploy_build_mode();
-            drop(writeln!(io::stdout(), "archive_deploy: released {app_name} (build_mode: {build_mode})"));
-            drop(writeln!(io::stdout(), "  tarball:  {}", tarball_dest.display()));
-            drop(writeln!(io::stdout(), "  checksum: {}", checksum_dest.display()));
+            drop(writeln!(
+                io::stdout(),
+                "archive_deploy: released {app_name} (build_mode: {build_mode})"
+            ));
+            drop(writeln!(
+                io::stdout(),
+                "  tarball:  {}",
+                tarball_dest.display()
+            ));
+            drop(writeln!(
+                io::stdout(),
+                "  checksum: {}",
+                checksum_dest.display()
+            ));
             0
         }
         Err(error) => {
@@ -638,8 +650,8 @@ fn zstd_invalid(error: impl Display) -> io::Error {
 mod tests {
     use super::*;
     use crate::test_support::*;
-    use std::io::Cursor;
     use flate2::read::GzDecoder;
+    use std::io::Cursor;
 
     fn duplicate_tar(name: &str) -> Vec<u8> {
         let mut tar = dx_archive_testing::RawTar::new();
@@ -708,7 +720,7 @@ mod tests {
         let missing = scratch.path().join("does-not-exist");
         let out = scratch.path().join("out.tar.gz");
         assert!(archive_file(&missing, &out).is_err());
-        assert!(basename(Path::new("/")).is_err());
+        let _failure = basename(Path::new("/")).expect_err("expected an error");
     }
 
     #[test]
@@ -771,14 +783,16 @@ mod tests {
             format!("{}  release_demo.tar.gz\n", "0".repeat(64)).as_bytes(),
         )
         .expect("write bad");
-        assert!(archive_stage_release(&app, &tarball, &bad_checksum, &outdir).is_err());
+        let _failure = archive_stage_release(&app, &tarball, &bad_checksum, &outdir)
+            .expect_err("expected an error");
         let upper_checksum = scratch.path().join("upper.sha256");
         fs::write(
             &upper_checksum,
             format!("{}  release_demo.tar.gz\n", digest.to_uppercase()).as_bytes(),
         )
         .expect("write upper");
-        assert!(archive_stage_release(&app, &tarball, &upper_checksum, &outdir).is_ok());
+        let _success = archive_stage_release(&app, &tarball, &upper_checksum, &outdir)
+            .expect("expected success");
     }
 
     #[test]
@@ -1184,7 +1198,7 @@ mod tests {
             archive_read_member(&out, "p/run.sh").expect("member"),
             b"run\n"
         );
-        assert!(archive_read_member(&out, "p/missing").is_err());
+        let _failure = archive_read_member(&out, "p/missing").expect_err("expected an error");
     }
 
     #[test]
@@ -1210,7 +1224,7 @@ mod tests {
         let bytes = fs::read(&whole).expect("read");
         let cut = scratch.path().join("cut.tar.gz");
         fs::write(&cut, &bytes[..bytes.len() - 4]).expect("write");
-        assert!(archive_listing(&cut).is_err());
+        let _failure_1213 = archive_listing(&cut).expect_err("expected an error");
     }
 
     fn zip_image(build: impl FnOnce(&mut dx_archive_testing::RawZip) -> io::Result<()>) -> Vec<u8> {

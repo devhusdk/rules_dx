@@ -1,10 +1,10 @@
 use crate::http::{basic_auth, query_escape};
-use dx_atomic_fs::path_io::{self, PathIoError};
 use alloc::fmt;
+use core::error;
+use dx_atomic_fs::path_io::{self, PathIoError};
+use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
-use core::error;
-use std::fs::File;
 
 pub(crate) const OCI_BAD_CREDENTIALS: &str =
     "registry refused the credentials; check OCI_API_USER and OCI_API_TOKEN";
@@ -212,9 +212,9 @@ impl RegistryRef {
             None => (registry, None),
         };
         let host_ok = !host.is_empty()
-            && host
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'_'));
+            && host.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b':' | b'_')
+            });
         if !host_ok {
             return Err(RegistryError::BadHost {
                 registry: registry.to_owned(),
@@ -237,8 +237,8 @@ impl RegistryRef {
         }
         let name_ok = name.split('/').all(|segment| {
             !segment.is_empty()
-                && segment.bytes().all(|b| {
-                    b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-')
+                && segment.bytes().all(|byte| {
+                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'.' | b'_' | b'-')
                 })
         });
         if !name_ok {
@@ -252,9 +252,9 @@ impl RegistryRef {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct Credentials<'a> {
-    pub(crate) user: &'a str,
-    pub(crate) secret: &'a str,
+pub(crate) struct Credentials<'src> {
+    pub(crate) user: &'src str,
+    pub(crate) secret: &'src str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -296,7 +296,10 @@ fn parse_auth_params(text: &str) -> Result<Vec<(String, String)>, RegistryError>
     let mut params = Vec::new();
     let mut chars = text.chars().peekable();
     loop {
-        while chars.peek().is_some_and(|c| *c == ',' || c.is_whitespace()) {
+        while chars
+            .peek()
+            .is_some_and(|ch| *ch == ',' || ch.is_whitespace())
+        {
             chars.next();
         }
         if chars.peek().is_none() {
@@ -336,10 +339,10 @@ fn parse_auth_params(text: &str) -> Result<Vec<(String, String)>, RegistryError>
                 chars.next();
             }
         }
-        while chars.peek().is_some_and(|c| c.is_whitespace()) {
+        while chars.peek().is_some_and(|ch| ch.is_whitespace()) {
             chars.next();
         }
-        if chars.peek().is_some_and(|c| *c != ',') {
+        if chars.peek().is_some_and(|ch| *ch != ',') {
             return Err(malformed());
         }
         params.push((key, value));
@@ -392,7 +395,7 @@ fn valid_digest(digest: &str) -> bool {
         hex.len() == 64
             && hex
                 .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
     })
 }
 
@@ -408,16 +411,16 @@ fn blob_path(layout: &Path, digest: &str) -> Result<PathBuf, RegistryError> {
         .join(digest.trim_start_matches("sha256:")))
 }
 
-struct Session<'a> {
-    client: &'a dx_http::Client,
-    target: &'a RegistryRef,
+struct Session<'src> {
+    client: &'src dx_http::Client,
+    target: &'src RegistryRef,
     authorization: Option<String>,
 }
 
-impl<'a> Session<'a> {
+impl<'src> Session<'src> {
     fn open(
-        client: &'a dx_http::Client,
-        target: &'a RegistryRef,
+        client: &'src dx_http::Client,
+        target: &'src RegistryRef,
         creds: Credentials<'_>,
     ) -> Result<Self, RegistryError> {
         let origin = &target.endpoint.origin;
@@ -651,7 +654,7 @@ fn valid_tag(tag: &str) -> bool {
         && !tag.starts_with(['.', '-'])
         && tag
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-'))
 }
 
 struct StagedManifest {
@@ -705,7 +708,7 @@ fn staged_manifest(
         blobs.push(layer["digest"].as_str().unwrap_or("").to_owned());
     }
     for blob in &blobs {
-        blob_path(layout, blob)?;
+        drop(blob_path(layout, blob)?);
     }
     Ok(StagedManifest {
         digest,
@@ -754,8 +757,8 @@ pub(crate) fn push_layout(
 mod tests {
     use super::*;
     use crate::http;
-    use std::fs;
     use crate::test_support::*;
+    use std::fs;
 
     const USER: &str = "me";
     const SECRET: &str = "s3cret-token-value";
@@ -786,12 +789,12 @@ mod tests {
             digests.push(format!("sha256:{hex}"));
         }
         let manifest = serde_json::to_vec(&serde_json::json!({
-            "schemaVersion": 2_i32,
+            "schemaVersion": 2i32,
             "mediaType": "application/vnd.oci.image.manifest.v1+json",
-            "config": {"digest": digests[0], "mediaType": "application/vnd.oci.image.config.v1+json", "size": 14_i32},
+            "config": {"digest": digests[0], "mediaType": "application/vnd.oci.image.config.v1+json", "size": 14i32},
             "layers": [
-                {"digest": digests[1], "mediaType": "application/vnd.oci.image.layer.v1.tar", "size": 9_i32},
-                {"digest": digests[2], "mediaType": "application/vnd.oci.image.layer.v1.tar", "size": 70000_i32},
+                {"digest": digests[1], "mediaType": "application/vnd.oci.image.layer.v1.tar", "size": 9i32},
+                {"digest": digests[2], "mediaType": "application/vnd.oci.image.layer.v1.tar", "size": 70000i32},
             ],
         }))
         .expect("manifest");
@@ -799,7 +802,7 @@ mod tests {
         fs::write(blobs.join(&hex), &manifest).expect("manifest blob");
         let digest = format!("sha256:{hex}");
         let index = serde_json::json!({
-            "schemaVersion": 2_i32,
+            "schemaVersion": 2i32,
             "manifests": [{"digest": digest, "mediaType": "application/vnd.oci.image.manifest.v1+json", "size": manifest.len()}],
         });
         fs::write(layout.join("index.json"), index.to_string()).expect("index");
@@ -893,14 +896,14 @@ mod tests {
     #[test]
     fn registry_refuses_http_realm_for_https_registry() {
         let endpoint = Endpoint::https("ghcr.io");
-        assert!(check_realm(&endpoint, "https://ghcr.io/token").is_ok());
-        assert!(check_realm(&endpoint, "https://auth.docker.io/token").is_ok());
+        check_realm(&endpoint, "https://ghcr.io/token").expect("expected success");
+        check_realm(&endpoint, "https://auth.docker.io/token").expect("expected success");
         assert!(check_realm(&endpoint, "http://ghcr.io/token").is_err());
         assert!(check_realm(&endpoint, "http://evil.example/token").is_err());
         assert!(check_realm(&endpoint, "ftp://ghcr.io/token").is_err());
         assert!(check_realm(&endpoint, "https://user@evil.example/token").is_err());
         let local = Endpoint::for_test("http://127.0.0.1:5000");
-        assert!(check_realm(&local, "http://127.0.0.1:5000/token").is_ok());
+        check_realm(&local, "http://127.0.0.1:5000/token").expect("expected success");
         assert!(check_realm(&local, "http://127.0.0.1:5001/token").is_err());
     }
 
@@ -916,7 +919,13 @@ mod tests {
         let requests = fake.requests();
         let lines: Vec<String> = requests
             .iter()
-            .map(|r| format!("{} {}", r.method, r.path.split('?').next().unwrap_or("")))
+            .map(|rest| {
+                format!(
+                    "{} {}",
+                    rest.method,
+                    rest.path.split('?').next().unwrap_or("")
+                )
+            })
             .collect();
         assert_eq!(
             lines,
@@ -940,7 +949,7 @@ mod tests {
         );
         assert_eq!(requests[3].body_digest, blobs[0]);
         assert_eq!(requests[7].body_digest, blobs[2]);
-        assert!(requests.iter().all(|r| r.authorization.is_none()));
+        assert!(requests.iter().all(|rest| rest.authorization.is_none()));
     }
 
     #[test]
@@ -956,7 +965,7 @@ mod tests {
         let basic = http::basic_auth(USER, SECRET);
         let token: Vec<&FakeRequest> = requests
             .iter()
-            .filter(|r| r.path.starts_with("/token"))
+            .filter(|rest| rest.path.starts_with("/token"))
             .collect();
         assert_eq!(token.len(), 1);
         assert_eq!(auth_of(token[0]), basic);
@@ -995,12 +1004,12 @@ mod tests {
         assert_eq!(push(&fake, &layout).expect("push"), digest);
         let basic = http::basic_auth(USER, SECRET);
         let requests = fake.requests();
-        assert!(requests.iter().all(|r| !r.path.starts_with("/token")));
+        assert!(requests.iter().all(|rest| !rest.path.starts_with("/token")));
         assert!(
             requests
                 .iter()
                 .skip(1)
-                .all(|r| auth_of(r) == basic.as_str())
+                .all(|rest| auth_of(rest) == basic.as_str())
         );
     }
 
@@ -1022,7 +1031,7 @@ mod tests {
             assert!(
                 fake.requests()
                     .iter()
-                    .all(|r| !r.path.contains("/manifests/"))
+                    .all(|rest| !rest.path.contains("/manifests/"))
             );
         }
     }
@@ -1041,7 +1050,7 @@ mod tests {
         let uploads: Vec<FakeRequest> = fake
             .requests()
             .into_iter()
-            .filter(|r| r.host == other)
+            .filter(|rest| rest.host == other)
             .collect();
         assert_eq!(uploads.len(), 3);
         for upload in uploads {
@@ -1080,7 +1089,7 @@ mod tests {
             let put = fake
                 .requests()
                 .into_iter()
-                .find(|r| r.method == "PUT")
+                .find(|rest| rest.method == "PUT")
                 .expect("put");
             assert_eq!(put.path, want);
             assert!(put.authorization.is_some());
@@ -1094,7 +1103,9 @@ mod tests {
             target: &session_target,
             authorization: None,
         };
-        assert!(session.upload_url("uploads/u1", "sha256:x").is_err());
+        let _failure = session
+            .upload_url("uploads/u1", "sha256:x")
+            .expect_err("expected an error");
         assert_eq!(
             session
                 .upload_url("//h.example/u#frag", "d")
@@ -1108,22 +1119,22 @@ mod tests {
         let scratch = scratch_dir();
         let (layout, _, blobs) = write_layout(scratch.path());
         let fake = FakeRegistry::start(FakeConfig::default());
-        push(&fake, &layout).expect("push");
+        drop(push(&fake, &layout).expect("push"));
         let puts: Vec<FakeRequest> = fake
             .requests()
             .into_iter()
-            .filter(|r| r.method == "PUT" && r.path.contains("/uploads/"))
+            .filter(|rest| rest.method == "PUT" && rest.path.contains("/uploads/"))
             .collect();
         assert_eq!(puts.len(), 3);
         let big = puts
             .iter()
-            .find(|r| r.body_digest == blobs[2])
+            .find(|rest| rest.body_digest == blobs[2])
             .expect("big layer");
         assert_eq!(big.content_length.as_deref(), Some("70000"));
-        assert!(puts.iter().all(|r| r.transfer_encoding.is_none()));
+        assert!(puts.iter().all(|rest| rest.transfer_encoding.is_none()));
         assert!(
             puts.iter()
-                .all(|r| r.content_type.as_deref() == Some("application/octet-stream"))
+                .all(|rest| rest.content_type.as_deref() == Some("application/octet-stream"))
         );
     }
 
@@ -1171,7 +1182,7 @@ mod tests {
             assert!(
                 fake.requests()
                     .iter()
-                    .all(|r| !r.path.contains("/manifests/"))
+                    .all(|rest| !rest.path.contains("/manifests/"))
             );
         }
     }
@@ -1193,8 +1204,7 @@ mod tests {
         let one = fs::read_to_string(&index).expect("index");
         let value: serde_json::Value = serde_json::from_str(&one).expect("json");
         let descriptor = value["manifests"][0].clone();
-        let two =
-            serde_json::json!({"schemaVersion": 2_i32, "manifests": [descriptor.clone(), descriptor]});
+        let two = serde_json::json!({"schemaVersion": 2i32, "manifests": [descriptor.clone(), descriptor]});
         fs::write(&index, two.to_string()).expect("two");
         let error = push_layout(&client(), &target, "1.2.3", &layout, creds()).expect_err("two");
         assert!(

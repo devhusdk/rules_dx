@@ -168,7 +168,7 @@ pub(crate) fn static_registry(files: impl FnOnce(&str) -> Vec<(String, Vec<u8>)>
         for incoming in listener.incoming() {
             let Ok(mut stream) = incoming else { return };
             let mut seen = Vec::new();
-            let mut buf = [0_u8; 4096];
+            let mut buf = [0u8; 4096];
             while !seen.windows(4).any(|window| window == b"\r\n\r\n") {
                 match stream.read(&mut buf) {
                     Ok(0) | Err(_) => break,
@@ -287,11 +287,7 @@ pub(crate) fn set_mode(path: &Path, mode: u32) {
 #[cfg(unix)]
 pub(crate) fn mode_bits(path: &Path) -> u32 {
     use std::os::unix::fs::PermissionsExt as _;
-    fs::metadata(path)
-        .expect("metadata")
-        .permissions()
-        .mode()
-        & 0o777
+    fs::metadata(path).expect("metadata").permissions().mode() & 0o777
 }
 
 pub(crate) fn oci_test_layer(gzip: bool) -> Vec<u8> {
@@ -314,7 +310,7 @@ fn fake_header(headers: &[(String, String)], name: &str) -> Option<String> {
 pub(crate) fn fake_read_request(stream: &mut TcpStream) -> Option<RawRequest> {
     use std::io::Read as _;
     let mut seen = Vec::new();
-    let mut buf = [0_u8; 8192];
+    let mut buf = [0u8; 8192];
     let end = loop {
         if let Some(end) = seen.windows(4).position(|window| window == b"\r\n\r\n") {
             break end;

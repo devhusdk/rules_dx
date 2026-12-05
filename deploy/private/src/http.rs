@@ -3,8 +3,8 @@
 use core::time::Duration;
 
 use base64::Engine as _;
-use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use base64::engine::general_purpose;
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 
 const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
@@ -34,7 +34,11 @@ pub(crate) fn test_client() -> dx_http::Client {
     dx_http::Client::with_env(settings, |_| None).expect("http client")
 }
 
-pub(crate) fn multipart_single_file(field: &str, filename: &str, bytes: &[u8]) -> (String, Vec<u8>) {
+pub(crate) fn multipart_single_file(
+    field: &str,
+    filename: &str,
+    bytes: &[u8],
+) -> (String, Vec<u8>) {
     multipart_form(&[], field, filename, bytes)
 }
 
@@ -113,7 +117,10 @@ mod tests {
         let tail = format!("\r\n--{boundary}--\r\n");
         assert!(body.starts_with(head.as_bytes()));
         assert!(body.ends_with(tail.as_bytes()));
-        assert_eq!(&body[head.len()..body.len() - tail.len()], payload.as_slice());
+        assert_eq!(
+            &body[head.len()..body.len() - tail.len()],
+            payload.as_slice()
+        );
     }
 
     #[test]

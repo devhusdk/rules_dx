@@ -1,13 +1,13 @@
 use alloc::fmt;
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
-use std::env;
-use std::fs::Permissions;
-use std::path::Component;
-use std::fs::OpenOptions;
-use std::fs;
 use core::error::Error;
 use core::fmt::Display;
+use std::env;
+use std::fs;
+use std::fs::OpenOptions;
+use std::fs::Permissions;
+use std::io::{self, Write};
+use std::path::Component;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
 pub(crate) struct StageError {
@@ -72,7 +72,11 @@ pub fn bin_usage(prog: &str, usage: &str) -> i32 {
 #[inline]
 #[must_use]
 pub fn bin_cannot(prog: &str, action: &str, target: &Path, error: impl Display) -> i32 {
-    drop(writeln!(io::stderr(), "{prog}: cannot {action} {}: {error}", target.display()));
+    drop(writeln!(
+        io::stderr(),
+        "{prog}: cannot {action} {}: {error}",
+        target.display()
+    ));
     1
 }
 
@@ -320,7 +324,7 @@ pub fn tempfile_stage_dir(prefix: &str) -> io::Result<PathBuf> {
 pub(crate) fn plain_token_refusal(tool: &str, token: &str, forbidden: &[char]) -> Option<String> {
     (token
         .chars()
-        .any(|c| c.is_control() || c.is_whitespace() || forbidden.contains(&c)))
+        .any(|ch| ch.is_control() || ch.is_whitespace() || forbidden.contains(&ch)))
     .then(|| format!("{tool}: the registry token holds characters a config file cannot carry"))
 }
 
@@ -413,7 +417,7 @@ mod tests {
             assert_eq!(mode & 0o777, 0o700, "stage dir must stay owner-only");
         }
         fs::remove_dir_all(&dir).expect("cleanup");
-        assert!(tempfile_stage_dir("dx-deploy-stage-").is_ok());
+        let _success = tempfile_stage_dir("dx-deploy-stage-").expect("expected success");
     }
 
     #[test]
@@ -468,10 +472,7 @@ mod tests {
         fs::write(&src, b"second").expect("rewrite src");
         set_mode(&src, 0o444);
         stage_regular_files(&stage, &srcs).expect("second stage");
-        assert_eq!(
-            fs::read(stage.join("0")).expect("read staged"),
-            b"second"
-        );
+        assert_eq!(fs::read(stage.join("0")).expect("read staged"), b"second");
     }
 
     #[test]
@@ -604,7 +605,7 @@ mod tests {
                 ),
             ],
             || {
-                assert!(resolve_runfile("demo/layout").is_err());
+                let _failure = resolve_runfile("demo/layout").expect_err("expected an error");
                 assert_eq!(
                     resolve_runfile_anchored("demo/layout", "index.json").expect("from manifest"),
                     layout
@@ -808,11 +809,9 @@ mod tests {
             let target = scratch.path().join("target");
             fs::write(&target, "keep").expect("write target");
             symlink(&target, scratch.path().join("link")).expect("symlink");
-            assert!(write_secure_file(scratch.path(), "link", "leak").is_err());
-            assert_eq!(
-                fs::read_to_string(&target).expect("read target"),
-                "keep"
-            );
+            let _failure =
+                write_secure_file(scratch.path(), "link", "leak").expect_err("expected an error");
+            assert_eq!(fs::read_to_string(&target).expect("read target"), "keep");
         }
     }
 }

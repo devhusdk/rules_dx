@@ -1,15 +1,15 @@
-use std::path::{Path, PathBuf};
 use crate::{deploy_outdir, resolve_runfile, resolve_runfile_anchored};
+use alloc::collections::BTreeMap;
+use core::time::Duration;
+use dx_process::capture;
+use dx_process::capture::Captured;
+use dx_process::capture::RunError;
+use std::env;
+use std::fs;
 use std::io;
 use std::io::Write as _;
-use std::fs;
-use std::env;
-use dx_process::capture::Captured;
-use dx_process::capture;
-use dx_process::capture::RunError;
+use std::path::{Path, PathBuf};
 use std::process::Command;
-use core::time::Duration;
-use alloc::collections::BTreeMap;
 
 pub(crate) const DEPLOY_LIVE_ENV: &str = "DX_DEPLOY_LIVE";
 
@@ -173,12 +173,19 @@ impl DeployRun {
     #[must_use]
     pub fn start(tool: &'static str, pinned: &str, argv: &[String]) -> Option<Self> {
         if argv.len() > 2 {
-            drop(writeln!(io::stderr(), "{tool}: this deploy target takes at most an output directory; {pinned}"));
+            drop(writeln!(
+                io::stderr(),
+                "{tool}: this deploy target takes at most an output directory; {pinned}"
+            ));
             return None;
         }
         let outdir = deploy_outdir(argv);
         if fs::create_dir_all(&outdir).is_err() {
-            drop(writeln!(io::stderr(), "{tool}: cannot create {}", outdir.display()));
+            drop(writeln!(
+                io::stderr(),
+                "{tool}: cannot create {}",
+                outdir.display()
+            ));
             return None;
         }
         Some(Self::new(tool, outdir))
@@ -244,10 +251,7 @@ fn keeps_in(keep: &[&str], name: &str, ignore_case: bool) -> bool {
     })
 }
 
-fn minimal_env(
-    keep: &[&str],
-    extra: &[(&str, &str)],
-) -> BTreeMap<String, String> {
+fn minimal_env(keep: &[&str], extra: &[(&str, &str)]) -> BTreeMap<String, String> {
     let mut env = BTreeMap::new();
     for (key, value) in env::vars_os() {
         let (Some(key), Some(value)) = (key.to_str(), value.to_str()) else {
@@ -277,9 +281,7 @@ pub(crate) fn scrubbed_command(
     cmd
 }
 
-pub(crate) fn run_publish(
-    cmd: &mut Command,
-) -> Result<Captured, RunError> {
+pub(crate) fn run_publish(cmd: &mut Command) -> Result<Captured, RunError> {
     capture::run_captured(cmd, PUBLISH_TIMEOUT)
 }
 
@@ -293,7 +295,7 @@ pub(crate) fn exit_text(out: &Captured) -> String {
 pub(crate) fn pages_redact(text: &str, token: &str) -> String {
     let cleaned: String = text
         .chars()
-        .filter(|c| *c == '\n' || !c.is_control())
+        .filter(|ch| *ch == '\n' || !ch.is_control())
         .collect();
     if token.is_empty() {
         cleaned
@@ -302,7 +304,7 @@ pub(crate) fn pages_redact(text: &str, token: &str) -> String {
     }
 }
 
-pub(crate) fn tail_lines<'a>(lines: impl Iterator<Item = &'a str>, keep: usize) -> Vec<String> {
+pub(crate) fn tail_lines<'src>(lines: impl Iterator<Item = &'src str>, keep: usize) -> Vec<String> {
     let lines: Vec<&str> = lines.collect();
     lines
         .iter()
@@ -596,7 +598,7 @@ mod tests {
         );
     }
 
-    fn lookup<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> String + 'a {
+    fn lookup<'src>(vars: &'src [(&'src str, &'src str)]) -> impl Fn(&str) -> String + 'src {
         move |key| {
             vars.iter()
                 .find(|(name, _)| *name == key)
@@ -718,8 +720,8 @@ mod size_budget_tests {
         let scratch = scratch_dir();
         let big = scratch.path().join("big.bin");
         fs::write(&big, vec![0u8; 2_000_000]).expect("big");
-        let error = check_files_size_budget(slice::from_ref(&big), 1_000_000)
-            .expect_err("over budget");
+        let error =
+            check_files_size_budget(slice::from_ref(&big), 1_000_000).expect_err("over budget");
         assert!(error.contains("2000000 bytes"), "{error}");
         assert!(error.contains("1000000 bytes"), "{error}");
         assert_eq!(check_files_size_budget(&[big], 2_000_000), Ok(2_000_000));

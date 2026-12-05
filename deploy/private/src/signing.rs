@@ -4,13 +4,13 @@ use alloc::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use dx_atomic_fs::path_io::{self, PathIoError};
-use dx_process::capture::RunError;
+use crate::config;
 use base64::engine::general_purpose;
 use core::error;
 use core::time::Duration;
-use crate::config;
+use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process::capture;
+use dx_process::capture::RunError;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
@@ -370,12 +370,12 @@ pub fn signing_version_ok(version_output: &str, want: &str) -> bool {
 
 pub(crate) fn run_output(argv: &[String]) -> Result<capture::Captured, CosignError> {
     let (binary, rest) = argv.split_first().ok_or(CosignError::EmptyArgv)?;
-    capture::run_captured(inherited_command(binary).args(rest), SIGN_TIMEOUT).map_err(
-        |source| CosignError::Run {
+    capture::run_captured(inherited_command(binary).args(rest), SIGN_TIMEOUT).map_err(|source| {
+        CosignError::Run {
             argv: argv.join(" "),
             source,
-        },
-    )
+        }
+    })
 }
 
 fn inherited_command(binary: &str) -> Command {
@@ -523,7 +523,12 @@ pub(crate) fn image_sign_argv(cosign: &str, reference: &str, keyed: bool) -> Vec
 }
 
 #[must_use]
-pub(crate) fn image_attest_argv(cosign: &str, reference: &str, sbom: &str, keyed: bool) -> Vec<String> {
+pub(crate) fn image_attest_argv(
+    cosign: &str,
+    reference: &str,
+    sbom: &str,
+    keyed: bool,
+) -> Vec<String> {
     with_key(
         vec![
             cosign.to_owned(),
@@ -648,13 +653,12 @@ pub(crate) fn sign_image(
         let (binary, rest) = step.split_first().ok_or(CosignError::EmptyArgv)?;
         let mut command = Command::new(binary);
         let _: &mut Command = command.args(rest).env("DOCKER_CONFIG", docker_config);
-        let out =
-            capture::run_captured(&mut command, SIGN_TIMEOUT).map_err(|source| {
-                CosignError::Run {
-                    argv: step.join(" "),
-                    source,
-                }
-            })?;
+        let out = capture::run_captured(&mut command, SIGN_TIMEOUT).map_err(|source| {
+            CosignError::Run {
+                argv: step.join(" "),
+                source,
+            }
+        })?;
         if !out.success() {
             return Err(CosignError::ImageStepFailed {
                 argv: step.join(" "),
@@ -676,13 +680,12 @@ mod tests {
     fn inherited_children_do_not_see_the_deploy_config() {
         let command = inherited_command("cosign");
         let envs: Vec<_> = command.get_envs().collect();
-        assert_eq!(
-            envs,
-            [(OsStr::new(config::DEPLOY_CONFIG_ENV), None)]
-        );
+        assert_eq!(envs, [(OsStr::new(config::DEPLOY_CONFIG_ENV), None)]);
     }
 
-    fn env_of<'pairs>(pairs: &'pairs [(&'pairs str, &'pairs str)]) -> impl Fn(&str) -> String + 'pairs {
+    fn env_of<'pairs>(
+        pairs: &'pairs [(&'pairs str, &'pairs str)],
+    ) -> impl Fn(&str) -> String + 'pairs {
         move |name| {
             pairs
                 .iter()

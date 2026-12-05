@@ -3,25 +3,25 @@ use crate::api_compat::{
     highest_below, previous_git_tag, workspace_dir,
 };
 use crate::archive::{archive_extract, basename};
+use crate::http;
+use crate::run;
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
     run_publish, scrubbed_command,
 };
 use crate::stage::{copy_verified, tempfile_stage_dir};
+use alloc::fmt;
+use alloc::string::FromUtf8Error;
+use base64::engine::general_purpose;
+use core::error::Error;
+use core::iter;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process::capture::RunError;
-use alloc::fmt;
-use std::io;
-use std::path::{Path, PathBuf};
-use std::io::Write as _;
-use crate::http;
 use std::fs;
-use core::iter;
-use crate::run;
-use base64::engine::general_purpose;
 use std::fs::File;
-use core::error::Error;
-use alloc::string::FromUtf8Error;
+use std::io;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
 
 const NATIVE_SUFFIXES: &[&str] = &[".so", ".pyd", ".dylib"];
 const BUILD_ONLY_SUFFIXES: &[&str] = &[".h", ".a", ".lib", ".obj", ".o", ".pdb"];
@@ -357,7 +357,7 @@ impl FilenameTags {
         if lower.ends_with(".pyd") && on("linux") {
             return Err(wrong_platform());
         }
-        if lower.ends_with(".so") && self.platforms.iter().any(|p| p.starts_with("win")) {
+        if lower.ends_with(".so") && self.platforms.iter().any(|part| part.starts_with("win")) {
             return Err(wrong_platform());
         }
         let wrong_abi = |built: String| PypiError::WrongAbi {
@@ -401,19 +401,19 @@ enum PypiAuth {
 /// Inputs of the PyPI API check.
 #[derive(Debug)]
 #[non_exhaustive]
-pub struct PypiApiCheck<'a> {
+pub struct PypiApiCheck<'prefix> {
     /// Runfile path of the attestations tool.
-    pub attestations_rloc: &'a str,
+    pub attestations_rloc: &'prefix str,
     /// Baseline to compare against.
-    pub baseline: &'a str,
+    pub baseline: &'prefix str,
     /// Runfile path of griffe.
-    pub griffe_rloc: &'a str,
+    pub griffe_rloc: &'prefix str,
     /// API check mode.
-    pub mode: &'a str,
+    pub mode: &'prefix str,
     /// Package file name.
-    pub package: &'a str,
+    pub package: &'prefix str,
     /// Source directory.
-    pub src: &'a str,
+    pub src: &'prefix str,
 }
 
 fn pypi_valid_name(name: &str) -> bool {
@@ -423,7 +423,7 @@ fn pypi_valid_name(name: &str) -> bool {
         && bytes.last().is_some_and(u8::is_ascii_alphanumeric)
         && bytes
             .iter()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
 }
 
 pub(crate) fn pypi_artifact_identity(base: &str) -> Result<(String, String), PypiError> {
@@ -626,12 +626,8 @@ fn pypi_mint_endpoint(registry_url: &str) -> Option<(&'static str, String)> {
 fn pypi_cross_repo_refusal(jwt: &str) -> Option<PypiError> {
     use base64::Engine as _;
     let payload = jwt.split('.').nth(1)?.trim_end_matches('=');
-    let claims: serde_json::Value = serde_json::from_slice(
-        &general_purpose::URL_SAFE_NO_PAD
-            .decode(payload)
-            .ok()?,
-    )
-    .ok()?;
+    let claims: serde_json::Value =
+        serde_json::from_slice(&general_purpose::URL_SAFE_NO_PAD.decode(payload).ok()?).ok()?;
     let workflow_ref = claims.get("job_workflow_ref")?.as_str()?;
     let repository = claims.get("repository")?.as_str()?;
     let (workflow_repo, _) = workflow_ref.split_once("/.github/workflows/")?;
@@ -824,7 +820,11 @@ fn pypi_upload_staged(
         Ok(out) => {
             drop(write!(io::stderr(), "{}", pypi_scrub(&out.stdout, token)));
             drop(write!(io::stderr(), "{}", pypi_scrub(&out.stderr, token)));
-            drop(writeln!(io::stderr(), "pypi_deploy: twine check failed with {}", exit_text(&out)));
+            drop(writeln!(
+                io::stderr(),
+                "pypi_deploy: twine check failed with {}",
+                exit_text(&out)
+            ));
             return 1;
         }
         Err(error) => {
@@ -862,7 +862,10 @@ fn pypi_upload_staged(
     drop(write!(io::stderr(), "{stderr}"));
     let base = wheel.file_name().and_then(|n| n.to_str()).unwrap_or("");
     if out.success() {
-        drop(writeln!(io::stdout(), "pypi_deploy: uploaded {base} to {registry_url}"));
+        drop(writeln!(
+            io::stdout(),
+            "pypi_deploy: uploaded {base} to {registry_url}"
+        ));
         return 0;
     }
     if let Some(note) =
@@ -870,7 +873,11 @@ fn pypi_upload_staged(
     {
         drop(writeln!(io::stderr(), "{note}"));
     }
-    drop(writeln!(io::stderr(), "pypi_deploy: twine failed with {}", exit_text(&out)));
+    drop(writeln!(
+        io::stderr(),
+        "pypi_deploy: twine failed with {}",
+        exit_text(&out)
+    ));
     1
 }
 
@@ -946,7 +953,7 @@ fn pypi_api_check(
     griffe: &Path,
     (project, version): (&str, &str),
     wheel: &Path,
-    check: &PypiApiCheck,
+    check: &PypiApiCheck<'_>,
     workspace: &Path,
 ) -> Result<Outcome, PypiError> {
     let baseline = Baseline::parse(check.baseline)
@@ -972,7 +979,8 @@ fn pypi_api_check(
     let outcome = match found {
         Ok((previous, args)) => {
             let mut cmd = scrubbed_command(griffe, &[PUBLISH_CHILD_ENV_KEEP], &[]);
-            let _unused3 = cmd.args(["check", check.package])
+            let _unused3 = cmd
+                .args(["check", check.package])
                 .args(&args)
                 .current_dir(workspace);
             run_publish(&mut cmd)
@@ -1025,7 +1033,7 @@ pub(crate) fn pypi_main_checked(
     sdist_rloc: &str,
     dist_name: &str,
     registry_url: &str,
-    api: &PypiApiCheck,
+    api: &PypiApiCheck<'_>,
     argv: &[String],
 ) -> i32 {
     let Some(run) = DeployRun::start(
@@ -1043,7 +1051,11 @@ pub(crate) fn pypi_main_checked(
         return 1;
     };
     let Some(mode) = ApiCheckMode::parse(api.mode) else {
-        drop(writeln!(io::stderr(), "pypi_deploy: invalid api_compat '{}'", api.mode));
+        drop(writeln!(
+            io::stderr(),
+            "pypi_deploy: invalid api_compat '{}'",
+            api.mode
+        ));
         return 1;
     };
     let checked = pypi_check_pair(&wheel, sdist.as_deref()).and_then(|(project, version)| {
@@ -1094,7 +1106,8 @@ pub(crate) fn pypi_main_checked(
         let signer = if !attest {
             None
         } else if api.attestations_rloc.is_empty() {
-            drop(writeln!(io::stderr(), 
+            drop(writeln!(
+                io::stderr(),
                 "pypi_deploy: attestation signing needs the pinned pypi-attestations; refusing"
             ));
             return 1;
@@ -1122,7 +1135,10 @@ pub(crate) fn pypi_main_checked(
                 .map(|(project, _)| project)
                 .unwrap_or_default();
             let build_mode = deploy_build_mode();
-            drop(writeln!(io::stdout(), "pypi_deploy: staged {dist_name} (build_mode: {build_mode})"));
+            drop(writeln!(
+                io::stdout(),
+                "pypi_deploy: staged {dist_name} (build_mode: {build_mode})"
+            ));
             let auth = match pypi_auth(env_or_empty) {
                 PypiAuth::Token(_) => "PYPI_API_TOKEN",
                 PypiAuth::TrustedPublishing => "trusted publishing",
@@ -1130,7 +1146,8 @@ pub(crate) fn pypi_main_checked(
             };
             drop(writeln!(io::stdout(), "  auth: {auth}"));
             drop(writeln!(io::stdout(), "  wheelhouse: {}", house.display()));
-            drop(writeln!(io::stdout(), 
+            drop(writeln!(
+                io::stdout(),
                 "  index: {}",
                 house
                     .join("simple-index")
@@ -1295,7 +1312,7 @@ mod tests {
         let wheel = scratch.path().join("pkg-1.0-cp312-cp312-linux_x86_64.whl");
         let tagged = wheel_file(&["cp312-cp312-linux_x86_64"], false);
         fs::write(&wheel, wheel_bytes_with(&["pkg/_core.so"], Some(&tagged))).expect("wheel");
-        assert!(pypi_check_pair(&wheel, None).is_ok());
+        let _success = pypi_check_pair(&wheel, None).expect("expected success");
     }
 
     #[test]
@@ -1334,7 +1351,7 @@ mod tests {
         let metadata = wheel_file(&["cp312-cp312-win_amd64"], false);
         let bytes = wheel_bytes_with(&["pkg/_core.cp312-win_amd64.pyd"], Some(&metadata));
         fs::write(&windows, &bytes).expect("wheel");
-        assert!(pypi_check_pair(&windows, None).is_ok());
+        let _success_1337 = pypi_check_pair(&windows, None).expect("expected success");
         let metadata = wheel_file(&["cp312-cp312-linux_x86_64"], false);
         let bytes = wheel_bytes_with(&["pkg/_core.pyd"], Some(&metadata));
         let error = wheel_error("pkg-1.0-cp312-cp312-linux_x86_64.whl", &bytes);
@@ -1347,7 +1364,7 @@ mod tests {
         let wheel = scratch.path().join("pkg-1.0-py3-none-any.whl");
         let metadata = wheel_file(&["py2-none-any", "py3-none-any"], false);
         fs::write(&wheel, wheel_bytes_with(&[], Some(&metadata))).expect("wheel");
-        assert!(pypi_check_pair(&wheel, None).is_ok());
+        let _success = pypi_check_pair(&wheel, None).expect("expected success");
     }
 
     #[test]
@@ -1409,8 +1426,8 @@ mod tests {
             pypi_artifact_identity("My_Pkg.Name-1.0.tar.gz").expect("sdist"),
             ("my-pkg-name".to_owned(), "1.0".to_owned())
         );
-        assert!(pypi_artifact_identity("broken.whl").is_err());
-        assert!(pypi_artifact_identity("pkg.zip").is_err());
+        let _failure = pypi_artifact_identity("broken.whl").expect_err("expected an error");
+        let _failure_1413 = pypi_artifact_identity("pkg.zip").expect_err("expected an error");
         let scratch = scratch_dir();
         let wheel = scratch.path().join("My_Pkg.Name-1.0-py3-none-any.whl");
         fs::write(&wheel, wheel_bytes(&[])).expect("wheel");
@@ -1435,7 +1452,8 @@ mod tests {
         assert!(error.to_string().contains("my-pkg-name 1.0"), "{error}");
         let newer = scratch.path().join("my_pkg_name-2.0.tar.gz");
         fs::write(&newer, b"n").expect("newer");
-        assert!(pypi_build_wheelhouse(&wheel, Some(&newer), &outdir, "publish").is_err());
+        let _failure_1438 = pypi_build_wheelhouse(&wheel, Some(&newer), &outdir, "publish")
+            .expect_err("expected an error");
     }
 
     #[cfg(unix)]
@@ -1641,12 +1659,8 @@ mod tests {
             _ => String::new(),
         };
         assert_eq!(
-            pypi_mint_token(
-                &http::test_client(),
-                "https://test.pypi.org/legacy/",
-                vars
-            )
-            .map_err(|error| error.to_string()),
+            pypi_mint_token(&http::test_client(), "https://test.pypi.org/legacy/", vars)
+                .map_err(|error| error.to_string()),
             Err(CROSS_REPO_REFUSAL.to_owned())
         );
     }

@@ -1,4 +1,5 @@
 use crate::archive::{OciCompression, oci_compression, zstd_multi_frame_reader};
+use crate::http;
 use crate::oci_scan::{OciChecks, ScanMode, run_trivy, scan_and_report};
 use crate::registry;
 use crate::run::{
@@ -8,21 +9,20 @@ use crate::signing::{
     CosignError, CosignPin, SignIdentity, SignMode, image_steps, plan_identity, sign_image,
     write_docker_config,
 };
-use dx_atomic_fs::path_io::{self, PathIoError};
-use std::io::{self, Read, Write as _};
-use std::path::{Path, PathBuf};
 use alloc::collections::BTreeMap;
 use core::error;
 use core::fmt::{self, Display};
-use crate::http;
 use dx_atomic_fs::commit;
 use dx_atomic_fs::commit::TreeSwap;
+use dx_atomic_fs::path_io::{self, PathIoError};
 use flate2::read::MultiGzDecoder;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::fs;
 use std::fs::File;
+use std::io::{self, Read, Write as _};
 use std::path::Component;
+use std::path::{Path, PathBuf};
 
 const OCI_LINK_HOPS: usize = 40;
 
@@ -169,7 +169,9 @@ impl<R: Read> Read for OciTee<'_, R> {
         if let Some(copy) = self.copy.as_mut() {
             copy.write_all(chunk)?;
         }
-        self.size = self.size.saturating_add(u64::try_from(read).unwrap_or(u64::MAX));
+        self.size = self
+            .size
+            .saturating_add(u64::try_from(read).unwrap_or(u64::MAX));
         Ok(read)
     }
 }
@@ -363,7 +365,7 @@ fn oci_stage_layout(
         },
         "layers": layers,
         "mediaType": "application/vnd.oci.image.manifest.v1+json",
-        "schemaVersion": 2_i32,
+        "schemaVersion": 2i32,
     }))?;
     let manifest_digest = format!(
         "sha256:{}",
@@ -381,7 +383,7 @@ fn oci_stage_layout(
             "size": manifest_bytes.len(),
         }],
         "mediaType": "application/vnd.oci.image.index.v1+json",
-        "schemaVersion": 2_i32,
+        "schemaVersion": 2i32,
     }))?;
     fs::write(staging.join("index.json"), index_body.as_bytes())?;
     fs::write(
@@ -542,10 +544,7 @@ fn oci_member_path(base: &str, path: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-fn oci_resolve(
-    links: &OciLinks,
-    name: &str,
-) -> io::Result<String> {
+fn oci_resolve(links: &OciLinks, name: &str) -> io::Result<String> {
     let mut current = name.to_owned();
     for _ in 0..OCI_LINK_HOPS {
         let next = match links.get(&current) {
@@ -565,11 +564,7 @@ fn oci_resolve(
     )))
 }
 
-fn oci_read_layer(
-    reader: impl Read,
-    name: &str,
-    copy: Option<&mut File>,
-) -> io::Result<OciLayer> {
+fn oci_read_layer(reader: impl Read, name: &str, copy: Option<&mut File>) -> io::Result<OciLayer> {
     let mut tee = OciTee {
         inner: reader,
         hash: dx_digest::Sha256Writer::new(),
@@ -582,14 +577,14 @@ fn oci_read_layer(
     let compression = oci_compression(prefix);
     let head = io::Cursor::new(prefix.to_vec());
     let diff_id = match compression {
-        OciCompression::Gzip => {
-            dx_digest::sha256_reader_hex(MultiGzDecoder::new(head.chain(&mut tee)))
-                .map_err(|error| {
-                    oci_invalid(format!(
-                        "image archive layer '{name}' is not valid gzip: {error}"
-                    ))
-                })?
-        }
+        OciCompression::Gzip => dx_digest::sha256_reader_hex(MultiGzDecoder::new(
+            head.chain(&mut tee),
+        ))
+        .map_err(|error| {
+            oci_invalid(format!(
+                "image archive layer '{name}' is not valid gzip: {error}"
+            ))
+        })?,
         OciCompression::Zstd => dx_digest::sha256_reader_hex(zstd_multi_frame_reader(
             io::BufReader::new(head.chain(&mut tee)),
         ))
@@ -671,8 +666,7 @@ fn oci_read_members(
     links: &OciLinks,
     names: &[String],
 ) -> io::Result<HashMap<String, Vec<u8>>> {
-    let mut wanted: BTreeMap<String, Vec<&str>> =
-        BTreeMap::new();
+    let mut wanted: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     for name in names {
         wanted
             .entry(oci_resolve(links, name)?)
@@ -817,7 +811,7 @@ fn oci_index_image(
         .cloned()
         .ok_or_else(|| oci_invalid("malformed index.json: want a manifests array"))?;
     let mut images: Vec<serde_json::Value> = Vec::new();
-    let mut depth = 0_usize;
+    let mut depth = 0usize;
     loop {
         let mut nested: Vec<serde_json::Value> = Vec::new();
         for descriptor in level {
@@ -1141,13 +1135,22 @@ fn oci_sign_pushed(sign: &OciSign<'_>, push: &OciPush<'_>, digest: &str) -> Resu
     });
     let shown = docker_config.path().display().to_string();
     if let Err(error) = docker_config.close() {
-        drop(writeln!(io::stderr(), "oci_deploy: warning: cannot remove the cosign login at {shown}: {error}"));
+        drop(writeln!(
+            io::stderr(),
+            "oci_deploy: warning: cannot remove the cosign login at {shown}: {error}"
+        ));
     }
     result.map_err(OciError::Sign)?;
-    drop(writeln!(io::stdout(), "oci_deploy: signed {reference} ({})",
-        sign.identity.describe()));
+    drop(writeln!(
+        io::stdout(),
+        "oci_deploy: signed {reference} ({})",
+        sign.identity.describe()
+    ));
     if sign.sbom.is_some() {
-        drop(writeln!(io::stdout(), "oci_deploy: attested {reference} with the spdxjson SBOM"));
+        drop(writeln!(
+            io::stdout(),
+            "oci_deploy: attested {reference} with the spdxjson SBOM"
+        ));
     }
     Ok(())
 }
@@ -1233,7 +1236,10 @@ fn oci_live_push_to(
         });
     match pushed {
         Ok((digest, config)) => {
-            drop(writeln!(io::stdout(), "oci_deploy: pushed {registry}/{repository}:{tag}@{digest} (config {config})"));
+            drop(writeln!(
+                io::stdout(),
+                "oci_deploy: pushed {registry}/{repository}:{tag}@{digest} (config {config})"
+            ));
             let Some(signer) = sign else {
                 drop(writeln!(io::stdout(), "oci_deploy: not signed"));
                 return 0;
@@ -1274,16 +1280,18 @@ fn oci_main_live(
         }
     };
     if checks.scan != ScanMode::Off {
-        let staged = match oci_build_layout(image, outdir, registry, repository, tag, platform)
-        {
+        let staged = match oci_build_layout(image, outdir, registry, repository, tag, platform) {
             Ok(layout) => layout,
             Err(error) => {
                 drop(writeln!(io::stderr(), "oci_deploy: {error}"));
                 return 1;
             }
         };
-        if scan_and_report(&staged, checks, run_trivy) != 0_i32 {
-            drop(writeln!(io::stderr(), "oci_deploy: refusing to push an image with scan findings"));
+        if scan_and_report(&staged, checks, run_trivy) != 0i32 {
+            drop(writeln!(
+                io::stderr(),
+                "oci_deploy: refusing to push an image with scan findings"
+            ));
             return 1;
         }
     }
@@ -1345,7 +1353,11 @@ pub(crate) fn oci_main(
     };
     let signing = &checks.signing;
     let Some(sign_mode) = SignMode::parse(&signing.mode) else {
-        drop(writeln!(io::stderr(), "oci_deploy: invalid sign '{}'", signing.mode));
+        drop(writeln!(
+            io::stderr(),
+            "oci_deploy: invalid sign '{}'",
+            signing.mode
+        ));
         return 1;
     };
     let live = OwnerGate::requested(env_or_empty);
@@ -1356,7 +1368,10 @@ pub(crate) fn oci_main(
             return 1;
         }
         Err(error) => {
-            drop(writeln!(io::stdout(), "oci_deploy: {error}; a live run would fail"));
+            drop(writeln!(
+                io::stdout(),
+                "oci_deploy: {error}; a live run would fail"
+            ));
             None
         }
     };
@@ -1366,7 +1381,11 @@ pub(crate) fn oci_main(
     let bytes = match tree_bytes(&image) {
         Ok(bytes) => bytes,
         Err(error) => {
-            drop(writeln!(io::stderr(), "oci_deploy: cannot measure {}: {error}", image.display()));
+            drop(writeln!(
+                io::stderr(),
+                "oci_deploy: cannot measure {}: {error}",
+                image.display()
+            ));
             return 1;
         }
     };
@@ -1382,9 +1401,16 @@ pub(crate) fn oci_main(
     match oci_build_layout(&image, outdir, registry, repository, tag, platform) {
         Ok(layout) => {
             let build_mode = deploy_build_mode();
-            drop(writeln!(io::stdout(), "oci_deploy: staged {registry}/{repository}:{tag} (build_mode: {build_mode})"));
+            drop(writeln!(
+                io::stdout(),
+                "oci_deploy: staged {registry}/{repository}:{tag} (build_mode: {build_mode})"
+            ));
             drop(writeln!(io::stdout(), "  layout: {}", layout.display()));
-            drop(writeln!(io::stdout(), "  index: {}", layout.join("index.json").display()));
+            drop(writeln!(
+                io::stdout(),
+                "  index: {}",
+                layout.join("index.json").display()
+            ));
             drop(writeln!(io::stdout(), "  size: {bytes} bytes"));
             match oci_layout_manifest_digest(&layout) {
                 Ok(digest) => {

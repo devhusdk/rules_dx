@@ -3,15 +3,15 @@ use crate::run::{
     exit_text, pages_redact, placeholder_refusal, resolve_version, scrubbed_command,
 };
 use crate::stage::copy_verified;
-use core::fmt;
-use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
 use core::error;
+use core::fmt;
 use dx_process::capture;
 use std::ffi::OsStr;
 use std::ffi::OsString;
 use std::fs;
+use std::io::{self, Write as _};
 use std::path::Component;
+use std::path::{Path, PathBuf};
 use std::process;
 
 pub(crate) const HELM_GATE: OwnerGate = OwnerGate {
@@ -64,7 +64,10 @@ impl fmt::Display for HelmError {
             Self::Unresolved { ref rloc } => write!(formatter, "cannot resolve {rloc}"),
             Self::Stage { ref source } => write!(formatter, "helm_chart_deploy: {source}"),
             Self::ReadChart { ref source } => {
-                write!(formatter, "helm_chart_deploy: cannot read Chart.yaml: {source}")
+                write!(
+                    formatter,
+                    "helm_chart_deploy: cannot read Chart.yaml: {source}"
+                )
             }
         }
     }
@@ -119,12 +122,19 @@ impl Helm {
                 drop(write!(io::stdout(), "{}", text(&out.stdout)));
                 drop(write!(io::stderr(), "{}", text(&out.stderr)));
                 if !out.success() {
-                    drop(writeln!(io::stderr(), "helm_chart_deploy: helm failed with {}", exit_text(&out)));
+                    drop(writeln!(
+                        io::stderr(),
+                        "helm_chart_deploy: helm failed with {}",
+                        exit_text(&out)
+                    ));
                 }
                 out.success()
             }
             Err(error) => {
-                drop(writeln!(io::stderr(), "helm_chart_deploy: cannot run helm: {error}"));
+                drop(writeln!(
+                    io::stderr(),
+                    "helm_chart_deploy: cannot run helm: {error}"
+                ));
                 false
             }
         }
@@ -135,7 +145,11 @@ fn chart_yaml_value(text: &str, key: &str) -> Option<String> {
     text.lines().find_map(|line| {
         let raw = line.strip_prefix(key)?.strip_prefix(':')?;
         let value = raw.split(" #").next().unwrap_or("").trim();
-        Some(value.trim_matches(|quote| quote == '"' || quote == '\'').to_owned())
+        Some(
+            value
+                .trim_matches(|quote| quote == '"' || quote == '\'')
+                .to_owned(),
+        )
     })
 }
 
@@ -143,9 +157,9 @@ fn helm_chart_identity(text: &str) -> Result<(String, String), HelmError> {
     let name = chart_yaml_value(text, "name").unwrap_or_default();
     let version = chart_yaml_value(text, "version").unwrap_or_default();
     let valid = !name.is_empty()
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'.'));
+        && name.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'.')
+        });
     if !valid {
         return Err(HelmError::BadName { name });
     }
@@ -242,8 +256,11 @@ fn helm_push(
     );
     dx_atomic_fs::discard_file(helm.home.join("registry.json"));
     if ok {
-        drop(writeln!(io::stdout(), "helm_chart_deploy: pushed {} to {target}",
-            package.display()));
+        drop(writeln!(
+            io::stdout(),
+            "helm_chart_deploy: pushed {} to {target}",
+            package.display()
+        ));
     }
     ok
 }
@@ -255,8 +272,11 @@ fn helm_main_with(
     var: &dyn Fn(&str) -> String,
 ) -> i32 {
     let Some(program) = resolve(launch.helm_rloc) else {
-        drop(writeln!(io::stderr(), "helm_chart_deploy: cannot resolve helm {}",
-            launch.helm_rloc));
+        drop(writeln!(
+            io::stderr(),
+            "helm_chart_deploy: cannot resolve helm {}",
+            launch.helm_rloc
+        ));
         return 1;
     };
     let name = launch.deploy_name;
@@ -322,13 +342,19 @@ fn helm_main_with(
     }
     let package = packages.join(format!("{chart}-{version}.tgz"));
     if !package.is_file() {
-        drop(writeln!(io::stderr(), "helm_chart_deploy: helm did not write {}",
-            package.display()));
+        drop(writeln!(
+            io::stderr(),
+            "helm_chart_deploy: helm did not write {}",
+            package.display()
+        ));
         return 1;
     }
     let Some((user, token)) = creds else {
-        drop(writeln!(io::stdout(), "helm_chart_deploy: staged {chart}-{version}.tgz (build_mode: {})",
-            deploy_build_mode()));
+        drop(writeln!(
+            io::stdout(),
+            "helm_chart_deploy: staged {chart}-{version}.tgz (build_mode: {})",
+            deploy_build_mode()
+        ));
         drop(writeln!(io::stdout(), "  package: {}", package.display()));
         return 0;
     };
@@ -437,7 +463,7 @@ mod tests {
     fn dry_run_lints_and_packages_without_pushing() {
         let fx = fixture(CHART);
         let helm = fake_helm(fx.dir.path(), 0);
-        assert_eq!(run(&fx, &helm, "1.2.3", &[]), 0_i32);
+        assert_eq!(run(&fx, &helm, "1.2.3", &[]), 0i32);
         let log = calls(&fx);
         assert!(log.contains("lint "), "{log}");
         assert!(log.contains("package "), "{log}");
@@ -448,9 +474,9 @@ mod tests {
     fn version_mismatch_and_lint_failure_stop_before_packaging() {
         let fx = fixture(CHART);
         let helm = fake_helm(fx.dir.path(), 1);
-        assert_eq!(run(&fx, &helm, "9.9.9", &[]), 1_i32);
+        assert_eq!(run(&fx, &helm, "9.9.9", &[]), 1i32);
         assert_eq!(calls(&fx), "");
-        assert_eq!(run(&fx, &helm, "1.2.3", &[]), 1_i32);
+        assert_eq!(run(&fx, &helm, "1.2.3", &[]), 1i32);
         assert!(!calls(&fx).contains("package"));
     }
 
@@ -458,7 +484,7 @@ mod tests {
     fn live_push_needs_the_oci_gate() {
         let fx = fixture(CHART);
         let helm = fake_helm(fx.dir.path(), 0);
-        assert_eq!(run(&fx, &helm, "1.2.3", &[("DX_DEPLOY_LIVE", "1")]), 1_i32);
+        assert_eq!(run(&fx, &helm, "1.2.3", &[("DX_DEPLOY_LIVE", "1")]), 1i32);
         assert_eq!(calls(&fx), "");
         let live = [
             ("DX_DEPLOY_LIVE", "1"),
@@ -466,7 +492,7 @@ mod tests {
             ("OCI_API_USER", "bot"),
             ("OCI_API_TOKEN", "s3cret"),
         ];
-        assert_eq!(run(&fx, &helm, "1.2.3", &live), 0_i32);
+        assert_eq!(run(&fx, &helm, "1.2.3", &live), 0i32);
         let log = calls(&fx);
         assert!(
             log.contains("login")
@@ -490,9 +516,9 @@ mod tests {
             ("OCI_API_USER", "bot"),
             ("OCI_API_TOKEN", "t"),
         ];
-        assert_eq!(run(&fx, &helm, "0.0.0", &live), 1_i32);
+        assert_eq!(run(&fx, &helm, "0.0.0", &live), 1i32);
         assert_eq!(calls(&fx), "");
-        assert_eq!(run(&fx, &helm, "", &live), 1_i32);
+        assert_eq!(run(&fx, &helm, "", &live), 1i32);
         assert_eq!(calls(&fx), "");
     }
 
@@ -500,7 +526,7 @@ mod tests {
     fn empty_version_publishes_the_chart_yaml_version() {
         let fx = fixture(CHART);
         let helm = fake_helm(fx.dir.path(), 0);
-        assert_eq!(run(&fx, &helm, "", &[]), 0_i32);
+        assert_eq!(run(&fx, &helm, "", &[]), 0i32);
         assert!(calls(&fx).contains("package"), "{}", calls(&fx));
     }
 
@@ -509,6 +535,6 @@ mod tests {
         let mut fx = fixture(CHART);
         fx.files[0].path = "../Chart.yaml".to_owned();
         let helm = fake_helm(fx.dir.path(), 0);
-        assert_eq!(run(&fx, &helm, "1.2.3", &[]), 1_i32);
+        assert_eq!(run(&fx, &helm, "1.2.3", &[]), 1i32);
     }
 }

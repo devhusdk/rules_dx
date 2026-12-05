@@ -2,7 +2,7 @@
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:semanticdb_provider.bzl", "SemanticdbInfo")
-load("//core/quality:family_hooks.bzl", "stage")
+load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm.bzl", "jvm_aux_jars", "jvm_check_hook")
 load(":scalac_check.bzl", "scalac_check_aspect")
@@ -53,8 +53,6 @@ def _scalafix_context(target, what):
     """Returns the semanticdb jars and the dependency jars scalafix reads for one target."""
     if SemanticdbInfo not in target or not target[SemanticdbInfo].semanticdb_enabled or not target[SemanticdbInfo].is_bundled_in_jar:
         fail(what + ": scalafix needs semanticdb bundled in the jar; add register_toolchains(\"@rules_dx//scala/private/toolchain/hub:all\") to MODULE.bazel, or set enable_semanticdb = True and semanticdb_bundle_in_jar = True on your own scala_toolchain")
-    if JavaInfo not in target:
-        fail(what + ": scalafix needs a JavaInfo target")
     owned = {}
     for output in target[JavaInfo].java_outputs:
         if output.class_jar != None:
@@ -67,7 +65,9 @@ def _scalafix_context(target, what):
         sorted(auxiliary.values(), key = lambda f: f.path),
     )
 
-def _scalafix_hook(target, _ctx, _resolved, _capability, what, _shared):
+def _scalafix_hook(target, _ctx, resolved, _capability, what, _shared):
+    if JavaInfo not in target:
+        return without(resolved, "scalafix")
     (owned, aux) = _scalafix_context(target, what)
     tool_files = []
     inputs = []

@@ -1,65 +1,48 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::outcome::{ReportedStatus, UpdateReport};
-use dx_process::shell;
 
-/// The recovery code constant.
 pub const RECOVERY_CODE: &str = "update_recovery";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// The retry mode type.
 pub enum RetryMode {
-    /// The apply case.
     Apply,
-    /// The check case.
     Check,
 }
 
 impl RetryMode {
     fn prefix(self) -> &'static str {
         match self {
-            Self::Apply => "dx update --apply",
-            Self::Check => "dx update",
+            RetryMode::Apply => "dx update --apply",
+            RetryMode::Check => "dx update",
         }
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The recovery plan type.
 pub struct RecoveryPlan {
-    /// The message field.
-    pub message: String,
-    /// The restore command field.
-    pub restore_command: Option<String>,
-    /// The restore paths field.
-    pub restore_paths: Vec<String>,
-    /// The retry command field.
-    pub retry_command: String,
-    /// The retry sets field.
     pub retry_sets: Vec<String>,
+    pub restore_paths: Vec<String>,
+    pub retry_command: String,
+    pub restore_command: Option<String>,
+    pub message: String,
 }
 
 #[must_use]
-/// Retry sets.
-#[inline]
 pub fn retry_sets(report: &UpdateReport) -> Vec<String> {
-    let sets: BTreeSet<String> = report
-        .outcomes
-        .iter()
-        .filter(|outcome| {
-            matches!(
-                outcome.status,
-                ReportedStatus::Failed | ReportedStatus::Unsupported | ReportedStatus::Blocked
-            )
-        })
-        .map(|outcome| outcome.set.clone())
-        .collect();
+    let mut sets = BTreeSet::new();
+    for outcome in &report.outcomes {
+        if matches!(
+            outcome.status,
+            ReportedStatus::Failed | ReportedStatus::Unsupported | ReportedStatus::Blocked
+        ) {
+            sets.insert(outcome.set.clone());
+        }
+    }
     sets.into_iter().collect()
 }
 
 #[must_use]
-/// Restore paths.
-#[inline]
 pub fn restore_paths(report: &UpdateReport, locks: &BTreeMap<String, Vec<String>>) -> Vec<String> {
     let mut paths = BTreeSet::new();
     for outcome in &report.outcomes {
@@ -74,20 +57,16 @@ pub fn restore_paths(report: &UpdateReport, locks: &BTreeMap<String, Vec<String>
 }
 
 #[must_use]
-/// Retry command.
-#[inline]
 pub fn retry_command(retry: &[String], mode: RetryMode) -> String {
     let mut command = String::from(mode.prefix());
     for set in retry {
         command.push(' ');
-        command.push_str(&shell::word(set));
+        command.push_str(&dx_process::shell::word(set));
     }
     command
 }
 
 #[must_use]
-/// Restore command.
-#[inline]
 pub fn restore_command(paths: &[String]) -> Option<String> {
     if paths.is_empty() {
         return None;
@@ -95,14 +74,12 @@ pub fn restore_command(paths: &[String]) -> Option<String> {
     let mut command = String::from("git checkout --");
     for path in paths {
         command.push(' ');
-        command.push_str(&shell::word(path));
+        command.push_str(&dx_process::shell::word(path));
     }
     Some(command)
 }
 
 #[must_use]
-/// Recovery message.
-#[inline]
 pub fn recovery_message(plan: &RecoveryPlan, succeeded: usize, failed: usize) -> String {
     let mut message = format!(
         "recovery: rerun `{}` for {} not-updated set(s) ({} succeeded, {} failed); retry is idempotent",
@@ -111,11 +88,9 @@ pub fn recovery_message(plan: &RecoveryPlan, succeeded: usize, failed: usize) ->
         succeeded,
         failed,
     );
-    match plan.restore_command.as_deref() {
+    match &plan.restore_command {
         Some(restore) => {
-            message.push_str("; to discard kept successes run `");
-            message.push_str(restore);
-            message.push('`');
+            message.push_str(&format!("; to discard kept successes run `{restore}`"));
         }
         None => {
             message.push_str("; nothing to roll back");
@@ -125,8 +100,6 @@ pub fn recovery_message(plan: &RecoveryPlan, succeeded: usize, failed: usize) ->
 }
 
 #[must_use]
-/// Plan.
-#[inline]
 pub fn plan(
     report: &UpdateReport,
     mode: RetryMode,
@@ -327,7 +300,7 @@ mod tests {
             plan(&report, RetryMode::Apply, &builtin_locks()).expect("unsupported plans recovery");
         assert_eq!(plan.retry_sets, vec!["cargo".to_owned()]);
         assert_eq!(plan.retry_command, "dx update --apply cargo");
-        assert_eq!(plan.restore_paths, Vec::<String>::new());
+        assert_eq!(plan.restore_paths, [] as [String; 0]);
         assert!(plan.restore_command.is_none());
         assert!(plan.message.contains("; nothing to roll back"));
         assert!(plan.message.contains("2 succeeded, 1 failed"));
@@ -362,7 +335,7 @@ mod tests {
     fn updated_set_without_locks_restores_nothing() {
         let locks = BTreeMap::new();
         let plan = plan(&report(), RetryMode::Apply, &locks).expect("recovery");
-        assert_eq!(plan.restore_paths, Vec::<String>::new());
+        assert_eq!(plan.restore_paths, [] as [String; 0]);
         assert!(plan.restore_command.is_none());
         assert!(plan.message.contains("nothing to roll back"));
     }

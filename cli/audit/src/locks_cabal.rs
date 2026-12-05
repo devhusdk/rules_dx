@@ -1,11 +1,8 @@
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
-use crate::locks;
 
-/// Parse cabal freeze.
-#[inline]
-pub fn parse_cabal_freeze(input: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(input);
+pub fn parse_cabal_freeze(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = crate::locks::strip_bom(text);
     let mut constraints = String::new();
     let mut inside = false;
     for line in text.lines() {
@@ -25,26 +22,24 @@ pub fn parse_cabal_freeze(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     }
     let mut out = Vec::new();
     for entry in constraints.split(',') {
-        let entry_trimmed = entry.trim();
-        let entry_plain = entry_trimmed.strip_prefix("any.").unwrap_or(entry_trimmed);
-        let Some((name, version)) = entry_plain.split_once("==") else {
+        let entry = entry.trim();
+        let entry = entry.strip_prefix("any.").unwrap_or(entry);
+        let Some((name, version)) = entry.split_once("==") else {
             continue;
         };
-        let (name_trimmed, version_trimmed) = (name.trim(), version.trim());
-        if name_trimmed.is_empty() || version_trimmed.is_empty() || name_trimmed.contains(char::is_whitespace) {
+        let (name, version) = (name.trim(), version.trim());
+        if name.is_empty() || version.is_empty() || name.contains(char::is_whitespace) {
             continue;
         }
-        out.push(LockedPackage::new("hackage", name_trimmed, version_trimmed));
+        out.push(LockedPackage::new("hackage", name, version));
     }
-    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
-    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
+    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
+    out.dedup_by(|b, a| a.name == b.name && a.version == b.version);
     Ok(out)
 }
 
-/// Parse stack lock.
-#[inline]
-pub fn parse_stack_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(input);
+pub fn parse_stack_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = crate::locks::strip_bom(text);
     let mut in_packages = false;
     let mut completed = false;
     let mut out = Vec::new();
@@ -75,27 +70,26 @@ pub fn parse_stack_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
             _ => {}
         }
     }
-    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
-    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
+    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
+    out.dedup_by(|b, a| a.name == b.name && a.version == b.version);
     Ok(out)
 }
 
 fn split_package_version(spec: &str) -> Option<(&str, &str)> {
     let at = spec.rmatch_indices('-').map(|(at, _)| at).find(|&at| {
-        spec.get(at.saturating_add(1)..).is_some_and(|version| {
-            !version.is_empty() && version.chars().all(|ch| ch.is_ascii_digit() || ch == '.')
+        spec.get(at + 1..).is_some_and(|version| {
+            !version.is_empty() && version.chars().all(|c| c.is_ascii_digit() || c == '.')
         })
     })?;
     if at == 0 {
         return None;
     }
-    Some((spec.get(..at)?, spec.get(at.saturating_add(1)..)?))
+    Some((spec.get(..at)?, spec.get(at + 1..)?))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::vuln;
 
     fn pins(text: &str) -> Vec<(String, String)> {
         parse_cabal_freeze(text)
@@ -135,8 +129,8 @@ mod tests {
         let locked =
             parse_cabal_freeze("constraints: any.xml-conduit ==1.9.1.0\n").expect("parsed");
         let snapshot = r#"[{"id":"OSV-TEST-hackage","modified":"2026-09-18T00:00:00Z","affected":[{"package":{"ecosystem":"Hackage","name":"xml-conduit"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"1.9.1.1"}]}]}]}]"#;
-        let advisories = vuln::parse_snapshot(snapshot).expect("snapshot");
-        let (findings, _) = vuln::match_packages(&locked, &advisories);
+        let advisories = crate::vuln::parse_snapshot(snapshot).expect("snapshot");
+        let (findings, _) = crate::vuln::match_packages(&locked, &advisories);
         assert_eq!(findings.len(), 1);
     }
 
@@ -152,7 +146,7 @@ mod tests {
         let found = parse_stack_lock(text).expect("parsed");
         let pairs: Vec<_> = found
             .iter()
-            .map(|package| (package.name.as_str(), package.version.as_str()))
+            .map(|p| (p.name.as_str(), p.version.as_str()))
             .collect();
         assert_eq!(pairs, [("acme", "1.2.3")]);
     }

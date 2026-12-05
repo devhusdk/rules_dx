@@ -2,7 +2,6 @@ use super::{
     BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Selection, UvClosure,
     configured_node_argv, configured_pnpm_argv, dependency_sets, npm_env, strings,
 };
-use dependency_sets::NpmBackend;
 
 pub(super) fn plan(
     workspace: &Path,
@@ -25,19 +24,19 @@ pub(super) fn plan(
     }
     let backend = dependency_sets::npm_backend(set)?;
     let command = match (backend, request) {
-        (Some(NpmBackend::Yarn), Selection::Full) => {
+        (Some(dependency_sets::NpmBackend::Yarn), Selection::Full) => {
             strings(&["install", "--mode=update-lockfile"])
         }
-        (Some(NpmBackend::Yarn), Selection::Packages(packages)) => [
+        (Some(dependency_sets::NpmBackend::Yarn), Selection::Packages(packages)) => [
             strings(&["up"]),
             packages.clone(),
             strings(&["--mode=update-lockfile"]),
         ]
         .concat(),
-        (Some(NpmBackend::Npm), Selection::Full) => {
+        (Some(dependency_sets::NpmBackend::Npm), Selection::Full) => {
             strings(&["install", "--package-lock-only", "--ignore-scripts"])
         }
-        (Some(NpmBackend::Npm), Selection::Packages(packages)) => [
+        (Some(dependency_sets::NpmBackend::Npm), Selection::Packages(packages)) => [
             strings(&["update"]),
             packages.clone(),
             strings(&["--package-lock-only", "--ignore-scripts"]),
@@ -73,13 +72,15 @@ pub(super) fn check(
         Selection::Full => {
             let backend = dependency_sets::npm_backend(set)?;
             let mut command = match backend {
-                Some(NpmBackend::Yarn) => {
+                Some(dependency_sets::NpmBackend::Yarn) => {
                     strings(&["install", "--immutable", "--mode=update-lockfile"])
                 }
-                Some(NpmBackend::Npm) => strings(&["ci", "--dry-run", "--ignore-scripts"]),
+                Some(dependency_sets::NpmBackend::Npm) => {
+                    strings(&["ci", "--dry-run", "--ignore-scripts"])
+                }
                 _ => strings(&["install", "--lockfile-only", "--frozen-lockfile"]),
             };
-            if offline && backend != Some(NpmBackend::Yarn) {
+            if offline && backend != Some(dependency_sets::NpmBackend::Yarn) {
                 command.push("--offline".to_owned());
             }
             let argv = match configured_node_argv(workspace, set, closure, &command)? {

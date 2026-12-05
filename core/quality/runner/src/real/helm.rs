@@ -6,7 +6,7 @@ use std::path::{Component, Path, PathBuf};
 
 use quality_adapter::exec::Scratch;
 use quality_adapter::kubernetes_preflight::{self, Document};
-use quality_adapter::{TextPosition, commands, parsers};
+use quality_adapter::{TextPosition, commands};
 
 use super::check::ToolDef;
 use super::kubeconform::preflight_finding;

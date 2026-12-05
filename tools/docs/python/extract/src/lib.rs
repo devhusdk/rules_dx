@@ -60,7 +60,7 @@ impl<'val> Walker<'val> {
         let key = text(def, "path").to_owned();
         let reach = self.reached.entry(key).or_default();
         reach.def = Some(def);
-        drop(reach.paths.insert(path, parent.to_owned()));
+        reach.paths.insert(path, parent.to_owned());
     }
 
     fn walk(&mut self, container: &'val Value, container_path: &str) {
@@ -153,7 +153,7 @@ fn parse_sources(manifest: &str) -> Result<BTreeMap<String, (String, bool)>, Str
             }
             _ => return Err(format!("malformed srcs manifest line '{line}'")),
         };
-        drop(sources.insert(staged.to_owned(), (rel.to_owned(), generated)));
+        sources.insert(staged.to_owned(), (rel.to_owned(), generated));
     }
     Ok(sources)
 }
@@ -589,7 +589,7 @@ fn walk_module<'val>(module: &'val Value, package: &str) -> Walker<'val> {
         pending: BTreeMap::new(),
     };
     walker.record(module, package.to_owned(), "");
-    drop(walker.walked.insert(package.to_owned()));
+    walker.walked.insert(package.to_owned());
     walker.walk(module, package);
     loop {
         let next = walker
@@ -600,7 +600,7 @@ fn walk_module<'val>(module: &'val Value, package: &str) -> Walker<'val> {
         let Some((def, Some(path))) = next else {
             break;
         };
-        drop(walker.walked.insert(def.clone()));
+        walker.walked.insert(def.clone());
         if let Some(container) = walker.defs.get(&def).copied() {
             walker.walk(container, &path);
         }

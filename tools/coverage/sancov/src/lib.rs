@@ -109,7 +109,7 @@ fn run(args: &[OsString]) -> Result<u8, String> {
         None => None,
     };
     let resolved_lines = symbolize(&symbolizer, dsymutil.as_deref(), &test, &pcs, &scratch)?;
-    let lcov = dx_lcov::sancov_to_lcov(&pcs, &resolved_lines).map_err(|error| e.to_string())?;
+    let lcov = dx_lcov::sancov_to_lcov(&pcs, &resolved_lines).map_err(|error| error.to_string())?;
     let sources_path = resolve(&runfiles, "DX_SANCOV_SOURCES")?;
     let list = fs::read_to_string(&sources_path)
         .map_err(|error| format!("cannot read {}: {error}", sources_path.display()))?;

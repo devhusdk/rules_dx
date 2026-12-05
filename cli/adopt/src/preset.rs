@@ -15,7 +15,7 @@ use crate::preset_fragment::{
     prepend_import, render,
 };
 use crate::scaffold::{Applied, scaffold_dest_within_root, with_header};
-use old_pin_note;
+use crate::status::old_pin_note;
 
 /// Bazelrc file name.
 pub const BAZELRC: &str = ".bazelrc";

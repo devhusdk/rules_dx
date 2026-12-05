@@ -82,10 +82,7 @@ fn bazel_inserts_after_the_last_dep() {
     );
     assert!(matches!(
         add("bazel:demo", "1.2.3", "bazel_dep(name = \"a\""),
-        Err(AddError::UnsupportedManifest {
-            manifest: _,
-            reason: _
-        })
+        Err(AddError::UnsupportedManifest { .. })
     ));
 }
 
@@ -139,10 +136,7 @@ fn maven_appends_to_the_default_install() {
             "1.2.3",
             &format!("{MAVEN_HEAD}maven.install(artifacts = ARTIFACTS)\n")
         ),
-        Err(AddError::UnsupportedManifest {
-            manifest: _,
-            reason: _
-        })
+        Err(AddError::UnsupportedManifest { .. })
     ));
 }
 
@@ -183,17 +177,11 @@ fn cargo_inserts_into_dependencies_and_keeps_sorted_tables_sorted() {
     );
     assert!(matches!(
         add("cargo:demo", "1.2.3", "[dependencies\n"),
-        Err(AddError::UnsupportedManifest {
-            manifest: _,
-            reason: _
-        })
+        Err(AddError::UnsupportedManifest { .. })
     ));
     assert!(matches!(
         add("cargo:demo", "1.2.3", "dependencies = 1\n"),
-        Err(AddError::UnsupportedManifest {
-            manifest: _,
-            reason: _
-        })
+        Err(AddError::UnsupportedManifest { .. })
     ));
 }
 
@@ -247,10 +235,7 @@ fn npm_inserts_into_dependencies_keeping_indentation() {
         assert!(
             matches!(
                 add("npm:demo", "1.2.3", malformed),
-                Err(AddError::UnsupportedManifest {
-                    manifest: _,
-                    reason: _
-                })
+                Err(AddError::UnsupportedManifest { .. })
             ),
             "{malformed}"
         );
@@ -269,10 +254,7 @@ fn go_inserts_a_direct_require() {
     assert_declared("go:example.com/a", before, "third_party/go/go.mod");
     assert!(matches!(
         add("go:example.com/demo", "1.2.3", "module x\nrequire (\n"),
-        Err(AddError::UnsupportedManifest {
-            manifest: _,
-            reason: _
-        })
+        Err(AddError::UnsupportedManifest { .. })
     ));
 }
 
@@ -307,17 +289,11 @@ fn nuget_inserts_after_the_last_main_group_line() {
     );
     assert!(matches!(
         add("nuget:Demo.Lib", "1.2.3", "# only a comment\n"),
-        Err(AddError::UnsupportedManifest {
-            manifest: _,
-            reason: _
-        })
+        Err(AddError::UnsupportedManifest { .. })
     ));
     assert!(matches!(
         add("nuget:Demo.Lib", "1.2.3", "nuget Demo.Lib >= ~ 1\n"),
-        Err(AddError::UnsupportedManifest {
-            manifest: _,
-            reason: _
-        })
+        Err(AddError::UnsupportedManifest { .. })
     ));
 }
 
@@ -372,10 +348,7 @@ fn configured_foreign_sets_insert_like_their_builtin_grammar() {
         );
         assert!(matches!(
             request.plan_insert(&request.plan_insert(content).expect("insert")),
-            Err(AddError::Declared {
-                selector: _,
-                manifest: _
-            })
+            Err(AddError::Declared { .. })
         ));
     }
 }
@@ -406,13 +379,7 @@ fn configured_maven_adds_to_the_named_repository_install() {
     )
     .expect("request")
     .plan_insert(&content);
-    assert!(matches!(
-        missing,
-        Err(AddError::UnsupportedManifest {
-            manifest: _,
-            reason: _
-        })
-    ));
+    assert!(matches!(missing, Err(AddError::UnsupportedManifest { .. })));
 }
 
 #[test]

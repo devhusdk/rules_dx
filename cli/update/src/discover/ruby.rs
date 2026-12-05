@@ -50,11 +50,9 @@ pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String
 fn repository(base: &str, name: &str, fetch: &dyn Fetch) -> Option<String> {
     let body = fetch.get(&format!("{base}/api/v1/gems/{name}.json")).ok()?;
     let json: serde_json::Value = serde_json::from_str(&body).ok()?;
-    ["source_code_uri", "homepage_uri"].iter().find_map(|key| {
-        json.get(key)
-            .and_then(|value| value.as_str())
-            .and_then(github_repo)
-    })
+    ["source_code_uri", "homepage_uri"]
+        .iter()
+        .find_map(|key| json.get(key).and_then(|v| v.as_str()).and_then(github_repo))
 }
 
 fn declaration(line: &str) -> Option<(String, String)> {
@@ -67,8 +65,8 @@ fn declaration(line: &str) -> Option<(String, String)> {
             break;
         };
         let literal = requirement.trim_start_matches(['>', '<', '=', '~', ' ']);
-        if literal.starts_with(|ch: char| ch.is_ascii_digit())
-            && best.is_none_or(|second| semver_cmp(literal, second) == Ordering::Greater)
+        if literal.starts_with(|c: char| c.is_ascii_digit())
+            && best.is_none_or(|b| semver_cmp(literal, b) == Ordering::Greater)
         {
             best = Some(literal);
         }
@@ -81,7 +79,7 @@ pub(crate) fn newest(
     prereleases: bool,
 ) -> Result<(String, Option<String>, bool), DxError> {
     let json: serde_json::Value =
-        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
+        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
     json.as_array()
         .into_iter()
         .flatten()
@@ -97,7 +95,7 @@ pub(crate) fn newest(
                 prerelease,
             ))
         })
-        .max_by(|first, second| release_cmp(&first.0, &second.0))
+        .max_by(|a, b| release_cmp(&a.0, &b.0))
         .ok_or_else(|| DxError::failure("no stable version"))
 }
 
@@ -180,10 +178,10 @@ mod tests {
         let names: Vec<_> = found
             .candidates
             .iter()
-            .map(|cand| cand.package.as_str())
+            .map(|c| c.package.as_str())
             .collect();
         assert_eq!(names, ["nokogiri", "rails"]);
-        assert!(!found.errors.iter().any(|error| error.package == "rake"));
+        assert!(!found.errors.iter().any(|e| e.package == "rake"));
     }
 
     #[test]

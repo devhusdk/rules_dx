@@ -1,70 +1,49 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-/// The kind type.
 pub enum Kind {
-    /// The build case.
-    Build,
-    /// The chore case.
-    Chore,
-    /// The ci case.
-    Ci,
-    /// The docs case.
-    Docs,
-    /// The feat case.
     Feat,
-    /// The fix case.
     Fix,
-    /// The other case.
-    Other,
-    /// The perf case.
     Perf,
-    /// The refactor case.
     Refactor,
-    /// The revert case.
-    Revert,
-    /// The style case.
-    Style,
-    /// The test case.
+    Docs,
     Test,
+    Ci,
+    Build,
+    Chore,
+    Style,
+    Revert,
+    Other,
 }
 
 impl Kind {
-    fn from_word(word: &str) -> Self {
+    fn from_word(word: &str) -> Kind {
         match word {
-            "feat" => Self::Feat,
-            "fix" => Self::Fix,
-            "perf" => Self::Perf,
-            "refactor" => Self::Refactor,
-            "docs" => Self::Docs,
-            "test" => Self::Test,
-            "ci" => Self::Ci,
-            "build" => Self::Build,
-            "chore" => Self::Chore,
-            "style" => Self::Style,
-            "revert" => Self::Revert,
-            _ => Self::Other,
+            "feat" => Kind::Feat,
+            "fix" => Kind::Fix,
+            "perf" => Kind::Perf,
+            "refactor" => Kind::Refactor,
+            "docs" => Kind::Docs,
+            "test" => Kind::Test,
+            "ci" => Kind::Ci,
+            "build" => Kind::Build,
+            "chore" => Kind::Chore,
+            "style" => Kind::Style,
+            "revert" => Kind::Revert,
+            _ => Kind::Other,
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-/// The commit type.
 pub struct Commit {
-    /// The breaking field.
-    pub breaking: bool,
-    /// The hash field.
     pub hash: String,
-    /// The kind field.
     pub kind: Kind,
-    /// The scope field.
     pub scope: Option<String>,
-    /// The subject field.
+    pub breaking: bool,
     pub subject: String,
 }
 
-/// The log args constant.
 pub const LOG_ARGS: [&str; 3] = ["log", "--no-merges", "--format=%H%x00%s%x00%b%x1e"];
 
-/// The default groups constant.
 pub const DEFAULT_GROUPS: &[(Kind, &str)] = &[
     (Kind::Feat, "Features"),
     (Kind::Fix, "Fixes"),
@@ -79,12 +58,10 @@ pub const DEFAULT_GROUPS: &[(Kind, &str)] = &[
 ];
 
 #[must_use]
-/// Parse.
-#[inline]
 pub fn parse(log: &str) -> Vec<Commit> {
     log.split('\x1e')
-        .filter_map(|raw| {
-            let record = raw.trim_start_matches(['\n', '\r']);
+        .filter_map(|record| {
+            let record = record.trim_start_matches(['\n', '\r']);
             if record.trim().is_empty() {
                 return None;
             }
@@ -123,30 +100,28 @@ fn parse_commit(hash: &str, subject: &str, body: &str) -> Commit {
 }
 
 fn parse_subject(subject: &str) -> Option<(Kind, Option<String>, bool, &str)> {
-    let (prefix, rest) = subject.split_once(": ")?;
-    let (head, bang) = match prefix.strip_suffix('!') {
-        Some(stripped) => (stripped, true),
-        None => (prefix, false),
+    let (head, rest) = subject.split_once(": ")?;
+    let (head, bang) = match head.strip_suffix('!') {
+        Some(head) => (head, true),
+        None => (head, false),
     };
     let (word, scope) = match head.split_once('(') {
-        Some((name, raw_scope)) => {
-            let inner = raw_scope.strip_suffix(')')?;
-            if inner.is_empty() {
+        Some((word, scope)) => {
+            let scope = scope.strip_suffix(')')?;
+            if scope.is_empty() {
                 return None;
             }
-            (name, Some(inner.to_owned()))
+            (word, Some(scope.to_owned()))
         }
         None => (head, None),
     };
-    if word.is_empty() || !word.chars().all(|letter| letter.is_ascii_lowercase()) {
+    if word.is_empty() || !word.chars().all(|c| c.is_ascii_lowercase()) {
         return None;
     }
     Some((Kind::from_word(word), scope, bang, rest.trim()))
 }
 
 #[must_use]
-/// Lint.
-#[inline]
 pub fn lint(log: &str) -> Vec<(String, String)> {
     parse(log)
         .into_iter()
@@ -156,14 +131,12 @@ pub fn lint(log: &str) -> Vec<(String, String)> {
 }
 
 #[must_use]
-/// Notes.
-#[inline]
 pub fn notes(commits: &[Commit], groups: &[(Kind, &str)]) -> String {
     let mut out = String::new();
-    let breaking: Vec<&Commit> = commits.iter().filter(|item| item.breaking).collect();
+    let breaking: Vec<&Commit> = commits.iter().filter(|c| c.breaking).collect();
     section(&mut out, "Breaking changes", &breaking);
-    for &(kind, heading) in groups {
-        let in_group: Vec<&Commit> = commits.iter().filter(|item| item.kind == kind).collect();
+    for (kind, heading) in groups {
+        let in_group: Vec<&Commit> = commits.iter().filter(|c| c.kind == *kind).collect();
         section(&mut out, heading, &in_group);
     }
     out
@@ -176,21 +149,17 @@ fn section(out: &mut String, heading: &str, commits: &[&Commit]) {
     if !out.is_empty() {
         out.push('\n');
     }
-    out.push_str("## ");
-    out.push_str(heading);
-    out.push_str("\n\n");
+    out.push_str(&format!("## {heading}\n\n"));
     for commit in commits {
         let short: String = commit.hash.chars().take(7).collect();
-        out.push_str("- ");
-        if let Some(scope) = commit.scope.as_deref() {
-            out.push_str("**");
-            out.push_str(scope);
-            out.push_str("**: ");
+        match &commit.scope {
+            Some(scope) => {
+                out.push_str(&format!("- **{scope}**: {} ({short})\n", commit.subject));
+            }
+            None => {
+                out.push_str(&format!("- {} ({short})\n", commit.subject));
+            }
         }
-        out.push_str(&commit.subject);
-        out.push_str(" (");
-        out.push_str(&short);
-        out.push_str(")\n");
     }
 }
 
@@ -210,7 +179,7 @@ mod tests {
         assert_eq!(commits[0].scope.as_deref(), Some("cli"));
         assert_eq!(commits[0].subject, "add dx init (#10)");
         assert_eq!(commits[1].scope, None);
-        assert!(commits.iter().all(|item| !item.breaking));
+        assert!(commits.iter().all(|c| !c.breaking));
     }
 
     #[test]

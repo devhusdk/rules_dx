@@ -3,7 +3,7 @@ use quality_adapter::parsers::sqlfluff::parse_sqlfluff;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use quality_adapter::{commands, parsers, sqlfluff_config, sqlfluff_preflight};
+use quality_adapter::{commands, sqlfluff_config, sqlfluff_preflight};
 
 use super::check::ToolDef;
 use super::{

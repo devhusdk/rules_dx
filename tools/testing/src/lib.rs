@@ -38,6 +38,7 @@ use std::io::Result as IoResult;
 use std::os::unix::fs::symlink as unix_symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::process::Stdio;
 use std::process::ExitStatus;
 use std::sync::Condvar;
 use std::sync::Mutex;
@@ -824,7 +825,6 @@ pub fn run(bin: &Path, args: &[&str], envs: &[(&str, &str)]) -> IoResult<Run> {
 /// Returns an error when the operation fails.
 #[inline]
 pub fn run_command(command: &mut Command, limit: Duration) -> IoResult<Run> {
-    use std::process::Stdio;
     let program = PathBuf::from(command.get_program());
     let mut tree = ProcessTree::spawn(
         command

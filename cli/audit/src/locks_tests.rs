@@ -1,94 +1,5 @@
 use super::*;
-use crate::locks::locks_licenses;
-use crate::vuln;
 use crate::vuln::{Advisory, LockedPackage};
-use core::slice;
-
-const UV_LOCK: &str = r#"
-version = 1
-requires-python = ">=3.9"
-
-[manifest]
-members = ["app", "lib-one"]
-
-[[package]]
-name = "app"
-version = "0.1.0"
-source = { virtual = "." }
-dependencies = [{ name = "Django" }]
-
-[[package]]
-name = "lib-one"
-version = "0.2.0"
-source = { editable = "libs/one" }
-
-[[package]]
-name = "django"
-version = "3.2.0"
-source = { registry = "https://pypi.org/simple" }
-
-[[package]]
-name = "sqlparse"
-version = "0.4.1"
-source = { registry = "https://pypi.org/simple" }
-
-[[package]]
-name = "gitdep"
-version = "1.0"
-source = { git = "https://example.com/gitdep.git?rev=abc#abc" }
-
-[[package]]
-name = "vendored"
-version = "1.0"
-source = { path = "vendor/vendored-1.0.tar.gz" }
-
-[[package]]
-name = "internal"
-version = "2.0"
-source = { registry = "https://pypi.corp.example/simple" }
-
-[[package]]
-name = "localdir"
-version = "1.0"
-source = { directory = "../localdir" }
-
-[[package]]
-name = "direct"
-version = "1.0"
-source = { url = "https://example.com/direct-1.0.whl" }
-"#;
-
-#[test]
-fn uv_lock_lists_transitive_packages_and_marks_unassessable_sources() {
-    let packages = parse_uv_lock(UV_LOCK).expect("parses");
-    let names: Vec<&str> = packages
-        .iter()
-        .map(|package| package.name.as_str())
-        .collect();
-    assert_eq!(
-        names,
-        vec![
-            "direct", "django", "gitdep", "internal", "localdir", "sqlparse", "vendored"
-        ]
-    );
-    assert!(packages.iter().all(|package| package.set == "uv"));
-    let flags: Vec<(&str, bool, bool)> = packages
-        .iter()
-        .map(|package| (package.name.as_str(), package.is_git, package.is_private))
-        .collect();
-    assert_eq!(
-        flags,
-        vec![
-            ("direct", false, true),
-            ("django", false, false),
-            ("gitdep", true, false),
-            ("internal", false, true),
-            ("localdir", false, true),
-            ("sqlparse", false, false),
-            ("vendored", false, true),
-        ]
-    );
-}
 
 #[test]
 fn lock_fallback_parsers_match_normal_paths() {
@@ -119,11 +30,11 @@ fn lock_fallback_parsers_match_normal_paths() {
             "{key}"
         );
     }
-    drop(
+    assert!(
         parse_cargo_lock(
-            "[[package]]\nname = \"\"\nversion = \"1.0.0\"\nsource = \"registry+test\"\n",
+            "[[package]]\nname = \"\"\nversion = \"1.0.0\"\nsource = \"registry+test\"\n"
         )
-        .unwrap_err(),
+        .is_err()
     );
 }
 
@@ -147,7 +58,7 @@ fn pnpm_git_resolution_forms_are_never_assessed_as_registry_packages() {
     assert_eq!(packages[0].name, "registry");
     for bad in ["42: {}", "'demo@': {}", "'': {}"] {
         let text = format!("packages:\n  {bad}\n  'registry@1.0.0': {{}}\n");
-        drop(parse_pnpm_lock(&text).expect_err(&format!("{bad}")));
+        assert!(parse_pnpm_lock(&text).is_err(), "{bad}");
     }
 }
 
@@ -155,7 +66,7 @@ fn pnpm_pairs(text: &str) -> Vec<(String, String)> {
     parse_pnpm_lock(text)
         .expect("parses")
         .into_iter()
-        .map(|pkg| (pkg.name, pkg.version))
+        .map(|p| (p.name, p.version))
         .collect()
 }
 
@@ -175,7 +86,7 @@ fn pnpm_unresolvable_keys_fail_closed_and_name_the_key() {
         let error = parse_pnpm_lock(text).expect_err(key);
         assert!(error.message().contains(key), "{error}");
     }
-    drop(parse_pnpm_lock("lockfileVersion: abc\npackages:\n  react@1.0.0: {}\n").unwrap_err());
+    assert!(parse_pnpm_lock("lockfileVersion: abc\npackages:\n  react@1.0.0: {}\n").is_err());
 }
 
 #[test]
@@ -226,12 +137,12 @@ fn npm_lock_shapes_keep_registry_and_git_entries_but_skip_workspace_links() {
     assert_eq!(
         packages
             .iter()
-            .map(|pkg| (pkg.name.as_str(), pkg.version.as_str(), pkg.is_git))
+            .map(|p| (p.name.as_str(), p.version.as_str(), p.is_git))
             .collect::<Vec<_>>(),
         vec![("@scope/demo", "1.0.0", false), ("git-demo", "1.0.0", true)]
     );
-    drop(parse_package_lock("[]").unwrap_err());
-    drop(parse_package_lock("{").unwrap_err());
+    assert!(parse_package_lock("[]").is_err());
+    assert!(parse_package_lock("{").is_err());
 }
 
 #[test]
@@ -240,11 +151,11 @@ fn yarn_lock_handles_stanza_boundaries_and_workspace_protocols() {
     assert_eq!(
         packages
             .iter()
-            .map(|pkg| (pkg.name.as_str(), pkg.version.as_str()))
+            .map(|p| (p.name.as_str(), p.version.as_str()))
             .collect::<Vec<_>>(),
         vec![("@scope/demo", "1.2.0"), ("registry", "2.0.0")]
     );
-    assert!(packages.iter().all(|pkg| !pkg.is_git));
+    assert!(packages.iter().all(|p| !p.is_git));
 }
 
 #[test]
@@ -255,7 +166,7 @@ fn pnpm_documents_reject_scalars_and_nonmapping_packages() {
         "packages: [one, two]\n",
         "packages: [\n",
     ] {
-        drop(parse_pnpm_lock(invalid).expect_err(&format!("{invalid}")));
+        assert!(parse_pnpm_lock(invalid).is_err(), "{invalid}");
     }
     for empty in [
         "",
@@ -403,13 +314,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
         graph[1].dependencies,
         [("windows-sys".to_owned(), "0.59.0".to_owned())]
     );
-    drop(cargo_lock_graph("version = 4\n").unwrap_err());
+    assert!(cargo_lock_graph("version = 4\n").is_err());
 }
 
 #[test]
 fn cargo_lock_malformed_fails_closed() {
-    drop(parse_cargo_lock("not toml [[[ ").unwrap_err());
-    drop(parse_cargo_lock("version = 4\n").unwrap_err());
+    assert!(parse_cargo_lock("not toml [[[ ").is_err());
+    assert!(parse_cargo_lock("version = 4\n").is_err());
     let bad_checksum = r#"
 [[package]]
 name = "serde"
@@ -417,7 +328,7 @@ version = "1.0.100"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "abc"
 "#;
-    drop(parse_cargo_lock(bad_checksum).unwrap_err());
+    assert!(parse_cargo_lock(bad_checksum).is_err());
 }
 
 #[test]
@@ -462,12 +373,12 @@ fn pnpm_lock_handles_quoted_bare_scoped_peer_and_link_keys() {
 fn pnpm_lock_missing_packages_is_empty_and_invalid_fails() {
     let missing = "lockfileVersion: '9.0'\nimporters:\n  .:\n    specifier: 1.0.0\n";
     let packages = parse_pnpm_lock(missing).expect("missing packages is empty");
-    assert_eq!(packages, Vec::<vuln::LockedPackage>::new());
+    assert_eq!(packages, [] as [crate::vuln::LockedPackage; 0]);
     let empty_packages = "lockfileVersion: '9.0'\npackages: {}\n";
-    let packages_2 = parse_pnpm_lock(empty_packages).expect("empty packages is empty");
-    assert_eq!(packages_2, Vec::<vuln::LockedPackage>::new());
-    drop(parse_pnpm_lock("lockfileVersion: '9.0'\npackages: [unclosed").unwrap_err());
-    drop(parse_pnpm_lock("lockfileVersion: '9.0'\npackages: ['a', 'b']").unwrap_err());
+    let packages = parse_pnpm_lock(empty_packages).expect("empty packages is empty");
+    assert_eq!(packages, [] as [crate::vuln::LockedPackage; 0]);
+    assert!(parse_pnpm_lock("lockfileVersion: '9.0'\npackages: [unclosed").is_err());
+    assert!(parse_pnpm_lock("lockfileVersion: '9.0'\npackages: ['a', 'b']").is_err());
 }
 
 #[test]
@@ -487,13 +398,13 @@ fn pnpm_lock_git_resolutions_are_incomplete_never_dropped() {
         assert!(git.is_git, "{name} must be git incomplete");
     }
     assert!(!packages.iter().any(|package| package.name == "local"));
-    let (findings, unassessed) = vuln::match_packages(&packages, &[]);
-    assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
+    let (findings, unassessed) = crate::vuln::match_packages(&packages, &[]);
+    assert_eq!(findings, [] as [crate::vuln::VulnFinding; 0]);
     assert_eq!(unassessed.len(), 3);
     assert!(
         unassessed
             .iter()
-            .all(|entry| entry.reason == vuln::REASON_GIT)
+            .all(|entry| entry.reason == crate::vuln::REASON_GIT)
     );
 }
 
@@ -548,13 +459,13 @@ fn package_lock_parses_registry_skips_links_and_flags_git() {
     assert!(!packages.iter().any(|package| package.name == "linked"));
     assert!(!packages.iter().any(|package| package.name == "local"));
     assert!(!packages.iter().any(|package| package.name.is_empty()));
-    let (findings, unassessed) = vuln::match_packages(&packages, &[]);
-    assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
+    let (findings, unassessed) = crate::vuln::match_packages(&packages, &[]);
+    assert_eq!(findings, [] as [crate::vuln::VulnFinding; 0]);
     assert_eq!(unassessed.len(), 2);
     assert!(
         unassessed
             .iter()
-            .all(|entry| entry.reason == vuln::REASON_GIT)
+            .all(|entry| entry.reason == crate::vuln::REASON_GIT)
     );
 }
 
@@ -578,10 +489,10 @@ fn yarn_lock_parses_registry_skips_file_and_flags_git() {
         .expect("git entry");
     assert!(git.is_git);
     assert!(!packages.iter().any(|package| package.name == "local"));
-    let (findings, unassessed) = vuln::match_packages(&packages, &[]);
-    assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
+    let (findings, unassessed) = crate::vuln::match_packages(&packages, &[]);
+    assert_eq!(findings, [] as [crate::vuln::VulnFinding; 0]);
     assert_eq!(unassessed.len(), 1);
-    assert_eq!(unassessed[0].reason, vuln::REASON_GIT);
+    assert_eq!(unassessed[0].reason, crate::vuln::REASON_GIT);
 }
 
 #[test]
@@ -606,21 +517,18 @@ fn yarn_berry_workspace_entries_are_skipped() {
 fn yarn_v1_npm_alias_is_reported_under_the_real_package() {
     let text = "# yarn lockfile v1\n\n\"alias@npm:real@^1.0.0\":\n  version \"1.2.0\"\n  resolved \"https://registry.yarnpkg.com/real/-/real-1.2.0.tgz#abc\"\n\n\"scoped@npm:@scope/real@^1\":\n  version \"1.3.0\"\n  resolved \"https://registry.yarnpkg.com/@scope/real/-/real-1.3.0.tgz#def\"\n";
     let packages = parse_yarn_lock(text).expect("parses");
-    let real = packages
-        .iter()
-        .find(|pkg| pkg.name == "real")
-        .expect("real");
+    let real = packages.iter().find(|p| p.name == "real").expect("real");
     assert_eq!(real.version, "1.2.0");
     assert_eq!(real.location.as_deref(), Some("alias"));
     assert!(
         packages
             .iter()
-            .any(|pkg| pkg.name == "@scope/real" && pkg.version == "1.3.0")
+            .any(|p| p.name == "@scope/real" && p.version == "1.3.0")
     );
     assert!(
         !packages
             .iter()
-            .any(|pkg| pkg.name == "alias" || pkg.name == "scoped")
+            .any(|p| p.name == "alias" || p.name == "scoped")
     );
 }
 
@@ -665,11 +573,11 @@ fn npm_private_packages_are_incomplete_never_clean() {
             platform: None,
         },
     ];
-    let (findings, unassessed) = vuln::match_packages(&pkgs, &[]);
-    assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
+    let (findings, unassessed) = crate::vuln::match_packages(&pkgs, &[]);
+    assert_eq!(findings, [] as [crate::vuln::VulnFinding; 0]);
     assert_eq!(unassessed.len(), 1);
     assert_eq!(unassessed[0].package, "@internal/pkg");
-    assert_eq!(unassessed[0].reason, vuln::REASON_PRIVATE);
+    assert_eq!(unassessed[0].reason, crate::vuln::REASON_PRIVATE);
 }
 
 #[test]
@@ -698,7 +606,7 @@ fn paket_lock_parses_nuget_section_only() {
 fn paket_lock_ignores_dependency_lines_in_nuget_and_git() {
     let text = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    Foo (1.0.0)\n      NETStandard.Library (>= 1.6.1) - restriction: >= net45\n      Bar (>= 2.0)\nGIT\n  remote: https://example.com/x.git\n    Baz (abc123)\n      Qux (>= 1.0)\n";
     let packages = parse_paket_lock(text).expect("parses");
-    let names: Vec<_> = packages.iter().map(|pkg| pkg.name.as_str()).collect();
+    let names: Vec<_> = packages.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["Baz", "Foo"]);
 }
 
@@ -718,11 +626,11 @@ fn paket_lock_git_section_is_incomplete_never_dropped() {
         .expect("git entry");
     assert!(git.is_git);
     assert!(!packages.iter().any(|package| package.name == "Other"));
-    let (findings, unassessed) = vuln::match_packages(&packages, &[]);
-    assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
+    let (findings, unassessed) = crate::vuln::match_packages(&packages, &[]);
+    assert_eq!(findings, [] as [crate::vuln::VulnFinding; 0]);
     assert_eq!(unassessed.len(), 1);
     assert_eq!(unassessed[0].package, "Git.Lib");
-    assert_eq!(unassessed[0].reason, vuln::REASON_GIT);
+    assert_eq!(unassessed[0].reason, crate::vuln::REASON_GIT);
 }
 
 #[test]
@@ -787,21 +695,21 @@ fn gemfile_lock_git_and_path_specs_are_incomplete_never_dropped() {
         .find(|package| package.name == "local.gem")
         .expect("path entry");
     assert!(local.is_private);
-    let (findings, unassessed) = vuln::match_packages(&packages, &[]);
-    assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
+    let (findings, unassessed) = crate::vuln::match_packages(&packages, &[]);
+    assert_eq!(findings, [] as [crate::vuln::VulnFinding; 0]);
     assert_eq!(unassessed.len(), 2);
     assert_eq!(unassessed[0].package, "git.lib");
-    assert_eq!(unassessed[0].reason, vuln::REASON_GIT);
+    assert_eq!(unassessed[0].reason, crate::vuln::REASON_GIT);
     assert_eq!(unassessed[1].package, "local.gem");
-    assert_eq!(unassessed[1].reason, vuln::REASON_PRIVATE);
+    assert_eq!(unassessed[1].reason, crate::vuln::REASON_PRIVATE);
 }
 
 #[test]
 fn gemfile_lock_missing_gem_section_fails_closed() {
-    drop(parse_gemfile_lock("pnpm-lock.yaml:\n  lockfileVersion: 9\n").unwrap_err());
-    drop(parse_gemfile_lock("").unwrap_err());
-    drop(parse_gemfile_lock("PLATFORMS\n  ruby\n").unwrap_err());
-    drop(parse_gemfile_lock("GEM\n  remote: https://rubygems.org/\n").unwrap());
+    assert!(parse_gemfile_lock("pnpm-lock.yaml:\n  lockfileVersion: 9\n").is_err());
+    assert!(parse_gemfile_lock("").is_err());
+    assert!(parse_gemfile_lock("PLATFORMS\n  ruby\n").is_err());
+    assert!(parse_gemfile_lock("GEM\n  remote: https://rubygems.org/\n").is_ok());
 }
 
 #[test]
@@ -824,18 +732,18 @@ fn psgallery_lock_parses_every_locked_package_as_a_powershell_package() {
 
 #[test]
 fn psgallery_lock_missing_packages_or_versions_fails_closed() {
-    drop(parse_psgallery_lock("{\"schema\": 1}").unwrap_err());
-    drop(parse_psgallery_lock("{\"packages\": {}}").unwrap_err());
-    drop(parse_psgallery_lock("lockfileVersion: 9").unwrap_err());
-    drop(parse_psgallery_lock("").unwrap_err());
-    drop(parse_psgallery_lock("{\"packages\": [{\"name\": \"Pester\"}]}").unwrap_err());
-    drop(
+    assert!(parse_psgallery_lock("{\"schema\": 1}").is_err());
+    assert!(parse_psgallery_lock("{\"packages\": {}}").is_err());
+    assert!(parse_psgallery_lock("lockfileVersion: 9").is_err());
+    assert!(parse_psgallery_lock("").is_err());
+    assert!(parse_psgallery_lock("{\"packages\": [{\"name\": \"Pester\"}]}").is_err());
+    assert!(
         parse_psgallery_lock("{\"packages\": [{\"name\": \"Pester\", \"version\": \"\"}]}")
-            .unwrap_err(),
+            .is_err()
     );
     assert_eq!(
         parse_psgallery_lock("{\"packages\": []}").expect("an empty lock is valid"),
-        Vec::<vuln::LockedPackage>::new()
+        [] as [crate::vuln::LockedPackage; 0]
     );
 }
 
@@ -896,21 +804,21 @@ fn go_mod_replace_paths_skip_while_versioned_replacements_assess() {
 fn go_mod_replace_block_paths_skip() {
     let text = "module example.com/root\n\ngo 1.24.12\n\nrequire example.com/local v1.0.0\n\nreplace (\n\texample.com/local => ./local\n)\n";
     let packages = go_locked_packages(text).expect("parses");
-    assert_eq!(packages, Vec::<vuln::LockedPackage>::new());
+    assert_eq!(packages, [] as [crate::vuln::LockedPackage; 0]);
 }
 
 #[test]
 fn go_mod_ignores_non_dependency_directives_and_missing_module_fails() {
     let text = "module example.com/root\n\ngo 1.24.12\n\ntoolchain go1.24.12\n\nexclude example.com/bad v1.0.0\n\nretract v1.0.0-bad\n";
     let packages = go_locked_packages(text).expect("parses");
-    assert_eq!(packages, Vec::<vuln::LockedPackage>::new());
+    assert_eq!(packages, [] as [crate::vuln::LockedPackage; 0]);
     let blocked = "module example.com/root\n\ngo 1.24.12\n\nexclude (\n\texample.com/bad v9.9.9\n)\n\nrequire example.com/kept v1.0.0\n";
-    let packages_3 = go_locked_packages(blocked).expect("parses");
-    assert_eq!(packages_3.len(), 1);
-    assert_eq!(packages_3[0].name, "example.com/kept");
-    drop(go_locked_packages("go 1.24.12\n").unwrap_err());
-    drop(go_locked_packages("").unwrap_err());
-    drop(go_locked_packages("module example.com/root\n)").unwrap_err());
+    let packages = go_locked_packages(blocked).expect("parses");
+    assert_eq!(packages.len(), 1);
+    assert_eq!(packages[0].name, "example.com/kept");
+    assert!(go_locked_packages("go 1.24.12\n").is_err());
+    assert!(go_locked_packages("").is_err());
+    assert!(go_locked_packages("module example.com/root\n)").is_err());
 }
 
 #[test]
@@ -934,11 +842,11 @@ fn go_mod_incomplete_require_and_replace_lines_fail_closed() {
         replace (\n        example.com/a =>\n        example.com/b v1.0.0\n    )\n\
         replace example.com/c =>\n\
         replace example.com/d\n";
-    drop(go_locked_packages(text).unwrap_err());
+    assert!(go_locked_packages(text).is_err());
     let keep = "module example.com/root\n\
         require (\n        lone-entry\n    )\n\
         require example.com/kept v1.0.0\n";
-    drop(go_locked_packages(keep).unwrap_err());
+    assert!(go_locked_packages(keep).is_err());
 }
 
 #[test]
@@ -1004,10 +912,13 @@ fn license_extractors_skip_malformed_entries_without_inventing_ids() {
 
     let text = r#"{"packages":{"node_modules/str":"1.0.0","node_modules/nov":{"license":"MIT"},"node_modules/nolic":{"version":"1.0.0","license":" "}},"dependencies":{"  ":{"version":"1.0.0"},"obj":"1.0.0","nover":{"license":"MIT"},"nolic":{"version":"1.0.0","license":""}}}"#;
     let licensed = npm_licenses(text, &[]);
-    assert_eq!(licensed, Vec::<locks_licenses::LicensedPackage>::new());
+    assert_eq!(
+        licensed,
+        [] as [crate::locks::locks_licenses::LicensedPackage; 0]
+    );
     assert_eq!(
         npm_licenses("[]", &[]),
-        Vec::<locks_licenses::LicensedPackage>::new()
+        [] as [crate::locks::locks_licenses::LicensedPackage; 0]
     );
 }
 
@@ -1068,8 +979,8 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         version: "19.0.0".to_owned(),
         ..npm_pkgs[0].clone()
     };
-    let licensed_2 = inventory_licenses(slice::from_ref(&upgraded), &inventory, "npm");
-    assert_eq!(licensed_2[0].license, "UNKNOWN");
+    let licensed = inventory_licenses(std::slice::from_ref(&upgraded), &inventory, "npm");
+    assert_eq!(licensed[0].license, "UNKNOWN");
     assert!(!inventory_text_present(&upgraded, &inventory));
     let maven = LockedPackage {
         name: "junit:junit".to_owned(),
@@ -1081,7 +992,7 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         platform: None,
     };
     assert_eq!(
-        inventory_licenses(slice::from_ref(&maven), &inventory, "maven")[0].license,
+        inventory_licenses(std::slice::from_ref(&maven), &inventory, "maven")[0].license,
         "EPL-1.0"
     );
     let maven_out = LockedPackage {
@@ -1089,7 +1000,7 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         ..maven.clone()
     };
     assert_eq!(
-        inventory_licenses(slice::from_ref(&maven_out), &inventory, "maven")[0].license,
+        inventory_licenses(std::slice::from_ref(&maven_out), &inventory, "maven")[0].license,
         "UNKNOWN"
     );
     let unknown = LockedPackage {
@@ -1102,7 +1013,7 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         platform: None,
     };
     assert_eq!(
-        inventory_licenses(slice::from_ref(&unknown), &inventory, "go")[0].license,
+        inventory_licenses(std::slice::from_ref(&unknown), &inventory, "go")[0].license,
         "UNKNOWN"
     );
     assert!(!inventory_text_present(&unknown, &inventory));
@@ -1168,7 +1079,7 @@ fn package_lock_alias_uses_registry_identity_and_keeps_location() {
     let packages = parse_package_lock(text).expect("parses");
     let names: Vec<(&str, &str)> = packages
         .iter()
-        .map(|pkg| (pkg.name.as_str(), pkg.version.as_str()))
+        .map(|p| (p.name.as_str(), p.version.as_str()))
         .collect();
     assert_eq!(
         names,
@@ -1183,24 +1094,24 @@ fn package_lock_alias_uses_registry_identity_and_keeps_location() {
     );
     let aliased = packages
         .iter()
-        .find(|pkg| pkg.name == "lodash" && pkg.version == "4.17.20")
+        .find(|p| p.name == "lodash" && p.version == "4.17.20")
         .expect("lodash");
     assert!(
         aliased
             .location
             .as_deref()
-            .is_some_and(|line| line.starts_with("node_modules/"))
+            .is_some_and(|l| l.starts_with("node_modules/"))
     );
-    assert!(!packages.iter().any(|pkg| pkg.name == "safe-name"));
+    assert!(!packages.iter().any(|p| p.name == "safe-name"));
     let licensed = npm_licenses(text, &packages);
     let scoped = licensed
         .iter()
-        .find(|entry| entry.name == "@scope/real")
+        .find(|e| e.name == "@scope/real")
         .expect("scoped");
     assert_eq!(scoped.license, "ISC");
     let lodash = licensed
         .iter()
-        .find(|entry| entry.name == "lodash" && entry.version == "4.17.20")
+        .find(|e| e.name == "lodash" && e.version == "4.17.20")
         .expect("lodash license");
     assert_eq!(lodash.license, "MIT");
 }
@@ -1217,7 +1128,7 @@ fn package_lock_rejects_malformed_identities_and_shapes() {
         r#"{"dependencies":{"a":{"version":"npm:lodash"}}}"#,
         r#"{"dependencies":{"a":{"version":"npm:@scope"}}}"#,
     ] {
-        drop(parse_package_lock(text).expect_err(&format!("{text}")));
+        assert!(parse_package_lock(text).is_err(), "{text}");
     }
 }
 
@@ -1297,12 +1208,10 @@ fn go_mod_specific_replace_beats_wildcard_regardless_of_order() {
 
 #[test]
 fn go_mod_contradictory_replacements_fail() {
-    drop(
-        go_locked_packages(
-            "module a\nrequire example.com/lib v1.2.0\nreplace example.com/lib => ../a\nreplace example.com/lib => ../b\n",
-        )
-        .unwrap_err(),
-    );
+    assert!(go_locked_packages(
+        "module a\nrequire example.com/lib v1.2.0\nreplace example.com/lib => ../a\nreplace example.com/lib => ../b\n"
+    )
+    .is_err());
 }
 
 #[test]
@@ -1320,10 +1229,96 @@ fn go_mod_nonselected_replacement_reports_the_original_version() {
         set: "go".to_owned(),
         kind: Default::default(),
     };
-    let (findings, unassessed) = vuln::match_packages(&packages, &[advisory]);
-    assert_eq!(unassessed, Vec::<vuln::Unassessed>::new());
+    let (findings, unassessed) = crate::vuln::match_packages(&packages, &[advisory]);
+    assert_eq!(unassessed, [] as [crate::vuln::Unassessed; 0]);
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].version, "v1.2.0");
+}
+
+const UV_LOCK: &str = r#"
+version = 1
+requires-python = ">=3.9"
+
+[manifest]
+members = ["app", "lib-one"]
+
+[[package]]
+name = "app"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [{ name = "Django" }]
+
+[[package]]
+name = "lib-one"
+version = "0.2.0"
+source = { editable = "libs/one" }
+
+[[package]]
+name = "django"
+version = "3.2.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "sqlparse"
+version = "0.4.1"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "gitdep"
+version = "1.0"
+source = { git = "https://example.com/gitdep.git?rev=abc#abc" }
+
+[[package]]
+name = "vendored"
+version = "1.0"
+source = { path = "vendor/vendored-1.0.tar.gz" }
+
+[[package]]
+name = "internal"
+version = "2.0"
+source = { registry = "https://pypi.corp.example/simple" }
+
+[[package]]
+name = "localdir"
+version = "1.0"
+source = { directory = "../localdir" }
+
+[[package]]
+name = "direct"
+version = "1.0"
+source = { url = "https://example.com/direct-1.0.whl" }
+"#;
+
+#[test]
+fn uv_lock_lists_transitive_packages_and_marks_unassessable_sources() {
+    let packages = parse_uv_lock(UV_LOCK).expect("parses");
+    let names: Vec<&str> = packages
+        .iter()
+        .map(|package| package.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            "direct", "django", "gitdep", "internal", "localdir", "sqlparse", "vendored"
+        ]
+    );
+    assert!(packages.iter().all(|package| package.set == "uv"));
+    let flags: Vec<(&str, bool, bool)> = packages
+        .iter()
+        .map(|package| (package.name.as_str(), package.is_git, package.is_private))
+        .collect();
+    assert_eq!(
+        flags,
+        vec![
+            ("direct", false, true),
+            ("django", false, false),
+            ("gitdep", true, false),
+            ("internal", false, true),
+            ("localdir", false, true),
+            ("sqlparse", false, false),
+            ("vendored", false, true),
+        ]
+    );
 }
 
 #[test]
@@ -1336,7 +1331,7 @@ fn uv_lock_rejects_malformed_documents() {
         "version = 1\n[[package]]\nname = \"a\"\nversion = \"1\"\n",
         "version = 1\n[[package]]\nname = \"a\"\nversion = \"1\"\nsource = { mystery = \"x\" }\n",
     ] {
-        drop(parse_uv_lock(text).expect_err(&format!("{text}")));
+        assert!(parse_uv_lock(text).is_err(), "{text}");
     }
 }
 
@@ -1367,7 +1362,7 @@ fn cargo_manifest_license_reads_the_package_table() {
 fn package_lock_skips_workspace_link_sources() {
     let text = r#"{"lockfileVersion":3,"packages":{"":{"name":"root"},"node_modules/a":{"resolved":"packages/a","link":true},"packages/a":{"name":"a","version":"1.0.0"},"node_modules/lodash":{"version":"4.17.21","resolved":"https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz"}}}"#;
     let packages = parse_package_lock(text).expect("parses");
-    let names: Vec<&str> = packages.iter().map(|pkg| pkg.name.as_str()).collect();
+    let names: Vec<&str> = packages.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["lodash"]);
 }
 
@@ -1377,14 +1372,14 @@ fn fpm_lock_lists_dependency_versions() {
     let packages = parse_fpm_lock(text).expect("parses");
     let pairs: Vec<_> = packages
         .iter()
-        .map(|pkg| (pkg.set.as_str(), pkg.name.as_str(), pkg.version.as_str()))
+        .map(|p| (p.set.as_str(), p.name.as_str(), p.version.as_str()))
         .collect();
     assert_eq!(
         pairs,
         [("fpm", "alpha", "v0.1.0"), ("fpm", "zeta", "v1.2.0")]
     );
-    drop(parse_fpm_lock(r#"{"packages": [{"name": "a"}]}"#).unwrap_err());
-    drop(parse_fpm_lock("[dependencies.a]\nversion = \"1\"\n").unwrap_err());
+    assert!(parse_fpm_lock(r#"{"packages": [{"name": "a"}]}"#).is_err());
+    assert!(parse_fpm_lock("[dependencies.a]\nversion = \"1\"\n").is_err());
 }
 
 #[test]
@@ -1394,14 +1389,14 @@ fn dub_selections_list_versions() {
     let packages = parse_dub_selections(text).expect("parses");
     let pairs: Vec<_> = packages
         .iter()
-        .map(|pkg| (pkg.set.as_str(), pkg.name.as_str(), pkg.version.as_str()))
+        .map(|p| (p.set.as_str(), p.name.as_str(), p.version.as_str()))
         .collect();
     assert_eq!(
         pairs,
         [("dub", "semver", "0.8.0"), ("dub", "vibe-d", "0.9.6")]
     );
-    for case in ["not json", "{}", r#"{"versions": {"a": 1}}"#] {
-        drop(parse_dub_selections(case).expect_err(&format!("{case}")));
+    for text in ["not json", "{}", r#"{"versions": {"a": 1}}"#] {
+        assert!(parse_dub_selections(text).is_err(), "{text}");
     }
 }
 
@@ -1415,7 +1410,7 @@ fn cpanfile_snapshot_lists_distribution_names_and_versions() {
         .collect();
     assert_eq!(found, [("Text-CSV", "2.06"), ("Try-Tiny", "v0.31")]);
     assert!(packages.iter().all(|package| package.set == "cpan"));
-    drop(parse_cpanfile_snapshot("").unwrap_err());
+    assert!(parse_cpanfile_snapshot("").is_err());
 }
 
 #[test]
@@ -1438,7 +1433,7 @@ fn pubspec_lock_lists_hosted_packages() {
     assert_eq!(packages[0].set, "pub");
     assert_eq!(packages[0].name, "async");
     assert_eq!(packages[0].version, "2.11.0");
-    drop(parse_pubspec_lock("sdks: {}\n").unwrap_err());
+    assert!(parse_pubspec_lock("sdks: {}\n").is_err());
 }
 
 #[test]
@@ -1468,7 +1463,7 @@ fn hex_lock_lists_packages() {
     let packages = parse_hex_lock(text).expect("parses");
     let found: Vec<_> = packages
         .iter()
-        .map(|pkg| (pkg.name.as_str(), pkg.version.as_str()))
+        .map(|p| (p.name.as_str(), p.version.as_str()))
         .collect();
     assert_eq!(found, [("jason", "1.4.1"), ("plug", "1.15.0")]);
     assert!(packages.iter().all(|package| package.set == "hex"));
@@ -1476,9 +1471,9 @@ fn hex_lock_lists_packages() {
 
 #[test]
 fn hex_lock_rejects_malformed_text() {
-    drop(parse_hex_lock(r#"{"packages": [{"name": "a"}]}"#).unwrap_err());
-    drop(parse_hex_lock("%{}").unwrap_err());
-    drop(parse_hex_lock("{}").unwrap_err());
+    assert!(parse_hex_lock(r#"{"packages": [{"name": "a"}]}"#).is_err());
+    assert!(parse_hex_lock("%{}").is_err());
+    assert!(parse_hex_lock("{}").is_err());
 }
 
 #[test]
@@ -1503,7 +1498,7 @@ fn composer_lock_lists_both_arrays_and_skips_branches() {
             ("packagist", "d/dev", "0.5.1"),
         ]
     );
-    drop(parse_composer_lock("[").unwrap_err());
+    assert!(parse_composer_lock("[").is_err());
 }
 
 #[test]
@@ -1543,7 +1538,7 @@ fn luarocks_lock_reads_the_packages() {
 fn luarocks_lock_accepts_no_packages_and_rejects_malformed_input() {
     assert_eq!(
         parse_luarocks_lock(r#"{"packages":[]}"#).expect("parses"),
-        Vec::<vuln::LockedPackage>::new()
+        [] as [crate::vuln::LockedPackage; 0]
     );
     for bad in [
         "",
@@ -1553,7 +1548,7 @@ fn luarocks_lock_accepts_no_packages_and_rejects_malformed_input() {
         r#"{"packages":[{"name":"inspect"}]}"#,
         r#"{"packages":[{"name":"","version":"1-0"}]}"#,
     ] {
-        drop(parse_luarocks_lock(bad).expect_err(&format!("{bad}")));
+        assert!(parse_luarocks_lock(bad).is_err(), "{bad}");
     }
 }
 
@@ -1567,8 +1562,8 @@ fn npm_name_ending_in_git_is_assessed() {
     ] {
         assert_eq!(packages.len(), 1);
         assert!(!packages[0].is_git);
-        let (_, unassessed) = vuln::match_packages(&packages, &[]);
-        assert_eq!(unassessed, Vec::<vuln::Unassessed>::new());
+        let (_, unassessed) = crate::vuln::match_packages(&packages, &[]);
+        assert_eq!(unassessed, [] as [crate::vuln::Unassessed; 0]);
     }
 }
 

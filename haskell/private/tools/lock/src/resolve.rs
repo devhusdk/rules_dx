@@ -20,7 +20,8 @@ use std::path::{Path, PathBuf};
 use dx_archive::{Format, Limits};
 
 use dx_lock::{
-    Archive, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
+    Archive, Download as _, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver,
+    Scratch, Spec,
 };
 use serde_json::{Value, json};
 

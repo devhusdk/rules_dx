@@ -1,13 +1,8 @@
-use crate::locks;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
-use std::collections;
-use std::path::Path;
-
-const PACKAGE_LOCK_VERSION: u64 = 3;
 
 #[must_use]
-pub(in crate) fn is_npm_git_reference(text: &str) -> bool {
+pub fn is_npm_git_reference(text: &str) -> bool {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return false;
@@ -36,7 +31,7 @@ pub(in crate) fn is_npm_git_reference(text: &str) -> bool {
         return true;
     }
     let without_fragment = lower.split(['#', '?']).next().unwrap_or(&lower);
-    if Path::new(without_fragment)
+    if std::path::Path::new(without_fragment)
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("git"))
         || without_fragment.contains(".git/")
@@ -46,7 +41,7 @@ pub(in crate) fn is_npm_git_reference(text: &str) -> bool {
     false
 }
 
-pub(in crate) fn package_lock_name(path: &str) -> Option<String> {
+pub(crate) fn package_lock_name(path: &str) -> Option<String> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return None;
@@ -67,7 +62,7 @@ pub(in crate) fn package_lock_name(path: &str) -> Option<String> {
     }
     if last.contains('/') {
         let parts: Vec<&str> = last.split('/').collect();
-        if let &[ref scope, ref name] = parts.as_slice()
+        if let [scope, name] = parts.as_slice()
             && !scope.is_empty()
             && !name.is_empty()
         {
@@ -82,7 +77,7 @@ pub(in crate) fn package_lock_name(path: &str) -> Option<String> {
     Some(last.to_owned())
 }
 
-pub(in crate) fn valid_package_name(name: &str) -> bool {
+pub(crate) fn valid_package_name(name: &str) -> bool {
     let unscoped = |part: &str| {
         !part.is_empty()
             && !part.starts_with(['.', '_'])
@@ -97,7 +92,7 @@ pub(in crate) fn valid_package_name(name: &str) -> bool {
     }
 }
 
-pub(in crate) fn package_lock_identity(
+pub(crate) fn package_lock_identity(
     path: &str,
     detail: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<Option<String>, DxError> {
@@ -140,6 +135,8 @@ fn entry_text(
     }
 }
 
+const PACKAGE_LOCK_VERSION: u64 = 3;
+
 fn check_package_lock_version(
     object: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<(), DxError> {
@@ -150,15 +147,13 @@ fn check_package_lock_version(
         Some(PACKAGE_LOCK_VERSION) => Ok(()),
         found => Err(DxError::failure(format!(
             "invalid package-lock.json: unsupported lockfileVersion {}; dx reads lockfileVersion {PACKAGE_LOCK_VERSION}",
-            found.map_or_else(|| "(missing)".to_owned(), |value| value.to_string())
+            found.map_or_else(|| "(missing)".to_owned(), |v| v.to_string())
         ))),
     }
 }
 
-/// Parse package lock.
-#[inline]
-pub fn parse_package_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(input);
+pub fn parse_package_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = crate::locks::strip_bom(text);
     let value: serde_json::Value = serde_json::from_str(text)
         .map_err(|error| DxError::failure(format!("invalid package-lock.json: {error}")))?;
     let object = value
@@ -167,10 +162,10 @@ pub fn parse_package_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     check_package_lock_version(object)?;
     let mut out = Vec::new();
     if let Some(packages) = object.get("packages") {
-        let packages_object = packages.as_object().ok_or_else(|| {
+        let packages = packages.as_object().ok_or_else(|| {
             DxError::failure("invalid package-lock.json: packages is not an object")
         })?;
-        let linked: collections::HashSet<&str> = packages_object
+        let linked: std::collections::HashSet<&str> = packages
             .values()
             .filter_map(|detail| detail.as_object())
             .filter(|detail| {
@@ -179,30 +174,30 @@ pub fn parse_package_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
                     .and_then(serde_json::Value::as_bool)
                     .unwrap_or(false)
             })
-            .filter_map(|detail| detail.get("resolved").and_then(|json| json.as_str()))
+            .filter_map(|detail| detail.get("resolved").and_then(|value| value.as_str()))
             .collect();
-        for (path, detail) in packages_object {
+        for (path, detail) in packages {
             if path.trim().is_empty() || linked.contains(path.as_str()) {
                 continue;
             }
-            let detail_object = detail.as_object().ok_or_else(|| {
+            let detail = detail.as_object().ok_or_else(|| {
                 DxError::failure(format!(
                     "invalid package-lock.json: entry {path} is not an object"
                 ))
             })?;
-            let Some(name) = package_lock_identity(path, detail_object)? else {
+            let Some(name) = package_lock_identity(path, detail)? else {
                 continue;
             };
-            if detail_object
+            if detail
                 .get("link")
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(false)
             {
                 continue;
             }
-            let version = entry_text(detail_object, "version", path)?;
-            let resolved = entry_text(detail_object, "resolved", path)?;
-            let from = entry_text(detail_object, "from", path)?;
+            let version = entry_text(detail, "version", path)?;
+            let resolved = entry_text(detail, "resolved", path)?;
+            let from = entry_text(detail, "from", path)?;
             if version.is_empty() {
                 continue;
             }
@@ -222,13 +217,7 @@ pub fn parse_package_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
             });
         }
     }
-    out.sort_by(|left, right| {
-        (&left.name, &left.version, left.is_git).cmp(&(&right.name, &right.version, right.is_git))
-    });
-    out.dedup_by(|later, earlier| {
-        earlier.name == later.name
-            && earlier.version == later.version
-            && earlier.is_git == later.is_git
-    });
+    out.sort_by(|a, b| (&a.name, &a.version, a.is_git).cmp(&(&b.name, &b.version, b.is_git)));
+    out.dedup_by(|b, a| a.name == b.name && a.version == b.version && a.is_git == b.is_git);
     Ok(out)
 }

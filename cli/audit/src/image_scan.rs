@@ -4,38 +4,30 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::advisory;
 use crate::advisory::{CACHE_REL, CODE_ADVISORY_REFRESH_FAILED, TRIVY_DIR};
 use crate::exception::RiskException;
-use crate::vuln;
-use core::time::Duration;
-use dx_atomic_fs::commit;
-use dx_atomic_fs::lease;
-use dx_config::conventions;
-use std::time;
 
-const FETCH_TIMEOUT: time::Duration = Duration::from_mins(15);
+const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(15);
 const LOCK_NAME: &str = "trivy.lock";
-/// The severities.
 pub const SEVERITIES: [&str; 4] = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
-/// The image set.
 pub const IMAGE_SET: &str = "oci";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The image finding type.
-#[non_exhaustive]
 pub struct ImageFinding {
-    /// The fixed.
-    pub fixed: String,
-    /// The id.
     pub id: String,
-    /// The installed.
-    pub installed: String,
-    /// The package.
     pub package: String,
-    /// The severity.
+    pub installed: String,
+    pub fixed: String,
     pub severity: String,
+}
+
+fn null_as_empty<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 #[derive(Deserialize)]
@@ -56,28 +48,18 @@ struct ReportResult {
 
 #[derive(Deserialize)]
 struct ReportVulnerability {
-    #[serde(rename = "FixedVersion", default)]
-    fixed: String,
     #[serde(rename = "VulnerabilityID", default)]
     id: String,
-    #[serde(rename = "InstalledVersion", default)]
-    installed: String,
     #[serde(rename = "PkgName", default)]
     package: String,
+    #[serde(rename = "InstalledVersion", default)]
+    installed: String,
+    #[serde(rename = "FixedVersion", default)]
+    fixed: String,
     #[serde(rename = "Severity", default)]
     severity: String,
 }
 
-fn null_as_empty<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
-}
-
-/// Severity list.
-#[inline]
 pub fn severity_list(floor: &str) -> Result<String, DxError> {
     let at = SEVERITIES
         .iter()
@@ -95,8 +77,6 @@ pub fn severity_list(floor: &str) -> Result<String, DxError> {
         .join(","))
 }
 
-/// Trivy args.
-#[inline]
 pub fn trivy_args(
     image: &Path,
     severities: &str,
@@ -136,8 +116,6 @@ pub fn trivy_args(
     args
 }
 
-/// Parse report.
-#[inline]
 pub fn parse_report(json: &str) -> Result<Vec<ImageFinding>, DxError> {
     let report: Report = serde_json::from_str(json)
         .map_err(|error| DxError::failure(format!("trivy report: {error}")))?;
@@ -156,20 +134,16 @@ pub fn parse_report(json: &str) -> Result<Vec<ImageFinding>, DxError> {
 }
 
 #[must_use]
-/// Covers.
-#[inline]
 pub fn covers(exception: &RiskException, label: Option<&str>, found: &ImageFinding) -> bool {
     let set_matches = exception.set == IMAGE_SET
-        || label.is_some_and(|name| conventions::pattern_covers(&exception.set, name));
+        || label.is_some_and(|label| dx_config::conventions::pattern_covers(&exception.set, label));
     set_matches
         && exception.advisory == found.id
         && exception.package == found.package
         && (exception.versions.trim() == "*"
-            || vuln::version_affected(IMAGE_SET, &exception.versions, &found.installed))
+            || crate::vuln::version_affected(IMAGE_SET, &exception.versions, &found.installed))
 }
 
-/// Trivy download args.
-#[inline]
 pub fn trivy_download_args(cache: &Path) -> Vec<OsString> {
     let mut args: Vec<OsString> = [
         "image",
@@ -187,8 +161,6 @@ pub fn trivy_download_args(cache: &Path) -> Vec<OsString> {
     args
 }
 
-/// Trivy cache.
-#[inline]
 pub fn trivy_cache(
     workspace: Option<&Path>,
     today: &str,
@@ -198,14 +170,14 @@ pub fn trivy_cache(
     let Some(root) = workspace else {
         return Ok(None);
     };
-    let parent = advisory::day_dir(root, today);
+    let parent = crate::advisory::day_dir(root, today);
     let cache = parent.join(TRIVY_DIR);
     if installed(&cache) {
         return Ok(Some(cache));
     }
     if offline {
         let marker = format!("{TRIVY_DIR}/db/metadata.json");
-        return advisory::newest_day_with(root, &marker)
+        return crate::advisory::newest_day_with(root, &marker)
             .map(|day| Some(day.join(TRIVY_DIR)))
             .ok_or_else(|| {
                 DxError::infra(format!(
@@ -214,15 +186,15 @@ pub fn trivy_cache(
                 ))
             });
     }
-    fs::create_dir_all(&parent)
+    std::fs::create_dir_all(&parent)
         .map_err(|error| DxError::infra(format!("{}: {error}", parent.display())))?;
     let lock = parent.join(LOCK_NAME);
-    let _lock = lease::acquire_exclusive_at(&lock, FETCH_TIMEOUT)
+    let _lock = dx_atomic_fs::lease::acquire_exclusive_at(&lock, FETCH_TIMEOUT)
         .map_err(|error| DxError::infra(format!("{}: {error}", lock.display())))?;
     if installed(&cache) {
         return Ok(Some(cache));
     }
-    let swap = commit::TreeSwap {
+    let swap = dx_atomic_fs::commit::TreeSwap {
         current: cache.clone(),
         retired: parent.join("trivy.prev"),
         stage: parent.join("trivy.part"),
@@ -231,7 +203,7 @@ pub fn trivy_cache(
     dx_atomic_fs::discard_dir(&swap.stage);
     dx_atomic_fs::discard_dir(&swap.retired);
     result?;
-    advisory::prune_other_days(root, today, TRIVY_DIR);
+    crate::advisory::prune_other_days(root, today, TRIVY_DIR);
     Ok(Some(cache))
 }
 
@@ -240,12 +212,12 @@ fn installed(cache: &Path) -> bool {
 }
 
 fn install(
-    swap: &commit::TreeSwap,
+    swap: &dx_atomic_fs::commit::TreeSwap,
     download: &dyn Fn(&Path) -> Result<(), DxError>,
 ) -> Result<(), DxError> {
     dx_atomic_fs::discard_dir(&swap.stage);
     dx_atomic_fs::discard_dir(&swap.retired);
-    fs::create_dir_all(&swap.stage)
+    std::fs::create_dir_all(&swap.stage)
         .map_err(|error| DxError::infra(format!("{}: {error}", swap.stage.display())))?;
     download(&swap.stage)?;
     if !installed(&swap.stage) {
@@ -254,14 +226,13 @@ fn install(
             swap.stage.display()
         )));
     }
-    commit::publish_tree_swap(swap)
+    dx_atomic_fs::commit::publish_tree_swap(swap)
         .map_err(|error| DxError::infra(format!("{}: {error}", swap.current.display())))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     const REPORT: &str = r#"{"Results":[{"Vulnerabilities":[
         {"VulnerabilityID":"CVE-2024-0001","PkgName":"openssl","InstalledVersion":"1.0","FixedVersion":"1.1","Severity":"HIGH"},
@@ -283,7 +254,7 @@ mod tests {
     #[test]
     fn severities_run_from_the_floor_up() {
         assert_eq!(severity_list("HIGH").as_deref(), Ok("HIGH,CRITICAL"));
-        drop(severity_list("high").unwrap_err());
+        assert!(severity_list("high").is_err());
     }
 
     #[test]
@@ -325,8 +296,8 @@ mod tests {
     }
 
     fn fake_download(stage: &Path) -> Result<(), DxError> {
-        fs::create_dir_all(stage.join("db")).expect("db");
-        fs::write(stage.join("db/metadata.json"), "{}").expect("metadata");
+        std::fs::create_dir_all(stage.join("db")).expect("db");
+        std::fs::write(stage.join("db/metadata.json"), "{}").expect("metadata");
         Ok(())
     }
 

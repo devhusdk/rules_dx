@@ -1,0 +1,13 @@
+package(default_visibility = [
+    "//:__subpackages__",
+])
+
+exports_files(glob(["*.bzl"]))
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + ["BUILD.bazel"],
+    visibility = ["//:__subpackages__"],
+)

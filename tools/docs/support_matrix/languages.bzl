@@ -4,7 +4,7 @@ load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION")
 load("//core/modules:langs.bzl", "LANGS")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS", TABLE = "PLATFORMS")
-load("//core/private:pins_data.bzl", "DATA")
+load("//core/private/pins:dx_doxygen.bzl", "DATA")
 load("//tools/docs/cc:repos.bzl", DOXYGEN_UNSUPPORTED_REASON = "UNSUPPORTED_REASON")
 load("//tools/platforms:defs.bzl", "WINDOWS_MSVC_HOST_CONSTRAINTS")
 
@@ -209,7 +209,7 @@ NO_DOC = struct(tool = "", shard = "")
 _DOXYGEN_NOT_APPLICABLE = {
     platform["id"]: DOXYGEN_UNSUPPORTED_REASON
     for platform in PLATFORMS
-    if platform["id"] not in DATA["dx_doxygen"]["cells"]
+    if platform["id"] not in DATA["cells"]
 }
 
 def _language(name, bench = None, fuzz = None, deps = None, doc = None, dead_code = None, unsupported = None, not_applicable = None):

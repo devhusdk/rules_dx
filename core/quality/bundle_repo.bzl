@@ -66,3 +66,21 @@ def _capabilities(ids, members, member):
         if _member(members[name]) == member:
             found += [cap for cap in members[name]["capabilities"] if cap not in found]
     return found
+
+def _dx_quality_repo_impl(rctx):
+    members = json.decode(rctx.attr.members)
+    ids = quality_set(rctx.getenv("DX_QUALITY_SET"))
+    error = quality_set_error(ids, members)
+    if error:
+        fail(error)
+    rctx.file("REPO.bazel", "")
+    rctx.file("BUILD.bazel", "")
+    rctx.file("bundles.bzl", bundles_bzl(ids, members))
+    return rctx.repo_metadata(reproducible = False)
+
+dx_quality_repo = repository_rule(
+    implementation = _dx_quality_repo_impl,
+    attrs = {"members": attr.string(mandatory = True, doc = "JSON of family id to its bzl label and capabilities.")},
+    environ = ["DX_QUALITY_SET"],
+    doc = "Generates bundles.bzl with the format, lint and typecheck bundle aspects of the families in --repo_env=DX_QUALITY_SET.",
+)

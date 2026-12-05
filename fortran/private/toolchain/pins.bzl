@@ -1,8 +1,8 @@
 """Pinned Flang compiler, and flang-rt source identities; the archive data is in pins.json."""
 
-load("//core/private:pins_data.bzl", "DATA")
+load("//core/private/pins:dx_fortran.bzl", "DATA")
 
-_PINS = DATA["dx_fortran"]
+_PINS = DATA
 
 FLANG_VERSION = _PINS["version"]
 

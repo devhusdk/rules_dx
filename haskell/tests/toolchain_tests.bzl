@@ -1,7 +1,7 @@
 """Haskell toolchain pin and settings tests."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load("//core/private:pins_data.bzl", "DATA")
+load("//core/private/pins:dx_haskell.bzl", "DATA")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components", "is_sha256", "package_build", "package_deps", "pin_problems", "render_deps", "tool_labels")
 load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GLIBC_FLOOR", "MUSL_CELLS", "qualified_cells", "runtime_urls")
@@ -159,7 +159,7 @@ def _checks():
         expect_true("rts links extra libraries", links_extra_libraries(_RTS_CONF)),
         expect_false("a conf without extra libraries is left alone", links_extra_libraries("name: x\nlibrary-dirs: y")),
         expect_true("glibc floor covers the bindist", _version_at_least(GLIBC_FLOOR, "2.28")),
-        expect_equal("haskell pins fetch nothing from www.gnu.org", [name for name, pin in sorted(DATA["dx_haskell"]["archives"].items()) if [url for url in pin["urls"] if "://www.gnu.org/" in url]], []),
+        expect_equal("haskell pins fetch nothing from www.gnu.org", [name for name, pin in sorted(DATA["archives"].items()) if [url for url in pin["urls"] if "://www.gnu.org/" in url]], []),
         expect_equal("cells that ship the checked-in gmp license", [name for name in sorted(ALL_CELLS) if getattr(ALL_CELLS[name], "gmp_license", False)], ["linux_arm64_musl", "linux_x86_64_musl", "macos_arm64", "windows_x86_64"]),
         expect_equal("runtime package names match across cells", [[package.package for package in CELLS[name].runtime] for name in sorted(CELLS) if name.startswith("linux_")], [["libgmp10", "libtinfo6"]] * 2),
         expect_equal("darwin has no runtime closure", CELLS["macos_arm64"].runtime, []),

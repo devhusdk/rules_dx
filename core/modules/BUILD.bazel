@@ -251,6 +251,29 @@ run_binary(
     tool = ":lang_projections",
 )
 
+PINS_DATA_NAMES = [
+    "dx_android",
+    "dx_appimage",
+    "dx_apple",
+    "dx_cc_gcc",
+    "dx_cosign",
+    "dx_cuda",
+    "dx_d",
+    "dx_deploy",
+    "dx_doxygen",
+    "dx_elixir",
+    "dx_erlang",
+    "dx_firefox",
+    "dx_fortran",
+    "dx_haskell",
+    "dx_julia",
+    "dx_msix",
+    "dx_ocaml",
+    "dx_patchelf",
+    "dx_playwright",
+    "dx_ruby",
+]
+
 PINS_DATA_INPUTS = [
     "//android:pins.json",
     "//appimage:pins.json",
@@ -314,13 +337,13 @@ run_binary(
     outs = [
         "generated/pins_data.bzl",
         "generated/quality_pins_data.bzl",
-    ],
+    ] + ["generated/pins/%s.bzl" % name for name in PINS_DATA_NAMES],
     args = [
         "$(execpath generated/pins_data.bzl)",
         "$(execpath generated/quality_pins_data.bzl)",
         "$(execpath //:MODULE.bazel)",
         "--",
-    ] + ["$(execpath %s)" % label for label in PINS_DATA_INPUTS],
+    ] + ["$(execpath %s)" % label for label in PINS_DATA_INPUTS] + ["--"] + ["$(execpath generated/pins/%s.bzl)" % name for name in PINS_DATA_NAMES],
     tool = ":pins_data",
 )
 
@@ -330,6 +353,9 @@ write_source_files(
     files = {
         "//core/private:pins_data.bzl": "generated/pins_data.bzl",
         "//core/private:quality_pins_data.bzl": "generated/quality_pins_data.bzl",
+    } | {
+        "//core/private/pins:%s.bzl" % name: "generated/pins/%s.bzl" % name
+        for name in PINS_DATA_NAMES
     },
     visibility = ["//visibility:private"],
 )

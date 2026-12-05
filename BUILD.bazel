@@ -546,6 +546,7 @@ filegroup(
         "//core/patchelf:module_srcs",
         "//core/platforms:module_srcs",
         "//core/private:module_srcs",
+        "//core/private/pins:module_srcs",
         "//core/private/testing:module_srcs",
         "//core/proto:module_srcs",
         "//core/quality:module_srcs",

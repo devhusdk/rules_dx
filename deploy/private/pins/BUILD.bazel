@@ -1,8 +1,8 @@
-load("//core/private:pins_data.bzl", "DATA")
+load("//core/private/pins:dx_deploy.bzl", "DATA")
 load("//deploy/private:go_sdk.bzl", "dx_go_binary_file")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
-_ARCHIVES = DATA["dx_deploy"]["archives"]
+_ARCHIVES = DATA["archives"]
 
 SEMVER_CHECKS_PLATFORMS = {name[len("semver_checks_"):]: pin for name, pin in _ARCHIVES.items() if name.startswith("semver_checks_")}
 

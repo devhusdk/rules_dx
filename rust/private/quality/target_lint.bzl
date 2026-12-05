@@ -32,7 +32,7 @@ def rust_target_lint(name, tags = None):
         debt_key = key,
         host = clippy_host(),
         canonical_host = CLIPPY_CANONICAL_HOST,
-        tags = [tag for tag in tags or [] if tag == "manual"],
+        tags = ["dx-clippy-lint"] + [tag for tag in tags or [] if tag == "manual"],
         visibility = ["//:__subpackages__"],
     )
 

@@ -1,6 +1,7 @@
 use super::*;
 use std::io::ErrorKind;
 use std::os::unix::process::CommandExt as _;
+#[cfg(target_os = "linux")]
 use std::os::unix::process::ExitStatusExt;
 use std::process;
 use std::process::Command;

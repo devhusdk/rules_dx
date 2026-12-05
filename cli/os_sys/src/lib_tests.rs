@@ -1,13 +1,18 @@
 use super::*;
 use crate::fs::space;
 use crate::fs::write_locked;
+#[cfg(target_os = "linux")]
 use core::mem;
+#[cfg(unix)]
 use core::time::Duration;
 #[cfg(unix)]
 use rustix::io;
+#[cfg(unix)]
 use rustix::io::FdFlags;
 use std::fs;
+#[cfg(unix)]
 use std::fs::File;
+#[cfg(target_os = "linux")]
 use std::io::Error;
 #[cfg(unix)]
 use std::io::ErrorKind;

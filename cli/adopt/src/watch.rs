@@ -593,6 +593,7 @@ mod tests {
     use super::*;
     use notify::{Error, Event};
     use notify_debouncer_mini::{DebouncedEvent, DebouncedEventKind};
+    #[cfg(unix)]
     use std::os::unix::fs::symlink;
     use std::thread;
 

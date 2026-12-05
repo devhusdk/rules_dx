@@ -7,6 +7,7 @@ use core::sync::atomic::AtomicU64;
 use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::Ordering;
 use dx_atomic_fs::lease;
+#[cfg(unix)]
 use dx_os_sys::process;
 #[cfg(unix)]
 use dx_os_sys::process::Presence;

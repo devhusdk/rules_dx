@@ -9,6 +9,7 @@ extern crate alloc;
 use alloc::collections::BTreeMap;
 use core::fmt::Display;
 use core::str::FromStr;
+#[cfg(unix)]
 use core::sync::atomic::AtomicI32;
 #[cfg(unix)]
 use core::sync::atomic::Ordering;

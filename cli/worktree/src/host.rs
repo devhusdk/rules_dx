@@ -821,6 +821,7 @@ mod tests {
     use std::fs::File;
     use std::process;
     use std::process::Command;
+    #[cfg(target_os = "linux")]
     use std::process::Stdio;
     use std::time;
 

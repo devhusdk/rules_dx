@@ -1996,6 +1996,10 @@ LANGS = json.decode("""{
     },
     "semver": false,
     "setup": {
+      "flags": [
+        "build --experimental_strict_java_deps=error",
+        "build --javacopt=-Xlint:all"
+      ],
       "hubs": [
         {
           "ecosystem": "maven",
@@ -3210,7 +3214,8 @@ LANGS = json.decode("""{
     "semver": false,
     "setup": {
       "flags": [
-        "common --modify_execution_info=PySdist.*=+block-network"
+        "common --modify_execution_info=PySdist.*=+block-network",
+        "build --test_env=PYTHONWARNINGS=error"
       ],
       "hubs": [
         {
@@ -3527,7 +3532,10 @@ LANGS = json.decode("""{
       "flags": [
         "build --@rules_dx//config:clippy_output_diagnostics=true",
         "build --@rules_dx//config:rustc_output_diagnostics=true",
-        "build:windows --@rules_dx//config:toolchain_linker_preference=rust"
+        "build:windows --@rules_dx//config:toolchain_linker_preference=rust",
+        "build:linux --@rules_dx//config:pipelined_compilation=true",
+        "build:macos --@rules_dx//config:pipelined_compilation=true",
+        "build --@rules_dx//config:extra_rustc_flags=--deny=warnings"
       ],
       "hubs": [
         {
@@ -3612,6 +3620,7 @@ LANGS = json.decode("""{
           "scalafmt"
         ],
         "lint": [
+          "scalafix",
           "typos"
         ],
         "typecheck": [

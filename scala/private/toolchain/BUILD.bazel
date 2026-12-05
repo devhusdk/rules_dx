@@ -14,7 +14,6 @@ scala_toolchain(
     enable_stats_file = False,
     scalacopts = [
         "-Wunused:imports,privates,locals,implicits",
-        "-Wconf:cat=unused:info",
         "-P:semanticdb:text:on",
     ],
     semanticdb_bundle_in_jar = True,

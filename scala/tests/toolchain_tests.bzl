@@ -52,6 +52,42 @@ def scala_stats_file_off_tests(name, size = "small"):
         target_under_test = ":" + name + "_subject",
     )
 
+_UnusedInfo = provider(
+    doc = "The resolved Scala toolchain's scalac options.",
+    fields = {"scalacopts": "The toolchain `scalacopts`."},
+)
+
+def _unused_impl(ctx):
+    return [_UnusedInfo(scalacopts = ctx.toolchains[_SCALA_TOOLCHAIN_TYPE].scalacopts)]
+
+_unused = rule(
+    implementation = _unused_impl,
+    doc = "Returns the resolved Scala toolchain's scalac options.",
+    toolchains = [_SCALA_TOOLCHAIN_TYPE],
+)
+
+def _unused_not_downgraded_impl(ctx):
+    env = analysistest.begin(ctx)
+    copts = analysistest.target_under_test(env)[_UnusedInfo].scalacopts
+    asserts.true(env, "-Wunused:imports,privates,locals,implicits" in copts, "the dx toolchain did not resolve")
+    downgraded = [o for o in copts if o.startswith("-Wconf:") and "cat=unused" in o]
+    asserts.equals(env, [], downgraded, "the Scala toolchain downgrades unused warnings, so -Xfatal-warnings cannot fail on them")
+    return analysistest.end(env)
+
+_unused_not_downgraded_test = analysistest.make(
+    _unused_not_downgraded_impl,
+    config_settings = {str(Label("//config:toolchains")): True},
+)
+
+def scala_unused_not_downgraded_tests(name, size = "small"):
+    """Asserts the Scala 2.13 toolchain leaves unused warnings at warning severity."""
+    _unused(name = name + "_subject")
+    _unused_not_downgraded_test(
+        name = name,
+        size = size,
+        target_under_test = ":" + name + "_subject",
+    )
+
 _TestingInfo = provider(
     doc = "Whether a Scala testing toolchain resolved.",
     fields = {"resolved": "True when `ctx.toolchains` has the testing toolchain."},

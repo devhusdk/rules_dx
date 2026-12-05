@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+// Greeter messages and service for the C++ gRPC roundtrip test.
+package greeter.v1;
+
+// Request to greet one caller.
+message SayHelloRequest {
+  // Name of the caller.
+  string name = 1;
+}
+
+// Greeting for one caller.
+message SayHelloResponse {
+  // Greeting text.
+  string message = 1;
+}
+
+// Greets callers.
+service GreeterService {
+  // Returns a greeting for the caller.
+  rpc SayHello(SayHelloRequest) returns (SayHelloResponse);
+}

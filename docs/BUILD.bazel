@@ -38,10 +38,10 @@ real_source_target(
         "//:biome.json",
         "//:license.toml",
         "//:ruff.toml",
-        "//tools/docs/ir/proto:doc_ir.proto",
+        "//tools/docs/ir/proto:dx/documentation/v1/doc_ir.proto",
         "//tools/docs/ir/ir:src/lib.rs",
         "//examples:README.md",
-        "//core/quality/result/proto:result.proto",
+        "//core/quality/result/proto:dx/quality/v1/result.proto",
     ],
     markdown_srcs = [
         "AGENTS.md",

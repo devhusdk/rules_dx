@@ -1,7 +1,10 @@
 syntax = "proto3";
 
+// Greeting message for the consumer policy fixture.
 package fixtures.v1;
 
+// A greeting for one caller.
 message Greet {
+  // Name of the caller.
   string name = 1;
 }

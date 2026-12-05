@@ -1382,10 +1382,8 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
       },
       "id": "buf",
       "severity": {
-        "categories": {
-          "COMPILE": "error"
-        },
-        "default": "warning",
+        "categories": {},
+        "default": "error",
         "floor": null
       },
       "support": [

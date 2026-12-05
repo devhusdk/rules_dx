@@ -13,10 +13,10 @@ import org.junit.Test;
 /** Exercises the generated Greeter service. */
 public class GreeterTest {
   /** In-process greeter implementation. */
-  private static final class GreeterImpl extends GreeterGrpc.GreeterImplBase {
+  private static final class GreeterImpl extends GreeterServiceGrpc.GreeterServiceImplBase {
     @Override
-    public void sayHello(final HelloRequest req, final StreamObserver<HelloReply> out) {
-      out.onNext(HelloReply.newBuilder().setMessage("hello " + req.getName()).build());
+    public void sayHello(final SayHelloRequest req, final StreamObserver<SayHelloResponse> out) {
+      out.onNext(SayHelloResponse.newBuilder().setMessage("hello " + req.getName()).build());
       out.onCompleted();
     }
   }
@@ -33,9 +33,9 @@ public class GreeterTest {
     final ManagedChannel channel =
         InProcessChannelBuilder.forName("greeter").directExecutor().build();
     try {
-      final HelloReply reply =
-          GreeterGrpc.newBlockingStub(channel)
-              .sayHello(HelloRequest.newBuilder().setName("world").build());
+      final SayHelloResponse reply =
+          GreeterServiceGrpc.newBlockingStub(channel)
+              .sayHello(SayHelloRequest.newBuilder().setName("world").build());
       assertEquals("hello world", reply.getMessage());
     } finally {
       channel.shutdownNow();

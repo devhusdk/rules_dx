@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package protofixture.v1;
+
+import "google/protobuf/timestamp.proto";
+import "protofixture/v1/a.proto";
+
+option csharp_namespace = "ProtoFixture";
+
+// An order in the C# proto fixture.
+message Order {
+  // The ordered item.
+  Item item = 1;
+  // When the order was placed.
+  google.protobuf.Timestamp placed = 2;
+}

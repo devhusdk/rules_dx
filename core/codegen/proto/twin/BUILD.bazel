@@ -6,7 +6,8 @@ package(default_visibility = ["//core/codegen:__subpackages__"])
 
 proto_library(
     name = "result_proto",
-    srcs = ["twin.proto"],
+    srcs = ["dx/codegen/twin/v1/twin.proto"],
+    strip_import_prefix = "/core/codegen/proto/twin",
 )
 
 rust_prost_library(

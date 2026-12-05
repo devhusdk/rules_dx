@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package fixtures.stripped.v1;
+
+// An item in the stripped-prefix TypeScript proto fixture.
+message Item {
+  // Stock keeping unit of the item.
+  string sku = 1;
+}

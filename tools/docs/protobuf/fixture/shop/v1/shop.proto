@@ -1,0 +1,59 @@
+syntax = "proto3";
+
+package tools.docs.protobuf.fixture.shop.v1;
+
+import "tools/docs/protobuf/fixture/shop/v1/common.proto";
+
+// A customer order.
+message Order {
+  // One line of an order.
+  message Line {
+    // The product's SKU.
+    string sku = 1;
+    // How many units were bought.
+    int32 quantity = 2;
+  }
+
+  // The order id.
+  string id = 1;
+  // Where the order stands.
+  Status status = 2;
+  // The lines of the order.
+  repeated Line lines = 3;
+  // Free-form labels keyed by name.
+  map<string, string> labels = 4;
+  // When the order was placed.
+  Stamp placed = 5;
+}
+
+// A request for one order.
+message GetOrderRequest {
+  // The id of the order to read.
+  string id = 1;
+}
+
+// The order read by a request.
+message GetOrderResponse {
+  // The order that was read.
+  Order order = 1;
+}
+
+// A request to read the changes of one order.
+message WatchRequest {
+  // The id of the order to watch.
+  string id = 1;
+}
+
+// The latest state of a watched order.
+message WatchResponse {
+  // The order after the change.
+  Order order = 1;
+}
+
+// The order API.
+service ShopService {
+  // Reads one order.
+  rpc GetOrder(GetOrderRequest) returns (GetOrderResponse);
+  // Reads the latest change to one order.
+  rpc Watch(WatchRequest) returns (WatchResponse);
+}

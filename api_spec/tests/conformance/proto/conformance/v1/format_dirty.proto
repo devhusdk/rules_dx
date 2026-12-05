@@ -1,3 +1,6 @@
 syntax = "proto3";
 package conformance.v1;
-message Unformatted {string text=1;}
+// Unformatted is a message with deliberately bad spacing.
+message Unformatted {
+// text is the message body.
+string text=1;}

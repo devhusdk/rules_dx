@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package fixture.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// An event in the TypeScript proto fixture.
+message Event {
+  // When the event happened.
+  google.protobuf.Timestamp at = 1;
+}

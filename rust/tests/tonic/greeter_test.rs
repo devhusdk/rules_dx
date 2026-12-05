@@ -2,9 +2,11 @@
 
 #[cfg(test)]
 mod tests {
-    use greeter_proto::dx::tonic::v1::greeter_client::GreeterClient;
-    use greeter_proto::dx::tonic::v1::greeter_server::{Greeter, GreeterServer};
-    use greeter_proto::dx::tonic::v1::{HelloReply, HelloRequest};
+    use greeter_proto::dx::tonic::v1::greeter_service_client::GreeterServiceClient;
+    use greeter_proto::dx::tonic::v1::greeter_service_server::{
+        GreeterService, GreeterServiceServer,
+    };
+    use greeter_proto::dx::tonic::v1::{SayHelloRequest, SayHelloResponse};
     use tokio::net::TcpListener;
     use tokio_stream::wrappers::TcpListenerStream;
     use tonic::{Request, Response, Status, transport::Server};
@@ -12,12 +14,12 @@ mod tests {
     struct Hello;
 
     #[tonic::async_trait]
-    impl Greeter for Hello {
+    impl GreeterService for Hello {
         async fn say_hello(
             &self,
-            request: Request<HelloRequest>,
-        ) -> Result<Response<HelloReply>, Status> {
-            Ok(Response::new(HelloReply {
+            request: Request<SayHelloRequest>,
+        ) -> Result<Response<SayHelloResponse>, Status> {
+            Ok(Response::new(SayHelloResponse {
                 message: format!("hello {}", request.into_inner().name),
             }))
         }
@@ -29,15 +31,15 @@ mod tests {
         let addr = listener.local_addr().unwrap();
         drop(tokio::spawn(
             Server::builder()
-                .add_service(GreeterServer::new(Hello))
+                .add_service(GreeterServiceServer::new(Hello))
                 .serve_with_incoming(TcpListenerStream::new(listener)),
         ));
 
-        let mut client = GreeterClient::connect(format!("http://{addr}"))
+        let mut client = GreeterServiceClient::connect(format!("http://{addr}"))
             .await
             .unwrap();
         let reply = client
-            .say_hello(HelloRequest { name: "dx".into() })
+            .say_hello(SayHelloRequest { name: "dx".into() })
             .await
             .unwrap();
         drop(client);

@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package protofixture.v1;
+
+option csharp_namespace = "ProtoFixture";
+
+// A user message in the C# proto fixture.
+message UserV1Msg {
+  // Identifier of the user.
+  string id = 1;
+}

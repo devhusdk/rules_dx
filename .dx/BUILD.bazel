@@ -423,6 +423,17 @@ dx_generated_policy(
                 "typos",
             ],
         },
+        "protobuf": {
+            "disabled": [
+                "audit",
+                "typecheck",
+            ],
+            "format": ["buf"],
+            "lint": [
+                "buf",
+                "typos",
+            ],
+        },
         "python": {
             "disabled": ["audit"],
             "format": ["ruff"],

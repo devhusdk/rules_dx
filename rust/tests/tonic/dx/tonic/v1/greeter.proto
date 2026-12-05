@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package dx.tonic.v1;
+
+// Request for a greeting.
+message SayHelloRequest {
+  // Name to greet.
+  string name = 1;
+}
+
+// A greeting.
+message SayHelloResponse {
+  // Greeting text.
+  string message = 1;
+}
+
+// Greets callers over a unary call.
+service GreeterService {
+  // Returns a greeting for the name.
+  rpc SayHello(SayHelloRequest) returns (SayHelloResponse);
+}

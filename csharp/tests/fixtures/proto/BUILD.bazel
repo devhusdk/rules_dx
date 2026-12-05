@@ -12,11 +12,12 @@ package(
 proto_library(
     name = "order_proto",
     srcs = [
-        "a.proto",
-        "auth_2fa.proto",
-        "b.proto",
-        "user-v1.proto",
+        "protofixture/v1/a.proto",
+        "protofixture/v1/auth_2fa.proto",
+        "protofixture/v1/b.proto",
+        "protofixture/v1/user_v1.proto",
     ],
+    strip_import_prefix = "/csharp/tests/fixtures/proto",
     deps = ["@protobuf//:timestamp_proto"],
 )
 

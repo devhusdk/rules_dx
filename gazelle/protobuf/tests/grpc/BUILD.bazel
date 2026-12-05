@@ -14,7 +14,7 @@ package(
 
 proto_library(
     name = "greeter_proto",
-    srcs = ["greeter.proto"],
+    srcs = ["v1/greeter.proto"],
     strip_import_prefix = "/",
 )
 
@@ -88,7 +88,7 @@ python_grpc_library(
 
 proto_library(
     name = "ping_proto",
-    srcs = ["stripped/ping.proto"],
+    srcs = ["stripped/grpc_test/stripped/v1/ping.proto"],
     strip_import_prefix = "stripped",
 )
 

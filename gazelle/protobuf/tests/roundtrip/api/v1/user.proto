@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+// User type shared by the roundtrip consumers.
+package gazelle.protobuf.tests.roundtrip.api.v1;
+
+option java_package = "com.example.api";
+option java_multiple_files = true;
+option go_package = "example.com/roundtrip/api";
+
+// A user.
+message User {
+  // Display name.
+  string name = 1;
+}

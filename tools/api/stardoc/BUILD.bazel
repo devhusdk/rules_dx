@@ -9,6 +9,10 @@ package(default_visibility = VIS_TOOLS)
 proto_library(
     name = "stardoc_output_proto",
     srcs = ["stardoc_output.proto"],
+    tags = [
+        "dx:no-format",
+        "dx:no-lint",
+    ],
 )
 
 rust_prost_library(

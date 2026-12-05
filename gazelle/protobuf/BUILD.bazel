@@ -61,12 +61,12 @@ go_test(
 
 [
     diff_test(
-        name = "roundtrip_%s_build_test" % pkg,
+        name = "roundtrip_%s_build_test" % pkg.replace("/", "_"),
         file1 = "testdata/roundtrip/gazelle/protobuf/tests/roundtrip/%s/BUILD.out" % pkg,
         file2 = "//gazelle/protobuf/tests/roundtrip/%s:BUILD.bazel" % pkg,
     )
     for pkg in [
-        "api",
+        "api/v1",
         "java_app",
         "cc_app",
     ]
@@ -75,8 +75,8 @@ go_test(
 build_test(
     name = "roundtrip_build_test",
     targets = [
-        "//gazelle/protobuf/tests/roundtrip/api:api_go_proto",
-        "//gazelle/protobuf/tests/roundtrip/api:api_py_proto",
+        "//gazelle/protobuf/tests/roundtrip/api/v1:v1_go_proto",
+        "//gazelle/protobuf/tests/roundtrip/api/v1:v1_py_proto",
         "//gazelle/protobuf/tests/roundtrip/cc_app",
     ],
 )

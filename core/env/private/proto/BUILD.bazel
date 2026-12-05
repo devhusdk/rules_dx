@@ -5,11 +5,15 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files(["marker.proto", "plan.proto"])
+exports_files([
+    "dx/env/plan/v1/plan.proto",
+    "dx/env/v1/marker.proto",
+])
 
 proto_library(
     name = "marker_proto",
-    srcs = ["marker.proto"],
+    srcs = ["dx/env/v1/marker.proto"],
+    strip_import_prefix = "/core/env/private/proto",
 )
 
 rust_prost_library(
@@ -19,7 +23,8 @@ rust_prost_library(
 
 proto_library(
     name = "plan_proto",
-    srcs = ["plan.proto"],
+    srcs = ["dx/env/plan/v1/plan.proto"],
+    strip_import_prefix = "/core/env/private/proto",
 )
 
 rust_prost_library(

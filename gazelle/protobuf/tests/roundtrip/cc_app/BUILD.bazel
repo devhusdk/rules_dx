@@ -7,5 +7,5 @@ cc_library(
     testonly = True,
     srcs = ["app.cc"],
     hdrs = ["app.h"],
-    deps = ["//gazelle/protobuf/tests/roundtrip/api:api_cc_proto"],
+    deps = ["//gazelle/protobuf/tests/roundtrip/api/v1:v1_cc_proto"],
 )

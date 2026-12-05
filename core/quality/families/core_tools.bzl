@@ -64,7 +64,7 @@ TOOLS = [
             ext = "yaml",
             ships_config = True,
         ),
-        severity = severity(default = "warning", categories = {"COMPILE": "error"}),
+        severity = severity(default = "error"),
         support = [
             row(
                 capability = "format",

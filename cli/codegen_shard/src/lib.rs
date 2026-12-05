@@ -10,7 +10,7 @@ use dx_path::{PathProblem, WorkspaceRelativePath, proto_validate};
 use proto::{DxCodegenEntry, DxCodegenShard};
 
 /// The generated protobuf types of a codegen shard.
-pub use codegen_proto::rules_dx::codegen as proto;
+pub use codegen_proto::dx::codegen::v1 as proto;
 
 /// Shape of an `--entry` argument, for usage messages.
 pub const ENTRY_SHAPE: &str = "LOGICAL_PATH|IMPORT_ROOT|NAMESPACE[|EXEC_PATH[|REPLACES]]";

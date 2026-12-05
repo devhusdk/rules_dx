@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package conformance.v1;
 
+// Dirty is a message whose file sits in the wrong directory.
 message Dirty {
+  // text is the message body.
   string text = 1;
 }

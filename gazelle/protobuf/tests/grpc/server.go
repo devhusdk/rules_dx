@@ -11,11 +11,11 @@ import (
 )
 
 type greeter struct {
-	pb.UnimplementedGreeterServer
+	pb.UnimplementedGreeterServiceServer
 }
 
-func (greeter) SayHello(_ context.Context, req *pb.HelloRequest) (*pb.HelloReply, error) {
-	return &pb.HelloReply{Message: "hello " + req.GetName()}, nil
+func (greeter) SayHello(_ context.Context, req *pb.SayHelloRequest) (*pb.SayHelloResponse, error) {
+	return &pb.SayHelloResponse{Message: "hello " + req.GetName()}, nil
 }
 
 func main() {
@@ -29,7 +29,7 @@ func main() {
 	}
 	fmt.Println(addr.Port)
 	s := grpc.NewServer()
-	pb.RegisterGreeterServer(s, greeter{})
+	pb.RegisterGreeterServiceServer(s, greeter{})
 	if err := s.Serve(lis); err != nil {
 		panic(err)
 	}

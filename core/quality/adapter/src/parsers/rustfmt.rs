@@ -20,22 +20,22 @@ pub fn parse_rustfmt(
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "rustfmt";
     let stdout_text = core::str::from_utf8(stdout).map_err(|err| ParseError::Shape {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let stderr_text = core::str::from_utf8(stderr).map_err(|err| ParseError::Shape {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let mut findings = Vec::new();
     for line in stdout_text.lines() {
         if let Some(header) = line.strip_prefix("Diff in ") {
-            let (path, line) = rustfmt_header(header)?;
+            let (path, row) = rustfmt_header(header)?;
             let checked = known_lexical(TOOL, files, path)?;
             findings.push(unformatted_at(
                 TOOL,
                 checked,
-                line,
+                row,
                 1,
                 ColumnEncoding::Scalars,
             ));
@@ -51,7 +51,7 @@ pub fn parse_rustfmt(
         if let Some(arrow) = trimmed.strip_prefix("--> ")
             && let Some(message) = pending.take()
         {
-            let (path, line, column) = rustfmt_location(arrow)?;
+            let (path, row, column) = rustfmt_location(arrow)?;
             let checked = known_lexical(TOOL, files, path)?;
             findings.push(finding(
                 TOOL,
@@ -59,18 +59,18 @@ pub fn parse_rustfmt(
                 String::new(),
                 message,
                 ToolSeverity::Error,
-                TextPosition { line, column },
+                TextPosition { line: row, column },
                 ColumnEncoding::Scalars,
             ));
         }
     }
     if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!(
                 "exit {} with no Diff headers or error blocks",
                 code_name(code)
             ),
+            tool: TOOL,
         });
     }
     Ok(findings)
@@ -82,8 +82,8 @@ fn rustfmt_header(header: &str) -> Result<(&str, u64), ParseError> {
         .ok_or_else(|| missing("rustfmt", "Diff header", header))?;
     if !tail.is_empty() {
         return Err(ParseError::Shape {
-            tool: "rustfmt",
             detail: format!("malformed Diff header: {header}"),
+            tool: "rustfmt",
         });
     }
     let (path, line_text) = rest
@@ -92,13 +92,13 @@ fn rustfmt_header(header: &str) -> Result<(&str, u64), ParseError> {
     let line = line_text
         .parse::<u64>()
         .map_err(|error| ParseError::Shape {
-            tool: "rustfmt",
             detail: format!("malformed Diff header: {header}: {error}"),
+            tool: "rustfmt",
         })?;
     if path.is_empty() || line == 0 {
         return Err(ParseError::Shape {
-            tool: "rustfmt",
             detail: format!("malformed Diff header: {header}"),
+            tool: "rustfmt",
         });
     }
     Ok((path, line))
@@ -115,8 +115,8 @@ fn rustfmt_location(arrow: &str) -> Result<(&str, u64, u64), ParseError> {
     match (path.is_empty(), line, column) {
         (false, Ok(line), Ok(column)) if line >= 1 && column >= 1 => Ok((path, line, column)),
         _ => Err(ParseError::Shape {
-            tool: "rustfmt",
             detail: format!("malformed error location: {arrow}"),
+            tool: "rustfmt",
         }),
     }
 }

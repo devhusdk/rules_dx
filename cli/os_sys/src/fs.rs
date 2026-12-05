@@ -40,6 +40,10 @@ pub fn space(dir: &Path) -> io::Result<Space> {
     })
 }
 
+/// The `space` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[cfg(windows)]
 pub fn space(dir: &Path) -> io::Result<Space> {
     use std::os::windows::ffi::OsStrExt;
@@ -53,7 +57,7 @@ pub fn space(dir: &Path) -> io::Result<Space> {
     let (mut free, mut total) = (0u64, 0u64);
     // SAFETY: wide is NUL-terminated and both outputs are writable u64s; the third may be null.
     let ok =
-        unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, &mut total, std::ptr::null_mut()) };
+        unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, &mut total, core::ptr::null_mut()) };
     if ok == 0 {
         return Err(io::Error::last_os_error());
     }

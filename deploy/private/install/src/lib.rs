@@ -309,7 +309,7 @@ mod tests {
         fake.absent = vec!["cosign", "gh"];
         let err = verify(&args, &fake).expect_err("no verifier");
         assert!(
-            matches!(err, InstallError::NoVerifier { cosign: _, gh: _ }),
+            matches!(err, InstallError::NoVerifier { .. }),
             "{err:?}"
         );
         assert!(err.to_string().contains("no verifier available"));
@@ -709,7 +709,7 @@ mod tests {
         assert!(
             matches!(
                 err4,
-                InstallError::Notice(dx_release_tools::NoticeTextError::NoText { entry: _ })
+                InstallError::Notice(dx_release_tools::NoticeTextError::NoText { .. })
             ),
             "got {err4:?}"
         );
@@ -749,9 +749,7 @@ mod tests {
         assert!(
             matches!(
                 err9,
-                InstallError::Notice(dx_release_tools::NoticeTextError::MissingHeader {
-                    header: _
-                })
+                InstallError::Notice(dx_release_tools::NoticeTextError::MissingHeader { .. })
             ),
             "got {err9:?}"
         );
@@ -783,8 +781,7 @@ mod tests {
                 err3,
                 InstallError::Unreadable {
                     input: "notice",
-                    path: _,
-                    source: _
+                    ..
                 }
             ),
             "{err3:?}"
@@ -1065,7 +1062,7 @@ impl Display for InstallError {
             Self::SignatureFailed { subject } => {
                 write!(f, "{subject} verification failed (fail closed before install)")
             }
-            Self::Unreadable { input, path, source: _ } => write!(f, "{input} not readable: {path}"),
+            Self::Unreadable { input, path, .. } => write!(f, "{input} not readable: {path}"),
             Self::NoticeEmpty(path) => write!(f, "notice is empty: {path}"),
             Self::NoticeManifest(error) => error.fmt(f),
             Self::Notice(source) => source.fmt(f),
@@ -1077,22 +1074,15 @@ impl Error for InstallError {
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Unreadable {
-                source,
-                input: _,
-                path: _,
-            } => Some(source),
-            Self::InputNotFound { input: _, path: _ }
+            Self::Unreadable { source, .. } => Some(source),
+            Self::InputNotFound { .. }
             | Self::BundleEmpty(_)
             | Self::CosignFailed
             | Self::OwnerRequired
             | Self::AttestationFailed
-            | Self::NoVerifier { cosign: _, gh: _ }
-            | Self::CosignUnavailable {
-                subject: _,
-                cosign: _,
-            }
-            | Self::SignatureFailed { subject: _ }
+            | Self::NoVerifier { .. }
+            | Self::CosignUnavailable { .. }
+            | Self::SignatureFailed { .. }
             | Self::NoticeEmpty(_)
             | Self::NoticeManifest(_) => None,
             Self::Notice(source) => Some(source),

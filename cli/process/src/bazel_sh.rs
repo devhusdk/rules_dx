@@ -13,6 +13,7 @@ pub enum BazelSh {
 }
 
 /// Explicit bazel sh.
+#[must_use]
 #[inline]
 pub fn explicit_bazel_sh(
     get: &dyn Fn(&str) -> Option<OsString>,

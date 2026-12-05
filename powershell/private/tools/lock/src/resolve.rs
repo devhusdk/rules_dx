@@ -46,12 +46,12 @@ impl Resolver for Powershell {
             .into_iter()
             .map(|(name, version)| Package {
                 archives: vec![Archive {
-                    urls: vec![format!("{SOURCE}/package/{name}/{version}")],
                     kind: "zip".to_owned(),
+                    urls: vec![format!("{SOURCE}/package/{name}/{version}")],
                     ..Archive::default()
                 }],
-                provides: vec![name.clone()],
-                name,
+                name: name.clone(),
+                provides: vec![name],
                 version,
                 ..Package::default()
             })

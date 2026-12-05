@@ -101,6 +101,9 @@ fn json_stream_stops_at_the_first_broken_write() {
         writes: usize,
     }
     impl Write for BreaksAfter {
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
             self.writes += 1;
             if self.lines.contains(&b'\n') {
@@ -108,9 +111,6 @@ fn json_stream_stops_at_the_first_broken_write() {
             }
             self.lines.extend_from_slice(buf);
             Ok(buf.len())
-        }
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
         }
     }
 

@@ -30,7 +30,7 @@ fn lock(modules: &[(&str, &str)]) -> String {
         format!("{REGISTRY}/bazel_registry.json"),
         serde_json::json!(DIGEST_B),
     )]);
-    for (name, version) in modules {
+    for &(name, version) in modules {
         hashes.extend([(
             format!("{REGISTRY}/modules/{name}/{version}/MODULE.bazel"),
             serde_json::json!(DIGEST_B),

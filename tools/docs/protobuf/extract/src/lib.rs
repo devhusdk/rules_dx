@@ -96,10 +96,14 @@ impl Error for ArgsError {
         self.source()
     }
 
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Flag(ref error) => Some(error),
-            Self::NotPair { value: _ } | Self::RepeatedSrc { name: _ } => None,
+            Self::NotPair { .. } | Self::RepeatedSrc { .. } => None,
         }
     }
 }
@@ -139,15 +143,19 @@ impl Error for ProtobufExtractError {
         self.source()
     }
 
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Read(ref error) => Some(error),
             Self::Malformed(ref error) => Some(error),
             Self::Write(ref error) => Some(error),
-            Self::InvalidPackage { package: _ }
-            | Self::NoSourceInfo { file: _ }
-            | Self::NotASource { file: _ }
-            | Self::NoPublicApi { package: _ }
+            Self::InvalidPackage { .. }
+            | Self::NoSourceInfo { .. }
+            | Self::NotASource { .. }
+            | Self::NoPublicApi { .. }
             | Self::InvalidIr(_) => None,
         }
     }
@@ -264,7 +272,7 @@ impl Builder<'_> {
             let mut field_segments = segments.clone();
             field_segments.push(field.name().to_owned());
             let ty = type_name(field);
-            let signature = if let Some((key, value)) = self.maps.get(&ty) {
+            let signature = if let Some(&(ref key, ref value)) = self.maps.get(&ty) {
                 format!("map<{key}, {value}> {} = {};", field.name(), field.number())
             } else {
                 let label = if field.label() == Label::Repeated {
@@ -436,10 +444,13 @@ fn parse(args: &[String]) -> Result<Options, ArgsError> {
         args,
         &["--src", "--generated", "--descriptor", "--package", "--out"],
     )?;
+    let descriptor = flags.one("--descriptor")?;
+    let package = flags.one("--package")?;
+    let out = flags.one("--out")?;
     let mut options = Options {
-        descriptor: flags.one("--descriptor")?,
-        package: flags.one("--package")?,
-        out: flags.one("--out")?,
+        descriptor,
+        out,
+        package,
         ..Options::default()
     };
     for value in flags.many("--src") {

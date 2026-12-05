@@ -9,8 +9,8 @@ const TOOL: &str = "redocly";
 
 fn shape(detail: impl Into<String>) -> ParseError {
     ParseError::Shape {
-        tool: TOOL,
         detail: detail.into(),
+        tool: TOOL,
     }
 }
 
@@ -77,7 +77,7 @@ fn problem_finding(
         .get("location")
         .and_then(serde_json::Value::as_array)
         .and_then(|items| items.first());
-    let (line, column, message) = match location {
+    let (line, column, detail) = match location {
         None => (1, 1, message.to_owned()),
         Some(location) => {
             let reference = location
@@ -87,8 +87,8 @@ fn problem_finding(
                 .ok_or_else(|| shape("missing location source"))?;
             let file =
                 staged_file(cwd, staged, reference).ok_or_else(|| ParseError::UnknownFile {
-                    tool: TOOL,
                     path: reference.to_owned(),
+                    tool: TOOL,
                 })?;
             let start = location.get("start");
             let at = |field: &str| {
@@ -116,7 +116,7 @@ fn problem_finding(
         finding: Finding {
             tool_id: TOOL.to_owned(),
             rule_id: rule.to_owned(),
-            message,
+            message: detail,
             severity,
             start,
             end,
@@ -148,8 +148,8 @@ pub fn parse_redocly(
     }
     let value: serde_json::Value =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     let totals = value.get("totals").ok_or_else(|| shape("missing totals"))?;
     let count = |name: &str| {
@@ -178,10 +178,10 @@ pub fn parse_redocly(
     }
     if seen_errors != errors || seen_warnings != warnings {
         return Err(ParseError::Incomplete {
-            tool: TOOL,
             detail: format!(
                 "totals count {errors} errors and {warnings} warnings but the report lists {seen_errors} and {seen_warnings}"
             ),
+            tool: TOOL,
         });
     }
     match (code, errors) {

@@ -45,9 +45,9 @@ impl Who {
     #[inline]
     pub fn from_env(env_get: &dyn Fn(&str) -> Option<String>) -> Self {
         Self {
-            session: session_from_env(env_get),
             agent: env_get(HOLDER_ENV).filter(|value| !value.is_empty()),
             pid: parent_pid(claude_pid(env_get)),
+            session: session_from_env(env_get),
         }
     }
 }
@@ -89,19 +89,19 @@ const SKIPPED: &[&str] = &[
 ];
 
 fn outliving_ancestor(chain: &[(u32, String)], preferred: Option<u32>) -> Option<u32> {
-    if let Some(pid) = preferred.filter(|pid| chain.iter().any(|(entry, _)| entry == pid)) {
+    if let Some(pid) = preferred.filter(|pid| chain.iter().any(|&(entry, _)| entry == *pid)) {
         return Some(pid);
     }
     let is_skipped = |name: &str| {
         let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
         SKIPPED.contains(&base.trim_start_matches('-').to_lowercase().as_str())
     };
-    let mut hosts = chain.iter().filter(|(pid, _)| *pid != 1);
+    let mut hosts = chain.iter().filter(|&&(pid, _)| pid != 1);
     hosts
         .clone()
-        .find(|(_, name)| !is_skipped(name))
+        .find(|entry| !is_skipped(&entry.1))
         .or_else(|| hosts.next())
-        .map(|(pid, _)| *pid)
+        .map(|entry| entry.0)
 }
 
 #[cfg(unix)]
@@ -126,17 +126,17 @@ use dx_process::procs::process_table;
 
 #[cfg(windows)]
 fn chain_in(table: &[(u32, u32, String)], own: u32) -> Vec<(u32, String)> {
-    let parent_of = |pid: u32| table.iter().find(|(entry, _, _)| *entry == pid);
+    let parent_of = |pid: u32| table.iter().find(|entry| entry.0 == pid);
     let mut chain: Vec<(u32, String)> = Vec::new();
     let mut seen = vec![own];
-    let mut pid = parent_of(own).map_or(0, |(_, parent, _)| *parent);
+    let mut pid = parent_of(own).map_or(0, |entry| entry.1);
     while pid != 0 && !seen.contains(&pid) && chain.len() < 8 {
-        let Some((_, parent, name)) = parent_of(pid) else {
+        let Some(entry) = parent_of(pid) else {
             break;
         };
-        chain.push((pid, name.clone()));
+        chain.push((pid, entry.2.clone()));
         seen.push(pid);
-        pid = *parent;
+        pid = entry.1;
     }
     chain
 }
@@ -145,8 +145,8 @@ fn chain_in(table: &[(u32, u32, String)], own: u32) -> Vec<(u32, String)> {
 fn parent_in(table: &[(u32, u32, String)], own: u32) -> Option<u32> {
     table
         .iter()
-        .find(|(pid, _, _)| *pid == own)
-        .map(|(_, parent, _)| *parent)
+        .find(|entry| entry.0 == own)
+        .map(|entry| entry.1)
         .filter(|parent| *parent != 0 && *parent != own)
 }
 
@@ -167,38 +167,38 @@ fn parent_pid(preferred: Option<u32>) -> u32 {
 /// The `Record` struct.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Record {
-    /// The `slot` field.
-    pub slot: u32,
-    /// The `held` field.
-    pub held: bool,
-    /// The `branch` field.
-    pub branch: Option<String>,
-    /// The `last_branch` field.
-    pub last_branch: Option<String>,
-    /// The `session` field.
-    pub session: Option<String>,
     /// The `agent` field.
     pub agent: Option<String>,
+    /// The `boot_id` field.
+    pub boot_id: Option<String>,
+    /// The `branch` field.
+    pub branch: Option<String>,
+    /// The `broken` field.
+    pub broken: bool,
+    /// The `gone` field.
+    pub gone: bool,
+    /// The `held` field.
+    pub held: bool,
+    /// The `last_branch` field.
+    pub last_branch: Option<String>,
+    /// The `last_used` field.
+    pub last_used: u64,
+    /// The `leased_at` field.
+    pub leased_at: u64,
+    /// The `lock_digest` field.
+    pub lock_digest: Option<String>,
     /// The `pid` field.
     pub pid: Option<u32>,
     /// The `pid_start` field.
     pub pid_start: Option<String>,
-    /// The `boot_id` field.
-    pub boot_id: Option<String>,
-    /// The `gone` field.
-    pub gone: bool,
+    /// The `session` field.
+    pub session: Option<String>,
+    /// The `slot` field.
+    pub slot: u32,
     /// The `stopped_at` field.
     pub stopped_at: Option<u64>,
     /// The `unclaimed` field.
     pub unclaimed: bool,
-    /// The `broken` field.
-    pub broken: bool,
-    /// The `leased_at` field.
-    pub leased_at: u64,
-    /// The `last_used` field.
-    pub last_used: u64,
-    /// The `lock_digest` field.
-    pub lock_digest: Option<String>,
 }
 
 impl Record {
@@ -231,10 +231,10 @@ impl Record {
             return None;
         }
         let mut parts = Vec::new();
-        if let Some(session) = &self.session {
+        if let Some(session) = self.session.as_ref() {
             parts.push(format!("session {session}"));
         }
-        if let Some(agent) = &self.agent {
+        if let Some(agent) = self.agent.as_ref() {
             parts.push(format!("agent {agent}"));
         }
         if let Some(pid) = self.pid {
@@ -272,14 +272,17 @@ impl Record {
         }
         !self.unclaimed
             && !self.gone
-            && matches!((&self.agent, &who.agent), (Some(mine), Some(theirs)) if mine != theirs)
+            && matches!(
+                (self.agent.as_ref(), who.agent.as_ref()),
+                (Some(mine), Some(theirs)) if mine != theirs
+            )
     }
 
     /// The `same_session` function.
     #[must_use]
     #[inline]
     pub fn same_session(&self, who: &Who) -> bool {
-        match (&self.session, &who.session) {
+        match (self.session.as_ref(), who.session.as_ref()) {
             (Some(left), Some(right)) => left == right,
             (None, None) => self.pid == Some(who.pid),
             _ => false,
@@ -426,9 +429,9 @@ impl Pool {
             match claimed {
                 Some(bytes) if marker_matches(&bytes, &main) => {
                     return Ok(Some(Self {
-                        main,
                         base,
                         lock_wait: POOL_LOCK_WAIT,
+                        main,
                     }));
                 }
                 Some(_) => continue,
@@ -440,9 +443,9 @@ impl Pool {
                         || fs::read(&marker).is_ok_and(|bytes| marker_matches(&bytes, &main));
                     if ours {
                         return Ok(Some(Self {
-                            main,
                             base,
                             lock_wait: POOL_LOCK_WAIT,
+                            main,
                         }));
                     }
                 }
@@ -500,13 +503,13 @@ impl Pool {
     #[must_use]
     #[inline]
     pub fn open_slot(path: &Path) -> Option<Self> {
-        let path = host::resolved(path);
-        path.ancestors().skip(1).find_map(|base| {
+        let resolved = host::resolved(path);
+        resolved.ancestors().skip(1).find_map(|base| {
             let main = marker_path(&fs::read(state::dx_dir(base).join("repo")).ok()?)?;
             main.is_dir().then(|| Self {
-                main,
                 base: base.to_path_buf(),
                 lock_wait: POOL_LOCK_WAIT,
+                main,
             })
         })
     }
@@ -550,9 +553,9 @@ impl Pool {
     #[must_use]
     #[inline]
     pub fn slot_of(&self, path: &Path) -> Option<u32> {
-        let path = host::resolved(path);
+        let resolved = host::resolved(path);
         let base = host::resolved(&self.base);
-        let rest = path.strip_prefix(&base).ok()?;
+        let rest = resolved.strip_prefix(&base).ok()?;
         rest.components()
             .next()?
             .as_os_str()
@@ -643,12 +646,12 @@ pub fn lease_for_workspace(workspace: &Path) -> Option<(PathBuf, Record)> {
             .file_name()
             .and_then(|name| name.to_str())
             .and_then(slot_number);
-        if let Some(slot) = slot {
-            let record = state::dx_dir(parent).join(format!("{slot}.json"));
+        if let Some(number) = slot {
+            let record = state::dx_dir(parent).join(format!("{number}.json"));
             if let Some(found) = fs::read(&record)
                 .ok()
                 .and_then(|bytes| serde_json::from_slice::<Record>(&bytes).ok())
-                && found.slot == slot
+                && found.slot == number
             {
                 return Some((dir.to_path_buf(), found));
             }
@@ -693,8 +696,8 @@ fn claim_marker(marker: &Path, bytes: &[u8]) -> io::Result<bool> {
 }
 
 fn marker_line(bytes: &[u8]) -> &[u8] {
-    let bytes = bytes.strip_suffix(b"\n").unwrap_or(bytes);
-    bytes.strip_suffix(b"\r").unwrap_or(bytes)
+    let trimmed = bytes.strip_suffix(b"\n").unwrap_or(bytes);
+    trimmed.strip_suffix(b"\r").unwrap_or(trimmed)
 }
 
 fn marker_matches(bytes: &[u8], main: &Path) -> bool {
@@ -786,7 +789,7 @@ mod tests {
             })
             .collect();
         assert_eq!(outliving_ancestor(&chain, None), Some(14));
-        let chain: Vec<(u32, String)> = ["flock", "/usr/bin/timeout", "gtimeout", "bash", "claude"]
+        let wrapped: Vec<(u32, String)> = ["flock", "/usr/bin/timeout", "gtimeout", "bash", "claude"]
             .iter()
             .enumerate()
             .map(|(index, name)| {
@@ -796,7 +799,7 @@ mod tests {
                 )
             })
             .collect();
-        assert_eq!(outliving_ancestor(&chain, None), Some(14));
+        assert_eq!(outliving_ancestor(&wrapped, None), Some(14));
     }
 
     #[test]
@@ -894,30 +897,30 @@ mod tests {
 
     fn record() -> Record {
         Record {
-            slot: 1,
-            held: true,
-            branch: Some("b".to_owned()),
-            last_branch: None,
-            session: Some("s1".to_owned()),
             agent: None,
+            boot_id: None,
+            branch: Some("b".to_owned()),
+            broken: false,
+            gone: false,
+            held: true,
+            last_branch: None,
+            last_used: 0,
+            leased_at: 0,
+            lock_digest: None,
             pid: Some(7),
             pid_start: None,
-            boot_id: None,
-            gone: false,
+            session: Some("s1".to_owned()),
+            slot: 1,
             stopped_at: None,
             unclaimed: false,
-            broken: false,
-            leased_at: 0,
-            last_used: 0,
-            lock_digest: None,
         }
     }
 
     fn who(session: Option<&str>, agent: Option<&str>, pid: u32) -> Who {
         Who {
-            session: session.map(str::to_owned),
             agent: agent.map(str::to_owned),
             pid,
+            session: session.map(str::to_owned),
         }
     }
 

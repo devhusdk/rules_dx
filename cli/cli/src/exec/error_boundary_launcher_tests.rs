@@ -56,8 +56,12 @@ case "$FAKE_BUILD" in
 esac
 exit "${FAKE_EXIT:-0}"
 "#;
-#[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-const JSON_MODES: [(&[&str], &[(&str, &str)]); 4] = [
+type JsonMode = (
+    &'static [&'static str],
+    &'static [(&'static str, &'static str)],
+);
+
+const JSON_MODES: [JsonMode; 4] = [
     (&["--output=json"], &[]),
     (&["--output=json", "-q"], &[]),
     (&[], &[("DX_OUTPUT", "json")]),
@@ -65,32 +69,18 @@ const JSON_MODES: [(&[&str], &[(&str, &str)]); 4] = [
 ];
 
 struct Consumer {
-    base: PathBuf,
     _scratch: dx_test_scratch::TempDir,
+    base: PathBuf,
 }
 
 struct Outcome {
-    status: ExitStatus,
-    out: String,
-    err: String,
     bazel: Vec<String>,
+    err: String,
+    out: String,
+    status: ExitStatus,
 }
 
 impl Outcome {
-    fn events(&self) -> Vec<serde_json::Value> {
-        self.out
-            .lines()
-            .map(|line| serde_json::from_str(line).expect("stdout is NDJSON only"))
-            .collect()
-    }
-
-    fn kinds(&self) -> Vec<String> {
-        self.events()
-            .iter()
-            .map(|event| event["event"].as_str().expect("event").to_owned())
-            .collect()
-    }
-
     fn built(&self) -> bool {
         self.bazel
             .iter()
@@ -106,9 +96,59 @@ impl Outcome {
             self.bazel.join("\n")
         )
     }
+
+    fn events(&self) -> Vec<serde_json::Value> {
+        self.out
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("stdout is NDJSON only"))
+            .collect()
+    }
+
+    fn kinds(&self) -> Vec<String> {
+        self.events()
+            .iter()
+            .map(|event| event["event"].as_str().expect("event").to_owned())
+            .collect()
+    }
 }
 
 impl Consumer {
+    fn bazel_calls(&self) -> Vec<String> {
+        fs::read_to_string(self.log())
+            .unwrap_or_default()
+            .lines()
+            .map(|line| format!(" {line} "))
+            .collect()
+    }
+
+    fn command(&self, args: &[&str], env: &[(&str, &str)], bazel: bool) -> Command {
+        let bin = self.base.join(if bazel { "bin" } else { "nobin" });
+        dx_atomic_fs::discard_file(self.log());
+        dx_atomic_fs::discard_file(self.base.join("bazel.log.gate"));
+        dx_atomic_fs::discard_file(self.base.join("bazel.log.started"));
+        let mut command = Command::new(dx_testing::runfiles_root().join("cli/cli/dx"));
+        command
+            .args(args)
+            .current_dir(self.workspace())
+            .env_clear()
+            .env("BAZEL_TEST", "1")
+            .env("PATH", bin.as_os_str())
+            .env("FAKE_PROBE", dx_testing::process_probe())
+            .env("HOME", &self.base)
+            .env("TMPDIR", self.base.join("tmp"))
+            .env(WARN_BELOW_ENV, "0")
+            .env("FAKE_LOG", self.log())
+            .stdin(Stdio::null());
+        for &(key, value) in env {
+            command.env(key, value);
+        }
+        command
+    }
+
+    fn log(&self) -> PathBuf {
+        self.base.join("bazel.log")
+    }
+
     fn new() -> Self {
         let scratch = dx_test_scratch::scratch("dx-error-boundary-").unwrap();
         let base = scratch.path().to_path_buf();
@@ -130,58 +170,42 @@ impl Consumer {
         let bazel = base.join("bin/bazel");
         dx_testing::executable_script(&bazel, FAKE_BAZEL);
         Self {
-            base,
             _scratch: scratch,
+            base,
         }
-    }
-
-    fn workspace(&self) -> PathBuf {
-        self.base.join("ws")
-    }
-
-    fn log(&self) -> PathBuf {
-        self.base.join("bazel.log")
-    }
-
-    fn command(&self, args: &[&str], env: &[(&str, &str)], bazel: bool) -> Command {
-        let bin = self.base.join(if bazel { "bin" } else { "nobin" });
-        dx_atomic_fs::discard_file(self.log());
-        dx_atomic_fs::discard_file(self.base.join("bazel.log.gate"));
-        dx_atomic_fs::discard_file(self.base.join("bazel.log.started"));
-        let mut command = Command::new(dx_testing::runfiles_root().join("cli/cli/dx"));
-        command
-            .args(args)
-            .current_dir(self.workspace())
-            .env_clear()
-            .env("BAZEL_TEST", "1")
-            .env("PATH", bin.as_os_str())
-            .env("FAKE_PROBE", dx_testing::process_probe())
-            .env("HOME", &self.base)
-            .env("TMPDIR", self.base.join("tmp"))
-            .env(WARN_BELOW_ENV, "0")
-            .env("FAKE_LOG", self.log())
-            .stdin(Stdio::null());
-        for (key, value) in env {
-            command.env(key, value);
-        }
-        command
-    }
-
-    fn bazel_calls(&self) -> Vec<String> {
-        fs::read_to_string(self.log())
-            .unwrap_or_default()
-            .lines()
-            .map(|line| format!(" {line} "))
-            .collect()
     }
 
     fn run(&self, args: &[&str], env: &[(&str, &str)], bazel: bool) -> Outcome {
         let output = self.command(args, env, bazel).output().expect("dx runs");
         Outcome {
-            status: output.status,
-            out: String::from_utf8(output.stdout).expect("stdout"),
-            err: String::from_utf8_lossy(&output.stderr).into_owned(),
             bazel: self.bazel_calls(),
+            err: String::from_utf8_lossy(&output.stderr).into_owned(),
+            out: String::from_utf8(output.stdout).expect("stdout"),
+            status: output.status,
+        }
+    }
+
+    fn run_cancelled(&self, args: &[&str], env: &[(&str, &str)], signo: i32) -> Outcome {
+        let started = self.base.join("bazel.log.started");
+        dx_atomic_fs::discard_file(&started);
+        let child = self
+            .command(args, env, true)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .process_group(0)
+            .spawn()
+            .expect("dx starts");
+        let reached = dx_test_wait::path_appears(&started, Duration::from_secs(20));
+        assert!(reached.is_ok(), "bazel never started: {reached:?}");
+        let pgid = i32::try_from(child.id()).expect("pid fits i32");
+        process::signal(pgid.saturating_neg(), signo).expect("signal delivered");
+        let output = child.wait_with_output().expect("dx stops");
+        drop(process::signal(pgid.saturating_neg(), SIGKILL));
+        Outcome {
+            bazel: self.bazel_calls(),
+            err: String::from_utf8_lossy(&output.stderr).into_owned(),
+            out: String::from_utf8(output.stdout).expect("stdout"),
+            status: output.status,
         }
     }
 
@@ -194,10 +218,54 @@ impl Consumer {
             .output()
             .expect("dx runs");
         Outcome {
-            status: output.status,
-            out: String::new(),
-            err: String::from_utf8_lossy(&output.stderr).into_owned(),
             bazel: self.bazel_calls(),
+            err: String::from_utf8_lossy(&output.stderr).into_owned(),
+            out: String::new(),
+            status: output.status,
+        }
+    }
+
+    fn run_hung_up_after(&self, args: &[&str], env: &[(&str, &str)], marker: &str) -> Outcome {
+        let started = self.base.join("bazel.log.started");
+        let (reader, writer) = io::pipe().expect("pipe");
+        let probe = writer.try_clone().expect("probe writer");
+        let child = self
+            .command(args, env, true)
+            .stdout(Stdio::from(writer))
+            .stderr(Stdio::piped())
+            .process_group(0)
+            .spawn()
+            .expect("dx starts");
+        let pgid = i32::try_from(child.id()).expect("pid fits i32");
+        let (done, watchdog) = mpsc::channel::<()>();
+        drop(std::thread::spawn(move || {
+            if watchdog.recv_timeout(Duration::from_secs(90)) == Err(RecvTimeoutError::Timeout) {
+                drop(process::signal(pgid.saturating_neg(), SIGKILL));
+            }
+        }));
+        let mut lines = BufReader::new(reader);
+        let mut seen = String::new();
+        loop {
+            let mut line = String::new();
+            let read = lines.read_line(&mut line).expect("read stdout");
+            assert!(read > 0, "stdout ended before {marker}:\n{seen}");
+            seen.push_str(&line);
+            if line.contains(marker) {
+                break;
+            }
+        }
+        let reached = dx_test_wait::path_appears(&started, Duration::from_secs(20));
+        assert!(reached.is_ok(), "bazel never reached the gate: {reached:?}");
+        hang_up(lines.into_inner(), &probe);
+        fs::write(self.base.join("bazel.log.gate"), "").expect("gate");
+        let output = child.wait_with_output().expect("dx stops");
+        done.send(()).unwrap_or_default();
+        drop(process::signal(pgid.saturating_neg(), SIGKILL));
+        Outcome {
+            bazel: self.bazel_calls(),
+            err: String::from_utf8_lossy(&output.stderr).into_owned(),
+            out: seen,
+            status: output.status,
         }
     }
 
@@ -226,72 +294,8 @@ impl Consumer {
         (path.display().to_string(), witness.to_string())
     }
 
-    fn run_hung_up_after(&self, args: &[&str], env: &[(&str, &str)], marker: &str) -> Outcome {
-        let started = self.base.join("bazel.log.started");
-        let (reader, writer) = io::pipe().expect("pipe");
-        let probe = writer.try_clone().expect("probe writer");
-        let child = self
-            .command(args, env, true)
-            .stdout(Stdio::from(writer))
-            .stderr(Stdio::piped())
-            .process_group(0)
-            .spawn()
-            .expect("dx starts");
-        let pgid = i32::try_from(child.id()).expect("pid fits i32");
-        let (done, watchdog) = mpsc::channel::<()>();
-        drop(std::thread::spawn(move || {
-            if watchdog.recv_timeout(Duration::from_secs(90)) == Err(RecvTimeoutError::Timeout) {
-                drop(process::signal(pgid.saturating_neg(), SIGKILL));
-            }
-        }));
-        let mut reader = BufReader::new(reader);
-        let mut seen = String::new();
-        loop {
-            let mut line = String::new();
-            let read = reader.read_line(&mut line).expect("read stdout");
-            assert!(read > 0, "stdout ended before {marker}:\n{seen}");
-            seen.push_str(&line);
-            if line.contains(marker) {
-                break;
-            }
-        }
-        let reached = dx_test_wait::path_appears(&started, Duration::from_secs(20));
-        assert!(reached.is_ok(), "bazel never reached the gate: {reached:?}");
-        hang_up(reader.into_inner(), &probe);
-        fs::write(self.base.join("bazel.log.gate"), "").expect("gate");
-        let output = child.wait_with_output().expect("dx stops");
-        done.send(()).unwrap_or_default();
-        drop(process::signal(pgid.saturating_neg(), SIGKILL));
-        Outcome {
-            status: output.status,
-            out: seen,
-            err: String::from_utf8_lossy(&output.stderr).into_owned(),
-            bazel: self.bazel_calls(),
-        }
-    }
-
-    fn run_cancelled(&self, args: &[&str], env: &[(&str, &str)], signo: i32) -> Outcome {
-        let started = self.base.join("bazel.log.started");
-        dx_atomic_fs::discard_file(&started);
-        let child = self
-            .command(args, env, true)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .process_group(0)
-            .spawn()
-            .expect("dx starts");
-        let reached = dx_test_wait::path_appears(&started, Duration::from_secs(20));
-        assert!(reached.is_ok(), "bazel never started: {reached:?}");
-        let pgid = i32::try_from(child.id()).expect("pid fits i32");
-        process::signal(pgid.saturating_neg(), signo).expect("signal delivered");
-        let output = child.wait_with_output().expect("dx stops");
-        drop(process::signal(pgid.saturating_neg(), SIGKILL));
-        Outcome {
-            status: output.status,
-            out: String::from_utf8(output.stdout).expect("stdout"),
-            err: String::from_utf8_lossy(&output.stderr).into_owned(),
-            bazel: self.bazel_calls(),
-        }
+    fn workspace(&self) -> PathBuf {
+        self.base.join("ws")
     }
 }
 
@@ -349,7 +353,12 @@ fn input_and_default_failures_end_in_one_error_before_any_bazel_call() {
             let outcome = consumer.run(&with_mode(&args, flags), env, true);
             assert_terminal_failure(&outcome, code, "input", 2);
             assert!(outcome.bazel.is_empty(), "{}", outcome.context());
-            assert_eq!(outcome.kinds(), ["error", "command_finished"]);
+            assert_eq!(
+                outcome.kinds(),
+                ["error", "command_finished"],
+                "{}",
+                outcome.context()
+            );
         }
     }
 }
@@ -414,7 +423,12 @@ fn owned_and_unowned_file_scopes_resolve_before_building() {
         dx_atomic_fs::discard_file(&cached);
         let unowned = consumer.run(&with_mode(&["build", "src/main.rs"], flags), env, true);
         assert_terminal_failure(&unowned, "no_owner", "input", 2);
-        assert_eq!(unowned.kinds(), ["error", "command_finished"]);
+        assert_eq!(
+            unowned.kinds(),
+            ["error", "command_finished"],
+            "{}",
+            unowned.context()
+        );
         assert!(!unowned.built(), "{}", unowned.context());
         let mut owner_env = env.to_vec();
         owner_env.push(("FAKE_QUERY", "owner"));
@@ -425,7 +439,12 @@ fn owned_and_unowned_file_scopes_resolve_before_building() {
             true,
         );
         assert_eq!(owned.status.code(), Some(0i32), "{}", owned.context());
-        assert_eq!(owned.kinds(), ["command_started", "command_finished"]);
+        assert_eq!(
+            owned.kinds(),
+            ["command_started", "command_finished"],
+            "{}",
+            owned.context()
+        );
         assert!(
             owned
                 .bazel
@@ -449,11 +468,16 @@ fn a_failed_query_keeps_its_status_and_excerpt_and_never_builds() {
             true,
         );
         assert_terminal_failure(&outcome, "query_failed", "query", 2);
-        assert_eq!(outcome.kinds(), ["error", "command_finished"]);
+        assert_eq!(
+            outcome.kinds(),
+            ["error", "command_finished"],
+            "{}",
+            outcome.context()
+        );
         let error = &outcome.events()[0];
         assert_eq!(error["status"], 7i32, "{}", outcome.context());
-        assert_eq!(error["phase"], "resolve");
-        assert_eq!(error["truncated"], false);
+        assert_eq!(error["phase"], "resolve", "{}", outcome.context());
+        assert_eq!(error["truncated"], false, "{}", outcome.context());
         let excerpt = error["excerpt"].as_str().expect("excerpt");
         assert!(excerpt.starts_with("Loading: 1 package\n"), "{excerpt}");
         assert!(
@@ -476,8 +500,17 @@ fn a_query_that_cannot_launch_is_not_an_empty_selection() {
     for (flags, env) in JSON_MODES {
         let outcome = consumer.run(&with_mode(&["build", "src/main.rs"], flags), env, false);
         assert_terminal_failure(&outcome, "query_launch_failed", "query_launch", 1);
-        assert_eq!(outcome.kinds(), ["error", "command_finished"]);
-        assert!(outcome.events()[0].get("status").is_none());
+        assert_eq!(
+            outcome.kinds(),
+            ["error", "command_finished"],
+            "{}",
+            outcome.context()
+        );
+        assert!(
+            outcome.events()[0].get("status").is_none(),
+            "{}",
+            outcome.context()
+        );
     }
 }
 
@@ -489,7 +522,9 @@ fn an_unavailable_bazel_is_a_tool_failure_after_the_start() {
         assert_terminal_failure(&outcome, "launch_failed", "tool_unavailable", 1);
         assert_eq!(
             outcome.kinds(),
-            ["command_started", "error", "command_finished"]
+            ["command_started", "error", "command_finished"],
+            "{}",
+            outcome.context()
         );
     }
 }
@@ -502,7 +537,12 @@ fn malformed_build_events_are_a_collection_failure() {
         bad_env.push(("FAKE_BUILD", "badbep"));
         let outcome = consumer.run(&with_mode(&["test", "//..."], flags), &bad_env, true);
         assert_terminal_failure(&outcome, "invalid_bep", "collection", 1);
-        assert_eq!(outcome.kinds()[0], "command_started");
+        assert_eq!(
+            outcome.kinds()[0],
+            "command_started",
+            "{}",
+            outcome.context()
+        );
     }
 }
 
@@ -661,7 +701,7 @@ fn a_closed_stdout_ends_a_failure_with_the_broken_pipe_exit() {
             (vec!["build", "src/main.rs"], true),
             (vec!["build", "no/such/path"], false),
         ] {
-            let run_env = if query { &fail_env[..] } else { env };
+            let run_env = if query { fail_env.as_slice() } else { env };
             let outcome = consumer.run_closed_stdout(&with_mode(&args, flags), run_env);
             assert_eq!(outcome.status.code(), Some(141i32), "{}", outcome.context());
             assert!(outcome.err.starts_with("dx: "), "{}", outcome.context());

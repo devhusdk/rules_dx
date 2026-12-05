@@ -146,8 +146,8 @@ fn syntax_error(
 
 #[derive(Debug, Default)]
 struct SvelteFrame {
-    lines: Vec<String>,
     caret: Option<(usize, usize)>,
+    lines: Vec<String>,
     pending: Option<usize>,
 }
 
@@ -208,7 +208,7 @@ fn place_svelte_error(
     let Some(SvelteFrame {
         lines,
         caret: Some((index, offset)),
-        pending: _,
+        ..
     }) = frame
     else {
         return;
@@ -247,7 +247,7 @@ fn place_svelte_error(
     let mut matches = shown
         .windows(window.len())
         .enumerate()
-        .filter(|(_, run)| *run == window)
+        .filter(|&(_, run)| run == window)
         .map(|(at, _)| at);
     let (Some(at), None) = (matches.next(), matches.next()) else {
         return;
@@ -300,8 +300,8 @@ fn is_frame(text: &str) -> bool {
     if text.starts_with("at ") {
         return true;
     }
-    let rest = text.strip_prefix('>').unwrap_or(text).trim_start();
-    let rest = rest
+    let unmarked = text.strip_prefix('>').unwrap_or(text).trim_start();
+    let rest = unmarked
         .trim_start_matches(|c: char| c.is_ascii_digit())
         .trim_start();
     rest.starts_with('|')

@@ -186,18 +186,6 @@ fn diagnostics_from(file: &Path, params: &Value) -> Vec<Diagnostic> {
     items
         .iter()
         .map(|item| Diagnostic {
-            file: file.to_path_buf(),
-            line: item
-                .pointer("/range/start/line")
-                .and_then(Value::as_u64)
-                .unwrap_or(0u64)
-                .saturating_add(1u64),
-            col: item
-                .pointer("/range/start/character")
-                .and_then(Value::as_u64)
-                .unwrap_or(0u64)
-                .saturating_add(1u64),
-            severity: item["severity"].as_u64().unwrap_or(1u64),
             code: item["code"].as_str().map_or_else(
                 || {
                     if item["code"].is_null() {
@@ -208,7 +196,19 @@ fn diagnostics_from(file: &Path, params: &Value) -> Vec<Diagnostic> {
                 },
                 str::to_owned,
             ),
+            col: item
+                .pointer("/range/start/character")
+                .and_then(Value::as_u64)
+                .unwrap_or(0u64)
+                .saturating_add(1u64),
+            file: file.to_path_buf(),
+            line: item
+                .pointer("/range/start/line")
+                .and_then(Value::as_u64)
+                .unwrap_or(0u64)
+                .saturating_add(1u64),
             message: item["message"].as_str().unwrap_or("").to_owned(),
+            severity: item["severity"].as_u64().unwrap_or(1u64),
         })
         .collect()
 }

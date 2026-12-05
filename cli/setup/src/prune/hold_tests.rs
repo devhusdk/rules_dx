@@ -1,8 +1,9 @@
 use super::*;
 use crate::prune::apply::apply_plan;
-use crate::prune::fixtures::*;
+use crate::prune::fixtures::{digest, setup_pair, workspace_of};
 use crate::prune::inventory::collect_inventory;
 use crate::{GenerationId, setup_hex};
+use alloc::sync::Arc;
 use core::sync::atomic::AtomicBool;
 use core::sync::atomic::Ordering;
 use dx_atomic_fs::commit::ManagedRoot;
@@ -10,7 +11,6 @@ use dx_atomic_fs::lease::GenerationUse;
 use dx_path::state;
 use std::fs;
 use std::os::unix::fs as unix_fs;
-use std::sync::Arc;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Instant;
@@ -112,7 +112,7 @@ fn hold_current_without_selection_is_none() {
     assert!(hold_current(&workspace, WAIT).expect("hold").is_none());
     assert!(matches!(
         hold_current(&workspace.join("missing"), WAIT),
-        Err(HoldError::Prune(Failure::WorkspaceRoot { path: _ }))
+        Err(HoldError::Prune(Failure::WorkspaceRoot { .. }))
     ));
 }
 
@@ -166,7 +166,7 @@ fn hold_current_refuses_missing_or_foreign_generation_dir() {
     let env_dir = generation_dir(&workspace, GenerationUse::Environment, &digest('1'));
     let gen_dir = generation_dir(&workspace, GenerationUse::Generated, &digest('2'));
     let refused = |what: &str| match hold_current(&workspace, WAIT) {
-        Err(HoldError::Generation { path: _, reason: _ }) => {}
+        Err(HoldError::Generation { .. }) => {}
         other => panic!("{what}: want a refused generation, got {other:?}"),
     };
     refused("missing");
@@ -203,7 +203,7 @@ fn hold_current_fails_closed_while_cleanup_holds_exclusive() {
         hold_current(&workspace, WAIT),
         Err(HoldError::Removing {
             kind: "generated",
-            hex: _
+            ..
         })
     ));
     assert!(exclusive_free(
@@ -228,7 +228,7 @@ fn apply_preserves_held_generation_after_selection_change() {
         .iter()
         .map(|view| (view.kind, view.hex.clone()))
         .collect();
-    skipped.sort_by_key(|(kind, _)| kind.dir_name());
+    skipped.sort_by_key(|entry| entry.0.dir_name());
     assert_eq!(
         skipped,
         vec![
@@ -242,8 +242,8 @@ fn apply_preserves_held_generation_after_selection_change() {
         digest('1')
     );
     drop(held);
-    let outcome = prune(&workspace);
-    assert_eq!(outcome.removed_generations.len(), 2, "{outcome:?}");
+    let released = prune(&workspace);
+    assert_eq!(released.removed_generations.len(), 2, "{released:?}");
     assert!(!old_env.exists());
 }
 
@@ -262,19 +262,19 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
     select(&workspace, &iteration_pair(0));
     let done = Arc::new(AtomicBool::new(false));
     let reader = {
-        let workspace = workspace.clone();
-        let done = done.clone();
+        let reader_workspace = workspace.clone();
+        let flag = done.clone();
         thread::spawn(move || {
             let mut holds = 0usize;
-            while !done.load(Ordering::SeqCst) {
-                let held = hold_current(&workspace, WAIT)
+            while !flag.load(Ordering::SeqCst) {
+                let held = hold_current(&reader_workspace, WAIT)
                     .expect("hold")
                     .expect("a selection");
                 for (kind, hex) in [
                     (GenerationUse::Environment, held.pair().environment.as_str()),
                     (GenerationUse::Generated, held.pair().generated.as_str()),
                 ] {
-                    let sentinel = generation_dir(&workspace, kind, hex).join(SENTINEL);
+                    let sentinel = generation_dir(&reader_workspace, kind, hex).join(SENTINEL);
                     thread::yield_now();
                     assert_eq!(
                         fs::read_to_string(&sentinel).expect("held generation is whole"),
@@ -376,8 +376,11 @@ fn a_streamed_child_keeps_its_selection_through_cleanup() {
         let lease = lease::lease_path(&dx_dir, kind, &hex).expect("lease path");
         dx_test_wait::lock_free(&lease, WAIT).expect("the lease outlived the child tree");
     }
-    let outcome = prune(&workspace);
-    assert!(outcome.skipped_leased_generations.is_empty(), "{outcome:?}");
+    let after_child = prune(&workspace);
+    assert!(
+        after_child.skipped_leased_generations.is_empty(),
+        "{after_child:?}"
+    );
     assert!(
         !old_gen.exists(),
         "cleanup removes the generation once the child is gone"
@@ -392,6 +395,6 @@ fn hold_current_refuses_a_file_where_the_state_dir_belongs() {
     fs::write(&dx_dir, "foreign").expect("file state dir");
     assert!(matches!(
         hold_current(&workspace, WAIT),
-        Err(HoldError::Prune(Failure::CurrentInvalid { reason: _ }))
+        Err(HoldError::Prune(Failure::CurrentInvalid { .. }))
     ));
 }

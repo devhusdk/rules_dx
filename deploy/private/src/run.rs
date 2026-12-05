@@ -471,7 +471,7 @@ mod tests {
         let text = "a\nb\nc\nd";
         assert_eq!(tail_lines(text.lines(), 2), vec!["c", "d"]);
         assert_eq!(tail_lines(text.lines(), 9), vec!["a", "b", "c", "d"]);
-        assert_eq!(tail_lines("".lines(), 3), [] as [std::string::String; 0]);
+        assert_eq!(tail_lines("".lines(), 3), [] as [String; 0]);
     }
 
     #[test]

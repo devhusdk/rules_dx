@@ -1,20 +1,20 @@
 use core::str;
 use dx_diff::{FilePatch, PatchKind, render_patch};
 use dx_exec_core::common::{FileChange, SourceRead, apply_to_bytes};
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum PatchError {
     #[error("cannot render patch without verified source for {path}")]
     MissingSource { path: String },
-    #[error("source for {path} is not UTF-8 text")]
-    NonUtf8Source { path: String },
-    #[error("cannot apply recorded edits for {path}")]
-    Unappliable { path: String },
     #[error("candidate for {path} is not UTF-8 text")]
     NonUtf8Candidate { path: String },
+    #[error("source for {path} is not UTF-8 text")]
+    NonUtf8Source { path: String },
     #[error("failed to render patch: {detail}")]
     Render { detail: String },
+    #[error("cannot apply recorded edits for {path}")]
+    Unappliable { path: String },
 }
 
 pub(crate) fn render_diff_patch(
@@ -67,7 +67,7 @@ pub(crate) fn render_diff_patch(
 mod tests {
     use super::{PatchError, render_diff_patch};
     use dx_exec_core::common::{FileChange, SourceRead};
-    use std::collections::BTreeMap;
+    use alloc::collections::BTreeMap;
 
     #[test]
     fn diff_patch_is_deterministic_and_untruncated() {

@@ -42,7 +42,7 @@ mod tests {
     #[test]
     fn the_docs_prose_has_no_lint_finding() {
         let paths = dx_testing::env_text(RESULTS);
-        let mut results = 0;
+        let mut results = 0_usize;
         let mut found = Vec::new();
         for rel in paths.split_whitespace() {
             let path = dx_testing::resolve_runfiles(rel);
@@ -75,13 +75,13 @@ mod tests {
             ..Diagnostic::default()
         };
         let clean = QualityResult {
+            convergence: Convergence::Stable as i32,
             original_snapshot: vec![snapshot(1)],
             terminal_snapshot: vec![snapshot(1)],
             initial_diagnostics: vec![diagnostic(Severity::Info)],
-            convergence: Convergence::Stable as i32,
             ..QualityResult::default()
         };
-        assert_eq!(findings(&clean), [] as [std::string::String; 0]);
+        assert_eq!(findings(&clean), Vec::<String>::new());
         let unsettled = QualityResult {
             convergence: Convergence::Oscillation as i32,
             ..clean.clone()

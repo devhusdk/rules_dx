@@ -2,12 +2,14 @@
 
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
 pub mod rendered;
 
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::error::Error;
+use core::fmt;
 use core::fmt::Display;
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -16,18 +18,18 @@ use documentation_ir::tool::{PathIoError, path_io};
 /// The required and repeated inputs for one aggregate.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Inputs {
-    /// The book.
-    pub book: Option<String>,
     /// The api.
     pub api: Option<String>,
+    /// The book.
+    pub book: Option<String>,
+    /// The data.
+    pub data: Vec<String>,
+    /// The prose.
+    pub prose: Vec<String>,
     /// The records.
     pub records: Option<String>,
     /// The shards.
     pub shards: Vec<String>,
-    /// The prose.
-    pub prose: Vec<String>,
-    /// The data.
-    pub data: Vec<String>,
 }
 
 /// Runs `site_check` with the arguments after its name and returns the exit code.
@@ -67,11 +69,6 @@ pub enum ArgsError {
         /// The operand.
         operand: &'static str,
     },
-    /// The unknown case.
-    Unknown {
-        /// The flag.
-        flag: String,
-    },
     /// The required case.
     Required {
         /// The flag.
@@ -79,25 +76,41 @@ pub enum ArgsError {
         /// The operand.
         operand: &'static str,
     },
+    /// The unknown case.
+    Unknown {
+        /// The flag.
+        flag: String,
+    },
 }
 
 impl Display for ArgsError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::MissingValue { flag, operand } => write!(f, "{flag} needs a {operand}"),
-            Self::Unknown { flag } => write!(f, "unknown argument '{flag}'"),
-            Self::Required { flag, operand } => write!(f, "{flag} {operand} is required"),
+        match *self {
+            Self::MissingValue {
+                ref flag,
+                ref operand,
+            } => write!(f, "{flag} needs a {operand}"),
+            Self::Unknown { ref flag } => write!(f, "unknown argument '{flag}'"),
+            Self::Required {
+                ref flag,
+                ref operand,
+            } => write!(f, "{flag} {operand} is required"),
         }
     }
 }
 
-impl Error for ArgsError {}
+impl Error for ArgsError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        None
+    }
+}
 
 fn parse_rendered(args: &[String]) -> Result<(rendered::Rendered, Vec<String>), ArgsError> {
     let mut rendered = rendered::Rendered::default();
     let mut forbid: Vec<String> = Vec::new();
-    let mut index = 0;
+    let mut index = 0_usize;
     while let Some(flag) = args.get(index).cloned() {
         if flag == "--landing" {
             rendered.landing = true;
@@ -156,7 +169,7 @@ pub fn usage() -> String {
 #[inline]
 pub fn parse_args(args: &[String]) -> Result<Inputs, ArgsError> {
     let mut inputs = Inputs::default();
-    let mut index = 0;
+    let mut index = 0_usize;
     while let Some(flag) = args.get(index).map(String::as_str) {
         match flag {
             "--book" | "--api" | "--records" | "--shard" | "--prose" | "--data" => {
@@ -202,43 +215,8 @@ pub fn parse_args(args: &[String]) -> Result<Inputs, ArgsError> {
 /// Why a docs site does not hold together.
 #[derive(Debug)]
 pub enum CheckError {
-    /// The read case.
-    Read(PathIoError),
-    /// The no book title case.
-    NoBookTitle,
-    /// The prose title case.
-    ProseTitle {
-        /// The path.
-        path: String,
-    },
-    /// The invalid shard case.
-    InvalidShard {
-        /// The path.
-        path: String,
-        /// The error.
-        error: documentation_ir::Error,
-    },
-    /// The no symbols case.
-    NoSymbols,
-    /// The missing api page case.
-    MissingApiPage {
-        /// The id.
-        id: String,
-    },
-    /// The record url case.
-    RecordUrl {
-        /// The url.
-        url: String,
-    },
-    /// The empty link target case.
-    EmptyLinkTarget,
     /// The dangling anchor case.
     DanglingAnchor {
-        /// The target.
-        target: String,
-    },
-    /// The dangling link case.
-    DanglingLink {
         /// The target.
         target: String,
     },
@@ -247,25 +225,63 @@ pub enum CheckError {
         /// The target.
         target: String,
     },
+    /// The dangling link case.
+    DanglingLink {
+        /// The target.
+        target: String,
+    },
+    /// The empty link target case.
+    EmptyLinkTarget,
+    /// The invalid shard case.
+    InvalidShard {
+        /// The path.
+        path: String,
+        /// The error.
+        error: documentation_ir::Error,
+    },
+    /// The missing api page case.
+    MissingApiPage {
+        /// The id.
+        id: String,
+    },
+    /// The no book title case.
+    NoBookTitle,
+    /// The no symbols case.
+    NoSymbols,
+    /// The prose title case.
+    ProseTitle {
+        /// The path.
+        path: String,
+    },
+    /// The read case.
+    Read(PathIoError),
+    /// The record url case.
+    RecordUrl {
+        /// The url.
+        url: String,
+    },
 }
 
 impl Display for CheckError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(error) => error.fmt(f),
+        match *self {
+            Self::Read(ref error) => error.fmt(f),
             Self::NoBookTitle => f.write_str("book has no title"),
-            Self::ProseTitle { path } => write!(f, "prose missing title '{path}'"),
-            Self::InvalidShard { path, error } => {
+            Self::ProseTitle { ref path } => write!(f, "prose missing title '{path}'"),
+            Self::InvalidShard {
+                ref path,
+                ref error,
+            } => {
                 write!(f, "shard '{path}' is not a valid DocIr shard: {error:?}")
             }
             Self::NoSymbols => f.write_str("shard names no symbols"),
-            Self::MissingApiPage { id } => write!(f, "missing API page for {id}"),
-            Self::RecordUrl { url } => write!(f, "search record url '{url}' has no rendered page"),
+            Self::MissingApiPage { ref id } => write!(f, "missing API page for {id}"),
+            Self::RecordUrl { ref url } => write!(f, "search record url '{url}' has no rendered page"),
             Self::EmptyLinkTarget => f.write_str("empty link target"),
-            Self::DanglingAnchor { target } => write!(f, "dangling anchor '{target}'"),
-            Self::DanglingLink { target } => write!(f, "dangling link '{target}'"),
-            Self::DanglingFragment { target } => write!(f, "dangling fragment '{target}'"),
+            Self::DanglingAnchor { ref target } => write!(f, "dangling anchor '{target}'"),
+            Self::DanglingLink { ref target } => write!(f, "dangling link '{target}'"),
+            Self::DanglingFragment { ref target } => write!(f, "dangling fragment '{target}'"),
         }
     }
 }
@@ -273,18 +289,18 @@ impl Display for CheckError {
 impl Error for CheckError {
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Read(error) => Some(error),
+        match *self {
+            Self::Read(ref error) => Some(error),
             Self::NoBookTitle
-            | Self::ProseTitle { path: _ }
-            | Self::InvalidShard { path: _, error: _ }
+            | Self::ProseTitle { .. }
+            | Self::InvalidShard { .. }
             | Self::NoSymbols
-            | Self::MissingApiPage { id: _ }
-            | Self::RecordUrl { url: _ }
+            | Self::MissingApiPage { .. }
+            | Self::RecordUrl { .. }
             | Self::EmptyLinkTarget
-            | Self::DanglingAnchor { target: _ }
-            | Self::DanglingLink { target: _ }
-            | Self::DanglingFragment { target: _ } => None,
+            | Self::DanglingAnchor { .. }
+            | Self::DanglingLink { .. }
+            | Self::DanglingFragment { .. } => None,
         }
     }
 }
@@ -327,7 +343,7 @@ pub fn check(inputs: &Inputs) -> Result<(), CheckError> {
             }
         };
         for symbol in decoded.symbols {
-            if let Some(relations) = &symbol.relations {
+            if let Some(relations) = symbol.relations.as_ref() {
                 ids.extend(relations.reexported_as.iter().cloned());
             }
             let _unused1 = ids.insert(symbol.id);
@@ -340,14 +356,14 @@ pub fn check(inputs: &Inputs) -> Result<(), CheckError> {
         .iter()
         .map(|id| (id, format!("api/{}.md", id.replace(':', "/"))))
         .collect();
-    for (id, path) in &id_paths {
+    for &(id, ref path) in &id_paths {
         if !api_text.contains(&format!("({path})")) {
-            return Err(CheckError::MissingApiPage { id: (*id).clone() });
+            return Err(CheckError::MissingApiPage { id: id.clone() });
         }
     }
     let api_paths: BTreeSet<String> = id_paths.into_iter().map(|(_, path)| path).collect();
 
-    if let Some(records) = &inputs.records {
+    if let Some(records) = inputs.records.as_ref() {
         for url in record_urls(&read(records)?) {
             let page = url.strip_suffix(".html").map(|stem| format!("{stem}.md"));
             if !page.is_some_and(|page| api_paths.contains(&page)) {
@@ -362,43 +378,48 @@ pub fn check(inputs: &Inputs) -> Result<(), CheckError> {
 
     let site = Site::new(inputs, &prose_texts, &api_text, &api_paths);
     for (source, target) in link_targets(&inputs.prose, &prose_texts, &site.root) {
-        if target.contains("://") || target.starts_with("mailto:") {
-            continue;
+        check_target(&site, &source, target)?;
+    }
+    Ok(())
+}
+
+fn check_target(site: &Site, source: &str, target: String) -> Result<(), CheckError> {
+    if target.contains("://") || target.starts_with("mailto:") {
+        return Ok(());
+    }
+    if let Some(fragment) = target.strip_prefix('#') {
+        if !site.has_anchor(source, fragment) {
+            return Err(CheckError::DanglingAnchor { target });
         }
-        if let Some(fragment) = target.strip_prefix('#') {
-            if !site.has_anchor(&source, fragment) {
-                return Err(CheckError::DanglingAnchor { target });
+        return Ok(());
+    }
+    let (raw, fragment) = split_fragment(&target);
+    let (base, directory) = match raw.strip_suffix('/') {
+        Some(trimmed) => (trimmed, true),
+        None => (raw, false),
+    };
+    let resolved = resolve_route(source, base).and_then(|route| {
+        let page = if directory {
+            if route.is_empty() {
+                "README.md".to_owned()
+            } else {
+                format!("{route}/README.md")
             }
-            continue;
-        }
-        let (base, fragment) = split_fragment(&target);
-        let (base, directory) = match base.strip_suffix('/') {
-            Some(trimmed) => (trimmed, true),
-            None => (base, false),
+        } else {
+            route
         };
-        let resolved = resolve_route(&source, base).and_then(|route| {
-            let route = if directory {
-                if route.is_empty() {
-                    "README.md".to_owned()
-                } else {
-                    format!("{route}/README.md")
-                }
-            } else {
-                route
-            };
-            let known = if directory {
-                site.prose.contains(&route)
-            } else {
-                site.pages.contains_key(&route)
-            };
-            known.then_some(route)
-        });
-        let Some(route) = resolved else {
-            return Err(CheckError::DanglingLink { target });
+        let known = if directory {
+            site.prose.contains(&page)
+        } else {
+            site.pages.contains_key(&page)
         };
-        if !fragment.is_empty() && !site.has_anchor(&route, fragment) {
-            return Err(CheckError::DanglingFragment { target });
-        }
+        known.then_some(page)
+    });
+    let Some(route) = resolved else {
+        return Err(CheckError::DanglingLink { target });
+    };
+    if !fragment.is_empty() && !site.has_anchor(&route, fragment) {
+        return Err(CheckError::DanglingFragment { target });
     }
     Ok(())
 }
@@ -408,13 +429,13 @@ fn record_urls(text: &str) -> Vec<String> {
     let mut rest = text;
     while let Some((_, after)) = rest.split_once("\"url\"") {
         rest = after;
-        let Some(open) = rest.trim_start().strip_prefix(':') else {
+        let Some(colon) = rest.trim_start().strip_prefix(':') else {
             continue;
         };
-        let Some(open) = open.trim_start().strip_prefix('"') else {
+        let Some(quoted) = colon.trim_start().strip_prefix('"') else {
             continue;
         };
-        let value = open.split_once('"').map_or(open, |(value, _)| value);
+        let value = quoted.split_once('"').map_or(quoted, |(value, _)| value);
         urls.push(value.to_owned());
     }
     urls
@@ -431,11 +452,11 @@ fn any_line(text: &str, wanted: impl Fn(&str) -> bool) -> bool {
 fn has_empty_link_target(text: &str) -> bool {
     let bytes = text.as_bytes();
     for (index, window) in bytes.windows(3).enumerate() {
-        let [b']', b'(', b')'] = window else {
+        let [b']', b'(', b')'] = *window else {
             continue;
         };
         for byte in bytes.iter().take(index).rev() {
-            match byte {
+            match *byte {
                 b']' => break,
                 b'[' => return true,
                 _ => {}
@@ -453,12 +474,19 @@ fn text_anchors(text: &str, prefix: &str) -> BTreeSet<String> {
 }
 
 struct Site {
-    root: String,
-    prose: BTreeSet<String>,
     pages: BTreeMap<String, BTreeSet<String>>,
+    prose: BTreeSet<String>,
+    root: String,
 }
 
 impl Site {
+    fn has_anchor(&self, route: &str, fragment: &str) -> bool {
+        self.pages.get(route).is_some_and(|anchors| {
+            anchors.contains(fragment)
+                || rendered::decode_fragment(fragment).is_some_and(|d| anchors.contains(&d))
+        })
+    }
+
     fn new(
         inputs: &Inputs,
         prose_texts: &[String],
@@ -481,14 +509,7 @@ impl Site {
         }
         let _unused6 = pages.insert("api.md".to_owned(), text_anchors(api_text, "## "));
         let _unused7 = pages.insert("SUMMARY.md".to_owned(), BTreeSet::new());
-        Self { root, prose, pages }
-    }
-
-    fn has_anchor(&self, route: &str, fragment: &str) -> bool {
-        self.pages.get(route).is_some_and(|anchors| {
-            anchors.contains(fragment)
-                || rendered::decode_fragment(fragment).is_some_and(|d| anchors.contains(&d))
-        })
+        Self { pages, prose, root }
     }
 }
 
@@ -510,19 +531,24 @@ fn common_root(paths: &[String]) -> String {
         return String::new();
     };
     for dir in dirs {
-        let shared = common.iter().zip(&dir).take_while(|(a, b)| a == b).count();
+        let shared = common
+            .iter()
+            .zip(&dir)
+            .take_while(|&(a, b)| a == b)
+            .count();
         common.truncate(shared);
     }
     common.join("/")
 }
 
 fn route_under(root: &str, path: &str) -> String {
-    let path = source_path(path);
+    let stripped = source_path(path);
     if root.is_empty() {
-        return path.to_owned();
+        return stripped.to_owned();
     }
-    path.strip_prefix(root)
-        .map_or(path, |rest| rest.trim_start_matches('/'))
+    stripped
+        .strip_prefix(root)
+        .map_or(stripped, |rest| rest.trim_start_matches('/'))
         .to_owned()
 }
 
@@ -592,13 +618,13 @@ fn inline_targets(line: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut index = 0;
     while index < bytes.len() {
-        let (Some(b']'), Some(b'(')) = (bytes.get(index), bytes.get(index + 1)) else {
+        let (Some(&b']'), Some(&b'(')) = (bytes.get(index), bytes.get(index + 1)) else {
             index += 1;
             continue;
         };
         let mut opened = false;
         for byte in bytes.iter().take(index).rev() {
-            match byte {
+            match *byte {
                 b']' => break,
                 b'[' => {
                     opened = true;
@@ -633,8 +659,8 @@ fn split_reference(line: &str) -> Option<(usize, &str)> {
 
 fn tidy(value: &str) -> String {
     let trimmed = value.trim();
-    let unbracketed = trimmed.strip_prefix('<').unwrap_or(trimmed);
-    let unbracketed = unbracketed.strip_suffix('>').unwrap_or(unbracketed);
+    let open = trimmed.strip_prefix('<').unwrap_or(trimmed);
+    let unbracketed = open.strip_suffix('>').unwrap_or(open);
     if unbracketed.starts_with('"') {
         return String::new();
     }
@@ -645,8 +671,8 @@ fn tidy(value: &str) -> String {
 }
 
 fn trim_wrapping(value: &str) -> String {
-    let unbracketed = value.strip_prefix('<').unwrap_or(value);
-    let unbracketed = unbracketed.strip_suffix('>').unwrap_or(unbracketed);
+    let open = value.strip_prefix('<').unwrap_or(value);
+    let unbracketed = open.strip_suffix('>').unwrap_or(open);
     let unquoted = unbracketed.strip_prefix('"').unwrap_or(unbracketed);
     unquoted.strip_suffix('"').unwrap_or(unquoted).to_owned()
 }

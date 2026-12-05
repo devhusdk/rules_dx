@@ -4,10 +4,12 @@
     reason = "tests run local programs under the Bazel test timeout"
 )]
 
+extern crate alloc;
+
 #[cfg(test)]
 mod tests {
+    use alloc::collections::BTreeSet;
     use dx_site_check::rendered::asset;
-    use std::collections::BTreeSet;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -34,8 +36,8 @@ mod tests {
 
     struct Run {
         code: i32,
-        stdout: String,
         stderr: String,
+        stdout: String,
     }
 
     impl Run {
@@ -63,8 +65,7 @@ mod tests {
         let path = dx_testing::env_file(var);
         assert!(
             path.is_dir(),
-            "{} is not a directory: {}",
-            var,
+            "{var} is not a directory: {}",
             path.display()
         );
         path
@@ -78,8 +79,8 @@ mod tests {
             .unwrap_or_else(|error| panic!("run site_check: {error}"));
         Run {
             code: output.status.code().unwrap_or(-1),
-            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
         }
     }
 

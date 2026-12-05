@@ -74,14 +74,14 @@ fn manifest_deps(path: &Path, with_sdk: bool) -> Result<BTreeMap<String, DepInfo
                 &mut deps,
                 normalize_lower(name),
                 DepInfo {
-                    spec: constraint(value),
                     category: category.to_owned(),
                     optional: false,
+                    package: String::new(),
+                    peer: false,
                     platform: false,
                     raw: name.to_owned(),
-                    peer: false,
                     sha256: String::new(),
-                    package: String::new(),
+                    spec: constraint(value),
                 },
             );
         }

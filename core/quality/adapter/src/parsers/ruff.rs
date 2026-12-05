@@ -17,9 +17,9 @@ struct RuffDiagnostic {
     #[serde(default)]
     cell: Option<u64>,
     code: String,
+    end_location: RuffPosition,
     filename: String,
     location: RuffPosition,
-    end_location: RuffPosition,
     message: String,
     severity: String,
 }
@@ -29,8 +29,8 @@ fn ruff_severity(tool: &'static str, severity: &str) -> Result<ToolSeverity, Par
         "error" => Ok(ToolSeverity::Error),
         "warning" => Ok(ToolSeverity::Warning),
         _ => Err(ParseError::Shape {
-            tool,
             detail: format!("unknown severity: {severity}"),
+            tool,
         }),
     }
 }
@@ -42,8 +42,8 @@ fn ruff_position(
 ) -> Result<TextPosition, ParseError> {
     if position.row == 0 || position.column == 0 {
         return Err(ParseError::Shape {
-            tool,
             detail: format!("zero {what} position"),
+            tool,
         });
     }
     Ok(TextPosition {
@@ -67,34 +67,34 @@ impl<'input> Mapper<'input> {
 
     fn notebook(
         &mut self,
-        tool: &'static str,
         path: &str,
+        tool: &'static str,
     ) -> Result<&Notebook<'input>, ParseError> {
         let inconsistent = || ParseError::Shape {
-            tool,
             detail: format!("{path}: notebook cache is inconsistent"),
+            tool,
         };
-        if let Some(at) = self.parsed.iter().position(|(known, _)| *known == path) {
+        if let Some(at) = self.parsed.iter().position(|&(known, _)| known == path) {
             return self
                 .parsed
                 .get(at)
-                .map(|(_, notebook)| notebook)
+                .map(|entry| &entry.1)
                 .ok_or_else(inconsistent);
         }
-        let Some((name, text)) = self.notebooks.iter().find(|(name, _)| *name == path) else {
+        let Some(&(name, text)) = self.notebooks.iter().find(|&&(name, _)| name == path) else {
             return Err(ParseError::Shape {
-                tool,
                 detail: format!("{path}: cell diagnostic for a notebook that was not read"),
+                tool,
             });
         };
         let notebook = Notebook::parse(text).map_err(|err| ParseError::Shape {
-            tool,
             detail: format!("{path}: {err}"),
+            tool,
         })?;
         self.parsed.push((name, notebook));
         self.parsed
             .last()
-            .map(|(_, notebook)| notebook)
+            .map(|entry| &entry.1)
             .ok_or_else(inconsistent)
     }
 
@@ -113,13 +113,13 @@ impl<'input> Mapper<'input> {
                 && (start.line, start.column) != (1, 1)
             {
                 return Err(ParseError::Shape {
-                    tool,
                     detail: format!("{checked}: notebook diagnostic without a cell"),
+                    tool,
                 });
             }
             return Ok((start, end, diagnostic.message.clone()));
         };
-        let notebook = self.notebook(tool, checked)?;
+        let notebook = self.notebook(checked, tool)?;
         let place = |position: &TextPosition| {
             notebook
                 .locate(cell, position.line, position.column)
@@ -156,8 +156,8 @@ pub fn parse_ruff(
     const TOOL: &str = "ruff";
     let diagnostics: Vec<RuffDiagnostic> =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     let mut findings = Vec::with_capacity(diagnostics.len());
     let mut mapper = Mapper::new(notebooks);
@@ -181,8 +181,8 @@ pub fn parse_ruff(
     }
     if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {} with an empty findings array", code_name(code)),
+            tool: TOOL,
         });
     }
     Ok(findings)
@@ -203,16 +203,16 @@ pub fn parse_ruff_format(
     const TOOL: &str = "ruff_format";
     let diagnostics: Vec<RuffDiagnostic> =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     let mut findings = Vec::with_capacity(diagnostics.len());
     let mut mapper = Mapper::new(notebooks);
     for diagnostic in &diagnostics {
         if diagnostic.code != "unformatted" {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("unexpected code {:?}", diagnostic.code),
+                tool: TOOL,
             });
         }
         let checked = known(TOOL, files, &diagnostic.filename)?;
@@ -234,8 +234,8 @@ pub fn parse_ruff_format(
     }
     if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {} with an empty findings array", code_name(code)),
+            tool: TOOL,
         });
     }
     Ok(findings)

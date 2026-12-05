@@ -89,9 +89,9 @@ mod tests {
         assert!(module.doc_markdown.contains("# Accounts"));
         assert!(!module.doc_markdown.contains("pkg.go.dev"));
         for symbol in &shard.symbols {
-            let source = symbol.source.as_ref().expect("every symbol has a source");
-            assert_eq!(source.file, SOURCE, "{}", symbol.id);
-            assert!(source.line > 0);
+            let symbol_source = symbol.source.as_ref().expect("every symbol has a source");
+            assert_eq!(symbol_source.file, SOURCE, "{}", symbol.id);
+            assert!(symbol_source.line > 0);
             assert_eq!(
                 extension(symbol, "go.config").unwrap(),
                 Some("goos=linux;goarch=amd64;tags=;cgo=0;json=1")
@@ -124,9 +124,9 @@ mod tests {
         let base = fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("read");
         let changed = fs::read(dx_testing::env_file("DX_FIXTURE_CHANGED_SHARD")).expect("read");
         assert_ne!(base, changed);
-        let changed = decode_shard(&changed).expect("decodes");
+        let changed_shard = decode_shard(&changed).expect("decodes");
         assert_eq!(
-            symbol(&changed, "Account.Deposit").doc_markdown,
+            symbol(&changed_shard, "Account.Deposit").doc_markdown,
             "Deposit adds an amount to the balance and never fails."
         );
     }
@@ -187,12 +187,12 @@ mod tests {
         assert!(stderr.contains("schema 9 is not supported"), "{stderr}");
         assert!(!dir.join("shard.ir.pb").exists());
         fs::write(dir.join("ok.json"), &json).expect("write");
-        let (code, stderr) = run(
+        let (ok_code, ok_stderr) = run(
             "DX_GO_EXTRACT",
             &dir,
             &["go_extract", "--json", "ok.json", "--out", "shard.ir.pb"],
         );
-        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(ok_code, 0, "{ok_stderr}");
         let written = fs::read(dir.join("shard.ir.pb")).expect("shard");
         assert_eq!(
             written,

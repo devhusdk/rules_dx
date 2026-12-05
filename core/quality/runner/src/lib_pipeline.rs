@@ -47,7 +47,7 @@ fn stable_fix_is_valid_and_deterministic() {
     assert_eq!(edits.edits[0].start_byte, 0);
     assert_eq!(edits.edits[0].end_byte, 6);
     assert_eq!(edits.edits[0].replacement, b"GOOD GOO");
-    assert!(validate(&result).is_ok());
+    validate(&result).unwrap();
     let first = encode_validated(&result).unwrap();
     let rerun = synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
     assert_eq!(encode_validated(&rerun).unwrap(), first);
@@ -68,7 +68,7 @@ fn clean_inputs_converge_in_one_round_without_replacements() {
         result.original_snapshot[0].digest,
         result.terminal_snapshot[0].digest
     );
-    assert!(encode_validated(&result).is_ok());
+    encode_validated(&result).unwrap();
 }
 
 #[test]
@@ -83,7 +83,7 @@ fn format_trims_trailing_whitespace_idempotently() {
     assert_eq!(result.replacements[0].edits[0].start_byte, 1);
     assert_eq!(result.replacements[0].edits[0].end_byte, 6);
     assert_eq!(result.replacements[0].edits[0].replacement, b"\ny");
-    assert!(encode_validated(&result).is_ok());
+    encode_validated(&result).unwrap();
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn format_trims_final_line_without_trailing_newline() {
     assert_eq!(result.replacements[0].edits[0].start_byte, 1);
     assert_eq!(result.replacements[0].edits[0].end_byte, 7);
     assert_eq!(result.replacements[0].edits[0].replacement, b"\ny");
-    assert!(encode_validated(&result).is_ok());
+    encode_validated(&result).unwrap();
 }
 
 #[test]
@@ -117,7 +117,7 @@ fn diagnostic_only_tool_reports_without_edits() {
     assert_eq!(diagnostic.unfixable_reason, "no_change");
     assert_eq!(result.terminal_diagnostics.len(), 1);
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
-    assert!(encode_validated(&result).is_ok());
+    encode_validated(&result).unwrap();
 }
 
 #[test]
@@ -137,7 +137,7 @@ fn mixed_pipeline_marks_only_resolved_findings_fixable() {
     assert_eq!(result.terminal_diagnostics.len(), 1);
     assert_eq!(result.replacements.len(), 1);
     assert_eq!(result.replacements[0].path, "src/a.rs");
-    assert!(encode_validated(&result).is_ok());
+    encode_validated(&result).unwrap();
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn all_capabilities_run() {
         let result =
             synthetic::run_pipeline("//core/quality:test", capability, &stages, &files).unwrap();
         assert_eq!(result.capability, expected);
-        assert!(encode_validated(&result).is_ok());
+        encode_validated(&result).unwrap();
     }
 }
 
@@ -165,7 +165,7 @@ fn empty_file_has_no_findings() {
     assert_eq!(result.convergence, i32::from(Convergence::Stable));
     assert_eq!(result.initial_diagnostics, Vec::<Diagnostic>::new());
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
-    assert!(encode_validated(&result).is_ok());
+    encode_validated(&result).unwrap();
 }
 
 #[test]
@@ -488,10 +488,10 @@ fn diagnostics_sort_deterministically_under_shuffled_arrival() {
             start_byte: Some(start),
             end_byte: Some(start + 1),
             fixable: false,
+            related: Vec::new(),
             unfixable_reason: String::new(),
             build_dep: None,
-            related: Vec::new(),
-            ..Default::default()
+            ..Diagnostic::default()
         }
     }
     let canonical = vec![
@@ -536,10 +536,10 @@ fn diagnostics_tiebreak_deterministically_across_tool_and_message() {
             start_byte: Some(3),
             end_byte: Some(4),
             fixable: false,
+            related: Vec::new(),
             unfixable_reason: String::new(),
             build_dep: None,
-            related: Vec::new(),
-            ..Default::default()
+            ..Diagnostic::default()
         }
     }
     let canonical = vec![
@@ -654,7 +654,7 @@ fn changing_tenth_round_fails_without_eleventh_invocation() {
     )
     .unwrap();
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
-    assert!(validate(&result).is_ok());
+    validate(&result).unwrap();
 }
 
 #[test]
@@ -692,7 +692,7 @@ fn full_round_revert_reports_oscillation_not_stability() {
     )
     .unwrap();
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
-    assert!(validate(&result).is_ok());
+    validate(&result).unwrap();
 }
 
 #[test]
@@ -707,9 +707,9 @@ fn diagnostics_sort_includes_severity_and_rule() {
             start_byte: Some(3),
             end_byte: Some(4),
             fixable: false,
+            related: Vec::new(),
             unfixable_reason: String::new(),
             build_dep: None,
-            related: Vec::new(),
         }
     }
     let canonical = vec![
@@ -777,5 +777,5 @@ fn assemble_replacements_follow_sorted_path_order_for_atomic_apply() {
     }
     let prefix: Vec<&str> = paths.iter().take(2).copied().collect();
     assert_eq!(prefix, vec!["src/a.rs", "src/b.rs"]);
-    assert!(validate(&result).is_ok());
+    validate(&result).unwrap();
 }

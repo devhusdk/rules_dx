@@ -5,10 +5,12 @@
     reason = "runs local tools that exit on their own"
 )]
 
+extern crate alloc;
+
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::error;
-use std::collections::{BTreeMap, BTreeSet};
+use core::fmt;
 use std::env;
-use std::fmt;
 use std::io;
 use std::path::Path;
 use std::process::{Command, ExitCode};
@@ -23,59 +25,71 @@ const USAGE: &str = "usage: row_tests <bazel> <platform> [bazel flags]";
 
 #[derive(Debug)]
 enum RowTestsError {
-    Usage,
-    NoWorkspace,
-    Spawn {
-        program: String,
-        source: io::Error,
-    },
     Bazel {
         verb: String,
         stderr: String,
     },
+    NoRule {
+        line: String,
+    },
+    NoWorkspace,
     QueryLine {
         line: String,
         source: serde_json::Error,
-    },
-    NoRule {
-        line: String,
     },
     Serialize {
         path: String,
         source: serde_json::Error,
     },
+    Spawn {
+        program: String,
+        source: io::Error,
+    },
+    Usage,
     Write(PathIoError),
 }
 
 impl fmt::Display for RowTestsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
+        match *self {
             Self::Usage => f.write_str(USAGE),
             Self::NoWorkspace => {
                 f.write_str("run with bazel run so BUILD_WORKSPACE_DIRECTORY is set")
             }
-            Self::Spawn { program, source } => write!(f, "run {program}: {source}"),
-            Self::Bazel { verb, stderr } => write!(f, "bazel {verb} failed: {stderr}"),
-            Self::QueryLine { line, source } => write!(f, "bad query line {line}: {source}"),
-            Self::NoRule { line } => write!(f, "no rule in {line}"),
-            Self::Serialize { path, source } => write!(f, "serialize {path}: {source}"),
-            Self::Write(source) => source.fmt(f),
+            Self::Spawn {
+                ref program,
+                ref source,
+            } => write!(f, "run {program}: {source}"),
+            Self::Bazel {
+                ref verb,
+                ref stderr,
+            } => write!(f, "bazel {verb} failed: {stderr}"),
+            Self::QueryLine {
+                ref line,
+                ref source,
+            } => write!(f, "bad query line {line}: {source}"),
+            Self::NoRule { ref line } => write!(f, "no rule in {line}"),
+            Self::Serialize {
+                ref path,
+                ref source,
+            } => write!(f, "serialize {path}: {source}"),
+            Self::Write(ref source) => source.fmt(f),
         }
     }
 }
 
 impl error::Error for RowTestsError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match self {
-            Self::Spawn { source, program: _ } => Some(source),
-            Self::QueryLine { source, line: _ } | Self::Serialize { source, path: _ } => {
+        match *self {
+            Self::Spawn { ref source, .. } => Some(source),
+            Self::QueryLine { ref source, .. } | Self::Serialize { ref source, .. } => {
                 Some(source)
             }
-            Self::Write(source) => Some(source),
+            Self::Write(ref source) => Some(source),
             Self::Usage
             | Self::NoWorkspace
-            | Self::Bazel { verb: _, stderr: _ }
-            | Self::NoRule { line: _ } => None,
+            | Self::Bazel { .. }
+            | Self::NoRule { .. } => None,
         }
     }
 }
@@ -193,8 +207,8 @@ fn run() -> Result<(), RowTestsError> {
     let program = args.next().ok_or(RowTestsError::Usage)?;
     let platform = args.next().ok_or(RowTestsError::Usage)?;
     let flags: Vec<String> = args.collect();
-    let workspace = env::var_os("BUILD_WORKSPACE_DIRECTORY").ok_or(RowTestsError::NoWorkspace)?;
-    let workspace = Path::new(&workspace);
+    let workspace_dir = env::var_os("BUILD_WORKSPACE_DIRECTORY").ok_or(RowTestsError::NoWorkspace)?;
+    let workspace = Path::new(&workspace_dir);
     let tagged = rules(&bazel(
         &program,
         workspace,
@@ -217,25 +231,25 @@ fn run() -> Result<(), RowTestsError> {
     );
     let platforms = format!("--platforms=//tools/platforms:{platform}");
     let starlark = format!("--starlark:expr={expr}");
-    let compatible = bazel(
+    let compatible_text = bazel(
         &program,
         workspace,
         "cquery",
         &[&platforms, &query, "--output=starlark", &starlark],
         &flags,
     )?;
-    let compatible: Vec<&str> = compatible
+    let compatible: Vec<&str> = compatible_text
         .lines()
         .filter(|line| !line.trim().is_empty())
         .collect();
     let mut tests: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     if !compatible.is_empty() {
-        let query = format!("set({})", compatible.join(" "));
+        let compatible_query = format!("set({})", compatible.join(" "));
         let found = rules(&bazel(
             &program,
             workspace,
             "query",
-            &[&query, "--output=streamed_jsonproto"],
+            &[&compatible_query, "--output=streamed_jsonproto"],
             &flags,
         )?)?;
         for rule in &found {

@@ -3,10 +3,10 @@ use similar::{Algorithm, DiffOp, capture_diff_slices};
 /// Labels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Labels<'a> {
-    /// Ours.
-    pub ours: &'a str,
     /// Base.
     pub base: &'a str,
+    /// Ours.
+    pub ours: &'a str,
     /// Theirs.
     pub theirs: &'a str,
 }
@@ -15,8 +15,8 @@ impl Default for Labels<'_> {
     #[inline]
     fn default() -> Self {
         Self {
-            ours: "ours",
             base: "base",
+            ours: "ours",
             theirs: "theirs",
         }
     }
@@ -25,12 +25,10 @@ impl Default for Labels<'_> {
 /// Merge3.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Merge3 {
+    /// Conflicts.
+    Conflicts { hunks: usize, text: String },
     /// Merged.
     Merged(String),
-    /// Conflicts.
-    /// Conflicts.
-    /// Conflicts.
-    Conflicts { text: String, hunks: usize },
 }
 
 /// Merge3.
@@ -45,13 +43,13 @@ pub fn merge3(ancestor: &str, ours: &str, theirs: &str, labels: Labels<'_>) -> M
     let eol = crate::block::eol(ours);
 
     let mut out = String::with_capacity(ours.len().max(theirs.len()));
-    let mut hunks = 0;
-    let (mut i, mut o, mut t) = (0, 0, 0);
+    let mut hunks = 0_usize;
+    let (mut i, mut o, mut t) = (0_usize, 0_usize, 0_usize);
     loop {
         let synced = to_ours.get(i) == Some(&Some(o)) && to_theirs.get(i) == Some(&Some(t));
         if let (true, Some(line)) = (synced, base.get(i)) {
             out.push_str(line);
-            (i, o, t) = (i + 1, o + 1, t + 1);
+            (i, o, t) = (i + 1_usize, o + 1_usize, t + 1_usize);
             continue;
         }
         if i >= base.len() && o >= our.len() && t >= their.len() {
@@ -68,7 +66,7 @@ pub fn merge3(ancestor: &str, ours: &str, theirs: &str, labels: Labels<'_>) -> M
         } else if y == b || x == y {
             x.iter().for_each(|l| out.push_str(l));
         } else {
-            hunks += 1;
+            hunks += 1_usize;
             marker(&mut out, "<<<<<<<", labels.ours, eol);
             side(&mut out, x, eol);
             marker(&mut out, "|||||||", labels.base, eol);
@@ -84,33 +82,11 @@ pub fn merge3(ancestor: &str, ours: &str, theirs: &str, labels: Labels<'_>) -> M
     if hunks == 0 {
         Merge3::Merged(out)
     } else {
-        Merge3::Conflicts { text: out, hunks }
+        Merge3::Conflicts { hunks, text: out }
     }
 }
 
-fn matches(old: &[&str], new: &[&str]) -> Vec<Option<usize>> {
-    let mut map = vec![None; old.len()];
-    for op in capture_diff_slices(Algorithm::Myers, old, new) {
-        if let DiffOp::Equal {
-            old_index,
-            new_index,
-            len,
-        } = op
-        {
-            for n in 0..len {
-                if let Some(slot) = map.get_mut(old_index + n) {
-                    *slot = Some(new_index + n);
-                }
-            }
-        }
-    }
-    map
-}
-
-fn lines<'s, 'a>(all: &'s [&'a str], from: usize, to: usize) -> &'s [&'a str] {
-    all.get(from..to).unwrap_or(&[])
-}
-
+/// Writes a conflict marker line.
 fn marker(out: &mut String, sign: &str, label: &str, eol: &str) {
     out.push_str(sign);
     if !label.is_empty() {
@@ -120,6 +96,32 @@ fn marker(out: &mut String, sign: &str, label: &str, eol: &str) {
     out.push_str(eol);
 }
 
+/// Maps each old line to its matching new line.
+fn matches(old: &[&str], new: &[&str]) -> Vec<Option<usize>> {
+    let mut map = vec![None; old.len()];
+    for op in capture_diff_slices(Algorithm::Myers, old, new) {
+        if let DiffOp::Equal {
+            old_index,
+            new_index,
+            len,
+        } = op
+        {
+            for n in 0_usize..len {
+                if let Some(slot) = map.get_mut(old_index + n) {
+                    *slot = Some(new_index + n);
+                }
+            }
+        }
+    }
+    map
+}
+
+/// Lines from `from` to `to`, or empty.
+fn lines<'s, 'a>(all: &'s [&'a str], from: usize, to: usize) -> &'s [&'a str] {
+    all.get(from..to).unwrap_or(&[])
+}
+
+/// Writes one side of a conflict, ending the last line.
 fn side(out: &mut String, lines: &[&str], eol: &str) {
     lines.iter().for_each(|l| out.push_str(l));
     if lines.last().is_some_and(|l| !l.ends_with('\n')) {
@@ -131,63 +133,18 @@ fn side(out: &mut String, lines: &[&str], eol: &str) {
 mod tests {
     use super::*;
 
-    fn run(a: &str, o: &str, t: &str) -> Merge3 {
-        merge3(a, o, t, Labels::default())
+    #[test]
+    fn ancestor_equal_to_ours_returns_theirs() {
+        let a = "a\nb\n";
+        let t = "a\n  b \t\nc";
+        assert_eq!(run(a, a, t), Merge3::Merged(t.into()));
     }
 
     #[test]
-    fn edits_that_do_not_overlap_merge() {
-        let a = "a\nb\nc\nd\ne\n";
-        let o = "A\nb\nc\nd\ne\n";
-        let t = "a\nb\nc\nd\nE\n";
-        assert_eq!(run(a, o, t), Merge3::Merged("A\nb\nc\nd\nE\n".into()));
-    }
-
-    #[test]
-    fn insertions_on_both_sides_merge() {
-        let a = "a\nb\nc\n";
-        let o = "a\nx\nb\nc\n";
-        let t = "a\nb\nc\ny\n";
-        assert_eq!(run(a, o, t), Merge3::Merged("a\nx\nb\nc\ny\n".into()));
-    }
-
-    #[test]
-    fn overlapping_edits_conflict() {
-        let a = "a\nb\nc\n";
-        let o = "a\nB1\nc\n";
-        let t = "a\nB2\nc\n";
-        let text = "a\n<<<<<<< ours\nB1\n||||||| base\nb\n=======\nB2\n>>>>>>> theirs\nc\n";
-        assert_eq!(
-            run(a, o, t),
-            Merge3::Conflicts {
-                text: text.into(),
-                hunks: 1
-            }
-        );
-    }
-
-    #[test]
-    fn labels_name_the_sides() {
-        let labels = Labels {
-            ours: "your file",
-            base: "old base 1234",
-            theirs: "new base",
-        };
-        let Merge3::Conflicts { text, hunks: _ } = merge3("a\n", "b\n", "c\n", labels) else {
-            panic!("expected a conflict");
-        };
-        assert_eq!(
-            text,
-            "<<<<<<< your file\nb\n||||||| old base 1234\na\n=======\nc\n>>>>>>> new base\n"
-        );
-    }
-
-    #[test]
-    fn crlf_merges_and_stays_crlf() {
-        let a = "a\r\nb\r\nc\r\nd\r\n";
-        let o = "A\r\nb\r\nc\r\nd\r\n";
-        let t = "a\r\nb\r\nc\r\nD\r\n";
-        assert_eq!(run(a, o, t), Merge3::Merged("A\r\nb\r\nc\r\nD\r\n".into()));
+    fn ancestor_equal_to_theirs_returns_ours() {
+        let a = "\u{feff}key:\tvalue  \nother\n";
+        let o = "\u{feff}key:\tchanged  \r\nother\nextra";
+        assert_eq!(run(a, o, a), Merge3::Merged(o.into()));
     }
 
     #[test]
@@ -200,31 +157,64 @@ mod tests {
         assert_eq!(
             run(a, o, t),
             Merge3::Conflicts {
-                text: text.into(),
-                hunks: 1
+                hunks: 1,
+                text: text.into()
             }
         );
     }
 
     #[test]
-    fn ancestor_equal_to_theirs_returns_ours() {
-        let a = "\u{feff}key:\tvalue  \nother\n";
-        let o = "\u{feff}key:\tchanged  \r\nother\nextra";
-        assert_eq!(run(a, o, a), Merge3::Merged(o.into()));
+    fn crlf_merges_and_stays_crlf() {
+        let a = "a\r\nb\r\nc\r\nd\r\n";
+        let o = "A\r\nb\r\nc\r\nd\r\n";
+        let t = "a\r\nb\r\nc\r\nD\r\n";
+        assert_eq!(run(a, o, t), Merge3::Merged("A\r\nb\r\nc\r\nD\r\n".into()));
     }
 
     #[test]
-    fn ancestor_equal_to_ours_returns_theirs() {
-        let a = "a\nb\n";
-        let t = "a\n  b \t\nc";
-        assert_eq!(run(a, a, t), Merge3::Merged(t.into()));
+    fn edits_that_do_not_overlap_merge() {
+        let a = "a\nb\nc\nd\ne\n";
+        let o = "A\nb\nc\nd\ne\n";
+        let t = "a\nb\nc\nd\nE\n";
+        assert_eq!(run(a, o, t), Merge3::Merged("A\nb\nc\nd\nE\n".into()));
     }
 
     #[test]
-    fn same_edit_on_both_sides_is_taken_once() {
+    fn empty_ancestor() {
+        assert_eq!(run("", "a\n", ""), Merge3::Merged("a\n".into()));
+        assert_eq!(run("", "a\n", "a\n"), Merge3::Merged("a\n".into()));
+        assert_eq!(
+            run("", "a\n", "b\n"),
+            Merge3::Conflicts {
+                hunks: 1,
+                text: "<<<<<<< ours\na\n||||||| base\n=======\nb\n>>>>>>> theirs\n".into()
+            }
+        );
+        assert_eq!(run("", "", ""), Merge3::Merged(String::new()));
+    }
+
+    #[test]
+    fn insertions_on_both_sides_merge() {
         let a = "a\nb\nc\n";
-        let o = "a\nB\nc\n";
-        assert_eq!(run(a, o, o), Merge3::Merged(o.into()));
+        let o = "a\nx\nb\nc\n";
+        let t = "a\nb\nc\ny\n";
+        assert_eq!(run(a, o, t), Merge3::Merged("a\nx\nb\nc\ny\n".into()));
+    }
+
+    #[test]
+    fn labels_name_the_sides() {
+        let labels = Labels {
+            base: "old base 1234",
+            ours: "your file",
+            theirs: "new base",
+        };
+        let Merge3::Conflicts { text, .. } = merge3("a\n", "b\n", "c\n", labels) else {
+            panic!("expected a conflict");
+        };
+        assert_eq!(
+            text,
+            "<<<<<<< your file\nb\n||||||| old base 1234\na\n=======\nc\n>>>>>>> new base\n"
+        );
     }
 
     #[test]
@@ -236,24 +226,36 @@ mod tests {
         assert_eq!(
             run(a, o, t),
             Merge3::Conflicts {
-                text: text.into(),
-                hunks: 1
+                hunks: 1,
+                text: text.into()
             }
         );
     }
 
     #[test]
-    fn empty_ancestor() {
-        assert_eq!(run("", "a\n", ""), Merge3::Merged("a\n".into()));
-        assert_eq!(run("", "a\n", "a\n"), Merge3::Merged("a\n".into()));
+    fn overlapping_edits_conflict() {
+        let a = "a\nb\nc\n";
+        let o = "a\nB1\nc\n";
+        let t = "a\nB2\nc\n";
+        let text = "a\n<<<<<<< ours\nB1\n||||||| base\nb\n=======\nB2\n>>>>>>> theirs\nc\n";
         assert_eq!(
-            run("", "a\n", "b\n"),
+            run(a, o, t),
             Merge3::Conflicts {
-                text: "<<<<<<< ours\na\n||||||| base\n=======\nb\n>>>>>>> theirs\n".into(),
-                hunks: 1
+                hunks: 1,
+                text: text.into()
             }
         );
-        assert_eq!(run("", "", ""), Merge3::Merged(String::new()));
+    }
+
+    fn run(a: &str, o: &str, t: &str) -> Merge3 {
+        merge3(a, o, t, Labels::default())
+    }
+
+    #[test]
+    fn same_edit_on_both_sides_is_taken_once() {
+        let a = "a\nb\nc\n";
+        let o = "a\nB\nc\n";
+        assert_eq!(run(a, o, o), Merge3::Merged(o.into()));
     }
 
     #[test]
@@ -261,7 +263,7 @@ mod tests {
         let a = "a\nb\nc\nd\ne\n";
         let o = "A1\nb\nc\nd\nE1\n";
         let t = "A2\nb\nc\nd\nE2\n";
-        let Merge3::Conflicts { hunks, text: _ } = run(a, o, t) else {
+        let Merge3::Conflicts { hunks, .. } = run(a, o, t) else {
             panic!("expected conflicts");
         };
         assert_eq!(hunks, 2);

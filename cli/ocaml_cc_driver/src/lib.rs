@@ -5,6 +5,8 @@
     reason = "runs local tools that exit on their own"
 )]
 
+extern crate alloc;
+
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 

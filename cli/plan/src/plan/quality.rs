@@ -1,3 +1,629 @@
+use dx_error::DxError;
+use dx_process::{ProtectedFlag, Scope, describe_scope, operation_summary, redact_url_credentials};
+
+use super::{
+    BuildPlan, DOCS_SHARD_OUTPUT_GROUP, DOCS_SITE_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP,
+    KEEP_GOING_FLAG, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP, SKIP_INCOMPATIBLE_FLAG,
+    SKIP_OUTPUT_GROUP, bazel_argv, bep_guards, bep_options, download_flag, download_guards,
+    registry::{Consumer, aspects_for, runs_on, spec},
+    rules_dx_label,
+};
+use crate::args::Command;
+use crate::platform;
+use crate::resolve::ResolvedScope;
+use crate::resolve::exclude;
+use core::mem;
+use dx_shim::protocol;
+
+/// Quality set env.
+pub const QUALITY_SET_ENV: &str = "DX_QUALITY_SET";
+
+const BUNDLES_FILE: &str = "core/quality:bundles.bzl";
+
+/// Bundles.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Bundles {
+    /// Str.
+    pub aspects: Vec<&'static str>,
+    /// Families.
+    pub families: Vec<String>,
+    /// Str.
+    pub providers: Vec<&'static str>,
+}
+
+impl Bundles {
+    /// Repo env.
+    #[must_use]
+    #[inline]
+    pub fn repo_env(&self) -> Option<String> {
+        (!self.families.is_empty())
+            .then(|| format!("--repo_env={QUALITY_SET_ENV}={}", self.families.join(",")))
+    }
+}
+
+/// Selection.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Selection<'sel> {
+    /// Consumer.
+    pub consumer: Option<Consumer<'sel>>,
+    /// Online.
+    pub online: bool,
+    /// Unsafe fixes.
+    pub unsafe_fixes: bool,
+}
+
+enum Pending {
+    Env(String),
+    Keyed(String),
+    None,
+    Secret,
+}
+
+/// Bundle event key.
+#[must_use]
+#[inline]
+pub fn bundle_event_key(label: &str) -> Option<String> {
+    let rest = label.split_once("//").map_or(label, |(_, rest)| rest);
+    let name = rest.strip_prefix(BUNDLES_FILE)?.strip_prefix('%')?;
+    Some(format!(":bundles.bzl%{name}"))
+}
+
+const fn capability(command: Command) -> Option<&'static str> {
+    match command {
+        Command::Format => Some("format"),
+        Command::Lint => Some("lint"),
+        Command::Typecheck => Some("typecheck"),
+        Command::Security
+        | Command::License
+        | Command::Generate
+        | Command::Build
+        | Command::Test
+        | Command::Coverage
+        | Command::Bench
+        | Command::Run
+        | Command::Deploy
+        | Command::Check
+        | Command::Clean
+        | Command::Lock
+        | Command::Update
+        | Command::Sync
+        | Command::Init
+        | Command::Upgrade
+        | Command::Status
+        | Command::Watch
+        | Command::Completion
+        | Command::Docs
+        | Command::Worktree
+        | Command::Fuzz
+        | Command::Config
+        | Command::Fetch => None,
+    }
+}
+
+fn bundle_label(capability: &str) -> &'static str {
+    match capability {
+        "format" => "core/quality:bundles.bzl%format",
+        "lint" => "core/quality:bundles.bzl%lint",
+        _ => "core/quality:bundles.bzl%typecheck",
+    }
+}
+
+/// Bundles.
+#[must_use]
+#[inline]
+pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles {
+    let mut found = Bundles::default();
+    for command in commands {
+        let Some(capability) = capability(*command) else {
+            continue;
+        };
+        let shards: Vec<&str> = command_aspects(*command, consumer)
+            .into_iter()
+            .filter(|label| {
+                label
+                    .split_once('%')
+                    .is_some_and(|(_, name)| name.starts_with("real_"))
+            })
+            .collect();
+        let mut families = dx_families::installed(shards);
+        if let Some(selected) = consumer {
+            families.retain(|id| {
+                !selected
+                    .extensions
+                    .contains(&dx_families::disabled_mark(id))
+            });
+        }
+        if families.is_empty() {
+            continue;
+        }
+        for label in command_aspects(*command, consumer) {
+            let is_provider = label
+                .split_once('%')
+                .is_some_and(|(_, name)| !name.starts_with("real_"));
+            if is_provider && !found.providers.contains(&label) {
+                found.providers.push(label);
+            }
+        }
+        let label = bundle_label(capability);
+        if !found.aspects.contains(&label) {
+            found.aspects.push(label);
+        }
+        for family in families {
+            if !found.families.contains(&family) {
+                found.families.push(family);
+            }
+        }
+    }
+    found.families.sort_unstable();
+    found
+}
+
+fn joined_labels<'label>(aspects: impl IntoIterator<Item = &'label str>) -> String {
+    aspects
+        .into_iter()
+        .map(rules_dx_label)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn bundle_labels(bundles: &Bundles) -> String {
+    joined_labels(bundles.providers.iter().chain(&bundles.aspects).copied())
+}
+
+#[cfg(test)]
+fn required_options(command: Command, bazel_options: &[String], bep_path: &str) -> Vec<String> {
+    shaped_options(
+        &bundle_labels(&bundles(&[command], None)),
+        OUTPUT_GROUP,
+        bazel_options,
+        bep_path,
+    )
+}
+
+fn shaped_options(
+    aspects: &str,
+    group: &str,
+    bazel_options: &[String],
+    bep_path: &str,
+) -> Vec<String> {
+    let mut required = vec![
+        format!("--aspects={aspects}"),
+        format!("--output_groups={group}"),
+        download_flag(bazel_options).to_owned(),
+        KEEP_GOING_FLAG.to_owned(),
+    ];
+    required.extend(bep_options(bep_path));
+    required
+}
+
+pub(crate) fn setting_name(option: &str) -> Result<String, DxError> {
+    let bare = option
+        .strip_prefix("--")
+        .ok_or_else(|| dx_process::invalid_setting(option))?;
+    let name = bare.split('=').next().unwrap_or("");
+    if name.is_empty() {
+        return Err(dx_process::invalid_setting(option));
+    }
+    Ok(name.to_owned())
+}
+
+/// Protected flags.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn protected_flags(required: &[String]) -> Result<Vec<ProtectedFlag>, DxError> {
+    let keep_going = required
+        .iter()
+        .find(|option| option.as_str() == KEEP_GOING_FLAG)
+        .cloned()
+        .ok_or_else(|| dx_process::invalid_required_option("keep_going"))?;
+    let mut protected = vec![
+        ProtectedFlag {
+            name: "aspects".to_owned(),
+            required: None,
+            allowed: Vec::new(),
+        },
+        ProtectedFlag {
+            name: "output_groups".to_owned(),
+            required: None,
+            allowed: Vec::new(),
+        },
+        ProtectedFlag {
+            name: "keep_going".to_owned(),
+            required: Some(keep_going),
+            allowed: Vec::new(),
+        },
+        ProtectedFlag {
+            name: "nokeep_going".to_owned(),
+            required: None,
+            allowed: Vec::new(),
+        },
+    ];
+    protected.extend(bep_guards());
+    protected.extend(download_guards());
+    Ok(protected)
+}
+
+pub(crate) fn workflow_scope_labels(resolved: &ResolvedScope) -> (Scope, Vec<String>) {
+    if resolved.targets.is_empty() {
+        (Scope::Repository, vec![describe_scope(&Scope::Repository)])
+    } else {
+        (resolved.scope.clone(), resolved.targets.clone())
+    }
+}
+
+pub(crate) fn workflow_bazel_labels(resolved: &ResolvedScope) -> (Scope, Vec<String>) {
+    let (scope, labels) = workflow_scope_labels(resolved);
+    if resolved.targets.is_empty() {
+        (scope, labels)
+    } else {
+        (scope, exclude::bazel_labels(resolved))
+    }
+}
+
+/// Plan build.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn plan_build(
+    command: Command,
+    resolved: &ResolvedScope,
+    bazel_options: &[String],
+    bep_path: &str,
+    startup_options: &[String],
+) -> Result<BuildPlan, DxError> {
+    plan_build_with(
+        command,
+        resolved,
+        bazel_options,
+        bep_path,
+        startup_options,
+        Selection::default(),
+    )
+}
+
+/// Plan build with.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn plan_build_with(
+    command: Command,
+    resolved: &ResolvedScope,
+    bazel_options: &[String],
+    bep_path: &str,
+    startup_options: &[String],
+    selection: Selection<'_>,
+) -> Result<BuildPlan, DxError> {
+    let bundles = bundles(&[command], selection.consumer);
+    selected_plan(
+        command,
+        &bundles,
+        resolved,
+        bazel_options,
+        bep_path,
+        startup_options,
+        selection,
+    )
+}
+
+/// Command aspects.
+#[must_use]
+#[inline]
+pub fn command_aspects(command: Command, consumer: Option<Consumer<'_>>) -> Vec<&'static str> {
+    let aspects = consumer.map_or_else(
+        || spec(command).aspects.to_vec(),
+        |selected| aspects_for(command, selected),
+    );
+    let (os, arch) = protocol::host_platform();
+    match platform::platform_key(os, arch) {
+        Some(host) => aspects
+            .into_iter()
+            .filter(|aspect| runs_on(aspect, &host))
+            .collect(),
+        None => aspects,
+    }
+}
+
+/// Plan shared build.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn plan_shared_build(
+    commands: &[Command],
+    resolved: &ResolvedScope,
+    bazel_options: &[String],
+    bep_path: &str,
+    startup_options: &[String],
+    selection: Selection<'_>,
+) -> Result<BuildPlan, DxError> {
+    let bundles = bundles(commands, selection.consumer);
+    selected_plan(
+        Command::Check,
+        &bundles,
+        resolved,
+        bazel_options,
+        bep_path,
+        startup_options,
+        selection,
+    )
+}
+
+fn selected_plan(
+    command: Command,
+    bundles: &Bundles,
+    resolved: &ResolvedScope,
+    bazel_options: &[String],
+    bep_path: &str,
+    startup_options: &[String],
+    selection: Selection<'_>,
+) -> Result<BuildPlan, DxError> {
+    let aspects = bundle_labels(bundles);
+    let mut groups = format!("{OUTPUT_GROUP},{SKIP_OUTPUT_GROUP}");
+    if selection.online {
+        groups.push(',');
+        groups.push_str(LINK_REQUEST_OUTPUT_GROUP);
+    }
+    let mut required = shaped_options(&aspects, &groups, bazel_options, bep_path);
+    if selection.unsafe_fixes {
+        required.push("--aspects_parameters=unsafe_fixes=true".to_owned());
+    }
+    required.extend(bundles.repo_env());
+    shaped_plan(
+        command,
+        resolved,
+        bazel_options,
+        startup_options,
+        &required,
+        &[],
+    )
+}
+
+/// Plan docs.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn plan_docs(
+    resolved: &ResolvedScope,
+    bazel_options: &[String],
+    bep_path: &str,
+    startup_options: &[String],
+    consumer: Option<Consumer<'_>>,
+) -> Result<BuildPlan, DxError> {
+    let aspects = consumer.map_or_else(
+        || spec(Command::Docs).aspects.to_vec(),
+        |selected| aspects_for(Command::Docs, selected),
+    );
+    let joined = joined_labels(aspects);
+    let groups = format!(
+        "{OUTPUT_GROUP},{DOCS_SITE_OUTPUT_GROUP},{DOCS_SHARD_OUTPUT_GROUP},{DOCS_TOOLS_OUTPUT_GROUP},dx_docs_tool_files"
+    );
+    let required = shaped_options(&joined, &groups, bazel_options, bep_path);
+    shaped_plan(
+        Command::Docs,
+        resolved,
+        bazel_options,
+        startup_options,
+        &required,
+        &[rules_dx_label(dx_families::repo_relative(
+            dx_families::DOCS_SCOPE_TOOLS,
+        ))],
+    )
+}
+
+fn shaped_plan(
+    command: Command,
+    resolved: &ResolvedScope,
+    bazel_options: &[String],
+    startup_options: &[String],
+    required: &[String],
+    extra_labels: &[String],
+) -> Result<BuildPlan, DxError> {
+    let protected = protected_flags(required)?;
+    let (scope, mut labels) = workflow_bazel_labels(resolved);
+    labels.extend(extra_labels.iter().cloned());
+    let mut options = vec![SKIP_INCOMPATIBLE_FLAG.to_owned()];
+    options.extend(bazel_options.iter().cloned());
+    let argv = bazel_argv(
+        "build",
+        &options,
+        required,
+        &protected,
+        &labels,
+        startup_options,
+    )?;
+    let summary = operation_summary(command.name(), "analysis", &scope);
+    Ok(BuildPlan { argv, summary })
+}
+
+const fn provenance_secret_names() -> &'static [&'static str] {
+    &[
+        "password",
+        "passwd",
+        "token",
+        "secret",
+        "apikey",
+        "api_key",
+        "credential",
+        "auth",
+        "private_key",
+        "oauth",
+        "header",
+    ]
+}
+
+const fn provenance_env_names() -> &'static [&'static str] {
+    &[
+        "action_env",
+        "host_action_env",
+        "test_env",
+        "repo_env",
+        "client_env",
+    ]
+}
+
+const fn provenance_keyed_names() -> &'static [&'static str] {
+    &["define", "build_metadata"]
+}
+
+fn secret_key(name: &str) -> bool {
+    let normalized = name.to_lowercase().replace(['-', '.'], "_");
+    normalized.split('_').any(|segment| {
+        let word = segment.strip_suffix('s').unwrap_or(segment);
+        [segment, word].iter().any(|candidate| {
+            matches!(*candidate, "key" | "pat") || provenance_secret_names().contains(candidate)
+        })
+    })
+}
+
+fn embedded_secret(text: &str) -> bool {
+    text.match_indices('=').any(|(at, _)| {
+        let head = text.get(..at).unwrap_or_default();
+        let start = head
+            .rfind(|letter: char| {
+                !(letter.is_ascii_alphanumeric() || matches!(letter, '_' | '.' | '-'))
+            })
+            .map_or(0, |index| index.saturating_add(1));
+        let key = head.get(start..).unwrap_or_default();
+        let key_second = key
+            .strip_prefix("--")
+            .or_else(|| key.strip_prefix("-D"))
+            .or_else(|| key.strip_prefix('-'))
+            .unwrap_or(key);
+        !key_second.is_empty() && secret_key(key_second)
+    })
+}
+
+fn starlark_target(name: &str) -> Option<&str> {
+    let rest = match name.strip_prefix("no") {
+        Some(rest) if rest.starts_with("//") || rest.starts_with('@') => rest,
+        _ => name,
+    };
+    if !(rest.starts_with("//") || rest.starts_with('@')) {
+        return None;
+    }
+    Some(rest.rsplit([':', '/']).next().unwrap_or(rest))
+}
+
+fn provenance_option_name(option: &str) -> &str {
+    let bare = option.strip_prefix("--").unwrap_or(option);
+    bare.split('=').next().unwrap_or(bare)
+}
+
+fn env_assignment(value: &str) -> String {
+    match value.split_once('=') {
+        Some((name, _)) => format!("{name}=(value)"),
+        None => value.to_owned(),
+    }
+}
+
+fn keyed_secret(assignment: &str) -> bool {
+    assignment
+        .split_once('=')
+        .is_some_and(|(key, _)| secret_key(key))
+}
+
+/// Partition provenance options.
+#[must_use]
+#[inline]
+pub fn partition_provenance_options(options: &[String]) -> (Vec<String>, Vec<String>) {
+    let mut safe = Vec::new();
+    let mut withheld = Vec::new();
+    let mut pending = Pending::None;
+    for option in options {
+        match mem::replace(&mut pending, Pending::None) {
+            Pending::Secret if !option.starts_with('-') => {
+                withheld.push("(value)".to_owned());
+                continue;
+            }
+            Pending::Env(name) if !option.starts_with('-') => {
+                withheld.push(format!("--{name} {}", env_assignment(option)));
+                continue;
+            }
+            Pending::Keyed(name) if !option.starts_with('-') => {
+                if keyed_secret(option) {
+                    withheld.push(format!("--{name} {}", env_assignment(option)));
+                } else {
+                    safe.push(format!("--{name}"));
+                    safe.push(redact_url_credentials(option));
+                }
+                continue;
+            }
+            Pending::Env(name) | Pending::Keyed(name) => safe.push(format!("--{name}")),
+            Pending::None | Pending::Secret => {}
+        }
+        let name = provenance_option_name(option).to_lowercase();
+        if provenance_env_names().contains(&name.as_str()) {
+            match option.split_once('=') {
+                Some((flag, value)) if value.contains('=') => {
+                    withheld.push(format!("{flag}={}", env_assignment(value)));
+                }
+                Some(_) => safe.push(redact_url_credentials(option)),
+                None => pending = Pending::Env(name),
+            }
+            continue;
+        }
+        if provenance_keyed_names().contains(&name.as_str()) {
+            match option.split_once('=') {
+                Some((flag, value)) if keyed_secret(value) => {
+                    withheld.push(format!("{flag}={}", env_assignment(value)));
+                }
+                Some(_) => safe.push(redact_url_credentials(option)),
+                None => pending = Pending::Keyed(name),
+            }
+            continue;
+        }
+        if let Some(target) = starlark_target(&name) {
+            let value_secret = option
+                .split_once('=')
+                .is_some_and(|(_, value)| embedded_secret(value));
+            if secret_key(target) || value_secret {
+                withheld.push(format!("--{}", provenance_option_name(option)));
+            } else {
+                safe.push(redact_url_credentials(option));
+            }
+            continue;
+        }
+        let secret = provenance_secret_names()
+            .iter()
+            .any(|secret| name == *secret || name.ends_with(&format!("_{secret}")));
+        if !secret {
+            if !option.starts_with("--") {
+                if embedded_secret(option) {
+                    withheld.push("(value)".to_owned());
+                } else {
+                    safe.push(redact_url_credentials(option));
+                }
+            } else if option
+                .split_once('=')
+                .is_some_and(|(_, value)| embedded_secret(value))
+            {
+                withheld.push(format!("--{}", provenance_option_name(option)));
+            } else {
+                safe.push(redact_url_credentials(option));
+            }
+            continue;
+        }
+        withheld.push(format!("--{}", provenance_option_name(option)));
+        if !option.contains('=') {
+            pending = Pending::Secret;
+        }
+    }
+    if let Pending::Env(name) | Pending::Keyed(name) = pending {
+        safe.push(format!("--{name}"));
+    }
+    (safe, withheld)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5,10 +631,10 @@ mod tests {
     use crate::plan::BAZEL_SETTINGS;
     use crate::plan::DOWNLOAD_TOPLEVEL_FLAG;
     use crate::resolve::{FakeQuery, resolve};
+    use alloc::collections::BTreeSet;
     use dx_error::ErrorKind;
     use dx_process::Scope;
     use dx_testing::cli::{graph_rule, graph_stdout, strings};
-    use std::collections::BTreeSet;
     use std::fs;
 
     const ANDROID_SDK_ASPECT: &str = "android/private/quality:android_sdk.bzl%android_sdk_aspect";
@@ -950,629 +1576,4 @@ mod tests {
         };
         assert!(text.contains("report"), "{text}");
     }
-}
-use dx_error::DxError;
-use dx_process::{ProtectedFlag, Scope, describe_scope, operation_summary, redact_url_credentials};
-
-use super::{
-    BuildPlan, DOCS_SHARD_OUTPUT_GROUP, DOCS_SITE_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP,
-    KEEP_GOING_FLAG, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP, SKIP_INCOMPATIBLE_FLAG,
-    SKIP_OUTPUT_GROUP, bazel_argv, bep_guards, bep_options, download_flag, download_guards,
-    registry::{Consumer, aspects_for, runs_on, spec},
-    rules_dx_label,
-};
-use crate::args::Command;
-use crate::platform;
-use crate::resolve::ResolvedScope;
-use crate::resolve::exclude;
-use core::mem;
-use dx_shim::protocol;
-
-/// Quality set env.
-pub const QUALITY_SET_ENV: &str = "DX_QUALITY_SET";
-
-const BUNDLES_FILE: &str = "core/quality:bundles.bzl";
-
-/// Bundles.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Bundles {
-    /// Str.
-    pub aspects: Vec<&'static str>,
-    /// Families.
-    pub families: Vec<String>,
-    /// Str.
-    pub providers: Vec<&'static str>,
-}
-
-impl Bundles {
-    /// Repo env.
-    #[must_use]
-    #[inline]
-    pub fn repo_env(&self) -> Option<String> {
-        (!self.families.is_empty())
-            .then(|| format!("--repo_env={QUALITY_SET_ENV}={}", self.families.join(",")))
-    }
-}
-
-/// Selection.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Selection<'sel> {
-    /// Consumer.
-    pub consumer: Option<Consumer<'sel>>,
-    /// Online.
-    pub online: bool,
-    /// Unsafe fixes.
-    pub unsafe_fixes: bool,
-}
-
-enum Pending {
-    Env(String),
-    Keyed(String),
-    None,
-    Secret,
-}
-
-/// Bundle event key.
-#[must_use]
-#[inline]
-pub fn bundle_event_key(label: &str) -> Option<String> {
-    let rest = label.split_once("//").map_or(label, |(_, rest)| rest);
-    let name = rest.strip_prefix(BUNDLES_FILE)?.strip_prefix('%')?;
-    Some(format!(":bundles.bzl%{name}"))
-}
-
-const fn capability(command: Command) -> Option<&'static str> {
-    match command {
-        Command::Format => Some("format"),
-        Command::Lint => Some("lint"),
-        Command::Typecheck => Some("typecheck"),
-        Command::Security
-        | Command::License
-        | Command::Generate
-        | Command::Build
-        | Command::Test
-        | Command::Coverage
-        | Command::Bench
-        | Command::Run
-        | Command::Deploy
-        | Command::Check
-        | Command::Clean
-        | Command::Lock
-        | Command::Update
-        | Command::Sync
-        | Command::Init
-        | Command::Upgrade
-        | Command::Status
-        | Command::Watch
-        | Command::Completion
-        | Command::Docs
-        | Command::Worktree
-        | Command::Fuzz
-        | Command::Config
-        | Command::Fetch => None,
-    }
-}
-
-fn bundle_label(capability: &str) -> &'static str {
-    match capability {
-        "format" => "core/quality:bundles.bzl%format",
-        "lint" => "core/quality:bundles.bzl%lint",
-        _ => "core/quality:bundles.bzl%typecheck",
-    }
-}
-
-/// Bundles.
-#[must_use]
-#[inline]
-pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles {
-    let mut found = Bundles::default();
-    for command in commands {
-        let Some(capability) = capability(*command) else {
-            continue;
-        };
-        let shards: Vec<&str> = command_aspects(*command, consumer)
-            .into_iter()
-            .filter(|label| {
-                label
-                    .split_once('%')
-                    .is_some_and(|(_, name)| name.starts_with("real_"))
-            })
-            .collect();
-        let mut families = dx_families::installed(shards);
-        if let Some(selected) = consumer {
-            families.retain(|id| {
-                !selected
-                    .extensions
-                    .contains(&dx_families::disabled_mark(id))
-            });
-        }
-        if families.is_empty() {
-            continue;
-        }
-        for label in command_aspects(*command, consumer) {
-            let is_provider = label
-                .split_once('%')
-                .is_some_and(|(_, name)| !name.starts_with("real_"));
-            if is_provider && !found.providers.contains(&label) {
-                found.providers.push(label);
-            }
-        }
-        let label = bundle_label(capability);
-        if !found.aspects.contains(&label) {
-            found.aspects.push(label);
-        }
-        for family in families {
-            if !found.families.contains(&family) {
-                found.families.push(family);
-            }
-        }
-    }
-    found.families.sort_unstable();
-    found
-}
-
-fn joined_labels<'label>(aspects: impl IntoIterator<Item = &'label str>) -> String {
-    aspects
-        .into_iter()
-        .map(rules_dx_label)
-        .collect::<Vec<_>>()
-        .join(",")
-}
-
-fn bundle_labels(bundles: &Bundles) -> String {
-    joined_labels(bundles.providers.iter().chain(&bundles.aspects).copied())
-}
-
-#[cfg(test)]
-fn required_options(command: Command, bazel_options: &[String], bep_path: &str) -> Vec<String> {
-    shaped_options(
-        &bundle_labels(&bundles(&[command], None)),
-        OUTPUT_GROUP,
-        bazel_options,
-        bep_path,
-    )
-}
-
-fn shaped_options(
-    aspects: &str,
-    group: &str,
-    bazel_options: &[String],
-    bep_path: &str,
-) -> Vec<String> {
-    let mut required = vec![
-        format!("--aspects={aspects}"),
-        format!("--output_groups={group}"),
-        download_flag(bazel_options).to_owned(),
-        KEEP_GOING_FLAG.to_owned(),
-    ];
-    required.extend(bep_options(bep_path));
-    required
-}
-
-pub(crate) fn setting_name(option: &str) -> Result<String, DxError> {
-    let bare = option
-        .strip_prefix("--")
-        .ok_or_else(|| dx_process::invalid_setting(option))?;
-    let name = bare.split('=').next().unwrap_or("");
-    if name.is_empty() {
-        return Err(dx_process::invalid_setting(option));
-    }
-    Ok(name.to_owned())
-}
-
-/// Protected flags.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn protected_flags(required: &[String]) -> Result<Vec<ProtectedFlag>, DxError> {
-    let keep_going = required
-        .iter()
-        .find(|option| option.as_str() == KEEP_GOING_FLAG)
-        .cloned()
-        .ok_or_else(|| dx_process::invalid_required_option("keep_going"))?;
-    let mut protected = vec![
-        ProtectedFlag {
-            name: "aspects".to_owned(),
-            required: None,
-            allowed: Vec::new(),
-        },
-        ProtectedFlag {
-            name: "output_groups".to_owned(),
-            required: None,
-            allowed: Vec::new(),
-        },
-        ProtectedFlag {
-            name: "keep_going".to_owned(),
-            required: Some(keep_going),
-            allowed: Vec::new(),
-        },
-        ProtectedFlag {
-            name: "nokeep_going".to_owned(),
-            required: None,
-            allowed: Vec::new(),
-        },
-    ];
-    protected.extend(bep_guards());
-    protected.extend(download_guards());
-    Ok(protected)
-}
-
-pub(crate) fn workflow_scope_labels(resolved: &ResolvedScope) -> (Scope, Vec<String>) {
-    if resolved.targets.is_empty() {
-        (Scope::Repository, vec![describe_scope(&Scope::Repository)])
-    } else {
-        (resolved.scope.clone(), resolved.targets.clone())
-    }
-}
-
-pub(crate) fn workflow_bazel_labels(resolved: &ResolvedScope) -> (Scope, Vec<String>) {
-    let (scope, labels) = workflow_scope_labels(resolved);
-    if resolved.targets.is_empty() {
-        (scope, labels)
-    } else {
-        (scope, exclude::bazel_labels(resolved))
-    }
-}
-
-/// Plan build.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn plan_build(
-    command: Command,
-    resolved: &ResolvedScope,
-    bazel_options: &[String],
-    bep_path: &str,
-    startup_options: &[String],
-) -> Result<BuildPlan, DxError> {
-    plan_build_with(
-        command,
-        resolved,
-        bazel_options,
-        bep_path,
-        startup_options,
-        Selection::default(),
-    )
-}
-
-/// Plan build with.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn plan_build_with(
-    command: Command,
-    resolved: &ResolvedScope,
-    bazel_options: &[String],
-    bep_path: &str,
-    startup_options: &[String],
-    selection: Selection<'_>,
-) -> Result<BuildPlan, DxError> {
-    let bundles = bundles(&[command], selection.consumer);
-    selected_plan(
-        command,
-        &bundles,
-        resolved,
-        bazel_options,
-        bep_path,
-        startup_options,
-        selection,
-    )
-}
-
-/// Command aspects.
-#[must_use]
-#[inline]
-pub fn command_aspects(command: Command, consumer: Option<Consumer<'_>>) -> Vec<&'static str> {
-    let aspects = consumer.map_or_else(
-        || spec(command).aspects.to_vec(),
-        |selected| aspects_for(command, selected),
-    );
-    let (os, arch) = protocol::host_platform();
-    match platform::platform_key(os, arch) {
-        Some(host) => aspects
-            .into_iter()
-            .filter(|aspect| runs_on(aspect, &host))
-            .collect(),
-        None => aspects,
-    }
-}
-
-/// Plan shared build.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn plan_shared_build(
-    commands: &[Command],
-    resolved: &ResolvedScope,
-    bazel_options: &[String],
-    bep_path: &str,
-    startup_options: &[String],
-    selection: Selection<'_>,
-) -> Result<BuildPlan, DxError> {
-    let bundles = bundles(commands, selection.consumer);
-    selected_plan(
-        Command::Check,
-        &bundles,
-        resolved,
-        bazel_options,
-        bep_path,
-        startup_options,
-        selection,
-    )
-}
-
-fn selected_plan(
-    command: Command,
-    bundles: &Bundles,
-    resolved: &ResolvedScope,
-    bazel_options: &[String],
-    bep_path: &str,
-    startup_options: &[String],
-    selection: Selection<'_>,
-) -> Result<BuildPlan, DxError> {
-    let aspects = bundle_labels(bundles);
-    let mut groups = format!("{OUTPUT_GROUP},{SKIP_OUTPUT_GROUP}");
-    if selection.online {
-        groups.push(',');
-        groups.push_str(LINK_REQUEST_OUTPUT_GROUP);
-    }
-    let mut required = shaped_options(&aspects, &groups, bazel_options, bep_path);
-    if selection.unsafe_fixes {
-        required.push("--aspects_parameters=unsafe_fixes=true".to_owned());
-    }
-    required.extend(bundles.repo_env());
-    shaped_plan(
-        command,
-        resolved,
-        bazel_options,
-        startup_options,
-        &required,
-        &[],
-    )
-}
-
-/// Plan docs.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn plan_docs(
-    resolved: &ResolvedScope,
-    bazel_options: &[String],
-    bep_path: &str,
-    startup_options: &[String],
-    consumer: Option<Consumer<'_>>,
-) -> Result<BuildPlan, DxError> {
-    let aspects = consumer.map_or_else(
-        || spec(Command::Docs).aspects.to_vec(),
-        |selected| aspects_for(Command::Docs, selected),
-    );
-    let joined = joined_labels(aspects);
-    let groups = format!(
-        "{OUTPUT_GROUP},{DOCS_SITE_OUTPUT_GROUP},{DOCS_SHARD_OUTPUT_GROUP},{DOCS_TOOLS_OUTPUT_GROUP},dx_docs_tool_files"
-    );
-    let required = shaped_options(&joined, &groups, bazel_options, bep_path);
-    shaped_plan(
-        Command::Docs,
-        resolved,
-        bazel_options,
-        startup_options,
-        &required,
-        &[rules_dx_label(dx_families::repo_relative(
-            dx_families::DOCS_SCOPE_TOOLS,
-        ))],
-    )
-}
-
-fn shaped_plan(
-    command: Command,
-    resolved: &ResolvedScope,
-    bazel_options: &[String],
-    startup_options: &[String],
-    required: &[String],
-    extra_labels: &[String],
-) -> Result<BuildPlan, DxError> {
-    let protected = protected_flags(required)?;
-    let (scope, mut labels) = workflow_bazel_labels(resolved);
-    labels.extend(extra_labels.iter().cloned());
-    let mut options = vec![SKIP_INCOMPATIBLE_FLAG.to_owned()];
-    options.extend(bazel_options.iter().cloned());
-    let argv = bazel_argv(
-        "build",
-        &options,
-        required,
-        &protected,
-        &labels,
-        startup_options,
-    )?;
-    let summary = operation_summary(command.name(), "analysis", &scope);
-    Ok(BuildPlan { argv, summary })
-}
-
-const fn provenance_secret_names() -> &'static [&'static str] {
-    &[
-        "password",
-        "passwd",
-        "token",
-        "secret",
-        "apikey",
-        "api_key",
-        "credential",
-        "auth",
-        "private_key",
-        "oauth",
-        "header",
-    ]
-}
-
-const fn provenance_env_names() -> &'static [&'static str] {
-    &[
-        "action_env",
-        "host_action_env",
-        "test_env",
-        "repo_env",
-        "client_env",
-    ]
-}
-
-const fn provenance_keyed_names() -> &'static [&'static str] {
-    &["define", "build_metadata"]
-}
-
-fn secret_key(name: &str) -> bool {
-    let normalized = name.to_lowercase().replace(['-', '.'], "_");
-    normalized.split('_').any(|segment| {
-        let word = segment.strip_suffix('s').unwrap_or(segment);
-        [segment, word].iter().any(|candidate| {
-            matches!(*candidate, "key" | "pat") || provenance_secret_names().contains(candidate)
-        })
-    })
-}
-
-fn embedded_secret(text: &str) -> bool {
-    text.match_indices('=').any(|(at, _)| {
-        let head = text.get(..at).unwrap_or_default();
-        let start = head
-            .rfind(|letter: char| {
-                !(letter.is_ascii_alphanumeric() || matches!(letter, '_' | '.' | '-'))
-            })
-            .map_or(0, |index| index.saturating_add(1));
-        let key = head.get(start..).unwrap_or_default();
-        let key_second = key
-            .strip_prefix("--")
-            .or_else(|| key.strip_prefix("-D"))
-            .or_else(|| key.strip_prefix('-'))
-            .unwrap_or(key);
-        !key_second.is_empty() && secret_key(key_second)
-    })
-}
-
-fn starlark_target(name: &str) -> Option<&str> {
-    let rest = match name.strip_prefix("no") {
-        Some(rest) if rest.starts_with("//") || rest.starts_with('@') => rest,
-        _ => name,
-    };
-    if !(rest.starts_with("//") || rest.starts_with('@')) {
-        return None;
-    }
-    Some(rest.rsplit([':', '/']).next().unwrap_or(rest))
-}
-
-fn provenance_option_name(option: &str) -> &str {
-    let bare = option.strip_prefix("--").unwrap_or(option);
-    bare.split('=').next().unwrap_or(bare)
-}
-
-fn env_assignment(value: &str) -> String {
-    match value.split_once('=') {
-        Some((name, _)) => format!("{name}=(value)"),
-        None => value.to_owned(),
-    }
-}
-
-fn keyed_secret(assignment: &str) -> bool {
-    assignment
-        .split_once('=')
-        .is_some_and(|(key, _)| secret_key(key))
-}
-
-/// Partition provenance options.
-#[must_use]
-#[inline]
-pub fn partition_provenance_options(options: &[String]) -> (Vec<String>, Vec<String>) {
-    let mut safe = Vec::new();
-    let mut withheld = Vec::new();
-    let mut pending = Pending::None;
-    for option in options {
-        match mem::replace(&mut pending, Pending::None) {
-            Pending::Secret if !option.starts_with('-') => {
-                withheld.push("(value)".to_owned());
-                continue;
-            }
-            Pending::Env(name) if !option.starts_with('-') => {
-                withheld.push(format!("--{name} {}", env_assignment(option)));
-                continue;
-            }
-            Pending::Keyed(name) if !option.starts_with('-') => {
-                if keyed_secret(option) {
-                    withheld.push(format!("--{name} {}", env_assignment(option)));
-                } else {
-                    safe.push(format!("--{name}"));
-                    safe.push(redact_url_credentials(option));
-                }
-                continue;
-            }
-            Pending::Env(name) | Pending::Keyed(name) => safe.push(format!("--{name}")),
-            Pending::None | Pending::Secret => {}
-        }
-        let name = provenance_option_name(option).to_lowercase();
-        if provenance_env_names().contains(&name.as_str()) {
-            match option.split_once('=') {
-                Some((flag, value)) if value.contains('=') => {
-                    withheld.push(format!("{flag}={}", env_assignment(value)));
-                }
-                Some(_) => safe.push(redact_url_credentials(option)),
-                None => pending = Pending::Env(name),
-            }
-            continue;
-        }
-        if provenance_keyed_names().contains(&name.as_str()) {
-            match option.split_once('=') {
-                Some((flag, value)) if keyed_secret(value) => {
-                    withheld.push(format!("{flag}={}", env_assignment(value)));
-                }
-                Some(_) => safe.push(redact_url_credentials(option)),
-                None => pending = Pending::Keyed(name),
-            }
-            continue;
-        }
-        if let Some(target) = starlark_target(&name) {
-            let value_secret = option
-                .split_once('=')
-                .is_some_and(|(_, value)| embedded_secret(value));
-            if secret_key(target) || value_secret {
-                withheld.push(format!("--{}", provenance_option_name(option)));
-            } else {
-                safe.push(redact_url_credentials(option));
-            }
-            continue;
-        }
-        let secret = provenance_secret_names()
-            .iter()
-            .any(|secret| name == *secret || name.ends_with(&format!("_{secret}")));
-        if !secret {
-            if !option.starts_with("--") {
-                if embedded_secret(option) {
-                    withheld.push("(value)".to_owned());
-                } else {
-                    safe.push(redact_url_credentials(option));
-                }
-            } else if option
-                .split_once('=')
-                .is_some_and(|(_, value)| embedded_secret(value))
-            {
-                withheld.push(format!("--{}", provenance_option_name(option)));
-            } else {
-                safe.push(redact_url_credentials(option));
-            }
-            continue;
-        }
-        withheld.push(format!("--{}", provenance_option_name(option)));
-        if !option.contains('=') {
-            pending = Pending::Secret;
-        }
-    }
-    if let Pending::Env(name) | Pending::Keyed(name) = pending {
-        safe.push(format!("--{name}"));
-    }
-    (safe, withheld)
 }

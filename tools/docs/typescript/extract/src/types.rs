@@ -107,9 +107,9 @@ fn field<'input>(node: &'input Value, key: &str) -> Result<&'input Value, String
 
 #[derive(Clone, Copy, PartialEq)]
 enum Slot {
+    Intersection,
     Postfix,
     Union,
-    Intersection,
 }
 
 fn wrapped(node: &Value, slot: Slot) -> Result<String, String> {
@@ -153,11 +153,11 @@ fn joined(items: &[Value], separator: &str, slot: Slot) -> Result<String, String
 
 fn literal(node: &Value) -> Result<String, String> {
     match node.get("value") {
-        Some(Value::String(value)) => Ok(Value::String(value.clone()).to_string()),
-        Some(Value::Number(value)) => Ok(value.to_string()),
-        Some(Value::Bool(value)) => Ok(value.to_string()),
-        Some(Value::Null) | None => Ok("null".to_owned()),
-        Some(object @ Value::Object(_)) => {
+        Some(&Value::String(ref value)) => Ok(Value::String(value.clone()).to_string()),
+        Some(&Value::Number(ref value)) => Ok(value.to_string()),
+        Some(&Value::Bool(value)) => Ok(value.to_string()),
+        Some(&Value::Null) | None => Ok("null".to_owned()),
+        Some(object @ &Value::Object(_)) => {
             let sign = if object.get("negative").and_then(Value::as_bool) == Some(true) {
                 "-"
             } else {
@@ -165,7 +165,7 @@ fn literal(node: &Value) -> Result<String, String> {
             };
             Ok(format!("{sign}{}n", text(object, "value")))
         }
-        Some(Value::Array(_)) => Err("TypeDoc literal type holds an array".to_owned()),
+        Some(&Value::Array(_)) => Err("TypeDoc literal type holds an array".to_owned()),
     }
 }
 
@@ -259,7 +259,7 @@ fn reflection(declaration: &Value) -> Result<String, String> {
         }
         let parts = signatures
             .iter()
-            .map(|signature| Ok(format!("{{ {} }}", call_signature(signature)?)))
+            .map(|overload| Ok(format!("{{ {} }}", call_signature(overload)?)))
             .collect::<Result<Vec<_>, String>>()?;
         return Ok(parts.join(" & "));
     }

@@ -6,7 +6,7 @@ use crate::ColumnEncoding;
 use crate::ToolSeverity;
 
 const DIALECT: Dialect = Dialect {
-    tool: "flang",
+    bracket_rule: true,
     encoding: ColumnEncoding::Utf8,
     severity: |word| match word {
         "error" | "fatal error" => Some(Disposition::Report(ToolSeverity::Error)),
@@ -14,7 +14,7 @@ const DIALECT: Dialect = Dialect {
         "info" | "note" | "because" => Some(Disposition::Skip),
         _ => None,
     },
-    bracket_rule: true,
+    tool: "flang",
 };
 
 /// Parses flang.
@@ -96,7 +96,7 @@ mod tests {
         let dep = "fortran/b.f90:1:1: error: broken dependency\n";
         assert!(matches!(
             parse_flang(dep.as_bytes(), Some(1i32), &[FILE]),
-            Err(ParseError::UnknownFile { tool: _, path: _ })
+            Err(ParseError::UnknownFile { .. })
         ));
         assert!(parse_flang(&[0xff], Some(1i32), &[FILE]).err().is_some());
     }

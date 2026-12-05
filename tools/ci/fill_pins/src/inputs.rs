@@ -2,7 +2,9 @@
 
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::BTreeMap;
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
@@ -24,7 +26,7 @@ fn main() -> ExitCode {
 fn run(args: &[String]) -> Result<(), String> {
     let (drop, positional) = match args.split_first() {
         Some((flag, rest)) if flag == "--drop" => (true, rest),
-        _ => (false, args),
+        Some(_) | None => (false, args),
     };
     let Some((fixed, files)) = positional.split_first_chunk::<8>() else {
         return Err(USAGE.to_owned());

@@ -64,8 +64,8 @@ pub fn parse_trivy_image_config(
     }
     let report: serde_json::Value =
         serde_json::from_str(as_text(TOOL, stdout)?.trim()).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     let results = match report.get("Results") {
         None | Some(serde_json::Value::Null) => return Ok(Vec::new()),
@@ -131,8 +131,8 @@ mod tests {
         let actual = parse("{\"SchemaVersion\":2}").expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
         let passing = r#"{"Results":[{"Target":"/out/image","Misconfigurations":null}]}"#;
-        let actual = parse(passing).expect("parsed");
-        assert!(actual.is_empty(), "{actual:?}");
+        let passing_actual = parse(passing).expect("parsed");
+        assert!(passing_actual.is_empty(), "{passing_actual:?}");
     }
 
     #[test]

@@ -8,6 +8,8 @@
     )
 )]
 
+extern crate alloc;
+
 /// The `STOP_SIGNALS` constant.
 pub const STOP_SIGNALS: [i32; 3] = [2, 15, 1];
 
@@ -30,10 +32,13 @@ pub mod host;
 /// The `job` module.
 #[cfg(unix)]
 pub mod job;
+/// The `job_object` module.
 #[cfg(windows)]
 pub mod job_object;
+/// The `macos` module.
 #[cfg(target_os = "macos")]
 pub mod macos;
+/// The `nt` module.
 #[cfg(windows)]
 pub mod nt;
 /// The `process` module.
@@ -48,6 +53,7 @@ pub mod spawn;
 /// The `tty` module.
 #[cfg(unix)]
 pub mod tty;
+/// The `win32` module.
 #[cfg(windows)]
 pub mod win32;
 

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -32,10 +33,14 @@ import java.util.Optional;
 public final class ApiRecordWriter {
   /** One documented parameter. */
   public static final class Param {
+    /** The parameter name. */
     public final String name;
+    /** The erased type as written in the signature. */
     public final String type;
+    /** The parameter's doc, or empty. */
     public final String doc;
 
+    /** Creates a documented parameter. */
     public Param(final String name, final String type, final String doc) {
       this.name = name;
       this.type = type;
@@ -45,9 +50,12 @@ public final class ApiRecordWriter {
 
   /** The documented return value. */
   public static final class Returns {
+    /** The return type as written in the signature. */
     public final String type;
+    /** The return value's doc, or empty. */
     public final String doc;
 
+    /** Creates a documented return value. */
     public Returns(final String type, final String doc) {
       this.type = type;
       this.doc = doc;
@@ -58,19 +66,32 @@ public final class ApiRecordWriter {
    * One public symbol. {@code overload}, {@code returns} and {@code memberOf} are null when absent.
    */
   public static final class Symbol {
+    /** The qualified name. */
     public final String qualified;
+    /** The erased parameter types, or null. */
     public final List<String> overload;
+    /** The kind, such as class or method. */
     public final String kind;
+    /** The signature as written in the source. */
     public final String signature;
+    /** The Markdown doc. */
     public final String doc;
+    /** The documented parameters, or null. */
     public final List<Param> params;
+    /** The documented return value, or null. */
     public final Returns returns;
+    /** The source file path. */
     public final String file;
+    /** The one-based source line. */
     public final int line;
+    /** The qualified owner, or null. */
     public final String memberOf;
+    /** The supertypes this type implements. */
     public final List<String> implementsTypes;
+    /** The erased receiver type, or null. */
     public final String receiver;
 
+    /** Creates a symbol without a receiver. */
     public Symbol(
         final String qualified,
         final List<String> overload,
@@ -154,6 +175,23 @@ public final class ApiRecordWriter {
     }
   }
 
+  private static final Map<Character, String> NAMED_ESCAPES =
+      Map.of(
+          '"',
+          "\\\"",
+          '\\',
+          "\\\\",
+          '\n',
+          "\\n",
+          '\r',
+          "\\r",
+          '\t',
+          "\\t",
+          '\b',
+          "\\b",
+          '\f',
+          "\\f");
+
   private ApiRecordWriter() {}
 
   /** Renders one document with its symbols in a stable order. */
@@ -225,29 +263,10 @@ public final class ApiRecordWriter {
     out.append(",\"doc\":");
     quote(out, symbol.doc);
     if (symbol.params != null && !symbol.params.isEmpty()) {
-      out.append(",\"params\":[");
-      boolean first = true;
-      for (final Param param : symbol.params) {
-        if (!first) {
-          out.append(',');
-        }
-        first = false;
-        out.append("{\"name\":");
-        quote(out, param.name);
-        out.append(",\"type\":");
-        quote(out, param.type);
-        out.append(",\"doc\":");
-        quote(out, param.doc);
-        out.append('}');
-      }
-      out.append(']');
+      writeParams(out, symbol.params);
     }
     if (symbol.returns != null) {
-      out.append(",\"returns\":{\"type\":");
-      quote(out, symbol.returns.type);
-      out.append(",\"doc\":");
-      quote(out, symbol.returns.doc);
-      out.append('}');
+      writeReturns(out, symbol.returns);
     }
     out.append(",\"file\":");
     quote(out, symbol.file);
@@ -260,6 +279,33 @@ public final class ApiRecordWriter {
       out.append(",\"implements\":");
       strings(out, symbol.implementsTypes);
     }
+    out.append('}');
+  }
+
+  private static void writeParams(final StringBuilder out, final List<Param> params) {
+    out.append(",\"params\":[");
+    boolean first = true;
+    for (final Param param : params) {
+      if (!first) {
+        out.append(',');
+      }
+      first = false;
+      out.append("{\"name\":");
+      quote(out, param.name);
+      out.append(",\"type\":");
+      quote(out, param.type);
+      out.append(",\"doc\":");
+      quote(out, param.doc);
+      out.append('}');
+    }
+    out.append(']');
+  }
+
+  private static void writeReturns(final StringBuilder out, final Returns returns) {
+    out.append(",\"returns\":{\"type\":");
+    quote(out, returns.type);
+    out.append(",\"doc\":");
+    quote(out, returns.doc);
     out.append('}');
   }
 
@@ -278,20 +324,9 @@ public final class ApiRecordWriter {
     out.append('"');
     for (int index = 0; index < text.length(); index++) {
       final char ch = text.charAt(index);
-      if (ch == '"') {
-        out.append("\\\"");
-      } else if (ch == '\\') {
-        out.append("\\\\");
-      } else if (ch == '\n') {
-        out.append("\\n");
-      } else if (ch == '\r') {
-        out.append("\\r");
-      } else if (ch == '\t') {
-        out.append("\\t");
-      } else if (ch == '\b') {
-        out.append("\\b");
-      } else if (ch == '\f') {
-        out.append("\\f");
+      final String named = NAMED_ESCAPES.get(ch);
+      if (named != null) {
+        out.append(named);
       } else if (ch < 0x20 || ch == 0x7f || lone(text, index)) {
         out.append(String.format(Locale.ROOT, "\\u%04x", (int) ch));
       } else {

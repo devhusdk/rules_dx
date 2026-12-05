@@ -77,7 +77,7 @@ mod tests {
         let err = check_one_env(
             exe.to_str().unwrap(),
             "v9",
-            "--exact fake_tool --nocapture",
+            "--exact tests::fake_tool --nocapture",
             &[("DX_IDE_FAKE_TOOL", "1")],
         )
         .unwrap_err();

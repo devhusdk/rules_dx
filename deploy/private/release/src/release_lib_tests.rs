@@ -28,7 +28,7 @@ fn lock_entries_read_each_ecosystem() {
     assert_eq!(entries_second[0].set, "go");
     let err = lock_entries("cargo", "").expect_err("cargo is not a lock kind");
     assert!(
-        matches!(err, SbomError::LockKind { kind: _ }),
+        matches!(err, SbomError::LockKind { .. }),
         "got {err:?}"
     );
     assert_eq!(
@@ -64,7 +64,7 @@ fn write_artifact(dir: &Path, name: &str, data: &[u8]) -> PathBuf {
 fn basename_rejects_missing_name() {
     let err = basename(Path::new("/")).expect_err("root has no basename");
     assert!(
-        matches!(err, SbomError::Basename { path: _ }),
+        matches!(err, SbomError::Basename { .. }),
         "got {err:?}"
     );
     assert_eq!(err.to_string(), "path / has no UTF-8 basename");
@@ -296,7 +296,7 @@ fn write_helpers_round_trip_digests() {
     let err_second = write_spdx(&scratch.path().join("missing"), &spdx_out, "dx", "s")
         .expect_err("missing artifact");
     assert!(
-        matches!(err_second, SbomError::Hash { path: _, source: _ }),
+        matches!(err_second, SbomError::Hash { .. }),
         "got {err_second:?}"
     );
     assert!(
@@ -306,7 +306,7 @@ fn write_helpers_round_trip_digests() {
     let err_third =
         write_provenance(&scratch.path().join("missing"), &prov_out, "b").expect_err("bad builder");
     assert!(
-        matches!(err_third, SbomError::Builder { builder: _ }),
+        matches!(err_third, SbomError::Builder { .. }),
         "got {err_third:?}"
     );
     let err_fourth = write_provenance(
@@ -316,7 +316,7 @@ fn write_helpers_round_trip_digests() {
     )
     .expect_err("missing artifact");
     assert!(
-        matches!(err_fourth, SbomError::Hash { path: _, source: _ }),
+        matches!(err_fourth, SbomError::Hash { .. }),
         "got {err_fourth:?}"
     );
 }
@@ -336,7 +336,7 @@ fn bcr_dry_run_matches_shell() {
     assert!(ok.contains("would submit, submitting nothing"));
     let err = bcr_run("other", "0.0.0", &[], true).expect_err("other");
     assert!(
-        matches!(err, BcrError::InvalidModule { module: _ }),
+        matches!(err, BcrError::InvalidModule { .. }),
         "got {err:?}"
     );
     for version in ["0.0.0", "1.2.3"] {
@@ -358,7 +358,7 @@ fn bcr_run_rejects_other_names() {
     for module in ["rules_dxx", "rules_dx_", "rules_dx_rust", "other"] {
         let err = bcr_run(module, "0.0.0", &[], true).expect_err(module);
         assert!(
-            matches!(err, BcrError::InvalidModule { module: _ }),
+            matches!(err, BcrError::InvalidModule { .. }),
             "{module}: {err:?}"
         );
         assert!(
@@ -510,14 +510,14 @@ fn release_dry_run_matches_shell() {
 #[test]
 fn release_run_needs_a_valid_candidate_before_reading_git() {
     let error = release_run("v1.2.3", None, "1", false, git_unread).expect_err("no commit");
-    assert!(matches!(error, TagError::NoCommit { tag: _ }));
+    assert!(matches!(error, TagError::NoCommit { .. }));
     assert!(
         error.to_string().contains("needs the candidate commit"),
         "{error}"
     );
     let error_second =
         release_run("1.2.3", Some(SHA), "1", false, git_unread).expect_err("no v prefix");
-    assert!(matches!(error_second, TagError::NotVPrefixed { tag: _ }));
+    assert!(matches!(error_second, TagError::NotVPrefixed { .. }));
     assert!(
         error_second.to_string().contains("must be v<SemVer>"),
         "{error_second}"
@@ -526,7 +526,7 @@ fn release_run_needs_a_valid_candidate_before_reading_git() {
         release_run("v1.2", Some(SHA), "1", false, git_unread).expect_err("bad version");
     assert!(matches!(
         error_third,
-        TagError::Candidate(CandidateError::Bcr(BcrError::InvalidVersion { version: _ }))
+        TagError::Candidate(CandidateError::Bcr(BcrError::InvalidVersion { .. }))
     ));
     assert!(
         error_third
@@ -545,7 +545,7 @@ fn release_run_needs_a_valid_candidate_before_reading_git() {
         release_run("v1.2.3", Some(&upper), "1", false, git_unread).expect_err("upper");
     assert!(matches!(
         error_fifth,
-        TagError::Candidate(CandidateError::InvalidCommit { commit: _ })
+        TagError::Candidate(CandidateError::InvalidCommit { .. })
     ));
     assert!(
         error_fifth.to_string().contains("invalid commit"),
@@ -666,10 +666,7 @@ fn bcr_integrity_comes_from_the_archive_sha256() {
     );
     assert!(matches!(
         bcr_integrity_of_digest(""),
-        Err(BcrError::InvalidDigest {
-            digest: _,
-            source: _
-        })
+        Err(BcrError::InvalidDigest { .. })
     ));
     drop(bcr_integrity_of_digest("xyz").expect_err("expected an error"));
     drop(bcr_integrity_of_digest(&"0".repeat(63)).expect_err("expected an error"));
@@ -701,7 +698,7 @@ fn candidate_metadata_rejects_shape_versions_and_foreign_modules() {
     let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
     assert!(matches!(
         render_bcr_source_for_digest("other", "1.2.3", digest),
-        Err(BcrError::InvalidModule { module: _ })
+        Err(BcrError::InvalidModule { .. })
     ));
     assert!(matches!(
         render_bcr_source_for_digest("rules_dx", "0.0.0", digest),
@@ -723,11 +720,7 @@ fn candidate_source_rejects_a_swapped_archive_digest() {
     let error = bcr_candidate_error(&text, "rules_dx", "1.2.3-rc1", &zeros).expect_err("swapped");
     assert!(matches!(
         error,
-        BcrError::IntegrityMismatch {
-            digest: _,
-            want: _,
-            have: _
-        }
+        BcrError::IntegrityMismatch { .. }
     ));
     let error_second = error.to_string();
     assert!(
@@ -747,7 +740,7 @@ fn candidate_source_rejects_wrong_prefix_and_url() {
     let error = bcr_candidate_error(&text, "rules_dx", "1.2.4", digest).expect_err("wrong version");
     assert!(matches!(
         error,
-        BcrError::StripPrefixMismatch { want: _, have: _ }
+        BcrError::StripPrefixMismatch { .. }
     ));
     assert!(
         error.to_string().contains("strip_prefix mismatch"),
@@ -766,7 +759,7 @@ fn candidate_source_rejects_wrong_prefix_and_url() {
         bcr_candidate_error(&tampered, "rules_dx", "1.2.3-rc1", digest).expect_err("tampered");
     assert!(matches!(
         error_fourth,
-        BcrError::UrlMismatch { want: _, have: _ }
+        BcrError::UrlMismatch { .. }
     ));
     assert!(
         error_fourth.to_string().contains("url mismatch"),
@@ -798,10 +791,7 @@ fn interrupted_candidate_publication_fails_closed() {
         bcr_candidate_error(&text, "rules_dx", "1.2.3-rc1", "not-hex").expect_err("bad digest");
     assert!(matches!(
         error_sixth,
-        BcrError::InvalidDigest {
-            digest: _,
-            source: _
-        }
+        BcrError::InvalidDigest { .. }
     ));
     assert!(
         error_sixth.to_string().contains("invalid sha256 digest"),
@@ -841,7 +831,7 @@ fn write_candidate_source_round_trips_the_archive() {
     assert!(
         matches!(
             err_third,
-            BcrError::Io(PathIoError::Write { path: _, source: _ })
+            BcrError::Io(PathIoError::Write { .. })
         ),
         "got {err_third:?}"
     );
@@ -863,11 +853,7 @@ fn remote_tag_error_fails_closed_without_network_or_tag() {
         .expect_err("no network");
     assert!(matches!(
         error,
-        TagError::RemoteUnreadable {
-            tag: _,
-            remote: _,
-            source: _
-        }
+        TagError::RemoteUnreadable { .. }
     ));
     let error_second = error.to_string();
     assert!(
@@ -888,8 +874,8 @@ fn remote_tag_error_fails_closed_without_network_or_tag() {
     assert!(matches!(
         error_third,
         TagError::RemoteTag {
-            source: CandidateError::NoRemoteTag { tag: _ },
-            remote: _
+            source: CandidateError::NoRemoteTag { .. },
+            ..
         }
     ));
     let error_fourth = error_third.to_string();
@@ -907,12 +893,7 @@ fn remote_tag_error_rejects_a_tag_pointing_elsewhere() {
     let error = release_remote_error(&candidate, Ok(output)).expect_err("elsewhere");
     assert!(matches!(
         error,
-        TagError::RemoteMismatch {
-            tag: _,
-            sha: _,
-            commit: _,
-            remote: _
-        }
+        TagError::RemoteMismatch { .. }
     ));
     assert_eq!(
         error.to_string(),
@@ -962,10 +943,7 @@ fn release_errors_keep_their_sources() {
         .and_then(|source| source.downcast_ref::<GitError>());
     assert!(matches!(
         git,
-        Some(GitError::Exit {
-            command: _,
-            detail: _
-        })
+        Some(GitError::Exit { .. })
     ));
     let error_second = ReleaseError::Io {
         tool: "source_archive",
@@ -989,13 +967,13 @@ fn release_error_passes_ledger_and_publish_messages_through() {
     });
     assert!(matches!(
         error,
-        ReleaseError::Ledger(LedgerError::GhFailed { stderr: _ })
+        ReleaseError::Ledger(LedgerError::GhFailed { .. })
     ));
     assert_eq!(error.to_string(), "gh: release not found");
     let ledger = error
         .source()
         .and_then(|source| source.downcast_ref::<LedgerError>());
-    assert!(matches!(ledger, Some(LedgerError::GhFailed { stderr: _ })));
+    assert!(matches!(ledger, Some(LedgerError::GhFailed { .. })));
     let error_third = ReleaseError::from(PublishError::NoBcrLog);
     assert!(matches!(
         error_third,
@@ -1196,7 +1174,7 @@ fn provenance_builder_allowlist_rejects_forgeries() {
     provenance_builder_error(PROVENANCE_BUILDER_RELEASE).expect("expected success");
     let err = provenance_builder_error(FORGED_BUILDER_ID).expect_err("forged");
     assert!(
-        matches!(err, SbomError::Builder { builder: _ }),
+        matches!(err, SbomError::Builder { .. }),
         "got {err:?}"
     );
     assert_eq!(
@@ -1357,7 +1335,7 @@ fn notice_missing_text_fails_actionable() {
     let out = scratch.path().join("out.NOTICE");
     let err = write_notice(&manifest, &out, "//demo:root", &[], None).expect_err("missing");
     assert!(
-        matches!(err, NoticeError::Text(NoticeTextError::NoText { entry: _ })),
+        matches!(err, NoticeError::Text(NoticeTextError::NoText { .. })),
         "got {err:?}"
     );
     assert_eq!(
@@ -1492,7 +1470,7 @@ fn notice_text_map_fails_actionable() {
     let scratch = scratch_dir();
     let err = read_texts(&[PathBuf::from("/")]).expect_err("root has no basename");
     assert!(
-        matches!(err, NoticeError::TextName { path: _ }),
+        matches!(err, NoticeError::TextName { .. }),
         "got {err:?}"
     );
     assert_eq!(
@@ -1515,7 +1493,7 @@ fn notice_text_map_fails_actionable() {
     fs::write(&empty_words, "  \n").expect("empty words");
     let err_seventh = read_texts(slice::from_ref(&empty_words)).expect_err("empty words");
     assert!(
-        matches!(err_seventh, NoticeError::EmptyText { path: _ }),
+        matches!(err_seventh, NoticeError::EmptyText { .. }),
         "got {err_seventh:?}"
     );
     assert_eq!(
@@ -1550,7 +1528,7 @@ fn notice_text_map_fails_actionable() {
     )
     .expect_err("no matching input");
     assert!(
-        matches!(err_tenth, NoticeError::NoMatch { entry: _ }),
+        matches!(err_tenth, NoticeError::NoMatch { .. }),
         "got {err_tenth:?}"
     );
     assert_eq!(
@@ -1597,7 +1575,7 @@ fn notice_text_inputs_match_by_path_suffix() {
         assert!(
             matches!(
                 err_tenth_second,
-                NoticeError::Ambiguous { entry: _, paths: _ }
+                NoticeError::Ambiguous { .. }
             ),
             "got {err_tenth_second:?}"
         );
@@ -1641,7 +1619,7 @@ fn notice_text_suffix_match_is_component_wise() {
     assert_eq!(found("LICENSE"), vec!["x/a/LICENSE", "x/ba/LICENSE"]);
     assert_eq!(
         found("LICENSE".trim_start_matches('L')),
-        [] as [std::string::String; 0]
+        [] as [alloc::string::String; 0]
     );
     assert_eq!(found("NOTLICENSE"), vec!["y/NOTLICENSE"]);
     assert_eq!(
@@ -1724,7 +1702,7 @@ fn notice_verify_rejects_repeated_header() {
     assert_eq!(notice_header_count(&repeated, header), 2);
     let err = verify_notice_text(&repeated, &entries).expect_err("repeated header");
     assert!(
-        matches!(err, NoticeTextError::RepeatedHeader { header: _ }),
+        matches!(err, NoticeTextError::RepeatedHeader { .. }),
         "got {err:?}"
     );
     assert!(
@@ -1885,7 +1863,7 @@ fn verify_notice_text_binds_bodies_and_rejects_extras() {
     let headers_only = "NOTICE for //demo:root\n=== demo-lib-a 1.0.0 (MIT) [cargo] ===\n=== demo-lib-b 2.3.4 (Apache-2.0) [npm] ===\n";
     let err = verify_notice_text(headers_only, &entries).expect_err("headers only");
     assert!(
-        matches!(err, NoticeTextError::EmptyBody { entry: _ }),
+        matches!(err, NoticeTextError::EmptyBody { .. }),
         "got {err:?}"
     );
     assert_eq!(
@@ -1899,7 +1877,7 @@ fn verify_notice_text_binds_bodies_and_rejects_extras() {
     );
     let err_second = verify_notice_text(&changed, &entries).expect_err("one word");
     assert!(
-        matches!(err_second, NoticeTextError::BodyDigest { entry: _, got: _ }),
+        matches!(err_second, NoticeTextError::BodyDigest { .. }),
         "got {err_second:?}"
     );
     let err_fourth = err_second.to_string();
@@ -1912,7 +1890,7 @@ fn verify_notice_text_binds_bodies_and_rejects_extras() {
     let extra = format!("{text}=== other 1.0.0 (MIT) [cargo] ===\nSneaky.\n");
     let err_fifth = verify_notice_text(&extra, &entries).expect_err("extra section");
     assert!(
-        matches!(err_fifth, NoticeTextError::BodyDigest { entry: _, got: _ }),
+        matches!(err_fifth, NoticeTextError::BodyDigest { .. }),
         "got {err_fifth:?}"
     );
     assert!(
@@ -1983,7 +1961,7 @@ fn notice_verify_rejects_unbound_bundles() {
     assert!(
         matches!(
             err_second,
-            NoticeError::Text(NoticeTextError::NoText { entry: _ })
+            NoticeError::Text(NoticeTextError::NoText { .. })
         ),
         "got {err_second:?}"
     );
@@ -2004,7 +1982,7 @@ fn notice_verify_rejects_unbound_bundles() {
     .expect("manifest");
     let err_third = notice_verify_files(&notice, &manifest, &[]).expect_err("no matching input");
     assert!(
-        matches!(err_third, NoticeError::NoMatch { entry: _ }),
+        matches!(err_third, NoticeError::NoMatch { .. }),
         "got {err_third:?}"
     );
     assert!(
@@ -2018,7 +1996,7 @@ fn notice_verify_rejects_unbound_bundles() {
     assert!(
         matches!(
             err_fourth,
-            NoticeError::Text(NoticeTextError::MissingHeader { header: _ })
+            NoticeError::Text(NoticeTextError::MissingHeader { .. })
         ),
         "got {err_fourth:?}"
     );
@@ -2035,7 +2013,7 @@ fn notice_verify_rejects_unbound_bundles() {
     assert!(
         matches!(
             err_fifth,
-            NoticeError::Text(NoticeTextError::BodyDigest { entry: _, got: _ })
+            NoticeError::Text(NoticeTextError::BodyDigest { .. })
         ),
         "got {err_fifth:?}"
     );

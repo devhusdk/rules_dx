@@ -1,10 +1,12 @@
 //! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
 use core::error;
+use core::fmt;
 use documentation_ir::tool;
-use std::collections::BTreeMap;
-use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -26,20 +28,15 @@ const KEY_ITEM: &str = "ocaml.item";
 /// The `OcamlExtractError` enum.
 #[derive(Debug)]
 pub enum OcamlExtractError {
-    /// The `Io` variant.
-    Io(PathIoError),
-    /// The `Stat` variant.
-    Stat {
-        /// The `path` field.
-        path: PathBuf,
-        /// The `source` field.
-        source: io::Error,
-    },
+    /// The `InvalidIr` variant.
+    InvalidIr(documentation_ir::Error),
     /// The `InvalidPackage` variant.
     InvalidPackage {
         /// The `package` field.
         package: String,
     },
+    /// The `Io` variant.
+    Io(PathIoError),
     /// The `Malformed` variant.
     Malformed {
         /// The `key` field.
@@ -47,18 +44,23 @@ pub enum OcamlExtractError {
         /// The `source` field.
         source: serde_json::Error,
     },
-    /// The `NotBelowPackage` variant.
-    NotBelowPackage {
-        /// The `key` field.
-        key: String,
-    },
     /// The `NoPublicApi` variant.
     NoPublicApi {
         /// The `package` field.
         package: String,
     },
-    /// The `InvalidIr` variant.
-    InvalidIr(documentation_ir::Error),
+    /// The `NotBelowPackage` variant.
+    NotBelowPackage {
+        /// The `key` field.
+        key: String,
+    },
+    /// The `Stat` variant.
+    Stat {
+        /// The `path` field.
+        path: PathBuf,
+        /// The `source` field.
+        source: io::Error,
+    },
     /// The `Write` variant.
     Write(WriteShardError),
 }
@@ -66,37 +68,53 @@ pub enum OcamlExtractError {
 impl fmt::Display for OcamlExtractError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(error) => error.fmt(f),
-            Self::Stat { path, source } => write!(f, "cannot stat {}: {source}", path.display()),
-            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed { key, source } => {
+        match *self {
+            Self::Io(ref error) => error.fmt(f),
+            Self::Stat {
+                ref path,
+                ref source,
+            } => write!(f, "cannot stat {}: {source}", path.display()),
+            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
+            Self::Malformed {
+                ref key,
+                ref source,
+            } => {
                 write!(f, "odoc page '{key}' is malformed: {source}")
             }
-            Self::NotBelowPackage { key } => {
+            Self::NotBelowPackage { ref key } => {
                 write!(f, "odoc page '{key}' is not below a package directory")
             }
-            Self::NoPublicApi { package } => write!(
+            Self::NoPublicApi { ref package } => write!(
                 f,
                 "odoc output lists no public OCaml API of package '{package}'"
             ),
-            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(error) => error.fmt(f),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(ref error) => error.fmt(f),
         }
     }
 }
 
 impl error::Error for OcamlExtractError {
     #[inline]
+    fn cause(&self) -> Option<&dyn error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match self {
-            Self::Io(error) => Some(error),
-            Self::Stat { source, path: _ } => Some(source),
-            Self::Malformed { source, key: _ } => Some(source),
-            Self::Write(error) => Some(error),
-            Self::InvalidPackage { package: _ }
-            | Self::NotBelowPackage { key: _ }
-            | Self::NoPublicApi { package: _ }
+        match *self {
+            Self::Io(ref error) => Some(error),
+            Self::Stat { ref source, .. } => Some(source),
+            Self::Malformed { ref source, .. } => Some(source),
+            Self::Write(ref error) => Some(error),
+            Self::InvalidPackage { .. }
+            | Self::NotBelowPackage { .. }
+            | Self::NoPublicApi { .. }
             | Self::InvalidIr(_) => None,
         }
     }
@@ -175,10 +193,10 @@ fn collect(
 ) -> Result<(), OcamlExtractError> {
     let directory: PathBuf = root.join(relative);
     for entry in path_io::read_dir(&directory).map_err(OcamlExtractError::Io)? {
-        let Some(name) = entry.file_name() else {
+        let Some(file_name) = entry.file_name() else {
             continue;
         };
-        let name = name.to_string_lossy().into_owned();
+        let name = file_name.to_string_lossy().into_owned();
         let path = relative.join(&name);
         let kind = fs::symlink_metadata(&entry)
             .map_err(|source| OcamlExtractError::Stat {
@@ -287,7 +305,7 @@ fn walk<'input>(node: &'input Node, found: &mut Vec<&'input Node>) {
     if node.has_class("odoc-spec") {
         found.push(node);
     }
-    for child in &node.children {
+    for child in node.children() {
         walk(child, found);
     }
 }
@@ -298,7 +316,7 @@ fn items_of(content: &Node, parent: &str) -> Vec<Item> {
     let mut items = Vec::new();
     for spec in specs {
         let Some(head) = spec
-            .children
+            .children()
             .iter()
             .find(|ch| ch.has_class("spec") && ch.has_class("anchored"))
         else {
@@ -308,19 +326,19 @@ fn items_of(content: &Node, parent: &str) -> Vec<Item> {
             continue;
         };
         let doc = spec
-            .children
+            .children()
             .iter()
             .find(|ch| ch.has_class("spec-doc"))
             .map(markdown)
             .unwrap_or_default();
         items.push(Item {
-            path: format!("{parent}.{name}"),
-            name: name.to_owned(),
-            parent: Some(parent.to_owned()),
+            doc,
             kind: kind_of(label),
             label,
+            name: name.to_owned(),
+            parent: Some(parent.to_owned()),
+            path: format!("{parent}.{name}"),
             signature: text(head, &["def-doc", "anchor"]),
-            doc,
         });
     }
     items
@@ -356,8 +374,26 @@ pub fn convert(
             package: package.to_owned(),
         });
     }
+    let items = items_from_pages(pages)?;
+    let mut symbols = symbols_of(&items, package, config);
+    if symbols.is_empty() {
+        return Err(OcamlExtractError::NoPublicApi {
+            package: package.to_owned(),
+        });
+    }
+    symbols.sort_by(|left_value, second| left_value.id.cmp(&second.id));
+    let shard = DocIr {
+        language: LANGUAGE.to_owned(),
+        package: package.to_owned(),
+        symbols,
+    };
+    documentation_ir::validate_shard(&shard).map_err(OcamlExtractError::InvalidIr)?;
+    Ok(shard)
+}
+
+fn items_from_pages(pages: &[(String, String)]) -> Result<Vec<Item>, OcamlExtractError> {
     let mut items: Vec<Item> = Vec::new();
-    for (key, json) in pages {
+    for &(ref key, ref json) in pages {
         let root: Value =
             serde_json::from_str(json).map_err(|source| OcamlExtractError::Malformed {
                 key: key.clone(),
@@ -378,28 +414,32 @@ pub fn convert(
         let name = names.last().cloned().unwrap_or_default();
         let preamble = html::parse(&field("preamble"));
         items.push(Item {
-            path: path.clone(),
-            name: name.clone(),
-            parent,
+            doc: markdown(&Node::root(preamble)),
             kind: kind_of(label),
             label,
+            name: name.clone(),
+            parent,
+            path: path.clone(),
             signature: format!("{} {name}", keyword(label)),
-            doc: markdown(&Node::root(preamble)),
         });
         let content = Node::root(html::parse(&field("content")));
         items.extend(items_of(&content, &path));
     }
-    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
-    for item in &items {
-        *seen.entry(item.path.clone()).or_default() += 1;
-    }
     items.sort_by(|left_value, second| {
         (&left_value.path, left_value.label).cmp(&(&second.path, second.label))
     });
+    Ok(items)
+}
+
+fn symbols_of(items: &[Item], package: &str, config: &str) -> Vec<Symbol> {
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    for item in items {
+        *seen.entry(item.path.clone()).or_default() += 1;
+    }
     let mut used: BTreeMap<String, usize> = BTreeMap::new();
     let prefix = format!("{LANGUAGE}:{package}:");
     let mut symbols = Vec::new();
-    for item in &items {
+    for item in items {
         let first = used.entry(item.path.clone()).or_default();
         let ambiguous = seen.get(&item.path).copied().unwrap_or(0) > 1;
         let path = if ambiguous && *first > 0 {
@@ -429,29 +469,17 @@ pub fn convert(
         };
         symbols.push(Symbol {
             id: format!("{prefix}{}", qualified(&path)),
-            kind: item.kind as i32,
+            kind: i32::from(item.kind),
             signature_text: signature,
             doc_markdown: doc,
-            visibility: Visibility::Public as i32,
+            visibility: i32::from(Visibility::Public),
             relations,
             extensions,
             display_name: item.name.clone(),
             ..Symbol::default()
         });
     }
-    if symbols.is_empty() {
-        return Err(OcamlExtractError::NoPublicApi {
-            package: package.to_owned(),
-        });
-    }
-    symbols.sort_by(|left_value, second| left_value.id.cmp(&second.id));
-    let shard = DocIr {
-        language: LANGUAGE.to_owned(),
-        package: package.to_owned(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(OcamlExtractError::InvalidIr)?;
-    Ok(shard)
+    symbols
 }
 
 #[cfg(test)]

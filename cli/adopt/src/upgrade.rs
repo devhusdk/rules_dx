@@ -70,7 +70,8 @@ pub fn base_changes(
             );
             if change == "changed"
                 && let Some(tool_config) = found
-                && let Some(report) = rule_report_for(tool_config, &old[path], &new[path])
+                && let (Some(before), Some(after)) = (old.get(path), new.get(path))
+                && let Some(report) = rule_report_for(tool_config, before, after)
             {
                 return report;
             }

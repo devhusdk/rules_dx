@@ -49,7 +49,8 @@ impl RealBackend {
         let delegated = !tool.upstream_diagnostics.is_empty();
         let mut findings = Vec::new();
         let mut owned: Vec<(String, String, Vec<Document>)> = Vec::new();
-        for (workspace, absolute) in &staged.pairs {
+        for pair in &staged.pairs {
+            let (workspace, absolute) = (&pair.0, &pair.1);
             let bytes = std::fs::read(absolute)
                 .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
             let checked = kubernetes_preflight::check_file(workspace, &bytes);
@@ -70,10 +71,10 @@ impl RealBackend {
         if delegated {
             let targets: Vec<KubeconformTarget<'_>> = owned
                 .iter()
-                .map(|(workspace, absolute, documents)| KubeconformTarget {
-                    reported: workspace,
-                    file: absolute,
-                    documents,
+                .map(|entry| KubeconformTarget {
+                    reported: &entry.0,
+                    file: &entry.1,
+                    documents: &entry.2,
                 })
                 .collect();
             for path in &tool.upstream_diagnostics {
@@ -97,12 +98,11 @@ impl RealBackend {
     pub(super) fn validate_documents(
         &self,
         tool_id: &str,
-        kubeconform: &RealTool,
+        tool: &RealTool,
         scratch: &Scratch,
         config_path: &Path,
         owned: &[(String, String, Vec<Document>)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        let tool = kubeconform;
         let config_bytes = std::fs::read(config_path)
             .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
         let config = commands::kubeconform_config(config_path, &config_bytes)
@@ -113,8 +113,8 @@ impl RealBackend {
         std::fs::create_dir_all(&docs_dir)
             .map_err(|err| execution(tool_id, format!("scratch docs: {err}")))?;
         let mut written: Vec<(String, usize, usize)> = Vec::new();
-        for (index, (_, _, documents)) in owned.iter().enumerate() {
-            for (at, document) in documents.iter().enumerate() {
+        for (index, entry) in owned.iter().enumerate() {
+            for (at, document) in entry.2.iter().enumerate() {
                 let path: PathBuf = docs_dir.join(format!("{}.yaml", written.len()));
                 std::fs::write(&path, &document.text)
                     .map_err(|err| execution(tool_id, format!("write document: {err}")))?;
@@ -126,19 +126,19 @@ impl RealBackend {
         }
         let targets: Vec<KubeconformTarget<'_>> = written
             .iter()
-            .filter_map(|(reported, index, at)| {
-                let (_, absolute, documents) = owned.get(*index)?;
-                let document = documents.get(*at)?;
+            .filter_map(|entry| {
+                let owned_entry = owned.get(entry.1)?;
+                let document = owned_entry.2.get(entry.2)?;
                 Some(KubeconformTarget {
-                    reported,
-                    file: absolute,
+                    reported: &entry.0,
+                    file: &owned_entry.1,
                     documents: core::slice::from_ref(document),
                 })
             })
             .collect();
         let refs: Vec<&Path> = written
             .iter()
-            .map(|(reported, _, _)| Path::new(reported.as_str()))
+            .map(|entry| Path::new(entry.0.as_str()))
             .collect();
         let invocation = commands::kubeconform_check(&tool.binary, &config, &refs)
             .map_err(|err| execution(tool_id, err))?;

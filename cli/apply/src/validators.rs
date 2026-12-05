@@ -161,17 +161,17 @@ mod tests {
 
     fn update(path: &str, content: &str) -> FileOperation {
         FileOperation {
-            path: path.to_owned(),
-            original_sha256: Some(sha256_hex(b"old\n")),
             content: content.to_owned(),
+            original_sha256: Some(sha256_hex(b"old\n")),
+            path: path.to_owned(),
         }
     }
 
     fn create(path: &str, content: &str) -> FileOperation {
         FileOperation {
-            path: path.to_owned(),
-            original_sha256: None,
             content: content.to_owned(),
+            original_sha256: None,
+            path: path.to_owned(),
         }
     }
 

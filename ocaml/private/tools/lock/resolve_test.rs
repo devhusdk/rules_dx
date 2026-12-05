@@ -80,8 +80,8 @@ url {
         run(
             &Opam::spec(hub),
             &Args {
-                dir: dir.to_owned(),
                 check: false,
+                dir: dir.to_owned(),
                 upgrade: Vec::new(),
             },
             &Opam::new(REPOSITORY, files),

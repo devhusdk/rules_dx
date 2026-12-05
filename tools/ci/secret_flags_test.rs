@@ -202,8 +202,8 @@ mod tests {
             ];
             for (runner, code, output) in run_scans(dir.path(), &env) {
                 assert_eq!(code, 1i32, "{runner} {name}: {output}");
-                if let Some(expected) = expected {
-                    assert!(output.contains(expected), "{runner} {name}: {output}");
+                if let Some(text) = expected {
+                    assert!(output.contains(text), "{runner} {name}: {output}");
                 }
                 assert_no_secret_printed(name, &output);
             }

@@ -43,16 +43,16 @@ pub fn parse_dialyzer(
             open = false;
             if unknown.is_none()
                 && let Some((file, row, column, message)) = header(line)
-                && let Some(file) = resolve(&owned, file)
+                && let Some(owned_file) = resolve(&owned, file)
             {
                 open = true;
-                findings.push(located_finding(file, row, column, message));
+                findings.push(located_finding(owned_file, row, column, message));
             }
             continue;
         }
         if let Some(rule) = unknown {
             if let Some((name, file, row, column)) = reference(line.trim())
-                && let Some(file) = resolve(&owned, file)
+                && let Some(owned_file) = resolve(&owned, file)
             {
                 let what = if rule == "unknown_type" {
                     "type"
@@ -61,7 +61,7 @@ pub fn parse_dialyzer(
                 };
                 findings.push(finding(
                     TOOL,
-                    file,
+                    owned_file,
                     rule.to_owned(),
                     format!("Unknown {what} {name}"),
                     ToolSeverity::Warning,
@@ -133,20 +133,20 @@ fn header(line: &str) -> Option<(&str, u64, u64, &str)> {
     if file.is_empty() || file.contains(char::is_whitespace) {
         return None;
     }
-    let (row, rest) = rest.split_once(':')?;
-    let row: u64 = row.parse().ok()?;
-    if let Some((column, message)) = rest.split_once(": ")
-        && let Ok(column) = column.parse::<u64>()
+    let (row_text, after_row) = rest.split_once(':')?;
+    let row: u64 = row_text.parse().ok()?;
+    if let Some((column_text, message)) = after_row.split_once(": ")
+        && let Ok(column) = column_text.parse::<u64>()
     {
         return Some((file, row, column.max(1), message.trim()));
     }
-    let message = rest.strip_prefix(' ')?;
+    let message = after_row.strip_prefix(' ')?;
     Some((file, row, 1, message.trim()))
 }
 
 fn reference(line: &str) -> Option<(&str, &str, u64, u64)> {
-    let (name, place) = line.split_once(" (")?;
-    let place = place.strip_suffix(')')?;
+    let (name, inside) = line.split_once(" (")?;
+    let place = inside.strip_suffix(')')?;
     let mut parts = place.rsplitn(3, ':');
     let last = parts.next()?.parse::<u64>().ok()?;
     let middle = parts.next()?;

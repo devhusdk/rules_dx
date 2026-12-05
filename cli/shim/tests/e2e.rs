@@ -322,12 +322,12 @@ fn dx_version_env_still_uses_the_sidecar() {
         .expect("run");
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(fixture.server.hits() >= 2);
-    let output = fixture
+    let where_output = fixture
         .command(fixture.workspace.path(), &["shim", "where"])
         .env("DX_VERSION", VERSION)
         .output()
         .expect("run");
-    assert!(stdout(&output).contains("source: DX_VERSION\n"));
+    assert!(stdout(&where_output).contains("source: DX_VERSION\n"));
 }
 
 #[test]
@@ -374,7 +374,7 @@ fn checksum_mismatch_exits_1_and_runs_nothing() {
 #[test]
 fn concurrent_first_runs_share_one_download() {
     let fixture = Fixture::new();
-    let children: Vec<_> = (0..4)
+    let children: Vec<_> = (0_usize..4)
         .map(|i| {
             fixture
                 .command(fixture.workspace.path(), &["exit", &i.to_string()])

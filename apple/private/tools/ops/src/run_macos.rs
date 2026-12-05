@@ -64,8 +64,8 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
             read.stderr.trim()
         )));
     }
-    let binary = app.join("Contents/MacOS").join(executable);
-    let binary = binary.to_string_lossy().into_owned();
-    let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
-    Ok(exit_code(tools.run_program(&binary, &rest)))
+    let binary_path = app.join("Contents/MacOS").join(executable);
+    let binary = binary_path.to_string_lossy().into_owned();
+    let forwarded: Vec<&str> = rest.iter().map(String::as_str).collect();
+    Ok(exit_code(tools.run_program(&binary, &forwarded)))
 }

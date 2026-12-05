@@ -212,21 +212,7 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
         invocation.command.name()
     );
     if invocation.here {
-        let Env {
-            out,
-            err,
-            workspace: _,
-            runner: _,
-            query_runner: _,
-            temp_dir: _,
-            pid: _,
-            nonce: _,
-            ci: _,
-            audit_today: _,
-            actions: _,
-            proc_root: _,
-            edit_commit_json: _,
-        } = env;
+        let Env { out, err, .. } = env;
         return common::pre_exec(
             invocation.output,
             out,
@@ -236,52 +222,24 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
     }
     let busy = match hold_slot(invocation.command, env.workspace, POOL_LOCK_WAIT) {
         Some(Err(refusal)) => {
-            let Env {
-                out,
-                err,
-                workspace: _,
-                runner: _,
-                query_runner: _,
-                temp_dir: _,
-                pid: _,
-                nonce: _,
-                ci: _,
-                audit_today: _,
-                actions: _,
-                proc_root: _,
-                edit_commit_json: _,
-            } = env;
+            let Env { out, err, .. } = env;
             return common::refusal_dx_error(invocation.output, out, err, &refusal);
         }
         held => held.and_then(Result::ok).map(SharedLease::into_file),
     };
     if let Some(refusal) = lease_refusal(invocation, env.workspace) {
-        let Env {
-            out,
-            err,
-            workspace: _,
-            runner: _,
-            query_runner: _,
-            temp_dir: _,
-            pid: _,
-            nonce: _,
-            ci: _,
-            audit_today: _,
-            actions: _,
-            proc_root: _,
-            edit_commit_json: _,
-        } = env;
+        let Env { out, err, .. } = env;
         return common::refusal(invocation.output, out, err, &refusal);
     }
     let holding = busy
         .as_ref()
         .map(|file| Holding::new(env.runner, vec![file]));
-    match &holding {
-        Some(holding) => dispatch_command(
+    match holding.as_ref() {
+        Some(guard) => dispatch_command(
             invocation,
             Env {
                 workspace: env.workspace,
-                runner: holding,
+                runner: guard,
                 query_runner: env.query_runner,
                 temp_dir: env.temp_dir,
                 pid: env.pid,
@@ -330,25 +288,25 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
         proc_root,
         edit_commit_json,
     } = env;
-    let code = adopt::execute_adoption(
+    let adopt_code = adopt::execute_adoption(
         invocation,
         AdoptEnv {
-            workspace,
-            runner,
-            query_runner: Some(query_runner),
-            out: &mut *out,
             err: &mut *err,
+            out: &mut *out,
+            query_runner: Some(query_runner),
+            runner,
+            workspace,
         },
     );
-    if code != 0 {
-        return code;
+    if adopt_code != 0 {
+        return adopt_code;
     }
     let dir = invocation.targets.first().map_or("", String::as_str);
     let root = workspace.join(dir);
     let mut generate = invocation.clone();
     generate.command = Command::Generate;
     generate.targets = Vec::new();
-    let code = generate::execute_generate(
+    let generate_code = generate::execute_generate(
         &generate,
         Env {
             workspace: &root,
@@ -366,8 +324,8 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
             edit_commit_json,
         },
     );
-    if code != 0 {
-        return code;
+    if generate_code != 0 {
+        return generate_code;
     }
     match dx_generate::sync(&root, Mode::Full, &mut dx_adopt::detected_families) {
         Ok(_) => 0,
@@ -400,23 +358,16 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
                 query_runner,
                 out,
                 err,
-                temp_dir: _,
-                pid: _,
-                nonce: _,
-                ci: _,
-                audit_today: _,
-                actions: _,
-                proc_root: _,
-                edit_commit_json: _,
+                ..
             } = env;
             adopt::execute_adoption(
                 invocation,
                 AdoptEnv {
-                    workspace,
-                    runner,
-                    query_runner: Some(query_runner),
-                    out,
                     err,
+                    out,
+                    query_runner: Some(query_runner),
+                    runner,
+                    workspace,
                 },
             )
         }
@@ -471,9 +422,9 @@ mod tests {
             let mut sink = Sink::new(Fault::FlushFails(ErrorKind::BrokenPipe), 0);
             let code = harness.run_streams(&inv, &runner, &mut sink, &mut Vec::new());
             assert_eq!(code, 141, "{words:?}");
-            let mut sink = Sink::new(Fault::None, 0);
-            let code = harness.run_streams(&inv, &runner, &mut sink, &mut Vec::new());
-            assert_eq!(code, 0, "{words:?}");
+            let mut ok_sink = Sink::new(Fault::None, 0);
+            let ok_code = harness.run_streams(&inv, &runner, &mut ok_sink, &mut Vec::new());
+            assert_eq!(ok_code, 0, "{words:?}");
         }
     }
 
@@ -529,8 +480,8 @@ mod tests {
         Command::Fuzz,
     ];
 
-    fn bazel_build_argvs(words: &[&str], agent: bool, output: &str) -> Vec<Vec<String>> {
-        let mut words = words.to_vec();
+    fn bazel_build_argvs(base: &[&str], agent: bool, output: &str) -> Vec<Vec<String>> {
+        let mut words = base.to_vec();
         let at = words
             .iter()
             .position(|word| *word == "--")
@@ -586,12 +537,12 @@ mod tests {
                 }
             }
             if command == Command::Run {
-                let argv = argvs
+                let app = argvs
                     .iter()
                     .find(|argv| argv.iter().any(|arg| arg == "--"))
                     .expect("app args");
-                let end = argv.iter().position(|arg| arg == "--").expect("app args");
-                assert_eq!(argv[end + 1..], ["--app-flag".to_owned()], "{argv:?}");
+                let end = app.iter().position(|arg| arg == "--").expect("app args");
+                assert_eq!(app[end + 1..], ["--app-flag".to_owned()], "{app:?}");
                 for argv in &argvs {
                     let position = |word: &str| argv.iter().position(|arg| arg == word);
                     let jobs = position("--jobs=4").expect("user option");
@@ -617,7 +568,7 @@ mod tests {
         for meta in COMMANDS.iter().filter(|meta| meta.command.supports_json()) {
             let listed = QUIET_ROWS
                 .iter()
-                .any(|(command, _)| *command == meta.command)
+                .any(|&(command, _)| command == meta.command)
                 || NO_BAZEL_BUILD.contains(&meta.command);
             assert!(listed, "{} supports JSON but is not classified", meta.name);
         }
@@ -715,9 +666,9 @@ mod tests {
 
     fn who(session: Option<&str>) -> Who {
         Who {
-            session: session.map(str::to_owned),
             agent: None,
             pid: 99,
+            session: session.map(str::to_owned),
         }
     }
 
@@ -735,9 +686,9 @@ mod tests {
 
     fn agent_who(session: &str, agent: &str) -> Who {
         Who {
-            session: Some(session.to_owned()),
             agent: Some(agent.to_owned()),
             pid: 99,
+            session: Some(session.to_owned()),
         }
     }
 
@@ -819,7 +770,7 @@ mod tests {
     #[test]
     fn affected_state_errors_print_one_line_and_no_usage() {
         let harness = Harness::new("exec-affected-state");
-        for _ in 0..5 {
+        for _ in 0_i32..5_i32 {
             harness.query.outputs.borrow_mut().push(QueryResult {
                 code: Some(1),
                 stdout: Vec::new(),

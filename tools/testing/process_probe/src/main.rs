@@ -130,6 +130,11 @@ const SWITCH_FLAGS: &[&str] = &[
 #[cfg(unix)]
 static SIGINT_LOG: AtomicI32 = AtomicI32::new(-1);
 
+struct Failure {
+    code: i32,
+    message: String,
+}
+
 #[expect(
     clippy::struct_excessive_bools,
     reason = "one field per command-line switch"
@@ -168,11 +173,6 @@ struct Plan {
     stderr_text: Vec<u8>,
     stdout_bytes: usize,
     stdout_text: Vec<u8>,
-}
-
-struct Failure {
-    code: i32,
-    message: String,
 }
 
 fn count<T>(value: &str, flag: &str) -> Result<T, String>
@@ -426,7 +426,7 @@ fn own_group(command: &mut Command) -> &mut Command {
 
 #[cfg(windows)]
 fn own_group(command: &mut Command) -> &mut Command {
-    use std::os::windows::process::CommandExt;
+    use std::os::windows::process::CommandExt as _;
     const DETACHED_PROCESS: u32 = 0x8;
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x200;
     command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)

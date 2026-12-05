@@ -1,8 +1,10 @@
+extern crate alloc;
+
 mod fake;
 
+use alloc::rc::Rc;
 use core::cell::Cell;
 use std::path::PathBuf;
-use std::rc::Rc;
 
 use dx_apple_ops::test_sim::{create, delete, owner};
 use dx_apple_ops::xcode::Tools;

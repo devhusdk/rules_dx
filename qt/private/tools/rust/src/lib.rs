@@ -157,8 +157,8 @@ fn generate(path: &str, include_dir: Option<&str>) -> Result<Generated, String> 
     let code = cxx_gen::generate_header_and_cc(tokens, &cxx_gen::Opt::default())
         .map_err(|error| format!("{path}: {error}"))?;
     Ok(Generated {
-        qobject,
         header: code.header,
+        qobject,
         source: code.implementation,
     })
 }

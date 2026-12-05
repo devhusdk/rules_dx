@@ -50,8 +50,8 @@ pub fn parse_actionlint(
     let report = as_text(TOOL, stdout)?.trim();
     let entries: Vec<serde_json::Value> = serde_json::from_str::<Option<Vec<_>>>(report)
         .map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: format!("stdout must be one JSON array ({err})"),
+            tool: TOOL,
         })?
         .unwrap_or_default();
     let mut findings = Vec::with_capacity(entries.len());
@@ -96,12 +96,12 @@ mod tests {
 
     #[test]
     fn actionlint_clean_run_is_clean() {
-        let actual =
+        let from_null =
             parse_actionlint(b"null", b"", Some(0i32), &[FILE], Path::new("")).expect("parsed");
-        assert!(actual.is_empty(), "{actual:?}");
-        let actual =
+        assert!(from_null.is_empty(), "{from_null:?}");
+        let from_empty =
             parse_actionlint(b"[]\n", b"", Some(0i32), &[FILE], Path::new("")).expect("parsed");
-        assert!(actual.is_empty(), "{actual:?}");
+        assert!(from_empty.is_empty(), "{from_empty:?}");
     }
 
     #[test]
@@ -162,7 +162,7 @@ mod tests {
         )
         .expect_err("unknown file");
         assert!(
-            matches!(err, ParseError::UnknownFile { tool: _, path: _ }),
+            matches!(err, ParseError::UnknownFile { .. }),
             "{err}"
         );
     }

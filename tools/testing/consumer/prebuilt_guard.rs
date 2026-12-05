@@ -97,8 +97,8 @@ impl BundleTool {
 #[inline]
 pub fn allowlist(text: &str) -> Result<Allowlist, String> {
     let mut list = Allowlist::default();
-    for (number, line) in text.lines().enumerate() {
-        let line = line.trim();
+    for (number, raw) in text.lines().enumerate() {
+        let line = raw.trim();
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
@@ -147,8 +147,8 @@ pub fn bundle_tools(text: &str) -> Result<Vec<BundleTool>, String> {
         .map(
             |line| match line.split_whitespace().collect::<Vec<_>>()[..] {
                 [name, launcher] => Ok(BundleTool {
-                    name: name.to_owned(),
                     launcher: launcher.to_owned(),
+                    name: name.to_owned(),
                 }),
                 _ => Err(format!("want `<name> <launcher>`: {line}")),
             },
@@ -249,6 +249,7 @@ pub fn drop_jar_launchers(
 
 /// Drop rule set repos.
 #[inline]
+#[must_use]
 pub fn drop_rule_set_repos(
     found: &mut BTreeMap<String, BTreeSet<String>>,
     repos: &BTreeSet<String>,
@@ -268,6 +269,7 @@ pub fn drop_rule_set_repos(
 
 /// Foreign docs labels.
 #[inline]
+#[must_use]
 pub fn foreign_docs_labels(cquery: &str, fragments: &[&str]) -> Vec<String> {
     cquery
         .lines()
@@ -359,6 +361,7 @@ pub fn release_platform(key: &str) -> Option<(&str, &str)> {
 
 /// Resolver roots.
 #[inline]
+#[must_use]
 pub fn resolver_roots(langs: &[&str]) -> Vec<String> {
     let roots: BTreeSet<String> = langs
         .iter()
@@ -420,11 +423,11 @@ pub fn stub_bundle(tool: &BundleTool, windows: bool) -> IoResult<Vec<u8>> {
 #[inline]
 #[must_use]
 pub fn stub_url(path: &Path) -> String {
-    let path = path.to_string_lossy().replace('\\', "/");
-    if path.starts_with('/') {
-        format!("file://{path}")
+    let text = path.to_string_lossy().replace('\\', "/");
+    if text.starts_with('/') {
+        format!("file://{text}")
     } else {
-        format!("file:///{path}")
+        format!("file:///{text}")
     }
 }
 
@@ -659,12 +662,12 @@ mod tests {
             tools,
             [
                 BundleTool {
-                    name: "ansible_lint_tool".to_owned(),
                     launcher: "ansible_lint".to_owned(),
+                    name: "ansible_lint_tool".to_owned(),
                 },
                 BundleTool {
-                    name: "yamllint".to_owned(),
                     launcher: "yamllint".to_owned(),
+                    name: "yamllint".to_owned(),
                 },
             ]
         );
@@ -985,9 +988,9 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
         assert!(bzl.contains("[str(_PLATFORMS.same_package_label(key))]"));
         assert!(bzl.contains("\"deps\": attr.label_list(cfg = _platforms, allow_files = True)"));
         let roots = [TargetRoot {
-            tool: "runtime".to_owned(),
             keys: vec!["linux_x86_64".to_owned(), "windows_arm64".to_owned()],
             targets: vec!["@@rules_dx++dx_prebuilt+dx_prebuilt//:runtime".to_owned()],
+            tool: "runtime".to_owned(),
         }];
         let build = target_guard_build(&roots);
         assert!(build.starts_with("load(\":defs.bzl\", \"target_root\")\n"));

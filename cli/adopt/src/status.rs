@@ -180,21 +180,21 @@ fn on_path(names: &[&str], path: Option<OsString>) -> Option<String> {
 
 pub(crate) fn old_pin_note(pin: &str) -> Option<String> {
     let preset = PRESET_BAZEL_VERSION;
-    let pin = pin.trim();
-    let (fork, release) = pin
+    let trimmed = pin.trim();
+    let (fork, release) = trimmed
         .strip_prefix("devhusdk/")
-        .map_or((false, pin), |release| (true, release));
+        .map_or((false, trimmed), |release| (true, release));
     let base = release.split('-').next().unwrap_or(release);
     let (pinned, target) = (Version::parse(base).ok()?, Version::parse(preset).ok()?);
     if pinned < target {
         return Some(format!(
-            "bazel {pin} is older than {preset}, which the dx preset targets; raise .bazelversion"
+            "bazel {trimmed} is older than {preset}, which the dx preset targets; raise .bazelversion"
         ));
     }
     let patched = PRESET_BAZEL_PIN;
     (!fork).then(|| {
         format!(
-            "bazel {pin} is not the patched Bazel the dx preset needs; set .bazelversion to {patched}"
+            "bazel {trimmed} is not the patched Bazel the dx preset needs; set .bazelversion to {patched}"
         )
     })
 }
@@ -259,7 +259,7 @@ fn module_check(root: &Path) -> StatusCheck {
     }
     let dependency = match read_module_dependency(root) {
         Ok(dependency) => dependency,
-        Err(error @ AdoptError::LoadModuleFile { detail: _ }) => {
+        Err(error @ AdoptError::LoadModuleFile { .. }) => {
             return check(
                 "module",
                 "error",
@@ -276,7 +276,7 @@ fn module_check(root: &Path) -> StatusCheck {
             );
         }
     };
-    if let Some((name, version)) = dependency.workspace_module.as_ref()
+    if let Some(&(ref name, ref version)) = dependency.workspace_module.as_ref()
         && name == "rules_dx"
     {
         return check(
@@ -633,7 +633,7 @@ fn ide_check(root: &Path) -> Option<StatusCheck> {
     }
     let names: Vec<String> = failed
         .iter()
-        .map(|(name, error)| format!("{name}: {error}"))
+        .map(|&(ref name, ref error)| format!("{name}: {error}"))
         .collect();
     Some(check(
         "ide",

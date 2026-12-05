@@ -31,9 +31,9 @@ pub fn outdated(
             .and_then(|body| newest(&body, prereleases))?;
         Ok(Some(Latest {
             prerelease: latest.contains('-'),
-            version: latest,
             published: None,
             repo: None,
+            version: latest,
         }))
     })
 }

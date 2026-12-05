@@ -7,8 +7,8 @@ use std::fs;
 
 fn settings() -> Settings {
     Settings {
-        package: "Demo".to_owned(),
         config: String::new(),
+        package: "Demo".to_owned(),
     }
 }
 
@@ -248,7 +248,7 @@ fn exports_reject_undefined_name() {
     );
     assert!(matches!(
         error(&api(vec![func])),
-        PowershellExtractError::UndefinedExport { rel: _, pattern: _ }
+        PowershellExtractError::UndefinedExport { .. }
     ));
 }
 
@@ -281,7 +281,7 @@ fn rejects_dynamic_export() {
     );
     assert!(matches!(
         error(&api(vec![func])),
-        PowershellExtractError::DynamicExport { rel: _ }
+        PowershellExtractError::DynamicExport { .. }
     ));
 }
 
@@ -325,7 +325,7 @@ fn rejects_unknown_schema() {
     assert!(matches!(error(&extra), PowershellExtractError::ApiShape(_)));
     assert!(matches!(
         error(&value),
-        PowershellExtractError::UnsupportedSchema { schema: _ }
+        PowershellExtractError::UnsupportedSchema { .. }
     ));
     assert_eq!(message(&json!({"files": []})), "API JSON has no schema");
     assert!(matches!(
@@ -379,8 +379,8 @@ fn extensions_sorted_config_carries_rule_config() {
     let symbol = convert(
         &value.to_string(),
         &Settings {
-            package: "Demo".to_owned(),
             config: "flavor".to_owned(),
+            package: "Demo".to_owned(),
         },
     )
     .expect("converts")
@@ -461,13 +461,13 @@ fn no_output_on_error() {
     fs::write(&input, api(vec![func]).to_string()).expect("write input");
     let options = Options {
         api: input.to_string_lossy().into_owned(),
+        config: String::new(),
         out: out.to_string_lossy().into_owned(),
         package: "Demo".to_owned(),
-        config: String::new(),
     };
     assert!(matches!(
         run(&options),
-        Err(PowershellExtractError::DynamicExport { rel: _ })
+        Err(PowershellExtractError::DynamicExport { .. })
     ));
     assert!(!out.exists());
     let unread = Options {
@@ -492,9 +492,9 @@ fn no_output_on_error_but_written_on_success() {
     .expect("write input");
     let options = Options {
         api: input.to_string_lossy().into_owned(),
+        config: String::new(),
         out: out.to_string_lossy().into_owned(),
         package: "Demo".to_owned(),
-        config: String::new(),
     };
     run(&options).expect("runs");
     let decoded = documentation_ir::decode_shard(&fs::read(&out).expect("read")).expect("decodes");

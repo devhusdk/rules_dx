@@ -1,9 +1,9 @@
-use super::test_support::*;
+use super::test_support::{Harness, event, event_kinds, events_of_kind, json_events};
 use dx_exec_core::common::{CODE_FROZEN_LOCKED, CODE_UPDATE_WIDEN_FAILED};
 use dx_plan::args;
 use dx_update::backend;
-use std::cell::RefCell;
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
+use core::cell::RefCell;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -65,25 +65,25 @@ const CARGO_TREE: [(&str, &str); 3] = [
 
 struct GoRunner {
     code: Option<i32>,
-    writes: Vec<(&'static str, String)>,
     #[expect(
         clippy::type_complexity,
         reason = "the tuple is local to this function"
     )]
     launches: RefCell<Vec<(Vec<String>, PathBuf, Vec<(String, String)>)>>,
     scratch: RefCell<Option<PathBuf>>,
+    writes: Vec<(&'static str, String)>,
 }
 
 impl GoRunner {
     fn new(code: Option<i32>, writes: &[(&'static str, &str)]) -> Self {
         Self {
             code,
-            writes: writes
-                .iter()
-                .map(|(name, text)| (*name, (*text).to_owned()))
-                .collect(),
             launches: RefCell::default(),
             scratch: RefCell::default(),
+            writes: writes
+                .iter()
+                .map(|entry| (entry.0, entry.1.to_owned()))
+                .collect(),
         }
     }
 }
@@ -99,13 +99,13 @@ impl dx_process::Runner for GoRunner {
             argv.to_vec(),
             cwd.to_path_buf(),
             env.iter()
-                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .map(|pair| (pair.0.to_owned(), pair.1.to_owned()))
                 .collect(),
         ));
         let at = argv.iter().position(|arg| arg == "-C").expect("-C");
         let out = PathBuf::from(&argv[at + 1]);
-        for (name, text) in &self.writes {
-            fs::write(out.join(name), text)?;
+        for entry in &self.writes {
+            dx_atomic_fs::write_atomic(&out.join(entry.0), entry.1.as_bytes())?;
         }
         *self.scratch.borrow_mut() = out.parent().map(Path::to_path_buf);
         Ok(dx_process::ChildStatus {
@@ -129,15 +129,15 @@ fn cargo_module(labels: &[&str]) -> String {
 fn seed_cargo(harness: &Harness, manifests: &[(&str, &str)]) {
     let labels: Vec<String> = manifests
         .iter()
-        .map(|(path, _)| {
-            let (package, file) = path.rsplit_once('/').expect("package path");
+        .map(|entry| {
+            let (package, file) = entry.0.rsplit_once('/').expect("package path");
             format!("//{package}:{file}")
         })
         .collect();
     let labels_2: Vec<&str> = labels.iter().map(String::as_str).collect();
     harness.write_source("MODULE.bazel", &cargo_module(&labels_2));
-    for (path, text) in manifests {
-        harness.write_source(path, text);
+    for entry in manifests {
+        harness.write_source(entry.0, entry.1);
     }
 }
 
@@ -326,11 +326,12 @@ fn seed_cargo_set(harness: &Harness) {
 }
 
 fn assert_unchanged(harness: &Harness, files: &[(&str, &str)]) {
-    for (rel, text) in files {
+    for entry in files {
         assert_eq!(
-            fs::read(harness.workspace.join(rel)).expect("unchanged"),
-            text.as_bytes(),
-            "{rel}"
+            fs::read(harness.workspace.join(entry.0)).expect("unchanged"),
+            entry.1.as_bytes(),
+            "{}",
+            entry.0
         );
     }
 }
@@ -854,7 +855,10 @@ fn consumer_go_set_widens_require_and_refreshes_go_sum_in_a_scratch_dir() {
     assert_unchanged(&harness, &[("tools/go.mod", GO_MOD), GO_FILES[0]]);
     let launches = runner.launches.borrow();
     assert_eq!(launches.len(), 1, "{launches:?}");
-    let (argv, cwd, env) = &launches[0];
+    let launch = &launches[0];
+    let argv = &launch.0;
+    let cwd = &launch.1;
+    let env = &launch.2;
     let at = argv.iter().position(|arg| arg == "-C").expect("-C");
     assert!(
         argv[..at]
@@ -869,7 +873,7 @@ fn consumer_go_set_widens_require_and_refreshes_go_sum_in_a_scratch_dir() {
     assert_eq!(cwd, &harness.workspace);
     let env_2: BTreeMap<&str, &str> = env
         .iter()
-        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .map(|pair| (pair.0.as_str(), pair.1.as_str()))
         .collect();
     assert_eq!(env_2["GOENV"], "off");
     assert_eq!(env_2["GOWORK"], "off");
@@ -1028,7 +1032,8 @@ fn unreadable_and_non_utf8_manifests_fail_without_refresh() {
         for invalid_utf8 in [false, true] {
             let harness = Harness::new("update-unreadable");
             if invalid_utf8 {
-                fs::write(harness.workspace.join(".bazelversion"), [0xff]).expect("invalid bytes");
+                dx_atomic_fs::write_atomic(&harness.workspace.join(".bazelversion"), &[0xffu8])
+                    .expect("invalid bytes");
             }
             let output = if json {
                 "--output=json"
@@ -1481,8 +1486,11 @@ fn live_github_actions_fails_closed_and_writes_no_workflow() {
     ];
     for (name, workflows, expected) in cases {
         let harness = Harness::new(&format!("update-live-gha-{name}"));
-        for (file, lines) in &workflows {
-            harness.write_source(&format!(".github/workflows/{file}"), &lines.concat());
+        for workflow in &workflows {
+            harness.write_source(
+                &format!(".github/workflows/{}", workflow.0),
+                &workflow.1.concat(),
+            );
         }
         let (code, _, err) =
             harness.run(&["update", "github-actions:actions/checkout", sha, "--apply"]);
@@ -1490,11 +1498,14 @@ fn live_github_actions_fails_closed_and_writes_no_workflow() {
         assert!(err.contains("update_widen_failed"), "{name}: {err}");
         assert!(err.contains(expected), "{name}: {err}");
         assert!(err.contains(".github/workflows"), "{name}: {err}");
-        for (file, lines) in &workflows {
-            let text =
-                fs::read_to_string(harness.workspace.join(format!(".github/workflows/{file}")))
-                    .expect("workflow");
-            assert_eq!(&text, &lines.concat(), "{name} must widen nothing");
+        for workflow in &workflows {
+            let text = fs::read_to_string(
+                harness
+                    .workspace
+                    .join(format!(".github/workflows/{}", workflow.0)),
+            )
+            .expect("workflow");
+            assert_eq!(&text, &workflow.1.concat(), "{name} must widen nothing");
         }
     }
     let missing = Harness::new("update-live-gha-missing-dir");

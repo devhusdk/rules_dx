@@ -32,15 +32,15 @@ pub fn parse_luals(stdout: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, Pa
     };
     let mut findings: Vec<FileFinding> = Vec::new();
     for (uri, entries) in by_uri {
-        let path = uri_path(uri)
+        let uri_file = uri_path(uri)
             .ok_or_else(|| ParseError::shape(TOOL, format!("key {uri} is not a file URI")))?;
-        let Some(path) = files.iter().find(|file| same_path(file, &path)) else {
+        let Some(path) = files.iter().find(|file| same_path(file, &uri_file)) else {
             continue;
         };
-        let entries = entries
+        let list = entries
             .as_array()
             .ok_or_else(|| ParseError::shape(TOOL, format!("{path} diagnostics are not a list")))?;
-        for entry in entries {
+        for entry in list {
             findings.push(one(path, entry)?);
         }
     }
@@ -174,12 +174,12 @@ mod tests {
 
     #[test]
     fn luals_clean_reports_have_no_findings() {
-        let actual = parse_luals(b"[]", &["/s/a.lua"]).expect("array");
-        assert!(actual.is_empty(), "{actual:?}");
-        let actual = parse_luals(b"{}", &["/s/a.lua"]).expect("object");
-        assert!(actual.is_empty(), "{actual:?}");
-        let actual = parse_luals(REPORT.as_bytes(), &["/s/other.lua"]).expect("library only");
-        assert!(actual.is_empty(), "{actual:?}");
+        let array = parse_luals(b"[]", &["/s/a.lua"]).expect("array");
+        assert!(array.is_empty(), "{array:?}");
+        let object = parse_luals(b"{}", &["/s/a.lua"]).expect("object");
+        assert!(object.is_empty(), "{object:?}");
+        let library = parse_luals(REPORT.as_bytes(), &["/s/other.lua"]).expect("library only");
+        assert!(library.is_empty(), "{library:?}");
     }
 
     #[test]

@@ -508,7 +508,7 @@ fn word_boundary_accepts_punctuation_suffix() {
         } else {
             file_lines(&[format!("// {open} - reason: ok, issue: 1055.")])
         };
-        assert!(find_ignores("t.rs", &source).is_ok(), "{suffix}");
+        drop(find_ignores("t.rs", &source).unwrap_or_else(|err| panic!("{suffix}: {err}")));
     }
 }
 

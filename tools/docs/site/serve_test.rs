@@ -1,9 +1,11 @@
 //! The crate.
+extern crate alloc;
+
 #[cfg(test)]
 mod tests {
+    use alloc::collections::BTreeSet;
     use dx_docs_serve::{Handle, Site};
     use dx_site_check::rendered::asset;
-    use std::collections::BTreeSet;
     use std::fs;
     use std::io::{Read as _, Write as _};
     use std::net::TcpStream;
@@ -12,8 +14,8 @@ mod tests {
     const USER_SITE: &str = "DX_USER_SITE";
 
     struct Server {
-        port: u16,
         _site: Handle,
+        port: u16,
     }
 
     impl Server {
@@ -21,8 +23,8 @@ mod tests {
             let site = Site::bind("127.0.0.1", 0, root, base).expect("bind a loopback port");
             let port = site.local_addr().expect("local addr").port();
             Self {
-                port,
                 _site: site.spawn().expect("spawn the server"),
+                port,
             }
         }
 
@@ -32,8 +34,8 @@ mod tests {
     }
 
     struct Response {
-        status: u16,
         body: String,
+        status: u16,
     }
 
     impl Response {
@@ -58,8 +60,8 @@ mod tests {
             .and_then(|code| code.parse().ok())
             .unwrap_or(0);
         Response {
-            status,
             body: body.to_owned(),
+            status,
         }
     }
 
@@ -203,8 +205,8 @@ mod tests {
         let root = site();
         let at_root = Server::start(root.clone(), "");
         let at_sub = Server::start(root.clone(), "rules_dx");
-        let index = asset(&root, "searchindex.js").expect("find the search index");
-        let index = index
+        let index_path = asset(&root, "searchindex.js").expect("find the search index");
+        let index = index_path
             .file_name()
             .expect("index name")
             .to_string_lossy()

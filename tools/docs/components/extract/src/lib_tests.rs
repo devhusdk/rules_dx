@@ -5,10 +5,10 @@ use std::fs;
 
 fn settings() -> Settings {
     Settings {
+        config: "tsconfig.json".to_owned(),
         language: "vue".to_owned(),
         package: "ui".to_owned(),
         source_prefix: "lib".to_owned(),
-        config: "tsconfig.json".to_owned(),
     }
 }
 
@@ -167,86 +167,86 @@ fn failure(json: &str) -> ComponentExtractError {
 
 #[test]
 fn rejects_malformed_or_mismatched_metadata() {
-    let error = failure("{");
-    assert!(matches!(error, ComponentExtractError::Malformed(_)));
-    assert!(error.to_string().starts_with("invalid JSON: "), "{error}");
-    let error = failure(
+    let malformed = failure("{");
+    assert!(matches!(malformed, ComponentExtractError::Malformed(_)));
+    assert!(malformed.to_string().starts_with("invalid JSON: "), "{malformed}");
+    let unsupported = failure(
         &json!({"schema": "x/2", "framework": "vue", "components": [{"name": "A"}]}).to_string(),
     );
-    assert!(matches!(&error, ComponentExtractError::UnsupportedSchema { found } if found == "x/2"));
+    assert!(
+        matches!(unsupported, ComponentExtractError::UnsupportedSchema { ref found } if found == "x/2")
+    );
     assert_eq!(
-        error.to_string(),
+        unsupported.to_string(),
         "unsupported schema 'x/2', expected 'dx-component-meta/1'"
     );
-    let error = failure(
+    let wrong_framework = failure(
         &json!({"schema": SCHEMA, "framework": "svelte", "components": [{"name": "A"}]})
             .to_string(),
     );
     assert!(matches!(
-        error,
-        ComponentExtractError::WrongFramework {
-            found: _,
-            expected: _
-        }
+        wrong_framework,
+        ComponentExtractError::WrongFramework { .. }
     ));
     assert_eq!(
-        error.to_string(),
+        wrong_framework.to_string(),
         "metadata is for framework 'svelte', not 'vue'"
     );
-    let error = failure(&doc(json!([])));
-    assert!(matches!(error, ComponentExtractError::NoComponents));
-    assert_eq!(error.to_string(), "metadata has no components");
-    let error = failure(&json!({"schema": SCHEMA, "framework": "vue"}).to_string());
-    assert!(matches!(error, ComponentExtractError::ComponentsNotArray));
-    assert_eq!(error.to_string(), "components must be an array");
+    let no_components = failure(&doc(json!([])));
+    assert!(matches!(no_components, ComponentExtractError::NoComponents));
+    assert_eq!(no_components.to_string(), "metadata has no components");
+    let not_array = failure(&json!({"schema": SCHEMA, "framework": "vue"}).to_string());
+    assert!(matches!(not_array, ComponentExtractError::ComponentsNotArray));
+    assert_eq!(not_array.to_string(), "components must be an array");
 }
 
 #[test]
 fn rejects_duplicates_and_unusable_names() {
-    let error = failure(&doc(json!([{"name": "A"}, {"name": "A"}])));
-    assert!(matches!(&error, ComponentExtractError::DuplicateComponent { name } if name == "A"));
-    assert_eq!(error.to_string(), "duplicate component 'A'");
-    let error = failure(&doc(json!([{"name": ""}])));
+    let duplicate = failure(&doc(json!([{"name": "A"}, {"name": "A"}])));
+    assert!(
+        matches!(duplicate, ComponentExtractError::DuplicateComponent { ref name } if name == "A")
+    );
+    assert_eq!(duplicate.to_string(), "duplicate component 'A'");
+    let empty_name = failure(&doc(json!([{"name": ""}])));
     assert!(matches!(
-        error,
+        empty_name,
         ComponentExtractError::BadName {
             what: "component",
-            name: _
+            ..
         }
     ));
     assert_eq!(
-        error.to_string(),
+        empty_name.to_string(),
         "component name '' is empty or has whitespace"
     );
-    let error = failure(&doc(json!([{"name": "A.B"}])));
-    assert!(matches!(
-        error,
-        ComponentExtractError::DottedName { name: _ }
-    ));
+    let dotted = failure(&doc(json!([{"name": "A.B"}])));
+    assert!(matches!(dotted, ComponentExtractError::DottedName { .. }));
     assert_eq!(
-        error.to_string(),
+        dotted.to_string(),
         "component name 'A.B' must not contain '.'"
     );
     let twice =
         json!({"name": "A", "props": [{"name": "x", "type": "t"}, {"name": "x", "type": "t"}]});
-    let error = failure(&doc(json!([twice])));
+    let duplicate_member = failure(&doc(json!([twice])));
     assert!(matches!(
-        error,
+        duplicate_member,
         ComponentExtractError::DuplicateMember {
             what: "prop",
-            member: _,
-            component: _
+            ..
         }
     ));
-    assert_eq!(error.to_string(), "duplicate prop 'x' in component 'A'");
+    assert_eq!(
+        duplicate_member.to_string(),
+        "duplicate prop 'x' in component 'A'"
+    );
 }
 
 #[test]
 fn run_reports_an_unreadable_input() {
     let options = Options {
+        language: "vue".to_owned(),
         meta: "/nonexistent/meta.json".to_owned(),
         out: "out".to_owned(),
-        language: "vue".to_owned(),
         package: "ui".to_owned(),
         ..Options::default()
     };
@@ -289,9 +289,9 @@ fn run_writes_nothing_on_failure() {
     let out = dir.join("out.pb");
     fs::write(&meta, doc(json!([]))).expect("write");
     let options = Options {
+        language: "vue".to_owned(),
         meta: meta.display().to_string(),
         out: out.display().to_string(),
-        language: "vue".to_owned(),
         package: "ui".to_owned(),
         ..Options::default()
     };

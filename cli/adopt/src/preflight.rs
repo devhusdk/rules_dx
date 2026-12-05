@@ -134,6 +134,7 @@ pub struct Preflight {
 impl Preflight {
     /// Hard.
     #[inline]
+    #[must_use]
     pub fn hard(&self) -> impl Iterator<Item = &Finding> {
         self.findings.iter().filter(|finding| finding.hard)
     }
@@ -177,7 +178,8 @@ pub fn preflight(root: &Path, snippet: &str) -> Preflight {
         }
     };
     let mut sources = Vec::new();
-    for (label, module) in &loaded {
+    for pair in &loaded {
+        let (label, module) = (&pair.0, &pair.1);
         let file = label.as_ref().map_or_else(
             || "MODULE.bazel".to_owned(),
             |name| include_rel("", name).unwrap_or_else(|_| name.clone()),
@@ -210,14 +212,14 @@ pub fn workspace_finding(root: &Path) -> Option<Finding> {
         .into_iter()
         .find(|name| root.join(name).is_file())?;
     Some(Finding {
-        kind: Kind::WorkspaceIgnored,
-        subject: file.to_owned(),
-        before: "read by Bazel 7".to_owned(),
         after: "ignored by Bazel 9".to_owned(),
+        before: "read by Bazel 7".to_owned(),
         file: file.to_owned(),
-        line: 1,
-        hint: "WORKSPACE is not read by Bazel 9; move its repos to MODULE.bazel".to_owned(),
         hard: false,
+        hint: "WORKSPACE is not read by Bazel 9; move its repos to MODULE.bazel".to_owned(),
+        kind: Kind::WorkspaceIgnored,
+        line: 1,
+        subject: file.to_owned(),
     })
 }
 
@@ -239,8 +241,8 @@ fn bazelrc_conflicts(root: &Path) -> Vec<Finding> {
                 continue;
             }
             let words: Vec<&str> = line.split_whitespace().collect();
-            if let [verb, path] = words.as_slice()
-                && matches!(*verb, "import" | "try-import")
+            if let [verb, path] = *words.as_slice()
+                && matches!(verb, "import" | "try-import")
             {
                 if let Some(next) = path.strip_prefix("%workspace%/") {
                     pending.push(next.to_owned());
@@ -249,15 +251,15 @@ fn bazelrc_conflicts(root: &Path) -> Vec<Finding> {
             }
             if owned.contains(line) {
                 out.push(Finding {
-                    kind: Kind::BazelrcConflict,
-                    subject: line.to_owned(),
-                    before: "in your rc".to_owned(),
                     after: "dx preset".to_owned(),
+                    before: "in your rc".to_owned(),
                     file: rel.clone(),
-                    line: index.saturating_add(1),
+                    hard: false,
                     hint: "the dx preset sets this flag; drop the line so dx can import it"
                         .to_owned(),
-                    hard: false,
+                    kind: Kind::BazelrcConflict,
+                    line: index.saturating_add(1),
+                    subject: line.to_owned(),
                 });
             }
         }
@@ -285,21 +287,21 @@ fn override_conflicts(sources: &[Source<'_>]) -> Vec<Finding> {
                 continue;
             }
             let before = match call.arg("version") {
-                Some(Value::Str(version)) => format!("{} {}", call.name, version.value),
+                Some(&Value::Str(ref version)) => format!("{} {}", call.name, version.value),
                 _ => call.name.clone(),
             };
             let after = format!("rules_dx floor {min}");
             let hint =
                 "your override wins in the root module; check it satisfies rules_dx".to_owned();
             out.push(Finding {
-                kind: Kind::OverrideConflict,
-                subject: target.to_owned(),
-                before,
                 after,
+                before,
                 file: source.file.clone(),
-                line: call.line,
-                hint,
                 hard: false,
+                hint,
+                kind: Kind::OverrideConflict,
+                line: call.line,
+                subject: target.to_owned(),
             });
         }
     }
@@ -307,7 +309,7 @@ fn override_conflicts(sources: &[Source<'_>]) -> Vec<Finding> {
 }
 
 fn eco_of(call: &Call) -> Option<Eco> {
-    let [Value::Str(first), Value::Str(second), ..] = call.positional.as_slice() else {
+    let [Value::Str(ref first), Value::Str(ref second), ..] = *call.positional.as_slice() else {
         return None;
     };
     let (label, name) = (first.value.as_str(), second.value.as_str());
@@ -343,7 +345,7 @@ fn registered_labels(module: &ModuleFile) -> Vec<(&str, usize)> {
     let mut out = Vec::new();
     for call in module.calls_named("register_toolchains") {
         for value in &call.positional {
-            if let Value::Str(label) = value {
+            if let Value::Str(ref label) = *value {
                 out.push((label.value.as_str(), call.line));
             }
         }
@@ -363,8 +365,8 @@ fn rust_tags_adopted(sources: &[Source<'_>], snippet: &ModuleFile) -> bool {
         bindings
             .iter()
             .filter(|&&(_, eco)| eco == Eco::Rust)
-            .flat_map(|(binding, _)| {
-                let name = format!("{binding}.toolchain");
+            .flat_map(|pair| {
+                let name = format!("{}.toolchain", pair.0);
                 module
                     .calls_named(&name)
                     .map(|call| args_text(module, call))
@@ -392,7 +394,7 @@ fn toolchain_conflicts(sources: &[Source<'_>], snippet: Option<&ModuleFile>) -> 
             let repo = repo_of(label).unwrap_or_default();
             let found_eco = snippet_repos
                 .iter()
-                .find(|&(name, _)| name == repo)
+                .find(|pair| pair.0 == repo)
                 .map(|&(_, kind)| kind)
                 .or_else(|| (repo == "llvm").then_some(Eco::Llvm));
             let Some(eco) = found_eco else { continue };
@@ -417,7 +419,7 @@ fn toolchain_conflicts(sources: &[Source<'_>], snippet: Option<&ModuleFile>) -> 
                 for (user_label, line) in registered_labels(source.module) {
                     let ours = repos
                         .iter()
-                        .find(|&(name, _)| name == repo_of(user_label).unwrap_or_default())
+                        .find(|pair| pair.0 == repo_of(user_label).unwrap_or_default())
                         .map(|&(_, kind)| kind);
                     let same = matches!(
                         (eco, ours),
@@ -437,12 +439,10 @@ fn toolchain_conflicts(sources: &[Source<'_>], snippet: Option<&ModuleFile>) -> 
             };
             let subject = if eco == Eco::Rust { "rust" } else { "llvm/cc" };
             out.push(Finding {
-                kind: Kind::ToolchainConflict,
-                subject: subject.to_owned(),
-                before: format!("{what} ({file}:{line})"),
                 after: format!("register_toolchains(\"{label}\")"),
+                before: format!("{what} ({file}:{line})"),
                 file,
-                line,
+                hard: eco == Eco::Rust,
                 hint: format!(
                     "Bazel prefers the first registration in the root module, so yours wins over the line dx appends, and --extra_toolchains in .bazelrc beats both; {}",
                     if eco == Eco::Rust {
@@ -451,7 +451,9 @@ fn toolchain_conflicts(sources: &[Source<'_>], snippet: Option<&ModuleFile>) -> 
                         "nothing needs to change"
                     }
                 ),
-                hard: eco == Eco::Rust,
+                kind: Kind::ToolchainConflict,
+                line,
+                subject: subject.to_owned(),
             });
         }
     }
@@ -463,14 +465,14 @@ fn toolchain_conflicts(sources: &[Source<'_>], snippet: Option<&ModuleFile>) -> 
             }
             for call in source.module.calls_named(&format!("{binding}.toolchain")) {
                 out.push(Finding {
-                    kind: Kind::ToolchainConflict,
-                    subject: "python".to_owned(),
-                    before: format!("{binding}.toolchain ({}:{})", source.file, call.line),
                     after: "rules_dx python.toolchain (as a dependency)".to_owned(),
+                    before: format!("{binding}.toolchain ({}:{})", source.file, call.line),
                     file: source.file.clone(),
-                    line: call.line,
-                    hint: "root-module toolchains win over dependency modules, so yours is used; nothing to change".to_owned(),
                     hard: false,
+                    hint: "root-module toolchains win over dependency modules, so yours is used; nothing to change".to_owned(),
+                    kind: Kind::ToolchainConflict,
+                    line: call.line,
+                    subject: "python".to_owned(),
                 });
             }
         }
@@ -534,7 +536,7 @@ mod tests {
 
     fn scratch(files: &[(&str, &str)]) -> TempDir {
         let dir = dx_test_scratch::scratch("dx-preflight-").unwrap();
-        for (path, content) in files {
+        for &(path, content) in files {
             let dest = dir.path().join(path);
             fs::create_dir_all(dest.parent().expect("parent")).expect("mkdir");
             fs::write(dest, content).expect("write");
@@ -552,7 +554,7 @@ mod tests {
         let module = ModuleFile::parse(&text).expect("MODULE.bazel parses");
         let mut expected: Vec<(String, String)> = Vec::new();
         for call in module.calls_named("bazel_dep") {
-            if matches!(call.arg("dev_dependency"), Some(Value::Ident(ident)) if ident == "True") {
+            if matches!(call.arg("dev_dependency"), Some(&Value::Ident(ref ident)) if ident == "True") {
                 continue;
             }
             expected.push((
@@ -565,8 +567,8 @@ mod tests {
             .map(|&(name, version)| (name.to_owned(), version.to_owned()))
             .collect();
         let mut rows = String::new();
-        for (name, version) in &expected {
-            rows = format!("{rows}    (\"{name}\", \"{version}\"),\n");
+        for pair in &expected {
+            rows = format!("{rows}    (\"{}\", \"{}\"),\n", pair.0, pair.1);
         }
         assert_eq!(actual, expected, "update RULES_DX_DEPS to:\n{rows}");
     }

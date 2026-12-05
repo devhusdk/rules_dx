@@ -128,25 +128,13 @@ pub(crate) enum OctopusError {
 impl OctopusError {
     pub(crate) fn step(&self) -> OctopusStep {
         match *self {
-            Self::NoFileName { path: _ } | Self::Read(_) => OctopusStep::Push,
-            Self::BadSpaces { url: _, message: _ }
-            | Self::NoSpace { space: _ }
-            | Self::NoDefaultSpace => OctopusStep::Space,
-            Self::Transport {
-                ref step,
-                url: _,
-                message: _,
+            Self::NoFileName { .. } | Self::Read(_) => OctopusStep::Push,
+            Self::BadSpaces { .. } | Self::NoSpace { .. } | Self::NoDefaultSpace => {
+                OctopusStep::Space
             }
-            | Self::Rejected {
-                ref step,
-                status: _,
-            }
-            | Self::Status {
-                ref step,
-                url: _,
-                status: _,
-                detail: _,
-            } => *step,
+            Self::Transport { ref step, .. }
+            | Self::Rejected { ref step, .. }
+            | Self::Status { ref step, .. } => *step,
         }
     }
 }
@@ -212,21 +200,12 @@ impl Error for OctopusError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Read(ref source) => Some(source),
-            Self::NoFileName { path: _ }
-            | Self::Transport {
-                step: _,
-                url: _,
-                message: _,
-            }
-            | Self::Rejected { step: _, status: _ }
-            | Self::Status {
-                step: _,
-                url: _,
-                status: _,
-                detail: _,
-            }
-            | Self::BadSpaces { url: _, message: _ }
-            | Self::NoSpace { space: _ }
+            Self::NoFileName { .. }
+            | Self::Transport { .. }
+            | Self::Rejected { .. }
+            | Self::Status { .. }
+            | Self::BadSpaces { .. }
+            | Self::NoSpace { .. }
             | Self::NoDefaultSpace => None,
         }
     }
@@ -1188,21 +1167,13 @@ mod tests {
         let garbled = FakeOctopus::start(&[("GET /api/spaces/all", 200, "<html>")]);
         let error_inner = publish(&garbled, &package, &[], "").expect_err("garbled");
         assert!(
-            matches!(error_inner, OctopusError::BadSpaces { url: _, message: _ }),
+            matches!(error_inner, OctopusError::BadSpaces { .. }),
             "{error_inner}"
         );
         let redirect = FakeOctopus::start(&[("GET /api/spaces/all", 302, "")]);
         let error_next = publish(&redirect, &package, &[], "").expect_err("redirect");
         assert!(
-            matches!(
-                error_next,
-                OctopusError::Status {
-                    status: 302,
-                    step: _,
-                    url: _,
-                    detail: _
-                }
-            ),
+            matches!(error_next, OctopusError::Status { status: 302, .. }),
             "{error_next}"
         );
     }

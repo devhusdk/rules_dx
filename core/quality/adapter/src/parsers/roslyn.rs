@@ -33,25 +33,25 @@ fn owned_file<'input>(uri: &str, files: &[&'input str]) -> Option<&'input str> {
         .iter()
         .map(|file| (*file, file.replace('\\', "/")))
         .collect::<Vec<_>>();
-    if let Some((file, _)) = owned.iter().find(|(_, normal)| *normal == spelled) {
-        return Some(file);
+    if let Some(entry) = owned.iter().find(|entry| entry.1 == spelled) {
+        return Some(entry.0);
     }
     if let Some(relative) = exec_relative(&spelled) {
         return owned
             .iter()
-            .find(|(_, normal)| normal.trim_start_matches('/') == relative)
-            .map(|(file, _)| *file);
+            .find(|entry| entry.1.trim_start_matches('/') == relative)
+            .map(|entry| entry.0);
     }
     owned
         .iter()
-        .filter(|(_, normal)| {
+        .filter(|entry| {
             spelled
-                .strip_suffix(normal.trim_start_matches('/'))
+                .strip_suffix(entry.1.trim_start_matches('/'))
                 .and_then(|prefix| prefix.strip_suffix('/'))
                 .is_some_and(|prefix| !outside_the_main_repository(prefix))
         })
-        .max_by_key(|(file, _)| file.len())
-        .map(|(file, _)| *file)
+        .max_by_key(|entry| entry.0.len())
+        .map(|entry| entry.0)
 }
 
 fn keep_locations(result: &mut Value, files: &[&str]) -> bool {
@@ -199,8 +199,8 @@ fn scope_result(
         .is_none_or(str::is_empty)
     {
         return Err(ParseError::Shape {
-            tool,
             detail: "result without a rule id".to_owned(),
+            tool,
         });
     }
     if result.get("level").and_then(Value::as_str) == Some("error") {
@@ -234,7 +234,7 @@ fn scope_result(
         .is_some_and(|locations| !locations.is_empty());
     if !has_locations {
         if let Some(detail) = analyzer_failure(&result) {
-            return Err(ParseError::Incomplete { tool, detail });
+            return Err(ParseError::Incomplete { detail, tool });
         }
         return Ok(None);
     }
@@ -242,7 +242,7 @@ fn scope_result(
         map_related_locations(&mut result, files);
         return Ok(Some(result));
     } else if result.get("level").and_then(Value::as_str) == Some("error") {
-        let rule = result
+        let failing_rule = result
             .get("ruleId")
             .and_then(Value::as_str)
             .unwrap_or_default();
@@ -251,8 +251,8 @@ fn scope_result(
             .and_then(Value::as_str)
             .unwrap_or_default();
         return Err(ParseError::Incomplete {
+            detail: format!("{failing_rule} outside the checked files: {message}"),
             tool,
-            detail: format!("{rule} outside the checked files: {message}"),
         });
     }
     Ok(None)
@@ -266,8 +266,8 @@ fn parse_scoped(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let mut log: Value = serde_json::from_slice(sarif).map_err(|err| ParseError::Json {
-        tool,
         detail: err.to_string(),
+        tool,
     })?;
     let mut any_error = false;
     for run in log
@@ -284,8 +284,8 @@ fn parse_scoped(
             continue;
         };
         let mut kept = Vec::with_capacity(all.len());
-        for result in all {
-            if let Some(result) = scope_result(tool, scope, run, result, files, &mut any_error)? {
+        for entry in all {
+            if let Some(result) = scope_result(tool, scope, run, entry, files, &mut any_error)? {
                 kept.push(result);
             }
         }
@@ -294,27 +294,27 @@ fn parse_scoped(
     if code != Some(0i32) && !any_error {
         let exit = code.map_or_else(|| "signal".to_owned(), |code| code.to_string());
         return Err(ParseError::Incomplete {
-            tool,
             detail: format!("csc exit {exit} without error results"),
+            tool,
         });
     }
     let bytes = serde_json::to_vec(&log).map_err(|err| ParseError::Json {
-        tool,
         detail: err.to_string(),
+        tool,
     })?;
-    let code = if scope == Scope::Compiler {
+    let exit_code = if scope == Scope::Compiler {
         Some(0i32)
     } else {
         code
     };
-    parse_sarif(tool, &bytes, code, files, ColumnEncoding::Utf16)
+    parse_sarif(tool, &bytes, exit_code, files, ColumnEncoding::Utf16)
 }
 
 #[derive(Debug, serde::Deserialize)]
 struct DepsMap {
+    deps: Vec<MappedDep>,
     package: String,
     target: String,
-    deps: Vec<MappedDep>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -334,12 +334,12 @@ pub fn parse_unused_references(
     map: &[u8],
 ) -> Result<Vec<UnusedDependency>, ParseError> {
     let log: Value = serde_json::from_slice(sarif).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
-    })?;
-    let map: DepsMap = serde_json::from_slice(map).map_err(|err| ParseError::Json {
         tool: TOOL,
+    })?;
+    let deps_map: DepsMap = serde_json::from_slice(map).map_err(|err| ParseError::Json {
         detail: format!("dependency map: {err}"),
+        tool: TOOL,
     })?;
     let mut reported: Vec<&str> = Vec::new();
     for run in log
@@ -369,22 +369,22 @@ pub fn parse_unused_references(
             }
         }
     }
-    Ok(map
+    Ok(deps_map
         .deps
         .iter()
         .filter(|dep| {
             reported.iter().filter(|label| **label == dep.label).count() >= dep.refs.len()
         })
         .map(|dep| UnusedDependency {
-            package: map.package.clone(),
-            target: map.target.clone(),
+            crate_name: dep.label.clone(),
             dependency: dep
                 .label
                 .rsplit(':')
                 .next()
                 .unwrap_or(&dep.label)
                 .to_owned(),
-            crate_name: dep.label.clone(),
+            package: deps_map.package.clone(),
+            target: deps_map.target.clone(),
         })
         .collect())
 }
@@ -711,8 +711,8 @@ mod tests {
         assert!(matches!(
             err,
             ParseError::Incomplete {
+                detail: _,
                 tool: "csc",
-                detail: _
             }
         ));
     }

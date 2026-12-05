@@ -26,6 +26,29 @@ impl BazelBuild<'_> {
             .map_err(|error| DxError::infra(format!("could not build the {verb} argv: {error}")))
     }
 
+    fn build_files(&self, labels: &[String], options: &[String]) -> Result<Vec<PathBuf>, DxError> {
+        drop(self.run(&self.argv("build", options, labels)?)?);
+        let mut cquery_options = options.to_vec();
+        cquery_options.push("--output=files".to_owned());
+        let files = self.run(&self.argv("cquery", &cquery_options, labels)?)?;
+        let output_base = self.info("output_base")?;
+        let execution_root = self.info("execution_root")?;
+        Ok(files
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(|line| {
+                if line.starts_with("external/") {
+                    dx_tool_resolve::join_under(&output_base.to_string_lossy(), line)
+                } else if line.starts_with("bazel-out/") {
+                    dx_tool_resolve::join_under(&execution_root.to_string_lossy(), line)
+                } else {
+                    self.workspace.join(line)
+                }
+            })
+            .collect())
+    }
+
     #[expect(clippy::disallowed_methods, reason = "info takes no build settings")]
     fn info(&self, key: &str) -> Result<PathBuf, DxError> {
         let mut argv = dx_process::startup_argv(self.startup);
@@ -49,31 +72,6 @@ impl BazelBuild<'_> {
     }
 }
 
-impl BazelBuild<'_> {
-    fn build_files(&self, labels: &[String], options: &[String]) -> Result<Vec<PathBuf>, DxError> {
-        drop(self.run(&self.argv("build", options, labels)?)?);
-        let mut cquery_options = options.to_vec();
-        cquery_options.push("--output=files".to_owned());
-        let files = self.run(&self.argv("cquery", &cquery_options, labels)?)?;
-        let output_base = self.info("output_base")?;
-        let execution_root = self.info("execution_root")?;
-        Ok(files
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty())
-            .map(|line| {
-                if line.starts_with("external/") {
-                    dx_tool_resolve::join_under(&output_base.to_string_lossy(), line)
-                } else if line.starts_with("bazel-out/") {
-                    dx_tool_resolve::join_under(&execution_root.to_string_lossy(), line)
-                } else {
-                    self.workspace.join(line)
-                }
-            })
-            .collect())
-    }
-}
-
 impl dx_ide::Runner for BazelBuild<'_> {
     fn aquery(&self, expr: &str) -> Result<String, DxError> {
         let options = ["--output=jsonproto".to_owned()];
@@ -82,11 +80,11 @@ impl dx_ide::Runner for BazelBuild<'_> {
     }
 
     fn build(&self, labels: &[String]) -> Result<Vec<PathBuf>, DxError> {
-        let labels_2: Vec<String> = labels
+        let rule_labels: Vec<String> = labels
             .iter()
             .map(|label| plan::rules_dx_label(label))
             .collect();
-        self.build_files(&labels_2, &[])
+        self.build_files(&rule_labels, &[])
     }
 
     fn build_group(&self, labels: &[String], group: &str) -> Result<Vec<PathBuf>, DxError> {

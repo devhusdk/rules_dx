@@ -1,6 +1,8 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::BTreeSet;
+extern crate alloc;
+
+use alloc::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -10,6 +12,7 @@ use std::path::Path;
 pub mod cyclonedx;
 
 /// Spdx package count.
+#[must_use]
 #[inline]
 pub fn spdx_package_count(path: &Path) -> Option<usize> {
     let bytes = fs::read(path).ok()?;
@@ -296,11 +299,11 @@ fn purl_parts(locator: &str) -> Option<(&str, Option<&str>)> {
     if kind.is_empty() {
         return None;
     }
-    let (rest, version) = match rest.rsplit_once('@') {
-        Some((rest, version)) if !version.contains('/') => (rest, Some(version)),
+    let (name_path, version) = match rest.rsplit_once('@') {
+        Some((head, version)) if !version.contains('/') => (head, Some(version)),
         _ => (rest, None),
     };
-    let name = rest.rsplit('/').next().filter(|name| !name.is_empty())?;
+    let name = name_path.rsplit('/').next().filter(|name| !name.is_empty())?;
     Some((name, version.filter(|version| !version.is_empty())))
 }
 

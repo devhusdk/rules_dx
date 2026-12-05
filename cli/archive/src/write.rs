@@ -203,8 +203,8 @@ impl<W: Write> TarStream<W> {
     #[inline]
     pub fn new(sink: W) -> Self {
         Self {
-            sink,
             seen: HashSet::new(),
+            sink,
             written: 0,
         }
     }
@@ -296,8 +296,8 @@ impl ZipWriter {
     #[inline]
     pub fn new() -> Self {
         Self {
-            writer: zip::ZipWriter::new(io::Cursor::new(Vec::new())),
             seen: HashSet::new(),
+            writer: zip::ZipWriter::new(io::Cursor::new(Vec::new())),
         }
     }
 }

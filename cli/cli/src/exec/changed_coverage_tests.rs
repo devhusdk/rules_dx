@@ -17,6 +17,18 @@ const HALF_LCOV: &str = "SF:src/a.py\nDA:1,1\nDA:2,0\nend_of_record\n";
 struct RealGit;
 
 impl QueryRunner for RealGit {
+    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+        None
+    }
+
+    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.run_query(argv, cwd)
+    }
+
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         let output = Command::new(&argv[0])
             .args(&argv[1..])
@@ -24,8 +36,8 @@ impl QueryRunner for RealGit {
             .output()?;
         Ok(QueryResult {
             code: output.status.code(),
-            stdout: output.stdout,
             stderr: output.stderr,
+            stdout: output.stdout,
         })
     }
 }

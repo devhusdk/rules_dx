@@ -146,20 +146,19 @@ impl Error for AggregateError {
     }
 
     #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
-            Self::CreateDir {
-                path: _,
-                ref source,
-            } => Some(source),
+            Self::CreateDir { ref source, .. } => Some(source),
             Self::EncodeRecords(ref error) => Some(error),
             Self::Read(ref error) | Self::Write(ref error) => Some(error),
-            Self::CaseCollision {
-                first: _,
-                second: _,
-            }
-            | Self::DuplicatePage { id: _ }
-            | Self::InvalidShard { error: _, path: _ }
+            Self::CaseCollision { .. }
+            | Self::DuplicatePage { .. }
+            | Self::InvalidShard { .. }
             | Self::NoSymbols => None,
         }
     }
@@ -325,8 +324,8 @@ pub fn run(options: &Options) -> Result<(), AggregateError> {
     for path in &options.shards {
         let bytes = path_io::read(Path::new(path)).map_err(AggregateError::Read)?;
         let shard = decode_shard(&bytes).map_err(|error| AggregateError::InvalidShard {
-            path: path.clone(),
             error,
+            path: path.clone(),
         })?;
         shards.push(shard);
     }
@@ -370,9 +369,9 @@ fn collect_pages(shards: &[DocIr]) -> Result<PageGroups<'_>, AggregateError> {
             );
             for (id, canonical) in entries {
                 let page = Page {
+                    canonical,
                     id: id.clone(),
                     symbol,
-                    canonical,
                 };
                 if pages.insert(id.clone(), page).is_some() {
                     return Err(AggregateError::DuplicatePage { id });
@@ -410,23 +409,23 @@ pub fn render(shards: &[DocIr], source_url: &str) -> Result<Rendered, AggregateE
     }
     let known: BTreeSet<&str> = pages.keys().map(String::as_str).collect();
     let titles = Titles {
+        kinds: shards
+            .iter()
+            .flat_map(|shard| &shard.symbols)
+            .map(|symbol| (symbol.id.as_str(), symbol.kind))
+            .collect(),
         names: shards
             .iter()
             .flat_map(|shard| &shard.symbols)
             .filter(|symbol| !symbol.display_name.is_empty())
             .map(|symbol| (symbol.id.as_str(), symbol.display_name.as_str()))
             .collect(),
-        kinds: shards
-            .iter()
-            .flat_map(|shard| &shard.symbols)
-            .map(|symbol| (symbol.id.as_str(), symbol.kind))
-            .collect(),
     };
     let mut rendered = Rendered {
-        summary: "- [API](api.md)\n".to_owned(),
         api: "# API Reference\n".to_owned(),
         pages: BTreeMap::new(),
         records: String::new(),
+        summary: "- [API](api.md)\n".to_owned(),
     };
     let mut records = Vec::new();
     for (group, ids) in &groups {
@@ -538,38 +537,68 @@ fn page_text(
         text.push_str(&rewrite_dx_links(&doc, &from, known, titles));
         text.push_str("\n\n");
     }
-    if let Some(source) = symbol.source.as_ref() {
-        let place = format!("{}:{}", source.file, source.line);
-        if source.generated || source_url.is_empty() {
-            let note = if source.generated { " (generated)" } else { "" };
-            writeln!(text, "Source: `{place}`{note}\n").unwrap_or_default();
-        } else {
-            writeln!(
-                text,
-                "Source: [{place}]({}{}#L{})\n",
-                source_url, source.file, source.line
-            )
-            .unwrap_or_default();
+    push_source_line(&mut text, symbol, source_url);
+    push_relation_lines(&mut text, page, &from, known, titles);
+    push_member_lines(&mut text, page, &from, known, titles);
+    let mut out = text.trim_end().to_owned();
+    out.push('\n');
+    out
+}
+
+fn push_source_line(text: &mut String, symbol: &Symbol, source_url: &str) {
+    let Some(source) = symbol.source.as_ref() else {
+        return;
+    };
+    let place = format!("{}:{}", source.file, source.line);
+    if source.generated || source_url.is_empty() {
+        let note = if source.generated { " (generated)" } else { "" };
+        writeln!(text, "Source: `{place}`{note}\n").unwrap_or_default();
+    } else {
+        writeln!(
+            text,
+            "Source: [{place}]({}{}#L{})\n",
+            source_url, source.file, source.line
+        )
+        .unwrap_or_default();
+    }
+}
+
+fn push_relation_lines(
+    text: &mut String,
+    page: &Page<'_>,
+    from: &str,
+    known: &BTreeSet<&str>,
+    titles: &Titles<'_>,
+) {
+    let Some(relations) = page.symbol.relations.as_ref() else {
+        return;
+    };
+    for (label, ids) in [
+        ("Member of", &relations.member_of),
+        ("Implements", &relations.implements),
+        ("Also exported as", &relations.reexported_as),
+    ] {
+        if page.canonical.is_some() && label == "Also exported as" {
+            continue;
+        }
+        if !ids.is_empty() {
+            let links: Vec<String> = ids
+                .iter()
+                .map(|id| link(from, id, known, titles))
+                .collect();
+            writeln!(text, "{label}: {}\n", links.join(", ")).unwrap_or_default();
         }
     }
-    if let Some(relations) = symbol.relations.as_ref() {
-        for (label, ids) in [
-            ("Member of", &relations.member_of),
-            ("Implements", &relations.implements),
-            ("Also exported as", &relations.reexported_as),
-        ] {
-            if page.canonical.is_some() && label == "Also exported as" {
-                continue;
-            }
-            if !ids.is_empty() {
-                let links: Vec<String> = ids
-                    .iter()
-                    .map(|id| link(&from, id, known, titles))
-                    .collect();
-                writeln!(text, "{label}: {}\n", links.join(", ")).unwrap_or_default();
-            }
-        }
-    }
+}
+
+fn push_member_lines(
+    text: &mut String,
+    page: &Page<'_>,
+    from: &str,
+    known: &BTreeSet<&str>,
+    titles: &Titles<'_>,
+) {
+    let symbol = page.symbol;
     let members: Vec<&str> = known
         .iter()
         .copied()
@@ -582,7 +611,7 @@ fn page_text(
     if page.canonical.is_none() && !members.is_empty() {
         let links = |ids: &[&str]| {
             ids.iter()
-                .map(|id| link(&from, id, known, titles))
+                .map(|id| link(from, id, known, titles))
                 .collect::<Vec<_>>()
                 .join(", ")
         };
@@ -611,9 +640,6 @@ fn page_text(
             writeln!(text, "Members: {}\n", links(&members)).unwrap_or_default();
         }
     }
-    let mut out = text.trim_end().to_owned();
-    out.push('\n');
-    out
 }
 
 fn link(from: &str, id: &str, known: &BTreeSet<&str>, titles: &Titles<'_>) -> String {

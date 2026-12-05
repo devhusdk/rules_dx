@@ -346,8 +346,8 @@ fn source_files(root: &Path) -> Vec<String> {
     SNAPSHOT.with(|slot| {
         if let Some(snapshot) = slot.borrow_mut().as_mut() {
             *snapshot = Snapshot {
-                root: root.to_path_buf(),
                 files: files.clone(),
+                root: root.to_path_buf(),
             };
         }
     });

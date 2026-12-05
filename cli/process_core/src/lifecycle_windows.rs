@@ -22,14 +22,19 @@ impl CtrlHandler for RecordStop {
     }
 }
 
+/// Installs the console stop handler.
+///
+/// # Errors
+///
+/// Returns an error when the handler cannot be installed.
 pub fn install_console_stop() -> io::Result<()> {
     console::restore_ctrl_c()?;
     console::add_handler::<RecordStop>()
 }
 
 struct Job {
-    job: JobObject,
     descendants: Descendants,
+    job: JobObject,
 }
 
 impl Job {
@@ -39,8 +44,8 @@ impl Job {
             Descendants::Detachable => Limit::BreakawayOk,
         };
         Ok(Job {
-            job: JobObject::new(limit)?,
             descendants,
+            job: JobObject::new(limit)?,
         })
     }
 
@@ -49,8 +54,10 @@ impl Job {
         resume_threads(child.id())
     }
 
-    fn terminate(&self) {
-        drop(self.job.terminate(1));
+    fn stop(&self) {
+        if self.descendants != Descendants::Detachable || !self.stop_attached() {
+            self.terminate();
+        }
     }
 
     fn stop_attached(&self) -> bool {
@@ -63,10 +70,8 @@ impl Job {
         targets.is_some()
     }
 
-    fn stop(&self) {
-        if self.descendants != Descendants::Detachable || !self.stop_attached() {
-            self.terminate();
-        }
+    fn terminate(&self) {
+        drop(self.job.terminate(1));
     }
 }
 
@@ -78,29 +83,43 @@ impl Drop for Job {
     }
 }
 
+/// A child process with its job object.
 pub struct OwnedChild {
     child: std::process::Child,
     job: Job,
 }
 
 impl OwnedChild {
+    /// Polls the child without blocking.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the status cannot be read.
     pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
         self.child.try_wait()
     }
 
+    /// Takes the child stderr pipe.
+    pub const fn take_stderr(&mut self) -> Option<ChildStderr> {
+        self.child.stderr.take()
+    }
+
+    /// Takes the child stdin pipe.
     pub const fn take_stdin(&mut self) -> Option<std::process::ChildStdin> {
         self.child.stdin.take()
     }
 
+    /// Takes the child stdout pipe.
     pub const fn take_stdout(&mut self) -> Option<ChildStdout> {
         self.child.stdout.take()
     }
-
-    pub const fn take_stderr(&mut self) -> Option<ChildStderr> {
-        self.child.stderr.take()
-    }
 }
 
+/// Spawns a child inside a job object.
+///
+/// # Errors
+///
+/// Returns an error when the process or its job cannot be created.
 pub fn spawn_owned(command: &mut Command, descendants: Descendants) -> io::Result<OwnedChild> {
     use std::os::windows::process::CommandExt;
     let job = Job::create(descendants)?;
@@ -129,10 +148,16 @@ pub fn spawn_owned(command: &mut Command, descendants: Descendants) -> io::Resul
     Ok(OwnedChild { child, job })
 }
 
+/// Keeps the job object of a streamed child alive.
 pub struct StreamTree {
     _job: Option<Job>,
 }
 
+/// Spawns a streamed child, in a job when it needs one.
+///
+/// # Errors
+///
+/// Returns an error when the process cannot be spawned.
 pub fn spawn_streamed(
     command: &mut Command,
     group: super::backend::Group,
@@ -155,63 +180,80 @@ pub fn spawn_streamed(
     Ok((child, StreamTree { _job: Some(job) }))
 }
 
+/// Stops a child and its descendants gracefully.
 pub fn terminate_graceful(owned: &mut OwnedChild) {
     terminate_forced(owned);
 }
 
+/// Stops a child and its descendants at once.
 pub fn terminate_forced(owned: &mut OwnedChild) {
     owned.job.stop();
     drop(owned.child.kill());
 }
 
+/// The signal that ended a child, when known.
 pub fn termination_signal(_status: ExitStatus) -> Option<i32> {
     None
 }
 
+/// The process group a streamed child runs in.
 pub fn stream_target(_child: &Child, _group: super::backend::Group) -> i32 {
     0
 }
 
+/// Sends a signal to a process group.
 pub fn send(_target: i32, _signo: i32) {}
 
+/// Sends a kill signal to a process group.
 pub fn send_kill(_target: i32) {}
 
+/// Kills a streamed child.
 pub fn force_stream(child: &mut Child, _target: i32) {
     drop(child.kill());
 }
 
+/// True when the process tree of `_target` still runs.
 pub fn tree_alive(_target: i32) -> bool {
     false
 }
 
+/// True when this process owns the terminal foreground.
 pub fn terminal_foreground() -> bool {
     true
 }
 
+/// Lets background jobs write to the terminal.
 pub fn allow_background_tty_writes() {}
 
+/// Foreground job handle.
 pub struct TerminalJob;
 
 impl TerminalJob {
-    pub fn start() -> Option<TerminalJob> {
-        None
-    }
-
+    /// The process group id.
     pub fn pgid(&self) -> i32 {
         0
     }
 
-    pub fn take_reported(&self) -> Option<i32> {
-        None
-    }
-
+    /// Waits for the group to settle and returns the reported signals.
     pub fn settle(&self) -> Vec<i32> {
         Vec::new()
     }
 
+    /// Starts a foreground job group.
+    pub fn start() -> Option<TerminalJob> {
+        None
+    }
+
+    /// The reported stop signal, once.
+    pub fn take_reported(&self) -> Option<i32> {
+        None
+    }
+
+    /// Hands the terminal back when a child stops.
     pub fn tend(&self, _child: i32) {}
 }
 
+/// Ends the descendants of an owned child.
 pub fn end_owned_descendants(owned: &mut OwnedChild) {
     if owned.job.descendants == Descendants::Owned {
         owned.job.terminate();

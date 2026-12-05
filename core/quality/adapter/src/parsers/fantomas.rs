@@ -18,12 +18,12 @@ struct FantomasReport {
 
 #[derive(Debug, Deserialize)]
 struct FantomasFile {
-    path: String,
-    status: String,
-    #[serde(default)]
-    message: String,
     #[serde(default)]
     diagnostics: Vec<FantomasDiagnostic>,
+    #[serde(default)]
+    message: String,
+    path: String,
+    status: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -35,10 +35,10 @@ struct FantomasDiagnostic {
 
 #[derive(Debug, Deserialize)]
 struct FantomasRange {
-    #[serde(rename = "startLine")]
-    start_line: u64,
     #[serde(rename = "startColumn")]
     start_column: u64,
+    #[serde(rename = "startLine")]
+    start_line: u64,
 }
 
 fn file_findings(
@@ -93,8 +93,8 @@ fn file_findings(
         }
         other => {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("unknown file status: {other}"),
+                tool: TOOL,
             });
         }
     }
@@ -106,24 +106,24 @@ fn check_exit(code: Option<i32>, failed: bool, no_findings: bool) -> Result<(), 
     if failed {
         if code != Some(1i32) {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("unparsable files with exit {} (want 1)", code_name(code)),
+                tool: TOOL,
             });
         }
     } else if no_findings {
         if code != Some(0i32) {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("exit {} with no needs-formatting files", code_name(code)),
+                tool: TOOL,
             });
         }
     } else if code != Some(99i32) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!(
                 "needs-formatting files with exit {} (want 99)",
                 code_name(code)
             ),
+            tool: TOOL,
         });
     }
     Ok(())
@@ -143,26 +143,26 @@ pub fn parse_fantomas(
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "fantomas";
     let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Shape {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     if text.trim().is_empty() {
         if code == Some(0i32) {
             return Ok(Vec::new());
         }
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {} with empty output", code_name(code)),
+            tool: TOOL,
         });
     }
     let report: FantomasReport = serde_json::from_str(text).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     if let Some(error) = &report.error {
         return Err(ParseError::Incomplete {
-            tool: TOOL,
             detail: error.clone(),
+            tool: TOOL,
         });
     }
     let mut findings = Vec::new();
@@ -263,14 +263,14 @@ mod tests {
             .is_some()
         );
         let bare = r#"{"files": [{"path": "a.fs", "status": "error", "message": "bad"}]}"#;
-        let found = parse_fantomas(
+        let bare_found = parse_fantomas(
             bare.as_bytes(),
             Some(1i32),
             &["a.fs"],
             Path::new("/scratch"),
         )
         .expect("parsed");
-        assert_eq!(found[0].finding.rule_id, "syntax");
+        assert_eq!(bare_found[0].finding.rule_id, "syntax");
         let missing = r#"{"error": "Input path 'x.fs' not found.", "files": []}"#;
         assert!(
             parse_fantomas(
@@ -286,14 +286,14 @@ mod tests {
             "fsharp/tests/fixtures/fantomas/Sample.fs",
             "/scratch/core/Sample.fs",
         );
-        let found = parse_fantomas(
+        let absolute_found = parse_fantomas(
             absolute.as_bytes(),
             Some(99i32),
             &["core/Sample.fs"],
             Path::new("/scratch"),
         )
         .expect("parsed");
-        assert_eq!(found[0].file, "core/Sample.fs");
+        assert_eq!(absolute_found[0].file, "core/Sample.fs");
         let bad_status = r#"{"files": [{"path": "x", "status": "bogus"}]}"#;
         assert!(
             parse_fantomas(

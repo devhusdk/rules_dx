@@ -19,14 +19,11 @@ const DUMP: &str = r#"{"schema":1,"files":[
   {"name":"nope","public":true,"kind":"fn","doc":"","line":1,"signature":"pub fn nope() void"}]}]}"#;
 
 fn sources() -> Vec<Source> {
-    ["geometry", "shapes", "unused"]
+    let manifest: String = ["geometry", "shapes", "unused"]
         .iter()
-        .map(|name| Source {
-            exec_path: format!("src/{name}.zig"),
-            rel: format!("lib/src/{name}.zig"),
-            generated: false,
-        })
-        .collect()
+        .map(|name| format!("src/{name}.zig\tlib/src/{name}.zig\t0\n"))
+        .collect();
+    tool::parse_sources(&manifest).expect("sources")
 }
 
 fn shard(config: &str) -> DocIr {
@@ -137,11 +134,11 @@ fn unknown_file_and_schema_are_rejected() {
 #[test]
 fn run_reports_an_unreadable_input() {
     let options = Options {
+        config: String::new(),
         dump: "/nonexistent/zig.json".to_owned(),
-        sources: "/nonexistent/srcs".to_owned(),
         out: "out".to_owned(),
         package: "geometry".to_owned(),
-        config: String::new(),
+        sources: "/nonexistent/srcs".to_owned(),
     };
     let error = run(&options).expect_err("rejected");
     assert!(matches!(error, ZigExtractError::Read(_)));

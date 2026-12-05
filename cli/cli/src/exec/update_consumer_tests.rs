@@ -1,6 +1,7 @@
 use super::test_support::Harness;
 use super::test_support::{event_kinds, json_events};
 use super::update_live::{Launch, ScriptRunner, fake_pinned};
+use alloc::collections::BTreeMap;
 use dx_plan::plan;
 use dx_plan::resolve::QueryResult;
 use dx_plan::slots;
@@ -8,7 +9,6 @@ use dx_plan::slots::Gate;
 use dx_plan::slots::SLOT_ENV_VAR;
 use dx_process::root_lock;
 use dx_update::backend;
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -173,8 +173,8 @@ fn consumer_bare_check_runs_configured_sets_and_no_phantoms() {
     assert_eq!(runner.hermetic_envs.borrow().len(), 2);
     for env in runner.hermetic_envs.borrow().iter() {
         assert!(
-            env.iter().all(|(key, _)| cfg!(windows)
-                && ["SYSTEMROOT", "TEMP", "TMP", "USERPROFILE"].contains(&key.as_str())),
+            env.iter().all(|entry| cfg!(windows)
+                && ["SYSTEMROOT", "TEMP", "TMP", "USERPROFILE"].contains(&entry.0.as_str())),
             "{env:?}"
         );
     }
@@ -191,13 +191,14 @@ fn consumer_without_pinned_uv_is_unavailable_and_never_clean() {
     assert!(err.contains("PATH is never searched"), "{err}");
     assert!(!out.contains("lockfile current"), "{out}");
     assert!(runner.calls.borrow().is_empty());
-    let mut runner = ScriptRunner::new(&[]);
-    runner.pinned = false;
-    let (code_29, out_11, err_29, _) = run_consumer(&["update", "--apply", "deps-worker"], &runner);
+    let mut runner_apply = ScriptRunner::new(&[]);
+    runner_apply.pinned = false;
+    let (code_29, out_11, err_29, _) =
+        run_consumer(&["update", "--apply", "deps-worker"], &runner_apply);
     assert_eq!(code_29, 1i32, "{out_11}{err_29}");
     assert!(err_29.contains("backend_unavailable"), "{err_29}");
     assert!(!out_11.contains("updated deps-worker"), "{out_11}");
-    assert!(runner.calls.borrow().is_empty());
+    assert!(runner_apply.calls.borrow().is_empty());
 }
 
 fn script_resolution(harness: &Harness, base: &Path, rel: &str) {
@@ -206,8 +207,8 @@ fn script_resolution(harness: &Harness, base: &Path, rel: &str) {
     fs::write(&file, b"").expect("tool");
     harness.query.outputs.borrow_mut().push(QueryResult {
         code: Some(0i32),
-        stdout: format!("{rel}\n").into_bytes(),
         stderr: Vec::new(),
+        stdout: format!("{rel}\n").into_bytes(),
     });
     harness.query.script_info(&base.to_string_lossy());
 }
@@ -318,9 +319,9 @@ fn consumer_backend_unavailable_reports_its_code() {
     assert!(out.contains("\"code\":\"backend_unavailable\""), "{out}");
     assert!(!out.contains("\"code\":\"update_failed\""), "{out}");
     for args in [&["update"][..], &["update", "--apply", "deps-worker"][..]] {
-        let mut runner = ScriptRunner::new(&[]);
-        runner.pinned = false;
-        let (code_28, out_10, err_28, _) = run_consumer(args, &runner);
+        let mut runner_each = ScriptRunner::new(&[]);
+        runner_each.pinned = false;
+        let (code_28, out_10, err_28, _) = run_consumer(args, &runner_each);
         assert_eq!(code_28, 1i32, "{out_10}{err_28}");
         assert!(err_28.contains("dx: backend_unavailable:"), "{err_28}");
         assert!(!err_28.contains("dx: update_failed:"), "{err_28}");
@@ -364,9 +365,9 @@ fn consumer_failed_uv_fails_its_set_and_keeps_the_others() {
         err_27.contains("failed to update deps-worker: updater terminated by signal"),
         "{err_27}"
     );
-    let mut runner_10 = ScriptRunner::new(&[]);
-    runner_10.io_error = true;
-    let (code_26, out_8, err_26, _) = run_consumer(&["update", "deps-worker"], &runner_10);
+    let mut runner_io = ScriptRunner::new(&[]);
+    runner_io.io_error = true;
+    let (code_26, out_8, err_26, _) = run_consumer(&["update", "deps-worker"], &runner_io);
     assert_eq!(code_26, 1i32, "{out_8}{err_26}");
     assert!(err_26.contains("failed to launch updater"), "{err_26}");
 }
@@ -1515,7 +1516,7 @@ fn stage(runner: &ScriptRunner, files: &[(&str, &str)]) {
     runner.staged_outputs.borrow_mut().extend(
         files
             .iter()
-            .map(|(name, text)| ((*name).to_owned(), text.as_bytes().to_vec())),
+            .map(|entry| (entry.0.to_owned(), entry.1.as_bytes().to_vec())),
     );
 }
 
@@ -1691,7 +1692,7 @@ fn consumer_go_check_runs_go_in_scratch_with_forced_env_and_cleans_up() {
     let env: BTreeMap<&str, &str> = launches[0]
         .env
         .iter()
-        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .map(|entry| (entry.0.as_str(), entry.1.as_str()))
         .collect();
     assert_eq!(env["GOENV"], "off");
     assert_eq!(env["GOWORK"], "off");

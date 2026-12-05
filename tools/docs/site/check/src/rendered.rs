@@ -1,8 +1,8 @@
 //! Checks that one rendered mdBook site holds together as a browsable website.
 
+use alloc::collections::BTreeMap;
 use core::error::Error;
-use std::collections::BTreeMap;
-use std::fmt::{self, Write as _};
+use core::fmt::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use documentation_ir::tool::{PathIoError, path_io};
@@ -10,39 +10,39 @@ use documentation_ir::tool::{PathIoError, path_io};
 /// One rendered site tree to inspect.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rendered {
-    /// The root.
-    pub root: PathBuf,
     /// The landing.
     pub landing: bool,
+    /// The root.
+    pub root: PathBuf,
 }
 
 /// One page of a rendered site.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page {
-    /// The route.
-    pub route: String,
-    /// The title.
-    pub title: String,
+    /// The assets.
+    pub assets: Vec<String>,
+    /// The code blocks.
+    pub code_blocks: usize,
+    /// The has nav.
+    pub has_nav: bool,
+    /// The has viewport.
+    pub has_viewport: bool,
+    /// The headings.
+    pub headings: Vec<String>,
+    /// The highlighted.
+    pub highlighted: usize,
     /// The ids.
     pub ids: Vec<String>,
     /// The links.
     pub links: Vec<String>,
-    /// The assets.
-    pub assets: Vec<String>,
-    /// The has viewport.
-    pub has_viewport: bool,
-    /// The has nav.
-    pub has_nav: bool,
-    /// The headings.
-    pub headings: Vec<String>,
     /// The list items.
     pub list_items: usize,
+    /// The route.
+    pub route: String,
     /// The tables.
     pub tables: usize,
-    /// The code blocks.
-    pub code_blocks: usize,
-    /// The highlighted.
-    pub highlighted: usize,
+    /// The title.
+    pub title: String,
 }
 
 /// The usage line for one rendered-site inspection.
@@ -63,7 +63,7 @@ pub fn usage() -> String {
 pub fn pages(root: &Path) -> Result<Vec<Page>, PathIoError> {
     let mut out = Vec::new();
     walk(root, root, &mut out)?;
-    out.sort_by(|a, b| a.route.cmp(&b.route));
+    out.sort_by_key(|page| page.route.clone());
     Ok(out)
 }
 
@@ -88,18 +88,18 @@ fn page(root: &Path, path: &Path) -> Result<Page, PathIoError> {
         .replace('\\', "/");
     let html = path_io::read_to_string(path)?;
     Ok(Page {
-        route,
-        title: first_between(&html, "<title>", "</title>"),
+        assets: srcs(&html).into_iter().chain(hrefs(&html)).collect(),
+        code_blocks: html.matches("<pre><code").count(),
+        has_nav: html.contains("<nav"),
+        has_viewport: html.contains("name=\"viewport\""),
+        headings: headings(&html),
+        highlighted: html.matches("class=\"language-").count(),
         ids: attributes(&html, "id"),
         links: hrefs(&html),
-        assets: srcs(&html).into_iter().chain(hrefs(&html)).collect(),
-        has_viewport: html.contains("name=\"viewport\""),
-        has_nav: html.contains("<nav"),
-        headings: headings(&html),
         list_items: html.matches("<li>").count(),
+        route,
         tables: html.matches("<table").count(),
-        code_blocks: html.matches("<pre><code").count(),
-        highlighted: html.matches("class=\"language-").count(),
+        title: first_between(&html, "<title>", "</title>"),
     })
 }
 
@@ -214,7 +214,7 @@ pub fn is_internal(target: &str) -> bool {
 pub fn decode_fragment(fragment: &str) -> Option<String> {
     let bytes = fragment.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
+    let mut at = 0_usize;
     while let Some(&byte) = bytes.get(at) {
         if byte == b'%' {
             let pair = fragment.get(at + 1..at + 3)?;
@@ -300,12 +300,17 @@ pub enum AssetError {
 impl fmt::Display for AssetError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::List { logical, source } => {
+        match *self {
+            Self::List {
+                ref logical,
+                ref source,
+            } => {
                 write!(f, "rendered site has no {logical}: {source}")
             }
-            Self::Missing { logical } => write!(f, "rendered site has no {logical}"),
-            Self::Several { logical } => write!(f, "rendered site has several {logical} files"),
+            Self::Missing { ref logical } => write!(f, "rendered site has no {logical}"),
+            Self::Several { ref logical } => {
+                write!(f, "rendered site has several {logical} files")
+            }
         }
     }
 }
@@ -313,9 +318,9 @@ impl fmt::Display for AssetError {
 impl Error for AssetError {
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::List { source, logical: _ } => Some(source),
-            Self::Missing { logical: _ } | Self::Several { logical: _ } => None,
+        match *self {
+            Self::List { ref source, .. } => Some(source),
+            Self::Missing { .. } | Self::Several { .. } => None,
         }
     }
 }
@@ -330,9 +335,9 @@ impl Error for AssetError {
 pub fn asset(root: &Path, logical: &str) -> Result<PathBuf, AssetError> {
     let (dir, name) = logical.rsplit_once('/').unwrap_or(("", logical));
     let (stem, ext) = name.split_once('.').unwrap_or((name, ""));
-    let dir = root.join(dir);
+    let folder = root.join(dir);
     let mut found: Vec<PathBuf> = Vec::new();
-    let entries = path_io::read_dir(&dir).map_err(|source| AssetError::List {
+    let entries = path_io::read_dir(&folder).map_err(|source| AssetError::List {
         logical: logical.to_owned(),
         source,
     })?;
@@ -365,84 +370,142 @@ pub fn asset(root: &Path, logical: &str) -> Result<PathBuf, AssetError> {
 /// One reason a rendered site does not hold together.
 #[derive(Debug)]
 pub enum RenderedFinding {
-    /// The read case.
-    Read(PathIoError),
     /// The asset case.
     Asset(AssetError),
-    /// The no pages case.
-    NoPages,
+    /// The empty link.
+    EmptyLink {
+        /// The route.
+        route: String,
+    },
+    /// The malformed anchor.
+    MalformedAnchor {
+        /// The link.
+        link: String,
+        /// The route.
+        route: String,
+    },
+    /// The missing anchor.
+    MissingAnchor {
+        /// The link.
+        link: String,
+        /// The route.
+        route: String,
+    },
+    /// The missing asset.
+    MissingAsset {
+        /// The asset.
+        asset: String,
+        /// The route.
+        route: String,
+    },
+    /// The missing link.
+    MissingLink {
+        /// The link.
+        link: String,
+        /// The route.
+        route: String,
+    },
+    /// The no code block case.
+    NoCodeBlock,
+    /// The no heading.
+    NoHeading {
+        /// The route.
+        route: String,
+    },
+    /// The no highlighted code case.
+    NoHighlightedCode,
     /// The no index case.
     NoIndex,
+    /// The no list case.
+    NoList,
+    /// The no navigation.
+    NoNavigation {
+        /// The route.
+        route: String,
+    },
+    /// The no pages case.
+    NoPages,
     /// The no print case.
     NoPrint,
     /// The no search object case.
     NoSearchObject,
-    /// The no title.
-    NoTitle { route: String },
-    /// The no heading.
-    NoHeading { route: String },
-    /// The no viewport.
-    NoViewport { route: String },
-    /// The no navigation.
-    NoNavigation { route: String },
-    /// The empty link.
-    EmptyLink { route: String },
-    /// The missing link.
-    MissingLink { route: String, link: String },
-    /// The malformed anchor.
-    MalformedAnchor { route: String, link: String },
-    /// The missing anchor.
-    MissingAnchor { route: String, link: String },
-    /// The missing asset.
-    MissingAsset { route: String, asset: String },
     /// The no search toggle case.
     NoSearchToggle,
     /// The no sidebar toggle case.
     NoSidebarToggle,
-    /// The no code block case.
-    NoCodeBlock,
-    /// The no highlighted code case.
-    NoHighlightedCode,
-    /// The no list case.
-    NoList,
-    /// The repeated route.
-    RepeatedRoute { route: String },
+    /// The no title.
+    NoTitle {
+        /// The route.
+        route: String,
+    },
+    /// The no viewport.
+    NoViewport {
+        /// The route.
+        route: String,
+    },
     /// The publishes.
-    Publishes { route: String, needle: String },
+    Publishes {
+        /// The needle.
+        needle: String,
+        /// The route.
+        route: String,
+    },
+    /// The read case.
+    Read(PathIoError),
+    /// The repeated route.
+    RepeatedRoute {
+        /// The route.
+        route: String,
+    },
 }
 
 impl fmt::Display for RenderedFinding {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(error) => error.fmt(f),
-            Self::Asset(error) => error.fmt(f),
-            Self::NoPages => f.write_str("rendered site has no HTML page"),
-            Self::NoIndex => f.write_str("rendered site has no index.html at its root"),
-            Self::NoPrint => f.write_str("rendered site has no print.html"),
-            Self::NoSearchObject => f.write_str("the search index holds no search object"),
-            Self::NoTitle { route } => write!(f, "{route} has no <title>"),
-            Self::NoHeading { route } => write!(f, "{route} has no heading"),
-            Self::NoViewport { route } => write!(f, "{route} has no viewport meta tag"),
-            Self::NoNavigation { route } => write!(f, "{route} has no navigation element"),
-            Self::EmptyLink { route } => write!(f, "{route} links to an empty target"),
-            Self::MissingLink { route, link } => write!(f, "{route} links to missing '{link}'"),
-            Self::MalformedAnchor { route, link } => {
+        match *self {
+            Self::Asset(ref error) => fmt::Display::fmt(error, f),
+            Self::EmptyLink { ref route } => write!(f, "{route} links to an empty target"),
+            Self::MalformedAnchor {
+                ref link,
+                ref route,
+            } => {
                 write!(f, "{route} links to malformed anchor encoding '{link}'")
             }
-            Self::MissingAnchor { route, link } => {
+            Self::MissingAnchor {
+                ref link,
+                ref route,
+            } => {
                 write!(f, "{route} links to missing anchor '{link}'")
             }
-            Self::MissingAsset { route, asset } => {
+            Self::MissingAsset {
+                ref asset,
+                ref route,
+            } => {
                 write!(f, "{route} references missing asset '{asset}'")
             }
+            Self::MissingLink {
+                ref link,
+                ref route,
+            } => write!(f, "{route} links to missing '{link}'"),
+            Self::NoCodeBlock => f.write_str("index.html renders no code block"),
+            Self::NoHeading { ref route } => write!(f, "{route} has no heading"),
+            Self::NoHighlightedCode => f.write_str("index.html renders no highlighted code block"),
+            Self::NoIndex => f.write_str("rendered site has no index.html at its root"),
+            Self::NoList => f.write_str("index.html renders no list"),
+            Self::NoNavigation { ref route } => write!(f, "{route} has no navigation element"),
+            Self::NoPages => f.write_str("rendered site has no HTML page"),
+            Self::NoPrint => f.write_str("rendered site has no print.html"),
+            Self::NoSearchObject => f.write_str("the search index holds no search object"),
             Self::NoSearchToggle => f.write_str("index.html has no search toggle"),
             Self::NoSidebarToggle => f.write_str("index.html has no sidebar toggle"),
-            Self::NoCodeBlock => f.write_str("index.html renders no code block"),
-            Self::NoHighlightedCode => f.write_str("index.html renders no highlighted code block"),
-            Self::NoList => f.write_str("index.html renders no list"),
-            Self::RepeatedRoute { route } => write!(f, "{route} repeats a route"),
-            Self::Publishes { route, needle } => write!(f, "{route} publishes {needle:?}"),
+            Self::NoTitle { ref route } => write!(f, "{route} has no <title>"),
+            Self::NoViewport { ref route } => write!(f, "{route} has no viewport meta tag"),
+            Self::Publishes {
+                ref needle,
+                ref route,
+            } => write!(f, "{route} publishes {needle:?}"),
+            Self::Read(ref error) => fmt::Display::fmt(error, f),
+            Self::RepeatedRoute { ref route } => write!(f, "{route} repeats a route"),
         }
     }
 }
@@ -472,8 +535,8 @@ fn check_page(
         if !is_internal(link) && !link.starts_with('#') && !link.starts_with('?') {
             continue;
         }
-        let (target, anchor) = split_target(link);
-        let target = target.split('?').next().unwrap_or("").to_owned();
+        let (raw, anchor) = split_target(link);
+        let target = raw.split('?').next().unwrap_or("").to_owned();
         if target.is_empty() && !link.contains('#') && !link.starts_with('?') {
             errors.push(RenderedFinding::EmptyLink { route: route() });
             continue;
@@ -481,12 +544,12 @@ fn check_page(
         let name = if target.is_empty() {
             page.route.clone()
         } else {
-            let target = resolve(&page.route, &target);
-            let name = page_name(root, &target);
+            let resolved = resolve(&page.route, &target);
+            let name = page_name(root, &resolved);
             if !root.join(&name).is_file() {
                 errors.push(RenderedFinding::MissingLink {
-                    route: route(),
                     link: link.clone(),
+                    route: route(),
                 });
                 continue;
             }
@@ -503,13 +566,13 @@ fn check_page(
         }
         if decoded.is_none() {
             errors.push(RenderedFinding::MalformedAnchor {
-                route: route(),
                 link: link.clone(),
+                route: route(),
             });
         } else {
             errors.push(RenderedFinding::MissingAnchor {
-                route: route(),
                 link: link.clone(),
+                route: route(),
             });
         }
     }
@@ -517,17 +580,17 @@ fn check_page(
         if !is_internal(asset) {
             continue;
         }
-        let (target, _) = split_target(asset);
-        let target = target.split('?').next().unwrap_or("");
+        let (raw, _) = split_target(asset);
+        let target = raw.split('?').next().unwrap_or("");
         if target.is_empty() {
             continue;
         }
-        let target = resolve(&page.route, target);
-        let name = page_name(root, &target);
+        let resolved = resolve(&page.route, target);
+        let name = page_name(root, &resolved);
         if !root.join(&name).exists() {
             errors.push(RenderedFinding::MissingAsset {
-                route: route(),
                 asset: asset.clone(),
+                route: route(),
             });
         }
     }
@@ -620,8 +683,8 @@ pub fn check_rendered(rendered: &Rendered, forbid: &[String]) -> Vec<RenderedFin
         }
         match first_publisher(root, &pages, needle) {
             Ok(Some(page)) => errors.push(RenderedFinding::Publishes {
-                route: page.route.clone(),
                 needle: needle.clone(),
+                route: page.route.clone(),
             }),
             Ok(None) => {}
             Err(error) => errors.push(RenderedFinding::Read(error)),

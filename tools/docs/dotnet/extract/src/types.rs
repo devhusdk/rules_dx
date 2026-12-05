@@ -6,61 +6,61 @@ pub(super) const SCHEMA: &str = "dx.dotnet-api/1";
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Api {
-    pub(super) assembly: String,
-    pub(super) items: Vec<Item>,
-    pub(super) language: String,
-    pub(super) schema: String,
+    pub assembly: String,
+    pub items: Vec<Item>,
+    pub language: String,
+    pub schema: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Item {
     #[serde(default)]
-    pub(super) display_name: String,
-    pub(super) doc_id: String,
+    pub display_name: String,
+    pub doc_id: String,
     #[serde(default)]
-    pub(super) examples: Vec<String>,
+    pub examples: Vec<String>,
     #[serde(default)]
-    pub(super) file: String,
+    pub file: String,
     #[serde(default)]
-    pub(super) implements: Vec<String>,
+    pub implements: Vec<String>,
     #[serde(default)]
-    pub(super) incomplete: Vec<String>,
-    pub(super) kind: String,
+    pub incomplete: Vec<String>,
+    pub kind: String,
     #[serde(default)]
-    pub(super) line: u64,
-    pub(super) name: String,
+    pub line: u64,
+    pub name: String,
     #[serde(default)]
-    pub(super) params: Vec<Param>,
+    pub params: Vec<Param>,
     #[serde(default)]
-    pub(super) parent_doc_id: Option<String>,
+    pub parent_doc_id: Option<String>,
     #[serde(default)]
-    pub(super) remarks: String,
+    pub remarks: String,
     #[serde(default)]
-    pub(super) returns: Option<Returns>,
+    pub returns: Option<Returns>,
     #[serde(default)]
-    pub(super) signature: String,
+    pub signature: String,
     #[serde(default)]
-    pub(super) summary: String,
+    pub summary: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Param {
     #[serde(default)]
-    pub(super) doc: String,
-    pub(super) name: String,
+    pub doc: String,
+    pub name: String,
     #[serde(rename = "type", default)]
-    pub(super) type_name: String,
+    pub type_name: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Returns {
     #[serde(default)]
-    pub(super) doc: String,
+    pub doc: String,
     #[serde(rename = "type", default)]
-    pub(super) type_name: String,
+    pub type_name: String,
 }
 
 pub(super) fn parse_api(json: &str) -> Result<Api, DotnetExtractError> {

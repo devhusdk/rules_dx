@@ -100,7 +100,8 @@ fn parse_roots(stdout: &[u8]) -> Option<[String; 2]> {
             .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty())
     };
-    Some([find(ROOT_KEYS[0])?, find(ROOT_KEYS[1])?])
+    let [first, second] = ROOT_KEYS;
+    Some([find(first)?, find(second)?])
 }
 
 fn answer(keys: &[String], roots: &[String; 2]) -> QueryResult {

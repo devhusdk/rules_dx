@@ -35,13 +35,13 @@ pub fn parse_perlcritic(
 }
 
 fn shape(detail: String) -> ParseError {
-    ParseError::Shape { tool: TOOL, detail }
+    ParseError::Shape { detail, tool: TOOL }
 }
 
 fn violation(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
     let bad = |detail: &str| shape(format!("{detail}: {line}"));
     let fields: Vec<&str> = line.splitn(PERLCRITIC_FIELDS, '\t').collect();
-    let [
+    let &[
         sentinel,
         path,
         line_text,
@@ -53,7 +53,7 @@ fn violation(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
     else {
         return Err(bad("line outside the pinned format"));
     };
-    if *sentinel != PERLCRITIC_SENTINEL {
+    if sentinel != PERLCRITIC_SENTINEL {
         return Err(bad("line outside the pinned format"));
     }
     let file = known(TOOL, files, path)?;
@@ -67,7 +67,7 @@ fn violation(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
         line: number(line_text)?,
         column: number(column_text)?,
     };
-    let severity = match *severity_text {
+    let severity = match severity_text {
         "5" | "4" => ToolSeverity::Error,
         "3" | "2" | "1" => ToolSeverity::Warning,
         _ => return Err(bad("unknown severity")),
@@ -78,7 +78,7 @@ fn violation(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
     Ok(finding(
         TOOL,
         file,
-        (*policy).to_owned(),
+        policy.to_owned(),
         message.trim().to_owned(),
         severity,
         position,

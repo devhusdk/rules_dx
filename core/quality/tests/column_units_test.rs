@@ -15,9 +15,9 @@ use quality_adapter::launch::ResolvedTool;
 use quality_adapter::{ColumnEncoding, place_finding};
 
 struct Run {
+    combined: String,
     code: Option<i32>,
     stdout: String,
-    combined: String,
 }
 
 fn run(invocation: &Invocation, cwd: &Path) -> Run {
@@ -37,8 +37,8 @@ fn run(invocation: &Invocation, cwd: &Path) -> Run {
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&output.stderr);
     Run {
-        code: output.status.code(),
         combined: format!("{stdout}{stderr}"),
+        code: output.status.code(),
         stdout,
     }
 }
@@ -105,7 +105,7 @@ fn assert_sarif_lands(
     };
     for (found, marker) in found.into_iter().zip(markers) {
         let encoding = match found.finding.encoding {
-            ColumnEncoding::ScalarsTabs { width: _ } => ColumnEncoding::Scalars,
+            ColumnEncoding::ScalarsTabs { .. } => ColumnEncoding::Scalars,
             other @ (ColumnEncoding::Scalars | ColumnEncoding::Utf16 | ColumnEncoding::Utf8) => {
                 other
             }

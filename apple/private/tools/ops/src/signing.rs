@@ -1,5 +1,6 @@
 use crate::xcode::CODESIGN;
-use std::collections::{BTreeSet, HashMap};
+use alloc::collections::BTreeSet;
+use std::collections::HashMap;
 use std::env;
 use std::fs;
 use std::fs::File;
@@ -78,11 +79,11 @@ pub fn caller(env: Env<'_>) -> PathBuf {
 /// Implements absolute.
 #[inline]
 pub fn absolute(path: &str, base: &Path) -> PathBuf {
-    let path = Path::new(path);
-    if path.is_absolute() {
-        path.to_path_buf()
+    let candidate = Path::new(path);
+    if candidate.is_absolute() {
+        candidate.to_path_buf()
     } else {
-        base.join(path)
+        base.join(candidate)
     }
 }
 
@@ -100,9 +101,15 @@ pub fn output_path(out: &Path, env: Env<'_>, suffix: &str, what: &str) -> Result
             parent.display()
         ))
     })?;
-    let out = dir.join(out.file_name().unwrap_or_default());
-    outside_bazel_out(&dir, &out, env, &format!("--out {}", out.display()), what)?;
-    Ok(out)
+    let target = dir.join(out.file_name().unwrap_or_default());
+    outside_bazel_out(
+        &dir,
+        &target,
+        env,
+        &format!("--out {}", target.display()),
+        what,
+    )?;
+    Ok(target)
 }
 
 /// # Errors
@@ -264,7 +271,7 @@ pub fn hardened(details: &str) -> bool {
 #[inline]
 pub fn base64_decode(encoded: &str) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
-    let (mut bits, mut count) = (0u32, 0);
+    let (mut bits, mut count) = (0_u32, 0_u32);
     for ch in encoded.chars().filter(|c| !c.is_whitespace() && *c != '=') {
         let digit = match ch {
             'A'..='Z' => ch as u32 - 'A' as u32,
@@ -412,13 +419,13 @@ pub fn read_identity(
             &text(&certs),
         ],
     );
-    let sha1 = if listed.success() {
+    let fingerprinted = if listed.success() {
         fingerprint(tools, &certs, "PEM")
     } else {
         None
     };
-    let sha1 =
-        sha1.ok_or_else(|| usage(format!("{} holds no signing certificate", cert.display())))?;
+    let sha1 = fingerprinted
+        .ok_or_else(|| usage(format!("{} holds no signing certificate", cert.display())))?;
     Ok(Identity {
         p12,
         password,
@@ -428,10 +435,10 @@ pub fn read_identity(
 
 /// The keychain.
 pub struct Keychain<'a> {
-    tools: &'a Tools<'a>,
     /// The path.
     pub path: PathBuf,
     saved: Option<Vec<String>>,
+    tools: &'a Tools<'a>,
 }
 
 fn search_list(listing: &str) -> Vec<String> {
@@ -461,9 +468,9 @@ impl<'a> Keychain<'a> {
         let secret = random(tools)?;
         let path = work.join(format!("{label}.keychain-db"));
         let mut keychain = Keychain {
-            tools,
             path,
             saved: None,
+            tools,
         };
         let at = text(&keychain.path);
         let p12 = text(&identity.p12);

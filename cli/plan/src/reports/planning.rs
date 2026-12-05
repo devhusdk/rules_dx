@@ -97,10 +97,10 @@ impl Destination {
 /// Planned report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedReport {
-    /// Format.
-    pub format: StandardFormat,
     /// Destination.
     pub destination: Destination,
+    /// Format.
+    pub format: StandardFormat,
     /// Path.
     pub path: Option<PathBuf>,
 }
@@ -197,34 +197,28 @@ fn stdout_conflict(error: OutputError) -> ReportError {
         OutputError::ConflictingStdoutReport { mode } => {
             ReportError::StdoutReportConflictsMode { mode }
         }
-        unexpected @ (OutputError::UnknownOutputMode { value: _ }
-        | OutputError::EmptyField { field: _ }
-        | OutputError::BadCommandMode { value: _ }
-        | OutputError::BadSeverity { value: _ }
-        | OutputError::BadSource { value: _ }
-        | OutputError::BadAvailability { value: _ }
-        | OutputError::BadValue { field: _, value: _ }
-        | OutputError::BadThreshold { value: _ }
-        | OutputError::BadColor { value: _ }
-        | OutputError::BadPath { path: _, reason: _ }
-        | OutputError::BadDigest { field: _, value: _ }
-        | OutputError::BadEdit {
-            index: _,
-            reason: _,
-        }
+        unexpected @ (OutputError::UnknownOutputMode { .. }
+        | OutputError::EmptyField { .. }
+        | OutputError::BadCommandMode { .. }
+        | OutputError::BadSeverity { .. }
+        | OutputError::BadSource { .. }
+        | OutputError::BadAvailability { .. }
+        | OutputError::BadValue { .. }
+        | OutputError::BadThreshold { .. }
+        | OutputError::BadColor { .. }
+        | OutputError::BadPath { .. }
+        | OutputError::BadDigest { .. }
+        | OutputError::BadEdit { .. }
         | OutputError::RangeWithoutPath
         | OutputError::InvertedRange
         | OutputError::UnexpectedResolution
-        | OutputError::MissingReason { path: _ }
-        | OutputError::UnexpectedReason { path: _ }
+        | OutputError::MissingReason { .. }
+        | OutputError::UnexpectedReason { .. }
         | OutputError::NotAnEvent
-        | OutputError::UnregisteredEvent { event: _ }
-        | OutputError::UnsupportedSchema { major: _, minor: _ }
-        | OutputError::Io {
-            kind: _,
-            message: _,
-        }
-        | OutputError::BadCorrelation { value: _ }) => ReportError::UnexpectedOutputConflict {
+        | OutputError::UnregisteredEvent { .. }
+        | OutputError::UnsupportedSchema { .. }
+        | OutputError::Io { .. }
+        | OutputError::BadCorrelation { .. }) => ReportError::UnexpectedOutputConflict {
             detail: unexpected.to_string(),
         },
     }
@@ -289,8 +283,8 @@ pub fn plan_reports(
             }
         };
         planned.push(PlannedReport {
-            format,
             destination,
+            format,
             path,
         });
     }
@@ -368,8 +362,8 @@ mod tests {
         assert_eq!(
             got,
             vec![PlannedReport {
-                format: StandardFormat::Sarif,
                 destination: Destination::Stdout,
+                format: StandardFormat::Sarif,
                 path: None,
             }]
         );
@@ -398,13 +392,13 @@ mod tests {
             ),
             Ok(vec![
                 PlannedReport {
-                    format: StandardFormat::Sarif,
                     destination: Destination::Stdout,
+                    format: StandardFormat::Sarif,
                     path: None,
                 },
                 PlannedReport {
-                    format: StandardFormat::Sarif,
                     destination: Destination::File("second.sarif".to_owned()),
+                    format: StandardFormat::Sarif,
                     path: Some(workspace.path().join("second.sarif")),
                 },
             ])

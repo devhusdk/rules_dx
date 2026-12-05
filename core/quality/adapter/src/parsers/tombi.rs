@@ -64,8 +64,8 @@ pub fn parse_tombi(
     }
     let entries: Vec<serde_json::Value> =
         serde_json::from_str(as_text(TOOL, report)?).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: format!("the diagnostics file must be one JSON array ({err})"),
+            tool: TOOL,
         })?;
     let mut findings = Vec::with_capacity(entries.len());
     for entry in &entries {

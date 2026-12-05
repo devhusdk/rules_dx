@@ -84,7 +84,7 @@ fn rejects_bad_input() {
     let not_object = convert("[]", "geo").unwrap_err();
     assert!(matches!(
         not_object,
-        JuliaExtractError::NotObject { at: _ }
+        JuliaExtractError::NotObject { .. }
     ));
     assert_eq!(not_object.to_string(), "Documenter JSON is not an object");
     let wrong = json!({"format": 2u64, "julia": "1", "documenter": "1", "objects": []}).to_string();
@@ -98,7 +98,7 @@ fn rejects_bad_input() {
         "Documenter JSON format 2 is not supported, expected 1"
     );
     let empty = convert(&document(vec![]), "geo").unwrap_err();
-    assert!(matches!(empty, JuliaExtractError::NoPublicApi { package: _ }));
+    assert!(matches!(empty, JuliaExtractError::NoPublicApi { .. }));
     assert_eq!(
         empty.to_string(),
         "Documenter JSON lists no public Julia API of package 'geo'"
@@ -106,7 +106,7 @@ fn rejects_bad_input() {
     let invalid = convert(&document(base()), "a b").unwrap_err();
     assert!(matches!(
         invalid,
-        JuliaExtractError::InvalidPackage { package: _ }
+        JuliaExtractError::InvalidPackage { .. }
     ));
     assert_eq!(invalid.to_string(), "invalid package 'a b'");
     let mut objects = base();
@@ -114,7 +114,7 @@ fn rejects_bad_input() {
     let unknown = convert(&document(objects), "geo").unwrap_err();
     assert!(matches!(
         unknown,
-        JuliaExtractError::UnknownKind { at: _, kind: _ }
+        JuliaExtractError::UnknownKind { .. }
     ));
     assert_eq!(
         unknown.to_string(),
@@ -126,8 +126,8 @@ fn rejects_bad_input() {
 fn run_reports_an_unreadable_input() {
     let options = Options {
         json: "/nonexistent/julia.json".to_owned(),
-        package: "geo".to_owned(),
         out: "out".to_owned(),
+        package: "geo".to_owned(),
     };
     let error = run(&options).unwrap_err();
     assert!(matches!(error, JuliaExtractError::Read(_)));

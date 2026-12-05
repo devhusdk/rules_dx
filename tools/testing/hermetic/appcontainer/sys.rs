@@ -1,11 +1,11 @@
 use dx_os_sys::job_object::{JobObject, Limit};
 use dx_os_sys::win32;
-use std::ffi::c_void;
+use core::ffi::c_void;
+use core::ptr::{null, null_mut};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::{
     AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle, HandleOrNull, OwnedHandle,
 };
-use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{ERROR_SUCCESS, HANDLE, LocalFree};
 use windows_sys::Win32::Security::Authorization::{
@@ -34,7 +34,7 @@ use windows_sys::Win32::System::Threading::{
 use crate::args::{Config, ancestors, command_line, environment, path_key};
 
 const SHARED_ACL_LOCK: &str = "Local\\dx-hermetic-acl";
-const ALREADY_EXISTS: i32 = 0x800700B7_u32 as i32;
+const ALREADY_EXISTS: i32 = i32::from_ne_bytes(0x800700B7_u32.to_ne_bytes());
 const SE_GROUP_ENABLED: u32 = 4;
 const PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES: usize = 0x0002_0009;
 const EXTENDED_STARTUPINFO_PRESENT: u32 = 0x0008_0000;
@@ -80,6 +80,10 @@ pub(crate) fn check(code: u32, what: &str) -> Result<(), String> {
 pub(crate) struct LocalMem<T>(*mut T);
 
 impl<T> LocalMem<T> {
+    pub(crate) fn get(&self) -> *mut T {
+        self.0
+    }
+
     pub(crate) fn null() -> Self {
         Self(null_mut())
     }
@@ -87,17 +91,13 @@ impl<T> LocalMem<T> {
     pub(crate) fn out(&mut self) -> *mut *mut T {
         &mut self.0
     }
-
-    pub(crate) fn get(&self) -> *mut T {
-        self.0
-    }
 }
 
 impl<T> Drop for LocalMem<T> {
     fn drop(&mut self) {
         if !self.0.is_null() {
             // SAFETY: the pointer came from a LocalAlloc-based Win32 call and is freed only here.
-            unsafe { LocalFree(self.0 as _) };
+            let _: *mut c_void = unsafe { LocalFree(self.0.cast::<c_void>()) };
         }
     }
 }
@@ -108,7 +108,7 @@ impl Drop for ContainerSid {
     fn drop(&mut self) {
         if !self.0.is_null() {
             // SAFETY: the SID came from the AppContainer profile calls and is freed only here.
-            unsafe { FreeSid(self.0) };
+            let _: *mut c_void = unsafe { FreeSid(self.0) };
         }
     }
 }
@@ -118,7 +118,7 @@ struct EnvironmentBlock(*mut c_void);
 impl Drop for EnvironmentBlock {
     fn drop(&mut self) {
         // SAFETY: the block came from CreateEnvironmentBlock and is destroyed only here.
-        unsafe { DestroyEnvironmentBlock(self.0) };
+        let _: i32 = unsafe { DestroyEnvironmentBlock(self.0) };
     }
 }
 
@@ -126,11 +126,15 @@ impl Drop for EnvironmentBlock {
 /// `text` must point to a NUL-terminated UTF-16 string.
 pub(crate) unsafe fn wide_len(text: *const u16) -> usize {
     let mut len = 0;
-    // SAFETY: the caller guarantees a NUL at or after text, so every unit read is in bounds.
-    while unsafe { *text.add(len) } != 0 {
+    loop {
+        // SAFETY: the caller guarantees a NUL at or after text, so every unit read is in bounds.
+        let at = unsafe { text.add(len) };
+        // SAFETY: at is inside the NUL-terminated string, so it is valid to read.
+        if unsafe { *at } == 0 {
+            return len;
+        }
         len += 1;
     }
-    len
 }
 
 /// # Safety
@@ -139,7 +143,7 @@ pub(crate) unsafe fn wide_text(text: *const u16) -> String {
     // SAFETY: the caller guarantees text is NUL-terminated.
     let len = unsafe { wide_len(text) };
     // SAFETY: text is valid for len units, as counted above.
-    String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(text, len) })
+    String::from_utf16_lossy(unsafe { core::slice::from_raw_parts(text, len) })
 }
 
 pub(crate) fn process_token(access: TOKEN_ACCESS_MASK) -> Result<OwnedHandle, String> {
@@ -183,7 +187,7 @@ pub(crate) fn wait_exit(process: BorrowedHandle<'_>) -> Result<i32, String> {
     win32::wait(process, None).map_err(|err| format!("cannot wait for the command: {err}"))?;
     let code = win32::exit_code(process)
         .map_err(|err| format!("cannot read the command's exit code: {err}"))?;
-    Ok(code as i32)
+    Ok(i32::from_ne_bytes(code.to_ne_bytes()))
 }
 
 pub(crate) fn user_defaults() -> Result<Vec<(String, String)>, String> {
@@ -199,7 +203,7 @@ pub(crate) fn user_defaults() -> Result<Vec<(String, String)>, String> {
     }
     let block = EnvironmentBlock(raw);
     let mut vars = Vec::new();
-    let mut at = block.0 as *const u16;
+    let mut at = block.0.cast::<u16>();
     loop {
         // SAFETY: at points to an entry of the block, which ends in two NULs.
         let len = unsafe { wide_len(at) };
@@ -207,13 +211,13 @@ pub(crate) fn user_defaults() -> Result<Vec<(String, String)>, String> {
             break;
         }
         // SAFETY: at is valid for the len units counted above.
-        let entry = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(at, len) });
+        let entry = String::from_utf16_lossy(unsafe { core::slice::from_raw_parts(at, len) });
         let split = entry
             .get(1..)
             .and_then(|rest| rest.find('='))
-            .map(|at| at + 1);
+            .map(|idx| idx + 1);
         if let Some((name, value)) =
-            split.and_then(|at| Some((entry.get(..at)?, entry.get(at + 1..)?)))
+            split.and_then(|idx| Some((entry.get(..idx)?, entry.get(idx + 1..)?)))
         {
             vars.push((name.to_owned(), value.to_owned()));
         }
@@ -239,9 +243,12 @@ fn profile_sid(name: &str) -> Result<ContainerSid, String> {
     };
     if hr == ALREADY_EXISTS {
         // SAFETY: wname is NUL-terminated and sid is a valid out-pointer.
-        let hr = unsafe { DeriveAppContainerSidFromAppContainerName(wname.as_ptr(), &mut sid) };
-        if hr < 0 {
-            return Err(format!("cannot derive the container SID (HRESULT {hr:#x})"));
+        let derived =
+            unsafe { DeriveAppContainerSidFromAppContainerName(wname.as_ptr(), &mut sid) };
+        if derived < 0 {
+            return Err(format!(
+                "cannot derive the container SID (HRESULT {derived:#x})"
+            ));
         }
     } else if hr < 0 {
         return Err(format!(
@@ -302,7 +309,7 @@ fn apply_access(path: &str, sid: *mut c_void, mode: i32, tree: bool) -> Result<(
             MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
             TrusteeForm: TRUSTEE_IS_SID,
             TrusteeType: TRUSTEE_IS_UNKNOWN,
-            ptstrName: sid as *mut u16,
+            ptstrName: sid.cast(),
         },
     };
     let mut merged = LocalMem::<ACL>::null();
@@ -375,8 +382,8 @@ fn for_each_below(
     }
     let entries =
         std::fs::read_dir(dir).map_err(|err| format!("listing {}: {err}", dir.display()))?;
-    for entry in entries {
-        let entry = entry.map_err(|err| format!("listing {}: {err}", dir.display()))?;
+    for item in entries {
+        let entry = item.map_err(|err| format!("listing {}: {err}", dir.display()))?;
         let path = entry.path();
         let kind = entry
             .file_type()
@@ -408,8 +415,8 @@ fn dacl_control(path: &str, descriptor: *mut c_void) -> Result<u16, String> {
 fn write_dacl_here(path: &str, control: u16, acl: *mut ACL) -> Result<(), String> {
     let wpath = wide(path);
     // SAFETY: SECURITY_DESCRIPTOR is plain C data for which all-zero is valid.
-    let mut fresh: SECURITY_DESCRIPTOR = unsafe { std::mem::zeroed() };
-    let target = &mut fresh as *mut _ as *mut c_void;
+    let mut fresh: SECURITY_DESCRIPTOR = unsafe { core::mem::zeroed() };
+    let target = core::ptr::from_mut(&mut fresh).cast::<c_void>();
     let keep = SE_DACL_PROTECTED | SE_DACL_AUTO_INHERITED;
     // SAFETY: target points to the local, writable security descriptor.
     let ok = unsafe { InitializeSecurityDescriptor(target, SECURITY_DESCRIPTOR_REVISION) } != 0
@@ -434,17 +441,17 @@ fn drop_inherited(acl: *mut ACL) {
         return;
     }
     // SAFETY: acl was checked non-null and points to a valid ACL header.
-    for index in (0..unsafe { (*acl).AceCount } as u32).rev() {
+    for index in (0..u32::from(unsafe { (*acl).AceCount })).rev() {
         let mut ace: *mut c_void = null_mut();
         // SAFETY: acl is valid, index is below AceCount and ace is a valid out-pointer.
         if unsafe { GetAce(acl, index, &mut ace) } == 0 {
             continue;
         }
         // SAFETY: GetAce returned a valid ACE pointer, which starts with an ACE header.
-        let flags = unsafe { (*(ace as *const ACE_HEADER)).AceFlags };
+        let flags = unsafe { (*ace.cast::<ACE_HEADER>()).AceFlags };
         if u32::from(flags) & INHERITED_ACE != 0 {
             // SAFETY: acl is valid and index is below its AceCount.
-            unsafe { DeleteAce(acl, index) };
+            let _: i32 = unsafe { DeleteAce(acl, index) };
         }
     }
 }
@@ -473,7 +480,7 @@ impl NamedLock {
 impl Drop for NamedLock {
     fn drop(&mut self) {
         // SAFETY: the mutex is open and owned by this thread since acquire.
-        unsafe { ReleaseMutex(self.0.as_raw_handle()) };
+        let _: i32 = unsafe { ReleaseMutex(self.0.as_raw_handle()) };
     }
 }
 
@@ -526,7 +533,7 @@ pub(crate) fn trustee_entry(sid: *mut c_void, access: u32, mode: i32) -> EXPLICI
             MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
             TrusteeForm: TRUSTEE_IS_SID,
             TrusteeType: TRUSTEE_IS_UNKNOWN,
-            ptstrName: sid as *mut u16,
+            ptstrName: sid.cast(),
         },
     }
 }
@@ -583,9 +590,9 @@ fn set_mount_manager(sid: *mut c_void, mode: i32) -> Result<(), String> {
     })
 }
 
-fn spawn(config: &Config, sid: *mut c_void, job: &JobObject) -> Result<i32, String> {
+fn capability_sids(net: bool) -> Result<Vec<LocalMem<c_void>>, String> {
     let mut sids: Vec<LocalMem<c_void>> = Vec::new();
-    if config.net {
+    if net {
         for text in NET_CAPABILITIES {
             let mut cap = LocalMem::null();
             // SAFETY: the wide string outlives the call and cap.out() is a valid out-pointer.
@@ -595,6 +602,11 @@ fn spawn(config: &Config, sid: *mut c_void, job: &JobObject) -> Result<i32, Stri
             sids.push(cap);
         }
     }
+    Ok(sids)
+}
+
+fn spawn(config: &Config, sid: *mut c_void, job: &JobObject) -> Result<i32, String> {
+    let sids = capability_sids(config.net)?;
     let mut capabilities: Vec<SID_AND_ATTRIBUTES> = sids
         .iter()
         .map(|cap| SID_AND_ATTRIBUTES {
@@ -609,15 +621,15 @@ fn spawn(config: &Config, sid: *mut c_void, job: &JobObject) -> Result<i32, Stri
         } else {
             capabilities.as_mut_ptr()
         },
-        CapabilityCount: capabilities.len() as u32,
+        CapabilityCount: u32::try_from(capabilities.len()).map_err(|err| err.to_string())?,
         Reserved: 0,
     };
 
     let mut size = 0usize;
     // SAFETY: a null list with a valid size out-pointer only queries the required size.
-    unsafe { InitializeProcThreadAttributeList(null_mut(), 1, 0, &mut size) };
+    let _: i32 = unsafe { InitializeProcThreadAttributeList(null_mut(), 1, 0, &mut size) };
     let mut buffer = vec![0u8; size];
-    let list = buffer.as_mut_ptr() as *mut c_void;
+    let list = buffer.as_mut_ptr().cast::<c_void>();
     // SAFETY: list points to a buffer of the size reported by the query.
     if unsafe { InitializeProcThreadAttributeList(list, 1, 0, &mut size) } == 0 {
         return Err("cannot initialize the attribute list".to_owned());
@@ -628,8 +640,8 @@ fn spawn(config: &Config, sid: *mut c_void, job: &JobObject) -> Result<i32, Stri
             list,
             0,
             PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
-            &security as *const _ as *const c_void,
-            std::mem::size_of::<SECURITY_CAPABILITIES>(),
+            core::ptr::from_ref(&security).cast::<c_void>(),
+            core::mem::size_of::<SECURITY_CAPABILITIES>(),
             null_mut(),
             null(),
         )
@@ -639,8 +651,9 @@ fn spawn(config: &Config, sid: *mut c_void, job: &JobObject) -> Result<i32, Stri
     }
 
     // SAFETY: STARTUPINFOEXW is plain C data for which all-zero is valid.
-    let mut startup: STARTUPINFOEXW = unsafe { std::mem::zeroed() };
-    startup.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
+    let mut startup: STARTUPINFOEXW = unsafe { core::mem::zeroed() };
+    startup.StartupInfo.cb =
+        u32::try_from(core::mem::size_of::<STARTUPINFOEXW>()).map_err(|err| err.to_string())?;
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     [
         startup.StartupInfo.hStdInput,
@@ -660,7 +673,7 @@ fn spawn(config: &Config, sid: *mut c_void, job: &JobObject) -> Result<i32, Stri
     let (environment, filled) = environment(&parent, &user_defaults()?);
     let mut line = wide(&command_line(&config.command));
     // SAFETY: PROCESS_INFORMATION is plain C data for which all-zero is valid.
-    let mut info: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
+    let mut info: PROCESS_INFORMATION = unsafe { core::mem::zeroed() };
     // SAFETY: line is a writable NUL-terminated string; the other pointers are valid for the call.
     let created = unsafe {
         CreateProcessW(
@@ -670,7 +683,7 @@ fn spawn(config: &Config, sid: *mut c_void, job: &JobObject) -> Result<i32, Stri
             null(),
             1,
             EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
-            environment.as_ptr() as *const c_void,
+            environment.as_ptr().cast::<c_void>(),
             null(),
             &startup.StartupInfo,
             &mut info,
@@ -726,7 +739,7 @@ pub fn run(config: &Config) -> Result<i32, String> {
             .and_then(|job| spawn(config, sid, &job));
     }
     for path in granted {
-        let _: Result<(), String> = set_access(path, sid, REVOKE_ACCESS);
+        drop(set_access(path, sid, REVOKE_ACCESS));
     }
     for dir in listed.into_iter().rev() {
         if let Err(err) = with_acl_lock(SHARED_ACL_LOCK, || set_traverse(dir, sid, REVOKE_ACCESS)) {

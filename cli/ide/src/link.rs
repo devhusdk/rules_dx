@@ -3,7 +3,6 @@ use std::io;
 use std::path::Path;
 
 use dx_atomic_fs::{PointerKind, replace_pointer};
-use std::fs::Permissions;
 
 /// Link.
 ///
@@ -11,8 +10,8 @@ use std::fs::Permissions;
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn link(dir: &Path, name: impl AsRef<OsStr>, target: &Path) -> io::Result<()> {
-    let name = name.as_ref();
+pub fn link<N: AsRef<OsStr>>(dir: &Path, link_name: N, target: &Path) -> io::Result<()> {
+    let name = link_name.as_ref();
     let kind = if target.is_dir() {
         PointerKind::Directory
     } else {
@@ -29,8 +28,14 @@ pub fn link(dir: &Path, name: impl AsRef<OsStr>, target: &Path) -> io::Result<()
 
 #[cfg(unix)]
 pub(crate) fn make_executable(path: &Path) -> io::Result<()> {
+    use std::fs::Permissions;
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(path, Permissions::from_mode(0o755))
+}
+
+#[cfg(not(unix))]
+pub(crate) fn make_executable(_path: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 #[cfg(test)]
@@ -52,9 +57,4 @@ mod tests {
         assert_eq!(std::fs::read_link(dir.join("lib")).expect("read"), second);
         scratch.close().expect("cleanup");
     }
-}
-
-#[cfg(not(unix))]
-pub(crate) fn make_executable(_path: &Path) -> io::Result<()> {
-    Ok(())
 }

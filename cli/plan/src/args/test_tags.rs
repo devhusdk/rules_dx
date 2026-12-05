@@ -1,86 +1,3 @@
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn strings(items: &[&str]) -> Vec<String> {
-        items.iter().map(|item| (*item).to_owned()).collect()
-    }
-
-    #[test]
-    fn coverage_skips_tests_with_an_excluded_tag() {
-        assert!(takes_coverage(&strings(&["small", "network"])));
-        for tag in COVERAGE_EXCLUDED_TAGS {
-            assert!(!takes_coverage(&strings(&["a", tag])), "{tag}");
-        }
-        assert!(takes_coverage(&strings(&["no-coverage-please"])));
-    }
-
-    #[test]
-    fn the_last_tag_filter_wins() {
-        let filter = TagFilter::from_options(&strings(&[
-            "--keep_going",
-            "--test_tag_filters=-a",
-            "--test_tag_filters",
-            "b,-c",
-        ]));
-        assert!(filter.admits(&strings(&["b"])));
-        assert!(!filter.admits(&strings(&["b", "c"])));
-        assert!(!filter.admits(&strings(&["a"])));
-        assert!(TagFilter::from_options(&[]).admits(&[]));
-    }
-
-    #[test]
-    fn excluded_tags_merge_into_one_filter_after_the_other_options() {
-        let merged = exclude_tags(
-            &strings(&[
-                "--test_tag_filters=-network-consumer,-audit",
-                "--keep_going",
-                "--test_tag_filters",
-                "smoke,-audit",
-            ]),
-            &["manual", "audit"],
-        );
-        assert_eq!(
-            merged,
-            strings(&["--keep_going", "--test_tag_filters=smoke,-audit,-manual"])
-        );
-        assert_eq!(
-            exclude_tags(&strings(&["--jobs=4"]), &["manual"]),
-            strings(&["--jobs=4", "--test_tag_filters=-manual"])
-        );
-    }
-
-    #[test]
-    fn requiring_tags_replaces_exclusions_and_refuses_a_user_include_filter() {
-        for (name, options, expected) in [
-            (
-                "no filter",
-                strings(&["--keep_going"]),
-                Some(strings(&["--keep_going", "--test_tag_filters=manual,slow"])),
-            ),
-            (
-                "exclusions only",
-                strings(&["--test_tag_filters=-audit", "--keep_going"]),
-                Some(strings(&[
-                    "--keep_going",
-                    "--test_tag_filters=manual,slow,-audit",
-                ])),
-            ),
-            ("inline include", strings(&["--test_tag_filters=foo"]), None),
-            (
-                "split include",
-                strings(&["--test_tag_filters", "foo,-audit"]),
-                None,
-            ),
-        ] {
-            assert_eq!(
-                require_tags(&options, &["manual", "slow"]),
-                expected,
-                "{name}"
-            );
-        }
-    }
-}
 /// Coverage excluded tags.
 pub const COVERAGE_EXCLUDED_TAGS: [&str; 4] = [
     "no-coverage",
@@ -204,4 +121,88 @@ fn with_filter(options: &[String], filter: &TagFilter) -> Vec<String> {
     }
     kept.push(format!("{TAG_FILTERS}={}", filter.render()));
     kept
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn strings(items: &[&str]) -> Vec<String> {
+        items.iter().map(|item| (*item).to_owned()).collect()
+    }
+
+    #[test]
+    fn coverage_skips_tests_with_an_excluded_tag() {
+        assert!(takes_coverage(&strings(&["small", "network"])));
+        for tag in COVERAGE_EXCLUDED_TAGS {
+            assert!(!takes_coverage(&strings(&["a", tag])), "{tag}");
+        }
+        assert!(takes_coverage(&strings(&["no-coverage-please"])));
+    }
+
+    #[test]
+    fn the_last_tag_filter_wins() {
+        let filter = TagFilter::from_options(&strings(&[
+            "--keep_going",
+            "--test_tag_filters=-a",
+            "--test_tag_filters",
+            "b,-c",
+        ]));
+        assert!(filter.admits(&strings(&["b"])));
+        assert!(!filter.admits(&strings(&["b", "c"])));
+        assert!(!filter.admits(&strings(&["a"])));
+        assert!(TagFilter::from_options(&[]).admits(&[]));
+    }
+
+    #[test]
+    fn excluded_tags_merge_into_one_filter_after_the_other_options() {
+        let merged = exclude_tags(
+            &strings(&[
+                "--test_tag_filters=-network-consumer,-audit",
+                "--keep_going",
+                "--test_tag_filters",
+                "smoke,-audit",
+            ]),
+            &["manual", "audit"],
+        );
+        assert_eq!(
+            merged,
+            strings(&["--keep_going", "--test_tag_filters=smoke,-audit,-manual"])
+        );
+        assert_eq!(
+            exclude_tags(&strings(&["--jobs=4"]), &["manual"]),
+            strings(&["--jobs=4", "--test_tag_filters=-manual"])
+        );
+    }
+
+    #[test]
+    fn requiring_tags_replaces_exclusions_and_refuses_a_user_include_filter() {
+        for (name, options, expected) in [
+            (
+                "no filter",
+                strings(&["--keep_going"]),
+                Some(strings(&["--keep_going", "--test_tag_filters=manual,slow"])),
+            ),
+            (
+                "exclusions only",
+                strings(&["--test_tag_filters=-audit", "--keep_going"]),
+                Some(strings(&[
+                    "--keep_going",
+                    "--test_tag_filters=manual,slow,-audit",
+                ])),
+            ),
+            ("inline include", strings(&["--test_tag_filters=foo"]), None),
+            (
+                "split include",
+                strings(&["--test_tag_filters", "foo,-audit"]),
+                None,
+            ),
+        ] {
+            assert_eq!(
+                require_tags(&options, &["manual", "slow"]),
+                expected,
+                "{name}"
+            );
+        }
+    }
 }

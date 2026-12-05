@@ -32,14 +32,15 @@ fn valid_version(version: &str) -> bool {
 }
 
 fn scalar(text: &str) -> &str {
-    let text = text.trim();
-    text.strip_prefix('"')
+    let trimmed = text.trim();
+    trimmed
+        .strip_prefix('"')
         .and_then(|rest| rest.strip_suffix('"'))
         .or_else(|| {
-            let rest = text.strip_prefix('\'')?;
+            let rest = trimmed.strip_prefix('\'')?;
             rest.strip_suffix('\'')
         })
-        .unwrap_or(text)
+        .unwrap_or(trimmed)
 }
 
 /// # Errors
@@ -106,7 +107,7 @@ pub fn parse_requirements(text: &str) -> Result<Vec<(String, String)>, Error> {
                 "{name} has no exact version: {version:?}"
             )));
         }
-        if out.iter().any(|(seen, _)| *seen == name) {
+        if out.iter().any(|seen| seen.0 == name) {
             return Err(Error::new(format!("{name} is listed twice")));
         }
         out.push((name, version));
@@ -142,19 +143,22 @@ impl Resolver for Ansible {
             .map_err(|error| Error::new(format!("{manifest}: {error}")))?;
         let packages = entries
             .into_iter()
-            .map(|(name, version)| Package {
-                archives: vec![Archive {
-                    urls: vec![format!(
-                        "{SOURCE}/{}-{version}.tar.gz",
-                        name.replace('.', "-")
-                    )],
-                    kind: "tar.gz".to_owned(),
-                    ..Archive::default()
-                }],
-                provides: vec![name.clone()],
-                name,
-                version,
-                ..Package::default()
+            .map(|(name, version)| {
+                let provides = vec![name.clone()];
+                Package {
+                    archives: vec![Archive {
+                        kind: "tar.gz".to_owned(),
+                        urls: vec![format!(
+                            "{SOURCE}/{}-{version}.tar.gz",
+                            name.replace('.', "-")
+                        )],
+                        ..Archive::default()
+                    }],
+                    name,
+                    provides,
+                    version,
+                    ..Package::default()
+                }
             })
             .collect();
         Ok(Resolution {

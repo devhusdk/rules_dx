@@ -10,10 +10,10 @@ use documentation_ir::tool::Source;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Settings {
-    pub(super) config: String,
-    pub(super) language: String,
-    pub(super) package: String,
-    pub(super) sources: Vec<Source>,
+    pub config: String,
+    pub language: String,
+    pub package: String,
+    pub sources: Vec<Source>,
 }
 
 pub(super) fn convert(json: &str, settings: &Settings) -> Result<DocIr, DotnetExtractError> {

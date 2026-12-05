@@ -22,8 +22,8 @@ struct Capture {
     truncated: bool,
 }
 
-fn is_redacted(line: &str) -> bool {
-    let line = line.trim_start();
+fn is_redacted(raw: &str) -> bool {
+    let line = raw.trim_start();
     line.starts_with("(cd ") || line.starts_with("exec env") || line.contains(" exec env ")
 }
 

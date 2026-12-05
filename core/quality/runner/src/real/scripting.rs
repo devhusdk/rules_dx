@@ -135,7 +135,7 @@ fn dialyzer(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
         let mut rels: Vec<&String> = tool
             .tool_files
             .iter()
-            .map(|(rel, _)| rel)
+            .map(|entry| &entry.0)
             .filter(|rel| rel.starts_with(prefix))
             .collect();
         rels.sort();
@@ -165,7 +165,7 @@ fn dialyzer(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
     }
     let plt_refs: Vec<&Path> = plts.iter().map(PathBuf::as_path).collect();
     let beam_refs: Vec<&Path> = beams.iter().map(PathBuf::as_path).collect();
-    let name_refs: Vec<&str> = pairs.iter().map(|(rel, _)| rel.as_str()).collect();
+    let name_refs: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
     let input_list = scratch.root().join("dx-dialyzer/beams.txt");
     fs::write(&input_list, commands::dialyzer_input_list(&beam_refs))
         .map_err(|err| execution(tool_id, format!("write dialyzer input list: {err}")))?;
@@ -174,8 +174,8 @@ fn dialyzer(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
     let mut findings = parsed(tool_id, parse_dialyzer(&out.stdout, out.code, &name_refs))?;
     // The parser names owned files by workspace path.
     for found in &mut findings {
-        if let Some((_, absolute)) = pairs.iter().find(|(rel, _)| *rel == found.file) {
-            found.file = absolute.to_string_lossy().into_owned();
+        if let Some(hit) = pairs.iter().find(|pair| pair.0 == found.file) {
+            found.file = hit.1.to_string_lossy().into_owned();
         }
     }
     Ok(findings)
@@ -189,7 +189,7 @@ fn phpcs(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     let config = call.config;
     // phpcs reports the paths it was given, resolved; pass and match canonical ones.
     let mut owned: Vec<(PathBuf, &PathBuf)> = Vec::with_capacity(pairs.len());
-    for (workspace, absolute) in pairs {
+    for (workspace, absolute) in pairs.iter().map(|pair| (&pair.0, &pair.1)) {
         let real = real_launcher(absolute);
         if !real.exists() {
             return Err(execution(tool_id, format!("resolve {workspace}: missing")));
@@ -201,21 +201,21 @@ fn phpcs(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
         Some(path) => real_launcher(path).into_os_string(),
         None => PHPCS_STANDARD.into(),
     };
-    let path_refs: Vec<&Path> = owned.iter().map(|(real, _)| real.as_path()).collect();
+    let path_refs: Vec<&Path> = owned.iter().map(|pair| pair.0.as_path()).collect();
     let invocation = commands::phpcs_check(&tool.binary, &standard, &path_refs);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
     let real_names: Vec<String> = owned
         .iter()
-        .map(|(real, _)| real.to_string_lossy().into_owned())
+        .map(|pair| pair.0.to_string_lossy().into_owned())
         .collect();
     let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
     let mut findings = parsed(tool_id, parse_phpcs(&out.stdout, out.code, &real_strs))?;
     for found in &mut findings {
-        if let Some((_, absolute)) = owned
+        if let Some(hit) = owned
             .iter()
-            .find(|(real, _)| real.to_string_lossy() == found.file.as_str())
+            .find(|pair| pair.0.to_string_lossy() == found.file.as_str())
         {
-            found.file = absolute.to_string_lossy().into_owned();
+            found.file = hit.1.to_string_lossy().into_owned();
         }
     }
     Ok(findings)
@@ -229,7 +229,7 @@ fn jet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, 
     let root = fs::canonicalize(scratch.root())
         .map_err(|err| execution(tool_id, format!("canonicalize scratch root: {err}")))?;
     let mut owned: Vec<(PathBuf, &PathBuf)> = Vec::with_capacity(pairs.len());
-    for (workspace, absolute) in pairs {
+    for (workspace, absolute) in pairs.iter().map(|pair| (&pair.0, &pair.1)) {
         let real = fs::canonicalize(absolute)
             .map_err(|err| execution(tool_id, format!("resolve {workspace}: {err}")))?;
         owned.push((real, absolute));
@@ -260,16 +260,16 @@ fn jet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, 
     })?;
     let real_names: Vec<String> = owned
         .iter()
-        .map(|(real, _)| real.to_string_lossy().into_owned())
+        .map(|pair| pair.0.to_string_lossy().into_owned())
         .collect();
     let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
     let mut findings = parsed(tool_id, parse_jet(&body, &real_strs))?;
     for found in &mut findings {
-        if let Some((_, absolute)) = owned
+        if let Some(hit) = owned
             .iter()
-            .find(|(real, _)| real.to_string_lossy() == found.file.as_str())
+            .find(|pair| pair.0.to_string_lossy() == found.file.as_str())
         {
-            found.file = absolute.to_string_lossy().into_owned();
+            found.file = hit.1.to_string_lossy().into_owned();
         }
     }
     Ok(findings)
@@ -293,8 +293,8 @@ fn pkl_lsp(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
                 )
             })
     };
-    let java = companion("java")?;
-    let java = real_launcher(&java);
+    let java_bin = companion("java")?;
+    let java = real_launcher(&java_bin);
     let jar = companion("pkl-lsp.jar")?;
     let natives = companion("pkl-lsp-natives.jar")?;
     let home = scratch.root().join(PKL_LSP_HOME_REL);
@@ -370,7 +370,7 @@ fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
         ));
     }
     let mut owned: Vec<(PathBuf, &PathBuf)> = Vec::with_capacity(pairs.len());
-    for (workspace, absolute) in pairs {
+    for (workspace, absolute) in pairs.iter().map(|pair| (&pair.0, &pair.1)) {
         let real = real_launcher(absolute);
         if !real.exists() {
             return Err(execution(
@@ -386,7 +386,7 @@ fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     let library = tool
         .tool_files
         .iter()
-        .any(|(rel, _)| rel.starts_with("dx-luals/mod/"))
+        .any(|entry| entry.0.starts_with("dx-luals/mod/"))
         .then(|| root.join("dx-luals/mod"));
     // The bound config is a flat .luarc.json object; .jsonc is not read.
     let text = fs::read_to_string(config)
@@ -422,16 +422,16 @@ fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     })?;
     let real_names: Vec<String> = owned
         .iter()
-        .map(|(real, _)| real.to_string_lossy().into_owned())
+        .map(|pair| pair.0.to_string_lossy().into_owned())
         .collect();
     let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
     let mut findings = parsed(tool_id, parse_luals(&body, &real_strs))?;
     for found in &mut findings {
-        if let Some((_, absolute)) = owned
+        if let Some(hit) = owned
             .iter()
-            .find(|(real, _)| real.to_string_lossy() == found.file.as_str())
+            .find(|pair| pair.0.to_string_lossy() == found.file.as_str())
         {
-            found.file = absolute.to_string_lossy().into_owned();
+            found.file = hit.1.to_string_lossy().into_owned();
         }
     }
     Ok(findings)
@@ -446,7 +446,7 @@ fn phpstan(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     // PHPStan reports realpaths, so analyse and match the canonical ones.
     let root = real_launcher(scratch.root());
     let mut owned: Vec<(PathBuf, &PathBuf)> = Vec::with_capacity(pairs.len());
-    for (workspace, absolute) in pairs {
+    for (workspace, absolute) in pairs.iter().map(|pair| (&pair.0, &pair.1)) {
         let real = real_launcher(absolute);
         if !real.exists() {
             return Err(execution(tool_id, format!("resolve {workspace}: missing")));
@@ -462,7 +462,7 @@ fn phpstan(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
         .filter(|dir| {
             tool.tool_files
                 .iter()
-                .any(|(rel, _)| rel.starts_with(&format!("{dir}/")))
+                .any(|entry| entry.0.starts_with(&format!("{dir}/")))
         })
         .map(|dir| root.join(dir))
         .collect();
@@ -480,26 +480,26 @@ fn phpstan(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
         ),
     )
     .map_err(|err| execution(tool_id, format!("write phpstan config: {err}")))?;
-    let path_refs: Vec<&Path> = owned.iter().map(|(real, _)| real.as_path()).collect();
+    let path_refs: Vec<&Path> = owned.iter().map(|pair| pair.0.as_path()).collect();
     let autoload = tool
         .tool_files
         .iter()
-        .any(|(rel, _)| rel == "dx-phpstan/ext/autoload.php")
+        .any(|entry| entry.0 == "dx-phpstan/ext/autoload.php")
         .then(|| root.join("dx-phpstan/ext/autoload.php"));
     let invocation = commands::phpstan_check(&tool.binary, &neon, autoload.as_deref(), &path_refs);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
     let real_names: Vec<String> = owned
         .iter()
-        .map(|(real, _)| real.to_string_lossy().into_owned())
+        .map(|pair| pair.0.to_string_lossy().into_owned())
         .collect();
     let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
     let mut findings = parsed(tool_id, parse_phpstan(&out.stdout, out.code, &real_strs))?;
     for found in &mut findings {
-        if let Some((_, absolute)) = owned
+        if let Some(hit) = owned
             .iter()
-            .find(|(real, _)| real.to_string_lossy() == found.file.as_str())
+            .find(|pair| pair.0.to_string_lossy() == found.file.as_str())
         {
-            found.file = absolute.to_string_lossy().into_owned();
+            found.file = hit.1.to_string_lossy().into_owned();
         }
     }
     Ok(findings)
@@ -515,8 +515,8 @@ fn sorbet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     let mut deps: Vec<PathBuf> = tool
         .tool_files
         .iter()
-        .filter(|(rel, _)| rel.starts_with("dx-sorbet/dep/"))
-        .map(|(rel, _)| scratch.root().join(rel))
+        .filter(|entry| entry.0.starts_with("dx-sorbet/dep/"))
+        .map(|entry| scratch.root().join(&entry.0))
         .collect();
     deps.sort();
     let mut inputs: Vec<&Path> = refs.clone();
@@ -534,7 +534,7 @@ fn perltidy(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
     let pairs = &call.staged.pairs;
     // One process per file: --standard-output takes a single file.
     let mut findings = Vec::new();
-    for (workspace, absolute) in pairs {
+    for (workspace, absolute) in pairs.iter().map(|pair| (&pair.0, &pair.1)) {
         let invocation = commands::perltidy_check(&tool.binary, absolute.as_path(), call.config);
         let out = backend.run(tool_id, tool, &invocation, scratch)?;
         let input = fs::read(absolute)
@@ -554,15 +554,15 @@ fn elvis(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     let tool = call.tool;
     let scratch = &call.staged.scratch;
     let pairs = &call.staged.pairs;
-    let config = call.config;
     let (_, names) = paths(call);
-    let Some(config) = config else {
+    let Some(config) = call.config else {
         return Err(execution(tool_id, "elvis needs a config path".to_owned()));
     };
     let root = scratch.root();
     let relative = pairs
         .iter()
-        .map(|(_, absolute)| {
+        .map(|pair| {
+            let absolute = pair.1.as_path();
             absolute.strip_prefix(root).map_err(|error| {
                 execution(
                     tool_id,
@@ -613,10 +613,9 @@ fn credo(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     let tool_id = call.tool_id;
     let tool = call.tool;
     let scratch = &call.staged.scratch;
-    let config = call.config;
     let (refs, names) = paths(call);
     let cwd_rel = RealBackend::cwd_rel(tool_id, tool.config_rel.as_deref());
-    let Some(config) = config else {
+    let Some(config) = call.config else {
         return Err(execution(tool_id, "credo needs a config path".to_owned()));
     };
     // Credo prints paths relative to its working directory, so it gets them that way.
@@ -772,22 +771,22 @@ fn lint_family(
             "rubocop" => commands::rubocop_check(&tool.binary, &refs, config),
             "yamllint" => commands::yamllint_check(&tool.binary, &refs, config),
             "checkmake" => {
-                let Some(config) = config else {
+                let Some(path) = config else {
                     return Err(execution(
                         tool_id,
                         "checkmake needs a config path".to_owned(),
                     ));
                 };
-                commands::checkmake_check(&tool.binary, &refs, config)
+                commands::checkmake_check(&tool.binary, &refs, path)
             }
             "hadolint" => {
-                let Some(config) = config else {
+                let Some(path) = config else {
                     return Err(execution(
                         tool_id,
                         "hadolint needs a config path".to_owned(),
                     ));
                 };
-                commands::hadolint_check(&tool.binary, &refs, config)
+                commands::hadolint_check(&tool.binary, &refs, path)
             }
             _ => commands::shellcheck_check(&tool.binary, &refs, config),
         };

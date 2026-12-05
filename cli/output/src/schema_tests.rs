@@ -1,4 +1,17 @@
-use crate::*;
+use crate::{
+    ActionCounts, BuildFailureEvent, CapabilityEvent, ChangeEffect, ChangeEvent, ChangeKind,
+    ChangedLineCoverageEvent, ConfigFileEvent, CoverageEvent, DiagnosticEvent, EVENTS, Edit,
+    Excerpt, FailureDiagnostic, FailureFacts, FailureRelated, FamilyToolsEvent, FinishedCounts,
+    FindingRecord, GenerationDetail, NoticeEvent, OwnedFileEvent, Origin, PackageRef,
+    PlanFindingEvent, Position, RelatedEvent, SCHEMA_MAJOR, SCHEMA_MINOR, Severity, SlotEvent,
+    StatusEvent, SummaryEvent, TestCase, TestCounts, TestOutcome, build_failure_event,
+    capability_event, change_event, changed_line_coverage_event, command_finished,
+    command_started, config_file_event, coverage_event, diagnostic_event, error_event,
+    failure_event, family_tools_event, finding_value, generation_error_event, init_plan_event,
+    nest_phase_event, notice_event, notice_value, operation_event, owned_file_event,
+    report_event, selection_event, slot_event, status_event, summary_event,
+    test_outcome_event, with_correlation,
+};
 use jsonschema::draft202012;
 use serde_json::{Value, json};
 
@@ -37,14 +50,14 @@ fn started() -> Value {
 
 fn finished() -> Value {
     let counts = FinishedCounts {
+        actions: Some(ActionCounts::default()),
+        changes: Some([1, 2]),
+        diagnostics: Some([1, 2, 3]),
+        effects: Some([1, 0]),
+        findings: None,
         results_complete: Some(true),
         run_id: Some("r1".to_owned()),
-        diagnostics: Some([1, 2, 3]),
-        findings: None,
-        changes: Some([1, 2]),
-        effects: Some([1, 0]),
         tests: Some(TestCounts::default()),
-        actions: Some(ActionCounts::default()),
     };
     command_finished(0, &counts)
 }
@@ -61,28 +74,28 @@ fn full_diagnostic() -> Value {
     d.rule = Some("rule".to_owned());
     d.unfixable_reason = Some("why".to_owned());
     d.origins = vec![Origin {
+        configuration: None,
         producer: "p".to_owned(),
         target: "//a:b".to_owned(),
-        configuration: None,
     }];
     d.package = Some(PackageRef {
-        name: "n".to_owned(),
-        version: "1".to_owned(),
         fixed: Some(vec!["2".to_owned()]),
         license: Some("MIT".to_owned()),
+        name: "n".to_owned(),
+        version: "1".to_owned(),
     });
     d.related = vec![RelatedEvent {
-        role: "fix".to_owned(),
+        applicability: Some("safe".to_owned()),
         message: "m".to_owned(),
         path: Some("a.rs".to_owned()),
         range: Some((1, 2)),
         replacement: Some("x".to_owned()),
-        applicability: Some("safe".to_owned()),
+        role: "fix".to_owned(),
     }];
     let mut record = FindingRecord::single(d);
     record.span = Some((
-        Position { line: 1, column: 1 },
-        Position { line: 1, column: 2 },
+        Position { column: 1, line: 1 },
+        Position { column: 2, line: 1 },
     ));
     finding_value(&record)
 }
@@ -90,44 +103,44 @@ fn full_diagnostic() -> Value {
 fn slot(full: bool) -> SlotEvent {
     SlotEvent {
         action: "add".to_owned(),
-        path: "/w".to_owned(),
-        slot: full.then_some(1),
-        branch: full.then(|| "b".to_owned()),
-        holder: full.then(|| "h".to_owned()),
-        state: "held".to_owned(),
-        reason: full.then(|| "r".to_owned()),
         base: full.then(|| "origin/main".to_owned()),
-        server: false,
+        branch: full.then(|| "b".to_owned()),
         disk_bytes: full.then_some(5),
+        holder: full.then(|| "h".to_owned()),
+        path: "/w".to_owned(),
+        reason: full.then(|| "r".to_owned()),
+        server: false,
+        slot: full.then_some(1),
+        state: "held".to_owned(),
     }
 }
 
 fn coverage(full: bool) -> CoverageEvent {
     CoverageEvent {
         cell: "c".to_owned(),
+        collector: full.then(|| "bazel 8".to_owned()),
         covered_lines: 1,
-        eligible_lines: 2,
-        raw_lines: 3,
-        excluded_lines: 0,
+        dirty: full,
+        dx_version: "1".to_owned(),
         eligible_files: 1,
-        support_files: 0,
+        eligible_lines: 2,
+        errors: 0,
         excluded_files: 0,
-        unsupported_files: 0,
+        excluded_lines: 0,
         minimum: full.then_some(80),
         passed: true,
-        errors: 0,
-        dx_version: "1".to_owned(),
+        raw_lines: 3,
         sha: full.then(|| "abc".to_owned()),
-        dirty: full,
-        collector: full.then(|| "bazel 8".to_owned()),
+        support_files: 0,
+        unsupported_files: 0,
     }
 }
 
 fn outcome(full: bool) -> TestOutcome {
     let mut t = TestOutcome {
-        target: "//a:t".to_owned(),
-        outcome: "passed".to_owned(),
         evidence_complete: true,
+        outcome: "passed".to_owned(),
+        target: "//a:t".to_owned(),
         ..TestOutcome::default()
     };
     if full {
@@ -152,11 +165,11 @@ fn outcome(full: bool) -> TestOutcome {
         t.outputs_path = Some("o".to_owned());
         t.cases = vec![TestCase {
             classname: Some("C".to_owned()),
-            name: "n".to_owned(),
-            outcome: "failed".to_owned(),
-            message: Some("m".to_owned()),
             file: Some("f.rs".to_owned()),
             line: Some(3),
+            message: Some("m".to_owned()),
+            name: "n".to_owned(),
+            outcome: "failed".to_owned(),
         }];
     }
     t
@@ -164,105 +177,86 @@ fn outcome(full: bool) -> TestOutcome {
 
 fn failure(full: bool) -> BuildFailureEvent {
     let related = FailureRelated {
-        role: "r".to_owned(),
+        applicability: Some("safe".to_owned()),
+        column: Some(1),
+        line: Some(1),
         message: "m".to_owned(),
         path: Some("a".to_owned()),
-        line: Some(1),
-        column: Some(1),
         replacement: Some("x".to_owned()),
-        applicability: Some("safe".to_owned()),
+        role: "r".to_owned(),
     };
     BuildFailureEvent {
-        target: full.then(|| "//a:b".to_owned()),
-        configuration: full.then(|| "c".to_owned()),
-        target_kind: "rust_library".to_owned(),
-        stage: "build".to_owned(),
         category: "compile".to_owned(),
-        mnemonic: full.then(|| "Rustc".to_owned()),
-        primary_output: full.then(|| "out".to_owned()),
-        exit_code: full.then_some(1),
-        tool: full.then(|| "rustc".to_owned()),
-        message: full.then(|| "m".to_owned()),
-        diagnostics_status: "complete".to_owned(),
-        diagnostics_total: 1,
+        configuration: full.then(|| "c".to_owned()),
+        count: if full { 2 } else { 1 },
         diagnostics: vec![FailureDiagnostic {
-            severity: "error".to_owned(),
             code: full.then(|| "E1".to_owned()),
+            column: full.then_some(1),
+            line: full.then_some(1),
             message: "m".to_owned(),
             path: full.then(|| "a".to_owned()),
-            line: full.then_some(1),
-            column: full.then_some(1),
             related: if full { vec![related] } else { Vec::new() },
+            severity: "error".to_owned(),
         }],
-        count: if full { 2 } else { 1 },
+        diagnostics_status: "complete".to_owned(),
+        diagnostics_total: 1,
+        exit_code: full.then_some(1),
+        message: full.then(|| "m".to_owned()),
+        mnemonic: full.then(|| "Rustc".to_owned()),
+        primary_output: full.then(|| "out".to_owned()),
+        stage: "build".to_owned(),
+        target: full.then(|| "//a:b".to_owned()),
+        target_kind: "rust_library".to_owned(),
         targets: if full {
             vec!["//a:b".to_owned()]
         } else {
             Vec::new()
         },
+        tool: full.then(|| "rustc".to_owned()),
     }
 }
 
 fn samples() -> Vec<Value> {
-    let facts = FailureFacts {
-        cause: "exit",
-        status: Some(2),
-        excerpt: Some(&Excerpt {
-            text: "t".to_owned(),
-            truncated: true,
-        }),
-        next: Some("run it again"),
-    };
+    let mut out = core_samples();
+    out.extend(detail_samples());
+    out.extend(tail_samples());
+    out
+}
+
+fn core_samples() -> Vec<Value> {
     let capability = CapabilityEvent {
-        name: "check".to_owned(),
-        source: "cli-grammar".to_owned(),
         availability: "available".to_owned(),
         detail: "d".to_owned(),
+        effect: "e".to_owned(),
         flags: vec!["--x".to_owned()],
+        name: "check".to_owned(),
         outputs: vec!["json".to_owned()],
+        passthrough: false,
         reports: vec!["sarif".to_owned()],
         scope_policy: "p".to_owned(),
-        effect: "e".to_owned(),
-        passthrough: false,
+        source: "cli-grammar".to_owned(),
     };
     let change = ChangeEvent {
-        path: "a.txt".to_owned(),
-        kind: ChangeKind::Modify,
-        source_digest: Some(DIGEST.to_owned()),
         edits: vec![Edit {
-            start: 0,
             end: 1,
             replacement: "x".to_owned(),
+            start: 0,
         }],
+        kind: ChangeKind::Modify,
+        path: "a.txt".to_owned(),
+        source_digest: Some(DIGEST.to_owned()),
     };
     let gate = ChangedLineCoverageEvent {
         base: "main".to_owned(),
+        covered_lines: 1,
+        dx_version: "1".to_owned(),
+        eligible_lines: 2,
         merge_base: "abc".to_owned(),
         minimum: 80,
-        covered_lines: 1,
-        eligible_lines: 2,
+        result: "fail".to_owned(),
         uncovered: vec![("a.rs".to_owned(), 3)],
         uninstrumented: vec!["b.rs".to_owned()],
-        result: "fail".to_owned(),
-        dx_version: "1".to_owned(),
     };
-    let mut notice = NoticeEvent::info("code", "message");
-    notice.related_command = Some("check".to_owned());
-    notice.scope = Some(vec!["//a".to_owned()]);
-    notice.path = Some("a".to_owned());
-    notice.language = Some("rust".to_owned());
-    notice.import = Some("x".to_owned());
-    let plan = PlanFindingEvent {
-        kind: "k".to_owned(),
-        subject: "s".to_owned(),
-        before: "b".to_owned(),
-        after: "a".to_owned(),
-        file: "f".to_owned(),
-        line: 3,
-        hint: "h".to_owned(),
-        strength: "hard".to_owned(),
-    };
-    let phase = |event: Value| nest_phase_event(event, "check", "lint", "c1").expect("nest");
     vec![
         build_failure_event(&failure(false)).expect("failure"),
         build_failure_event(&failure(true)).expect("failure"),
@@ -277,6 +271,20 @@ fn samples() -> Vec<Value> {
         coverage_event(&coverage(true)).expect("coverage"),
         diagnostic_event(&diagnostic()).expect("diagnostic"),
         full_diagnostic(),
+    ]
+}
+
+fn detail_samples() -> Vec<Value> {
+    let facts = FailureFacts {
+        cause: "exit",
+        excerpt: Some(&Excerpt {
+            text: "t".to_owned(),
+            truncated: true,
+        }),
+        next: Some("run it again"),
+        status: Some(2),
+    };
+    vec![
         error_event("code", "m", None, None, None).expect("error"),
         error_event("code", "m", Some("a"), Some("--f"), Some("p")).expect("error"),
         generation_error_event(
@@ -285,21 +293,43 @@ fn samples() -> Vec<Value> {
             Some("a"),
             Some("p"),
             &GenerationDetail {
-                language: "py",
-                kind: Some("unresolved_import"),
-                import: Some("x"),
                 fix: Some(("a/BUILD.bazel", "d")),
+                import: Some("x"),
+                kind: Some("unresolved_import"),
+                language: "py",
             },
         )
         .expect("error"),
         failure_event("code", "m", Some("p"), &facts).expect("failure"),
+    ]
+}
+
+fn tail_samples() -> Vec<Value> {
+    let mut notice = NoticeEvent::info("code", "message");
+    notice.related_command = Some("check".to_owned());
+    notice.scope = Some(vec!["//a".to_owned()]);
+    notice.path = Some("a".to_owned());
+    notice.language = Some("rust".to_owned());
+    notice.import = Some("x".to_owned());
+    let plan = PlanFindingEvent {
+        after: "a".to_owned(),
+        before: "b".to_owned(),
+        file: "f".to_owned(),
+        hint: "h".to_owned(),
+        kind: "k".to_owned(),
+        line: 3,
+        strength: "hard".to_owned(),
+        subject: "s".to_owned(),
+    };
+    let phase = |event: Value| nest_phase_event(event, "check", "lint", "c1").expect("nest");
+    vec![
         init_plan_event(&plan).expect("plan"),
         notice_event(&NoticeEvent::warning("code", "message")).expect("notice"),
         notice_value(&notice),
         operation_event("check", "lint", None).expect("operation"),
         owned_file_event(&OwnedFileEvent {
-            path: ".gitignore".to_owned(),
             owns: "lines".to_owned(),
+            path: ".gitignore".to_owned(),
             state: "current".to_owned(),
         })
         .expect("owned file"),
@@ -311,43 +341,43 @@ fn samples() -> Vec<Value> {
         slot_event(&slot(false)).expect("slot"),
         slot_event(&slot(true)).expect("slot"),
         status_event(&StatusEvent {
-            name: "n".to_owned(),
-            severity: "info".to_owned(),
             detail: "d".to_owned(),
             hint: "h".to_owned(),
+            name: "n".to_owned(),
+            severity: "info".to_owned(),
         })
         .expect("status"),
         summary_event(&SummaryEvent {
-            slots: 1,
-            servers: 1,
-            servers_rss_bytes: 1,
             disk_bytes: Some(1),
             disk_cache_bytes: Some(1),
+            servers: 1,
+            servers_rss_bytes: 1,
+            slots: 1,
         }),
         test_outcome_event(&outcome(false)).expect("outcome"),
         test_outcome_event(&outcome(true)).expect("outcome"),
         config_file_event(&ConfigFileEvent {
-            tool: "ruff".to_owned(),
-            file: "ruff.toml".to_owned(),
-            role: "root".to_owned(),
             base: None,
             edited: None,
+            file: "ruff.toml".to_owned(),
             patch: None,
+            role: "root".to_owned(),
+            tool: "ruff".to_owned(),
         })
         .expect("bound config file"),
         family_tools_event(&FamilyToolsEvent {
-            family: "python".to_owned(),
             capability: "lint".to_owned(),
+            family: "python".to_owned(),
             tools: vec!["ruff".to_owned()],
         })
         .expect("family tools"),
         config_file_event(&ConfigFileEvent {
-            tool: "hlint".to_owned(),
-            file: ".hlint.yaml".to_owned(),
-            role: "root".to_owned(),
             base: Some(".dx/config/hlint/base.yaml".to_owned()),
             edited: Some(true),
+            file: ".hlint.yaml".to_owned(),
             patch: Some("--- a/.hlint.yaml\n+++ b/.hlint.yaml\n".to_owned()),
+            role: "root".to_owned(),
+            tool: "hlint".to_owned(),
         })
         .expect("config file"),
         with_correlation(started(), "c1").expect("correlation"),
@@ -368,7 +398,10 @@ fn every_event_sample_matches_the_schema() {
         seen.push(name);
     }
     for name in EVENTS {
-        assert!(seen.iter().any(|seen| seen == name), "no sample for {name}");
+        assert!(
+            seen.iter().any(|found| found == name),
+            "no sample for {name}"
+        );
     }
 }
 

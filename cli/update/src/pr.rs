@@ -81,8 +81,8 @@ pub fn plan(items: &[Item], by_package: &[String]) -> Vec<GroupPlan> {
             .entry(branch.clone())
             .or_insert_with(|| GroupPlan {
                 branch,
-                title,
                 items: Vec::new(),
+                title,
             })
             .items
             .push(item.clone());
@@ -251,13 +251,13 @@ mod tests {
     fn item(set: &str, package: &str, latest: &str, registry: Registry) -> Item {
         Item {
             candidate: Candidate {
-                set: set.into(),
-                package: package.into(),
                 current: "1.0.0".into(),
                 latest: latest.into(),
-                published: None,
+                package: package.into(),
                 prerelease: false,
+                published: None,
                 repo: None,
+                set: set.into(),
                 tags: None,
             },
             registry,
@@ -400,8 +400,8 @@ mod tests {
         item.untagged = true;
         let plan = GroupPlan {
             branch: "b".into(),
-            title: "t".into(),
             items: vec![item],
+            title: "t".into(),
         };
         let text = body(&plan, &[]);
         assert!(text.contains("[releases](https://github.com/o/r/releases)"));

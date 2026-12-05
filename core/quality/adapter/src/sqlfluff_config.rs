@@ -1,22 +1,26 @@
 use std::collections::BTreeMap;
 
+/// A group of files that share one nested sqlfluff config chain.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Group {
-    pub layers: Vec<String>,
-    pub merged: Option<String>,
+    /// Files in the group, sorted and de-duplicated.
     pub files: Vec<String>,
+    /// Relative paths of the nested config files layered onto the bound config.
+    pub layers: Vec<String>,
+    /// The merged config text, or `None` when no nested config applies.
+    pub merged: Option<String>,
 }
 
 type Leaves = BTreeMap<Vec<String>, String>;
 
 fn parse(text: &str) -> Result<Leaves, String> {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut leaves = Leaves::new();
     let mut section: Option<Vec<String>> = None;
     let mut current: Option<Vec<String>> = None;
     let mut in_key = false;
     let mut indent_level = 0usize;
-    for (index, raw) in text.lines().enumerate() {
+    for (index, raw) in body.lines().enumerate() {
         let number = index + 1;
         let line = raw.trim();
         if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
@@ -45,13 +49,13 @@ fn parse(text: &str) -> Result<Leaves, String> {
             };
             continue;
         }
-        let Some((key, value)) = line.split_once('=') else {
+        let Some((raw_key, raw_value)) = line.split_once('=') else {
             return Err(format!("line {number}: expected `key = value`"));
         };
-        let key = key.trim();
-        let value = value.trim();
+        let key = raw_key.trim();
+        let value = raw_value.trim();
         in_key = true;
-        let Some(base) = &section else {
+        let Some(base) = section.as_ref() else {
             current = None;
             continue;
         };
@@ -79,11 +83,11 @@ fn render(leaves: &Leaves) -> String {
     for (section, keys) in sections {
         out.push_str(&["[", &section, "]\n"].concat());
         for (key, value) in keys {
-            let value = value.replace('\n', "\n    ");
-            if value.is_empty() {
+            let text = value.replace('\n', "\n    ");
+            if text.is_empty() {
                 out.push_str(&[&key, " =\n"].concat());
             } else {
-                out.push_str(&[&key, " = ", &value, "\n"].concat());
+                out.push_str(&[&key, " = ", &text, "\n"].concat());
             }
         }
         out.push('\n');
@@ -91,6 +95,11 @@ fn render(leaves: &Leaves) -> String {
     out
 }
 
+/// Merges config layers in order, later layers overriding earlier keys.
+///
+/// # Errors
+///
+/// Returns an error when a layer is not valid sqlfluff config.
 pub fn merge(layers: &[&str]) -> Result<String, String> {
     let mut merged = Leaves::new();
     for text in layers {
@@ -115,6 +124,11 @@ fn depth(dir: &str) -> usize {
     }
 }
 
+/// Groups files by the nested sqlfluff configs that apply to them.
+///
+/// # Errors
+///
+/// Returns an error when a nested config cannot be merged.
 pub fn group(
     bound: &str,
     nested: &[(String, String)],
@@ -123,27 +137,27 @@ pub fn group(
     let mut layers: Vec<(String, String, &str)> = nested
         .iter()
         .map(|(rel, text)| {
-            let rel = normalise(rel);
-            let dir = dir_of(&rel).to_owned();
-            (dir, rel, text.as_str())
+            let normal = normalise(rel);
+            let dir = dir_of(&normal).to_owned();
+            (dir, normal, text.as_str())
         })
         .collect();
     layers.sort_by(|a, b| (depth(&a.0), &a.1).cmp(&(depth(&b.0), &b.1)));
     let mut chains: BTreeMap<Vec<usize>, Vec<String>> = BTreeMap::new();
     for file in files {
-        let file = normalise(file);
+        let normal = normalise(file);
         let chain: Vec<usize> = layers
             .iter()
             .enumerate()
             .filter(|(_, (dir, _, _))| {
                 dir.is_empty()
-                    || file
+                    || normal
                         .strip_prefix(dir.as_str())
                         .is_some_and(|rest| rest.starts_with('/'))
             })
             .map(|(index, _)| index)
             .collect();
-        chains.entry(chain).or_default().push(file);
+        chains.entry(chain).or_default().push(normal);
     }
     let mut groups = Vec::with_capacity(chains.len());
     for (chain, mut files) in chains {
@@ -162,9 +176,9 @@ pub fn group(
             Some(merge(&texts)?)
         };
         groups.push(Group {
+            files,
             layers: picked.iter().map(|layer| layer.1.clone()).collect(),
             merged,
-            files,
         });
     }
     Ok(groups)

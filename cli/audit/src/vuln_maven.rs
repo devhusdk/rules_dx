@@ -73,16 +73,16 @@ fn maven_interval(
 ) -> Option<MavenInterval> {
     let parts: Vec<&str> = content.split(',').collect();
     let (lower, upper) = match *parts.as_slice() {
-        [bound] => {
-            let bound = bound.trim();
+        [single] => {
+            let bound = single.trim();
             if bound.is_empty() {
                 return None;
             }
             (bound.to_owned(), bound.to_owned())
         }
-        [low, high] => {
-            let low = low.trim();
-            let high = high.trim();
+        [low_raw, high_raw] => {
+            let low = low_raw.trim();
+            let high = high_raw.trim();
             if low.is_empty() && high.is_empty() {
                 return None;
             }
@@ -95,8 +95,8 @@ fn maven_interval(
     }
     Some(MavenInterval {
         lower: maven_bound(&lower),
-        upper: maven_bound(&upper),
         lower_inclusive,
+        upper: maven_bound(&upper),
         upper_inclusive,
     })
 }
@@ -195,7 +195,7 @@ pub(crate) fn maven_assess(scope: &str, version: &str) -> VersionScope {
     let comparable = comparable_maven(version_trimmed);
     any_scope(intervals.iter().map(|interval| match *interval {
         None => VersionScope::Incomplete,
-        Some(ref interval) if interval_matches(interval, &comparable) => VersionScope::Affected,
+        Some(ref candidate) if interval_matches(candidate, &comparable) => VersionScope::Affected,
         Some(_) => VersionScope::Unaffected,
     }))
 }

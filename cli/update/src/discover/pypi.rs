@@ -56,9 +56,9 @@ pub fn outdated(
             continue;
         }
         let error = |reason: String| LookupError {
-            set: set.to_owned(),
             package: name.clone(),
             reason,
+            set: set.to_owned(),
         };
         let (release, repo) = match fetch.get(&format!("{base}/{name}/json")).and_then(|body| {
             let release = newest(&body, prereleases)?;
@@ -79,13 +79,13 @@ pub fn outdated(
             };
             if !specifiers.contains(&release.0) {
                 found.candidates.push(Candidate {
-                    set: set.to_owned(),
-                    package: name.clone(),
                     current,
                     latest: release.0.to_string(),
-                    published: release.1.clone(),
+                    package: name.clone(),
                     prerelease: release.0.any_prerelease(),
+                    published: release.1.clone(),
                     repo: repo.clone(),
+                    set: set.to_owned(),
                     tags: None,
                 });
             }
@@ -208,7 +208,7 @@ fn newest(body: &str, prereleases: bool) -> Result<(Version, Option<String>), Dx
         if best.as_ref().is_none_or(|known| version > known.0) {
             let published = live
                 .iter()
-                .filter_map(|file| file["upload_time_iso_8601"].as_str())
+                .filter_map(|file| file.get("upload_time_iso_8601").and_then(Value::as_str))
                 .min()
                 .map(str::to_owned);
             best = Some((version, published));
@@ -331,13 +331,13 @@ test = ["grouped<3", { include-group = "dev" }]
     fn a_latest_outside_the_specifier_is_listed_with_its_upload_time() {
         let found = run(&[]);
         assert!(found.candidates.contains(&Candidate {
-            set: "pypi".into(),
-            package: "old-pkg".into(),
             current: ">=1,<2".into(),
             latest: "2.0".into(),
-            published: Some("2026-01-02T00:00:00Z".into()),
+            package: "old-pkg".into(),
             prerelease: false,
+            published: Some("2026-01-02T00:00:00Z".into()),
             repo: None,
+            set: "pypi".into(),
             tags: None,
         }));
         assert!(names(&found).contains(&"grouped"));

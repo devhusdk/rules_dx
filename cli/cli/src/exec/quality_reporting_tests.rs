@@ -1,4 +1,4 @@
-use super::test_support::*;
+use super::test_support::{event, events_of_kind, json_events, umbrella_findings, Harness};
 use dx_digest::blake3 as digest;
 use quality_result::assert_all_equal;
 use quality_result::proto;
@@ -215,6 +215,7 @@ fn json_check_and_default_emit_identical_change_with_byte_equality() {
     assert_eq!(&applied_change, change, "apply only changes the effect");
     let (_, compact_out, _) = check.run(&["lint", "--output=json"]);
     let compact = changes(&compact_out);
+    assert_eq!(compact.len(), 1);
     assert_eq!(compact[0]["edit_count"], serde_json::json!(1i32));
     assert!(compact[0].get("edits").is_none());
     assert!(compact[0].get("source_digest").is_none());
@@ -551,13 +552,13 @@ fn failed_report_write_keeps_stale_report_bytes() {
     fs::set_permissions(&reports, permissions).expect("readonly");
     let (code, _, err) =
         harness.run(&["lint", "--output=text", "--report=sarif=reports/out.sarif"]);
-    let mut permissions = fs::metadata(&reports).expect("metadata").permissions();
+    let mut restored = fs::metadata(&reports).expect("metadata").permissions();
     #[expect(
         clippy::permissions_set_readonly_false,
         reason = "the test restores write access"
     )]
-    permissions.set_readonly(false);
-    fs::set_permissions(&reports, permissions).expect("writable");
+    restored.set_readonly(false);
+    fs::set_permissions(&reports, restored).expect("writable");
     let report = fs::read_to_string(harness.workspace.join("reports/out.sarif")).expect("report");
     if dx_test_scratch::running_as_root() {
         assert_eq!(code, 0i32, "{err}");

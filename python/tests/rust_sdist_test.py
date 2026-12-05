@@ -106,7 +106,7 @@ class CargoConfigTest(unittest.TestCase):
         """The cargo config replaces crates.io with vendored sources offline."""
         text = pathlib.Path(
             os.environ["TEST_SRCDIR"], os.environ["CARGO_CONFIG"]
-        ).read_text()
+        ).read_text(encoding="utf-8")
         assert "offline = true" in text
         assert "replace-with" in text
 

@@ -102,10 +102,7 @@ impl Git<'_> {
         (self.configure)(&mut cmd);
         match run_captured(&mut cmd, DEFAULT_TIMEOUT) {
             Ok(output) => Ok(Some(output)),
-            Err(RunError::Spawn {
-                command: _,
-                source: _,
-            }) => Ok(None),
+            Err(RunError::Spawn { .. }) => Ok(None),
             Err(error) => Err(DxError::infra(error.to_string())),
         }
     }
@@ -388,7 +385,7 @@ fn scan_with(root: &Path, configure: &dyn Fn(&mut Command)) -> Result<ScanReport
     let oversized: Vec<String> = found
         .iter()
         .filter(|&&(_, size)| size)
-        .map(|(finding, _)| finding.path.clone())
+        .map(|pair| pair.0.path.clone())
         .collect();
     let lfs = if oversized.is_empty() {
         BTreeSet::new()

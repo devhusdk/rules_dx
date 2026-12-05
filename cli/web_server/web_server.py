@@ -61,7 +61,8 @@ def parse_header(text: str) -> tuple[str, str]:
     """Split one Name: value header, or raise ValueError."""
     name, colon, value = text.partition(":")
     if not colon or not name.strip() or ":" in name:
-        raise ValueError("malformed header " + repr(text))
+        msg = "malformed header " + repr(text)
+        raise ValueError(msg)
     return name.strip(), value.strip()
 
 

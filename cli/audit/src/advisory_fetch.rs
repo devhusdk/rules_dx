@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use super::advisory;
 use super::vuln::{Advisory, AdvisoryKind};
 use core::str;
-use std::collections;
+use alloc::collections;
 use std::fs;
 use std::io::Cursor;
 use std::path::Path;
@@ -15,26 +15,31 @@ use std::thread;
 
 pub(crate) const PARALLEL_MAX: u32 = 16;
 
-const BODY_LIMIT: u64 = 2 << 30;
+const BODY_LIMIT: u64 = 2 << 30_i32;
 
 pub(crate) const DEFAULT_LIMITS: FetchLimits = FetchLimits {
     connect_timeout_seconds: 30,
-    stall_timeout_seconds: 60,
     retries: 3,
     retry_delay_seconds: 5,
+    stall_timeout_seconds: 60,
 };
 
 const ARCHIVE_LIMITS: dx_archive::Limits = dx_archive::Limits {
-    max_entries: 1 << 21,
-    max_entry_bytes: 64 << 20,
-    max_total_bytes: 4 << 30,
+    max_entries: 1 << 21_i32,
+    max_entry_bytes: 64 << 20_i32,
+    max_total_bytes: 4 << 30_i32,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Timeouts and retry counts for a fetch.
 pub struct FetchLimits {
+    /// Connect timeout in seconds.
     pub connect_timeout_seconds: u32,
+    /// Retries after the first attempt.
     pub retries: u32,
+    /// Delay between attempts in seconds.
     pub retry_delay_seconds: u32,
+    /// Idle timeout in seconds.
     pub stall_timeout_seconds: u32,
 }
 
@@ -45,30 +50,30 @@ pub enum FetchError {
     #[error("the {family} archive is unreadable: {detail}")]
     /// The archive variant.
     Archive {
-        /// The family.
-        family: String,
         /// The detail.
         detail: String,
+        /// The family.
+        family: String,
     },
     #[error("{family} entry {name:?} is not an advisory object or array: {detail}")]
     /// The bad entry variant.
     BadEntry {
+        /// The detail.
+        detail: String,
         /// The family.
         family: String,
         /// The name.
         name: String,
-        /// The detail.
-        detail: String,
     },
     #[error("{family} entry {name:?} is not valid JSON: {detail}")]
     /// The bad entry json variant.
     BadEntryJson {
+        /// The detail.
+        detail: String,
         /// The family.
         family: String,
         /// The name.
         name: String,
-        /// The detail.
-        detail: String,
     },
     #[error("fetch limits {limits:?} leave no room for one transfer")]
     /// The bad limits variant.
@@ -85,10 +90,10 @@ pub enum FetchError {
     #[error("could not fetch {url}: {detail}")]
     /// The fetch variant.
     Fetch {
-        /// The url.
-        url: String,
         /// The detail.
         detail: String,
+        /// The url.
+        url: String,
     },
     #[error("the {family} data holds no advisory")]
     /// The no advisories variant.
@@ -129,9 +134,11 @@ pub(crate) fn check_fetch(
     downloads: &[(String, PathBuf)],
     limits: FetchLimits,
 ) -> Result<(), FetchError> {
-    for (url, _) in downloads {
-        if !advisory::is_accepted_url(url) {
-            return Err(FetchError::BadUrl { url: url.clone() });
+    for entry in downloads {
+        if !advisory::is_accepted_url(&entry.0) {
+            return Err(FetchError::BadUrl {
+                url: entry.0.clone(),
+            });
         }
     }
     if limits.connect_timeout_seconds == 0
@@ -154,8 +161,8 @@ fn client(limits: FetchLimits) -> Result<dx_http::Client, FetchError> {
         ..dx_http::Settings::default()
     })
     .map_err(|error| FetchError::Fetch {
-        url: String::new(),
         detail: error.to_string(),
+        url: String::new(),
     })
 }
 
@@ -172,12 +179,13 @@ pub(crate) fn fetch_many_with(
 ) -> Result<(), FetchError> {
     check_fetch(downloads, limits)?;
     let mut remote = Vec::new();
-    for (url, destination) in downloads {
+    for entry in downloads {
+        let (url, destination) = (&entry.0, &entry.1);
         match advisory::file_url_path(url) {
             Some(source) => {
                 fs::copy(&source, destination).map_err(|error| FetchError::Fetch {
-                    url: url.clone(),
                     detail: error.to_string(),
+                    url: url.clone(),
                 })?;
             }
             None => remote.push((url.as_str(), destination.as_path())),
@@ -197,13 +205,13 @@ pub(crate) fn fetch_many_with(
             let _worker = scope.spawn(|| {
                 loop {
                     let index = next.fetch_add(1, Ordering::Relaxed);
-                    let Some((url, destination)) = remote.get(index) else {
+                    let Some(&(url, destination)) = remote.get(index) else {
                         return;
                     };
                     if let Err(error) = client.download_to(url, &[], destination, BODY_LIMIT) {
                         let failure = FetchError::Fetch {
-                            url: (*url).to_owned(),
                             detail: error.to_string(),
+                            url: url.to_owned(),
                         };
                         if let Ok(mut all) = failures.lock() {
                             all.push((index, failure));
@@ -215,7 +223,7 @@ pub(crate) fn fetch_many_with(
         }
     });
     let mut failures_checked = failures.into_inner().unwrap_or_default();
-    failures_checked.sort_by_key(|(index, _)| *index);
+    failures_checked.sort_by_key(|&(index, _)| index);
     match failures_checked.into_iter().next() {
         Some((_, failure)) => Err(failure),
         None => Ok(()),
@@ -241,8 +249,8 @@ pub(crate) fn osv_records(family: &str, archive: &[u8]) -> Result<Vec<u8>, Fetch
         },
     )
     .map_err(|error| FetchError::Archive {
-        family: family.to_owned(),
         detail: error.to_string(),
+        family: family.to_owned(),
     })?;
     merge_entries(family, &entries)
 }
@@ -259,12 +267,13 @@ pub(crate) fn merge_entries(
         });
     }
     let mut advisories: Vec<serde_json::Value> = Vec::new();
-    for (name, bytes) in ordered {
+    for entry in ordered {
+        let (name, bytes) = (&entry.0, &entry.1);
         let value: serde_json::Value =
             serde_json::from_slice(bytes).map_err(|error| FetchError::BadEntryJson {
+                detail: error.to_string(),
                 family: family.to_owned(),
                 name: name.clone(),
-                detail: error.to_string(),
             })?;
         match value {
             serde_json::Value::Array(items) => advisories.extend(items),
@@ -274,9 +283,9 @@ pub(crate) fn merge_entries(
             | serde_json::Value::Number(_)
             | serde_json::Value::String(_)) => {
                 return Err(FetchError::BadEntry {
+                    detail: format!("{other}"),
                     family: family.to_owned(),
                     name: name.clone(),
-                    detail: format!("{other}"),
                 });
             }
         }
@@ -287,9 +296,9 @@ pub(crate) fn merge_entries(
         });
     }
     serde_json::to_vec(&advisories).map_err(|error| FetchError::BadEntry {
+        detail: error.to_string(),
         family: family.to_owned(),
         name: "<merged>".to_owned(),
-        detail: error.to_string(),
     })
 }
 
@@ -300,9 +309,9 @@ pub fn records(family: &str, body: &[u8]) -> Result<Vec<u8>, FetchError> {
         return osv_records(family, body);
     }
     let text = str::from_utf8(body).map_err(|error| FetchError::BadEntryJson {
+        detail: error.to_string(),
         family: family.to_owned(),
         name: "cpan-security-advisory.json".to_owned(),
-        detail: error.to_string(),
     })?;
     cpan_records(text)
 }
@@ -311,9 +320,9 @@ pub fn records(family: &str, body: &[u8]) -> Result<Vec<u8>, FetchError> {
 #[inline]
 pub fn cpan_records(text: &str) -> Result<Vec<u8>, FetchError> {
     let bad = |detail: String| FetchError::BadEntryJson {
+        detail,
         family: "cpan".to_owned(),
         name: "cpan-security-advisory.json".to_owned(),
-        detail,
     };
     let release: CpanRelease =
         serde_json::from_str(text).map_err(|error| bad(error.to_string()))?;
@@ -322,21 +331,21 @@ pub fn cpan_records(text: &str) -> Result<Vec<u8>, FetchError> {
         for item in distribution.advisories {
             for versions in item.affected_versions {
                 found.push(Advisory {
-                    id: item.id.clone(),
-                    package: name.clone(),
-                    versions: versions
-                        .split(',')
-                        .map(str::trim)
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                    severity: item.severity.clone().unwrap_or_default(),
                     fixed: item
                         .fixed_versions
                         .iter()
                         .map(|value| value.trim_start_matches(['>', '=', ' ']).to_owned())
                         .collect(),
-                    set: "cpan".to_owned(),
+                    id: item.id.clone(),
                     kind: AdvisoryKind::default(),
+                    package: name.clone(),
+                    set: "cpan".to_owned(),
+                    severity: item.severity.clone().unwrap_or_default(),
+                    versions: versions
+                        .split(',')
+                        .map(str::trim)
+                        .collect::<Vec<_>>()
+                        .join(", "),
                 });
             }
         }
@@ -358,14 +367,17 @@ pub fn yanked_advisories(set: &str, yanked: &[(String, String)]) -> Vec<Advisory
     sorted.dedup();
     sorted
         .into_iter()
-        .map(|(name, version)| Advisory {
-            id: format!("YANKED-{version}"),
-            package: name.clone(),
-            versions: format!("={version}"),
-            severity: "unknown".to_owned(),
-            fixed: Vec::new(),
-            set: set.to_owned(),
-            kind: AdvisoryKind::Yanked,
+        .map(|entry| {
+            let (name, version) = (&entry.0, &entry.1);
+            Advisory {
+                fixed: Vec::new(),
+                id: format!("YANKED-{version}"),
+                kind: AdvisoryKind::Yanked,
+                package: name.clone(),
+                set: set.to_owned(),
+                severity: "unknown".to_owned(),
+                versions: format!("={version}"),
+            }
         })
         .collect()
 }

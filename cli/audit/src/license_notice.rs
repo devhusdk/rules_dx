@@ -25,11 +25,7 @@ fn expression_requires_notice(expr: &license_expr::LicenseExpr) -> bool {
         LicenseExpr::Or(ref items) | LicenseExpr::And(ref items) => {
             items.iter().any(expression_requires_notice)
         }
-        LicenseExpr::With {
-            ref base,
-            exception: ref _exception,
-            text: ref _text,
-        } => expression_requires_notice(base),
+        LicenseExpr::With { ref base, .. } => expression_requires_notice(base),
         LicenseExpr::Unknown => false,
     }
 }
@@ -74,8 +70,8 @@ mod tests {
 
     fn input(license: &str, text_present: bool) -> NoticeInput {
         NoticeInput {
-            package: "some-lib".to_owned(),
             license: license.to_owned(),
+            package: "some-lib".to_owned(),
             text_present,
         }
     }

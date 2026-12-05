@@ -29,10 +29,10 @@ fn parses_a_build_request() {
     assert_eq!(
         request.step,
         Step::Build {
-            workspace: "w".into(),
             dune: "d".into(),
+            output: "o".into(),
             target: "a/b.exe".into(),
-            output: "o".into()
+            workspace: "w".into()
         }
     );
 }
@@ -67,11 +67,7 @@ fn parses_library_archives_and_stubs() {
         Step::Library {
             stubs,
             archives,
-            workspace: _,
-            dune: _,
-            package: _,
-            stubs_name: _,
-            tree: _,
+            ..
         } => {
             assert_eq!(stubs.as_deref(), Some("out/libp_stubs.a"));
             assert_eq!(
@@ -82,16 +78,7 @@ fn parses_library_archives_and_stubs() {
                 ]
             );
         }
-        other @ (Step::Bootstrap {
-            source: _,
-            output: _,
-        }
-        | Step::Build {
-            workspace: _,
-            dune: _,
-            target: _,
-            output: _,
-        }) => panic!("{other:?}"),
+        other @ (Step::Bootstrap { .. } | Step::Build { .. }) => panic!("{other:?}"),
     }
 }
 

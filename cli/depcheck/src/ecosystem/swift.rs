@@ -60,8 +60,6 @@ fn strip_comments(text: &str) -> String {
                     in_string = !in_string;
                 } else if !in_string && ch == '/' && previous == '/' {
                     return line.get(..at.saturating_sub(1)).unwrap_or(line);
-                } else {
-                    // Any other character neither toggles a string nor starts a comment.
                 }
                 previous = ch;
             }
@@ -95,9 +93,9 @@ fn package_spec(args: &str) -> Result<String, DepcheckError> {
     if let Some(version) = pick(format!(r"\bfrom:\s*{quoted}"))? {
         return Ok(format!(">= {version}, < {}", bump(&version, false)?));
     }
-    if let Some(version) =
-        pick(format!(r"\bexact:\s*{quoted}"))?.or(pick(format!(r"\.exact\(\s*{quoted}"))?)
-    {
+    let exact = pick(format!(r"\bexact:\s*{quoted}"))?;
+    let exact_call = pick(format!(r"\.exact\(\s*{quoted}"))?;
+    if let Some(version) = exact.or(exact_call) {
         return Ok(format!("= {version}"));
     }
     let range = Regex::new(&format!(r"{quoted}\s*(\.\.\.|\.\.<)\s*{quoted}"))
@@ -146,14 +144,14 @@ pub fn parse_swift_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, De
                     &mut deps,
                     caps[1].to_owned(),
                     DepInfo {
-                        spec: spec.clone(),
                         category: category.to_owned(),
                         optional: false,
+                        package,
+                        peer: false,
                         platform: false,
                         raw: caps[1].to_owned(),
-                        peer: false,
                         sha256: String::new(),
-                        package,
+                        spec: spec.clone(),
                     },
                 );
             }
@@ -166,14 +164,14 @@ pub fn parse_swift_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, De
         let _previous = deps.insert(
             package.clone(),
             DepInfo {
-                spec: spec.clone(),
                 category: "prod".to_owned(),
                 optional: false,
+                package: package.clone(),
+                peer: false,
                 platform: false,
                 raw: package.clone(),
-                peer: false,
                 sha256: String::new(),
-                package: package.clone(),
+                spec: spec.clone(),
             },
         );
     }

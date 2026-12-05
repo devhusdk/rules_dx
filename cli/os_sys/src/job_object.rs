@@ -3,7 +3,7 @@
 use crate::win32::{Access, open, owned_or_last_error, struct_size};
 use std::io;
 use std::os::windows::io::{AsRawHandle, BorrowedHandle, HandleOrNull, OwnedHandle};
-use std::ptr::{null, null_mut};
+use core::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::ERROR_MORE_DATA;
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
@@ -18,24 +18,59 @@ const _: () = assert!(size_of::<usize>() == 8, "dx supports only 64-bit Windows"
 
 const LIST_ATTEMPTS: usize = 8;
 
+/// The `Limit` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Limit {
-    KillOnClose,
     BreakawayOk,
+    KillOnClose,
 }
 
+/// The `JobObject` struct.
 #[derive(Debug)]
 pub struct JobObject {
     handle: OwnedHandle,
 }
 
 impl JobObject {
+    /// The `active_processes` function.
+    pub fn active_processes(&self) -> io::Result<u32> {
+        let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+        let size = struct_size::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>()?;
+        // SAFETY: info is writable for the size passed and the job handle is live.
+        let queried = unsafe {
+            QueryInformationJobObject(
+                self.handle.as_raw_handle(),
+                JobObjectBasicAccountingInformation,
+                (&raw mut info).cast(),
+                size,
+                null_mut(),
+            )
+        };
+        if queried == 0 {
+            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
+        }
+        Ok(info.ActiveProcesses)
+    }
+
+    /// The `assign` function.
+    pub fn assign(&self, process: BorrowedHandle<'_>) -> io::Result<()> {
+        // SAFETY: both handles are live for the call.
+        let assigned = unsafe {
+            AssignProcessToJobObject(self.handle.as_raw_handle(), process.as_raw_handle())
+        };
+        if assigned == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    /// The `new` function.
     pub fn new(limit: Limit) -> io::Result<JobObject> {
         // SAFETY: CreateJobObjectW accepts null attributes and a null name.
         let raw = unsafe { CreateJobObjectW(null(), null()) };
         // SAFETY: CreateJobObjectW returns a new handle owned by the caller, or null.
-        let handle = unsafe { HandleOrNull::from_raw_handle(raw) };
-        let handle = owned_or_last_error(handle)?;
+        let or_null = unsafe { HandleOrNull::from_raw_handle(raw) };
+        let handle = owned_or_last_error(or_null)?;
         let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         info.BasicLimitInformation.LimitFlags = match limit {
             Limit::KillOnClose => JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
@@ -57,26 +92,7 @@ impl JobObject {
         Ok(JobObject { handle })
     }
 
-    pub fn assign(&self, process: BorrowedHandle<'_>) -> io::Result<()> {
-        // SAFETY: both handles are live for the call.
-        let assigned = unsafe {
-            AssignProcessToJobObject(self.handle.as_raw_handle(), process.as_raw_handle())
-        };
-        if assigned == 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(())
-    }
-
-    pub fn terminate(&self, exit_code: u32) -> io::Result<()> {
-        // SAFETY: the job handle is live.
-        let ended = unsafe { TerminateJobObject(self.handle.as_raw_handle(), exit_code) };
-        if ended == 0 {
-            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
-        }
-        Ok(())
-    }
-
+    /// The `process_ids` function.
     pub fn process_ids(&self) -> io::Result<Vec<u32>> {
         let mut capacity = 64usize;
         for _ in 0..LIST_ATTEMPTS {
@@ -114,25 +130,17 @@ impl JobObject {
         // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
 
-    pub fn active_processes(&self) -> io::Result<u32> {
-        let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
-        let size = struct_size::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>()?;
-        // SAFETY: info is writable for the size passed and the job handle is live.
-        let queried = unsafe {
-            QueryInformationJobObject(
-                self.handle.as_raw_handle(),
-                JobObjectBasicAccountingInformation,
-                (&raw mut info).cast(),
-                size,
-                null_mut(),
-            )
-        };
-        if queried == 0 {
+    /// The `terminate` function.
+    pub fn terminate(&self, exit_code: u32) -> io::Result<()> {
+        // SAFETY: the job handle is live.
+        let ended = unsafe { TerminateJobObject(self.handle.as_raw_handle(), exit_code) };
+        if ended == 0 {
             return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
         }
-        Ok(info.ActiveProcesses)
+        Ok(())
     }
 
+    /// The `terminate_member` function.
     pub fn terminate_member(&self, pid: u32) -> io::Result<()> {
         let process = open(pid, Access::Terminate)?;
         let mut inside = 0;

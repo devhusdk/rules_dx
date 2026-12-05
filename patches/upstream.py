@@ -393,7 +393,8 @@ def report(api: Api, root: str) -> str:
     out = []
     for title, lines in sections:
         if lines:
-            out.append("## {}\n\n{}\n".format(title, "\n".join(lines)))
+            body = "\n".join(lines)
+            out.append(f"## {title}\n\n{body}\n")
     return "\n".join(out)
 
 

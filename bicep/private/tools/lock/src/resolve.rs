@@ -130,10 +130,11 @@ impl<'registry> Bicep<'registry> {
             .map_err(|error| Error::new(format!("{name}:{}: {error}", reference.tag)))?;
         let digest = dx_digest::sha256_hex(&manifest);
         let layer = module_layer(name, &manifest)?;
+        let url = reference.blob_url(&format!("sha256:{layer}"));
         Ok(Package {
             archives: vec![Archive {
-                urls: vec![reference.blob_url(&format!("sha256:{layer}"))],
                 sha256: layer,
+                urls: vec![url],
                 ..Archive::default()
             }],
             extra: BTreeMap::from([(
@@ -143,8 +144,8 @@ impl<'registry> Bicep<'registry> {
                     "urls": [reference.manifest_url(&format!("sha256:{digest}"))],
                 }),
             )]),
-            provides: vec![format!("br:{name}:{}", reference.tag)],
             name: name.clone(),
+            provides: vec![format!("br:{name}:{}", reference.tag)],
             version: reference.tag.clone(),
             ..Package::default()
         })
@@ -320,7 +321,7 @@ fn read_references(scratch: &Scratch) -> Result<Vec<Reference>, Error> {
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("bicep") else {
         drop(writeln!(io::stderr(), "bicep has no registry entry"));
-        return 2i32;
+        return 2_i32;
     };
     let spec = Bicep::spec(hub);
     dx_lock::run_process(&spec, &Bicep::new(&Site::new()), args)

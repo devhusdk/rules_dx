@@ -1,3 +1,129 @@
+use super::Command;
+/// Dx build mode env.
+pub const DX_BUILD_MODE_ENV: &str = "DX_BUILD_MODE";
+
+/// Build mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuildMode {
+    /// Debug.
+    Debug,
+    /// Dev.
+    Dev,
+    /// Release.
+    Release,
+}
+
+impl BuildMode {
+    /// Config.
+    #[must_use]
+    #[inline]
+    pub const fn config(self) -> &'static str {
+        match self {
+            Self::Debug => "dx_build_debug",
+            Self::Dev => "dx_build_dev",
+            Self::Release => "dx_build_release",
+        }
+    }
+
+    /// Config flag.
+    #[must_use]
+    #[inline]
+    pub fn config_flag(self) -> String {
+        format!("--config={}", self.config())
+    }
+
+    /// Default for.
+    #[must_use]
+    #[inline]
+    pub fn default_for(command: Command) -> Self {
+        if command.meta().default_release {
+            Self::Release
+        } else {
+            Self::Dev
+        }
+    }
+    /// Name.
+    #[must_use]
+    #[inline]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Debug => "debug",
+            Self::Dev => "dev",
+            Self::Release => "release",
+        }
+    }
+
+    /// Parse attr.
+    #[must_use]
+    #[inline]
+    pub fn parse_attr(value: &str) -> Option<Self> {
+        match value {
+            "debug" => Some(Self::Debug),
+            "dev" => Some(Self::Dev),
+            "release" => Some(Self::Release),
+            _ => None,
+        }
+    }
+}
+
+/// Resolve build mode.
+#[must_use]
+#[inline]
+pub fn resolve_build_mode(
+    flag: Option<BuildMode>,
+    attr: Option<BuildMode>,
+    default: BuildMode,
+) -> BuildMode {
+    flag.or(attr).unwrap_or(default)
+}
+
+fn is_dx_build_mode_config(value: &str) -> bool {
+    [BuildMode::Debug, BuildMode::Dev, BuildMode::Release]
+        .iter()
+        .any(|build_mode| build_mode.config() == value)
+}
+
+pub(crate) fn filter_build_mode_configs(
+    options: &[String],
+    selected: Option<BuildMode>,
+) -> Result<Vec<String>, dx_error::DxError> {
+    let Some(build_mode) = selected else {
+        return Ok(options.to_vec());
+    };
+    let required = build_mode.config_flag();
+    let mut kept = Vec::with_capacity(options.len());
+    let mut index = 0;
+    while let Some(arg) = options.get(index) {
+        if arg == &required {
+            index = index.saturating_add(1);
+            continue;
+        }
+        let (value, consumed) = if let Some(inline) = arg.strip_prefix("--config=") {
+            (Some(inline.to_owned()), 1)
+        } else if arg == "--config" {
+            options
+                .get(index.saturating_add(1))
+                .map_or((None, 1), |next| (Some(next.clone()), 2))
+        } else {
+            kept.push(arg.clone());
+            index = index.saturating_add(1);
+            continue;
+        };
+        if consumed == 2 && Some(build_mode.config()) == value.as_deref() {
+            index = index.saturating_add(consumed);
+            continue;
+        }
+        if let Some(configured) = value
+            && is_dx_build_mode_config(&configured)
+        {
+            return Err(dx_process::conflicting_option("config"));
+        }
+        kept.extend(options.iter().skip(index).take(consumed).cloned());
+        index = index.saturating_add(consumed);
+    }
+    Ok(kept)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{ArgsError, assert_usage, parse};
@@ -139,130 +265,4 @@ mod tests {
             options
         );
     }
-}
-use super::Command;
-
-/// Dx build mode env.
-pub const DX_BUILD_MODE_ENV: &str = "DX_BUILD_MODE";
-
-/// Build mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BuildMode {
-    /// Debug.
-    Debug,
-    /// Dev.
-    Dev,
-    /// Release.
-    Release,
-}
-
-impl BuildMode {
-    /// Config.
-    #[must_use]
-    #[inline]
-    pub const fn config(self) -> &'static str {
-        match self {
-            Self::Debug => "dx_build_debug",
-            Self::Dev => "dx_build_dev",
-            Self::Release => "dx_build_release",
-        }
-    }
-
-    /// Config flag.
-    #[must_use]
-    #[inline]
-    pub fn config_flag(self) -> String {
-        format!("--config={}", self.config())
-    }
-
-    /// Default for.
-    #[must_use]
-    #[inline]
-    pub fn default_for(command: Command) -> Self {
-        if command.meta().default_release {
-            Self::Release
-        } else {
-            Self::Dev
-        }
-    }
-    /// Name.
-    #[must_use]
-    #[inline]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Debug => "debug",
-            Self::Dev => "dev",
-            Self::Release => "release",
-        }
-    }
-
-    /// Parse attr.
-    #[must_use]
-    #[inline]
-    pub fn parse_attr(value: &str) -> Option<Self> {
-        match value {
-            "debug" => Some(Self::Debug),
-            "dev" => Some(Self::Dev),
-            "release" => Some(Self::Release),
-            _ => None,
-        }
-    }
-}
-
-/// Resolve build mode.
-#[must_use]
-#[inline]
-pub fn resolve_build_mode(
-    flag: Option<BuildMode>,
-    attr: Option<BuildMode>,
-    default: BuildMode,
-) -> BuildMode {
-    flag.or(attr).unwrap_or(default)
-}
-
-fn is_dx_build_mode_config(value: &str) -> bool {
-    [BuildMode::Debug, BuildMode::Dev, BuildMode::Release]
-        .iter()
-        .any(|build_mode| build_mode.config() == value)
-}
-
-pub(crate) fn filter_build_mode_configs(
-    options: &[String],
-    selected: Option<BuildMode>,
-) -> Result<Vec<String>, dx_error::DxError> {
-    let Some(build_mode) = selected else {
-        return Ok(options.to_vec());
-    };
-    let required = build_mode.config_flag();
-    let mut kept = Vec::with_capacity(options.len());
-    let mut index = 0;
-    while let Some(arg) = options.get(index) {
-        if arg == &required {
-            index = index.saturating_add(1);
-            continue;
-        }
-        let (value, consumed) = if let Some(inline) = arg.strip_prefix("--config=") {
-            (Some(inline.to_owned()), 1)
-        } else if arg == "--config" {
-            options
-                .get(index.saturating_add(1))
-                .map_or((None, 1), |next| (Some(next.clone()), 2))
-        } else {
-            kept.push(arg.clone());
-            index = index.saturating_add(1);
-            continue;
-        };
-        if consumed == 2 && Some(build_mode.config()) == value.as_deref() {
-            index = index.saturating_add(consumed);
-            continue;
-        }
-        if let Some(configured) = value
-            && is_dx_build_mode_config(&configured)
-        {
-            return Err(dx_process::conflicting_option("config"));
-        }
-        kept.extend(options.iter().skip(index).take(consumed).cloned());
-        index = index.saturating_add(consumed);
-    }
-    Ok(kept)
 }

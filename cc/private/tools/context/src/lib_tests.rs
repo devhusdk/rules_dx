@@ -1,13 +1,13 @@
 use super::*;
 
 fn graph_json(arguments: &[&str], source: &str, target: &str) -> String {
-    let arguments = arguments
+    let argv = arguments
         .iter()
         .map(|argument| format!("\"{argument}\""))
         .collect::<Vec<String>>()
         .join(",");
     format!(
-        r#"{{"actions":[{{"mnemonic":"CppCompile","arguments":[{arguments}],"inputDepSetIds":[1],"outputIds":[2],"targetId":1,"configurationId":1,"executionPlatform":"@@platforms//host:host","actionKey":"deadbeef"}}],"artifacts":[{{"id":2,"path":"bazel-out/k8-fastbuild/bin/pkg/probe.pic.o"}},{{"id":3,"path":"pkg/{source}"}}],"depSetOfFiles":[{{"id":1,"directArtifactIds":[3],"transitiveDepSetIds":[]}}],"targets":[{{"id":1,"label":"{target}"}}],"configuration":[{{"id":1,"mnemonic":"k8-fastbuild","checksum":"f18286977fdf8ec6876d94ee65aa2f1fe504afa7d9e9f3d7d7a5cf34f197a37e"}}]}}"#
+        r#"{{"actions":[{{"mnemonic":"CppCompile","arguments":[{argv}],"inputDepSetIds":[1],"outputIds":[2],"targetId":1,"configurationId":1,"executionPlatform":"@@platforms//host:host","actionKey":"deadbeef"}}],"artifacts":[{{"id":2,"path":"bazel-out/k8-fastbuild/bin/pkg/probe.pic.o"}},{{"id":3,"path":"pkg/{source}"}}],"depSetOfFiles":[{{"id":1,"directArtifactIds":[3],"transitiveDepSetIds":[]}}],"targets":[{{"id":1,"label":"{target}"}}],"configuration":[{{"id":1,"mnemonic":"k8-fastbuild","checksum":"f18286977fdf8ec6876d94ee65aa2f1fe504afa7d9e9f3d7d7a5cf34f197a37e"}}]}}"#
     )
 }
 
@@ -414,7 +414,7 @@ fn an_unknown_driver_keeps_argv_and_response_files_as_recorded() {
 
 fn with_env(graph: &mut AqueryGraph, include: &str, external: &str) {
     graph.actions[0].environment_variables = [("INCLUDE", include), ("EXTERNAL_INCLUDE", external)]
-        .iter()
+        .into_iter()
         .map(|(key, value)| EnvironmentVariable {
             key: key.to_string(),
             value: value.to_string(),
@@ -518,14 +518,14 @@ fn the_version_probe_resolves_argv0_and_skips_the_flag_for_cl() {
     let base = root.join("base");
     fs::create_dir_all(base.join("external/llvm/bin")).expect("llvm dir");
     fs::write(base.join("external/llvm/bin/clang-cl.exe"), "").expect("clang-cl");
-    let (path, args) = version_probe(&exec, &base, "external/llvm/bin/clang-cl.exe");
-    assert_eq!(path, base.join("external/llvm/bin/clang-cl.exe"));
-    assert_eq!(args, strings(&["--version"]));
-    let (path, args) = version_probe(&exec, &base, "external/msvc/bin/Hostx64/x64/CL.exe");
-    assert_eq!(path, exec.join("external/msvc/bin/Hostx64/x64/CL.exe"));
-    assert_eq!(args, [] as [std::string::String; 0]);
-    let (path, _) = version_probe(&exec, &base, "bazel-out/bin/wrapper");
-    assert_eq!(path, exec.join("bazel-out/bin/wrapper"));
+    let (bundled, bundled_args) = version_probe(&exec, &base, "external/llvm/bin/clang-cl.exe");
+    assert_eq!(bundled, base.join("external/llvm/bin/clang-cl.exe"));
+    assert_eq!(bundled_args, strings(&["--version"]));
+    let (host, host_args) = version_probe(&exec, &base, "external/msvc/bin/Hostx64/x64/CL.exe");
+    assert_eq!(host, exec.join("external/msvc/bin/Hostx64/x64/CL.exe"));
+    assert!(host_args.is_empty());
+    let (wrapper, _) = version_probe(&exec, &base, "bazel-out/bin/wrapper");
+    assert_eq!(wrapper, exec.join("bazel-out/bin/wrapper"));
 }
 
 #[test]
@@ -843,9 +843,9 @@ fn qualify_reads_an_unlisted_param_file_from_the_execroot() {
     );
     qualify(&graph, &[command], root).expect("qualified");
     let missing = qualify_graph(r#""cl.exe","@gone.params""#, "");
-    let command = exported(&["cl.exe", "/c"], Some(gnu()));
+    let short = exported(&["cl.exe", "/c"], Some(gnu()));
     assert!(matches!(
-        qualify(&missing, &[command], root),
+        qualify(&missing, &[short], root),
         Err(Error::Unqualified {
             target: _,
             reason: _

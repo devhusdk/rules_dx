@@ -65,13 +65,13 @@ impl<'input> UvTools<'input> {
             done
         } else {
             let (path, detail) = self.resolve(be::UV_BIN_VAR, be::UV_LABEL);
-            let path = path.filter(|path| {
+            let usable = path.filter(|path| {
                 runner.tool_version(Path::new(path)).is_some_and(|line| {
                     let name_and_version: Vec<&str> = line.split_whitespace().take(2).collect();
                     name_and_version.join(" ") == be::UV_VERSION_LINE
                 })
             });
-            (path, detail)
+            (usable, detail)
         };
         self.uv = Some((uv.clone(), uv_detail.clone()));
         let (python, python_detail) = if uv.is_some() {

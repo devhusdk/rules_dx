@@ -22,7 +22,7 @@ pub fn parse_shellcheck(
     for line in lines(TOOL, stdout)? {
         let (file, rest) = located(TOOL, line, files)?;
         let (line_no, column, tail) = columned(TOOL, line, rest)?;
-        let (level, rest) = tail
+        let (level, detail) = tail
             .split_once(':')
             .ok_or_else(|| missing(TOOL, "level", line))?;
         let severity = match level.trim() {
@@ -30,13 +30,13 @@ pub fn parse_shellcheck(
             "warning" | "info" | "note" | "style" => ToolSeverity::Warning,
             _ => return Err(missing(TOOL, "level", line)),
         };
-        let rest = rest.trim();
-        let (message, rule_id) = match rest.rsplit_once('[').and_then(|(message, rule)| {
+        let text = detail.trim();
+        let (message, rule_id) = match text.rsplit_once('[').and_then(|(message, rule)| {
             rule.strip_suffix(']')
                 .map(|rule| (message.trim().to_owned(), rule.trim().to_owned()))
         }) {
             Some((message, rule)) if !message.is_empty() && !rule.is_empty() => (message, rule),
-            _ => (rest.to_owned(), String::new()),
+            _ => (text.to_owned(), String::new()),
         };
         if message.is_empty() {
             return Err(missing(TOOL, "message", line));

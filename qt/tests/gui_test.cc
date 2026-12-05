@@ -41,6 +41,12 @@
 namespace {
 
 constexpr int kDarkGray = 96;
+constexpr int kMinInkPixels = 20;
+constexpr int kWindowWidth = 40;
+constexpr int kWindowHeight = 30;
+constexpr int kRedX = 5;
+constexpr int kBlueX = 35;
+constexpr int kMidY = 15;
 
 #ifdef _WIN32
 const QStringList kHostPrefixes = {"C:/Qt/", "C:/msys64/", "C:/vcpkg/"};
@@ -65,8 +71,10 @@ const QStringList kHostRuntime = {
 
 #ifdef _WIN32
 QSet<QString> MappedObjects() {
+  constexpr size_t kMaxModules = 1024;
+  constexpr DWORD kMaxPathChars = 32768;
   QSet<QString> paths;
-  std::vector<HMODULE> modules(1024);
+  std::vector<HMODULE> modules(kMaxModules);
   DWORD needed = 0;
   if (!K32EnumProcessModules(
           GetCurrentProcess(), modules.data(),
@@ -76,9 +84,10 @@ QSet<QString> MappedObjects() {
   const size_t count =
       std::min<size_t>(needed / sizeof(HMODULE), modules.size());
   for (size_t index = 0; index < count; ++index) {
-    wchar_t buffer[32768];
-    const DWORD length = GetModuleFileNameW(modules[index], buffer, 32768);
-    if (length == 0 || length >= 32768) {
+    wchar_t buffer[kMaxPathChars];
+    const DWORD length =
+        GetModuleFileNameW(modules[index], buffer, kMaxPathChars);
+    if (length == 0 || length >= kMaxPathChars) {
       continue;
     }
     paths.insert(QString::fromWCharArray(buffer, length)
@@ -152,9 +161,11 @@ QSet<QString> MappedObjects() {
 }
 
 QString Soname(const QString &path) {
+  constexpr qsizetype kSoPrefixLength = 4;
   const QString name = path.section(QLatin1Char('/'), -1);
   const qsizetype suffix = name.indexOf(QStringLiteral(".so"));
-  const qsizetype version = name.indexOf(QLatin1Char('.'), suffix + 4);
+  const qsizetype version =
+      name.indexOf(QLatin1Char('.'), suffix + kSoPrefixLength);
   return version < 0 ? name : name.left(version);
 }
 
@@ -236,7 +247,8 @@ void GuiTest::rendersTheForm() {
       ink += qGray(image.pixel(col, row)) < kDarkGray ? 1 : 0;
     }
   }
-  QVERIFY2(ink > 20, qPrintable(QStringLiteral("%1 dark pixels").arg(ink)));
+  QVERIFY2(ink > kMinInkPixels,
+           qPrintable(QStringLiteral("%1 dark pixels").arg(ink)));
 }
 
 void GuiTest::rendersQuickInSoftware() {
@@ -250,9 +262,11 @@ void GuiTest::rendersQuickInSoftware() {
   QCOMPARE(window->rendererInterface()->graphicsApi(),
            QSGRendererInterface::Software);
   const QImage image = window->grabWindow();
-  QCOMPARE(image.size(), QSize(40, 30));
-  QCOMPARE(QColor(image.pixel(5, 15)), QColor(QStringLiteral("#ff0000")));
-  QCOMPARE(QColor(image.pixel(35, 15)), QColor(QStringLiteral("#0000ff")));
+  QCOMPARE(image.size(), QSize(kWindowWidth, kWindowHeight));
+  QCOMPARE(QColor(image.pixel(kRedX, kMidY)),
+           QColor(QStringLiteral("#ff0000")));
+  QCOMPARE(QColor(image.pixel(kBlueX, kMidY)),
+           QColor(QStringLiteral("#0000ff")));
 }
 
 void GuiTest::loadsOnlyPinnedLibraries() {

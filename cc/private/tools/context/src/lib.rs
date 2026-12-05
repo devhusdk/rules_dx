@@ -1,6 +1,8 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::{BTreeMap, BTreeSet};
+extern crate alloc;
+
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -210,25 +212,6 @@ pub struct Entry {
 }
 
 impl AqueryGraph {
-    pub fn parse(text: &str) -> Result<Self, Error> {
-        serde_json::from_str(text).map_err(|err| Error::Malformed(err.to_string()))
-    }
-
-    pub fn retain_owned(&mut self, labels: &[String]) {
-        let targets: BTreeMap<i64, &str> = self
-            .targets
-            .iter()
-            .map(|target| (target.id, target.label.as_str()))
-            .collect();
-        let owned: BTreeSet<i64> = targets
-            .iter()
-            .filter(|(_, target)| labels.iter().any(|label| owns_label(target, label)))
-            .map(|(id, _)| *id)
-            .collect();
-        self.actions
-            .retain(|a| a.mnemonic != COMPILE_MNEMONIC || owned.contains(&a.target_id));
-    }
-
     pub fn compile_commands(
         &self,
         execroot: &Path,
@@ -299,18 +282,19 @@ impl AqueryGraph {
                         .find(|identity| identity.configuration == *mnemonic)
                 });
             let driver = identity.map_or(Driver::Unknown, |identity| identity.driver);
-            let arguments = match rsp_quoting(&action.arguments, driver) {
+            let expanded = match rsp_quoting(&action.arguments, driver) {
                 Some(quoting) => expand_response_files(&action.arguments, execroot, quoting)?,
                 None => action.arguments.clone(),
             };
             let arguments = match identity {
                 Some(identity) if identity.driver == Driver::Msvc => {
-                    msvc_context_arguments(&target, action, identity, arguments)?
+                    msvc_context_arguments(&target, action, identity, expanded)?
                 }
-                _ => arguments,
+                _ => expanded,
             };
             let source = source_argument(&target, &arguments)?.to_owned();
             commands.push(CompileCommand {
+                target,
                 configuration: configurations
                     .get(&action.configuration_id)
                     .cloned()
@@ -322,10 +306,28 @@ impl AqueryGraph {
                 inputs: resolve_inputs(action, &dep_sets, &artifacts),
                 outputs: sorted_paths(action.output_ids.as_slice(), &artifacts),
                 identity: identity.cloned(),
-                target,
             });
         }
         Ok(commands)
+    }
+
+    pub fn parse(text: &str) -> Result<Self, Error> {
+        serde_json::from_str(text).map_err(|err| Error::Malformed(err.to_string()))
+    }
+
+    pub fn retain_owned(&mut self, labels: &[String]) {
+        let targets: BTreeMap<i64, &str> = self
+            .targets
+            .iter()
+            .map(|target| (target.id, target.label.as_str()))
+            .collect();
+        let owned: BTreeSet<i64> = targets
+            .iter()
+            .filter(|(_, target)| labels.iter().any(|label| owns_label(target, label)))
+            .map(|(id, _)| *id)
+            .collect();
+        self.actions
+            .retain(|a| a.mnemonic != COMPILE_MNEMONIC || owned.contains(&a.target_id));
     }
 }
 
@@ -485,7 +487,7 @@ fn msvc_context_arguments(
 /// Fails when clang-tidy would run on an action whose driver Bazel did not identify.
 pub fn clang_tidy_projection(commands: &[CompileCommand]) -> Result<(), Error> {
     for command in commands {
-        if !matches!(&command.identity, Some(i) if i.driver != Driver::Unknown) {
+        if !matches!(command.identity.as_ref(), Some(i) if i.driver != Driver::Unknown) {
             return Err(Error::UnsupportedProjection {
                 tool: "clang-tidy".to_owned(),
                 target: command.target.clone(),
@@ -529,7 +531,7 @@ pub fn qualify(
                 action.mnemonic == COMPILE_MNEMONIC && action.action_key == command.action_key
             })
             .ok_or_else(|| fail(format!("no action with key '{}'", command.action_key)))?;
-        let identity = match &command.identity {
+        let identity = match command.identity.as_ref() {
             Some(identity) if identity.driver != Driver::Unknown => identity,
             _ => return Err(fail("no compiler identity with a known driver".to_owned())),
         };
@@ -676,8 +678,8 @@ fn read_response_file(execroot: &Path, path: &str) -> Result<String, Error> {
             .collect();
         return String::from_utf16(&units).map_err(|err| encoding(err.to_string()));
     }
-    let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
-    String::from_utf8(bytes.to_vec()).map_err(|err| encoding(err.to_string()))
+    let text_bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
+    String::from_utf8(text_bytes.to_vec()).map_err(|err| encoding(err.to_string()))
 }
 
 pub fn tokenize_response(path: &str, text: &str, quoting: Quoting) -> Result<Vec<String>, Error> {

@@ -16,10 +16,10 @@ fn bytes(encoded: &str) -> Vec<u8> {
 fn fixture_pin() -> Pin {
     Pin {
         arch: "x86_64",
-        version: "1.0.0.1",
-        tag: "v1.0.0.windows.1",
         asset: "PortableGit-1.0.0.1-64-bit.7z.exe",
         sha256: SFX_SHA256,
+        tag: "v1.0.0.windows.1",
+        version: "1.0.0.1",
     }
 }
 
@@ -157,14 +157,14 @@ fn bazel_env_sets_the_shell_and_orders_path() {
     let env = git.bazel_env(Some(existing)).unwrap();
     let get = |name: &str| {
         env.iter()
-            .find(|(key, _)| *key == name)
-            .map(|(_, value)| value)
+            .find(|entry| entry.0 == name)
+            .map(|entry| &entry.1)
     };
     assert_eq!(
         get("BAZEL_SH"),
         Some(&EnvChange::Set(git.bash().into_os_string()))
     );
-    let Some(EnvChange::Set(path)) = get("PATH") else {
+    let Some(&EnvChange::Set(ref path)) = get("PATH") else {
         panic!("PATH must be set");
     };
     let dirs: Vec<PathBuf> = env::split_paths(path).collect();
@@ -185,7 +185,7 @@ fn bazel_env_works_without_an_existing_path() {
         root: PathBuf::from("/pg"),
     };
     let env = git.bazel_env(None).unwrap();
-    let Some((_, EnvChange::Set(path))) = env.iter().find(|(key, _)| *key == "PATH") else {
+    let Some(&(_, EnvChange::Set(ref path))) = env.iter().find(|entry| entry.0 == "PATH") else {
         panic!("PATH must be set");
     };
     let dirs: Vec<PathBuf> = env::split_paths(path)

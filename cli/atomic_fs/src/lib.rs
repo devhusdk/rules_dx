@@ -55,8 +55,8 @@ pub(crate) enum Durability {
 /// Staged file.
 #[derive(Debug)]
 pub struct StagedFile {
-    staging: tempfile::NamedTempFile,
     dest: PathBuf,
+    staging: tempfile::NamedTempFile,
 }
 
 impl StagedFile {
@@ -96,8 +96,8 @@ impl StagedFile {
                 .set_permissions(fs::Permissions::from_mode(0o644))?;
         }
         Ok(Self {
-            staging,
             dest: dest.to_owned(),
+            staging,
         })
     }
 
@@ -229,7 +229,7 @@ pub fn remove_stale_staging(target: &Path) {
             .and_then(|metadata| metadata.modified())
             .ok()
             .and_then(|modified| modified.elapsed().ok());
-        if age.is_some_and(|age| age >= STALE_STAGING_AGE) {
+        if age.is_some_and(|elapsed| elapsed >= STALE_STAGING_AGE) {
             discard_file(&path);
         }
     }
@@ -596,7 +596,7 @@ mod tests {
         assert_eq!(entries, vec!["a.txt".to_owned()]);
         write_atomic(&nested, b"updated\n").expect("overwrite");
         assert_eq!(fs::read(&nested).expect("read overwrite"), b"updated\n");
-        let entries: Vec<_> = fs::read_dir(dir.join("sub"))
+        let after: Vec<_> = fs::read_dir(dir.join("sub"))
             .expect("list target dir after overwrite")
             .map(|entry| {
                 entry
@@ -606,7 +606,7 @@ mod tests {
                     .into_owned()
             })
             .collect();
-        assert_eq!(entries, vec!["a.txt".to_owned()]);
+        assert_eq!(after, vec!["a.txt".to_owned()]);
         scratch.close().expect("cleanup");
     }
 
@@ -1011,7 +1011,7 @@ mod tests {
         let (blocked, waiting) = mpsc::channel();
         let waiter = thread::spawn(move || {
             let file = open_lock_file(&waiter_path);
-            let mut waits = 0;
+            let mut waits: u32 = 0;
             lock_exclusive_waiting(&file, Duration::from_secs(30), &mut || {
                 waits += 1;
                 blocked.send(()).expect("the test is listening");

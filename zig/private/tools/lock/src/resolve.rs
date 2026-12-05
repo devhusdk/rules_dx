@@ -30,12 +30,12 @@ pub fn main_candidates(name: &str) -> Vec<String> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// The dependency.
 pub struct Dependency {
+    /// The hash.
+    pub hash: String,
     /// The name.
     pub name: String,
     /// The url.
     pub url: String,
-    /// The hash.
-    pub hash: String,
 }
 
 fn strip_comments(text: &str) -> String {
@@ -64,7 +64,7 @@ fn strip_comments(text: &str) -> String {
 }
 
 fn matching_brace(text: &str, start: usize) -> usize {
-    let mut depth = 1;
+    let mut depth = 1_i32;
     let mut quoted = false;
     let mut escaped = false;
     let Some(rest) = text.get(start..) else {
@@ -95,17 +95,16 @@ fn string_field(body: &str, field: &str) -> String {
     while let Some(found) = body.get(from..).and_then(|rest| rest.find(&key)) {
         let after = from + found + key.len();
         from = after;
-        let Some(rest) = body
+        let Some(after_eq) = body
             .get(after..)
             .and_then(|rest| rest.trim_start().strip_prefix('='))
         else {
             continue;
         };
-        let rest = rest.trim_start();
-        let Some(rest) = rest.strip_prefix('"') else {
+        let Some(quoted) = after_eq.trim_start().strip_prefix('"') else {
             return String::new();
         };
-        return rest
+        return quoted
             .split_once('"')
             .map_or_else(String::new, |(value, _)| value.to_owned());
     }
@@ -113,31 +112,32 @@ fn string_field(body: &str, field: &str) -> String {
 }
 
 fn dependency_name(head: &str) -> String {
-    let head = head.trim().trim_start_matches('.');
-    head.strip_prefix("@\"")
+    let trimmed = head.trim().trim_start_matches('.');
+    trimmed
+        .strip_prefix("@\"")
         .and_then(|rest| rest.split_once('"').map(|(name, _)| name.to_owned()))
-        .unwrap_or_else(|| head.to_owned())
+        .unwrap_or_else(|| trimmed.to_owned())
 }
 
 /// # Errors
 /// Fails on a dependency without a URL or hash, or with a URL that is not HTTPS.
 #[inline]
 pub fn parse_dependencies(text: &str) -> Result<BTreeMap<String, Dependency>, Error> {
-    let text = strip_comments(text);
+    let code = strip_comments(text);
     let mut deps = BTreeMap::new();
-    let Some(marker) = text.find(".dependencies") else {
+    let Some(marker) = code.find(".dependencies") else {
         return Ok(deps);
     };
-    let Some(open) = text.get(marker..).and_then(|rest| rest.find(".{")) else {
+    let Some(open) = code.get(marker..).and_then(|rest| rest.find(".{")) else {
         return Ok(deps);
     };
     let start = marker + open + 2;
-    let block = text
-        .get(start..matching_brace(&text, start))
+    let block = code
+        .get(start..matching_brace(&code, start))
         .ok_or_else(|| Error::new("has an unterminated .dependencies block"))?;
     let mut at = 0;
-    while let Some(entry) = block.get(at..).and_then(|rest| rest.find("= .{")) {
-        let entry = at + entry;
+    while let Some(found) = block.get(at..).and_then(|rest| rest.find("= .{")) {
+        let entry = at + found;
         let head = block
             .get(at..entry)
             .ok_or_else(|| Error::new("has a dependency name out of range"))?;
@@ -164,47 +164,26 @@ pub fn parse_dependencies(text: &str) -> Result<BTreeMap<String, Dependency>, Er
         if hash.is_empty() {
             return Err(Error::new(format!("dependency {name} has no .hash")));
         }
-        let _unused1 = deps.insert(name.clone(), Dependency { name, url, hash });
+        let _unused1 = deps.insert(name.clone(), Dependency { hash, name, url });
     }
     Ok(deps)
 }
 
 /// The zig.
 pub struct Zig<'a> {
-    manifest: String,
     download: &'a dyn Download,
+    manifest: String,
 }
 
 struct Described {
     dependency: Dependency,
+    deps: Vec<String>,
+    main: String,
     sha256: String,
     strip_prefix: String,
-    main: String,
-    deps: Vec<String>,
 }
 
 impl<'a> Zig<'a> {
-    #[must_use]
-    /// Implements new.
-    #[inline]
-    pub fn new(spec: &Spec, download: &'a dyn Download) -> Self {
-        Self {
-            manifest: spec.manifest.first().cloned().unwrap_or_default(),
-            download,
-        }
-    }
-
-    #[must_use]
-    /// Implements spec.
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
-
     fn describe(
         &self,
         dependency: &Dependency,
@@ -262,15 +241,36 @@ impl<'a> Zig<'a> {
         };
         Ok(Described {
             dependency: dependency.clone(),
+            deps,
+            main,
             sha256: dx_digest::sha256_hex(&bytes),
             strip_prefix,
-            main,
-            deps,
         })
+    }
+
+    #[must_use]
+    /// Implements new.
+    #[inline]
+    pub fn new(spec: &Spec, download: &'a dyn Download) -> Self {
+        Self {
+            download,
+            manifest: spec.manifest.first().cloned().unwrap_or_default(),
+        }
+    }
+
+    #[must_use]
+    /// Implements spec.
+    #[inline]
+    pub fn spec(hub: &dx_families::Hub) -> Spec {
+        Spec {
+            ecosystem: hub.ecosystem.clone(),
+            manifest: vec![hub.manifest.clone()],
+            state: hub.state.iter().cloned().collect(),
+        }
     }
 }
 
-const MEMBER_LIMIT: u64 = 8 << 20;
+const MEMBER_LIMIT: u64 = 8 << 20_i32;
 
 #[derive(Clone, Copy)]
 enum Kind {
@@ -296,8 +296,8 @@ fn archive_kind(url: &str) -> Option<Kind> {
 }
 
 struct Members {
-    names: BTreeSet<String>,
     files: BTreeMap<String, Vec<u8>>,
+    names: BTreeSet<String>,
 }
 
 impl Members {
@@ -324,9 +324,9 @@ impl Members {
 }
 
 const LIMITS: dx_archive::Limits = dx_archive::Limits {
-    max_entries: 1 << 16,
+    max_entries: 1 << 16_i32,
     max_entry_bytes: MEMBER_LIMIT,
-    max_total_bytes: 64 << 20,
+    max_total_bytes: 64 << 20_i32,
 };
 
 const XZ_TAR_LIMIT: u64 = 2 * LIMITS.max_total_bytes;
@@ -337,6 +337,10 @@ struct CappedTar {
 }
 
 impl Write for CappedTar {
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let total = u64::try_from(self.bytes.len() + buf.len()).unwrap_or(u64::MAX);
         if total > XZ_TAR_LIMIT {
@@ -348,16 +352,12 @@ impl Write for CappedTar {
         self.bytes.extend_from_slice(buf);
         Ok(buf.len())
     }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
 }
 
 fn read_members(bytes: &[u8], kind: Kind, wanted: &[String]) -> Result<Members, String> {
     let mut members = Members {
-        names: BTreeSet::new(),
         files: BTreeMap::new(),
+        names: BTreeSet::new(),
     };
     let cursor = Cursor::new(bytes);
     match kind {
@@ -472,19 +472,19 @@ impl Resolver for Zig<'_> {
             let mut extra = BTreeMap::new();
             let _unused6 = extra.insert("zig_main".to_owned(), json!(described.main));
             packages.push(Package {
-                name: described.dependency.name.clone(),
-                version: described.dependency.hash.clone(),
                 archives: vec![Archive {
-                    urls: vec![described.dependency.url.clone()],
+                    kind: String::new(),
+                    platform: String::new(),
                     sha256: described.sha256,
                     strip_prefix: described.strip_prefix,
-                    platform: String::new(),
-                    kind: String::new(),
+                    urls: vec![described.dependency.url.clone()],
                 }],
                 deps: described.deps,
-                provides: vec![described.dependency.name.clone()],
                 dev: false,
                 extra,
+                name: described.dependency.name.clone(),
+                provides: vec![described.dependency.name.clone()],
+                version: described.dependency.hash.clone(),
             });
         }
         Ok(Resolution {
@@ -499,7 +499,7 @@ impl Resolver for Zig<'_> {
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("zig") else {
-        eprintln!("zig has no registry entry");
+        drop(writeln!(io::stderr(), "zig has no registry entry"));
         return 2;
     };
     let spec = Zig::spec(hub);

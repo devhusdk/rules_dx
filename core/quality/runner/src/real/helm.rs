@@ -17,9 +17,9 @@ const STATE_REL: &str = "dx-helm";
 
 struct HelmContext {
     chart_root: String,
-    values: Vec<String>,
-    release: String,
     namespace: String,
+    release: String,
+    values: Vec<String>,
 }
 
 fn clean_rel(value: &str, allow_empty: bool) -> bool {
@@ -116,11 +116,11 @@ fn preflight_rendered(
     let mut owned: Vec<RenderedEntry> = Vec::new();
     let mut unowned: Vec<(String, RenderedEntry)> = Vec::new();
     for file in rendered {
-        let workspace = join_rel(&context.chart_root, &file.path);
-        let known = absolute_of(&workspace);
+        let candidate = join_rel(&context.chart_root, &file.path);
+        let known = absolute_of(&candidate);
         let has_owner = known.is_some();
         let (workspace, absolute) = if let Some(absolute) = known {
-            (workspace, absolute)
+            (candidate, absolute)
         } else {
             let absolute = absolute_of(chart_yaml).ok_or_else(|| {
                 execution(
@@ -204,7 +204,7 @@ fn chart_paths(
     Ok((chart_abs, value_paths))
 }
 
-fn kubeconform_tool(binary: PathBuf) -> RealTool {
+const fn kubeconform_tool(binary: PathBuf) -> RealTool {
     RealTool {
         binary,
         extra_env: Vec::new(),
@@ -245,17 +245,13 @@ impl RealBackend {
         let (chart_abs, value_paths) = chart_paths(tool_id, scratch, &context)?;
         let value_refs: Vec<&Path> = value_paths.iter().map(PathBuf::as_path).collect();
         let helm = helm_tool(tool_id, tool, scratch)?;
-        let names: Vec<&str> = staged
-            .pairs
-            .iter()
-            .map(|(workspace, _)| workspace.as_str())
-            .collect();
+        let names: Vec<&str> = staged.pairs.iter().map(|pair| pair.0.as_str()).collect();
         let absolute_of = |workspace: &str| {
             staged
                 .pairs
                 .iter()
-                .find(|(name, _)| name == workspace)
-                .map(|(_, absolute)| absolute.clone())
+                .find(|pair| pair.0 == workspace)
+                .map(|pair| pair.1.clone())
         };
 
         let lint = commands::helm_lint(
@@ -278,15 +274,15 @@ impl RealBackend {
             &value_refs,
             &kube.kubernetes_version,
         );
-        let out = self.run(tool_id, &helm, &template, scratch)?;
-        if out.code != Some(0) {
+        let template_out = self.run(tool_id, &helm, &template, scratch)?;
+        if template_out.code != Some(0) {
             findings.extend(parsed(
                 tool_id,
-                parse_helm_template_error(&out.stderr, &context.chart_root, &names),
+                parse_helm_template_error(&template_out.stderr, &context.chart_root, &names),
             )?);
             return self.finish_helm(tool_id, staged, findings, &context);
         }
-        let rendered = parsed(tool_id, split_rendered(&out.stdout))?;
+        let rendered = parsed(tool_id, split_rendered(&template_out.stdout))?;
         let chart_yaml = join_rel(&context.chart_root, "Chart.yaml");
         let (owned, unowned) = preflight_rendered(
             tool_id,
@@ -310,7 +306,7 @@ impl RealBackend {
                 config_path,
                 core::slice::from_ref(&entry),
             )?;
-            findings.extend(found.into_iter().map(|found| moved_finding(found, &path)));
+            findings.extend(found.into_iter().map(|item| moved_finding(item, &path)));
         }
         self.finish_helm(tool_id, staged, findings, &context)
     }
@@ -330,8 +326,8 @@ impl RealBackend {
         let fallback = staged
             .pairs
             .iter()
-            .find(|(name, _)| *name == chart_yaml)
-            .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+            .find(|pair| pair.0 == chart_yaml)
+            .map(|pair| pair.1.to_string_lossy().into_owned())
             .ok_or_else(|| {
                 execution(
                     tool_id,
@@ -340,12 +336,12 @@ impl RealBackend {
             })?;
         for found in &mut findings {
             "helm".clone_into(&mut found.finding.tool_id);
-            if let Some((_, absolute)) = staged.pairs.iter().find(|(name, _)| *name == found.file) {
-                found.file = absolute.to_string_lossy().into_owned();
+            if let Some(pair) = staged.pairs.iter().find(|entry| entry.0 == found.file) {
+                found.file = pair.1.to_string_lossy().into_owned();
             } else if !staged
                 .pairs
                 .iter()
-                .any(|(_, absolute)| absolute.to_string_lossy() == found.file.as_str())
+                .any(|entry| entry.1.to_string_lossy() == found.file.as_str())
             {
                 found.finding.message = format!("{} ({})", found.finding.message, found.file);
                 found.file.clone_from(&fallback);
@@ -360,8 +356,8 @@ fn helm_context(tool_id: &str, tool: &RealTool) -> Result<HelmContext, RunnerErr
     let bytes = tool
         .tool_files
         .iter()
-        .find(|(rel, _)| rel == CONTEXT_REL)
-        .map(|(_, bytes)| bytes)
+        .find(|entry| entry.0 == CONTEXT_REL)
+        .map(|entry| &entry.1)
         .ok_or_else(|| {
             execution(
                 tool_id,
@@ -418,8 +414,8 @@ fn helm_context(tool_id: &str, tool: &RealTool) -> Result<HelmContext, RunnerErr
     }
     Ok(HelmContext {
         chart_root,
-        values,
-        release,
         namespace,
+        release,
+        values,
     })
 }

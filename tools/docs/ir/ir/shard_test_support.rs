@@ -1,6 +1,7 @@
 use documentation_ir::decode_shard;
 use documentation_ir::proto::{DocIr, Symbol};
 
+/// Decodes the shard whose runfiles path is named by the env var `var`.
 pub fn shard(var: &str) -> Result<DocIr, String> {
     let path = dx_testing::env_file(var);
     let bytes = std::fs::read(&path)
@@ -8,20 +9,24 @@ pub fn shard(var: &str) -> Result<DocIr, String> {
     decode_shard(&bytes).map_err(|error| format!("decode the shard {}: {error:?}", path.display()))
 }
 
+/// Finds the symbol with the given id, if the shard has one.
 #[must_use]
 pub fn find<'a>(shard: &'a DocIr, id: &str) -> Option<&'a Symbol> {
     shard.symbols.iter().find(|s| s.id == id)
 }
 
+/// Finds the symbol with the given id or reports it as missing.
 pub fn symbol<'a>(shard: &'a DocIr, id: &str) -> Result<&'a Symbol, String> {
     find(shard, id).ok_or_else(|| format!("{id} is missing"))
 }
 
+/// Lists the ids of every symbol in the shard, in shard order.
 #[must_use]
 pub fn ids(shard: &DocIr) -> Vec<&str> {
     shard.symbols.iter().map(|s| s.id.as_str()).collect()
 }
 
+/// Returns the UTF-8 value of the extension under `key`, if present.
 pub fn extension<'a>(symbol: &'a Symbol, key: &str) -> Result<Option<&'a str>, String> {
     symbol
         .extensions
@@ -33,6 +38,7 @@ pub fn extension<'a>(symbol: &'a Symbol, key: &str) -> Result<Option<&'a str>, S
         .transpose()
 }
 
+/// Returns the 1-based line of the first fixture line containing `needle`.
 pub fn line_of(var: &str, needle: &str) -> Result<u64, String> {
     let path = dx_testing::env_file(var);
     let text = std::fs::read_to_string(&path)
@@ -41,5 +47,6 @@ pub fn line_of(var: &str, needle: &str) -> Result<u64, String> {
         .lines()
         .position(|line| line.contains(needle))
         .ok_or_else(|| format!("{needle} is not in the fixture"))?;
-    Ok(index as u64 + 1)
+    let line = u64::try_from(index).map_err(|error| format!("line of {needle}: {error}"))?;
+    Ok(line + 1)
 }

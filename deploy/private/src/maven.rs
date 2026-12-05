@@ -438,14 +438,12 @@ fn maven_reject_symlinks(
 
 pub(crate) fn maven_checksums(bytes: &[u8]) -> [(&'static str, String); 4] {
     use sha1::Digest as _;
+    let [md5_name, sha1_name, sha256_name, sha512_name] = MAVEN_CHECKSUMS;
     [
-        (MAVEN_CHECKSUMS[0], format!("{:x}", md5::Md5::digest(bytes))),
-        (
-            MAVEN_CHECKSUMS[1],
-            format!("{:x}", sha1::Sha1::digest(bytes)),
-        ),
-        (MAVEN_CHECKSUMS[2], dx_digest::sha256_hex(bytes)),
-        (MAVEN_CHECKSUMS[3], dx_digest::sha512_hex(bytes)),
+        (md5_name, format!("{:x}", md5::Md5::digest(bytes))),
+        (sha1_name, format!("{:x}", sha1::Sha1::digest(bytes))),
+        (sha256_name, dx_digest::sha256_hex(bytes)),
+        (sha512_name, dx_digest::sha512_hex(bytes)),
     ]
 }
 
@@ -684,12 +682,20 @@ pub(crate) fn maven_sign_detached(signer: &MavenSigner, path: &Path) -> io::Resu
     let rng = rand::thread_rng();
     let empty = Password::empty();
     let signature = match signer.key {
-        MavenSigningKey::Primary(ref key) => {
-            DetachedSignature::sign_binary_data(rng, key, &empty, HashAlgorithm::Sha256, &data[..])
-        }
-        MavenSigningKey::Subkey(ref key) => {
-            DetachedSignature::sign_binary_data(rng, key, &empty, HashAlgorithm::Sha256, &data[..])
-        }
+        MavenSigningKey::Primary(ref key) => DetachedSignature::sign_binary_data(
+            rng,
+            key,
+            &empty,
+            HashAlgorithm::Sha256,
+            data.as_slice(),
+        ),
+        MavenSigningKey::Subkey(ref key) => DetachedSignature::sign_binary_data(
+            rng,
+            key,
+            &empty,
+            HashAlgorithm::Sha256,
+            data.as_slice(),
+        ),
     }
     .map_err(fail)?;
     let armored = signature

@@ -205,7 +205,7 @@ pub(crate) fn assert_usage<D>(words: D, error: ArgsError, needles: &[&str])
 where
     D: core::fmt::Debug,
 {
-    let ArgsError::Usage { text } = &error else {
+    let ArgsError::Usage { text } = error else {
         panic!("words: {words:?}: want Usage, got {error:?}");
     };
     for needle in needles {

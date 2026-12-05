@@ -17,7 +17,7 @@ fn crc32(bytes: &[u8]) -> u32 {
 fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut zip = Vec::new();
     let mut central = Vec::new();
-    for (name, content) in entries {
+    for &(name, content) in entries {
         let crc = crc32(content);
         let size = u32::try_from(content.len()).unwrap_or(u32::MAX);
         let offset = u32::try_from(zip.len()).unwrap_or(u32::MAX);
@@ -29,7 +29,7 @@ fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
         zip.extend(u16::try_from(name.len()).unwrap_or(u16::MAX).to_le_bytes());
         zip.extend([0, 0]);
         zip.extend(name.as_bytes());
-        zip.extend(*content);
+        zip.extend(content);
         central.extend(0x0201_4b50u32.to_le_bytes());
         central.extend([20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         central.extend(crc.to_le_bytes());
@@ -82,7 +82,7 @@ fn bench_harness(name: &str, outputs: Option<Vec<u8>>) -> Harness {
             "status": "PASSED",
             "testActionOutput": files
                 .iter()
-                .map(|(name, uri)| serde_json::json!({"name": name, "uri": uri}))
+                .map(|file| serde_json::json!({"name": file.0, "uri": file.1}))
                 .collect::<Vec<_>>(),
         },
     })

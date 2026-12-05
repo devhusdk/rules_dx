@@ -66,10 +66,10 @@ pub(crate) const SUPPORTED_CASE_KINDS: [&str; 2] = ["rust_test", "_rust_forward_
 const RULE_ATTRS: &str = "--proto:output_rule_attrs=upstream,use_libtest_harness";
 
 struct QueriedRule {
-    name: String,
-    kind: String,
-    upstream: Option<String>,
     harness_off: bool,
+    kind: String,
+    name: String,
+    upstream: Option<String>,
 }
 
 pub(crate) fn last_test_filter(options: &[String]) -> Option<String> {
@@ -163,11 +163,11 @@ pub(crate) fn rust_filter_args(
 }
 
 fn has_false_branch(value: &Value) -> bool {
-    match value {
-        Value::Object(fields) => fields.iter().any(|(key, inner)| {
+    match *value {
+        Value::Object(ref fields) => fields.iter().any(|(key, inner)| {
             (key == "booleanValue" && inner.as_bool() == Some(false)) || has_false_branch(inner)
         }),
-        Value::Array(items) => items.iter().any(has_false_branch),
+        Value::Array(ref items) => items.iter().any(has_false_branch),
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => false,
     }
 }
@@ -182,15 +182,15 @@ fn parse_rules(stdout: &[u8]) -> Vec<QueriedRule> {
                 rule.get("attribute")?
                     .as_array()?
                     .iter()
-                    .find(|attribute| attribute.get("name").and_then(Value::as_str) == Some(wanted))
+                    .find(|candidate| candidate.get("name").and_then(Value::as_str) == Some(wanted))
             };
             Some(QueriedRule {
-                name: rule.get("name")?.as_str()?.to_owned(),
-                kind: rule.get("ruleClass")?.as_str()?.to_owned(),
-                upstream: attribute("upstream")
-                    .and_then(|attribute| attribute.get("stringValue")?.as_str())
-                    .map(str::to_owned),
                 harness_off: attribute("use_libtest_harness").is_some_and(has_false_branch),
+                kind: rule.get("ruleClass")?.as_str()?.to_owned(),
+                name: rule.get("name")?.as_str()?.to_owned(),
+                upstream: attribute("upstream")
+                    .and_then(|found| found.get("stringValue")?.as_str())
+                    .map(str::to_owned),
             })
         })
         .collect()

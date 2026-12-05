@@ -59,8 +59,8 @@ fn finding(
 }
 
 fn invalid_files(stderr: &[u8]) -> Result<Vec<serde_json::Value>, ParseError> {
-    let stderr = as_text(TOOL, stderr)?;
-    let mut summaries = stderr
+    let stderr_text = as_text(TOOL, stderr)?;
+    let mut summaries = stderr_text
         .lines()
         .filter_map(|line| line.strip_prefix(SUMMARY_PREFIX))
         .filter(|rest| rest.starts_with('{'));
@@ -70,12 +70,12 @@ fn invalid_files(stderr: &[u8]) -> Result<Vec<serde_json::Value>, ParseError> {
             "stderr must carry exactly one dx-credo summary line",
         ));
     };
-    let summary: serde_json::Value =
+    let summary_value: serde_json::Value =
         serde_json::from_str(summary).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: format!("dx-credo summary ({err})"),
+            tool: TOOL,
         })?;
-    summary
+    summary_value
         .get("invalid")
         .and_then(serde_json::Value::as_array)
         .cloned()
@@ -111,8 +111,8 @@ pub fn parse_credo(
     }
     let report: serde_json::Value =
         serde_json::from_str(as_text(TOOL, stdout)?.trim()).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: format!("stdout must be one JSON object ({err})"),
+            tool: TOOL,
         })?;
     let issues = report
         .get("issues")
@@ -122,8 +122,8 @@ pub fn parse_credo(
     let mut findings = Vec::with_capacity(issues.len() + invalid.len());
     for issue in issues {
         let check = text(issue, "check", "issue")?;
-        let name = check.strip_prefix(CHECK_PREFIX).unwrap_or(check);
-        let name = name.strip_prefix("Credo.Check.").unwrap_or(name);
+        let check_name = check.strip_prefix(CHECK_PREFIX).unwrap_or(check);
+        let name = check_name.strip_prefix("Credo.Check.").unwrap_or(check_name);
         let file = known_spelled(TOOL, files, text(issue, "filename", "issue")?)?;
         findings.push(finding(
             file,
@@ -247,7 +247,7 @@ mod tests {
     fn rejects_files_that_were_not_requested() {
         let err = parse_credo(ISSUES, NONE, Some(1i32), &["other.ex"]).expect_err("unknown");
         assert!(
-            matches!(err, ParseError::UnknownFile { tool: _, path: _ }),
+            matches!(err, ParseError::UnknownFile { .. }),
             "{err}"
         );
     }

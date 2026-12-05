@@ -29,8 +29,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
         }
     }
     Ok(Args {
-        root: root.ok_or("--root is required")?,
         docs,
+        root: root.ok_or("--root is required")?,
         stamp: stamp.ok_or("--stamp is required")?,
     })
 }

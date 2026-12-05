@@ -4,7 +4,7 @@ pub(crate) use dx_sbom::{
     purl_version, sha256_of,
 };
 
-use std::fmt;
+use core::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpdxError {
@@ -41,7 +41,15 @@ impl fmt::Display for SpdxError {
     }
 }
 
-impl core::error::Error for SpdxError {}
+impl core::error::Error for SpdxError {
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        None
+    }
+}
 
 pub(crate) fn document_error(
     document: &SpdxDocument,
@@ -175,7 +183,7 @@ mod tests {
         assert!(document_error(&doc, "artifact.bin", digest).is_ok());
         let err = document_error(&doc, "artifact.bin", "0").expect_err("wrong digest");
         assert!(
-            matches!(err, SpdxError::FileDigest { digest: _, base: _ }),
+            matches!(err, SpdxError::FileDigest { .. }),
             "{err:?}"
         );
         assert_eq!(
@@ -183,7 +191,7 @@ mod tests {
             "sbom SPDX missing artifact digest 0 for file artifact.bin"
         );
         let err = document_error(&doc, "other.bin", digest).expect_err("wrong file");
-        assert!(matches!(err, SpdxError::NoFile { base: _ }), "{err:?}");
+        assert!(matches!(err, SpdxError::NoFile { .. }), "{err:?}");
         assert_eq!(
             err.to_string(),
             "sbom SPDX does not name artifact other.bin"

@@ -166,8 +166,8 @@ mod tests {
     #[test]
     fn renders_the_v1_document() {
         let json = render(&[Measurement {
-            name: "a\"b".into(),
             mean: 1.5,
+            name: "a\"b".into(),
             stddev: 0.0,
         }])
         .unwrap();
@@ -181,8 +181,8 @@ mod tests {
     fn escapes_quotes_and_control_characters_in_names() {
         let name = "q\"b\\s\nn\tt\u{1}c";
         let json = render(&[Measurement {
-            name: name.into(),
             mean: 2.0,
+            name: name.into(),
             stddev: 1.0,
         }])
         .unwrap();

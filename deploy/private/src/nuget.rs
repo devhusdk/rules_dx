@@ -187,55 +187,35 @@ impl fmt::Display for NugetError {
 }
 
 impl error::Error for NugetError {
+    fn cause(&self) -> Option<&dyn error::Error> {
+        self.source()
+    }
+
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
-            Self::VersionPartTooLarge {
-                ref source,
-                text: _,
-            } => Some(source),
+            Self::VersionPartTooLarge { ref source, .. } => Some(source),
             Self::NuspecXml(ref source) => Some(source),
             Self::NuspecText(ref source) => Some(source),
-            Self::Open {
-                ref source,
-                path: _,
-            }
-            | Self::NotZip {
-                ref source,
-                path: _,
-            }
-            | Self::ReadNuspec {
-                ref source,
-                name: _,
-            } => Some(source),
+            Self::Open { ref source, .. }
+            | Self::NotZip { ref source, .. }
+            | Self::ReadNuspec { ref source, .. } => Some(source),
             Self::TempDir(ref source) => Some(source),
-            Self::NuspecUtf8 {
-                ref source,
-                name: _,
-            } => Some(source),
-            Self::InNuspec {
-                ref source,
-                name: _,
-            } => Some(source.as_ref()),
+            Self::NuspecUtf8 { ref source, .. } => Some(source),
+            Self::InNuspec { ref source, .. } => Some(source.as_ref()),
             Self::ApiCheckHome(ref source) => Some(source),
             Self::ApiCheckRun(ref source) => Some(source),
             Self::ApiCheck(ref source) => Some(source),
-            Self::InvalidVersion { text: _, reason: _ }
+            Self::InvalidVersion { .. }
             | Self::NuspecEntity
             | Self::NuspecMissing(_)
             | Self::NuspecEmpty(_)
             | Self::NuspecDuplicate(_)
             | Self::NoNuspec(_)
-            | Self::ManyNuspecs { path: _, names: _ }
-            | Self::NuspecGone { name: _, path: _ }
-            | Self::InvalidId { name: _, id: _ }
-            | Self::IdMismatch {
-                packaged: _,
-                declared: _,
-            }
-            | Self::VersionMismatch {
-                packaged: _,
-                declared: _,
-            }
+            | Self::ManyNuspecs { .. }
+            | Self::NuspecGone { .. }
+            | Self::InvalidId { .. }
+            | Self::IdMismatch { .. }
+            | Self::VersionMismatch { .. }
             | Self::InvalidBaseline(_) => None,
         }
     }
@@ -913,7 +893,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         );
         assert_eq!(
             apicompat_changes("APICompat ran successfully without finding any breaking changes.\n"),
-            [] as [std::string::String; 0]
+            [] as [alloc::string::String; 0]
         );
     }
 
@@ -1038,13 +1018,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         nuget_check_identity(&identity, "", "").expect("expected success");
         let id_error = nuget_check_identity(&identity, "Other", "").expect_err("id");
         assert!(
-            matches!(
-                id_error,
-                NugetError::IdMismatch {
-                    packaged: _,
-                    declared: _
-                }
-            ),
+            matches!(id_error, NugetError::IdMismatch { .. }),
             "{id_error:?}"
         );
         assert_eq!(
@@ -1053,13 +1027,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         );
         let version_error = nuget_check_identity(&identity, "", "2.0.0").expect_err("version");
         assert!(
-            matches!(
-                version_error,
-                NugetError::VersionMismatch {
-                    packaged: _,
-                    declared: _
-                }
-            ),
+            matches!(version_error, NugetError::VersionMismatch { .. }),
             "{version_error:?}"
         );
         assert!(

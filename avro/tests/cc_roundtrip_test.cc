@@ -13,11 +13,13 @@ namespace {
 
 constexpr int kSegmentLength = 7;
 constexpr int kRingRadius = 9;
+constexpr int kPointX = 3;
+constexpr int kPointY = -4;
 
 int Run() {
   dx_avro::Point point;
-  point.x = 3;
-  point.y = -4;
+  point.x = kPointX;
+  point.y = kPointY;
   dx_avro::Segment segment;
   segment.length = kSegmentLength;
   segment.label = "edge";
@@ -45,8 +47,9 @@ int Run() {
   dx_avro::Ring ring2;
   avro::decode(*decoder, ring2);
 
-  if (point2.x != 3 || point2.y != -4 || segment2.length != kSegmentLength ||
-      segment2.label != "edge" || ring2.center.x != 3 || ring2.center.y != -4 ||
+  if (point2.x != kPointX || point2.y != kPointY ||
+      segment2.length != kSegmentLength || segment2.label != "edge" ||
+      ring2.center.x != kPointX || ring2.center.y != kPointY ||
       ring2.radius != kRingRadius) {
     std::cerr << "roundtrip mismatch\n";
     return EXIT_FAILURE;

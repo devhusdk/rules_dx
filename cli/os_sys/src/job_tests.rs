@@ -17,7 +17,7 @@ fn info_from(pid: i32, code: i32) -> libc::siginfo_t {
     info.si_code = code;
     let align = size_of::<usize>();
     let offset = (12 + align - 1) & !(align - 1);
-    let base = std::ptr::addr_of_mut!(info).cast::<u8>();
+    let base = ptr::addr_of_mut!(info).cast::<u8>();
     // SAFETY: si_pid follows the three ints of siginfo_t, padded to pointer alignment,
     let pid_field = unsafe { base.add(offset) }.cast::<i32>();
     // SAFETY: pid_field points at the aligned si_pid field of the live info.
@@ -30,7 +30,7 @@ fn info_from(pid: i32, code: i32) -> libc::siginfo_t {
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
 fn info_from(pid: i32, code: i32) -> libc::siginfo_t {
     // SAFETY: siginfo_t is plain C data for which all-zero is valid.
-    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let mut info: libc::siginfo_t = unsafe { mem::zeroed() };
     info.si_code = code;
     info.si_pid = pid;
     info

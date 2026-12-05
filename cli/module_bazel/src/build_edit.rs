@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 
 use starlark_syntax::syntax::ast::{
     ArgumentP, AssignTargetP, AstExpr, AstLiteral, AstStmt, ExprP, StmtP,
@@ -7,46 +7,59 @@ use starlark_syntax::syntax::ast::{
 use crate::flow::names;
 use crate::parse_starlark;
 
+/// The `Kind` enum.
 enum Kind {
+    /// The `Target` variant.
     Target(String),
+    /// The `Bind` variant.
     Bind(Vec<(String, String)>),
+    /// The `Other` variant.
     Other,
 }
 
+/// The `Entry` struct.
 struct Entry {
+    /// The `key` field.
     key: String,
+    /// The `kind` field.
     kind: Kind,
+    /// The `reads` field.
     reads: BTreeSet<String>,
 }
 
 /// Names of the targets a BUILD edit touches, or `None` when it reaches the whole package.
 #[must_use]
+#[inline]
 pub fn edited_targets(old: &str, new: &str) -> Option<BTreeSet<String>> {
-    let old = entries(old)?;
-    let new = entries(new)?;
+    let old_entries = entries(old)?;
+    let new_entries = entries(new)?;
     let keys = |entries: &[Entry]| -> BTreeSet<String> {
         entries.iter().map(|entry| entry.key.clone()).collect()
     };
-    let (old_keys, new_keys) = (keys(&old), keys(&new));
+    let (old_keys, new_keys) = (keys(&old_entries), keys(&new_entries));
     // Macros reading native.existing_rules() see every earlier target, so any change to the target list widens.
-    if declared(&old) != declared(&new) {
+    if declared(&old_entries) != declared(&new_entries) {
         return None;
     }
     let mut targets = BTreeSet::new();
-    let changed = old
+    let changed = old_entries
         .iter()
         .filter(|entry| !new_keys.contains(&entry.key))
-        .chain(new.iter().filter(|entry| !old_keys.contains(&entry.key)));
+        .chain(
+            new_entries
+                .iter()
+                .filter(|entry| !old_keys.contains(&entry.key)),
+        );
     for entry in changed {
         match &entry.kind {
-            Kind::Target(name) => {
+            &Kind::Target(ref name) => {
                 targets.insert(name.clone());
             }
-            Kind::Bind(_) => {}
-            Kind::Other => return None,
+            &Kind::Bind(_) => {}
+            &Kind::Other => return None,
         }
     }
-    let (old_binds, new_binds) = (bindings(&old), bindings(&new));
+    let (old_binds, new_binds) = (bindings(&old_entries), bindings(&new_entries));
     let mut dirty: BTreeSet<String> = old_binds
         .keys()
         .chain(new_binds.keys())
@@ -55,13 +68,18 @@ pub fn edited_targets(old: &str, new: &str) -> Option<BTreeSet<String>> {
         .collect();
     loop {
         let mut next = dirty.clone();
-        for entry in new.iter().filter(|entry| !entry.reads.is_disjoint(&dirty)) {
+        for entry in new_entries
+            .iter()
+            .filter(|entry| !entry.reads.is_disjoint(&dirty))
+        {
             match &entry.kind {
-                Kind::Target(name) => {
+                &Kind::Target(ref name) => {
                     targets.insert(name.clone());
                 }
-                Kind::Bind(defined) => next.extend(defined.iter().map(|(name, _)| name.clone())),
-                Kind::Other => return None,
+                &Kind::Bind(ref defined) => {
+                    next.extend(defined.iter().map(|&(ref name, _)| name.clone()));
+                }
+                &Kind::Other => return None,
             }
         }
         if next == dirty {
@@ -71,21 +89,23 @@ pub fn edited_targets(old: &str, new: &str) -> Option<BTreeSet<String>> {
     }
 }
 
+/// The `declared` function.
 fn declared(entries: &[Entry]) -> Vec<&str> {
     entries
         .iter()
         .filter_map(|entry| match &entry.kind {
-            Kind::Target(name) => Some(name.as_str()),
+            &Kind::Target(ref name) => Some(name.as_str()),
             _ => None,
         })
         .collect()
 }
 
+/// The `only_glob_and_select_calls` function.
 fn only_glob_and_select_calls(expr: &AstExpr) -> bool {
-    if let ExprP::Call(callee, _) = &expr.node {
+    if let &ExprP::Call(ref callee, _) = &expr.node {
         let known = matches!(
             &callee.node,
-            ExprP::Identifier(ident) if matches!(ident.node.ident.as_str(), "glob" | "select")
+            &ExprP::Identifier(ref ident) if matches!(ident.node.ident.as_str(), "glob" | "select")
         );
         if !known {
             return false;
@@ -96,11 +116,12 @@ fn only_glob_and_select_calls(expr: &AstExpr) -> bool {
     clean
 }
 
+/// The `bindings` function.
 fn bindings(entries: &[Entry]) -> BTreeMap<&str, Vec<&str>> {
     let mut out: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for entry in entries {
-        if let Kind::Bind(defined) = &entry.kind {
-            for (name, value) in defined {
+        if let &Kind::Bind(ref defined) = &entry.kind {
+            for &(ref name, ref value) in defined {
                 out.entry(name.as_str()).or_default().push(value.as_str());
             }
         }
@@ -108,6 +129,7 @@ fn bindings(entries: &[Entry]) -> BTreeMap<&str, Vec<&str>> {
     out
 }
 
+/// The `entries` function.
 fn entries(source: &str) -> Option<Vec<Entry>> {
     let module = parse_starlark(source).ok()?;
     let mut out = Vec::new();
@@ -115,8 +137,9 @@ fn entries(source: &str) -> Option<Vec<Entry>> {
     Some(out)
 }
 
+/// The `flatten` function.
 fn flatten(statement: &AstStmt, out: &mut Vec<Entry>) {
-    if let StmtP::Statements(statements) = &statement.node {
+    if let &StmtP::Statements(ref statements) = &statement.node {
         for inner in statements {
             flatten(inner, out);
         }
@@ -124,11 +147,11 @@ fn flatten(statement: &AstStmt, out: &mut Vec<Entry>) {
     }
     let mut reads = BTreeSet::new();
     let kind = match &statement.node {
-        StmtP::Expression(expr) => {
+        &StmtP::Expression(ref expr) => {
             names(expr, &mut reads);
             target_name(expr).map_or(Kind::Other, Kind::Target)
         }
-        StmtP::Load(load) => Kind::Bind(
+        &StmtP::Load(ref load) => Kind::Bind(
             load.args
                 .iter()
                 .map(|arg| {
@@ -137,8 +160,8 @@ fn flatten(statement: &AstStmt, out: &mut Vec<Entry>) {
                 })
                 .collect(),
         ),
-        StmtP::Assign(assign) => match &assign.lhs.node {
-            AssignTargetP::Identifier(ident)
+        &StmtP::Assign(ref assign) => match &assign.lhs.node {
+            &AssignTargetP::Identifier(ref ident)
                 if assign.ty.is_none() && only_glob_and_select_calls(&assign.rhs) =>
             {
                 names(&assign.rhs, &mut reads);
@@ -155,18 +178,21 @@ fn flatten(statement: &AstStmt, out: &mut Vec<Entry>) {
     });
 }
 
+/// The `target_name` function.
 fn target_name(expr: &AstExpr) -> Option<String> {
-    let ExprP::Call(_, args) = &expr.node else {
+    let &ExprP::Call(_, ref args) = &expr.node else {
         return None;
     };
     let mut name = None;
     for arg in &args.args {
         match &arg.node {
-            ArgumentP::Named(key, value) if key.node == "name" => match &value.node {
-                ExprP::Literal(AstLiteral::String(literal)) => name = Some(literal.node.clone()),
+            &ArgumentP::Named(ref key, ref value) if key.node == "name" => match &value.node {
+                &ExprP::Literal(AstLiteral::String(ref literal)) => {
+                    name = Some(literal.node.clone());
+                }
                 _ => return None,
             },
-            ArgumentP::Args(_) | ArgumentP::KwArgs(_) => return None,
+            &(ArgumentP::Args(_) | ArgumentP::KwArgs(_)) => return None,
             _ => {}
         }
     }
@@ -176,6 +202,7 @@ fn target_name(expr: &AstExpr) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::edited_targets;
+    use alloc::collections::BTreeSet;
 
     const BASE: &str = r#"
 load("//rules:defs.bzl", "lib", "pkg")
@@ -243,7 +270,7 @@ pkg(name = "c", deps = [":b"])
         );
         assert_eq!(
             edited_targets(base, "X = glob([\"*.c\"]) + select({\"//a\": [\"b\"]})\n"),
-            Some(Default::default())
+            Some(BTreeSet::new())
         );
     }
 

@@ -413,8 +413,8 @@ fn run_writes_no_shard_on_failure() {
     .unwrap();
     let options = Options {
         json: json.display().to_string(),
-        package: "geo".to_owned(),
         out: out.display().to_string(),
+        package: "geo".to_owned(),
     };
     assert!(run(&options).is_err());
     assert!(!out.exists());
@@ -431,8 +431,8 @@ fn arguments_parse() {
         parse(&args(&["--json", "a", "--package", "p", "--out", "b"])).unwrap(),
         Options {
             json: "a".to_owned(),
-            package: "p".to_owned(),
             out: "b".to_owned(),
+            package: "p".to_owned(),
         }
     );
 }

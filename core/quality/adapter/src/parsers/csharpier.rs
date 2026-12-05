@@ -28,17 +28,17 @@ pub fn parse_csharpier(
         if let Some(rest) = line.strip_prefix("Error ") {
             close_syntax(&mut syntax, &mut findings);
             if let Some(path) = rest.strip_suffix(UNFORMATTED) {
-                let path = path.strip_prefix("./").unwrap_or(path);
+                let relative = path.strip_prefix("./").unwrap_or(path);
                 findings.push(unformatted_at(
                     TOOL,
-                    known(TOOL, files, path)?,
+                    known(TOOL, files, relative)?,
                     1,
                     1,
                     ColumnEncoding::Scalars,
                 ));
             } else if let Some(path) = rest.strip_suffix(SYNTAX) {
-                let path = path.strip_prefix("./").unwrap_or(path);
-                syntax = Some((known(TOOL, files, path)?, findings.len()));
+                let relative = path.strip_prefix("./").unwrap_or(path);
+                syntax = Some((known(TOOL, files, relative)?, findings.len()));
             } else {
                 return Err(ParseError::shape(
                     TOOL,

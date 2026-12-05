@@ -15,7 +15,7 @@ fn malformed_records_and_foreign_parent_files_fail_closed() {
     fs::create_dir_all(&record).expect("record");
     assert!(matches!(
         ensure_setup_record(&setups, &setup),
-        Err(CommitError::RecordMismatch { reason: _ })
+        Err(CommitError::RecordMismatch { .. })
     ));
     create_pointer(
         Path::new(&expected_environment_target(&setup)),
@@ -25,17 +25,17 @@ fn malformed_records_and_foreign_parent_files_fail_closed() {
     .expect("environment link");
     assert!(matches!(
         ensure_setup_record(&setups, &setup),
-        Err(CommitError::RecordMismatch { reason: _ })
+        Err(CommitError::RecordMismatch { .. })
     ));
     let file = scratch.path().join("foreign");
     fs::write(&file, "foreign").expect("file");
     assert!(matches!(
         ensure_setup_record(&file, &setup),
-        Err(CommitError::Install { reason: _ })
+        Err(CommitError::Install { .. })
     ));
     assert!(matches!(
         install_and_swap(&file, None, &setup),
-        Err(CommitError::Install { reason: _ })
+        Err(CommitError::Install { .. })
     ));
     assert_eq!(
         map_commit_error(StageError::Foreign {
@@ -59,30 +59,30 @@ fn malformed_records_and_foreign_parent_files_fail_closed() {
             path: file.clone(),
             holder: None
         }),
-        CommitError::Busy { path: _, holder: _ }
+        CommitError::Busy { .. }
     ));
     let sides = || PreparedSides {
-        prepared_environment: Some(setup.environment.clone()),
-        prepared_generated: Some(setup.generated.clone()),
         empty_environment: setup.environment.clone(),
         empty_generated: setup.generated.clone(),
+        prepared_environment: Some(setup.environment.clone()),
+        prepared_generated: Some(setup.generated.clone()),
     };
     assert!(matches!(
         commit_prepared(&file, sides()),
-        Err(CommitError::WorkspaceRoot { path: _ })
+        Err(CommitError::WorkspaceRoot { .. })
     ));
     fs::write(scratch.path().join(".dx"), "foreign").expect("dx collision");
     assert!(matches!(
         commit_pair(scratch.path(), &setup),
-        Err(CommitError::Install { reason: _ })
+        Err(CommitError::Install { .. })
     ));
     assert!(matches!(
         commit_prepared(scratch.path(), sides()),
-        Err(CommitError::Install { reason: _ })
+        Err(CommitError::Install { .. })
     ));
     assert!(matches!(
         read_current_pair(scratch.path()),
-        Err(CommitError::CurrentInvalid { reason: _ })
+        Err(CommitError::CurrentInvalid { .. })
     ));
     assert_eq!(
         fs::read_to_string(file).expect("foreign preserved"),
@@ -143,11 +143,11 @@ fn pair_inputs(
     current: Option<SetupPair>,
 ) -> PairInputs {
     PairInputs {
-        prepared_environment,
-        prepared_generated,
         current,
         empty_environment: generation('e'),
         empty_generated: generation('0'),
+        prepared_environment,
+        prepared_generated,
     }
 }
 
@@ -366,10 +366,10 @@ fn prepared_commits_carry_forward_under_one_lock() {
     let root = scratch.path().to_path_buf();
     let workspace = workspace_of(&root);
     let sides = |env: Option<char>, gen_id: Option<char>| PreparedSides {
-        prepared_environment: env.map(generation),
-        prepared_generated: gen_id.map(generation),
         empty_environment: generation('e'),
         empty_generated: generation('0'),
+        prepared_environment: env.map(generation),
+        prepared_generated: gen_id.map(generation),
     };
     let (first, outcome) = commit_prepared(&workspace, sides(Some('1'), None)).expect("env");
     assert_eq!(outcome, CommitOutcome::InstalledFresh);
@@ -397,10 +397,10 @@ fn prepared_without_capability_fails_before_mutation() {
     let error = commit_prepared(
         &workspace,
         PreparedSides {
-            prepared_environment: None,
-            prepared_generated: None,
             empty_environment: generation('e'),
             empty_generated: generation('0'),
+            prepared_environment: None,
+            prepared_generated: None,
         },
     )
     .unwrap_err();
@@ -439,7 +439,7 @@ fn record_mismatch_preserves_current() {
     )
     .expect("right link");
     let error = commit_pair(&workspace, &spoofed).unwrap_err();
-    assert!(matches!(error, CommitError::RecordMismatch { reason: _ }));
+    assert!(matches!(error, CommitError::RecordMismatch { .. }));
     assert_eq!(
         read_current_pair(&workspace).expect("read"),
         Some(pair('1', '2'))
@@ -468,18 +468,18 @@ fn unmanaged_current_states_fail_closed() {
     fs::write(&current, "not a symlink").expect("file pointer");
     assert!(matches!(
         read_current_pair(&workspace),
-        Err(CommitError::CurrentInvalid { reason: _ })
+        Err(CommitError::CurrentInvalid { .. })
     ));
     assert!(matches!(
         commit_pair(&workspace, &pair('3', '4')),
-        Err(CommitError::CurrentInvalid { reason: _ })
+        Err(CommitError::CurrentInvalid { .. })
     ));
     fs::remove_file(&current).expect("remove file pointer");
 
     fs::create_dir_all(&current).expect("dir pointer");
     assert!(matches!(
         read_current_pair(&workspace),
-        Err(CommitError::CurrentInvalid { reason: _ })
+        Err(CommitError::CurrentInvalid { .. })
     ));
     fs::remove_dir(&current).expect("remove dir pointer");
 
@@ -487,7 +487,7 @@ fn unmanaged_current_states_fail_closed() {
         .expect("dangling pointer");
     assert!(matches!(
         read_current_pair(&workspace),
-        Err(CommitError::CurrentInvalid { reason: _ })
+        Err(CommitError::CurrentInvalid { .. })
     ));
     dx_test_scratch::remove_directory_link(&current).expect("remove dangling");
     create_pointer(Path::new(&pointed), &current, PointerKind::Directory).expect("restore pointer");
@@ -531,7 +531,7 @@ fn digest_spoofed_pointer_fails_closed() {
     create_pointer(Path::new(&other), &current, PointerKind::Directory).expect("spoofed pointer");
     assert!(matches!(
         read_current_pair(&workspace),
-        Err(CommitError::CurrentInvalid { reason: _ })
+        Err(CommitError::CurrentInvalid { .. })
     ));
     dx_atomic_fs::discard_dir(&root);
 }
@@ -572,11 +572,11 @@ fn workspace_missing_fails() {
     let missing = root.join("no-such-dir");
     assert!(matches!(
         read_current_pair(&missing),
-        Err(CommitError::WorkspaceRoot { path: _ })
+        Err(CommitError::WorkspaceRoot { .. })
     ));
     assert!(matches!(
         commit_pair(&missing, &pair('1', '2')),
-        Err(CommitError::WorkspaceRoot { path: _ })
+        Err(CommitError::WorkspaceRoot { .. })
     ));
     dx_atomic_fs::discard_dir(&root);
 }
@@ -596,7 +596,7 @@ fn busy_lock_fails_after_deadline() {
         .expect("hold commit lock");
     let error = commit_pair_with_timeout(&workspace, &pair('1', '2'), Duration::from_millis(1))
         .unwrap_err();
-    assert!(matches!(error, CommitError::Busy { path: _, holder: _ }));
+    assert!(matches!(error, CommitError::Busy { .. }));
     let pid = format!("pid {}", process::id());
     let text = error.to_string();
     assert!(text.contains(&pid), "{text}");
@@ -619,7 +619,7 @@ fn lock_open_failure_aborts() {
     fs::create_dir_all(dx_dir.join(COMMIT_LOCK_FILE_NAME)).expect("lock is a directory");
     assert!(matches!(
         commit_pair_with_timeout(&workspace, &pair('1', '2'), Duration::from_secs(1)),
-        Err(CommitError::LockFailed { path: _, reason: _ })
+        Err(CommitError::LockFailed { .. })
     ));
     dx_atomic_fs::discard_dir(&root);
 }
@@ -711,8 +711,8 @@ fn commit_errors_display() {
             path: PathBuf::from("/ws"),
         },
         CommitError::Busy {
-            path: PathBuf::from("/ws/.dx/local/.commit.lock"),
             holder: None,
+            path: PathBuf::from("/ws/.dx/local/.commit.lock"),
         },
         CommitError::LockFailed {
             path: PathBuf::from("/ws/.dx/local/.commit.lock"),
@@ -764,7 +764,7 @@ fn current_links_outside_the_layout_fail_closed() {
     .expect("outside link");
     assert!(matches!(
         read_current_pair(&workspace),
-        Err(CommitError::CurrentInvalid { reason: _ })
+        Err(CommitError::CurrentInvalid { .. })
     ));
 }
 
@@ -801,7 +801,7 @@ fn current_pointer_outside_setups_fails_closed() {
     create_pointer(&foreign, &current, PointerKind::Directory).expect("foreign pointer");
     assert!(matches!(
         read_current_pair(&workspace),
-        Err(CommitError::CurrentInvalid { reason: _ })
+        Err(CommitError::CurrentInvalid { .. })
     ));
 }
 

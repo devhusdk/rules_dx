@@ -48,7 +48,7 @@ fn tagged(dir: &Path) -> bool {
     if !fs::symlink_metadata(&tag).is_ok_and(|meta| meta.is_file()) {
         return false;
     }
-    let mut head = vec![0; TAG_SIGNATURE.len()];
+    let mut head = vec![0_u8; TAG_SIGNATURE.len()];
     File::open(&tag)
         .and_then(|mut file| file.read_exact(&mut head))
         .is_ok()

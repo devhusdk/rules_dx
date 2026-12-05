@@ -56,20 +56,13 @@ impl From<ResolveError> for dx_error::DxError {
     fn from(error: ResolveError) -> Self {
         let message = error.to_string();
         match error {
-            ResolveError::Usage { detail: _ } => Self::usage(message),
-            ResolveError::CqueryFailed {
-                label: _,
-                detail: _,
-            }
-            | ResolveError::NoArtifact { label: _ }
-            | ResolveError::InfoFailed { key: _, detail: _ }
-            | ResolveError::MissingArtifact { label: _, path: _ }
-            | ResolveError::MissingOutput { label: _, path: _ }
-            | ResolveError::EnvWrite {
-                var: _,
-                path: _,
-                detail: _,
-            } => Self::infra(message),
+            ResolveError::Usage { .. } => Self::usage(message),
+            ResolveError::CqueryFailed { .. }
+            | ResolveError::NoArtifact { .. }
+            | ResolveError::InfoFailed { .. }
+            | ResolveError::MissingArtifact { .. }
+            | ResolveError::MissingOutput { .. }
+            | ResolveError::EnvWrite { .. } => Self::infra(message),
         }
     }
 }
@@ -107,22 +100,12 @@ const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
 
 fn run_detail(bin: &Path, error: &RunError) -> String {
     match error {
-        RunError::Spawn { source, command: _ } => {
+        &RunError::Spawn { ref source, .. } => {
             format!("could not run {}: {source}", bin.display())
         }
-        other @ (RunError::TimedOut {
-            command: _,
-            timeout: _,
-        }
-        | RunError::OutputTooLarge {
-            command: _,
-            limit: _,
-        }
-        | RunError::Failed {
-            code: _,
-            command: _,
-            stderr: _,
-        }) => other.to_string(),
+        other @ &(RunError::TimedOut { .. }
+        | RunError::OutputTooLarge { .. }
+        | RunError::Failed { .. }) => other.to_string(),
     }
 }
 
@@ -390,12 +373,17 @@ pub fn resolve(
     }
     let path = join_under(&root, &rel);
     if !path.is_file() {
-        let label = label.to_owned();
-        let path = path.display().to_string();
+        let shown = path.display().to_string();
         return Err(if external {
-            ResolveError::MissingArtifact { label, path }
+            ResolveError::MissingArtifact {
+                label: label.to_owned(),
+                path: shown,
+            }
         } else {
-            ResolveError::MissingOutput { label, path }
+            ResolveError::MissingOutput {
+                label: label.to_owned(),
+                path: shown,
+            }
         });
     }
     Ok(path)

@@ -35,8 +35,8 @@ pub fn parse_latexindent(
         .find(|line| line.starts_with(FATAL))
     {
         return Err(ParseError::Incomplete {
-            tool: TOOL,
             detail: line.to_owned(),
+            tool: TOOL,
         });
     }
     let unexpected = diagnostics
@@ -84,8 +84,8 @@ mod tests {
     fn latexindent_exit_zero_is_clean_even_for_an_empty_document() {
         let actual = parse(DOC, "", 0).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
-        let actual = parse("", "", 0).expect("parsed");
-        assert!(actual.is_empty(), "{actual:?}");
+        let empty = parse("", "", 0).expect("parsed");
+        assert!(empty.is_empty(), "{empty:?}");
     }
 
     #[test]
@@ -108,13 +108,13 @@ mod tests {
         for code in [0i32, 1i32, 3i32] {
             let error = parse(fatal, "", code).expect_err("fatal");
             assert!(
-                matches!(error, ParseError::Incomplete { tool: _, detail: _ }),
+                matches!(error, ParseError::Incomplete { .. }),
                 "{error}"
             );
         }
         assert!(matches!(
             parse("", fatal, 3).expect_err("fatal"),
-            ParseError::Incomplete { tool: _, detail: _ }
+            ParseError::Incomplete { .. }
         ));
     }
 

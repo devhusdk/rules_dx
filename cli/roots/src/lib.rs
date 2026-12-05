@@ -26,17 +26,17 @@ pub enum ExactScopeError {
 
 impl Display for ExactScopeError {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        match self {
+        match *self {
             Self::MultipleTargets { count } => {
                 write!(formatter, "expected at most one target, found {count}")
             }
-            Self::TargetPattern { value } => {
+            Self::TargetPattern { ref value } => {
                 write!(
                     formatter,
                     "invalid target \"{value}\": patterns never select scope"
                 )
             }
-            Self::NotTargetLabel { value } => {
+            Self::NotTargetLabel { ref value } => {
                 write!(
                     formatter,
                     "invalid target \"{value}\": want an exact // or @ label"
@@ -46,7 +46,19 @@ impl Display for ExactScopeError {
     }
 }
 
-impl Error for ExactScopeError {}
+impl Error for ExactScopeError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        None
+    }
+}
 
 /// Returns the one exact target label, or `None` when no target is given.
 ///
@@ -55,9 +67,9 @@ impl Error for ExactScopeError {}
 /// Fails when several targets are given or the target is a pattern or not a label.
 #[inline]
 pub fn resolve_exact_target(targets: &[String]) -> Result<Option<String>, ExactScopeError> {
-    match targets {
+    match *targets {
         [] => Ok(None),
-        [single] => {
+        [ref single] => {
             if single.contains("...")
                 || single.contains('*')
                 || single.contains('?')
@@ -191,9 +203,9 @@ mod tests {
             }
         );
         assert!(error.to_string().contains("want an exact // or @ label"));
-        let error = resolve_exact_target(&labels(&["//a", "//b"])).unwrap_err();
-        assert_eq!(error, ExactScopeError::MultipleTargets { count: 2 });
-        assert_eq!(error.to_string(), "expected at most one target, found 2");
+        let multiple = resolve_exact_target(&labels(&["//a", "//b"])).unwrap_err();
+        assert_eq!(multiple, ExactScopeError::MultipleTargets { count: 2 });
+        assert_eq!(multiple.to_string(), "expected at most one target, found 2");
     }
 
     #[test]

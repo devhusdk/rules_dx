@@ -54,14 +54,14 @@ Verdict CheckDevice(const Probe &probe, const Declared &declared);
 Verdict Classify(const Probe &probe, const Declared &declared);
 
 struct Samples {
-  const float *want;
-  const float *got;
-  int n;
+  const float *want = nullptr;
+  const float *got = nullptr;
+  int n = 0;
 };
 
 struct Tolerance {
-  double abs;
-  double rel;
+  double abs = 0.0;
+  double rel = 0.0;
 };
 
 Check Compare(const char *name, const Samples &samples,
@@ -70,8 +70,8 @@ Check Compare(const char *name, const Samples &samples,
 std::string CudaVersion(int encoded);
 
 struct CudaError {
-  const char *name;
-  int status;
+  const char *name = nullptr;
+  int status = 0;
 };
 
 std::string CallError(const char *call, const CudaError &error);

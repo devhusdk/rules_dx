@@ -7,11 +7,11 @@ const TOOL: &str = "capnp";
 const CRASH_MARKER: &str = "*** Uncaught exception ***";
 
 struct Located<'input> {
-    path: &'input str,
-    line: u64,
     column: u64,
-    severity: ToolSeverity,
+    line: u64,
     message: &'input str,
+    path: &'input str,
+    severity: ToolSeverity,
 }
 
 fn number(text: &str) -> Option<u64> {
@@ -36,18 +36,18 @@ fn locate(line: &str) -> Option<Located<'_>> {
         let Some((head, message)) = line.split_once(kind) else {
             continue;
         };
-        let (path, line, column) = if let Some(found) = with_column(head) {
+        let (path, row_no, column) = if let Some(found) = with_column(head) {
             found
         } else {
             let (path, row) = head.rsplit_once(':')?;
             (path, number(row)?, 1)
         };
         return Some(Located {
-            path,
-            line,
             column,
-            severity,
+            line: row_no,
             message,
+            path,
+            severity,
         });
     }
     None
@@ -58,8 +58,8 @@ fn crash_message(stderr: &str) -> Option<String> {
     lines.find(|line| line.trim() == CRASH_MARKER)?;
     let line = lines.next()?;
     let (_, failed) = line.split_once(": failed: ")?;
-    let message = failed.split_once("; ").map_or(failed, |(_, text)| text);
-    let message = message.trim();
+    let detail = failed.split_once("; ").map_or(failed, |(_, text)| text);
+    let message = detail.trim();
     (!message.is_empty()).then(|| message.to_owned())
 }
 

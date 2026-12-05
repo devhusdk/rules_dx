@@ -38,29 +38,28 @@ fn ids_kinds_and_visibility() {
         ]
     );
     let kinds: Vec<i32> = shard.symbols.iter().map(|s| s.kind).collect();
-    assert_eq!(kinds[2], i32::from(SymbolKind::Method));
-    assert_eq!(kinds[5], i32::from(SymbolKind::Constant));
+    assert_eq!(kinds.get(2).copied(), Some(i32::from(SymbolKind::Method)));
+    assert_eq!(kinds.get(5).copied(), Some(i32::from(SymbolKind::Constant)));
 }
 
 #[test]
 fn signature_params_and_sections() {
     let shard = shard("x");
-    let add = &shard.symbols[3];
+    let add = shard.symbols.get(3).expect("add");
     assert_eq!(add.signature_text, "int add(int a, int b = 2) pure");
     assert_eq!(add.doc_markdown, "Adds.");
-    assert_eq!(add.params[0].r#type, "int");
-    assert_eq!(add.params[1].doc, "second");
+    assert_eq!(add.params.first().expect("a").r#type, "int");
+    assert_eq!(add.params.get(1).expect("b").doc, "second");
     assert_eq!(add.examples, ["```d\n---\nadd(1, 2);\n---\n```"]);
+    let area = shard.symbols.get(2).expect("area");
+    assert_eq!(area.returns.as_ref().expect("returns").doc, "the area");
+    let module = shard.symbols.first().expect("module");
     assert_eq!(
-        shard.symbols[2].returns.as_ref().expect("returns").doc,
-        "the area"
-    );
-    assert_eq!(
-        shard.symbols[0].extensions[0].value,
+        module.extensions.first().expect("extension").value,
         b"ldc-json=1;package=geometry;config=x"
     );
     assert_eq!(
-        shard.symbols[3].source.as_ref().expect("source").file,
+        add.source.as_ref().expect("source").file,
         "geometry/src/geometry.d"
     );
 }
@@ -68,7 +67,7 @@ fn signature_params_and_sections() {
 #[test]
 fn unknown_module_file_is_rejected() {
     let error = convert(JSON, &[], &BTreeMap::new(), "geometry", "").expect_err("rejected");
-    assert!(matches!(&error, DExtractError::NotInManifest { file } if file == "src/geometry.d"));
+    assert!(matches!(error, DExtractError::NotInManifest { ref file } if file == "src/geometry.d"));
     assert_eq!(
         error.to_string(),
         "module file 'src/geometry.d' is not in the srcs manifest"
@@ -79,10 +78,10 @@ fn unknown_module_file_is_rejected() {
 fn run_reports_an_unreadable_input() {
     let options = Options {
         api: "/nonexistent/d.json".to_owned(),
-        sources: "sources".to_owned(),
+        config: String::new(),
         out: "out".to_owned(),
         package: "geometry".to_owned(),
-        config: String::new(),
+        sources: "sources".to_owned(),
     };
     let error = run(&options).unwrap_err();
     assert!(matches!(error, DExtractError::Read(_)));

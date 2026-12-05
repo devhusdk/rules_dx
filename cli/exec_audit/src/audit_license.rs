@@ -174,12 +174,12 @@ struct Evaluation {
 
 const fn incomplete_result(detail: String) -> LicenseResult {
     LicenseResult {
-        status: FamilyStatus::Incomplete,
-        diagnostics: Vec::new(),
-        detail,
-        code: CODE_AUDIT_FAILED,
-        licensed: Vec::new(),
         candidates: Vec::new(),
+        code: CODE_AUDIT_FAILED,
+        detail,
+        diagnostics: Vec::new(),
+        licensed: Vec::new(),
+        status: FamilyStatus::Incomplete,
     }
 }
 
@@ -205,15 +205,14 @@ fn policy_problem(policy: &Policy) -> Option<String> {
 
 fn finding_of(licensed: &Licensed) -> LicenseFinding {
     LicenseFinding {
+        license: licensed.license.clone(),
         package: licensed.name.clone(),
         set: licensed.set.clone(),
-        license: licensed.license.clone(),
         version: licensed.version.clone(),
     }
 }
 
 fn license_class(policy: &Policy, set: &str, id: &str) -> IdClass {
-    use dx_audit::license_expr::IdClass;
     if policy.tables.blocked.contains(id) {
         return IdClass::Blocked;
     }
@@ -303,17 +302,17 @@ fn evaluate_licenses(
             .copied()
             .unwrap_or(false);
         let notice_input = NoticeInput {
-            package: licensed.name.clone(),
             license: licensed.license.clone(),
+            package: licensed.name.clone(),
             text_present,
         };
         let notice_outcome = license_notice::evaluate_notice(&notice_input, tier, &approved);
         let notice_fails = license_notice::notice_fails(notice_outcome, tier);
         if fails || approved_hit {
             evaluation.candidates.push(LicenseCandidate {
+                license: finding.license,
                 package: finding.package,
                 set: finding.set,
-                license: finding.license,
                 version: finding.version,
             });
         }
@@ -433,12 +432,12 @@ pub(super) fn run_license(
         }
     });
     LicenseResult {
-        status,
-        diagnostics,
-        detail: coverage_detail(base_detail, &uncovered),
-        code: CODE_AUDIT_FAILED,
-        licensed: collected.licensed_all,
         candidates,
+        code: CODE_AUDIT_FAILED,
+        detail: coverage_detail(base_detail, &uncovered),
+        diagnostics,
+        licensed: collected.licensed_all,
+        status,
     }
 }
 

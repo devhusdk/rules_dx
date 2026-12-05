@@ -1,7 +1,11 @@
-const NPM_CHARSET: &str = "npm names use [A-Za-z0-9_.-] only";
-const NPM_SCOPE_CHARSET: &str = "npm scope/name use [A-Za-z0-9_.-] only";
+/// The `MAVEN_CHARSET` constant.
 const MAVEN_CHARSET: &str = "maven group/artifact use [A-Za-z0-9_.-] only";
+/// The `NPM_CHARSET` constant.
+const NPM_CHARSET: &str = "npm names use [A-Za-z0-9_.-] only";
+/// The `NPM_SCOPE_CHARSET` constant.
+const NPM_SCOPE_CHARSET: &str = "npm scope/name use [A-Za-z0-9_.-] only";
 
+/// The `dotted_name` function.
 fn dotted_name(text: &str) -> bool {
     !text.is_empty()
         && text
@@ -9,6 +13,7 @@ fn dotted_name(text: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' || ch == '.')
 }
 
+/// The `cargo_name` function.
 fn cargo_name(text: &str) -> bool {
     !text.is_empty()
         && text
@@ -16,6 +21,7 @@ fn cargo_name(text: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
 }
 
+/// The `scoped_npm_parts` function.
 fn scoped_npm_parts(rest: &str) -> Option<(&str, &str)> {
     let (scope, name) = rest.split_once('/')?;
     if scope.is_empty() || name.is_empty() {

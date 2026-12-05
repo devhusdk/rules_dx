@@ -101,19 +101,19 @@ fn check_members(dest: &Path, members: &[Member]) {
         members,
         [
             Member {
+                executable: true,
                 name: "dx".to_owned(),
                 size: 18,
-                executable: true
             },
             Member {
+                executable: false,
                 name: "NOTICE".to_owned(),
                 size: 6,
-                executable: false
             },
             Member {
+                executable: false,
                 name: "lib/x.dll".to_owned(),
                 size: 3,
-                executable: false
             },
         ]
     );
@@ -336,9 +336,9 @@ fn directories_and_inner_symlinks_are_extracted_in_both_formats() {
         assert_eq!(
             members,
             [Member {
+                executable: true,
                 name: "pkg/lib/tool".to_owned(),
                 size: 10,
-                executable: true,
             }],
             "{format:?}"
         );

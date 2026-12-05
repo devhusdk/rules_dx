@@ -74,6 +74,7 @@ pub fn level(current: &str, latest: &str) -> Level {
     }
 }
 
+#[must_use]
 /// Filter.
 #[inline]
 pub fn filter(
@@ -88,10 +89,9 @@ pub fn filter(
             && level(&candidate.current, &candidate.latest) == Level::Major
         {
             Some("major")
-        } else if too_new(candidate, policy.cutoff.as_deref()) && !urgent(candidate) {
-            Some("too new")
         } else {
-            None
+            (too_new(candidate, policy.cutoff.as_deref()) && !urgent(candidate))
+                .then_some("too new")
         };
         match verdict {
             Some(reason) => skipped.push(Skip {

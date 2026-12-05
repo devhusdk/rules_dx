@@ -137,7 +137,7 @@ pub fn cached(dest: &Path, checksum: Option<&ChecksumSource>) -> bool {
     if !dest.is_file() {
         return false;
     }
-    let Some(ChecksumSource::Pinned(hash)) = checksum else {
+    let Some(&ChecksumSource::Pinned(ref hash)) = checksum else {
         return true;
     };
     let Some(want) = parse_hash(hash) else {
@@ -183,7 +183,7 @@ pub fn install(request: &Request<'_>) -> Result<PathBuf, LaunchError> {
     let client = client(request.url)?;
     let want = match request.checksum {
         &ChecksumSource::Sidecar => sidecar(&client, request)?,
-        ChecksumSource::Pinned(hash) => parse_hash(hash).ok_or_else(|| {
+        &ChecksumSource::Pinned(ref hash) => parse_hash(hash).ok_or_else(|| {
             LaunchError::failure(format!("bad pinned sha256 for {}: '{hash}'", request.url))
         })?,
     };
@@ -274,7 +274,7 @@ fn fetch_message(request: &Request<'_>, error: HttpError) -> String {
         HttpError::TooLarge { url, limit } => {
             download_failed_message(&url, &format!("larger than {limit} bytes"))
         }
-        HttpError::Write { message, url: _ } | HttpError::Blocked(message) => message,
+        HttpError::Write { message, .. } | HttpError::Blocked(message) => message,
         HttpError::Config(message) => format!("{message}{NEXT_STEP}"),
     }
 }
@@ -288,14 +288,14 @@ fn download(
     client
         .download_into(request.url, &[], part.staged.file_mut(), MAX_BINARY_BYTES)
         .map_err(|error| match error {
-            HttpError::Write { message, url: _ } => {
+            HttpError::Write { message, .. } => {
                 format!("cannot write {}: {message}", path.display())
             }
             other @ (HttpError::Config(_)
             | HttpError::Blocked(_)
-            | HttpError::Status { url: _, code: _ }
-            | HttpError::Transport { url: _, message: _ }
-            | HttpError::TooLarge { url: _, limit: _ }) => fetch_message(request, other),
+            | HttpError::Status { .. }
+            | HttpError::Transport { .. }
+            | HttpError::TooLarge { .. }) => fetch_message(request, other),
         })
         .map_err(LaunchError::failure)
 }

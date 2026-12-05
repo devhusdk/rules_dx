@@ -25,18 +25,6 @@ struct DepPatterns {
 }
 
 impl DepPatterns {
-    fn is_match(&self, text: &str) -> bool {
-        if self.strong.iter().any(|re| re.is_match(text)) {
-            return true;
-        }
-        if self.shadow.as_ref().is_some_and(|re| re.is_match(text)) {
-            return false;
-        }
-        self.weak.iter().any(|re| re.is_match(text))
-    }
-}
-
-impl DepPatterns {
     fn first_match(&self, text: &str) -> Option<usize> {
         let first = |patterns: &[regex::Regex]| {
             patterns
@@ -55,6 +43,16 @@ impl DepPatterns {
             return None;
         }
         first(&self.weak)
+    }
+
+    fn is_match(&self, text: &str) -> bool {
+        if self.strong.iter().any(|re| re.is_match(text)) {
+            return true;
+        }
+        if self.shadow.as_ref().is_some_and(|re| re.is_match(text)) {
+            return false;
+        }
+        self.weak.iter().any(|re| re.is_match(text))
     }
 }
 
@@ -83,22 +81,14 @@ pub fn cmd_usage(
             DxError::usage(format!("sources missing: {}", sources.display())),
         ));
     }
-    let mut deps = match consistency::load_manifest(eco, manifest) {
-        Ok(deps) => deps,
-        Err(err) => {
-            return Err(reported(stderr, err.into()));
-        }
-    };
+    let mut deps = consistency::load_manifest(eco, manifest)
+        .map_err(|err| reported(stderr, err.into()))?;
     if matches!(eco, Language::Js | Language::Ts) {
         deps.retain(|_, value| !value.peer);
     }
     let dep_names: Vec<String> = deps.keys().cloned().collect();
-    let usages = match find_usages(eco, sources, &dep_names) {
-        Ok(usages) => usages,
-        Err(err) => {
-            return Err(reported(stderr, err.into()));
-        }
-    };
+    let usages = find_usages(eco, sources, &dep_names)
+        .map_err(|err| reported(stderr, err.into()))?;
     let mut failures = Vec::new();
     for (name, info) in &deps {
         let usage = usages.get(name).copied().unwrap_or_default();
@@ -172,11 +162,11 @@ pub(crate) fn collect_sources(
             .collect();
         children.sort();
         for child in children.into_iter().rev() {
-            let name = child
+            let owned = child
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let name = name.as_str();
+            let name = owned.as_str();
             let linked = child.symlink_metadata().is_ok_and(|item| item.is_symlink());
             if child.is_dir() {
                 if linked {
@@ -291,18 +281,18 @@ fn dep_patterns(eco: Language, dep: &str) -> Result<DepPatterns, DepcheckError> 
         }
         Language::Lua => {
             let mut names = vec![dep.to_owned()];
-            let trimmed = dep.strip_suffix(".lua").unwrap_or(dep);
-            let trimmed = trimmed.strip_prefix("lua-").unwrap_or(trimmed);
+            let stripped = dep.strip_suffix(".lua").unwrap_or(dep);
+            let trimmed = stripped.strip_prefix("lua-").unwrap_or(stripped);
             names.push(trimmed.to_owned());
             names.push(trimmed.replace('-', "_"));
             names.push(trimmed.strip_prefix("lua").unwrap_or(trimmed).to_owned());
             names.extend(lua_module_alias(dep).map(str::to_owned));
             names.sort();
             names.dedup();
-            let names: Vec<String> = names.iter().map(|name| regex_escape(name)).collect();
+            let escaped: Vec<String> = names.iter().map(|name| regex_escape(name)).collect();
             vec![format!(
                 r#"\brequire\s*\(?\s*['"](?:{})(?:\.[^'"]*)?['"]"#,
-                names.join("|")
+                escaped.join("|")
             )]
         }
         Language::Ocaml => {
@@ -338,17 +328,17 @@ fn dep_patterns(eco: Language, dep: &str) -> Result<DepPatterns, DepcheckError> 
             ]
         }
         Language::Dart => {
-            let dep = regex_escape(dep);
+            let escaped = regex_escape(dep);
             vec![
-                format!(r#"(?m)^\s*(?:import|export|part)\s+['"]package:{dep}/"#),
-                format!(r#"(?m)^\s*include:\s*['"]?package:{dep}/"#),
+                format!(r#"(?m)^\s*(?:import|export|part)\s+['"]package:{escaped}/"#),
+                format!(r#"(?m)^\s*include:\s*['"]?package:{escaped}/"#),
             ]
         }
         Language::Php => php_patterns(dep),
         Language::Elixir => {
             let mut patterns = vec![format!(r"(?:^|[^\w:]):{}\b", regex_escape(dep))];
-            for module in elixir_modules(dep) {
-                let module = regex_escape(&module);
+            for name in elixir_modules(dep) {
+                let module = regex_escape(&name);
                 patterns.push(format!(
                     r"(?m)^\s*(?:alias|import|use|require)\s+{module}\b"
                 ));
@@ -427,10 +417,10 @@ pub(crate) fn find_first_imports(
     let suffixes = source_suffixes(eco);
     let mut texts: Vec<(String, String)> = Vec::new();
     for file in collect_sources(root, Some(nested))? {
-        let Some(fname) = file.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+        let Some(owned) = file.file_name().map(|n| n.to_string_lossy().into_owned()) else {
             continue;
         };
-        let fname = fname.as_str();
+        let fname = owned.as_str();
         if skips.contains(fname)
             || !suffixes
                 .iter()
@@ -458,12 +448,12 @@ pub(crate) fn find_first_imports(
                 if eco == Language::Php {
                     return true;
                 }
-                let text = if eco == Language::Powershell {
+                let haystack = if eco == Language::Powershell {
                     text.to_lowercase()
                 } else {
                     text.clone()
                 };
-                forms.iter().any(|form| text.contains(form.as_str()))
+                forms.iter().any(|form| haystack.contains(form.as_str()))
             })
             .collect();
         if hits.is_empty() {
@@ -503,10 +493,10 @@ pub fn find_usages(
         regex::Regex::new(r"(?m)^\s*#!\[cfg\(test\)\]").map_err(DepcheckError::SourcesRegex)?;
     let mut texts: Vec<(FileKind, String)> = Vec::new();
     for file in files {
-        let Some(fname) = file.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+        let Some(owned) = file.file_name().map(|n| n.to_string_lossy().into_owned()) else {
             continue;
         };
-        let fname = fname.as_str();
+        let fname = owned.as_str();
         if skips.contains(fname) {
             continue;
         }
@@ -516,10 +506,10 @@ pub fn find_usages(
         if !has_suffix {
             continue;
         }
-        let Some(text) = read_source(&file)? else {
+        let Some(raw) = read_source(&file)? else {
             continue;
         };
-        let text = source_text(&text);
+        let text = source_text(&raw);
         let rel = file.strip_prefix(sources_root).unwrap_or(&file);
         let kind = if fname == "build.rs" {
             FileKind::Build

@@ -411,7 +411,7 @@ fn passing_tests_with_only_empty_coverage_reports_are_complete() {
     );
     assert_eq!(collected.gap, None);
     assert_eq!(collected.empty_coverage, 2);
-    assert_eq!(collected.lcov_documents, [] as [std::string::String; 0]);
+    assert_eq!(collected.lcov_documents, [] as [alloc::string::String; 0]);
     let mut err = Vec::new();
     super::announce_empty_coverage(
         OutputMode::Text { quiet: false },

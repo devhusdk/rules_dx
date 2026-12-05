@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, HashMap};
+use alloc::collections::BTreeMap;
+use std::collections::HashMap;
 
 use crate::LcovError;
 
@@ -12,19 +13,20 @@ pub fn sancov_to_lcov(pcs: &str, symbolized: &str) -> Result<String, LcovError> 
     let mut ran: HashMap<u64, bool> = HashMap::new();
     for line in pcs.lines().filter(|line| !line.trim().is_empty()) {
         let mut fields = line.split_whitespace();
-        let address = fields.next().and_then(parse_address);
-        let hit = match fields.next() {
-            Some("0") => Some(false),
-            Some("1") => Some(true),
-            _ => None,
+        let parsed = (
+            fields.next().and_then(parse_address),
+            match fields.next() {
+                Some("0") => Some(false),
+                Some("1") => Some(true),
+                _ => None,
+            },
+            fields.next(),
+        );
+        let (Some(address), Some(hit), None) = parsed else {
+            return Err(sancov_error(&format!("bad PC line {line:?}")));
         };
-        match (address, hit, fields.next()) {
-            (Some(address), Some(hit), None) => {
-                let seen = ran.entry(address).or_insert(false);
-                *seen |= hit;
-            }
-            _ => return Err(sancov_error(&format!("bad PC line {line:?}"))),
-        }
+        let seen = ran.entry(address).or_insert(false);
+        *seen |= hit;
     }
     let mut files: BTreeMap<String, BTreeMap<u32, u64>> = BTreeMap::new();
     for block in symbolized.replace("\r\n", "\n").split("\n\n") {
@@ -58,12 +60,12 @@ pub fn sancov_to_lcov(pcs: &str, symbolized: &str) -> Result<String, LcovError> 
     }
     let mut out = String::new();
     for (path, lines) in &files {
-        out.push_str(&format!("SF:{path}\n"));
+        out += &format!("SF:{path}\n");
         for (num, count) in lines {
-            out.push_str(&format!("DA:{num},{count}\n"));
+            out += &format!("DA:{num},{count}\n");
         }
         let hit = lines.values().filter(|count| **count > 0).count();
-        out.push_str(&format!("LF:{}\nLH:{hit}\nend_of_record\n", lines.len()));
+        out += &format!("LF:{}\nLH:{hit}\nend_of_record\n", lines.len());
     }
     Ok(out)
 }

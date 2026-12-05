@@ -143,8 +143,8 @@ impl Rewriter {
     pub fn new(root: &str, prefix: &str) -> Self {
         let bare = root.strip_prefix(r"\\?\").unwrap_or(root);
         Self {
-            root: bare.trim_end_matches(is_sep_char).to_owned(),
             prefix: prefix.to_owned(),
+            root: bare.trim_end_matches(is_sep_char).to_owned(),
         }
     }
 

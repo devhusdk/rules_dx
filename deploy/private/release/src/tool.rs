@@ -106,11 +106,7 @@ mod tests {
         let Ok(Invocation::Spdx {
             inventory,
             locks,
-            dst: _,
-            package: _,
-            runtimes: _,
-            src: _,
-            supplier: _,
+            ..
         }) = parse(&argv_of(&[
             PROG,
             "spdx",
@@ -187,10 +183,7 @@ mod tests {
         );
         let Ok(Invocation::Notice {
             texts,
-            dst: _,
-            manifest: _,
-            root: _,
-            runtimes: _,
+            ..
         }) = parse(&argv_of(&[
             PROG,
             "notice",
@@ -411,10 +404,7 @@ mod tests {
         assert!(
             matches!(
                 error,
-                ToolError::Bcr(crate::BcrError::Io(PathIoError::Write {
-                    path: _,
-                    source: _
-                }))
+                ToolError::Bcr(crate::BcrError::Io(PathIoError::Write { .. }))
             ),
             "got {error:?}"
         );
@@ -539,37 +529,23 @@ impl Invocation {
         match *self {
             Self::Spdx {
                 ref dst,
-                src: _,
-                package: _,
-                supplier: _,
-                inventory: _,
-                runtimes: _,
-                locks: _,
+                ..
             }
             | Self::Provenance {
                 ref dst,
-                src: _,
-                builder: _,
+                ..
             }
             | Self::BcrSource {
                 ref dst,
-                module: _,
-                version: _,
+                ..
             }
             | Self::Notice {
                 ref dst,
-                manifest: _,
-                root: _,
-                runtimes: _,
-                texts: _,
+                ..
             }
             | Self::Inventory {
                 ref dst,
-                licenses: _,
-                lock: _,
-                runtimes: _,
-                shipped: _,
-                texts: _,
+                ..
             } => dst,
         }
     }
@@ -774,40 +750,11 @@ fn usage_for(error: &ParseError) -> i32 {
 
 fn kind_name(invocation: &Invocation) -> &'static str {
     match invocation {
-        Invocation::Spdx {
-            dst: _,
-            inventory: _,
-            locks: _,
-            package: _,
-            runtimes: _,
-            src: _,
-            supplier: _,
-        } => "spdx",
-        Invocation::Provenance {
-            builder: _,
-            dst: _,
-            src: _,
-        } => "provenance",
-        Invocation::BcrSource {
-            dst: _,
-            module: _,
-            version: _,
-        } => "bcr-source",
-        Invocation::Notice {
-            dst: _,
-            manifest: _,
-            root: _,
-            runtimes: _,
-            texts: _,
-        } => "notice",
-        Invocation::Inventory {
-            dst: _,
-            licenses: _,
-            lock: _,
-            runtimes: _,
-            shipped: _,
-            texts: _,
-        } => "inventory",
+        Invocation::Spdx { .. } => "spdx",
+        Invocation::Provenance { .. } => "provenance",
+        Invocation::BcrSource { .. } => "bcr-source",
+        Invocation::Notice { .. } => "notice",
+        Invocation::Inventory { .. } => "inventory",
     }
 }
 

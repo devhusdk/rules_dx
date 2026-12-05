@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::io::Error;
@@ -8,31 +8,31 @@ use std::process::Command;
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Step {
     Bootstrap {
-        source: String,
         output: String,
+        source: String,
     },
     Build {
-        workspace: String,
         dune: String,
-        target: String,
         output: String,
+        target: String,
+        workspace: String,
     },
     Library {
-        workspace: String,
+        archives: Vec<(String, String)>,
         dune: String,
         package: String,
-        stubs_name: String,
         stubs: Option<String>,
+        stubs_name: String,
         tree: String,
-        archives: Vec<(String, String)>,
+        workspace: String,
     },
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Request {
-    pub step: Step,
     pub jobs: String,
     pub ocaml_bin: String,
+    pub step: Step,
 }
 
 fn flags(args: &[String]) -> Result<BTreeMap<String, Vec<String>>, String> {
@@ -83,30 +83,30 @@ pub(crate) fn parse(args: &[String]) -> Result<Request, String> {
     let found = flags(rest)?;
     let step = match mode.as_str() {
         "bootstrap" => Step::Bootstrap {
-            source: one(&found, "source")?,
             output: one(&found, "output")?,
+            source: one(&found, "source")?,
         },
         "build" => Step::Build {
-            workspace: one(&found, "workspace")?,
             dune: one(&found, "dune")?,
-            target: one(&found, "target")?,
             output: one(&found, "output")?,
+            target: one(&found, "target")?,
+            workspace: one(&found, "workspace")?,
         },
         "library" => Step::Library {
-            workspace: one(&found, "workspace")?,
+            archives: pairs(&found, "archive")?,
             dune: one(&found, "dune")?,
             package: one(&found, "package")?,
-            stubs_name: one(&found, "stubs-name")?,
             stubs: found.get("stubs").and_then(|v| v.first()).cloned(),
+            stubs_name: one(&found, "stubs-name")?,
             tree: one(&found, "tree")?,
-            archives: pairs(&found, "archive")?,
+            workspace: one(&found, "workspace")?,
         },
         other => return Err(format!("unknown mode '{other}'")),
     };
     Ok(Request {
-        step,
         jobs: one(&found, "jobs")?,
         ocaml_bin: one(&found, "ocaml-bin")?,
+        step,
     })
 }
 
@@ -161,8 +161,8 @@ pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
         fs::create_dir_all(to).map_err(|e| io(&to.display().to_string(), &e))?;
         add_write(to);
         for entry in fs::read_dir(from).map_err(|e| io(&from.display().to_string(), &e))? {
-            let entry = entry.map_err(|e| io(&from.display().to_string(), &e))?;
-            copy_tree(&entry.path(), &to.join(entry.file_name()))?;
+            let child = entry.map_err(|e| io(&from.display().to_string(), &e))?;
+            copy_tree(&child.path(), &to.join(child.file_name()))?;
         }
     } else {
         if to.exists() {
@@ -237,8 +237,8 @@ fn step_env(
     for dir in [&home, &tmp] {
         fs::create_dir_all(dir).map_err(|e| io(&dir.display().to_string(), &e))?;
     }
-    let set = |env: &mut BTreeMap<String, String>, key: &str, value: &Path| {
-        let _unused2 = env.insert(key.to_owned(), value.to_string_lossy().into_owned());
+    let set = |map: &mut BTreeMap<String, String>, key: &str, value: &Path| {
+        let _unused2 = map.insert(key.to_owned(), value.to_string_lossy().into_owned());
     };
     let _unused3 = env.insert("DUNE_CACHE".to_owned(), "disabled".to_owned());
     set(&mut env, "HOME", &home);
@@ -284,6 +284,74 @@ fn require_file(path: &Path, message: &str) -> Result<(), String> {
     }
 }
 
+fn build_library(
+    root: &Path,
+    dir: &Path,
+    env: &BTreeMap<String, String>,
+    jobs: &str,
+    dune: &str,
+    package: &str,
+) -> Result<(), String> {
+    let dune_file = dir.join("dune");
+    let vendored = fs::read_to_string(&dune_file)
+        .ok()
+        .and_then(|text| without_vendored_dirs(&text));
+    let install = format!("@{package}/install");
+    let args: Vec<&str> = if let Some(text) = vendored {
+        fs::write(&dune_file, text).map_err(|e| io("dune", &e))?;
+        vec!["build", "--display=quiet", "-j", jobs, &install]
+    } else {
+        vec![
+            "build",
+            "--display=quiet",
+            "-j",
+            jobs,
+            "-p",
+            package,
+            "@install",
+        ]
+    };
+    run(&root.join(dune), &args, dir, env)
+}
+
+fn install_library(
+    root: &Path,
+    lib: &Path,
+    stubs: Option<&str>,
+    stubs_name: &str,
+    tree: &str,
+    archives: &[(String, String)],
+) -> Result<(), String> {
+    let built = lib.join(stubs_name);
+    match stubs {
+        Some(output) => {
+            require_file(
+                &built,
+                "was not built; stubs = True needs the package's C stubs",
+            )?;
+            copy_tree(&built, &root.join(output))?;
+        }
+        None if built.is_file() => {
+            return Err(format!(
+                "ocaml_dune_library: {} holds C stubs; set stubs = True to link them",
+                built.display()
+            ));
+        }
+        None => {}
+    }
+    for archive in archives {
+        require_file(
+            &lib.join(&archive.0),
+            "was not built; set library = to the dune (name) of the library",
+        )?;
+    }
+    copy_tree(lib, &root.join(tree))?;
+    for archive in archives {
+        copy_tree(&lib.join(&archive.0), &root.join(&archive.1))?;
+    }
+    Ok(())
+}
+
 pub(crate) fn execute(request: &Request) -> Result<(), String> {
     let root = env::current_dir().map_err(|e| io("current directory", &e))?;
     let scratch = scratch_dir()?;
@@ -291,7 +359,7 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
     let env = step_env(&root, scratch.path(), &ocaml_bin)?;
     let jobs = request.jobs.as_str();
     match &request.step {
-        Step::Bootstrap { source, output } => {
+        &Step::Bootstrap { ref source, ref output } => {
             let dir = scratch.path().join("dune");
             copy_tree(&root.join(source), &dir)?;
             run(
@@ -302,11 +370,11 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
             )?;
             copy_tree(&dir.join("_boot/dune.exe"), &root.join(output))
         }
-        Step::Build {
-            workspace,
-            dune,
-            target,
-            output,
+        &Step::Build {
+            ref workspace,
+            ref dune,
+            ref target,
+            ref output,
         } => {
             let dir = scratch.path().join("ws");
             copy_tree(&root.join(workspace), &dir)?;
@@ -319,66 +387,26 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
             )?;
             copy_tree(&dir.join("_build/default").join(target), &root.join(output))
         }
-        Step::Library {
-            workspace,
-            dune,
-            package,
-            stubs_name,
-            stubs,
-            tree,
-            archives,
+        &Step::Library {
+            ref archives,
+            ref dune,
+            ref package,
+            ref stubs,
+            ref stubs_name,
+            ref tree,
+            ref workspace,
         } => {
             let dir = scratch.path().join("ws");
             copy_tree(&root.join(workspace), &dir)?;
-            let dune_file = dir.join("dune");
-            let vendored = fs::read_to_string(&dune_file)
-                .ok()
-                .and_then(|text| without_vendored_dirs(&text));
-            let install = format!("@{package}/install");
-            let args: Vec<&str> = if let Some(text) = vendored {
-                fs::write(&dune_file, text).map_err(|e| io("dune", &e))?;
-                vec!["build", "--display=quiet", "-j", jobs, &install]
-            } else {
-                vec![
-                    "build",
-                    "--display=quiet",
-                    "-j",
-                    jobs,
-                    "-p",
-                    package,
-                    "@install",
-                ]
-            };
-            run(&root.join(dune), &args, &dir, &env)?;
-            let lib = dir.join("_build/install/default/lib").join(package);
-            let built = lib.join(stubs_name);
-            match stubs {
-                Some(output) => {
-                    require_file(
-                        &built,
-                        "was not built; stubs = True needs the package's C stubs",
-                    )?;
-                    copy_tree(&built, &root.join(output))?;
-                }
-                None if built.is_file() => {
-                    return Err(format!(
-                        "ocaml_dune_library: {} holds C stubs; set stubs = True to link them",
-                        built.display()
-                    ));
-                }
-                None => {}
-            }
-            for (name, _) in archives {
-                require_file(
-                    &lib.join(name),
-                    "was not built; set library = to the dune (name) of the library",
-                )?;
-            }
-            copy_tree(&lib, &root.join(tree))?;
-            for (name, output) in archives {
-                copy_tree(&lib.join(name), &root.join(output))?;
-            }
-            Ok(())
+            build_library(&root, &dir, &env, jobs, dune, package)?;
+            install_library(
+                &root,
+                &dir.join("_build/install/default/lib").join(package),
+                stubs.as_deref(),
+                stubs_name,
+                tree,
+                archives,
+            )
         }
     }
 }

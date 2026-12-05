@@ -15,7 +15,7 @@ public final class WorkerTest {
   private WorkerTest() {}
 
   /** Runs the program. */
-  public static void main(String[] args) throws IOException {
+  public static void main(final String[] args) throws IOException {
     final Path dir = Files.createTempDirectory("worker_test");
     closeFailureDropsTheCachedLoader(dir);
     final Path first = dir.resolve("first.json");

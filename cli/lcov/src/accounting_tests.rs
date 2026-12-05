@@ -1,4 +1,5 @@
 use super::*;
+use core::fmt::Write as _;
 use dx_error::ErrorKind;
 
 fn marker(kind: &str) -> String {
@@ -10,12 +11,12 @@ fn manifest(text: &str) -> SourceManifest {
 }
 
 fn sources(files: &[(&str, &str)]) -> impl Fn(&str) -> Result<String, LcovError> + use<> {
-    let files: BTreeMap<String, String> = files
+    let entries: BTreeMap<String, String> = files
         .iter()
-        .map(|(path, text)| (path.to_string(), text.to_string()))
+        .map(|&(path, text)| (path.to_owned(), text.to_owned()))
         .collect();
     move |path| {
-        files.get(path).cloned().ok_or_else(|| LcovError::Io {
+        entries.get(path).cloned().ok_or_else(|| LcovError::Io {
             message: format!("no such fixture: {path}"),
         })
     }
@@ -27,8 +28,8 @@ fn blank_sources() -> impl Fn(&str) -> Result<String, LcovError> {
 
 fn lcov(path: &str, lines: &[(u32, u64)]) -> String {
     let mut out = format!("SF:{path}\n");
-    for (line, count) in lines {
-        out.push_str(&format!("DA:{line},{count}\n"));
+    for &(line, count) in lines {
+        writeln!(out, "DA:{line},{count}").unwrap();
     }
     out.push_str("end_of_record\n");
     out
@@ -50,14 +51,14 @@ fn parses_rows_with_kind_and_origin() {
         parsed.rows,
         vec![
             SourceRow {
+                generated: false,
                 path: "a.rs".to_owned(),
-                test: false,
-                generated: false
+                test: false
             },
             SourceRow {
+                generated: true,
                 path: "b/c d.rs".to_owned(),
-                test: true,
-                generated: true
+                test: true
             },
         ]
     );
@@ -82,8 +83,8 @@ fn rejects_bad_headers_and_unknown_cells() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("unknown cell"), "{error}");
-    let error = parse_source_manifest("").unwrap_err();
-    assert_eq!(error.kind(), ErrorKind::Failure);
+    let empty = parse_source_manifest("").unwrap_err();
+    assert_eq!(empty.kind(), ErrorKind::Failure);
 }
 
 #[test]
@@ -471,13 +472,13 @@ fn partial_or_invalid_exclusion_does_not_account_an_absent_source() {
 fn summary_names_every_count() {
     let result = CellAccount {
         cell: "linux_x86_64".to_owned(),
-        raw_lines: 10,
-        excluded_lines: 2,
-        eligible_lines: 8,
         covered_lines: 7,
         eligible_files: 3,
-        support_files: 4,
+        eligible_lines: 8,
         excluded_files: 1,
+        excluded_lines: 2,
+        raw_lines: 10,
+        support_files: 4,
         unsupported_files: 5,
         ..CellAccount::default()
     };
@@ -646,8 +647,8 @@ fn orphan_candidates_keep_covered_languages_only() {
 #[test]
 fn recorded_orphans_become_sorted_deduped_errors() {
     let mut result = CellAccount {
-        eligible_lines: 1,
         covered_lines: 1,
+        eligible_lines: 1,
         ..CellAccount::default()
     };
     assert!(result.meets(0));

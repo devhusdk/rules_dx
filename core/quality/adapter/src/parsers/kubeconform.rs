@@ -11,12 +11,12 @@ const ADDITIONAL: &str = "additional properties '";
 /// Kubeconform target.
 #[derive(Debug, Clone, Copy)]
 pub struct KubeconformTarget<'input> {
-    /// The reported.
-    pub reported: &'input str,
-    /// The file.
-    pub file: &'input str,
     /// The documents.
     pub documents: &'input [Document],
+    /// The file.
+    pub file: &'input str,
+    /// The reported.
+    pub reported: &'input str,
 }
 
 fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
@@ -115,8 +115,8 @@ fn resource_findings(
         .iter()
         .find(|target| dx_path::posix(std::path::Path::new(target.reported)) == wanted)
         .ok_or_else(|| ParseError::UnknownFile {
-            tool: TOOL,
             path: reported.to_owned(),
+            tool: TOOL,
         })?;
     let document = document(target, resource)?;
     let start = document.map_or(TextPosition { line: 1, column: 1 }, |doc| TextPosition {
@@ -127,12 +127,12 @@ fn resource_findings(
     match text(resource, "status")? {
         "statusValid" | "statusSkipped" | "statusEmpty" => Ok(false),
         "statusError" => {
-            let message = if message.is_empty() {
+            let shown = if message.is_empty() {
                 "kubeconform could not validate the resource".to_owned()
             } else {
                 message
             };
-            findings.push(finding(target.file, "error", message, start));
+            findings.push(finding(target.file, "error", shown, start));
             Ok(true)
         }
         "statusInvalid" => {
@@ -142,12 +142,12 @@ fn resource_findings(
                 Some(_) => return Err(ParseError::shape(TOOL, "validationErrors is not an array")),
             };
             if errors.is_empty() {
-                let message = if message.is_empty() {
+                let shown = if message.is_empty() {
                     "the resource does not match its schema".to_owned()
                 } else {
                     message
                 };
-                findings.push(finding(target.file, "invalid", message, start));
+                findings.push(finding(target.file, "invalid", shown, start));
             }
             for error in &errors {
                 let path = text(error, "path")?;
@@ -156,12 +156,12 @@ fn resource_findings(
                     return Err(ParseError::shape(TOOL, "validation error without msg"));
                 }
                 let at = position(document, path, &detail);
-                let message = if path.is_empty() {
+                let located = if path.is_empty() {
                     detail
                 } else {
                     format!("{path}: {detail}")
                 };
-                findings.push(finding(target.file, "invalid", message, at));
+                findings.push(finding(target.file, "invalid", located, at));
             }
             Ok(true)
         }
@@ -181,32 +181,32 @@ pub fn parse_kubeconform(
     code: Option<i32>,
     targets: &[KubeconformTarget<'_>],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let stderr = String::from_utf8_lossy(stderr);
-    let stderr = stderr.trim();
+    let stderr_text = String::from_utf8_lossy(stderr);
+    let stderr_trimmed = stderr_text.trim();
     if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
-            format!("exit {}: {stderr}", code_name(code)),
+            format!("exit {}: {stderr_trimmed}", code_name(code)),
         ));
     }
     let report = as_text(TOOL, stdout)?.trim();
     if !report.is_empty() && !report.starts_with('{') {
         return Err(ParseError::Json {
-            tool: TOOL,
             detail: format!(
                 "stdout is not JSON: {:?}",
                 report.chars().take(80).collect::<String>()
             ),
+            tool: TOOL,
         });
     }
     let mut findings = Vec::new();
     let mut failing = false;
     for value in serde_json::Deserializer::from_str(report).into_iter::<serde_json::Value>() {
-        let value = value.map_err(|err| ParseError::Json {
-            tool: TOOL,
+        let parsed = value.map_err(|err| ParseError::Json {
             detail: err.to_string(),
+            tool: TOOL,
         })?;
-        match value.get("resources") {
+        match parsed.get("resources") {
             Some(serde_json::Value::Array(resources)) => {
                 for resource in resources {
                     failing |= resource_findings(resource, targets, &mut findings)?;
@@ -214,13 +214,13 @@ pub fn parse_kubeconform(
             }
             Some(serde_json::Value::Null) => {}
             Some(_) => return Err(ParseError::shape(TOOL, "resources is not an array")),
-            None => failing |= resource_findings(&value, targets, &mut findings)?,
+            None => failing |= resource_findings(&parsed, targets, &mut findings)?,
         }
     }
     match (code, failing) {
         (Some(1), false) => Err(ParseError::shape(
             TOOL,
-            format!("exit 1 without a failing resource: {stderr}"),
+            format!("exit 1 without a failing resource: {stderr_trimmed}"),
         )),
         (Some(0), true) => Err(ParseError::shape(TOOL, "exit 0 with failing resources")),
         _ => Ok(findings),
@@ -240,9 +240,9 @@ mod tests {
 
     fn target(documents: &[Document]) -> Vec<KubeconformTarget<'_>> {
         vec![KubeconformTarget {
-            reported: "/s/dx-kubeconform/docs/0.yaml",
-            file: "/s/k8s/m.yaml",
             documents,
+            file: "/s/k8s/m.yaml",
+            reported: "/s/dx-kubeconform/docs/0.yaml",
         }]
     }
 
@@ -318,9 +318,9 @@ mod tests {
         let text = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: a\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: b\nspec:\n  ports: x\n";
         let documents = check_file("m.yaml", text.as_bytes()).documents;
         let targets = [KubeconformTarget {
-            reported: "k8s/m.yaml",
-            file: "k8s/m.yaml",
             documents: &documents,
+            file: "k8s/m.yaml",
+            reported: "k8s/m.yaml",
         }];
         let out = r#"{"filename":"k8s/m.yaml","kind":"Service","name":"b","version":"v1","status":"statusInvalid","msg":"x","validationErrors":[{"path":"/spec/ports","msg":"expected array, but got string"}]}"#;
         let findings =
@@ -366,7 +366,7 @@ mod tests {
         let err =
             parse_kubeconform(unknown.as_bytes(), b"", Some(1i32), &targets).expect_err("unknown");
         assert!(
-            matches!(err, ParseError::UnknownFile { tool: _, path: _ }),
+            matches!(err, ParseError::UnknownFile { .. }),
             "{err}"
         );
         let status = INVALID.replace("statusInvalid", "statusWeird");

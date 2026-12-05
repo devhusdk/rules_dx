@@ -129,6 +129,10 @@ impl Error for DotnetExtractError {
         self.source()
     }
 
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         if let Self::Flag(ref error) = *self {
             return Some(error);
@@ -188,13 +192,19 @@ fn parse(args: &[String]) -> Result<Options, DotnetExtractError> {
             "--out",
         ],
     )?;
+    let api = flags.one("--api")?;
+    let language = flags.one("--language")?;
+    let package = flags.one("--package")?;
+    let srcs_file = flags.one("--srcs-file")?;
+    let config = flags.optional("--config")?.unwrap_or_default();
+    let out = flags.one("--out")?;
     let options = Options {
-        api: flags.one("--api")?,
-        language: flags.one("--language")?,
-        package: flags.one("--package")?,
-        srcs_file: flags.one("--srcs-file")?,
-        config: flags.optional("--config")?.unwrap_or_default(),
-        out: flags.one("--out")?,
+        api,
+        config,
+        language,
+        out,
+        package,
+        srcs_file,
     };
     if options.language != "csharp" && options.language != "fsharp" {
         return Err(DotnetExtractError::UnknownLanguage {

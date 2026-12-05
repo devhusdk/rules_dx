@@ -263,11 +263,7 @@ mod tests {
             .expect_err("a replaced archive for one version must not pass");
         assert!(matches!(
             error,
-            BcrError::IntegrityMismatch {
-                digest: _,
-                want: _,
-                have: _
-            }
+            BcrError::IntegrityMismatch { .. }
         ));
         assert!(
             error.to_string().contains("integrity mismatch"),

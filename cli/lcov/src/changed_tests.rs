@@ -1,5 +1,6 @@
 use super::*;
 use crate::{account, parse_source_manifest};
+use core::fmt::Write;
 
 fn lines(values: &[u32]) -> BTreeSet<u32> {
     values.iter().copied().collect()
@@ -8,26 +9,26 @@ fn lines(values: &[u32]) -> BTreeSet<u32> {
 fn added(entries: &[(&str, &[u32])]) -> AddedLines {
     entries
         .iter()
-        .map(|(path, values)| (path.to_string(), lines(values)))
+        .map(|&(path, values)| (path.to_owned(), lines(values)))
         .collect()
 }
 
 fn lcov(path: &str, hits: &[(u32, u64)]) -> String {
     let mut out = format!("SF:{path}\n");
-    for (line, count) in hits {
-        out.push_str(&format!("DA:{line},{count}\n"));
+    for &(line, count) in hits {
+        writeln!(out, "DA:{line},{count}").unwrap();
     }
     out.push_str("end_of_record\n");
     out
 }
 
 fn sources(files: &[(&str, &str)]) -> impl Fn(&str) -> Result<String, LcovError> {
-    let files: BTreeMap<String, String> = files
+    let owned: BTreeMap<String, String> = files
         .iter()
-        .map(|(path, text)| (path.to_string(), text.to_string()))
+        .map(|&(path, text)| (path.to_owned(), text.to_owned()))
         .collect();
     move |path| {
-        files.get(path).cloned().ok_or_else(|| LcovError::Io {
+        owned.get(path).cloned().ok_or_else(|| LcovError::Io {
             message: format!("no such fixture: {path}"),
         })
     }

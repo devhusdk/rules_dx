@@ -18,19 +18,20 @@ fn fixture(module: Option<&str>, pins: Option<&str>) -> Fixture {
     let dir = tempfile::tempdir().expect("tempdir");
     let workspace = dir.path().join("ws");
     fs::create_dir_all(workspace.join(".dx")).expect("workspace");
-    if let Some(module) = module {
-        fs::write(workspace.join("MODULE.bazel"), module).expect("module");
+    if let Some(text) = module {
+        fs::write(workspace.join("MODULE.bazel"), text).expect("module");
     }
-    if let Some(pins) = pins {
-        fs::write(workspace.join(protocol::VERSION_FILE), pins).expect("pins");
+    if let Some(text) = pins {
+        fs::write(workspace.join(protocol::VERSION_FILE), text).expect("pins");
     }
     let exe = dir.path().join("dx");
     fs::write(&exe, BINARY).expect("exe");
+    let cache = dir.path().join("cache");
     Fixture {
-        cache: dir.path().join("cache"),
-        workspace,
-        exe,
         _dir: dir,
+        cache,
+        exe,
+        workspace,
     }
 }
 
@@ -46,11 +47,11 @@ fn run(fixture: &Fixture, os: &str, arch: &str) -> Result<Cached, String> {
     let cache = fixture.cache.clone();
     let env_get = move |name: &str| (name == "DX_CACHE_DIR").then(|| OsString::from(&cache));
     ensure(&Host {
-        workspace: &fixture.workspace,
-        env_get: &env_get,
-        os,
         arch,
+        env_get: &env_get,
         exe: &fixture.exe,
+        os,
+        workspace: &fixture.workspace,
     })
 }
 
@@ -71,16 +72,16 @@ fn places_the_running_dx_when_it_matches_the_pin() {
     assert_eq!(
         got,
         Cached::Placed {
-            version: VERSION.to_owned(),
             path: path.clone(),
+            version: VERSION.to_owned(),
         }
     );
     assert_eq!(fs::read(&path).expect("cached file"), BINARY);
     assert_eq!(
         run(&fixture, "linux", "x86_64").expect("again"),
         Cached::Present {
-            version: VERSION.to_owned(),
             path,
+            version: VERSION.to_owned(),
         }
     );
 }
@@ -92,8 +93,8 @@ fn a_running_dx_that_is_not_the_pinned_binary_is_never_cached() {
     assert_eq!(
         run(&fixture, "linux", "x86_64").expect("checked"),
         Cached::Mismatch {
-            version: VERSION.to_owned(),
             asset: "dx-linux-x86_64".to_owned(),
+            version: VERSION.to_owned(),
         }
     );
     assert!(!cached_path(&fixture).exists());
@@ -132,16 +133,16 @@ fn unsupported_hosts_and_a_missing_home_are_reported() {
     assert_eq!(
         run(&fixture, "freebsd", "x86_64").expect("checked"),
         Cached::Unsupported {
-            os: "freebsd".to_owned(),
             arch: "x86_64".to_owned(),
+            os: "freebsd".to_owned(),
         }
     );
     let got = ensure(&Host {
-        workspace: &fixture.workspace,
-        env_get: &|_| None,
-        os: "linux",
         arch: "x86_64",
+        env_get: &|_| None,
         exe: &fixture.exe,
+        os: "linux",
+        workspace: &fixture.workspace,
     })
     .expect("checked");
     assert_eq!(got, Cached::NoCacheDir { home: "HOME" });
@@ -171,23 +172,23 @@ fn json_output_carries_the_notice_and_errors_fail_the_step() {
     )
     .expect("written");
     assert!(ok);
-    let out_2 = String::from_utf8(out).expect("utf8");
-    assert!(out_2.contains("\"code\":\"dx_not_cached\""), "{out_2}");
-    assert!(out_2.contains("\"severity\":\"info\""), "{out_2}");
+    let out_text = String::from_utf8(out).expect("utf8");
+    assert!(out_text.contains("\"code\":\"dx_not_cached\""), "{out_text}");
+    assert!(out_text.contains("\"severity\":\"info\""), "{out_text}");
     let mut out_2 = Vec::new();
-    let mut err = Vec::new();
+    let mut err_2 = Vec::new();
     let ok_2 = report(
         &Err("disk full".to_owned()),
         OutputMode::Text { quiet: false },
         &mut out_2,
-        &mut err,
+        &mut err_2,
     )
     .expect("written");
     assert!(!ok_2);
     assert!(out_2.is_empty());
-    let err_2 = String::from_utf8(err).expect("utf8");
+    let err_text = String::from_utf8(err_2).expect("utf8");
     assert!(
-        err_2.contains("dx: warning: dx_not_cached: could not cache dx: disk full"),
-        "{err_2}"
+        err_text.contains("dx: warning: dx_not_cached: could not cache dx: disk full"),
+        "{err_text}"
     );
 }

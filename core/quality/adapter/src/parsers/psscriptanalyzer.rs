@@ -89,8 +89,8 @@ fn report_entries(stdout: &[u8], code: Option<i32>) -> Result<Vec<serde_json::Va
     }
     let mut report: serde_json::Value =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     if let Some(error) = report.get("error").and_then(serde_json::Value::as_str) {
         return Err(ParseError::shape(TOOL, error));
@@ -122,11 +122,11 @@ pub fn parse_psscriptanalyzer_format(
         }
         reported.push(checked);
         if let Some(errors) = entry.get("parse_errors") {
-            let errors = errors
+            let listed = errors
                 .as_array()
-                .filter(|errors| !errors.is_empty())
+                .filter(|listed| !listed.is_empty())
                 .ok_or_else(|| ParseError::shape(TOOL, "empty parse_errors"))?;
-            for error in errors {
+            for error in listed {
                 let message = text(error, "message")?;
                 if message.is_empty() {
                     return Err(ParseError::shape(TOOL, "missing message"));

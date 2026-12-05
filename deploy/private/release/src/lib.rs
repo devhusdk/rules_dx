@@ -2,21 +2,28 @@
 
 extern crate alloc;
 
-use std::fmt;
+use core::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 
+/// Release candidate archives, local registries and git state.
 pub mod candidate;
+/// Release matrix cells: qualification records and their verification.
 pub mod cell;
 mod deploy;
+/// Joins the shipped crate graph with license texts into the notice inventory.
 pub mod inventory;
+/// Release ledger records and their backends.
 pub mod ledger;
+/// Bazel module checks for the release.
 pub mod modules;
+/// Selects presubmit targets and flags for the host platform.
 pub mod presubmit;
 mod provenance;
 mod publish;
+/// Runtime license sections of the notice.
 pub mod runtimes;
 mod spdx;
 mod tool;
@@ -27,7 +34,9 @@ macro_rules! release_repository {
     };
 }
 
+/// Release repository URL.
 pub const RELEASE_REPOSITORY: &str = release_repository!();
+/// Git remote URL of the release repository.
 pub const RELEASE_REMOTE: &str = concat!(release_repository!(), ".git");
 
 pub use publish::{
@@ -56,6 +65,7 @@ use candidate::{CandidateError, GitError};
 use cell::CellError;
 
 #[derive(Debug)]
+/// A failure rendering or checking a Bazel Central Registry entry.
 pub enum BcrError {
     InvalidDigest {
         digest: String,
@@ -94,7 +104,7 @@ pub enum BcrError {
 impl fmt::Display for BcrError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidDigest { digest, source: _ } => write!(
+            Self::InvalidDigest { digest, .. } => write!(
                 f,
                 "bcr: invalid sha256 digest {digest:?}: want 64 lowercase hex chars"
             ),
@@ -135,29 +145,36 @@ impl fmt::Display for BcrError {
 }
 
 impl core::error::Error for BcrError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::InvalidDigest { source, digest: _ } => Some(source),
+            Self::InvalidDigest { source, .. } => Some(source),
             Self::SourceNotJson(source) => Some(source),
             Self::Render(source) => Some(source),
-            Self::Hash { source, path: _ } => Some(source),
+            Self::Hash { source, .. } => Some(source),
             Self::Io(source) => Some(source),
             Self::UnpublishableVersion
             | Self::SubmittedByWorkflow
-            | Self::InvalidVersion { version: _ }
-            | Self::InvalidModule { module: _ }
-            | Self::IntegrityMismatch {
-                digest: _,
-                want: _,
-                have: _,
-            }
-            | Self::StripPrefixMismatch { want: _, have: _ }
-            | Self::UrlMismatch { want: _, have: _ } => None,
+            | Self::InvalidVersion { .. }
+            | Self::InvalidModule { .. }
+            | Self::IntegrityMismatch { .. }
+            | Self::StripPrefixMismatch { .. }
+            | Self::UrlMismatch { .. } => None,
         }
     }
 }
 
 #[derive(Debug)]
+/// A failure reading or checking a release tag.
 pub enum TagError {
     NotApproved,
     PlaceholderTag,
@@ -226,29 +243,31 @@ impl fmt::Display for TagError {
 }
 
 impl core::error::Error for TagError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Candidate(source) | Self::RemoteTag { source, remote: _ } => Some(source),
-            Self::RemoteUnreadable {
-                source,
-                tag: _,
-                remote: _,
-            } => Some(source),
+            Self::Candidate(source) | Self::RemoteTag { source, .. } => Some(source),
+            Self::RemoteUnreadable { source, .. } => Some(source),
             Self::NotApproved
             | Self::PlaceholderTag
-            | Self::NotVPrefixed { tag: _ }
-            | Self::NoCommit { tag: _ }
-            | Self::RemoteMismatch {
-                tag: _,
-                sha: _,
-                commit: _,
-                remote: _,
-            } => None,
+            | Self::NotVPrefixed { .. }
+            | Self::NoCommit { .. }
+            | Self::RemoteMismatch { .. } => None,
         }
     }
 }
 
 #[derive(Debug)]
+/// A failure in the release pipeline.
 pub enum ReleaseError {
     Candidate(CandidateError),
     Cell(CellError),
@@ -292,6 +311,16 @@ impl fmt::Display for ReleaseError {
 }
 
 impl core::error::Error for ReleaseError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Candidate(source) => Some(source),
@@ -299,8 +328,8 @@ impl core::error::Error for ReleaseError {
             Self::Tag(source) => Some(source),
             Self::Ledger(source) => Some(source),
             Self::Publish(source) => Some(source),
-            Self::Io { source, tool: _ } => Some(source),
-            Self::NoWorkspace { tool: _ } | Self::MissingFlag { name: _ } | Self::BadApprove => {
+            Self::Io { source, .. } => Some(source),
+            Self::NoWorkspace { .. } | Self::MissingFlag { .. } | Self::BadApprove => {
                 None
             }
         }
@@ -338,6 +367,7 @@ impl From<PublishError> for ReleaseError {
 }
 
 #[derive(Debug)]
+/// A failure rendering or writing an SBOM or provenance file.
 pub enum SbomError {
     Render(FingerprintError),
     Hash { path: PathBuf, source: io::Error },
@@ -381,19 +411,29 @@ impl fmt::Display for SbomError {
 }
 
 impl core::error::Error for SbomError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Render(source) => Some(source),
-            Self::Hash { source, path: _ } => Some(source),
+            Self::Hash { source, .. } => Some(source),
             Self::Lock(source) | Self::Manifest(source) => Some(source),
             Self::Runtimes(source) => Some(source),
             Self::SpdxJson(source) | Self::ProvenanceJson(source) => Some(source),
             Self::Spdx(source) => Some(source),
             Self::Provenance(source) => Some(source),
             Self::Io(source) => Some(source),
-            Self::Basename { path: _ }
-            | Self::LockKind { kind: _ }
-            | Self::Builder { builder: _ } => None,
+            Self::Basename { .. }
+            | Self::LockKind { .. }
+            | Self::Builder { .. } => None,
         }
     }
 }
@@ -429,21 +469,25 @@ where
 }
 
 #[must_use]
+/// Prints the usage text for a binary and returns its exit code.
 pub fn bin_usage(prog: &str, usage: &str) -> i32 {
     eprintln!("usage: {prog} {usage}");
     1
 }
 
+/// Reports that a target could not be written and returns its exit code.
 pub fn bin_cannot_write(prog: &str, target: &Path, error: impl core::fmt::Display) -> i32 {
     eprintln!("{prog}: cannot write {}: {error}", target.display());
     1
 }
 
+/// Reports a failure and returns its exit code.
 pub fn bin_error(diagnostic: impl core::fmt::Display) -> i32 {
     eprintln!("{diagnostic}");
     1
 }
 
+/// Renders an SPDX document for a source tree.
 pub fn render_spdx(
     base: &str,
     digest: &str,
@@ -453,6 +497,7 @@ pub fn render_spdx(
     render_spdx_with_crates(base, digest, package, supplier, &[])
 }
 
+/// Renders an SPDX document that includes the crate graph.
 pub fn render_spdx_with_crates(
     base: &str,
     digest: &str,
@@ -463,6 +508,7 @@ pub fn render_spdx_with_crates(
     render_spdx_full(base, digest, package, supplier, crates, &[])
 }
 
+/// Renders the full SPDX document.
 pub fn render_spdx_full(
     base: &str,
     digest: &str,
@@ -574,6 +620,7 @@ fn add_runtimes(document: &mut spdx::Document, runtimes: &[runtimes::RuntimeReco
     }
 }
 
+/// Renders the SLSA provenance statement for a build.
 pub fn render_provenance(base: &str, digest: &str, builder: &str) -> Result<String, SbomError> {
     pretty_json(&serde_json::json!({
         "_type": "https://in-toto.io/Statement/v1",
@@ -593,6 +640,7 @@ pub fn render_provenance(base: &str, digest: &str, builder: &str) -> Result<Stri
     .map_err(SbomError::Render)
 }
 
+/// Renders the source.json of a Bazel Central Registry entry.
 pub fn render_bcr_source(module: &str, version: &str) -> Result<String, BcrError> {
     pretty_json(&serde_json::json!({
         "docs_url": bcr_docs_url(module, version),
@@ -621,10 +669,12 @@ fn spdx_id(kind: &str, name: &str, version: &str) -> String {
     format!("SPDXRef-{kind}-{clean}")
 }
 
+/// Writes an SPDX document for a source tree.
 pub fn write_spdx(src: &Path, dst: &Path, package: &str, supplier: &str) -> Result<(), SbomError> {
     write_spdx_with_inventory(src, dst, package, supplier, None)
 }
 
+/// Writes an SPDX document with the license inventory.
 pub fn write_spdx_with_inventory(
     src: &Path,
     dst: &Path,
@@ -635,6 +685,7 @@ pub fn write_spdx_with_inventory(
     write_spdx_full(src, dst, package, supplier, inventory, None)
 }
 
+/// Writes the full SPDX document.
 pub fn write_spdx_full(
     src: &Path,
     dst: &Path,
@@ -646,6 +697,7 @@ pub fn write_spdx_full(
     write_spdx_locked(src, dst, package, supplier, inventory, runtimes, &[])
 }
 
+/// Parses the notice entries of a lock file.
 pub fn lock_entries(kind: &str, text: &str) -> Result<Vec<NoticeEntry>, SbomError> {
     let (set, packages) = match kind {
         "npm" => (
@@ -684,6 +736,7 @@ pub fn lock_entries(kind: &str, text: &str) -> Result<Vec<NoticeEntry>, SbomErro
         .collect())
 }
 
+/// Writes an SPDX document for a locked dependency set.
 pub fn write_spdx_locked(
     src: &Path,
     dst: &Path,
@@ -714,6 +767,7 @@ pub fn write_spdx_locked(
     Ok(())
 }
 
+/// Writes the provenance statement for a build.
 pub fn write_provenance(src: &Path, dst: &Path, builder: &str) -> Result<(), SbomError> {
     provenance_builder_error(builder)?;
     let digest = sha256_of(src)?;
@@ -723,11 +777,13 @@ pub fn write_provenance(src: &Path, dst: &Path, builder: &str) -> Result<(), Sbo
     Ok(())
 }
 
+/// Writes the source.json of a Bazel Central Registry entry.
 pub fn write_bcr_source(dst: &Path, module: &str, version: &str) -> Result<(), BcrError> {
     let text = render_bcr_source(module, version)?;
     path_io::write_scratch(dst, text.as_bytes()).map_err(BcrError::Io)
 }
 
+/// Converts a sha256 digest into a Bazel Central Registry integrity value.
 pub fn bcr_integrity_of_digest(digest: &str) -> Result<String, BcrError> {
     let raw = dx_digest::parse_hex(digest).map_err(|source| BcrError::InvalidDigest {
         digest: digest.to_owned(),
@@ -754,20 +810,24 @@ fn bcr_candidate_version_error(version: &str) -> Result<(), BcrError> {
 }
 
 #[must_use]
+/// URL of the source archive of a module version.
 pub fn bcr_source_url(module: &str, version: &str) -> String {
     format!("{RELEASE_REPOSITORY}/releases/download/v{version}/{module}-{version}.tar.gz")
 }
 
 #[must_use]
+/// URL of the documentation archive of a module version.
 pub fn bcr_docs_url(module: &str, version: &str) -> String {
     format!("{RELEASE_REPOSITORY}/releases/download/v{version}/{module}-{version}.docs.tar.gz")
 }
 
 #[must_use]
+/// Strip prefix of the source archive of a module version.
 pub fn bcr_strip_prefix(module: &str, version: &str) -> String {
     format!("{module}-{version}")
 }
 
+/// Renders the source.json of a Bazel Central Registry entry for a digest.
 pub fn render_bcr_source_for_digest(
     module: &str,
     version: &str,
@@ -789,6 +849,7 @@ pub fn render_bcr_source_for_digest(
     .map_err(BcrError::Render)
 }
 
+/// Writes the source.json of a Bazel Central Registry entry for an archive.
 pub fn write_bcr_source_for_archive(
     dst: &Path,
     version: &str,
@@ -803,6 +864,7 @@ pub fn write_bcr_source_for_archive(
     bcr_integrity_of_digest(&digest)
 }
 
+/// Maps a candidate failure to a Bazel Central Registry error.
 pub fn bcr_candidate_error(
     source_text: &str,
     module: &str,
@@ -861,6 +923,7 @@ fn bcr_source_error(
     Ok(())
 }
 
+/// Maps a remote tag read failure to a release error.
 pub fn release_remote_error(
     candidate: &candidate::Candidate,
     ls_remote: Result<String, GitError>,
@@ -886,6 +949,7 @@ pub fn release_remote_error(
 }
 
 #[must_use]
+/// Builds the ledger record for a remote release tag.
 pub fn release_remote_record(
     candidate: &candidate::Candidate,
     ls_remote: Result<String, GitError>,
@@ -902,13 +966,19 @@ pub fn release_remote_record(
     }
 }
 
+/// Module name expected in Bazel Central Registry entries.
 pub const BCR_WANT_MODULE: &str = "rules_dx";
+/// Sigstore TUF trust root URL.
 pub const SIGNING_TRUST_ROOT: &str = "https://tuf-repo-cdn.sigstore.dev";
+/// Media type of Sigstore bundles.
 pub const SIGNING_BUNDLE_MEDIA_TYPE: &str = "application/vnd.dev.sigstore.bundle.v0.3+json";
+/// Default OIDC issuer for signing identities.
 pub const SIGNING_ISSUER_DEFAULT: &str = "https://token.actions.githubusercontent.com";
+/// Builder identity of release provenance.
 pub const PROVENANCE_BUILDER_RELEASE: &str =
     concat!(release_repository!(), "/.github/workflows/release.yml");
 
+/// Checks that a provenance builder identity is the release builder.
 pub fn provenance_builder_error(builder: &str) -> Result<(), SbomError> {
     if builder == PROVENANCE_BUILDER_RELEASE {
         return Ok(());
@@ -927,6 +997,7 @@ fn basename_of(path: &str) -> String {
 }
 
 #[must_use]
+/// Renders the dry-run report for a Bazel Central Registry submission.
 pub fn render_bcr_dry_run(module: &str, version: &str, inputs: &[String]) -> String {
     let mut out = String::new();
     out.push_str("bcr: dry run (BCR_DRY_RUN=1); would submit, submitting nothing:\n");
@@ -949,6 +1020,7 @@ pub fn render_bcr_dry_run(module: &str, version: &str, inputs: &[String]) -> Str
     out
 }
 
+/// Runs the Bazel Central Registry submission.
 pub fn bcr_run(
     module: &str,
     version: &str,
@@ -969,6 +1041,7 @@ pub fn bcr_run(
 const BCR_PR_PREFIX: &str = "https://github.com/bazelbuild/bazel-central-registry/pull/";
 
 #[must_use]
+/// Builds the ledger record for a Bazel Central Registry submission.
 pub fn bcr_submit_record(subject: &str, result: &str, pr_url: &str) -> OpRecord {
     let (state, detail) = match (result, pr_url) {
         ("success", url) if url.starts_with(BCR_PR_PREFIX) => (OpState::Executed, url.to_owned()),
@@ -989,6 +1062,7 @@ pub fn bcr_submit_record(subject: &str, result: &str, pr_url: &str) -> OpRecord 
 }
 
 #[must_use]
+/// Renders the dry-run report for signing.
 pub fn render_signing_dry_run(
     identity: &str,
     issuer: &str,
@@ -1025,6 +1099,7 @@ pub fn render_signing_dry_run(
 }
 
 #[derive(Debug)]
+/// A failure while signing release assets.
 pub enum SigningError {
     NoAssets,
     NoIdentity,
@@ -1049,6 +1124,16 @@ impl core::fmt::Display for SigningError {
 }
 
 impl core::error::Error for SigningError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Outdir(source) => Some(source),
@@ -1058,6 +1143,7 @@ impl core::error::Error for SigningError {
     }
 }
 
+/// Runs signing for the release assets.
 pub fn signing_run(
     identity: &str,
     issuer: &str,
@@ -1119,6 +1205,7 @@ fn signing_live(
 }
 
 #[must_use]
+/// Builds dry-run ledger records for signing the assets.
 pub fn signing_dry_run_records(assets: &[String]) -> Vec<OpRecord> {
     assets
         .iter()
@@ -1134,6 +1221,7 @@ pub fn signing_dry_run_records(assets: &[String]) -> Vec<OpRecord> {
 }
 
 #[must_use]
+/// Signs the release assets.
 pub fn signing_sign_assets(
     identity: &str,
     issuer: &str,
@@ -1183,6 +1271,7 @@ fn signing_sign_one(
 }
 
 #[must_use]
+/// Renders the dry-run report for a release.
 pub fn render_release_dry_run(tag: &str, approve: &str) -> String {
     let mut out = String::new();
     out.push_str("release: dry run (RELEASE_DRY_RUN=1); would release, publishing nothing:\n");
@@ -1221,12 +1310,14 @@ pub fn render_release_dry_run(tag: &str, approve: &str) -> String {
 }
 
 #[derive(Debug)]
+/// Git state of a release checkout.
 pub struct GitState {
     pub tree_dirty: bool,
     pub head: String,
     pub tag_commit: Option<String>,
 }
 
+/// Builds the release candidate for a tag.
 pub fn release_candidate(
     tag: &str,
     candidate_commit: Option<&str>,
@@ -1242,6 +1333,7 @@ pub fn release_candidate(
     candidate::Candidate::new(version, commit).map_err(TagError::Candidate)
 }
 
+/// Builds the ledger records of a live release.
 pub fn release_live_records(
     tag: &str,
     candidate_commit: Option<&str>,
@@ -1295,6 +1387,7 @@ pub fn release_live_records(
     )])
 }
 
+/// Runs a release.
 pub fn release_run(
     tag: &str,
     candidate_commit: Option<&str>,
@@ -1309,6 +1402,7 @@ pub fn release_run(
     Ok(render_ledger(&records))
 }
 
+/// Verifies SBOM files against their sources.
 pub fn sbom_verify_files(
     artifact: &Path,
     spdx_path: &Path,
@@ -1334,6 +1428,7 @@ pub use dx_audit::notice_manifest::{
 };
 
 #[must_use]
+/// Header line of a notice entry.
 pub fn notice_entry_header(entry: &NoticeEntry) -> String {
     format!(
         "=== {} {} ({}) [{}] ===",
@@ -1342,6 +1437,7 @@ pub fn notice_entry_header(entry: &NoticeEntry) -> String {
 }
 
 #[must_use]
+/// Counts how many times a header occurs in a notice text.
 pub fn notice_header_count(text: &str, header: &str) -> usize {
     text.lines()
         .filter(|line| line.trim_end_matches('\r') == header)
@@ -1349,6 +1445,7 @@ pub fn notice_header_count(text: &str, header: &str) -> usize {
 }
 
 #[must_use]
+/// Body of a notice entry in a notice text.
 pub fn notice_entry_body<'a>(
     notice_text: &'a str,
     header: &str,
@@ -1372,6 +1469,7 @@ pub fn notice_entry_body<'a>(
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// A failure checking notice text.
 pub enum NoticeTextError {
     NoEntries,
     NoRoot,
@@ -1429,8 +1527,24 @@ impl fmt::Display for NoticeTextError {
     }
 }
 
-impl core::error::Error for NoticeTextError {}
+impl core::error::Error for NoticeTextError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
 
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        None
+    }
+}
+
+/// Verifies notice text against its entries.
 pub fn verify_notice_text(
     notice_text: &str,
     entries: &[NoticeEntry],
@@ -1490,6 +1604,7 @@ pub fn verify_notice_text(
 }
 
 #[must_use]
+/// Renders the notice text for the entries.
 pub fn render_notice(root: &str, entries: &[(NoticeEntry, String)]) -> String {
     let mut sorted = entries.to_vec();
     sorted.sort_by(|a, b| {
@@ -1516,6 +1631,7 @@ pub fn render_notice(root: &str, entries: &[(NoticeEntry, String)]) -> String {
 }
 
 #[derive(Debug)]
+/// A failure rendering or writing a notice.
 pub enum NoticeError {
     TextName {
         path: PathBuf,
@@ -1597,18 +1713,28 @@ impl fmt::Display for NoticeError {
 }
 
 impl core::error::Error for NoticeError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(source) | Self::Io(source) => Some(source),
             Self::Manifest(source) => Some(source),
             Self::Text(source) => Some(source),
             Self::Runtimes(source) => Some(source),
-            Self::TextName { path: _ }
-            | Self::EmptyText { path: _ }
+            Self::TextName { .. }
+            | Self::EmptyText { .. }
             | Self::NoEntries
-            | Self::NoMatch { entry: _ }
-            | Self::Ambiguous { entry: _, paths: _ }
-            | Self::Digest { entry: _, got: _ }
+            | Self::NoMatch { .. }
+            | Self::Ambiguous { .. }
+            | Self::Digest { .. }
             | Self::NoRoot => None,
         }
     }
@@ -1644,6 +1770,7 @@ fn read_texts(text_files: &[PathBuf]) -> Result<Vec<(PathBuf, String)>, NoticeEr
     Ok(texts)
 }
 
+/// Whether notice text matches the expected text.
 pub fn notice_text_matches<'a, T>(
     text_path: &str,
     inputs: &'a [(PathBuf, T)],
@@ -1701,6 +1828,7 @@ pub(crate) fn join_notice_entries(
     Ok(joined)
 }
 
+/// Writes a notice file.
 pub fn write_notice(
     manifest: &Path,
     dst: &Path,
@@ -1719,6 +1847,7 @@ pub fn write_notice(
     Ok(())
 }
 
+/// Verifies notice files against their sources.
 pub fn notice_verify_files(
     notice: &Path,
     manifest: &Path,

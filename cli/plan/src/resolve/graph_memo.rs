@@ -6,12 +6,14 @@ use super::rule_graph::is_graph_query;
 use super::types::KEEP_GOING_PARTIAL;
 use super::{QueryResult, QueryRunner};
 
+/// Memoizes query results from an inner runner.
 pub struct MemoizedGraphQuery<'a> {
     inner: &'a dyn QueryRunner,
     cache: RefCell<Vec<(Vec<String>, PathBuf, QueryResult)>>,
 }
 
 impl<'a> MemoizedGraphQuery<'a> {
+    /// Wraps `inner` with an empty cache.
     pub fn new(inner: &'a dyn QueryRunner) -> Self {
         MemoizedGraphQuery {
             inner,
@@ -19,6 +21,7 @@ impl<'a> MemoizedGraphQuery<'a> {
         }
     }
 
+    /// Drops all memoized query results.
     pub fn invalidate(&self) {
         self.cache.borrow_mut().clear();
     }

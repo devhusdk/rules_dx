@@ -44,19 +44,19 @@ mod tests {
             ],
         };
         let database =
-            serde_json::to_string_pretty(&vec![entry]).expect("compile commands serialize");
+            serde_json::to_string_pretty(&[entry]).expect("compile commands serialize");
         write_text(
             &root.join(cc_context::DATABASE_FILE),
             &format!("{database}\n"),
         )
         .expect("write fixture");
         CppFixture {
-            main_uri: file_uri(&main),
+            _scratch: root_tmp,
+            directory: root.clone(),
             header_uri: file_uri(&header),
             main_text: CPP_MAIN.to_owned(),
-            directory: root.clone(),
+            main_uri: file_uri(&main),
             root,
-            _scratch: root_tmp,
         }
     }
 

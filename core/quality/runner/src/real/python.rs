@@ -1,10 +1,11 @@
+use quality_adapter::commands;
+use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::notebook_outputs::parse_notebook_outputs;
 use quality_adapter::parsers::pydoclint::parse_pydoclint;
 use quality_adapter::parsers::ruff::{parse_ruff, parse_ruff_format};
 use quality_adapter::parsers::ty::parse_ty;
-use quality_adapter::commands;
 
-use super::check::ToolDef;
+use super::check::{CheckCall, ToolDef};
 use super::{Path, PathBuf, RealBackend, RunnerError, execution, parsed, reanchor};
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -23,7 +24,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let notebooks = RealBackend::read_notebooks(tool_id, pairs)?;
                 let notebook_refs: Vec<(&str, &str)> = notebooks
                     .iter()
-                    .map(|(path, text)| (path.as_str(), text.as_str()))
+                    .map(|known| (known.0.as_str(), known.1.as_str()))
                     .collect();
                 backend.check_files(
                     tool_id,
@@ -81,120 +82,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         id: "ty",
-        run: |backend, call| {
-            let tool_id = call.tool_id;
-            let tool = call.tool;
-            let scratch = &call.staged.scratch;
-            let pairs = &call.staged.pairs;
-            let resolve_pairs = &call.staged.resolve_pairs;
-            {
-                let notebooks = RealBackend::read_notebooks(tool_id, pairs)?;
-                let mut scripts: Vec<(String, String, quality_notebook::PythonScript)> = Vec::new();
-                let mut checked_pairs: Vec<(String, PathBuf)> = Vec::new();
-                for (workspace, absolute) in pairs {
-                    if absolute.extension().and_then(|ext| ext.to_str()) != Some("ipynb") {
-                        checked_pairs.push((workspace.clone(), absolute.clone()));
-                        continue;
-                    }
-                    let key = absolute.to_string_lossy().into_owned();
-                    let text = notebooks
-                        .iter()
-                        .find(|(path, _)| *path == key)
-                        .map(|(_, text)| text.as_str())
-                        .unwrap_or_default();
-                    let script = quality_notebook::Notebook::parse(text)
-                        .map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?
-                        .python_script()
-                        .ok_or_else(|| {
-                            execution(tool_id, format!("{workspace}: unreadable cell source"))
-                        })?;
-                    let mut script_path = absolute.clone().into_os_string();
-                    script_path.push(".py");
-                    let script_path = PathBuf::from(script_path);
-                    std::fs::write(&script_path, &script.source).map_err(|err| {
-                        execution(tool_id, format!("{workspace}: write cell script: {err}"))
-                    })?;
-                    checked_pairs.push((format!("{workspace}.py"), script_path));
-                    scripts.push((workspace.clone(), text.to_owned(), script));
-                }
-                let ty_refs: Vec<&Path> = checked_pairs
-                    .iter()
-                    .map(|(_, absolute)| absolute.as_path())
-                    .collect();
-                let mut dirs: Vec<PathBuf> = Vec::new();
-                for (_, absolute) in checked_pairs.iter().chain(resolve_pairs.iter()) {
-                    if let Some(parent) = absolute.parent()
-                        && !dirs.contains(&parent.to_path_buf())
-                    {
-                        dirs.push(parent.to_path_buf());
-                    }
-                }
-                for extra in &tool.search_paths {
-                    if !dirs.contains(extra) {
-                        dirs.push(extra.clone());
-                    }
-                }
-                let dir_refs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
-                let invocation = commands::ty_check(&tool.binary, &ty_refs, &dir_refs, call.config);
-                let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                let workspaces: Vec<&str> = checked_pairs
-                    .iter()
-                    .chain(resolve_pairs.iter())
-                    .map(|(workspace, _)| workspace.as_str())
-                    .collect();
-                let mut findings = parsed(tool_id, parse_ty(&out.stdout, out.code, &workspaces))?;
-                let checked: std::collections::BTreeSet<&str> = checked_pairs
-                    .iter()
-                    .map(|(workspace, _)| workspace.as_str())
-                    .collect();
-                findings.retain(|found| checked.contains(found.file.as_str()));
-                for found in &mut findings {
-                    let notebook = found
-                        .file
-                        .strip_suffix(".py")
-                        .and_then(|name| scripts.iter().find(|(ws, _, _)| ws == name));
-                    if let Some((workspace, text, script)) = notebook {
-                        let parsed_nb = quality_notebook::Notebook::parse(text)
-                            .map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?;
-                        let unplaced = || RunnerError::UnplaceableFinding {
-                            tool_id: tool_id.to_owned(),
-                            detail: format!("{workspace}: finding outside a code cell"),
-                        };
-                        let start = found.finding.start;
-                        let (cell, row) = script.cell_row(start.line).ok_or_else(unplaced)?;
-                        let place = |position: quality_adapter::TextPosition| {
-                            let (end_cell, end_row) =
-                                script.cell_row(position.line).ok_or_else(unplaced)?;
-                            let (row, column) = if end_cell == cell {
-                                (end_row, position.column)
-                            } else {
-                                (u64::MAX / 2, 1)
-                            };
-                            parsed_nb
-                                .locate(cell, row, column)
-                                .map(|(line, column)| quality_adapter::TextPosition {
-                                    line,
-                                    column,
-                                })
-                                .ok_or_else(unplaced)
-                        };
-                        found.finding.start = place(start)?;
-                        if let Some(end) = found.finding.end {
-                            found.finding.end = Some(place(end)?);
-                        }
-                        found.finding.message =
-                            format!("cell {cell}, line {row}: {}", found.finding.message);
-                        found.file = reanchor(tool_id, pairs, workspace)?
-                            .to_string_lossy()
-                            .into_owned();
-                        continue;
-                    }
-                    let absolute = reanchor(tool_id, &checked_pairs, &found.file)?;
-                    found.file = absolute.to_string_lossy().into_owned();
-                }
-                Ok(findings)
-            }
-        },
+        run: run_ty,
     },
     ToolDef {
         id: "pydoclint",
@@ -214,6 +102,123 @@ pub(super) const TOOLS: &[ToolDef] = &[
         },
     },
 ];
+
+fn run_ty(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
+    let tool_id = call.tool_id;
+    let tool = call.tool;
+    let scratch = &call.staged.scratch;
+    let pairs = &call.staged.pairs;
+    let resolve_pairs = &call.staged.resolve_pairs;
+    let notebooks = RealBackend::read_notebooks(tool_id, pairs)?;
+    let mut scripts: Vec<(String, String, quality_notebook::PythonScript)> = Vec::new();
+    let mut checked_pairs: Vec<(String, PathBuf)> = Vec::new();
+    for pair in pairs {
+        let (workspace, absolute) = (&pair.0, &pair.1);
+        if absolute.extension().and_then(|ext| ext.to_str()) != Some("ipynb") {
+            checked_pairs.push((workspace.clone(), absolute.clone()));
+            continue;
+        }
+        let key = absolute.to_string_lossy().into_owned();
+        let text = notebooks
+            .iter()
+            .find(|known| known.0 == key)
+            .map(|known| known.1.as_str())
+            .unwrap_or_default();
+        let script = quality_notebook::Notebook::parse(text)
+            .map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?
+            .python_script()
+            .ok_or_else(|| execution(tool_id, format!("{workspace}: unreadable cell source")))?;
+        let mut script_name = absolute.clone().into_os_string();
+        script_name.push(".py");
+        let script_path = PathBuf::from(script_name);
+        std::fs::write(&script_path, &script.source)
+            .map_err(|err| execution(tool_id, format!("{workspace}: write cell script: {err}")))?;
+        checked_pairs.push((format!("{workspace}.py"), script_path));
+        scripts.push((workspace.clone(), text.to_owned(), script));
+    }
+    let ty_refs: Vec<&Path> = checked_pairs
+        .iter()
+        .map(|known| known.1.as_path())
+        .collect();
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for known in checked_pairs.iter().chain(resolve_pairs.iter()) {
+        let absolute = &known.1;
+        if let Some(parent) = absolute.parent()
+            && !dirs.contains(&parent.to_path_buf())
+        {
+            dirs.push(parent.to_path_buf());
+        }
+    }
+    for extra in &tool.search_paths {
+        if !dirs.contains(extra) {
+            dirs.push(extra.clone());
+        }
+    }
+    let dir_refs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
+    let invocation = commands::ty_check(&tool.binary, &ty_refs, &dir_refs, call.config);
+    let out = backend.run(tool_id, tool, &invocation, scratch)?;
+    let workspaces: Vec<&str> = checked_pairs
+        .iter()
+        .chain(resolve_pairs.iter())
+        .map(|known| known.0.as_str())
+        .collect();
+    let mut findings = parsed(tool_id, parse_ty(&out.stdout, out.code, &workspaces))?;
+    let checked: alloc::collections::BTreeSet<&str> =
+        checked_pairs.iter().map(|known| known.0.as_str()).collect();
+    findings.retain(|found| checked.contains(found.file.as_str()));
+    for found in &mut findings {
+        let notebook = found
+            .file
+            .strip_suffix(".py")
+            .and_then(|name| scripts.iter().find(|known| known.0 == name));
+        if let Some(known) = notebook {
+            place_notebook_finding(tool_id, pairs, &known.0, &known.1, &known.2, found)?;
+            continue;
+        }
+        let absolute = reanchor(tool_id, &checked_pairs, &found.file)?;
+        found.file = absolute.to_string_lossy().into_owned();
+    }
+    Ok(findings)
+}
+
+fn place_notebook_finding(
+    tool_id: &str,
+    pairs: &[(String, PathBuf)],
+    workspace: &str,
+    text: &str,
+    script: &quality_notebook::PythonScript,
+    found: &mut FileFinding,
+) -> Result<(), RunnerError> {
+    let parsed_nb = quality_notebook::Notebook::parse(text)
+        .map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?;
+    let unplaced = || RunnerError::UnplaceableFinding {
+        tool_id: tool_id.to_owned(),
+        detail: format!("{workspace}: finding outside a code cell"),
+    };
+    let start = found.finding.start;
+    let (cell, row) = script.cell_row(start.line).ok_or_else(unplaced)?;
+    let place = |position: quality_adapter::TextPosition| {
+        let (end_cell, end_row) = script.cell_row(position.line).ok_or_else(unplaced)?;
+        let (target_row, target_column) = if end_cell == cell {
+            (end_row, position.column)
+        } else {
+            (u64::MAX / 2, 1)
+        };
+        parsed_nb
+            .locate(cell, target_row, target_column)
+            .map(|(line, column)| quality_adapter::TextPosition { line, column })
+            .ok_or_else(unplaced)
+    };
+    found.finding.start = place(start)?;
+    if let Some(end) = found.finding.end {
+        found.finding.end = Some(place(end)?);
+    }
+    found.finding.message = format!("cell {cell}, line {row}: {}", found.finding.message);
+    found.file = reanchor(tool_id, pairs, workspace)?
+        .to_string_lossy()
+        .into_owned();
+    Ok(())
+}
 
 impl RealBackend {
     pub(super) fn read_notebooks(
@@ -236,7 +241,8 @@ impl RealBackend {
         validate: fn(&str) -> Result<quality_notebook::Info, quality_notebook::NotebookError>,
     ) -> Result<Vec<(String, String)>, RunnerError> {
         let mut notebooks = Vec::new();
-        for (workspace, absolute) in pairs {
+        for pair in pairs {
+            let (workspace, absolute) = (&pair.0, &pair.1);
             if absolute.extension().and_then(|ext| ext.to_str()) != Some("ipynb") {
                 continue;
             }

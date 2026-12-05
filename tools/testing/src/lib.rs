@@ -34,6 +34,7 @@ use std::io::Error;
 use std::io::ErrorKind;
 use std::io::Read;
 use std::io::Result as IoResult;
+use std::io::Write as _;
 #[cfg(unix)]
 use std::os::unix::fs::symlink as unix_symlink;
 use std::path::{Path, PathBuf};
@@ -102,12 +103,12 @@ impl Run {
 
 impl ForkState {
     const IDLE: Self = Self {
+        exclusive: false,
         forking: 0,
         holding: 0,
-        exclusive: false,
+        waiting_exclusive: 0,
         waiting_forking: 0,
         waiting_holding: 0,
-        waiting_exclusive: 0,
     };
 
     fn active(&self) -> bool {
@@ -130,14 +131,6 @@ impl ForkState {
         compatible && (idle || others_waiting == 0)
     }
 
-    fn waiting(&mut self, side: ForkSide) -> &mut usize {
-        match side {
-            ForkSide::Forking => &mut self.waiting_forking,
-            ForkSide::Holding => &mut self.waiting_holding,
-            ForkSide::Exclusive => &mut self.waiting_exclusive,
-        }
-    }
-
     fn enter(&mut self, side: ForkSide) {
         match side {
             ForkSide::Forking => self.forking += 1,
@@ -151,6 +144,14 @@ impl ForkState {
             ForkSide::Forking => self.forking = self.forking.saturating_sub(1),
             ForkSide::Holding => self.holding = self.holding.saturating_sub(1),
             ForkSide::Exclusive => self.exclusive = false,
+        }
+    }
+
+    fn waiting(&mut self, side: ForkSide) -> &mut usize {
+        match side {
+            ForkSide::Forking => &mut self.waiting_forking,
+            ForkSide::Holding => &mut self.waiting_holding,
+            ForkSide::Exclusive => &mut self.waiting_exclusive,
         }
     }
 }
@@ -292,16 +293,16 @@ fn collect_test_logs(dir: &Path, found: &mut Vec<PathBuf>) {
 #[inline]
 pub fn command_for(bin: &Path, envs: &[(&str, &str)]) -> IoResult<Command> {
     let mut command = Command::new(bin);
-    let _unused = command.envs(envs.iter().copied());
+    let _unused1 = command.envs(envs.iter().copied());
     match dx_path::Resolver::for_binary(bin) {
         Ok(own) => {
             let source = own.source().to_path_buf();
             if source.is_dir() {
-                let _unused = command.env_remove("RUNFILES_MANIFEST_FILE");
-                let _unused = command.env("RUNFILES_DIR", source);
+                let _unused2 = command.env_remove("RUNFILES_MANIFEST_FILE");
+                let _unused3 = command.env("RUNFILES_DIR", source);
             } else {
-                let _unused = command.env("RUNFILES_MANIFEST_FILE", source);
-                let _unused = command.env_remove("RUNFILES_DIR");
+                let _unused4 = command.env("RUNFILES_MANIFEST_FILE", source);
+                let _unused5 = command.env_remove("RUNFILES_DIR");
             }
         }
         Err(error) if error.kind() == ErrorKind::NotFound => {}
@@ -357,11 +358,15 @@ pub fn copy_test_logs(testlogs: &Path, dest: &Path) -> String {
         if let Some(parent) = target.parent()
             && let Err(err) = fs::create_dir_all(parent)
         {
-            eprintln!("cannot create {}: {err}", parent.display());
+            drop(writeln!(
+                std::io::stderr(),
+                "cannot create {}: {err}",
+                parent.display()
+            ));
         }
         dx_atomic_fs::write_hint(&target, &content);
-        let content = String::from_utf8_lossy(&content);
-        let head: Vec<&str> = content.lines().take(40).collect();
+        let lossy = String::from_utf8_lossy(&content);
+        let head: Vec<&str> = lossy.lines().take(40).collect();
         text.push_str(&format!(
             "\nconsumer test log {}:\n{}",
             rel.display(),
@@ -848,7 +853,7 @@ pub fn run_command(command: &mut Command, limit: Duration) -> IoResult<Run> {
         tree.take_stdout().map(|pipe| drain(pipe, out.clone())),
         tree.take_stderr().map(|pipe| drain(pipe, err.clone())),
     ];
-    let (status, grace) = if let Some(status) = tree.wait_within(limit) {
+    let (waited, grace) = if let Some(status) = tree.wait_within(limit) {
         (Some(status), Duration::from_secs(30))
     } else {
         tree.kill();
@@ -859,7 +864,7 @@ pub fn run_command(command: &mut Command, limit: Duration) -> IoResult<Run> {
     }
     let stdout = captured_text(&out);
     let stderr = captured_text(&err);
-    let Some(status) = status else {
+    let Some(status) = waited else {
         return Err(Error::new(
             ErrorKind::TimedOut,
             format!(
@@ -1249,7 +1254,6 @@ mod tests {
     use std::fs;
     use std::fs::File;
     use std::io::ErrorKind;
-    use std::io::Write as _;
     use std::panic;
     use std::process::Command;
     use std::sync::mpsc;
@@ -1273,12 +1277,12 @@ mod tests {
         )
         .expect("probe runs");
         assert!(child.status.success(), "{}", child.combined());
-        let own = own.to_string_lossy().into_owned();
+        let own_text = own.to_string_lossy().into_owned();
         let lines: Vec<&str> = child.stdout.lines().collect();
-        if Path::new(&own).is_dir() {
-            assert_eq!(lines, ["<unset>", own.as_str()]);
+        if Path::new(&own_text).is_dir() {
+            assert_eq!(lines, ["<unset>", own_text.as_str()]);
         } else {
-            assert_eq!(lines, [own.as_str(), "<unset>"]);
+            assert_eq!(lines, [own_text.as_str(), "<unset>"]);
         }
         for name in ["RUNFILES_MANIFEST_FILE", "RUNFILES_DIR", "TEST_SRCDIR"] {
             if let Ok(parent) = env::var(name) {
@@ -1400,8 +1404,8 @@ mod tests {
             return;
         }
         let dir = scratch("dx-testing-tree-");
-        let _unused = write(dir.path(), "tree/_main/pkg/tool.txt", "tool\n");
-        let _unused = write(dir.path(), "tree/dep+/data.txt", "external\n");
+        let _unused1 = write(dir.path(), "tree/_main/pkg/tool.txt", "tool\n");
+        let _unused2 = write(dir.path(), "tree/dep+/data.txt", "external\n");
         in_child(
             "tests::a_tree_resolves_files_directories_and_external_repositories",
             dir.path(),
@@ -1615,7 +1619,7 @@ mod tests {
 
     fn in_child(name: &str, dir: &Path, envs: &[(&str, &Path)]) {
         let mut command = Command::new(env::current_exe().expect("test binary"));
-        let _unused = command
+        let _unused1 = command
             .args([name, "--exact", "--test-threads=1"])
             .env("DX_TESTING_CHILD", dir);
         for key in [
@@ -1624,10 +1628,10 @@ mod tests {
             "TEST_SRCDIR",
             "BUILD_WORKSPACE_DIRECTORY",
         ] {
-            let _unused = command.env_remove(key);
+            let _unused2 = command.env_remove(key);
         }
         for (key, value) in envs {
-            let _unused = command.env(key, value);
+            let _unused3 = command.env(key, value);
         }
         let output = command.output().expect("spawn child");
         let stdout = String::from_utf8_lossy(&output.stdout);

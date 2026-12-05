@@ -90,7 +90,7 @@ fn tools_dx(workspace: &Path, env: &[(&str, &Path)]) -> std::process::Output {
         .env_remove("DX_CACHE_DIR")
         .env_remove("XDG_CACHE_HOME")
         .env("HOME", "/nonexistent-home");
-    for (name, value) in env {
+    for &(name, value) in env {
         command.env(name, value);
     }
     command.output().expect("run tools/dx")
@@ -124,8 +124,8 @@ fn tools_dx_runs_a_binary_the_shim_downloaded() {
     let xdg_dest = dx_shim::protocol::bin_dir(&xdg.path().join("dx"), VERSION);
     std::fs::create_dir_all(&xdg_dest).expect("mkdir");
     std::fs::copy(&dest, xdg_dest.join(dest.file_name().expect("name"))).expect("copy");
-    let output = tools_dx(ws.path(), &[("XDG_CACHE_HOME", xdg.path())]);
-    assert!(String::from_utf8_lossy(&output.stdout).ends_with("arg=[hello]\n"));
+    let xdg_output = tools_dx(ws.path(), &[("XDG_CACHE_HOME", xdg.path())]);
+    assert!(String::from_utf8_lossy(&xdg_output.stdout).ends_with("arg=[hello]\n"));
 }
 
 #[test]

@@ -79,12 +79,12 @@ fn format_errors(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, Parse
             ));
         };
         let file = known_native(TOOL, files, path)?;
-        let (message, row, column) = split_location(message);
+        let (text, row, column) = split_location(message);
         findings.push(finding(
             TOOL,
             file,
             String::new(),
-            message.to_owned(),
+            text.to_owned(),
             ToolSeverity::Error,
             TextPosition { line: row, column },
             ColumnEncoding::Scalars,
@@ -161,7 +161,7 @@ fn eval_error(stderr: &str, known: &[&str]) -> Result<FileFinding, ParseError> {
     if message.is_empty() {
         return Err(ParseError::shape(TOOL, "Pkl Error block without a message"));
     }
-    let Some((before, [frame, ..])) = lines
+    let Some((before, &[frame, ..])) = lines
         .iter()
         .position(|line| line.starts_with("at "))
         .and_then(|at| lines.split_at_checked(at))
@@ -192,12 +192,12 @@ fn eval_error(stderr: &str, known: &[&str]) -> Result<FileFinding, ParseError> {
 fn frame_location(frame: &str) -> Option<(String, u64)> {
     let inner = frame.strip_suffix(')')?.rsplit_once(" (")?.1;
     let (uri, row) = inner.rsplit_once(", line ")?;
-    let path = percent_decode(uri.strip_prefix("file://")?)?;
-    let path = match path.strip_prefix('/') {
+    let decoded = percent_decode(uri.strip_prefix("file://")?)?;
+    let path = match decoded.strip_prefix('/') {
         Some(rest) if matches!(rest.as_bytes(), [drive, b':', _, ..] if drive.is_ascii_alphabetic()) => {
             rest.to_owned()
         }
-        _ => path,
+        _ => decoded,
     };
     if !path.starts_with('/') && path.as_bytes().get(1).is_none_or(|c| *c != b':') {
         return None;
@@ -223,7 +223,7 @@ fn percent_decode(text: &str) -> Option<String> {
 }
 
 fn frame_column(before: &[&str]) -> u64 {
-    let [.., snippet, carets] = before else {
+    let &[.., snippet, carets] = before else {
         return 1;
     };
     let Some(gutter) = snippet.find("| ").map(|at| at + 2) else {

@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use core::iter;
@@ -22,12 +22,10 @@ pub struct CdxLicense {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CdxLicenseChoice {
-    /// License.
-    /// License.
-    License { license: CdxLicense },
-    /// Expression.
     /// Expression.
     Expression { expression: String },
+    /// License.
+    License { license: CdxLicense },
 }
 
 /// `CdxComponent`.
@@ -111,33 +109,6 @@ pub struct CycloneDxDocument {
 }
 
 impl CycloneDxDocument {
-    /// New.
-    #[must_use]
-    #[inline]
-    pub fn new(root_name: &str, timestamp: &str, tool: &str) -> Self {
-        Self {
-            bom_format: BOM_FORMAT.to_owned(),
-            spec_version: SPEC_VERSION.to_owned(),
-            version: 1,
-            metadata: CdxMetadata {
-                timestamp: timestamp.to_owned(),
-                tools: CdxTools {
-                    components: vec![CdxTool {
-                        kind: "application".to_owned(),
-                        name: tool.to_owned(),
-                    }],
-                },
-                component: CdxComponent {
-                    kind: "application".to_owned(),
-                    bom_ref: ROOT_REF.to_owned(),
-                    name: root_name.to_owned(),
-                    ..CdxComponent::default()
-                },
-            },
-            ..Self::default()
-        }
-    }
-
     /// Add library.
     #[inline]
     pub fn add_library(&mut self, component: CdxComponent) {
@@ -168,6 +139,33 @@ impl CycloneDxDocument {
         });
         self.components.push(component);
     }
+
+    /// New.
+    #[must_use]
+    #[inline]
+    pub fn new(root_name: &str, timestamp: &str, tool: &str) -> Self {
+        Self {
+            bom_format: BOM_FORMAT.to_owned(),
+            spec_version: SPEC_VERSION.to_owned(),
+            version: 1,
+            metadata: CdxMetadata {
+                timestamp: timestamp.to_owned(),
+                tools: CdxTools {
+                    components: vec![CdxTool {
+                        kind: "application".to_owned(),
+                        name: tool.to_owned(),
+                    }],
+                },
+                component: CdxComponent {
+                    kind: "application".to_owned(),
+                    bom_ref: ROOT_REF.to_owned(),
+                    name: root_name.to_owned(),
+                    ..CdxComponent::default()
+                },
+            },
+            ..Self::default()
+        }
+    }
 }
 
 /// ROOT REF.
@@ -177,23 +175,20 @@ pub const ROOT_REF: &str = "root";
 #[must_use]
 #[inline]
 pub fn license_choices(expression: &str) -> Vec<CdxLicenseChoice> {
-    let expression = expression.trim();
-    if crate::license_error("license", expression).is_some()
-        || matches!(
-            expression,
-            "" | crate::NOASSERTION | crate::NONE | "UNKNOWN"
-        )
+    let trimmed = expression.trim();
+    if crate::license_error("license", trimmed).is_some()
+        || matches!(trimmed, "" | crate::NOASSERTION | crate::NONE | "UNKNOWN")
     {
         return Vec::new();
     }
-    match spdx::license_id(expression) {
+    match spdx::license_id(trimmed) {
         Some(id) if SCHEMA_LICENSE_IDS.contains(id.name) => vec![CdxLicenseChoice::License {
             license: CdxLicense {
                 id: id.name.to_owned(),
             },
         }],
         _ => vec![CdxLicenseChoice::Expression {
-            expression: expression.to_owned(),
+            expression: trimmed.to_owned(),
         }],
     }
 }

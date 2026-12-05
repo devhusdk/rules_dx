@@ -80,6 +80,7 @@ where
 }
 
 /// Early output flag.
+#[must_use]
 #[inline]
 pub fn early_output_flag<S>(args: &[S]) -> Option<String>
 where
@@ -137,6 +138,7 @@ fn resolve_output_name(
 }
 
 /// Json output intent.
+#[must_use]
 #[inline]
 pub fn json_output_intent<S>(
     args: &[S],

@@ -19,25 +19,25 @@ mod tests {
         AffectedPlan {
             base: "1a2b3c4d5e6f7890".to_owned(),
             changed_files: vec!["core/quality/fixtures.bzl".to_owned()],
+            coverage_tests: None,
+            fallback: None,
+            format: Vec::new(),
+            generate: Vec::new(),
+            graph: None,
+            lint: Vec::new(),
             targets: Vec::new(),
             tests: Vec::new(),
-            coverage_tests: None,
-            generate: Vec::new(),
-            format: Vec::new(),
-            lint: Vec::new(),
             typecheck: Vec::new(),
+            unscoped: false,
+            whole_repo: false,
             widened: entries
                 .iter()
-                .map(|(scope, reason)| WidenedScope {
-                    scope: (*scope).to_owned(),
-                    reason: (*reason).to_owned(),
+                .map(|&(scope, reason)| WidenedScope {
+                    scope: scope.to_owned(),
+                    reason: reason.to_owned(),
                     repos: Vec::new(),
                 })
                 .collect(),
-            whole_repo: false,
-            fallback: None,
-            unscoped: false,
-            graph: None,
         }
     }
 
@@ -121,8 +121,8 @@ mod tests {
                     .output()?;
                 return Ok(QueryResult {
                     code: out.status.code(),
-                    stdout: out.stdout,
                     stderr: out.stderr,
+                    stdout: out.stdout,
                 });
             }
             let mut seen = argv.last().cloned().unwrap_or_default();
@@ -136,8 +136,8 @@ mod tests {
             let answer = self.bazel.borrow_mut().remove(0);
             Ok(QueryResult {
                 code: Some(0),
-                stdout: answer.into_bytes(),
                 stderr: Vec::new(),
+                stdout: answer.into_bytes(),
             })
         }
     }
@@ -418,7 +418,7 @@ mod tests {
             (&["license", "--affected", "--output=json"], "default"),
             (&["check", "--affected", "--output=json"], "check"),
         ];
-        let mut covered: Vec<String> = cases.iter().map(|(w, _)| w[0].to_owned()).collect();
+        let mut covered: Vec<String> = cases.iter().map(|&(words, _)| words[0].to_owned()).collect();
         covered.sort();
         covered.dedup();
         let mut every: Vec<String> = Command::value_variants()
@@ -1031,9 +1031,17 @@ mod tests {
         assert_eq!(plan_10.targets, ["//a:a", "//b:b", "//c:c"]);
     }
 
-    #[test]
-    fn quality_scopes_skip_rules_that_cannot_report_while_tests_keep_them() {
-        let graph = rules_graph(&[
+    struct Case<'input> {
+        changed: &'input str,
+        format: &'input [&'input str],
+        lint: &'input [&'input str],
+        scope: LintScope,
+        tests: &'input [&'input str],
+        typecheck: &'input [&'input str],
+    }
+
+    fn quality_graph() -> String {
+        rules_graph(&[
             json!({"name": "//lib:shared", "ruleClass": "rust_library", "ruleInput": ["//a:a.txt"]}),
             json!({"name": "//lib:shared_test", "ruleClass": "rust_test", "ruleInput": ["//lib:shared"],
                 "attribute": [{"name": "crate", "stringValue": "//lib:shared"}]}),
@@ -1048,7 +1056,12 @@ mod tests {
             json!({"name": "//app:stamp", "ruleClass": "genrule", "ruleInput": ["//app:srcs"]}),
             json!({"name": "//app:stamp_test", "ruleClass": "sh_test", "ruleInput": ["//app:stamp"]}),
             json!({"name": "//app:suite", "ruleClass": "test_suite", "ruleInput": ["//app:leaf_test"]}),
-        ]);
+        ])
+    }
+
+    #[test]
+    fn quality_scopes_skip_rules_that_cannot_report_while_tests_keep_them() {
+        let graph = quality_graph();
         let leaf_format = ["//app:leaf", "//app:leaf_test", "//app:stamp_test"];
         let leaf_closure = [
             "//app:bin",
@@ -1073,46 +1086,38 @@ mod tests {
         ];
         let leaf_tests = ["//app:leaf_test", "//app:stamp_test"];
         let shared_tests = ["//app:leaf_test", "//app:stamp_test", "//lib:shared_test"];
-        struct Case<'input> {
-            changed: &'input str,
-            scope: LintScope,
-            format: &'input [&'input str],
-            lint: &'input [&'input str],
-            typecheck: &'input [&'input str],
-            tests: &'input [&'input str],
-        }
         let cases = [
             Case {
                 changed: "a/b.txt",
-                scope: LintScope::DirectUsers,
                 format: &leaf_format,
                 lint: &leaf_closure,
-                typecheck: &leaf_closure,
+                scope: LintScope::DirectUsers,
                 tests: &leaf_tests,
+                typecheck: &leaf_closure,
             },
             Case {
                 changed: "a/b.txt",
-                scope: LintScope::Dependents,
                 format: &leaf_format,
                 lint: &leaf_closure,
-                typecheck: &leaf_closure,
+                scope: LintScope::Dependents,
                 tests: &leaf_tests,
+                typecheck: &leaf_closure,
             },
             Case {
                 changed: "a/a.txt",
-                scope: LintScope::DirectUsers,
                 format: &shared_format,
                 lint: &shared_direct,
-                typecheck: &shared_closure,
+                scope: LintScope::DirectUsers,
                 tests: &shared_tests,
+                typecheck: &shared_closure,
             },
             Case {
                 changed: "a/a.txt",
-                scope: LintScope::Dependents,
                 format: &shared_format,
                 lint: &shared_closure,
-                typecheck: &shared_closure,
+                scope: LintScope::Dependents,
                 tests: &shared_tests,
+                typecheck: &shared_closure,
             },
         ];
         for Case {
@@ -1372,18 +1377,18 @@ mod tests {
         let plan = AffectedPlan {
             base: base.to_owned(),
             changed_files: Vec::new(),
+            coverage_tests: None,
+            fallback: None,
+            format: Vec::new(),
+            generate: Vec::new(),
+            graph: None,
+            lint: Vec::new(),
             targets: Vec::new(),
             tests: Vec::new(),
-            coverage_tests: None,
-            generate: Vec::new(),
-            format: Vec::new(),
-            lint: Vec::new(),
             typecheck: Vec::new(),
-            widened: Vec::new(),
-            whole_repo: false,
-            fallback: None,
             unscoped: false,
-            graph: None,
+            whole_repo: false,
+            widened: Vec::new(),
         };
         assert!(
             plan.summary()
@@ -1541,18 +1546,18 @@ mod tests {
         let mut plan = AffectedPlan {
             base: "b".to_owned(),
             changed_files: labels(&["svc/a.rs", "web/b.ts"]),
+            coverage_tests: None,
+            fallback: None,
+            format: labels(&["//svc/api:lib", "//web:app"]),
+            generate: labels(&["//svc/api:all", "//web:all", "//..."]),
+            graph: None,
+            lint: labels(&["//svc/api:lib", "//svc/api:test", "//web:app"]),
             targets: labels(&["//svc/api:lib", "//svc:bin", "//web:app"]),
             tests: labels(&["//svc/api:test", "//web:test"]),
-            coverage_tests: None,
-            generate: labels(&["//svc/api:all", "//web:all", "//..."]),
-            format: labels(&["//svc/api:lib", "//web:app"]),
-            lint: labels(&["//svc/api:lib", "//svc/api:test", "//web:app"]),
             typecheck: labels(&["//svc/api:lib", "//svc:bin", "//web:app"]),
-            widened: Vec::new(),
-            whole_repo: false,
-            fallback: None,
             unscoped: false,
-            graph: None,
+            whole_repo: false,
+            widened: Vec::new(),
         };
         narrow_to_scope(&mut plan, &labels(&["//svc/api/...", "//svc:bin"]));
         assert_eq!(plan.targets, labels(&["//svc/api:lib", "//svc:bin"]));
@@ -1678,18 +1683,18 @@ const BUILD_FILE_NAMES: [&str; 2] = ["BUILD.bazel", "BUILD"];
 pub(crate) struct AffectedPlan {
     pub base: String,
     pub changed_files: Vec<String>,
+    pub coverage_tests: Option<Vec<String>>,
+    pub fallback: Option<String>,
+    pub format: Vec<String>,
+    pub generate: Vec<String>,
+    pub graph: Option<RuleGraph>,
+    pub lint: Vec<String>,
     pub targets: Vec<String>,
     pub tests: Vec<String>,
-    pub coverage_tests: Option<Vec<String>>,
-    pub generate: Vec<String>,
-    pub format: Vec<String>,
-    pub lint: Vec<String>,
     pub typecheck: Vec<String>,
-    pub widened: Vec<WidenedScope>,
-    pub whole_repo: bool,
-    pub fallback: Option<String>,
     pub unscoped: bool,
-    pub graph: Option<RuleGraph>,
+    pub whole_repo: bool,
+    pub widened: Vec<WidenedScope>,
 }
 
 impl AffectedPlan {
@@ -1718,7 +1723,7 @@ impl AffectedPlan {
         });
         if command == Command::Check {
             set_field(&mut value, "tests", json!(self.tests));
-            if let Some(coverage_tests) = &self.coverage_tests {
+            if let Some(coverage_tests) = self.coverage_tests.as_ref() {
                 set_field(&mut value, "coverage_tests", json!(coverage_tests));
             }
         }
@@ -1763,24 +1768,33 @@ impl AffectedPlan {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LintScope {
-    DirectUsers,
     Dependents,
+    DirectUsers,
 }
 
 struct InjectAffected<'a> {
-    inner: &'a mut dyn Write,
     affected: Value,
-    first: Vec<u8>,
     done: bool,
+    first: Vec<u8>,
+    inner: &'a mut dyn Write,
 }
 
 impl<'a> InjectAffected<'a> {
+    fn finish(&mut self) -> io::Result<()> {
+        if !self.done && !self.first.is_empty() {
+            self.done = true;
+            let pending = mem::take(&mut self.first);
+            self.inner.write_all(&pending)?;
+        }
+        Ok(())
+    }
+
     fn new(inner: &'a mut dyn Write, affected: Value) -> Self {
         InjectAffected {
-            inner,
             affected,
-            first: Vec::new(),
             done: false,
+            first: Vec::new(),
+            inner,
         }
     }
 
@@ -1794,18 +1808,13 @@ impl<'a> InjectAffected<'a> {
         drop(event.insert("affected".to_owned(), self.affected.clone()));
         serde_json::to_vec(&Value::Object(event)).unwrap_or_else(|_| line.to_vec())
     }
-
-    fn finish(&mut self) -> io::Result<()> {
-        if !self.done && !self.first.is_empty() {
-            self.done = true;
-            let pending = mem::take(&mut self.first);
-            self.inner.write_all(&pending)?;
-        }
-        Ok(())
-    }
 }
 
 impl Write for InjectAffected<'_> {
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         if self.done {
             return self.inner.write(buf);
@@ -1833,9 +1842,6 @@ impl Write for InjectAffected<'_> {
         }
     }
 
-    fn flush(&mut self) -> io::Result<()> {
-        self.inner.flush()
-    }
 }
 
 fn short_base(base: &str) -> String {
@@ -1971,7 +1977,7 @@ pub(crate) fn plan(
     let mut changed_files: Vec<String> = overrides.clone();
     for change in &changes_2 {
         changed_files.push(change.path.clone());
-        if let Some(from) = &change.from {
+        if let Some(from) = change.from.as_ref() {
             changed_files.push(from.clone());
         }
     }
@@ -1980,18 +1986,18 @@ pub(crate) fn plan(
     let mut plan = AffectedPlan {
         base,
         changed_files,
+        coverage_tests: None,
+        fallback: None,
+        format: Vec::new(),
+        generate: Vec::new(),
+        graph: None,
+        lint: Vec::new(),
         targets: Vec::new(),
         tests: Vec::new(),
-        coverage_tests: None,
-        generate: Vec::new(),
-        format: Vec::new(),
-        lint: Vec::new(),
         typecheck: Vec::new(),
-        widened: Vec::new(),
-        whole_repo: false,
-        fallback: None,
         unscoped: false,
-        graph: None,
+        whole_repo: false,
+        widened: Vec::new(),
     };
     if changes_2.is_empty() && overrides.is_empty() {
         return Ok(plan);
@@ -2017,32 +2023,14 @@ pub(crate) fn plan(
             Some((git.as_path(), plan.base.as_str())),
         )?
     };
-    for path in &overrides {
-        selection.widened.push(WidenedScope {
-            scope: "//...".to_owned(),
-            reason: format!("local_path_override {path}"),
-            repos: Vec::new(),
-        });
-    }
-    if !overrides.is_empty() {
-        selection.targets = vec!["//...".to_owned()];
-    }
+    widen_overrides(&mut selection, &overrides);
     let aspects_widen = runs_aspects(command) && !selection.aspect_widened.is_empty();
     if aspects_widen {
         selection.widened.append(&mut selection.aspect_widened);
     }
     plan.widened.clone_from(&selection.widened);
     if command != Command::Deploy && selection.targets.iter().any(|target| target == "//...") {
-        if command == Command::Check {
-            plan.tests = vec!["//...".to_owned()];
-            plan.generate = vec!["//...".to_owned()];
-            plan.format = vec!["//...".to_owned()];
-            plan.lint = vec!["//...".to_owned()];
-            plan.typecheck = vec!["//...".to_owned()];
-        }
-        plan.targets = vec!["//...".to_owned()];
-        plan.whole_repo = true;
-        plan.graph = selection.graph.take();
+        whole_repo_plan(&mut plan, command, &mut selection);
         return Ok(plan);
     }
     scope_to_graph(
@@ -2058,6 +2046,32 @@ pub(crate) fn plan(
         widen_aspect_scopes(&mut plan, command);
     }
     Ok(plan)
+}
+
+fn widen_overrides(selection: &mut AffectedSelection, overrides: &[String]) {
+    for path in overrides {
+        selection.widened.push(WidenedScope {
+            scope: "//...".to_owned(),
+            reason: format!("local_path_override {path}"),
+            repos: Vec::new(),
+        });
+    }
+    if !overrides.is_empty() {
+        selection.targets = vec!["//...".to_owned()];
+    }
+}
+
+fn whole_repo_plan(plan: &mut AffectedPlan, command: Command, selection: &mut AffectedSelection) {
+    if command == Command::Check {
+        plan.tests = vec!["//...".to_owned()];
+        plan.generate = vec!["//...".to_owned()];
+        plan.format = vec!["//...".to_owned()];
+        plan.lint = vec!["//...".to_owned()];
+        plan.typecheck = vec!["//...".to_owned()];
+    }
+    plan.targets = vec!["//...".to_owned()];
+    plan.whole_repo = true;
+    plan.graph = selection.graph.take();
 }
 
 fn runs_aspects(command: Command) -> bool {
@@ -2172,7 +2186,7 @@ fn finished_empty(
     if json {
         let started = command_started(invocation.command.name(), invocation.started_mode()).map(
             |mut started| {
-                if let Value::Object(map) = &mut started {
+                if let Some(map) = started.as_object_mut() {
                     drop(map.insert("affected".to_owned(), plan.json(invocation.command)));
                 }
                 started
@@ -2213,8 +2227,8 @@ fn report(
     err: &mut dyn Write,
 ) -> i32 {
     match failure {
-        PlanError::Git(message) => refusal(output, out, err, message),
-        PlanError::Resolve(error) => resolve_failed(output, out, err, error),
+        &PlanError::Git(ref message) => refusal(output, out, err, message),
+        &PlanError::Resolve(ref error) => resolve_failed(output, out, err, error),
     }
 }
 
@@ -2225,7 +2239,7 @@ fn resolve_plan(
     err: &mut dyn Write,
     text: bool,
 ) -> Result<AffectedPlan, PlanError> {
-    let base = match &invocation.since {
+    let base = match invocation.since.as_deref() {
         Some(rev) => since_base(workspace, query_runner, rev),
         None => affected_base(workspace, query_runner, invocation.base.as_deref()),
     }?;
@@ -2300,7 +2314,7 @@ fn split_tests(
         plan.tests = plain;
         plan.graph = Some(graph);
     }
-    if let Some(graph) = &plan.graph {
+    if let Some(graph) = plan.graph.as_ref() {
         if !graph.admits_any(&plan.tests, filter) {
             plan.tests.clear();
         }
@@ -2338,15 +2352,15 @@ fn narrow_to_scope(plan: &mut AffectedPlan, scope: &[String]) {
 fn scope_handoff(next: &mut Invocation, plan: &AffectedPlan, workspace: &Path) {
     next.targets.clone_from(&plan.targets);
     next.affected_handoff = Some(AffectedHandoff {
-        tests: plan.tests.clone(),
-        coverage_tests: plan.coverage_tests.clone().unwrap_or_default(),
         base: Some(plan.base.clone()),
-        generate: plan.generate.clone(),
+        coverage_tests: plan.coverage_tests.clone().unwrap_or_default(),
         format: plan.format.clone(),
+        generate: plan.generate.clone(),
         lint: plan.lint.clone(),
+        tests: plan.tests.clone(),
         typecheck: plan.typecheck.clone(),
-        writable: Some(writable_paths(workspace, &plan.changed_files)),
         whole_repo_tests: plan.fallback.is_some(),
+        writable: Some(writable_paths(workspace, &plan.changed_files)),
     });
     if plan.whole_repo {
         next.discard_analysis_state();
@@ -2364,9 +2378,9 @@ pub(crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<
             let build = BUILD_FILE_NAMES
                 .iter()
                 .map(|name| path.join(name))
-                .find(|build| workspace.join(build).is_file());
-            if let Some(build) = build {
-                paths.push(build.to_string_lossy().replace('\\', "/"));
+                .find(|candidate| workspace.join(candidate).is_file());
+            if let Some(found) = build {
+                paths.push(found.to_string_lossy().replace('\\', "/"));
                 break;
             }
             dir = path.parent();
@@ -2393,7 +2407,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         proc_root,
         edit_commit_json,
     } = env;
-    let text = !invocation.quiet && matches!(invocation.output, OutputMode::Text { quiet: _ });
+    let text = !invocation.quiet && matches!(invocation.output, OutputMode::Text { .. });
     let plan = match resolve_plan(invocation, workspace, query_runner, err, text) {
         Ok(plan) => plan,
         Err(failure) => return report(&failure, invocation.output, out, err),

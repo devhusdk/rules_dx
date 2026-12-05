@@ -203,15 +203,15 @@ pub fn index_entries(body: &str) -> Result<Vec<IndexEntry>, DxError> {
             continue;
         };
         out.push(IndexEntry {
+            published: entry
+                .get("pubtime")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
             version: version.to_owned(),
             yanked: entry
                 .get("yanked")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
-            published: entry
-                .get("pubtime")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
         });
     }
     Ok(out)
@@ -245,8 +245,8 @@ fn newest(body: &str, prereleases: bool) -> Result<Release, DxError> {
         }
         if best.as_ref().is_none_or(|second| version > second.version) {
             best = Some(Release {
-                version,
                 published: entry.published,
+                version,
             });
         }
     }

@@ -136,8 +136,8 @@ pub fn execute_docs(invocation: &Invocation, env: Env<'_>) -> i32 {
 struct DocsPlan {
     argv: Vec<String>,
     bep: PathBuf,
-    scope_text: String,
     labels: Vec<String>,
+    scope_text: String,
 }
 
 type BuiltSites = Result<Vec<PathBuf>, dx_error::DxError>;
@@ -153,8 +153,8 @@ pub fn execute_docs_with(
     let DocsPlan {
         argv,
         bep,
-        scope_text,
         labels,
+        scope_text,
     } = match plan_docs_build(invocation, &mut env) {
         Ok(planned) => planned,
         Err(exit) => return exit,
@@ -257,8 +257,8 @@ fn plan_docs_build(invocation: &Invocation, env: &mut Env<'_>) -> Result<DocsPla
     Ok(DocsPlan {
         argv: plan.argv,
         bep,
-        scope_text,
         labels,
+        scope_text,
     })
 }
 

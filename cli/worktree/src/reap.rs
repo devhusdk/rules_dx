@@ -54,7 +54,7 @@ pub fn reap_idle(host: &dyn Host, keep: &Keep, target: u64, min_idle: u64) -> Re
                 .then_some((used, server))
         })
         .collect();
-    candidates.sort_by_key(|(used, server)| (*used, server.pid));
+    candidates.sort_by_key(|candidate| (candidate.0, candidate.1.pid));
     let mut reaped = Reaped::default();
     for (_, server) in candidates {
         if reaped.bytes >= target

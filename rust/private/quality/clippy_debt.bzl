@@ -2894,7 +2894,7 @@ CLIPPY_DEBT = {
             "clippy::self_named_module_files": 1,
             "clippy::shadow_reuse": 5,
             "clippy::shadow_unrelated": 2,
-            "clippy::single_char_lifetime_names": 9,
+            "clippy::single_char_lifetime_names": 6,
             "clippy::single_option_map": 1,
             "clippy::unused_self": 1,
             "missing_docs": 34,
@@ -2940,7 +2940,7 @@ CLIPPY_DEBT = {
             "clippy::shadow_reuse": 12,
             "clippy::shadow_unrelated": 54,
             "clippy::similar_names": 1,
-            "clippy::single_char_lifetime_names": 10,
+            "clippy::single_char_lifetime_names": 7,
             "clippy::single_option_map": 1,
             "clippy::std_instead_of_alloc": 1,
             "clippy::unused_self": 1,
@@ -4083,9 +4083,6 @@ CLIPPY_DEBT = {
         "tools/ci/ci_workflow:ci_workflow": {
             "clippy::min_ident_chars": 2,
             "clippy::single_char_lifetime_names": 1,
-        },
-        "tools/ci/e2e_scope:e2e_scope": {
-            "clippy::pub_use": 1,
         },
         "tools/ci/fill_pins:fill_pins": {
             "clippy::absolute_paths": 2,

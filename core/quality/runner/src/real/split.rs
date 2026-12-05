@@ -11,25 +11,6 @@ use quality_exec::schema::{Command, FILE_DIRS, FILES, Fix, Run, SCRATCH, Stage};
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
-/// What a split check row builds its invocation from: `refs` stands for the files of one spawn and `dirs` for their parent directories.
-struct CheckInput<'a> {
-    capability: &'a str,
-    config: Option<&'a Path>,
-    dirs: &'a str,
-    refs: &'a [&'a Path],
-    scratch_root: &'a Path,
-    tool: &'a RealTool,
-}
-
-type CheckInvocation = fn(&CheckInput<'_>) -> Result<Invocation, RunnerError>;
-
-/// One tool the split engine plans; a row without an invocation spawns nothing and its parser reads upstream diagnostics.
-struct SplitCheck {
-    id: &'static str,
-    invocation: Option<CheckInvocation>,
-    per_file_on_failure: fn(&str) -> bool,
-}
-
 const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
         id: "buildifier",
@@ -123,11 +104,23 @@ const SPLIT_CHECKS: &[SplitCheck] = &[
     },
 ];
 
-fn split_check(tool_id: &str, capability: &str) -> Result<&'static SplitCheck, RunnerError> {
-    SPLIT_CHECKS
-        .iter()
-        .find(|check| check.id == tool_id && matches!(capability, "format" | "lint"))
-        .ok_or_else(|| execution(tool_id, format!("{tool_id} has no split plan")))
+/// What a split check row builds its invocation from: `refs` stands for the files of one spawn and `dirs` for their parent directories.
+struct CheckInput<'input> {
+    capability: &'input str,
+    config: Option<&'input Path>,
+    dirs: &'input str,
+    refs: &'input [&'input Path],
+    scratch_root: &'input Path,
+    tool: &'input RealTool,
+}
+
+type CheckInvocation = fn(&CheckInput<'_>) -> Result<Invocation, RunnerError>;
+
+/// One tool the split engine plans; a row without an invocation spawns nothing and its parser reads upstream diagnostics.
+struct SplitCheck {
+    id: &'static str,
+    invocation: Option<CheckInvocation>,
+    per_file_on_failure: fn(&str) -> bool,
 }
 
 /// Answers tool spawns from an exec capture, in the order exec ran them.
@@ -135,23 +128,15 @@ pub(crate) struct Replay {
     runs: VecDeque<Run>,
 }
 
+struct Planned<'plan> {
+    capability: &'plan str,
+    check: &'plan SplitCheck,
+    known: &'plan BTreeSet<String>,
+    runfiles: bool,
+    tool: &'plan RealTool,
+}
+
 impl Replay {
-    pub(crate) fn finish(&self) -> Result<(), RunnerError> {
-        self.runs
-            .iter()
-            .find(|run| !run.optional)
-            .map_or(Ok(()), |run| {
-                Err(RunnerError::ToolOutput {
-                    detail: format!("capture run {:?} was never parsed", run.args),
-                    tool_id: String::new(),
-                })
-            })
-    }
-
-    pub(crate) fn new(runs: Vec<Run>) -> Self {
-        Self { runs: runs.into() }
-    }
-
     /// Splits `files` into the batches exec checked, read from the captured runs still to come, so the parser spawns what exec ran.
     pub(crate) fn batches<'path>(
         &self,
@@ -178,7 +163,7 @@ impl Replay {
                 {
                     break;
                 }
-                taken += 1;
+                taken = taken.saturating_add(1);
             }
             let (batch, tail) = rest
                 .split_at_checked(taken)
@@ -196,6 +181,22 @@ impl Replay {
             batches.push(Vec::new());
         }
         Ok(batches)
+    }
+
+    pub(crate) fn finish(&self) -> Result<(), RunnerError> {
+        self.runs
+            .iter()
+            .find(|run| !run.optional)
+            .map_or(Ok(()), |run| {
+                Err(RunnerError::ToolOutput {
+                    detail: format!("capture run {:?} was never parsed", run.args),
+                    tool_id: String::new(),
+                })
+            })
+    }
+
+    pub(crate) fn new(runs: Vec<Run>) -> Self {
+        Self { runs: runs.into() }
     }
 
     pub(crate) fn next(
@@ -233,6 +234,13 @@ impl Replay {
             format!("capture has no run for {wanted:?}"),
         ))
     }
+}
+
+fn split_check(tool_id: &str, capability: &str) -> Result<&'static SplitCheck, RunnerError> {
+    SPLIT_CHECKS
+        .iter()
+        .find(|check| check.id == tool_id && matches!(capability, "format" | "lint"))
+        .ok_or_else(|| execution(tool_id, format!("{tool_id} has no split plan")))
 }
 
 fn text<'os>(tool_id: &str, value: &'os OsStr) -> Result<&'os str, RunnerError> {
@@ -320,14 +328,6 @@ pub(crate) fn split_stage(
     let built = split_stage_in(backend, &scratch, &planned, files, tool_files);
     cleaned(tool_id, scratch, ())?;
     built
-}
-
-struct Planned<'a> {
-    capability: &'a str,
-    check: &'a SplitCheck,
-    known: &'a BTreeSet<String>,
-    runfiles: bool,
-    tool: &'a RealTool,
 }
 
 fn split_stage_in(

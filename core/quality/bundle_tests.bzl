@@ -64,14 +64,29 @@ def bundle_unit_tests(name):
         ],
     )
 
+def _flag(argv, name):
+    return argv[argv.index(name) + 1] if name in argv else None
+
 def _summary(env):
-    """Lists each quality action as its mnemonic, shard and output basenames."""
+    """Lists each quality action as its mnemonic, shard and result basenames.
+
+    A split shard runs quality_exec to a capture and a DxQualityParse action turns the capture into the result, so the shard and result come from the parse action that reads that capture.
+    """
+    actions = analysistest.target_under_test(env).actions
+    parsed = {}
+    for action in actions:
+        if action.mnemonic == "DxQualityParse":
+            parsed[_flag(action.argv, "--capture")] = (_flag(action.argv, "--shard"), _flag(action.argv, "--output").rsplit("/", 1)[-1])
     rows = []
-    for action in analysistest.target_under_test(env).actions:
+    for action in actions:
         if action.mnemonic.startswith("DxRealQuality"):
-            shard = action.argv[action.argv.index("--shard") + 1]
-            outputs = [f.basename for f in action.outputs.to_list()]
-            rows.append(action.mnemonic + " " + shard + " -> " + ",".join(outputs))
+            outputs = action.outputs.to_list()
+            split = parsed.get(outputs[0].path)
+            if split:
+                shard, result = split
+                rows.append(action.mnemonic + " " + shard + " -> " + result)
+            else:
+                rows.append(action.mnemonic + " " + _flag(action.argv, "--shard") + " -> " + ",".join([f.basename for f in outputs]))
     return sorted(rows)
 
 def _results(env):

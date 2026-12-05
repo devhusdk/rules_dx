@@ -53,7 +53,7 @@ impl Engine<'_> {
         root: &str,
         files: &[String],
     ) -> Result<Vec<Vec<usize>>, ExecError> {
-        let budget = usize::try_from(budget).unwrap_or(usize::MAX);
+        let limit = usize::try_from(budget).unwrap_or(usize::MAX);
         let (head_bytes, head_units) = argv_units(&self.expand(command, root, &[])?);
         let lists_dirs = command.argv.iter().any(|item| item.contains(FILE_DIRS));
         let mut batches: Vec<Vec<usize>> = Vec::new();
@@ -63,8 +63,8 @@ impl Engine<'_> {
         for (index, file) in files.iter().enumerate() {
             let (one_bytes, one_units) = file_units(file, lists_dirs);
             let fits = current.is_empty()
-                || (bytes.saturating_add(one_bytes) <= budget
-                    && units.saturating_add(one_units) <= budget);
+                || (bytes.saturating_add(one_bytes) <= limit
+                    && units.saturating_add(one_units) <= limit);
             if !fits {
                 batches.push(mem::take(&mut current));
                 bytes = head_bytes;

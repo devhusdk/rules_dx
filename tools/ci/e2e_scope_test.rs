@@ -2,7 +2,8 @@
 
 #[cfg(test)]
 mod tests {
-    use e2e_scope::{Expectation, judge, needed};
+    use e2e_scope::expect::{Expectation, judge};
+    use e2e_scope::needed;
 
     fn started(affected: &str) -> String {
         format!(

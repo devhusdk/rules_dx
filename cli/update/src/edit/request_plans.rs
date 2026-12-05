@@ -3,15 +3,16 @@ use crate::discover::cabal;
 use crate::edit::gha;
 use crate::edit::gha::UsesKind;
 use crate::pins;
+use core::iter;
+use core::ops::Range;
 use dx_adopt::lock_hubs::manifest_of;
 use dx_error::DxError;
 use dx_gomod::GoEditError;
+use dx_module_bazel::ModuleError;
 use dx_module_bazel::ModuleFile;
 use dx_module_bazel::Value;
 use dx_module_bazel::identity;
 use dx_semver::Version;
-use std::iter;
-use std::ops::Range;
 use toml_edit::Item;
 
 pub(super) fn plan_bazelversion(
@@ -53,7 +54,6 @@ pub(super) fn plan_module_bazel(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    use dx_module_bazel::ModuleError;
     let new = match version {
         WidenVersion::Semver(version) => version.to_string(),
         WidenVersion::GitTag(_)
@@ -72,10 +72,9 @@ pub(super) fn plan_module_bazel(
     let module = ModuleFile::parse(content).map_err(module_error(package))?;
     let with_override = match module.set_override_version(package, &new) {
         Ok(edited) => ModuleFile::parse(&edited).map_err(module_error(package))?,
-        Err(
-            ModuleError::OverrideNotFound { name: _ }
-            | ModuleError::OverrideMissingVersion { name: _, line: _ },
-        ) => module,
+        Err(ModuleError::OverrideNotFound { .. } | ModuleError::OverrideMissingVersion { .. }) => {
+            module
+        }
         Err(other) => return Err(module_error(package)(other)),
     };
     with_override
@@ -126,9 +125,9 @@ pub(super) fn plan_oci_pull(
         .map_err(module_error(package))
 }
 
-fn module_error(package: &str) -> impl Fn(dx_module_bazel::ModuleError) -> EditError + '_ {
+fn module_error(package: &str) -> impl Fn(ModuleError) -> EditError + '_ {
     move |error| match error {
-        ModuleError::NotFound { name: _ } => EditError::NotFound {
+        ModuleError::NotFound { .. } => EditError::NotFound {
             manifest: "MODULE.bazel".to_owned(),
             package: package.to_owned(),
         },
@@ -137,30 +136,24 @@ fn module_error(package: &str) -> impl Fn(dx_module_bazel::ModuleError) -> EditE
             package: package.to_owned(),
             count,
         },
-        other @ (ModuleError::Syntax {
-            line: _,
-            message: _,
-        }
-        | ModuleError::StarlarkSyntax {
-            line: _,
-            message: _,
-        }
-        | ModuleError::ComputedName { line: _ }
-        | ModuleError::MissingVersion { name: _, line: _ }
-        | ModuleError::ComputedVersion { name: _, line: _ }
-        | ModuleError::ComputedArtifacts { line: _ }
-        | ModuleError::ComputedCargoHub { line: _ }
-        | ModuleError::ComputedMavenHub { line: _ }
-        | ModuleError::ComputedHub { tag: _, line: _ }
-        | ModuleError::UnsafeString { value: _ }
-        | ModuleError::AlreadyDeclared { name: _ }
-        | ModuleError::NoInsertPoint { reason: _ }
-        | ModuleError::OverrideNotFound { name: _ }
-        | ModuleError::OverrideAmbiguous { name: _, count: _ }
-        | ModuleError::OverrideComputedName { line: _ }
-        | ModuleError::OverrideMissingVersion { name: _, line: _ }
-        | ModuleError::OverrideComputedVersion { name: _, line: _ }
-        | ModuleError::ItemNotListed { call: _, item: _ }) => EditError::UnsupportedManifest {
+        other @ (ModuleError::Syntax { .. }
+        | ModuleError::StarlarkSyntax { .. }
+        | ModuleError::ComputedName { .. }
+        | ModuleError::MissingVersion { .. }
+        | ModuleError::ComputedVersion { .. }
+        | ModuleError::ComputedArtifacts { .. }
+        | ModuleError::ComputedCargoHub { .. }
+        | ModuleError::ComputedMavenHub { .. }
+        | ModuleError::ComputedHub { .. }
+        | ModuleError::UnsafeString { .. }
+        | ModuleError::AlreadyDeclared { .. }
+        | ModuleError::NoInsertPoint { .. }
+        | ModuleError::OverrideNotFound { .. }
+        | ModuleError::OverrideAmbiguous { .. }
+        | ModuleError::OverrideComputedName { .. }
+        | ModuleError::OverrideMissingVersion { .. }
+        | ModuleError::OverrideComputedVersion { .. }
+        | ModuleError::ItemNotListed { .. }) => EditError::UnsupportedManifest {
             manifest: "MODULE.bazel".to_owned(),
             reason: other.to_string(),
         },
@@ -801,7 +794,7 @@ pub(super) fn plan_pubspec(
         reason: reason.to_owned(),
     };
     let mut section = "";
-    let mut offset = 0;
+    let mut offset = 0usize;
     let mut hits = Vec::new();
     for line in content.split_inclusive('\n') {
         let text = line.trim_end_matches(['\n', '\r']);
@@ -849,35 +842,35 @@ pub(super) fn plan_pubspec(
         .saturating_sub(constraint.trim_start().len());
     let body = constraint.trim();
     let (quote, inner) = match body.chars().next() {
-        Some(query @ ('"' | '\'')) => {
-            match body
-                .strip_prefix(query)
-                .and_then(|rest| rest.strip_suffix(query))
-            {
-                Some(inner) => (query.to_string(), inner),
-                None => (String::new(), body),
-            }
-        }
+        Some(query @ ('"' | '\'')) => body
+            .strip_prefix(query)
+            .and_then(|rest| rest.strip_suffix(query))
+            .map_or_else(|| (String::new(), body), |inner| (query.to_string(), inner)),
         _ => (String::new(), body),
     };
-    let replaced = if let Some(plain) = inner.strip_prefix('^') {
-        plain
-            .chars()
-            .next()
-            .filter(char::is_ascii_digit)
-            .map(|_| format!("^{new}"))
-    } else if inner.starts_with(|ch: char| ch.is_ascii_digit()) && !inner.contains(' ') {
-        Some(new.to_string())
-    } else if let Some(range) = inner.strip_prefix(">=") {
-        let upper = range.split_once(' ').map_or("", |(_, upper)| upper);
-        Some(if upper.is_empty() {
-            format!(">={new}")
-        } else {
-            format!(">={new} {upper}")
-        })
-    } else {
-        None
-    };
+    let replaced = inner.strip_prefix('^').map_or_else(
+        || {
+            if inner.starts_with(|ch: char| ch.is_ascii_digit()) && !inner.contains(' ') {
+                Some(new.to_string())
+            } else if let Some(range) = inner.strip_prefix(">=") {
+                let upper = range.split_once(' ').map_or("", |(_, upper)| upper);
+                Some(if upper.is_empty() {
+                    format!(">={new}")
+                } else {
+                    format!(">={new} {upper}")
+                })
+            } else {
+                None
+            }
+        },
+        |plain| {
+            plain
+                .chars()
+                .next()
+                .filter(char::is_ascii_digit)
+                .map(|_| format!("^{new}"))
+        },
+    );
     let Some(replaced) = replaced else {
         return Err(unsupported(
             "the dependency needs a scalar `^x.y.z`, `x.y.z` or `>=x.y.z <a.b.c` constraint",
@@ -1002,11 +995,11 @@ pub(super) fn plan_mix_exs(
         });
     };
     let head = format!("{{:{package},");
-    let mut offset = 0;
+    let mut offset = 0usize;
     let mut hits = Vec::new();
     for line in content.split_inclusive('\n') {
         if !line.trim_start().starts_with('#') {
-            let mut from = 0;
+            let mut from = 0usize;
             while let Some(found) = line.get(from..).and_then(|rest| rest.find(&head)) {
                 hits.push(
                     offset
@@ -1158,11 +1151,12 @@ pub(super) fn plan_maven_module_bazel(
         }
     };
     let module = ModuleFile::parse(content).map_err(module_error(package))?;
-    let artifacts = match install {
-        Some(install) => module.maven_artifacts_of(install),
-        None => module.maven_artifacts(),
-    }
-    .map_err(module_error(package))?;
+    let artifacts = install
+        .map_or_else(
+            || module.maven_artifacts(),
+            |install| module.maven_artifacts_of(install),
+        )
+        .map_err(module_error(package))?;
     let mut selected = Vec::new();
     for literal in artifacts {
         let parts: Vec<&str> = literal.value.split(':').collect();
@@ -1462,10 +1456,8 @@ pub(super) fn plan_github_workflow(
                         )));
                     };
                     let no_pin = || unsupported(format!("{package:?} has no replaceable @SHA pin"));
-                    let renamed = match tag {
-                        Some(tag) => gha::replace_version_comment(content, pin, tag),
-                        None => None,
-                    };
+                    let renamed =
+                        tag.map_or(None, |tag| gha::replace_version_comment(content, pin, tag));
                     let base = renamed.as_deref().unwrap_or(content);
                     let out = gha::replace_pin_reference(base, pin, sha).ok_or_else(no_pin)?;
                     let reparsed = gha::parse_workflow_pins(&out)

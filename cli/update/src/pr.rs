@@ -1,5 +1,5 @@
 use crate::discover::{Candidate, Registry};
-use core::fmt::Write;
+use core::fmt::Write as _;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
@@ -160,7 +160,7 @@ pub fn body(plan: &GroupPlan, numstat: &[(String, u64, u64)]) -> String {
         if let (Some(repo), true) = (cand.repo.as_deref(), item.untagged) {
             write!(text, ": [releases](https://github.com/{repo}/releases)").unwrap_or_default();
         } else if let Some(repo) = cand.repo.as_deref() {
-            let (old, new) = ch
+            let (old, new) = cand
                 .tags
                 .clone()
                 .unwrap_or_else(|| (cand.current.clone(), cand.latest.clone()));
@@ -368,7 +368,7 @@ mod tests {
         let owned = sets(&[cargo, swift.as_str()]);
         assert_eq!(
             lock_numstat(text, &owned),
-            vec![(cargo.to_owned(), 4, 2), (swift.clone(), 2, 1)]
+            vec![(cargo.to_owned(), 4, 2), (swift, 2, 1)]
         );
         assert_eq!(lock_numstat(text, &[]), Vec::<(String, u64, u64)>::new());
     }

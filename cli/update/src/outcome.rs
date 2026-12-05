@@ -109,7 +109,10 @@ impl UpdateReport {
 pub enum AggregateError {
     #[error("update set {set:?} has no reported result; refusing to guess")]
     /// The missing result case.
-    MissingResult { set: String },
+    MissingResult {
+        /// The set field.
+        set: String,
+    },
 }
 
 /// Aggregate.
@@ -146,14 +149,11 @@ pub fn aggregate(
     let failed: BTreeSet<String> = reported
         .iter()
         .filter_map(|(set, status)| {
-            if matches!(
+            matches!(
                 *status,
                 ReportedStatus::Unsupported | ReportedStatus::Failed
-            ) {
-                Some(set.clone())
-            } else {
-                None
-            }
+            )
+            .then(|| set.clone())
         })
         .collect();
     for set in &selected_sets {

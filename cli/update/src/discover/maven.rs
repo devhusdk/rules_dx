@@ -5,10 +5,13 @@ use dx_module_bazel::ModuleFile;
 use mvn_version::ComparableVersion;
 use std::collections::BTreeMap;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://repo1.maven.org/maven2";
 
 const PRERELEASE: [&str; 6] = ["snapshot", "alpha", "beta", "rc", "cr", "preview"];
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     module: &ModuleFile,
@@ -119,7 +122,7 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
+    use core::cell::RefCell;
 
     const MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(artifacts = [\"junit:junit:4.12\", \"org.apache.commons:commons-lang3:3.12.0\", \"com.x:fresh:1.0\", \"com.x:gone:1.0\", \"bad:coordinate\", \"g:a:jar:sources:1.0\"])\n";
 
@@ -247,7 +250,7 @@ mod tests {
     fn the_package_filter_limits_lookups() {
         let found = run(&["junit:junit".to_owned()]);
         assert_eq!(found.candidates.len(), 1);
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]

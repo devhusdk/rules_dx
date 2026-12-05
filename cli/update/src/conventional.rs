@@ -124,10 +124,9 @@ fn parse_commit(hash: &str, subject: &str, body: &str) -> Commit {
 
 fn parse_subject(subject: &str) -> Option<(Kind, Option<String>, bool, &str)> {
     let (prefix, rest) = subject.split_once(": ")?;
-    let (head, bang) = match prefix.strip_suffix('!') {
-        Some(stripped) => (stripped, true),
-        None => (prefix, false),
-    };
+    let (head, bang) = prefix
+        .strip_suffix('!')
+        .map_or((prefix, false), |stripped| (stripped, true));
     let (word, scope) = match head.split_once('(') {
         Some((name, raw_scope)) => {
             let inner = raw_scope.strip_suffix(')')?;

@@ -1,11 +1,14 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, release_cmp, wanted};
+use core::cmp::Ordering;
 use serde_json::Value;
-use std::cmp::Ordering;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://code.dlang.org";
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     selections: &[String],
@@ -63,7 +66,7 @@ pub fn outdated(
 }
 
 fn pinned(text: &str) -> Result<Vec<(String, String)>, DxError> {
-    let root: serde_json::Value = serde_json::from_str(text)
+    let root: Value = serde_json::from_str(text)
         .map_err(|error| DxError::failure(format!("invalid dub selections file: {error}")))?;
     let versions = root
         .get("versions")
@@ -74,7 +77,7 @@ fn pinned(text: &str) -> Result<Vec<(String, String)>, DxError> {
         .filter_map(|(name, entry)| {
             let version = entry
                 .as_str()
-                .or_else(|| entry.get("version").and_then(serde_json::Value::as_str))?;
+                .or_else(|| entry.get("version").and_then(Value::as_str))?;
             version
                 .starts_with(|ch: char| ch.is_ascii_digit())
                 .then(|| (name.clone(), version.to_owned()))
@@ -124,7 +127,7 @@ mod tests {
             .map(|ch| (ch.package.as_str(), ch.current.as_str(), ch.latest.as_str()))
             .collect();
         assert_eq!(listed, [("semver", "0.8.0", "0.9.1")]);
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
@@ -133,7 +136,7 @@ mod tests {
         let text = [SELECTIONS.to_owned()];
         assert_eq!(
             outdated("dub", &text, &only, false, DEFAULT_BASE, &api).candidates,
-            Vec::<crate::discover::Candidate>::new()
+            Vec::<Candidate>::new()
         );
         let found = outdated("dub", &text, &only, true, DEFAULT_BASE, &api);
         assert!(found.candidates[0].prerelease);

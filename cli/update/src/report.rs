@@ -39,12 +39,12 @@ mod tests {
     fn clean_run_exits_zero() {
         let clean = report(&[("cargo-lock", ReportedStatus::Updated)], false);
         assert_eq!(exit_code(&clean), EXIT_SUCCESS);
-        assert_eq!(exit_code(&clean), 0_i32);
+        assert_eq!(exit_code(&clean), 0i32);
     }
 
     #[test]
     fn empty_selection_exits_zero() {
-        assert_eq!(exit_code(&report(&[], false)), 0_i32);
+        assert_eq!(exit_code(&report(&[], false)), 0i32);
     }
 
     #[test]
@@ -57,7 +57,7 @@ mod tests {
             true,
         );
         assert_eq!(exit_code(&failed), EXIT_FAILURE);
-        assert_eq!(exit_code(&failed), 1_i32);
+        assert_eq!(exit_code(&failed), 1i32);
     }
 
     #[test]
@@ -69,12 +69,12 @@ mod tests {
             ],
             true,
         );
-        assert_eq!(exit_code(&failed), 1_i32);
+        assert_eq!(exit_code(&failed), 1i32);
     }
 
     #[test]
     fn verdict_follows_overall_flag_not_blocked_presence() {
         let blocked_only = report(&[("app-set", ReportedStatus::Blocked)], false);
-        assert_eq!(exit_code(&blocked_only), 0_i32);
+        assert_eq!(exit_code(&blocked_only), 0i32);
     }
 }

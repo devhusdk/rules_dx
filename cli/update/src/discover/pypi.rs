@@ -1,15 +1,18 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
+use core::str::FromStr as _;
 use dx_ecosystems::pep503_name;
 use pep440_rs::{Version, VersionSpecifiers};
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::str::FromStr;
 use toml_edit::{DocumentMut, Item};
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://pypi.org/pypi";
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     manifests: &[String],
@@ -92,6 +95,8 @@ pub fn outdated(
     found
 }
 
+/// Latest stable.
+#[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     let body = fetch.get(&format!("{base}/{name}/json"))?;
     newest(&body, false).map(|(version, _)| version.to_string())
@@ -127,7 +132,7 @@ fn split(requirement: &str) -> Option<(String, String)> {
 }
 
 fn repo(body: &str) -> Option<String> {
-    let doc: serde_json::Value = serde_json::from_str(body).ok()?;
+    let doc: Value = serde_json::from_str(body).ok()?;
     let urls = doc.get("info")?.get("project_urls")?.as_object()?;
     let mut keys: Vec<_> = urls.keys().collect();
     keys.sort_by_key(|key| {
@@ -142,8 +147,10 @@ fn repo(body: &str) -> Option<String> {
         .find_map(super::github_repo)
 }
 
+/// Yanked releases.
+#[inline]
 pub fn yanked_releases(body: &str) -> Result<Vec<String>, DxError> {
-    let doc: serde_json::Value =
+    let doc: Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let releases = doc
         .get("releases")
@@ -159,12 +166,12 @@ pub fn yanked_releases(body: &str) -> Result<Vec<String>, DxError> {
         .collect())
 }
 
-fn is_yanked(file: &serde_json::Value) -> bool {
+fn is_yanked(file: &Value) -> bool {
     file.get("yanked").and_then(Value::as_bool).unwrap_or(false)
 }
 
 fn newest(body: &str, prereleases: bool) -> Result<(Version, Option<String>), DxError> {
-    let doc: serde_json::Value =
+    let doc: Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let releases = doc
         .get("releases")
@@ -287,10 +294,7 @@ test = ["grouped<3", { include-group = "dev" }]
         let found = run_with(&["pre".to_owned()], true);
         assert_eq!(found.candidates[0].latest, "2.0rc1");
         assert!(found.candidates[0].prerelease);
-        assert_eq!(
-            run(&["pre".to_owned()]).candidates,
-            Vec::<crate::discover::Candidate>::new()
-        );
+        assert_eq!(run(&["pre".to_owned()]).candidates, Vec::<Candidate>::new());
     }
 
     #[test]
@@ -355,7 +359,7 @@ test = ["grouped<3", { include-group = "dev" }]
     fn the_package_filter_limits_lookups() {
         let found = run(&["old-pkg".to_owned()]);
         assert_eq!(found.candidates.len(), 1);
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]

@@ -198,28 +198,52 @@ impl StagedRun {
 pub enum BackendError {
     #[error("{detail}")]
     /// The hubs case.
-    Hubs { detail: String },
+    Hubs {
+        /// The detail field.
+        detail: String,
+    },
     #[error("unsupported selective update for {set}: {reason}")]
     /// The unsupported case.
-    Unsupported { set: String, reason: &'static str },
+    Unsupported {
+        /// The set field.
+        set: String,
+        /// The reason field.
+        reason: &'static str,
+    },
     #[error(
         "offline_required: cannot update {set} without network (re-run without --offline once connected)"
     )]
     /// The offline required case.
-    OfflineRequired { set: String },
+    OfflineRequired {
+        /// The set field.
+        set: String,
+    },
     #[error(
         "frozen_locked: cannot change {set} resolution while frozen (re-run without --frozen to allow resolver changes)"
     )]
     /// The frozen locked case.
-    FrozenLocked { set: String },
+    FrozenLocked {
+        /// The set field.
+        set: String,
+    },
     #[error("invalid_path: cannot update {set}: {path} is not valid UTF-8")]
     /// The non utf8 path case.
-    NonUtf8Path { set: String, path: String },
+    NonUtf8Path {
+        /// The set field.
+        set: String,
+        /// The path field.
+        path: String,
+    },
     #[error(
         "no_cache_dir: cannot run {tool} for {set}: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory"
     )]
     /// The no cache dir case.
-    NoCacheDir { set: String, tool: &'static str },
+    NoCacheDir {
+        /// The set field.
+        set: String,
+        /// The tool field.
+        tool: &'static str,
+    },
     #[error("backend_unavailable: cannot run {tool} for {set}: set {var} to the absolute path of {what}; PATH is never searched{}", resolution_suffix(.detail))]
     /// The backend unavailable case.
     BackendUnavailable {
@@ -249,19 +273,13 @@ impl BackendError {
     #[inline]
     pub fn code(&self) -> &'static str {
         match self {
-            Self::Unsupported { set: _, reason: _ } => "unsupported",
-            Self::OfflineRequired { set: _ } => "offline_required",
-            Self::FrozenLocked { set: _ } => "frozen_locked",
-            Self::NonUtf8Path { set: _, path: _ } => "invalid_path",
-            Self::BackendUnavailable {
-                set: _,
-                tool: _,
-                var: _,
-                what: _,
-                detail: _,
-            } => "backend_unavailable",
-            Self::NoCacheDir { set: _, tool: _ } => "no_cache_dir",
-            Self::Hubs { detail: _ } => "setup_hubs",
+            Self::Unsupported { .. } => "unsupported",
+            Self::OfflineRequired { .. } => "offline_required",
+            Self::FrozenLocked { .. } => "frozen_locked",
+            Self::NonUtf8Path { .. } => "invalid_path",
+            Self::BackendUnavailable { .. } => "backend_unavailable",
+            Self::NoCacheDir { .. } => "no_cache_dir",
+            Self::Hubs { .. } => "setup_hubs",
         }
     }
 }
@@ -270,19 +288,14 @@ impl From<BackendError> for DxError {
     #[inline]
     fn from(error: BackendError) -> Self {
         match error {
-            BackendError::BackendUnavailable {
-                set: _,
-                tool: _,
-                var: _,
-                what: _,
-                detail: _,
+            BackendError::BackendUnavailable { .. } | BackendError::NoCacheDir { .. } => {
+                Self::infra(error.to_string())
             }
-            | BackendError::NoCacheDir { set: _, tool: _ } => Self::infra(error.to_string()),
-            BackendError::Hubs { detail: _ }
-            | BackendError::Unsupported { set: _, reason: _ }
-            | BackendError::OfflineRequired { set: _ }
-            | BackendError::FrozenLocked { set: _ }
-            | BackendError::NonUtf8Path { set: _, path: _ } => Self::failure(error.to_string()),
+            BackendError::Hubs { .. }
+            | BackendError::Unsupported { .. }
+            | BackendError::OfflineRequired { .. }
+            | BackendError::FrozenLocked { .. }
+            | BackendError::NonUtf8Path { .. } => Self::failure(error.to_string()),
         }
     }
 }
@@ -368,13 +381,15 @@ fn set_dir(workspace: &Path, set: &ResolvedSet) -> Result<String, BackendError> 
         "." => workspace.to_path_buf(),
         dir => workspace.join(dir),
     };
-    match path.to_str() {
-        Some(dir) => Ok(dir.to_owned()),
-        None => Err(BackendError::NonUtf8Path {
-            set: set.name.clone(),
-            path: path.display().to_string(),
-        }),
-    }
+    path.to_str().map_or_else(
+        || {
+            Err(BackendError::NonUtf8Path {
+                set: set.name.clone(),
+                path: path.display().to_string(),
+            })
+        },
+        |dir| Ok(dir.to_owned()),
+    )
 }
 
 fn configured_node_argv(

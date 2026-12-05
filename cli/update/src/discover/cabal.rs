@@ -1,12 +1,13 @@
 use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, semver_cmp};
+use core::ops::Range;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fs;
-use std::ops::Range;
 use std::path::Path;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://hackage.haskell.org";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -15,6 +16,8 @@ pub(crate) struct Depend {
     pub bound: Range<usize>,
 }
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     cabal_files: &[String],
@@ -68,7 +71,7 @@ fn frozen(text: &str) -> Vec<(String, String)> {
 }
 
 fn newest(body: &str) -> Result<String, DxError> {
-    let json: serde_json::Value =
+    let json: Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     json.get("normal-version")
         .and_then(Value::as_array)
@@ -82,7 +85,7 @@ fn newest(body: &str) -> Result<String, DxError> {
 
 pub(crate) fn build_depends(text: &str) -> Vec<Depend> {
     let mut out = Vec::new();
-    let mut offset = 0;
+    let mut offset = 0usize;
     let mut field_indent: Option<usize> = None;
     let mut entry: Option<(usize, usize)> = None;
     let mut finish = |entry: &mut Option<(usize, usize)>| {
@@ -103,7 +106,7 @@ pub(crate) fn build_depends(text: &str) -> Vec<Depend> {
         let continues = field_indent.is_some_and(|field| indent > field)
             || trimmed.is_empty()
             || trimmed.starts_with("--");
-        let mut from = 0;
+        let mut from = 0usize;
         if !continues {
             finish(&mut entry);
             field_indent = None;
@@ -197,6 +200,9 @@ fn parse_entry(text: &str, start: usize, end: usize) -> Option<Depend> {
     })
 }
 
+#[must_use]
+/// Cabal files.
+#[inline]
 pub fn cabal_files(workspace: &Path, projects: &[String]) -> Vec<String> {
     let mut files = Vec::new();
     for project in projects {
@@ -336,7 +342,7 @@ mod tests {
         ] {
             dx_test_scratch::write(root, path, text).unwrap();
         }
-        let projects = [project.to_owned(), nested.clone()];
+        let projects = [project.to_owned(), nested];
         assert_eq!(
             cabal_files(root, &projects),
             vec!["alpha.CABAL", "sub/beta.cabal", "zeta.cabal"]

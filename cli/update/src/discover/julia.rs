@@ -1,11 +1,14 @@
 use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 use toml_edit::Item;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://raw.githubusercontent.com/JuliaRegistries/General/master";
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     projects: &[String],
@@ -41,7 +44,7 @@ fn direct_deps(projects: &[String]) -> Vec<String> {
         let Ok(doc) = text.parse::<toml_edit::DocumentMut>() else {
             continue;
         };
-        if let Some(deps) = doc.get("deps").and_then(toml_edit::Item::as_table_like) {
+        if let Some(deps) = doc.get("deps").and_then(Item::as_table_like) {
             names.extend(deps.iter().map(|(name, _)| name.to_owned()));
         }
     }
@@ -52,7 +55,7 @@ fn locked_versions(manifest: &str) -> Vec<(String, String)> {
     let Ok(doc) = manifest.parse::<toml_edit::DocumentMut>() else {
         return Vec::new();
     };
-    let Some(deps) = doc.get("deps").and_then(toml_edit::Item::as_table_like) else {
+    let Some(deps) = doc.get("deps").and_then(Item::as_table_like) else {
         return Vec::new();
     };
     let mut out = Vec::new();
@@ -61,7 +64,7 @@ fn locked_versions(manifest: &str) -> Vec<(String, String)> {
             continue;
         };
         for entry in entries {
-            if let Some(version) = entry.get("version").and_then(toml_edit::Item::as_str) {
+            if let Some(version) = entry.get("version").and_then(Item::as_str) {
                 out.push((name.to_owned(), strip_build(version)));
             }
         }

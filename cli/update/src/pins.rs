@@ -1,14 +1,10 @@
 use crate::discover::{Candidate, Fetch, Findings, LookupError, github, ruby};
-use core::cell::RefCell;
 use dx_error::DxError;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
-use std::env;
-use std::ffi::OsStr;
 use std::fs;
 use std::path::Component;
 use std::path::Path;
-use std::process;
 
 /// The set constant.
 pub const SET: &str = "pins";
@@ -157,6 +153,7 @@ fn followed_archive(archive: &Value) -> Option<FollowedArchive<'_>> {
 
 /// Split.
 #[inline]
+#[must_use]
 pub fn split(package: &str) -> (&str, Option<&str>) {
     match package.split_once('#') {
         Some((path, archive)) => (path, Some(archive)),
@@ -365,6 +362,10 @@ fn gem_name<'input>(url: &'input str, version: &str) -> Result<&'input str, DxEr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::cell::RefCell;
+    use std::env;
+    use std::ffi::OsStr;
+    use std::process;
 
     const PINS: &str = r#"{
   "cells": {
@@ -590,7 +591,7 @@ mod tests {
     #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn listed_skips_directories_whose_names_are_not_utf8() {
-        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::ffi::OsStrExt as _;
         let root = env::temp_dir().join(format!("dx-pins-bytes-{}", process::id()));
         dx_atomic_fs::discard_dir(&root);
         let odd = root.join(OsStr::from_bytes(b"bad\xff"));
@@ -658,7 +659,7 @@ mod tests {
             .map(|cand| cand.package.as_str())
             .collect();
         assert_eq!(packages, vec!["a/pins.json", "a/pins.json#lib"]);
-        assert!(found.errors.is_empty());
+        assert_eq!(found.errors, [] as [LookupError; 0]);
     }
 
     #[test]

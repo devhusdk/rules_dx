@@ -1,14 +1,17 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
+use core::cmp::Ordering;
 use dx_module_bazel::{ModuleFile, Value, compare_module_versions};
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://bcr.bazel.build";
 
 const SKIPPED_OVERRIDES: [&str; 3] = ["local_path_override", "git_override", "archive_override"];
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     module: &ModuleFile,
@@ -65,6 +68,8 @@ pub fn outdated(
     found
 }
 
+/// Latest stable.
+#[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     newest(
         &fetch.get(&format!("{base}/modules/{name}/metadata.json"))?,
@@ -72,6 +77,8 @@ pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String
     )
 }
 
+/// Newest snapshot.
+#[inline]
 pub fn newest_snapshot(
     module: &ModuleFile,
     base: &str,
@@ -195,7 +202,7 @@ mod tests {
                 tags: None,
             }]
         );
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
@@ -232,7 +239,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [("rules_x", "1.0.0", "1.2.0")]
         );
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
@@ -271,7 +278,7 @@ mod tests {
             DEFAULT_BASE,
             &|_: &str| Err(DxError::failure("HTTP 404")),
         );
-        assert_eq!(found.candidates, Vec::<crate::discover::Candidate>::new());
+        assert_eq!(found.candidates, Vec::<Candidate>::new());
         assert_eq!(found.errors[0].package, "rules_x");
         assert_eq!(found.errors[0].reason, "HTTP 404");
     }

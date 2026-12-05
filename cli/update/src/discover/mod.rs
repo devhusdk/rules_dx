@@ -1,82 +1,135 @@
+use core::cmp::Ordering;
 use dx_error::DxError;
 use dx_semver::Version;
 use std::collections::BTreeMap;
 
+/// Bcr.
 pub mod bcr;
+/// Cabal.
 pub mod cabal;
+/// Cargo.
 pub mod cargo;
+/// Composer.
 pub mod composer;
+/// Containers.
 pub mod containers;
+/// Cpan.
 pub mod cpan;
+/// Dub.
 pub mod dub;
+/// Github.
 pub mod github;
+/// Go.
 pub mod go;
+/// Hex.
 pub mod hex;
+/// Julia.
 pub mod julia;
+/// Luarocks.
 pub mod luarocks;
+/// Maven.
 pub mod maven;
+/// Npm.
 pub mod npm;
+/// Nuget.
 pub mod nuget;
+/// Opam.
 pub mod opam;
+/// Pub dev.
 pub mod pub_dev;
+/// Pypi.
 pub mod pypi;
+/// Ruby.
 pub mod ruby;
+/// Swiftpm.
 pub mod swiftpm;
 
+/// Fetch.
 pub trait Fetch {
+    /// Get.
     fn get(&self, url: &str) -> Result<String, DxError>;
 
+    /// Download sha256.
+    #[inline]
     fn download_sha256(&self, _url: &str) -> Result<String, DxError> {
         Err(DxError::failure("this fetcher cannot download files"))
     }
 
+    /// Digest.
+    #[inline]
     fn digest(&self, _url: &str) -> Result<String, DxError> {
         Err(DxError::failure("this fetcher cannot read image digests"))
     }
 }
 
 impl<F: Fn(&str) -> Result<String, DxError>> Fetch for F {
+    #[inline]
     fn get(&self, url: &str) -> Result<String, DxError> {
         self(url)
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// Candidate.
 pub struct Candidate {
+    /// The set field.
     pub set: String,
+    /// The package field.
     pub package: String,
+    /// The current field.
     pub current: String,
+    /// The latest field.
     pub latest: String,
+    /// The published field.
     pub published: Option<String>,
+    /// The prerelease field.
     pub prerelease: bool,
+    /// The repo field.
     pub repo: Option<String>,
+    /// The tags field.
     pub tags: Option<(String, String)>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// Lookup error.
 pub struct LookupError {
+    /// The set field.
     pub set: String,
+    /// The package field.
     pub package: String,
+    /// The reason field.
     pub reason: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// Overridden.
 pub struct Overridden {
+    /// The set field.
     pub set: String,
+    /// The package field.
     pub package: String,
+    /// The requested field.
     pub requested: String,
+    /// The resolved field.
     pub resolved: String,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
+/// Findings.
 pub struct Findings {
+    /// The candidates field.
     pub candidates: Vec<Candidate>,
+    /// The errors field.
     pub errors: Vec<LookupError>,
+    /// The unknown field.
     pub unknown: Vec<LookupError>,
+    /// The overridden field.
     pub overridden: Vec<Overridden>,
 }
 
 #[must_use]
+/// Github repo.
+#[inline]
 pub fn github_repo(url: &str) -> Option<String> {
     let url = url.trim();
     let path = url
@@ -94,6 +147,8 @@ pub fn github_repo(url: &str) -> Option<String> {
 }
 
 #[must_use]
+/// Wanted.
+#[inline]
 pub fn wanted(only: &[String], package: &str) -> bool {
     only.is_empty() || only.iter().any(|name| name == package)
 }
@@ -155,58 +210,81 @@ pub(crate) fn compare_declared(
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Registry.
 pub enum Registry {
+    /// The Bcr variant.
     Bcr,
+    /// The Hackage variant.
     Hackage,
+    /// The Crates variant.
     Crates,
+    /// The Npm variant.
     Npm,
+    /// The Pypi variant.
     Pypi,
+    /// The Go variant.
     Go,
+    /// The Maven variant.
     Maven,
+    /// The Nuget variant.
     Nuget,
+    /// The Rubygems variant.
     Rubygems,
+    /// The Packagist variant.
     Packagist,
+    /// The Metacpan variant.
     Metacpan,
+    /// The `SwiftUrl` variant.
     SwiftUrl,
+    /// The Opam variant.
     Opam,
+    /// The `PubDev` variant.
     PubDev,
+    /// The `CodeDlang` variant.
     CodeDlang,
+    /// The Hex variant.
     Hex,
+    /// The `JuliaGeneral` variant.
     JuliaGeneral,
+    /// The `LuaRocksOrg` variant.
     LuaRocksOrg,
+    /// The `GitHub` variant.
     GitHub,
+    /// The `BazelReleases` variant.
     BazelReleases,
 }
 
 impl Registry {
     #[must_use]
+    /// Url.
+    #[inline]
     pub fn url(self, package: &str) -> String {
         match self {
-            Registry::Bcr => format!("https://registry.bazel.build/modules/{package}"),
-            Registry::Hackage => format!("https://hackage.haskell.org/package/{package}"),
-            Registry::Crates => format!("https://crates.io/crates/{package}"),
-            Registry::Npm => format!("https://www.npmjs.com/package/{package}"),
-            Registry::Pypi => format!("https://pypi.org/project/{package}"),
-            Registry::Go => format!("https://pkg.go.dev/{package}"),
-            Registry::Maven => match package.split_once(':') {
+            Self::Bcr => format!("https://registry.bazel.build/modules/{package}"),
+            Self::Hackage => format!("https://hackage.haskell.org/package/{package}"),
+            Self::Crates => format!("https://crates.io/crates/{package}"),
+            Self::Npm => format!("https://www.npmjs.com/package/{package}"),
+            Self::Pypi => format!("https://pypi.org/project/{package}"),
+            Self::Go => format!("https://pkg.go.dev/{package}"),
+            Self::Maven => match package.split_once(':') {
                 Some((group, artifact)) => {
                     format!("https://central.sonatype.com/artifact/{group}/{artifact}")
                 }
                 None => format!("https://central.sonatype.com/artifact/{package}"),
             },
-            Registry::Nuget => format!("https://www.nuget.org/packages/{package}"),
-            Registry::Rubygems => format!("https://rubygems.org/gems/{package}"),
-            Registry::Packagist => format!("https://packagist.org/packages/{package}"),
-            Registry::Metacpan => format!("https://metacpan.org/pod/{package}"),
-            Registry::SwiftUrl => format!("https://{package}/tags"),
-            Registry::Opam => format!("https://opam.ocaml.org/packages/{package}"),
-            Registry::PubDev => format!("https://pub.dev/packages/{package}"),
-            Registry::CodeDlang => format!("https://code.dlang.org/packages/{package}"),
-            Registry::Hex => format!("https://hex.pm/packages/{package}"),
-            Registry::JuliaGeneral => format!("https://juliahub.com/ui/Packages/General/{package}"),
-            Registry::LuaRocksOrg => format!("https://luarocks.org/search?q={package}"),
-            Registry::GitHub => format!("https://github.com/{package}/releases"),
-            Registry::BazelReleases => "https://github.com/bazelbuild/bazel/releases".to_owned(),
+            Self::Nuget => format!("https://www.nuget.org/packages/{package}"),
+            Self::Rubygems => format!("https://rubygems.org/gems/{package}"),
+            Self::Packagist => format!("https://packagist.org/packages/{package}"),
+            Self::Metacpan => format!("https://metacpan.org/pod/{package}"),
+            Self::SwiftUrl => format!("https://{package}/tags"),
+            Self::Opam => format!("https://opam.ocaml.org/packages/{package}"),
+            Self::PubDev => format!("https://pub.dev/packages/{package}"),
+            Self::CodeDlang => format!("https://code.dlang.org/packages/{package}"),
+            Self::Hex => format!("https://hex.pm/packages/{package}"),
+            Self::JuliaGeneral => format!("https://juliahub.com/ui/Packages/General/{package}"),
+            Self::LuaRocksOrg => format!("https://luarocks.org/search?q={package}"),
+            Self::GitHub => format!("https://github.com/{package}/releases"),
+            Self::BazelReleases => "https://github.com/bazelbuild/bazel/releases".to_owned(),
         }
     }
 }
@@ -286,8 +364,8 @@ fn suffix_runs(suffix: &str) -> Vec<SuffixRun> {
 mod tests {
     use super::Findings;
     use super::{Latest, Registry, compare_declared, github_repo, release_cmp, semver_cmp};
+    use core::cmp::Ordering;
     use dx_error::DxError;
-    use std::cmp::Ordering;
 
     #[test]
     fn github_repo_reads_the_usual_url_shapes() {

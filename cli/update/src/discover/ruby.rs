@@ -3,11 +3,14 @@ use dx_error::DxError;
 use super::{
     Fetch, Findings, Latest, compare_declared, github_repo, release_cmp, semver_cmp, unquote,
 };
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 use std::collections::BTreeMap;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://rubygems.org";
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     gemfiles: &[String],
@@ -42,6 +45,8 @@ pub fn outdated(
     found
 }
 
+/// Latest stable.
+#[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     let body = fetch.get(&format!("{base}/api/v1/versions/{name}.json"))?;
     newest(&body, false).map(|(version, _, _)| version)

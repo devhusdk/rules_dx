@@ -73,7 +73,7 @@ fn scan_array(
 
 type ArrayEdit = (Vec<String>, Vec<(usize, String)>);
 
-pub(in crate) fn plan_pyproject_toml(
+pub(crate) fn plan_pyproject_toml(
     content: &str,
     package: &str,
     version: &WidenVersion,
@@ -207,10 +207,7 @@ lint = ["ruff>=0.1"]
     fn missing_and_ambiguous_requirements_fail() {
         assert!(matches!(
             widen(PYPROJECT, "absent", "1.0.0"),
-            Err(EditError::NotFound {
-                manifest: _,
-                package: _
-            })
+            Err(EditError::NotFound { .. })
         ));
         let twice = "[project]\ndependencies = [\"a>=1\"]\n[dependency-groups]\ng = [\"a>=2\"]\n";
         assert!(matches!(
@@ -228,10 +225,7 @@ lint = ["ruff>=0.1"]
         let text = "[project]\ndependencies = [\"a @ https://example.com/a.whl\"]\n";
         assert!(matches!(
             widen(text, "a", "1.0.0"),
-            Err(EditError::UnsupportedManifest {
-                manifest: _,
-                reason: _
-            })
+            Err(EditError::UnsupportedManifest { .. })
         ));
     }
 }

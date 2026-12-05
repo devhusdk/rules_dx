@@ -1,12 +1,15 @@
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
+use core::cmp::Ordering;
 use dx_error::DxError;
 use serde_json::Value;
-use std::cmp::Ordering;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://luarocks.org";
 
 const MANIFEST: &str = "manifest-5.5.json";
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     pins: &[(String, String)],
@@ -21,8 +24,7 @@ pub fn outdated(
         return found;
     }
     let manifest = fetch.get(&format!("{base}/{MANIFEST}")).and_then(|body| {
-        serde_json::from_str::<serde_json::Value>(&body)
-            .map_err(|error| DxError::failure(error.to_string()))
+        serde_json::from_str::<Value>(&body).map_err(|error| DxError::failure(error.to_string()))
     });
     let manifest = match manifest {
         Ok(manifest) => manifest,
@@ -79,8 +81,8 @@ enum Part {
 impl Part {
     fn rank(self) -> (i64, u64) {
         match self {
-            Part::Delta(delta) => (delta, 0),
-            Part::Number(number) => (0, number),
+            Self::Delta(delta) => (delta, 0),
+            Self::Number(number) => (0, number),
         }
     }
 }
@@ -133,6 +135,8 @@ fn parts(version: &str) -> (Vec<Part>, u64) {
 }
 
 #[must_use]
+/// Version cmp.
+#[inline]
 pub fn version_cmp(lhs: &str, rhs: &str) -> Ordering {
     let ((parts_a, rev_a), (parts_b, rev_b)) = (parts(lhs), parts(rhs));
     for index in 0..parts_a.len().max(parts_b.len()) {
@@ -207,7 +211,7 @@ mod tests {
                 ("penlight", "1.13.1-1", "1.14.0-1")
             ]
         );
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
@@ -225,6 +229,6 @@ mod tests {
         assert_eq!(found.errors.len(), 1);
         let found = outdated("lua", &pins(), &[], false, "https://x", &registry);
         assert_eq!(found.errors.len(), 1);
-        assert_eq!(found.candidates, Vec::<crate::discover::Candidate>::new());
+        assert_eq!(found.candidates, Vec::<Candidate>::new());
     }
 }

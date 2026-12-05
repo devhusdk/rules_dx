@@ -165,6 +165,7 @@ impl UpdateSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+    extern crate alloc;
     use alloc::collections::BTreeSet;
 
     #[test]

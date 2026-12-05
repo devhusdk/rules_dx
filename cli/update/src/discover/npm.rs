@@ -5,6 +5,7 @@ use nodejs_semver::{Range, Version};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://registry.npmjs.org";
 
 const DEP_KEYS: [&str; 3] = ["dependencies", "devDependencies", "optionalDependencies"];
@@ -20,6 +21,8 @@ const SKIPPED_PREFIXES: [&str; 9] = [
     "http",
 ];
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     manifests: &[String],
@@ -31,7 +34,7 @@ pub fn outdated(
     let mut found = Findings::default();
     let mut specs: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for text in manifests {
-        let Ok(doc) = serde_json::from_str::<serde_json::Value>(text) else {
+        let Ok(doc) = serde_json::from_str::<Value>(text) else {
             continue;
         };
         for key in DEP_KEYS {
@@ -96,6 +99,8 @@ pub fn outdated(
     found
 }
 
+/// Latest stable.
+#[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     let body = fetch.get(&format!("{base}/{name}"))?;
     match latest(&body, false)? {
@@ -112,7 +117,7 @@ fn skipped(spec: &str) -> bool {
 }
 
 fn repo(body: &str) -> Option<String> {
-    let doc: serde_json::Value = serde_json::from_str(body).ok()?;
+    let doc: Value = serde_json::from_str(body).ok()?;
     let field = doc.get("repository");
     let text = field.and_then(Value::as_str).or_else(|| {
         field
@@ -125,7 +130,7 @@ fn repo(body: &str) -> Option<String> {
 type Latest = Option<(Version, Option<String>)>;
 
 fn latest(body: &str, prereleases: bool) -> Result<Latest, DxError> {
-    let doc: serde_json::Value =
+    let doc: Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     if prereleases {
         let newest = doc
@@ -310,6 +315,6 @@ mod tests {
     fn the_package_filter_limits_lookups() {
         let found = run(&["old".to_owned()]);
         assert_eq!(found.candidates.len(), 1);
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 }

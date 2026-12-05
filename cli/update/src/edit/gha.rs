@@ -3,45 +3,64 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+/// Workflow dir.
 pub const WORKFLOW_DIR: &str = ".github/workflows";
 
+/// Commit json env.
 pub const COMMIT_JSON_ENV: &str = "DX_BUMP_GITHUB_COMMIT_JSON";
 
 #[must_use]
+/// Workflow file.
+#[inline]
 pub fn workflow_file(name: &str) -> bool {
     Path::new(name)
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("yml") || ext.eq_ignore_ascii_case("yaml"))
 }
 
+use core::ops::Range;
 use saphyr_parser::{Event, Parser, ScalarStyle};
-use std::ops::Range;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Uses kind.
 pub enum UsesKind {
+    /// The Job variant.
     Job,
+    /// The Step variant.
     Step,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// Uses pin.
 pub struct UsesPin {
+    /// The kind field.
     pub kind: UsesKind,
+    /// The value field.
     pub value: String,
+    /// The style field.
     pub style: ScalarStyle,
+    /// The span field.
     pub span: Range<usize>,
+    /// The comment field.
     pub comment: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// Workflow pins.
 pub struct WorkflowPins {
+    /// The pins field.
     pub pins: Vec<UsesPin>,
+    /// The loose field.
     pub loose: Vec<String>,
+    /// The indirect field.
     pub indirect: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// Workflow yaml error.
 pub enum WorkflowYamlError {
     #[error("workflow is not valid YAML: {0}")]
+    /// The Parse variant.
     Parse(String),
 }
 
@@ -106,6 +125,8 @@ fn advance(stack: &mut [Frame]) {
     }
 }
 
+/// Parse workflow pins.
+#[inline]
 pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlError> {
     let mut offsets: Vec<usize> = content.char_indices().map(|(at, _)| at).collect();
     offsets.push(content.len());
@@ -211,6 +232,8 @@ fn trailing_comment(content: &str, end: usize) -> Option<String> {
 }
 
 #[must_use]
+/// Version numbers.
+#[inline]
 pub fn version_numbers(version: &str) -> Option<Vec<u64>> {
     let parts: Vec<u64> = version
         .strip_prefix('v')
@@ -221,6 +244,8 @@ pub fn version_numbers(version: &str) -> Option<Vec<u64>> {
     (1..=3).contains(&parts.len()).then_some(parts)
 }
 
+/// Replace version comment.
+#[inline]
 pub fn replace_version_comment(content: &str, pin: &UsesPin, tag: &str) -> Option<String> {
     let rest = content.get(pin.span.end..)?;
     let line = rest.split('\n').next()?;
@@ -244,6 +269,8 @@ pub fn replace_version_comment(content: &str, pin: &UsesPin, tag: &str) -> Optio
     Some(out)
 }
 
+/// List workflows.
+#[inline]
 pub fn list_workflows(workspace: &Path) -> io::Result<Vec<String>> {
     let mut names: Vec<String> = fs::read_dir(workspace.join(WORKFLOW_DIR))?
         .filter_map(|entry| {
@@ -281,6 +308,8 @@ fn scalar_span(content: &str, start: usize, end: usize, style: ScalarStyle) -> R
     start..end
 }
 
+/// Split pin.
+#[inline]
 pub fn split_pin(value: &str) -> Option<(&str, &str)> {
     let (action, reference) = value.split_once('@')?;
     if action.is_empty() || action.chars().any(char::is_whitespace) {
@@ -290,6 +319,8 @@ pub fn split_pin(value: &str) -> Option<(&str, &str)> {
 }
 
 #[must_use]
+/// Pin targets package.
+#[inline]
 pub fn pin_targets_package(kind: UsesKind, value: &str, package: &str) -> bool {
     let Some((action, _)) = split_pin(value) else {
         return false;
@@ -315,6 +346,8 @@ pub fn pin_targets_package(kind: UsesKind, value: &str, package: &str) -> bool {
     }
 }
 
+/// Replace pin reference.
+#[inline]
 pub fn replace_pin_reference(content: &str, pin: &UsesPin, sha: &str) -> Option<String> {
     let (_, reference) = split_pin(&pin.value)?;
     if reference.is_empty() || reference.chars().any(char::is_whitespace) {
@@ -345,30 +378,44 @@ pub fn replace_pin_reference(content: &str, pin: &UsesPin, sha: &str) -> Option<
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// Gha resolve error.
 pub enum GhaResolveError {
     #[error("empty GitHub commit response (nothing widened; never invent a SHA)")]
+    /// The Empty variant.
     Empty,
     #[error(
         "invalid GitHub commit response: not a JSON object (nothing widened; never invent a SHA)"
     )]
+    /// The `InvalidJson` variant.
     InvalidJson,
     #[error(
         "GitHub reported {message:?} for the requested ref (nothing widened; never invent a SHA)"
     )]
-    Upstream { message: String },
+    /// The Upstream variant.
+    Upstream {
+        /// The message field.
+        message: String,
+    },
     #[error("GitHub commit response carries no commit SHA (nothing widened; never invent a SHA)")]
+    /// The `MissingSha` variant.
     MissingSha,
     #[error(
         "GitHub commit response carries an invalid SHA {sha:?} (nothing widened; never invent a SHA)"
     )]
-    InvalidSha { sha: String },
+    /// The `InvalidSha` variant.
+    InvalidSha {
+        /// The sha field.
+        sha: String,
+    },
 }
 
+/// Resolve sha from commit response.
+#[inline]
 pub fn resolve_sha_from_commit_response(text: &str) -> Result<String, GhaResolveError> {
     if text.trim().is_empty() {
         return Err(GhaResolveError::Empty);
     }
-    let value: serde_json::Value = serde_json::from_str(text)
+    let value: Value = serde_json::from_str(text)
         .ok()
         .ok_or(GhaResolveError::InvalidJson)?;
     let object = value.as_object().ok_or(GhaResolveError::InvalidJson)?;
@@ -450,7 +497,7 @@ mod tests {
         fs::write(dir.join("notes.txt"), "x").unwrap();
         #[cfg(all(unix, not(target_os = "macos")))]
         {
-            use std::os::unix::ffi::OsStrExt;
+            use std::os::unix::ffi::OsStrExt as _;
             let odd = dir.join(OsStr::from_bytes(b"bad\xff.yml"));
             fs::write(odd, "name: odd\n").unwrap();
         }

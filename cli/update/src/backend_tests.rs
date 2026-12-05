@@ -21,7 +21,7 @@ fn scratch_arg(rel: &str) -> String {
     path.to_string_lossy().into_owned()
 }
 
-fn no_head() -> dx_process::BazelHead {
+fn no_head() -> BazelHead {
     BazelHead::default()
 }
 
@@ -274,7 +274,7 @@ fn configured_uv_without_a_pinned_closure_is_unavailable() {
 #[test]
 fn configured_bazel_lock_plans_a_nested_mod_deps() {
     let set = bazel_set("tools", "tools/MODULE.bazel.lock");
-    let head = dx_process::BazelHead {
+    let head = BazelHead {
         startup: vec!["--output_base=/x".to_owned()],
         options: vec!["--config=ci".to_owned()],
         settings: Vec::new(),
@@ -306,16 +306,16 @@ fn configured_bazel_lock_refuses_frozen_offline_and_foreign_locks() {
     let set = bazel_set("tools", "tools/MODULE.bazel.lock");
     assert!(matches!(
         plan_configured_bazel_lock(&set, false, true, &no_head()),
-        Err(BackendError::FrozenLocked { set: _ })
+        Err(BackendError::FrozenLocked { .. })
     ));
     assert!(matches!(
         plan_configured_bazel_lock(&set, true, false, &no_head()),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
     let foreign = bazel_set("tools", "other/MODULE.bazel.lock");
     assert!(matches!(
         plan_configured_bazel_lock(&foreign, false, false, &no_head()),
-        Err(BackendError::Unsupported { set: _, reason: _ })
+        Err(BackendError::Unsupported { .. })
     ));
 }
 
@@ -371,7 +371,7 @@ fn ruby_lock_refuses_frozen_and_offline() {
             true,
             &no_head()
         ),
-        Err(BackendError::FrozenLocked { set: _ })
+        Err(BackendError::FrozenLocked { .. })
     ));
     assert!(matches!(
         plan_ruby_lock(
@@ -382,7 +382,7 @@ fn ruby_lock_refuses_frozen_and_offline() {
             false,
             &no_head()
         ),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
 }
 
@@ -460,11 +460,11 @@ fn composer_update_refuses_frozen_and_offline() {
     let set = composer_set(&COMPOSER_LOCKS);
     assert!(matches!(
         composer_update(&set, true, false),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
     assert!(matches!(
         composer_update(&set, false, true),
-        Err(BackendError::FrozenLocked { set: _ })
+        Err(BackendError::FrozenLocked { .. })
     ));
 }
 
@@ -586,11 +586,11 @@ fn cpan_update_refuses_frozen_and_offline() {
     let dir = cpan_workspace();
     assert!(matches!(
         cpan_update(dir.path(), true, false),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
     assert!(matches!(
         cpan_update(dir.path(), false, true),
-        Err(BackendError::FrozenLocked { set: _ })
+        Err(BackendError::FrozenLocked { .. })
     ));
 }
 
@@ -620,7 +620,7 @@ fn cpan_check_installs_the_snapshot_in_deployment_mode() {
             &no_head(),
             &UvClosure::default()
         ),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
 }
 
@@ -717,11 +717,11 @@ fn julia_update_refuses_without_a_resolver_frozen_and_offline() {
     let dir = julia_workspace(JULIA_BUILD);
     assert!(matches!(
         julia_update(dir.path(), &Selection::Full, true, false),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
     assert!(matches!(
         julia_update(dir.path(), &Selection::Full, false, true),
-        Err(BackendError::FrozenLocked { set: _ })
+        Err(BackendError::FrozenLocked { .. })
     ));
 }
 
@@ -749,7 +749,7 @@ fn julia_check_runs_the_resolve_test() {
     assert!(error.to_string().contains("add a julia_pkg_resolve_test"));
     assert!(matches!(
         check(dir.path(), &Selection::Full, true),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
 }
 
@@ -791,15 +791,15 @@ fn ansible_update_runs_the_lock_step() {
     );
     assert!(matches!(
         plan(&Selection::Packages(vec!["a.one".to_owned()]), false, false),
-        Err(BackendError::Unsupported { set: _, reason: _ })
+        Err(BackendError::Unsupported { .. })
     ));
     assert!(matches!(
         plan(&Selection::Full, true, false),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
     assert!(matches!(
         plan(&Selection::Full, false, true),
-        Err(BackendError::FrozenLocked { set: _ })
+        Err(BackendError::FrozenLocked { .. })
     ));
 }
 
@@ -840,11 +840,11 @@ fn luarocks_update_runs_the_lock_step() {
     );
     assert!(matches!(
         plan(&Selection::Packages(vec!["inspect".to_owned()]), false),
-        Err(BackendError::Unsupported { set: _, reason: _ })
+        Err(BackendError::Unsupported { .. })
     ));
     assert!(matches!(
         plan(&Selection::Full, true),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
 }
 
@@ -893,15 +893,15 @@ fn dub_runs_the_lock_step_for_the_whole_set() {
     let named = Selection::Packages(vec!["silly".to_owned()]);
     assert!(matches!(
         run(&named, false, false),
-        Err(BackendError::Unsupported { set: _, reason: _ })
+        Err(BackendError::Unsupported { .. })
     ));
     assert!(matches!(
         run(&Selection::Full, true, false),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
     assert!(matches!(
         run(&Selection::Full, false, true),
-        Err(BackendError::FrozenLocked { set: _ })
+        Err(BackendError::FrozenLocked { .. })
     ));
 }
 
@@ -968,19 +968,19 @@ fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
     );
     assert!(matches!(
         check(&named, false),
-        Err(BackendError::Unsupported { set: _, reason: _ })
+        Err(BackendError::Unsupported { .. })
     ));
     assert!(matches!(
         check(&Selection::Full, true),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
     assert!(matches!(
         plan(&Selection::Full, true, false),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
     assert!(matches!(
         plan(&Selection::Full, false, true),
-        Err(BackendError::FrozenLocked { set: _ })
+        Err(BackendError::FrozenLocked { .. })
     ));
 }
 
@@ -1031,11 +1031,11 @@ fn zig_and_fpm_run_their_lock_steps() {
         );
         assert!(matches!(
             run(&named, false),
-            Err(BackendError::Unsupported { set: _, reason: _ })
+            Err(BackendError::Unsupported { .. })
         ));
         assert!(matches!(
             run(&Selection::Full, true),
-            Err(BackendError::OfflineRequired { set: _ })
+            Err(BackendError::OfflineRequired { .. })
         ));
         let check = |request: &Selection| {
             check_configured(
@@ -1060,7 +1060,7 @@ fn zig_and_fpm_run_their_lock_steps() {
         );
         assert!(matches!(
             check(&named),
-            Err(BackendError::Unsupported { set: _, reason: _ })
+            Err(BackendError::Unsupported { .. })
         ));
     }
 }
@@ -1104,11 +1104,11 @@ fn cabal_update_runs_the_lock_step() {
     );
     assert!(matches!(
         plan(&Selection::Full, true, false),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
     assert!(matches!(
         plan(&Selection::Full, false, true),
-        Err(BackendError::FrozenLocked { set: _ })
+        Err(BackendError::FrozenLocked { .. })
     ));
     drop(
         plan(&Selection::Packages(vec!["safe".to_owned()]), false, false)
@@ -1266,11 +1266,11 @@ fn swift_update_names_identities_and_refuses_frozen_and_offline() {
     assert_eq!(argv[argv.len() - 3..], ["package", "update", "vapor"]);
     assert!(matches!(
         swift_update(&["a"], true, false),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
     assert!(matches!(
         swift_update(&["a"], false, true),
-        Err(BackendError::FrozenLocked { set: _ })
+        Err(BackendError::FrozenLocked { .. })
     ));
 }
 
@@ -1309,11 +1309,11 @@ fn opam_update_upgrades_then_relocks() {
 fn opam_update_refuses_frozen_and_offline() {
     assert!(matches!(
         opam_update(false, true),
-        Err(BackendError::FrozenLocked { set: _ })
+        Err(BackendError::FrozenLocked { .. })
     ));
     assert!(matches!(
         opam_update(true, false),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
 }
 
@@ -1353,7 +1353,7 @@ fn opam_check_dry_runs_the_locked_install() {
             &no_head(),
             &UvClosure::default()
         ),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
 }
 
@@ -1426,20 +1426,20 @@ fn pub_update_refuses_frozen_and_offline() {
     let dir = pub_workspace("name: app\n");
     assert!(matches!(
         pub_plan(dir.path(), &Selection::Full, true, false),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
     assert!(matches!(
         pub_plan(dir.path(), &Selection::Full, false, true),
-        Err(BackendError::FrozenLocked { set: _ })
+        Err(BackendError::FrozenLocked { .. })
     ));
     let flutter = pub_workspace(FLUTTER_PUBSPEC);
     assert!(matches!(
         pub_plan(flutter.path(), &Selection::Full, true, false),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
     assert!(matches!(
         pub_plan(flutter.path(), &Selection::Full, false, true),
-        Err(BackendError::FrozenLocked { set: _ })
+        Err(BackendError::FrozenLocked { .. })
     ));
 }
 
@@ -1529,11 +1529,11 @@ fn pub_check_runs_the_lock_step_check() {
     );
     assert!(matches!(
         check(true, &Selection::Full),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
     assert!(matches!(
         check(false, &Selection::Packages(vec!["http".to_owned()])),
-        Err(BackendError::Unsupported { set: _, reason: _ })
+        Err(BackendError::Unsupported { .. })
     ));
 }
 
@@ -1645,13 +1645,13 @@ fn bicep_check_and_update_run_the_lock_step() {
         check(&Selection::Full, true).expect_err("offline check"),
     ] {
         assert!(
-            matches!(error, BackendError::OfflineRequired { set: _ }),
+            matches!(error, BackendError::OfflineRequired { .. }),
             "{error:?}"
         );
     }
     assert!(matches!(
         plan(&Selection::Full, false, true),
-        Err(BackendError::FrozenLocked { set: _ })
+        Err(BackendError::FrozenLocked { .. })
     ));
 }
 
@@ -1669,7 +1669,7 @@ fn configured_uv_selective_and_offline_update_fail_closed() {
     )
     .expect_err("configured selective stays unsupported");
     assert!(
-        matches!(error, BackendError::Unsupported { set: _, reason: _ }),
+        matches!(error, BackendError::Unsupported { .. }),
         "{error:?}"
     );
     assert!(error.to_string().contains("frontend"));
@@ -1684,7 +1684,7 @@ fn configured_uv_selective_and_offline_update_fail_closed() {
     )
     .expect_err("configured selective check stays unsupported");
     assert!(
-        matches!(error, BackendError::Unsupported { set: _, reason: _ }),
+        matches!(error, BackendError::Unsupported { .. }),
         "{error:?}"
     );
     let error = plan_configured(
@@ -1698,7 +1698,7 @@ fn configured_uv_selective_and_offline_update_fail_closed() {
     )
     .expect_err("offline update needs network");
     assert!(
-        matches!(error, BackendError::OfflineRequired { set: _ }),
+        matches!(error, BackendError::OfflineRequired { .. }),
         "{error:?}"
     );
     assert!(error.to_string().contains("offline_required"));
@@ -1718,7 +1718,7 @@ fn frozen_configured_update_is_locked_while_check_passes_through() {
     )
     .expect_err("configured update frozen");
     assert!(
-        matches!(error, BackendError::FrozenLocked { set: _ }),
+        matches!(error, BackendError::FrozenLocked { .. }),
         "{error:?}"
     );
     assert!(error.to_string().contains("frozen_locked"), "{error}");
@@ -1734,7 +1734,7 @@ fn frozen_configured_update_is_locked_while_check_passes_through() {
     )
     .expect("configured check frozen");
     assert!(
-        matches!(checked, CheckPlan::Run { argv: _, env: _ }),
+        matches!(checked, CheckPlan::Run { .. }),
         "uv lock --check verifies without resolving: {checked:?}"
     );
 }
@@ -1758,7 +1758,7 @@ fn npm_env_expected() -> Vec<(String, String)> {
     ]
 }
 
-fn npm_run(head: &dx_process::BazelHead, run: &[&str], dir: &str, command: &[&str]) -> Vec<String> {
+fn npm_run(head: &BazelHead, run: &[&str], dir: &str, command: &[&str]) -> Vec<String> {
     [
         head.argv("run"),
         strings(run),
@@ -1772,7 +1772,7 @@ fn npm_run(head: &dx_process::BazelHead, run: &[&str], dir: &str, command: &[&st
 #[cfg(unix)]
 #[test]
 fn non_utf8_set_directory_is_refused_before_any_tool_runs() {
-    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::ffi::OsStrExt as _;
     let workspace = Path::new(OsStr::from_bytes(b"/ws\xff"));
     let set = npm_set("frontend", "apps/web");
     let err = plan_configured(
@@ -1792,7 +1792,7 @@ fn non_utf8_set_directory_is_refused_before_any_tool_runs() {
 #[test]
 fn configured_npm_update_runs_the_consumer_pnpm_in_the_set_directory() {
     let set = npm_set("frontend", "apps/web");
-    let head = dx_process::BazelHead {
+    let head = BazelHead {
         startup: vec!["--output_base=/ob".to_owned()],
         options: vec![],
         settings: vec![],
@@ -2015,13 +2015,13 @@ fn cargo_env_expected(repin: &str, repository: &str) -> Vec<(String, String)> {
     ]
 }
 
-fn cargo_fetch(head: &dx_process::BazelHead, args: &[&str]) -> Vec<String> {
+fn cargo_fetch(head: &BazelHead, args: &[&str]) -> Vec<String> {
     [head.argv("fetch"), strings(args)].concat()
 }
 
 #[test]
 fn configured_cargo_update_repins_only_its_crate_universe_repository() {
-    let head = dx_process::BazelHead {
+    let head = BazelHead {
         startup: vec!["--output_base=/ob".to_owned()],
         options: vec!["--config=dx_build_dev".to_owned()],
         settings: vec![],
@@ -2219,15 +2219,15 @@ fn nuget_runs_the_lock_step_for_the_whole_set() {
     let named = Selection::Packages(vec!["Newtonsoft.Json".to_owned()]);
     assert!(matches!(
         run(&named, false, false),
-        Err(BackendError::Unsupported { set: _, reason: _ })
+        Err(BackendError::Unsupported { .. })
     ));
     assert!(matches!(
         run(&Selection::Full, true, false),
-        Err(BackendError::OfflineRequired { set: _ })
+        Err(BackendError::OfflineRequired { .. })
     ));
     assert!(matches!(
         run(&Selection::Full, false, true),
-        Err(BackendError::FrozenLocked { set: _ })
+        Err(BackendError::FrozenLocked { .. })
     ));
 }
 
@@ -2244,7 +2244,7 @@ fn go_set() -> ResolvedSet {
 
 #[test]
 fn configured_go_stages_go_mod_download_with_forced_env() {
-    let head = dx_process::BazelHead {
+    let head = BazelHead {
         startup: vec!["--output_base=/ob".to_owned()],
         options: vec!["--config=dx_build_dev".to_owned()],
         settings: vec!["--@rules_dx//config:x=true".to_owned()],
@@ -2253,7 +2253,7 @@ fn configured_go_stages_go_mod_download_with_forced_env() {
     let expected = StagedRun {
         tool: StagedTool::GoModDownload,
         argv_head: [
-            dx_process::BazelHead {
+            BazelHead {
                 settings: Vec::new(),
                 ..head.clone()
             }
@@ -2414,7 +2414,7 @@ fn rebar_check_stages_lock_and_update_names_the_packages() {
             &head,
             &closure
         ),
-        Err(BackendError::Unsupported { set: _, reason: _ })
+        Err(BackendError::Unsupported { .. })
     ));
 }
 
@@ -2499,7 +2499,7 @@ fn hex_refuses_offline_frozen_and_checks_with_packages() {
     let packages = Selection::Packages(vec!["jason".to_owned()]);
     assert!(matches!(
         check_configured(ws(), &set, &packages, false, false, &head, &closure),
-        Err(BackendError::Unsupported { set: _, reason: _ })
+        Err(BackendError::Unsupported { .. })
     ));
 }
 
@@ -2682,7 +2682,7 @@ fn rules_jvm_external_pinned_catalog_set_keeps_the_pin_target() {
 
 #[test]
 fn configured_maven_update_runs_only_its_pin_target() {
-    let head = dx_process::BazelHead {
+    let head = BazelHead {
         startup: vec!["--output_base=/ob".to_owned()],
         options: vec!["--config=dx_build_dev".to_owned()],
         settings: vec!["--@rules_dx//config:x=true".to_owned()],
@@ -2702,9 +2702,9 @@ fn configured_maven_update_runs_only_its_pin_target() {
         plan,
         BackendPlan::Run {
             argv: [
-                dx_process::BazelHead {
+                BazelHead {
                     settings: Vec::new(),
-                    ..head.clone()
+                    ..head
                 }
                 .argv("run"),
                 strings(&["@tool_maven//:pin"])

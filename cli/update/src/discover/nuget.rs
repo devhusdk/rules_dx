@@ -2,11 +2,14 @@ use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, release_cmp, semver_cmp};
 use crate::edit::request::plans::paket_tokens;
+use core::cmp::Ordering;
 use serde_json::Value;
-use std::cmp::Ordering;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://api.nuget.org/v3-flatcontainer";
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     files: &[String],
@@ -57,7 +60,7 @@ fn declaration(line: &str) -> Option<(String, String)> {
 }
 
 fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
-    let json: serde_json::Value =
+    let json: Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     json.get("versions")
         .and_then(Value::as_array)
@@ -77,7 +80,7 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
 mod tests {
     use super::*;
     use crate::discover::Candidate;
-    use std::cell::RefCell;
+    use core::cell::RefCell;
 
     const PAKET: &str = "source https://api.nuget.org/v3/index.json\nnuget Newtonsoft.Json ~> 12.0 >= 11.0.1\nnuget Fresh 2.0.0\nnuget Gone 1.0.0\nnuget Unversioned\ngithub owner/repo\n# nuget Commented 1.0\n";
 

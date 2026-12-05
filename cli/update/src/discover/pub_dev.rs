@@ -1,11 +1,14 @@
 use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
+use core::cmp::Ordering;
 use serde_json::Value;
-use std::cmp::Ordering;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://pub.dev";
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     lockfiles: &[String],
@@ -76,16 +79,14 @@ fn direct_hosted(lock: &str) -> Vec<(String, String)> {
 }
 
 fn newest(body: &str, prereleases: bool) -> Result<(String, Option<String>), DxError> {
-    let json: serde_json::Value =
+    let json: Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let stable = json
         .get("latest")
         .and_then(|latest| latest.get("version"))
         .and_then(Value::as_str)
         .map(str::to_owned);
-    let mut best = stable
-        .clone()
-        .ok_or_else(|| DxError::failure("no version"))?;
+    let mut best = stable.ok_or_else(|| DxError::failure("no version"))?;
     if prereleases {
         for entry in json
             .get("versions")
@@ -93,7 +94,7 @@ fn newest(body: &str, prereleases: bool) -> Result<(String, Option<String>), DxE
             .into_iter()
             .flatten()
         {
-            if let Some(version) = entry.get("version").and_then(serde_json::Value::as_str)
+            if let Some(version) = entry.get("version").and_then(Value::as_str)
                 && release_cmp(&strip_build(version), &strip_build(&best)) == Ordering::Greater
             {
                 version.clone_into(&mut best);
@@ -109,9 +110,7 @@ fn newest(body: &str, prereleases: bool) -> Result<(String, Option<String>), DxE
                 .into_iter()
                 .flatten(),
         )
-        .find(|entry| {
-            entry.get("version").and_then(serde_json::Value::as_str) == Some(best.as_str())
-        })
+        .find(|entry| entry.get("version").and_then(Value::as_str) == Some(best.as_str()))
         .and_then(|entry| entry.get("published"))
         .and_then(Value::as_str)
         .map(str::to_owned);

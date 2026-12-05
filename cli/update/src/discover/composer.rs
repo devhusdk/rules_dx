@@ -1,12 +1,15 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, release_cmp, wanted};
+use core::cmp::Ordering;
 use serde_json::Value;
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://repo.packagist.org";
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     manifests: &[String],
@@ -60,7 +63,7 @@ pub fn outdated(
 }
 
 fn requires(text: &str) -> Vec<String> {
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(text) else {
+    let Ok(json) = serde_json::from_str::<Value>(text) else {
         return Vec::new();
     };
     ["require", "require-dev"]
@@ -75,7 +78,7 @@ fn requires(text: &str) -> Vec<String> {
 fn locked_versions(locks: &[String]) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for text in locks {
-        let Ok(json) = serde_json::from_str::<serde_json::Value>(text) else {
+        let Ok(json) = serde_json::from_str::<Value>(text) else {
             continue;
         };
         for key in ["packages", "packages-dev"] {
@@ -109,7 +112,7 @@ fn is_prerelease(version: &str) -> bool {
 type Release = (String, Option<String>, bool, Option<String>);
 
 fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError> {
-    let json: serde_json::Value =
+    let json: Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let entries = json
         .get("packages")

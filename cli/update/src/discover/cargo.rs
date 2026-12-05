@@ -6,11 +6,15 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use toml_edit::{DocumentMut, Item, Table};
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://index.crates.io";
+/// Api base.
 pub const API_BASE: &str = "https://crates.io";
 
 const DEP_TABLES: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     manifests: &[String],
@@ -77,6 +81,8 @@ pub fn outdated(
     found
 }
 
+/// Latest stable.
+#[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     let body = fetch.get(&format!("{base}/{}", index_path(name)?))?;
     newest(&body, false).map(|release| release.version.to_string())
@@ -84,7 +90,7 @@ pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String
 
 fn repository(api: &str, name: &str, fetch: &dyn Fetch) -> Option<String> {
     let body = fetch.get(&format!("{api}/api/v1/crates/{name}")).ok()?;
-    let json: serde_json::Value = serde_json::from_str(&body).ok()?;
+    let json: Value = serde_json::from_str(&body).ok()?;
     json.get("crate")?
         .get("repository")?
         .as_str()
@@ -138,6 +144,8 @@ fn requirement(entry: &Item) -> Option<String> {
     table.get("version")?.as_str().map(str::to_owned)
 }
 
+/// Index path.
+#[inline]
 pub fn index_path(name: &str) -> Result<String, DxError> {
     let valid = |ch: char| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_';
     if name.is_empty() || !name.chars().all(valid) {
@@ -162,18 +170,24 @@ struct Release {
     published: Option<String>,
 }
 
+/// Index entry.
 pub struct IndexEntry {
+    /// The version field.
     pub version: String,
+    /// The yanked field.
     pub yanked: bool,
+    /// The published field.
     pub published: Option<String>,
 }
 
+/// Index entries.
+#[inline]
 pub fn index_entries(body: &str) -> Result<Vec<IndexEntry>, DxError> {
     let mut out = Vec::new();
     for line in body.lines().filter(|line| !line.trim().is_empty()) {
-        let entry: serde_json::Value =
+        let entry: Value =
             serde_json::from_str(line).map_err(|error| DxError::failure(error.to_string()))?;
-        let Some(version) = entry.get("vers").and_then(serde_json::Value::as_str) else {
+        let Some(version) = entry.get("vers").and_then(Value::as_str) else {
             continue;
         };
         out.push(IndexEntry {
@@ -191,6 +205,8 @@ pub fn index_entries(body: &str) -> Result<Vec<IndexEntry>, DxError> {
     Ok(out)
 }
 
+/// Yanked versions.
+#[inline]
 pub fn yanked_versions(body: &str) -> Result<Vec<String>, DxError> {
     Ok(index_entries(body)?
         .into_iter()
@@ -358,7 +374,7 @@ wsdep = "1.0"
     fn the_package_filter_limits_lookups() {
         let found = run(&["old".to_owned()]);
         assert_eq!(found.candidates.len(), 1);
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]

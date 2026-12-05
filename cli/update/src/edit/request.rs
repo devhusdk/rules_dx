@@ -5,11 +5,17 @@ use crate::pins;
 use dx_adopt::lock_hubs;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// Update request.
 pub struct UpdateRequest {
+    /// The set field.
     pub set: UpdateSet,
+    /// The package field.
     pub package: String,
+    /// The version field.
     pub version: WidenVersion,
+    /// The selector field.
     pub selector: String,
+    /// The raw_version field.
     pub raw_version: String,
     manifest: Option<String>,
     configured: Option<ConfiguredSet>,
@@ -18,139 +24,230 @@ pub struct UpdateRequest {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Configured kind.
 pub enum ConfiguredKind {
+    /// The Npm variant.
     Npm,
+    /// The Uv variant.
     Uv,
+    /// The Bazel variant.
     Bazel,
+    /// The Cargo variant.
     Cargo,
+    /// The Maven variant.
     Maven,
+    /// The Nuget variant.
     Nuget,
+    /// The Go variant.
     Go,
+    /// The Ruby variant.
     Ruby,
+    /// The Cpan variant.
     Cpan,
+    /// The Pub variant.
     Pub,
+    /// The Cabal variant.
     Cabal,
+    /// The Julia variant.
     Julia,
+    /// The Composer variant.
     Composer,
+    /// The `SwiftPm` variant.
     SwiftPm,
+    /// The Opam variant.
     Opam,
+    /// The Hex variant.
     Hex,
 }
 
 impl ConfiguredKind {
     #[must_use]
+    /// Grammar.
+    #[inline]
     pub fn grammar(self) -> UpdateSet {
         match self {
-            ConfiguredKind::Cargo => UpdateSet::Cargo,
-            ConfiguredKind::Maven => UpdateSet::Maven,
-            ConfiguredKind::Nuget => UpdateSet::NuGet,
-            ConfiguredKind::Go => UpdateSet::Go,
-            ConfiguredKind::Ruby => UpdateSet::Ruby,
-            ConfiguredKind::Cpan => UpdateSet::Cpan,
-            ConfiguredKind::Pub => UpdateSet::Pub,
-            ConfiguredKind::Composer => UpdateSet::Composer,
-            ConfiguredKind::Cabal => UpdateSet::Cabal,
-            ConfiguredKind::SwiftPm => UpdateSet::SwiftPm,
-            ConfiguredKind::Opam => UpdateSet::Opam,
-            ConfiguredKind::Hex => UpdateSet::Hex,
-            ConfiguredKind::Julia => UpdateSet::Julia,
-            ConfiguredKind::Npm => UpdateSet::Npm,
-            ConfiguredKind::Uv | ConfiguredKind::Bazel => UpdateSet::Bazel,
+            Self::Cargo => UpdateSet::Cargo,
+            Self::Maven => UpdateSet::Maven,
+            Self::Nuget => UpdateSet::NuGet,
+            Self::Go => UpdateSet::Go,
+            Self::Ruby => UpdateSet::Ruby,
+            Self::Cpan => UpdateSet::Cpan,
+            Self::Pub => UpdateSet::Pub,
+            Self::Composer => UpdateSet::Composer,
+            Self::Cabal => UpdateSet::Cabal,
+            Self::SwiftPm => UpdateSet::SwiftPm,
+            Self::Opam => UpdateSet::Opam,
+            Self::Hex => UpdateSet::Hex,
+            Self::Julia => UpdateSet::Julia,
+            Self::Npm => UpdateSet::Npm,
+            Self::Uv | Self::Bazel => UpdateSet::Bazel,
         }
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// Configured set.
 pub struct ConfiguredSet {
+    /// The name field.
     pub name: String,
+    /// The kind field.
     pub kind: ConfiguredKind,
+    /// The manifests field.
     pub manifests: Vec<String>,
+    /// The repository field.
     pub repository: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// Edit plan outcome.
 pub enum EditPlanOutcome {
+    /// The Changed variant.
     Changed(String),
+    /// The Unchanged variant.
     Unchanged,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// Edit error.
 pub enum EditError {
     #[error("{detail}")]
-    Hubs { detail: String },
+    /// The Hubs variant.
+    Hubs {
+        /// The detail field.
+        detail: String,
+    },
     #[error("empty update selector or version; expected `dx update <set:package> <version>`")]
+    /// The Empty variant.
     Empty,
     #[error("unknown update selector {selector:?}; expected {} as `set:package` (e.g. bazel:rules_cc)", UpdateSet::builtin_names().join("|"))]
-    UnknownSelector { selector: String },
+    /// The `UnknownSelector` variant.
+    UnknownSelector {
+        /// The selector field.
+        selector: String,
+    },
     #[error("invalid package {package:?} for set {set}: {reason}")]
+    /// The `InvalidPackage` variant.
     InvalidPackage {
+        /// The set field.
         set: &'static str,
+        /// The package field.
         package: String,
+        /// The reason field.
         reason: &'static str,
     },
     #[error(
         "update needs one package, not a whole set: {set:?} selects the set; use `{set}:<package> <version>`"
     )]
-    BareSet { set: String },
+    /// The `BareSet` variant.
+    BareSet {
+        /// The set field.
+        set: String,
+    },
     #[error("update needs `set:package`, not a label or path: {target:?}")]
-    NotAPackage { target: String },
+    /// The `NotAPackage` variant.
+    NotAPackage {
+        /// The target field.
+        target: String,
+    },
     #[error("no declared requirement for {package:?} in {manifest} (nothing widened)")]
-    NotFound { manifest: String, package: String },
+    /// The `NotFound` variant.
+    NotFound {
+        /// The manifest field.
+        manifest: String,
+        /// The package field.
+        package: String,
+    },
     #[error(
         "ambiguous requirement for {package:?} in {manifest}: {count} matches (nothing widened; widen one requirement per invocation)"
     )]
+    /// The Ambiguous variant.
     Ambiguous {
+        /// The manifest field.
         manifest: String,
+        /// The package field.
         package: String,
+        /// The count field.
         count: usize,
     },
     #[error("unsupported manifest shape in {manifest}: {reason} (nothing widened)")]
-    UnsupportedManifest { manifest: String, reason: String },
+    /// The `UnsupportedManifest` variant.
+    UnsupportedManifest {
+        /// The manifest field.
+        manifest: String,
+        /// The reason field.
+        reason: String,
+    },
     #[error(
         "github-actions {package:?} tag {tag:?} needs SHA resolution via the upstream GitHub releases client; pass the resolved SHA as <version> (nothing widened)"
     )]
-    NeedsSha { package: String, tag: String },
+    /// The `NeedsSha` variant.
+    NeedsSha {
+        /// The package field.
+        package: String,
+        /// The tag field.
+        tag: String,
+    },
     #[error(
         "pins {package:?} needs its release downloaded before it can be rewritten (nothing widened)"
     )]
-    PinsUnresolved { package: String },
+    /// The `PinsUnresolved` variant.
+    PinsUnresolved {
+        /// The package field.
+        package: String,
+    },
     #[error(transparent)]
+    /// The Version variant.
     Version(#[from] VersionError),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// Dep target.
 pub struct DepTarget {
+    /// The set field.
     pub set: UpdateSet,
+    /// The package field.
     pub package: String,
+    /// The manifest field.
     pub manifest: Option<String>,
+    /// The configured field.
     pub configured: Option<ConfiguredSet>,
 }
 
 impl DepTarget {
     #[must_use]
+    /// Needs update refresh.
+    #[inline]
     pub fn needs_update_refresh(&self) -> bool {
-        match &self.configured {
-            Some(set) => set.kind != ConfiguredKind::Nuget,
-            None => self.set.needs_update_refresh(),
-        }
+        self.configured.as_ref().map_or_else(
+            || self.set.needs_update_refresh(),
+            |set| set.kind != ConfiguredKind::Nuget,
+        )
     }
 
     #[must_use]
+    /// Refresh selector.
+    #[inline]
     pub fn refresh_selector(&self) -> String {
         configured_refresh_selector(self.configured.as_ref(), &self.package)
             .unwrap_or_else(|| refresh_selector(self.set, &self.package))
     }
 
     #[must_use]
+    /// Is configured bazel.
+    #[inline]
     pub fn is_configured_bazel(&self) -> bool {
         matches!(&self.configured, Some(set) if set.kind == ConfiguredKind::Bazel)
     }
 
     #[must_use]
+    /// Is configured ruby.
+    #[inline]
     pub fn is_configured_ruby(&self) -> bool {
         matches!(&self.configured, Some(set) if set.kind == ConfiguredKind::Ruby)
     }
 
+    /// Follow up.
+    #[inline]
     pub fn follow_up(&self) -> Result<Option<String>, EditError> {
         let Some(set) = self.configured.as_ref() else {
             return Ok(None);
@@ -171,6 +268,8 @@ impl DepTarget {
     }
 
     #[must_use]
+    /// Refresh command.
+    #[inline]
     pub fn refresh_command(&self) -> String {
         if self.is_configured_bazel() {
             "bazel mod deps".to_owned()
@@ -182,6 +281,8 @@ impl DepTarget {
     }
 
     #[must_use]
+    /// Target manifest.
+    #[inline]
     pub fn target_manifest(&self) -> &str {
         target_manifest(self.set, &self.package, self.manifest.as_deref())
     }
@@ -268,7 +369,9 @@ fn target_manifest<'a>(set: UpdateSet, package: &'a str, manifest: Option<&'a st
 }
 
 impl UpdateRequest {
-    pub fn parse(selector: &str, version: &str) -> Result<UpdateRequest, EditError> {
+    /// Parse.
+    #[inline]
+    pub fn parse(selector: &str, version: &str) -> Result<Self, EditError> {
         let head = selector.split_once(':').map_or(selector, |(head, _)| head);
         if !selector.is_empty() && !UpdateSet::builtin_names().contains(&head) {
             return Err(EditError::UnknownSelector {
@@ -278,13 +381,13 @@ impl UpdateRequest {
         Self::parse_grammar(selector, version)
     }
 
-    pub(crate) fn parse_grammar(selector: &str, version: &str) -> Result<UpdateRequest, EditError> {
+    pub(crate) fn parse_grammar(selector: &str, version: &str) -> Result<Self, EditError> {
         if selector.is_empty() || version.is_empty() {
             return Err(EditError::Empty);
         }
         let (set, package) = parse_selector(selector)?;
         let parsed = version::parse(set, version)?;
-        Ok(UpdateRequest {
+        Ok(Self {
             set,
             package,
             version: parsed,
@@ -298,22 +401,26 @@ impl UpdateRequest {
     }
 
     #[cfg(test)]
+    /// Parse configured.
+    #[inline]
     pub fn parse_configured(
         set_name: &str,
         manifest: &str,
         selector: &str,
         version: &str,
-    ) -> Result<UpdateRequest, EditError> {
+    ) -> Result<Self, EditError> {
         Self::parse_configured_as(ConfiguredKind::Bazel, set_name, manifest, selector, version)
     }
 
+    /// Parse configured as.
+    #[inline]
     pub fn parse_configured_as(
         kind: ConfiguredKind,
         set_name: &str,
         manifest: &str,
         selector: &str,
         version: &str,
-    ) -> Result<UpdateRequest, EditError> {
+    ) -> Result<Self, EditError> {
         Self::parse_configured_set(
             kind,
             set_name,
@@ -324,6 +431,8 @@ impl UpdateRequest {
         )
     }
 
+    /// Parse configured set.
+    #[inline]
     pub fn parse_configured_set(
         kind: ConfiguredKind,
         set_name: &str,
@@ -331,7 +440,7 @@ impl UpdateRequest {
         repository: Option<&str>,
         selector: &str,
         version: &str,
-    ) -> Result<UpdateRequest, EditError> {
+    ) -> Result<Self, EditError> {
         if selector.is_empty() || version.is_empty() {
             return Err(EditError::Empty);
         }
@@ -355,7 +464,7 @@ impl UpdateRequest {
         };
         let set = kind.grammar();
         let parsed = version::parse(set, version)?;
-        Ok(UpdateRequest {
+        Ok(Self {
             set,
             package,
             version: parsed,
@@ -374,31 +483,43 @@ impl UpdateRequest {
     }
 
     #[must_use]
+    /// Needs update refresh.
+    #[inline]
     pub fn needs_update_refresh(&self) -> bool {
         self.target().needs_update_refresh()
     }
 
     #[must_use]
+    /// Refresh selector.
+    #[inline]
     pub fn refresh_selector(&self) -> String {
         self.target().refresh_selector()
     }
 
     #[must_use]
+    /// Target manifest.
+    #[inline]
     pub fn target_manifest(&self) -> &str {
         target_manifest(self.set, &self.package, self.manifest.as_deref())
     }
 
     #[must_use]
+    /// Configured manifests.
+    #[inline]
     pub fn configured_manifests(&self) -> Option<&[String]> {
         self.configured.as_ref().map(|set| set.manifests.as_slice())
     }
 
     #[must_use]
+    /// Configured name.
+    #[inline]
     pub fn configured_name(&self) -> Option<&str> {
         self.configured.as_ref().map(|set| set.name.as_str())
     }
 
     #[must_use]
+    /// Target.
+    #[inline]
     pub fn target(&self) -> DepTarget {
         DepTarget {
             set: self.set,
@@ -409,13 +530,15 @@ impl UpdateRequest {
     }
 
     #[must_use]
+    /// For target.
+    #[inline]
     pub fn for_target(
         target: &DepTarget,
         version: WidenVersion,
         selector: &str,
         raw_version: &str,
-    ) -> UpdateRequest {
-        UpdateRequest {
+    ) -> Self {
+        Self {
             set: target.set,
             package: target.package.clone(),
             version,
@@ -428,45 +551,57 @@ impl UpdateRequest {
         }
     }
 
-    pub fn with_resolved_sha(&self, sha: &str) -> Result<UpdateRequest, EditError> {
+    /// With resolved sha.
+    #[inline]
+    pub fn with_resolved_sha(&self, sha: &str) -> Result<Self, EditError> {
         let WidenVersion::GitTag(tag) = &self.version else {
             return Err(EditError::Empty);
         };
-        let mut resolved = UpdateRequest::parse(&self.selector, sha)?;
+        let mut resolved = Self::parse(&self.selector, sha)?;
         resolved.resolved_tag = Some(tag.clone());
         Ok(resolved)
     }
 
     #[must_use]
-    pub fn with_resolved_pins(&self, text: String) -> UpdateRequest {
-        UpdateRequest {
+    /// With resolved pins.
+    #[inline]
+    pub fn with_resolved_pins(&self, text: String) -> Self {
+        Self {
             resolved_pins: Some(text),
             ..self.clone()
         }
     }
 
+    /// Summary.
+    #[inline]
     pub fn summary(&self) -> Result<String, EditError> {
-        let through = if let Some(follow_up) = self.target().follow_up()? {
-            follow_up
-        } else if self.needs_update_refresh() {
-            format!(
-                "then refresh via `{}` automatically",
-                self.target().refresh_command()
-            )
-        } else {
-            "then preset flag-diff review plus `bazel build //...`".to_owned()
-        };
-        let place = if let Some(set) = self
+        let through = self.target().follow_up()?.map_or_else(
+            || {
+                if self.needs_update_refresh() {
+                    format!(
+                        "then refresh via `{}` automatically",
+                        self.target().refresh_command()
+                    )
+                } else {
+                    "then preset flag-diff review plus `bazel build //...`".to_owned()
+                }
+            },
+            |follow_up| follow_up,
+        );
+        let place = self
             .configured
             .as_ref()
             .filter(|set| set.kind == ConfiguredKind::Cargo)
-        {
-            format!("every manifest of set {} that declares the crate", set.name)
-        } else if self.set == UpdateSet::Cargo && self.manifest.is_none() {
-            "every manifest of the crate.from_cargo hub in MODULE.bazel".to_owned()
-        } else {
-            self.target_manifest().to_owned()
-        };
+            .map_or_else(
+                || {
+                    if self.set == UpdateSet::Cargo && self.manifest.is_none() {
+                        "every manifest of the crate.from_cargo hub in MODULE.bazel".to_owned()
+                    } else {
+                        self.target_manifest().to_owned()
+                    }
+                },
+                |set| format!("every manifest of set {} that declares the crate", set.name),
+            );
         Ok(format!(
             "Widen {} to {} in {place} ({through})",
             self.selector,
@@ -474,10 +609,14 @@ impl UpdateRequest {
         ))
     }
 
+    /// Plan edit.
+    #[inline]
     pub fn plan_edit(&self, content: &str) -> Result<String, EditError> {
         self.plan_edit_in(self.target_manifest(), content)
     }
 
+    /// Plan edit in.
+    #[inline]
     pub fn plan_edit_in(&self, manifest: &str, content: &str) -> Result<String, EditError> {
         if matches!(&self.configured, Some(set) if set.kind == ConfiguredKind::Uv) {
             return plan_pyproject_toml(content, &self.package, &self.version);
@@ -531,6 +670,8 @@ impl UpdateRequest {
         }
     }
 
+    /// Plan edit outcome.
+    #[inline]
     pub fn plan_edit_outcome(
         &self,
         manifest: &str,
@@ -545,6 +686,8 @@ impl UpdateRequest {
     }
 }
 
+/// Parse selector.
+#[inline]
 pub fn parse_selector(selector: &str) -> Result<(UpdateSet, String), EditError> {
     if selector.is_empty() {
         return Err(EditError::Empty);
@@ -587,6 +730,8 @@ pub fn parse_selector(selector: &str) -> Result<(UpdateSet, String), EditError> 
     Ok((set, tail.to_owned()))
 }
 
+/// Parse configured selector.
+#[inline]
 pub fn parse_configured_selector(set_name: &str, selector: &str) -> Result<String, EditError> {
     if selector.is_empty() {
         return Err(EditError::Empty);
@@ -688,6 +833,7 @@ impl EditError {
 }
 
 impl From<dx_adopt::AdoptError> for EditError {
+    #[inline]
     fn from(error: dx_adopt::AdoptError) -> Self {
         Self::Hubs {
             detail: error.to_string(),

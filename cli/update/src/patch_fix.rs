@@ -160,7 +160,9 @@ fn without_entry(text: &str, lists: &[&str], key: &str) -> String {
                     out.push_str(if *close == "}" { " = {}\n" } else { " = []\n" });
                 } else {
                     out.push_str(header);
-                    kept.iter().for_each(|entry| out.push_str(entry));
+                    for entry in kept.iter() {
+                        out.push_str(entry);
+                    }
                     out.push_str(line);
                 }
                 block = None;

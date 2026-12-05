@@ -38,8 +38,8 @@ pub use test_outputs::{
     collect_test_events,
 };
 
-use dx_path::label::{Label, Repo};
 use alloc::collections::BTreeSet;
+use dx_path::label::{Label, Repo};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
@@ -370,12 +370,9 @@ pub fn stream_build_tool_version(path: &Path) -> io::Result<Option<String>> {
 
 pub(crate) fn is_plain_relative(value: &str) -> bool {
     !value.is_empty()
-        && Path::new(value).components().all(|part| {
-            matches!(
-                part,
-                Component::Normal(_) | Component::CurDir
-            )
-        })
+        && Path::new(value)
+            .components()
+            .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
 }
 
 pub(crate) fn file_uri_to_path(uri: &str) -> Result<PathBuf, BepError> {
@@ -697,11 +694,11 @@ pub fn non_shard_artifact_paths(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use std::ffi::OsString;
     use std::fs;
     use std::io;
     use std::io::ErrorKind;
-    use super::*;
 
     fn started_in(text: &str) -> io::Result<bool> {
         let dir = tempfile::tempdir()?;

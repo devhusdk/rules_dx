@@ -55,7 +55,8 @@ pub enum ReportError {
     /// The fingerprint variant.
     Fingerprint(
         /// The fingerprint value.
-        #[from] dx_fingerprint::FingerprintError,
+        #[from]
+        dx_fingerprint::FingerprintError,
     ),
     #[error("invalid finding for SARIF export: {detail}")]
     /// The invalid finding variant.

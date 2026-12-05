@@ -10,8 +10,8 @@ mod tests {
     use dx_families::hub;
     use dx_lock::{Args, Download, Error, Outcome, run};
     use dx_lock_testing::{FixtureFetch, NoFetch};
-    use fpm_lock::{Fpm, read_archive};
     use dx_testing::{env_file, snapshot_diff};
+    use fpm_lock::{Fpm, read_archive};
     use std::fs;
     use std::path::Path;
     use tempfile::{TempDir, tempdir};

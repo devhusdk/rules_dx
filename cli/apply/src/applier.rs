@@ -350,8 +350,10 @@ mod tests {
     #[test]
     fn validation_failure_aborts_before_write() {
         let fs = FakeFs::new();
-        drop(fs.files()
-            .insert(root().join("a.txt"), b"changed\n".to_vec()));
+        drop(
+            fs.files()
+                .insert(root().join("a.txt"), b"changed\n".to_vec()),
+        );
         let envelope = Envelope {
             operations: vec![update("new\n")],
             version: ENVELOPE_VERSION,
@@ -524,8 +526,10 @@ mod tests {
     #[test]
     fn later_validation_failure_writes_nothing() {
         let fs = FakeFs::new();
-        drop(fs.files()
-            .insert(root().join("a.txt"), b"changed\n".to_vec()));
+        drop(
+            fs.files()
+                .insert(root().join("a.txt"), b"changed\n".to_vec()),
+        );
         let envelope = Envelope {
             operations: vec![
                 FileOperation {

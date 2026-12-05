@@ -13,7 +13,8 @@ fn is_pattern(pattern: &str) -> bool {
     let mut rest = pattern;
     if let Some(after_at) = rest.strip_prefix('@') {
         let repo = after_at.strip_prefix('@').unwrap_or(after_at);
-        rest = repo.trim_start_matches(|ch: char| ch.is_ascii_alphanumeric() || "_.+-".contains(ch));
+        rest =
+            repo.trim_start_matches(|ch: char| ch.is_ascii_alphanumeric() || "_.+-".contains(ch));
     }
     let Some(label) = rest.strip_prefix("//") else {
         return false;

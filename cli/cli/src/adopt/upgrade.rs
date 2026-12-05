@@ -1,4 +1,4 @@
-use alloc::collections::BTreeMap;
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
 
@@ -16,6 +16,7 @@ use dx_process::Runner;
 use dx_output::OutputMode;
 
 use super::config;
+use super::init_files::Mode;
 use super::{from_adopt, init_files, pre_exec, summaries_suppressed};
 use crate::exec::ide_refresh;
 use dx_adopt::Applied;
@@ -33,8 +34,7 @@ use dx_process::capture::DEFAULT_TIMEOUT;
 use dx_update::discover::Fetch;
 use dx_update::discover::bcr;
 use dx_update::discover::bcr::DEFAULT_BASE;
-use init_files::Mode;
-use alloc::collections::BTreeSet;
+use std::collections::BTreeSet;
 use std::fs;
 
 pub(crate) const CODE_UPGRADE_FAILED: &str = "upgrade_failed";
@@ -54,10 +54,10 @@ fn json_pin(
     emit_built(
         out,
         status_event(&StatusEvent {
-            detail: detail.to_owned(),
-            hint: "dx status".to_owned(),
             name: "pin".to_owned(),
             severity: "info".to_owned(),
+            detail: detail.to_owned(),
+            hint: "dx status".to_owned(),
         }),
     )?;
     emit_event(out, &command_finished(0, &FinishedCounts::default()))
@@ -254,12 +254,12 @@ fn refuse(
 }
 
 struct Preview<'a> {
-    edit: &'a dx_adopt::ModuleEdit,
     invocation: &'a Invocation,
+    workspace: &'a Path,
+    to: &'a str,
     pin: &'a str,
     rerun: bool,
-    to: &'a str,
-    workspace: &'a Path,
+    edit: &'a dx_adopt::ModuleEdit,
 }
 
 fn preview_lines(preview: &Preview<'_>, files: &[init_files::InitFile]) -> (Vec<String>, usize) {
@@ -269,7 +269,7 @@ fn preview_lines(preview: &Preview<'_>, files: &[init_files::InitFile]) -> (Vec<
         pin,
         rerun,
         edit,
-        ..
+        invocation: _,
     } = *preview;
     let edits_module = edit.old != edit.new;
     let mut lines = Vec::new();
@@ -390,14 +390,14 @@ fn print_applied(
         return Ok(());
     }
     for rel in wrote {
-        let text = match rel.strip_prefix("removed:") {
+        let line = match rel.strip_prefix("removed:") {
             Some(path) => format!("removed {path}"),
             None => format!("wrote {rel}"),
         };
-        check_stdout_write(writeln!(out, "{text}"))?;
+        check_stdout_write(writeln!(out, "{line}"))?;
     }
-    for base in bases {
-        check_stdout_write(writeln!(out, "{base}"))?;
+    for line in bases {
+        check_stdout_write(writeln!(out, "{line}"))?;
     }
     Ok(())
 }
@@ -424,6 +424,10 @@ fn upgrade_with(
             }
         },
     };
+    let intent = dx_adopt::UpgradeIntent {
+        apply: invocation.applies(),
+        workspace: invocation.workspace.clone(),
+    };
     let Some(pin) = dx_adopt::module_rules_dx_version(workspace) else {
         return refuse(
             invocation,
@@ -441,40 +445,18 @@ fn upgrade_with(
     if hands_off {
         edit.new = user_patches::without_include(&edit.new);
     }
+    let edits_module = edit.old != edit.new;
     let preview = Preview {
-        edit: &edit,
         invocation,
+        workspace,
+        to,
         pin: &pin,
         rerun,
-        to,
-        workspace,
+        edit: &edit,
     };
     if !invocation.applies() {
         return preview_upgrade(&preview, out, err);
     }
-    apply_upgrade(&preview, runner, query_runner, hands_off, out, err)
-}
-
-fn apply_upgrade(
-    preview: &Preview<'_>,
-    runner: &dyn Runner,
-    query_runner: Option<&dyn QueryRunner>,
-    hands_off: bool,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> i32 {
-    let Preview {
-        invocation,
-        workspace,
-        to,
-        edit,
-        ..
-    } = *preview;
-    let edits_module = edit.old != edit.new;
-    let intent = dx_adopt::UpgradeIntent {
-        apply: invocation.applies(),
-        workspace: invocation.workspace.clone(),
-    };
     if let Err(error) = dx_adopt::plan_launcher_files(workspace, false) {
         return refuse(invocation, out, err, &from_adopt("", &error));
     }
@@ -495,7 +477,7 @@ fn apply_upgrade(
     };
     let mut wrote = Vec::new();
     if edits_module {
-        if let Err(error) = write_module(invocation, workspace, runner, edit) {
+        if let Err(error) = write_module(invocation, workspace, runner, &edit) {
             return refuse(invocation, out, err, &error);
         }
         wrote.push(edit.path.clone());
@@ -539,7 +521,7 @@ fn apply_upgrade(
             .map(|error| error.message().to_owned())
     });
     finish_upgrade(
-        preview,
+        &preview,
         ide_warning.as_deref(),
         conflicts,
         wrote,
@@ -582,7 +564,8 @@ fn finish_upgrade(
         to,
         pin,
         rerun,
-        ..
+        workspace: _,
+        edit: _,
     } = *preview;
     if invocation.output == OutputMode::Json {
         if conflicts > 0 {
@@ -591,7 +574,7 @@ fn finish_upgrade(
         return json_pin(invocation, out, "default", to, ide_warning)
             .map_or_else(|exit| exit, |()| 0);
     }
-    if let Some(message) = ide_warning {
+    if let Some(message) = &ide_warning {
         write_stderr(
             err,
             format_args!("dx: {CODE_IDE_REFRESH_FAILED}: {message}\n"),
@@ -625,8 +608,8 @@ fn dx_snapshot(workspace: &Path) -> BTreeMap<String, Vec<u8>> {
             if name.starts_with("base.")
                 && let Ok(bytes) = fs::read(entry.path())
             {
-                let dir_name = dir.file_name().to_string_lossy().into_owned();
-                files.insert(format!(".dx/config/{dir_name}/{name}"), bytes);
+                let dir = dir.file_name().to_string_lossy().into_owned();
+                files.insert(format!(".dx/config/{dir}/{name}"), bytes);
             }
         }
     }
@@ -709,10 +692,10 @@ fn merge_overrides(
             write_stderr(err, format_args!("{note}\n"));
             continue;
         };
-        let outcome = dx_adopt::merge_override(&text, &ancestor, &new_base, sha, &new_sha);
-        let (merged, conflict) = match outcome {
+        let merged = dx_adopt::merge_override(&text, &ancestor, &new_base, sha, &new_sha);
+        let (merged, conflict) = match merged {
             Merge3::Merged(merged) => (merged, false),
-            Merge3::Conflicts { text: marked, .. } => (marked, true),
+            Merge3::Conflicts { text, hunks: _ } => (text, true),
         };
         if let Err(error) = dx_atomic_fs::write_atomic(&workspace.join(root), merged.as_bytes()) {
             write_stderr(
@@ -737,6 +720,7 @@ fn merge_overrides(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adopt::init_files::Mode;
     use crate::adopt::test_support::NoRunner;
     use crate::adopt::test_support::{
         Recorder, event, event_kinds, invocation, json_events, run, run_with,
@@ -748,7 +732,6 @@ mod tests {
     use dx_process::capture;
     use dx_process::capture::DEFAULT_TIMEOUT;
     use dx_worktree::setup::HOOK_FILES;
-    use init_files::Mode;
     use std::fs;
     use std::io;
     use std::path::PathBuf;
@@ -805,8 +788,7 @@ mod tests {
                 if path.is_dir() {
                     stack.push(path);
                 } else {
-                    let bytes = fs::read(&path).expect("file");
-                    files.push((path, bytes));
+                    files.push((path.clone(), fs::read(&path).expect("file")));
                 }
             }
         }
@@ -888,18 +870,18 @@ mod tests {
             (HOOK_FILES[0].path, "{}".to_owned()),
             ("CLAUDE.md", "# Mine\n".to_owned()),
         ];
-        for &(path, ref text) in &stale {
+        for (path, text) in &stale {
             fs::write(root.join(path), text).expect("stale");
         }
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
         assert_eq!(code, 0, "{out}{err}");
-        for &(path, ref text) in &stale {
+        for (path, text) in &stale {
             assert_ne!(&fs::read_to_string(root.join(path)).expect("read"), text);
             assert!(out.contains(&format!("wrote {path}\n")), "{path}: {out}");
         }
-        let (code2, out2, err2) = run(&upgrade(&[]), &root);
-        assert_eq!(code2, 0, "{out2}{err2}");
-        assert!(out2.starts_with("upgrade current"), "{out2}");
+        let (code, out, err) = run(&upgrade(&[]), &root);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(out.starts_with("upgrade current"), "{out}");
     }
 
     fn synced(prefix: &str, source: &str) -> (impl Sized, PathBuf) {
@@ -1026,11 +1008,11 @@ mod tests {
     #[test]
     fn upgrade_refreshes_only_what_exists_from_the_init_plan() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-plan-", OLD);
-        let (init_code, _init_out, init_err) = run(
+        let (code, _out, err) = run(
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             &root,
         );
-        assert_eq!(init_code, 0, "{init_err}");
+        assert_eq!(code, 0, "{err}");
         let plan =
             init_files::plan(&root, "refresh", false, &dx_plan::args::Agent::ALL).expect("plan");
         fs::write(root.join("MODULE.bazel"), dep(module())).expect("module");
@@ -1080,10 +1062,10 @@ mod tests {
         assert!(err.contains(&format!("can move to {}", module())), "{err}");
         assert!(err.contains("--apply`"), "{err}");
         assert_eq!(snapshot(&root), before, "check must not write");
-        let (_current_scratch, current) = pinned("dx-adopt-upgrade-current-", module());
-        let (current_code, current_out, current_err) = run(&upgrade(&[]), &current);
-        assert_eq!(current_code, 0, "{current_err}");
-        assert_eq!(current_out, format!("upgrade current: {}\n", module()));
+        let (_scratch, root) = pinned("dx-adopt-upgrade-current-", module());
+        let (code, out, err) = run(&upgrade(&[]), &root);
+        assert_eq!(code, 0, "{err}");
+        assert_eq!(out, format!("upgrade current: {}\n", module()));
     }
 
     #[test]
@@ -1231,8 +1213,8 @@ mod tests {
         assert_eq!(code, 0, "{out}{err}");
         assert_eq!(module_text(&root), dep("2.0.0"));
         set_module_version(&root, module());
-        let (code2, out2, err2) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code2, 0, "{out2}{err2}");
+        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
+        assert_eq!(code, 0, "{out}{err}");
         assert!(
             module_text(&root).contains(include),
             "{}",
@@ -1482,20 +1464,17 @@ mod tests {
             vec!["command_started", "status", "command_finished"]
         );
         assert_eq!(events[1]["name"], "pin");
-        let (_refused_scratch, refused) = pinned("dx-adopt-upgrade-json-refused-", OLD);
-        fs::remove_file(refused.join("MODULE.bazel")).expect("module");
+        let (_scratch, root) = pinned("dx-adopt-upgrade-json-refused-", OLD);
+        fs::remove_file(root.join("MODULE.bazel")).expect("module");
         let inv = upgrade(&["--apply", "--output=json"]);
-        let (refused_code, refused_out, _err) = run(&inv, &refused);
-        assert_eq!(refused_code, 1);
-        let refused_events = json_events(&refused_out);
+        let (code, out, _err) = run(&inv, &root);
+        assert_eq!(code, 1);
+        let events = json_events(&out);
         assert_eq!(
-            event_kinds(&refused_events),
+            event_kinds(&events),
             vec!["command_started", "error", "command_finished"]
         );
-        assert_eq!(
-            event(&refused_events, "error")["code"],
-            CODE_UPGRADE_FAILED
-        );
+        assert_eq!(event(&events, "error")["code"], CODE_UPGRADE_FAILED);
     }
 
     #[test]
@@ -1513,9 +1492,9 @@ mod tests {
         assert!(err.contains("recovery: rerun"), "{err}");
         assert_eq!(read_pin(&root), module());
         fs::write(root.join("AGENTS.md"), STALE_AGENTS).expect("fix");
-        let (fixed_code, fixed_out, fixed_err) = run(&apply, &root);
-        assert_eq!(fixed_code, 0, "{fixed_out}{fixed_err}");
-        assert!(fixed_out.contains("wrote AGENTS.md"), "{fixed_out}");
+        let (code, out, err) = run(&apply, &root);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(out.contains("wrote AGENTS.md"), "{out}");
     }
 
     #[test]

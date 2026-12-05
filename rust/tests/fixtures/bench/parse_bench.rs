@@ -2,7 +2,7 @@
 use core::hint::black_box;
 use core::time::Duration;
 
-use criterion::{Criterion, criterion_group, criterion_main};
+use criterion::{criterion_group, criterion_main, Criterion};
 
 fn parse(input: &str) -> u32 {
     input

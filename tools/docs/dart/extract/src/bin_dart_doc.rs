@@ -4,7 +4,6 @@ use dx_docs_dart_extract::doc;
 use std::env;
 use std::process;
 
-
 const SUBCOMMAND: &str = "dart_doc";
 const EXIT_USAGE: i32 = 2;
 

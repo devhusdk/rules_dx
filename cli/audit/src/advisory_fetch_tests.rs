@@ -247,10 +247,7 @@ fn yanked_versions_become_sorted_synthetic_advisories() {
     assert_eq!(advisories[0].package, "alpha");
     assert_eq!(advisories[0].kind, AdvisoryKind::Yanked);
     assert_eq!(advisories[0].versions, "=1.0.0");
-    assert_eq!(
-        yanked_advisories("cargo", &[]),
-        [] as [vuln::Advisory; 0]
-    );
+    assert_eq!(yanked_advisories("cargo", &[]), [] as [vuln::Advisory; 0]);
 }
 
 #[test]

@@ -297,18 +297,18 @@ mod tests {
 
     #[test]
     fn rejects_empty_integration_and_empty_entries() {
-        let mut no_integration = sample();
-        no_integration.integration.clear();
+        let mut shard = sample();
+        shard.integration.clear();
         assert_eq!(
-            validate(&no_integration),
+            validate(&shard),
             Err(Error::EmptyIntegration {
                 producer: "//core/env:alpha".into(),
             })
         );
-        let mut no_entries = sample();
-        no_entries.entries.clear();
+        let mut shard = sample();
+        shard.entries.clear();
         assert_eq!(
-            validate(&no_entries),
+            validate(&shard),
             Err(Error::EmptyEntries {
                 producer: "//core/env:alpha".into(),
             })
@@ -321,7 +321,14 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].key = key.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadKey { .. })),
+                matches!(
+                    validate(&shard),
+                    Err(Error::BadKey {
+                        key: _,
+                        producer: _,
+                        reason: _
+                    })
+                ),
                 "key {key:?} must fail",
             );
         }
@@ -329,7 +336,14 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].value = value.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadValue { .. })),
+                matches!(
+                    validate(&shard),
+                    Err(Error::BadValue {
+                        key: _,
+                        producer: _,
+                        reason: _
+                    })
+                ),
                 "value {value:?} must fail",
             );
         }
@@ -338,7 +352,14 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].exec_path = path.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadExecPath { .. })),
+                matches!(
+                    validate(&shard),
+                    Err(Error::BadExecPath {
+                        path: _,
+                        producer: _,
+                        reason: _
+                    })
+                ),
                 "exec path {path:?} must fail",
             );
         }

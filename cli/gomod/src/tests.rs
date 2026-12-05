@@ -155,7 +155,11 @@ fn sum_keeps_the_highest_hashed_version() {
     assert_eq!(packages["x"], "v1.0.0");
     assert!(parse_sum("").unwrap().is_empty());
     let pick = |first: &str, second: &str| {
-        parse_sum(&format!("m {first} h1:x\nm {second} h1:y\nm {first} h1:x\n")).unwrap()["m"].clone()
+        parse_sum(&format!(
+            "m {first} h1:x\nm {second} h1:y\nm {first} h1:x\n"
+        ))
+        .unwrap()["m"]
+            .clone()
     };
     assert_eq!(pick("v1.9.0", "v1.10.0"), "v1.10.0");
     assert_eq!(pick("v1.10.0", "v1.9.0"), "v1.10.0");
@@ -425,7 +429,11 @@ fn edits_change_only_the_target_entry_as_gomod_parser_reads_it() {
         }
         let inserted = insert_require(text, "example.com/new", "v1.2.3").expect("insert");
         let reinserted = parse_mod(&inserted).expect("reparses");
-        assert_eq!(reinserted.require.len(), before.require.len() + 1, "{text:?}");
+        assert_eq!(
+            reinserted.require.len(),
+            before.require.len() + 1,
+            "{text:?}"
+        );
         for old in &before.require {
             let kept = reinserted
                 .require

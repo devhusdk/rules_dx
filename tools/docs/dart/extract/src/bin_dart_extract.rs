@@ -3,7 +3,6 @@
 use std::env;
 use std::process;
 
-
 const SUBCOMMAND: &str = "dart_extract";
 const EXIT_USAGE: i32 = 2;
 

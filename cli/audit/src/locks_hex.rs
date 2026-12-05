@@ -1,6 +1,6 @@
+use crate::locks;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
-use crate::locks;
 
 /// Parse hex lock.
 #[inline]

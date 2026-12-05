@@ -8,7 +8,7 @@
 extern crate alloc;
 
 use alloc::ffi::CString;
-use core::ffi::{CStr, c_char, c_void};
+use core::ffi::{c_char, c_void, CStr};
 use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::{env, fs, process};

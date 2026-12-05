@@ -72,7 +72,10 @@ fn load_parser_follows_multi_line_and_repository_forms() {
             "@bazel_skylib//lib:paths.bzl"
         ]
     );
-    let resolved: Vec<Option<Bzl>> = labels.iter().map(|item| resolve(item, "core/quality")).collect();
+    let resolved: Vec<Option<Bzl>> = labels
+        .iter()
+        .map(|item| resolve(item, "core/quality"))
+        .collect();
     assert_eq!(
         resolved,
         [

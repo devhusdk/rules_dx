@@ -1,7 +1,7 @@
-use fs::File;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use core::time::Duration;

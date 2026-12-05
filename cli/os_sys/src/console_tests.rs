@@ -1,4 +1,30 @@
 use crate::console::CtrlEvent;
+#[cfg(windows)]
+use crate::console::{
+    CtrlHandler, add_handler, ignore_ctrl_c, process_ids, restore_ctrl_c, trampoline,
+};
+#[cfg(windows)]
+use std::process;
+
+#[cfg(windows)]
+struct PassOn;
+
+#[cfg(windows)]
+impl CtrlHandler for PassOn {
+    fn handle(_event: CtrlEvent) -> bool {
+        false
+    }
+}
+
+#[cfg(windows)]
+struct TakeCtrlC;
+
+#[cfg(windows)]
+impl CtrlHandler for TakeCtrlC {
+    fn handle(event: CtrlEvent) -> bool {
+        event == CtrlEvent::Interrupt
+    }
+}
 
 #[test]
 fn every_defined_ctrl_event_maps_from_its_raw_value() {
@@ -17,50 +43,30 @@ fn an_undefined_ctrl_event_has_no_mapping() {
 }
 
 #[cfg(windows)]
-mod windows {
-    use crate::console::windows::trampoline;
-    use crate::console::{
-        CtrlEvent, CtrlHandler, add_handler, ignore_ctrl_c, process_ids, restore_ctrl_c,
-    };
+#[test]
+fn the_trampoline_returns_what_the_handler_decides() {
+    assert_eq!(trampoline::<TakeCtrlC>(0), 1i32);
+    assert_eq!(trampoline::<TakeCtrlC>(1), 0i32);
+    assert_eq!(trampoline::<PassOn>(0), 0i32);
+    assert_eq!(trampoline::<TakeCtrlC>(3), 0i32);
+}
 
-    struct PassOn;
+#[cfg(windows)]
+#[test]
+fn a_handler_is_added_after_ctrl_c_is_restored() {
+    restore_ctrl_c().expect("restore Ctrl-C");
+    add_handler::<PassOn>().expect("add handler");
+}
 
-    impl CtrlHandler for PassOn {
-        fn handle(_event: CtrlEvent) -> bool {
-            false
-        }
-    }
+#[cfg(windows)]
+#[test]
+fn the_console_list_names_this_process_when_it_has_a_console() {
+    let ids = process_ids();
+    assert!(ids.is_empty() || ids.contains(&process::id()));
+}
 
-    struct TakeCtrlC;
-
-    impl CtrlHandler for TakeCtrlC {
-        fn handle(event: CtrlEvent) -> bool {
-            event == CtrlEvent::Interrupt
-        }
-    }
-
-    #[test]
-    fn the_trampoline_returns_what_the_handler_decides() {
-        assert_eq!(trampoline::<TakeCtrlC>(0), 1);
-        assert_eq!(trampoline::<TakeCtrlC>(1), 0);
-        assert_eq!(trampoline::<PassOn>(0), 0);
-        assert_eq!(trampoline::<TakeCtrlC>(3), 0);
-    }
-
-    #[test]
-    fn a_handler_is_added_after_ctrl_c_is_restored() {
-        restore_ctrl_c().expect("restore Ctrl-C");
-        add_handler::<PassOn>().expect("add handler");
-    }
-
-    #[test]
-    fn the_console_list_names_this_process_when_it_has_a_console() {
-        let ids = process_ids();
-        assert!(ids.is_empty() || ids.contains(&std::process::id()));
-    }
-
-    #[test]
-    fn ctrl_c_can_be_ignored() {
-        ignore_ctrl_c().expect("ignore Ctrl-C");
-    }
+#[cfg(windows)]
+#[test]
+fn ctrl_c_can_be_ignored() {
+    ignore_ctrl_c().expect("ignore Ctrl-C");
 }

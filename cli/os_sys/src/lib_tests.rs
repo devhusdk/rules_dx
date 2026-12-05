@@ -1,6 +1,6 @@
+#[cfg(unix)]
 use super::*;
 use crate::fs::space;
-use crate::fs::write_locked;
 #[cfg(target_os = "linux")]
 use core::mem;
 #[cfg(unix)]
@@ -9,6 +9,7 @@ use core::time::Duration;
 use rustix::io;
 #[cfg(unix)]
 use rustix::io::FdFlags;
+#[cfg(unix)]
 use std::fs;
 #[cfg(unix)]
 use std::fs::File;
@@ -117,6 +118,7 @@ fn the_user_ids_own_a_new_file() {
 #[test]
 #[expect(unsafe_code, reason = "F_OFD_SETLK has no safe std API")]
 fn the_write_lock_probe_sees_ofd_locks_and_ignores_flock() {
+    use crate::fs::write_locked;
     use std::os::fd::AsRawFd as _;
     let dir = dx_test_scratch::scratch("dx-os-sys-lock-").expect("scratch");
     let path = scratch_file(dir.path(), "lock");

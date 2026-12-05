@@ -264,8 +264,10 @@ pub fn start_time(pid: u32) -> Option<String> {
 /// The `start_time` function.
 #[cfg(target_os = "macos")]
 #[must_use]
+#[inline]
 pub fn start_time(pid: u32) -> Option<String> {
-    let (secs, micros) = crate::macos::start_timeval(i32::try_from(pid).ok()?)?;
+    use crate::macos::start_timeval;
+    let (secs, micros) = start_timeval(i32::try_from(pid).ok()?)?;
     Some(format!("{secs}.{micros:06}"))
 }
 

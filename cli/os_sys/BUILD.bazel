@@ -86,8 +86,10 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/test_scratch:dx_test_scratch",
-        "//cli/test_wait:dx_test_wait",
-    ],
+    ] + select({
+        "@platforms//os:windows": [],
+        "//conditions:default": ["//cli/test_wait:dx_test_wait"],
+    }),
 )
 
 host_build_test(

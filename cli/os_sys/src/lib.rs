@@ -7,6 +7,7 @@
     )
 )]
 
+#[cfg(unix)]
 extern crate alloc;
 
 /// The `console` module.

@@ -3,6 +3,19 @@
     expect(unsafe_code, reason = "console control has no safe std API")
 )]
 
+#[cfg(windows)]
+use std::io;
+#[cfg(windows)]
+use windows_sys::Win32::System::Console::{
+    AttachConsole, CTRL_C_EVENT, FreeConsole, GenerateConsoleCtrlEvent, GetConsoleProcessList,
+    SetConsoleCtrlHandler,
+};
+#[cfg(windows)]
+use windows_sys::core::BOOL;
+
+#[cfg(windows)]
+const LIST_ATTEMPTS: usize = 8;
+
 /// The `CtrlEvent` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -35,103 +48,124 @@ impl CtrlEvent {
     }
 }
 
+/// A console control handler that `add_handler` installs.
 #[cfg(windows)]
-pub use windows::{
-    CtrlHandler, add_handler, ignore_ctrl_c, process_ids, restore_ctrl_c, send_ctrl_c,
-};
+pub trait CtrlHandler {
+    /// Handles a console control event and reports whether it was consumed.
+    fn handle(event: CtrlEvent) -> bool;
+}
 
 #[cfg(windows)]
-pub(crate) mod windows {
-    use super::CtrlEvent;
-    use std::io;
-    use windows_sys::Win32::System::Console::{
-        AttachConsole, CTRL_C_EVENT, FreeConsole, GenerateConsoleCtrlEvent, GetConsoleProcessList,
-        SetConsoleCtrlHandler,
-    };
-    use windows_sys::core::BOOL;
+struct SwallowCtrlC;
 
-    const LIST_ATTEMPTS: usize = 8;
-
-    pub trait CtrlHandler {
-        fn handle(event: CtrlEvent) -> bool;
+#[cfg(windows)]
+impl CtrlHandler for SwallowCtrlC {
+    fn handle(event: CtrlEvent) -> bool {
+        event == CtrlEvent::Interrupt
     }
+}
 
-    pub(crate) extern "system" fn trampoline<H: CtrlHandler>(raw: u32) -> BOOL {
-        CtrlEvent::from_raw(raw).map_or(0, |event| BOOL::from(H::handle(event)))
+#[cfg(windows)]
+pub(crate) extern "system" fn trampoline<H>(raw: u32) -> BOOL
+where
+    H: CtrlHandler,
+{
+    CtrlEvent::from_raw(raw).map_or(0i32, |event| BOOL::from(H::handle(event)))
+}
+
+/// Adds `H` to the console control handlers of this process.
+///
+/// # Errors
+/// Returns an error when the handler cannot be added.
+#[cfg(windows)]
+#[inline]
+pub fn add_handler<H>() -> io::Result<()>
+where
+    H: CtrlHandler,
+{
+    // SAFETY: the trampoline is a static function that lives as long as the process.
+    let added = unsafe { SetConsoleCtrlHandler(Some(trampoline::<H>), 1i32) };
+    if added == 0i32 {
+        return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
     }
+    Ok(())
+}
 
-    pub fn add_handler<H: CtrlHandler>() -> io::Result<()> {
-        // SAFETY: the trampoline is a static function that lives as long as the process.
-        let added = unsafe { SetConsoleCtrlHandler(Some(trampoline::<H>), 1) };
-        if added == 0 {
-            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
+/// Clears the inherited flag that makes this process ignore Ctrl-C.
+///
+/// # Errors
+/// Returns an error when the flag cannot be cleared.
+#[cfg(windows)]
+#[inline]
+pub fn restore_ctrl_c() -> io::Result<()> {
+    // SAFETY: a null handler with add = 0 only clears the inherited ignore flag.
+    let restored = unsafe { SetConsoleCtrlHandler(None, 0i32) };
+    if restored == 0i32 {
+        return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
+    }
+    Ok(())
+}
+
+/// Makes this process swallow Ctrl-C.
+///
+/// # Errors
+/// Returns an error when the handler cannot be added.
+#[cfg(windows)]
+#[inline]
+pub fn ignore_ctrl_c() -> io::Result<()> {
+    add_handler::<SwallowCtrlC>()
+}
+
+/// Sends Ctrl-C to the console of process `pid`.
+///
+/// # Errors
+/// Returns an error when the console cannot be attached or the event cannot be sent.
+#[cfg(windows)]
+#[inline]
+pub fn send_ctrl_c(pid: u32) -> io::Result<()> {
+    // SAFETY: FreeConsole takes no arguments; it fails only when there is no console to leave.
+    let _unused1 = unsafe { FreeConsole() };
+    // SAFETY: AttachConsole takes a plain process id.
+    if unsafe { AttachConsole(pid) } == 0i32 {
+        let error = io::Error::last_os_error();
+        return Err(io::Error::new(
+            error.kind(),
+            format!("cannot attach to the console of process {pid}: {error}"),
+        ));
+    }
+    // SAFETY: a null handler with add = 1 only sets this process's ignore-Ctrl-C flag.
+    if unsafe { SetConsoleCtrlHandler(None, 1i32) } == 0i32 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: GenerateConsoleCtrlEvent takes plain integers; group 0 is the whole console.
+    if unsafe { GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0) } == 0i32 {
+        let error = io::Error::last_os_error();
+        return Err(io::Error::new(
+            error.kind(),
+            format!("cannot send Ctrl-C to the console of process {pid}: {error}"),
+        ));
+    }
+    Ok(())
+}
+
+/// The ids of the processes attached to this console.
+#[cfg(windows)]
+#[must_use]
+#[inline]
+pub fn process_ids() -> Vec<u32> {
+    let mut list = vec![0u32; 64];
+    for _ in 0..LIST_ATTEMPTS {
+        let capacity = u32::try_from(list.len()).unwrap_or(u32::MAX);
+        // SAFETY: list is valid for `capacity` u32 entries.
+        let returned = unsafe { GetConsoleProcessList(list.as_mut_ptr(), capacity) };
+        let count = usize::try_from(returned).unwrap_or(0);
+        if count <= list.len() {
+            list.truncate(count);
+            return list;
+            // LCOV_EXCL_START - reason: the list outgrowing its buffer between two calls, issue: 8104
         }
-        Ok(())
+        list.resize(count.saturating_add(16), 0);
     }
-
-    pub fn restore_ctrl_c() -> io::Result<()> {
-        // SAFETY: a null handler with add = 0 only clears the inherited ignore flag.
-        let restored = unsafe { SetConsoleCtrlHandler(None, 0) };
-        if restored == 0 {
-            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
-        }
-        Ok(())
-    }
-
-    struct SwallowCtrlC;
-
-    impl CtrlHandler for SwallowCtrlC {
-        fn handle(event: CtrlEvent) -> bool {
-            event == CtrlEvent::Interrupt
-        }
-    }
-
-    pub fn ignore_ctrl_c() -> io::Result<()> {
-        add_handler::<SwallowCtrlC>()
-    }
-
-    pub fn send_ctrl_c(pid: u32) -> io::Result<()> {
-        // SAFETY: FreeConsole takes no arguments; it fails only when there is no console to leave.
-        unsafe { FreeConsole() };
-        // SAFETY: AttachConsole takes a plain process id.
-        if unsafe { AttachConsole(pid) } == 0 {
-            let error = io::Error::last_os_error();
-            return Err(io::Error::new(
-                error.kind(),
-                format!("cannot attach to the console of process {pid}: {error}"),
-            ));
-        }
-        // SAFETY: a null handler with add = 1 only sets this process's ignore-Ctrl-C flag.
-        if unsafe { SetConsoleCtrlHandler(None, 1) } == 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: GenerateConsoleCtrlEvent takes plain integers; group 0 is the whole console.
-        if unsafe { GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0) } == 0 {
-            let error = io::Error::last_os_error();
-            return Err(io::Error::new(
-                error.kind(),
-                format!("cannot send Ctrl-C to the console of process {pid}: {error}"),
-            ));
-        }
-        Ok(())
-    }
-
-    #[must_use]
-    pub fn process_ids() -> Vec<u32> {
-        let mut list = vec![0u32; 64];
-        for _ in 0..LIST_ATTEMPTS {
-            let capacity = u32::try_from(list.len()).unwrap_or(u32::MAX);
-            // SAFETY: list is valid for `capacity` u32 entries.
-            let returned = unsafe { GetConsoleProcessList(list.as_mut_ptr(), capacity) };
-            let count = usize::try_from(returned).unwrap_or(0);
-            if count <= list.len() {
-                list.truncate(count);
-                return list;
-                // LCOV_EXCL_START - reason: the list outgrowing its buffer between two calls, issue: 8104
-            }
-            list.resize(count + 16, 0);
-        }
-        Vec::new()
-        // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
-    }
+    Vec::new()
+    // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 }

@@ -38,111 +38,146 @@ pub fn die_with_parent(command: &mut Command, signo: i32) {
 
 /// The `die_with_parent` function.
 #[cfg(target_os = "macos")]
+#[inline]
 pub fn die_with_parent(command: &mut Command, signo: i32) {
-    let parent = rustix::process::getpid().as_raw_pid();
-    // SAFETY: the hook and the processes it forks call only getpid, fork, waitpid, setsid,
-    unsafe {
-        command.pre_exec(move || {
-            let child = libc::getpid();
-            let spawner = libc::fork();
-            if spawner < 0 {
-                return Err(io::Error::last_os_error());
-            }
-            if spawner == 0 {
-                let watcher = libc::fork();
-                if watcher == 0 {
-                    watch_parent(parent, child, signo);
-                }
-                libc::_exit(i32::from(watcher < 0));
-            }
-            let mut status = 0;
-            while libc::waitpid(spawner, &raw mut status, 0) < 0 {
-                if crate::errno::get() != libc::EINTR {
-                    return Err(io::Error::last_os_error());
-                }
-            }
-            if libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0 {
-                Ok(())
-            } else {
-                Err(io::Error::from(ErrorKind::WouldBlock))
-            }
-        })
-    };
+    use rustix::process::getpid;
+    let parent = getpid().as_raw_pid();
+    // SAFETY: the hook and the processes it forks call only getpid, fork, waitpid, setsid, close, kqueue, kevent, kill and _exit, which are async-signal-safe.
+    let _unused1 = unsafe { command.pre_exec(move || fork_watcher(parent, signo)) };
+}
+
+#[cfg(target_os = "macos")]
+fn fork_watcher(parent: libc::pid_t, signo: i32) -> io::Result<()> {
+    use crate::errno;
+    use rustix::process::getpid;
+    let child = getpid().as_raw_pid();
+    // SAFETY: the forked spawner runs only async-signal-safe calls before it exits.
+    let spawner = unsafe { libc::fork() };
+    if spawner < 0i32 {
+        return Err(io::Error::last_os_error());
+    }
+    if spawner == 0i32 {
+        // SAFETY: the forked watcher runs only async-signal-safe calls before it exits.
+        let watcher = unsafe { libc::fork() };
+        if watcher == 0i32 {
+            watch_parent(parent, child, signo);
+        }
+        exit_now(i32::from(watcher < 0i32));
+    }
+    let mut status = 0i32;
+    // SAFETY: status is a live, writable int.
+    while unsafe { libc::waitpid(spawner, &raw mut status, 0i32) } < 0i32 {
+        if errno::get() != libc::EINTR {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    if libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0i32 {
+        Ok(())
+    } else {
+        Err(io::Error::from(ErrorKind::WouldBlock))
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn exit_now(code: i32) -> ! {
+    // SAFETY: _exit ends the forked process without running Rust destructors or atexit hooks.
+    unsafe { libc::_exit(code) }
 }
 
 #[cfg(target_os = "macos")]
 fn exit_event(pid: libc::pid_t) -> Option<libc::kevent> {
+    use core::ptr;
     Some(libc::kevent {
         ident: libc::uintptr_t::try_from(pid).ok()?,
         filter: libc::EVFILT_PROC,
         flags: libc::EV_ADD | libc::EV_RECEIPT,
         fflags: libc::NOTE_EXIT,
         data: 0,
-        udata: core::ptr::null_mut(),
+        udata: ptr::null_mut(),
     })
 }
 
 #[cfg(target_os = "macos")]
-fn watch_parent(parent: libc::pid_t, child: libc::pid_t, signo: i32) -> ! {
-    // SAFETY: every call is async-signal-safe and the kevent buffers are live, writable
+fn kevent(
+    queue: libc::c_int,
+    changes: &[libc::kevent],
+    events: &mut [libc::kevent],
+) -> libc::c_int {
+    use core::ptr;
+    let (Ok(change_count), Ok(event_count)) = (
+        libc::c_int::try_from(changes.len()),
+        libc::c_int::try_from(events.len()),
+    ) else {
+        return -1i32;
+    };
+    // SAFETY: both lists are live for their counts and a null timeout waits until an event fires.
     unsafe {
-        libc::setsid();
-        for fd in 0..libc::getdtablesize() {
-            libc::close(fd);
-        }
-        let (Some(on_parent), Some(on_child)) = (exit_event(parent), exit_event(child)) else {
-            libc::_exit(1)
-        };
-        let queue = libc::kqueue();
-        let changes = [on_parent, on_child];
-        let mut receipts = changes;
-        if queue < 0
-            || libc::kevent(
-                queue,
-                changes.as_ptr(),
-                2,
-                receipts.as_mut_ptr(),
-                2,
-                core::ptr::null(),
-            ) != 2
-        {
-            libc::_exit(1);
-        }
-        let mut parent_gone = false;
-        for receipt in &receipts {
-            match i32::try_from(receipt.data) {
-                Ok(0) => {}
-                Ok(libc::ESRCH) if receipt.ident == on_child.ident => libc::_exit(0),
-                Ok(libc::ESRCH) => parent_gone = true,
-                _ => libc::_exit(1),
-            }
-        }
-        if parent_gone {
-            libc::kill(child, signo);
-            libc::_exit(0);
-        }
-        let mut fired = on_parent;
-        loop {
-            match libc::kevent(
-                queue,
-                core::ptr::null(),
-                0,
-                &raw mut fired,
-                1,
-                core::ptr::null(),
-            ) {
-                1 => {
-                    if fired.ident == on_parent.ident {
-                        libc::kill(child, signo);
-                    }
-                    libc::_exit(0);
-                }
-                0 => {}
-                _ if crate::errno::get() == libc::EINTR => {}
-                _ => libc::_exit(1),
-            }
+        libc::kevent(
+            queue,
+            changes.as_ptr(),
+            change_count,
+            events.as_mut_ptr(),
+            event_count,
+            ptr::null(),
+        )
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn watch_parent(parent: libc::pid_t, child: libc::pid_t, signo: i32) -> ! {
+    use crate::errno;
+    use core::slice;
+    // SAFETY: setsid takes no arguments.
+    let _unused2 = unsafe { libc::setsid() };
+    // SAFETY: getdtablesize takes no arguments.
+    let open_limit = unsafe { libc::getdtablesize() };
+    for fd in 0i32..open_limit {
+        // SAFETY: the forked watcher owns no Rust handles, so closing any descriptor is sound.
+        let _unused3 = unsafe { libc::close(fd) };
+    }
+    let (Some(on_parent), Some(on_child)) = (exit_event(parent), exit_event(child)) else {
+        exit_now(1i32)
+    };
+    // SAFETY: kqueue takes no arguments.
+    let queue = unsafe { libc::kqueue() };
+    let changes = [on_parent, on_child];
+    let mut receipts = changes;
+    if queue < 0i32 || kevent(queue, &changes, &mut receipts) != 2i32 {
+        exit_now(1i32);
+    }
+    let mut parent_gone = false;
+    for receipt in &receipts {
+        match i32::try_from(receipt.data) {
+            Ok(0i32) => {}
+            Ok(libc::ESRCH) if receipt.ident == on_child.ident => exit_now(0i32),
+            Ok(libc::ESRCH) => parent_gone = true,
+            _ => exit_now(1i32),
         }
     }
+    if parent_gone {
+        signal_and_exit(child, signo);
+    }
+    let mut fired = on_parent;
+    loop {
+        match kevent(queue, &[], slice::from_mut(&mut fired)) {
+            1i32 => {
+                if fired.ident == on_parent.ident {
+                    signal_and_exit(child, signo);
+                }
+                exit_now(0i32);
+            }
+            0i32 => {}
+            _ if errno::get() == libc::EINTR => {}
+            _ => exit_now(1i32),
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn signal_and_exit(child: libc::pid_t, signo: i32) -> ! {
+    // SAFETY: kill takes plain integers.
+    let _unused4 = unsafe { libc::kill(child, signo) };
+    exit_now(0i32)
 }
 
 /// The `inherit` function.
@@ -220,11 +255,12 @@ fn write_start_line(file: &File, namespace: &str, boot: &str) {
 }
 
 #[cfg(target_os = "macos")]
-fn write_start_line(file: &std::fs::File, namespace: &str, boot: &str) {
-    let Ok(pid) = i32::try_from(std::process::id()) else {
+fn write_start_line(file: &File, namespace: &str, boot: &str) {
+    use crate::macos::start_timeval;
+    let Ok(pid) = i32::try_from(process::id()) else {
         return;
     };
-    let Some((secs, micros)) = crate::macos::start_timeval(pid) else {
+    let Some((secs, micros)) = start_timeval(pid) else {
         return;
     };
     write_line(file, format_args!("{secs}.{micros:06}"), namespace, boot);

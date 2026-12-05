@@ -72,7 +72,7 @@ pub fn blocked(signo: i32) -> bool {
     let mut current = empty_set();
     // SAFETY: current is a valid sigset_t out-pointer and a null new set only reads the mask.
     let _unused4 = unsafe { libc::pthread_sigmask(libc::SIG_BLOCK, ptr::null(), &raw mut current) };
-    member(&current, signo)
+    member(current, signo)
 }
 
 /// The `pending` function.
@@ -84,7 +84,7 @@ pub fn pending(signals: &[i32]) -> impl Iterator<Item = i32> {
     signals
         .iter()
         .copied()
-        .filter(move |&signo| member(&set, signo))
+        .filter(move |&signo| member(set, signo))
 }
 
 // LCOV_EXCL_START - reason: replaces the test process's own stop handlers, issue: 8104
@@ -238,9 +238,9 @@ pub(crate) fn set_of(signals: &[i32]) -> libc::sigset_t {
     set
 }
 
-fn member(set: &libc::sigset_t, signo: i32) -> bool {
+fn member(set: libc::sigset_t, signo: i32) -> bool {
     // SAFETY: set is a valid, initialized sigset_t.
-    unsafe { libc::sigismember(set, signo) == 1 }
+    unsafe { libc::sigismember(&raw const set, signo) == 1i32 }
 }
 
 #[cfg(test)]

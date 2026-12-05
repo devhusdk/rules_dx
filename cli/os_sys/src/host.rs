@@ -4,7 +4,6 @@ use crate::fs;
 use crate::process;
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
 use crate::spawn;
-#[cfg(unix)]
 use std::fs::File;
 use std::path::Path;
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
@@ -34,15 +33,17 @@ pub fn server_idle(lock: &Path) -> Option<bool> {
 /// The `server_idle` function.
 #[cfg(windows)]
 #[must_use]
+#[inline]
 pub fn server_idle(lock: &Path) -> Option<bool> {
-    let file = std::fs::File::open(lock).ok()?;
+    use std::fs::TryLockError;
+    let file = File::open(lock).ok()?;
     if !file.metadata().ok()?.is_file() {
         return None;
     }
     match file.try_lock() {
         Ok(()) => file.unlock().ok().map(|()| true),
-        Err(std::fs::TryLockError::WouldBlock) => Some(false),
-        Err(std::fs::TryLockError::Error(_)) => None,
+        Err(TryLockError::WouldBlock) => Some(false),
+        Err(TryLockError::Error(_)) => None,
     }
 }
 

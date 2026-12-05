@@ -2,8 +2,8 @@ use std::io;
 use std::path::Path;
 
 use super::agents::{FILE as AGENTS, eol, target};
-use std::io::ErrorKind;
 use std::fs;
+use std::io::ErrorKind;
 
 pub(crate) const FILE: &str = ".github/copilot-instructions.md";
 

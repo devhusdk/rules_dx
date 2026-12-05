@@ -111,8 +111,8 @@ const fn is_absolute_spelling(bytes: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::ffi::OsStr;
     use super::*;
+    use std::ffi::OsStr;
 
     #[test]
     fn without_verbatim_drops_the_prefix_whatever_the_host() {

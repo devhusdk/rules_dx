@@ -133,8 +133,8 @@ pub fn first_run_notice(
 #[cfg(unix)]
 mod tests {
     use super::*;
-    use dx_output::OutputMode;
     use alloc::collections::BTreeMap;
+    use dx_output::OutputMode;
     use std::fs;
 
     struct Host {
@@ -208,7 +208,11 @@ mod tests {
     #[test]
     fn another_workspace_base_is_still_a_first_run() {
         let host = Host::new();
-        drop(Host::base(&host.default_root(), "abc", Path::new("/elsewhere/ws")));
+        drop(Host::base(
+            &host.default_root(),
+            "abc",
+            Path::new("/elsewhere/ws"),
+        ));
         assert_eq!(host.first_run(&[]), Some(true));
     }
 
@@ -287,8 +291,10 @@ mod tests {
     #[test]
     fn under_bazel_test_the_output_root_is_unknown() {
         let mut host = Host::new();
-        drop(host.env
-            .insert("TEST_TMPDIR".to_owned(), "/tmp/t".to_owned()));
+        drop(
+            host.env
+                .insert("TEST_TMPDIR".to_owned(), "/tmp/t".to_owned()),
+        );
         assert_eq!(host.first_run(&[]), None);
         drop(host.env.remove("TEST_TMPDIR"));
         drop(host.env.insert("BAZEL_TEST".to_owned(), "1".to_owned()));

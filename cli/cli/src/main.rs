@@ -57,13 +57,13 @@ use dx_process::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStd
 use dx_process::{discover_real, operational_code, pre_exec_code, stdout_io_code};
 use dx_tool_resolve::cli;
 use env_shard::writer;
-use std::io::ErrorKind;
 use quality_adapter::xml_check;
 use quality_runner::entry;
 use std::env;
 use std::env::ArgsOs;
 use std::ffi::OsString;
 use std::fs;
+use std::io::ErrorKind;
 use std::process;
 use std::sync::Arc;
 use std::sync::Mutex;

@@ -3,9 +3,9 @@ use super::init_files::Drift;
 use super::{AdoptEnv, Invocation, execute_adoption};
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{ChildStatus, Runner};
-use std::io::ErrorKind;
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::io::ErrorKind;
 use std::io::{self, Write};
 use std::path::Path;
 

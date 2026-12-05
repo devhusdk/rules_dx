@@ -49,11 +49,11 @@ pub(super) fn report(
 
 #[cfg(test)]
 mod tests {
+    use crate::adopt::init_files::Drift;
+    use crate::adopt::init_files::Mode;
     use crate::adopt::init_files::{self, InitFile, Kind};
     use crate::adopt::test_support;
     use dx_adopt::LauncherState;
-    use crate::adopt::init_files::Drift;
-    use crate::adopt::init_files::Mode;
     use std::fs;
 
     fn plan(root: &Path) -> Vec<InitFile> {

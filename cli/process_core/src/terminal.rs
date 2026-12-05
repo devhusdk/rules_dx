@@ -85,9 +85,7 @@ impl TerminalJob {
         if process::set_group(pid, pid).is_err() && process::group_of(pid).ok() != Some(pid) {
             return None;
         }
-        tty::set_foreground_group(&job.tty, pid)
-            .ok()
-            .map(|()| job)
+        tty::set_foreground_group(&job.tty, pid).ok().map(|()| job)
     }
 
     pub(crate) fn take_reported(&self) -> Option<i32> {

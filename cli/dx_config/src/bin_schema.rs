@@ -7,9 +7,7 @@ use std::fs;
 use dx_config::schema::dx_schema;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let out = env::args()
-        .nth(1)
-        .ok_or("usage: dx_schema <output path>")?;
+    let out = env::args().nth(1).ok_or("usage: dx_schema <output path>")?;
     fs::write(out, dx_schema())?;
     Ok(())
 }

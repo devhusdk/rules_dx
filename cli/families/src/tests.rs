@@ -58,8 +58,7 @@ fn license_entry_is_wanted_by_its_accepted_license() {
     .expect("parse");
     let accepted = BTreeSet::from([license_mark("some-eula")]);
     assert!(merged[0].wanted(&accepted));
-    let other =
-        BTreeSet::from([license_mark("other-eula"), "some-eula".to_owned()]);
+    let other = BTreeSet::from([license_mark("other-eula"), "some-eula".to_owned()]);
     assert!(!merged[0].wanted(&other));
 }
 
@@ -240,7 +239,10 @@ fn licenses_list_the_setup_ids_with_the_quality_marks() {
         cc.licenses
             .iter()
             .any(|license| license.id == "visual-studio-build-tools"
-                && license.platforms.iter().any(|platform| platform == "windows_x86_64")),
+                && license
+                    .platforms
+                    .iter()
+                    .any(|platform| platform == "windows_x86_64")),
         "{cc:?}"
     );
     assert!(licenses().iter().all(|entry| !entry.licenses.is_empty()));

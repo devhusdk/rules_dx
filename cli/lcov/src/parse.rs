@@ -405,19 +405,19 @@ mod tests {
 
     #[test]
     fn rejects_malformed_da_numbers() {
-        drop(parse_lcov("SF:a.rs\nDA:x,1\nend_of_record\n").expect_err("expected an error"));
-        drop(parse_lcov("SF:a.rs\nDA:1,x\nend_of_record\n").expect_err("expected an error"));
-        drop(parse_lcov("SF:a.rs\nDA:1\nend_of_record\n").expect_err("expected an error"));
+        parse_lcov("SF:a.rs\nDA:x,1\nend_of_record\n").expect_err("expected an error");
+        parse_lcov("SF:a.rs\nDA:1,x\nend_of_record\n").expect_err("expected an error");
+        parse_lcov("SF:a.rs\nDA:1\nend_of_record\n").expect_err("expected an error");
     }
 
     #[test]
     fn rejects_zero_line_number() {
-        drop(parse_lcov("SF:a.rs\nDA:0,1\nend_of_record\n").expect_err("expected an error"));
+        parse_lcov("SF:a.rs\nDA:0,1\nend_of_record\n").expect_err("expected an error");
     }
 
     #[test]
     fn rejects_empty_sf_path() {
-        drop(parse_lcov("SF:\nDA:1,1\nend_of_record\n").expect_err("expected an error"));
+        parse_lcov("SF:\nDA:1,1\nend_of_record\n").expect_err("expected an error");
     }
 
     #[test]
@@ -456,22 +456,22 @@ mod tests {
     fn rejects_branch_records_outside_sf() {
         let err = parse_lcov("BRDA:1,0,0,1\nend_of_record\n").unwrap_err();
         assert!(err.to_string().contains("outside any SF"), "{err}");
-        drop(parse_lcov("BRDA:x,0,0,1\nend_of_record\n").expect_err("expected an error"));
-        drop(parse_lcov("BRF:1\nend_of_record\n").expect_err("expected an error"));
-        drop(parse_lcov("BRH:1\nend_of_record\n").expect_err("expected an error"));
+        parse_lcov("BRDA:x,0,0,1\nend_of_record\n").expect_err("expected an error");
+        parse_lcov("BRF:1\nend_of_record\n").expect_err("expected an error");
+        parse_lcov("BRH:1\nend_of_record\n").expect_err("expected an error");
     }
 
     #[test]
     fn rejects_malformed_branch_records() {
-        drop(parse_lcov("SF:a.rs\nBRDA:x,0,0,1\nend_of_record\n").expect_err("expected an error"));
-        drop(parse_lcov("SF:a.rs\nBRDA:1,x,0,1\nend_of_record\n").expect_err("expected an error"));
-        drop(parse_lcov("SF:a.rs\nBRDA:1,0,x,1\nend_of_record\n").expect_err("expected an error"));
-        drop(parse_lcov("SF:a.rs\nBRDA:1,0,0,x\nend_of_record\n").expect_err("expected an error"));
-        drop(parse_lcov("SF:a.rs\nBRDA:1,0,0\nend_of_record\n").expect_err("expected an error"));
+        parse_lcov("SF:a.rs\nBRDA:x,0,0,1\nend_of_record\n").expect_err("expected an error");
+        parse_lcov("SF:a.rs\nBRDA:1,x,0,1\nend_of_record\n").expect_err("expected an error");
+        parse_lcov("SF:a.rs\nBRDA:1,0,x,1\nend_of_record\n").expect_err("expected an error");
+        parse_lcov("SF:a.rs\nBRDA:1,0,0,x\nend_of_record\n").expect_err("expected an error");
+        parse_lcov("SF:a.rs\nBRDA:1,0,0\nend_of_record\n").expect_err("expected an error");
         drop(
             parse_lcov("SF:a.rs\nBRDA:1,0,0,1,2\nend_of_record\n").expect_err("expected an error"),
         );
-        drop(parse_lcov("SF:a.rs\nBRDA:0,0,0,1\nend_of_record\n").expect_err("expected an error"));
+        parse_lcov("SF:a.rs\nBRDA:0,0,0,1\nend_of_record\n").expect_err("expected an error");
         let err = parse_lcov("SF:a.rs\nBRDA:1,0,0,x\nend_of_record\n").unwrap_err();
         assert!(err.to_string().contains("malformed LCOV BRDA"), "{err}");
     }
@@ -510,12 +510,12 @@ mod tests {
 
     #[test]
     fn strict_validator_requires_closed_sections() {
-        drop(validate_lcov_report("SF:/a.rs\nDA:1,1\nend_of_record\n").expect("expected success"));
-        drop(validate_lcov_report("").expect_err("expected an error"));
-        drop(validate_lcov_report("SF:/a.rs\nDA:1,1\n").expect_err("expected an error"));
-        drop(validate_lcov_report("SF:/a.rs\nSF:/b.rs\n").expect_err("expected an error"));
-        drop(validate_lcov_report("end_of_record\n").expect_err("expected an error"));
-        drop(validate_lcov_report("DA:1,1\nend_of_record\n").expect_err("expected an error"));
+        validate_lcov_report("SF:/a.rs\nDA:1,1\nend_of_record\n").expect("expected success");
+        validate_lcov_report("").expect_err("expected an error");
+        validate_lcov_report("SF:/a.rs\nDA:1,1\n").expect_err("expected an error");
+        validate_lcov_report("SF:/a.rs\nSF:/b.rs\n").expect_err("expected an error");
+        validate_lcov_report("end_of_record\n").expect_err("expected an error");
+        validate_lcov_report("DA:1,1\nend_of_record\n").expect_err("expected an error");
     }
 
     #[test]
@@ -529,7 +529,7 @@ mod tests {
         assert_eq!(merged["a.rs"].lines[&2], 1);
         assert_eq!(merged["a.rs"].lines[&3], 0);
         assert!(merge_lcov_reports(&[]).unwrap().is_empty());
-        drop(merge_lcov_reports(&["DA:1,1\n".to_owned()]).expect_err("expected an error"));
+        merge_lcov_reports(&["DA:1,1\n".to_owned()]).expect_err("expected an error");
     }
 
     #[test]
@@ -547,8 +547,8 @@ mod tests {
 
     #[test]
     fn rejects_malformed_da_outside_sf() {
-        drop(parse_lcov("DA:x,1\nend_of_record\n").expect_err("expected an error"));
-        drop(validate_lcov_report("DA:x,1\nend_of_record\n").expect_err("expected an error"));
+        parse_lcov("DA:x,1\nend_of_record\n").expect_err("expected an error");
+        validate_lcov_report("DA:x,1\nend_of_record\n").expect_err("expected an error");
     }
 
     #[test]
@@ -567,10 +567,8 @@ mod tests {
 
     #[test]
     fn validator_covers_empty_and_malformed_branches() {
-        drop(
-            validate_lcov_report("SF:/a.rs\n\nDA:1,1\nend_of_record\n").expect("expected success"),
-        );
-        drop(validate_lcov_report("SF:\nDA:1,1\nend_of_record\n").expect_err("expected an error"));
+        validate_lcov_report("SF:/a.rs\n\nDA:1,1\nend_of_record\n").expect("expected success");
+        validate_lcov_report("SF:\nDA:1,1\nend_of_record\n").expect_err("expected an error");
         drop(
             validate_lcov_report("SF:/a.rs\nDA:0,1\nend_of_record\n")
                 .expect_err("expected an error"),
@@ -586,14 +584,10 @@ mod tests {
         drop(
             validate_lcov_report("SF:/a.rs\nDA:1\nend_of_record\n").expect_err("expected an error"),
         );
-        drop(
-            validate_lcov_report("SF:/a.rs\nFOO:bad:bad\nDA:1,1\nend_of_record\n")
-                .expect("expected success"),
-        );
-        drop(
-            validate_lcov_report("SF:/a.rs\nFN:1,main\nDA:1,1\nend_of_record\n")
-                .expect("expected success"),
-        );
+        validate_lcov_report("SF:/a.rs\nFOO:bad:bad\nDA:1,1\nend_of_record\n")
+                .expect("expected success");
+        validate_lcov_report("SF:/a.rs\nFN:1,main\nDA:1,1\nend_of_record\n")
+                .expect("expected success");
         assert!(
             validate_lcov_report("SF:/a.rs\nDA:1,1\nend_of_record:trailing\nend_of_record\n")
                 .is_ok()
@@ -628,10 +622,10 @@ mod tests {
 
     #[test]
     fn validator_rejects_branch_records_outside_sf() {
-        drop(validate_lcov_report("BRDA:1,0,0,1\nend_of_record\n").expect_err("expected an error"));
-        drop(validate_lcov_report("BRDA:x,0,0,1\nend_of_record\n").expect_err("expected an error"));
-        drop(validate_lcov_report("BRF:1\nend_of_record\n").expect_err("expected an error"));
-        drop(validate_lcov_report("BRH:1\nend_of_record\n").expect_err("expected an error"));
+        validate_lcov_report("BRDA:1,0,0,1\nend_of_record\n").expect_err("expected an error");
+        validate_lcov_report("BRDA:x,0,0,1\nend_of_record\n").expect_err("expected an error");
+        validate_lcov_report("BRF:1\nend_of_record\n").expect_err("expected an error");
+        validate_lcov_report("BRH:1\nend_of_record\n").expect_err("expected an error");
     }
 
     #[test]

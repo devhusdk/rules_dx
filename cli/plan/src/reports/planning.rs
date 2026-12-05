@@ -9,8 +9,6 @@ use std::fs;
 use std::fs::OpenOptions;
 use std::io::Result;
 use std::process;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
 
 /// Standard format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -237,7 +235,7 @@ pub fn plan_reports(
     command: Command,
     requests: &[ReportRequest],
     mode: &OutputMode,
-) -> Result<Vec<PlannedReport>, ReportError> {
+) -> core::result::Result<Vec<PlannedReport>, ReportError> {
     let entry = spec(command);
     let mut planned = Vec::with_capacity(requests.len());
     let mut seen = BTreeSet::new();

@@ -1,8 +1,6 @@
 //! Hello output test.
 #[cfg(test)]
 mod tests {
-    use super::*;
-
 use std::env;
 
 #[test]

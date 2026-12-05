@@ -446,7 +446,7 @@ mod tests {
     #[test]
     fn a_disabled_family_adds_its_mark() {
         let config =
-            config::parse("schema_version = 1\n\n[families.go]\ndisabled = true\n")
+            dx_config::config::parse("schema_version = 1\n\n[families.go]\ndisabled = true\n")
                 .expect("config");
         let paths = vec!["a/main.go".to_owned(), "b/lib.rs".to_owned()];
         let marks = project_quality_marks(&paths, "", Some(&config)).expect("marks");
@@ -543,7 +543,7 @@ mod tests {
     }
 
     fn dx_toml_family_ids() -> BTreeSet<String> {
-        schema::family_ids()
+        dx_config::schema::family_ids()
             .into_iter()
             .map(str::to_owned)
             .collect()

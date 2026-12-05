@@ -19,7 +19,6 @@ pub mod test_tags;
 /// The tokenizer module.
 pub mod tokenizer;
 
-use core::fmt;
 pub(in crate) use build_mode::filter_build_mode_configs;
 pub use build_mode::{BuildMode, DX_BUILD_MODE_ENV, resolve_build_mode};
 pub use command::{Command, WorkflowVerb};

@@ -1,7 +1,7 @@
 use std::process;
 use std::thread;
 
-use COMMIT_LOCK_FILE_NAME;
+use dx_atomic_fs::commit::COMMIT_LOCK_FILE_NAME;
 use dx_error::{DxError, ErrorKind};
 
 use super::*;

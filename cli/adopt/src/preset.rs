@@ -284,7 +284,7 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    use IMPORT_COMMENT;
+    use dx_preset::IMPORT_COMMENT;
     use dx_test_scratch::{git, scratch as temp_scratch};
 
     use super::*;

@@ -1135,9 +1135,9 @@ mod tests {
         let failed = br#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"t"}},"results":[],"invocations":[{"executionSuccessful":false,"toolConfigurationNotifications":[{"level":"error","message":{"text":"missing class"}}]}]}]}"#;
         let files = ["/s/a.java"];
         let results = [
-            super::pmd::parse_pmd(failed, Some(0_i32), &files),
-            super::spotbugs::parse_spotbugs(failed, Some(0_i32), &files),
-            super::roslyn::parse_roslyn(failed, Some(0_i32), &files),
+            crate::parsers::pmd::parse_pmd(failed, Some(0_i32), &files),
+            crate::parsers::spotbugs::parse_spotbugs(failed, Some(0_i32), &files),
+            crate::parsers::roslyn::parse_roslyn(failed, Some(0_i32), &files),
         ];
         for result in results {
             let err = result.expect_err("incomplete");
@@ -1164,7 +1164,7 @@ mod tests {
             })
         );
         assert!(
-            super::sarif::parse_sarif(
+            crate::parsers::sarif::parse_sarif(
                 "sarif-test",
                 &big,
                 Some(1_i32),
@@ -1565,7 +1565,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::biome::parse_biome_lint(input, code, files)
+        crate::parsers::biome::parse_biome_lint(input, code, files)
     }
 
     fn fuzz_biome_format(
@@ -1573,7 +1573,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::biome::parse_biome_format(input, code, files)
+        crate::parsers::biome::parse_biome_format(input, code, files)
     }
 
     fn fuzz_buf_lint(
@@ -1581,7 +1581,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::buf::parse_buf_lint(input, code, files, &[])
+        crate::parsers::buf::parse_buf_lint(input, code, files, &[])
     }
 
     fn fuzz_buf_format(
@@ -1589,7 +1589,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::buf::parse_buf_format(
+        crate::parsers::buf::parse_buf_format(
             input,
             b"",
             code,
@@ -1603,7 +1603,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::clang_format::parse_clang_format(input, code, files)
+        crate::parsers::clang_format::parse_clang_format(input, code, files)
     }
 
     fn fuzz_clang_syntax(
@@ -1611,7 +1611,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::clang_syntax::parse_clang_syntax(input, code, files)
+        crate::parsers::clang_syntax::parse_clang_syntax(input, code, files)
     }
 
     fn fuzz_clang_tidy(
@@ -1619,7 +1619,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::clang_tidy::parse_clang_tidy(input, code, files)
+        crate::parsers::clang_tidy::parse_clang_tidy(input, code, files)
     }
 
     fn fuzz_csharpier(
@@ -1627,7 +1627,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::csharpier::parse_csharpier(input, code, files)
+        crate::parsers::csharpier::parse_csharpier(input, code, files)
     }
 
     fn fuzz_cue(
@@ -1635,7 +1635,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::cue::parse_cue(input, input, code, files, Path::new("/"))
+        crate::parsers::cue::parse_cue(input, input, code, files, Path::new("/"))
     }
 
     fn fuzz_djlint(
@@ -1643,7 +1643,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::djlint::parse_djlint(input, code, files)
+        crate::parsers::djlint::parse_djlint(input, code, files)
     }
 
     fn fuzz_djlint_format(
@@ -1651,7 +1651,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::djlint::parse_djlint_format(input, code, files)
+        crate::parsers::djlint::parse_djlint_format(input, code, files)
     }
 
     fn fuzz_go_analysis(
@@ -1659,7 +1659,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::go_analysis::parse_go_analysis("govet", input, code, files)
+        crate::parsers::go_analysis::parse_go_analysis("govet", input, code, files)
     }
 
     fn fuzz_gotype(
@@ -1667,7 +1667,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::go_analysis::parse_gotype("gotype", input, code, files)
+        crate::parsers::go_analysis::parse_gotype("gotype", input, code, files)
     }
 
     fn fuzz_eslint(
@@ -1675,7 +1675,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::eslint::parse_eslint(input, code, files)
+        crate::parsers::eslint::parse_eslint(input, code, files)
     }
 
     fn fuzz_graphql_eslint(
@@ -1683,7 +1683,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::eslint::parse_graphql_eslint(input, code, files)
+        crate::parsers::eslint::parse_graphql_eslint(input, code, files)
     }
 
     fn fuzz_redocly(
@@ -1692,7 +1692,7 @@ mod tests {
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
         let root = files.first().copied().unwrap_or("/scratch/openapi.yaml");
-        super::redocly::parse_redocly(input, code, root, Path::new("/"), files)
+        crate::parsers::redocly::parse_redocly(input, code, root, Path::new("/"), files)
     }
 
     fn fuzz_fantomas(
@@ -1700,7 +1700,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::fantomas::parse_fantomas(input, code, files, Path::new("/scratch"))
+        crate::parsers::fantomas::parse_fantomas(input, code, files, Path::new("/scratch"))
     }
 
     fn fuzz_flatc(
@@ -1708,7 +1708,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        let both = super::flatc::parse_flatc(input, input, code, files)?;
+        let both = crate::parsers::flatc::parse_flatc(input, input, code, files)?;
         Ok(both.findings)
     }
 
@@ -1717,7 +1717,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::avro::parse_avro(input, input, code, files)
+        crate::parsers::avro::parse_avro(input, input, code, files)
     }
 
     fn fuzz_thrift(
@@ -1725,7 +1725,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        let both = super::thrift::parse_thrift(input, input, code, files)?;
+        let both = crate::parsers::thrift::parse_thrift(input, input, code, files)?;
         Ok(both.findings)
     }
 
@@ -1734,7 +1734,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::topiary::parse_topiary(input, code, files)
+        crate::parsers::topiary::parse_topiary(input, code, files)
     }
 
     fn fuzz_fortitude(
@@ -1742,7 +1742,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::fortitude::parse_fortitude(input, code, files)
+        crate::parsers::fortitude::parse_fortitude(input, code, files)
     }
 
     fn fuzz_fsc(
@@ -1750,7 +1750,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::fsc::parse_fsc(input, code, files)
+        crate::parsers::fsc::parse_fsc(input, code, files)
     }
 
     fn fuzz_fsharplint(
@@ -1758,7 +1758,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::fsharplint::parse_fsharplint(input, code, files)
+        crate::parsers::fsharplint::parse_fsharplint(input, code, files)
     }
 
     fn fuzz_gofumpt(
@@ -1766,7 +1766,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::gofumpt::parse_gofumpt(input, code, files)
+        crate::parsers::gofumpt::parse_gofumpt(input, code, files)
     }
 
     fn fuzz_google_java_format(
@@ -1774,7 +1774,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::google_java_format::parse_google_java_format(input, code, files)
+        crate::parsers::google_java_format::parse_google_java_format(input, code, files)
     }
 
     fn fuzz_helm(
@@ -1782,9 +1782,9 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        drop(super::helm::parse_helm_template_error(input, "", files));
-        drop(super::helm::split_rendered(input));
-        super::helm::parse_helm_lint(input, code, "", files)
+        drop(crate::parsers::helm::parse_helm_template_error(input, "", files));
+        drop(crate::parsers::helm::split_rendered(input));
+        crate::parsers::helm::parse_helm_lint(input, code, "", files)
     }
 
     fn fuzz_jet(
@@ -1792,7 +1792,7 @@ mod tests {
         _code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::jet::parse_jet(input, files)
+        crate::parsers::jet::parse_jet(input, files)
     }
 
     fn fuzz_julialint(
@@ -1800,7 +1800,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::julialint::parse_julialint(input, code, files)
+        crate::parsers::julialint::parse_julialint(input, code, files)
     }
 
     fn fuzz_jsonnet_lint(
@@ -1808,7 +1808,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::jsonnet_lint::parse_jsonnet_lint(input, input, code, files)
+        crate::parsers::jsonnet_lint::parse_jsonnet_lint(input, input, code, files)
     }
 
     fn fuzz_jsonnetfmt(
@@ -1816,7 +1816,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::jsonnetfmt::parse_jsonnetfmt(input, input, code, files)
+        crate::parsers::jsonnetfmt::parse_jsonnetfmt(input, input, code, files)
     }
 
     fn fuzz_keep_sorted(
@@ -1824,7 +1824,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::keep_sorted::parse_keep_sorted(input, code, files)
+        crate::parsers::keep_sorted::parse_keep_sorted(input, code, files)
     }
 
     fn fuzz_keep_sorted_lint(
@@ -1832,7 +1832,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::keep_sorted::parse_keep_sorted_lint(input, code, files)
+        crate::parsers::keep_sorted::parse_keep_sorted_lint(input, code, files)
     }
 
     fn fuzz_ktfmt(
@@ -1840,7 +1840,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::ktfmt::parse_ktfmt(input, code, files)
+        crate::parsers::ktfmt::parse_ktfmt(input, code, files)
     }
 
     fn fuzz_lychee(
@@ -1848,7 +1848,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::lychee::parse_lychee(input, input, code, files)
+        crate::parsers::lychee::parse_lychee(input, input, code, files)
     }
 
     fn fuzz_luals(
@@ -1856,7 +1856,7 @@ mod tests {
         _code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::luals::parse_luals(input, files)
+        crate::parsers::luals::parse_luals(input, files)
     }
 
     fn fuzz_markdown_findings(
@@ -1864,7 +1864,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::markdown::parse_markdown_findings(input, code, files)
+        crate::parsers::markdown::parse_markdown_findings(input, code, files)
     }
 
     fn fuzz_notebook_outputs(
@@ -1872,7 +1872,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::notebook_outputs::parse_notebook_outputs(input, code, files)
+        crate::parsers::notebook_outputs::parse_notebook_outputs(input, code, files)
     }
 
     fn fuzz_modfmt(
@@ -1880,7 +1880,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::modfmt::parse_modfmt(input, code, files)
+        crate::parsers::modfmt::parse_modfmt(input, code, files)
     }
 
     fn fuzz_nixfmt(
@@ -1888,7 +1888,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::nixfmt::parse_nixfmt(input, input, code, files)
+        crate::parsers::nixfmt::parse_nixfmt(input, input, code, files)
     }
 
     fn fuzz_msvc_syntax(
@@ -1896,7 +1896,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::msvc_syntax::parse_msvc_syntax(input, code, files)
+        crate::parsers::msvc_syntax::parse_msvc_syntax(input, code, files)
     }
 
     fn fuzz_nvcc_syntax(
@@ -1904,7 +1904,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::nvcc_syntax::parse_nvcc_syntax(input, code, files)
+        crate::parsers::nvcc_syntax::parse_nvcc_syntax(input, code, files)
     }
 
     fn fuzz_ormolu(
@@ -1912,7 +1912,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::ormolu::parse_ormolu(input, input, code, files)
+        crate::parsers::ormolu::parse_ormolu(input, input, code, files)
     }
 
     fn fuzz_cue_vet(
@@ -1920,7 +1920,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::cue::parse_cue_vet(input, input, code, files, files, Path::new("/"))
+        crate::parsers::cue::parse_cue_vet(input, input, code, files, files, Path::new("/"))
     }
 
     fn fuzz_bicep_lint(
@@ -1928,7 +1928,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::bicep::parse_bicep_lint(input, code, files)
+        crate::parsers::bicep::parse_bicep_lint(input, code, files)
     }
 
     fn fuzz_bicep_format(
@@ -1936,7 +1936,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::bicep::parse_bicep_format(
+        crate::parsers::bicep::parse_bicep_format(
             input,
             b"",
             code,
@@ -1950,7 +1950,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::ocaml_compile::parse_ocaml_compile(input, code, files)
+        crate::parsers::ocaml_compile::parse_ocaml_compile(input, code, files)
     }
 
     fn fuzz_opa_fmt(
@@ -1958,7 +1958,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::opa::parse_opa_fmt(
+        crate::parsers::opa::parse_opa_fmt(
             input,
             input,
             code,
@@ -1972,7 +1972,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::opa::parse_opa_check(input, input, code, files)
+        crate::parsers::opa::parse_opa_check(input, input, code, files)
     }
 
     fn fuzz_perlcritic(
@@ -1980,7 +1980,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::perlcritic::parse_perlcritic(input, code, files)
+        crate::parsers::perlcritic::parse_perlcritic(input, code, files)
     }
 
     fn fuzz_perltidy(
@@ -1988,7 +1988,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::perltidy::parse_perltidy(
+        crate::parsers::perltidy::parse_perltidy(
             input,
             input,
             code,
@@ -2002,7 +2002,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::pkl::parse_pkl_eval(input, input, code, files)
+        crate::parsers::pkl::parse_pkl_eval(input, input, code, files)
     }
 
     fn fuzz_pkl_lsp(
@@ -2010,7 +2010,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::pkl_lsp::parse_pkl_lsp(input, code, files)
+        crate::parsers::pkl_lsp::parse_pkl_lsp(input, code, files)
     }
 
     fn fuzz_pkl(
@@ -2018,7 +2018,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::pkl::parse_pkl(input, input, code, files)
+        crate::parsers::pkl::parse_pkl(input, input, code, files)
     }
 
     fn fuzz_phpcs(
@@ -2026,7 +2026,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::phpcs::parse_phpcs(input, code, files)
+        crate::parsers::phpcs::parse_phpcs(input, code, files)
     }
 
     fn fuzz_phpstan(
@@ -2034,7 +2034,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::phpstan::parse_phpstan(input, code, files)
+        crate::parsers::phpstan::parse_phpstan(input, code, files)
     }
 
     fn fuzz_pmd(
@@ -2042,7 +2042,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::pmd::parse_pmd(input, code, files)
+        crate::parsers::pmd::parse_pmd(input, code, files)
     }
 
     fn fuzz_prettier_check(
@@ -2050,7 +2050,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::prettier::parse_prettier_check(input, code, files)
+        crate::parsers::prettier::parse_prettier_check(input, code, files)
     }
 
     fn fuzz_psscriptanalyzer(
@@ -2058,7 +2058,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::psscriptanalyzer::parse_psscriptanalyzer(input, code, files)
+        crate::parsers::psscriptanalyzer::parse_psscriptanalyzer(input, code, files)
     }
 
     fn fuzz_psscriptanalyzer_format(
@@ -2066,7 +2066,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::psscriptanalyzer::parse_psscriptanalyzer_format(input, code, files)
+        crate::parsers::psscriptanalyzer::parse_psscriptanalyzer_format(input, code, files)
     }
 
     fn fuzz_pydoclint(
@@ -2074,7 +2074,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::pydoclint::parse_pydoclint(input, code, files)
+        crate::parsers::pydoclint::parse_pydoclint(input, code, files)
     }
 
     fn fuzz_qmlformat(
@@ -2082,7 +2082,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::qmlformat::parse_qmlformat(input, code, b"", files.first().copied().unwrap_or(""))
+        crate::parsers::qmlformat::parse_qmlformat(input, code, b"", files.first().copied().unwrap_or(""))
     }
 
     fn fuzz_detekt(
@@ -2090,7 +2090,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::detekt::parse_detekt(input, code, files)
+        crate::parsers::detekt::parse_detekt(input, code, files)
     }
 
     fn fuzz_credo(
@@ -2098,7 +2098,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::credo::parse_credo(input, b"dx-credo: {\"invalid\":[]}\n", code, files)
+        crate::parsers::credo::parse_credo(input, b"dx-credo: {\"invalid\":[]}\n", code, files)
     }
 
     fn fuzz_elvis(
@@ -2106,7 +2106,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::elvis::parse_elvis(input, b"", code, files)
+        crate::parsers::elvis::parse_elvis(input, b"", code, files)
     }
 
     fn fuzz_flang(
@@ -2114,7 +2114,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::flang::parse_flang(input, code, files)
+        crate::parsers::flang::parse_flang(input, code, files)
     }
 
     fn fuzz_ghc(
@@ -2122,7 +2122,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::ghc::parse_ghc(input, code, files)
+        crate::parsers::ghc::parse_ghc(input, code, files)
     }
 
     fn fuzz_erlc(
@@ -2130,7 +2130,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::erlc::parse_erlc(input, code, files)
+        crate::parsers::erlc::parse_erlc(input, code, files)
     }
 
     fn fuzz_elixirc(
@@ -2138,7 +2138,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::elixirc::parse_elixirc(input, code, files)
+        crate::parsers::elixirc::parse_elixirc(input, code, files)
     }
 
     fn fuzz_ldc(
@@ -2146,7 +2146,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::ldc::parse_ldc(input, code, files)
+        crate::parsers::ldc::parse_ldc(input, code, files)
     }
 
     fn fuzz_dialyzer(
@@ -2154,7 +2154,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::dialyzer::parse_dialyzer(input, code, files)
+        crate::parsers::dialyzer::parse_dialyzer(input, code, files)
     }
 
     fn fuzz_erlfmt(
@@ -2162,7 +2162,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::erlfmt::parse_erlfmt(b"", input, code, files)
+        crate::parsers::erlfmt::parse_erlfmt(b"", input, code, files)
     }
 
     fn fuzz_mix_format(
@@ -2170,7 +2170,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::mix_format::parse_mix_format(b"", input, code, files, Path::new("/"))
+        crate::parsers::mix_format::parse_mix_format(b"", input, code, files, Path::new("/"))
     }
 
     fn fuzz_dart_format(
@@ -2178,7 +2178,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::dart_format::parse_dart_format(input, input, code, files)
+        crate::parsers::dart_format::parse_dart_format(input, input, code, files)
     }
 
     fn fuzz_dart_analyze(
@@ -2186,13 +2186,13 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::dart_analyze::parse_dart_analyze(
+        crate::parsers::dart_analyze::parse_dart_analyze(
             input,
             b"",
             code,
             files,
             "/s/analysis_options.yaml",
-            super::dart_analyze::DartAnalyzeView::Lint,
+            crate::parsers::dart_analyze::DartAnalyzeView::Lint,
         )
     }
 
@@ -2201,7 +2201,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::julia_format::parse_julia_format(input, input, code, files)
+        crate::parsers::julia_format::parse_julia_format(input, input, code, files)
     }
 
     fn fuzz_zanuda(
@@ -2209,7 +2209,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::zanuda::parse_zanuda(input, code, files)
+        crate::parsers::zanuda::parse_zanuda(input, code, files)
     }
 
     fn fuzz_zig_compile(
@@ -2217,7 +2217,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::zig_compile::parse_zig_compile(input, code, files)
+        crate::parsers::zig_compile::parse_zig_compile(input, code, files)
     }
 
     fn fuzz_zig_ast_check(
@@ -2225,7 +2225,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::zig_ast_check::parse_zig_ast_check(input, input, code, files)
+        crate::parsers::zig_ast_check::parse_zig_ast_check(input, input, code, files)
     }
 
     fn fuzz_swift_format(
@@ -2233,7 +2233,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::swift_format::parse_swift_format(
+        crate::parsers::swift_format::parse_swift_format(
             input,
             input,
             code,
@@ -2247,7 +2247,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::swiftc::parse_swiftc(input, code, files)
+        crate::parsers::swiftc::parse_swiftc(input, code, files)
     }
 
     fn fuzz_swift_lint(
@@ -2255,7 +2255,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::swift_lint::parse_swift_lint(input, input, code, files)
+        crate::parsers::swift_lint::parse_swift_lint(input, input, code, files)
     }
 
     fn fuzz_zig_fmt(
@@ -2263,7 +2263,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::zig_fmt::parse_zig_fmt(input, input, code, files)
+        crate::parsers::zig_fmt::parse_zig_fmt(input, input, code, files)
     }
 
     fn fuzz_qmllint(
@@ -2272,12 +2272,12 @@ mod tests {
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
         let lint =
-            super::qmllint::parse_qmllint(input, code, files, super::qmllint::QmllintView::Lint);
-        let types = super::qmllint::parse_qmllint(
+            crate::parsers::qmllint::parse_qmllint(input, code, files, crate::parsers::qmllint::QmllintView::Lint);
+        let types = crate::parsers::qmllint::parse_qmllint(
             input,
             code,
             files,
-            super::qmllint::QmllintView::Typecheck,
+            crate::parsers::qmllint::QmllintView::Typecheck,
         );
         lint.and_then(|mut found| {
             found.extend(types?);
@@ -2290,7 +2290,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::roslyn::parse_csc(input, code, files)
+        crate::parsers::roslyn::parse_csc(input, code, files)
     }
 
     fn fuzz_jvm_diagnostics(
@@ -2298,7 +2298,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::jvm_diagnostics::parse_jvm_diagnostics("javac", input, code, files)
+        crate::parsers::jvm_diagnostics::parse_jvm_diagnostics("javac", input, code, files)
     }
 
     fn fuzz_roslyn(
@@ -2306,7 +2306,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::roslyn::parse_roslyn(input, code, files)
+        crate::parsers::roslyn::parse_roslyn(input, code, files)
     }
 
     fn fuzz_deadnix(
@@ -2314,7 +2314,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::deadnix::parse_deadnix(input, input, code, files)
+        crate::parsers::deadnix::parse_deadnix(input, input, code, files)
     }
 
     fn fuzz_ansible_lint(
@@ -2322,7 +2322,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::ansible_lint::parse_ansible_lint(input, input, code, files)
+        crate::parsers::ansible_lint::parse_ansible_lint(input, input, code, files)
     }
 
     fn fuzz_capnp(
@@ -2330,7 +2330,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::capnp::parse_capnp(input, code, files)
+        crate::parsers::capnp::parse_capnp(input, code, files)
     }
 
     fn fuzz_cfn_lint(
@@ -2338,7 +2338,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::cfn_lint::parse_cfn_lint(input, input, code, files)
+        crate::parsers::cfn_lint::parse_cfn_lint(input, input, code, files)
     }
 
     fn fuzz_kubeconform(
@@ -2354,7 +2354,7 @@ mod tests {
                 documents: &[],
             })
             .collect();
-        super::kubeconform::parse_kubeconform(input, input, code, &targets)
+        crate::parsers::kubeconform::parse_kubeconform(input, input, code, &targets)
     }
 
     fn fuzz_check_jsonschema(
@@ -2371,7 +2371,7 @@ mod tests {
                 filetype: crate::json_schema::Filetype::Json,
             })
             .collect();
-        super::check_jsonschema::parse_check_jsonschema(input, input, code, &targets)
+        crate::parsers::check_jsonschema::parse_check_jsonschema(input, input, code, &targets)
     }
 
     fn fuzz_checkmake(
@@ -2379,7 +2379,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::checkmake::parse_checkmake(input, input, code, files, None)
+        crate::parsers::checkmake::parse_checkmake(input, input, code, files, None)
     }
 
     fn fuzz_cmakelint(
@@ -2387,7 +2387,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::cmakelint::parse_cmakelint(input, input, code, files)
+        crate::parsers::cmakelint::parse_cmakelint(input, input, code, files)
     }
 
     fn fuzz_gplint(
@@ -2395,7 +2395,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::gplint::parse_gplint(input, code, files)
+        crate::parsers::gplint::parse_gplint(input, code, files)
     }
 
     fn fuzz_docstrfmt(
@@ -2403,7 +2403,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::docstrfmt::parse_docstrfmt(input, input, code, files)
+        crate::parsers::docstrfmt::parse_docstrfmt(input, input, code, files)
     }
 
     fn fuzz_mbake(
@@ -2411,7 +2411,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::mbake::parse_mbake(input, input, code, files)
+        crate::parsers::mbake::parse_mbake(input, input, code, files)
     }
 
     fn fuzz_gersemi(
@@ -2419,7 +2419,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::gersemi::parse_gersemi(input, input, code, files)
+        crate::parsers::gersemi::parse_gersemi(input, input, code, files)
     }
 
     fn fuzz_trivy_config(
@@ -2427,7 +2427,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::trivy_config::parse_trivy_config(input, input, code, files)
+        crate::parsers::trivy_config::parse_trivy_config(input, input, code, files)
     }
 
     fn fuzz_container_structure_test(
@@ -2436,7 +2436,7 @@ mod tests {
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
         let file = files.first().copied().unwrap_or("BUILD.bazel");
-        super::container_structure_test::parse_container_structure_test(
+        crate::parsers::container_structure_test::parse_container_structure_test(
             input, input, code, "image", file,
         )
     }
@@ -2447,7 +2447,7 @@ mod tests {
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
         let file = files.first().copied().unwrap_or("BUILD.bazel");
-        super::trivy_image_config::parse_trivy_image_config(
+        crate::parsers::trivy_image_config::parse_trivy_image_config(
             input, input, code, "image", "image", file,
         )
     }
@@ -2457,7 +2457,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::tflint::parse_tflint(input, code, files)
+        crate::parsers::tflint::parse_tflint(input, code, files)
     }
 
     fn fuzz_actionlint(
@@ -2465,7 +2465,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::actionlint::parse_actionlint(input, input, code, files, Path::new(""))
+        crate::parsers::actionlint::parse_actionlint(input, input, code, files, Path::new(""))
     }
 
     fn fuzz_zizmor(
@@ -2473,7 +2473,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::zizmor::parse_zizmor(input, input, code, files)
+        crate::parsers::zizmor::parse_zizmor(input, input, code, files)
     }
 
     fn fuzz_hadolint(
@@ -2481,7 +2481,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::hadolint::parse_hadolint(input, input, code, files)
+        crate::parsers::hadolint::parse_hadolint(input, input, code, files)
     }
 
     fn fuzz_weeder(
@@ -2489,7 +2489,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::weeder::parse_weeder(input, input, code, files)
+        crate::parsers::weeder::parse_weeder(input, input, code, files)
     }
 
     fn fuzz_hlint(
@@ -2497,7 +2497,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::hlint::parse_hlint(input, input, code, files)
+        crate::parsers::hlint::parse_hlint(input, input, code, files)
     }
 
     fn fuzz_rubocop(
@@ -2505,7 +2505,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::rubocop::parse_rubocop(input, input, code, files, Path::new(""))
+        crate::parsers::rubocop::parse_rubocop(input, input, code, files, Path::new(""))
     }
 
     fn fuzz_ruff(
@@ -2513,7 +2513,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::ruff::parse_ruff(input, code, files, &[])
+        crate::parsers::ruff::parse_ruff(input, code, files, &[])
     }
 
     fn fuzz_ruff_format(
@@ -2521,7 +2521,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::ruff::parse_ruff_format(input, code, files, &[])
+        crate::parsers::ruff::parse_ruff_format(input, code, files, &[])
     }
 
     fn fuzz_clippy(
@@ -2529,7 +2529,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::rust::parse_clippy(input, code, files)
+        crate::parsers::rust::parse_clippy(input, code, files)
     }
 
     fn fuzz_rustc(
@@ -2537,7 +2537,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::rust::parse_rustc(input, code, files)
+        crate::parsers::rust::parse_rustc(input, code, files)
     }
 
     fn fuzz_buildifier(
@@ -2545,7 +2545,7 @@ mod tests {
         _code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::buildifier::parse_buildifier(input, input, files)
+        crate::parsers::buildifier::parse_buildifier(input, input, files)
     }
 
     fn fuzz_rustfmt(
@@ -2553,7 +2553,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::rustfmt::parse_rustfmt(input, input, code, files)
+        crate::parsers::rustfmt::parse_rustfmt(input, input, code, files)
     }
 
     fn fuzz_sarif(
@@ -2561,7 +2561,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::sarif::parse_sarif("fuzz", input, code, files, ColumnEncoding::Utf16)
+        crate::parsers::sarif::parse_sarif("fuzz", input, code, files, ColumnEncoding::Utf16)
     }
 
     fn fuzz_scalafix(
@@ -2569,7 +2569,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::scalafix::parse_scalafix(input, b"", code, files)
+        crate::parsers::scalafix::parse_scalafix(input, b"", code, files)
     }
 
     fn fuzz_scalafmt(
@@ -2577,7 +2577,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::scalafmt::parse_scalafmt(input, b"", code, files, Path::new("/"))
+        crate::parsers::scalafmt::parse_scalafmt(input, b"", code, files, Path::new("/"))
     }
 
     fn fuzz_shellcheck(
@@ -2585,7 +2585,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::shellcheck::parse_shellcheck(input, code, files)
+        crate::parsers::shellcheck::parse_shellcheck(input, code, files)
     }
 
     fn fuzz_selene(
@@ -2593,7 +2593,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::selene::parse_selene(input, code, files)
+        crate::parsers::selene::parse_selene(input, code, files)
     }
 
     fn fuzz_sorbet(
@@ -2601,7 +2601,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::sorbet::parse_sorbet(input, code, files)
+        crate::parsers::sorbet::parse_sorbet(input, code, files)
     }
 
     fn fuzz_shfmt(
@@ -2609,7 +2609,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::shfmt::parse_shfmt(input, code, files)
+        crate::parsers::shfmt::parse_shfmt(input, code, files)
     }
 
     fn fuzz_spotbugs(
@@ -2617,7 +2617,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::spotbugs::parse_spotbugs(input, code, files)
+        crate::parsers::spotbugs::parse_spotbugs(input, code, files)
     }
 
     fn fuzz_sqlfluff(
@@ -2625,7 +2625,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::sqlfluff::parse_sqlfluff(input, input, code, files)
+        crate::parsers::sqlfluff::parse_sqlfluff(input, input, code, files)
     }
 
     fn fuzz_staticcheck(
@@ -2633,7 +2633,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::staticcheck::parse_staticcheck(input, code, files)
+        crate::parsers::staticcheck::parse_staticcheck(input, code, files)
     }
 
     fn fuzz_regal(
@@ -2641,7 +2641,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::regal::parse_regal(input, input, code, files)
+        crate::parsers::regal::parse_regal(input, input, code, files)
     }
 
     fn fuzz_remark(
@@ -2649,7 +2649,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::remark::parse_remark(input, input, code, files)
+        crate::parsers::remark::parse_remark(input, input, code, files)
     }
 
     fn fuzz_stylelint(
@@ -2657,7 +2657,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::stylelint::parse_stylelint(input, code, files)
+        crate::parsers::stylelint::parse_stylelint(input, code, files)
     }
 
     fn fuzz_stylua(
@@ -2665,7 +2665,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::stylua::parse_stylua(input, input, code, files)
+        crate::parsers::stylua::parse_stylua(input, input, code, files)
     }
 
     fn fuzz_taplo_lint(
@@ -2673,7 +2673,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::taplo::parse_taplo_lint(input, code, files)
+        crate::parsers::taplo::parse_taplo_lint(input, code, files)
     }
 
     fn fuzz_taplo_format_check(
@@ -2681,7 +2681,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::taplo::parse_taplo_format_check(input, code, files)
+        crate::parsers::taplo::parse_taplo_format_check(input, code, files)
     }
 
     fn fuzz_terraform(
@@ -2689,7 +2689,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::terraform::parse_terraform(input, input, code, files, Path::new("/"))
+        crate::parsers::terraform::parse_terraform(input, input, code, files, Path::new("/"))
     }
 
     fn fuzz_terraform_init(
@@ -2697,7 +2697,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::terraform_validate::parse_terraform_init(input, input, code, Path::new("/"), files)
+        crate::parsers::terraform_validate::parse_terraform_init(input, input, code, Path::new("/"), files)
     }
 
     fn fuzz_terraform_validate(
@@ -2705,7 +2705,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::terraform_validate::parse_terraform_validate(input, code, Path::new("/"), files)
+        crate::parsers::terraform_validate::parse_terraform_validate(input, code, Path::new("/"), files)
     }
 
     fn fuzz_tsc(
@@ -2713,7 +2713,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::tsc::parse_tsc(input, code, files)
+        crate::parsers::tsc::parse_tsc(input, code, files)
     }
 
     fn fuzz_ty(
@@ -2721,7 +2721,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::ty::parse_ty(input, code, files)
+        crate::parsers::ty::parse_ty(input, code, files)
     }
 
     fn fuzz_chktex(
@@ -2729,7 +2729,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::chktex::parse_chktex(input, input, code, files)
+        crate::parsers::chktex::parse_chktex(input, input, code, files)
     }
 
     fn fuzz_latexindent(
@@ -2737,7 +2737,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::latexindent::parse_latexindent(input, input, code, files)
+        crate::parsers::latexindent::parse_latexindent(input, input, code, files)
     }
 
     fn fuzz_tinymist(
@@ -2745,7 +2745,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::tinymist::parse_tinymist(input, input, code, files)
+        crate::parsers::tinymist::parse_tinymist(input, input, code, files)
     }
 
     fn fuzz_tombi(
@@ -2753,7 +2753,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::tombi::parse_tombi(input, input, code, files)
+        crate::parsers::tombi::parse_tombi(input, input, code, files)
     }
 
     fn fuzz_typos(
@@ -2761,7 +2761,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::typos::parse_typos(input, code, files)
+        crate::parsers::typos::parse_typos(input, code, files)
     }
 
     fn fuzz_typstyle(
@@ -2769,7 +2769,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::typstyle::parse_typstyle(input, input, code, files, Path::new("/"))
+        crate::parsers::typstyle::parse_typstyle(input, input, code, files, Path::new("/"))
     }
 
     fn fuzz_vale(
@@ -2777,7 +2777,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::vale::parse_vale(input, code, files)
+        crate::parsers::vale::parse_vale(input, code, files)
     }
 
     fn fuzz_xml_check(
@@ -2785,7 +2785,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::xml_check::parse_xml_check(input, code, files)
+        crate::parsers::xml_check::parse_xml_check(input, code, files)
     }
 
     fn fuzz_yamlfmt(
@@ -2793,7 +2793,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::yamlfmt::parse_yamlfmt(input, code, files)
+        crate::parsers::yamlfmt::parse_yamlfmt(input, code, files)
     }
 
     fn fuzz_yamllint(
@@ -2801,7 +2801,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::yamllint::parse_yamllint(input, code, files)
+        crate::parsers::yamllint::parse_yamllint(input, code, files)
     }
 
     fn fuzz_jvm_unused_dependencies(
@@ -2809,7 +2809,7 @@ mod tests {
         _code: Option<i32>,
         _files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::jvm_unused_deps::parse_unused_dependencies("javac", input, input).map(|_| Vec::new())
+        crate::parsers::jvm_unused_deps::parse_unused_dependencies("javac", input, input).map(|_| Vec::new())
     }
 
     fn fuzz_jvm_missing_dependencies(
@@ -2817,7 +2817,7 @@ mod tests {
         _code: Option<i32>,
         _files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::jvm_unused_deps::parse_missing_dependencies("javac", input, input)
+        crate::parsers::jvm_unused_deps::parse_missing_dependencies("javac", input, input)
             .map(|_| Vec::new())
     }
 
@@ -2826,7 +2826,7 @@ mod tests {
         _code: Option<i32>,
         _files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::jvm_unused_deps::parse_scalac_unused_dependencies(input, input).map(|_| Vec::new())
+        crate::parsers::jvm_unused_deps::parse_scalac_unused_dependencies(input, input).map(|_| Vec::new())
     }
 
     fn fuzz_scalac_missing_dependencies(
@@ -2834,7 +2834,7 @@ mod tests {
         _code: Option<i32>,
         _files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::jvm_unused_deps::parse_scalac_missing_dependencies(input, input).map(|_| Vec::new())
+        crate::parsers::jvm_unused_deps::parse_scalac_missing_dependencies(input, input).map(|_| Vec::new())
     }
 
     fn fuzz_rust_unused_dependencies(
@@ -2842,7 +2842,7 @@ mod tests {
         _code: Option<i32>,
         _files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::rust_unused_deps::parse_unused_dependencies(input).map(|_| Vec::new())
+        crate::parsers::rust_unused_deps::parse_unused_dependencies(input).map(|_| Vec::new())
     }
 
     const FUZZ_PARSERS: &[(&str, FuzzFn)] = &[

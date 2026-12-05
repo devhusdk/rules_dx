@@ -1,5 +1,4 @@
 use super::junit_types::{JunitCase, JunitMessage};
-use std::time::Duration;
 
 fn junit_display_name(case: &JunitCase, show_run: bool, show_configuration: bool) -> String {
     let mut parts: Vec<String> = Vec::new();

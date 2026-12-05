@@ -1177,7 +1177,6 @@ mod tests {
         use core::any;
         use std::fs;
         use std::fs::Permissions;
-        use std::os::unix::fs::PermissionsExt as _;
         use std::path;
         use std::process::Command;
 

@@ -24,10 +24,9 @@ fn deploy_label(
 ) -> Result<String, Failure> {
     resolve_deploy(&invocation.targets).map_err(|error| {
         let mut failure = Failure::resolve(&error);
-        if matches!(
-            error,
-            ResolveError::DeployCount { .. } | ResolveError::DeployScope { .. }
-        ) {
+        if matches!(error, ResolveError::DeployCount { count: ref _count })
+            || matches!(error, ResolveError::DeployScope { scope: ref _scope })
+        {
             failure.message.push_str(&deploy_label_hint(
                 workspace,
                 query_runner,
@@ -121,15 +120,12 @@ fn run_deploy_app(
 #[inline]
 #[must_use]
 pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
-    let Env {
-        workspace,
-        runner,
-        query_runner,
-        out,
-        err,
-        ci,
-        ..
-    } = env;
+    let workspace = env.workspace;
+    let runner = env.runner;
+    let query_runner = env.query_runner;
+    let out = env.out;
+    let err = env.err;
+    let ci = env.ci;
     let planned_reports = match plan_reports(
         workspace,
         invocation.command,
@@ -157,8 +153,7 @@ pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
         Err(error) => return resolve_failed(invocation.output, out, err, &error),
     };
     let build_mode = deploy_build_mode(invocation, &info.build_mode_raw);
-    let plans = deploy_plans(invocation, &label, build_mode);
-    let (build_plan, run_plan) = match plans {
+    let (build_plan, run_plan) = match deploy_plans(invocation, &label, build_mode) {
         Ok(plans) => plans,
         Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
     };
@@ -185,7 +180,7 @@ pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
         Ok(code) => code,
         Err(exit) => return exit,
     };
-    if built != 0 {
+    if built != 0i32 {
         return built;
     }
     if !invocation.applies() && !invocation.quiet {
@@ -211,7 +206,7 @@ pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
         &run_plan.argv,
         build_mode,
     );
-    if code == 0 && !invocation.applies() && !invocation.quiet {
+    if code == 0i32 && !invocation.applies() && !invocation.quiet {
         dx_output::write_stderr(
             err,
             format_args!(
@@ -264,20 +259,20 @@ fn publish_command(invocation: &Invocation, label: &str) -> String {
 
 fn sbom_line(workspace: &Path, sbom: &str) -> String {
     let base = sbom.rsplit('/').next().unwrap_or(sbom);
-    match dx_sbom::spdx_package_count(&workspace.join(sbom)) {
-        Some(count) => format!("{base} {count} packages"),
-        None => format!("{base} is not a readable SPDX document"),
-    }
+    dx_sbom::spdx_package_count(&workspace.join(sbom)).map_or_else(
+        || format!("{base} is not a readable SPDX document"),
+        |count| format!("{base} {count} packages"),
+    )
 }
 
 fn size_line(workspace: &Path, stamp: &str, budget: &str) -> String {
     let checked = (!stamp.is_empty())
         .then(|| fs::read_to_string(workspace.join(stamp)).ok())
         .flatten();
-    match checked {
-        Some(text) => format!("{} (size_budget {budget})", text.trim()),
-        None => format!("size_budget {budget}"),
-    }
+    checked.map_or_else(
+        || format!("size_budget {budget}"),
+        |text| format!("{} (size_budget {budget})", text.trim()),
+    )
 }
 
 #[cfg(test)]

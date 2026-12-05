@@ -1107,14 +1107,14 @@ pub(super) fn plan_julia_project(
     {
         None => new.to_string(),
         Some(old) => {
-            let old = old
+            let current = old
                 .as_str()
                 .ok_or_else(|| unsupported("the compat entry is not a string"))?
                 .trim();
-            if old.contains(',') {
+            if current.contains(',') {
                 return Err(unsupported("the compat entry lists several ranges"));
             }
-            match old.chars().next() {
+            match current.chars().next() {
                 Some(prefix @ ('=' | '~')) => format!("{prefix}{new}"),
                 Some('^' | '0'..='9') => new.to_string(),
                 _ => return Err(unsupported("the compat entry is not a plain version")),
@@ -1427,9 +1427,9 @@ pub(super) fn plan_github_workflow(
     tag: Option<&str>,
 ) -> Result<String, EditError> {
     match *version {
-        WidenVersion::GitTag(ref tag) => Err(EditError::NeedsSha {
+        WidenVersion::GitTag(ref git_tag) => Err(EditError::NeedsSha {
             package: package.to_owned(),
-            tag: tag.clone(),
+            tag: git_tag.clone(),
         }),
         WidenVersion::GitCommit(ref sha) => {
             let unsupported = |reason: String| EditError::UnsupportedManifest {
@@ -1483,10 +1483,10 @@ pub(super) fn plan_github_workflow(
                                 if at == *index {
                                     after.value == expected
                                         && match (renamed.is_some(), tag) {
-                                            (true, Some(tag)) => after
+                                            (true, Some(wanted)) => after
                                                 .comment
                                                 .as_deref()
-                                                .is_some_and(|cand| cand.starts_with(tag)),
+                                                .is_some_and(|cand| cand.starts_with(wanted)),
                                             _ => after.comment == before.comment,
                                         }
                                 } else {

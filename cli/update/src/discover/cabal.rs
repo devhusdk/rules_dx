@@ -88,8 +88,8 @@ pub(crate) fn build_depends(text: &str) -> Vec<Depend> {
     let mut offset = 0usize;
     let mut field_indent: Option<usize> = None;
     let mut entry: Option<(usize, usize)> = None;
-    let mut finish = |entry: &mut Option<(usize, usize)>| {
-        if let Some((start, end)) = entry.take()
+    let mut finish = |pending: &mut Option<(usize, usize)>| {
+        if let Some((start, end)) = pending.take()
             && let Some(depend) = parse_entry(text, start, end)
         {
             out.push(depend);

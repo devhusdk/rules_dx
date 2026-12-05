@@ -132,7 +132,7 @@ fn version_cmp(left: &str, right: &str) -> Ordering {
         let (digits_l, rest_l) = split_run(after_text_l, |ch| ch.is_ascii_digit());
         let (digits_r, rest_r) = split_run(after_text_r, |ch| ch.is_ascii_digit());
         let ordering = number_cmp(digits_l, digits_r);
-        if order != Ordering::Equal {
+        if ordering != Ordering::Equal {
             return ordering;
         }
         if rest_l.is_empty() && rest_r.is_empty() {

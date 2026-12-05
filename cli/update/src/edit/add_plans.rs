@@ -284,12 +284,13 @@ pub(super) fn insert_pyproject_dependency(
     let kept = out
         .parse::<toml_edit::DocumentMut>()
         .ok()
-        .and_then(|doc| {
-            doc.get("project")
-                .and_then(|project| project.get("dependencies"))
+        .and_then(|parsed| {
+            parsed
+                .get("project")
+                .and_then(|section| section.get("dependencies"))
                 .and_then(|deps| deps.as_array())
-                .map(|array| {
-                    array
+                .map(|items| {
+                    items
                         .iter()
                         .any(|value| value.as_str() == Some(requirement.as_str()))
                 })

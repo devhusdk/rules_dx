@@ -33,7 +33,7 @@ pub(super) fn plan(
             _ => strings(&["install", "--lockfile-only"]),
         },
         Selection::Packages(ref packages) => {
-            let (head, tail) = match backend {
+            let (lead, trail) = match backend {
                 Some(NpmBackend::Yarn) => (&["up"][..], &["--mode=update-lockfile"][..]),
                 Some(NpmBackend::Npm) => (
                     &["update"][..],
@@ -41,7 +41,7 @@ pub(super) fn plan(
                 ),
                 _ => (&["update"][..], &["--lockfile-only"][..]),
             };
-            [strings(head), packages.clone(), strings(tail)].concat()
+            [strings(lead), packages.clone(), strings(trail)].concat()
         }
     };
     let argv = match configured_node_argv(workspace, set, closure, &command)? {

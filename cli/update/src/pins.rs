@@ -303,11 +303,11 @@ fn sorted(value: &Value) -> Value {
         Value::Object(ref map) => {
             let ordered: BTreeMap<&String, Value> = map
                 .iter()
-                .map(|(key, value)| (key, sorted(value)))
+                .map(|(name, child)| (name, sorted(child)))
                 .collect();
             let mut out = Map::new();
-            for (key, value) in ordered {
-                out.insert(key.clone(), value);
+            for (name, child) in ordered {
+                out.insert(name.clone(), child);
             }
             Value::Object(out)
         }

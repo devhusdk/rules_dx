@@ -149,7 +149,7 @@ fn judge(
     found: &mut Findings,
 ) {
     let latest = match release.map(Result::as_ref) {
-        Some(Ok(found)) => found,
+        Some(Ok(fresh)) => fresh,
         Some(Err(error)) => {
             let lookup_error = LookupError {
                 set: set.to_owned(),

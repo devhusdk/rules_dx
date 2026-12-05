@@ -134,16 +134,16 @@ pub(super) fn plan_opam(
     };
     let block: Vec<&Token> =
         if list.get(index.saturating_add(1)).map(|tok| tok.kind) == Some(Kind::Open) {
-            let mut nesting = 0i32;
+            let mut block_depth = 0i32;
             let mut block = Vec::new();
             for token in list.iter().skip(index.saturating_add(1)) {
                 match token.kind {
-                    Kind::Open => nesting = nesting.saturating_add(1),
-                    Kind::Close => nesting = nesting.saturating_sub(1),
+                    Kind::Open => block_depth = block_depth.saturating_add(1),
+                    Kind::Close => block_depth = block_depth.saturating_sub(1),
                     Kind::Str | Kind::Op | Kind::Other(_) => {}
                 }
                 block.push(token);
-                if nesting == 0i32 {
+                if block_depth == 0i32 {
                     break;
                 }
             }

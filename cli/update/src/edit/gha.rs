@@ -190,9 +190,9 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
                         found.indirect = true;
                     }
                     if let Some(frame) = stack.last_mut()
-                        && let Shape::Map { ref mut key } = frame.shape
+                        && let Shape::Map { key: ref mut slot } = frame.shape
                     {
-                        *key = Some(value.to_string());
+                        *slot = Some(value.to_string());
                     }
                     continue;
                 }

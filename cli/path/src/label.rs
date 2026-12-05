@@ -197,7 +197,10 @@ mod tests {
             Label::parse("@@r+//p:n").and_then(|label| label.repo_name()),
             Some("r+")
         );
-        assert_eq!(Label::parse("//p:n").and_then(|label| label.repo_name()), None);
+        assert_eq!(
+            Label::parse("//p:n").and_then(|label| label.repo_name()),
+            None
+        );
     }
 
     #[test]

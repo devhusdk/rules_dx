@@ -16,6 +16,7 @@ use dx_process::Runner;
 use dx_output::OutputMode;
 
 use super::config;
+use super::init_files::Mode;
 use super::{from_adopt, init_files, pre_exec, summaries_suppressed};
 use crate::exec::ide_refresh;
 use dx_adopt::Applied;
@@ -33,7 +34,6 @@ use dx_process::capture::DEFAULT_TIMEOUT;
 use dx_update::discover::Fetch;
 use dx_update::discover::bcr;
 use dx_update::discover::bcr::DEFAULT_BASE;
-use init_files::Mode;
 use std::collections::BTreeSet;
 use std::fs;
 
@@ -720,6 +720,7 @@ fn merge_overrides(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adopt::init_files::Mode;
     use crate::adopt::test_support::NoRunner;
     use crate::adopt::test_support::{
         Recorder, event, event_kinds, invocation, json_events, run, run_with,
@@ -731,7 +732,6 @@ mod tests {
     use dx_process::capture;
     use dx_process::capture::DEFAULT_TIMEOUT;
     use dx_worktree::setup::HOOK_FILES;
-    use init_files::Mode;
     use std::fs;
     use std::io;
     use std::path::PathBuf;

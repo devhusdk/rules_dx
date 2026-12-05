@@ -30,9 +30,9 @@ pub fn is_package_dir(dir: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use std::fs;
     use std::os::unix::fs::symlink;
-    use super::*;
 
     #[test]
     fn a_build_file_makes_a_package() {

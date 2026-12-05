@@ -1,5 +1,5 @@
-use core::iter;
 use crate::host::EXECUTABLE_SUFFIXES;
+use core::iter;
 use std::env;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -43,8 +43,8 @@ fn command_names(command: &str, suffixes: &[&str]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use std::env;
-    use std::fs;
     use std::ffi::OsStr;
+    use std::fs;
 
     use super::{command_names, find_command_in, find_in};
 

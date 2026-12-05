@@ -63,7 +63,10 @@ pub(crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
     };
     let path = protocol::bin_path(&root, &version_2, platform);
     if path.is_file() {
-        return Ok(Cached::Present { version: version_2, path });
+        return Ok(Cached::Present {
+            version: version_2,
+            path,
+        });
     }
     let pins_file = host.workspace.join(protocol::VERSION_FILE);
     let pin = read_optional(&pins_file)
@@ -75,7 +78,10 @@ pub(crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
     let running =
         dx_digest::sha256_file_hex(host.exe).map_err(|error| annotate(host.exe, &error))?;
     if !running.eq_ignore_ascii_case(&pin_2) {
-        return Ok(Cached::Mismatch { version: version_2, asset });
+        return Ok(Cached::Mismatch {
+            version: version_2,
+            asset,
+        });
     }
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|error| annotate(dir, &error))?;
@@ -90,7 +96,10 @@ pub(crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
             protocol::VERSION_FILE
         ));
     }
-    Ok(Cached::Placed { version: version_2, path })
+    Ok(Cached::Placed {
+        version: version_2,
+        path,
+    })
 }
 
 pub(crate) fn notice(cached: &Cached) -> NoticeEvent {

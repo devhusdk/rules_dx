@@ -395,7 +395,9 @@ fn dedupe(values: &mut Vec<String>) {
 #[inline]
 #[must_use]
 pub fn hub(ecosystem: &str) -> Option<&'static Hub> {
-    hubs().iter().find(|candidate| candidate.ecosystem == ecosystem)
+    hubs()
+        .iter()
+        .find(|candidate| candidate.ecosystem == ecosystem)
 }
 
 /// Every hub, ordered by ecosystem.

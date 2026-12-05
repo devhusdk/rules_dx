@@ -1,7 +1,7 @@
+use crate::locks;
 use crate::locks::indent_of;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
-use crate::locks;
 
 /// Parse cpanfile snapshot.
 #[inline]
@@ -42,5 +42,8 @@ fn split_distribution(entry: &str) -> Option<(String, String)> {
         });
         (index > 0 && numeric).then_some(index)
     })?;
-    Some((entry.get(..at)?.to_owned(), entry.get(at.saturating_add(1)..)?.to_owned()))
+    Some((
+        entry.get(..at)?.to_owned(),
+        entry.get(at.saturating_add(1)..)?.to_owned(),
+    ))
 }

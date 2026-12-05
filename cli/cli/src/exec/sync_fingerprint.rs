@@ -1,8 +1,8 @@
-use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 use dx_path::state;
 use std::fs;
 use std::io;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 const VERSION: &str = "v2";
 
@@ -30,11 +30,7 @@ pub(crate) enum Check {
     SameFailed(String),
 }
 
-pub(crate) fn record(
-    workspace: &Path,
-    record: &Record,
-    error: Option<&str>,
-) -> io::Result<()> {
+pub(crate) fn record(workspace: &Path, record: &Record, error: Option<&str>) -> io::Result<()> {
     let mut text = format!("{VERSION} {}\n", digest(workspace, record));
     match error {
         None => text.push_str("ok\n"),
@@ -55,10 +51,7 @@ pub(crate) fn record(
     for source in &record.sources {
         text.push_str(&format!("source {}\n", source.to_string_lossy()));
     }
-    dx_atomic_fs::write_atomic(
-        &state::sync_fingerprint_path(workspace),
-        text.as_bytes(),
-    )
+    dx_atomic_fs::write_atomic(&state::sync_fingerprint_path(workspace), text.as_bytes())
 }
 
 pub(crate) fn check(workspace: &Path) -> Check {

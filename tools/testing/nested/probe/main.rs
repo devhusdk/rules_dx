@@ -49,12 +49,8 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Some("emit") => {
-            writeln!(
-                io::stderr(),
-                "{}",
-                args.get(1).map_or("", String::as_str)
-            )
-            .map_err(|error| format!("emit: {error}"))?;
+            writeln!(io::stderr(), "{}", args.get(1).map_or("", String::as_str))
+                .map_err(|error| format!("emit: {error}"))?;
             Ok(code(args.get(2)))
         }
         Some("echo") => {

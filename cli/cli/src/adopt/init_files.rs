@@ -8,8 +8,8 @@ use dx_worktree::setup;
 
 use dx_error::DxError;
 
+use super::claude_md::State;
 use super::{agents, claude_md, copilot_md, from_adopt};
-use claude_md::State;
 use dx_adopt::CiProvider;
 use dx_adopt::scaffold;
 use std::fs;

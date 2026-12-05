@@ -358,7 +358,9 @@ input_newer() {
   return 1
 }
 # Prints one "<sha256>  <path>" line per input of the last built dx, then per launcher input, or "missing  <path>" for
-# a file that is gone. With arguments, only inputs under those path prefixes. Keep the format in sync with tools/dx.cmd.
+# a file that is gone. With arguments, only inputs under those path prefixes. When ih_after names a file, an input
+# newer than that file prints "unbuilt  <path>" instead, which matches no file. Keep the format in sync with tools/dx.cmd.
+ih_after=
 input_hashes() {
   ih_pre=$*
   {
@@ -375,7 +377,9 @@ input_hashes() {
       [ -n "$st_p" ] || continue
       # shellcheck disable=SC2086
       under_prefix "$st_p" $ih_keep || continue
-      if [ -f "$root/$st_p" ]; then
+      ih_late=
+      [ -z "$ih_after" ] || [ ! "$root/$st_p" -nt "$ih_after" ] || ih_late=1
+      if [ -f "$root/$st_p" ] && [ -z "$ih_late" ]; then
         set -- "$@" "$st_p"
         [ $# -ge 100 ] || continue
       fi
@@ -383,7 +387,11 @@ input_hashes() {
         (cd "$root" && sha256_of "$@") || exit 1
         set --
       fi
-      [ -f "$root/$st_p" ] || printf 'missing  %s\n' "$st_p"
+      if [ ! -f "$root/$st_p" ]; then
+        printf 'missing  %s\n' "$st_p"
+      elif [ -n "$ih_late" ]; then
+        printf 'unbuilt  %s\n' "$st_p"
+      fi
     done
     [ $# -eq 0 ] || (cd "$root" && sha256_of "$@")
   }
@@ -565,7 +573,7 @@ copy_current() {
 }
 # A run killed before its trap ran leaves its pid's temp files behind. A pid that still answers kill -0 belongs to a live run.
 sweep_temps() {
-  for t in "$state/dx$exe".[0-9]* "$state/built".[0-9]* "$state/inputs".[0-9]* "$state/hashes".[0-9]* "$state/query".[0-9]* "$state/deps".[0-9]*; do
+  for t in "$state/dx$exe".[0-9]* "$state/built".[0-9]* "$state/inputs".[0-9]* "$state/hashes".[0-9]* "$state/prehash".[0-9]* "$state/query".[0-9]* "$state/deps".[0-9]*; do
     [ -e "$t" ] || continue
     kill -0 "${t##*.}" 2>/dev/null || rm -f "$t"
   done
@@ -635,7 +643,7 @@ wants_cargo_repin() {
   [ -n "$w_apply" ] && [ "$w_sel" -le 1 ]
 }
 cleanup() {
-  rm -f "$state/built.$$" "$state/inputs.$$" "$state/hashes.$$" "$state/query.$$" "$state/deps.$$" "$state/dx$exe.$$"
+  rm -f "$state/built.$$" "$state/inputs.$$" "$state/hashes.$$" "$state/prehash.$$" "$state/query.$$" "$state/deps.$$" "$state/dx$exe.$$"
 }
 on_signal() {
   cleanup
@@ -655,6 +663,8 @@ if stale; then
   tag_state
   guard_temps
   : >"$state/built.$$" || exit
+  # The inputs are hashed before the build so that a file edited while it runs is never recorded as built.
+  if [ -s "$state/inputs" ] && input_hashes >"$state/prehash.$$"; then :; else rm -f "$state/prehash.$$"; fi
   rc="--nohome_rc --nosystem_rc"
   [ -n "${BAZEL_TEST:-}" ] || rc=
   dc=
@@ -718,14 +728,24 @@ if stale; then
       esac
     done <"$state/query.$$"
     rm -f "$state/query.$$" "$state/deps.$$"
+    # With the same input list as before the build, the hashes taken before it are exact. Otherwise the new inputs
+    # were not hashed before the build: hash them now and record the ones the build touched as unbuilt.
+    same_inputs=
+    [ ! -f "$state/prehash.$$" ] || [ "$(cat "$state/inputs")" != "$(cat "$state/inputs.$$")" ] || same_inputs=1
     mv "$state/inputs.$$" "$state/inputs" || exit
-    input_hashes >"$state/hashes.$$" || exit
+    if [ -n "$same_inputs" ]; then
+      mv "$state/prehash.$$" "$state/hashes.$$" || exit
+    else
+      ih_after=$state/built.$$
+      input_hashes >"$state/hashes.$$" || exit
+      ih_after=
+    fi
     mv "$state/hashes.$$" "$state/hashes" || exit
     mv "$state/built.$$" "$state/built" || exit
   else
     # The fresh dx is already stored. Leave built alone so the next call rebuilds and queries again.
     echo "dx: bazel query for the inputs of //cli/cli:dx failed; running the fresh dx anyway" >&2
-    rm -f "$state/built.$$" "$state/inputs.$$" "$state/query.$$" "$state/deps.$$"
+    rm -f "$state/built.$$" "$state/inputs.$$" "$state/prehash.$$" "$state/query.$$" "$state/deps.$$"
   fi
 fi
 if [ -x "$bin" ]; then

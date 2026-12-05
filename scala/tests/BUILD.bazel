@@ -2,7 +2,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/private/testing:defs.bzl", "expect_equal")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//scala/private:validate.bzl", "scala_scalacopts_with_warnings_as_errors")
-load(":toolchain_tests.bzl", "scala_stats_file_off_tests", "scala_testing_toolchain_tests", "scala_third_version_tests")
+load(":toolchain_tests.bzl", "scala_stats_file_off_tests", "scala_testing_toolchain_tests", "scala_third_version_tests", "scala_unused_not_downgraded_tests")
 load(":wartremover_version_tests.bzl", "wartremover_version_tests")
 
 _ON = {"warnings_as_errors": True}
@@ -70,6 +70,8 @@ scala_stats_file_off_tests(
 )
 
 wartremover_version_tests(name = "wartremover_version_test")
+
+scala_unused_not_downgraded_tests(name = "unused_not_downgraded_test")
 
 scala_testing_toolchain_tests(
     name = "testing_toolchain_test",

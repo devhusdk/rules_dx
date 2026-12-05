@@ -26,8 +26,7 @@ const RUSTFMT_MIDDLE: &[&str] = &[
     "--config-path",
 ];
 const RUSTFMT_CHECK_FLAG: &str = "--check";
-const TAPLO_LINT_BASE: &[&str] = &["lint", "--colors=never", "--no-auto-config", "--no-schema"];
-const TAPLO_TYPECHECK_BASE: &[&str] = &["lint", "--colors=never", "--no-auto-config"];
+const TAPLO_LINT_BASE: &[&str] = &["lint", "--colors=never", "--no-auto-config"];
 const TAPLO_FORMAT_BASE: &[&str] = &["format", "--colors=never", "--no-auto-config"];
 const TAPLO_FORMAT_CHECK_FLAG: &[&str] = &["--check"];
 const TAPLO_CONFIG_FLAG: &str = "-c";
@@ -550,17 +549,40 @@ pub fn rustfmt(
     assemble(binary, head, files, "")
 }
 
+const TAPLO_LINT_SCHEMA_REL: &str = "dx-taplo-lint/schema.json";
+
+/// Checks TOML syntax with `--schema` naming the staged accept-all schema:
+/// taplo 0.10 still fetches a `#:schema` directive under `--no-schema`, and
+/// `--schema` is the only flag that replaces it.
 #[must_use]
-pub fn taplo_lint(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
+pub fn taplo_lint(
+    binary: &Path,
+    files: &[&Path],
+    config: Option<&Path>,
+    scratch_root: &Path,
+) -> Invocation {
+    let schema = taplo_lint_schema_url(scratch_root);
     optional_flag(
         binary,
         TAPLO_LINT_BASE,
         TAPLO_CONFIG_FLAG,
         config,
-        EMPTY_ARGS,
+        &[TAPLO_SCHEMA_FLAG, &schema],
         files,
         "",
     )
+}
+
+/// Keeps `scratch_root` verbatim so split plans can swap it for their
+/// scratch token; URL parsing reads a drive path's `\` as `/`.
+fn taplo_lint_schema_url(scratch_root: &Path) -> String {
+    let path = scratch_root.join(TAPLO_LINT_SCHEMA_REL);
+    let path = path.to_string_lossy();
+    if path.starts_with('/') {
+        format!("file://{path}")
+    } else {
+        format!("file:///{path}")
+    }
 }
 
 /// Validates TOML against the schema each file names with `#:schema` or the
@@ -577,7 +599,7 @@ pub fn taplo_typecheck(
         .unwrap_or_default();
     optional_flag(
         binary,
-        TAPLO_TYPECHECK_BASE,
+        TAPLO_LINT_BASE,
         TAPLO_CONFIG_FLAG,
         config,
         &pinned,

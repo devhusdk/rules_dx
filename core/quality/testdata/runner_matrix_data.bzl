@@ -75,6 +75,23 @@ DATA_CASES = [
         source_class = "toml",
         src = ":real_clean.toml",
         platforms = ["linux_x86_64"],
+        toolfile_tools = ["taplo"],
+        toolfile_srcs = ["//core/quality:taplo_lint.schema.json"],
+        toolfile_rels = ["dx-taplo-lint/schema.json"],
+    ),
+    matrix_case(
+        name = "matrix_toml_lint_remote_schema_pass",
+        capability = "lint",
+        tool = "taplo",
+        binary = "@dx_tools//:taplo",
+        source_class = "toml",
+        generated = {
+            "matrix/toml_lint_remote_schema.toml": "#:schema https://schemas.invalid/never-fetched.json\na = 1\n",
+        },
+        platforms = ["linux_x86_64"],
+        toolfile_tools = ["taplo"],
+        toolfile_srcs = ["//core/quality:taplo_lint.schema.json"],
+        toolfile_rels = ["dx-taplo-lint/schema.json"],
     ),
     matrix_case(
         name = "matrix_toml_lint_fail",
@@ -86,6 +103,9 @@ DATA_CASES = [
             "matrix/toml_dirty.toml": "a=1\n",
         },
         platforms = ["linux_x86_64"],
+        toolfile_tools = ["taplo"],
+        toolfile_srcs = ["//core/quality:taplo_lint.schema.json"],
+        toolfile_rels = ["dx-taplo-lint/schema.json"],
     ),
     matrix_case(
         name = "matrix_toml_typecheck_pass",

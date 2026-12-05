@@ -12,46 +12,46 @@ use std::path::Path;
 
 struct SplitCheck {
     id: &'static str,
-    invocation: fn(&RealTool, &str, &[&Path], Option<&Path>) -> Invocation,
+    invocation: fn(&RealTool, &str, &[&Path], Option<&Path>, &Path) -> Invocation,
     per_file_on_failure: fn(&str) -> bool,
 }
 
 const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
         id: "buildifier",
-        invocation: |tool, _, refs, _| buildifier_check_invocation(tool, refs),
+        invocation: |tool, _, refs, _, _| buildifier_check_invocation(tool, refs),
         per_file_on_failure: |_| false,
     },
     SplitCheck {
         id: "jsonnet_lint",
-        invocation: |tool, _, refs, _| commands::jsonnet_lint_check(&tool.binary, refs),
+        invocation: |tool, _, refs, _, _| commands::jsonnet_lint_check(&tool.binary, refs),
         per_file_on_failure: |_| false,
     },
     SplitCheck {
         id: "jsonnetfmt",
-        invocation: |tool, _, refs, _| commands::jsonnetfmt_check(&tool.binary, refs),
+        invocation: |tool, _, refs, _, _| commands::jsonnetfmt_check(&tool.binary, refs),
         per_file_on_failure: |_| false,
     },
     SplitCheck {
         id: "keep_sorted",
-        invocation: |tool, _, refs, _| commands::keep_sorted_check(&tool.binary, refs),
+        invocation: |tool, _, refs, _, _| commands::keep_sorted_check(&tool.binary, refs),
         per_file_on_failure: |_| false,
     },
     SplitCheck {
         id: "taplo",
-        invocation: |tool, capability, refs, config| {
-            taplo_check_invocation(&tool.binary, capability, refs, config)
+        invocation: |tool, capability, refs, config, scratch_root| {
+            taplo_check_invocation(&tool.binary, capability, refs, config, scratch_root)
         },
         per_file_on_failure: |capability| capability == "format",
     },
     SplitCheck {
         id: "typos",
-        invocation: |tool, _, refs, config| commands::typos_check(&tool.binary, refs, config),
+        invocation: |tool, _, refs, config, _| commands::typos_check(&tool.binary, refs, config),
         per_file_on_failure: |_| false,
     },
     SplitCheck {
         id: "typstyle",
-        invocation: |tool, _, refs, _| commands::typstyle_check(&tool.binary, refs),
+        invocation: |tool, _, refs, _, _| commands::typstyle_check(&tool.binary, refs),
         per_file_on_failure: |_| false,
     },
 ];
@@ -256,7 +256,13 @@ fn split_stage_in(
     let root = text(tool_id, scratch.root().as_os_str())?;
     let config = backend.config_abs(tool_id, tool, scratch)?;
     let refs = [Path::new(FILES)];
-    let invocation = (check.invocation)(tool, capability, &refs, config.as_deref());
+    let invocation = (check.invocation)(
+        tool,
+        capability,
+        &refs,
+        config.as_deref(),
+        scratch.root(),
+    );
     let fix = match split_fix(backend, tool_id, tool, capability, &refs, scratch)? {
         Some(planned) => {
             let mut fix = Fix::default();

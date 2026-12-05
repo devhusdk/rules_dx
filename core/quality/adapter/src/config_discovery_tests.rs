@@ -146,7 +146,10 @@ fn table_tail() -> Vec<(&'static str, How)> {
         ("swift_lint", Arg(|b, f, c| swift_lint(b, &[f], Some(c)))),
         (
             "taplo",
-            NoAutoConfig(|b, f| taplo_lint(b, &[f], None), "--no-auto-config"),
+            NoAutoConfig(
+                |b, f| taplo_lint(b, &[f], None, Path::new("/s")),
+                "--no-auto-config",
+            ),
         ),
         ("tflint", Arg(|b, f, c| tflint_check(b, "src", &[f], c))),
         ("tombi", Staged),

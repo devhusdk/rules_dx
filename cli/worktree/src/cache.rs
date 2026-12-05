@@ -48,7 +48,7 @@ fn tagged(dir: &Path) -> bool {
     if !fs::symlink_metadata(&tag).is_ok_and(|meta| meta.is_file()) {
         return false;
     }
-    let mut head = vec![0_u8; TAG_SIGNATURE.len()];
+    let mut head = vec![0u8; TAG_SIGNATURE.len()];
     File::open(&tag)
         .and_then(|mut file| file.read_exact(&mut head))
         .is_ok()
@@ -59,6 +59,8 @@ fn tagged(dir: &Path) -> bool {
 mod tests {
     use super::*;
     use std::fs;
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
     use std::path::PathBuf;
 
     fn tag(dir: &Path) {
@@ -87,7 +89,7 @@ mod tests {
         fs::write(dx.join("a").join(TAG_NAME), "Signature: nope").unwrap();
         fs::create_dir_all(dx.join("b")).unwrap();
         fs::write(dx.join("b").join(TAG_NAME), "Sig").unwrap();
-        assert_eq!(slot_caches(temp.path()), [] as [PathBuf; 0]);
+        assert_eq!(slot_caches(temp.path()), Vec::<PathBuf>::new());
     }
 
     #[test]
@@ -97,7 +99,7 @@ mod tests {
         for name in state::LOCAL_ENTRIES {
             tag(&state::local_dir(temp.path()).join(name));
         }
-        assert_eq!(slot_caches(temp.path()), [] as [PathBuf; 0]);
+        assert_eq!(slot_caches(temp.path()), Vec::<PathBuf>::new());
     }
 
     #[test]
@@ -116,7 +118,7 @@ mod tests {
     fn does_not_descend_below_children() {
         let temp = tempfile::tempdir().unwrap();
         tag(&temp.path().join(".dx").join("a").join("b"));
-        assert_eq!(slot_caches(temp.path()), [] as [PathBuf; 0]);
+        assert_eq!(slot_caches(temp.path()), Vec::<PathBuf>::new());
     }
 
     #[cfg(unix)]
@@ -127,13 +129,16 @@ mod tests {
         tag(&real);
         let dx = temp.path().join("slot").join(".dx");
         fs::create_dir_all(&dx).unwrap();
-        std::os::unix::fs::symlink(&real, dx.join("link")).unwrap();
-        assert_eq!(slot_caches(&temp.path().join("slot")), [] as [PathBuf; 0]);
+        symlink(&real, dx.join("link")).unwrap();
+        assert_eq!(
+            slot_caches(&temp.path().join("slot")),
+            Vec::<PathBuf>::new()
+        );
 
         let other = temp.path().join("other");
         fs::create_dir_all(&other).unwrap();
-        std::os::unix::fs::symlink(real.parent().unwrap(), other.join(".dx")).unwrap();
+        symlink(real.parent().unwrap(), other.join(".dx")).unwrap();
         tag(&real.join("c"));
-        assert_eq!(slot_caches(&other), [] as [PathBuf; 0]);
+        assert_eq!(slot_caches(&other), Vec::<PathBuf>::new());
     }
 }

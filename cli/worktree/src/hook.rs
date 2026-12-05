@@ -12,16 +12,40 @@ use super::host::Host;
 use super::ops::{self, AddRequest, Added, Released};
 use super::pool::{HOLDER_ENV, Pool, Record, SESSION_ENV, Who};
 
-fn field(input: &Value, name: &str) -> Option<String> {
-    input
-        .get(name)
-        .and_then(Value::as_str)
-        .filter(|text| !text.is_empty())
-        .map(str::to_owned)
-}
+const KEYWORDS: &[&str] = &[
+    "do", "then", "else", "elif", "if", "while", "until", "!", "{",
+];
+
+const GIT_VALUES: &[&str] = &[
+    "-C",
+    "-c",
+    "--git-dir",
+    "--work-tree",
+    "--namespace",
+    "--exec-path",
+    "--config-env",
+    "--super-prefix",
+];
+
+const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh"];
+
+const MAX_SHELL_DEPTH: usize = 4;
+
+const DEPLOY_APPLY_ASK: &str = "dx deploy --apply publishes for real. Confirm with the user first.";
+
+const SLOT_SWITCHING: &[&str] = &[
+    "checkout", "switch", "reset", "rebase", "fetch", "pull", "stash", "commit",
+];
+
+const DX_MUTATING: &[&str] = &["build", "test", "check"];
+
+/// The `MAIN_CHECKOUT_TIP` constant.
+pub const MAIN_CHECKOUT_TIP: &str =
+    "tip: tools/dx worktree add <branch> gives you an isolated slot";
 
 /// The `Dialect` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Dialect {
     /// The `Claude` variant.
     Claude,
@@ -32,7 +56,7 @@ pub enum Dialect {
 }
 
 impl Dialect {
-    fn event(self) -> &'static str {
+    const fn event(self) -> &'static str {
         match self {
             Self::Claude | Self::Cursor => "PreToolUse",
             Self::Gemini => "BeforeTool",
@@ -74,9 +98,10 @@ impl Dialect {
     }
 }
 
-/// The `HookKind` enum.
+/// The `Kind` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HookKind {
+#[non_exhaustive]
+pub enum Kind {
     /// The `Bazel` variant.
     Bazel,
     /// The `Create` variant.
@@ -89,7 +114,7 @@ pub enum HookKind {
     Stop,
 }
 
-impl HookKind {
+impl Kind {
     /// The `ALL` constant.
     pub const ALL: [Self; 5] = [
         Self::Create,
@@ -102,7 +127,7 @@ impl HookKind {
     /// The `event` function.
     #[must_use]
     #[inline]
-    pub fn event(self) -> Option<&'static str> {
+    pub const fn event(self) -> Option<&'static str> {
         match self {
             Self::Create => Some("WorktreeCreate"),
             Self::Remove => Some("WorktreeRemove"),
@@ -128,7 +153,7 @@ impl HookKind {
     /// The `word` function.
     #[must_use]
     #[inline]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::Create => "create",
             Self::Remove => "remove",
@@ -139,7 +164,95 @@ impl HookKind {
     }
 }
 
-fn missing(kind: HookKind, field: &str) -> WorktreeError {
+struct Wrapper {
+    positionals: usize,
+    values: &'static [&'static str],
+}
+
+#[derive(Default)]
+struct Commands {
+    done: Vec<Vec<String>>,
+    word: Option<String>,
+    words: Vec<String>,
+}
+
+impl Commands {
+    fn end_command(&mut self) {
+        self.end_word();
+        if !self.words.is_empty() {
+            self.done.push(mem::take(&mut self.words));
+        }
+    }
+
+    fn end_word(&mut self) {
+        if let Some(word) = self.word.take() {
+            self.words.push(word);
+        }
+    }
+
+    fn mark(&mut self) {
+        let _unused3 = self.word.get_or_insert_with(String::new);
+    }
+
+    fn push(&mut self, ch: char) {
+        self.word.get_or_insert_with(String::new).push(ch);
+    }
+}
+
+/// The `Guard` enum.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Guard {
+    /// The `Allow` variant.
+    Allow,
+    /// The `Ask` variant.
+    Ask(Value),
+    /// The `Block` variant.
+    Block(String),
+    /// The `Rewrite` variant.
+    Rewrite(Value),
+}
+
+/// The `LeaseLookup` type.
+pub type LeaseLookup<'life_a> = &'life_a dyn Fn(&Path) -> Option<(PathBuf, Record)>;
+
+impl Guard {
+    fn with_context(self, dialect: Dialect, context: &str) -> Self {
+        let (mut output, ask) = match self {
+            Self::Block(_) => return self,
+            Self::Allow => (
+                serde_json::json!({ "hookSpecificOutput": { "hookEventName": dialect.event() } }),
+                false,
+            ),
+            Self::Rewrite(output) => (output, false),
+            Self::Ask(output) => (output, true),
+        };
+        if let Some(specific) = output
+            .get_mut("hookSpecificOutput")
+            .and_then(Value::as_object_mut)
+        {
+            let _unused6 = specific.insert(
+                "additionalContext".to_owned(),
+                Value::String(context.to_owned()),
+            );
+        }
+        if ask {
+            Self::Ask(output)
+        } else {
+            Self::Rewrite(output)
+        }
+    }
+}
+
+fn field(input: &Value, name: &str) -> Option<String> {
+    input
+        .get(name)
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+}
+
+fn missing(kind: Kind, field: &str) -> WorktreeError {
     WorktreeError::usage(
         "bad_hook_input",
         &format!(
@@ -198,7 +311,7 @@ fn free_branch(
     remote: Option<&HashSet<String>>,
 ) -> String {
     let base = git::default_base(main).ok();
-    (1_usize..)
+    (1usize..=usize::MAX)
         .map(|n| {
             if n == 1 {
                 stem.to_owned()
@@ -219,10 +332,10 @@ fn free_branch(
                     .as_deref()
                     .is_none_or(|parent| !git::branch_behind(main, candidate, parent));
             }
-            let on_origin = match remote {
-                Some(set) => set.contains(candidate),
-                None => git::ref_exists(main, &format!("origin/{candidate}")),
-            };
+            let on_origin = remote.map_or_else(
+                || git::ref_exists(main, &format!("origin/{candidate}")),
+                |set| set.contains(candidate),
+            );
             !on_origin
         })
         .unwrap_or_else(|| stem.to_owned())
@@ -270,7 +383,7 @@ pub fn create(
     who: &Who,
     input: &Value,
 ) -> Result<Added, WorktreeError> {
-    let name = field(input, "name").ok_or_else(|| missing(HookKind::Create, "name"))?;
+    let name = field(input, "name").ok_or_else(|| missing(Kind::Create, "name"))?;
     let freed = recycle_gone(pool, host, who);
     let warnings = ops::refresh(pool, host)?;
     let stem = branch_for(&name);
@@ -278,15 +391,13 @@ pub fn create(
     let has_origin = git::succeeds(&pool.main, &["remote", "get-url", "origin"]);
     let fetched = !warnings.iter().any(|w| w.code == "fetch_failed");
     let remote = if has_origin && fetched {
-        match git::remote_heads(&pool.main, &stem, &|| host.interrupted()) {
-            Ok(set) => Some(set),
-            Err(_) => {
-                if let Some(signo) = host.interrupted() {
-                    return Err(WorktreeError::stopped(signo));
-                }
-                None
-            }
+        let heads = git::remote_heads(&pool.main, &stem, &|| host.interrupted()).ok();
+        if heads.is_none()
+            && let Some(signo) = host.interrupted()
+        {
+            return Err(WorktreeError::stopped(signo));
         }
+        heads
     } else {
         None
     };
@@ -321,7 +432,7 @@ pub fn remove(
 ) -> Result<Option<Released>, WorktreeError> {
     let path = field(input, "worktree_path")
         .map(PathBuf::from)
-        .ok_or_else(|| missing(HookKind::Remove, "worktree_path"))?;
+        .ok_or_else(|| missing(Kind::Remove, "worktree_path"))?;
     let Some(slot) = pool.slot_of(&path) else {
         return Ok(None);
     };
@@ -336,8 +447,8 @@ pub fn remove(
 /// The `ignored` function.
 #[must_use]
 #[inline]
-pub fn ignored(kind: HookKind, input: &Value) -> bool {
-    kind == HookKind::Stop
+pub fn ignored(kind: Kind, input: &Value) -> bool {
+    kind == Kind::Stop
         && field(input, "agent_id").is_none()
         && Dialect::of(input) != Dialect::Claude
 }
@@ -353,20 +464,20 @@ pub fn stop(
     who: &Who,
     input: &Value,
 ) -> Result<Vec<u32>, WorktreeError> {
-    if ignored(HookKind::Stop, input) {
+    if ignored(Kind::Stop, input) {
         return Ok(Vec::new());
     }
-    let agent = field(input, "agent_id").ok_or_else(|| missing(HookKind::Stop, "agent_id"))?;
+    let agent = field(input, "agent_id").ok_or_else(|| missing(Kind::Stop, "agent_id"))?;
     let session = who.session.clone().or_else(|| field(input, "session_id"));
     let lock = pool.lock()?;
     let mut marked = Vec::new();
     for mut record in pool.records() {
         if record.held
-            && !record.gone
+            && !record.health.gone
             && record.session == session
             && record.agent.as_deref() == Some(agent.as_str())
         {
-            record.gone = true;
+            record.health.gone = true;
             record.stopped_at = Some(host.now());
             pool.write(&record)?;
             marked.push(record.slot);
@@ -386,26 +497,6 @@ fn base(word: &str) -> &str {
 
 fn is_git(word: &str) -> bool {
     base(word) == "git"
-}
-
-const KEYWORDS: &[&str] = &[
-    "do", "then", "else", "elif", "if", "while", "until", "!", "{",
-];
-
-const GIT_VALUES: &[&str] = &[
-    "-C",
-    "-c",
-    "--git-dir",
-    "--work-tree",
-    "--namespace",
-    "--exec-path",
-    "--config-env",
-    "--super-prefix",
-];
-
-struct Wrapper {
-    positionals: usize,
-    values: &'static [&'static str],
 }
 
 fn wrapper_values(word: &str) -> Option<Wrapper> {
@@ -478,7 +569,7 @@ fn program<'life_a>(words: &'life_a [&'life_a str]) -> &'life_a [&'life_a str] {
     let mut i = 0;
     while let Some(word) = words.get(i) {
         if KEYWORDS.contains(word) || (word.contains('=') && !word.starts_with('-')) {
-            i += 1;
+            i = i.saturating_add(1);
             continue;
         }
         let Some(Wrapper {
@@ -488,67 +579,37 @@ fn program<'life_a>(words: &'life_a [&'life_a str]) -> &'life_a [&'life_a str] {
         else {
             break;
         };
-        i += 1;
+        i = i.saturating_add(1);
         while let Some(option) = words.get(i) {
             if *option == "--" {
-                i += 1;
+                i = i.saturating_add(1);
                 break;
             }
             if option.starts_with('-') && option.len() > 1 {
-                i += if values.contains(option) { 2 } else { 1 };
+                i = i.saturating_add(if values.contains(option) { 2 } else { 1 });
             } else if option.contains('=') {
-                i += 1;
+                i = i.saturating_add(1);
             } else {
                 break;
             }
         }
         for _ in 0..positionals {
             if words.get(i).is_some_and(|arg| !arg.starts_with('-')) {
-                i += 1;
+                i = i.saturating_add(1);
             }
         }
     }
     words.get(i..).unwrap_or_default()
 }
 
-#[derive(Default)]
-struct Commands {
-    done: Vec<Vec<String>>,
-    word: Option<String>,
-    words: Vec<String>,
-}
-
-impl Commands {
-    fn end_command(&mut self) {
-        self.end_word();
-        if !self.words.is_empty() {
-            self.done.push(mem::take(&mut self.words));
-        }
-    }
-
-    fn end_word(&mut self) {
-        if let Some(word) = self.word.take() {
-            self.words.push(word);
-        }
-    }
-
-    fn mark(&mut self) {
-        let _unused3 = self.word.get_or_insert_with(String::new);
-    }
-
-    fn push(&mut self, ch: char) {
-        self.word.get_or_insert_with(String::new).push(ch);
-    }
-}
-
 fn skip_heredoc(chars: &[char], mut i: usize, tag: &str, strip: bool) -> usize {
     while i < chars.len() {
         let start = i;
         while chars.get(i).is_some_and(|ch| *ch != '\n') {
-            i += 1;
+            i = i.saturating_add(1);
         }
         let line: String = chars.get(start..i).unwrap_or_default().iter().collect();
-        i = (i + 1).min(chars.len());
+        i = i.saturating_add(1).min(chars.len());
         let text = if strip {
             line.trim_start_matches('\t')
         } else {
@@ -565,9 +626,9 @@ fn closing_paren(chars: &[char], open: usize) -> usize {
     let mut depth = 0usize;
     for (i, ch) in chars.iter().enumerate().skip(open) {
         match *ch {
-            '(' => depth += 1,
+            '(' => depth = depth.saturating_add(1),
             ')' => {
-                depth -= 1;
+                depth = depth.saturating_sub(1);
                 if depth == 0 {
                     return i;
                 }
@@ -580,33 +641,39 @@ fn closing_paren(chars: &[char], open: usize) -> usize {
 
 fn substitution(chars: &[char], i: usize, cmds: &mut Commands) -> Option<usize> {
     match *chars.get(i)? {
-        '$' if chars.get(i + 1) == Some(&'(') && chars.get(i + 2) == Some(&'(') => {
-            Some(closing_paren(chars, i + 1) + 1)
+        '$' if chars.get(i.saturating_add(1)) == Some(&'(')
+            && chars.get(i.saturating_add(2)) == Some(&'(') =>
+        {
+            Some(closing_paren(chars, i.saturating_add(1)).saturating_add(1))
         }
-        '$' if chars.get(i + 1) == Some(&'(') => {
-            let close = closing_paren(chars, i + 1);
+        '$' if chars.get(i.saturating_add(1)) == Some(&'(') => {
+            let close = closing_paren(chars, i.saturating_add(1));
             let inner: String = chars
-                .get(i + 2..close.max(i + 2))
+                .get(i.saturating_add(2)..close.max(i.saturating_add(2)))
                 .unwrap_or_default()
                 .iter()
                 .collect();
             cmds.done.extend(commands(&inner));
-            Some(close + 1)
+            Some(close.saturating_add(1))
         }
         '`' => {
-            let mut close = i + 1;
+            let mut close = i.saturating_add(1);
             while let Some(&ch) = chars.get(close)
                 && ch != '`'
             {
                 if ch == '\\' {
-                    close += 1;
+                    close = close.saturating_add(1);
                 }
-                close += 1;
+                close = close.saturating_add(1);
             }
             let end = close.min(chars.len());
-            let inner: String = chars.get(i + 1..end).unwrap_or_default().iter().collect();
+            let inner: String = chars
+                .get(i.saturating_add(1)..end)
+                .unwrap_or_default()
+                .iter()
+                .collect();
             cmds.done.extend(commands(&inner));
-            Some(end + 1)
+            Some(end.saturating_add(1))
         }
         _ => None,
     }
@@ -614,19 +681,19 @@ fn substitution(chars: &[char], i: usize, cmds: &mut Commands) -> Option<usize> 
 
 fn single_quoted(chars: &[char], mut i: usize, cmds: &mut Commands) -> usize {
     cmds.mark();
-    i += 1;
+    i = i.saturating_add(1);
     while let Some(&query) = chars.get(i)
         && query != '\''
     {
         cmds.push(query);
-        i += 1;
+        i = i.saturating_add(1);
     }
     i
 }
 
 fn double_quoted(chars: &[char], mut i: usize, cmds: &mut Commands) -> usize {
     cmds.mark();
-    i += 1;
+    i = i.saturating_add(1);
     while let Some(&query) = chars.get(i)
         && query != '"'
     {
@@ -634,27 +701,28 @@ fn double_quoted(chars: &[char], mut i: usize, cmds: &mut Commands) -> usize {
             i = next;
             continue;
         }
-        let mut pushed = query;
-        if query == '\\'
-            && let Some(&escaped) = chars.get(i + 1)
+        let pushed = if query == '\\'
+            && let Some(&escaped) = chars.get(i.saturating_add(1))
         {
-            i += 1;
-            pushed = escaped;
-        }
+            i = i.saturating_add(1);
+            escaped
+        } else {
+            query
+        };
         cmds.push(pushed);
-        i += 1;
+        i = i.saturating_add(1);
     }
     i
 }
 
 fn heredoc(chars: &[char], mut i: usize) -> (usize, Option<(String, bool)>) {
-    i += 2;
+    i = i.saturating_add(2);
     let strip = chars.get(i) == Some(&'-');
     if strip {
-        i += 1;
+        i = i.saturating_add(1);
     }
     while chars.get(i).is_some_and(|ch| *ch == ' ' || *ch == '\t') {
-        i += 1;
+        i = i.saturating_add(1);
     }
     let mut tag = String::new();
     while let Some(&item) = chars.get(i) {
@@ -663,7 +731,7 @@ fn heredoc(chars: &[char], mut i: usize) -> (usize, Option<(String, bool)>) {
             _ if item.is_whitespace() || ";&|()<>".contains(item) => break,
             _ => tag.push(item),
         }
-        i += 1;
+        i = i.saturating_add(1);
     }
     let pending = (!tag.is_empty()).then_some((tag, strip));
     (i, pending)
@@ -683,8 +751,8 @@ fn commands(script: &str) -> Vec<Vec<String>> {
             '\'' => i = single_quoted(&chars, i, &mut cmds),
             '"' => i = double_quoted(&chars, i, &mut cmds),
             '\\' => {
-                if let Some(&escaped) = chars.get(i + 1) {
-                    i += 1;
+                if let Some(&escaped) = chars.get(i.saturating_add(1)) {
+                    i = i.saturating_add(1);
                     if escaped != '\n' {
                         cmds.push(escaped);
                     }
@@ -692,16 +760,18 @@ fn commands(script: &str) -> Vec<Vec<String>> {
             }
             '#' if cmds.word.is_none() => {
                 while chars.get(i).is_some_and(|query| *query != '\n') {
-                    i += 1;
+                    i = i.saturating_add(1);
                 }
                 continue;
             }
-            '<' if chars.get(i + 1) == Some(&'<') && chars.get(i + 2) == Some(&'<') => {
+            '<' if chars.get(i.saturating_add(1)) == Some(&'<')
+                && chars.get(i.saturating_add(2)) == Some(&'<') =>
+            {
                 cmds.end_word();
-                i += 3;
+                i = i.saturating_add(3);
                 continue;
             }
-            '<' if chars.get(i + 1) == Some(&'<') => {
+            '<' if chars.get(i.saturating_add(1)) == Some(&'<') => {
                 cmds.end_word();
                 let (next, tag) = heredoc(&chars, i);
                 i = next;
@@ -710,24 +780,21 @@ fn commands(script: &str) -> Vec<Vec<String>> {
             }
             '\n' => {
                 cmds.end_command();
-                i += 1;
+                i = i.saturating_add(1);
                 for (tag, strip) in mem::take(&mut pending) {
                     i = skip_heredoc(&chars, i, &tag, strip);
                 }
                 continue;
             }
             ';' | '&' | '|' | '(' | ')' => cmds.end_command(),
-            ch if ch.is_whitespace() => cmds.end_word(),
-            ch => cmds.push(ch),
+            _ if ch.is_whitespace() => cmds.end_word(),
+            _ => cmds.push(ch),
         }
-        i += 1;
+        i = i.saturating_add(1);
     }
     cmds.end_command();
     cmds.done
 }
-
-const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh"];
-const MAX_SHELL_DEPTH: usize = 4;
 
 fn segments(script: &str) -> Vec<Vec<String>> {
     let mut out = Vec::new();
@@ -743,11 +810,11 @@ fn collect_segments(script: &str, depth: usize, out: &mut Vec<Vec<String>>) {
             continue;
         };
         out.push(tail.iter().map(|word| (*word).to_owned()).collect());
-        if depth >= MAX_SHELL_DEPTH || !SHELLS.contains(&base(first)) {
-            continue;
-        }
-        if let Some(inner) = tail.get(1..).and_then(shell_script) {
-            collect_segments(inner, depth + 1, out);
+        if depth < MAX_SHELL_DEPTH
+            && SHELLS.contains(&base(first))
+            && let Some(inner) = tail.get(1..).and_then(shell_script)
+        {
+            collect_segments(inner, depth.saturating_add(1), out);
         }
     }
 }
@@ -759,17 +826,18 @@ fn shell_script<'life_a>(args: &[&'life_a str]) -> Option<&'life_a str> {
         if word == "--" || word == "-" {
             return rest.next().copied().filter(|_| command);
         }
-        if matches!(word, "--rcfile" | "--init-file") {
-            let _unused4 = rest.next();
-        } else if word.starts_with("--") {
-            continue;
-        } else if word.starts_with(['-', '+']) {
-            command |= word.contains('c');
-            for _ in word.matches(['o', 'O']) {
-                let _unused5 = rest.next();
+        match word {
+            "--rcfile" | "--init-file" => {
+                let _unused4 = rest.next();
             }
-        } else {
-            return command.then_some(word);
+            _ if word.starts_with("--") => {}
+            _ if word.starts_with(['-', '+']) => {
+                command |= word.contains('c');
+                for _ in word.matches(['o', 'O']) {
+                    let _unused5 = rest.next();
+                }
+            }
+            _ => return command.then_some(word),
         }
     }
     None
@@ -805,8 +873,6 @@ fn deploys_with_apply(command: &str) -> bool {
     })
 }
 
-const DEPLOY_APPLY_ASK: &str = "dx deploy --apply publishes for real. Confirm with the user first.";
-
 fn deploy_apply_deny(command: &str) -> String {
     let dry_run = command
         .split_whitespace()
@@ -817,32 +883,6 @@ fn deploy_apply_deny(command: &str) -> String {
         "dx: `dx deploy --apply` publishes for real and needs a human or CI. Dry run with `{dry_run}` instead."
     )
 }
-
-/// The `Guard` enum.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Guard {
-    /// The `Allow` variant.
-    Allow,
-    /// The `Ask` variant.
-    Ask(Value),
-    /// The `Block` variant.
-    Block(String),
-    /// The `Rewrite` variant.
-    Rewrite(Value),
-}
-
-/// The `LeaseLookup` type.
-pub type LeaseLookup<'life_a> = &'life_a dyn Fn(&Path) -> Option<(PathBuf, Record)>;
-
-const SLOT_SWITCHING: &[&str] = &[
-    "checkout", "switch", "reset", "rebase", "fetch", "pull", "stash", "commit",
-];
-
-const DX_MUTATING: &[&str] = &["build", "test", "check"];
-
-/// The `MAIN_CHECKOUT_TIP` constant.
-pub const MAIN_CHECKOUT_TIP: &str =
-    "tip: tools/dx worktree add <branch> gives you an isolated slot";
 
 fn main_checkout_tip(input: &Value) -> Option<&'static str> {
     let command = input
@@ -857,7 +897,7 @@ fn main_checkout_tip(input: &Value) -> Option<&'static str> {
 
 /// The `guard` function.
 #[inline]
-pub fn guard(input: &Value, who: &Who, lease: LeaseLookup) -> Guard {
+pub fn guard(input: &Value, who: &Who, lease: LeaseLookup<'_>) -> Guard {
     guard_with(input, who, lease, &|name| env::var(name).ok())
 }
 
@@ -866,7 +906,7 @@ pub fn guard(input: &Value, who: &Who, lease: LeaseLookup) -> Guard {
 pub fn guard_with(
     input: &Value,
     who: &Who,
-    lease: LeaseLookup,
+    lease: LeaseLookup<'_>,
     env_get: &dyn Fn(&str) -> Option<String>,
 ) -> Guard {
     let guard = decide(input, who, lease, env_get);
@@ -876,38 +916,10 @@ pub fn guard_with(
     }
 }
 
-impl Guard {
-    fn with_context(self, dialect: Dialect, context: &str) -> Self {
-        let (mut output, ask) = match self {
-            Self::Block(_) => return self,
-            Self::Allow => (
-                serde_json::json!({ "hookSpecificOutput": { "hookEventName": dialect.event() } }),
-                false,
-            ),
-            Self::Rewrite(output) => (output, false),
-            Self::Ask(output) => (output, true),
-        };
-        if let Some(specific) = output
-            .get_mut("hookSpecificOutput")
-            .and_then(Value::as_object_mut)
-        {
-            let _unused6 = specific.insert(
-                "additionalContext".to_owned(),
-                Value::String(context.to_owned()),
-            );
-        }
-        if ask {
-            Self::Ask(output)
-        } else {
-            Self::Rewrite(output)
-        }
-    }
-}
-
 fn decide(
     input: &Value,
     who: &Who,
-    lease: LeaseLookup,
+    lease: LeaseLookup<'_>,
     env_get: &dyn Fn(&str) -> Option<String>,
 ) -> Guard {
     if let Some(line) = blocked(input) {
@@ -970,7 +982,7 @@ fn codex_thread(env_get: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     env_get("CODEX_THREAD_ID").filter(|id| !id.is_empty())
 }
 
-fn foreign_slot(input: &Value, who: &Who, lease: LeaseLookup) -> Option<String> {
+fn foreign_slot(input: &Value, who: &Who, lease: LeaseLookup<'_>) -> Option<String> {
     let command = input
         .get("tool_input")
         .and_then(|tool| tool.get("command"))

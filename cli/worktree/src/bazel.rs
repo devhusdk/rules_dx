@@ -35,12 +35,12 @@ const STARTUP_VALUES: &[&str] = &[
 pub fn command(args: &[String]) -> Option<&str> {
     let mut words = args.iter().map(String::as_str);
     while let Some(word) = words.next() {
-        if let Some(option) = word.strip_prefix("--") {
-            if STARTUP_VALUES.contains(&option) {
+        match word.strip_prefix("--") {
+            Some(option) if STARTUP_VALUES.contains(&option) => {
                 let _unused1 = words.next();
             }
-        } else if !word.starts_with('-') {
-            return Some(word);
+            None if !word.starts_with('-') => return Some(word),
+            _ => {}
         }
     }
     None
@@ -50,7 +50,7 @@ pub fn command(args: &[String]) -> Option<&str> {
 #[must_use]
 #[inline]
 pub fn refusal(dir: &Path, args: &[String]) -> Option<&'static str> {
-    (command(args) == Some("clean") && super::lease_for_workspace(dir).is_some())
+    (command(args) == Some("clean") && super::pool::lease_for_workspace(dir).is_some())
         .then_some(SLOT_CLEAN)
 }
 

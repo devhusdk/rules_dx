@@ -5,28 +5,18 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::HookKind;
-
-/// The `HookFile` struct.
-pub struct HookFile {
-    allow: bool,
-    flat: bool,
-    /// The `hooks` field.
-    pub hooks: &'static [(HookKind, &'static str, Option<&'static str>)],
-    /// The `path` field.
-    pub path: &'static str,
-}
+use super::hook::Kind;
 
 /// The `CLAUDE` constant.
 pub const CLAUDE: HookFile = HookFile {
     allow: true,
     flat: false,
     hooks: &[
-        (HookKind::Create, "WorktreeCreate", None),
-        (HookKind::Remove, "WorktreeRemove", None),
-        (HookKind::Stop, "SubagentStop", None),
+        (Kind::Create, "WorktreeCreate", None),
+        (Kind::Remove, "WorktreeRemove", None),
+        (Kind::Stop, "SubagentStop", None),
         (
-            HookKind::Guard,
+            Kind::Guard,
             "PreToolUse",
             Some("Bash|Edit|Write|NotebookEdit"),
         ),
@@ -41,7 +31,7 @@ pub const SETTINGS: &str = CLAUDE.path;
 pub const CODEX: HookFile = HookFile {
     allow: false,
     flat: false,
-    hooks: &[(HookKind::Guard, "PreToolUse", Some("Bash"))],
+    hooks: &[(Kind::Guard, "PreToolUse", Some("Bash"))],
     path: ".codex/hooks.json",
 };
 
@@ -50,7 +40,7 @@ pub const GEMINI: HookFile = HookFile {
     allow: false,
     flat: false,
     hooks: &[(
-        HookKind::Guard,
+        Kind::Guard,
         "BeforeTool",
         Some("run_shell_command|write_file|replace"),
     )],
@@ -61,14 +51,53 @@ pub const GEMINI: HookFile = HookFile {
 pub const COPILOT: HookFile = HookFile {
     allow: false,
     flat: true,
-    hooks: &[(HookKind::Guard, "PreToolUse", Some("Bash"))],
+    hooks: &[(Kind::Guard, "PreToolUse", Some("Bash"))],
     path: ".github/hooks/dx.json",
 };
 
 /// The `HOOK_FILES` constant.
 pub const HOOK_FILES: [&HookFile; 4] = [&CLAUDE, &CODEX, &GEMINI, &COPILOT];
 
-fn hook_command(kind: HookKind) -> String {
+const ALLOW: [&str; 4] = ["check", "test", "build", "status"];
+
+const EXPORT_ALLOW: [&str; 2] = ["DX_WORKTREE_SESSION", "DX_WORKTREE_HOLDER"];
+
+const ASK: [&str; 2] = [
+    "Bash(tools/dx deploy --apply *)",
+    "Bash(tools/dx deploy * --apply*)",
+];
+
+/// The `HookFile` struct.
+#[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
+pub struct HookFile {
+    /// The `allow` field.
+    pub allow: bool,
+    /// The `flat` field.
+    pub flat: bool,
+    /// The `hooks` field.
+    pub hooks: &'static [(Kind, &'static str, Option<&'static str>)],
+    /// The `path` field.
+    pub path: &'static str,
+}
+
+/// The `Outcome` struct.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct Outcome {
+    /// The `missing` field.
+    pub missing: Vec<(&'static str, Vec<String>)>,
+    /// The `missing_allow` field.
+    pub missing_allow: Vec<String>,
+    /// The `missing_ask` field.
+    pub missing_ask: Vec<String>,
+    /// The `unparsable` field.
+    pub unparsable: Vec<&'static str>,
+    /// The `wrote` field.
+    pub wrote: Vec<String>,
+}
+
+fn hook_command(kind: Kind) -> String {
     format!(
         "\"${{CLAUDE_PROJECT_DIR:-.}}\"/tools/dx worktree hook {}",
         kind.word()
@@ -93,15 +122,11 @@ fn entry_value(file: &HookFile, matcher: Option<&str>, command: &str) -> Value {
         return entry;
     }
     let hooks = json!([{ "type": "command", "command": command }]);
-    match matcher {
-        Some(name) => json!({ "matcher": name, "hooks": hooks }),
-        None => json!({ "hooks": hooks }),
-    }
+    matcher.map_or_else(
+        || json!({ "hooks": hooks }),
+        |name| json!({ "matcher": name, "hooks": hooks }),
+    )
 }
-
-const ALLOW: [&str; 4] = ["check", "test", "build", "status"];
-
-const EXPORT_ALLOW: [&str; 2] = ["DX_WORKTREE_SESSION", "DX_WORKTREE_HOLDER"];
 
 /// The `allow_rules` function.
 #[must_use]
@@ -117,11 +142,6 @@ pub fn allow_rules() -> Vec<String> {
         )
         .collect()
 }
-
-const ASK: [&str; 2] = [
-    "Bash(tools/dx deploy --apply *)",
-    "Bash(tools/dx deploy * --apply*)",
-];
 
 /// The `ask_rules` function.
 #[inline]
@@ -177,7 +197,7 @@ pub fn settings_text(file: &HookFile) -> String {
     let mut settings = json!({ "hooks": hooks });
     if let Some(object) = settings.as_object_mut() {
         if file.flat {
-            let _unused3 = object.insert("version".to_owned(), json!(1));
+            let _unused3 = object.insert("version".to_owned(), json!(1i32));
         }
         if file.allow {
             let _unused4 = object.insert(
@@ -255,9 +275,11 @@ pub fn missing_entries(file: &HookFile, existing: &str) -> Vec<String> {
     entries(file)
         .into_iter()
         .filter(|entry| !has_command(file, &parsed, entry.0, entry.1, &entry.2))
-        .map(|(event, matcher, command)| match matcher {
-            Some(name) => format!("{event} ({name}): {command}"),
-            None => format!("{event}: {command}"),
+        .map(|(event, matcher, command)| {
+            matcher.map_or_else(
+                || format!("{event}: {command}"),
+                |name| format!("{event} ({name}): {command}"),
+            )
         })
         .collect()
 }
@@ -276,20 +298,6 @@ pub fn workspace_missing(workspace: &Path) -> Vec<(&'static str, Vec<String>)> {
             (!missing.is_empty()).then_some((file.path, missing))
         })
         .collect()
-}
-
-/// The `Outcome` struct.
-pub struct Outcome {
-    /// The `wrote` field.
-    pub wrote: Vec<String>,
-    /// The `missing` field.
-    pub missing: Vec<(&'static str, Vec<String>)>,
-    /// The `missing_allow` field.
-    pub missing_allow: Vec<String>,
-    /// The `missing_ask` field.
-    pub missing_ask: Vec<String>,
-    /// The `unparsable` field.
-    pub unparsable: Vec<&'static str>,
 }
 
 /// The `apply` function.
@@ -356,38 +364,42 @@ fn sync(workspace: &Path, write: bool, create: &[&str]) -> io::Result<Outcome> {
     };
     for file in HOOK_FILES {
         let path = workspace.join(file.path);
-        if path.exists() {
-            let existing = fs::read_to_string(&path)?;
-            if !matches!(jsonc::parse(&existing), Ok(Value::Object(_))) {
-                outcome.unparsable.push(file.path);
-                continue;
-            }
-            let (rules, ask) = if file.allow {
-                (missing_allow(&existing), missing_ask(&existing))
-            } else {
-                (Vec::new(), Vec::new())
-            };
-            let missing = missing_entries(file, &existing);
-            if write && (!missing.is_empty() || !rules.is_empty() || !ask.is_empty()) {
-                match merge(file, &existing) {
-                    Ok(merged) => {
-                        dx_atomic_fs::write_atomic(&path, merged.as_bytes())?;
-                        outcome.wrote.push(file.path.to_owned());
-                        continue;
+        match (path.exists(), create.contains(&file.path)) {
+            (true, _) => {
+                let existing = fs::read_to_string(&path)?;
+                if !matches!(jsonc::parse(&existing), Ok(Value::Object(_))) {
+                    outcome.unparsable.push(file.path);
+                    continue;
+                }
+                let (rules, ask) = if file.allow {
+                    (missing_allow(&existing), missing_ask(&existing))
+                } else {
+                    (Vec::new(), Vec::new())
+                };
+                let missing = missing_entries(file, &existing);
+                if write && (!missing.is_empty() || !rules.is_empty() || !ask.is_empty()) {
+                    match merge(file, &existing) {
+                        Ok(merged) => {
+                            dx_atomic_fs::write_atomic(&path, merged.as_bytes())?;
+                            outcome.wrote.push(file.path.to_owned());
+                            continue;
+                        }
+                        Err(_) => outcome.unparsable.push(file.path),
                     }
-                    Err(_) => outcome.unparsable.push(file.path),
+                }
+                outcome.missing_allow.extend(rules);
+                outcome.missing_ask.extend(ask);
+                if !missing.is_empty() {
+                    outcome.missing.push((file.path, missing));
                 }
             }
-            outcome.missing_allow.extend(rules);
-            outcome.missing_ask.extend(ask);
-            if !missing.is_empty() {
-                outcome.missing.push((file.path, missing));
+            (false, true) => {
+                if write {
+                    dx_atomic_fs::write_atomic(&path, settings_text(file).as_bytes())?;
+                }
+                outcome.wrote.push(file.path.to_owned());
             }
-        } else if create.contains(&file.path) {
-            if write {
-                dx_atomic_fs::write_atomic(&path, settings_text(file).as_bytes())?;
-            }
-            outcome.wrote.push(file.path.to_owned());
+            (false, false) => {}
         }
     }
     Ok(outcome)
@@ -396,7 +408,19 @@ fn sync(workspace: &Path, write: bool, create: &[&str]) -> io::Result<Outcome> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_test_scratch::scratch;
     use std::fs;
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
+
+    const ALL: [&str; 4] = [
+        ".claude/settings.json",
+        ".codex/hooks.json",
+        ".gemini/settings.json",
+        ".github/hooks/dx.json",
+    ];
+
+    const USER_SETTINGS: &str = "{\n  // mine\n  \"hooks\": {\n    \"PreToolUse\": [\n      { \"matcher\": \"Bash\", \"hooks\": [{ \"type\": \"command\", \"command\": \"mine\" }] },\n    ],\n  },\n  \"model\": \"opus\", /* keep */\n}\n";
 
     #[test]
     fn refresh_creates_nothing_and_merges_into_an_existing_file() {
@@ -410,15 +434,6 @@ mod tests {
             assert!(!dir.path().join(file.path).exists(), "{}", file.path);
         }
     }
-
-    use dx_test_scratch::scratch;
-
-    const ALL: [&str; 4] = [
-        ".claude/settings.json",
-        ".codex/hooks.json",
-        ".gemini/settings.json",
-        ".github/hooks/dx.json",
-    ];
 
     #[test]
     fn a_fresh_repository_gets_every_hooks_file() {
@@ -439,7 +454,7 @@ mod tests {
         }
         assert_eq!(
             workspace_missing(dir.path()),
-            [] as [(&str, Vec<String>); 0]
+            Vec::<(&str, Vec<String>)>::new()
         );
     }
 
@@ -451,7 +466,7 @@ mod tests {
         assert!(!dir.path().join(CLAUDE.path).exists());
         assert_eq!(
             workspace_missing(dir.path()),
-            [] as [(&str, Vec<String>); 0]
+            Vec::<(&str, Vec<String>)>::new()
         );
     }
 
@@ -462,10 +477,8 @@ mod tests {
         assert_eq!(outcome.wrote.len(), HOOK_FILES.len());
         assert!(!dir.path().join(".claude").exists());
         fs::create_dir_all(dir.path().join(CLAUDE.path)).expect("dir");
-        assert!(inspect(dir.path(), &ALL).is_err());
+        drop(inspect(dir.path(), &ALL).unwrap_err());
     }
-
-    const USER_SETTINGS: &str = "{\n  // mine\n  \"hooks\": {\n    \"PreToolUse\": [\n      { \"matcher\": \"Bash\", \"hooks\": [{ \"type\": \"command\", \"command\": \"mine\" }] },\n    ],\n  },\n  \"model\": \"opus\", /* keep */\n}\n";
 
     #[test]
     fn missing_entries_are_added_in_place_and_user_bytes_stay() {
@@ -479,9 +492,9 @@ mod tests {
         assert!(text.contains("// mine"));
         assert!(text.contains("/* keep */"));
         assert!(text.contains("\"command\": \"mine\""));
-        assert_eq!(missing_entries(&CLAUDE, &text), [] as [String; 0]);
-        assert_eq!(missing_allow(&text), [] as [String; 0]);
-        assert_eq!(missing_ask(&text), [] as [String; 0]);
+        assert_eq!(missing_entries(&CLAUDE, &text), Vec::<String>::new());
+        assert_eq!(missing_allow(&text), Vec::<String>::new());
+        assert_eq!(missing_ask(&text), Vec::<String>::new());
         let parsed = parse(&text);
         assert_eq!(commands(&parsed, "PreToolUse").len(), 2);
         assert_eq!(parsed["model"], "opus");
@@ -493,8 +506,8 @@ mod tests {
         fs::create_dir_all(dir.path().join(".claude")).expect("dir");
         fs::write(dir.path().join(CLAUDE.path), USER_SETTINGS).expect("settings");
         let outcome = inspect(dir.path(), &ALL).expect("inspect");
-        let (path, missing) = &outcome.missing[0];
-        assert_eq!(*path, CLAUDE.path);
+        let (path, missing) = outcome.missing[0].clone();
+        assert_eq!(path, CLAUDE.path);
         assert!(missing.iter().any(|entry| entry.contains("WorktreeCreate")));
         assert_eq!(outcome.missing_allow, allow_rules());
         assert_eq!(outcome.missing_ask, ask_rules());
@@ -529,7 +542,7 @@ mod tests {
         assert!(outcome.wrote.contains(&GEMINI.path.to_owned()));
         let text = fs::read_to_string(dir.path().join(GEMINI.path)).expect("read");
         assert_eq!(parse(&text)["general"]["vimMode"], true);
-        assert_eq!(missing_entries(&GEMINI, &text), [] as [String; 0]);
+        assert_eq!(missing_entries(&GEMINI, &text), Vec::<String>::new());
         assert!(!text.contains("permissions"));
     }
 
@@ -538,7 +551,7 @@ mod tests {
         let dir = scratch("dx-worktree-setup-copilot-").unwrap();
         let fresh = settings_text(&COPILOT);
         let parsed = parse(&fresh);
-        assert_eq!(parsed["version"], 1);
+        assert_eq!(parsed["version"], 1i32);
         let entry = &parsed["hooks"]["PreToolUse"][0];
         assert_eq!(entry["matcher"], "Bash");
         assert!(
@@ -553,7 +566,7 @@ mod tests {
         let _unused6 = apply(dir.path(), &ALL).expect("apply");
         let text = fs::read_to_string(dir.path().join(COPILOT.path)).expect("read");
         assert!(text.contains("\"mine\""));
-        assert_eq!(missing_entries(&COPILOT, &text), [] as [String; 0]);
+        assert_eq!(missing_entries(&COPILOT, &text), Vec::<String>::new());
         assert_eq!(
             parse(&text)["hooks"]["PreToolUse"].as_array().map(Vec::len),
             Some(2)
@@ -616,7 +629,7 @@ mod tests {
         let dir = scratch("dx-worktree-setup-atomic-").unwrap();
         fs::create_dir_all(dir.path().join(".codex")).expect("dir");
         let target = dir.path().join("elsewhere.json");
-        std::os::unix::fs::symlink(&target, dir.path().join(CODEX.path)).expect("link");
+        symlink(&target, dir.path().join(CODEX.path)).expect("link");
         let outcome = apply(dir.path(), &[CODEX.path]).expect("apply");
         assert_eq!(outcome.wrote, vec![CODEX.path.to_owned()]);
         assert!(!target.exists());
@@ -635,7 +648,7 @@ mod tests {
         let dir = scratch("dx-worktree-setup-absent-").unwrap();
         assert_eq!(
             workspace_missing(dir.path()),
-            [] as [(&str, Vec<String>); 0]
+            Vec::<(&str, Vec<String>)>::new()
         );
     }
 
@@ -656,8 +669,8 @@ mod tests {
         let dir = scratch("dx-worktree-setup-allow-").unwrap();
         let _unused8 = apply(dir.path(), &ALL).expect("apply");
         let settings = fs::read_to_string(dir.path().join(SETTINGS)).expect("settings");
-        assert_eq!(missing_allow(&settings), [] as [String; 0]);
-        assert_eq!(missing_ask(&settings), [] as [String; 0]);
+        assert_eq!(missing_allow(&settings), Vec::<String>::new());
+        assert_eq!(missing_ask(&settings), Vec::<String>::new());
         assert_eq!(allow_rules().len(), 6);
         assert!(!allow_rules().iter().any(|rule| rule.contains("deploy")));
         assert!(
@@ -695,7 +708,7 @@ mod tests {
         assert!(outcome.wrote.contains(&CLAUDE.path.to_owned()));
         let text = fs::read_to_string(dir.path().join(CLAUDE.path)).expect("read");
         assert_eq!(parse(&text)["permissions"]["ask"], json!(ask_rules()));
-        assert_eq!(missing_allow(&text), [] as [String; 0]);
+        assert_eq!(missing_allow(&text), Vec::<String>::new());
     }
 
     fn commands(settings: &Value, event: &str) -> Vec<String> {
@@ -703,14 +716,15 @@ mod tests {
             .as_array()
             .into_iter()
             .flatten()
-            .flat_map(|group| match group["hooks"].as_array() {
-                Some(list) => list.clone(),
-                None => vec![group.clone()],
+            .flat_map(|group| {
+                group["hooks"]
+                    .as_array()
+                    .map_or_else(|| vec![group.clone()], Clone::clone)
             })
             .filter_map(|hook| {
                 hook["command"]
                     .as_str()
-                    .or(hook["bash"].as_str())
+                    .or_else(|| hook["bash"].as_str())
                     .map(str::to_owned)
             })
             .collect()
@@ -729,15 +743,11 @@ mod tests {
             assert_eq!(total, file.hooks.len(), "{}", file.path);
             for &(kind, event, _) in file.hooks {
                 let expected = match kind {
-                    HookKind::Create => {
-                        "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook create"
-                    }
-                    HookKind::Remove => {
-                        "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook remove"
-                    }
-                    HookKind::Stop => "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook stop",
-                    HookKind::Guard => "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook guard",
-                    HookKind::Bazel => continue,
+                    Kind::Create => "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook create",
+                    Kind::Remove => "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook remove",
+                    Kind::Stop => "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook stop",
+                    Kind::Guard => "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook guard",
+                    Kind::Bazel => continue,
                 };
                 assert_eq!(commands(&settings, event), vec![expected.to_owned()]);
             }
@@ -746,8 +756,8 @@ mod tests {
 
     #[test]
     fn the_claude_file_carries_every_hook_at_its_claude_event() {
-        let kinds: Vec<HookKind> = CLAUDE.hooks.iter().map(|&(kind, _, _)| kind).collect();
-        let agent_kinds: Vec<HookKind> = HookKind::ALL
+        let kinds: Vec<Kind> = CLAUDE.hooks.iter().map(|&(kind, _, _)| kind).collect();
+        let agent_kinds: Vec<Kind> = Kind::ALL
             .into_iter()
             .filter(|kind| kind.event().is_some())
             .collect();
@@ -761,19 +771,16 @@ mod tests {
     fn a_guard_with_an_old_matcher_is_replaced_and_a_users_entry_stays() {
         let dir = scratch("dx-worktree-setup-matcher-").unwrap();
         fs::create_dir_all(dir.path().join(".claude")).expect("dir");
-        let command = hook_command(HookKind::Guard);
+        let command = hook_command(Kind::Guard);
         let old = entry_value(&CLAUDE, Some("Bash"), &command);
         let mine =
             json!({ "matcher": "Bash", "hooks": [{ "type": "command", "command": "mine" }] });
         let own = json!({ "hooks": { "PreToolUse": [old, mine] } }).to_string();
         fs::write(dir.path().join(CLAUDE.path), &own).expect("settings");
-        assert_ne!(
-            missing_entries(&CLAUDE, &own),
-            [] as [std::string::String; 0]
-        );
+        assert_ne!(missing_entries(&CLAUDE, &own), Vec::<String>::new());
         let _unused10 = apply(dir.path(), &ALL).expect("apply");
         let text = fs::read_to_string(dir.path().join(CLAUDE.path)).expect("read");
-        assert_eq!(missing_entries(&CLAUDE, &text), [] as [String; 0]);
+        assert_eq!(missing_entries(&CLAUDE, &text), Vec::<String>::new());
         let matchers: Vec<Value> = parse(&text)["hooks"]["PreToolUse"]
             .as_array()
             .expect("entries")

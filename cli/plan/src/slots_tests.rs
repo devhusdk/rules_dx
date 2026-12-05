@@ -1538,24 +1538,24 @@ fn the_default_setting_is_auto_only_inside_a_worktree_slot() {
     let slot = pool.path().join("pool/1");
     fs::create_dir_all(&slot).expect("slot");
     fs::create_dir_all(pool.path().join("pool/.dx")).expect("meta");
-    let record = dx_worktree::Record {
-        slot: 1,
-        held: false,
-        branch: None,
-        last_branch: None,
-        session: None,
-        agent: None,
-        pid: None,
-        pid_start: None,
-        boot_id: None,
-        gone: false,
-        stopped_at: None,
-        unclaimed: false,
-        broken: false,
-        leased_at: 0,
-        last_used: 0,
-        lock_digest: None,
-    };
+    let record = serde_json::json!({
+        "slot": 1u32,
+        "held": false,
+        "branch": null,
+        "last_branch": null,
+        "session": null,
+        "agent": null,
+        "pid": null,
+        "pid_start": null,
+        "boot_id": null,
+        "gone": false,
+        "stopped_at": null,
+        "unclaimed": false,
+        "broken": false,
+        "leased_at": 0u64,
+        "last_used": 0u64,
+        "lock_digest": null,
+    });
     fs::write(
         pool.path().join("pool/.dx/1.json"),
         serde_json::to_vec(&record).expect("json"),
@@ -2387,14 +2387,13 @@ fn startup_options_come_from_the_dx_command_line() {
 }
 
 fn server(pid: u32, workspace: &str, root: &str, base: &str) -> Server {
-    Server {
-        install_base: None,
+    Server::new(
         pid,
-        rss_bytes: 0,
-        workspace: Some(PathBuf::from(workspace)),
-        output_base: Some(PathBuf::from(base)),
-        output_user_root: Some(PathBuf::from(root)),
-    }
+        0,
+        Some(PathBuf::from(workspace)),
+        Some(PathBuf::from(base)),
+        Some(PathBuf::from(root)),
+    )
 }
 
 #[test]

@@ -24,6 +24,7 @@ use dx_plan::args::grammar;
 use dx_plan::plan;
 use dx_plan::reports;
 use dx_plan::slots;
+use dx_worktree::pool::lease_for_workspace;
 use std::env;
 use std::fs;
 use std::path::Path;
@@ -353,7 +354,7 @@ fn bindings(workspace: &Path) -> Bindings {
 }
 
 fn lease_check(workspace: &Path) -> Option<dx_adopt::StatusCheck> {
-    let (path, record) = dx_worktree::lease_for_workspace(workspace)?;
+    let (path, record) = lease_for_workspace(workspace)?;
     let detail = match (record.holder(true), record.branch.as_deref()) {
         (Some(holder), Some(branch)) => format!("{} held by {holder} on {branch}", path.display()),
         (Some(holder), None) => format!("{} held by {holder}", path.display()),
@@ -582,7 +583,6 @@ mod tests {
     use dx_adopt::Ownership;
     use dx_adopt::{DX_VERSION, MODULE_VERSION};
     use dx_plan::args::Agent;
-    use dx_worktree::pool::Record;
     use dx_worktree::setup;
     use dx_worktree::setup::CLAUDE;
     use dx_worktree::setup::CODEX;
@@ -689,24 +689,24 @@ mod tests {
         let slot = pool.join("3");
         fs::create_dir_all(&slot).expect("slot");
         fs::create_dir_all(pool.join(".dx")).expect("meta");
-        let record = Record {
-            slot: 3,
-            held: true,
-            branch: Some("feature/a".to_owned()),
-            last_branch: None,
-            session: Some("s1".to_owned()),
-            agent: None,
-            pid: Some(7),
-            pid_start: None,
-            boot_id: None,
-            gone: false,
-            stopped_at: None,
-            unclaimed: false,
-            broken: false,
-            leased_at: 0,
-            last_used: 0,
-            lock_digest: None,
-        };
+        let record = serde_json::json!({
+            "slot": 3u32,
+            "held": true,
+            "branch": Some("feature/a".to_owned()),
+            "last_branch": null,
+            "session": Some("s1".to_owned()),
+            "agent": null,
+            "pid": Some(7u32),
+            "pid_start": null,
+            "boot_id": null,
+            "gone": false,
+            "stopped_at": null,
+            "unclaimed": false,
+            "broken": false,
+            "leased_at": 0u32,
+            "last_used": 0u32,
+            "lock_digest": null,
+        });
         fs::write(
             pool.join(".dx").join("3.json"),
             serde_json::to_vec(&record).expect("json"),

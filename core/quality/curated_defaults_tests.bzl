@@ -15,7 +15,6 @@ LINT_DEBT = {
     "ansible": _OPT_IN,
     "api_spec": _OPT_IN,
     "asciidoc": _OPT_IN,
-    "astro": "no Astro linter is pinned",
     "avro": _OPT_IN,
     "capnp": _OPT_IN,
     "cmake": _OPT_IN,
@@ -50,11 +49,9 @@ LINT_DEBT = {
     "ruby": _OPT_IN,
     "scala": "scalafix is opt-in",
     "sql": _OPT_IN,
-    "svelte": "no Svelte linter is pinned",
     "terraform": _OPT_IN,
     "thrift": _OPT_IN,
     "typst": _OPT_IN,
-    "vue": "no Vue linter is pinned",
     "xml": _OPT_IN,
 }
 
@@ -190,17 +187,17 @@ def curated_defaults_unit_tests(name):
                 {
                     "audit": [],
                     "format": ["prettier"],
-                    "lint": ["typos"],
+                    "lint": ["eslint", "typos"],
                     "typecheck": ["tsc"],
                 },
             ),
             expect_equal(
-                "mdx curated defaults are remark format, lychee links, tsc typecheck",
+                "mdx curated defaults are remark format, eslint and lychee lint, tsc typecheck",
                 CURATED_DEFAULTS["mdx"],
                 {
                     "audit": [],
                     "format": ["remark"],
-                    "lint": ["lychee", "typos"],
+                    "lint": ["eslint", "lychee", "typos"],
                     "typecheck": ["tsc"],
                 },
             ),
@@ -210,7 +207,7 @@ def curated_defaults_unit_tests(name):
                 {
                     "audit": [],
                     "format": ["prettier"],
-                    "lint": ["typos"],
+                    "lint": ["eslint", "typos"],
                     "typecheck": ["tsc"],
                 },
             ),
@@ -220,7 +217,7 @@ def curated_defaults_unit_tests(name):
                 {
                     "audit": [],
                     "format": ["prettier"],
-                    "lint": ["typos"],
+                    "lint": ["eslint", "typos"],
                     "typecheck": ["tsc"],
                 },
             ),

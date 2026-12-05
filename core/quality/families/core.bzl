@@ -53,6 +53,7 @@ TOOLS = {
     },
     "notebook_outputs": {
         "attr": attr.label(default = "//config:tool_notebook_outputs", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "core",

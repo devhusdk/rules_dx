@@ -70,6 +70,16 @@ const SPLIT_CHECKS: &[SplitCheck] = &[
         per_file_on_failure: |_| false,
     },
     SplitCheck {
+        id: "notebook_outputs",
+        invocation: Some(|input| {
+            Ok(commands::notebook_outputs_check(
+                &input.tool.binary,
+                input.refs,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
         id: "pydoclint",
         invocation: Some(|input| {
             Ok(commands::pydoclint_check(
@@ -442,6 +452,7 @@ fn split_stage_in(
             fix.accept = fixer.accept;
             fix.batch_budget = u64::try_from(fixer.batch_budget).unwrap_or(u64::MAX);
             fix.cell_sources = fixer.cell_sources;
+            fix.outputs_only = fixer.outputs_only;
             fix.command = planned_command(tool_id, tool, &fixer.invocation, root)?;
             fix.command.runfiles = runfiles;
             placeholders = fixer.placeholders;

@@ -286,6 +286,16 @@ impl Engine<'_> {
             return quality_notebook::splice_sources(before, &text)
                 .map_err(|err| failed(tool, format!("{path}: {err}")));
         }
+        if fix.outputs_only {
+            let want = quality_notebook::strip_outputs(before)
+                .map_err(|err| failed(tool, format!("{path}: {err}")))?;
+            if text != want {
+                return Err(failed(
+                    tool,
+                    format!("{path}: rewrite changed more than outputs and execution counts"),
+                ));
+            }
+        }
         Ok(text)
     }
 
@@ -445,7 +455,18 @@ impl Engine<'_> {
         files: &[String],
     ) -> Result<bool, ExecError> {
         let (_args, out) = self.spawn(tool, &fix.command, &session.scratch, files)?;
-        Ok(out.code.is_some_and(|code| fix.accept.contains(&code)))
+        let accepted = out.code.is_some_and(|code| fix.accept.contains(&code));
+        if fix.outputs_only && !accepted {
+            return Err(failed(
+                tool,
+                format!(
+                    "fixer exited {:?}: {}",
+                    out.code,
+                    String::from_utf8_lossy(&out.stderr).trim()
+                ),
+            ));
+        }
+        Ok(accepted)
     }
 
     fn stage(

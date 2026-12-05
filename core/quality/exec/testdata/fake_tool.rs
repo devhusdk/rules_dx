@@ -70,6 +70,13 @@ fn run(args: &[String]) -> io::Result<i32> {
         "flip" => rewrite(files, flip),
         "list" => list(files),
         "nbfix" => rewrite(files, |text| text.replace("x=1", "x = 1").replace('\n', "")),
+        "nbstrip" => rewrite(files, |text| {
+            text.replace("\"execution_count\": 3", "\"execution_count\": null")
+                .replace(
+                    "[{\"name\": \"stdout\", \"output_type\": \"stream\", \"text\": [\"hi\"]}]",
+                    "[]",
+                )
+        }),
         "env" => {
             let key = files.first().map_or("", String::as_str);
             writeln!(io::stdout(), "{}", env::var(key).unwrap_or_default())?;

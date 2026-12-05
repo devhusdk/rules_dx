@@ -6,7 +6,7 @@ use dx_atomic_fs::lease::ExclusiveLease;
 use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
 
 use super::WorktreeError;
@@ -37,6 +37,7 @@ const SLOT_UNCLEAN: &str = "slot_unclean";
 const IN_USE: &str = "in use";
 
 pub(crate) const USER_BAZELRC: &str = "user.bazelrc";
+const USER_BAZELRC_LIMIT: u64 = 1 << 20;
 
 /// The `State` enum.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -1628,7 +1629,7 @@ pub(crate) fn copy_includes(main: &Path, dest: &Path) -> Result<usize, WorktreeE
             fs::create_dir_all(parent).map_err(WorktreeError::from)?;
         }
         if relative == USER_BAZELRC {
-            let bytes = included_bytes(&from, relative).map_err(WorktreeError::from)?;
+            let bytes = user_bazelrc(&from).map_err(WorktreeError::from)?;
             dx_atomic_fs::write_atomic(&to, &bytes).map_err(WorktreeError::from)?;
         } else {
             let _unused9 = fs::copy(&from, &to).map_err(WorktreeError::from)?;
@@ -1638,12 +1639,46 @@ pub(crate) fn copy_includes(main: &Path, dest: &Path) -> Result<usize, WorktreeE
     Ok(copied)
 }
 
-pub(crate) fn included_bytes(from: &Path, relative: &str) -> io::Result<Vec<u8>> {
-    if relative == USER_BAZELRC {
-        Ok(without_output_base(&fs::read_to_string(from)?).into_bytes())
-    } else {
-        fs::read(from)
+pub(crate) fn open_regular(path: &Path) -> io::Result<(File, u64)> {
+    let not_regular = || {
+        io::Error::new(
+            ErrorKind::InvalidInput,
+            format!("{} is not a regular file", path.display()),
+        )
+    };
+    if !fs::metadata(path)?.is_file() {
+        return Err(not_regular());
     }
+    let file = File::open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        return Err(not_regular());
+    }
+    Ok((file, meta.len()))
+}
+
+pub(crate) fn user_bazelrc(from: &Path) -> io::Result<Vec<u8>> {
+    let too_large = || {
+        io::Error::new(
+            ErrorKind::InvalidData,
+            format!(
+                "{} is larger than {USER_BAZELRC_LIMIT} bytes",
+                from.display()
+            ),
+        )
+    };
+    let (file, len) = open_regular(from)?;
+    if len > USER_BAZELRC_LIMIT {
+        return Err(too_large());
+    }
+    let mut text = String::new();
+    let _read = file
+        .take(USER_BAZELRC_LIMIT.saturating_add(1))
+        .read_to_string(&mut text)?;
+    if u64::try_from(text.len()).map_or(true, |read| read > USER_BAZELRC_LIMIT) {
+        return Err(too_large());
+    }
+    Ok(without_output_base(&text).into_bytes())
 }
 
 fn without_output_base(text: &str) -> String {

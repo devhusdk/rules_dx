@@ -341,6 +341,7 @@ struct OwnMounts<'own> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Mount {
     device: String,
+    layers: Vec<PathBuf>,
     point: PathBuf,
     root: PathBuf,
     writable: bool,
@@ -1226,17 +1227,42 @@ fn parse_mounts(mountinfo: &str) -> Vec<Mount> {
             let point = PathBuf::from(unescape_mount(fields.next()?));
             let options = fields.next()?;
             let (_, filesystem) = line.split_once(" - ")?;
-            let super_options = filesystem.split(' ').nth(2).unwrap_or_default();
+            let mut described = filesystem.split(' ');
+            let kind = described.next().unwrap_or_default();
+            let super_options = described.nth(1).unwrap_or_default();
             let writable = [options, super_options]
                 .iter()
                 .all(|list| !list.split(',').any(|option| option == "ro"));
+            let layers = if kind == "overlay" {
+                overlay_layers(super_options)
+            } else {
+                Vec::new()
+            };
             Some(Mount {
                 device,
+                layers,
                 point,
                 root,
                 writable,
             })
         })
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+fn overlay_layers(super_options: &str) -> Vec<PathBuf> {
+    super_options
+        .split(',')
+        .filter_map(|option| option.split_once('='))
+        .filter(|&(key, _)| {
+            matches!(
+                key,
+                "lowerdir" | "lowerdir+" | "upperdir" | "workdir" | "datadir+"
+            )
+        })
+        .flat_map(|(_, dirs)| dirs.split(':'))
+        .filter(|dir| dir.starts_with('/'))
+        .map(|dir| PathBuf::from(unescape_mount(dir)))
         .collect()
 }
 
@@ -1267,31 +1293,62 @@ fn octal_byte(digits: &[u8]) -> Option<u8> {
 
 #[cfg(target_os = "linux")]
 fn host_paths(theirs: &[Mount], own: &[Mount]) -> Vec<Mounted> {
+    let mirrored = |mount: &Mount| own.iter().any(|host| host.same_place(mount));
+    let cloned = theirs
+        .iter()
+        .any(|mount| mount.point == Path::new("/") && mirrored(mount));
     theirs
         .iter()
-        .filter(|mount| !own.iter().any(|host| host.same_place(mount)))
-        .filter_map(|mount| {
-            own.iter()
-                .filter(|host| host.device == mount.device)
-                .find_map(|host| {
-                    let rest = mount.root.strip_prefix(&host.root).ok()?;
-                    Some(Mounted::new(host.point.join(rest), mount.writable))
-                })
+        .filter(|mount| !(cloned && mirrored(mount)))
+        .flat_map(|mount| {
+            on_host(&mount.device, &mount.root, own)
+                .map(|path| Mounted::new(path, mount.writable))
+                .into_iter()
+                .chain(
+                    mount
+                        .layers
+                        .iter()
+                        .map(|layer| Mounted::new(layer.clone(), false)),
+                )
         })
         .collect()
 }
 
 #[cfg(target_os = "linux")]
-fn other_mounts(proc_dir: &Path, own: &OwnMounts<'_>) -> io::Result<Vec<Mounted>> {
+fn on_host(device: &str, inner: &Path, own: &[Mount]) -> Option<PathBuf> {
+    own.iter()
+        .filter(|host| host.device == device)
+        .filter_map(|host| Some((host, inner.strip_prefix(&host.root).ok()?)))
+        .max_by_key(|&(host, _)| host.root.components().count())
+        .map(|(host, rest)| host.point.join(rest))
+}
+
+#[cfg(target_os = "linux")]
+fn seen_from_host(path: &Path, theirs: &[Mount], own: &[Mount]) -> Option<PathBuf> {
+    let mount = theirs
+        .iter()
+        .filter(|mount| path.starts_with(&mount.point))
+        .max_by_key(|mount| mount.point.components().count())?;
+    let rest = path.strip_prefix(&mount.point).ok()?;
+    on_host(&mount.device, &mount.root.join(rest), own)
+}
+
+#[cfg(target_os = "linux")]
+fn their_mounts(proc_dir: &Path, own: &OwnMounts<'_>) -> io::Result<Option<Vec<Mount>>> {
     let namespace = fs::read_link(proc_dir.join("ns").join("mnt")).ok();
     if namespace.is_some() && namespace.as_deref() == own.namespace {
-        return Ok(Vec::new());
+        return Ok(None);
     }
     let mountinfo = fs::read_to_string(proc_dir.join("mountinfo"))?;
-    Ok(host_paths(&parse_mounts(&mountinfo), own.mounts)
+    Ok(Some(parse_mounts(&mountinfo)))
+}
+
+#[cfg(target_os = "linux")]
+fn other_mounts(theirs: &[Mount], own: &OwnMounts<'_>) -> Vec<Mounted> {
+    host_paths(theirs, own.mounts)
         .into_iter()
         .map(|mounted| Mounted::new(resolved(&mounted.path), mounted.writable))
-        .collect())
+        .collect()
 }
 
 #[cfg(target_os = "linux")]
@@ -1299,10 +1356,22 @@ fn linux_seen(proc_root: &Path, pid: u32, own: &ProcOwner, mounts: &OwnMounts<'_
     let proc_dir = proc_root.join(pid.to_string());
     match linux_paths(&proc_dir) {
         Ok(None) => None,
-        Ok(Some(mut paths)) => Some(match other_mounts(&proc_dir, mounts) {
-            Ok(found) => {
-                paths.extend(found.into_iter().map(|mounted| mounted.path));
-                Seen::Paths(paths)
+        Ok(Some(paths)) => Some(match their_mounts(&proc_dir, mounts) {
+            Ok(None) => Seen::Paths(paths),
+            Ok(Some(theirs)) => {
+                let mut found: Vec<PathBuf> = paths
+                    .into_iter()
+                    .map(|path| {
+                        seen_from_host(&path, &theirs, mounts.mounts)
+                            .map_or(path, |host| resolved(&host))
+                    })
+                    .collect();
+                found.extend(
+                    other_mounts(&theirs, mounts)
+                        .into_iter()
+                        .map(|mounted| mounted.path),
+                );
+                Seen::Paths(found)
             }
             Err(error) if error.kind() == ErrorKind::NotFound => return None,
             Err(_) => Seen::Unknown,
@@ -1316,8 +1385,13 @@ fn linux_seen(proc_root: &Path, pid: u32, own: &ProcOwner, mounts: &OwnMounts<'_
                     let uid = target?.uid;
                     let read = fs::read_to_string(proc_dir.join("status"))
                         .map(|status| parse_groups(&status));
-                    match read.and_then(|ids| Ok((ids, other_mounts(&proc_dir, mounts)?))) {
-                        Ok((ids, found)) => Some(Seen::Foreign(Foreign::new(uid, ids, found))),
+                    match read.and_then(|ids| Ok((ids, their_mounts(&proc_dir, mounts)?))) {
+                        Ok((ids, theirs)) => {
+                            let found = theirs
+                                .map(|seen| other_mounts(&seen, mounts))
+                                .unwrap_or_default();
+                            Some(Seen::Foreign(Foreign::new(uid, ids, found)))
+                        }
                         Err(failure) if failure.kind() == ErrorKind::NotFound => None,
                         Err(_) => Some(Seen::Unknown),
                     }
@@ -1773,10 +1847,77 @@ mod tests {
             host_paths(&theirs, &own),
             vec![
                 Mounted::new(PathBuf::from("/home/me/wt"), true),
-                Mounted::new(PathBuf::from("/srv/my dir"), true)
+                Mounted::new(PathBuf::from("/srv/my dir"), true),
+                Mounted::new(PathBuf::from("/home"), true)
             ]
         );
         assert_eq!(host_paths(&own, &own), Vec::<Mounted>::new());
+        let sandboxed = parse_mounts(
+            "1 0 259:5 / / rw - ext4 /dev/sda1 rw\n\
+             2 1 259:6 / /home rw - ext4 /dev/sda2 rw\n\
+             3 1 0:40 / /tmp rw - tmpfs tmpfs rw\n",
+        );
+        assert_eq!(host_paths(&sandboxed, &own), Vec::<Mounted>::new());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_container_mount_maps_through_the_host_mount_with_the_longest_root() {
+        let own = parse_mounts(
+            "1 0 259:5 /@ / rw - btrfs /dev/sda1 rw\n\
+             2 1 259:5 / /mnt/pool rw - btrfs /dev/sda1 rw\n\
+             3 1 259:5 /@home /home rw - btrfs /dev/sda1 rw\n",
+        );
+        let theirs = parse_mounts(
+            "1 0 0:90 / / rw - overlay overlay rw\n\
+             2 1 259:5 /@home/me/wt /workspace rw - btrfs /dev/sda1 rw\n",
+        );
+        assert_eq!(
+            host_paths(&theirs, &own),
+            vec![Mounted::new(PathBuf::from("/home/me/wt"), true)]
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_overlay_with_a_layer_inside_the_worktree_holds_it() {
+        let own = parse_mounts("1 0 259:5 / / rw - ext4 /dev/sda1 rw\n");
+        let worktree = Path::new("/home/me/.cache/dx/worktrees/app/3");
+        let verdict = |options: &str| {
+            let theirs = parse_mounts(&format!("1 0 0:90 / / rw - overlay overlay rw,{options}\n"));
+            Processes::known(vec![Seen::Foreign(Foreign::new(
+                0,
+                Vec::new(),
+                host_paths(&theirs, &own),
+            ))])
+            .inside(worktree)
+        };
+        let cases = [
+            (
+                "lowerdir=/var/lib/x/l1:/home/me/.cache/dx/worktrees/app/3/out",
+                true,
+            ),
+            (
+                "lowerdir=/var/lib/x/l1,upperdir=/home/me/.cache/dx/worktrees/app/3/up",
+                true,
+            ),
+            (
+                "lowerdir=/var/lib/x/l1,upperdir=/var/lib/x/up,workdir=/home/me/.cache/dx/worktrees/app/3/w",
+                true,
+            ),
+            (
+                "lowerdir=/home/me/.cache/dx/worktrees/app/3/my\\054dir",
+                true,
+            ),
+            (
+                "lowerdir=/home/me:/var/lib/x/l1,upperdir=/var/lib/x/up,workdir=/var/lib/x/w",
+                false,
+            ),
+            ("lowerdir=l/ABC:l/DEF,upperdir=/var/lib/x/up", false),
+        ];
+        for (options, want) in cases {
+            assert_eq!(verdict(options), Some(want), "{options}");
+        }
     }
 
     #[cfg(target_os = "linux")]
@@ -1936,6 +2077,54 @@ mod tests {
             linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref()).inside(&slot),
             Some(true)
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_own_process_in_another_mount_namespace_counts_where_its_paths_lead_on_the_host() {
+        let scratch = dx_test_scratch::scratch("dx-wt-ownns-").unwrap();
+        let slot = resolved(&scratch.path().join("pool/3"));
+        fs::create_dir_all(slot.join("src")).expect("slot");
+        let proc = FakeProc {
+            root: scratch.path().join("proc"),
+        };
+        let _init = proc.process(1, 0, Some(Path::new("/")));
+        let _dx = proc.caller(100, 1, Some(Path::new("/")));
+        let pool = scratch.path().join("pool");
+        let cases = [
+            (
+                "/src/3/src",
+                format!("2 1 8:1 {} /src rw - ext4 /dev/sda1 rw\n", pool.display()),
+                true,
+            ),
+            (
+                "/src/30",
+                format!("2 1 8:1 {} /src rw - ext4 /dev/sda1 rw\n", pool.display()),
+                false,
+            ),
+            (
+                "/",
+                format!(
+                    "2 1 8:1 {0} {0} rw - ext4 /dev/sda1 rw\n",
+                    scratch.path().display()
+                ),
+                false,
+            ),
+        ];
+        for (cwd, binds, want) in cases {
+            let container = proc.process(200, 1, Some(Path::new(cwd)));
+            fs::write(
+                container.join("mountinfo"),
+                format!("1 0 0:90 / / rw - overlay overlay rw\n{binds}"),
+            )
+            .expect("container mounts");
+            assert_eq!(
+                linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref()).inside(&slot),
+                Some(want),
+                "{cwd}"
+            );
+            fs::remove_dir_all(&container).expect("exit");
+        }
     }
 
     #[cfg(target_os = "linux")]

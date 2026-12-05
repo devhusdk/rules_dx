@@ -3734,8 +3734,12 @@ fn worktreeinclude_files_are_copied_into_the_slot() {
 }
 
 pub(crate) fn include_user_bazelrc(fixture: &Fixture) {
-    fs::write(fixture.main.join(".gitignore"), "user.bazelrc\n").expect("ignore");
-    fs::write(fixture.main.join(".worktreeinclude"), "user.bazelrc\n").expect("include");
+    include_files(fixture, "user.bazelrc\n");
+}
+
+pub(crate) fn include_files(fixture: &Fixture, names: &str) {
+    fs::write(fixture.main.join(".gitignore"), names).expect("ignore");
+    fs::write(fixture.main.join(".worktreeinclude"), names).expect("include");
     let _unused141 = dx_test_scratch::git(&fixture.main, &fixture.main, &["add", "."]).unwrap();
     let _unused142 = dx_test_scratch::git(
         &fixture.main,
@@ -6656,6 +6660,44 @@ fn reuse_keeps_a_slot_whose_include_copy_links_to_an_endless_file() {
     assert!(keep(&host, &pool.main, &first.path).is_some());
     let again = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
     assert_ne!(again.path, first.path);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_slot_whose_include_sources_in_main_are_links_is_reused() {
+    let fixture = Fixture::new();
+    include_files(&fixture, "user.bazelrc\ntool.cfg\n");
+    let dotfiles = dx_test_scratch::scratch("dx-wt-dotfiles-").unwrap();
+    for (name, text) in [("user.bazelrc", MAIN_BAZELRC), ("tool.cfg", "level = 3\n")] {
+        let source = dotfiles.path().join(name);
+        fs::write(&source, text).expect("dotfile");
+        symlink(&source, fixture.main.join(name)).expect("link");
+    }
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    let _unused = ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    assert_eq!(keep(&host, &pool.main, &first.path), None);
+    let again = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    assert_eq!(again.path, first.path);
+}
+
+#[cfg(unix)]
+#[test]
+fn add_copies_user_bazelrc_only_from_a_bounded_regular_file() {
+    let fixture = Fixture::new();
+    include_user_bazelrc(&fixture);
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let source = fixture.main.join("user.bazelrc");
+    symlink("/dev/zero", &source).expect("link");
+    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    assert!(!added.path.join("user.bazelrc").exists());
+    fs::remove_file(&source).expect("unlink");
+    fs::write(&source, "#".repeat(2 << 20)).expect("large");
+    let _refused = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("too large");
 }
 
 #[test]

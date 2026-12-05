@@ -1,6 +1,6 @@
 use std::fs;
 use std::fs::File;
-use std::io::{self, BufRead as _, BufReader};
+use std::io::{self, BufRead as _, BufReader, Read as _};
 use std::path::{Component, Path};
 use std::time;
 
@@ -8,7 +8,7 @@ use dx_path::state;
 
 use super::git::{self, Files};
 use super::host::Host;
-use super::ops::{USER_BAZELRC, included_bytes};
+use super::ops::{USER_BAZELRC, open_regular, user_bazelrc};
 
 const WORKTREE_INCLUDE: &str = ".worktreeinclude";
 
@@ -166,24 +166,28 @@ fn holds_only(dir: &Path, toward: &Path) -> bool {
 fn unchanged_copy(main: &Path, checkout: &Path, relative: &str) -> bool {
     let original = main.join(relative);
     let copy = checkout.join(relative);
-    let (Ok(from), Ok(to)) = (fs::symlink_metadata(&original), fs::symlink_metadata(&copy)) else {
+    let Ok(to) = fs::symlink_metadata(&copy) else {
         return false;
     };
-    if !from.is_file() || !to.is_file() {
+    if !to.is_file() {
         return false;
     }
     if relative == USER_BAZELRC {
-        return included_bytes(&original, relative).is_ok_and(|expected| {
+        return user_bazelrc(&original).is_ok_and(|expected| {
             u64::try_from(expected.len()).is_ok_and(|len| len == to.len())
                 && fs::read(&copy).is_ok_and(|found| found == expected)
         });
     }
-    from.len() == to.len() && same_content(&original, &copy).unwrap_or(false)
+    open_regular(&original)
+        .and_then(|(source, len)| {
+            Ok(len == to.len() && same_content(source, File::open(&copy)?, len)?)
+        })
+        .unwrap_or(false)
 }
 
-fn same_content(left_path: &Path, right_path: &Path) -> io::Result<bool> {
-    let mut left = BufReader::new(File::open(left_path)?);
-    let mut right = BufReader::new(File::open(right_path)?);
+fn same_content(source: File, copy: File, len: u64) -> io::Result<bool> {
+    let mut left = BufReader::new(source.take(len));
+    let mut right = BufReader::new(copy.take(len));
     loop {
         let (ours, theirs) = (left.fill_buf()?, right.fill_buf()?);
         let step = ours.len().min(theirs.len());

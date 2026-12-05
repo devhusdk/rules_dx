@@ -5,36 +5,6 @@ FieldMissingNullable: targets nullness annotations the repo does not use
 ParameterMissingNullable: targets nullness annotations the repo does not use
 ReturnMissingNullable: targets nullness annotations the repo does not use
 VoidMissingNullable: targets nullness annotations the repo does not use
-AssistedInjectAndInjectOnConstructors: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-AutoFactoryAtInject: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-BinderIdentityRestoredDangerously: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-BindingToUnqualifiedCommonType: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-CannotMockFinalClass: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-CannotMockMethod: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-ExpectedExceptionChecker: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-ExtendsAutoValue: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-FloggerLogWithCause: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-FloggerMessageFormat: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-FloggerRedundantIsEnabled: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-FloggerRequiredModifiers: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-FloggerWithCause: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-FloggerWithoutCause: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-HardCodedSdCardPath: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-ImmutableMemberCollection: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-ImmutableRefactoring: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-ImplementAssertionWithChaining: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-MockitoDoSetup: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-MoreThanOneQualifier: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-MutableGuiceModule: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-PrivateConstructorForNoninstantiableModule: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-QualifierWithTypeUse: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-RefersToDaggerCodegen: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-ScopeOnModule: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-StronglyTypeByteString: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-TestExceptionChecker: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-TruthContainsExactlyElementsInUsage: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-UnnecessarilyVisible: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
-UsingJsr305CheckReturnValue: targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use
 Java8ApiChecker: needs an Android API level the repo does not configure
 StaticOrDefaultInterfaceMethod: needs an Android API level the repo does not configure
 Var: contradicts the explicit-types rule strict keeps (PMD UseExplicitTypes)

@@ -54,6 +54,19 @@ STRUCTURED_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_protobuf_lint_import_cycle",
+        capability = "lint",
+        tool = "buf",
+        binary = "@dx_tools//:buf",
+        source_class = "protobuf",
+        generated = {
+            "fixtures/v1/cycle_head.proto": "syntax = \"proto3\";\n\npackage fixtures.v1;\n\nimport \"fixtures/v2/cycle_mid.proto\";\n\nmessage Head {\n  fixtures.v2.Mid mid = 1;\n}\n",
+            "fixtures/v1/cycle_tail.proto": "syntax = \"proto3\";\n\npackage fixtures.v1;\n\nmessage Tail {\n  string name = 1;\n}\n",
+            "fixtures/v2/cycle_mid.proto": "syntax = \"proto3\";\n\npackage fixtures.v2;\n\nimport \"fixtures/v1/cycle_tail.proto\";\n\nmessage Mid {\n  fixtures.v1.Tail tail = 1;\n}\n",
+        },
+        path = "fixtures/v1/cycle_head.proto,fixtures/v1/cycle_tail.proto,fixtures/v2/cycle_mid.proto",
+    ),
+    matrix_case(
         name = "matrix_protobuf_typecheck_pass",
         capability = "typecheck",
         tool = "buf",

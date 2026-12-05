@@ -1047,6 +1047,7 @@ mod portable_tests {
 }
 
 #[cfg(test)]
+#[cfg(unix)]
 mod suspend_tests {
     use super::*;
     use core::time::Duration;
@@ -1178,11 +1179,14 @@ use std::time::Instant;
 
 use core::ops::Deref;
 use dx_os_sys::exit;
+#[cfg(unix)]
 use dx_process_core::lifecycle::Exit;
+#[cfg(unix)]
 use dx_process_core::procs;
 use dx_testing::Run;
 use std::env;
 use std::env::consts::EXE_SUFFIX;
+#[cfg(unix)]
 use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
@@ -1193,6 +1197,7 @@ use std::io::BufReader;
 use std::io::Error;
 use std::path;
 use std::process;
+#[cfg(unix)]
 use std::process::ExitStatus;
 use std::process::Stdio;
 use std::sync::TryLockError;

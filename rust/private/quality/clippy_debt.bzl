@@ -1,6 +1,17 @@
 """Clippy findings per lint that each rules_dx Rust target may keep: linux_x86_64 counts must match exactly, every other host records the findings only it sees and its record must match exactly."""
 
 CLIPPY_DEBT = {
+    "linux_arm64": {
+        "cc/tests/gcc_linux_arm64:archive_test": {
+            "clippy::tests_outside_test_module": 2,
+            "missing_docs": 1,
+        },
+        "cc/tests/gcc_linux_arm64:native_arm64_test": {
+            "clippy::absolute_paths": 2,
+            "clippy::tests_outside_test_module": 1,
+            "missing_docs": 1,
+        },
+    },
     "linux_x86_64": {
         "android/private/packaging/ops:ops": {
             "clippy::exhaustive_structs": 1,
@@ -5550,6 +5561,684 @@ CLIPPY_DEBT = {
             "clippy::default_numeric_fallback": 1,
             "clippy::pattern_type_mismatch": 1,
             "clippy::shadow_reuse": 1,
+        },
+    },
+    "macos_arm64": {
+        "cli/process:dx_process": {
+            "clippy::absolute_paths": 1,
+            "clippy::missing_inline_in_public_items": 1,
+            "clippy::must_use_candidate": 1,
+        },
+        "cli/process:dx_process_test": {
+            "clippy::absolute_paths": 1,
+            "clippy::missing_inline_in_public_items": 1,
+            "clippy::must_use_candidate": 1,
+        },
+        "cli/process_core:dx_process_core": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/process_core:dx_process_core_test": {
+            "clippy::missing_const_for_fn": 1,
+            "unused_imports": 1,
+        },
+        "cli/worktree:dx_worktree": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/worktree:dx_worktree_test": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "deploy/private/symbols:dsym_test": {
+            "clippy::absolute_paths": 3,
+            "clippy::assert_is_empty": 1,
+            "clippy::min_ident_chars": 3,
+            "clippy::panic": 3,
+            "clippy::similar_names": 1,
+            "clippy::str_to_string": 1,
+            "clippy::tests_outside_test_module": 3,
+            "clippy::unwrap_used": 1,
+            "missing_docs": 1,
+        },
+        "flutter/tests/fixtures/flutter_app:inspect_ios_app_test": {
+            "clippy::absolute_paths": 4,
+            "clippy::arithmetic_side_effects": 11,
+            "clippy::as_conversions": 4,
+            "clippy::big_endian_bytes": 1,
+            "clippy::expect_used": 2,
+            "clippy::indexing_slicing": 2,
+            "clippy::little_endian_bytes": 1,
+            "clippy::panic": 5,
+            "clippy::shadow_reuse": 1,
+            "clippy::tests_outside_test_module": 1,
+            "unused_results": 1,
+        },
+        "python/tests:interpreter_dylibs_test": {
+            "clippy::absolute_paths": 4,
+            "clippy::expect_used": 5,
+            "clippy::match_ref_pats": 1,
+            "clippy::option_if_let_else": 2,
+            "clippy::std_instead_of_alloc": 1,
+            "clippy::tests_outside_test_module": 2,
+            "clippy::unused_trait_names": 1,
+            "clippy::unwrap_in_result": 1,
+            "clippy::wildcard_enum_match_arm": 1,
+            "missing_docs": 1,
+            "unused_results": 1,
+        },
+        "qt/tests/fixtures/qt_rust/model:model_rust": {
+            "clippy::arbitrary_source_item_ordering": 4,
+            "clippy::exhaustive_structs": 2,
+            "clippy::inline_trait_bounds": 2,
+            "clippy::missing_inline_in_public_items": 3,
+            "clippy::multiple_inherent_impl": 2,
+            "clippy::multiple_unsafe_ops_per_block": 1,
+            "clippy::must_use_candidate": 2,
+            "clippy::shadow_reuse": 1,
+            "clippy::std_instead_of_core": 1,
+            "clippy::unnecessary_box_returns": 1,
+            "clippy::unused_trait_names": 1,
+            "missing_copy_implementations": 1,
+            "missing_debug_implementations": 2,
+            "missing_docs": 4,
+            "unsafe_code": 10,
+        },
+        "qt/tests:qt_test": {
+            "clippy::absolute_paths": 1,
+            "clippy::else_if_without_else": 1,
+            "unused_qualifications": 2,
+            "unused_results": 2,
+        },
+        "qt/tests:tool_dylibs_test": {
+            "clippy::absolute_paths": 4,
+            "clippy::expect_used": 5,
+            "clippy::match_ref_pats": 1,
+            "clippy::option_if_let_else": 2,
+            "clippy::std_instead_of_alloc": 1,
+            "clippy::tests_outside_test_module": 1,
+            "clippy::unwrap_in_result": 1,
+            "clippy::wildcard_enum_match_arm": 1,
+            "missing_docs": 1,
+            "unused_results": 1,
+        },
+        "tools/testing/nested:dx_nested_test": {
+            "clippy::absolute_paths": 3,
+            "unused_results": 1,
+        },
+        "tools/testing:preflight_smoke_test": {
+            "clippy::absolute_paths": 1,
+            "unused_qualifications": 1,
+        },
+    },
+    "macos_x86_64": {
+        "cli/process:dx_process": {
+            "clippy::absolute_paths": 1,
+            "clippy::missing_inline_in_public_items": 1,
+            "clippy::must_use_candidate": 1,
+        },
+        "cli/process:dx_process_test": {
+            "clippy::absolute_paths": 1,
+            "clippy::missing_inline_in_public_items": 1,
+            "clippy::must_use_candidate": 1,
+        },
+        "cli/process_core:dx_process_core": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/process_core:dx_process_core_test": {
+            "clippy::missing_const_for_fn": 1,
+            "unused_imports": 1,
+        },
+        "cli/worktree:dx_worktree": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/worktree:dx_worktree_test": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "deploy/private/symbols:dsym_test": {
+            "clippy::absolute_paths": 3,
+            "clippy::assert_is_empty": 1,
+            "clippy::min_ident_chars": 3,
+            "clippy::panic": 3,
+            "clippy::similar_names": 1,
+            "clippy::str_to_string": 1,
+            "clippy::tests_outside_test_module": 3,
+            "clippy::unwrap_used": 1,
+            "missing_docs": 1,
+        },
+        "tools/testing/nested:dx_nested_test": {
+            "clippy::absolute_paths": 3,
+            "unused_results": 1,
+        },
+        "tools/testing:preflight_smoke_test": {
+            "clippy::absolute_paths": 1,
+            "unused_qualifications": 1,
+        },
+    },
+    "windows_arm64": {
+        "cli/adopt:dx_adopt": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/adopt:dx_adopt_test": {
+            "clippy::absolute_paths": 23,
+            "clippy::map_with_unused_argument_over_ranges": 1,
+            "clippy::missing_const_for_fn": 1,
+            "clippy::separated_literal_suffix": 16,
+            "unfulfilled_lint_expectations": 1,
+            "unused_imports": 1,
+            "unused_qualifications": 21,
+            "unused_results": 3,
+        },
+        "cli/archive:dx_archive": {
+            "clippy::absolute_paths": 2,
+            "clippy::missing_const_for_fn": 1,
+            "clippy::unnecessary_wraps": 1,
+        },
+        "cli/archive:dx_archive_test": {
+            "clippy::absolute_paths": 2,
+            "clippy::missing_const_for_fn": 1,
+            "clippy::unnecessary_wraps": 1,
+        },
+        "cli/atomic_fs:dx_atomic_fs": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/atomic_fs:dx_atomic_fs_test": {
+            "clippy::missing_const_for_fn": 1,
+            "unused_imports": 1,
+            "unused_qualifications": 1,
+        },
+        "cli/cli/tests/agents:dev_launcher_test": {
+            "clippy::absolute_paths": 120,
+            "clippy::assert_is_empty": 2,
+            "clippy::let_underscore_must_use": 10,
+            "clippy::multiple_inherent_impl": 1,
+            "clippy::option_if_let_else": 2,
+            "clippy::separated_literal_suffix": 2,
+            "clippy::shadow_reuse": 2,
+            "clippy::similar_names": 1,
+            "clippy::type_complexity": 1,
+            "let_underscore_drop": 10,
+            "unused_qualifications": 86,
+        },
+        "cli/cli:dx": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/env:dx_env_test": {
+            "clippy::let_underscore_must_use": 2,
+            "clippy::unused_trait_names": 1,
+            "let_underscore_drop": 2,
+            "unused_results": 1,
+        },
+        "cli/exec_update:dx_exec_update_test": {
+            "unused_imports": 3,
+        },
+        "cli/ide:dx_ide": {
+            "clippy::missing_const_for_fn": 1,
+            "clippy::unnecessary_wraps": 1,
+        },
+        "cli/ide:dx_ide_test": {
+            "clippy::missing_const_for_fn": 1,
+            "clippy::unnecessary_wraps": 1,
+        },
+        "cli/ocaml_cc_driver:ocaml_cc_driver": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/ocaml_cc_driver:ocaml_cc_driver_test": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/path:dx_path": {
+            "clippy::absolute_paths": 1,
+        },
+        "cli/path:dx_path_test": {
+            "clippy::absolute_paths": 4,
+            "clippy::non_ascii_literal": 2,
+            "clippy::shadow_reuse": 1,
+            "clippy::unused_trait_names": 1,
+            "unused_qualifications": 2,
+        },
+        "cli/plan:dx_plan": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/plan:dx_plan_test": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/process:dx_process": {
+            "clippy::absolute_paths": 1,
+            "clippy::missing_const_for_fn": 1,
+            "clippy::missing_inline_in_public_items": 1,
+            "clippy::must_use_candidate": 1,
+        },
+        "cli/process:dx_process_test": {
+            "clippy::absolute_paths": 10,
+            "clippy::missing_const_for_fn": 1,
+            "clippy::missing_inline_in_public_items": 1,
+            "clippy::must_use_candidate": 1,
+            "unused_imports": 1,
+            "unused_results": 2,
+        },
+        "cli/process_core:dx_process_core": {
+            "clippy::absolute_paths": 5,
+            "clippy::arbitrary_source_item_ordering": 5,
+            "clippy::exhaustive_structs": 1,
+            "clippy::missing_const_for_fn": 18,
+            "clippy::missing_inline_in_public_items": 6,
+            "clippy::must_use_candidate": 5,
+            "clippy::option_if_let_else": 1,
+            "clippy::pub_use": 1,
+            "clippy::shadow_reuse": 1,
+            "clippy::unused_self": 4,
+            "clippy::unused_trait_names": 4,
+            "clippy::use_self": 3,
+            "unreachable_pub": 25,
+            "unused_qualifications": 2,
+            "unused_results": 1,
+        },
+        "cli/setup:dx_setup_test": {
+            "clippy::absolute_paths": 1,
+        },
+        "cli/shim:dx_shim": {
+            "clippy::absolute_paths": 6,
+            "clippy::wildcard_enum_match_arm": 1,
+        },
+        "cli/shim:dx_shim_test": {
+            "clippy::absolute_paths": 6,
+            "clippy::wildcard_enum_match_arm": 1,
+        },
+        "cli/test_scratch:dx_test_scratch": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/test_scratch:dx_test_scratch_test": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/worktree:dx_worktree": {
+            "clippy::absolute_paths": 2,
+            "clippy::missing_const_for_fn": 2,
+            "unused_qualifications": 1,
+        },
+        "cli/worktree:dx_worktree_test": {
+            "clippy::missing_const_for_fn": 2,
+        },
+        "deploy/private/release:dx_release_tools": {
+            "clippy::missing_const_for_fn": 1,
+            "clippy::unnecessary_wraps": 1,
+        },
+        "deploy/private/release:dx_release_tools_test": {
+            "clippy::missing_const_for_fn": 1,
+            "clippy::unnecessary_wraps": 1,
+        },
+        "deploy/private/symbols:pdb_test": {
+            "clippy::absolute_paths": 6,
+            "clippy::format_collect": 1,
+            "clippy::integer_division": 1,
+            "clippy::integer_division_remainder_used": 1,
+            "clippy::min_ident_chars": 4,
+            "clippy::missing_assert_message": 1,
+            "clippy::panic": 3,
+            "clippy::shadow_reuse": 1,
+            "clippy::similar_names": 1,
+            "clippy::tests_outside_test_module": 6,
+            "clippy::unwrap_used": 3,
+            "missing_docs": 1,
+            "unused_results": 2,
+        },
+        "deploy/private:dx_deploy_tools": {
+            "clippy::absolute_paths": 2,
+            "clippy::missing_const_for_fn": 2,
+            "clippy::unnecessary_wraps": 1,
+            "unused_qualifications": 1,
+        },
+        "haskell/private/tools/ghc_musl:ghc_musl": {
+            "clippy::needless_pass_by_value": 1,
+        },
+        "haskell/private/tools/ghc_musl:ghc_musl_test": {
+            "clippy::needless_pass_by_value": 1,
+        },
+        "javascript/tests:js_launcher_test": {
+            "unfulfilled_lint_expectations": 1,
+        },
+        "qt/tests:qt_test": {
+            "clippy::case_sensitive_file_extension_comparisons": 1,
+            "clippy::option_if_let_else": 1,
+            "clippy::unused_trait_names": 1,
+            "unused_results": 3,
+        },
+        "swift/tests/fixtures/rust_link:rust_link": {
+            "clippy::default_numeric_fallback": 1,
+            "missing_docs": 1,
+        },
+        "tools/bazelisk:fake_bazel": {
+            "clippy::absolute_paths": 3,
+            "missing_docs": 1,
+        },
+        "tools/bazelisk:wrapper_test": {
+            "clippy::absolute_paths": 8,
+            "clippy::arbitrary_source_item_ordering": 1,
+            "clippy::default_numeric_fallback": 1,
+            "clippy::expect_used": 11,
+            "clippy::needless_raw_strings": 3,
+            "clippy::shadow_unrelated": 2,
+            "clippy::std_instead_of_core": 1,
+            "clippy::tests_outside_test_module": 9,
+            "unused_results": 2,
+        },
+        "tools/ci:docs_scope_test": {
+            "unfulfilled_lint_expectations": 1,
+        },
+        "tools/ci:input_validation_test": {
+            "dead_code": 3,
+        },
+        "tools/docs/dart/extract:dx_docs_dart_extract": {
+            "unused_qualifications": 1,
+        },
+        "tools/docs/dart/extract:dx_docs_dart_extract_test": {
+            "unused_qualifications": 1,
+        },
+        "tools/testing/nested:dx_nested": {
+            "clippy::absolute_paths": 9,
+            "clippy::default_numeric_fallback": 1,
+            "clippy::missing_const_for_fn": 1,
+            "clippy::unnecessary_wraps": 1,
+            "clippy::unused_trait_names": 1,
+            "unreachable_pub": 6,
+            "unused_imports": 4,
+            "unused_qualifications": 3,
+        },
+        "tools/testing/process_probe:process_probe": {
+            "clippy::absolute_paths": 3,
+            "clippy::default_numeric_fallback": 1,
+        },
+        "tools/testing:dx_testing": {
+            "clippy::absolute_paths": 2,
+            "clippy::missing_inline_in_public_items": 1,
+            "missing_docs": 1,
+            "unused_results": 2,
+        },
+        "tools/testing:dx_testing_test": {
+            "clippy::absolute_paths": 2,
+            "clippy::missing_inline_in_public_items": 1,
+            "missing_docs": 1,
+            "unused_results": 2,
+        },
+        "tools/testing:preflight_smoke_test": {
+            "clippy::absolute_paths": 3,
+            "clippy::panic": 1,
+        },
+    },
+    "windows_x86_64": {
+        "cc/tests/msvc_x86_64:archive_test": {
+            "clippy::absolute_paths": 2,
+            "clippy::tests_outside_test_module": 1,
+            "missing_docs": 1,
+        },
+        "cc/tests/msvc_x86_64:imports_test": {
+            "clippy::absolute_paths": 2,
+            "clippy::expect_used": 1,
+            "clippy::needless_borrow": 1,
+            "clippy::tests_outside_test_module": 1,
+            "missing_docs": 1,
+        },
+        "cc/tests/msvc_x86_64:producer_test": {
+            "clippy::absolute_paths": 2,
+            "clippy::tests_outside_test_module": 1,
+            "missing_docs": 1,
+        },
+        "cc/tests:foreign_cmake_msvc_log_test": {
+            "missing_docs": 1,
+        },
+        "cli/adopt:dx_adopt": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/adopt:dx_adopt_test": {
+            "clippy::absolute_paths": 23,
+            "clippy::map_with_unused_argument_over_ranges": 1,
+            "clippy::missing_const_for_fn": 1,
+            "clippy::separated_literal_suffix": 16,
+            "unfulfilled_lint_expectations": 1,
+            "unused_imports": 1,
+            "unused_qualifications": 21,
+            "unused_results": 3,
+        },
+        "cli/archive:dx_archive": {
+            "clippy::absolute_paths": 2,
+            "clippy::missing_const_for_fn": 1,
+            "clippy::unnecessary_wraps": 1,
+        },
+        "cli/archive:dx_archive_test": {
+            "clippy::absolute_paths": 2,
+            "clippy::missing_const_for_fn": 1,
+            "clippy::unnecessary_wraps": 1,
+        },
+        "cli/atomic_fs:dx_atomic_fs": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/atomic_fs:dx_atomic_fs_test": {
+            "clippy::missing_const_for_fn": 1,
+            "unused_imports": 1,
+            "unused_qualifications": 1,
+        },
+        "cli/cli/tests/agents:dev_launcher_test": {
+            "clippy::absolute_paths": 120,
+            "clippy::assert_is_empty": 2,
+            "clippy::let_underscore_must_use": 10,
+            "clippy::multiple_inherent_impl": 1,
+            "clippy::option_if_let_else": 2,
+            "clippy::separated_literal_suffix": 2,
+            "clippy::shadow_reuse": 2,
+            "clippy::similar_names": 1,
+            "clippy::type_complexity": 1,
+            "let_underscore_drop": 10,
+            "unused_qualifications": 86,
+        },
+        "cli/cli:dx": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/env:dx_env_test": {
+            "clippy::let_underscore_must_use": 2,
+            "clippy::unused_trait_names": 1,
+            "let_underscore_drop": 2,
+            "unused_results": 1,
+        },
+        "cli/exec_update:dx_exec_update_test": {
+            "unused_imports": 3,
+        },
+        "cli/ide:dx_ide": {
+            "clippy::missing_const_for_fn": 1,
+            "clippy::unnecessary_wraps": 1,
+        },
+        "cli/ide:dx_ide_test": {
+            "clippy::missing_const_for_fn": 1,
+            "clippy::unnecessary_wraps": 1,
+        },
+        "cli/ocaml_cc_driver:ocaml_cc_driver": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/ocaml_cc_driver:ocaml_cc_driver_test": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/path:dx_path": {
+            "clippy::absolute_paths": 1,
+        },
+        "cli/path:dx_path_test": {
+            "clippy::absolute_paths": 4,
+            "clippy::non_ascii_literal": 2,
+            "clippy::shadow_reuse": 1,
+            "clippy::unused_trait_names": 1,
+            "unused_qualifications": 2,
+        },
+        "cli/plan:dx_plan": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/plan:dx_plan_test": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/process:dx_process": {
+            "clippy::absolute_paths": 1,
+            "clippy::missing_const_for_fn": 1,
+            "clippy::missing_inline_in_public_items": 1,
+            "clippy::must_use_candidate": 1,
+        },
+        "cli/process:dx_process_test": {
+            "clippy::absolute_paths": 10,
+            "clippy::missing_const_for_fn": 1,
+            "clippy::missing_inline_in_public_items": 1,
+            "clippy::must_use_candidate": 1,
+            "unused_imports": 1,
+            "unused_results": 2,
+        },
+        "cli/process_core:dx_process_core": {
+            "clippy::absolute_paths": 5,
+            "clippy::arbitrary_source_item_ordering": 5,
+            "clippy::exhaustive_structs": 1,
+            "clippy::missing_const_for_fn": 18,
+            "clippy::missing_inline_in_public_items": 6,
+            "clippy::must_use_candidate": 5,
+            "clippy::option_if_let_else": 1,
+            "clippy::pub_use": 1,
+            "clippy::shadow_reuse": 1,
+            "clippy::unused_self": 4,
+            "clippy::unused_trait_names": 4,
+            "clippy::use_self": 3,
+            "unreachable_pub": 25,
+            "unused_qualifications": 2,
+            "unused_results": 1,
+        },
+        "cli/setup:dx_setup_test": {
+            "clippy::absolute_paths": 1,
+        },
+        "cli/shim:dx_shim": {
+            "clippy::absolute_paths": 6,
+            "clippy::wildcard_enum_match_arm": 1,
+        },
+        "cli/shim:dx_shim_test": {
+            "clippy::absolute_paths": 6,
+            "clippy::wildcard_enum_match_arm": 1,
+        },
+        "cli/test_scratch:dx_test_scratch": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/test_scratch:dx_test_scratch_test": {
+            "clippy::missing_const_for_fn": 1,
+        },
+        "cli/worktree:dx_worktree": {
+            "clippy::absolute_paths": 2,
+            "clippy::missing_const_for_fn": 2,
+            "unused_qualifications": 1,
+        },
+        "cli/worktree:dx_worktree_test": {
+            "clippy::missing_const_for_fn": 2,
+        },
+        "deploy/private/release:dx_release_tools": {
+            "clippy::missing_const_for_fn": 1,
+            "clippy::unnecessary_wraps": 1,
+        },
+        "deploy/private/release:dx_release_tools_test": {
+            "clippy::missing_const_for_fn": 1,
+            "clippy::unnecessary_wraps": 1,
+        },
+        "deploy/private/symbols:pdb_test": {
+            "clippy::absolute_paths": 6,
+            "clippy::format_collect": 1,
+            "clippy::integer_division": 1,
+            "clippy::integer_division_remainder_used": 1,
+            "clippy::min_ident_chars": 4,
+            "clippy::missing_assert_message": 1,
+            "clippy::panic": 3,
+            "clippy::shadow_reuse": 1,
+            "clippy::similar_names": 1,
+            "clippy::tests_outside_test_module": 6,
+            "clippy::unwrap_used": 3,
+            "missing_docs": 1,
+            "unused_results": 2,
+        },
+        "deploy/private:dx_deploy_tools": {
+            "clippy::absolute_paths": 2,
+            "clippy::missing_const_for_fn": 2,
+            "clippy::unnecessary_wraps": 1,
+            "unused_qualifications": 1,
+        },
+        "deploy/private:dx_deploy_tools_test": {
+            "clippy::absolute_paths": 2,
+            "clippy::missing_const_for_fn": 2,
+            "clippy::unnecessary_wraps": 1,
+            "unused_imports": 1,
+            "unused_qualifications": 1,
+        },
+        "haskell/private/tools/ghc_musl:ghc_musl": {
+            "clippy::needless_pass_by_value": 1,
+        },
+        "haskell/private/tools/ghc_musl:ghc_musl_test": {
+            "clippy::needless_pass_by_value": 1,
+        },
+        "javascript/tests:js_launcher_test": {
+            "unfulfilled_lint_expectations": 1,
+        },
+        "qt/tests:qt_test": {
+            "clippy::case_sensitive_file_extension_comparisons": 1,
+            "clippy::option_if_let_else": 1,
+            "clippy::unused_trait_names": 2,
+            "unused_results": 4,
+        },
+        "rust/tests/fixtures/fuzz:parse_fuzz_bin": {
+            "clippy::absolute_paths": 1,
+            "missing_docs": 1,
+        },
+        "swift/tests/fixtures/rust_link:rust_link": {
+            "clippy::default_numeric_fallback": 1,
+            "missing_docs": 1,
+        },
+        "tools/bazelisk:fake_bazel": {
+            "clippy::absolute_paths": 3,
+            "missing_docs": 1,
+        },
+        "tools/bazelisk:wrapper_test": {
+            "clippy::absolute_paths": 8,
+            "clippy::arbitrary_source_item_ordering": 1,
+            "clippy::default_numeric_fallback": 1,
+            "clippy::expect_used": 11,
+            "clippy::needless_raw_strings": 3,
+            "clippy::shadow_unrelated": 2,
+            "clippy::std_instead_of_core": 1,
+            "clippy::tests_outside_test_module": 9,
+            "unused_results": 2,
+        },
+        "tools/ci:docs_scope_test": {
+            "unfulfilled_lint_expectations": 1,
+        },
+        "tools/ci:input_validation_test": {
+            "dead_code": 3,
+        },
+        "tools/docs/dart/extract:dx_docs_dart_extract": {
+            "unused_qualifications": 1,
+        },
+        "tools/docs/dart/extract:dx_docs_dart_extract_test": {
+            "unused_qualifications": 1,
+        },
+        "tools/testing/nested:dx_nested": {
+            "clippy::absolute_paths": 9,
+            "clippy::default_numeric_fallback": 1,
+            "clippy::missing_const_for_fn": 1,
+            "clippy::unnecessary_wraps": 1,
+            "clippy::unused_trait_names": 1,
+            "unreachable_pub": 6,
+            "unused_imports": 4,
+            "unused_qualifications": 3,
+        },
+        "tools/testing/process_probe:process_probe": {
+            "clippy::absolute_paths": 3,
+            "clippy::default_numeric_fallback": 1,
+        },
+        "tools/testing:dx_testing": {
+            "clippy::absolute_paths": 2,
+            "clippy::missing_inline_in_public_items": 1,
+            "missing_docs": 1,
+            "unused_results": 2,
+        },
+        "tools/testing:dx_testing_test": {
+            "clippy::absolute_paths": 2,
+            "clippy::missing_inline_in_public_items": 1,
+            "missing_docs": 1,
+            "unused_results": 2,
+        },
+        "tools/testing:preflight_smoke_test": {
+            "clippy::absolute_paths": 3,
+            "clippy::panic": 1,
         },
     },
 }

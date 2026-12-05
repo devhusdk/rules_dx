@@ -265,18 +265,8 @@ fn bazel_link(checkout: &Path, line: &str, prefix: &str) -> bool {
         return false;
     };
     let name = entry.trim_end_matches('/');
-    if !name.starts_with("bazel-") {
-        return false;
-    }
-    let workspace = checkout
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or_default();
-    name == "bazel-bin"
-        || name == "bazel-out"
-        || name == "bazel-testlogs"
-        || name == format!("bazel-{workspace}")
-        || fs::symlink_metadata(checkout.join(name)).is_ok_and(|meta| meta.file_type().is_symlink())
+    name.starts_with("bazel-")
+        && fs::symlink_metadata(checkout.join(name)).is_ok_and(|meta| meta.file_type().is_symlink())
 }
 
 pub(super) fn operation_in_progress(

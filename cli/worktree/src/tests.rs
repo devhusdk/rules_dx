@@ -3782,6 +3782,7 @@ fn a_reused_slot_gets_user_bazelrc_back_after_its_clean() {
     )
     .unwrap();
     let _unused145 = ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    fs::remove_file(first.path.join("user.bazelrc")).expect("drop the copy");
     let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("add b");
     assert_eq!(second.path, first.path);
     assert_eq!(
@@ -6635,6 +6636,52 @@ fn reuse_keeps_user_data_under_dx_local_and_edited_include_copies() {
             "case {index}"
         );
         assert!(first.path.join("user.bazelrc").exists(), "case {index}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn reuse_keeps_a_slot_whose_include_copy_links_to_an_endless_file() {
+    let fixture = Fixture::new();
+    include_user_bazelrc(&fixture);
+    fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    let _unused = ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    let copy = first.path.join("user.bazelrc");
+    fs::remove_file(&copy).expect("drop the copy");
+    symlink("/dev/zero", &copy).expect("link");
+    assert!(keep(&host, &pool.main, &first.path).is_some());
+    let again = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    assert_ne!(again.path, first.path);
+}
+
+#[test]
+fn reuse_keeps_a_slot_with_a_real_directory_named_like_a_bazel_link() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    let _unused = ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    let workspace = first
+        .path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("slot name");
+    for name in [
+        "bazel-bin",
+        "bazel-out",
+        "bazel-testlogs",
+        &format!("bazel-{workspace}"),
+    ] {
+        let dir = first.path.join(name);
+        fs::create_dir_all(&dir).expect("dir");
+        fs::write(dir.join("result"), "x").expect("file");
+        assert!(keep(&host, &pool.main, &first.path).is_some(), "{name}");
+        fs::remove_dir_all(&dir).expect("clear");
     }
 }
 

@@ -100,9 +100,11 @@ the memory each is planned to use.
 
 The working-directory check reads `/proc` on Linux only. A process of another
 user that it cannot read counts as one that may work in the slot when that
-user can enter the slot directory through its owner or group bits, or through
-other bits that allow both read and execute, or when the process's mounts, such
-as a container's bind mounts, include the slot, sit inside it or hold it. Root
+user can enter the slot directory through the execute bit of its owner, group
+or other class, or when the process's mounts, such as a container's bind
+mounts, show the slot or a directory inside it. A mount of a parent directory
+counts only when it is writable, so a read-only bind such as a service's
+`ProtectHome` view of `/home` does not hold the slot. Root
 processes count only through their mounts. It cannot tell when `hidepid` hides processes. Run from inside a PID
 namespace, such as a container or sandbox, it cannot see the host's processes,
 so nothing is released or deleted. It leaves out the `dx` process itself. `add`

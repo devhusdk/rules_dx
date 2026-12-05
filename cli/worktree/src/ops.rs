@@ -36,7 +36,7 @@ const SLOT_UNCLEAN: &str = "slot_unclean";
 
 const IN_USE: &str = "in use";
 
-const USER_BAZELRC: &str = "user.bazelrc";
+pub(crate) const USER_BAZELRC: &str = "user.bazelrc";
 
 /// The `State` enum.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

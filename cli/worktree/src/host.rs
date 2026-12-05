@@ -206,14 +206,37 @@ pub struct Foreign {
     /// The user and groups it runs as; `None` for root, which counts only through its mounts.
     pub ids: Option<(u32, Vec<u32>)>,
     /// The host directories its own mounts show.
-    pub mounts: Vec<PathBuf>,
+    pub mounts: Vec<Mounted>,
+}
+
+/// A host directory that a process in another mount namespace sees.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Mounted {
+    /// The host directory.
+    pub path: PathBuf,
+    /// Whether the process may write through the mount.
+    pub writable: bool,
+}
+
+impl Mounted {
+    /// The host directory `path`, mounted read-write when `writable`.
+    #[must_use]
+    #[inline]
+    pub const fn new(path: PathBuf, writable: bool) -> Self {
+        Self { path, writable }
+    }
+
+    fn reaches(&self, root: &Path) -> bool {
+        self.path.starts_with(root) || (self.writable && root.starts_with(&self.path))
+    }
 }
 
 impl Foreign {
     /// A process of user `uid` in `groups` with these mounts.
     #[must_use]
     #[inline]
-    pub fn new(uid: u32, groups: Vec<u32>, mounts: Vec<PathBuf>) -> Self {
+    pub fn new(uid: u32, groups: Vec<u32>, mounts: Vec<Mounted>) -> Self {
         Self {
             ids: (uid != 0).then_some((uid, groups)),
             mounts,
@@ -320,6 +343,14 @@ struct Mount {
     device: String,
     point: PathBuf,
     root: PathBuf,
+    writable: bool,
+}
+
+#[cfg(target_os = "linux")]
+impl Mount {
+    fn same_place(&self, other: &Self) -> bool {
+        self.device == other.device && self.point == other.point && self.root == other.root
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -958,7 +989,7 @@ fn mode_lets_in(mode: u32, (owner, group): (u32, u32), uid: u32, groups: &[u32])
     } else if groups.contains(&group) {
         0o010
     } else {
-        0o005
+        0o001
     };
     mode & need == need
 }
@@ -977,11 +1008,7 @@ fn verdict<'seen>(seen: impl Iterator<Item = &'seen Seen>, dir: &Path) -> Option
                 return Some(true);
             }
             Seen::Foreign(ref other) => {
-                if other
-                    .mounts
-                    .iter()
-                    .any(|path| path.starts_with(&root) || root.starts_with(path))
-                {
+                if other.mounts.iter().any(|mounted| mounted.reaches(&root)) {
                     return Some(true);
                 }
                 if other
@@ -1197,10 +1224,17 @@ fn parse_mounts(mountinfo: &str) -> Vec<Mount> {
             let device = fields.nth(2)?.to_owned();
             let root = PathBuf::from(unescape_mount(fields.next()?));
             let point = PathBuf::from(unescape_mount(fields.next()?));
+            let options = fields.next()?;
+            let (_, filesystem) = line.split_once(" - ")?;
+            let super_options = filesystem.split(' ').nth(2).unwrap_or_default();
+            let writable = [options, super_options]
+                .iter()
+                .all(|list| !list.split(',').any(|option| option == "ro"));
             Some(Mount {
                 device,
                 point,
                 root,
+                writable,
             })
         })
         .collect()
@@ -1232,31 +1266,31 @@ fn octal_byte(digits: &[u8]) -> Option<u8> {
 }
 
 #[cfg(target_os = "linux")]
-fn host_paths(theirs: &[Mount], own: &[Mount]) -> Vec<PathBuf> {
+fn host_paths(theirs: &[Mount], own: &[Mount]) -> Vec<Mounted> {
     theirs
         .iter()
-        .filter(|mount| !own.contains(mount))
+        .filter(|mount| !own.iter().any(|host| host.same_place(mount)))
         .filter_map(|mount| {
             own.iter()
                 .filter(|host| host.device == mount.device)
                 .find_map(|host| {
                     let rest = mount.root.strip_prefix(&host.root).ok()?;
-                    Some(host.point.join(rest))
+                    Some(Mounted::new(host.point.join(rest), mount.writable))
                 })
         })
         .collect()
 }
 
 #[cfg(target_os = "linux")]
-fn other_mounts(proc_dir: &Path, own: &OwnMounts<'_>) -> io::Result<Vec<PathBuf>> {
+fn other_mounts(proc_dir: &Path, own: &OwnMounts<'_>) -> io::Result<Vec<Mounted>> {
     let namespace = fs::read_link(proc_dir.join("ns").join("mnt")).ok();
     if namespace.is_some() && namespace.as_deref() == own.namespace {
         return Ok(Vec::new());
     }
     let mountinfo = fs::read_to_string(proc_dir.join("mountinfo"))?;
     Ok(host_paths(&parse_mounts(&mountinfo), own.mounts)
-        .iter()
-        .map(|path| resolved(path))
+        .into_iter()
+        .map(|mounted| Mounted::new(resolved(&mounted.path), mounted.writable))
         .collect())
 }
 
@@ -1267,7 +1301,7 @@ fn linux_seen(proc_root: &Path, pid: u32, own: &ProcOwner, mounts: &OwnMounts<'_
         Ok(None) => None,
         Ok(Some(mut paths)) => Some(match other_mounts(&proc_dir, mounts) {
             Ok(found) => {
-                paths.extend(found);
+                paths.extend(found.into_iter().map(|mounted| mounted.path));
                 Seen::Paths(paths)
             }
             Err(error) if error.kind() == ErrorKind::NotFound => return None,
@@ -1647,7 +1681,8 @@ mod tests {
         let stranger = owner + 1;
         let verdict =
             |foreign: Foreign| Processes::known(vec![Seen::Foreign(foreign)]).inside(&slot);
-        let mounting = |uid: u32| Foreign::new(uid, Vec::new(), vec![slot.join("src")]);
+        let mounting =
+            |uid: u32| Foreign::new(uid, Vec::new(), vec![Mounted::new(slot.join("src"), false)]);
         let plain = |uid: u32, groups: Vec<u32>| Foreign::new(uid, groups, Vec::new());
         fs::set_permissions(&slot, fs::Permissions::from_mode(0o700)).expect("private");
         assert_eq!(verdict(mounting(0)), Some(true));
@@ -1663,12 +1698,24 @@ mod tests {
             verdict(Foreign::new(
                 0,
                 Vec::new(),
-                vec![scratch.path().to_path_buf()]
+                vec![Mounted::new(scratch.path().to_path_buf(), true)]
             )),
             Some(true)
         );
         assert_eq!(
-            verdict(Foreign::new(0, Vec::new(), vec![slot.clone()])),
+            verdict(Foreign::new(
+                0,
+                Vec::new(),
+                vec![Mounted::new(scratch.path().to_path_buf(), false)]
+            )),
+            Some(false)
+        );
+        assert_eq!(
+            verdict(Foreign::new(
+                0,
+                Vec::new(),
+                vec![Mounted::new(slot.clone(), false)]
+            )),
             Some(true)
         );
         let sibling = slot.with_file_name("30");
@@ -1676,7 +1723,10 @@ mod tests {
             verdict(Foreign::new(
                 0,
                 Vec::new(),
-                vec![sibling.clone(), sibling.join("src")]
+                vec![
+                    Mounted::new(sibling.clone(), true),
+                    Mounted::new(sibling.join("src"), true)
+                ]
             )),
             Some(false)
         );
@@ -1685,17 +1735,17 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn another_user_lets_itself_in_only_through_owner_group_or_readable_other_bits() {
+    fn another_user_lets_itself_in_through_the_execute_bit_of_its_class() {
         let owner = (1000, 1000);
         let cases = [
             (0o700, 1000, &[][..], true),
             (0o600, 1000, &[], false),
             (0o710, 2000, &[1000][..], true),
             (0o701, 2000, &[1000][..], false),
-            (0o711, 2000, &[], false),
-            (0o751, 2000, &[], false),
+            (0o711, 2000, &[], true),
+            (0o751, 2000, &[1000][..], true),
             (0o704, 2000, &[], false),
-            (0o705, 2000, &[], true),
+            (0o770, 2000, &[], false),
             (0o755, 2000, &[], true),
         ];
         for (mode, uid, groups, want) in cases {
@@ -1721,9 +1771,42 @@ mod tests {
         );
         assert_eq!(
             host_paths(&theirs, &own),
-            vec![PathBuf::from("/home/me/wt"), PathBuf::from("/srv/my dir")]
+            vec![
+                Mounted::new(PathBuf::from("/home/me/wt"), true),
+                Mounted::new(PathBuf::from("/srv/my dir"), true)
+            ]
         );
-        assert_eq!(host_paths(&own, &own), Vec::<PathBuf>::new());
+        assert_eq!(host_paths(&own, &own), Vec::<Mounted>::new());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_read_only_bind_of_a_parent_does_not_hold_the_worktree() {
+        let own = parse_mounts("1 0 259:5 / / rw,relatime - ext4 /dev/sda1 rw\n");
+        let protect_home = parse_mounts(
+            "1 0 259:5 / / rw,relatime - ext4 /dev/sda1 rw\n\
+             2 1 259:5 /home /home ro,nosuid,nodev,relatime - ext4 /dev/sda1 rw\n",
+        );
+        let read_only_fs = parse_mounts(
+            "1 0 259:5 / / rw,relatime - ext4 /dev/sda1 rw\n\
+             2 1 259:5 /home /home rw,relatime - ext4 /dev/sda1 ro\n",
+        );
+        let container = parse_mounts(
+            "1 0 0:90 / / rw - overlay overlay rw\n\
+             2 1 259:5 /home /home rw,relatime - ext4 /dev/sda1 rw\n",
+        );
+        let worktree = Path::new("/home/me/.cache/dx/worktrees/app/3");
+        let verdict = |theirs: &[Mount]| {
+            Processes::known(vec![Seen::Foreign(Foreign::new(
+                0,
+                Vec::new(),
+                host_paths(theirs, &own),
+            ))])
+            .inside(worktree)
+        };
+        assert_eq!(verdict(&protect_home), Some(false));
+        assert_eq!(verdict(&read_only_fs), Some(false));
+        assert_eq!(verdict(&container), Some(true));
     }
 
     #[cfg(target_os = "linux")]

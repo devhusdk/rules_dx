@@ -31,7 +31,7 @@ const ARCHIVE_LIMITS: dx_archive::Limits = dx_archive::Limits {
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(in crate) struct FetchLimits {
+pub struct FetchLimits {
     pub connect_timeout_seconds: u32,
     pub retries: u32,
     pub retry_delay_seconds: u32,

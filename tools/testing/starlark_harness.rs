@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 
 use dx_path::Resolver;
 use std::env;
-use std::fmt::Display;
 use std::fs;
 use std::io;
 use std::io::Error;

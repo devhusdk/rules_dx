@@ -58,6 +58,7 @@ fn macos_level() -> Option<i32> {
     dx_os_sys::macos::sysctl_i32(c"kern.memorystatus_vm_pressure_level")
 }
 
+#[cfg(any(target_os = "macos", test))]
 #[must_use]
 pub(in crate) fn judge_level(level: i32) -> Option<bool> {
     match level {

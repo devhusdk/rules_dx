@@ -15,7 +15,7 @@ use crate::preset_fragment::{
     prepend_import, render,
 };
 use crate::scaffold::{Applied, scaffold_dest_within_root, with_header};
-use old_pin_note;
+use crate::status::old_pin_note;
 
 /// Bazelrc file name.
 pub const BAZELRC: &str = ".bazelrc";
@@ -284,17 +284,14 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    use IMPORT_COMMENT;
+    use dx_preset::IMPORT_COMMENT;
     use dx_test_scratch::{git, scratch as temp_scratch};
 
     use super::*;
 
     #[test]
     fn preset_files_are_the_rc_and_the_ignore_file() {
-        let files: Vec<String> = preset_files()
-            .into_iter()
-            .map(|(path, _)| path)
-            .collect();
+        let files: Vec<String> = preset_files().into_iter().map(|(path, _)| path).collect();
         assert_eq!(files, [BAZELRC, GITIGNORE]);
         assert!(
             preset_files()
@@ -353,7 +350,10 @@ mod tests {
         fs::write(root.join(".bazelrc"), "build --verbose_failures\n").expect("rc");
         let (first_wrote, first_notes) = apply(root);
         assert_eq!(first_wrote, [GITIGNORE.to_owned()]);
-        assert!(first_notes[0].contains("duplicates preset lines"), "{first_notes:?}");
+        assert!(
+            first_notes[0].contains("duplicates preset lines"),
+            "{first_notes:?}"
+        );
         assert_eq!(
             fs::read_to_string(root.join(".bazelrc")).expect("read"),
             "build --verbose_failures\n"

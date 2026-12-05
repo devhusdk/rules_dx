@@ -443,11 +443,11 @@ mod tests {
             .map(str::to_owned)
             .to_vec();
         assert_eq!(
-            shard(targets.clone(), 0, 2),
+            shard(&targets, 0, 2),
             ["//a/x:1", "//a:3", "//c/y/z:4"]
         );
-        assert_eq!(shard(targets.clone(), 1, 2), ["//b:2", "//d:5"]);
-        assert_eq!(shard(targets.clone(), 0, 1), targets);
+        assert_eq!(shard(&targets, 1, 2), ["//b:2", "//d:5"]);
+        assert_eq!(shard(&targets, 0, 1), targets);
     }
 
     #[test]

@@ -41,7 +41,7 @@ fn write_staged(root: &Path, tools: &[(&str, &str, &[&str])]) -> (PathBuf, PathB
         dx_testing::executable_script(&real, &script);
         #[cfg(not(unix))]
         fs::write(&real, script).expect("write target");
-        for host in *hosts {
+        for host in hosts {
             dx_atomic_fs::discard_file(staged_bin.join(host));
             test_symlink(&real, &staged_bin.join(host)).expect("stage link");
         }

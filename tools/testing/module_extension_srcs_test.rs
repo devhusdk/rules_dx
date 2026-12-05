@@ -5,10 +5,8 @@ extern crate alloc;
 #[path = "module_srcs_closure.rs"]
 mod closure;
 use closure::{Bzl, in_runfiles, loads, missing_from_runfiles, resolve};
-use std::collections::BTreeSet;
 use std::env;
 use std::fs;
-use std::mem;
 use std::path::Path;
 
 fn statements(module: &str) -> Vec<String> {

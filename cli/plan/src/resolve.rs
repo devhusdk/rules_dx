@@ -144,10 +144,7 @@ mod tests {
         assert!(
             matches!(
                 resolve_err,
-                ResolveError::QueryFailed {
-                    label: _label,
-                    failure: _failure
-                }
+                ResolveError::QueryFailed { .. }
             ),
             "{resolve_err:?}"
         );
@@ -156,10 +153,7 @@ mod tests {
         assert!(
             matches!(
                 run_err,
-                ResolveError::QueryFailed {
-                    label: _label,
-                    failure: _failure
-                }
+                ResolveError::QueryFailed { .. }
             ),
             "{run_err:?}"
         );
@@ -173,10 +167,7 @@ mod tests {
         assert!(
             matches!(
                 owners_err,
-                ResolveError::QueryFailed {
-                    label: _label,
-                    failure: _failure
-                }
+                ResolveError::QueryFailed { .. }
             ),
             "{owners_err:?}"
         );

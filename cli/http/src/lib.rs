@@ -24,9 +24,7 @@ use ureq::typestate::WithBody;
 
 use proxy::Proxies;
 use rustls::crypto::ring;
-use std::borrow::Cow;
 use std::env;
-use std::fmt::Display;
 use std::fs;
 use std::thread;
 use ureq::tls;

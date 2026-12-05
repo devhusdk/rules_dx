@@ -271,6 +271,6 @@ mod tests {
         for path in ["C:/x/LICENSE", "C:x/LICENSE", "a/b:stream", "a/\0b"] {
             drop(notice_text_path_error(path).expect_err(&format!("{path:?}")));
         }
-        drop(notice_text_path_error("cargo/serde/LICENSE").unwrap());
+        notice_text_path_error("cargo/serde/LICENSE").unwrap();
     }
 }

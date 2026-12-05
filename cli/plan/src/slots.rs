@@ -1125,7 +1125,7 @@ impl<W: Warm> KeepWarm<W> {
         let &mut Warming::On {
             ref pid,
             ref every,
-            ref due,
+            ref mut due,
             ref mut ping,
         } = &mut self.state
         else {

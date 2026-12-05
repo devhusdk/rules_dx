@@ -1,7 +1,6 @@
 //! Dx generated fresh test.
 #[cfg(test)]
 mod tests {
-    use super::*;
 
 use std::fs;
 

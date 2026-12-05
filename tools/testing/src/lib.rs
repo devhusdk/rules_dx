@@ -39,6 +39,7 @@ use std::os::unix::fs::symlink as unix_symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::process::ExitStatus;
+use std::process::Stdio;
 use std::sync::Condvar;
 use std::sync::Mutex;
 use std::sync::MutexGuard;

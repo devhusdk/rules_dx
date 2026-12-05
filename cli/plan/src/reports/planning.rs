@@ -7,10 +7,8 @@ use crate::plan::spec;
 use dx_output::{OutputError, OutputMode, check_output_conflict};
 use std::fs;
 use std::fs::OpenOptions;
-use std::io::Result;
+use std::io;
 use std::process;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
 
 /// Standard format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -176,7 +174,7 @@ fn directory_ignores_case(dir: &Path) -> bool {
     probe_case_insensitive(dir).unwrap_or(cfg!(any(windows, target_os = "macos")))
 }
 
-fn probe_case_insensitive(dir: &Path) -> Result<bool> {
+fn probe_case_insensitive(dir: &Path) -> io::Result<bool> {
     let lower = format!(".dx-case-probe-{}-{}", process::id(), probe_counter());
     let probe = dir.join(&lower);
     OpenOptions::new()

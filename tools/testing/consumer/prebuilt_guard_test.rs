@@ -36,7 +36,6 @@
 )]
 
 use alloc::collections::BTreeMap;
-use core::iter;
 use dx_nested::Case;
 use prebuilt_guard::{
     BundleTool, DOCS_FOREIGN, TargetRoot, allowlist, bundle_tools, command_roots,

@@ -13,7 +13,7 @@ use dx_config::conventions;
 use toml::de;
 
 pub use exception_apply::*;
-pub use exception_npm::*;
+pub(crate) use exception_npm::*;
 
 const STANDARD_FAIL_ON: [AdvisoryKind; 2] = [AdvisoryKind::Vulnerability, AdvisoryKind::Unsound];
 

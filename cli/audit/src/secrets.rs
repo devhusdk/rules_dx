@@ -1,5 +1,6 @@
 use core::str;
 use dx_error::DxError;
+use serde_sarif::sarif;
 
 /// The tool env var.
 pub const TOOL_ENV_VAR: &str = "DX_GITLEAKS_BIN";

@@ -1,6 +1,7 @@
 # dx: yours; dx adds its missing lines
 target/
 /bazel-*
+/*/bazel-*
 node_modules/
 __pycache__/
 *.pyc

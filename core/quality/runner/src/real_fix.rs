@@ -584,23 +584,23 @@ pub(super) struct SplitFix {
     pub placeholders: Vec<String>,
 }
 
+/// The files one fixer spawn rewrites; `dirs` stands in for the source roots a fixer otherwise derives from `batch`.
+#[derive(Clone, Copy)]
+pub(super) struct FixFiles<'fix> {
+    pub batch: &'fix [&'fix Path],
+    pub dirs: Option<&'fix str>,
+}
+
+struct FixCall<'call> {
+    backend: &'call RealBackend,
+    route: Route,
+    tool: &'call RealTool,
+    tool_id: &'call str,
+}
+
 /// Whether a tool's notebook rewrite is spliced back into the notebook as cell sources.
 pub(super) fn splices_cells(tool_id: &str) -> bool {
     tool_id == "ruff"
-}
-
-/// The files one fixer spawn rewrites; `dirs` stands in for the source roots a fixer otherwise derives from `batch`.
-#[derive(Clone, Copy)]
-pub(super) struct FixFiles<'a> {
-    pub batch: &'a [&'a Path],
-    pub dirs: Option<&'a str>,
-}
-
-struct FixCall<'a> {
-    backend: &'a RealBackend,
-    route: Route,
-    tool: &'a RealTool,
-    tool_id: &'a str,
 }
 
 fn run_batches(
@@ -687,21 +687,22 @@ pub(super) fn split_fix(
     scratch: &Scratch,
 ) -> Result<Option<SplitFix>, RunnerError> {
     let route = fix_route(tool_id, tool, capability)?;
-    let accept = match route {
+    let (accept, extensions) = match route {
         Route::Keep => return Ok(None),
-        Route::Rustfmt => vec![0],
-        Route::Spec { format, .. } => {
-            match fix_spec(tool_id, format).filter(|spec| spec.crash_stderr.is_none()) {
-                Some(spec) if spec.keep_exit_one => vec![0, 1],
-                Some(_) => vec![0],
-                None => {
-                    return Err(execution(
-                        tool_id,
-                        format!("{tool_id} fixes have no split plan"),
-                    ));
-                }
+        Route::Rustfmt => (vec![0i32], route.placeholder_extensions()),
+        Route::Spec {
+            format,
+            placeholders,
+        } => match fix_spec(tool_id, format).filter(|spec| spec.crash_stderr.is_none()) {
+            Some(spec) if spec.keep_exit_one => (vec![0i32, 1i32], placeholders),
+            Some(_) => (vec![0i32], placeholders),
+            None => {
+                return Err(execution(
+                    tool_id,
+                    format!("{tool_id} fixes have no split plan"),
+                ));
             }
-        }
+        },
         Route::Scalafix
         | Route::AnsibleLint
         | Route::Sqlfluff
@@ -729,7 +730,7 @@ pub(super) fn split_fix(
         batch_budget,
         cell_sources: splices_cells(tool_id),
         invocation,
-        placeholders: placeholders_except(&[], known, route.placeholder_extensions())
+        placeholders: placeholders_except(&[], known, extensions)
             .into_keys()
             .collect(),
     }))
@@ -742,14 +743,14 @@ fn text_of(current: &BTreeMap<String, String>, path: &String) -> Result<String, 
         .ok_or(RunnerError::MissingFile { path: path.clone() })
 }
 
-pub(super) struct FixSession<'a> {
-    backend: &'a RealBackend,
-    capability: &'a str,
-    known: &'a BTreeSet<String>,
+pub(super) struct FixSession<'session> {
+    backend: &'session RealBackend,
+    capability: &'session str,
+    known: &'session BTreeSet<String>,
     scratches: BTreeMap<usize, SessionScratch>,
 }
 
-impl<'a> FixSession<'a> {
+impl<'session> FixSession<'session> {
     pub(super) fn close(self) -> Result<(), RunnerError> {
         let mut first = Ok(());
         for (_, session) in self.scratches {
@@ -826,9 +827,9 @@ impl<'a> FixSession<'a> {
     }
 
     pub(super) const fn new(
-        backend: &'a RealBackend,
-        capability: &'a str,
-        known: &'a BTreeSet<String>,
+        backend: &'session RealBackend,
+        capability: &'session str,
+        known: &'session BTreeSet<String>,
     ) -> Self {
         Self {
             backend,

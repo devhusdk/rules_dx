@@ -1,8 +1,6 @@
 //! Helpers of the consumer e2e job: whether it must run, and whether an expected failure or warning happened.
 
-mod expect;
-
-pub use expect::{Expectation, judge};
+pub mod expect;
 
 use serde_json::Value;
 

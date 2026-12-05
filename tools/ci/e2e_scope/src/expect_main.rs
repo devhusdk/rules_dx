@@ -9,7 +9,7 @@ use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 
-use e2e_scope::{Expectation, judge};
+use e2e_scope::expect::{Expectation, judge};
 
 fn main() -> ExitCode {
     let mut args = env::args().skip(1);

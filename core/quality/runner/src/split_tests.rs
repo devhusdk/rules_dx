@@ -8,6 +8,24 @@ use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+const TYPOS: Tool = Tool {
+    class: "text",
+    file: "a.txt",
+    id: "typos",
+};
+
+const TAPLO: Tool = Tool {
+    class: "toml",
+    file: "a.toml",
+    id: "taplo",
+};
+
+const RUFF: Tool = Tool {
+    class: "python",
+    file: "a/x.py",
+    id: "ruff",
+};
+
 struct Fixture {
     _dir: dx_test_scratch::TempDir,
     plan: PathBuf,
@@ -20,18 +38,6 @@ struct Tool {
     file: &'static str,
     id: &'static str,
 }
-
-const TYPOS: Tool = Tool {
-    class: "text",
-    file: "a.txt",
-    id: "typos",
-};
-
-const TAPLO: Tool = Tool {
-    class: "toml",
-    file: "a.toml",
-    id: "taplo",
-};
 
 fn request(capability: &str, text: &str) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
     tool_request(&TAPLO, capability, text)
@@ -424,12 +430,6 @@ fn parse_rejects_a_batch_that_checks_none_of_the_files() {
     assert!(error.contains("checks none of the next files"), "{error}");
 }
 
-const RUFF: Tool = Tool {
-    class: "python",
-    file: "a/x.py",
-    id: "ruff",
-};
-
 #[test]
 fn ruff_plans_first_party_roots_per_spawn_and_parses_a_clean_check() {
     for capability in ["format", "lint"] {
@@ -448,9 +448,9 @@ fn ruff_plans_first_party_roots_per_spawn_and_parses_a_clean_check() {
         assert_eq!(
             fix.accept,
             if capability == "lint" {
-                vec![0, 1]
+                vec![0i32, 1i32]
             } else {
-                vec![0]
+                vec![0i32]
             },
             "{capability}"
         );
@@ -516,7 +516,7 @@ fn rustfmt_plans_one_spawn_with_its_base_and_placeholders() {
     assert!(check_argv(&planned).contains(&"--check".to_owned()));
     assert!(check_argv(&planned).contains(&"2024".to_owned()));
     let fix = stage.fix.as_ref().unwrap();
-    assert_eq!(fix.accept, vec![0]);
+    assert_eq!(fix.accept, vec![0i32]);
     assert!(!fix.cell_sources);
     assert!(!fix.command.argv.contains(&"--check".to_owned()));
     assert_eq!(stage.placeholders, vec!["src/lib.rs"]);

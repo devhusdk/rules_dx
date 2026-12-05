@@ -27,7 +27,7 @@ jobs:
   check:
     name: check (${{ matrix.platform }})
     if: ${{ github.event.action != 'closed' }}
-    timeout-minutes: 60
+    timeout-minutes: ${{ fromJSON('{"linux_x86_64":30,"linux_arm64":30,"macos_arm64":40,"macos_x86_64":40,"windows_x86_64":45,"windows_arm64":45}')[matrix.platform] }}
     defaults:
       run:
         shell: bash
@@ -84,7 +84,7 @@ jobs:
   e2e:
     name: e2e (${{ matrix.platform }})
     needs: e2e-scope
-    timeout-minutes: 60
+    timeout-minutes: ${{ fromJSON('{"linux_x86_64":20,"linux_arm64":20,"macos_arm64":30,"macos_x86_64":30,"windows_x86_64":35,"windows_arm64":35}')[matrix.platform] }}
     defaults:
       run:
         shell: bash

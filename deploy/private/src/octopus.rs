@@ -237,8 +237,8 @@ impl OctopusApi<'_> {
             (API_KEY_HEADER, self.api_key),
             ("Accept", "application/json"),
         ];
-        if let Some(content_type) = content_type {
-            headers.push(("Content-Type", content_type));
+        if let Some(content_type_next) = content_type {
+            headers.push(("Content-Type", content_type_next));
         }
         let response = self
             .client
@@ -309,7 +309,7 @@ impl OctopusApi<'_> {
                 })
         };
         match found {
-            Some(found) => Ok(found.id.clone()),
+            Some(found_owned) => Ok(found_owned.id.clone()),
             None if space.is_empty() => Err(OctopusError::NoDefaultSpace),
             None => Err(OctopusError::NoSpace {
                 space: space.to_owned(),
@@ -511,12 +511,12 @@ fn octopus_live_refusal(version: &str, server: &str) -> Option<String> {
         .strip_prefix("https://")
         .map(|rest| rest.split(['/', '?', '#']).next().unwrap_or(""));
     match host {
-        Some(host) if host.contains('@') => Some(
+        Some(host_inner) if host_inner.contains('@') => Some(
             "octopus_deploy: live push refuses a server URL with a user or password; refusing"
                 .to_owned(),
         ),
-        Some(host)
-            if !host.is_empty()
+        Some(host_next)
+            if !host_next.is_empty()
                 && !server
                     .chars()
                     .any(|ch| ch.is_control() || ch.is_whitespace()) =>
@@ -704,23 +704,23 @@ mod tests {
             let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
             let origin = format!("http://{}", listener.local_addr().expect("addr"));
             let seen = Arc::new(Mutex::new(Vec::new()));
-            let routes: Vec<(String, u16, String)> = routes
+            let routes_next: Vec<(String, u16, String)> = routes
                 .iter()
                 .map(|(route, status, body)| ((*route).to_owned(), *status, (*body).to_owned()))
                 .collect();
             let record = seen.clone();
             let _unused1 = thread::spawn(move || {
                 for stream in listener.incoming() {
-                    let Ok(mut stream) = stream else { return };
-                    let Some((line, headers, body)) = fake_read_request(&mut stream) else {
+                    let Ok(mut stream_next) = stream else { return };
+                    let Some((line, headers, body)) = fake_read_request(&mut stream_next) else {
                         continue;
                     };
                     let route = line.rsplit_once(' ').map_or(line.as_str(), |(r, _)| r);
-                    let (status, reply) = routes
+                    let (status, reply) = routes_next
                         .iter()
                         .find(|(want, _, _)| want == route)
-                        .map_or((404, "{}".to_owned()), |(_, status, body)| {
-                            (*status, body.clone())
+                        .map_or((404, "{}".to_owned()), |(_, status, body_owned)| {
+                            (*status, body_owned.clone())
                         });
                     record.lock().expect("seen").push(SeenRequest {
                         line,
@@ -731,8 +731,8 @@ mod tests {
                         "HTTP/1.1 {status} Fake\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                         reply.len()
                     );
-                    drop(stream.write_all(head.as_bytes()));
-                    drop(stream.write_all(reply.as_bytes()));
+                    drop(stream_next.write_all(head.as_bytes()));
+                    drop(stream_next.write_all(reply.as_bytes()));
                 }
             });
             Self { origin, seen }
@@ -897,7 +897,11 @@ mod tests {
         );
     }
 
-    fn fake_spec<'src>(server: &'src str, envs: &'src [String], space: &'src str) -> OctopusDrop<'src> {
+    fn fake_spec<'src>(
+        server: &'src str,
+        envs: &'src [String],
+        space: &'src str,
+    ) -> OctopusDrop<'src> {
         OctopusDrop {
             deploy_name: "p",
             project: "p",
@@ -1091,19 +1095,21 @@ mod tests {
                 r#"{"ErrorMessage":"Environment not found"}"#,
             ),
         ]);
-        let error = publish(&deploy, &fake_package(scratch.path()), &envs, "").expect_err("deploy");
+        let error_4 =
+            publish(&deploy, &fake_package(scratch.path()), &envs, "").expect_err("deploy");
         assert_eq!(deploy.lines().len(), 4);
-        assert_eq!(error.step(), OctopusStep::Deploy);
+        assert_eq!(error_4.step(), OctopusStep::Deploy);
         assert!(
-            error
+            error_4
                 .to_string()
                 .ends_with("HTTP 400: Environment not found"),
-            "{error}"
+            "{error_4}"
         );
-        let hint = octopus_rerun_hint(OctopusStep::Deploy, "p.1.0.0.tar.gz", &spec).expect("hint");
+        let hint_checked =
+            octopus_rerun_hint(OctopusStep::Deploy, "p.1.0.0.tar.gz", &spec).expect("hint");
         assert!(
-            hint.contains("release p 1.0.0 is already created"),
-            "{hint}"
+            hint_checked.contains("release p 1.0.0 is already created"),
+            "{hint_checked}"
         );
     }
 
@@ -1122,9 +1128,9 @@ mod tests {
             None
         );
         let missing = FakeOctopus::start(&[("GET /api/spaces/all", 200, FAKE_SPACES)]);
-        let error = publish(&missing, &package, &[], "Nope").expect_err("missing");
+        let error_3 = publish(&missing, &package, &[], "Nope").expect_err("missing");
         assert_eq!(
-            error.to_string(),
+            error_3.to_string(),
             "octopus_deploy: no Octopus space has the name or id 'Nope'"
         );
         assert_eq!(missing.lines().len(), 1);
@@ -1133,16 +1139,19 @@ mod tests {
             200,
             r#"[{"Id":"Spaces-2","Name":"Team A","IsDefault":false}]"#,
         )]);
-        let error = publish(&no_default, &package, &[], "").expect_err("no default");
-        assert!(matches!(error, OctopusError::NoDefaultSpace), "{error}");
+        let error_2 = publish(&no_default, &package, &[], "").expect_err("no default");
+        assert!(matches!(error_2, OctopusError::NoDefaultSpace), "{error_2}");
         let garbled = FakeOctopus::start(&[("GET /api/spaces/all", 200, "<html>")]);
-        let error = publish(&garbled, &package, &[], "").expect_err("garbled");
-        assert!(matches!(error, OctopusError::BadSpaces { .. }), "{error}");
-        let redirect = FakeOctopus::start(&[("GET /api/spaces/all", 302, "")]);
-        let error = publish(&redirect, &package, &[], "").expect_err("redirect");
+        let error_inner = publish(&garbled, &package, &[], "").expect_err("garbled");
         assert!(
-            matches!(error, OctopusError::Status { status: 302, .. }),
-            "{error}"
+            matches!(error_inner, OctopusError::BadSpaces { .. }),
+            "{error_inner}"
+        );
+        let redirect = FakeOctopus::start(&[("GET /api/spaces/all", 302, "")]);
+        let error_next = publish(&redirect, &package, &[], "").expect_err("redirect");
+        assert!(
+            matches!(error_next, OctopusError::Status { status: 302, .. }),
+            "{error_next}"
         );
     }
 

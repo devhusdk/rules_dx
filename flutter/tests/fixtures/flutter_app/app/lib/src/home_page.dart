@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_app/l10n/app_localizations.dart';
-import 'package:flutter_app/src/count_label.dart';
-import 'package:flutter_app/src/parts_list.dart';
-import 'package:flutter_app/src/parts_model.dart';
-import 'package:flutter_app/src/tip_banner.dart';
+import '../l10n/app_localizations.dart';
+import 'count_label.dart';
+import 'parts_list.dart';
+import 'parts_model.dart';
+import 'tip_banner.dart';
 
+/// The home page.
 class HomePage extends StatelessWidget {
+  /// Creates the page.
   const HomePage({super.key, required this.model});
 
+  /// The parts model.
   final PartsModel model;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final AppLocalizations l10n = AppLocalizations.of(context)!;
     return ListenableBuilder(
       listenable: model,
       builder: (context, _) => Scaffold(

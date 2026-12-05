@@ -135,15 +135,15 @@ pub(crate) fn configured_set(
     };
     let kind = configured_kind(set.ecosystem, foreign);
     match (set.ecosystem, kind) {
-        (_, Some(kind)) => {
+        (_, Some(kind_next)) => {
             let cabal_manifests;
-            let manifests = if kind == ConfiguredKind::Cabal {
+            let manifests = if kind_next == ConfiguredKind::Cabal {
                 cabal_manifests = cabal::cabal_files(workspace, &set.manifests);
                 &cabal_manifests
             } else {
                 &set.manifests
             };
-            let arity_ok = if kind == ConfiguredKind::Cargo {
+            let arity_ok = if kind_next == ConfiguredKind::Cargo {
                 !manifests.is_empty()
             } else {
                 manifests.len() == 1
@@ -157,7 +157,7 @@ pub(crate) fn configured_set(
                     &format!(
                         "{} needs {} in set {}",
                         verb.command,
-                        manifest_need(set.ecosystem, kind),
+                        manifest_need(set.ecosystem, kind_next),
                         set.name
                     ),
                 ));
@@ -165,7 +165,7 @@ pub(crate) fn configured_set(
             Ok(Some(ConfiguredTarget {
                 name: set.name.clone(),
                 manifests: manifests.clone(),
-                kind,
+                kind: kind_next,
                 repository: set.repository.clone(),
             }))
         }
@@ -280,14 +280,14 @@ fn hub_gate_refusal(workspace: &Path, target: &DepTarget) -> Option<String> {
     }
     let registry = dependency_sets::load(workspace).ok()??;
     let set = registry.find(&configured.name)?;
-    let set = ResolvedSet::of(set);
-    if let Err(error) = dependency_sets::check_files(workspace, &set, false) {
+    let set_next = ResolvedSet::of(set);
+    if let Err(error) = dependency_sets::check_files(workspace, &set_next, false) {
         return Some(error.to_string());
     }
-    if let Err(error) = dependency_sets::check_backend_settings(workspace, &set) {
+    if let Err(error) = dependency_sets::check_backend_settings(workspace, &set_next) {
         return Some(error.to_string());
     }
-    backend::host_env_refusal(&set, false, &|key| env::var_os(key).is_some())
+    backend::host_env_refusal(&set_next, false, &|key| env::var_os(key).is_some())
         .map(|error| error.to_string())
 }
 
@@ -350,9 +350,9 @@ pub(crate) fn write_and_refresh(
         .map(|(manifest, _)| manifest.as_str())
         .collect::<Vec<_>>()
         .join(", ");
-    let manifest = manifest.as_str();
+    let manifest_ref = manifest.as_str();
     if !request.needs_update_refresh() {
-        return report_edit_only(edit, invocation, out, err, manifest, verbose);
+        return report_edit_only(edit, invocation, out, err, manifest_ref, verbose);
     }
     let Some((update_name, planned_refresh)) =
         refresh_plan(workspace, invocation, request, Some((runner, query_runner)))
@@ -371,17 +371,33 @@ pub(crate) fn write_and_refresh(
     let plan = match planned_refresh {
         Ok(plan) => plan,
         Err(error) => {
-            return report_plan_failure(edit, invocation, out, err, manifest, &update_name, error);
+            return report_plan_failure(
+                edit,
+                invocation,
+                out,
+                err,
+                manifest_ref,
+                &update_name,
+                error,
+            );
         }
     };
-    let io = EditIo {
+    let io_next = EditIo {
         workspace,
         runner,
         query_runner,
         out,
         err,
     };
-    run_refresh(edit, invocation, io, manifest, &update_name, plan, verbose)
+    run_refresh(
+        edit,
+        invocation,
+        io_next,
+        manifest_ref,
+        &update_name,
+        plan,
+        verbose,
+    )
 }
 
 fn regenerate_pins_data(
@@ -625,7 +641,7 @@ fn in_dir_lock(request: &DepTarget, dir: &str) -> String {
     };
     match dir {
         "." => lock_name.to_owned(),
-        dir => format!("{dir}/{lock_name}"),
+        dir_owned => format!("{dir_owned}/{lock_name}"),
     }
 }
 

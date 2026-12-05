@@ -275,7 +275,7 @@ pub(crate) fn go_api_check(
         } else {
             go_proxy_baseline(&path, tag, &work.join(index.to_string()))
         };
-        let (previous, old) = match old {
+        let (previous, old_next) = match old {
             Ok(Some(found)) => found,
             Ok(None) => {
                 outcomes.push(Outcome::FirstRelease);
@@ -286,7 +286,7 @@ pub(crate) fn go_api_check(
                 continue;
             }
         };
-        if !old.join(manifest_name()).is_file() {
+        if !old_next.join(manifest_name()).is_file() {
             outcomes.push(Outcome::Skipped(format!(
                 "no {} for {path} at {previous}",
                 manifest_name()
@@ -294,7 +294,7 @@ pub(crate) fn go_api_check(
             continue;
         }
         let export = work.join(format!("{index}.export"));
-        match compare_module(apidiff, &extra, (&old, &new), &path, &export) {
+        match compare_module(apidiff, &extra, (&old_next, &new), &path, &export) {
             Ok(changes) => outcomes.push(Outcome::Compared { previous, changes }),
             Err(error) => {
                 checked = Err(error);
@@ -507,9 +507,13 @@ mod tests {
             ));
             return;
         };
-        let apidiff = stage::resolve_runfile(&apidiff).expect("apidiff");
-        let go = stage::resolve_runfile(&go).expect("go");
-        let go_dir = go.parent().expect("go dir").to_string_lossy().into_owned();
+        let apidiff_checked = stage::resolve_runfile(&apidiff).expect("apidiff");
+        let go_checked = stage::resolve_runfile(&go).expect("go");
+        let go_dir = go_checked
+            .parent()
+            .expect("go dir")
+            .to_string_lossy()
+            .into_owned();
         let scratch = scratch_dir();
         let repo = git_fixture(scratch.path());
         drop(write_crate_file(&repo, "lib/lib.go", "package lib\n"));
@@ -525,7 +529,7 @@ mod tests {
             || {
                 let modules = vec!["lib".to_owned()];
                 let outcomes = go_api_check(
-                    (&apidiff, Some(&go)),
+                    (&apidiff_checked, Some(&go_checked)),
                     &repo,
                     &modules,
                     "v1.3.0",

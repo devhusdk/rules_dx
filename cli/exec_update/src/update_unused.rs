@@ -67,14 +67,14 @@ fn crate_name(label: &str) -> Option<String> {
                 .iter()
                 .all(|part| !part.is_empty() && part.bytes().all(|second| second.is_ascii_digit()))
     };
-    let target = target.split_once("__").map_or(target, |(krate, _)| krate);
-    let name = target
+    let target_next = target.split_once("__").map_or(target, |(krate, _)| krate);
+    let name = target_next
         .match_indices('-')
         .find_map(|(at, _)| {
-            let (name, rest) = target.split_at_checked(at)?;
+            let (name, rest) = target_next.split_at_checked(at)?;
             semver(rest.strip_prefix('-')?).then_some(name)
         })
-        .unwrap_or(target);
+        .unwrap_or(target_next);
     (!name.is_empty()).then(|| name.to_owned())
 }
 
@@ -314,7 +314,7 @@ fn named_in_deps(
     let Ok(labels) = run_label_query_file(expression, expression, workspace, query, startup) else {
         return Vec::new();
     };
-    let labels: Vec<String> = labels
+    let labels_next: Vec<String> = labels
         .iter()
         .map(|line_value| underscored(&line_value.to_lowercase()))
         .collect();
@@ -329,7 +329,7 @@ fn named_in_deps(
             } else {
                 underscored(&dep.name.to_lowercase())
             };
-            labels.iter().any(|label| label.contains(&key))
+            labels_next.iter().any(|label| label.contains(&key))
         })
         .map(|dep| dep.name)
         .collect()
@@ -436,16 +436,20 @@ pub(super) fn find_missing(
             let path = workspace.join(manifest);
             let root = path.parent().unwrap_or(workspace);
             let found = match lock {
-                Some(lock) if ecosystem != Ecosystem::Go => {
-                    dx_depcheck::find_missing(eco, &path, &workspace.join(lock), root, &excepted)
-                }
+                Some(lock_next) if ecosystem != Ecosystem::Go => dx_depcheck::find_missing(
+                    eco,
+                    &path,
+                    &workspace.join(lock_next),
+                    root,
+                    &excepted,
+                ),
                 _ => dx_depcheck::find_missing_go(&path, root, &excepted),
             };
-            let Ok(found) = found else {
+            let Ok(found_next) = found else {
                 continue;
             };
             let dir = Path::new(manifest).parent().unwrap_or(Path::new(""));
-            for dep in found {
+            for dep in found_next {
                 let wanted = match &target.request {
                     Selection::Full => true,
                     Selection::Packages(names) => names.contains(&dep.name),

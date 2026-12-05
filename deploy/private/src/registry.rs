@@ -220,16 +220,19 @@ impl RegistryRef {
                 registry: registry.to_owned(),
             });
         }
-        let host = host.to_ascii_lowercase();
-        let host = host.strip_suffix(":443").unwrap_or(&host).to_owned();
-        let docker_hub = host == "docker.io" || host == "index.docker.io";
+        let host_next = host.to_ascii_lowercase();
+        let host_owned = host_next
+            .strip_suffix(":443")
+            .unwrap_or(&host_next)
+            .to_owned();
+        let docker_hub = host_owned == "docker.io" || host_owned == "index.docker.io";
         let api_host = if docker_hub {
             "registry-1.docker.io".to_owned()
         } else {
-            host
+            host_owned
         };
         let mut name = match prefix {
-            Some(prefix) => format!("{prefix}/{repository}"),
+            Some(prefix_owned) => format!("{prefix_owned}/{repository}"),
             None => repository.to_owned(),
         };
         if docker_hub && !name.contains('/') {
@@ -238,7 +241,9 @@ impl RegistryRef {
         let name_ok = name.split('/').all(|segment| {
             !segment.is_empty()
                 && segment.bytes().all(|byte| {
-                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'.' | b'_' | b'-')
+                    byte.is_ascii_lowercase()
+                        || byte.is_ascii_digit()
+                        || matches!(byte, b'.' | b'_' | b'-')
                 })
         });
         if !name_ok {
@@ -267,8 +272,10 @@ pub(crate) enum Challenge {
 }
 
 pub(crate) fn parse_challenge(header: &str) -> Result<Challenge, RegistryError> {
-    let header = header.trim();
-    let (scheme, rest) = header.split_once(' ').unwrap_or((header, ""));
+    let header_trimmed = header.trim();
+    let (scheme, rest) = header_trimmed
+        .split_once(' ')
+        .unwrap_or((header_trimmed, ""));
     if scheme.eq_ignore_ascii_case("basic") {
         return Ok(Challenge::Basic);
     }
@@ -351,8 +358,8 @@ fn parse_auth_params(text: &str) -> Result<Vec<(String, String)>, RegistryError>
 
 fn origin_of(url: &str) -> Option<String> {
     let (scheme, rest) = url.split_once("://")?;
-    let scheme = scheme.to_ascii_lowercase();
-    if scheme != "https" && scheme != "http" {
+    let scheme_next = scheme.to_ascii_lowercase();
+    if scheme_next != "https" && scheme_next != "http" {
         return None;
     }
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
@@ -360,12 +367,16 @@ fn origin_of(url: &str) -> Option<String> {
     if authority.is_empty() || authority.contains('@') {
         return None;
     }
-    let default_port = if scheme == "https" { ":443" } else { ":80" };
-    let authority = authority
+    let default_port = if scheme_next == "https" {
+        ":443"
+    } else {
+        ":80"
+    };
+    let authority_next = authority
         .strip_suffix(default_port)
         .unwrap_or(&authority)
         .to_owned();
-    Some(format!("{scheme}://{authority}"))
+    Some(format!("{scheme_next}://{authority_next}"))
 }
 
 pub(crate) fn check_realm(endpoint: &Endpoint, realm: &str) -> Result<(), RegistryError> {
@@ -472,8 +483,8 @@ impl<'src> Session<'src> {
                 check_realm(&target.endpoint, realm)?;
                 let mut url = realm.clone();
                 url.push(if url.contains('?') { '&' } else { '?' });
-                if let Some(service) = service {
-                    url.push_str(&format!("service={}&", query_escape(service)));
+                if let Some(service_next) = service {
+                    url.push_str(&format!("service={}&", query_escape(service_next)));
                 }
                 let scope = format!("repository:{}:pull,push", target.name);
                 url.push_str(&format!("scope={}", query_escape(&scope)));
@@ -589,10 +600,10 @@ impl<'src> Session<'src> {
                 source,
             })?
             .len();
-        let length = length.to_string();
+        let length_owned = length.to_string();
         let mut headers = vec![
             ("Content-Type", "application/octet-stream"),
-            ("Content-Length", length.as_str()),
+            ("Content-Length", length_owned.as_str()),
         ];
         if same_origin {
             headers.extend(self.auth());
@@ -837,12 +848,12 @@ mod tests {
         );
         let hub = RegistryRef::parse("docker.io:443", "app").expect("hub default port");
         assert_eq!(hub.endpoint.origin, "https://registry-1.docker.io");
-        let hub = RegistryRef::parse("docker.io", "app").expect("hub");
-        assert_eq!(hub.endpoint.origin, "https://registry-1.docker.io");
-        assert_eq!(hub.name, "library/app");
-        let hub = RegistryRef::parse("index.docker.io/org", "app").expect("hub org");
-        assert_eq!(hub.endpoint.origin, "https://registry-1.docker.io");
-        assert_eq!(hub.name, "org/app");
+        let hub_next = RegistryRef::parse("docker.io", "app").expect("hub");
+        assert_eq!(hub_next.endpoint.origin, "https://registry-1.docker.io");
+        assert_eq!(hub_next.name, "library/app");
+        let hub_checked = RegistryRef::parse("index.docker.io/org", "app").expect("hub org");
+        assert_eq!(hub_checked.endpoint.origin, "https://registry-1.docker.io");
+        assert_eq!(hub_checked.name, "org/app");
         for (registry, repository) in [
             ("", "app"),
             ("https://ghcr.io", "app"),
@@ -1025,9 +1036,9 @@ mod tests {
             });
             let error = push(&fake, &layout).expect_err("bad credentials");
             assert!(matches!(error, RegistryError::BadCredentials), "{error}");
-            let error = error.to_string();
-            assert_eq!(error, OCI_BAD_CREDENTIALS);
-            assert!(!error.contains(SECRET));
+            let error_2 = error.to_string();
+            assert_eq!(error_2, OCI_BAD_CREDENTIALS);
+            assert!(!error_2.contains(SECRET));
             assert!(
                 fake.requests()
                     .iter()
@@ -1151,14 +1162,17 @@ mod tests {
             matches!(&error, RegistryError::DigestMismatch { staged, .. } if *staged == digest),
             "{error}"
         );
-        let error = error.to_string();
-        assert!(error.contains("differs from the staged"), "{error}");
-        assert!(error.contains(&digest), "{error}");
-        let fake = FakeRegistry::start(FakeConfig {
+        let error_owned = error.to_string();
+        assert!(
+            error_owned.contains("differs from the staged"),
+            "{error_owned}"
+        );
+        assert!(error_owned.contains(&digest), "{error_owned}");
+        let fake_next = FakeRegistry::start(FakeConfig {
             digest_header: FakeDigestHeader::Missing,
             ..FakeConfig::default()
         });
-        assert_eq!(push(&fake, &layout).expect("missing header"), digest);
+        assert_eq!(push(&fake_next, &layout).expect("missing header"), digest);
     }
 
     #[test]
@@ -1218,22 +1232,28 @@ mod tests {
         let hex = digest.trim_start_matches("sha256:");
         fs::write(&index, one).expect("restore");
         fs::write(layout.join("blobs/sha256").join(hex), b"{}").expect("tamper");
-        let error = push_layout(&client(), &target, "1.2.3", &layout, creds()).expect_err("tamper");
+        let error_inner =
+            push_layout(&client(), &target, "1.2.3", &layout, creds()).expect_err("tamper");
         assert!(
-            matches!(error, RegistryError::ManifestMismatch { .. }),
-            "{error}"
+            matches!(error_inner, RegistryError::ManifestMismatch { .. }),
+            "{error_inner}"
         );
-        assert!(error.to_string().contains("does not match"), "{error}");
+        assert!(
+            error_inner.to_string().contains("does not match"),
+            "{error_inner}"
+        );
         fs::remove_file(&index).expect("remove index");
-        let error =
+        let error_next =
             push_layout(&client(), &target, "1.2.3", &layout, creds()).expect_err("missing");
         assert!(
-            matches!(&error, RegistryError::ReadLayout { source } if source.path() == index),
-            "{error}"
+            matches!(&error_next, RegistryError::ReadLayout { source } if source.path() == index),
+            "{error_next}"
         );
         assert!(
-            error.to_string().starts_with("oci layout: cannot read "),
-            "{error}"
+            error_next
+                .to_string()
+                .starts_with("oci layout: cannot read "),
+            "{error_next}"
         );
         assert!(fake.requests().is_empty());
     }

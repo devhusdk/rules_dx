@@ -185,14 +185,14 @@ fn apply_widen(
         ),
         kept: format!("widen kept in {manifest}"),
     };
-    let io = dep_edit::EditIo {
+    let io_inner = dep_edit::EditIo {
         workspace,
         runner,
         query_runner,
         out,
         err,
     };
-    dep_edit::write_and_refresh(&edit, invocation, io, &changed, verbose)
+    dep_edit::write_and_refresh(&edit, invocation, io_inner, &changed, verbose)
 }
 
 fn build_request(
@@ -226,24 +226,24 @@ fn build_request(
         Err(exit) => return Err(exit),
     };
     let lazy_fetch = |url: &str| super::update_outdated::registry_fetch().get(url);
-    let request = match resolve_gha_tag_request(
+    let request_3 = match resolve_gha_tag_request(
         &request,
         edit_commit_json,
         invocation.offline,
         &lazy_fetch,
     ) {
-        Ok(request) => request,
+        Ok(request_2) => request_2,
         Err((code, error)) => {
             return Err(report_dx_error(invocation.output, out, err, code, &error));
         }
     };
-    let request = match resolve_pins_request(&request, workspace, invocation.offline) {
-        Ok(request) => request,
+    let request_inner = match resolve_pins_request(&request_3, workspace, invocation.offline) {
+        Ok(request_next) => request_next,
         Err((code, error)) => {
             return Err(report_dx_error(invocation.output, out, err, code, &error));
         }
     };
-    Ok(request)
+    Ok(request_inner)
 }
 
 const EDIT_VERB: dep_edit::EditVerb = dep_edit::EditVerb {
@@ -301,14 +301,14 @@ fn check_edit(
     let planned = match plan_widens(request, workspace) {
         Ok(planned) => planned,
         Err(WidenFailure::Missing(message)) => {
-            let io = update_version_add::Io {
+            let io_next = update_version_add::Io {
                 workspace,
                 runner,
                 query_runner,
                 out,
                 err,
             };
-            return update_version_add::add_missing(invocation, io, request, &message);
+            return update_version_add::add_missing(invocation, io_next, request, &message);
         }
         Err(WidenFailure::Failed(error)) => {
             return report_dx_error(
@@ -421,19 +421,19 @@ fn plan_widens(
     let mut planned = Vec::new();
     let targets = widen_targets(request, workspace)?;
     for manifest in &targets {
-        let manifest = manifest.clone();
-        let original = workspace::resolve_in_workspace(workspace, &manifest)
+        let manifest_owned = manifest.clone();
+        let original = workspace::resolve_in_workspace(workspace, &manifest_owned)
             .and_then(fs::read)
             .map_err(|error| {
                 if error.kind() == std::io::ErrorKind::InvalidInput {
                     DxError::failure(format!(
-                        "failed to widen {}: {manifest} leaves the workspace",
+                        "failed to widen {}: {manifest_owned} leaves the workspace",
                         request.selector
                     ))
                 } else {
                     DxError::from_io(
                         format!(
-                            "failed to widen {}: cannot read {manifest}",
+                            "failed to widen {}: cannot read {manifest_owned}",
                             request.selector
                         ),
                         &error,
@@ -443,16 +443,16 @@ fn plan_widens(
         let text = String::from_utf8(original).map_err(|error| {
             tracing::info!(%error, "manifest is not valid UTF-8");
             DxError::failure(format!(
-                "failed to widen {}: {manifest} is not valid UTF-8",
+                "failed to widen {}: {manifest_owned} is not valid UTF-8",
                 request.selector
             ))
         })?;
-        match request.plan_edit_outcome(&manifest, &text) {
+        match request.plan_edit_outcome(&manifest_owned, &text) {
             Ok(EditPlanOutcome::Changed(widened)) => {
-                planned.push((manifest, widened, true));
+                planned.push((manifest_owned, widened, true));
             }
             Ok(EditPlanOutcome::Unchanged) => {
-                planned.push((manifest, text, false));
+                planned.push((manifest_owned, text, false));
             }
             Err(EditError::NotFound { .. }) if request.set.spans_manifests() => {}
             Err(error @ EditError::NotFound { .. }) => {

@@ -6,6 +6,7 @@ load(
     "CONFIG_REQUIRED_TOOLS",
     "CONFIG_TOOL_ALIASES",
     "DxNativeConfigInfo",
+    "base_dirs",
     "bound_config_targets",
     "collect_native_configs",
     "missing_required_config_error",
@@ -13,7 +14,6 @@ load(
     "native_config_extension",
     "native_config_extensions",
     "native_config_scratch_rel",
-    "base_dirs",
 )
 
 visibility("private")

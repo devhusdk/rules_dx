@@ -128,9 +128,12 @@ fn rockspec_string<'src>(text: &'src str, key: &str) -> Option<&'src str> {
         if name.trim_end() != key {
             return None;
         }
-        let value = value.trim().trim_end_matches(',');
-        let quote = value.chars().next().filter(|ch| matches!(ch, '"' | '\''))?;
-        value.strip_prefix(quote)?.strip_suffix(quote)
+        let value_trimmed = value.trim().trim_end_matches(',');
+        let quote = value_trimmed
+            .chars()
+            .next()
+            .filter(|ch| matches!(ch, '"' | '\''))?;
+        value_trimmed.strip_prefix(quote)?.strip_suffix(quote)
     })
 }
 
@@ -170,20 +173,20 @@ pub(crate) fn luarocks_check_identity(
         actual,
         expected_package,
         expected_version,
-        |actual, expected| {
-            let upstream = actual.rsplit_once('-').map_or(actual, |(v, _)| v);
-            actual == expected || upstream == expected
+        |actual_next, expected| {
+            let upstream = actual_next.rsplit_once('-').map_or(actual_next, |(v, _)| v);
+            actual_next == expected || upstream == expected
         },
     )
     .map_err(Into::into)
 }
 
 fn luarocks_upload_command(luarocks: &Path, rockspec: &Path, config: &Path) -> Command {
-    let config = config.to_string_lossy();
+    let config_next = config.to_string_lossy();
     let mut cmd = scrubbed_command(
         luarocks,
         &[PUBLISH_CHILD_ENV_KEEP, LUAROCKS_CHILD_ENV_EXTRA],
-        &[("LUAROCKS_CONFIG", config.as_ref())],
+        &[("LUAROCKS_CONFIG", config_next.as_ref())],
     );
     let _unused4 = cmd.arg("upload").arg(rockspec);
     cmd
@@ -429,10 +432,13 @@ mod tests {
             mismatch.to_string(),
             "version mismatch: rockspec declares 1.2.0-1, BUILD declares 1.2.1"
         );
-        let mismatch = luarocks_check_identity(&identity, "other", "").expect_err("package");
-        assert!(matches!(mismatch, LuarocksError::PackageMismatch { .. }));
+        let mismatch_next = luarocks_check_identity(&identity, "other", "").expect_err("package");
+        assert!(matches!(
+            mismatch_next,
+            LuarocksError::PackageMismatch { .. }
+        ));
         assert_eq!(
-            mismatch.to_string(),
+            mismatch_next.to_string(),
             "package mismatch: rockspec declares demo, BUILD declares other"
         );
     }

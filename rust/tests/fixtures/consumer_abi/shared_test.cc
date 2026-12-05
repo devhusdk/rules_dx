@@ -1,28 +1,35 @@
+#include <array>
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <exception>
 #include <string>
 
 #include "abi.h"
 
-static std::string ReadFile(const char *path) {
-  char buffer[65];
+namespace {
+
+constexpr std::size_t kDigestLength = 64;
+
+std::string ReadFile(const char *path) {
+  std::array<char, kDigestLength + 1> buffer{};
   FILE *file = std::fopen(path, "r");
   assert(file != nullptr);
-  size_t count = std::fread(buffer, 1, 64, file);
-  assert(count == 64);
-  std::fclose(file);
-  buffer[64] = '\0';
-  return std::string(buffer);
+  const std::size_t count = std::fread(buffer.data(), 1, kDigestLength, file);
+  assert(count == kDigestLength);
+  const int closed = std::fclose(file);
+  assert(closed == 0);
+  buffer[kDigestLength] = '\0';
+  return {buffer.data()};
 }
 
-int main() {
+int Run() {
   assert(abi_api_version() == 1);
-  std::string id = abi_build_id();
-  assert(!id.empty());
-  assert(id.find('|') != std::string::npos);
+  const std::string build_id = abi_build_id();
+  assert(!build_id.empty());
+  assert(build_id.find('|') != std::string::npos);
   assert(abi_arch_bits() == static_cast<int32_t>(sizeof(void *) * 8));
   abi_store_t *store = abi_create(1, 2);
   assert(store != nullptr);
@@ -40,10 +47,21 @@ int main() {
   const char *srcdir = std::getenv("TEST_SRCDIR");
   const char *digest_rloc = std::getenv("ABI_DIGEST");
   assert(srcdir != nullptr && digest_rloc != nullptr);
-  std::string digest_path = std::string(srcdir) + "/" + digest_rloc;
-  std::string digest = ReadFile(digest_path.c_str());
-  for (char c : digest) {
-    assert(('0' <= c && c <= '9') || ('a' <= c && c <= 'f'));
+  const std::string digest_path = std::string(srcdir) + "/" + digest_rloc;
+  const std::string digest = ReadFile(digest_path.c_str());
+  for (const char digit : digest) {
+    assert(('0' <= digit && digit <= '9') || ('a' <= digit && digit <= 'f'));
   }
   return 0;
+}
+
+} // namespace
+
+int main() {
+  try {
+    return Run();
+  } catch (const std::exception &error) {
+    (void)std::fprintf(stderr, "%s\n", error.what());
+    return 1;
+  }
 }

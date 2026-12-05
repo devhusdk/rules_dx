@@ -5,6 +5,7 @@ import std.format : format;
 import std.path : buildPath;
 import std.process : environment;
 
+/// Sums the digits in the input.
 uint parse(string input)
 {
     uint sum;
@@ -23,5 +24,7 @@ void main()
     auto dir = environment.get("TEST_UNDECLARED_OUTPUTS_DIR", ".");
     mkdirRecurse(dir);
     write(buildPath(dir, "dx-bench.json"),
-        format(`{"schema":"dx-bench/v1","results":[{"name":"parse_small","unit":"ns/iter","mean":%.1f,"stddev":0,"iterations":%s}]}` ~ "\n", mean, iterations));
+        format(`{"schema":"dx-bench/v1","results":[{"name":"parse_small",`
+            ~ `"unit":"ns/iter","mean":%.1f,"stddev":0,"iterations":%s}]}` ~ "\n",
+            mean, iterations));
 }

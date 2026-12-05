@@ -4,6 +4,7 @@ import os
 import tomllib
 import unittest
 from pathlib import Path
+from typing import override
 
 REENABLED = ["D416", "E501", "ISC001", "ISC002"]
 PREVIEW_ONLY = ["E111", "E114", "E117"]
@@ -12,6 +13,7 @@ PREVIEW_ONLY = ["E111", "E114", "E117"]
 class ExclusionsTest(unittest.TestCase):
     """Reads config.toml and checks its exclusion list."""
 
+    @override
     def setUp(self) -> None:
         """Load the shipped config."""
         path = Path(os.environ["RUFF_TOML"])

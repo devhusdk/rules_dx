@@ -468,8 +468,8 @@ fn pypi_check_wheel_contents(wheel: &Path) -> Result<(), PypiError> {
         let lower = path.to_ascii_lowercase();
         let native = NATIVE_SUFFIXES.iter().any(|suffix| lower.ends_with(suffix));
         has_native |= native;
-        if native && let Some(tags) = &tags {
-            tags.check_native(&name, path, &lower)?;
+        if native && let Some(tags_inner) = &tags {
+            tags_inner.check_native(&name, path, &lower)?;
         }
         if none_any && NATIVE_SUFFIXES.iter().any(|suffix| lower.ends_with(suffix)) {
             return Err(PypiError::NativeInNoneAny {
@@ -487,12 +487,12 @@ fn pypi_check_wheel_contents(wheel: &Path) -> Result<(), PypiError> {
             });
         }
     }
-    if let Some(tags) = tags
-        && (has_native || !tags.platforms.iter().all(|platform| platform == "any"))
+    if let Some(tags_next) = tags
+        && (has_native || !tags_next.platforms.iter().all(|platform| platform == "any"))
     {
         let wheel_name = record_name.replace("RECORD", "WHEEL");
         let metadata = read_wheel_text(wheel, &name, &wheel_name)?;
-        tags.check_metadata(&name, &metadata)?;
+        tags_next.check_metadata(&name, &metadata)?;
     }
     Ok(())
 }
@@ -539,8 +539,8 @@ fn pypi_check_pair(
     let wheel = basename(wheel_src).map_err(PypiError::Basename)?;
     let (project, version) = pypi_artifact_identity(&wheel)?;
     pypi_check_wheel_contents(wheel_src)?;
-    if let Some(sdist_src) = sdist_src {
-        let sdist = basename(sdist_src).map_err(PypiError::Basename)?;
+    if let Some(sdist_src_next) = sdist_src {
+        let sdist = basename(sdist_src_next).map_err(PypiError::Basename)?;
         let (sdist_project, sdist_version) = pypi_artifact_identity(&sdist)?;
         if sdist_project != project || sdist_version != version {
             return Err(PypiError::PairMismatch(Box::new(PairMismatch {
@@ -697,8 +697,8 @@ fn pypi_mint_token(
         .ok()
         .and_then(|value| value.get("token")?.as_str().map(str::to_owned))
         .filter(|token| !token.is_empty());
-    if let (true, Some(token)) = ((200..300).contains(&reply.status), token) {
-        return Ok(token);
+    if let (true, Some(token_next)) = ((200..300).contains(&reply.status), token) {
+        return Ok(token_next);
     }
     Err(PypiError::ExchangeRefused {
         status: reply.status,
@@ -832,7 +832,7 @@ fn pypi_upload_staged(
             return 1;
         }
     }
-    let attestations = match signer.map(|signer| pypi_sign(signer, &files)) {
+    let attestations = match signer.map(|signer_next| pypi_sign(signer_next, &files)) {
         Some(Ok(paths)) => paths,
         Some(Err(error)) => {
             drop(writeln!(io::stderr(), "pypi_deploy: {error}"));
@@ -921,14 +921,14 @@ fn pypi_registry_baseline(
     else {
         return Err(Outcome::FirstRelease);
     };
-    let Some(wheel_url) = wheel_url else {
+    let Some(wheel_url_next) = wheel_url else {
         return Err(Outcome::Skipped(format!(
             "{project} {previous} has no wheel"
         )));
     };
-    match fetch_to(&wheel_url, &work.join("old.zip"), 512 << 20) {
+    match fetch_to(&wheel_url_next, &work.join("old.zip"), 512 << 20) {
         Ok(true) => {}
-        Ok(false) => return Err(Outcome::Skipped(format!("{wheel_url} not found"))),
+        Ok(false) => return Err(Outcome::Skipped(format!("{wheel_url_next} not found"))),
         Err(error) => return Err(Outcome::Skipped(error.to_string())),
     }
     let extracted = fs::copy(wheel, work.join("new.zip"))
@@ -1068,9 +1068,13 @@ pub(crate) fn pypi_main_checked(
             run.resolve(api.griffe_rloc)
         };
         let outcome = match griffe {
-            Some(griffe) => {
-                pypi_api_check(&griffe, (&project, &version), &wheel, api, &workspace_dir())?
-            }
+            Some(griffe_next) => pypi_api_check(
+                &griffe_next,
+                (&project, &version),
+                &wheel,
+                api,
+                &workspace_dir(),
+            )?,
             None => Outcome::Skipped("griffe is not available".to_owned()),
         };
         conclude("pypi_deploy", mode, &version, outcome).map_err(PypiError::ApiCheck)
@@ -1097,7 +1101,7 @@ pub(crate) fn pypi_main_checked(
                 .and_then(|client| pypi_mint_token(&client, registry_url, env_or_empty))
         });
         let (token, attest) = match credentials {
-            Ok(credentials) => credentials,
+            Ok(credentials_next) => credentials_next,
             Err(error) => {
                 drop(writeln!(io::stderr(), "pypi_deploy: {error}"));
                 return 1;
@@ -1278,8 +1282,8 @@ mod tests {
             record.push_str(&format!("{file},sha256=x,1\n"));
         }
         let mut members = vec![("pkg-1.0.dist-info/RECORD", record.as_bytes(), 0o644)];
-        if let Some(wheel_file) = wheel_file {
-            members.push(("pkg-1.0.dist-info/WHEEL", wheel_file.as_bytes(), 0o644));
+        if let Some(wheel_file_next) = wheel_file {
+            members.push(("pkg-1.0.dist-info/WHEEL", wheel_file_next.as_bytes(), 0o644));
         }
         zip_archive(&members).expect("zip")
     }
@@ -1352,9 +1356,9 @@ mod tests {
         let bytes = wheel_bytes_with(&["pkg/_core.cp312-win_amd64.pyd"], Some(&metadata));
         fs::write(&windows, &bytes).expect("wheel");
         let _success_1337 = pypi_check_pair(&windows, None).expect("expected success");
-        let metadata = wheel_file(&["cp312-cp312-linux_x86_64"], false);
-        let bytes = wheel_bytes_with(&["pkg/_core.pyd"], Some(&metadata));
-        let error = wheel_error("pkg-1.0-cp312-cp312-linux_x86_64.whl", &bytes);
+        let metadata_next = wheel_file(&["cp312-cp312-linux_x86_64"], false);
+        let bytes_next = wheel_bytes_with(&["pkg/_core.pyd"], Some(&metadata_next));
+        let error = wheel_error("pkg-1.0-cp312-cp312-linux_x86_64.whl", &bytes_next);
         assert!(error.contains("contains pkg/_core.pyd"), "{error}");
     }
 
@@ -1506,15 +1510,19 @@ mod tests {
             0
         );
         let lines = fs::read_to_string(&argv).expect("argv");
-        let lines: Vec<&str> = lines.lines().collect();
-        assert_eq!(lines.len(), 2);
-        assert!(lines[0].starts_with("check --strict "), "{}", lines[0]);
+        let lines_next: Vec<&str> = lines.lines().collect();
+        assert_eq!(lines_next.len(), 2);
         assert!(
-            lines[1].starts_with("upload --non-interactive "),
+            lines_next[0].starts_with("check --strict "),
             "{}",
-            lines[1]
+            lines_next[0]
         );
-        for line in &lines {
+        assert!(
+            lines_next[1].starts_with("upload --non-interactive "),
+            "{}",
+            lines_next[1]
+        );
+        for line in &lines_next {
             assert!(line.contains(&stage.display().to_string()), "{line}");
             assert!(!line.contains(&wheel.display().to_string()), "{line}");
         }

@@ -401,23 +401,23 @@ pub fn npm_pack_main(argv: &[String]) -> i32 {
         ));
         return 1;
     }
-    let package = package.clone();
-    let tag = tag.clone();
-    let registry = registry.clone();
-    let access = access.clone();
-    let provenance = provenance.clone();
-    let tgz_out = PathBuf::from(tgz_out);
-    let feed_out = PathBuf::from(feed_out);
-    let srcs: Vec<PathBuf> = srcs.iter().map(PathBuf::from).collect();
+    let package_owned = package.clone();
+    let tag_next = tag.clone();
+    let registry_owned = registry.clone();
+    let access_owned = access.clone();
+    let provenance_owned = provenance.clone();
+    let tgz_out_path = PathBuf::from(tgz_out);
+    let feed_out_path = PathBuf::from(feed_out);
+    let srcs_path: Vec<PathBuf> = srcs.iter().map(PathBuf::from).collect();
     match npm_create_pack(
-        &package,
-        &tag,
-        &registry,
-        &access,
-        &provenance,
-        &tgz_out,
-        &feed_out,
-        &srcs,
+        &package_owned,
+        &tag_next,
+        &registry_owned,
+        &access_owned,
+        &provenance_owned,
+        &tgz_out_path,
+        &feed_out_path,
+        &srcs_path,
     ) {
         Ok(_) => 0,
         Err(error) => {
@@ -485,10 +485,10 @@ fn api_report_declarations(report: &str) -> Vec<&str> {
 }
 
 fn api_breaking(published: &str, staged: &str) -> Vec<String> {
-    let staged = api_report_declarations(staged);
+    let staged_next = api_report_declarations(staged);
     api_report_declarations(published)
         .into_iter()
-        .filter(|line| !staged.contains(line))
+        .filter(|line| !staged_next.contains(line))
         .map(str::to_owned)
         .collect()
 }
@@ -596,7 +596,7 @@ fn npm_api_diff(
     let staged_pkg = staged_dir.join("package");
     let (version, types) = package_version_and_types(&staged_pkg)?;
     let skipped = |why: String| Ok((version.clone(), Outcome::Skipped(why)));
-    let Some(types) = types else {
+    let Some(types_next) = types else {
         return skipped("package has no types entry".to_owned());
     };
     let url = format!(
@@ -611,17 +611,20 @@ fn npm_api_diff(
     };
     let previous = if check.baseline == Baseline::Git {
         match previous_git_tag(&workspace_dir(), &version) {
-            Ok(tag) => tag.map(|tag| tag.trim_start_matches('v').to_owned()),
+            Ok(tag) => tag.map(|tag_owned| tag_owned.trim_start_matches('v').to_owned()),
             Err(error) => return skipped(error.to_string()),
         }
     } else {
         highest_below(published.iter().map(|pair| pair.0.as_str()), &version)
     };
-    let Some(previous) = previous else {
+    let Some(previous_next) = previous else {
         return Ok((version, Outcome::FirstRelease));
     };
-    let Some(entry) = published.iter().find(|pair| pair.0 == previous) else {
-        return skipped(format!("{name} {previous} is not on {}", check.registry));
+    let Some(entry) = published.iter().find(|pair| pair.0 == previous_next) else {
+        return skipped(format!(
+            "{name} {previous_next} is not on {}",
+            check.registry
+        ));
     };
     let tarball = &entry.1;
     let published_tgz = work.join("published.tgz");
@@ -634,18 +637,25 @@ fn npm_api_diff(
     drop(archive_extract(&published_tgz, &published_dir).map_err(NpmError::Extract)?);
     let published_pkg = published_dir.join("package");
     let (_, published_types) = package_version_and_types(&published_pkg)?;
-    let Some(published_types) = published_types else {
-        return skipped(format!("published {previous} has no types entry"));
+    let Some(published_types_next) = published_types else {
+        return skipped(format!("published {previous_next} has no types entry"));
     };
-    let staged_report = extract_api_report(check.api_extractor, &staged_dir, &staged_pkg, &types)?;
+    let staged_report =
+        extract_api_report(check.api_extractor, &staged_dir, &staged_pkg, &types_next)?;
     let published_report = extract_api_report(
         check.api_extractor,
         &published_dir,
         &published_pkg,
-        &published_types,
+        &published_types_next,
     )?;
     let changes = api_breaking(&published_report, &staged_report);
-    Ok((version, Outcome::Compared { previous, changes }))
+    Ok((
+        version,
+        Outcome::Compared {
+            previous: previous_next,
+            changes,
+        },
+    ))
 }
 
 #[cfg(test)]
@@ -674,7 +684,7 @@ pub(crate) fn npm_deploy_main_checked(
         npm_cli_rloc,
     } = *api;
     let mode = ApiCheckMode::parse(api_compat);
-    let (Some(mode), Some(baseline)) = (mode, Baseline::parse(api_baseline)) else {
+    let (Some(mode_next), Some(baseline)) = (mode, Baseline::parse(api_baseline)) else {
         stderr_line(format_args!(
             "npm_deploy: invalid api_compat '{api_compat}' or api_baseline '{api_baseline}'"
         ));
@@ -708,10 +718,10 @@ pub(crate) fn npm_deploy_main_checked(
             return 1;
         }
     };
-    if mode != ApiCheckMode::Off {
+    if mode_next != ApiCheckMode::Off {
         let checked = if api_extractor_rloc.is_empty() {
             let outcome = Outcome::Skipped("api-extractor is not available".to_owned());
-            conclude("npm_deploy", mode, "", outcome).map_err(NpmError::ApiCheck)
+            conclude("npm_deploy", mode_next, "", outcome).map_err(NpmError::ApiCheck)
         } else {
             let Some(api_extractor) = run.resolve(api_extractor_rloc) else {
                 return 1;
@@ -722,7 +732,7 @@ pub(crate) fn npm_deploy_main_checked(
                 api_extractor: &api_extractor,
             };
             npm_api_check(&tgz_path, &name, &check).and_then(|(version, outcome)| {
-                conclude("npm_deploy", mode, &version, outcome).map_err(NpmError::ApiCheck)
+                conclude("npm_deploy", mode_next, &version, outcome).map_err(NpmError::ApiCheck)
             })
         };
         if let Err(message) = checked {
@@ -1186,37 +1196,46 @@ mod tests {
             "{error}"
         );
         drop(write_crate_file(&root, "index.js", ""));
-        let error = npm_package_paths(&[manifest.clone(), root.join("src/../index.js")])
+        let error_2 = npm_package_paths(&[manifest.clone(), root.join("src/../index.js")])
             .expect_err("dotdot");
-        assert!(error.to_string().contains("unsafe package path"), "{error}");
-        let error = npm_package_paths(&[
+        assert!(
+            error_2.to_string().contains("unsafe package path"),
+            "{error_2}"
+        );
+        let error_inner = npm_package_paths(&[
             manifest.clone(),
             root.join("index.js"),
             root.join("index.js"),
         ])
         .expect_err("dup");
-        assert!(error.to_string().contains("path collision"), "{error}");
-        let error = npm_package_paths(&[manifest.clone(), root.join("src"), root.join("src/a.js")])
-            .expect_err("file+dir");
         assert!(
-            error.to_string().contains("both a file and a directory"),
-            "{error}"
+            error_inner.to_string().contains("path collision"),
+            "{error_inner}"
         );
-        let error = npm_package_paths(&[root.join("index.js")]).expect_err("no manifest");
+        let error_owned =
+            npm_package_paths(&[manifest.clone(), root.join("src"), root.join("src/a.js")])
+                .expect_err("file+dir");
         assert!(
-            error
+            error_owned
+                .to_string()
+                .contains("both a file and a directory"),
+            "{error_owned}"
+        );
+        let error_path = npm_package_paths(&[root.join("index.js")]).expect_err("no manifest");
+        assert!(
+            error_path
                 .to_string()
                 .contains(&format!("no {}", manifest_name())),
-            "{error}"
+            "{error_path}"
         );
-        let error = npm_package_paths(&[
+        let error_next = npm_package_paths(&[
             write_crate_file(&root, &format!("a/{}", manifest_name()), "{}"),
             write_crate_file(&root, &format!("b/{}", manifest_name()), "{}"),
         ])
         .expect_err("ambiguous");
         assert!(
-            error.to_string().contains("ambiguous package root"),
-            "{error}"
+            error_next.to_string().contains("ambiguous package root"),
+            "{error_next}"
         );
         assert!(npm_package_paths(&[]).is_err());
     }
@@ -1485,27 +1504,30 @@ mod tests {
     fn npm_publish_args_carry_access_and_no_secret() {
         let tgz = Path::new("/stage/p.tgz");
         let public = npm_publish_args(tgz, "latest", "public", "https://r.example", "required");
-        let public: Vec<String> = public
+        let public_next: Vec<String> = public
             .iter()
             .map(|path| path.to_string_lossy().into_owned())
             .collect();
-        assert_eq!(public[..2], ["publish", "/stage/p.tgz"]);
+        assert_eq!(public_next[..2], ["publish", "/stage/p.tgz"]);
         let flag = |name: &str| {
-            let at = public.iter().position(|path| path == name).expect(name);
-            public[at + 1].as_str()
+            let at = public_next
+                .iter()
+                .position(|path| path == name)
+                .expect(name);
+            public_next[at + 1].as_str()
         };
         assert_eq!(flag("--tag"), "latest");
         assert_eq!(flag("--access"), "public");
         assert_eq!(flag("--registry"), "https://r.example");
-        assert!(public.contains(&"--provenance".to_owned()));
+        assert!(public_next.contains(&"--provenance".to_owned()));
         let restricted = npm_publish_args(tgz, "next", "restricted", "https://r.example", "none");
-        let restricted: Vec<String> = restricted
+        let restricted_next: Vec<String> = restricted
             .iter()
             .map(|path| path.to_string_lossy().into_owned())
             .collect();
-        assert!(restricted.contains(&"restricted".to_owned()));
-        assert!(!restricted.contains(&"--provenance".to_owned()));
-        assert!(restricted.contains(&"--provenance=false".to_owned()));
+        assert!(restricted_next.contains(&"restricted".to_owned()));
+        assert!(!restricted_next.contains(&"--provenance".to_owned()));
+        assert!(restricted_next.contains(&"--provenance=false".to_owned()));
     }
 
     #[test]

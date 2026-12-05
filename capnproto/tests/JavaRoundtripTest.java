@@ -6,7 +6,11 @@ import org.capnproto.MessageBuilder;
 import org.capnproto.MessageReader;
 import org.capnproto.Serialize;
 
+/** Round-trips Cap'n Proto messages. */
 public final class JavaRoundtripTest {
+  private JavaRoundtripTest() {}
+
+  /** Runs the round trip. */
   public static void main(String[] args) throws Exception {
     MessageBuilder message = new MessageBuilder();
     ShapeSchema.Shape.Builder shape = message.initRoot(ShapeSchema.Shape.factory);
@@ -22,7 +26,7 @@ public final class JavaRoundtripTest {
 
     MessageReader reader = Serialize.read(bytes);
     ShapeSchema.Shape.Reader read = reader.getRoot(ShapeSchema.Shape.factory);
-    if (!"circle".equals(read.getName().toString())
+    if (!read.getName().toString().equals("circle")
         || read.getOrigin().getX() != 1.5F
         || read.getOrigin().getY() != -2.0F
         || read.getKind() != KindSchema.Kind.SQUARE) {

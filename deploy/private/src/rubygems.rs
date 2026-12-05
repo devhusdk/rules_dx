@@ -109,15 +109,15 @@ const GEM_FAILURE_LINES: usize = 40;
 
 fn gemspec_value(text: &str, field: &str) -> Option<String> {
     for line in text.lines() {
-        let line = line.trim();
-        let Some((left, right)) = line.split_once('=') else {
+        let line_trimmed = line.trim();
+        let Some((left, right)) = line_trimmed.split_once('=') else {
             continue;
         };
         if left.trim_end().rsplit_once('.').map(|(_, last)| last) != Some(field) {
             continue;
         }
-        let right = right.trim();
-        let mut chars = right.chars();
+        let right_trimmed = right.trim();
+        let mut chars = right_trimmed.chars();
         let quote = chars.next().filter(|ch| matches!(ch, '"' | '\''))?;
         return chars
             .as_str()
@@ -174,10 +174,10 @@ fn gem_file_list(gem: &Path) -> Result<BTreeSet<String>, RubygemsError> {
         },
     )
     .map_err(fail)?;
-    if let Some(data) = data {
+    if let Some(data_next) = data {
         let mut paths = BTreeSet::new();
         dx_archive::visit(
-            io::Cursor::new(data),
+            io::Cursor::new(data_next),
             dx_archive::Format::TarGz,
             archive::LISTING_LIMITS,
             |name, kind, _| {
@@ -298,12 +298,12 @@ fn rubygems_build_checked(
     stage_mapped(mapped, staging).map_err(RubygemsError::Stage)?;
     let gemspec = format!("{gem_name}.gemspec");
     let text = path_io::read_to_string(&staging.join(&gemspec)).map_err(RubygemsError::Io)?;
-    let version = gemspec_version(&text, gem_name, version)?;
-    let gem = gem_build(gem_program, staging, gem_name, &version)?;
+    let version_checked = gemspec_version(&text, gem_name, version)?;
+    let gem = gem_build(gem_program, staging, gem_name, &version_checked)?;
     if let Some(error) = file_list_refusal(&gem_file_list(&gem)?, mapped, &gemspec) {
         return Err(error);
     }
-    Ok((gem, version))
+    Ok((gem, version_checked))
 }
 
 fn find_gem(run: &DeployRun, ruby_rloc: &str) -> Option<PathBuf> {
@@ -371,19 +371,19 @@ pub(crate) fn rubygems_main(
         .and_then(|mapped| {
             rubygems_build_checked(&gem_program, &mapped, &staging, gem_name, version)
         });
-    let result = built.and_then(|(gem, version)| {
-        if let Some(secrets) = &secrets {
-            if let Some(error) = placeholder_refusal("rubygems_deploy", &version) {
+    let result = built.and_then(|(gem, version_next)| {
+        if let Some(secrets_next) = &secrets {
+            if let Some(error) = placeholder_refusal("rubygems_deploy", &version_next) {
                 return Err(RubygemsError::Refused(error));
             }
-            gem_push(&gem_program, &gem, secrets.get("RUBYGEMS_API_TOKEN"))
-                .map(|()| format!("rubygems_deploy: pushed {gem_name} {version}"))
+            gem_push(&gem_program, &gem, secrets_next.get("RUBYGEMS_API_TOKEN"))
+                .map(|()| format!("rubygems_deploy: pushed {gem_name} {version_next}"))
         } else {
-            let dest = run.outdir().join(format!("{gem_name}-{version}.gem"));
+            let dest = run.outdir().join(format!("{gem_name}-{version_next}.gem"));
             drop(copy_verified(&gem, &dest).map_err(RubygemsError::Copy)?);
             let build_mode = deploy_build_mode();
             Ok(format!(
-                "rubygems_deploy: staged {gem_name} {version} (build_mode: {build_mode})\n  gem: {}",
+                "rubygems_deploy: staged {gem_name} {version_next} (build_mode: {build_mode})\n  gem: {}",
                 dest.display()
             ))
         }
@@ -503,12 +503,15 @@ mod tests {
         let mut outer = dx_archive::TarWriter::new();
         outer.add_file("metadata.gz", b"x\n", 0o644).expect("outer");
         fs::write(&gem, outer.finish_tar().expect("tar")).expect("gem");
-        let error = gem_file_list(&gem).expect_err("no data archive");
+        let error_inner = gem_file_list(&gem).expect_err("no data archive");
         assert!(
-            matches!(error, RubygemsError::NoDataArchive { .. }),
-            "{error:?}"
+            matches!(error_inner, RubygemsError::NoDataArchive { .. }),
+            "{error_inner:?}"
         );
-        assert!(error.to_string().contains("has no data.tar.gz"), "{error}");
+        assert!(
+            error_inner.to_string().contains("has no data.tar.gz"),
+            "{error_inner}"
+        );
     }
 
     #[test]
@@ -611,12 +614,12 @@ mod tests {
             &bin,
             "echo \"Repushing of gem versions is not allowed $GEM_HOST_API_KEY\" >&2\nexit 1",
         );
-        let error = gem_push(&push, &gem, "s3cret").expect_err("push fails");
+        let error_next = gem_push(&push, &gem, "s3cret").expect_err("push fails");
         assert!(
-            matches!(error, RubygemsError::GemFailed { .. }),
-            "{error:?}"
+            matches!(error_next, RubygemsError::GemFailed { .. }),
+            "{error_next:?}"
         );
-        let message = error.to_string();
+        let message = error_next.to_string();
         assert!(
             message.contains("gem push failed with exit status: 1"),
             "{message}"

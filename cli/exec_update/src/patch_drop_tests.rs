@@ -124,9 +124,9 @@ fn nothing_runs_without_the_upstream_script_or_a_patched_candidate() {
     assert!(!drops.patched(&other));
     fs::remove_file(dir.path().join(patch_fix::UPSTREAM_SCRIPT)).expect("rm");
     let bumped = module_candidate("m", "1.1.0");
-    let (drops, checked) = find(&runner, dir.path(), dir.path(), &[&bumped]);
-    checked.expect("checked");
-    assert!(!drops.patched(&bumped));
+    let (drops_inner, checked_2) = find(&runner, dir.path(), dir.path(), &[&bumped]);
+    checked_2.expect("checked");
+    assert!(!drops_inner.patched(&bumped));
     assert!(runner.seen.borrow().is_empty());
 }
 
@@ -140,15 +140,18 @@ fn a_failed_check_keeps_the_patches_and_names_the_failure() {
     assert!(failure.contains("//patches:upstream"), "{failure}");
     assert!(failure.contains('3'), "{failure}");
     assert!(drops.patched(&bumped) && !drops.urgent(&bumped));
-    let runner = Released::new("[]", 0);
-    let (_, checked) = find(&runner, dir.path(), dir.path(), &[&bumped]);
-    let failure = checked.expect_err("bad output").to_string();
-    assert!(failure.contains("//patches:upstream"), "{failure}");
-    assert!(failure.contains("no map"), "{failure}");
+    let runner_next = Released::new("[]", 0);
+    let (_, checked_inner) = find(&runner_next, dir.path(), dir.path(), &[&bumped]);
+    let failure_owned = checked_inner.expect_err("bad output").to_string();
+    assert!(
+        failure_owned.contains("//patches:upstream"),
+        "{failure_owned}"
+    );
+    assert!(failure_owned.contains("no map"), "{failure_owned}");
     fs::write(dir.path().join("MODULE.bazel"), "bazel_dep(").expect("write");
-    let (drops, checked) = find(&runner, dir.path(), dir.path(), &[&bumped]);
-    assert!(checked.is_err());
-    assert!(!drops.patched(&bumped));
+    let (drops_next, checked_next) = find(&runner_next, dir.path(), dir.path(), &[&bumped]);
+    assert!(checked_next.is_err());
+    assert!(!drops_next.patched(&bumped));
 }
 
 #[test]
@@ -174,15 +177,15 @@ fn a_bumped_override_flags_the_patches_its_version_fixes() {
     let root = dir.path();
     let runner = Released::new(RELEASED, 0);
     let flagged = released_in_bumps(&runner, root, root, MODULE_TEXT).expect("checked");
-    let flagged: Vec<_> = flagged
+    let flagged_next: Vec<_> = flagged
         .iter()
         .map(|(patch, version)| (patch.path.as_str(), version.as_str()))
         .collect();
-    assert_eq!(flagged, [("patches/m/a.patch", "1.1.0")]);
+    assert_eq!(flagged_next, [("patches/m/a.patch", "1.1.0")]);
     let current = read(root, "MODULE.bazel");
     let unchanged = Released::new(RELEASED, 0);
-    let flagged = released_in_bumps(&unchanged, root, root, &current).expect("checked");
-    assert!(flagged.is_empty());
+    let flagged_checked = released_in_bumps(&unchanged, root, root, &current).expect("checked");
+    assert!(flagged_checked.is_empty());
     assert!(unchanged.seen.borrow().is_empty());
     fs::remove_file(root.join(patch_fix::UPSTREAM_SCRIPT)).expect("rm");
     assert!(

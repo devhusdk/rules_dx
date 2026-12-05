@@ -124,10 +124,10 @@ impl Github<'_> {
             ("User-Agent", "dx-opam-deploy"),
         ];
         let payload;
-        let (verb, body) = match (method, body) {
+        let (verb, body_inner) = match (method, body) {
             ("GET", _) => (dx_http::Method::Get, dx_http::Body::Empty),
-            (_, body) => {
-                payload = body.unwrap_or(serde_json::Value::Null).to_string();
+            (_, body_next) => {
+                payload = body_next.unwrap_or(serde_json::Value::Null).to_string();
                 headers.push(("Content-Type", "application/json"));
                 let verb = match method {
                     "PUT" => dx_http::Method::Put,
@@ -138,7 +138,7 @@ impl Github<'_> {
         };
         let response = self
             .client
-            .send(verb, &url, &headers, body, 1 << 20)
+            .send(verb, &url, &headers, body_inner, 1 << 20)
             .map_err(|error| OpamError::Transport {
                 message: pages_redact(&error.to_string(), self.token),
             })?;
@@ -160,8 +160,8 @@ pub(crate) fn opam_read_identity(text: &str) -> (Option<String>, Option<String>)
     let field = |key: &str| {
         text.lines().find_map(|line| {
             let value = line.strip_prefix(key)?.strip_prefix(':')?;
-            let value = value.split(" #").next().unwrap_or("").trim();
-            Some(value.trim_matches('"').to_owned())
+            let value_trimmed = value.split(" #").next().unwrap_or("").trim();
+            Some(value_trimmed.trim_matches('"').to_owned())
         })
     };
     (field("name"), field("version"))
@@ -173,15 +173,15 @@ pub(crate) fn opam_check_identity(
     version: &str,
 ) -> Result<(), OpamError> {
     let (name, declared) = opam_read_identity(text);
-    if let Some(name) = name.filter(|name| name != package) {
+    if let Some(name_inner) = name.filter(|name_next| name_next != package) {
         return Err(OpamError::PackageMismatch {
-            declared: name,
+            declared: name_inner,
             expected: package.to_owned(),
         });
     }
-    if let Some(declared) = declared.filter(|declared| declared != version) {
+    if let Some(declared_inner) = declared.filter(|declared_next| declared_next != version) {
         return Err(OpamError::VersionMismatch {
-            declared,
+            declared: declared_inner,
             expected: version.to_owned(),
         });
     }
@@ -195,22 +195,22 @@ pub(crate) fn opam_repository_path(package: &str, version: &str) -> String {
 pub(crate) fn opam_branch_name(package: &str, version: &str) -> String {
     let mut branch = String::new();
     for ch in format!("{package}.{version}").chars() {
-        let ch = if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-') {
+        let ch_next = if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-') {
             ch
         } else {
             '-'
         };
-        if ch == '.' && branch.ends_with('.') {
+        if ch_next == '.' && branch.ends_with('.') {
             continue;
         }
-        branch.push(ch);
+        branch.push(ch_next);
     }
     let trimmed = branch.trim_matches(|ch| ch == '.' || ch == '-');
-    let mut branch = trimmed.to_owned();
-    if branch.ends_with(".lock") {
-        branch.push_str("-release");
+    let mut branch_owned = trimmed.to_owned();
+    if branch_owned.ends_with(".lock") {
+        branch_owned.push_str("-release");
     }
-    branch
+    branch_owned
 }
 
 fn opam_lint(opam: &Path, file: &Path, home: &Path) -> bool {

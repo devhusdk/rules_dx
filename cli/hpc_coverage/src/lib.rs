@@ -1,10 +1,5 @@
 //! Crate root.
 
-use dx_error::stdio;
-use std::env;
-use std::ffi::OsString;
-use std::process;
-use std::process::ExitCode;
 #![deny(
     clippy::indexing_slicing,
     clippy::print_stderr,
@@ -15,6 +10,12 @@ use std::process::ExitCode;
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
+
+use dx_error::stdio;
+use std::env;
+use std::ffi::OsString;
+use std::process;
+use std::process::ExitCode;
 
 mod run;
 #[cfg(test)]

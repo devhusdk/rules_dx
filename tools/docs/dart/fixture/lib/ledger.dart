@@ -10,11 +10,11 @@ class Ledger {
   int balance = 0;
 
   /// Adds [amount] to the balance and returns the new balance.
-  int add(final int amount) => balance += amount;
+  int add(int amount) => balance += amount;
 }
 
 /// Formats [amount] for display.
-String format(final int amount) => '$amount';
+String format(int amount) => '$amount';
 
 /// The largest amount one entry may hold.
 const int maxAmount = 1000000;

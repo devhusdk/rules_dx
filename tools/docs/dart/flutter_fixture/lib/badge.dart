@@ -9,5 +9,7 @@ class CountBadge extends StatelessWidget {
   final int count;
 
   @override
-  Widget build(final BuildContext context) => Text('$count');
+  Widget build(BuildContext context) {
+    return Text('$count');
+  }
 }

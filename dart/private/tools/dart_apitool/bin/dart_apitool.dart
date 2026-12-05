@@ -6,7 +6,7 @@ import 'package:colorize_lumberdash/colorize_lumberdash.dart';
 import 'package:dart_apitool/api_tool_cli.dart';
 import 'package:lumberdash/lumberdash.dart';
 
-Future<void> main(final List<String> arguments) async {
+void main(List<String> arguments) async {
   putLumberdashToWork(withClients: [ColorizeLumberdash()]);
   final runner =
       CommandRunner<int>('dart-apitool', '''

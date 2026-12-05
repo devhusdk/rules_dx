@@ -100,6 +100,19 @@ impl Call {
         }
     }
 
+    /// The repo a `bazel_dep` call binds: its `name` when `repo_name` is
+    /// absent, the `repo_name` literal when it is a string, and `None` when
+    /// `repo_name` is `None` or not a literal.
+    #[must_use]
+    #[inline]
+    pub fn dep_repo_name(&self) -> Option<&str> {
+        match self.arg("repo_name") {
+            None => self.str("name"),
+            Some(&Value::Str(ref literal)) => Some(&literal.value),
+            Some(_) => None,
+        }
+    }
+
     /// The `str_list` function.
     #[must_use]
     #[inline]

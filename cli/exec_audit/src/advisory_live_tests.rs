@@ -113,6 +113,7 @@ fn yanked_versions_are_fetched_per_missing_package() {
         (hits[0].id.as_str(), hits[0].set.as_str()),
         ("YANKED-1.0.100", "cargo")
     );
+    assert_eq!(hits[0].package, "serde");
     let cached =
         fs::read_to_string(workspace.join(format!(".dx/local/advisory/{TODAY}/cargo-yanked.json")))
             .expect("cached");

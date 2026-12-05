@@ -1434,7 +1434,7 @@ fn no_pattern(rel: &str, call: &Call) -> DxError {
 
 fn dep_repos(file: &ModuleFile) -> impl Iterator<Item = String> + '_ {
     file.calls_named("bazel_dep")
-        .filter_map(|call| call.str("repo_name").or_else(|| call.str("name")))
+        .filter_map(Call::dep_repo_name)
         .map(str::to_owned)
 }
 
@@ -3011,13 +3011,13 @@ override_repo(other, tool = \"overridden\")\n";
         write(
             root,
             "MODULE.bazel",
-            "module(name = \"demo\")\nbazel_dep(name = \"protobuf\", version = \"1\")\nbazel_dep(name = \"other_dep\", version = \"1\", repo_name = \"renamed\")\nregister_toolchains(\"//tc:all\")\n",
+            "module(name = \"demo\")\nbazel_dep(name = \"protobuf\", version = \"1\")\nbazel_dep(name = \"other_dep\", version = \"1\", repo_name = \"renamed\")\nbazel_dep(name = \"none_dep\", version = \"1\", repo_name = None)\nbazel_dep(name = \"computed_dep\", version = \"1\", repo_name = COMPUTED)\nregister_toolchains(\"//tc:all\")\n",
         )
         .unwrap();
         write(
             root,
             "tc/BUILD.bazel",
-            "toolchain(\n    name = \"p\",\n    toolchain = \"@protobuf//:p\",\n)\ntoolchain(\n    name = \"r\",\n    toolchain = \"@renamed//:r\",\n)\ntoolchain(\n    name = \"h\",\n    toolchain = \"@hub//:h\",\n)\n",
+            "toolchain(\n    name = \"p\",\n    toolchain = \"@protobuf//:p\",\n)\ntoolchain(\n    name = \"r\",\n    toolchain = \"@renamed//:r\",\n)\ntoolchain(\n    name = \"h\",\n    toolchain = \"@hub//:h\",\n)\ntoolchain(\n    name = \"n\",\n    toolchain = \"@none_dep//:n\",\n)\ntoolchain(\n    name = \"c\",\n    toolchain = \"@computed_dep//:c\",\n)\ntoolchain(\n    name = \"m\",\n    toolchain = \"@other_dep//:m\",\n)\n",
         )
         .unwrap();
         write(
@@ -3034,6 +3034,21 @@ override_repo(other, tool = \"overridden\")\n";
         .unwrap();
         write(root, "q/aspect.bzl", "A = 1\n").unwrap();
         write(root, "q/other.bzl", "O = 1\n").unwrap();
+        for (dir, repo) in [("n", "none_dep"), ("c", "computed_dep"), ("o", "other_dep")] {
+            write(
+                root,
+                &format!("{dir}/repos.bzl"),
+                &format!("HUB = \"{repo}\"\nTEXT = str(Label(\":tool.bzl\"))\n"),
+            )
+            .unwrap();
+            write(root, &format!("{dir}/tool.bzl"), "T = 1\n").unwrap();
+            write(
+                root,
+                &format!("{dir}/BUILD.bazel"),
+                "load(\":repos.bzl\", \"HUB\")\n",
+            )
+            .unwrap();
+        }
         write(
             root,
             "q/user/BUILD.bazel",
@@ -3049,9 +3064,23 @@ override_repo(other, tool = \"overridden\")\n";
         write(root, "m/tool.bzl", "T = 1\n").unwrap();
         write(root, "m/BUILD.bazel", "load(\":repos.bzl\", \"HUB\")\n").unwrap();
         assert_eq!(
-            impact(root, &["m/tool.bzl", "q/aspect.bzl", "q/other.bzl"], &[]),
+            impact(
+                root,
+                &[
+                    "c/tool.bzl",
+                    "m/tool.bzl",
+                    "n/tool.bzl",
+                    "o/tool.bzl",
+                    "q/aspect.bzl",
+                    "q/other.bzl",
+                ],
+                &[]
+            ),
             [
+                global("c/tool.bzl", "toolchain input"),
                 global("m/tool.bzl", "toolchain input"),
+                global("n/tool.bzl", "toolchain input"),
+                global("o/tool.bzl", "toolchain input"),
                 packages("q/aspect.bzl", &["//q/user:all"]),
                 packages("q/other.bzl", &["//q/user:all"]),
             ]

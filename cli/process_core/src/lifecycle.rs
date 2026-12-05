@@ -8,7 +8,7 @@ mod unix_backend;
 
 #[cfg(windows)]
 #[path = "lifecycle_windows.rs"]
-mod windows_backend;
+pub(crate) mod windows_backend;
 
 #[cfg(unix)]
 use terminal::{TerminalJob, allow_background_tty_writes};
@@ -16,8 +16,6 @@ use terminal::{TerminalJob, allow_background_tty_writes};
 use unix_backend as backend;
 #[cfg(windows)]
 use windows_backend as backend;
-#[cfg(all(test, windows))]
-pub(crate) use windows_backend::RecordStop;
 #[cfg(windows)]
 use windows_backend::{TerminalJob, allow_background_tty_writes};
 

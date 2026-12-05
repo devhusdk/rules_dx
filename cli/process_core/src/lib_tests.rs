@@ -120,7 +120,7 @@ fn a_recorded_stop_signal_is_reported_with_its_exit_code() {
     assert_eq!(interrupted(), None);
     #[cfg(windows)]
     {
-        use crate::lifecycle::RecordStop;
+        use crate::lifecycle::windows_backend::RecordStop;
         use dx_os_sys::console::{CtrlEvent, CtrlHandler};
         assert!(!RecordStop::handle(CtrlEvent::Close));
         assert_eq!(interrupted(), None);

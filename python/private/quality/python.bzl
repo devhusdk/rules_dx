@@ -9,7 +9,6 @@ TOOLS = {
         "engine": "split",
         "kind": "executable",
         "resources": "medium",
-        "runfiles_env": True,
         "shard": "py",
     },
     "ruff": {

@@ -485,7 +485,7 @@ fn biome_format_check_and_fix_share_config() {
 
 #[test]
 fn eslint_check_and_fix_share_config() {
-    let launch = ResolvedTool::javascript("eslint", Path::new(BIN));
+    let launch = ResolvedTool::direct("eslint", Path::new(BIN));
     let file = Path::new("/scratch/src/a.js");
     let config = Path::new("/scratch/cfg/eslint.config.js");
     let check = eslint_check(&launch, &[file], config).expect("resolves");
@@ -506,7 +506,7 @@ fn eslint_check_and_fix_share_config() {
 
 #[test]
 fn eslint_without_a_program_fails_before_any_spawn() {
-    let launch = ResolvedTool::javascript("eslint", Path::new(""));
+    let launch = ResolvedTool::direct("eslint", Path::new(""));
     let error = eslint_check(&launch, &[], Path::new("/scratch/cfg/eslint.config.js"))
         .expect_err("no program");
     assert_eq!(
@@ -519,7 +519,7 @@ fn eslint_without_a_program_fails_before_any_spawn() {
 
 #[test]
 fn prettier_check_and_fix_are_hermetic() {
-    let launch = ResolvedTool::javascript("prettier", Path::new(BIN));
+    let launch = ResolvedTool::direct("prettier", Path::new(BIN));
     let file = Path::new("/scratch/src/a.js");
     let check = prettier_check(&launch, &[file], None).expect("resolves");
     assert_argv(&check, &["--no-editorconfig", "--check"], &[]);
@@ -531,7 +531,7 @@ fn prettier_check_and_fix_are_hermetic() {
 
 #[test]
 fn prettier_bound_config_is_one_dx_private_flag() {
-    let launch = ResolvedTool::javascript("prettier", Path::new(BIN));
+    let launch = ResolvedTool::direct("prettier", Path::new(BIN));
     let file = Path::new("/scratch/src/a.js");
     let cfg = Path::new("/scratch/cfg/.prettierrc.json");
     let check = prettier_check(&launch, &[file], Some(cfg)).expect("resolves");
@@ -566,7 +566,7 @@ fn prettier_bound_config_is_one_dx_private_flag() {
 
 #[test]
 fn remark_check_and_fix_pass_settings_only_when_bound() {
-    let launch = ResolvedTool::javascript("remark", Path::new(BIN));
+    let launch = ResolvedTool::direct("remark", Path::new(BIN));
     let file = Path::new("/scratch/docs/a.mdx");
     let check = remark_check(&launch, &[file], None).expect("resolves");
     assert_argv(&check, &["--check"], &[]);
@@ -578,7 +578,7 @@ fn remark_check_and_fix_pass_settings_only_when_bound() {
         &["--write"],
         &[("--settings", "/scratch/remark.json")],
     );
-    let blank = ResolvedTool::javascript("remark", Path::new(""));
+    let blank = ResolvedTool::direct("remark", Path::new(""));
     assert_eq!(
         remark_check(&blank, &[file], None),
         Err(LaunchError::MissingProgram {
@@ -1725,7 +1725,7 @@ fn sqlfluff_format_invocations_share_the_bound_config_and_flags() {
 #[test]
 fn graphql_typecheck_flags_the_validation_mode() {
     let query = Path::new("/scratch/api/query.graphql");
-    let launch = ResolvedTool::javascript("graphql_eslint", Path::new(BIN));
+    let launch = ResolvedTool::direct("graphql_eslint", Path::new(BIN));
     let check = graphql_typecheck(
         &launch,
         &[query],
@@ -1746,7 +1746,7 @@ fn graphql_typecheck_flags_the_validation_mode() {
 #[test]
 fn graphql_eslint_check_passes_config_root_and_files_after_a_separator() {
     let query = Path::new("/scratch/api/query.graphql");
-    let launch = ResolvedTool::javascript("graphql_eslint", Path::new(BIN));
+    let launch = ResolvedTool::direct("graphql_eslint", Path::new(BIN));
     let check = graphql_eslint_check(
         &launch,
         &[query],
@@ -1763,7 +1763,7 @@ fn graphql_eslint_check_passes_config_root_and_files_after_a_separator() {
         ],
     );
     assert_order(&check, &["--", "/scratch/api/query.graphql"]);
-    let blank = ResolvedTool::javascript("graphql_eslint", Path::new(""));
+    let blank = ResolvedTool::direct("graphql_eslint", Path::new(""));
     assert_eq!(
         graphql_eslint_check(
             &blank,
@@ -1780,7 +1780,7 @@ fn graphql_eslint_check_passes_config_root_and_files_after_a_separator() {
 #[test]
 fn redocly_check_lints_one_root_with_a_json_report_and_strict_config() {
     let root = Path::new("/scratch/api/openapi.yaml");
-    let launch = ResolvedTool::javascript("redocly", Path::new(BIN));
+    let launch = ResolvedTool::direct("redocly", Path::new(BIN));
     let check = redocly_check(&launch, root, Path::new("/scratch/redocly.yaml")).expect("resolves");
     assert_argv(
         &check,
@@ -1792,7 +1792,7 @@ fn redocly_check_lints_one_root_with_a_json_report_and_strict_config() {
         ],
         &[("--config", "/scratch/redocly.yaml")],
     );
-    let blank = ResolvedTool::javascript("redocly", Path::new(""));
+    let blank = ResolvedTool::direct("redocly", Path::new(""));
     assert_eq!(
         redocly_check(&blank, root, Path::new("/scratch/redocly.yaml")),
         Err(LaunchError::MissingProgram {
@@ -1804,7 +1804,7 @@ fn redocly_check_lints_one_root_with_a_json_report_and_strict_config() {
 #[test]
 fn file_family_lint_checks_are_check_only() {
     let css = Path::new("/scratch/style.css");
-    let launch = ResolvedTool::javascript("stylelint", Path::new(BIN));
+    let launch = ResolvedTool::direct("stylelint", Path::new(BIN));
     let check =
         stylelint_check(&launch, &[css], Path::new("/scratch/stylelint.json")).expect("resolves");
     assert_argv(
@@ -1815,7 +1815,7 @@ fn file_family_lint_checks_are_check_only() {
             ("--config", "/scratch/stylelint.json"),
         ],
     );
-    let blank = ResolvedTool::javascript("stylelint", Path::new(""));
+    let blank = ResolvedTool::direct("stylelint", Path::new(""));
     assert_eq!(
         stylelint_check(&blank, &[css], Path::new("/scratch/stylelint.json")),
         Err(LaunchError::MissingProgram {
@@ -1823,7 +1823,7 @@ fn file_family_lint_checks_are_check_only() {
         })
     );
     let feature = Path::new("/scratch/a.feature");
-    let launch = ResolvedTool::javascript("gplint", Path::new(BIN));
+    let launch = ResolvedTool::direct("gplint", Path::new(BIN));
     let check =
         gplint_check(&launch, &[feature], Path::new("/scratch/.gplintrc")).expect("resolves");
     assert_argv(

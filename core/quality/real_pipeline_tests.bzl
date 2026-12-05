@@ -825,12 +825,12 @@ def real_pipeline_unit_tests(name):
             expect_equal(
                 "extra stays on executable tools",
                 real_tool_table_shape_error({"biome": _FILE_TOOL | {"extra": "files"}}),
-                "real aspects: table tool 'biome' sets extra, run_tool or runfiles_env outside the executable kind",
+                "real aspects: table tool 'biome' sets extra or run_tool outside the executable kind",
             ),
             expect_equal(
                 "run_tool stays on executable tools",
                 real_tool_table_shape_error({"biome": _FILE_TOOL | {"run_tool": False}}),
-                "real aspects: table tool 'biome' sets extra, run_tool or runfiles_env outside the executable kind",
+                "real aspects: table tool 'biome' sets extra or run_tool outside the executable kind",
             ),
             expect_equal(
                 "an unknown extra is rejected",

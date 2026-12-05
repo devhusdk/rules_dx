@@ -32,9 +32,9 @@ TOOLS = {
     "docstrfmt": {
         "attr": attr.label(default = "//config:tool_docstrfmt", cfg = "exec", executable = True),
         "capabilities": ["format"],
+        "engine": "split",
         "kind": "executable",
         "resources": "light",
-        "runfiles_env": True,
         "shard": "docstrfmt",
     },
     "lychee": {

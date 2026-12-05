@@ -1,7 +1,7 @@
 use super::real_fix::{FixFiles, split_fix};
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, cleaned, commands, exec,
-    execution, fresh_scratch, launcher_env, reads_own_manifest, staging, tool_env,
+    execution, fresh_scratch, launcher_env, staging, tool_env,
 };
 use alloc::collections::{BTreeSet, VecDeque};
 use quality_exec::schema::{Command, FILE_DIRS, FILES, Fix, Run, SCRATCH, Stage};
@@ -46,7 +46,6 @@ struct Planned<'plan> {
     capability: &'plan str,
     check: &'plan SplitCheck,
     known: &'plan BTreeSet<String>,
-    runfiles: bool,
     tool: &'plan RealTool,
 }
 
@@ -269,6 +268,7 @@ fn planned_command(
     command.argv_limit = argv_limit;
     command.cwd.clone_from(&invocation.cwd_rel);
     command.env = env;
+    command.runfiles = tool_env::runfiles(tool_id);
     command.inherit = exec::WINDOWS_AMBIENT_KEYS
         .iter()
         .map(|&key| key.to_owned())
@@ -289,12 +289,7 @@ pub(crate) fn split_stage(
 ) -> Result<Stage, RunnerError> {
     let tool = backend.tool(tool_id)?;
     let check = split_check(tool_id, capability)?;
-    let runfiles = reads_own_manifest(tool_id);
-    let spawns = spawns_check(check, tool);
-    if spawns
-        && (!tool.search_paths.is_empty()
-            || (!runfiles && !launcher_env(tool_id, &tool.binary).is_empty()))
-    {
+    if spawns_check(check, tool) && !tool.search_paths.is_empty() {
         return Err(execution(tool_id, format!("{tool_id} has no split plan")));
     }
     let scratch = fresh_scratch(&backend.scratch_parent, tool_id)?;
@@ -302,7 +297,6 @@ pub(crate) fn split_stage(
         capability,
         check,
         known,
-        runfiles,
         tool,
     };
     let built = split_stage_in(backend, &scratch, &planned, files, tool_files);
@@ -321,7 +315,6 @@ fn split_stage_in(
         capability,
         check,
         known,
-        runfiles,
         tool,
     } = *planned;
     let tool_id = check.id;
@@ -359,7 +352,6 @@ fn split_stage_in(
             fix.cell_sources = fixer.cell_sources;
             fix.outputs_only = fixer.outputs_only;
             fix.command = planned_command(tool_id, tool, &fixer.invocation, root)?;
-            fix.command.runfiles = runfiles;
             placeholders = fixer.placeholders;
             Some(fix)
         }
@@ -379,11 +371,7 @@ fn split_stage_in(
         (false, commands::ArgTransport::Batched | commands::ArgTransport::Single, _) => None,
     };
     stage.check = match invocation {
-        Some(found) => {
-            let mut command = planned_command(tool_id, tool, &found, root)?;
-            command.runfiles = runfiles;
-            Some(command)
-        }
+        Some(found) => Some(planned_command(tool_id, tool, &found, root)?),
         None => None,
     };
     stage.files = files;

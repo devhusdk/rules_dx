@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 
 use quality_adapter::commands::{self, Invocation};
 use quality_adapter::exec::{self, ChildOutput, MirrorFile, Scratch};
-use quality_adapter::launch;
 use quality_exec::launcher;
 use quality_exec::schema::Run;
 
@@ -144,42 +143,17 @@ fn absolute_argv(argv: &[OsString]) -> Vec<OsString> {
     out
 }
 
-fn own_runfiles_env(binary: &Path) -> Vec<(OsString, OsString)> {
+fn resolves_launcher(tool_id: &str) -> bool {
+    tool_id == "psscriptanalyzer"
+}
+
+fn launcher_env(tool_id: &str, binary: &Path) -> Vec<(OsString, OsString)> {
     let path = if binary.is_absolute() {
         binary.to_owned()
     } else {
         std::env::current_dir().unwrap_or_default().join(binary)
     };
-    launcher::own_runfiles_env(&path)
-}
-
-const ALWAYS_OWN_MANIFEST: &[&str] = &["pydoclint", "rst2html"];
-
-fn resolves_launcher(tool_id: &str) -> bool {
-    tool_id == "psscriptanalyzer"
-}
-
-fn reads_own_manifest(tool_id: &str) -> bool {
-    ALWAYS_OWN_MANIFEST.contains(&tool_id)
-}
-
-fn javascript_manifest(binary: &Path) -> Option<(OsString, OsString)> {
-    dx_path::manifest_beside(binary).map(|manifest| {
-        (
-            OsString::from("RUNFILES_MANIFEST_FILE"),
-            manifest.into_os_string(),
-        )
-    })
-}
-
-fn launcher_env(tool_id: &str, binary: &Path) -> Vec<(OsString, OsString)> {
-    if reads_own_manifest(tool_id) {
-        return own_runfiles_env(binary);
-    }
-    if launch::policy_for(tool_id) == launch::RunfilesPolicy::OwnManifest {
-        return javascript_manifest(binary).into_iter().collect();
-    }
-    Vec::new()
+    launcher::runfiles_env(tool_env::runfiles(tool_id), &path)
 }
 
 const UNIX_WRAPPER_SHEBANG: &str = "#!/bin/sh\n";
@@ -695,11 +669,10 @@ mod real_weeder;
 #[cfg(test)]
 mod tests {
     use super::{
-        ALWAYS_OWN_MANIFEST, REAL_TOOLS, absolute_argv, javascript_manifest, launcher_env,
-        own_runfiles_env, parsed, reads_own_manifest, resolves_launcher, spawn_argv,
+        REAL_TOOLS, absolute_argv, launcher_env, parsed, resolves_launcher, spawn_argv, tool_env,
     };
     use crate::RunnerError;
-    use quality_adapter::launch::{RunfilesPolicy, policy_for};
+    use quality_exec::schema::Runfiles;
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 
@@ -827,7 +800,7 @@ mod tests {
     fn the_manifest_sits_beside_the_binary() {
         let scratch = dx_test_scratch::scratch("real-out").unwrap();
         let binary = out(&scratch).join("bin").join("pydoclint");
-        let env = own_runfiles_env(&binary);
+        let env = launcher_env("pydoclint", &binary);
         assert_eq!(
             env,
             vec![(
@@ -842,7 +815,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("real-out").unwrap();
         for name in ["prettier_/prettier.bat", "prettier.exe"] {
             let binary = out(&scratch).join("bin").join(name);
-            let env = own_runfiles_env(&binary);
+            let env = launcher_env("pydoclint", &binary);
             assert_eq!(
                 env,
                 vec![(
@@ -890,7 +863,7 @@ mod tests {
         let named = format!("{}.runfiles_manifest", bare.display());
         std::fs::write(&named, "").expect("wrote manifest");
         assert_eq!(
-            own_runfiles_env(&dir.path().join("prettier.bat")),
+            launcher_env("prettier", &dir.path().join("prettier.bat")),
             vec![(
                 OsString::from("RUNFILES_MANIFEST_FILE"),
                 OsString::from(named)
@@ -899,10 +872,20 @@ mod tests {
     }
 
     #[test]
-    fn python_tools_read_their_own_manifest_everywhere() {
-        {
-            let tool_id = "pydoclint";
-            assert!(reads_own_manifest(tool_id), "{tool_id}");
+    fn python_tools_read_their_own_runfiles_everywhere() {
+        for tool_id in [
+            "ansible_lint",
+            "cfn_lint",
+            "cmakelint",
+            "djlint",
+            "docstrfmt",
+            "mbake",
+            "pydoclint",
+            "rst2html",
+            "sqlfluff",
+            "yamllint",
+        ] {
+            assert_eq!(tool_env::runfiles(tool_id), Runfiles::Own, "{tool_id}");
         }
     }
 
@@ -1025,8 +1008,9 @@ mod tests {
     }
 
     #[test]
-    fn javascript_tools_resolve_to_their_own_manifest() {
+    fn javascript_tools_take_a_manifest_only_when_present() {
         for tool_id in [
+            "asciidoctor",
             "eslint",
             "gplint",
             "graphql_eslint",
@@ -1036,8 +1020,8 @@ mod tests {
             "stylelint",
         ] {
             assert_eq!(
-                policy_for(tool_id),
-                RunfilesPolicy::OwnManifest,
+                tool_env::runfiles(tool_id),
+                Runfiles::OwnIfPresent,
                 "{tool_id}"
             );
         }
@@ -1047,41 +1031,27 @@ mod tests {
     fn a_javascript_manifest_is_taken_only_when_it_exists() {
         let dir = tempfile::TempDir::new().expect("tempdir");
         let binary = dir.path().join("prettier");
-        assert_eq!(javascript_manifest(&binary), None);
+        std::fs::create_dir_all(dir.path().join("prettier.runfiles")).expect("runfiles tree");
+        assert_eq!(launcher_env("prettier", &binary), Vec::new());
         let named = dir.path().join("prettier.runfiles_manifest");
         std::fs::write(&named, "").expect("wrote manifest");
         assert_eq!(
-            javascript_manifest(&binary),
-            Some((
+            launcher_env("prettier", &binary),
+            vec![(
                 OsString::from("RUNFILES_MANIFEST_FILE"),
                 named.into_os_string()
-            ))
+            )]
         );
     }
 
     #[test]
-    fn one_tool_has_one_reason_to_read_its_manifest() {
-        for tool_id in ALWAYS_OWN_MANIFEST {
-            assert_eq!(policy_for(tool_id), RunfilesPolicy::Inherit, "{tool_id}");
-        }
-        for tool_id in [
-            "eslint",
-            "gplint",
-            "graphql_eslint",
-            "prettier",
-            "redocly",
-            "remark",
-            "stylelint",
-        ] {
-            assert!(!reads_own_manifest(tool_id), "{tool_id}");
-        }
-    }
-
-    #[test]
     fn a_tool_that_finds_its_own_tree_is_left_alone() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let binary = dir.path().join("biome");
+        std::fs::write(dir.path().join("biome.runfiles_manifest"), "").expect("wrote manifest");
         for tool_id in ["buildifier", "biome"] {
-            assert!(!reads_own_manifest(tool_id));
-            assert_eq!(policy_for(tool_id), RunfilesPolicy::Inherit);
+            assert_eq!(tool_env::runfiles(tool_id), Runfiles::None, "{tool_id}");
+            assert_eq!(launcher_env(tool_id, &binary), Vec::new(), "{tool_id}");
         }
     }
 

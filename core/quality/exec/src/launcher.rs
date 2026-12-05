@@ -1,5 +1,6 @@
 //! Finds the runfiles a launched program reads beside itself.
 
+use crate::schema::Runfiles;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -34,19 +35,33 @@ fn tree_beside(program: &Path) -> Option<PathBuf> {
         .find(|candidate| candidate.is_dir())
 }
 
-/// The environment that points an absolute `program` at its own runfiles: the tree beside it when there is no manifest, else the manifest.
-#[inline]
-#[must_use]
-pub fn own_runfiles_env(program: &Path) -> Vec<(OsString, OsString)> {
-    if manifest_beside(program).is_none()
-        && let Some(tree) = tree_beside(program)
-    {
-        return vec![(OsString::from("RUNFILES_DIR"), tree.into_os_string())];
-    }
-    let manifest =
-        manifest_beside(program).unwrap_or_else(|| with_suffix(program, ".runfiles_manifest"));
-    vec![(
+fn manifest_env(manifest: PathBuf) -> (OsString, OsString) {
+    (
         OsString::from("RUNFILES_MANIFEST_FILE"),
         manifest.into_os_string(),
-    )]
+    )
+}
+
+/// The environment that points an absolute `program` at the runfiles `mode` names, the same on every host.
+///
+/// A manifest beside the program wins over a tree, so a manifest-only Windows layout reads its manifest in either mode.
+#[inline]
+#[must_use]
+pub fn runfiles_env(mode: Runfiles, program: &Path) -> Vec<(OsString, OsString)> {
+    let found = match mode {
+        Runfiles::None => None,
+        Runfiles::OwnIfPresent => manifest_beside(program).map(manifest_env),
+        Runfiles::Own => Some(
+            manifest_beside(program).map_or_else(
+                || {
+                    tree_beside(program).map_or_else(
+                        || manifest_env(with_suffix(program, ".runfiles_manifest")),
+                        |tree| (OsString::from("RUNFILES_DIR"), tree.into_os_string()),
+                    )
+                },
+                manifest_env,
+            ),
+        ),
+    };
+    found.into_iter().collect()
 }

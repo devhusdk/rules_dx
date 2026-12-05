@@ -110,8 +110,6 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
             binaries[tool] = ftr.executable
             run_tools.append((tool, ftr))
         pairs = [real_request_tool_env(pair[0], pair[1]) for pair in spec.get("env", [])]
-        if spec.get("runfiles_env", False):
-            pairs.append(real_request_tool_env("RUNFILES_DIR", ctx.executable._runner.path + ".runfiles"))
         if len(pairs) > 0:
             env[tool] = pairs
     return struct(binaries = binaries, extra = extra, run_tools = run_tools, env = env)
@@ -143,8 +141,8 @@ def real_tool_table_shape_error(table):
             return prefix + "sets target_tool outside the setting kind"
         if spec.get("target_tool", False) and tool not in _TARGET_TOOL_OWNERS:
             return prefix + "has no wrapper owner in _TARGET_TOOL_OWNERS"
-        if kind != "executable" and ("extra" in spec or "run_tool" in spec or "runfiles_env" in spec):
-            return prefix + "sets extra, run_tool or runfiles_env outside the executable kind"
+        if kind != "executable" and ("extra" in spec or "run_tool" in spec):
+            return prefix + "sets extra or run_tool outside the executable kind"
         if spec.get("extra", "files") not in ["files", "runfiles"]:
             return prefix + "names unknown extra '" + str(spec.get("extra")) + "'"
         if (kind == "toolchain") != ("toolchain_file" in spec) or spec.get("toolchain_file", "rustc") not in _REAL_TOOLCHAIN_FILES:

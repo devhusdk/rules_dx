@@ -1,6 +1,6 @@
 use quality_adapter::commands;
 use quality_adapter::json_schema::{self, Filetype, declared_schema};
-use quality_adapter::launch::ResolvedTool;
+use quality_adapter::launch::{LaunchError, ResolvedTool};
 use quality_adapter::parsers::biome::{parse_biome_format, parse_biome_lint};
 use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::djlint::{djlint_ran, parse_djlint, parse_djlint_format};
@@ -17,10 +17,10 @@ use quality_adapter::parsers::tombi::parse_tombi;
 use quality_adapter::parsers::vale::parse_vale;
 
 use super::check::{CheckCall, ToolDef};
-use super::split::SplitCheck;
+use super::split::{CheckInput, SplitCheck};
 use super::{
-    Path, PathBuf, RealBackend, RealTool, RunnerError, TOMBI_REPORT_REL, execution, missing_base,
-    parsed, reanchor,
+    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, TOMBI_REPORT_REL, execution,
+    missing_base, parsed, reanchor,
 };
 use core::slice;
 use std::fs;
@@ -365,7 +365,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .collect();
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let config = call.config;
-            let launch = ResolvedTool::javascript(tool_id, &tool.binary);
+            let launch = ResolvedTool::direct(tool_id, &tool.binary);
             let invocation = match config {
                 Some(cfg) => commands::eslint_check(&launch, &refs, cfg)
                     .map_err(|err| execution(tool_id, err.to_string()))?,
@@ -385,7 +385,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
             let config = call.config;
-            let launch = ResolvedTool::javascript(tool_id, &tool.binary);
+            let launch = ResolvedTool::direct(tool_id, &tool.binary);
             let Some(cfg) = config else {
                 return Err(missing_base(tool_id));
             };
@@ -449,7 +449,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .collect();
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let config = call.config;
-            let launch = ResolvedTool::javascript(tool_id, &tool.binary);
+            let launch = ResolvedTool::direct(tool_id, &tool.binary);
             let Some(cfg) = config else {
                 return Err(missing_base(tool_id));
             };
@@ -481,7 +481,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .collect();
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let config = call.config;
-            let launch = ResolvedTool::javascript(tool_id, &tool.binary);
+            let launch = ResolvedTool::direct(tool_id, &tool.binary);
             let Some(cfg) = config else {
                 return Err(missing_base(tool_id));
             };
@@ -517,7 +517,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .map(|(_, absolute)| absolute.as_path())
                 .collect();
             let config = call.config;
-            let launch = ResolvedTool::javascript(tool_id, &tool.binary);
+            let launch = ResolvedTool::direct(tool_id, &tool.binary);
             let invocation = commands::prettier_check(&launch, &refs, config)
                 .map_err(|err| execution(tool_id, err.to_string()))?;
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
@@ -559,7 +559,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .collect();
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let config = call.config;
-            let launch = ResolvedTool::javascript(tool_id, &tool.binary);
+            let launch = ResolvedTool::direct(tool_id, &tool.binary);
             let invocation = commands::remark_check(&launch, &refs, config)
                 .map_err(|err| execution(tool_id, err.to_string()))?;
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
@@ -609,7 +609,100 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
 ];
 
+fn launched(
+    tool_id: &str,
+    input: &CheckInput<'_>,
+    build: impl FnOnce(&ResolvedTool) -> Result<Invocation, LaunchError>,
+) -> Result<Invocation, RunnerError> {
+    build(&ResolvedTool::direct(tool_id, &input.tool.binary))
+        .map_err(|err| execution(tool_id, err.to_string()))
+}
+
+fn bound_config<'input>(
+    tool_id: &str,
+    input: &CheckInput<'input>,
+) -> Result<&'input Path, RunnerError> {
+    input.config.ok_or_else(|| missing_base(tool_id))
+}
+
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: true,
+        id: "djlint",
+        invocation: Some(|input| {
+            let build = if input.capability == "format" {
+                commands::djlint_format_check
+            } else {
+                commands::djlint_check
+            };
+            Ok(build(&input.tool.binary, input.refs, input.config))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "eslint",
+        invocation: Some(|input| {
+            let config = bound_config("eslint", input)?;
+            launched("eslint", input, |launch| {
+                commands::eslint_check(launch, input.refs, config)
+            })
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "gplint",
+        invocation: Some(|input| {
+            let config = bound_config("gplint", input)?;
+            launched("gplint", input, |launch| {
+                commands::gplint_check(launch, input.refs, config)
+            })
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "graphql_eslint",
+        invocation: Some(|input| {
+            let config = bound_config("graphql_eslint", input)?;
+            launched("graphql_eslint", input, |launch| {
+                commands::graphql_eslint_check(launch, input.refs, config, input.scratch_root)
+            })
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "prettier",
+        invocation: Some(|input| {
+            launched("prettier", input, |launch| {
+                commands::prettier_check(launch, input.refs, input.config)
+            })
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "remark",
+        invocation: Some(|input| {
+            launched("remark", input, |launch| {
+                commands::remark_check(launch, input.refs, input.config)
+            })
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "stylelint",
+        invocation: Some(|input| {
+            let config = bound_config("stylelint", input)?;
+            launched("stylelint", input, |launch| {
+                commands::stylelint_check(launch, input.refs, config)
+            })
+        }),
+        per_file_on_failure: |_| false,
+    },
     SplitCheck {
         each_file: false,
         id: "taplo",

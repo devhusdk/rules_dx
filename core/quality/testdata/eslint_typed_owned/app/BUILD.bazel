@@ -37,6 +37,7 @@ copy_file(
     for name in [
         "astro",
         "mdx",
+        "react",
         "svelte",
         "vue",
     ]
@@ -50,6 +51,7 @@ eslint_config(
         ":eslint_frameworks",
         ":eslint_frameworks_astro",
         ":eslint_frameworks_mdx",
+        ":eslint_frameworks_react",
         ":eslint_frameworks_svelte",
         ":eslint_frameworks_vue",
         ":eslint_profile",

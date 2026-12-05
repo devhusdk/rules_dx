@@ -1,66 +1,30 @@
 use super::*;
 use alloc::collections::BTreeSet;
-use quality_exec::expanded;
 use quality_exec::schema::{Command, FILES, SCRATCH};
+use quality_exec::{expanded, launcher};
 use std::sync::{Mutex, PoisonError};
 
 type Spawned = (Vec<OsString>, PathBuf, Vec<(OsString, OsString)>);
 
 static SPAWNED: Mutex<Vec<Spawned>> = Mutex::new(Vec::new());
 
-fn recorded(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
+static CLEAN_RUN: Mutex<CleanRun> = Mutex::new(nothing);
+
+fn recorded(argv: &[OsString], cwd: &Path, env: &[(OsString, OsString)]) -> io::Result<ChildOutput> {
+    let (stdout, stderr) = (*CLEAN_RUN.lock().unwrap_or_else(PoisonError::into_inner))(argv);
     SPAWNED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .push((argv.to_vec(), cwd.to_owned(), env.to_vec()));
-    let json_array = argv
-        .first()
-        .is_some_and(|program| Path::new(program).ends_with("hadolint"));
-    let confirmation = argv
-        .first()
-        .filter(|program| Path::new(program).ends_with("checkmake"))
-        .and_then(|_| {
-            argv.iter()
-                .filter_map(|arg| arg.to_str())
-                .find(|arg| arg.ends_with("checkmake.ini"))
-        })
-        .map(|arg| {
-            format!(
-                "Using configuration file: {:?}\n",
-                arg.rsplit('=').next().unwrap_or(arg)
-            )
-        });
     Ok(ChildOutput {
         code: Some(0),
-        stdout: if json_array {
-            b"[]".to_vec()
-        } else {
-            Vec::new()
-        },
-        stderr: confirmation.unwrap_or_default().into_bytes(),
+        stdout: stdout.into_bytes(),
+        stderr: stderr.into_bytes(),
     })
 }
 
-fn tool_with(binary: &Path, config: Option<&str>) -> RealTool {
-    let base = config.map_or_else(plain_tool, |rel| bound_tool(rel, b""));
-    RealTool {
-        binary: binary.to_owned(),
-        ..base
-    }
-}
-
-fn full_runner_spawn(
-    tool_id: &str,
-    binary: &Path,
-    config: Option<&str>,
-    capability: &str,
-    file: &str,
-) -> Spawned {
-    let tool = tool_with(binary, config);
+fn full_runner_spawn(tool_id: &str, tool: RealTool, capability: &str, file: &str) -> Spawned {
+    let binary = tool.binary.clone();
     let backend = backend_for(tool_id, tool, recorded);
     backend
         .diagnose(tool_id, capability, &single(file, ""))
@@ -68,90 +32,264 @@ fn full_runner_spawn(
     let mut spawned = SPAWNED.lock().unwrap_or_else(PoisonError::into_inner);
     let at = spawned
         .iter()
-        .position(|run| Path::new(&run.0[0]).ends_with(binary))
+        .position(|run| Path::new(&run.0[0]).ends_with(&binary))
         .expect("the full runner spawned the tool");
     spawned.remove(at)
 }
 
-fn planned_check(
-    tool_id: &str,
-    binary: &Path,
-    config: Option<&str>,
-    capability: &str,
-    file: &str,
-) -> Command {
-    let tool = tool_with(binary, config);
+fn planned_check(tool_id: &str, tool: RealTool, capability: &str, file: &str) -> Command {
     let backend = backend_for(tool_id, tool, recorded);
     let known = BTreeSet::from([file.to_owned()]);
-    split_stage(
-        &backend,
-        tool_id,
-        capability,
-        vec![file.to_owned()],
-        Vec::new(),
-        &known,
-    )
-    .expect("split plan")
-    .check
-    .expect("check command")
+    split_stage(&backend, tool_id, capability, vec![file.to_owned()], Vec::new(), &known)
+        .expect("split plan")
+        .check
+        .expect("check command")
 }
 
 fn text_of(value: &OsStr) -> String {
     value.to_str().expect("UTF-8").to_owned()
 }
 
+/// What a tool prints to stdout and stderr for a clean run of the given argv, so the full runner's parse accepts it.
+type CleanRun = fn(&[OsString]) -> (String, String);
+
+fn nothing(_argv: &[OsString]) -> (String, String) {
+    (String::new(), String::new())
+}
+
+fn no_findings(_argv: &[OsString]) -> (String, String) {
+    ("[]".to_owned(), String::new())
+}
+
+fn djlint_clean(_argv: &[OsString]) -> (String, String) {
+    ("0 files would be updated.\n".to_owned(), String::new())
+}
+
+fn docstrfmt_clean(_argv: &[OsString]) -> (String, String) {
+    ("1 file was checked.\nDone! \u{1f389}\n".to_owned(), String::new())
+}
+
+fn checkmake_clean(argv: &[OsString]) -> (String, String) {
+    let config = argv
+        .iter()
+        .filter_map(|arg| arg.to_str())
+        .find(|arg| arg.ends_with("checkmake.ini"))
+        .map(|arg| arg.rsplit('=').next().unwrap_or(arg))
+        .unwrap_or_default();
+    (
+        String::new(),
+        format!("Using configuration file: {config:?}\n"),
+    )
+}
+
+fn last_arg(argv: &[OsString]) -> String {
+    argv.last().map(|arg| text_of(arg)).unwrap_or_default()
+}
+
+fn gplint_clean(argv: &[OsString]) -> (String, String) {
+    (serde_json::json!([{ "errors": [], "filePath": last_arg(argv) }]).to_string(), String::new())
+}
+
+fn stylelint_clean(argv: &[OsString]) -> (String, String) {
+    (serde_json::json!([{ "source": last_arg(argv), "warnings": [] }]).to_string(), String::new())
+}
+
+fn graphql_eslint_clean(argv: &[OsString]) -> (String, String) {
+    (serde_json::json!([{ "filePath": last_arg(argv), "messages": [] }]).to_string(), String::new())
+}
+
+struct Case {
+    capability: &'static str,
+    clean_run: CleanRun,
+    config: Option<&'static str>,
+    file: &'static str,
+    key: &'static str,
+    tool_id: &'static str,
+}
+
+const RUNFILES_DIR: &str = "RUNFILES_DIR";
+const RUNFILES_MANIFEST_FILE: &str = "RUNFILES_MANIFEST_FILE";
+
+const CASES: &[Case] = &[
+    Case {
+        capability: "lint",
+        clean_run: nothing,
+        config: None,
+        file: "docs/a.tex",
+        key: "TEXMFCNF",
+        tool_id: "chktex",
+    },
+    Case {
+        capability: "format",
+        clean_run: nothing,
+        config: None,
+        file: "docs/a.typ",
+        key: "NO_COLOR",
+        tool_id: "typstyle",
+    },
+    Case {
+        capability: "lint",
+        clean_run: nothing,
+        config: None,
+        file: "tools/a.sh",
+        key: "TMPDIR",
+        tool_id: "shellcheck",
+    },
+    Case {
+        capability: "lint",
+        clean_run: no_findings,
+        config: Some(".hadolint.yaml"),
+        file: "docker/Dockerfile",
+        key: "TMPDIR",
+        tool_id: "hadolint",
+    },
+    Case {
+        capability: "lint",
+        clean_run: checkmake_clean,
+        config: Some("checkmake.ini"),
+        file: "build/Makefile",
+        key: "TMPDIR",
+        tool_id: "checkmake",
+    },
+    Case {
+        capability: "format",
+        clean_run: djlint_clean,
+        config: None,
+        file: "web/a.html",
+        key: RUNFILES_DIR,
+        tool_id: "djlint",
+    },
+    Case {
+        capability: "lint",
+        clean_run: nothing,
+        config: None,
+        file: "web/a.html",
+        key: RUNFILES_DIR,
+        tool_id: "djlint",
+    },
+    Case {
+        capability: "format",
+        clean_run: docstrfmt_clean,
+        config: Some("pyproject.toml"),
+        file: "docs/a.rst",
+        key: RUNFILES_DIR,
+        tool_id: "docstrfmt",
+    },
+    Case {
+        capability: "lint",
+        clean_run: no_findings,
+        config: Some("eslint.config.mjs"),
+        file: "web/a.js",
+        key: RUNFILES_MANIFEST_FILE,
+        tool_id: "eslint",
+    },
+    Case {
+        capability: "lint",
+        clean_run: gplint_clean,
+        config: Some(".gplintrc"),
+        file: "features/a.feature",
+        key: RUNFILES_MANIFEST_FILE,
+        tool_id: "gplint",
+    },
+    Case {
+        capability: "lint",
+        clean_run: graphql_eslint_clean,
+        config: Some("graphql.config.json"),
+        file: "api/a.graphql",
+        key: RUNFILES_MANIFEST_FILE,
+        tool_id: "graphql_eslint",
+    },
+    Case {
+        capability: "format",
+        clean_run: nothing,
+        config: Some("bake.toml"),
+        file: "Makefile",
+        key: RUNFILES_DIR,
+        tool_id: "mbake",
+    },
+    Case {
+        capability: "format",
+        clean_run: nothing,
+        config: None,
+        file: "web/a.css",
+        key: RUNFILES_MANIFEST_FILE,
+        tool_id: "prettier",
+    },
+    Case {
+        capability: "lint",
+        clean_run: no_findings,
+        config: None,
+        file: "docs/a.md",
+        key: RUNFILES_MANIFEST_FILE,
+        tool_id: "remark",
+    },
+    Case {
+        capability: "lint",
+        clean_run: stylelint_clean,
+        config: Some(".stylelintrc.json"),
+        file: "web/a.css",
+        key: RUNFILES_MANIFEST_FILE,
+        tool_id: "stylelint",
+    },
+    Case {
+        capability: "lint",
+        clean_run: nothing,
+        config: None,
+        file: "config/a.yaml",
+        key: RUNFILES_DIR,
+        tool_id: "yamllint",
+    },
+];
+
+/// The tool a case runs: toolchain tools keep their relative paths, and every runfiles case gets an absolute binary with its own runfiles laid out beside it.
+fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
+    let configured = case
+        .config
+        .map_or_else(plain_tool, |rel| bound_tool(rel, b"{}\n"));
+    let (binary, runfiles) = match case.key {
+        RUNFILES_DIR => {
+            let binary = root.join(case.tool_id).join(case.tool_id);
+            let tree = root.join(case.tool_id).join(format!("{}.runfiles", case.tool_id));
+            std::fs::create_dir_all(&tree).expect("runfiles tree");
+            (binary, Some(tree))
+        }
+        RUNFILES_MANIFEST_FILE => {
+            let binary = root.join(case.tool_id).join(case.tool_id);
+            let manifest = root
+                .join(case.tool_id)
+                .join(format!("{}.runfiles_manifest", case.tool_id));
+            std::fs::create_dir_all(root.join(case.tool_id)).expect("tool dir");
+            std::fs::write(&manifest, "").expect("runfiles manifest");
+            (binary, Some(manifest))
+        }
+        _ if case.tool_id == "chktex" => (
+            PathBuf::from("external/texlive/bin/x86_64-linux/chktex"),
+            None,
+        ),
+        _ => (PathBuf::from(format!("external/{0}/{0}", case.tool_id)), None),
+    };
+    (
+        RealTool {
+            binary,
+            ..configured
+        },
+        runfiles,
+    )
+}
+
 #[test]
 fn split_commands_spawn_what_the_full_runner_spawns() {
     let exec_root = std::env::current_dir().expect("exec root");
     let exec_root_text = text_of(exec_root.as_os_str());
-    for (tool_id, binary, config, capability, file, key) in [
-        (
-            "chktex",
-            Path::new("external/texlive/bin/x86_64-linux/chktex"),
-            None,
-            "lint",
-            "docs/a.tex",
-            "TEXMFCNF",
-        ),
-        (
-            "typstyle",
-            Path::new("external/typstyle/typstyle"),
-            None,
-            "format",
-            "docs/a.typ",
-            "NO_COLOR",
-        ),
-        (
-            "shellcheck",
-            Path::new("external/shellcheck/shellcheck"),
-            None,
-            "lint",
-            "tools/a.sh",
-            "TMPDIR",
-        ),
-        (
-            "hadolint",
-            Path::new("external/hadolint/hadolint"),
-            Some(".hadolint.yaml"),
-            "lint",
-            "docker/Dockerfile",
-            "TMPDIR",
-        ),
-        (
-            "checkmake",
-            Path::new("external/checkmake/checkmake"),
-            Some("checkmake.ini"),
-            "lint",
-            "build/Makefile",
-            "TMPDIR",
-        ),
-    ] {
-        let command = planned_check(tool_id, binary, config, capability, file);
-        assert!(
-            command.env.iter().any(|pair| pair.0 == key),
-            "{tool_id} plans {key}"
-        );
-        let (argv, cwd, env) = full_runner_spawn(tool_id, binary, config, capability, file);
+    let root = dx_test_scratch::scratch("split-spawns").expect("scratch");
+    for case in CASES {
+        let tool_id = case.tool_id;
+        let label = format!("{tool_id} {}", case.capability);
+        let (planned_tool, runfiles) = case_tool(case, root.path());
+        let command = planned_check(tool_id, planned_tool, case.capability, case.file);
+        let (spawned_tool, _) = case_tool(case, root.path());
+        *CLEAN_RUN.lock().unwrap_or_else(PoisonError::into_inner) = case.clean_run;
+        let (argv, cwd, env) = full_runner_spawn(tool_id, spawned_tool, case.capability, case.file);
         let scratch: PathBuf = cwd
             .ancestors()
             .find(|dir| dir.join(&command.cwd) == cwd)
@@ -164,17 +302,24 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
         let mut planned_argv = vec![text_of(program.as_os_str())];
         for arg in command.argv.iter().skip(1) {
             if arg == FILES {
-                planned_argv.push(expand(&text_of(Path::new(SCRATCH).join(file).as_os_str())));
+                planned_argv.push(expand(&text_of(
+                    Path::new(SCRATCH).join(case.file).as_os_str(),
+                )));
             } else {
                 planned_argv.push(expand(arg));
             }
         }
         let spawned_argv: Vec<String> = argv.iter().map(|arg| text_of(arg)).collect();
-        assert_eq!(spawned_argv, planned_argv, "{tool_id} argv");
+        assert_eq!(spawned_argv, planned_argv, "{label} argv");
         let mut planned_env: Vec<(String, String)> = command
             .env
             .iter()
             .map(|pair| (pair.0.clone(), expand(&pair.1)))
+            .chain(
+                launcher::runfiles_env(command.runfiles, &program)
+                    .iter()
+                    .map(|pair| (text_of(&pair.0), text_of(&pair.1))),
+            )
             .collect();
         let mut spawned_env: Vec<(String, String)> = env
             .iter()
@@ -188,6 +333,13 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
             .collect();
         planned_env.sort();
         spawned_env.sort();
-        assert_eq!(spawned_env, planned_env, "{tool_id} env");
+        assert_eq!(spawned_env, planned_env, "{label} env");
+        let found = planned_env
+            .iter()
+            .find(|pair| pair.0 == case.key)
+            .unwrap_or_else(|| panic!("{label} spawns with {}", case.key));
+        if let Some(path) = runfiles {
+            assert_eq!(found.1, text_of(path.as_os_str()), "{label} runfiles");
+        }
     }
 }

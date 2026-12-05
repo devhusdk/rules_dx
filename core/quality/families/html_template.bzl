@@ -7,9 +7,9 @@ visibility("public")
 TOOLS = {
     "djlint": {
         "attr": attr.label(default = "//config:tool_djlint", cfg = "exec", executable = True),
+        "engine": "split",
         "kind": "executable",
         "resources": "medium",
-        "runfiles_env": True,
         "shard": "html_template",
     },
 }

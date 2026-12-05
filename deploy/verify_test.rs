@@ -977,7 +977,8 @@ mod tests {
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
-        let output = import_from(target, cwd);
+        let cwd_dir = dx_test_scratch::scratch("pypi-native-nocore-cwd").unwrap();
+        let output = import_from(target, cwd_dir.path());
         assert!(!output.status.success(), "import must fail");
         assert!(
             String::from_utf8_lossy(&output.stderr).contains("_core"),

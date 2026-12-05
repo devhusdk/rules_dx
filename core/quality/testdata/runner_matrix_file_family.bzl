@@ -2555,6 +2555,17 @@ FILE_FAMILY_CASES = [
         platforms = ["linux_x86_64"],
     ),
     matrix_case(
+        name = "matrix_shell_lint_posix_shebang_fail",
+        capability = "lint",
+        tool = "shellcheck",
+        binary = "@dx_tools//:shellcheck",
+        source_class = "shell",
+        generated = {
+            "matrix/shellcheck_posix.sh": "#!/bin/sh\nif [[ -n \"${HOME}\" ]]; then\n  echo \"home\"\nfi\n",
+        },
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
         name = "matrix_shell_lint_optional_checks",
         capability = "lint",
         tool = "shellcheck",

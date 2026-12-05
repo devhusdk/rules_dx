@@ -1,6 +1,11 @@
 """Public rules_dx rules that belong to no single language: source libraries, native tool configs, the generated policy and docs sites."""
 
 load(
+    "//core/quality:json_schema.bzl",
+    _json_schema = "json_schema",
+    _json_schemas = "json_schemas",
+)
+load(
     "//core/quality:native_config.bzl",
     _DxNativeConfigInfo = "DxNativeConfigInfo",
     _ansible_lint_config = "ansible_lint_config",
@@ -143,6 +148,8 @@ graphql_eslint_config = _graphql_eslint_config
 hadolint_config = _hadolint_config
 hlint_config = _hlint_config
 html_template_library = _html_template_library
+json_schema = _json_schema
+json_schemas = _json_schemas
 jsonnet_library = _jsonnet_library
 julialint_config = _julialint_config
 jupyter_library = _jupyter_library

@@ -191,6 +191,15 @@ pub fn parse_config(path: &Path, bytes: &[u8]) -> Result<Config, String> {
     Ok(Config { schemas, resources })
 }
 
+#[must_use]
+pub fn stand_in_url(config: &Config, url: &str) -> Option<String> {
+    let resource = config
+        .resources
+        .iter()
+        .find(|resource| resource.url.as_deref() == Some(url))?;
+    Url::from_file_path(&resource.path).ok().map(String::from)
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Candidate<'a> {
     pub path: &'a str,
@@ -620,6 +629,28 @@ mod tests {
         assert_eq!(c.schemas[0].path, Path::new("cfg/r/a.json"));
         assert_eq!(c.resources.len(), 2);
         assert_eq!(c.resources[0].url.as_deref(), Some("https://e.test/a.json"));
+    }
+
+    #[test]
+    fn stand_in_url_names_the_staged_copy_of_a_declared_url() {
+        let root = std::env::current_dir().expect("cwd").join("cfg");
+        let c = parse_config(
+            &root.join("x.schemas.json"),
+            br#"{"schemas":[{"schema":"r/a.json","url":"https://e.test/a.json"}],"resources":[{"schema":"r/b.json","url":"https://e.test/b.json"}]}"#,
+        )
+        .expect("config");
+        for (url, staged) in [
+            ("https://e.test/a.json", "r/a.json"),
+            ("https://e.test/b.json", "r/b.json"),
+        ] {
+            let found = stand_in_url(&c, url).expect("stand-in");
+            let path = Url::parse(&found)
+                .expect("url")
+                .to_file_path()
+                .expect("file url");
+            assert_eq!(path, root.join(staged));
+        }
+        assert_eq!(stand_in_url(&c, "https://e.test/c.json"), None);
     }
 
     #[test]

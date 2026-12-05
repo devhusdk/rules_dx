@@ -4,9 +4,9 @@ load(":runner_matrix_tests.bzl", "BIOME_BINARY", "matrix_case")
 
 visibility("private")
 
-ESLINT_FRAMEWORK_SRCS = ["//core/quality/configs/eslint:frameworks/%s.mjs" % name for name in ["astro", "mdx", "svelte", "vue"]]
+ESLINT_FRAMEWORK_SRCS = ["//core/quality/configs/eslint:frameworks/%s.mjs" % name for name in ["astro", "mdx", "react", "svelte", "vue"]]
 
-ESLINT_FRAMEWORK_RELS = [".dx/config/eslint/frameworks/%s.mjs" % name for name in ["astro", "mdx", "svelte", "vue"]]
+ESLINT_FRAMEWORK_RELS = [".dx/config/eslint/frameworks/%s.mjs" % name for name in ["astro", "mdx", "react", "svelte", "vue"]]
 
 JS_CASES = [
     matrix_case(
@@ -159,7 +159,7 @@ JS_CASES = [
         source_class = "javascript",
         generated = {"core/quality/testdata/eslint_profile/a.js": "export function add(a, b) {\n  const unused = 1;\n  return a + b;\n}\n"},
         platforms = ["linux_x86_64"],
-        toolfile_tools = ["eslint"] * 7,
+        toolfile_tools = ["eslint"] * 8,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs", "//core/quality/configs/eslint:frameworks.mjs"] + ESLINT_FRAMEWORK_SRCS,
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs", ".dx/config/eslint/frameworks.mjs"] + ESLINT_FRAMEWORK_RELS,
         config_tools = ["eslint"],
@@ -174,7 +174,7 @@ JS_CASES = [
         source_class = "javascript",
         generated = {"core/quality/testdata/eslint_guards/a.js": "/* global describe, it */\nexport async function guards(items, fn) {\n  console.log(items);\n  if (items.length == 0) {\n    alert(\"empty\");\n  }\n  eval(\"1\");\n  describe.only(\"focused\", fn);\n  it.skip(\"skipped\", fn);\n  for (const item of items) {\n    await fn(item);\n  }\n}\n"},
         platforms = ["linux_x86_64"],
-        toolfile_tools = ["eslint"] * 7,
+        toolfile_tools = ["eslint"] * 8,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs", "//core/quality/configs/eslint:frameworks.mjs"] + ESLINT_FRAMEWORK_SRCS,
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs", ".dx/config/eslint/frameworks.mjs"] + ESLINT_FRAMEWORK_RELS,
         config_tools = ["eslint"],
@@ -204,7 +204,7 @@ JS_CASES = [
         source_class = "vue",
         src = ":real_dirty.vue",
         platforms = ["linux_x86_64"],
-        toolfile_tools = ["eslint"] * 7,
+        toolfile_tools = ["eslint"] * 8,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs", "//core/quality/configs/eslint:frameworks.mjs"] + ESLINT_FRAMEWORK_SRCS,
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs", ".dx/config/eslint/frameworks.mjs"] + ESLINT_FRAMEWORK_RELS,
         config_tools = ["eslint"],
@@ -219,7 +219,7 @@ JS_CASES = [
         source_class = "svelte",
         src = ":real_dirty.svelte",
         platforms = ["linux_x86_64"],
-        toolfile_tools = ["eslint"] * 7,
+        toolfile_tools = ["eslint"] * 8,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs", "//core/quality/configs/eslint:frameworks.mjs"] + ESLINT_FRAMEWORK_SRCS,
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs", ".dx/config/eslint/frameworks.mjs"] + ESLINT_FRAMEWORK_RELS,
         config_tools = ["eslint"],
@@ -234,7 +234,7 @@ JS_CASES = [
         source_class = "astro",
         src = ":real_dirty.astro",
         platforms = ["linux_x86_64"],
-        toolfile_tools = ["eslint"] * 7,
+        toolfile_tools = ["eslint"] * 8,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs", "//core/quality/configs/eslint:frameworks.mjs"] + ESLINT_FRAMEWORK_SRCS,
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs", ".dx/config/eslint/frameworks.mjs"] + ESLINT_FRAMEWORK_RELS,
         config_tools = ["eslint"],
@@ -249,7 +249,7 @@ JS_CASES = [
         source_class = "mdx",
         src = ":real_dirty.mdx",
         platforms = ["linux_x86_64"],
-        toolfile_tools = ["eslint"] * 7,
+        toolfile_tools = ["eslint"] * 8,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs", "//core/quality/configs/eslint:frameworks.mjs"] + ESLINT_FRAMEWORK_SRCS,
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs", ".dx/config/eslint/frameworks.mjs"] + ESLINT_FRAMEWORK_RELS,
         config_tools = ["eslint"],

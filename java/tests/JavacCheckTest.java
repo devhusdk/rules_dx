@@ -38,6 +38,7 @@ public final class JavacCheckTest {
     errorProne(dir);
     errorProneLibraryCheck(dir);
     errorProneConsumerFlags(dir);
+    errorProneMockitoFinals(dir);
     errorProneDataflowCheck(dir);
     errorProneConfigAccountsForEveryCheck();
     errorProneBeforeConsumerProcessors(dir);
@@ -135,6 +136,58 @@ public final class JavacCheckTest {
     final String log = errorProneCheck(List.of(stub, source), true, List.of());
     expect(log.contains("\"exit\":1"), "Error Prone fails UnnecessarilyVisible", log);
     expect(log.contains("UnnecessarilyVisible"), "Error Prone reports UnnecessarilyVisible", log);
+  }
+
+  private static void errorProneMockitoFinals(final Path dir) throws IOException {
+    final Path stubbing =
+        write(
+            dir,
+            "ep_mockito/org/mockito/stubbing/OngoingStubbing.java",
+            "package org.mockito.stubbing;\npublic interface OngoingStubbing<T> {}\n");
+    final Path mockito =
+        write(
+            dir,
+            "ep_mockito/org/mockito/Mockito.java",
+            "package org.mockito;\n"
+                + "import org.mockito.stubbing.OngoingStubbing;\n"
+                + "public final class Mockito {\n"
+                + "  private Mockito() {}\n"
+                + "  public static <T> T mock(final Class<T> type) {\n"
+                + "    throw new UnsupportedOperationException(type.getName());\n"
+                + "  }\n"
+                + "  public static <T> OngoingStubbing<T> when(final T call) {\n"
+                + "    throw new UnsupportedOperationException(String.valueOf(call));\n"
+                + "  }\n"
+                + "}\n");
+    final Path source =
+        write(
+            dir,
+            "ep_mockito/p/Mocked.java",
+            "package p;\n"
+                + "import org.mockito.Mockito;\n"
+                + "final class Mocked {\n"
+                + "  static final class Sealed {\n"
+                + "    final int value() {\n"
+                + "      return 1;\n"
+                + "    }\n"
+                + "  }\n"
+                + "  Object stub() {\n"
+                + "    final Sealed sealed = Mockito.mock(Sealed.class);\n"
+                + "    return Mockito.when(sealed.value());\n"
+                + "  }\n"
+                + "}\n");
+    final List<Path> sources = List.of(stubbing, mockito, source);
+    final List<String> checks = List.of("CannotMockFinalClass", "CannotMockMethod");
+    String log =
+        errorProneCheck(
+            sources, false, List.of("-Xep:CannotMockFinalClass:WARN", "-Xep:CannotMockMethod:WARN"));
+    for (final String check : checks) {
+      expect(log.contains(check), "the fixture trips " + check + " when enabled", log);
+    }
+    log = errorProneCheck(sources, true, List.of());
+    for (final String check : checks) {
+      expect(!log.contains(check), "the shipped config leaves " + check + " off", log);
+    }
   }
 
   private static void errorProneConsumerFlags(final Path dir) throws IOException {

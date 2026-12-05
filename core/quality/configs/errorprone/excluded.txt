@@ -12,3 +12,5 @@ Varifier: contradicts the explicit-types rule strict keeps (PMD UseExplicitTypes
 UnnecessaryFinal: contradicts final-everywhere, which strict keeps
 MissingDefault: contradicts UnnecessaryDefaultInEnumSwitch, which stays
 CanIgnoreReturnValueSuggester: needs the errorprone annotations library, which consumers do not have
+CannotMockFinalClass: project input: Mockito 5 mocks final classes by default, so the check is a false positive
+CannotMockMethod: project input: Mockito 5 mocks final methods by default, so the check is a false positive

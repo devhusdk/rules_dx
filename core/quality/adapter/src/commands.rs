@@ -31,6 +31,7 @@ const TAPLO_TYPECHECK_BASE: &[&str] = &["lint", "--colors=never", "--no-auto-con
 const TAPLO_FORMAT_BASE: &[&str] = &["format", "--colors=never", "--no-auto-config"];
 const TAPLO_FORMAT_CHECK_FLAG: &[&str] = &["--check"];
 const TAPLO_CONFIG_FLAG: &str = "-c";
+const TAPLO_SCHEMA_FLAG: &str = "--schema";
 const TOMBI_REPORT_ARGS: &[&str] = &[
     "--offline",
     "--diagnostics-format",
@@ -565,13 +566,21 @@ pub fn taplo_lint(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invo
 /// Validates TOML against the schema each file names with `#:schema` or the
 /// config's `[[rule]]` tables; no catalog is consulted.
 #[must_use]
-pub fn taplo_typecheck(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
+pub fn taplo_typecheck(
+    binary: &Path,
+    files: &[&Path],
+    config: Option<&Path>,
+    schema: Option<&str>,
+) -> Invocation {
+    let pinned: Vec<&str> = schema
+        .map(|url| vec![TAPLO_SCHEMA_FLAG, url])
+        .unwrap_or_default();
     optional_flag(
         binary,
         TAPLO_TYPECHECK_BASE,
         TAPLO_CONFIG_FLAG,
         config,
-        EMPTY_ARGS,
+        &pinned,
         files,
         "",
     )

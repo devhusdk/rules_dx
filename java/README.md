@@ -51,11 +51,12 @@ private methods, fields, locals, parameters and assignments as info. See the
 | --- | --- | --- |
 | Compile flags above plus `-Xlint:all,-processing,-serial` and `-Werror`. Error Prone reports its warnings and a chosen list of off-by-default checks as warnings, and `-Werror` makes them fail the build | Every rule in every PMD category except `AtLeastOneConstructor`, `OnlyOneReturn` (forbids early returns), `LocalVariableDeclarationShouldBeAtStartOfBlock` (contradicts `PrematureDeclaration`), `LoosePackageCoupling` (needs a package list) and `WrongTestAnnotation` (by default it accepts only JUnit Jupiter) | Every rank and confidence, with maximum analysis effort |
 
-Error Prone leaves out checks for libraries you may not use (nullness
-annotations, Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue),
-checks that need an Android API level or the errorprone annotations library,
-and `Var`, `Varifier`, `UnnecessaryFinal` and `MissingDefault`, which contradict
-other enabled rules. A `-Xep:Check:OFF` or `-Xep:Check:ERROR` in your `javacopts`
+Error Prone leaves out the nullness annotation checks, checks that need an
+Android API level or the errorprone annotations library, `CannotMockFinalClass`
+and `CannotMockMethod` (Mockito 5 mocks final classes and methods), and `Var`,
+`Varifier`, `UnnecessaryFinal` and `MissingDefault`, which contradict other
+enabled rules. Checks for Android, Dagger, Guice, Flogger, Mockito, Truth and
+AutoValue code are on and report only when your code uses that library. A `-Xep:Check:OFF` or `-Xep:Check:ERROR` in your `javacopts`
 overrides the shipped setting for that check.
 
 ### Warnings

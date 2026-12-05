@@ -120,11 +120,17 @@ fn taplo_lint_and_format_encode_schema_policy() {
         &["lint", "--no-auto-config", "--no-schema"],
         &[("-c", "/s/t.toml")],
     );
-    let typecheck = taplo_typecheck(Path::new(BIN), &[file], Some(Path::new("/s/t.toml")));
+    let typecheck = taplo_typecheck(Path::new(BIN), &[file], Some(Path::new("/s/t.toml")), None);
     assert_argv(
         &typecheck,
         &["lint", "--no-auto-config"],
         &[("-c", "/s/t.toml")],
+    );
+    let pinned = taplo_typecheck(Path::new(BIN), &[file], None, Some("file:///s/schema.json"));
+    assert_argv(
+        &pinned,
+        &["lint", "--no-auto-config"],
+        &[("--schema", "file:///s/schema.json")],
     );
     let check = taplo_format(Path::new(BIN), &[file], None, true);
     assert!(argv_strings(&check).contains(&"--check".to_owned()));

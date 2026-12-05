@@ -14,6 +14,7 @@ use std::io;
 use std::io::ErrorKind;
 #[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
+#[cfg(unix)]
 use std::os::unix::process;
 use std::path::{Path, PathBuf};
 

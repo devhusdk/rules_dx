@@ -70,22 +70,6 @@ fn logical_lines(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Remote execution.
-#[must_use]
-#[inline]
-pub fn remote_execution(
-    env_get: &dyn Fn(&str) -> Option<String>,
-    workspace: &Path,
-    read_file: &dyn Fn(&Path) -> Option<String>,
-    read_user_rc: bool,
-    startup: &[String],
-    flags: &[String],
-) -> bool {
-    let lines = load_rc(env_get, workspace, read_file, read_user_rc, startup);
-    let options = effective_options(&lines, "build", flags);
-    last_value(&options, "--remote_executor").is_some_and(|value| !value.is_empty())
-}
-
 /// Startup output paths.
 #[must_use]
 #[inline]

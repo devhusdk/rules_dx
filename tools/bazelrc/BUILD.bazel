@@ -29,7 +29,10 @@ rust_test(
         normal = True,
         normal_dev = True,
     ),
-    compile_data = ["//python:pins.json"],
+    compile_data = [
+        "//:.bazelrc",
+        "//python:pins.json",
+    ],
     crate = ":dx_preset",
     deps = [],
 )

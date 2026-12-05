@@ -576,8 +576,6 @@ _rust_browser_forward = rule(
     },
 )
 
-_NO_REMOTE_EXEC = "no-remote-exec"
-
 _TEST_BROWSER = str(Label("//rust/private/toolchain:test_browser"))
 
 _BROWSER_CELLS = {
@@ -662,7 +660,7 @@ def _rust_browser_test(name, wasm, **kwargs):
     _rust_wasm_bindgen_test(
         name = name + "_upstream",
         wasm = wasm,
-        tags = dx_upstream_tags(user_tags) + ([] if _NO_REMOTE_EXEC in user_tags else [_NO_REMOTE_EXEC]),
+        tags = dx_upstream_tags(user_tags),
         visibility = ["//visibility:private"],
         **{k: v for k, v in upstream.items() if k != "visibility"}
     )
@@ -681,7 +679,7 @@ def _rust_browser_test(name, wasm, **kwargs):
         browser_crate = name + "_browser_crate",
         upstream = name + "_upstream",
         browser = select(cells | {"//conditions:default": ""}),
-        tags = dx_test_resource_tags(forward["size"], user_tags + ([] if _NO_REMOTE_EXEC in user_tags else [_NO_REMOTE_EXEC])),
+        tags = dx_test_resource_tags(forward["size"], user_tags),
         target_compatible_with = compatible_with,
         visibility = kwargs.get("visibility"),
         **forward

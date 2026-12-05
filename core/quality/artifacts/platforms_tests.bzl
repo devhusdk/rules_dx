@@ -43,7 +43,7 @@ def platforms_tests(name):
         expect_equal("identities carry canonical keys", [identity_key(host_identity("linux", "arm64")), identity_key(execution_identity("macos", "arm64")), identity_key(target_identity("windows", "x86_64"))], ["linux_arm64", "macos_arm64", "windows_x86_64"]),
         expect_equal("known identities need no diagnostic", [identity_error(host_identity("linux", "x86_64")), identity_error(execution_identity("linux", "arm64")), identity_error(target_identity("windows", "x86_64"))], ["", "", ""]),
         expect_equal("unknown identities fail under their own role", [identity_error(host_identity("solaris", "sparc")), identity_error(execution_identity("solaris", "sparc")), identity_error(target_identity("solaris", "sparc"))], ["host platform: unknown os/cpu 'solaris/sparc'; want os in (linux, macos, windows) and cpu in (arm64, x86_64)", "execution platform: unknown os/cpu 'solaris/sparc'; want os in (linux, macos, windows) and cpu in (arm64, x86_64)", "target platform: unknown os/cpu 'solaris/sparc'; want os in (linux, macos, windows) and cpu in (arm64, x86_64)"]),
-        expect_equal("a remote executor differs from the cli host", [identity_key(host_identity("linux", "x86_64")), identity_key(execution_identity("windows", "x86_64"))], ["linux_x86_64", "windows_x86_64"]),
+        expect_equal("an execution platform may differ from the cli host", [identity_key(host_identity("linux", "x86_64")), identity_key(execution_identity("windows", "x86_64"))], ["linux_x86_64", "windows_x86_64"]),
         expect_equal("windows arm64 stays unclaimed", is_supported_key("windows_arm64"), False),
     ]
     for artifact in [a for t in QUALITY_DATA["dx_quality_tools"].values() for a in t.values()]:

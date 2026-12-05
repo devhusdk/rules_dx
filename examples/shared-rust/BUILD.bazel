@@ -298,7 +298,6 @@ rust_test(
     },
     tags = [
         "block-network",
-        "no-remote-exec",
     ],
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
@@ -334,7 +333,6 @@ rust_test(
     tags = [
         "block-network",
         "no-coverage",
-        "no-remote-exec",
         "resources:cpu:2",
         "resources:memory:2048",
     ],

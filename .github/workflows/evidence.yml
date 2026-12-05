@@ -163,15 +163,12 @@ jobs:
           cp "$RUNNER_TEMP"/rebuilt-* "$out/" 2>/dev/null || true
           exit "$status"
       - name: Use the BuildBuddy remote cache
-        env:
-          DX_PLATFORM: ${{ matrix.platform }}
         run: |
           [ -n "${BB_ARGS:-}" ] || exit 0
           {
             echo "common --config=ci"
             echo "common $BB_ARGS"
           } >> user.bazelrc
-          [ "$DX_PLATFORM" != linux_x86_64 ] || echo "common --config=rbe" >> user.bazelrc
       - name: Enable KVM
         if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
         run: |

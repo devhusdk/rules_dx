@@ -229,7 +229,6 @@ rust_test(
     }),
     tags = [
         "block-network",
-        "no-remote-exec",
         "row:qt",
     ],
     target_compatible_with = select({
@@ -268,7 +267,6 @@ rust_test(
     },
     tags = [
         "block-network",
-        "no-remote-exec",
     ],
     target_compatible_with = select({
         "@dx_qt//:linux_arm64": [],
@@ -307,7 +305,6 @@ cc_toolchain_test(
     compiler = "msvc",
     tags = [
         "block-network",
-        "no-remote-exec",
     ],
     target_compatible_with = ["@platforms//os:windows"],
     test = ":qt_test",
@@ -317,7 +314,6 @@ cc_toolchain_test(
     name = "gui_test_msvc",
     size = "small",
     compiler = "msvc",
-    tags = ["no-remote-exec"],
     target_compatible_with = ["@platforms//os:windows"],
     test = ":gui_test",
 )

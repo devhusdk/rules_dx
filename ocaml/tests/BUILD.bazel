@@ -7,7 +7,7 @@ load("//core/private/testing:defs.bzl", "expect_equal", "fake_file", "label_stri
 load("//core/private/testing:host_placeholder.bzl", "host_placeholder_test")
 load("//ocaml/private:defs.bzl", "launcher_descriptor", "owned_sources", "toolchain_choice")
 load("//ocaml/private:dune.bzl", "sdk_root", "xcode_env")
-load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_link_kwargs", "ocaml_test_upstream_kwargs", "ocaml_upstream_tags", "ocaml_with_defaults")
+load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_link_kwargs", "ocaml_test_upstream_kwargs", "ocaml_with_defaults")
 load("//ocaml/private:providers.bzl", "WARNINGS_AS_ERRORS_OPTS", "WARNING_OPTS", "bin_annot_opts", "cmt_entries", "warning_opts")
 load("//rust:defs.bzl", "rust_test")
 load(":quality_tests.bzl", "ocaml_tools_tests")
@@ -269,11 +269,6 @@ dx_wrapper_contract_tests(
             "the guard stays with an empty list",
             type(ocaml_with_defaults({"target_compatible_with": []})["target_compatible_with"]),
             "select",
-        ),
-        expect_equal(
-            "upstream actions stay local",
-            ocaml_upstream_tags(None)[-1],
-            "no-remote-exec",
         ),
         expect_equal(
             "binaries link without a runtime only for the vm emitter",

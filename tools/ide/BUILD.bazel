@@ -38,7 +38,6 @@ rust_test(
         "DX_LSP_CLANG": "$(rootpath @llvm//tools:clang)",
         "DX_LSP_CLANGD": "$(rootpath @llvm//tools:clangd)",
     },
-    tags = ["no-remote-exec"],
     target_compatible_with = [
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",
@@ -69,7 +68,6 @@ rust_test(
     },
     tags = [
         "cpu:4",
-        "no-remote-exec",
     ],
     target_compatible_with = [
         "@platforms//cpu:x86_64",

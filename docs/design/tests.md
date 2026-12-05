@@ -8,9 +8,9 @@ Every test target and test macro follows these rules.
 - No test carries the `manual` tag.
 - A test for only some platforms says so with `target_compatible_with`, not a tag.
 
-## Sandbox, remote execution and cache
+## Sandbox and cache
 
-- Every test runs sandboxed, can run on a remote executor, and has its result cached.
+- Every test runs sandboxed and has its result cached.
 - No test carries `local`, `no-sandbox`, `no-cache`, `no-remote`, `external` or `requires-network`.
 - A test reads only its declared inputs: never the checkout, the home directory or the network.
 - A test writes only under `TEST_TMPDIR` and its declared outputs.

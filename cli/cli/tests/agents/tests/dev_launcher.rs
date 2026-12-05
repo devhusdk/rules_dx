@@ -341,12 +341,6 @@ mod tests {
         names
     }
 
-    fn builds_locally(rc: &RcCase) -> bool {
-        !rc.env
-            .iter()
-            .any(|entry| matches!(entry.0, "CI" | "BAZEL_TEST"))
-    }
-
     fn policy_flags(policy: &RcPolicy) -> Vec<String> {
         policy
             .verb_options("build", None, &[])
@@ -1270,11 +1264,6 @@ mod tests {
                     "{name}: {flag} not after build in {build:?}"
                 );
             }
-            assert_eq!(
-                build.contains(&"--spawn_strategy=worker,sandboxed,local"),
-                builds_locally(rc),
-                "{name}: {build:?}"
-            );
             let bounded = build
                 .iter()
                 .any(|arg| arg.starts_with("--experimental_disk_cache_gc_max_size="));
@@ -1294,8 +1283,7 @@ mod tests {
                     }
                     if verb != "build" {
                         assert!(
-                            !call.iter().any(|arg| arg.contains("disk_cache")
-                                || arg.contains("spawn_strategy")),
+                            !call.iter().any(|arg| arg.contains("disk_cache")),
                             "{name}: {logged}"
                         );
                     }
@@ -1342,7 +1330,6 @@ mod tests {
             let mut defaults = vec![
                 "--curses=no",
                 "--ui_event_filters=-info",
-                "--spawn_strategy=worker,sandboxed,local",
             ];
             defaults.extend(call.iter().filter(|arg| arg.starts_with("--disk_cache=")));
             defaults
@@ -3192,14 +3179,8 @@ mod tests {
             }
             let bounded = build.contains("--experimental_disk_cache_gc_max_size=");
             assert_eq!(bounded, cache_on && !rc.rc_gc, "{name}: {logged}");
-            assert_eq!(
-                build.contains("--spawn_strategy=worker,local"),
-                builds_locally(rc),
-                "{name}: {logged}"
-            );
             for call in [cquery, query] {
                 assert!(!call.contains("disk_cache"), "{name}: {logged}");
-                assert!(!call.contains("spawn_strategy"), "{name}: {logged}");
             }
         }
 
@@ -3237,7 +3218,6 @@ mod tests {
             let mut defaults = vec![
                 "--curses=no",
                 "--ui_event_filters=-info",
-                "--spawn_strategy=worker,local",
             ];
             defaults.extend(call.iter().filter(|arg| arg.starts_with("\"--disk_cache=")));
             defaults

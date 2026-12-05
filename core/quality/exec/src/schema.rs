@@ -5,11 +5,13 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 2;
+pub const SCHEMA_VERSION: u64 = 3;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
 /// An argv element that expands to the scratch paths of the files one spawn reads.
 pub const FILES: &str = "${files}";
+/// Expands inside an argv element to the quoted parent directories of the files one spawn reads.
+pub const FILE_DIRS: &str = "${file_dirs}";
 
 /// A malformed plan or capture.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +39,8 @@ pub struct Command {
     pub env: Vec<(String, String)>,
     /// Ambient variables passed through when the env does not set them.
     pub inherit: Vec<String>,
+    /// Whether the program reads its own runfiles, so the spawn points it at the tree or manifest beside it.
+    pub runfiles: bool,
 }
 
 /// How one stage rewrites files.
@@ -47,6 +51,8 @@ pub struct Fix {
     pub accept: Vec<i32>,
     /// Command-line budget of one fix spawn.
     pub batch_budget: u64,
+    /// Whether a rewritten notebook keeps its original JSON and takes only the rewritten cell sources.
+    pub cell_sources: bool,
     /// The fix spawn.
     pub command: Command,
 }
@@ -55,8 +61,8 @@ pub struct Fix {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub struct Stage {
-    /// The check spawn.
-    pub check: Command,
+    /// The check spawn, or none when the stage reads only outputs of earlier actions.
+    pub check: Option<Command>,
     /// Command-line budget of one check spawn, or none when one spawn checks every file.
     pub check_budget: Option<u64>,
     /// Workspace paths the stage checks, in request order.
@@ -65,6 +71,8 @@ pub struct Stage {
     pub fix: Option<Fix>,
     /// Whether a failed check over several files is also run once per file.
     pub per_file_on_failure: bool,
+    /// Workspace paths a fix scratch holds as empty files whenever they are not being fixed.
+    pub placeholders: Vec<String>,
     /// The tool.
     pub tool: String,
     /// Tool files as scratch path and exec path, staged in order.
@@ -142,6 +150,7 @@ impl Command {
             cwd: text(field(doc, "cwd")?, "cwd")?,
             env: pairs(field(doc, "env")?, "env")?,
             inherit: texts(field(doc, "inherit")?, "inherit")?,
+            runfiles: flag(field(doc, "runfiles")?, "runfiles")?,
         })
     }
 
@@ -155,6 +164,7 @@ impl Command {
             ("cwd", Value::String(self.cwd.clone())),
             ("env", pair_array(&self.env)),
             ("inherit", string_array(&self.inherit)),
+            ("runfiles", Value::Bool(self.runfiles)),
         ])
     }
 }
@@ -170,6 +180,7 @@ impl Fix {
                 .map(|item| code(item, "accept"))
                 .collect::<Result<_, _>>()?,
             batch_budget: unsigned(field(doc, "batch_budget")?, "batch_budget")?,
+            cell_sources: flag(field(doc, "cell_sources")?, "cell_sources")?,
             command: Command::from_value(field(doc, "command")?)?,
         })
     }
@@ -181,6 +192,7 @@ impl Fix {
                 Value::Array(self.accept.iter().map(|item| Value::from(*item)).collect()),
             ),
             ("batch_budget", Value::from(self.batch_budget)),
+            ("cell_sources", Value::Bool(self.cell_sources)),
             ("command", self.command.to_value()),
         ])
     }
@@ -191,8 +203,13 @@ impl Stage {
         let doc = object(value, "stage")?;
         let fix = field(doc, "fix")?;
         let budget = field(doc, "check_budget")?;
+        let check = field(doc, "check")?;
         Ok(Self {
-            check: Command::from_value(field(doc, "check")?)?,
+            check: if check.is_null() {
+                None
+            } else {
+                Some(Command::from_value(check)?)
+            },
             check_budget: if budget.is_null() {
                 None
             } else {
@@ -204,9 +221,8 @@ impl Stage {
             } else {
                 Some(Fix::from_value(fix)?)
             },
-            per_file_on_failure: field(doc, "per_file_on_failure")?
-                .as_bool()
-                .ok_or_else(|| bad("per_file_on_failure is not a bool"))?,
+            per_file_on_failure: flag(field(doc, "per_file_on_failure")?, "per_file_on_failure")?,
+            placeholders: texts(field(doc, "placeholders")?, "placeholders")?,
             tool: text(field(doc, "tool")?, "tool")?,
             tool_files: pairs(field(doc, "tool_files")?, "tool_files")?,
         })
@@ -214,7 +230,10 @@ impl Stage {
 
     fn to_value(&self) -> Value {
         document(vec![
-            ("check", self.check.to_value()),
+            (
+                "check",
+                self.check.as_ref().map_or(Value::Null, Command::to_value),
+            ),
             (
                 "check_budget",
                 self.check_budget.map_or(Value::Null, Value::from),
@@ -222,6 +241,7 @@ impl Stage {
             ("files", string_array(&self.files)),
             ("fix", self.fix.as_ref().map_or(Value::Null, Fix::to_value)),
             ("per_file_on_failure", Value::Bool(self.per_file_on_failure)),
+            ("placeholders", string_array(&self.placeholders)),
             ("tool", Value::String(self.tool.clone())),
             ("tool_files", pair_array(&self.tool_files)),
         ])
@@ -302,9 +322,7 @@ impl Run {
             } else {
                 Some(code(exit, "code")?)
             },
-            optional: field(doc, "optional")?
-                .as_bool()
-                .ok_or_else(|| bad("optional is not a bool"))?,
+            optional: flag(field(doc, "optional")?, "optional")?,
             stderr: bytes_of(field(doc, "stderr")?, "stderr")?,
             stdout: bytes_of(field(doc, "stdout")?, "stdout")?,
         })
@@ -388,6 +406,12 @@ fn text(value: &Value, what: &str) -> Result<String, Malformed> {
         .as_str()
         .map(str::to_owned)
         .ok_or_else(|| bad(format!("{what} is not a string")))
+}
+
+fn flag(value: &Value, what: &str) -> Result<bool, Malformed> {
+    value
+        .as_bool()
+        .ok_or_else(|| bad(format!("{what} is not a bool")))
 }
 
 fn texts(value: &Value, what: &str) -> Result<Vec<String>, Malformed> {

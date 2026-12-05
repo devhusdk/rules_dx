@@ -1,57 +1,119 @@
 use super::native::buildifier_check_invocation;
-use super::real_fix::split_fix;
+use super::python::ruff_check_invocation;
+use super::real_fix::{FixFiles, split_fix};
 use super::web::taplo_check_invocation;
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, cleaned, commands, exec,
-    execution, fresh_scratch, launcher_env,
+    execution, fresh_scratch, launcher_env, reads_own_manifest,
 };
-use alloc::collections::VecDeque;
-use quality_exec::schema::{Command, FILES, Fix, Run, SCRATCH, Stage};
+use alloc::collections::{BTreeSet, VecDeque};
+use quality_exec::schema::{Command, FILE_DIRS, FILES, Fix, Run, SCRATCH, Stage};
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
+/// What a split check row builds its invocation from: `refs` stands for the files of one spawn and `dirs` for their parent directories.
+struct CheckInput<'a> {
+    capability: &'a str,
+    config: Option<&'a Path>,
+    dirs: &'a str,
+    refs: &'a [&'a Path],
+    scratch_root: &'a Path,
+    tool: &'a RealTool,
+}
+
+type CheckInvocation = fn(&CheckInput<'_>) -> Result<Invocation, RunnerError>;
+
+/// One tool the split engine plans; a row without an invocation spawns nothing and its parser reads upstream diagnostics.
 struct SplitCheck {
     id: &'static str,
-    invocation: fn(&RealTool, &str, &[&Path], Option<&Path>, &Path) -> Invocation,
+    invocation: Option<CheckInvocation>,
     per_file_on_failure: fn(&str) -> bool,
 }
 
 const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
         id: "buildifier",
-        invocation: |tool, _, refs, _, _| buildifier_check_invocation(tool, refs),
+        invocation: Some(|input| Ok(buildifier_check_invocation(input.tool, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        id: "clippy",
+        invocation: None,
         per_file_on_failure: |_| false,
     },
     SplitCheck {
         id: "jsonnet_lint",
-        invocation: |tool, _, refs, _, _| commands::jsonnet_lint_check(&tool.binary, refs),
+        invocation: Some(|input| Ok(commands::jsonnet_lint_check(&input.tool.binary, input.refs))),
         per_file_on_failure: |_| false,
     },
     SplitCheck {
         id: "jsonnetfmt",
-        invocation: |tool, _, refs, _, _| commands::jsonnetfmt_check(&tool.binary, refs),
+        invocation: Some(|input| Ok(commands::jsonnetfmt_check(&input.tool.binary, input.refs))),
         per_file_on_failure: |_| false,
     },
     SplitCheck {
         id: "keep_sorted",
-        invocation: |tool, _, refs, _, _| commands::keep_sorted_check(&tool.binary, refs),
+        invocation: Some(|input| Ok(commands::keep_sorted_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        id: "pydoclint",
+        invocation: Some(|input| {
+            Ok(commands::pydoclint_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        id: "ruff",
+        invocation: Some(|input| {
+            Ok(ruff_check_invocation(
+                input.tool,
+                input.capability == "format",
+                input.refs,
+                input.config,
+                Some(input.dirs),
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        id: "rustfmt",
+        invocation: Some(|input| {
+            RealBackend::rustfmt_invocation(input.tool, input.refs, input.config, true)
+        }),
         per_file_on_failure: |_| false,
     },
     SplitCheck {
         id: "taplo",
-        invocation: |tool, capability, refs, config, scratch_root| {
-            taplo_check_invocation(&tool.binary, capability, refs, config, scratch_root)
-        },
+        invocation: Some(|input| {
+            Ok(taplo_check_invocation(
+                &input.tool.binary,
+                input.capability,
+                input.refs,
+                input.config,
+                input.scratch_root,
+            ))
+        }),
         per_file_on_failure: |capability| capability == "format",
     },
     SplitCheck {
         id: "typos",
-        invocation: |tool, _, refs, config, _| commands::typos_check(&tool.binary, refs, config),
+        invocation: Some(|input| {
+            Ok(commands::typos_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
         per_file_on_failure: |_| false,
     },
     SplitCheck {
         id: "typstyle",
-        invocation: |tool, _, refs, _, _| commands::typstyle_check(&tool.binary, refs),
+        invocation: Some(|input| Ok(commands::typstyle_check(&input.tool.binary, input.refs))),
         per_file_on_failure: |_| false,
     },
 ];
@@ -98,7 +160,10 @@ impl Replay {
         let mut batches = Vec::new();
         while !rest.is_empty() {
             let run = runs.next().ok_or_else(|| {
-                execution(tool_id, "capture has no run for the remaining files".to_owned())
+                execution(
+                    tool_id,
+                    "capture has no run for the remaining files".to_owned(),
+                )
             })?;
             let mut taken = 0usize;
             for file in rest {
@@ -219,72 +284,114 @@ fn planned_command(
 }
 
 /// Builds one exec stage: the check and fix commands with `${scratch}` for the scratch root and `${files}` for the staged files.
+///
+/// `known` holds every workspace path the shard stages, so a fixer finds empty files where it expects the ones it does not rewrite.
 pub(crate) fn split_stage(
     backend: &RealBackend,
     tool_id: &str,
     capability: &str,
     files: Vec<String>,
     tool_files: Vec<(String, String)>,
+    known: &BTreeSet<String>,
 ) -> Result<Stage, RunnerError> {
     let tool = backend.tool(tool_id)?;
     let check = split_check(tool_id, capability)?;
+    let runfiles = reads_own_manifest(tool_id);
     if !tool.path_tools.is_empty()
         || !tool.search_paths.is_empty()
-        || !tool.upstream_diagnostics.is_empty()
-        || !launcher_env(tool_id, &tool.binary).is_empty()
+        || (check.invocation.is_some() && !tool.upstream_diagnostics.is_empty())
+        || (!runfiles && !launcher_env(tool_id, &tool.binary).is_empty())
     {
         return Err(execution(tool_id, format!("{tool_id} has no split plan")));
     }
     let scratch = fresh_scratch(&backend.scratch_parent, tool_id)?;
-    let built = split_stage_in(
-        backend, &scratch, check, tool, capability, files, tool_files,
-    );
+    let planned = Planned {
+        capability,
+        check,
+        known,
+        runfiles,
+        tool,
+    };
+    let built = split_stage_in(backend, &scratch, &planned, files, tool_files);
     cleaned(tool_id, scratch, ())?;
     built
+}
+
+struct Planned<'a> {
+    capability: &'a str,
+    check: &'a SplitCheck,
+    known: &'a BTreeSet<String>,
+    runfiles: bool,
+    tool: &'a RealTool,
 }
 
 fn split_stage_in(
     backend: &RealBackend,
     scratch: &Scratch,
-    check: &SplitCheck,
-    tool: &RealTool,
-    capability: &str,
+    planned: &Planned<'_>,
     files: Vec<String>,
     tool_files: Vec<(String, String)>,
 ) -> Result<Stage, RunnerError> {
+    let Planned {
+        capability,
+        check,
+        known,
+        runfiles,
+        tool,
+    } = *planned;
     let tool_id = check.id;
     let root = text(tool_id, scratch.root().as_os_str())?;
     let config = backend.config_abs(tool_id, tool, scratch)?;
     let refs = [Path::new(FILES)];
-    let invocation = (check.invocation)(
-        tool,
+    let input = CheckInput {
         capability,
-        &refs,
-        config.as_deref(),
-        scratch.root(),
-    );
-    let fix = match split_fix(backend, tool_id, tool, capability, &refs, scratch)? {
-        Some(planned) => {
+        config: config.as_deref(),
+        dirs: FILE_DIRS,
+        refs: &refs,
+        scratch_root: scratch.root(),
+        tool,
+    };
+    let invocation = check.invocation.map(|build| build(&input)).transpose()?;
+    let fix_files = FixFiles {
+        batch: &refs,
+        dirs: Some(FILE_DIRS),
+    };
+    let mut placeholders = Vec::new();
+    let fix = match split_fix(
+        backend, tool_id, tool, capability, fix_files, known, scratch,
+    )? {
+        Some(fixer) => {
             let mut fix = Fix::default();
-            fix.accept = planned.accept;
-            fix.batch_budget = u64::try_from(planned.batch_budget).unwrap_or(u64::MAX);
-            fix.command = planned_command(tool_id, tool, &planned.invocation, root)?;
+            fix.accept = fixer.accept;
+            fix.batch_budget = u64::try_from(fixer.batch_budget).unwrap_or(u64::MAX);
+            fix.cell_sources = fixer.cell_sources;
+            fix.command = planned_command(tool_id, tool, &fixer.invocation, root)?;
+            fix.command.runfiles = runfiles;
+            placeholders = fixer.placeholders;
             Some(fix)
         }
         None => None,
     };
     let mut stage = Stage::default();
-    stage.check_budget = match commands::transport_for(tool_id) {
-        commands::ArgTransport::Batched => invocation
+    stage.check_budget = match (commands::transport_for(tool_id), invocation.as_ref()) {
+        (commands::ArgTransport::Batched, Some(found)) => found
             .argv
             .first()
             .map(|program| u64::try_from(commands::argv_budget(program)).unwrap_or(u64::MAX)),
-        commands::ArgTransport::Single => None,
+        (commands::ArgTransport::Batched | commands::ArgTransport::Single, _) => None,
     };
-    stage.check = planned_command(tool_id, tool, &invocation, root)?;
+    stage.check = match invocation {
+        Some(found) => {
+            let mut command = planned_command(tool_id, tool, &found, root)?;
+            command.runfiles = runfiles;
+            Some(command)
+        }
+        None => None,
+    };
     stage.files = files;
     stage.fix = fix;
     stage.per_file_on_failure = (check.per_file_on_failure)(capability);
+    stage.placeholders = placeholders;
     tool_id.clone_into(&mut stage.tool);
     stage.tool_files = tool_files;
     Ok(stage)

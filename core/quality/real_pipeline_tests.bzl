@@ -768,9 +768,14 @@ def real_pipeline_unit_tests(name):
                 "real aspects: table tool 'biome' names unknown engine 'fast'",
             ),
             expect_equal(
-                "the split engine stays on file tools",
+                "a toolchain tool may run the split engine",
+                real_tool_table_shape_error({"clippy": _TOOLCHAIN_TOOL | {"engine": "split"}}),
+                "",
+            ),
+            expect_equal(
+                "the split engine stays off setting tools",
                 real_tool_table_shape_error({"qmlformat": _SETTING_TOOL | {"engine": "split", "fallback": "=x"}}),
-                "real aspects: table tool 'qmlformat' runs the split engine outside the file kind",
+                "real aspects: table tool 'qmlformat' runs the split engine outside the executable, file, toolchain kinds",
             ),
             expect_equal(
                 "a file tool may carry a fallback for an optional pin",

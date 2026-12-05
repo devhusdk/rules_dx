@@ -575,11 +575,25 @@ impl SessionScratch {
     }
 }
 
-/// The fixer a split plan runs: its invocation, the exit codes that mean it rewrote the files and its argv batch budget.
+/// The fixer a split plan runs: its invocation, the exit codes that mean it rewrote the files, its argv batch budget, the empty files it needs beside the fixed ones and whether it rewrites notebook cells only.
 pub(super) struct SplitFix {
     pub accept: Vec<i32>,
     pub batch_budget: usize,
+    pub cell_sources: bool,
     pub invocation: Invocation,
+    pub placeholders: Vec<String>,
+}
+
+/// Whether a tool's notebook rewrite is spliced back into the notebook as cell sources.
+pub(super) fn splices_cells(tool_id: &str) -> bool {
+    tool_id == "ruff"
+}
+
+/// The files one fixer spawn rewrites; `dirs` stands in for the source roots a fixer otherwise derives from `batch`.
+#[derive(Clone, Copy)]
+pub(super) struct FixFiles<'a> {
+    pub batch: &'a [&'a Path],
+    pub dirs: Option<&'a str>,
 }
 
 struct FixCall<'a> {
@@ -611,7 +625,11 @@ fn run_batches(
         };
         offset += batch.len();
         session.stage(current, batch_targets)?;
-        let outcome = backend.spawn_fix(route, tool_id, tool, &batch, &session.scratch, names)?;
+        let files = FixFiles {
+            batch: &batch,
+            dirs: None,
+        };
+        let outcome = backend.spawn_fix(route, tool_id, tool, files, &session.scratch, names)?;
         match outcome {
             Outcome::Fixed => {
                 for (path, file) in batch_targets.iter().zip(&batch) {
@@ -637,7 +655,10 @@ fn run_batches(
                         route,
                         tool_id,
                         tool,
-                        &alone,
+                        FixFiles {
+                            batch: &alone,
+                            dirs: None,
+                        },
                         &session.scratch,
                         names,
                     )? {
@@ -661,31 +682,40 @@ pub(super) fn split_fix(
     tool_id: &str,
     tool: &RealTool,
     capability: &str,
-    refs: &[&Path],
+    files: FixFiles<'_>,
+    known: &BTreeSet<String>,
     scratch: &Scratch,
 ) -> Result<Option<SplitFix>, RunnerError> {
     let route = fix_route(tool_id, tool, capability)?;
-    let Route::Spec {
-        format,
-        placeholders: &[],
-    } = route
-    else {
-        return if matches!(route, Route::Keep) {
-            Ok(None)
-        } else {
-            Err(execution(
+    let accept = match route {
+        Route::Keep => return Ok(None),
+        Route::Rustfmt => vec![0],
+        Route::Spec { format, .. } => {
+            match fix_spec(tool_id, format).filter(|spec| spec.crash_stderr.is_none()) {
+                Some(spec) if spec.keep_exit_one => vec![0, 1],
+                Some(_) => vec![0],
+                None => {
+                    return Err(execution(
+                        tool_id,
+                        format!("{tool_id} fixes have no split plan"),
+                    ));
+                }
+            }
+        }
+        Route::Scalafix
+        | Route::AnsibleLint
+        | Route::Sqlfluff
+        | Route::SwiftFormat
+        | Route::Perltidy
+        | Route::MixFormat
+        | Route::Rewrite(_) => {
+            return Err(execution(
                 tool_id,
                 format!("{tool_id} fixes have no split plan"),
-            ))
-        };
+            ));
+        }
     };
-    let Some(spec) = fix_spec(tool_id, format).filter(|spec| spec.crash_stderr.is_none()) else {
-        return Err(execution(
-            tool_id,
-            format!("{tool_id} fixes have no split plan"),
-        ));
-    };
-    let invocation = backend.fix_invocation(route, tool_id, tool, refs, scratch)?;
+    let invocation = backend.fix_invocation(route, tool_id, tool, files, scratch)?;
     let batch_budget = if SINGLE_FILE_FIXERS.contains(&tool_id) {
         0
     } else {
@@ -695,13 +725,13 @@ pub(super) fn split_fix(
             .map_or(0, |program| commands::argv_budget(program))
     };
     Ok(Some(SplitFix {
-        accept: if spec.keep_exit_one {
-            vec![0, 1]
-        } else {
-            vec![0]
-        },
+        accept,
         batch_budget,
+        cell_sources: splices_cells(tool_id),
         invocation,
+        placeholders: placeholders_except(&[], known, route.placeholder_extensions())
+            .into_keys()
+            .collect(),
     }))
 }
 
@@ -782,7 +812,8 @@ impl<'a> FixSession<'a> {
             refs.iter().map(|file| vec![*file]).collect()
         } else {
             commands::plan_invocation_batches(&refs, |batch| {
-                backend.fix_invocation(route, tool_id, tool, batch, &session.scratch)
+                let files = FixFiles { batch, dirs: None };
+                backend.fix_invocation(route, tool_id, tool, files, &session.scratch)
             })?
         };
         let call = FixCall {
@@ -929,10 +960,11 @@ impl RealBackend {
         spec: &FixSpec,
         tool_id: &str,
         tool: &RealTool,
-        refs: &[&Path],
+        files: FixFiles<'_>,
         scratch: &Scratch,
         format: bool,
     ) -> Result<Invocation, RunnerError> {
+        let refs = files.batch;
         match spec.config {
             FixConfig::Buildifier => {
                 let cwd_rel = Self::cwd_rel(tool_id, tool.config_rel.as_deref());
@@ -974,7 +1006,7 @@ impl RealBackend {
                 self.optional_fix_invocation(
                     tool_id,
                     tool,
-                    refs,
+                    files,
                     scratch,
                     config.as_deref(),
                     format,
@@ -989,9 +1021,10 @@ impl RealBackend {
         route: Route,
         tool_id: &str,
         tool: &RealTool,
-        refs: &[&Path],
+        files: FixFiles<'_>,
         scratch: &Scratch,
     ) -> Result<Invocation, RunnerError> {
+        let refs = files.batch;
         match route {
             Route::Keep => Err(execution(tool_id, format!("{tool_id} has no fixer"))),
             Route::Spec { format, .. } => {
@@ -1001,7 +1034,7 @@ impl RealBackend {
                         format!("unsupported real tool: {tool_id}"),
                     ));
                 };
-                self.build_fix_invocation(spec, tool_id, tool, refs, scratch, format)
+                self.build_fix_invocation(spec, tool_id, tool, files, scratch, format)
             }
             Route::Rustfmt => self.rustfmt_fix_invocation(tool, refs, scratch),
             Route::Scalafix => {
@@ -1062,11 +1095,12 @@ impl RealBackend {
         &self,
         tool_id: &str,
         tool: &RealTool,
-        refs: &[&Path],
+        files: FixFiles<'_>,
         scratch: &Scratch,
         config: Option<&Path>,
         format: bool,
     ) -> Result<Invocation, RunnerError> {
+        let refs = files.batch;
         match tool_id {
             "taplo" => Ok(commands::taplo_format(&tool.binary, refs, config, false)),
             "tombi" => Ok(commands::tombi_fix(
@@ -1077,9 +1111,16 @@ impl RealBackend {
             "ruff" => {
                 let cwd_rel = Self::cwd_rel(tool_id, tool.config_rel.as_deref());
                 Ok(if format {
-                    commands::ruff_format_fix(&tool.binary, refs, config, &cwd_rel)
+                    commands::ruff_format_fix(&tool.binary, refs, config, files.dirs, &cwd_rel)
                 } else {
-                    commands::ruff_fix(&tool.binary, refs, config, &cwd_rel, self.unsafe_fixes)
+                    commands::ruff_fix(
+                        &tool.binary,
+                        refs,
+                        config,
+                        files.dirs,
+                        &cwd_rel,
+                        self.unsafe_fixes,
+                    )
                 })
             }
             "typos" => Ok(commands::typos_fix(&tool.binary, refs, config)),
@@ -1246,7 +1287,7 @@ impl RealBackend {
             }
             return Ok(fixed);
         }
-        if tool_id != "ruff" {
+        if !splices_cells(tool_id) {
             return Err(execution(
                 tool_id,
                 format!("{path}: only ruff may rewrite a notebook"),
@@ -1261,14 +1302,14 @@ impl RealBackend {
         route: Route,
         tool_id: &str,
         tool: &RealTool,
-        refs: &[&Path],
+        files: FixFiles<'_>,
         scratch: &Scratch,
         names: &[String],
     ) -> Result<Outcome, RunnerError> {
         if matches!(route, Route::Sqlfluff) {
-            return self.spawn_sqlfluff_fix(tool_id, tool, refs, scratch);
+            return self.spawn_sqlfluff_fix(tool_id, tool, files.batch, scratch);
         }
-        let invocation = self.fix_invocation(route, tool_id, tool, refs, scratch)?;
+        let invocation = self.fix_invocation(route, tool_id, tool, files, scratch)?;
         let out = self.run(tool_id, tool, &invocation, scratch)?;
         Ok(match route {
             Route::Keep | Route::Sqlfluff => Outcome::Kept,

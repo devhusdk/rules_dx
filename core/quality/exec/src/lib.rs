@@ -5,6 +5,7 @@
 extern crate alloc;
 
 mod engine;
+pub mod launcher;
 pub mod schema;
 mod scratch;
 mod spawn;
@@ -18,6 +19,39 @@ use std::io::{self, Write as _};
 use std::path::Path;
 
 const USAGE: &str = "usage: quality_exec --plan PLAN.json --capture CAPTURE.json";
+
+/// The sorted, deduplicated parent directories of `files` as a comma-separated TOML string list, or `None` when no file has a parent.
+///
+/// Literal strings keep a Windows scratch root byte-identical inside the list, so captured argv still tokenizes to `${scratch}`.
+#[inline]
+#[must_use]
+pub fn quoted_parent_dirs<'path, I>(files: I) -> Option<String>
+where
+    I: IntoIterator<Item = &'path Path>,
+{
+    let mut dirs: Vec<String> = files
+        .into_iter()
+        .filter_map(Path::parent)
+        .map(|dir| dir.to_string_lossy().into_owned())
+        .filter(|dir| !dir.is_empty())
+        .collect();
+    dirs.sort();
+    dirs.dedup();
+    if dirs.is_empty() {
+        return None;
+    }
+    let quoted: Vec<String> = dirs
+        .iter()
+        .map(|dir| {
+            if dir.contains('\'') {
+                format!("\"{}\"", dir.replace('\\', "\\\\").replace('"', "\\\""))
+            } else {
+                format!("'{dir}'")
+            }
+        })
+        .collect();
+    Some(quoted.join(", "))
+}
 
 /// Returns `bytes` with every occurrence of `from` replaced by `to`.
 #[inline]

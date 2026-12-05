@@ -6,6 +6,7 @@ load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_a
 TOOLS = {
     "pydoclint": {
         "attr": attr.label(default = "//config:tool_pydoclint", cfg = "exec", executable = True),
+        "engine": "split",
         "kind": "executable",
         "resources": "medium",
         "runfiles_env": True,
@@ -14,6 +15,7 @@ TOOLS = {
     "ruff": {
         "attr": attr.label(default = "//config:tool_ruff", allow_single_file = True, cfg = "exec"),
         "capabilities": ["format", "lint"],
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "py",

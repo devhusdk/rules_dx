@@ -6,7 +6,9 @@ use quality_adapter::parsers::ruff::{parse_ruff, parse_ruff_format};
 use quality_adapter::parsers::ty::parse_ty;
 
 use super::check::{CheckCall, ToolDef};
-use super::{Path, PathBuf, RealBackend, RunnerError, execution, parsed, reanchor};
+use super::{
+    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, parsed, reanchor,
+};
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -20,7 +22,6 @@ pub(super) const TOOLS: &[ToolDef] = &[
             {
                 let config_ref = call.config;
                 let format = capability == "format";
-                let cwd_rel = RealBackend::cwd_rel(tool_id, tool.config_rel.as_deref());
                 let notebooks = RealBackend::read_notebooks(tool_id, pairs)?;
                 let notebook_refs: Vec<(&str, &str)> = notebooks
                     .iter()
@@ -31,13 +32,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     tool,
                     scratch,
                     pairs,
-                    |files| {
-                        Ok(if format {
-                            commands::ruff_format_check(&tool.binary, files, config_ref, &cwd_rel)
-                        } else {
-                            commands::ruff_check(&tool.binary, files, config_ref, &cwd_rel)
-                        })
-                    },
+                    |files| Ok(ruff_check_invocation(tool, format, files, config_ref, None)),
                     |out, names| {
                         if format {
                             parsed(
@@ -102,6 +97,22 @@ pub(super) const TOOLS: &[ToolDef] = &[
         },
     },
 ];
+
+/// The ruff check or format check for `files`; `dirs` stands in for the first-party roots ruff otherwise derives from `files`.
+pub(super) fn ruff_check_invocation(
+    tool: &RealTool,
+    format: bool,
+    files: &[&Path],
+    config: Option<&Path>,
+    dirs: Option<&str>,
+) -> Invocation {
+    let cwd_rel = RealBackend::cwd_rel("ruff", tool.config_rel.as_deref());
+    if format {
+        commands::ruff_format_check(&tool.binary, files, config, dirs, &cwd_rel)
+    } else {
+        commands::ruff_check(&tool.binary, files, config, dirs, &cwd_rel)
+    }
+}
 
 fn run_ty(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     let tool_id = call.tool_id;

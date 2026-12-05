@@ -17,6 +17,7 @@ QUALITY_EXEC_CRATES = [
     "linux_raw_sys",
     "memchr",
     "quality_exec",
+    "quality_notebook",
     "rustix",
     "ryu",
     "serde",

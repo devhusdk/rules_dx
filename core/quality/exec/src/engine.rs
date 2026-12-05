@@ -1,7 +1,9 @@
-use crate::replaced;
-use crate::schema::{Capture, Command, Convergence, FILES, Fix, Plan, Run, SCRATCH, Stage};
+use crate::schema::{
+    Capture, Command, Convergence, FILE_DIRS, FILES, Fix, Plan, Run, SCRATCH, Stage,
+};
 use crate::scratch::Scratch;
 use crate::spawn::{self, Output};
+use crate::{launcher, quoted_parent_dirs, replaced};
 use alloc::collections::btree_map::Entry;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
@@ -53,12 +55,13 @@ impl Engine<'_> {
     ) -> Result<Vec<Vec<usize>>, ExecError> {
         let budget = usize::try_from(budget).unwrap_or(usize::MAX);
         let (head_bytes, head_units) = argv_units(&self.expand(command, root, &[])?);
+        let lists_dirs = command.argv.iter().any(|item| item.contains(FILE_DIRS));
         let mut batches: Vec<Vec<usize>> = Vec::new();
         let mut current: Vec<usize> = Vec::new();
         let mut bytes = head_bytes;
         let mut units = head_units;
         for (index, file) in files.iter().enumerate() {
-            let (one_bytes, one_units) = argv_units(slice::from_ref(file));
+            let (one_bytes, one_units) = file_units(file, lists_dirs);
             let fits = current.is_empty()
                 || (bytes.saturating_add(one_bytes) <= budget
                     && units.saturating_add(one_units) <= budget);
@@ -84,6 +87,9 @@ impl Engine<'_> {
         texts: &Texts,
         runs: &mut Vec<Run>,
     ) -> Result<(), ExecError> {
+        let Some(command) = stage.check.as_ref() else {
+            return Ok(());
+        };
         let tool = stage.tool.as_str();
         let mut subset = Texts::new();
         for path in &stage.files {
@@ -105,7 +111,7 @@ impl Engine<'_> {
         }
         let root = utf8_root(&scratch)?.to_owned();
         let layout = match stage.check_budget {
-            Some(budget) => self.batches(&stage.check, budget, &root, &files)?,
+            Some(budget) => self.batches(command, budget, &root, &files)?,
             None => vec![(0..files.len()).collect()],
         };
         for batch in layout {
@@ -118,13 +124,13 @@ impl Engine<'_> {
                         .ok_or_else(|| failed(tool, "check batch out of range"))?,
                 );
             }
-            let (args, out) = self.spawn(tool, &stage.check, &scratch, &batch_files)?;
+            let (args, out) = self.spawn(tool, command, &scratch, &batch_files)?;
             let failing = out.code != Some(0i32);
             runs.push(Self::record(args, &out, &root, false));
             if stage.per_file_on_failure && batch_files.len() >= 2 && failing {
                 for file in &batch_files {
                     let (single, alone) =
-                        self.spawn(tool, &stage.check, &scratch, slice::from_ref(file))?;
+                        self.spawn(tool, command, &scratch, slice::from_ref(file))?;
                     runs.push(Self::record(single, &alone, &root, true));
                 }
             }
@@ -174,6 +180,9 @@ impl Engine<'_> {
         for item in &command.argv {
             if item == FILES {
                 argv.extend(files.iter().cloned());
+            } else if item.contains(FILE_DIRS) {
+                let dirs = quoted_parent_dirs(files.iter().map(Path::new)).unwrap_or_default();
+                argv.push(item.replace(FILE_DIRS, &dirs).replace(SCRATCH, root));
             } else {
                 argv.push(item.replace(SCRATCH, root));
             }
@@ -209,7 +218,7 @@ impl Engine<'_> {
         };
         let session = match sessions.entry(index) {
             Entry::Occupied(found) => found.into_mut(),
-            Entry::Vacant(slot) => slot.insert(self.open(index, tool)?),
+            Entry::Vacant(slot) => slot.insert(self.open(index, stage)?),
         };
         let mut absolute = Vec::with_capacity(targets.len());
         for path in targets {
@@ -232,12 +241,12 @@ impl Engine<'_> {
                 batch_targets.push(path.clone());
                 batch_files.push(file.clone());
             }
-            Self::stage(session, tool, current, &batch_targets)?;
+            Self::stage(session, stage, current, &batch_targets)?;
             let accepted = self.spawn_fix(tool, fix, session, &batch_files)?;
             if accepted || batch_files.len() == 1 {
                 for (path, file) in batch_targets.iter().zip(&batch_files) {
                     let text = if accepted {
-                        Self::fixed_text(tool, file)?
+                        Self::fixed_text(tool, fix, path, &text_of(path)?, file)?
                     } else {
                         text_of(path)?
                     };
@@ -246,9 +255,9 @@ impl Engine<'_> {
                 continue;
             }
             for (path, file) in batch_targets.iter().zip(&batch_files) {
-                Self::stage(session, tool, current, slice::from_ref(path))?;
+                Self::stage(session, stage, current, slice::from_ref(path))?;
                 let text = if self.spawn_fix(tool, fix, session, slice::from_ref(file))? {
-                    Self::fixed_text(tool, file)?
+                    Self::fixed_text(tool, fix, path, &text_of(path)?, file)?
                 } else {
                     text_of(path)?
                 };
@@ -258,15 +267,34 @@ impl Engine<'_> {
         Ok(fixed)
     }
 
-    fn fixed_text(tool: &str, absolute: &str) -> Result<String, ExecError> {
+    fn fixed_text(
+        tool: &str,
+        fix: &Fix,
+        path: &str,
+        before: &str,
+        absolute: &str,
+    ) -> Result<String, ExecError> {
         let bytes =
             fs::read(absolute).map_err(|err| failed(tool, format!("re-read fixed file: {err}")))?;
-        String::from_utf8(bytes)
-            .map_err(|err| failed(tool, format!("fixed file is not UTF-8: {err}")))
+        let text = String::from_utf8(bytes)
+            .map_err(|err| failed(tool, format!("fixed file is not UTF-8: {err}")))?;
+        if fix.cell_sources
+            && Path::new(path)
+                .extension()
+                .is_some_and(|ext| ext == "ipynb")
+        {
+            return quality_notebook::splice_sources(before, &text)
+                .map_err(|err| failed(tool, format!("{path}: {err}")));
+        }
+        Ok(text)
     }
 
-    fn open(&self, index: usize, tool: &str) -> Result<Session, ExecError> {
+    fn open(&self, index: usize, stage: &Stage) -> Result<Session, ExecError> {
+        let tool = stage.tool.as_str();
         let scratch = self.scratch(tool)?;
+        for path in &stage.placeholders {
+            let _staged = Self::write(&scratch, tool, path, b"")?;
+        }
         for pair in self.tool_files.get(index).into_iter().flatten() {
             let _staged = Self::write(&scratch, tool, &pair.0, &pair.1)?;
         }
@@ -385,6 +413,11 @@ impl Engine<'_> {
                 }
             }
         }
+        if command.runfiles
+            && let Some(program) = argv.first()
+        {
+            env.extend(launcher::own_runfiles_env(Path::new(program)));
+        }
         let cwd = scratch.root().join(&command.cwd);
         let os_argv: Vec<OsString> = argv.iter().map(OsString::from).collect();
         let out = spawn::run(&os_argv, &cwd, &env, self.timeout)
@@ -410,12 +443,18 @@ impl Engine<'_> {
 
     fn stage(
         session: &mut Session,
-        tool: &str,
+        stage: &Stage,
         current: &Texts,
         targets: &[String],
     ) -> Result<(), ExecError> {
+        let tool = stage.tool.as_str();
         for path in mem::take(&mut session.live) {
-            if !targets.contains(&path) {
+            if targets.contains(&path) {
+                continue;
+            }
+            if stage.placeholders.contains(&path) {
+                let _staged = Self::write(&session.scratch, tool, &path, b"")?;
+            } else {
                 session
                     .scratch
                     .remove(&path)
@@ -457,6 +496,20 @@ fn path_text(path: &Path) -> Result<String, ExecError> {
     path.to_str()
         .map(str::to_owned)
         .ok_or_else(|| ExecError(format!("path is not UTF-8: {}", path.display())))
+}
+
+/// The argv bytes and UTF-16 units one more file adds to a spawn, counting its directory in a `FILE_DIRS` list.
+pub(crate) fn file_units(file: &str, lists_dirs: bool) -> (usize, usize) {
+    let (bytes, units) = argv_units(&[file.to_owned()]);
+    if !lists_dirs {
+        return (bytes, units);
+    }
+    let quoted = quoted_parent_dirs([Path::new(file)]).unwrap_or_default();
+    let (dir_bytes, dir_units) = argv_units(&[format!("{quoted}, ")]);
+    (
+        bytes.saturating_add(dir_bytes),
+        units.saturating_add(dir_units),
+    )
 }
 
 fn argv_units(argv: &[String]) -> (usize, usize) {

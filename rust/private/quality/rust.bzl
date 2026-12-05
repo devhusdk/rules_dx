@@ -10,6 +10,7 @@ load("//rust/private/toolchain:bindings.bzl", "RUST_TOOLCHAIN_TYPE", "rust_toolc
 
 TOOLS = {
     "clippy": {
+        "engine": "split",
         "kind": "toolchain",
         "resources": "heavy",
         "shard": "rust",
@@ -22,6 +23,7 @@ TOOLS = {
         "toolchain_file": "rustc",
     },
     "rustfmt": {
+        "engine": "split",
         "kind": "toolchain",
         "resources": "light",
         "shard": "rust",

@@ -13,6 +13,8 @@ visibility(["//ansible/...", "//bicep/...", "//cc/...", "//cloudformation/...", 
 
 _REAL_TOOL_KINDS = ["executable", "file", "setting", "toolchain", "upstream"]
 
+_SPLIT_KINDS = ["executable", "file", "toolchain"]
+
 _REAL_TOOLCHAIN_FILES = ["clippy_driver", "rustc", "rustfmt"]
 
 _TARGET_TOOL_OWNERS = {
@@ -152,8 +154,8 @@ def real_tool_table_shape_error(table):
                 return prefix + "has an env entry that is not a pair of strings"
         if spec.get("engine", "runner") not in ["runner", "split"]:
             return prefix + "names unknown engine '" + str(spec.get("engine")) + "'"
-        if spec.get("engine") == "split" and kind != "file":
-            return prefix + "runs the split engine outside the file kind"
+        if spec.get("engine") == "split" and kind not in _SPLIT_KINDS:
+            return prefix + "runs the split engine outside the " + ", ".join(_SPLIT_KINDS) + " kinds"
     return ""
 
 _SPLIT_CAPABILITIES = ["format", "lint"]
@@ -202,7 +204,7 @@ def _worker_args(ctx):
     args.set_param_file_format("multiline")
     return args
 
-def _split_actions(ctx, shard, request_file, list_files, exec_inputs, source_inputs, out):
+def _split_actions(ctx, shard, request_file, list_files, exec_inputs, parse_inputs, out):
     """Runs one shard as a plan worker, a quality_exec spawn and a parse worker, so a runner change re-keys only plan and parse."""
     plan = ctx.actions.declare_file(shard.prefix + "-plan.json")
     capture = ctx.actions.declare_file(shard.prefix + "-capture.json")
@@ -239,7 +241,7 @@ def _split_actions(ctx, shard, request_file, list_files, exec_inputs, source_inp
     parse_args.add("--shard", shard.name)
     ctx.actions.run(
         executable = ctx.executable._quality_parse,
-        inputs = [request_file, capture] + source_inputs,
+        inputs = [request_file, capture] + parse_inputs,
         outputs = [out],
         arguments = [parse_args],
         mnemonic = "DxQualityParse",
@@ -664,6 +666,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         inputs.append(f)
 
     request_tools = {}
+    upstream_inputs = []
     for tool in stage_tools:
         found = contexts.get(tool)
         file_lists = []
@@ -702,6 +705,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
                 inputs.extend(late.inputs)
             tool_files.extend(found.late_tool_files)
             inputs.extend(found.late_inputs)
+            upstream_inputs.extend(found.upstream)
             if found.late_staged:
                 file_lists.append(_staged_file_list(ctx, target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-staged.txt", found.late_staged))
                 inputs.append(file_lists[-1])
@@ -751,7 +755,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         tools = [ftr for (_, ftr) in run_tools],
     )
     if capability in _SPLIT_CAPABILITIES and all([cfg.tools[tool].get("engine") == "split" for tool in stage_tools]):
-        _split_actions(ctx, shard, request_file, list_files, depset(inputs, transitive = staged_inputs), source_inputs, out)
+        _split_actions(ctx, shard, request_file, list_files, depset(inputs, transitive = staged_inputs), source_inputs + upstream_inputs, out)
         inputs.append(request_file)
     else:
         inputs.append(request_file)

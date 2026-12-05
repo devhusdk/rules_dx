@@ -17,6 +17,7 @@ use std::os::unix::ffi::OsStrExt;
 #[cfg(unix)]
 use std::os::unix::process;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use dx_path::state;
 use serde::{Deserialize, Serialize};
@@ -538,10 +539,11 @@ impl Pool {
             if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
                 continue;
             }
-            if let Some(record) = fs::read(&path)
+            if let Some(mut record) = fs::read(&path)
                 .ok()
                 .and_then(|bytes| serde_json::from_slice::<Record>(&bytes).ok())
             {
+                record.last_used = record.last_used.max(used_at(&self.base, record.slot));
                 records.push(record);
             }
         }
@@ -551,6 +553,7 @@ impl Pool {
 
     pub(crate) fn remove(&self, slot: u32) {
         dx_atomic_fs::discard_file(self.record_path(slot));
+        dx_atomic_fs::discard_file(used_file(&self.base, slot));
     }
 
     /// The `slot_of` function.
@@ -599,6 +602,27 @@ fn busy_file(base: &Path, slot: u32) -> PathBuf {
     state::dx_dir(base).join(format!("{slot}.busy"))
 }
 
+fn used_file(base: &Path, slot: u32) -> PathBuf {
+    state::dx_dir(base).join(format!("{slot}.used"))
+}
+
+fn used_at(base: &Path, slot: u32) -> u64 {
+    fs::read_to_string(used_file(base, slot))
+        .ok()
+        .and_then(|text| text.trim().parse().ok())
+        .unwrap_or(0)
+}
+
+fn mark_used(base: &Path, slot: u32) {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    drop(dx_atomic_fs::write_scratch(
+        &used_file(base, slot),
+        now.to_string().as_bytes(),
+    ));
+}
+
 /// The `hold_busy` function.
 #[must_use]
 #[inline]
@@ -608,10 +632,12 @@ pub fn hold_busy(
 ) -> Option<Result<SharedLease, dx_error::DxError>> {
     let (dir, record) = lease_for_workspace(workspace)?;
     let base = dir.parent()?;
-    Some(
-        lease::acquire_shared_at(&busy_file(base, record.slot), wait)
-            .map_err(|error| busy_error(&error, record.slot)),
-    )
+    let held = lease::acquire_shared_at(&busy_file(base, record.slot), wait)
+        .map_err(|error| busy_error(&error, record.slot));
+    if held.is_ok() {
+        mark_used(base, record.slot);
+    }
+    Some(held)
 }
 
 /// The `lease_for_dir` function.

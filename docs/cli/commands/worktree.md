@@ -126,9 +126,15 @@ each again under the pool lock before it deletes it.
 `path <branch>` prints the path of the checkout that holds `<branch>`. It exits
 `1` when none does.
 
-`prune` lists free slots idle for 30 days, removable external worktrees, output
-bases of removed worktrees, rebuildable caches in free slots, and repository
-cache downloads unused for 30 days. `--bases` also lists the output base of
+`prune` lists free slots idle for 30 days, held slots to release, removable
+external worktrees, output bases of removed worktrees, rebuildable caches in free
+slots, and repository cache downloads unused for 30 days. It releases a held
+slot only when nothing used it for 8 hours: no `dx` command ran in it, its
+output base and Bazel server were idle, no process works in it or holds a file
+open in it, the tree is clean and every commit is on a remote. A release frees
+the slot, keeps its checkout and deletes its output base. On Windows `prune`
+cannot see processes in a slot and releases no held slots. With `--apply` it
+checks each slot again before it releases it. `--bases` also lists the output base of
 every free slot. Without `--apply` it deletes nothing and exits `1` when it
 found something. With `--apply` it deletes the items, keeps the branches, and
 exits `0`. It keeps a worktree that is locked, dirty, unpushed, unmerged, runs
@@ -161,7 +167,9 @@ If the disk stays full, `add` refuses with `disk_full`. Run
 `prune_base`, `prune_cache`, `prune_downloads`), `path`, `state`, `server`, and
 optional `slot`, `branch`, `holder`, `reason`, `base`, `disk_bytes`, `entries`,
 `busy` and `prunable`. `state` is `held`, `free`, `reclaimable`, `external`, `removed`,
-`kept`, `orphaned`, `skipped` or `stale`. `summary` fields: `slots`,
+`kept`, `orphaned`, `release`, `skipped` or `stale`. A `prune` event with
+`state` `release` is a held slot that `prune` releases; its `disk_bytes` counts
+the output bases the release deletes. `summary` fields: `slots`,
 `servers`, `servers_rss_bytes`, `disk_cache_bytes` and, with `--disk`,
 `disk_bytes`.
 

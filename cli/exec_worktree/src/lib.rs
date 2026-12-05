@@ -526,7 +526,7 @@ fn prune_lines(plan: &PrunePlan) -> Vec<String> {
     let mut lines = Vec::new();
     for slot in &plan.releases {
         lines.push(format!(
-            "release slot {} with no live holder or idle, {}: {}",
+            "release slot {} idle 8 hours, {}: {}",
             slot.slot,
             size(slot.bytes),
             slot.path.display()

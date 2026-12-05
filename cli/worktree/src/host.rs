@@ -50,6 +50,8 @@ const DEFAULT_MAX_SLOTS: usize = 24;
 
 /// The `Host` trait.
 pub trait Host {
+    /// The last time a command used the output base `dir`.
+    fn base_last_used(&self, dir: &Path) -> Option<u64>;
     /// The `bazel_shutdown` function.
     fn bazel_shutdown(&self, workspace: &Path) -> bool;
     /// The `boot_id` function.
@@ -78,11 +80,8 @@ pub trait Host {
     fn output_roots(&self, servers: &[Server]) -> Vec<PathBuf>;
     /// The `process_alive` function.
     fn process_alive(&self, pid: u32) -> bool;
-    /// The `process_in` function.
-    #[inline]
-    fn process_in(&self, _dir: &Path) -> bool {
-        false
-    }
+    /// Whether a process works in or holds a file below `dir`; `None` when the host cannot tell.
+    fn process_in(&self, dir: &Path) -> Option<bool>;
     /// The `process_start` function.
     fn process_start(&self, pid: u32) -> Option<String>;
     /// The `remove_tree` function.
@@ -594,25 +593,55 @@ pub fn rc_output_roots(files: Vec<PathBuf>, workspace: &Path) -> Vec<PathBuf> {
 }
 
 #[cfg(target_os = "linux")]
-fn process_in(dir: &Path) -> bool {
+fn process_in(dir: &Path) -> Option<bool> {
     let root = resolved(dir);
-    let Ok(entries) = fs::read_dir("/proc") else {
-        return false;
-    };
-    entries.flatten().any(|entry| {
-        let path = entry.path();
+    let entries = fs::read_dir("/proc").ok()?;
+    Some(entries.flatten().any(|entry| {
+        let proc_dir = entry.path();
         entry
             .file_name()
             .to_str()
             .is_some_and(|name| name.bytes().all(|byte| byte.is_ascii_digit()))
-            && fs::read_link(path.join("cwd")).is_ok_and(|cwd| cwd.starts_with(&root))
-            && fs::read_to_string(path.join("comm")).is_ok_and(|comm| comm.trim() != "git")
-    })
+            && fs::read_to_string(proc_dir.join("comm")).is_ok_and(|comm| comm.trim() != "git")
+            && linux_paths(&proc_dir).any(|path| path.starts_with(&root))
+    }))
 }
 
-#[cfg(not(target_os = "linux"))]
-fn process_in(_dir: &Path) -> bool {
-    false
+#[cfg(target_os = "linux")]
+fn linux_paths(proc_dir: &Path) -> impl Iterator<Item = PathBuf> {
+    let fds = fs::read_dir(proc_dir.join("fd"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|fd| fs::read_link(fd.path()).ok());
+    let maps = fs::read_to_string(proc_dir.join("maps")).unwrap_or_default();
+    let mapped: Vec<PathBuf> = maps.lines().filter_map(mapped_path).collect();
+    fs::read_link(proc_dir.join("cwd"))
+        .into_iter()
+        .chain(fds)
+        .chain(mapped)
+}
+
+#[cfg(target_os = "linux")]
+fn mapped_path(line: &str) -> Option<PathBuf> {
+    let path = line.splitn(6, char::is_whitespace).nth(5)?.trim_start();
+    path.starts_with('/').then(|| PathBuf::from(path))
+}
+
+#[cfg(target_os = "macos")]
+fn process_in(dir: &Path) -> Option<bool> {
+    let root = resolved(dir);
+    Some(dx_os_sys::macos::all_pids().into_iter().any(|pid| {
+        dx_os_sys::macos::parent_and_name(pid).is_some_and(|(_, name)| name != "git")
+            && dx_os_sys::macos::open_paths(pid)
+                .iter()
+                .any(|path| path.starts_with(&root))
+    }))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn process_in(_dir: &Path) -> Option<bool> {
+    None
 }
 
 fn find_bazel() -> Option<PathBuf> {
@@ -623,6 +652,11 @@ fn find_bazel() -> Option<PathBuf> {
 }
 
 impl Host for SystemHost {
+    #[inline]
+    fn base_last_used(&self, dir: &Path) -> Option<u64> {
+        output_base_used(dir)
+    }
+
     #[inline]
     fn bazel_shutdown(&self, workspace: &Path) -> bool {
         let Some(bazel) = find_bazel() else {
@@ -720,7 +754,7 @@ impl Host for SystemHost {
     }
 
     #[inline]
-    fn process_in(&self, dir: &Path) -> bool {
+    fn process_in(&self, dir: &Path) -> Option<bool> {
         process_in(dir)
     }
 
@@ -930,7 +964,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("dir");
         let sub = dir.path().join("sub");
         fs::create_dir_all(&sub).expect("sub");
-        assert!(!process_in(dir.path()));
+        assert_eq!(process_in(dir.path()), Some(false));
         let mut child = Command::new("cat")
             .stdin(Stdio::piped())
             .current_dir(&sub)
@@ -939,8 +973,8 @@ mod tests {
         let found = process_in(dir.path());
         child.kill().expect("kill");
         let _unused1 = child.wait().expect("wait");
-        assert!(found);
-        assert!(!process_in(dir.path()));
+        assert_eq!(found, Some(true));
+        assert_eq!(process_in(dir.path()), Some(false));
     }
 
     #[cfg(target_os = "linux")]
@@ -958,7 +992,7 @@ mod tests {
         let found = process_in(dir.path());
         child.kill().expect("kill");
         let _unused2 = child.wait().expect("wait");
-        assert!(!found);
+        assert_eq!(found, Some(false));
     }
 
     #[test]

@@ -41,6 +41,8 @@ const OK: DiskSpace = DiskSpace::new(50 * GIB, 400 * GIB);
 
 struct FakeHost {
     alive: Mutex<BTreeSet<u32>>,
+    base_used: Mutex<BTreeMap<PathBuf, u64>>,
+    blind: AtomicBool,
     boot: Mutex<Option<String>>,
     clock: AtomicU64,
     disk_cache: Mutex<Option<PathBuf>>,
@@ -72,6 +74,14 @@ impl FakeHost {
         let _unused6 = self.clock.fetch_add(seconds, Ordering::SeqCst);
     }
 
+    fn build_in(&self, base: &Path) {
+        let _unused = self
+            .base_used
+            .lock()
+            .expect("base used")
+            .insert(base.to_path_buf(), self.now());
+    }
+
     fn disk_paths(&self) -> Vec<PathBuf> {
         self.disk_calls.lock().expect("disk").clone()
     }
@@ -88,6 +98,8 @@ impl FakeHost {
         Self {
             clock: AtomicU64::new(1_000_000),
             alive: Mutex::new(BTreeSet::new()),
+            base_used: Mutex::new(BTreeMap::new()),
+            blind: AtomicBool::new(false),
             starts: Mutex::new(BTreeMap::new()),
             boot: Mutex::new(None),
             shutdowns: Mutex::new(Vec::new()),
@@ -187,6 +199,10 @@ impl FakeHost {
 }
 
 impl Host for FakeHost {
+    fn base_last_used(&self, dir: &Path) -> Option<u64> {
+        self.base_used.lock().expect("base used").get(dir).copied()
+    }
+
     fn bazel_shutdown(&self, workspace: &Path) -> bool {
         self.shutdowns
             .lock()
@@ -274,12 +290,17 @@ impl Host for FakeHost {
         self.alive.lock().expect("alive").contains(&pid)
     }
 
-    fn process_in(&self, dir: &Path) -> bool {
-        self.occupied
-            .lock()
-            .expect("occupied")
-            .iter()
-            .any(|busy| busy.starts_with(dir))
+    fn process_in(&self, dir: &Path) -> Option<bool> {
+        if self.blind.load(Ordering::SeqCst) {
+            return None;
+        }
+        Some(
+            self.occupied
+                .lock()
+                .expect("occupied")
+                .iter()
+                .any(|busy| busy.starts_with(dir)),
+        )
     }
 
     fn process_start(&self, pid: u32) -> Option<String> {
@@ -3436,9 +3457,8 @@ fn prune_lists_old_free_slots_and_apply_deletes_them() {
             .is_empty()
     );
     host.advance(31 * DAY);
-    host.serve(50, &ch.path);
-    host.script_server(50, Some(false), Some(host.now()), 0);
     let base_c = output_base(&roots, "c", &ch.path);
+    host.build_in(&base_c);
     let _unused133 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
     let base_b = output_base(&roots, "b", &right_value.path);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
@@ -6891,7 +6911,8 @@ fn prune_releases_a_clean_slot_whose_holder_is_gone_and_keeps_a_live_one() {
     host.serve(42, &gone);
     host.kill(10);
     host.kill(30);
-    host.advance(ops::STOP_GRACE_SECS + 1);
+    host.advance(ops::RELEASE_IDLE_SECS);
+    host.build_in(&live_base);
     host.script_server(42, Some(true), Some(0), 0);
     let pruned = ops::prune(&pool, &host, true, false).expect("prune");
     let released: Vec<&PathBuf> = pruned.plan.releases.iter().map(|slot| &slot.path).collect();
@@ -6948,7 +6969,7 @@ fn prune_dry_run_lists_the_releases_without_applying_them() {
     let host = FakeHost::new();
     let (gone, base) = held_slot_with_base(&fixture, &host, &pool, "feature/gone", "s1", 10);
     host.kill(10);
-    host.advance(ops::STOP_GRACE_SECS + 1);
+    host.advance(ops::RELEASE_IDLE_SECS);
     let pruned = ops::prune(&pool, &host, false, false).expect("plan");
     assert_eq!(pruned.plan.releases.len(), 1);
     assert_eq!(pruned.plan.releases[0].path, gone);
@@ -6957,4 +6978,225 @@ fn prune_dry_run_lists_the_releases_without_applying_them() {
         pool.record(pool.slot_of(&gone).expect("slot"))
             .is_some_and(|record| record.held)
     );
+}
+
+fn slot_held(pool: &Pool, path: &Path) -> bool {
+    pool.record(pool.slot_of(path).expect("slot"))
+        .is_some_and(|record| record.held)
+}
+
+fn released_paths(pruned: &ops::Pruned) -> Vec<PathBuf> {
+    pruned
+        .plan
+        .releases
+        .iter()
+        .map(|slot| slot.path.clone())
+        .collect()
+}
+
+#[test]
+fn prune_keeps_a_slot_built_recently_after_its_server_exited() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    host.advance(ops::RELEASE_IDLE_SECS);
+    host.build_in(&base);
+    host.advance(ops::STOP_GRACE_SECS);
+    assert_eq!(host.servers().len(), 0);
+    let pruned = ops::prune(&pool, &host, true, false).expect("prune");
+    assert_eq!(released_paths(&pruned), Vec::<PathBuf>::new());
+    assert!(slot_held(&pool, &path));
+    assert!(base.exists());
+}
+
+#[test]
+fn a_dx_command_in_a_slot_counts_as_activity_for_prune() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, _base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    host.advance(ops::RELEASE_IDLE_SECS);
+    let before = pool
+        .record(pool.slot_of(&path).expect("slot"))
+        .expect("record")
+        .last_used;
+    let held = super::hold_busy(&path, Duration::from_secs(5))
+        .expect("leased")
+        .expect("busy gate");
+    drop(held);
+    let after = pool
+        .record(pool.slot_of(&path).expect("slot"))
+        .expect("record")
+        .last_used;
+    assert!(after > before, "{before} -> {after}");
+    let pruned = ops::prune(&pool, &host, true, false).expect("prune");
+    assert_eq!(released_paths(&pruned), Vec::<PathBuf>::new());
+    assert!(slot_held(&pool, &path));
+}
+
+#[test]
+fn prune_keeps_a_recently_active_slot_whose_short_lived_holder_exited() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    host.kill(10);
+    host.advance(ops::STOP_GRACE_SECS + 1);
+    let pruned = ops::prune(&pool, &host, true, false).expect("prune");
+    assert_eq!(released_paths(&pruned), Vec::<PathBuf>::new());
+    assert!(slot_held(&pool, &path));
+    assert!(base.exists());
+    host.advance(ops::RELEASE_IDLE_SECS);
+    let later = ops::prune(&pool, &host, true, false).expect("prune");
+    assert!(!slot_held(&pool, &path));
+    assert_eq!(released_paths(&later), vec![path]);
+}
+
+#[test]
+fn prune_keeps_an_idle_slot_with_a_process_inside() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, _base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    host.advance(ops::RELEASE_IDLE_SECS);
+    host.occupy(&path.join("sub"));
+    let pruned = ops::prune(&pool, &host, true, false).expect("prune");
+    assert_eq!(released_paths(&pruned), Vec::<PathBuf>::new());
+    assert!(slot_held(&pool, &path));
+    host.vacate();
+    let later = ops::prune(&pool, &host, true, false).expect("prune");
+    assert_eq!(released_paths(&later), vec![path]);
+}
+
+#[test]
+fn prune_keeps_idle_slots_when_the_host_cannot_see_processes() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, _base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    host.kill(10);
+    host.advance(ops::RELEASE_IDLE_SECS);
+    host.blind.store(true, Ordering::SeqCst);
+    let pruned = ops::prune(&pool, &host, true, false).expect("prune");
+    assert_eq!(released_paths(&pruned), Vec::<PathBuf>::new());
+    assert!(slot_held(&pool, &path));
+}
+
+#[test]
+fn prune_keeps_an_idle_slot_with_unpushed_commits() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, _base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    fs::write(path.join("b.txt"), "new\n").expect("write");
+    let _unused1 = dx_test_scratch::git(&path, &path, &["add", "."]).unwrap();
+    let _unused2 =
+        dx_test_scratch::git(&path, &path, &["commit", "--quiet", "-m", "local"]).unwrap();
+    host.kill(10);
+    host.advance(ops::RELEASE_IDLE_SECS);
+    let pruned = ops::prune(&pool, &host, true, false).expect("prune");
+    assert_eq!(released_paths(&pruned), Vec::<PathBuf>::new());
+    assert!(slot_held(&pool, &path));
+}
+
+#[test]
+fn prune_apply_rechecks_a_slot_that_changed_after_the_plan() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (built, built_base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    let (dirty, _dirty_base) = held_slot_with_base(&fixture, &host, &pool, "feature/b", "s2", 20);
+    let (entered, _entered_base) =
+        held_slot_with_base(&fixture, &host, &pool, "feature/c", "s3", 30);
+    let (idle, idle_base) = held_slot_with_base(&fixture, &host, &pool, "feature/d", "s4", 40);
+    host.advance(ops::RELEASE_IDLE_SECS);
+    let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
+    let mut planned: Vec<PathBuf> = plan.releases.iter().map(|slot| slot.path.clone()).collect();
+    planned.sort();
+    let mut all = vec![built.clone(), dirty.clone(), entered.clone(), idle.clone()];
+    all.sort();
+    assert_eq!(planned, all);
+    host.build_in(&built_base);
+    fs::write(dirty.join("wip.txt"), "x").expect("wip");
+    host.occupy(&entered);
+    let applied =
+        ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
+    let mut skipped: Vec<(PathBuf, &str)> = applied
+        .skipped_slots
+        .iter()
+        .map(|slot| (slot.path.clone(), slot.reason))
+        .collect();
+    skipped.sort();
+    let mut expected = vec![
+        (built.clone(), "in use"),
+        (dirty.clone(), "in use"),
+        (entered.clone(), "in use"),
+    ];
+    expected.sort();
+    assert_eq!(skipped, expected);
+    for path in [&built, &dirty, &entered] {
+        assert!(slot_held(&pool, path), "{}", path.display());
+    }
+    assert!(built_base.exists());
+    assert!(!slot_held(&pool, &idle));
+    assert!(!idle_base.exists());
+}
+
+#[test]
+fn prune_apply_skips_a_slot_leased_again_after_the_plan() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    host.kill(10);
+    host.advance(ops::RELEASE_IDLE_SECS);
+    let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
+    assert_eq!(plan.releases.len(), 1);
+    let mut record = plan.releases[0].record.clone();
+    record.session = Some("s9".to_owned());
+    pool.write(&record).expect("write");
+    let applied =
+        ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
+    assert_eq!(applied.skipped_slots.len(), 1);
+    assert_eq!(applied.skipped_slots[0].reason, "leased again");
+    assert!(slot_held(&pool, &path));
+    assert!(base.exists());
+}
+
+#[test]
+fn a_release_counts_only_the_output_bases_it_deletes() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    host.advance(ops::RELEASE_IDLE_SECS);
+    let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
+    assert_eq!(plan.releases.len(), 1);
+    assert_eq!(plan.releases[0].bytes, 4096);
+    assert!(host.disk_paths().contains(&base));
+    assert!(!host.disk_paths().contains(&path));
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn a_process_holding_a_file_open_in_a_slot_is_found() {
+    use std::process::{Command, Stdio};
+    let slot = tempfile::tempdir().expect("slot");
+    let elsewhere = tempfile::tempdir().expect("elsewhere");
+    let host = super::host::SystemHost;
+    assert_eq!(host.process_in(slot.path()), Some(false));
+    let log = File::create(slot.path().join("out.log")).expect("log");
+    let mut child = Command::new("sleep")
+        .arg("60")
+        .current_dir(elsewhere.path())
+        .stdin(Stdio::null())
+        .stdout(log)
+        .spawn()
+        .expect("spawn");
+    let found = host.process_in(slot.path());
+    child.kill().expect("kill");
+    let _unused = child.wait().expect("wait");
+    assert_eq!(found, Some(true));
+    assert_eq!(host.process_in(slot.path()), Some(false));
 }

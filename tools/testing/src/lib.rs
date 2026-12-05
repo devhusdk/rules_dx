@@ -40,7 +40,6 @@ use std::os::unix::fs::symlink as unix_symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::process::ExitStatus;
-use std::process::Stdio;
 use std::sync::Condvar;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
@@ -487,6 +486,7 @@ pub fn env_text(var: &str) -> String {
 pub fn executable_script(path: &Path, body: &str) {
     use std::io::Write as _;
     use std::os::unix::fs::PermissionsExt as _;
+    use std::process::Stdio;
     let mut child = Command::new("/bin/sh")
         .arg("-c")
         .arg(

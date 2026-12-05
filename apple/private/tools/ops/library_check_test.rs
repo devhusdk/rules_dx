@@ -88,8 +88,9 @@ fn rejects(checked: &Checked, want: &str) {
 }
 
 fn written(checked: &Checked) -> String {
+    use std::fs;
     assert_eq!(checked.outcome, Ok(0));
-    std::fs::read_to_string(&checked.report).unwrap_or_default()
+    fs::read_to_string(&checked.report).unwrap_or_default()
 }
 
 #[test]

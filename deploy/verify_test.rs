@@ -1234,8 +1234,9 @@ mod tests {
     }
 
     fn tar_listing(bytes: &[u8]) -> Vec<String> {
+        use flate2::read;
         let source: Box<dyn io::Read + '_> = if bytes.starts_with(&[0x1f, 0x8b]) {
-            Box::new(flate2::read::MultiGzDecoder::new(bytes))
+            Box::new(read::MultiGzDecoder::new(bytes))
         } else {
             Box::new(bytes)
         };

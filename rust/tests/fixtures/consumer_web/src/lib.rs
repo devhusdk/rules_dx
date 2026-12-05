@@ -12,7 +12,6 @@ pub fn greeting(name: &str) -> String {
 /// Greets from the browser.
 #[wasm_bindgen]
 #[must_use]
-#[inline]
 pub fn greet(name: &str) -> String {
     greeting(name)
 }
@@ -20,7 +19,6 @@ pub fn greet(name: &str) -> String {
 /// Adds two numbers.
 #[wasm_bindgen]
 #[must_use]
-#[inline]
 pub fn add(left: u32, right: u32) -> u32 {
     left.wrapping_add(right)
 }

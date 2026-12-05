@@ -116,6 +116,7 @@ pub(super) fn ruff_check_invocation(
 }
 
 fn run_ty(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
+    use std::fs;
     let tool_id = call.tool_id;
     let tool = call.tool;
     let scratch = &call.staged.scratch;
@@ -143,7 +144,7 @@ fn run_ty(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
         let mut script_name = absolute.clone().into_os_string();
         script_name.push(".py");
         let script_path = PathBuf::from(script_name);
-        std::fs::write(&script_path, &script.source)
+        fs::write(&script_path, &script.source)
             .map_err(|err| execution(tool_id, format!("{workspace}: write cell script: {err}")))?;
         checked_pairs.push((format!("{workspace}.py"), script_path));
         scripts.push((workspace.clone(), text.to_owned(), script));
@@ -252,13 +253,14 @@ impl RealBackend {
         pairs: &[(String, PathBuf)],
         validate: fn(&str) -> Result<quality_notebook::Info, quality_notebook::NotebookError>,
     ) -> Result<Vec<(String, String)>, RunnerError> {
+        use std::fs;
         let mut notebooks = Vec::new();
         for pair in pairs {
             let (workspace, absolute) = (&pair.0, &pair.1);
             if absolute.extension().and_then(|ext| ext.to_str()) != Some("ipynb") {
                 continue;
             }
-            let bytes = std::fs::read(absolute)
+            let bytes = fs::read(absolute)
                 .map_err(|err| execution(tool_id, format!("{workspace}: read notebook: {err}")))?;
             let text = String::from_utf8(bytes).map_err(|err| {
                 execution(

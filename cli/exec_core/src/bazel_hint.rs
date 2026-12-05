@@ -29,7 +29,8 @@ pub fn classify(stderr: &str) -> Option<Hint> {
 #[inline]
 #[must_use]
 pub fn recorded() -> Option<Hint> {
-    classify(&dx_process::stderr_tail::last_bazel_stderr())
+    use dx_process::stderr_tail;
+    classify(&stderr_tail::last_bazel_stderr())
 }
 
 /// Implements refine.

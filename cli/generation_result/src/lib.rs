@@ -130,15 +130,17 @@ fn check_scope_index(at: &str, scope_index: u32, count: usize) -> Result<(), Err
 }
 
 fn validate_scopes(scopes: &[Scope]) -> Result<(), Error> {
+    use alloc::collections;
+    use dx_path::proto_validate;
     if scopes.is_empty() {
         return Err(Error::EmptyScopes);
     }
-    let mut seen = alloc::collections::BTreeSet::new();
+    let mut seen = collections::BTreeSet::new();
     for (index, scope) in scopes.iter().enumerate() {
         if scope.value.is_empty() {
             return Err(Error::EmptyScope { index });
         }
-        dx_path::proto_validate::check_unique_insert(&mut seen, &scope.value, |existing| {
+        proto_validate::check_unique_insert(&mut seen, &scope.value, |existing| {
             Error::DuplicateScope {
                 value: (*existing).clone(),
             }
@@ -344,6 +346,8 @@ fn validate_file(file: &FileResult, mode: Mode, scope_count: usize) -> Result<()
 }
 
 fn validate_ignored(ignored: &[IgnoredImport], scope_count: usize) -> Result<(), Error> {
+    use dx_path::proto_validate;
+    use dx_path::proto_validate::OrderViolation;
     let mut previous: Option<(&str, &str, &str)> = None;
     for (index, item) in ignored.iter().enumerate() {
         check_path(&format!("ignored_imports[{index}]"), &item.path)?;
@@ -359,12 +363,12 @@ fn validate_ignored(ignored: &[IgnoredImport], scope_count: usize) -> Result<(),
             item.language.as_str(),
             item.import.as_str(),
         );
-        match dx_path::proto_validate::check_sorted_next(previous.as_ref(), &key) {
+        match proto_validate::check_sorted_next(previous.as_ref(), &key) {
             Ok(()) => {}
-            Err(dx_path::proto_validate::OrderViolation::Duplicate) => {
+            Err(OrderViolation::Duplicate) => {
                 return Err(Error::DuplicateIgnoredImport { index });
             }
-            Err(dx_path::proto_validate::OrderViolation::Unsorted) => {
+            Err(OrderViolation::Unsorted) => {
                 return Err(Error::IgnoredOrder { index });
             }
         }
@@ -374,6 +378,8 @@ fn validate_ignored(ignored: &[IgnoredImport], scope_count: usize) -> Result<(),
 }
 
 fn validate_errors(manifest: &GenerationManifest) -> Result<(), Error> {
+    use dx_path::proto_validate;
+    use dx_path::proto_validate::OrderViolation;
     if manifest.errors.is_empty() {
         return Ok(());
     }
@@ -401,12 +407,12 @@ fn validate_errors(manifest: &GenerationManifest) -> Result<(), Error> {
             item.package.as_deref(),
             item.message.as_str(),
         );
-        match dx_path::proto_validate::check_sorted_next(previous.as_ref(), &key) {
+        match proto_validate::check_sorted_next(previous.as_ref(), &key) {
             Ok(()) => {}
-            Err(dx_path::proto_validate::OrderViolation::Duplicate) => {
+            Err(OrderViolation::Duplicate) => {
                 return Err(Error::DuplicateError { index });
             }
-            Err(dx_path::proto_validate::OrderViolation::Unsorted) => {
+            Err(OrderViolation::Unsorted) => {
                 return Err(Error::ErrorOrder { index });
             }
         }
@@ -416,6 +422,8 @@ fn validate_errors(manifest: &GenerationManifest) -> Result<(), Error> {
 }
 
 fn validate_ancestor_owned(items: &[AncestorOwned]) -> Result<(), Error> {
+    use dx_path::proto_validate;
+    use dx_path::proto_validate::OrderViolation;
     let mut previous: Option<(&str, &str)> = None;
     for (index, item) in items.iter().enumerate() {
         if item.package.is_empty() {
@@ -426,12 +434,12 @@ fn validate_ancestor_owned(items: &[AncestorOwned]) -> Result<(), Error> {
             return Err(Error::EmptyAncestorRule { index });
         }
         let key = (item.package.as_str(), item.rule.as_str());
-        match dx_path::proto_validate::check_sorted_next(previous.as_ref(), &key) {
+        match proto_validate::check_sorted_next(previous.as_ref(), &key) {
             Ok(()) => {}
-            Err(dx_path::proto_validate::OrderViolation::Duplicate) => {
+            Err(OrderViolation::Duplicate) => {
                 return Err(Error::DuplicateAncestor { index });
             }
-            Err(dx_path::proto_validate::OrderViolation::Unsorted) => {
+            Err(OrderViolation::Unsorted) => {
                 return Err(Error::AncestorOrder { index });
             }
         }
@@ -443,6 +451,8 @@ fn validate_ancestor_owned(items: &[AncestorOwned]) -> Result<(), Error> {
 /// Checks a generation manifest for internal consistency.
 #[inline]
 pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
+    use alloc::collections;
+    use dx_path::proto_validate;
     let mode = Mode::try_from(manifest.mode)
         .ok()
         .ok_or(Error::InvalidMode {
@@ -462,10 +472,10 @@ pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
             }
         }
     }
-    let mut files = alloc::collections::BTreeSet::new();
+    let mut files = collections::BTreeSet::new();
     for file in &manifest.files {
         validate_file(file, mode, manifest.scopes.len())?;
-        dx_path::proto_validate::check_unique_insert(&mut files, &file.path, |existing| {
+        proto_validate::check_unique_insert(&mut files, &file.path, |existing| {
             Error::DuplicateFile {
                 path: (*existing).clone(),
             }
@@ -478,13 +488,15 @@ pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
 /// Validates a generation manifest and encodes it.
 #[inline]
 pub fn encode_validated(manifest: &GenerationManifest) -> Result<Vec<u8>, Error> {
-    dx_path::proto_validate::encode_with_validation(manifest, validate)
+    use dx_path::proto_validate;
+    proto_validate::encode_with_validation(manifest, validate)
 }
 
 /// Decodes a generation manifest and validates it.
 #[inline]
 pub fn decode_validated(bytes: &[u8]) -> Result<GenerationManifest, Error> {
-    dx_path::proto_validate::decode_with_validation(bytes, validate, Error::Decode)
+    use dx_path::proto_validate;
+    proto_validate::decode_with_validation(bytes, validate, Error::Decode)
 }
 
 #[cfg(test)]

@@ -502,7 +502,8 @@ mod tests {
 
     #[test]
     fn list_workflows_keeps_only_utf8_files() {
-        let root = env::temp_dir().join(format!("dx-gha-list-{}", std::process::id()));
+        use std::process;
+        let root = env::temp_dir().join(format!("dx-gha-list-{}", process::id()));
         dx_atomic_fs::discard_dir(&root);
         let dir = root.join(WORKFLOW_DIR);
         fs::create_dir_all(dir.join("folder.yml")).unwrap();

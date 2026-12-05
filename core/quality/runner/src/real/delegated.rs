@@ -266,10 +266,11 @@ fn rust_unused(
     tool_id: &str,
     tool: &RealTool,
 ) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
+    use std::fs;
     let mut stream = Vec::new();
     for path in &tool.upstream_diagnostics {
         stream.extend(
-            std::fs::read(path)
+            fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?,
         );
         stream.push(b'\n');
@@ -318,6 +319,7 @@ fn jvm_missing(
 type JvmInputs = Option<(&'static str, Vec<u8>, Vec<u8>)>;
 
 fn jvm_inputs(tool_id: &str, tool: &RealTool) -> Result<JvmInputs, RunnerError> {
+    use std::fs;
     let name = if tool_id == "javac" {
         "javac"
     } else {
@@ -332,7 +334,7 @@ fn jvm_inputs(tool_id: &str, tool: &RealTool) -> Result<JvmInputs, RunnerError> 
         return Ok(None);
     };
     let read = |path: &PathBuf| {
-        std::fs::read(path)
+        fs::read(path)
             .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
     };
     Ok(Some((name, read(map)?, read(jdeps)?)))
@@ -354,6 +356,7 @@ fn scalac_unused(
 type ScalacInputs = Option<(Vec<u8>, Vec<u8>)>;
 
 fn scalac_inputs(tool_id: &str, tool: &RealTool) -> Result<ScalacInputs, RunnerError> {
+    use std::fs;
     let Some(map) = tool
         .upstream_diagnostics
         .iter()
@@ -369,7 +372,7 @@ fn scalac_inputs(tool_id: &str, tool: &RealTool) -> Result<ScalacInputs, RunnerE
         return Ok(None);
     };
     let read = |path: &PathBuf| {
-        std::fs::read(path)
+        fs::read(path)
             .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
     };
     Ok(Some((read(map)?, read(log)?)))
@@ -379,6 +382,7 @@ fn csharp_unused(
     tool_id: &str,
     tool: &RealTool,
 ) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
+    use std::fs;
     let mut common: Option<Vec<rust_unused_deps::UnusedDependency>> = None;
     for path in &tool.upstream_diagnostics {
         let Some(tfm) = path.file_stem().and_then(|stem| stem.to_str()) else {
@@ -388,7 +392,7 @@ fn csharp_unused(
         let Some(entry) = tool.tool_files.iter().find(|candidate| candidate.0 == key) else {
             continue;
         };
-        let sarif = std::fs::read(path)
+        let sarif = fs::read(path)
             .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
         let unused = parsed(tool_id, parse_unused_references(&sarif, &entry.1))?;
         common = Some(match common {
@@ -435,10 +439,11 @@ impl RealBackend {
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
+        use std::fs;
         let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             findings.extend(parsed(
                 tool_id,

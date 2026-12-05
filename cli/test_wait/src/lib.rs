@@ -23,8 +23,9 @@ pub fn within<T>(
 where
     T: Send + 'static,
 {
+    use std::thread;
     let (sender, receiver) = mpsc::sync_channel(1);
-    std::thread::spawn(move || drop(sender.send(work())));
+    thread::spawn(move || drop(sender.send(work())));
     receiver.recv_timeout(limit).map_err(|error| match error {
         RecvTimeoutError::Timeout => format!("{what} did not happen within {limit:?}"),
         RecvTimeoutError::Disconnected => format!("{what}: the waiting thread panicked"),
@@ -123,7 +124,8 @@ pub fn lock_free(path: &Path, limit: Duration) -> Result<(), String> {
 /// Waits at most `limit` for process `pid` to exit.
 #[inline]
 pub fn pid_gone(pid: u32, limit: Duration) -> Result<(), String> {
-    match dx_os_sys::exit::wait_gone(pid, limit) {
+    use dx_os_sys::exit;
+    match exit::wait_gone(pid, limit) {
         Ok(true) => Ok(()),
         Ok(false) => Err(format!("process {pid} still runs after {limit:?}")),
         Err(error) => Err(format!("wait for process {pid}: {error}")),
@@ -152,7 +154,8 @@ pub enum Exit {
 /// after that is killed and reaped.
 #[inline]
 pub fn exit_within(mut child: Child, limit: Duration) -> std::io::Result<Exit> {
-    if dx_os_sys::exit::wait_gone(child.id(), limit)? {
+    use dx_os_sys::exit;
+    if exit::wait_gone(child.id(), limit)? {
         return child.wait().map(Exit::Exited);
     }
     child.kill()?;

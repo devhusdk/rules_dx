@@ -22,7 +22,8 @@ fn absolute_names(pairs: &[StagedPair]) -> Vec<String> {
 }
 
 fn resolved_name(name: &str) -> Option<String> {
-    let canonical = std::fs::canonicalize(name).ok()?;
+    use std::fs;
+    let canonical = fs::canonicalize(name).ok()?;
     let plain = dx_path::without_verbatim(&canonical)
         .to_string_lossy()
         .into_owned();

@@ -222,6 +222,7 @@ pub fn plan(
     own: &str,
     label: &str,
 ) -> Result<Plan, DartDocError> {
+    use core::cmp;
     let mut ordered: Vec<(String, String)> = Vec::new();
     for (name, root) in packages {
         match ordered.iter_mut().find(|entry| entry.0 == *name) {
@@ -230,7 +231,7 @@ pub fn plan(
         }
     }
     let mut roots = ordered.clone();
-    roots.sort_by_key(|pair| core::cmp::Reverse(pair.1.len()));
+    roots.sort_by_key(|pair| cmp::Reverse(pair.1.len()));
     let mut files: Vec<&(String, String)> = srcs.iter().collect();
     files.sort_by(|a, b| a.0.cmp(&b.0));
     let mut links: Vec<(String, String)> = Vec::new();
@@ -294,7 +295,8 @@ pub fn plan(
 }
 
 fn stage_tree(plan: &Plan, stage: &Path) -> Result<(), DartDocError> {
-    let cwd = std::env::current_dir().map_err(DartDocError::Cwd)?;
+    use std::env;
+    let cwd = env::current_dir().map_err(DartDocError::Cwd)?;
     for (staged, source_path) in &plan.links {
         let at = parent_made(&stage.join(staged))?;
         if let Err(source) = link(&cwd.join(source_path), &at) {

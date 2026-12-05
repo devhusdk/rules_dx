@@ -701,6 +701,7 @@ pub fn tokenize_response(path: &str, text: &str, quoting: Quoting) -> Result<Vec
 }
 
 fn tokenize_gnu(path: &str, text: &str) -> Result<Vec<String>, Error> {
+    use core::mem;
     let mut tokens = Vec::new();
     let mut current = String::new();
     let mut in_token = false;
@@ -724,7 +725,7 @@ fn tokenize_gnu(path: &str, text: &str) -> Result<Vec<String>, Error> {
             in_token = true;
         } else if ch.is_whitespace() {
             if in_token {
-                tokens.push(core::mem::take(&mut current));
+                tokens.push(mem::take(&mut current));
                 in_token = false;
             }
         } else {
@@ -744,6 +745,8 @@ fn tokenize_gnu(path: &str, text: &str) -> Result<Vec<String>, Error> {
 }
 
 fn tokenize_windows(path: &str, text: &str) -> Result<Vec<String>, Error> {
+    use core::iter;
+    use core::mem;
     let chars: Vec<char> = text.chars().collect();
     let mut tokens = Vec::new();
     let mut current = String::new();
@@ -759,13 +762,13 @@ fn tokenize_windows(path: &str, text: &str) -> Result<Vec<String>, Error> {
             }
             in_token = true;
             if chars.get(index) == Some(&'"') {
-                current.extend(core::iter::repeat_n('\\', slashes / 2));
+                current.extend(iter::repeat_n('\\', slashes / 2));
                 if slashes % 2 == 1 {
                     current.push('"');
                     index += 1;
                 }
             } else {
-                current.extend(core::iter::repeat_n('\\', slashes));
+                current.extend(iter::repeat_n('\\', slashes));
             }
             continue;
         }
@@ -779,7 +782,7 @@ fn tokenize_windows(path: &str, text: &str) -> Result<Vec<String>, Error> {
             }
         } else if ch.is_whitespace() && !quoted {
             if in_token {
-                tokens.push(core::mem::take(&mut current));
+                tokens.push(mem::take(&mut current));
                 in_token = false;
             }
         } else {
@@ -977,9 +980,11 @@ pub fn write_bundle(directory: &Path, entries: &[Entry], policy: &str) -> Result
 
 #[inline]
 pub fn read_input(path: &str) -> Result<String, Error> {
+    use std::io;
+    use std::io::Read;
     if path == "-" {
         let mut text = String::new();
-        std::io::Read::read_to_string(&mut std::io::stdin(), &mut text).map_err(|err| {
+        Read::read_to_string(&mut io::stdin(), &mut text).map_err(|err| {
             Error::UnreadablePolicy {
                 path: "stdin".to_owned(),
                 reason: err.to_string(),

@@ -1,21 +1,18 @@
 use wasm_bindgen::prelude::*;
 
 #[must_use]
-#[inline]
 pub fn greeting(name: &str) -> String {
     format!("Hello from wasm, {name}!")
 }
 
 #[wasm_bindgen]
 #[must_use]
-#[inline]
 pub fn greet(name: &str) -> String {
     greeting(name)
 }
 
 #[wasm_bindgen]
 #[must_use]
-#[inline]
 pub fn add(left: u32, right: u32) -> u32 {
     left + right
 }
@@ -27,7 +24,6 @@ unsafe extern "C" {
 
 #[wasm_bindgen]
 #[must_use]
-#[inline]
 pub fn add_via_snippet(left: u32, right: u32) -> u32 {
     snippet_add(left, right)
 }

@@ -66,11 +66,12 @@ pub fn git_exit_detail(stderr: &[u8], code: Option<i32>) -> String {
 }
 
 fn git_dir_of(workspace: &Path) -> Option<std::path::PathBuf> {
+    use std::fs;
     let dot_git = workspace.join(".git");
     if dot_git.is_dir() {
         return Some(dot_git);
     }
-    let pointer = std::fs::read_to_string(&dot_git).ok()?;
+    let pointer = fs::read_to_string(&dot_git).ok()?;
     let gitdir = pointer.strip_prefix("gitdir: ")?.trim();
     let gitdir_path = Path::new(gitdir);
     if gitdir_path.is_absolute() {
@@ -83,13 +84,14 @@ fn git_dir_of(workspace: &Path) -> Option<std::path::PathBuf> {
 #[must_use]
 #[inline]
 pub fn shallow_clone(workspace: &Path) -> bool {
+    use std::fs;
     let Some(git_dir) = git_dir_of(workspace) else {
         return false;
     };
     if git_dir.join("shallow").is_file() {
         return true;
     }
-    let Ok(commondir) = std::fs::read_to_string(git_dir.join("commondir")) else {
+    let Ok(commondir) = fs::read_to_string(git_dir.join("commondir")) else {
         return false;
     };
     git_dir.join(commondir.trim()).join("shallow").is_file()
@@ -139,6 +141,7 @@ pub fn merge_base(
     first: &str,
     second: &str,
 ) -> Result<String, dx_error::DxError> {
+    use core::str;
     let mut argv = vec![git.to_string_lossy().into_owned()];
     argv.extend(
         ["merge-base", first, second]
@@ -157,7 +160,7 @@ pub fn merge_base(
             &git_exit_detail(&result.stderr, result.code),
         ));
     }
-    let text = core::str::from_utf8(&result.stdout)
+    let text = str::from_utf8(&result.stdout)
         .map_err(|error| git_failure("merge-base", &format!("output is not UTF-8: {error}")))?;
     let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
     let base = lines
@@ -173,13 +176,14 @@ pub fn merge_base(
 }
 
 fn parse_untracked(output: &[u8]) -> Result<Vec<dx_adopt::GitChange>, dx_error::DxError> {
+    use core::str;
     let mut fields: Vec<&[u8]> = output.split(|byte| *byte == 0).collect();
     if fields.last().is_some_and(|field| field.is_empty()) {
         fields.pop();
     }
     let mut changes = Vec::with_capacity(fields.len());
     for field in fields {
-        let path = core::str::from_utf8(field).map_err(|error| {
+        let path = str::from_utf8(field).map_err(|error| {
             dx_error::DxError::failure(format!(
                 "git path is not UTF-8 ({error}): rename the file to a UTF-8 name"
             ))
@@ -285,6 +289,7 @@ fn run_git_lines(
     what: &str,
     args: &[String],
 ) -> Result<Vec<String>, dx_error::DxError> {
+    use core::str;
     let mut command_line = vec![git.to_string_lossy().into_owned()];
     command_line.extend(args.iter().cloned());
     let result = runner
@@ -296,7 +301,7 @@ fn run_git_lines(
             &git_exit_detail(&result.stderr, result.code),
         ));
     }
-    let text = core::str::from_utf8(&result.stdout).map_err(|error| {
+    let text = str::from_utf8(&result.stdout).map_err(|error| {
         dx_error::DxError::failure(format!(
             "git path is not UTF-8 ({error}): rename the file to a UTF-8 name"
         ))
@@ -335,7 +340,8 @@ pub fn local_override_changes(
     runner: &dyn QueryRunner,
     base: &str,
 ) -> Result<Vec<String>, dx_error::DxError> {
-    let text = std::fs::read_to_string(workspace.join("MODULE.bazel")).unwrap_or_default();
+    use std::fs;
+    let text = fs::read_to_string(workspace.join("MODULE.bazel")).unwrap_or_default();
     let overrides: Vec<String> = dx_adopt::local_path_overrides(&text)
         .into_iter()
         .filter(|path| !Path::new(path).is_absolute())
@@ -457,11 +463,15 @@ fn rc_import_paths(content: &str) -> Vec<String> {
 }
 
 fn workspace_rc_files(workspace: &Path, startup_options: &[String]) -> BTreeSet<String> {
+    use dx_process::rc::sections;
+    use std::env;
+    use std::fs;
+    use std::path::Component;
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut visited: BTreeSet<String> = BTreeSet::from([".bazelrc".to_owned()]);
     let mut stack = vec![".bazelrc".to_owned()];
-    let env_get = |name: &str| std::env::var(name).ok();
-    for path in dx_process::rc::sections::explicit_rc_files(&env_get, startup_options) {
+    let env_get = |name: &str| env::var(name).ok();
+    for path in sections::explicit_rc_files(&env_get, startup_options) {
         let relative = path.strip_prefix(workspace).unwrap_or(&path);
         if relative.is_absolute() {
             continue;
@@ -469,17 +479,17 @@ fn workspace_rc_files(workspace: &Path, startup_options: &[String]) -> BTreeSet<
         let parts: Vec<String> = relative
             .components()
             .filter_map(|c| match c {
-                std::path::Component::Normal(p) => Some(p.to_string_lossy().into_owned()),
-                std::path::Component::Prefix(_)
-                | std::path::Component::RootDir
-                | std::path::Component::CurDir
-                | std::path::Component::ParentDir => None,
+                Component::Normal(p) => Some(p.to_string_lossy().into_owned()),
+                Component::Prefix(_)
+                | Component::RootDir
+                | Component::CurDir
+                | Component::ParentDir => None,
             })
             .collect();
         if parts.is_empty()
             || relative
                 .components()
-                .any(|c| c == std::path::Component::ParentDir)
+                .any(|c| c == Component::ParentDir)
         {
             continue;
         }
@@ -490,7 +500,7 @@ fn workspace_rc_files(workspace: &Path, startup_options: &[String]) -> BTreeSet<
         }
     }
     while let Some(current) = stack.pop() {
-        let Ok(content) = std::fs::read_to_string(workspace.join(&current)) else {
+        let Ok(content) = fs::read_to_string(workspace.join(&current)) else {
             continue;
         };
         for next in rc_import_paths(&content) {
@@ -519,10 +529,11 @@ fn rc_keeps_builds(
     runner: &dyn QueryRunner,
     base: Option<(&Path, &str)>,
 ) -> bool {
+    use std::fs;
     let Some((git, base)) = base else {
         return false;
     };
-    let Ok(head) = std::fs::read_to_string(workspace.join(path)) else {
+    let Ok(head) = fs::read_to_string(workspace.join(path)) else {
         return false;
     };
     matches!(
@@ -537,10 +548,12 @@ fn edited_build_targets(
     runner: &dyn QueryRunner,
     base: Option<(&Path, &str)>,
 ) -> Option<BTreeSet<String>> {
+    use dx_module_bazel::build_edit;
+    use std::fs;
     let (git, base) = base?;
-    let head = std::fs::read_to_string(workspace.join(path)).ok()?;
+    let head = fs::read_to_string(workspace.join(path)).ok()?;
     let old = show_at_base(git, workspace, runner, base, path).ok()??;
-    dx_module_bazel::build_edit::edited_targets(&old, &head)
+    build_edit::edited_targets(&old, &head)
 }
 
 fn is_lock_input(path: &str, hubs: &[Hub]) -> bool {
@@ -586,8 +599,9 @@ fn is_crate_lock_input(extension: Option<&(String, String)>, tag: &str) -> bool 
 }
 
 fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths) {
+    use std::fs;
     let hubs_of = |path: &Path| {
-        let text = std::fs::read_to_string(path).ok()?;
+        let text = fs::read_to_string(path).ok()?;
         let mut hubs = lock_inputs::crate_hubs(&text).ok()?;
         hubs.extend(lock_inputs::pip_hubs(&text));
         hubs.extend(lock_inputs::maven_hubs(&text));
@@ -698,6 +712,7 @@ fn lock_change(
     runner: &dyn QueryRunner,
     base: Option<(&Path, &str)>,
 ) -> Result<Vec<(String, LockChange)>, dx_error::DxError> {
+    use std::fs;
     let workspace_input = || dx_error::DxError::failure(format!("workspace input {path}"));
     let kind = lock_inputs::classify(path, hubs);
     if kind == LockKind::Unknown {
@@ -709,7 +724,7 @@ fn lock_change(
     if !workspace.join(path).is_file() {
         return Err(workspace_input());
     }
-    let head = std::fs::read_to_string(workspace.join(path)).map_err(|error| {
+    let head = fs::read_to_string(workspace.join(path)).map_err(|error| {
         dx_error::DxError::from_io(format!("cannot read {path}: {error}"), &error)
     })?;
     let base = show_at_base(git, workspace, runner, base, path)
@@ -745,11 +760,12 @@ fn module_text(
     runner: &dyn QueryRunner,
     base: (&Path, &str),
 ) -> Result<(String, String), dx_error::DxError> {
+    use std::fs;
     let workspace_input = || dx_error::DxError::failure(format!("workspace input {path}"));
     if !changed && path == ROOT_LOCK && !workspace.join(path).exists() {
         return Ok(("{}".to_owned(), "{}".to_owned()));
     }
-    let head = std::fs::read_to_string(workspace.join(path))
+    let head = fs::read_to_string(workspace.join(path))
         .map_err(|error| dx_error::DxError::failure(format!("workspace input {path}: {error}")))?;
     if !changed {
         return Ok((head.clone(), head));
@@ -790,6 +806,7 @@ fn module_change(
     base: Option<(&Path, &str)>,
     startup_options: &[String],
 ) -> Result<ModuleEdit, dx_error::DxError> {
+    use std::fs;
     let first = paths.first().map_or(ROOT_MODULE, String::as_str);
     let Some(base) = base else {
         return Err(dx_error::DxError::failure(format!(
@@ -798,7 +815,7 @@ fn module_change(
     };
     let changed = |path: &str| paths.iter().any(|changed| changed == path);
     let read_head = |rel: &str| {
-        std::fs::read_to_string(workspace.join(rel))
+        fs::read_to_string(workspace.join(rel))
             .map_err(|error| format!("workspace input {rel}: {error}"))
     };
     let read_base = |rel: &str| {
@@ -1016,8 +1033,9 @@ fn lock_repos(
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<Vec<String>, dx_error::DxError> {
+    use std::fs;
     let read_head = |rel: &str| {
-        std::fs::read_to_string(workspace.join(rel))
+        fs::read_to_string(workspace.join(rel))
             .map_err(|error| format!("workspace input {rel}: {error}"))
     };
     let text = read_head(ROOT_MODULE).map_err(dx_error::DxError::failure)?;
@@ -1069,10 +1087,13 @@ fn module_cache<'a>(
     runner: &'a dyn QueryRunner,
     registries: &[&[module_inputs::RegistryFile]],
 ) -> impl Fn(&str) -> Option<String> + 'a {
-    let caches = dx_process::rc::repository_caches(
-        &|name| std::env::var(name).ok(),
+    use dx_process::rc;
+    use std::env;
+    use std::fs;
+    let caches = rc::repository_caches(
+        &|name| env::var(name).ok(),
         workspace,
-        &|path| std::fs::read_to_string(path).ok(),
+        &|path| fs::read_to_string(path).ok(),
         startup_options,
     );
     let urls: BTreeMap<String, String> = registries
@@ -2056,10 +2077,11 @@ mod tests {
 
     #[test]
     fn deleted_build_file_widens_to_repository() {
+        use std::fs;
         let scratch = dx_test_scratch::scratch("dx-changed-deleted-build-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "BUILD.bazel", "").unwrap();
-        std::fs::create_dir_all(workspace.join("pkg")).expect("mkdir");
+        fs::create_dir_all(workspace.join("pkg")).expect("mkdir");
         let selection = resolve_affected(
             &[change("pkg/BUILD.bazel", dx_adopt::ChangeKind::Deleted)],
             &workspace,
@@ -2075,9 +2097,10 @@ mod tests {
 
     #[test]
     fn deleted_file_without_package_widens_to_repository() {
+        use std::fs;
         let scratch = dx_test_scratch::scratch("dx-changed-deleted-nopkg-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        std::fs::create_dir_all(workspace.join("docs")).expect("mkdir");
+        fs::create_dir_all(workspace.join("docs")).expect("mkdir");
         let selection = resolve_affected(
             &[change("docs/gone.md", dx_adopt::ChangeKind::Deleted)],
             &workspace,
@@ -2916,12 +2939,13 @@ filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
     }
 
     fn cache_put(workspace: &Path, text: &str) -> String {
+        use std::fs;
         let hash = dx_digest::sha256_hex(text.as_bytes());
         let dir = workspace
             .join("cache/content_addressable/sha256")
             .join(&hash);
-        std::fs::create_dir_all(&dir).expect("cache dir");
-        std::fs::write(dir.join("file"), text).expect("cache file");
+        fs::create_dir_all(&dir).expect("cache dir");
+        fs::write(dir.join("file"), text).expect("cache file");
         hash
     }
 
@@ -3228,13 +3252,15 @@ filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
 
     #[test]
     fn missing_cached_module_file_widens() {
+        use std::fs;
         let fixture = edit_workspace("dx-changed-update-miss-", UPDATE);
-        std::fs::remove_dir_all(fixture.scratch.path().join("cache")).expect("drop cache");
+        fs::remove_dir_all(fixture.scratch.path().join("cache")).expect("drop cache");
         let query = base_reads(&fixture);
         assert!(widened_reason(&fixture, &query).starts_with("no cached MODULE.bazel for "));
     }
 
     fn without_cached_leaf_1_0(fixture: &EditWorkspace) -> &'static str {
+        use std::fs;
         let text = "module(name = \"leaf\", version = \"1.0\")\n";
         let hash = dx_digest::sha256_hex(text.as_bytes());
         let dir = fixture
@@ -3242,7 +3268,7 @@ filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
             .path()
             .join("cache/content_addressable/sha256")
             .join(hash);
-        std::fs::remove_dir_all(dir).expect("drop leaf 1.0");
+        fs::remove_dir_all(dir).expect("drop leaf 1.0");
         text
     }
 
@@ -3276,6 +3302,7 @@ filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
 
     #[test]
     fn cache_file_with_wrong_hash_is_ignored() {
+        use std::fs;
         let fixture = edit_workspace("dx-changed-update-hash-", UPDATE);
         let user = "module(name = \"user\")\nbazel_dep(name = \"leaf\", version = \"1.0\")\n";
         let hash = dx_digest::sha256_hex(user.as_bytes());
@@ -3285,7 +3312,7 @@ filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
             .join("cache/content_addressable/sha256")
             .join(hash)
             .join("file");
-        std::fs::write(file, "module(name = \"user\")\n").expect("tamper");
+        fs::write(file, "module(name = \"user\")\n").expect("tamper");
         let query = base_reads(&fixture);
         assert_eq!(
             widened_reason(&fixture, &query),
@@ -4043,6 +4070,7 @@ use_repo(pip, \"pypi\")\n"
 
     #[test]
     fn added_deleted_or_unparsable_cargo_lock_widens() {
+        use std::fs;
         let scratch = crate_workspace("dx-changed-added-lock-");
         let workspace = scratch.path();
         let modified = [change(
@@ -4092,7 +4120,7 @@ use_repo(pip, \"pypi\")\n"
             format!("workspace input {}", Ecosystem::Cargo.lockfile())
         );
 
-        std::fs::remove_file(workspace.join(Ecosystem::Cargo.lockfile())).expect("remove");
+        fs::remove_file(workspace.join(Ecosystem::Cargo.lockfile())).expect("remove");
         let selection = resolve_affected(
             &[change(
                 Ecosystem::Cargo.lockfile(),
@@ -4939,9 +4967,10 @@ use_repo(pip, \"pypi\")\n"
 
     #[test]
     fn deleted_bzl_still_loaded_selects_its_loader() {
+        use std::fs;
         let scratch = bzl_workspace("dx-changed-bzl-deleted-loaded-");
         let workspace = scratch.path();
-        std::fs::remove_file(workspace.join("tools/defs.bzl")).expect("remove");
+        fs::remove_file(workspace.join("tools/defs.bzl")).expect("remove");
         let query = FakeQuery::new(Vec::new());
         let selection = bzl_resolve(
             workspace,
@@ -5242,10 +5271,11 @@ use_repo(pip, \"pypi\")\n"
 
     #[test]
     fn shallow_clone_turns_diff_failure_into_actionable_error() {
+        use std::fs;
         let scratch = dx_test_scratch::scratch("dx-changed-shallow-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        std::fs::create_dir_all(workspace.join(".git")).expect("git dir");
-        std::fs::write(workspace.join(".git/shallow"), "abc\n").expect("shallow");
+        fs::create_dir_all(workspace.join(".git")).expect("git dir");
+        fs::write(workspace.join(".git/shallow"), "abc\n").expect("shallow");
         let query = FakeQuery::new(vec![FakeQuery::failed("fatal: no such commit")]);
         let err = diff_name_status(
             Path::new("/hermetic/git"),
@@ -5261,18 +5291,19 @@ use_repo(pip, \"pypi\")\n"
 
     #[test]
     fn worktree_shallow_marker_is_found_through_the_gitdir_pointer() {
+        use std::fs;
         let scratch = dx_test_scratch::scratch("dx-changed-shallow-wt-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let common = scratch.path().join("common.git");
         let gitdir = common.join("worktrees/wt");
-        std::fs::create_dir_all(&gitdir).expect("gitdir");
-        std::fs::write(
+        fs::create_dir_all(&gitdir).expect("gitdir");
+        fs::write(
             workspace.join(".git"),
             format!("gitdir: {}\n", gitdir.to_string_lossy()),
         )
         .expect("pointer");
-        std::fs::write(common.join("worktrees/wt/commondir"), "../..\n").expect("commondir");
-        std::fs::write(common.join("shallow"), "abc\n").expect("shallow");
+        fs::write(common.join("worktrees/wt/commondir"), "../..\n").expect("commondir");
+        fs::write(common.join("shallow"), "abc\n").expect("shallow");
         let query = FakeQuery::new(vec![FakeQuery::failed("fatal: no such commit")]);
         let err = diff_name_status(
             Path::new("/hermetic/git"),

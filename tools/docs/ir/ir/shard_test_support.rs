@@ -4,8 +4,9 @@ use documentation_ir::proto::{DocIr, Symbol};
 /// Decodes the shard whose runfiles path is named by the env var `var`.
 #[inline]
 pub fn shard(var: &str) -> Result<DocIr, String> {
+    use std::fs;
     let path = dx_testing::env_file(var);
-    let bytes = std::fs::read(&path)
+    let bytes = fs::read(&path)
         .map_err(|error| format!("read the shard {}: {error}", path.display()))?;
     decode_shard(&bytes).map_err(|error| format!("decode the shard {}: {error:?}", path.display()))
 }
@@ -33,12 +34,13 @@ pub fn ids(shard: &DocIr) -> Vec<&str> {
 /// Returns the UTF-8 value of the extension under `key`, if present.
 #[inline]
 pub fn extension<'a>(symbol: &'a Symbol, key: &str) -> Result<Option<&'a str>, String> {
+    use core::str;
     symbol
         .extensions
         .iter()
         .find(|e| e.key == key)
         .map(|e| {
-            core::str::from_utf8(&e.value).map_err(|error| format!("extension {key}: {error}"))
+            str::from_utf8(&e.value).map_err(|error| format!("extension {key}: {error}"))
         })
         .transpose()
 }
@@ -46,8 +48,9 @@ pub fn extension<'a>(symbol: &'a Symbol, key: &str) -> Result<Option<&'a str>, S
 /// Returns the 1-based line of the first fixture line containing `needle`.
 #[inline]
 pub fn line_of(var: &str, needle: &str) -> Result<u64, String> {
+    use std::fs;
     let path = dx_testing::env_file(var);
-    let text = std::fs::read_to_string(&path)
+    let text = fs::read_to_string(&path)
         .map_err(|error| format!("read the fixture {}: {error}", path.display()))?;
     let index = text
         .lines()

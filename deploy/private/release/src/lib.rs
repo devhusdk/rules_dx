@@ -721,22 +721,23 @@ pub fn write_spdx_full(
 /// Parses the notice entries of a lock file.
 #[inline]
 pub fn lock_entries(kind: &str, text: &str) -> Result<Vec<NoticeEntry>, SbomError> {
+    use dx_audit::locks;
     let (set, packages) = match kind {
         "npm" => (
             "npm",
-            dx_audit::locks::parse_package_lock(text).map_err(SbomError::Lock)?,
+            locks::parse_package_lock(text).map_err(SbomError::Lock)?,
         ),
         "go" => (
             "go",
-            dx_audit::locks::go_locked_packages(text).map_err(SbomError::Lock)?,
+            locks::go_locked_packages(text).map_err(SbomError::Lock)?,
         ),
         "maven" => (
             "maven",
-            dx_audit::locks::parse_maven_install(text).map_err(SbomError::Lock)?,
+            locks::parse_maven_install(text).map_err(SbomError::Lock)?,
         ),
         "pip" => (
             "pip",
-            dx_audit::locks::parse_uv_lock(text).map_err(SbomError::Lock)?,
+            locks::parse_uv_lock(text).map_err(SbomError::Lock)?,
         ),
         other => {
             return Err(SbomError::LockKind {

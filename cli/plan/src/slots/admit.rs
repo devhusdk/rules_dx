@@ -94,12 +94,14 @@ impl Machine for SystemMachine {
     }
 
     fn pause(&self) -> Option<i32> {
-        std::thread::sleep(POLL);
+        use std::thread;
+        thread::sleep(POLL);
         dx_process_core::interrupted()
     }
 
     fn try_lock(&self, path: &Path) -> io::Result<Option<File>> {
-        dx_atomic_fs::lease::try_lock_file(path, true)
+        use dx_atomic_fs::lease;
+        lease::try_lock_file(path, true)
     }
 }
 
@@ -438,6 +440,7 @@ mod tests {
 
     #[test]
     fn limits_need_a_slot_the_nested_reserve_and_headroom_and_cap_servers() {
+        use core::num;
         let auto = Limits::new(BuildSlots::Auto, 32 * GIB, 6 * GIB, 3 * GIB).unwrap();
         assert_eq!(auto.free, 11 * GIB);
         let scaled = |bytes| super::super::per_slot_scaled(bytes, 3 * GIB);
@@ -445,7 +448,7 @@ mod tests {
             auto.servers,
             super::super::slot_count(scaled(32 * GIB), scaled(6 * GIB))
         );
-        let two = core::num::NonZeroUsize::new(2).unwrap();
+        let two = num::NonZeroUsize::new(2).unwrap();
         let capped = Limits::new(BuildSlots::Count(two), 32 * GIB, 0, 3 * GIB).unwrap();
         assert_eq!((capped.free, capped.servers), (5 * GIB, 2));
         assert_eq!(Limits::new(BuildSlots::Off, 32 * GIB, 0, 3 * GIB), None);

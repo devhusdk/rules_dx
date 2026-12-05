@@ -546,8 +546,11 @@ impl SessionScratch {
         current: &BTreeMap<String, String>,
         targets: &[String],
     ) -> Result<(), RunnerError> {
+        use core::mem;
+        use std::fs;
+        use std::io::ErrorKind;
         let mut mirrors = Vec::with_capacity(self.live.len() + targets.len());
-        for path in core::mem::take(&mut self.live) {
+        for path in mem::take(&mut self.live) {
             if targets.contains(&path) {
                 continue;
             }
@@ -559,9 +562,9 @@ impl SessionScratch {
                 continue;
             }
             let absolute = self.scratch.root().join(&path);
-            match std::fs::remove_file(absolute) {
+            match fs::remove_file(absolute) {
                 Ok(()) => {}
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) if err.kind() == ErrorKind::NotFound => {}
                 Err(err) => return Err(execution(&self.tool_id, format!("unstage {path}: {err}"))),
             }
         }
@@ -619,6 +622,7 @@ fn run_batches(
     batches: Vec<Vec<&Path>>,
     names: &[String],
 ) -> Result<BTreeMap<String, String>, RunnerError> {
+    use core::slice;
     let FixCall {
         backend,
         route,
@@ -657,7 +661,7 @@ fn run_batches(
             Outcome::Failed(err) if batch.len() == 1 => return Err(err),
             Outcome::Kept | Outcome::Failed(_) => {
                 for (path, file) in batch_targets.iter().zip(&batch) {
-                    session.stage(current, core::slice::from_ref(path))?;
+                    session.stage(current, slice::from_ref(path))?;
                     let alone = [*file];
                     let text = match backend.spawn_fix(
                         route,
@@ -1262,7 +1266,8 @@ impl RealBackend {
     }
 
     pub(super) fn reread_fixed(tool_id: &str, absolute: &Path) -> Result<String, RunnerError> {
-        let fixed = std::fs::read(absolute)
+        use std::fs;
+        let fixed = fs::read(absolute)
             .map_err(|err| execution(tool_id, format!("re-read fixed file: {err}")))?;
         String::from_utf8(fixed).map_err(|err| RunnerError::ToolOutput {
             detail: format!("fixed file is not UTF-8: {err}"),
@@ -1385,13 +1390,15 @@ impl RealBackend {
         refs: &[&Path],
         scratch: &Scratch,
     ) -> Result<Outcome, RunnerError> {
+        use quality_adapter::sqlfluff_preflight;
+        use std::fs;
         let Some(config) = self.config_abs(tool_id, tool, scratch)? else {
             return Err(missing_base(tool_id));
         };
         let runs = super::sqlfluff::plan_sqlfluff(tool_id, tool, scratch, &config, refs)?;
         for file in refs {
-            if let Ok(text) = std::fs::read_to_string(file) {
-                quality_adapter::sqlfluff_preflight::check_inline_config(&text)
+            if let Ok(text) = fs::read_to_string(file) {
+                sqlfluff_preflight::check_inline_config(&text)
                     .map_err(|err| execution(tool_id, format!("{err} (in {})", file.display())))?;
             }
         }

@@ -32,6 +32,7 @@ pub(crate) fn normalize_rel(raw: &str) -> Result<String, ResolveError> {
 #[must_use]
 #[inline]
 pub fn path_filter(scopes: &[String], workspace: &Path) -> Option<Vec<String>> {
+    use std::fs;
     let mut cache = PackageCache::default();
     let mut paths = Vec::new();
     for raw in scopes {
@@ -39,7 +40,7 @@ pub fn path_filter(scopes: &[String], workspace: &Path) -> Option<Vec<String>> {
             return None;
         }
         let rel = normalize_rel(raw).ok()?;
-        std::fs::symlink_metadata(workspace.join(&rel)).ok()?;
+        fs::symlink_metadata(workspace.join(&rel)).ok()?;
         let is_clippy_config = rel.rsplit('/').next() == Some("clippy.toml");
         match cache.enclosing(workspace, &rel) {
             Some((package, _)) if is_clippy_config => paths.push(package),
@@ -76,7 +77,8 @@ pub fn first_line(bytes: &[u8]) -> String {
 }
 
 pub(crate) fn parse_owners(stdout: &[u8], label: &str) -> Result<Vec<String>, ResolveError> {
-    let text = core::str::from_utf8(stdout).ok().ok_or_else(|| {
+    use core::str;
+    let text = str::from_utf8(stdout).ok().ok_or_else(|| {
         ResolveError::query(
             label,
             QueryFailure::Output {
@@ -120,6 +122,7 @@ pub(crate) fn classify_generate_scopes(
     scopes: &[String],
     workspace: &Path,
 ) -> Result<Vec<String>, ResolveError> {
+    use std::fs;
     let mut targets = Vec::new();
     for raw in scopes {
         if raw.starts_with("//") {
@@ -136,7 +139,7 @@ pub(crate) fn classify_generate_scopes(
         if rel.chars().any(char::is_control) {
             return Err(ResolveError::UnsupportedName { scope: raw.clone() });
         }
-        let metadata = std::fs::symlink_metadata(workspace.join(&rel))
+        let metadata = fs::symlink_metadata(workspace.join(&rel))
             .ok()
             .ok_or_else(|| ResolveError::PathNotFound { scope: raw.clone() })?;
         if metadata.is_dir() {
@@ -183,6 +186,7 @@ fn check_recursive_label_has_packages(raw: &str, workspace: &Path) -> Result<(),
 }
 
 fn suggest_packages(rel: &str, workspace: &Path) -> Vec<String> {
+    use std::fs;
     let mut parent = Path::new(rel.trim_end_matches('/'));
     let mut missing = String::new();
     while !workspace.join(parent).is_dir() {
@@ -198,7 +202,7 @@ fn suggest_packages(rel: &str, workspace: &Path) -> Vec<String> {
     if missing.is_empty() {
         return Vec::new();
     }
-    let Ok(entries) = std::fs::read_dir(workspace.join(parent)) else {
+    let Ok(entries) = fs::read_dir(workspace.join(parent)) else {
         return Vec::new();
     };
     let mut ranked = Vec::new();
@@ -249,7 +253,8 @@ fn edit_distance(a: &str, b: &str) -> usize {
 }
 
 fn has_build_file_under(dir: &Path) -> bool {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    use std::fs;
+    let Ok(entries) = fs::read_dir(dir) else {
         return false;
     };
     let mut subdirs = Vec::new();
@@ -272,6 +277,7 @@ fn classify(
     cache: &mut PackageCache,
     allow_external: bool,
 ) -> Result<ClassifiedScopes, ResolveError> {
+    use std::fs;
     let mut classified = ClassifiedScopes {
         labels: Vec::new(),
         files: Vec::new(),
@@ -297,7 +303,7 @@ fn classify(
             return Err(ResolveError::UnsupportedName { scope: raw.clone() });
         }
         let entry = workspace.join(&rel);
-        let metadata = std::fs::symlink_metadata(&entry).map_err(|error| {
+        let metadata = fs::symlink_metadata(&entry).map_err(|error| {
             if error.kind() == io::ErrorKind::NotFound
                 || error.kind() == io::ErrorKind::NotADirectory
             {
@@ -331,7 +337,8 @@ fn classify(
 }
 
 fn no_owner_error(files: &[FileScope]) -> ResolveError {
-    let mut seen = std::collections::HashSet::new();
+    use std::collections;
+    let mut seen = collections::HashSet::new();
     let mut scopes = Vec::new();
     let mut labels = Vec::new();
     for file in files {
@@ -828,10 +835,11 @@ mod tests {
 
     #[test]
     fn control_characters_in_names_fail_before_query() {
+        use std::fs;
         let scratch = dx_test_scratch::scratch("dx-resolve-test-control-").unwrap();
         let workspace = scratch.path().to_path_buf();
         assert_eq!(
-            std::fs::read_dir(&workspace)
+            fs::read_dir(&workspace)
                 .expect("read workspace")
                 .count(),
             0,

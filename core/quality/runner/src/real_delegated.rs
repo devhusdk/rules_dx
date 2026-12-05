@@ -301,13 +301,14 @@ fn erlfmt_rewrites(
     _cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
+    use std::fs;
     assert_hermetic(env);
     let file = last_file(argv);
-    let broken = std::fs::read_to_string(&file)
+    let broken = fs::read_to_string(&file)
         .expect("read staged file")
         .contains("broken");
     assert_eq!(argv[1], OsString::from("--write"));
-    std::fs::write(&file, "-module(a).\n").expect("fix writes back");
+    fs::write(&file, "-module(a).\n").expect("fix writes back");
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -338,9 +339,10 @@ fn jsonnet_lint_behavior(
     _cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
+    use std::fs;
     assert_hermetic(env);
     let file = last_file(argv);
-    let text = std::fs::read_to_string(&file).expect("read staged file");
+    let text = fs::read_to_string(&file).expect("read staged file");
     let (code, stderr) = if text.contains("crash") {
         (1i32, "ERROR: boom\n".to_owned())
     } else if text.contains("unused") {

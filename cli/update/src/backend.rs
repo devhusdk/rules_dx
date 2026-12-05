@@ -808,11 +808,12 @@ pub fn plan_ruby_lock(
 /// Resolver env.
 #[inline]
 pub fn resolver_env(workspace: &Path, head: &dx_process::BazelHead) -> Vec<(String, String)> {
-    dx_process::rc::downloader_config(
-        &|name| std::env::var(name).ok(),
+    use std::env;
+    rc::downloader_config(
+        &|name| env::var(name).ok(),
         workspace,
         &rc::read_file,
-        dx_process::rc::current().read_user_rc,
+        rc::current().read_user_rc,
         &head.startup,
         &head.options,
     )
@@ -1259,7 +1260,8 @@ fn composer_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError
 }
 
 fn tool_cache(set: &ResolvedSet, tool: &'static str, name: &str) -> Result<String, BackendError> {
-    let cache = rc::user_cache_dir(&|var| std::env::var(var).ok()).ok_or_else(|| {
+    use std::env;
+    let cache = rc::user_cache_dir(&|var| env::var(var).ok()).ok_or_else(|| {
         BackendError::NoCacheDir {
             set: set.name.clone(),
             tool,

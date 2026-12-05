@@ -1527,6 +1527,7 @@ impl Session {
 
     /// The cache and gc flags dx adds after `command` for this home and output root.
     fn dx_verb_options(&self, home: &Path, output_root: &Path, command: &str) -> Vec<String> {
+        use dx_process::rc;
         let cache = cache_home(output_root);
         let env_get = |key: &str| match key {
             "HOME" => Some(home.to_string_lossy().into_owned()),
@@ -1534,7 +1535,7 @@ impl Session {
             _ => None,
         };
         let read = |path: &Path| fs::read_to_string(path).ok();
-        dx_process::rc::BazelRcPolicy::from_env(&env_get, &self.workspace, &read).verb_options(
+        rc::BazelRcPolicy::from_env(&env_get, &self.workspace, &read).verb_options(
             command,
             None,
             &[],

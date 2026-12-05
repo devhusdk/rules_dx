@@ -391,6 +391,7 @@ pub(crate) fn copy_into(
 }
 
 pub(crate) fn run(exe: &Path, user_args: &[OsString]) -> io::Result<i32> {
+    use dx_error::stdio;
     let resolver = Resolver::for_executable(exe);
     let path = resolver
         .as_ref()
@@ -406,7 +407,7 @@ pub(crate) fn run(exe: &Path, user_args: &[OsString]) -> io::Result<i32> {
     };
     let descriptor = parse(&text)?;
     if let Some(ref message) = descriptor.fail {
-        dx_error::stdio::eprint_line(format_args!("{message}"));
+        stdio::eprint_line(format_args!("{message}"));
         return Ok(2);
     }
     let found = resolver?;

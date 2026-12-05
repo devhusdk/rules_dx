@@ -75,7 +75,8 @@ fn plan_configs(
     bound: &Path,
     files: &[&Path],
 ) -> Result<Vec<ConfigRun>, RunnerError> {
-    let text = std::fs::read_to_string(bound)
+    use std::fs;
+    let text = fs::read_to_string(bound)
         .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
     sqlfluff_preflight::check_config(&text).map_err(|err| execution(tool_id, err))?;
     let mut nested = Vec::new();
@@ -115,7 +116,7 @@ fn plan_configs(
     let groups = sqlfluff_config::group(&text, &nested, &rels)
         .map_err(|err| execution(tool_id, format!("merge nested sqlfluff configs: {err}")))?;
     let dir = scratch.root().join(".dx-sqlfluff");
-    std::fs::create_dir_all(&dir)
+    fs::create_dir_all(&dir)
         .map_err(|err| execution(tool_id, format!("create {}: {err}", dir.display())))?;
     let mut runs = Vec::with_capacity(groups.len());
     for (index, group) in groups.iter().enumerate() {
@@ -133,7 +134,7 @@ fn plan_configs(
                     )
                 })?;
                 let path = dir.join(format!("{index}.sqlfluff"));
-                std::fs::write(&path, merged).map_err(|err| {
+                fs::write(&path, merged).map_err(|err| {
                     execution(tool_id, format!("write {}: {err}", path.display()))
                 })?;
                 path
@@ -174,6 +175,7 @@ impl RealBackend {
         config: &Path,
         format: bool,
     ) -> Result<Vec<FileFinding>, RunnerError> {
+        use std::fs;
         if !tool.upstream_diagnostics.is_empty() {
             return Err(execution(
                 tool_id,
@@ -183,7 +185,7 @@ impl RealBackend {
         let files: Vec<&Path> = staged.pairs.iter().map(|pair| pair.1.as_path()).collect();
         let runs = plan_sqlfluff(tool_id, tool, &staged.scratch, config, &files)?;
         for file in &files {
-            if let Ok(text) = std::fs::read_to_string(file) {
+            if let Ok(text) = fs::read_to_string(file) {
                 sqlfluff_preflight::check_inline_config(&text)
                     .map_err(|err| execution(tool_id, format!("{err} (in {})", file.display())))?;
             }

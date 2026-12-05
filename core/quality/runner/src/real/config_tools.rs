@@ -782,7 +782,9 @@ const ARM_DIR_REL: &str = "dx-bicep-arm";
 const DOCKER_ARCHIVE_REL: &str = "dx-oci-image.tar";
 
 fn invalid(detail: String) -> std::io::Error {
-    std::io::Error::new(std::io::ErrorKind::InvalidData, detail)
+    use std::io;
+    use std::io::ErrorKind;
+    io::Error::new(ErrorKind::InvalidData, detail)
 }
 
 fn layout_blob(layout: &Path, digest: &str) -> std::io::Result<(String, PathBuf)> {
@@ -804,8 +806,10 @@ fn digest_of<'json>(value: &'json serde_json::Value, what: &str) -> std::io::Res
 }
 
 fn layout_to_docker_archive(layout: &Path, archive: &Path) -> std::io::Result<()> {
+    use std::fs;
+    use std::io;
     let read_json = |path: &Path| -> std::io::Result<serde_json::Value> {
-        serde_json::from_slice(&std::fs::read(path)?)
+        serde_json::from_slice(&fs::read(path)?)
             .map_err(|err| invalid(format!("{}: {err}", path.display())))
     };
     let mut document = read_json(&layout.join("index.json"))?;
@@ -849,7 +853,7 @@ fn layout_to_docker_archive(layout: &Path, archive: &Path) -> std::io::Result<()
     }])
     .to_string();
     let mut out =
-        dx_archive::TarStream::new(std::io::BufWriter::new(std::fs::File::create(archive)?));
+        dx_archive::TarStream::new(io::BufWriter::new(fs::File::create(archive)?));
     out.add_file_from(
         "manifest.json",
         u64::try_from(listing.len()).map_err(|err| invalid(err.to_string()))?,
@@ -858,8 +862,8 @@ fn layout_to_docker_archive(layout: &Path, archive: &Path) -> std::io::Result<()
     )?;
     for member in &members {
         let (name, path) = (&member.0, &member.1);
-        let size = std::fs::metadata(path)?.len();
-        out.add_file_from(name, size, &mut std::fs::File::open(path)?, 0o644)?;
+        let size = fs::metadata(path)?.len();
+        out.add_file_from(name, size, &mut fs::File::open(path)?, 0o644)?;
     }
     out.finish()?;
     Ok(())
@@ -868,14 +872,15 @@ fn layout_to_docker_archive(layout: &Path, archive: &Path) -> std::io::Result<()
 const OCI_LAYOUT_DIR_REL: &str = "dx-oci-layout";
 
 fn copy_layout(from: &Path, to: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for entry in std::fs::read_dir(from)? {
+    use std::fs;
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
         let entry = entry?;
         let target = to.join(entry.file_name());
-        if std::fs::metadata(entry.path())?.is_dir() {
+        if fs::metadata(entry.path())?.is_dir() {
             copy_layout(&entry.path(), &target)?;
         } else {
-            std::fs::copy(entry.path(), &target)?;
+            fs::copy(entry.path(), &target)?;
         }
     }
     Ok(())
@@ -888,10 +893,11 @@ fn scan_bicep(
     severities: &[&str],
     bicep: &Path,
 ) -> Result<Vec<FileFinding>, RunnerError> {
+    use std::fs;
     let tool_id = call.tool_id;
     let scratch = &call.staged.scratch;
     let arm_dir = scratch.root().join(ARM_DIR_REL);
-    std::fs::create_dir_all(&arm_dir)
+    fs::create_dir_all(&arm_dir)
         .map_err(|err| execution(tool_id, format!("arm dir: {err}")))?;
     let mut built: Vec<(String, &Path)> = Vec::new();
     for (index, pair) in call.staged.pairs.iter().enumerate() {

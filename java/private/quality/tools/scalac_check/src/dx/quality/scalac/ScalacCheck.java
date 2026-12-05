@@ -14,7 +14,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Runs scalac on a target's sources without keeping classes and renders a JSON log.
@@ -56,19 +55,6 @@ public final class ScalacCheck {
   /** The stack bytes. */
   private static final long STACK_BYTES = 64L * 1024 * 1024;
 
-  /** The request keys {@link #check} accepts. */
-  private static final Set<String> KEYS =
-      Set.of(
-          "source",
-          "srcjar",
-          "classpath",
-          "compiler",
-          "plugin",
-          "analyzer",
-          "direct",
-          "warts",
-          "scalacopt");
-
   private ScalacCheck() {}
 
   /**
@@ -81,17 +67,55 @@ public final class ScalacCheck {
    * split by a tab) and {@code scalacopt}; they may repeat.
    */
   public static String check(final List<String> request) throws IOException {
-    final Map<String, List<String>> values = Diagnostics.parseRequest(request, KEYS);
-    final List<String> sources = values.getOrDefault("source", List.of());
-    final List<String> classpath = values.getOrDefault("classpath", List.of());
-    final List<String> compiler = values.getOrDefault("compiler", List.of());
-    final List<String> plugins = values.getOrDefault("plugin", List.of());
-    final List<String> analyzer = values.getOrDefault("analyzer", List.of());
-    final List<String> direct = values.getOrDefault("direct", List.of());
-    final List<String> options = values.getOrDefault("scalacopt", List.of());
+    final List<String> sources = new ArrayList<>();
+    final List<String> srcjars = new ArrayList<>();
+    final List<String> classpath = new ArrayList<>();
+    final List<String> compiler = new ArrayList<>();
+    final List<String> plugins = new ArrayList<>();
+    final List<String> analyzer = new ArrayList<>();
+    final List<String> direct = new ArrayList<>();
+    final List<String> options = new ArrayList<>();
     final List<String> warts = new ArrayList<>();
-    for (final String wartFile : values.getOrDefault("warts", List.of())) {
-      warts.addAll(wartNames(Path.of(wartFile)));
+    for (final String line : request) {
+      if (line.isEmpty()) {
+        continue;
+      }
+      final int split = line.indexOf('=');
+      if (split < 0) {
+        throw new IOException("malformed request line: " + line);
+      }
+      final String value = line.substring(split + 1);
+      switch (line.substring(0, split)) {
+        case "source":
+          sources.add(value);
+          break;
+        case "srcjar":
+          srcjars.add(value);
+          break;
+        case "classpath":
+          classpath.add(value);
+          break;
+        case "compiler":
+          compiler.add(value);
+          break;
+        case "plugin":
+          plugins.add(value);
+          break;
+        case "analyzer":
+          analyzer.add(value);
+          break;
+        case "direct":
+          direct.add(value);
+          break;
+        case "warts":
+          warts.addAll(wartNames(Path.of(value)));
+          break;
+        case "scalacopt":
+          options.add(value);
+          break;
+        default:
+          throw new IOException("unknown request key: " + line.substring(0, split));
+      }
     }
     if (compiler.isEmpty()) {
       throw new IOException("request has no compiler= jars");
@@ -99,11 +123,14 @@ public final class ScalacCheck {
     final Path work = Files.createTempDirectory("scalac_check");
     try {
       final Path classes = Files.createDirectory(work.resolve("classes"));
-      final Map<String, String> names = new LinkedHashMap<>();
       final List<String> inputs = new ArrayList<>(sources);
-      inputs.addAll(
-          Diagnostics.extractAll(
-              values.getOrDefault("srcjar", List.of()), work, names, ".scala", ".java"));
+      final Map<String, String> names = new LinkedHashMap<>();
+      int index = 0;
+      for (final String srcjar : srcjars) {
+        final Path extracted = Files.createDirectory(work.resolve("srcjar" + index));
+        index++;
+        inputs.addAll(Diagnostics.extract(srcjar, extracted, names, ".scala", ".java"));
+      }
       final List<String> args = new ArrayList<>(options);
       args.addAll(List.of("-d", classes.toString()));
       args.addAll(List.of("-classpath", String.join(File.pathSeparator, classpath)));
@@ -218,9 +245,38 @@ public final class ScalacCheck {
       thread.setContextClassLoader(loader);
       if (Scala3Frontend.present(loader)) {
         Scala3Frontend.compile(loader, args, inputs, entries, names);
-      } else {
-        compileScala2(loader, args, inputs, entries, names);
+        return settle(entries);
       }
+      final Class<?> settingsClass = loader.loadClass("scala.tools.nsc.Settings");
+      final Class<?> reporterClass = loader.loadClass("scala.tools.nsc.reporters.Reporter");
+      final Class<?> storeClass = loader.loadClass("scala.tools.nsc.reporters.StoreReporter");
+      final Class<?> globalClass = loader.loadClass("scala.tools.nsc.Global");
+      final Class<?> runClass = loader.loadClass("scala.tools.nsc.Global$Run");
+      final Class<?> onceClass = loader.loadClass("scala.collection.IterableOnce");
+      final Class<?> listClass = loader.loadClass("scala.collection.immutable.List$");
+      final Class<?> converters = loader.loadClass("scala.jdk.javaapi.CollectionConverters");
+      final Object listModule = listClass.getField("MODULE$").get(null);
+      final Method from = listClass.getMethod("from", onceClass);
+      final Method asScala = converters.getMethod("asScala", Iterable.class);
+
+      final Object settings = settingsClass.getConstructor().newInstance();
+      final Object parsed =
+          settingsClass
+              .getMethod("processArguments", from.getReturnType(), boolean.class)
+              .invoke(settings, from.invoke(listModule, asScala.invoke(null, args)), true);
+      final Object result = parsed.getClass().getMethod("_1").invoke(parsed);
+      if (!Boolean.TRUE.equals(result)) {
+        throw new IOException("scalac rejected its options: " + args);
+      }
+      final Object reporter = storeClass.getConstructor(settingsClass).newInstance(settings);
+      final Object global =
+          globalClass.getConstructor(settingsClass, reporterClass).newInstance(settings, reporter);
+      final Object compileRun = runClass.getConstructor(globalClass).newInstance(global);
+      runClass
+          .getMethod("compile", from.getReturnType())
+          .invoke(compileRun, from.invoke(listModule, asScala.invoke(null, inputs)));
+      reporterClass.getMethod("finish").invoke(reporter);
+      collect(storeClass.getMethod("infos").invoke(reporter), entries, names);
       return settle(entries);
     } catch (InvocationTargetException err) {
       throw new IOException("scalac failed: " + err.getCause(), err.getCause());
@@ -229,45 +285,6 @@ public final class ScalacCheck {
     } finally {
       thread.setContextClassLoader(previous);
     }
-  }
-
-  private static void compileScala2(
-      final ClassLoader loader,
-      final List<String> args,
-      final List<String> inputs,
-      final List<Entry> entries,
-      final Map<String, String> names)
-      throws IOException, ReflectiveOperationException {
-    final Class<?> settingsClass = loader.loadClass("scala.tools.nsc.Settings");
-    final Class<?> reporterClass = loader.loadClass("scala.tools.nsc.reporters.Reporter");
-    final Class<?> storeClass = loader.loadClass("scala.tools.nsc.reporters.StoreReporter");
-    final Class<?> globalClass = loader.loadClass("scala.tools.nsc.Global");
-    final Class<?> runClass = loader.loadClass("scala.tools.nsc.Global$Run");
-    final Class<?> onceClass = loader.loadClass("scala.collection.IterableOnce");
-    final Class<?> listClass = loader.loadClass("scala.collection.immutable.List$");
-    final Class<?> converters = loader.loadClass("scala.jdk.javaapi.CollectionConverters");
-    final Object listModule = listClass.getField("MODULE$").get(null);
-    final Method from = listClass.getMethod("from", onceClass);
-    final Method asScala = converters.getMethod("asScala", Iterable.class);
-
-    final Object settings = settingsClass.getConstructor().newInstance();
-    final Object parsed =
-        settingsClass
-            .getMethod("processArguments", from.getReturnType(), boolean.class)
-            .invoke(settings, from.invoke(listModule, asScala.invoke(null, args)), true);
-    final Object result = parsed.getClass().getMethod("_1").invoke(parsed);
-    if (!Boolean.TRUE.equals(result)) {
-      throw new IOException("scalac rejected its options: " + args);
-    }
-    final Object reporter = storeClass.getConstructor(settingsClass).newInstance(settings);
-    final Object global =
-        globalClass.getConstructor(settingsClass, reporterClass).newInstance(settings, reporter);
-    final Object compileRun = runClass.getConstructor(globalClass).newInstance(global);
-    runClass
-        .getMethod("compile", from.getReturnType())
-        .invoke(compileRun, from.invoke(listModule, asScala.invoke(null, inputs)));
-    reporterClass.getMethod("finish").invoke(reporter);
-    collect(storeClass.getMethod("infos").invoke(reporter), entries, names);
   }
 
   /**
@@ -335,8 +352,13 @@ public final class ScalacCheck {
       final int lineNumber = ((Number) pos.getClass().getMethod("line").invoke(pos)).intValue();
       final int point = ((Number) pos.getClass().getMethod("point").invoke(pos)).intValue();
       // Scalac's own column expands tabs; count UTF-16 units from the start of the line instead.
-      final Method lineToOffset = source.getClass().getMethod("lineToOffset", int.class);
-      final int start = ((Number) lineToOffset.invoke(source, lineNumber - 1)).intValue();
+      final int start =
+          ((Number)
+                  source
+                      .getClass()
+                      .getMethod("lineToOffset", int.class)
+                      .invoke(source, lineNumber - 1))
+              .intValue();
       if (lineNumber > 0 && point >= start) {
         file = names.getOrDefault(path, relative(path));
         line = lineNumber;

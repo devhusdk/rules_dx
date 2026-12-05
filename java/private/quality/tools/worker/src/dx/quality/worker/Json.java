@@ -212,32 +212,28 @@ final class Json {
       if (current == QUOTE_CHAR) {
         return out.toString();
       }
-      if (current == BACKSLASH) {
-        unescape(out);
-      } else {
+      if (current != BACKSLASH) {
         out.append((char) current);
+        continue;
       }
-    }
-  }
-
-  private void unescape(final StringBuilder out) throws IOException {
-    final int escape = next();
-    if (escape == '"' || escape == '\\' || escape == '/') {
-      out.append((char) escape);
-    } else if (escape == ESC_B) {
-      out.append('\b');
-    } else if (escape == ESC_F) {
-      out.append('\f');
-    } else if (escape == ESC_N) {
-      out.append('\n');
-    } else if (escape == ESC_R) {
-      out.append('\r');
-    } else if (escape == ESC_T) {
-      out.append('\t');
-    } else if (escape == ESC_U) {
-      out.append(hex());
-    } else {
-      throw new IOException("bad JSON: bad escape " + describe(escape));
+      final int escape = next();
+      if (escape == '"' || escape == '\\' || escape == '/') {
+        out.append((char) escape);
+      } else if (escape == ESC_B) {
+        out.append('\b');
+      } else if (escape == ESC_F) {
+        out.append('\f');
+      } else if (escape == ESC_N) {
+        out.append('\n');
+      } else if (escape == ESC_R) {
+        out.append('\r');
+      } else if (escape == ESC_T) {
+        out.append('\t');
+      } else if (escape == ESC_U) {
+        out.append(hex());
+      } else {
+        throw new IOException("bad JSON: bad escape " + describe(escape));
+      }
     }
   }
 

@@ -221,18 +221,25 @@ impl AuditError {
     #[must_use]
     pub const fn code(&self) -> &'static str {
         match *self {
-            Self::AdvisoryUnsupported { .. }
-            | Self::AdvisoryUtf8 { .. }
-            | Self::AdvisoryParse { .. }
-            | Self::AdvisoryFetch { .. } => CODE_ADVISORY_REFRESH_FAILED,
-            Self::OfflineRequired { .. } => CODE_OFFLINE_REQUIRED,
-            Self::NoOwningSet { .. }
-            | Self::Read { .. }
-            | Self::NotUtf8 { .. }
-            | Self::LockMissing { .. }
-            | Self::LockParse { .. }
-            | Self::LockUnsupported { .. }
-            | Self::LicenseInvalid { .. }
+            Self::AdvisoryUnsupported { set: _ }
+            | Self::AdvisoryUtf8 { set: _, rel: _ }
+            | Self::AdvisoryParse { set: _, detail: _ }
+            | Self::AdvisoryFetch {
+                set: _,
+                family: _,
+                detail: _,
+            } => CODE_ADVISORY_REFRESH_FAILED,
+            Self::OfflineRequired { set: _, detail: _ } => CODE_OFFLINE_REQUIRED,
+            Self::NoOwningSet { scope: _, sets: _ }
+            | Self::Read { rel: _, error: _ }
+            | Self::NotUtf8 { rel: _ }
+            | Self::LockMissing { rel: _ }
+            | Self::LockParse { rel: _, detail: _ }
+            | Self::LockUnsupported {
+                set: _,
+                expected: _,
+            }
+            | Self::LicenseInvalid { error: _ }
             | Self::SecurityInvalid(_)
             | Self::Hub(_) => CODE_AUDIT_FAILED,
         }
@@ -244,10 +251,13 @@ impl From<&AuditError> for DxError {
     fn from(audit_error: &AuditError) -> Self {
         let message = audit_error.to_string();
         match *audit_error {
-            AuditError::Read { ref error, .. } => Self::from_io(message, error),
-            AuditError::AdvisoryFetch { .. } | AuditError::OfflineRequired { .. } => {
-                Self::infra(message)
+            AuditError::Read { ref error, rel: _ } => Self::from_io(message, error),
+            AuditError::AdvisoryFetch {
+                set: _,
+                family: _,
+                detail: _,
             }
+            | AuditError::OfflineRequired { set: _, detail: _ } => Self::infra(message),
             AuditError::NoOwningSet { scope: _, sets: _ }
             | AuditError::NotUtf8 { rel: _ }
             | AuditError::AdvisoryUnsupported { set: _ }

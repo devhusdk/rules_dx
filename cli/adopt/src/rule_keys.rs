@@ -148,7 +148,7 @@ pub(crate) fn rule_report(
     let old = &fold_options(before_all, after_all);
     let new = &fold_options(after_all, before_all);
     let mut lines = Vec::new();
-    let (mut enabled, mut off, mut changed) = (0_u32, 0_u32, 0_u32);
+    let (mut enabled, mut off, mut changed) = (0u32, 0u32, 0u32);
     let rules = old.keys().chain(new.keys()).collect::<BTreeSet<_>>();
     for rule in rules {
         match (old.get(rule), new.get(rule)) {

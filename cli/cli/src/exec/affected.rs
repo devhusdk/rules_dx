@@ -1,19 +1,19 @@
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_plan::resolve::QueryResult;
-    use dx_test_scratch::write;
     use core::cell::RefCell;
-    use std::path::PathBuf;
-    use std::process::Command as Process;
     use dx_adopt::dependency_sets::Ecosystem;
     use dx_plan::args;
     use dx_plan::args::grammar;
+    use dx_plan::resolve::QueryResult;
+    use dx_test_scratch::write;
     use dx_testing::cli;
     use std::fs;
     use std::io;
     use std::io::Error;
     use std::io::ErrorKind;
+    use std::path::PathBuf;
+    use std::process::Command as Process;
 
     fn widened_plan(entries: &[(&str, &str)]) -> AffectedPlan {
         AffectedPlan {
@@ -60,7 +60,7 @@ mod tests {
 
     #[test]
     fn widened_summary_caps_names_and_json_keeps_all() {
-        let scopes: Vec<String> = (0_i32..480_i32).map(|n| format!("//p{n}:all")).collect();
+        let scopes: Vec<String> = (0i32..480i32).map(|n| format!("//p{n}:all")).collect();
         let entries: Vec<(&str, &str)> = scopes
             .iter()
             .map(|scope| (scope.as_str(), "loads core/quality/fixtures.bzl"))
@@ -145,7 +145,10 @@ mod tests {
     fn repo() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
-        drop(dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap());
+        drop(
+            dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
+                .unwrap(),
+        );
         write(root, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
         write(root, "a/BUILD.bazel", "").unwrap();
         write(root, "a/a.txt", "a\n").unwrap();
@@ -432,8 +435,7 @@ mod tests {
             "cases must cover every command that takes --affected"
         );
         for (words, expected) in cases {
-            let invocation =
-                args::parse(&cli::strings(words)).expect("parses");
+            let invocation = args::parse(&cli::strings(words)).expect("parses");
             let mut out = Vec::new();
             assert_eq!(
                 finished_empty(
@@ -443,7 +445,7 @@ mod tests {
                     &mut out,
                     &mut Vec::new()
                 ),
-                0_i32,
+                0i32,
                 "{words:?}"
             );
             let text = String::from_utf8(out).expect("utf8");
@@ -467,14 +469,19 @@ mod tests {
         drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap());
         write(root, "dx.toml", COMMITS_ON).unwrap();
         drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "chore: config"]).unwrap());
+        drop(
+            dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "chore: config"])
+                .unwrap(),
+        );
         drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap());
-        drop(dx_test_scratch::git(
-            root,
-            root,
-            &["commit", "--quiet", "--allow-empty", "-m", subject],
-        )
-        .unwrap());
+        drop(
+            dx_test_scratch::git(
+                root,
+                root,
+                &["commit", "--quiet", "--allow-empty", "-m", subject],
+            )
+            .unwrap(),
+        );
         dir
     }
 
@@ -500,12 +507,12 @@ mod tests {
             ["check", "--affected", "--diff"],
         ] {
             let (code, out, err) = empty_exit(dir.path(), &words);
-            assert_eq!(code, 0_i32, "{words:?}");
+            assert_eq!(code, 0i32, "{words:?}");
             assert_eq!(out, "", "{words:?}");
             assert_eq!(err, "no affected targets\n", "{words:?}");
         }
         let (code, out, err) = empty_exit(dir.path(), &["format", "--affected"]);
-        assert_eq!(code, 0_i32);
+        assert_eq!(code, 0i32);
         assert_eq!(out, "no affected targets\n");
         assert_eq!(err, "");
     }
@@ -514,7 +521,7 @@ mod tests {
     fn finished_empty_check_lints_commit_subjects() {
         let dir = commits_repo("update stuff");
         let (code, out, err) = empty_exit(dir.path(), &["check", "--affected"]);
-        assert_eq!(code, 1_i32);
+        assert_eq!(code, 1i32);
         assert!(out.contains("no affected targets"), "{out}");
         assert!(
             err.contains("update stuff: not a conventional commit"),
@@ -526,7 +533,7 @@ mod tests {
     fn finished_empty_check_lints_commit_subjects_in_json() {
         let dir = commits_repo("update stuff");
         let (code, out, _) = empty_exit(dir.path(), &["check", "--affected", "--output=json"]);
-        assert_eq!(code, 1_i32);
+        assert_eq!(code, 1i32);
         let notice = out.find("commit_not_conventional").expect("notice");
         let finished = out.find("command_finished").expect("finished");
         assert!(notice < finished, "{out}");
@@ -541,7 +548,7 @@ mod tests {
             &["lint", "--affected"][..],
         ] {
             let (code, _, err) = empty_exit(dir.path(), words);
-            assert_eq!(code, 0_i32, "{words:?}");
+            assert_eq!(code, 0i32, "{words:?}");
             assert!(err.is_empty(), "{words:?}: {err}");
         }
     }
@@ -550,7 +557,7 @@ mod tests {
     fn finished_empty_check_passes_conventional_subjects() {
         let dir = commits_repo("fix: update stuff");
         let (code, _, err) = empty_exit(dir.path(), &["check", "--affected"]);
-        assert_eq!(code, 0_i32);
+        assert_eq!(code, 0i32);
         assert!(err.is_empty(), "{err}");
     }
 
@@ -796,7 +803,10 @@ mod tests {
     fn fixture_repo() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
-        drop(dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap());
+        drop(
+            dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
+                .unwrap(),
+        );
         write(root, "MODULE.bazel", "module(name = \"rules_dx\")\n").unwrap();
         write(
             root,
@@ -903,7 +913,10 @@ mod tests {
     fn a_change_only_under_an_excluded_package_selects_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
-        drop(dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap());
+        drop(
+            dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
+                .unwrap(),
+        );
         write(root, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
         write(
             root,
@@ -938,7 +951,11 @@ mod tests {
         let (plan_16, runner_2) = run(dir.path(), Command::Check, &[&graph]);
         assert_eq!(plan_16.targets, ["//a:lib", "//a:t"]);
         assert_eq!(plan_16.tests, ["//a:t"]);
-        assert_eq!(runner_2.expressions.borrow().len(), 1, "only the graph query");
+        assert_eq!(
+            runner_2.expressions.borrow().len(),
+            1,
+            "only the graph query"
+        );
     }
 
     #[test]
@@ -1007,7 +1024,8 @@ mod tests {
         assert_eq!(plan_12.targets, ["//a:a", "//b:b", "//c:c"]);
         let (plan_11, _) = run(dir.path(), Command::Check, &[&graph]);
         assert_eq!(plan_11.lint, ["//a:a", "//b:b"]);
-        let (plan_10, _) = run_linting(dir.path(), Command::Check, LintScope::Dependents, &[&graph]);
+        let (plan_10, _) =
+            run_linting(dir.path(), Command::Check, LintScope::Dependents, &[&graph]);
         assert_eq!(plan_10.format, ["//a:a"]);
         assert_eq!(plan_10.lint, ["//a:a", "//b:b", "//c:c"]);
         assert_eq!(plan_10.targets, ["//a:a", "//b:b", "//c:c"]);
@@ -1296,8 +1314,7 @@ mod tests {
         let plan = resolved(dir.path(), &["build", "--affected"], &[]);
         assert_eq!(plan.targets, ["//..."]);
         assert_eq!(plan.fallback.as_deref(), Some("//:smoke"));
-        let mut next =
-            args::parse(&cli::strings(&["coverage"])).expect("parses");
+        let mut next = args::parse(&cli::strings(&["coverage"])).expect("parses");
         scope_handoff(
             &mut next,
             &resolved(dir.path(), &["coverage", "--affected"], &[]),
@@ -1309,8 +1326,7 @@ mod tests {
     #[test]
     fn only_a_whole_repo_plan_discards_the_analysis_state_between_phases() {
         let discards = |plan: &AffectedPlan, root: &Path| {
-            let mut next =
-                args::parse(&cli::strings(&["check"])).expect("parses");
+            let mut next = args::parse(&cli::strings(&["check"])).expect("parses");
             scope_handoff(&mut next, plan, root);
             next.raw_bazel_options()
                 .iter()
@@ -1556,10 +1572,10 @@ mod tests {
 
     #[test]
     fn exit_after_finish_keeps_the_code_or_reports_the_stdout_failure() {
-        assert_eq!(exit_after_finish(0, Ok(())), 0_i32);
+        assert_eq!(exit_after_finish(0, Ok(())), 0i32);
         let broken = || Err(Error::from(ErrorKind::BrokenPipe));
         assert_eq!(exit_after_finish(0, broken()), dx_process::EXIT_BROKEN_PIPE);
-        assert_eq!(exit_after_finish(3, broken()), 3_i32);
+        assert_eq!(exit_after_finish(3, broken()), 3i32);
     }
 
     #[test]
@@ -1581,7 +1597,10 @@ mod tests {
     fn nested_repo(module: &str) -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
-        drop(dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap());
+        drop(
+            dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
+                .unwrap(),
+        );
         write(root, "sub/MODULE.bazel", module).unwrap();
         write(root, "sub/a/BUILD.bazel", "").unwrap();
         write(root, "sub/a/a.txt", "a\n").unwrap();
@@ -1629,28 +1648,28 @@ mod tests {
 
 use super::execute;
 use super::umbrella::lint_commits;
+use core::mem;
+use dx_adopt::dependency_sets;
+use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::load_graph;
+use dx_adopt::lock_hubs;
 use dx_exec_core::common::{
     Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed, set_field,
 };
 use dx_output::{FinishedCounts, OutputMode, command_finished, command_started};
+use dx_plan::args::AffectedHandoff;
 use dx_plan::args::{Command, Invocation, TagFilter};
+use dx_plan::plan::registry;
 use dx_plan::resolve::base::{PlanError, affected_base, since_base, whole_repo_tests};
 use dx_plan::resolve::{
     AffectedSelection, QueryRunner, RuleGraph, WidenedScope, collect_range, collect_working_tree,
     exclude, local_override_changes, resolve, resolve_affected,
 };
+use dx_process::capture;
 use serde_json::{Value, json};
+use std::io;
 use std::io::Write;
 use std::path::Path;
-use dx_adopt::dependency_sets;
-use dx_adopt::dependency_sets::Ecosystem;
-use dx_adopt::load_graph;
-use dx_adopt::lock_hubs;
-use dx_plan::args::AffectedHandoff;
-use dx_plan::plan::registry;
-use dx_process::capture;
-use std::io;
-use std::mem;
 
 const SUMMARY_WIDENED_LIMIT: usize = 3;
 const BAZEL_LOCK: &str = "MODULE.bazel.lock";
@@ -2165,7 +2184,7 @@ fn finished_empty(
     } else if no_affected_targets(invocation.output, out, err).is_err() {
         return 1;
     }
-    let mut code = 0_i32;
+    let mut code = 0i32;
     if lint {
         match lint_commits(
             &plan.base,
@@ -2175,7 +2194,7 @@ fn finished_empty(
             out,
             err,
         ) {
-            Ok(true) => code = 1_i32,
+            Ok(true) => code = 1i32,
             Ok(false) => {}
             Err(exit) => return exit,
         }
@@ -2374,7 +2393,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         proc_root,
         edit_commit_json,
     } = env;
-    let text = !invocation.quiet && matches!(invocation.output, OutputMode::Text { .. });
+    let text = !invocation.quiet && matches!(invocation.output, OutputMode::Text { quiet: _ });
     let plan = match resolve_plan(invocation, workspace, query_runner, err, text) {
         Ok(plan) => plan,
         Err(failure) => return report(&failure, invocation.output, out, err),
@@ -2388,7 +2407,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     let mut next = invocation.clone();
     next.affected = false;
     if invocation.command == Command::Deploy {
-        let mut code = 0_i32;
+        let mut code = 0i32;
         for label in &plan.targets {
             next.targets = vec![label.clone()];
             let env_2 = Env {
@@ -2407,7 +2426,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 edit_commit_json,
             };
             let step = execute(&next, env_2);
-            if code == 0_i32 {
+            if code == 0i32 {
                 code = step;
             }
         }
@@ -2460,7 +2479,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
 }
 
 fn exit_after_finish(code: i32, finished: io::Result<()>) -> i32 {
-    if code != 0_i32 {
+    if code != 0i32 {
         return code;
     }
     match check_stdout_write(finished) {

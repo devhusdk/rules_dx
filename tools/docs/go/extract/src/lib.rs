@@ -88,14 +88,17 @@ impl Error for GoExtractError {
             Self::Malformed(error) => Some(error),
             Self::Json(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::NotObject { .. }
-            | Self::UnsupportedSchema { .. }
-            | Self::InvalidImportpath { .. }
+            Self::NotObject { at: _ }
+            | Self::UnsupportedSchema { found: _ }
+            | Self::InvalidImportpath { importpath: _ }
             | Self::NoSymbols
-            | Self::UnknownKind { .. }
-            | Self::UnknownTypeKind { .. }
-            | Self::EmptyName { .. }
-            | Self::ReceiverMismatch { .. }
+            | Self::UnknownKind { at: _, kind: _ }
+            | Self::UnknownTypeKind {
+                at: _,
+                type_kind: _,
+            }
+            | Self::EmptyName { at: _ }
+            | Self::ReceiverMismatch { at: _, name: _ }
             | Self::InvalidIr(_) => None,
         }
     }

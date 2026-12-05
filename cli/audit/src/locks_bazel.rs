@@ -214,7 +214,7 @@ pub fn parse_bazel_inputs(
     out.extend(extension_inputs(&lock)?);
     out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
     for pair in out.windows(2) {
-        if let &[ref first, ref second] = pair
+        if let [first, second] = pair
             && first.name == second.name
             && first.version == second.version
         {
@@ -321,7 +321,7 @@ fn selected_modules(root: &serde_json::Value) -> Result<Vec<Selected>, DxError> 
             )));
         };
         let parts: Vec<&str> = rest.split('/').collect();
-        let &[ref name, ref version, "source.json"] = parts.as_slice() else {
+        let &[name, version, "source.json"] = parts.as_slice() else {
             return Err(DxError::failure(format!(
                 "invalid MODULE.bazel.lock: {url} is not <registry>/modules/<name>/<version>/source.json"
             )));
@@ -340,8 +340,8 @@ fn selected_modules(root: &serde_json::Value) -> Result<Vec<Selected>, DxError> 
                 ))
             })?;
         out.push(Selected {
-            name: (*name).to_owned(),
-            version: (*version).to_owned(),
+            name: name.to_owned(),
+            version: version.to_owned(),
             registry: registry.to_owned(),
             digest: digest.to_owned(),
         });
@@ -353,7 +353,7 @@ fn selected_modules(root: &serde_json::Value) -> Result<Vec<Selected>, DxError> 
 fn literal<'a>(call: &'a Call, key: &str) -> Result<Option<&'a str>, DxError> {
     match call.arg(key) {
         None => Ok(None),
-        Some(&Value::Str(ref text)) => Ok(Some(text.value.as_str())),
+        Some(Value::Str(text)) => Ok(Some(text.value.as_str())),
         Some(_) => Err(DxError::failure(format!(
             "{} at MODULE.bazel line {} has a computed {key}; write it as a string literal",
             call.name, call.line
@@ -467,7 +467,7 @@ fn first_url(call: &Call) -> Result<String, DxError> {
 fn urls_of(call: &Call) -> Result<Vec<String>, DxError> {
     let mut urls: Vec<String> = Vec::new();
     match call.arg("urls") {
-        Some(&Value::List(ref items)) => {
+        Some(Value::List(items)) => {
             for item in items {
                 let computed = || {
                     DxError::failure(format!(
@@ -482,7 +482,7 @@ fn urls_of(call: &Call) -> Result<Vec<String>, DxError> {
                 }
             }
         }
-        Some(&Value::Str(ref text)) => urls.push(text.value.clone()),
+        Some(Value::Str(text)) => urls.push(text.value.clone()),
         Some(_) => {
             return Err(DxError::failure(format!(
                 "{} at MODULE.bazel line {} has computed urls",
@@ -545,7 +545,7 @@ fn download_inputs(module: &ModuleFile) -> Result<Vec<BazelInput>, DxError> {
     let mut http: BTreeSet<&str> = BTreeSet::new();
     let mut custom: BTreeMap<&str, (&str, &str)> = BTreeMap::new();
     for call in module.calls_named("use_repo_rule") {
-        let (Some(&Value::Str(ref file)), Some(&Value::Str(ref rule))) = (
+        let (Some(Value::Str(file)), Some(Value::Str(rule))) = (
             call.positional
                 .first()
                 .or_else(|| call.arg("repo_rule_bzl_file")),
@@ -585,7 +585,7 @@ fn download_inputs(module: &ModuleFile) -> Result<Vec<BazelInput>, DxError> {
                 digest: Some(digest),
                 patched: !call.str_list("patches").is_empty(),
             });
-        } else if let Some(&(ref file, ref rule)) = custom.get(call.name.as_str()) {
+        } else if let Some((file, rule)) = custom.get(call.name.as_str()) {
             out.push(repo_rule_input(call, file, rule)?);
         }
     }
@@ -638,7 +638,7 @@ fn extension_inputs(root: &serde_json::Value) -> Result<Vec<BazelInput>, DxError
                 };
                 let key = (input.name.clone(), input.version.clone());
                 match found.get(&key) {
-                    Some(&(_, ref seen)) if seen.origin == input.origin => {}
+                    Some((_, seen)) if seen.origin == input.origin => {}
                     Some((other, seen)) => {
                         return Err(DxError::failure(format!(
                             "invalid MODULE.bazel.lock: extensions {other} and {extension} both generate repo {repo} at {} from {} and {}",
@@ -676,7 +676,7 @@ fn extension_input(
         None => &empty,
     };
     let origin = match attributes.get("urls") {
-        Some(&serde_json::Value::Array(ref items)) => {
+        Some(serde_json::Value::Array(items)) => {
             let mut first = None;
             for item in items {
                 let Some(text) = item.as_str() else {
@@ -766,7 +766,7 @@ fn is_sha256_hex(text: &str) -> bool {
 }
 
 #[must_use]
-pub(in crate) fn bazel_version_cmp(left: &str, right: &str) -> Ordering {
+pub(crate) fn bazel_version_cmp(left: &str, right: &str) -> Ordering {
     fn split(version: &str) -> (&str, &str) {
         let main = version.split('+').next().unwrap_or_default();
         match main.split_once('-') {

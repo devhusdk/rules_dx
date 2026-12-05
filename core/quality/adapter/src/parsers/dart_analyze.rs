@@ -91,13 +91,13 @@ pub fn parse_dart_analyze(
             report.version
         )));
     }
-    let mut worst = 0_i32;
+    let mut worst = 0i32;
     let mut findings = Vec::new();
     for diagnostic in &report.diagnostics {
         let (severity, rank) = match diagnostic.severity.as_str() {
-            "ERROR" => (ToolSeverity::Error, 3_i32),
-            "WARNING" => (ToolSeverity::Warning, 2_i32),
-            "INFO" => (ToolSeverity::Info, 0_i32),
+            "ERROR" => (ToolSeverity::Error, 3i32),
+            "WARNING" => (ToolSeverity::Warning, 2i32),
+            "INFO" => (ToolSeverity::Info, 0i32),
             other => return Err(shape(format!("unknown severity: {other}"))),
         };
         worst = worst.max(rank);
@@ -259,7 +259,7 @@ mod tests {
             parse_dart_analyze(
                 b"nope",
                 b"",
-                Some(0_i32),
+                Some(0i32),
                 &FILES,
                 OPTIONS,
                 DartAnalyzeView::Lint
@@ -272,7 +272,7 @@ mod tests {
             parse_dart_analyze(
                 bad_version,
                 b"",
-                Some(0_i32),
+                Some(0i32),
                 &FILES,
                 OPTIONS,
                 DartAnalyzeView::Lint

@@ -43,17 +43,17 @@ mod tests {
             .calls_named("use_extension")
             .chain(module.calls_named("use_repo_rule"))
         {
-            if let Some(&Value::Str(ref label)) = call.positional.first() {
+            if let Some(Value::Str(label)) = call.positional.first() {
                 names.extend(label_repo(&label.value).map(str::to_owned));
             }
         }
         for call in module.calls_named("use_repo") {
             for value in call.positional.iter().skip(1) {
-                if let &Value::Str(ref repo) = value {
+                if let Value::Str(repo) = value {
                     names.extend([repo.value.clone()]);
                 }
             }
-            names.extend(call.named.iter().map(|&(ref alias, _)| alias.clone()));
+            names.extend(call.named.iter().map(|(alias, _)| alias.clone()));
         }
         for rule in module.calls_named("use_repo_rule") {
             let Some(binding) = &rule.binding else {
@@ -102,7 +102,7 @@ mod tests {
     fn consumers_declare_the_repositories_they_reference() {
         let root = runfiles_root().join("tools/testing/hermetic/consumers");
         let mut problems = Vec::new();
-        let mut count = 0_usize;
+        let mut count = 0usize;
         for entry in fs::read_dir(&root).expect("consumers directory") {
             let consumer = entry.expect("consumer entry").path();
             if consumer.join("module_fragment.bazel").exists() {
@@ -115,7 +115,7 @@ mod tests {
                 );
             }
         }
-        assert!(count > 10_usize, "found only {count} consumers");
+        assert!(count > 10usize, "found only {count} consumers");
         assert!(
             problems.is_empty(),
             "a consumer references a repository its module_fragment.bazel does not declare:\n{}",

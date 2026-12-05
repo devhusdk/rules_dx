@@ -1,4 +1,4 @@
-//! Checks the gcc linux x86_64 archive contents.
+//! Checks the gcc linux `x86_64` archive contents.
 
 #[cfg(test)]
 mod tests {

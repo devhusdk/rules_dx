@@ -291,7 +291,7 @@ fn check_edits(file: &FileEdits) -> Result<(), Error> {
             });
         }
         if let Some(previous) = previous
-            && (previous.start_byte >= edit.start_byte || previous.end_byte > edit.start_byte)
+            && (previous.start_byte >= edit.start_byte || previous.end_byte > edit.end_byte)
         {
             return Err(Error::EditOrder {
                 path: file.path.clone(),
@@ -400,7 +400,10 @@ pub fn decode_validated(bytes: &[u8]) -> Result<QualityResult, Error> {
 
 /// Implements assert all equal.
 #[inline]
-pub fn assert_all_equal<T: PartialEq + Debug>(items: &[T]) {
+pub fn assert_all_equal<T>(items: &[T])
+where
+    T: PartialEq + Debug,
+{
     assert!(
         !items.is_empty(),
         "assert_all_equal: want at least one item"
@@ -698,7 +701,7 @@ mod tests {
                 replacement: b"y".to_vec(),
             },
         ];
-        let _value1 = validate(&result).expect("expected success");
+        validate(&result).expect("expected success");
     }
 
     #[test]
@@ -710,7 +713,7 @@ mod tests {
         let mut result = sample();
         result.convergence = Convergence::IterationLimit as i32;
         result.replacements = vec![];
-        let _value2 = validate(&result).expect("expected success");
+        validate(&result).expect("expected success");
     }
 
     #[test]
@@ -807,13 +810,13 @@ mod tests {
 
         let mut result = sample();
         result.terminal_diagnostics = vec![valid()];
-        let _value3 = validate(&result).expect("expected success");
+        validate(&result).expect("expected success");
 
         let mut diagnostic = valid();
         diagnostic.build_dep = Some(proto::BuildDep::default());
         let mut result = sample();
         result.terminal_diagnostics = vec![diagnostic.clone()];
-        let _value4 = validate(&result).expect("expected success");
+        validate(&result).expect("expected success");
         diagnostic.path = "p/BUILD.bazel".to_owned();
         diagnostic.start_byte = Some(0);
         diagnostic.end_byte = Some(1);
@@ -941,18 +944,18 @@ mod tests {
             message: "n".to_owned(),
             ..Default::default()
         };
-        let _value5 = with(base.clone()).expect("expected success");
+        with(base.clone()).expect("expected success");
         let located = proto::Related {
             path: "src/b.rs".to_owned(),
             start_byte: Some(1),
             end_byte: Some(2),
             ..base.clone()
         };
-        let _value6 = with(located.clone()).expect("expected success");
+        with(located.clone()).expect("expected success");
         assert_eq!(
             with(proto::Related {
                 role: String::new(),
-                ..base.clone()
+                ..base
             }),
             Err(Error::EmptyRelatedRole { index: 0, item: 0 })
         );
@@ -980,7 +983,11 @@ mod tests {
                 path: "/abs".to_owned(),
                 ..located
             }),
-            Err(Error::BadPath { .. })
+            Err(Error::BadPath {
+                at: _,
+                path: _,
+                reason: _
+            })
         ));
     }
 }

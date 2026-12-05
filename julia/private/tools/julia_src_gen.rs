@@ -5,8 +5,8 @@
     reason = "runs the flisp the build just compiled, which exits on its own"
 )]
 
+use core::fmt::Write as _;
 use std::env;
-use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{self, Path, PathBuf};
@@ -93,15 +93,13 @@ fn data_globals(text: &str) -> String {
 fn expmap(version: &str, template: &str) -> String {
     let short: Vec<&str> = version.splitn(3, '.').take(2).collect();
     let libjulia = format!("JL_LIBJULIA_{}", short.join("."));
-    template
-        .lines()
-        .fold(String::new(), |mut acc, line| {
-            let mapped = line
-                .replacen("@JULIA_SHLIB_SYMBOL_VERSION@", &libjulia, 1)
-                .replacen("@LLVM_SHLIB_SYMBOL_VERSION@", "JL_LLVM_20.1", 1);
-            let _unused = writeln!(acc, "{mapped}");
-            acc
-        })
+    template.lines().fold(String::new(), |mut acc, line| {
+        let mapped = line
+            .replacen("@JULIA_SHLIB_SYMBOL_VERSION@", &libjulia, 1)
+            .replacen("@LLVM_SHLIB_SYMBOL_VERSION@", "JL_LLVM_20.1", 1);
+        let _unused = writeln!(acc, "{mapped}");
+        acc
+    })
 }
 
 fn flisp(exe: &str, boot: &str, script: &str, io: &Io<'_>, out: &str) -> Result<(), String> {
@@ -123,13 +121,13 @@ fn run_flisp(
 ) -> Result<(), String> {
     let copy = work.join("flisp");
     let _bytes = fs::copy(exe, &copy).map_err(|error| format!("copy {exe}: {error}"))?;
-    let _bytes = fs::copy(boot, work.join("flisp.boot")).map_err(|error| format!("copy {boot}: {error}"))?;
+    let _bytes =
+        fs::copy(boot, work.join("flisp.boot")).map_err(|error| format!("copy {boot}: {error}"))?;
     let mut command = Command::new(&copy);
     let _script: &mut Command = command.arg(script);
     match *io {
         Io::Filter(path) => {
-            let input =
-                fs::File::open(path).map_err(|error| format!("open {path}: {error}"))?;
+            let input = fs::File::open(path).map_err(|error| format!("open {path}: {error}"))?;
             let output = fs::File::create(out).map_err(|error| format!("create {out}: {error}"))?;
             let _stdio: &mut Command = command.stdin(input).stdout(output);
         }

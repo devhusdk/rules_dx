@@ -247,7 +247,7 @@ pub fn archive_members(bytes: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
                         tail.iter().take_while(|b| **b != b'\n').copied().collect();
                     String::from_utf8_lossy(&long_name)
                         .trim_end_matches('/')
-                        .to_string()
+                        .to_owned()
                 }
                 None => raw_name.trim_end_matches('/').to_owned(),
             };
@@ -506,7 +506,7 @@ pub fn library_search_paths(bytes: &[u8]) -> Result<Vec<String>, String> {
     Ok(joined
         .iter()
         .flat_map(|paths| paths.split(':'))
-        .map(str::to_string)
+        .map(str::to_owned)
         .collect())
 }
 

@@ -51,8 +51,8 @@ pub fn command_line(request: &QualityRequest, apply: bool) -> String {
             words.push("--affected".to_owned());
             &[][..]
         }
-        Some(HintScope::Targets(targets)) => &targets[..],
-        None => &request.targets[..],
+        Some(HintScope::Targets(targets)) => &**targets,
+        None => &*request.targets,
     };
     words.extend(targets.iter().map(|target| quote(target)));
     let options: Vec<String> = echoed(&request.bazel_options)
@@ -153,7 +153,7 @@ mod tests {
     use dx_plan::args::Command;
     use dx_plan::args::UmbrellaOrigin;
     use dx_testing::cli;
-    pub fn request() -> QualityRequest {
+    pub(super) fn request() -> QualityRequest {
         request_of(&[
             "lint",
             "--workspace",
@@ -165,7 +165,7 @@ mod tests {
         ])
     }
 
-    pub fn request_of(words: &[&str]) -> QualityRequest {
+    pub(super) fn request_of(words: &[&str]) -> QualityRequest {
         args::parse(&cli::strings(words))
             .expect("parse")
             .quality_request()

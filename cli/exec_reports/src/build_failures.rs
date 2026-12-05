@@ -11,7 +11,7 @@ use dx_output::{
 use std::collections::HashMap;
 use std::fmt;
 use std::fs::File;
-use std::io::{BufReader, Read, Write};
+use std::io::{BufReader, Read as _, Write};
 use std::path::Path;
 
 const DIAGNOSTIC_LIMIT: usize = 50;
@@ -349,7 +349,7 @@ pub fn report_build_failures(
 #[inline]
 pub fn report_own_build_failures(
     bep: &Path,
-    foreign: &dx_bep::Foreign,
+    foreign: &Foreign,
     output: OutputMode,
     out: &mut dyn Write,
     err: &mut dyn Write,

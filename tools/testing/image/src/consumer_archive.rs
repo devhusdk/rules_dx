@@ -15,7 +15,10 @@ use std::process::Command;
 
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
-fn must<T, E: Debug>(result: Result<T, E>, what: &str) -> T {
+fn must<T, E>(result: Result<T, E>, what: &str) -> T
+where
+    E: Debug,
+{
     result.unwrap_or_else(|error| panic!("{what}: {error:?}"))
 }
 
@@ -114,7 +117,7 @@ pub fn assert_gcc_archive(archive: &Path, case: &GccArchive) {
     assert!(meta.file_type().is_file(), "app is not a regular file");
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         assert_eq!(meta.permissions().mode() & 0o777, 0o755);
     }
     assert!(meta.len() > 1000, "app is {} bytes", meta.len());

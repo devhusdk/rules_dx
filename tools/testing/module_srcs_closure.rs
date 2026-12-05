@@ -1,17 +1,16 @@
-
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 use std::fs;
+use std::path::PathBuf;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Bzl {
+pub(crate) struct Bzl {
     pub package: String,
     pub path: String,
 }
 
-pub fn resolve(label: &str, package: &str) -> Option<Bzl> {
+pub(crate) fn resolve(label: &str, package: &str) -> Option<Bzl> {
     let local = if let Some(rest) = label.strip_prefix("@rules_dx//") {
         format!("//{rest}")
     } else if let Some(rest) = label.strip_prefix("@//") {
@@ -41,7 +40,7 @@ pub fn resolve(label: &str, package: &str) -> Option<Bzl> {
     Some(Bzl { package, path })
 }
 
-pub fn loads(text: &str) -> Vec<String> {
+pub(crate) fn loads(text: &str) -> Vec<String> {
     let mut found = Vec::new();
     for (start, _) in text.match_indices("load(") {
         let line_start = text
@@ -74,7 +73,7 @@ pub fn loads(text: &str) -> Vec<String> {
     found
 }
 
-pub fn in_runfiles(rel: &str) -> Option<PathBuf> {
+pub(crate) fn in_runfiles(rel: &str) -> Option<PathBuf> {
     dx_testing::rlocation(&dx_testing::rlocation_key(rel))
         .ok()
         .filter(|path| path.is_file())
@@ -84,7 +83,7 @@ fn generated(label: &str) -> bool {
     label.contains('{') || label == "//:tool_paths.bzl"
 }
 
-pub fn missing_from_runfiles(entries: Vec<(Bzl, String)>) -> Vec<String> {
+pub(crate) fn missing_from_runfiles(entries: Vec<(Bzl, String)>) -> Vec<String> {
     let mut queue = entries;
     let mut seen = BTreeSet::new();
     let mut missing = BTreeMap::new();
@@ -111,8 +110,8 @@ pub fn missing_from_runfiles(entries: Vec<(Bzl, String)>) -> Vec<String> {
             missing.entry(bzl.path.clone()).or_insert(loader);
             continue;
         };
-        let text = fs::read_to_string(&path)
-            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        let text =
+            fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         for label in loads(&text) {
             if generated(&label) {
                 continue;

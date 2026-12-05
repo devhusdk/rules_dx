@@ -2,13 +2,13 @@ use crate::api_compat::{
     ApiCheckError, ApiCheckMode, Baseline, Outcome, changes_or_failure, conclude, fetch_to_with,
     fetch_with, highest_below, previous_git_tag, workspace_dir,
 };
-use crate::archive::*;
+use crate::archive::basename;
 use crate::http;
 use crate::run::{
     DOTNET_CHILD_ENV_EXTRA, DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode,
     env_or_empty, exit_text, print_redacted, run_publish, scrubbed_command,
 };
-use crate::stage::*;
+use crate::stage::{copy_verified, tempfile_stage_dir};
 use alloc::fmt;
 use alloc::string;
 use core::error;
@@ -189,29 +189,53 @@ impl fmt::Display for NugetError {
 impl error::Error for NugetError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
-            Self::VersionPartTooLarge { ref source, .. } => Some(source),
+            Self::VersionPartTooLarge {
+                ref source,
+                text: _,
+            } => Some(source),
             Self::NuspecXml(ref source) => Some(source),
             Self::NuspecText(ref source) => Some(source),
-            Self::Open { ref source, .. }
-            | Self::NotZip { ref source, .. }
-            | Self::ReadNuspec { ref source, .. } => Some(source),
+            Self::Open {
+                ref source,
+                path: _,
+            }
+            | Self::NotZip {
+                ref source,
+                path: _,
+            }
+            | Self::ReadNuspec {
+                ref source,
+                name: _,
+            } => Some(source),
             Self::TempDir(ref source) => Some(source),
-            Self::NuspecUtf8 { ref source, .. } => Some(source),
-            Self::InNuspec { ref source, .. } => Some(source.as_ref()),
+            Self::NuspecUtf8 {
+                ref source,
+                name: _,
+            } => Some(source),
+            Self::InNuspec {
+                ref source,
+                name: _,
+            } => Some(source.as_ref()),
             Self::ApiCheckHome(ref source) => Some(source),
             Self::ApiCheckRun(ref source) => Some(source),
             Self::ApiCheck(ref source) => Some(source),
-            Self::InvalidVersion { .. }
+            Self::InvalidVersion { text: _, reason: _ }
             | Self::NuspecEntity
             | Self::NuspecMissing(_)
             | Self::NuspecEmpty(_)
             | Self::NuspecDuplicate(_)
             | Self::NoNuspec(_)
-            | Self::ManyNuspecs { .. }
-            | Self::NuspecGone { .. }
-            | Self::InvalidId { .. }
-            | Self::IdMismatch { .. }
-            | Self::VersionMismatch { .. }
+            | Self::ManyNuspecs { path: _, names: _ }
+            | Self::NuspecGone { name: _, path: _ }
+            | Self::InvalidId { name: _, id: _ }
+            | Self::IdMismatch {
+                packaged: _,
+                declared: _,
+            }
+            | Self::VersionMismatch {
+                packaged: _,
+                declared: _,
+            }
             | Self::InvalidBaseline(_) => None,
         }
     }
@@ -887,9 +911,9 @@ API breaking changes found. If those are intentional, the APICompat suppression 
             apicompat_changes(wrapped),
             vec!["CP0002: Member 'A.B()' exists on [Baseline] a.dll but not on a.dll".to_owned()]
         );
-        assert!(
-            apicompat_changes("APICompat ran successfully without finding any breaking changes.\n")
-                .is_empty()
+        assert_eq!(
+            apicompat_changes("APICompat ran successfully without finding any breaking changes.\n"),
+            [] as [std::string::String; 0]
         );
     }
 
@@ -1014,7 +1038,13 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         nuget_check_identity(&identity, "", "").expect("expected success");
         let id_error = nuget_check_identity(&identity, "Other", "").expect_err("id");
         assert!(
-            matches!(id_error, NugetError::IdMismatch { .. }),
+            matches!(
+                id_error,
+                NugetError::IdMismatch {
+                    packaged: _,
+                    declared: _
+                }
+            ),
             "{id_error:?}"
         );
         assert_eq!(
@@ -1023,7 +1053,13 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         );
         let version_error = nuget_check_identity(&identity, "", "2.0.0").expect_err("version");
         assert!(
-            matches!(version_error, NugetError::VersionMismatch { .. }),
+            matches!(
+                version_error,
+                NugetError::VersionMismatch {
+                    packaged: _,
+                    declared: _
+                }
+            ),
             "{version_error:?}"
         );
         assert!(

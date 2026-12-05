@@ -432,13 +432,20 @@ mod tests {
                     assert_eq!(workspace, "a.py");
                     assert!(!detail.is_empty(), "{error:?}");
                 }
-                other @ (RunnerError::Args { .. }
-                | RunnerError::PipelineFailed { .. }
-                | RunnerError::InvalidResult { .. }
-                | RunnerError::UnwritableOutput { .. }
-                | RunnerError::UnreadableToolFile { .. }
-                | RunnerError::UnreadableRequest { .. }
-                | RunnerError::BadRequest { .. }) => panic!("unexpected error: {other:?}"),
+                other @ (RunnerError::Args { message: _ }
+                | RunnerError::PipelineFailed { detail: _ }
+                | RunnerError::InvalidResult { detail: _ }
+                | RunnerError::UnwritableOutput {
+                    output: _,
+                    detail: _,
+                }
+                | RunnerError::UnreadableToolFile {
+                    rel: _,
+                    tool: _,
+                    detail: _,
+                }
+                | RunnerError::UnreadableRequest { path: _, detail: _ }
+                | RunnerError::BadRequest { detail: _ }) => panic!("unexpected error: {other:?}"),
             }
             assert!(error.to_string().starts_with(expected), "{error}");
         }
@@ -476,15 +483,31 @@ mod tests {
             };
             match error {
                 RunnerError::Args { message } => assert!(!message.is_empty(), "{message}"),
-                other @ (RunnerError::UnreadableSource { .. }
-                | RunnerError::UnreadableSibling { .. }
-                | RunnerError::UnreadableResolve { .. }
-                | RunnerError::PipelineFailed { .. }
-                | RunnerError::InvalidResult { .. }
-                | RunnerError::UnwritableOutput { .. }
-                | RunnerError::UnreadableToolFile { .. }
-                | RunnerError::UnreadableRequest { .. }
-                | RunnerError::BadRequest { .. }) => panic!("unexpected error: {other:?}"),
+                other @ (RunnerError::UnreadableSource {
+                    workspace: _,
+                    detail: _,
+                }
+                | RunnerError::UnreadableSibling {
+                    workspace: _,
+                    detail: _,
+                }
+                | RunnerError::UnreadableResolve {
+                    workspace: _,
+                    detail: _,
+                }
+                | RunnerError::PipelineFailed { detail: _ }
+                | RunnerError::InvalidResult { detail: _ }
+                | RunnerError::UnwritableOutput {
+                    output: _,
+                    detail: _,
+                }
+                | RunnerError::UnreadableToolFile {
+                    rel: _,
+                    tool: _,
+                    detail: _,
+                }
+                | RunnerError::UnreadableRequest { path: _, detail: _ }
+                | RunnerError::BadRequest { detail: _ }) => panic!("unexpected error: {other:?}"),
             }
         }
     }
@@ -635,7 +658,11 @@ mod tests {
             ..entry
         };
         match real_tool("eslint", &entry, None, &SourcePaths::default()) {
-            Err(RunnerError::UnreadableToolFile { detail, .. }) => {
+            Err(RunnerError::UnreadableToolFile {
+                detail,
+                rel: _,
+                tool: _,
+            }) => {
                 assert!(detail.contains("no-tab"), "{detail}");
             }
             Err(other) => panic!("unexpected error: {other:?}"),
@@ -701,15 +728,31 @@ mod tests {
                 );
                 assert!(!detail.is_empty(), "{path}");
             }
-            other @ (RunnerError::Args { .. }
-            | RunnerError::UnreadableSource { .. }
-            | RunnerError::UnreadableSibling { .. }
-            | RunnerError::UnreadableResolve { .. }
-            | RunnerError::PipelineFailed { .. }
-            | RunnerError::InvalidResult { .. }
-            | RunnerError::UnwritableOutput { .. }
-            | RunnerError::UnreadableToolFile { .. }
-            | RunnerError::BadRequest { .. }) => panic!("unexpected error: {other:?}"),
+            other @ (RunnerError::Args { message: _ }
+            | RunnerError::UnreadableSource {
+                workspace: _,
+                detail: _,
+            }
+            | RunnerError::UnreadableSibling {
+                workspace: _,
+                detail: _,
+            }
+            | RunnerError::UnreadableResolve {
+                workspace: _,
+                detail: _,
+            }
+            | RunnerError::PipelineFailed { detail: _ }
+            | RunnerError::InvalidResult { detail: _ }
+            | RunnerError::UnwritableOutput {
+                output: _,
+                detail: _,
+            }
+            | RunnerError::UnreadableToolFile {
+                rel: _,
+                tool: _,
+                detail: _,
+            }
+            | RunnerError::BadRequest { detail: _ }) => panic!("unexpected error: {other:?}"),
         }
         let dir = tempfile::tempdir().expect("scratch");
         let malformed = dir.path().join("malformed.json");
@@ -722,15 +765,31 @@ mod tests {
         .expect_err("malformed request")
         {
             RunnerError::BadRequest { detail } => assert!(!detail.is_empty(), "{detail}"),
-            other @ (RunnerError::Args { .. }
-            | RunnerError::UnreadableSource { .. }
-            | RunnerError::UnreadableSibling { .. }
-            | RunnerError::UnreadableResolve { .. }
-            | RunnerError::PipelineFailed { .. }
-            | RunnerError::InvalidResult { .. }
-            | RunnerError::UnwritableOutput { .. }
-            | RunnerError::UnreadableToolFile { .. }
-            | RunnerError::UnreadableRequest { .. }) => {
+            other @ (RunnerError::Args { message: _ }
+            | RunnerError::UnreadableSource {
+                workspace: _,
+                detail: _,
+            }
+            | RunnerError::UnreadableSibling {
+                workspace: _,
+                detail: _,
+            }
+            | RunnerError::UnreadableResolve {
+                workspace: _,
+                detail: _,
+            }
+            | RunnerError::PipelineFailed { detail: _ }
+            | RunnerError::InvalidResult { detail: _ }
+            | RunnerError::UnwritableOutput {
+                output: _,
+                detail: _,
+            }
+            | RunnerError::UnreadableToolFile {
+                rel: _,
+                tool: _,
+                detail: _,
+            }
+            | RunnerError::UnreadableRequest { path: _, detail: _ }) => {
                 panic!("unexpected error: {other:?}")
             }
         }
@@ -757,7 +816,7 @@ mod tests {
                 ("A".to_owned(), "1".to_owned()),
             ],
             upstream: vec![PathBuf::from("out/ruff.diag")],
-            search_paths: vec![venv.clone()],
+            search_paths: vec![venv],
             path_tools: Vec::new(),
             file_lists: Vec::new(),
             dep_lists: Vec::new(),
@@ -877,7 +936,10 @@ mod tests {
         };
         assert!(matches!(
             listed_resolves(&escaping),
-            Err(RunnerError::UnreadableResolve { .. })
+            Err(RunnerError::UnreadableResolve {
+                workspace: _,
+                detail: _
+            })
         ));
     }
 
@@ -938,7 +1000,10 @@ mod tests {
         };
         assert!(matches!(
             listed_resolves(&missing),
-            Err(RunnerError::UnreadableResolve { .. })
+            Err(RunnerError::UnreadableResolve {
+                workspace: _,
+                detail: _
+            })
         ));
     }
 

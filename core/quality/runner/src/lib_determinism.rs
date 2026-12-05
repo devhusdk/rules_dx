@@ -115,7 +115,7 @@ fn stale_source_digest_mismatch_must_reject_write() {
     .unwrap();
     assert_eq!(result.replacements.len(), 1);
     let edits = &result.replacements[0];
-    assert_eq!(edits.original_digest, digest("BAD\n".as_bytes()));
+    assert_eq!(edits.original_digest, digest(b"BAD\n"));
     let stale = "OTHER\n";
     assert_ne!(digest(stale.as_bytes()).to_vec(), edits.original_digest);
     let edit = &edits.edits[0];
@@ -145,7 +145,7 @@ fn mutation_outcome_depends_on_bytes_not_git_status() {
         assert_eq!(result.replacements.len(), 1, "{status}");
         assert_eq!(
             result.replacements[0].original_digest,
-            digest("BAD\n".as_bytes()),
+            digest(b"BAD\n"),
             "{status}"
         );
         assert!(validate(&result).is_ok(), "{status}");
@@ -242,10 +242,7 @@ fn env_permutations_do_not_alter_pipeline_outputs() {
             synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
         assert_eq!(result.convergence, i32::from(Convergence::Stable));
         assert_eq!(result.replacements.len(), 1);
-        assert_eq!(
-            result.replacements[0].original_digest,
-            digest("BAD\n".as_bytes())
-        );
+        assert_eq!(result.replacements[0].original_digest, digest(b"BAD\n"));
         assert!(validate(&result).is_ok());
         manifests.push(encode_validated(&result).unwrap());
     }
@@ -271,10 +268,7 @@ fn checkout_paths_do_not_alter_pipeline_outputs() {
             synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
         assert_eq!(result.convergence, i32::from(Convergence::Stable));
         assert_eq!(result.replacements.len(), 1);
-        assert_eq!(
-            result.replacements[0].original_digest,
-            digest("BAD\n".as_bytes())
-        );
+        assert_eq!(result.replacements[0].original_digest, digest(b"BAD\n"));
         assert!(validate(&result).is_ok());
         manifests.push(encode_validated(&result).unwrap());
     }
@@ -302,7 +296,7 @@ fn mixed_changed_and_unchanged_files_apply_independently() {
     assert_eq!(result.replacements.len(), 1);
     let edits = &result.replacements[0];
     assert_eq!(edits.path, "src/changed.rs");
-    assert_eq!(edits.original_digest, digest("BAD\n".as_bytes()));
+    assert_eq!(edits.original_digest, digest(b"BAD\n"));
     assert_eq!(edits.edits.len(), 1);
     assert_eq!(edits.edits[0].start_byte, 0);
     assert_eq!(edits.edits[0].end_byte, 2);
@@ -351,12 +345,12 @@ fn adjacent_edits_coalesce_to_single_whole_file_candidate() {
     assert_eq!(result.replacements.len(), 1);
     let edits = &result.replacements[0];
     assert_eq!(edits.path, "src/lib.rs");
-    assert_eq!(edits.original_digest, digest("BADBAD\n".as_bytes()));
+    assert_eq!(edits.original_digest, digest(b"BADBAD\n"));
     assert_eq!(edits.edits.len(), 1);
     assert_eq!(edits.edits[0].start_byte, 0);
     assert_eq!(edits.edits[0].end_byte, 5);
     assert_eq!(&edits.edits[0].replacement, b"GOODGOO");
-    let original = "BADBAD\n".as_bytes();
+    let original = b"BADBAD\n";
     let replacement = &edits.edits[0].replacement;
     let mut spliced = Vec::new();
     spliced.extend_from_slice(&original[..usize::try_from(edits.edits[0].start_byte).unwrap()]);
@@ -462,12 +456,12 @@ fn shared_source_across_owners_converges_without_duplication() {
         .iter()
         .find(|edits| edits.path == "src/a.rs")
         .expect("shared file candidate");
-    assert_eq!(shared.original_digest, digest("BAD shared\n".as_bytes()));
+    assert_eq!(shared.original_digest, digest(b"BAD shared\n"));
     assert_eq!(shared.edits.len(), 1);
     assert_eq!(shared.edits[0].start_byte, 0);
     assert_eq!(shared.edits[0].end_byte, 2);
     assert_eq!(&shared.edits[0].replacement, b"GOO");
-    let original = "BAD shared\n".as_bytes();
+    let original = b"BAD shared\n";
     let mut spliced = Vec::new();
     spliced.extend_from_slice(&original[..usize::try_from(shared.edits[0].start_byte).unwrap()]);
     spliced.extend_from_slice(&shared.edits[0].replacement);
@@ -534,12 +528,12 @@ fn chained_mutating_stages_see_virtual_snapshot() {
     assert_eq!(result.replacements.len(), 1);
     let edits = &result.replacements[0];
     assert_eq!(edits.path, "src/lib.rs");
-    assert_eq!(edits.original_digest, digest("BAD   \n".as_bytes()));
+    assert_eq!(edits.original_digest, digest(b"BAD   \n"));
     assert_eq!(edits.edits.len(), 1);
     assert_eq!(edits.edits[0].start_byte, 0);
     assert_eq!(edits.edits[0].end_byte, 6);
     assert_eq!(&edits.edits[0].replacement, b"GOOD");
-    let original = "BAD   \n".as_bytes();
+    let original = b"BAD   \n";
     let mut spliced = Vec::new();
     spliced.extend_from_slice(&original[..usize::try_from(edits.edits[0].start_byte).unwrap()]);
     spliced.extend_from_slice(&edits.edits[0].replacement);

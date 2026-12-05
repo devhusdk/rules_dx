@@ -47,7 +47,7 @@ const STALE_STAGING_AGE: Duration = Duration::from_hours(1);
 pub const LOCK_POLL: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Copy)]
-pub(in crate) enum Durability {
+pub(crate) enum Durability {
     Synced,
     Unsynced,
 }
@@ -109,6 +109,7 @@ impl StagedFile {
 
     /// Path.
     #[inline]
+    #[must_use]
     pub fn path(&self) -> &Path {
         self.staging.path()
     }
@@ -156,6 +157,7 @@ fn sibling_dir(path: &Path) -> PathBuf {
 
 /// Is staging sibling.
 #[inline]
+#[must_use]
 pub fn is_staging_sibling(target: &Path, candidate: &Path) -> bool {
     if candidate == target || sibling_dir(candidate) != sibling_dir(target) {
         return false;
@@ -171,21 +173,31 @@ pub fn is_staging_sibling(target: &Path, candidate: &Path) -> bool {
 
 /// Discard file.
 #[inline]
-pub fn discard_file<Target: AsRef<Path>>(target: Target) {
+pub fn discard_file<Target>(target: Target)
+where
+    Target: AsRef<Path>,
+{
     let path = target.as_ref();
     log_discard_error(path, fs::remove_file(path));
 }
 
 /// Discard dir.
 #[inline]
-pub fn discard_dir<Target: AsRef<Path>>(target: Target) {
+pub fn discard_dir<Target>(target: Target)
+where
+    Target: AsRef<Path>,
+{
     let path = target.as_ref();
     log_discard_error(path, fs::remove_dir_all(path));
 }
 
 /// Write hint.
 #[inline]
-pub fn write_hint<Target: AsRef<Path>, Content: AsRef<[u8]>>(target: Target, content: Content) {
+pub fn write_hint<Target, Content>(target: Target, content: Content)
+where
+    Target: AsRef<Path>,
+    Content: AsRef<[u8]>,
+{
     let path = target.as_ref();
     if let Err(error) = fs::write(path, content) {
         tracing::info!(path = %path.display(), %error, "cannot write hint file");
@@ -320,7 +332,7 @@ fn sync_parent(_path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-pub(in crate) fn open_source(src: &Path) -> io::Result<File> {
+pub(crate) fn open_source(src: &Path) -> io::Result<File> {
     let file = File::open(src).map_err(|error| {
         io::Error::new(
             error.kind(),
@@ -336,7 +348,7 @@ pub(in crate) fn open_source(src: &Path) -> io::Result<File> {
     Ok(file)
 }
 
-pub(in crate) fn persist_copy(
+pub(crate) fn persist_copy(
     mut source: File,
     mut staging: tempfile::NamedTempFile,
     dest: &Path,
@@ -995,7 +1007,7 @@ mod tests {
         let path = scratch.path().join(".commit.lock");
         let held = open_lock_file(&path);
         lock_exclusive(&held, Duration::from_secs(10)).expect("hold lock");
-        let waiter_path = path.clone();
+        let waiter_path = path;
         let (blocked, waiting) = mpsc::channel();
         let waiter = thread::spawn(move || {
             let file = open_lock_file(&waiter_path);

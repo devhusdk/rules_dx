@@ -35,7 +35,7 @@ fn entries() -> Vec<(String, Vec<u8>)> {
 
 fn zip(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
     let mut writer = dx_archive::ZipWriter::new();
-    for &(ref name, ref body) in entries {
+    for (name, body) in entries {
         writer.add_file(name, body, 0o644).expect("add");
     }
     writer.finish().expect("zip")
@@ -82,7 +82,11 @@ fn every_broken_entry_is_reported_with_its_name() {
         assert!(
             matches!(
                 error,
-                FetchError::BadEntryJson { .. }
+                FetchError::BadEntryJson {
+                    family: _,
+                    name: _,
+                    detail: _
+                }
             ),
             "{body:?}: {error}"
         );
@@ -93,7 +97,11 @@ fn every_broken_entry_is_reported_with_its_name() {
         assert!(
             matches!(
                 error,
-                FetchError::BadEntry { .. }
+                FetchError::BadEntry {
+                    family: _,
+                    name: _,
+                    detail: _
+                }
             ),
             "{body:?}: {error}"
         );
@@ -253,7 +261,10 @@ fn yanked_versions_become_sorted_synthetic_advisories() {
     assert_eq!(advisories[0].package, "alpha");
     assert_eq!(advisories[0].kind, AdvisoryKind::Yanked);
     assert_eq!(advisories[0].versions, "=1.0.0");
-    assert!(yanked_advisories("cargo", &[]).is_empty());
+    assert_eq!(
+        yanked_advisories("cargo", &[]),
+        [] as [vuln::vuln_types::Advisory; 0]
+    );
 }
 
 #[test]

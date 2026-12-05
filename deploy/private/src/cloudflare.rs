@@ -225,29 +225,39 @@ impl error::Error for PagesError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
             Self::List(ref source) => Some(source),
-            Self::Stat { ref source, .. }
-            | Self::BrokenSymlink { ref source, .. }
-            | Self::SiteMissing { ref source, .. }
-            | Self::Stage { ref source, .. } => Some(source),
+            Self::Stat { ref source, rel: _ }
+            | Self::BrokenSymlink { ref source, rel: _ }
+            | Self::SiteMissing {
+                ref source,
+                root: _,
+            }
+            | Self::Stage { ref source, rel: _ } => Some(source),
             Self::MalformedOutput(ref source) => Some(source),
             Self::Identity(_)
             | Self::AccountMismatch
-            | Self::NotUtf8 { .. }
-            | Self::UnsafePath { .. }
-            | Self::Executable { .. }
-            | Self::Skipped { .. }
-            | Self::SymlinkNotFile { .. }
-            | Self::TooLarge { .. }
-            | Self::Special { .. }
+            | Self::NotUtf8 { dir: _, name: _ }
+            | Self::UnsafePath { rel: _, control: _ }
+            | Self::Executable { rel: _, what: _ }
+            | Self::Skipped { rel: _ }
+            | Self::SymlinkNotFile { rel: _ }
+            | Self::TooLarge { rel: _, bytes: _ }
+            | Self::Special { rel: _ }
             | Self::TooManyFiles
-            | Self::SiteNotDir { .. }
-            | Self::SiteEmpty { .. }
-            | Self::NoIndex { .. }
+            | Self::SiteNotDir { root: _ }
+            | Self::SiteEmpty { root: _ }
+            | Self::NoIndex { root: _ }
             | Self::NoRecord
             | Self::BadId
             | Self::BadUrl
-            | Self::WrongProject { .. }
-            | Self::WrongEnvironment { .. } => None,
+            | Self::WrongProject {
+                reported: _,
+                project: _,
+            }
+            | Self::WrongEnvironment {
+                id: _,
+                reported: _,
+                expected: _,
+            } => None,
         }
     }
 }
@@ -803,7 +813,10 @@ fn pages_main_with(
             "this deploy target takes no arguments; the site, project and branch are pinned at analysis time",
         );
     }
-    let text = |key: &str| vars(key).and_then(|value| value.into_string().ok());
+    let text = |key: &str| {
+        let value = vars(key)?;
+        value.into_string().ok()
+    };
     let build_mode = text("DX_BUILD_MODE").unwrap_or_else(|| "<unset>".to_owned());
     let var = |key: &str| text(key).unwrap_or_default();
     if OwnerGate::requested(var) {
@@ -859,6 +872,7 @@ fn pages_runfiles_root(dir: Option<String>, exe: Option<PathBuf>) -> Option<Stri
         .then(|| tree_checked.to_string_lossy().into_owned())
 }
 
+#[must_use]
 pub fn cloudflare_pages_verify_main(argv: &[String]) -> i32 {
     let [
         _,
@@ -1162,7 +1176,7 @@ exit 7
 "#;
         let (code, out, err, _) = run_capture("main", &SITE, body, "production", TOKEN);
         assert_eq!(code, 7i32);
-        assert!(out.is_empty());
+        assert_eq!(out, "");
         assert!(err.contains("wrangler failed with exit 7"), "{err}");
         assert!(err.contains("[redacted]"), "{err}");
         assert!(
@@ -1177,7 +1191,7 @@ exit 7
         let body = "echo 'not json' > \"$WRANGLER_OUTPUT_FILE_PATH\"";
         let (code, out, err, _) = run_capture("main", &SITE, body, "production", TOKEN);
         assert_eq!(code, 1i32);
-        assert!(out.is_empty());
+        assert_eq!(out, "");
         assert!(err.contains("malformed output"), "{err}");
     }
 
@@ -1212,7 +1226,7 @@ exit 7
         let other = ok.replace("\"p\"", "\"other\"");
         assert!(matches!(
             pages_parse_output(&other, "p", "preview").expect_err("project"),
-            PagesError::WrongProject { reported, .. } if reported == "other"
+            PagesError::WrongProject { reported, project: _ } if reported == "other"
         ));
     }
 
@@ -1222,7 +1236,7 @@ exit 7
             let dir = site(&[("index.html", "x"), (bad, "x")]);
             let error = pages_scan_site(dir.path()).expect_err(bad);
             assert!(
-                matches!(error, PagesError::Executable { .. }),
+                matches!(error, PagesError::Executable { rel: _, what: _ }),
                 "{bad}: {error}"
             );
         }
@@ -1233,27 +1247,27 @@ exit 7
         let dir = site(&[("a.txt", "x")]);
         assert!(matches!(
             pages_scan_site(dir.path()).expect_err("index"),
-            PagesError::NoIndex { .. }
+            PagesError::NoIndex { root: _ }
         ));
         let empty = tempfile::TempDir::new().expect("empty");
         assert!(matches!(
             pages_scan_site(empty.path()).expect_err("empty"),
-            PagesError::SiteEmpty { .. }
+            PagesError::SiteEmpty { root: _ }
         ));
         let skipped = site(&[("index.html", "x"), ("node_modules/a.js", "x")]);
         assert!(matches!(
             pages_scan_site(skipped.path()).expect_err("skip"),
-            PagesError::Skipped { .. }
+            PagesError::Skipped { rel: _ }
         ));
         let missing = empty.path().join("absent");
         assert!(matches!(
             pages_scan_site(&missing).expect_err("missing"),
-            PagesError::SiteMissing { .. }
+            PagesError::SiteMissing { root: _, source: _ }
         ));
         let file = dir.path().join("a.txt");
         assert!(matches!(
             pages_scan_site(&file).expect_err("file"),
-            PagesError::SiteNotDir { .. }
+            PagesError::SiteNotDir { root: _ }
         ));
     }
 
@@ -1269,14 +1283,14 @@ exit 7
         symlink("/nonexistent/target", broken.path().join("gone")).expect("symlink");
         assert!(matches!(
             pages_scan_site(broken.path()).expect_err("broken"),
-            PagesError::BrokenSymlink { rel, .. } if rel == "gone"
+            PagesError::BrokenSymlink { rel, source: _ } if rel == "gone"
         ));
         let big = site(&[("index.html", "x")]);
         let file = File::create(big.path().join("big.bin")).expect("big");
         file.set_len(MAX_FILE_BYTES + 1).expect("len");
         assert!(matches!(
             pages_scan_site(big.path()).expect_err("big"),
-            PagesError::TooLarge { .. }
+            PagesError::TooLarge { rel: _, bytes: _ }
         ));
     }
 
@@ -1350,8 +1364,8 @@ exit 7
         let vars_next: Vec<(String, String)> = vars
             .iter()
             .map(|key_row| {
-                let (ref key, ref value) = *key_row;
-                ((*key).to_owned(), (*value).to_owned())
+                let (key, value) = *key_row;
+                (key.to_owned(), value.to_owned())
             })
             .collect();
         let lookup = |key: &str| {
@@ -1609,17 +1623,23 @@ exit 7
         let raw = OsStr::from_bytes(b"bad\xff").to_owned();
         assert!(matches!(
             pages_entry_name(Path::new("/site"), raw).expect_err("utf8"),
-            PagesError::NotUtf8 { .. }
+            PagesError::NotUtf8 { dir: _, name: _ }
         ));
         let control = site(&[("index.html", "x"), ("a\u{1}b", "x")]);
         assert!(matches!(
             pages_scan_site(control.path()).expect_err("control"),
-            PagesError::UnsafePath { control: true, .. }
+            PagesError::UnsafePath {
+                control: true,
+                rel: _
+            }
         ));
         let slash = site(&[("index.html", "x"), ("a\\b", "x")]);
         assert!(matches!(
             pages_scan_site(slash.path()).expect_err("backslash"),
-            PagesError::UnsafePath { control: false, .. }
+            PagesError::UnsafePath {
+                control: false,
+                rel: _
+            }
         ));
         let special = site(&[("index.html", "x")]);
         let made = Command::new("mkfifo")
@@ -1656,7 +1676,7 @@ exit 7
         );
         assert_eq!(code, 1i32);
         assert!(err.contains("CLOUDFLARE_API_TOKEN is malformed"), "{err}");
-        assert!(record.is_empty());
+        assert_eq!(record, "");
     }
 
     #[test]
@@ -1747,7 +1767,7 @@ exit 7
     fn signalled_wrangler_exits_nonzero() {
         let (code, out, err, _) = run_capture("main", &SITE, "kill -9 $$", "production", TOKEN);
         assert_eq!(code, 1i32);
-        assert!(out.is_empty());
+        assert_eq!(out, "");
         assert!(err.contains("wrangler failed with exit 1"), "{err}");
     }
 

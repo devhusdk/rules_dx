@@ -1,12 +1,12 @@
-use dx_process::{ChildStatus, Runner};
-use core::cell::RefCell;
-use std::collections::HashMap;
-use std::io;
-use std::path::Path;
 use alloc::rc::Rc;
+use core::cell::RefCell;
+use dx_process::{ChildStatus, Runner};
 use dx_update::backend;
 use dx_update::backend::UV_VERSION_LINE;
+use std::collections::HashMap;
 use std::fs;
+use std::io;
+use std::path::Path;
 use std::path::PathBuf;
 
 pub(super) struct ScriptRunner {
@@ -90,7 +90,7 @@ impl ScriptRunner {
             }
         }
         let key = Self::key_for(argv);
-        let code = self.codes.borrow().get(&key).copied().unwrap_or(Some(0_i32));
+        let code = self.codes.borrow().get(&key).copied().unwrap_or(Some(0i32));
         Ok(ChildStatus { code, signal: None })
     }
 

@@ -93,14 +93,14 @@ mod tests {
         let cases: [Case; 5] = [
             (
                 "clean",
-                Some(answer(Some(0_i32), "@@//a:lock bazel-out/x/a/lock\n", "")),
+                Some(answer(Some(0i32), "@@//a:lock bazel-out/x/a/lock\n", "")),
                 None,
                 &["a:lock"],
             ),
             (
                 "refused",
                 Some(answer(
-                    Some(2_i32),
+                    Some(2i32),
                     "",
                     "INFO: Found 2 targets...\r\nERROR: Queries based on analysis results are not allowed if incrementality state is not being kept\r\nERROR: Build did NOT complete successfully\r\n",
                 )),
@@ -112,7 +112,7 @@ mod tests {
             (
                 "partial",
                 Some(answer(
-                    Some(1_i32),
+                    Some(1i32),
                     "@@//a:lock incompatible\n",
                     "ERROR: no such target '//b:lock'\n",
                 )),
@@ -129,7 +129,12 @@ mod tests {
         ];
         for (name, reply, failure, keys) in cases {
             let probed = match reply {
-                Some(reply_inner) => probe(&reply_inner, Path::new("."), &head(), &["//a:lock", "//b:lock"]),
+                Some(reply_inner) => probe(
+                    &reply_inner,
+                    Path::new("."),
+                    &head(),
+                    &["//a:lock", "//b:lock"],
+                ),
                 None => probe(&Missing, Path::new("."), &head(), &["//a:lock", "//b:lock"]),
             };
             let mut found: Vec<_> = probed.answers.keys().cloned().collect();
@@ -190,8 +195,8 @@ mod tests {
             (
                 "launchers",
                 Fixed {
-                    cquery: answer(Some(0_i32), probed, ""),
-                    info: answer(Some(0_i32), "/root\n", ""),
+                    cquery: answer(Some(0i32), probed, ""),
+                    info: answer(Some(0i32), "/root\n", ""),
                 },
                 0,
                 [
@@ -202,8 +207,12 @@ mod tests {
             (
                 "probe failed",
                 Fixed {
-                    cquery: answer(Some(1_i32), "@@//a:lock bazel-out/x/a/lock\n", "ERROR: boom\n"),
-                    info: answer(Some(0_i32), "/root\n", ""),
+                    cquery: answer(
+                        Some(1i32),
+                        "@@//a:lock bazel-out/x/a/lock\n",
+                        "ERROR: boom\n",
+                    ),
+                    info: answer(Some(0i32), "/root\n", ""),
                 },
                 0,
                 [
@@ -214,8 +223,8 @@ mod tests {
             (
                 "no execution root",
                 Fixed {
-                    cquery: answer(Some(0_i32), probed, ""),
-                    info: answer(Some(1_i32), "", "ERROR: no server\n"),
+                    cquery: answer(Some(0i32), probed, ""),
+                    info: answer(Some(1i32), "", "ERROR: no server\n"),
                 },
                 0,
                 [
@@ -226,8 +235,8 @@ mod tests {
             (
                 "build failed",
                 Fixed {
-                    cquery: answer(Some(0_i32), probed, ""),
-                    info: answer(Some(0_i32), "/root\n", ""),
+                    cquery: answer(Some(0i32), probed, ""),
+                    info: answer(Some(0i32), "/root\n", ""),
                 },
                 1,
                 [
@@ -271,9 +280,9 @@ mod tests {
 
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{BazelHead, Runner};
+use dx_update::backend;
 use std::collections::HashMap;
 use std::path::Path;
-use dx_update::backend;
 
 const PROBE_EXPR: &str = "--starlark:expr=str(target.label) + ' ' + ('incompatible' if 'IncompatiblePlatformProvider' in (providers(target) or {}) else ' '.join([f.path for f in target.files.to_list()]))";
 const KEEP_ANALYSIS_STATE: [&str; 2] = ["--track_incremental_state", "--keep_state_after_build"];
@@ -305,7 +314,10 @@ pub(crate) fn ready<'a>(
     resolvers: &[&'a str],
 ) -> HashMap<&'a str, Resolver> {
     let probed_set = probe(query, workspace, head, resolvers);
-    let probed = |resolver: &str| label_key(resolver).and_then(|key| probed_set.answers.get(&key));
+    let probed = |resolver: &str| {
+        let key = label_key(resolver)?;
+        probed_set.answers.get(&key)
+    };
     let mut states = HashMap::new();
     let mut compatible = Vec::new();
     for resolver in resolvers {
@@ -321,14 +333,10 @@ pub(crate) fn ready<'a>(
         }
     }
     let unbuilt = build(runner, workspace, head, run_env, &compatible);
-    let root = if compatible
+    let root = compatible
         .iter()
         .any(|resolver| matches!(probed(resolver), Some(Probe::Executable(_))))
-    {
-        Some(execution_root(query, workspace, head))
-    } else {
-        None
-    };
+        .then(|| execution_root(query, workspace, head));
     for resolver in compatible {
         let state = match (unbuilt.get(resolver), &root, probed(resolver)) {
             (Some(detail), _, _) => Resolver::Unbuilt(detail.clone()),
@@ -461,12 +469,11 @@ fn query_failure(verb: &str, result: &QueryResult) -> String {
 
 fn label_key(label: &str) -> Option<String> {
     let (_, target) = label.split_once("//")?;
-    Some(match target.split_once(':') {
-        Some(_) => target.to_owned(),
-        None => {
-            let name = target.rsplit_once('/').map_or(target, |(_, name)| name);
-            format!("{target}:{name}")
-        }
+    Some(if let Some(_) = target.split_once(':') {
+        target.to_owned()
+    } else {
+        let name = target.rsplit_once('/').map_or(target, |(_, name)| name);
+        format!("{target}:{name}")
     })
 }
 
@@ -480,7 +487,7 @@ fn build<'a>(
     let attempt = |batch: &[&str]| {
         let argv = backend::resolver_build_argv(head, batch);
         match runner.run(&argv, workspace, run_env) {
-            Ok(status) if status.code == Some(0_i32) => None,
+            Ok(status) if status.code == Some(0i32) => None,
             Ok(status) => Some(format!(
                 "bazel exited {}",
                 super::generate::exit_text(status.code)

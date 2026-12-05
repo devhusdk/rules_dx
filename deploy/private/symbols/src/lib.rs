@@ -99,7 +99,7 @@ pub enum SymbolsError {
         /// Which input.
         what: &'static str,
     },
-    /// The binary has no CodeView record.
+    /// The binary has no `CodeView` record.
     NoCodeView,
     /// The PDB has no DBI stream.
     NoDbiStream,
@@ -107,7 +107,7 @@ pub enum SymbolsError {
     NoInfoStream,
     /// The PDB path has no file name.
     NoPdbName,
-    /// The Mach-O file has no LC_UUID.
+    /// The Mach-O file has no `LC_UUID`.
     NoUuid {
         /// Which input.
         what: &'static str,
@@ -164,7 +164,7 @@ pub struct DsymPair {
     pub uuid: String,
 }
 
-/// CodeView identity of a PE binary.
+/// `CodeView` identity of a PE binary.
 #[derive(Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PeId {
@@ -510,11 +510,11 @@ fn to_usize(value: u32) -> Result<usize, SymbolsError> {
     usize::try_from(value).or(Err(SymbolsError::PdbCorrupt))
 }
 
-/// Reads the CodeView identity of a PE binary.
+/// Reads the `CodeView` identity of a PE binary.
 ///
 /// # Errors
 ///
-/// Returns an error if the binary is not a PE file or has no CodeView record.
+/// Returns an error if the binary is not a PE file or has no `CodeView` record.
 #[inline]
 pub fn pe_codeview(bytes: &[u8]) -> Result<PeId, SymbolsError> {
     let (what, format) = ("binary", "PE");
@@ -531,8 +531,7 @@ pub fn pe_codeview(bytes: &[u8]) -> Result<PeId, SymbolsError> {
         .map_err(|source| SymbolsError::Corrupt { source, what })?
         .ok_or(SymbolsError::NoCodeView)?;
     let truncated = SymbolsError::Truncated { what };
-    let Some(nt_offset) = u32_at(bytes, 0x3c).and_then(|value| usize::try_from(value).ok())
-    else {
+    let Some(nt_offset) = u32_at(bytes, 0x3c).and_then(|value| usize::try_from(value).ok()) else {
         return Err(truncated);
     };
     let machine = nt_offset

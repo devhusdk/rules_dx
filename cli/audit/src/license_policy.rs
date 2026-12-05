@@ -268,7 +268,7 @@ pub struct LicensePolicy {
 
 #[derive(Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(in crate) struct LicensesFile {
+pub(crate) struct LicensesFile {
     #[expect(
         dead_code,
         reason = "`parse_file` checks it before the rest of the file"
@@ -287,7 +287,7 @@ pub(in crate) struct LicensesFile {
 
 #[derive(Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(in crate) struct PolicyFile {
+pub(crate) struct PolicyFile {
     #[serde(default)]
     blocked: Option<Vec<String>>,
     #[serde(default)]
@@ -298,7 +298,7 @@ pub(in crate) struct PolicyFile {
 
 #[derive(Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(in crate) struct PolicyLists {
+pub(crate) struct PolicyLists {
     #[serde(default)]
     allow: Option<Vec<String>>,
     #[serde(default)]
@@ -309,14 +309,14 @@ pub(in crate) struct PolicyLists {
 
 #[derive(Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(in crate) struct SetReview {
+pub(crate) struct SetReview {
     #[serde(default)]
     review: Vec<String>,
 }
 
 #[cfg(test)]
 impl LicenseException {
-    pub(in crate) fn key_names() -> Vec<&'static str> {
+    pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
             package,
             set,
@@ -334,7 +334,7 @@ impl LicenseException {
 
 #[cfg(test)]
 impl LicenseInventory {
-    pub(in crate) fn key_names() -> Vec<&'static str> {
+    pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
             package,
             set,
@@ -349,14 +349,14 @@ impl LicenseInventory {
 
 #[cfg(test)]
 impl Distribution {
-    pub(in crate) fn key_names() -> Vec<&'static str> {
+    pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self { internal })
     }
 }
 
 #[cfg(test)]
 impl LicensesFile {
-    pub(in crate) fn key_names() -> Vec<&'static str> {
+    pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
             schema_version,
             policy,
@@ -369,7 +369,7 @@ impl LicensesFile {
 
 #[cfg(test)]
 impl PolicyFile {
-    pub(in crate) fn key_names() -> Vec<&'static str> {
+    pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
             blocked,
             distributed,
@@ -380,7 +380,7 @@ impl PolicyFile {
 
 #[cfg(test)]
 impl PolicyLists {
-    pub(in crate) fn key_names() -> Vec<&'static str> {
+    pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
             allow,
             review,
@@ -391,7 +391,7 @@ impl PolicyLists {
 
 #[cfg(test)]
 impl SetReview {
-    pub(in crate) fn key_names() -> Vec<&'static str> {
+    pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self { review })
     }
 }
@@ -431,7 +431,7 @@ pub fn license_exception_covers(exception: &LicenseException, finding: &LicenseF
 }
 
 #[must_use]
-pub(in crate) fn is_obsolete(exception: &LicenseException, findings: &[LicenseFinding]) -> bool {
+pub(crate) fn is_obsolete(exception: &LicenseException, findings: &[LicenseFinding]) -> bool {
     !findings.iter().any(|finding| {
         vuln::same_package(&finding.set, &exception.package, &finding.package)
             && finding.set == exception.set

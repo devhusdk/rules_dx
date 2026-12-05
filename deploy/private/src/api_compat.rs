@@ -153,10 +153,10 @@ fn breaking_refusal(mode: ApiCheckMode, bump: Option<Bump>, breaking: usize) -> 
     ))
 }
 
-pub(crate) fn highest_below<'input, Versions: IntoIterator<Item = &'input str>>(
-    versions: Versions,
-    next: &str,
-) -> Option<String> {
+pub(crate) fn highest_below<'input, Versions>(versions: Versions, next: &str) -> Option<String>
+where
+    Versions: IntoIterator<Item = &'input str>,
+{
     let limit = Version::parse(next).ok()?;
     versions
         .into_iter()

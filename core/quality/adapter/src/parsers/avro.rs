@@ -56,14 +56,14 @@ pub fn parse_avro(
 ) -> Result<Vec<FileFinding>, ParseError> {
     check_output_size(TOOL, stdout)?;
     check_output_size(TOOL, stderr)?;
-    if !matches!(code, Some(0_i32 | 1_i32)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("unexpected exit {}", code_name(code)),
         ));
     }
     let err =
-        std::str::from_utf8(stderr).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
+        core::str::from_utf8(stderr).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
     let first = files
         .first()
         .ok_or_else(|| ParseError::shape(TOOL, "no checked file".to_owned()))?;
@@ -157,7 +157,7 @@ mod tests {
 
     #[test]
     fn clean_run_has_no_findings() {
-        let actual = parse("Input files to compile:\n  /s/a.avsc\n", Some(0_i32)).expect("clean");
+        let actual = parse("Input files to compile:\n  /s/a.avsc\n", Some(0i32)).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
@@ -165,7 +165,7 @@ mod tests {
     fn undefined_name_reports_at_the_file() {
         let found = parse(
             "Exception in thread \"main\" org.apache.avro.AvroTypeException: Undefined schema: x.Nope\n\tat a.B(B.java:1)\n",
-            Some(1_i32),
+            Some(1i32),
         )
         .expect("finding");
         assert_eq!(found.len(), 1);
@@ -178,7 +178,7 @@ mod tests {
     fn json_error_uses_the_jackson_position() {
         let found = parse(
             "Exception in thread \"main\" org.apache.avro.SchemaParseException: com.fasterxml.jackson.core.JsonParseException: Unexpected character ('\"' (code 34)): was expecting comma\n at [Source: REDACTED; line: 2, column: 13]\n\tat x.Y(Y.java:1)\n",
-            Some(1_i32),
+            Some(1i32),
         )
         .expect("finding");
         assert_eq!(found[0].finding.start.line, 2);
@@ -190,7 +190,7 @@ mod tests {
     fn idl_error_uses_the_line_and_column() {
         let found = parse(
             "Exception in thread \"main\" org.apache.avro.SchemaParseException: line 2:31 mismatched input '}'\n",
-            Some(1_i32),
+            Some(1i32),
         )
         .expect("finding");
         assert_eq!(found[0].finding.start.line, 2);
@@ -199,12 +199,12 @@ mod tests {
 
     #[test]
     fn unreadable_failure_is_a_shape_error() {
-        assert!(parse("garbage\n", Some(1_i32)).err().is_some());
-        assert!(parse("", Some(1_i32)).err().is_some());
+        assert!(parse("garbage\n", Some(1i32)).err().is_some());
+        assert!(parse("", Some(1i32)).err().is_some());
         assert!(parse("", None).err().is_some());
-        assert!(parse("", Some(2_i32)).err().is_some());
+        assert!(parse("", Some(2i32)).err().is_some());
         assert!(
-            parse("Exception in thread \"main\" a.B: x\n", Some(0_i32))
+            parse("Exception in thread \"main\" a.B: x\n", Some(0i32))
                 .err()
                 .is_some()
         );

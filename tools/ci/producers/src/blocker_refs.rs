@@ -18,7 +18,7 @@ fn digits_len(text: &str) -> usize {
 fn url_len(text: &str) -> Option<usize> {
     let mut tail = text.strip_prefix("https://github.com/")?;
     let mut used = text.len().saturating_sub(tail.len());
-    for _ in 0_u8..2_u8 {
+    for _ in 0u8..2u8 {
         let name = name_len(tail);
         tail = after(tail, name).strip_prefix('/').filter(|_| name > 0)?;
         used = used.saturating_add(name).saturating_add(1);

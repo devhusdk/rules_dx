@@ -78,7 +78,7 @@ impl Flags {
     pub fn many(&mut self, flag: &str) -> Vec<String> {
         let (taken, rest) = mem::take(&mut self.pairs)
             .into_iter()
-            .partition(|&(ref name, _)| name == flag);
+            .partition(|(name, _)| name == flag);
         self.pairs = rest;
         taken.into_iter().map(|(_, value)| value).collect()
     }

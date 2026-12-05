@@ -3,10 +3,10 @@ mod preview_server;
 
 #[cfg(test)]
 mod tests {
+    use super::preview_server::{Server, firefox_binary, search_query, user_site};
     use core::ops::Deref;
     use core::ops::DerefMut;
     use dx_site_browser::{Browser, wait_for};
-    use super::preview_server::{Server, firefox_binary, search_query, user_site};
     use std::collections::BTreeSet;
     use std::path::Path;
 
@@ -60,7 +60,7 @@ mod tests {
                             .extension()
                             .is_some_and(|ext| ext.eq_ignore_ascii_case("html"))
                     })
-                    .map(str::to_string)
+                    .map(str::to_owned)
                     .collect()
             })
             .unwrap_or_default()
@@ -106,7 +106,7 @@ mod tests {
             .into_iter()
             .filter(|route| match route.strip_prefix("api/") {
                 Some(rest) => {
-                    crates.insert(rest.rsplit_once('/').map_or("", |(dir, _)| dir).to_string())
+                    crates.insert(rest.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned())
                 }
                 None => true,
             })

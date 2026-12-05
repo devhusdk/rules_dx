@@ -37,7 +37,7 @@ pub fn parse_prettier_check_with_sources(
 ) -> Result<Vec<FileFinding>, ParseError> {
     check_output_size(TOOL, stderr)?;
     let text =
-        std::str::from_utf8(stderr).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
+        core::str::from_utf8(stderr).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
     let mut findings = Vec::new();
     let mut frame: Option<SvelteFrame> = None;
     for line in text.lines() {
@@ -69,7 +69,7 @@ pub fn parse_prettier_check_with_sources(
         findings.push(unformatted_at(TOOL, checked, 1, 1, ColumnEncoding::Scalars));
     }
     place_svelte_error(frame.take(), &mut findings, &source);
-    if findings.is_empty() && code != Some(0_i32) {
+    if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {} with no warn lines", code_name(code)),
@@ -92,8 +92,8 @@ fn syntax_error(
         let message = [*file, native.as_str()].into_iter().find_map(|spelling| {
             text.strip_prefix(spelling)
                 .or_else(|| {
-                    text.strip_prefix("./")
-                        .and_then(|t| t.strip_prefix(spelling))
+                    let t = text.strip_prefix("./")?;
+                    t.strip_prefix(spelling)
                 })?
                 .strip_prefix(": ")
         })?;
@@ -210,7 +210,7 @@ fn place_svelte_error(
     let Some(SvelteFrame {
         lines,
         caret: Some((index, offset)),
-        ..
+        pending: _,
     }) = frame
     else {
         return;
@@ -343,43 +343,43 @@ mod tests {
     fn prettier_check_reports_warn_lines() {
         let stderr = "[warn] src/a.js\n[warn] Code style issues found in the above file. Run Prettier with --write to fix.\n";
         let findings =
-            parse_prettier_check(stderr.as_bytes(), Some(1_i32), &["src/a.js"]).expect("parsed");
+            parse_prettier_check(stderr.as_bytes(), Some(1i32), &["src/a.js"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "src/a.js");
         assert_eq!(findings[0].finding.message, "file is not formatted");
-        let clean = parse_prettier_check(b"", Some(0_i32), &["src/a.js"]).expect("parsed");
+        let clean = parse_prettier_check(b"", Some(0i32), &["src/a.js"]).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
         assert!(
-            parse_prettier_check(b"", Some(1_i32), &["src/a.js"])
+            parse_prettier_check(b"", Some(1i32), &["src/a.js"])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_prettier_check(b"unexpected\n", Some(1_i32), &["src/a.js"])
+            parse_prettier_check(b"unexpected\n", Some(1i32), &["src/a.js"])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_prettier_check(stderr.as_bytes(), Some(1_i32), &["src/other.js"])
+            parse_prettier_check(stderr.as_bytes(), Some(1i32), &["src/other.js"])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_prettier_check(&[0xff], Some(1_i32), &["src/a.js"])
+            parse_prettier_check(&[0xff], Some(1i32), &["src/a.js"])
                 .err()
                 .is_some()
         );
         let padded = "[warn] src/a.js\n\n";
         let findings =
-            parse_prettier_check(padded.as_bytes(), Some(1_i32), &["src/a.js"]).expect("parsed");
+            parse_prettier_check(padded.as_bytes(), Some(1i32), &["src/a.js"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         let windows_noise = "The system cannot find the path specified.\n[warn] src/a.js\n[warn] Code style issues found in the above file. Run Prettier with --write to fix.\n";
-        let findings = parse_prettier_check(windows_noise.as_bytes(), Some(1_i32), &["src/a.js"])
+        let findings = parse_prettier_check(windows_noise.as_bytes(), Some(1i32), &["src/a.js"])
             .expect("parsed");
         assert_eq!(findings.len(), 1);
         let clean_noise = parse_prettier_check(
             b"The system cannot find the path specified.\n",
-            Some(0_i32),
+            Some(0i32),
             &["src/a.js"],
         )
         .expect("parsed");
@@ -391,7 +391,7 @@ mod tests {
         let stderr = "[error] a/bad.json5: SyntaxError: JSON5: invalid end of input at 2:1\n[error] > 1 | { \"a\": [1,\n[error]     |           ^\n[warn] a/dirty.html\n[warn] Code style issues found in the above file. Run Prettier with --write to fix.\n";
         let findings = parse_prettier_check(
             stderr.as_bytes(),
-            Some(2_i32),
+            Some(2i32),
             &["a/bad.json5", "a/dirty.html"],
         )
         .expect("parsed");
@@ -408,11 +408,11 @@ mod tests {
     fn prettier_check_reads_a_parenthesised_position() {
         let stderr = "[error] x.graphql: SyntaxError: Expected Name, found <EOF>. (1:17)\n";
         let findings =
-            parse_prettier_check(stderr.as_bytes(), Some(2_i32), &["x.graphql"]).expect("parsed");
+            parse_prettier_check(stderr.as_bytes(), Some(2i32), &["x.graphql"]).expect("parsed");
         assert_eq!(findings[0].finding.start.line, 1);
         assert_eq!(findings[0].finding.start.column, 17);
         assert!(
-            parse_prettier_check(b"[error] other: boom\n", Some(2_i32), &["x.graphql"])
+            parse_prettier_check(b"[error] other: boom\n", Some(2i32), &["x.graphql"])
                 .err()
                 .is_some()
         );
@@ -423,7 +423,7 @@ mod tests {
         let stderr = "[error] app/Broken.vue: SyntaxError: Unexpected closing tag \"template\". It may happen when the tag has already been closed by another tag. For more info see https://www.w3.org/TR/html5/syntax.html#closing-elements-that-have-implied-end-tags (4:1)\n[error]   2 |   <div>\n[error]   3 |     <span>hi\n[error] > 4 | </template>\n[error]     | ^^^^^^^^^^^\n[error]   5 |\n[warn] app/Dirty.vue\n[warn] Code style issues found in the above file. Run Prettier with --write to fix.\n";
         let findings = parse_prettier_check(
             stderr.as_bytes(),
-            Some(2_i32),
+            Some(2i32),
             &["app/Broken.vue", "app/Dirty.vue"],
         )
         .expect("parsed");
@@ -447,7 +447,7 @@ mod tests {
         let stderr = "[error] app/Broken.astro: SyntaxError: Closing tag '</p>' has no matching opening tag. (3:3)\n[error]   1 | <div>\n[error]   2 |   <span>hi\n[error] > 3 | </p>\n[error]     |   ^\n[error]   4 |\n[warn] app/Dirty.astro\n";
         let findings = parse_prettier_check(
             stderr.as_bytes(),
-            Some(2_i32),
+            Some(2i32),
             &["app/Broken.astro", "app/Dirty.astro"],
         )
         .expect("parsed");
@@ -466,7 +466,7 @@ mod tests {
         assert_eq!(findings[1].finding.message, "file is not formatted");
         let unlocated = "[error] app/Broken.astro: SyntaxError: Unexpected end of frontmatter\n";
         let findings =
-            parse_prettier_check(unlocated.as_bytes(), Some(2_i32), &["app/Broken.astro"])
+            parse_prettier_check(unlocated.as_bytes(), Some(2i32), &["app/Broken.astro"])
                 .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
@@ -485,7 +485,7 @@ mod tests {
         let source = svelte_sources("app/Broken.svelte", "<div>\n  <span>hi\n</p>\n");
         let findings = parse_prettier_check_with_sources(
             stderr.as_bytes(),
-            Some(2_i32),
+            Some(2i32),
             &["app/Broken.svelte", "app/Dirty.svelte"],
             source,
         )
@@ -507,7 +507,7 @@ mod tests {
         let text = format!("{}<p>\nlet x =\n", "<b></b>\n".repeat(8));
         let findings = parse_prettier_check_with_sources(
             padded.as_bytes(),
-            Some(2_i32),
+            Some(2i32),
             &["app/Broken.svelte"],
             svelte_sources("app/Broken.svelte", &text),
         )
@@ -517,7 +517,7 @@ mod tests {
         assert_eq!(findings[0].finding.start.column, 8);
         let unlocated = "[error] app/Broken.svelte: element_unclosed: `<script>` was left open\n";
         let findings =
-            parse_prettier_check(unlocated.as_bytes(), Some(2_i32), &["app/Broken.svelte"])
+            parse_prettier_check(unlocated.as_bytes(), Some(2i32), &["app/Broken.svelte"])
                 .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
@@ -526,7 +526,7 @@ mod tests {
         assert!(
             parse_prettier_check(
                 b"[error] https://svelte.dev/e/element_unclosed\n",
-                Some(2_i32),
+                Some(2i32),
                 &["app/Broken.svelte"],
             )
             .err()
@@ -541,7 +541,7 @@ mod tests {
         let files = ["app/A.svelte", "app/Dirty.svelte"];
         let findings = parse_prettier_check_with_sources(
             stderr.as_bytes(),
-            Some(2_i32),
+            Some(2i32),
             &files,
             svelte_sources("app/A.svelte", text),
         )
@@ -552,7 +552,7 @@ mod tests {
         assert_eq!(findings[0].finding.start.line, 7);
         assert_eq!(findings[0].finding.start.column, 1);
         assert_eq!(findings[1].file, "app/Dirty.svelte");
-        let unsourced = parse_prettier_check(stderr.as_bytes(), Some(2_i32), &files)
+        let unsourced = parse_prettier_check(stderr.as_bytes(), Some(2i32), &files)
             .expect("parses without the source");
         assert_eq!(unsourced.len(), 2);
         assert_eq!(unsourced[0].finding.severity, ToolSeverity::Error);
@@ -567,7 +567,7 @@ mod tests {
             "<script>\n  let a = 1;\n  let b = 2;\n  let c = 3;\n</script>\n<div>\n<span>x\n</p>\n";
         let findings = parse_prettier_check_with_sources(
             stderr.as_bytes(),
-            Some(2_i32),
+            Some(2i32),
             &["app/B.svelte"],
             svelte_sources("app/B.svelte", text),
         )
@@ -580,7 +580,7 @@ mod tests {
         let text = "<script>\n  let x = 1;\n</script>\n<div>\n</p>\n<div>\n</p>\n";
         let findings = parse_prettier_check_with_sources(
             snipped.as_bytes(),
-            Some(2_i32),
+            Some(2i32),
             &["app/U.svelte"],
             svelte_sources("app/U.svelte", text),
         )
@@ -593,7 +593,7 @@ mod tests {
             "<script>\n\tlet a = 1;\n</script>\n<div>\n\t<span>\n\t\t</p>\n\t</span>\n</div>\n";
         let findings = parse_prettier_check_with_sources(
             tabbed.as_bytes(),
-            Some(2_i32),
+            Some(2i32),
             &["app/T.svelte"],
             svelte_sources("app/T.svelte", text),
         )
@@ -605,7 +605,7 @@ mod tests {
         let text = "<script>\n  let x = 1;\n</script>\n</p>\n</p>\n";
         let findings = parse_prettier_check_with_sources(
             ambiguous.as_bytes(),
-            Some(2_i32),
+            Some(2i32),
             &["app/V.svelte"],
             svelte_sources("app/V.svelte", text),
         )
@@ -620,7 +620,7 @@ mod tests {
     fn prettier_check_fails_on_an_unnamed_error_after_a_syntax_error() {
         let stderr = "[error] a/bad.json5: SyntaxError: JSON5: invalid end of input at 2:1\n[error] No parser could be inferred for file \"/w/a/x.foo\".\n";
         assert!(
-            parse_prettier_check(stderr.as_bytes(), Some(2_i32), &["a/bad.json5", "a/x.foo"])
+            parse_prettier_check(stderr.as_bytes(), Some(2i32), &["a/bad.json5", "a/x.foo"])
                 .err()
                 .is_some()
         );
@@ -630,7 +630,7 @@ mod tests {
     fn prettier_check_fails_on_an_uninferred_file_after_a_plugin_error() {
         let stderr = "[error] q.sql: Error: Parse error: Unexpected \"'abc from \" at line 1 column 8.\n[error] This likely happens because you're using the default \"sql\" dialect.\n[error] If possible, please select a more specific dialect (like sqlite, postgresql, etc).\n[error]     at TokenizerEngine.createParseError (file:///r/sql-formatter/dist/esm/lexer/TokenizerEngine.js:40:16)\n[error] No parser could be inferred for file \"/w/x.foo\".\n";
         assert!(
-            parse_prettier_check(stderr.as_bytes(), Some(2_i32), &["q.sql", "x.foo"])
+            parse_prettier_check(stderr.as_bytes(), Some(2i32), &["q.sql", "x.foo"])
                 .err()
                 .is_some()
         );
@@ -640,18 +640,18 @@ mod tests {
     fn prettier_check_fails_when_a_plugin_does_not_load() {
         let missing = "[error] Cannot find module '/nonexistent/prettier-plugin-svelte.js' imported from /r/prettier/index.mjs\n";
         assert!(
-            parse_prettier_check(missing.as_bytes(), Some(2_i32), &["q.sql"])
+            parse_prettier_check(missing.as_bytes(), Some(2i32), &["q.sql"])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_prettier_check(missing.as_bytes(), Some(1_i32), &["q.sql"])
+            parse_prettier_check(missing.as_bytes(), Some(1i32), &["q.sql"])
                 .err()
                 .is_some()
         );
         let dropped = "[warn] Ignored unknown option { formatter: \"sql-formatter\" }.\n[warn] Ignored unknown option { language: \"sql\" }.\n[warn] Ignored unknown option { keywordCase: \"preserve\" }.\n[error] No parser could be inferred for file \"/w/q.sql\".\n";
         assert!(
-            parse_prettier_check(dropped.as_bytes(), Some(2_i32), &["q.sql"])
+            parse_prettier_check(dropped.as_bytes(), Some(2i32), &["q.sql"])
                 .err()
                 .is_some()
         );
@@ -661,23 +661,23 @@ mod tests {
     fn prettier_check_locates_plugin_errors() {
         let sql = "[error] q.sql: Error: Parse error: Unexpected \"'abc\" at line 3 column 8.\n[error]     at TokenizerEngine.createParseError (file:///x.js:1:1)\n";
         let findings =
-            parse_prettier_check(sql.as_bytes(), Some(2_i32), &["q.sql"]).expect("parsed");
+            parse_prettier_check(sql.as_bytes(), Some(2i32), &["q.sql"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.start.line, 3);
         assert_eq!(findings[0].finding.start.column, 8);
         let gherkin = "[error] a.feature: Error: Parser errors:\n[error] (1:1): expected: #EOF, got 'Scenario: x'\n[error]     at Parser.parse (file:///x.js:1:1)\n";
         let findings =
-            parse_prettier_check(gherkin.as_bytes(), Some(2_i32), &["a.feature"]).expect("parsed");
+            parse_prettier_check(gherkin.as_bytes(), Some(2i32), &["a.feature"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert!(findings[0].finding.message.contains("got 'Scenario: x'"));
         let nearley = "[error] q.sql: Error: Parse error at token: ) at line 1 column 8\n[error] Unexpected CLOSE_PAREN token: {}. Instead, I was expecting\n[error] \n[error]     all_columns_asterisk \u{2192}  \u{25cf} %ASTERISK\n";
         let findings =
-            parse_prettier_check(nearley.as_bytes(), Some(2_i32), &["q.sql"]).expect("parsed");
+            parse_prettier_check(nearley.as_bytes(), Some(2i32), &["q.sql"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.start.column, 8);
         let gherkin = "[error] a.feature: Error: Parser errors:\n[error] (4:3): expected: #EOF, got 'x'\n[error] (6:1): expected: #EOF, got 'y'\n";
         let findings =
-            parse_prettier_check(gherkin.as_bytes(), Some(2_i32), &["a.feature"]).expect("parsed");
+            parse_prettier_check(gherkin.as_bytes(), Some(2i32), &["a.feature"]).expect("parsed");
         assert_eq!(findings[0].finding.start.line, 4);
         assert_eq!(findings[0].finding.start.column, 3);
     }

@@ -188,12 +188,14 @@ fn a_bumped_override_flags_the_patches_its_version_fixes() {
     let current = read(root, "MODULE.bazel");
     let unchanged = Released::new(RELEASED, 0);
     let flagged_checked = released_in_bumps(&unchanged, root, root, &current).expect("checked");
-    assert!(flagged_checked.is_empty());
+    assert_eq!(
+        flagged_checked,
+        [] as [(dx_update::patch_fix::Patch, std::string::String); 0]
+    );
     assert!(unchanged.seen.borrow().is_empty());
     fs::remove_file(root.join(patch_fix::UPSTREAM_SCRIPT)).expect("rm");
-    assert!(
-        released_in_bumps(&unchanged, root, root, MODULE_TEXT)
-            .expect("off")
-            .is_empty()
+    assert_eq!(
+        released_in_bumps(&unchanged, root, root, MODULE_TEXT).expect("off"),
+        [] as [(dx_update::patch_fix::Patch, std::string::String); 0]
     );
 }

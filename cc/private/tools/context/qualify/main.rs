@@ -136,11 +136,11 @@ fn run(args: Vec<String>) -> Result<(), Error> {
     let execroot = runner
         .bazel(&["info"], &["execution_root".to_owned()])?
         .trim()
-        .to_string();
+        .to_owned();
     let output_base = runner
         .bazel(&["info"], &["output_base".to_owned()])?
         .trim()
-        .to_string();
+        .to_owned();
 
     let mut graph = AqueryGraph::parse(&record)?;
     graph.retain_owned(&targets);

@@ -3,6 +3,8 @@ use crate::prune::apply::apply_plan;
 use crate::prune::fixtures::*;
 use crate::prune::inventory::collect_inventory;
 use crate::{GenerationId, setup_hex};
+use core::sync::atomic::AtomicBool;
+use core::sync::atomic::Ordering;
 use dx_atomic_fs::commit;
 use dx_atomic_fs::commit::ManagedRoot;
 use dx_atomic_fs::lease::GenerationUse;
@@ -10,8 +12,6 @@ use dx_path::state;
 use std::fs;
 use std::os::unix::fs as unix_fs;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Instant;
@@ -113,7 +113,7 @@ fn hold_current_without_selection_is_none() {
     assert!(hold_current(&workspace, WAIT).expect("hold").is_none());
     assert!(matches!(
         hold_current(&workspace.join("missing"), WAIT),
-        Err(HoldError::Prune(Failure::WorkspaceRoot { .. }))
+        Err(HoldError::Prune(Failure::WorkspaceRoot { path: _ }))
     ));
 }
 
@@ -138,9 +138,8 @@ fn hold_current_waits_for_commit_lock_then_reads_new_current() {
     let second_target = fs::read_link(&current).expect("read current");
     select(&workspace, &first);
     let dx_dir = state::local_dir(&workspace);
-    let lock =
-        commit::acquire_commit_lock(&ManagedRoot::new(dx_dir), WAIT).expect("hold the commit lock");
-    let reader_workspace = workspace.clone();
+    let lock = acquire_commit_lock(&ManagedRoot::new(dx_dir), WAIT).expect("hold the commit lock");
+    let reader_workspace = workspace;
     let (started, starts) = mpsc::channel();
     let reader = thread::spawn(move || {
         started.send(()).expect("start");
@@ -168,7 +167,7 @@ fn hold_current_refuses_missing_or_foreign_generation_dir() {
     let env_dir = generation_dir(&workspace, GenerationUse::Environment, &digest('1'));
     let gen_dir = generation_dir(&workspace, GenerationUse::Generated, &digest('2'));
     let refused = |what: &str| match hold_current(&workspace, WAIT) {
-        Err(HoldError::Generation { .. }) => {}
+        Err(HoldError::Generation { path: _, reason: _ }) => {}
         other => panic!("{what}: want a refused generation, got {other:?}"),
     };
     refused("missing");
@@ -205,7 +204,7 @@ fn hold_current_fails_closed_while_cleanup_holds_exclusive() {
         hold_current(&workspace, WAIT),
         Err(HoldError::Removing {
             kind: "generated",
-            ..
+            hex: _
         })
     ));
     assert!(exclusive_free(
@@ -290,7 +289,7 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
     };
     for round in 1..=ROUNDS {
         select(&workspace, &iteration_pair(round));
-        let _: crate::prune::apply::PruneOutcome = prune(&workspace);
+        let _unused: crate::prune::apply::PruneOutcome = prune(&workspace);
     }
     done.store(true, Ordering::SeqCst);
     assert!(reader.join().expect("reader") > 0);
@@ -318,7 +317,7 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
         );
     }
     assert_eq!(
-        crate::read_current_pair(&workspace)
+        read_current_pair(&workspace)
             .expect("read")
             .map(|pair| setup_hex(&pair)),
         Some(setup_hex(&last))
@@ -375,7 +374,7 @@ fn a_streamed_child_keeps_its_selection_through_cleanup() {
         (GenerationUse::Environment, digest('1')),
         (GenerationUse::Generated, digest('2')),
     ] {
-        let lease = dx_atomic_fs::lease::lease_path(&dx_dir, kind, &hex).expect("lease path");
+        let lease = lease::lease_path(&dx_dir, kind, &hex).expect("lease path");
         dx_test_wait::lock_free(&lease, WAIT).expect("the lease outlived the child tree");
     }
     let outcome = prune(&workspace);
@@ -394,6 +393,6 @@ fn hold_current_refuses_a_file_where_the_state_dir_belongs() {
     fs::write(&dx_dir, "foreign").expect("file state dir");
     assert!(matches!(
         hold_current(&workspace, WAIT),
-        Err(HoldError::Prune(Failure::CurrentInvalid { .. }))
+        Err(HoldError::Prune(Failure::CurrentInvalid { reason: _ }))
     ));
 }

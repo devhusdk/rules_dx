@@ -57,10 +57,8 @@ mod tests {
 
     fn selected(attr: Option<&Value>) -> Vec<(Value, &Value)> {
         match attr {
-            Some(&Value::Array(ref items)) => {
-                items.iter().map(|item| (Value::Null, item)).collect()
-            }
-            Some(&Value::Object(ref split)) => {
+            Some(Value::Array(items)) => items.iter().map(|item| (Value::Null, item)).collect(),
+            Some(Value::Object(split)) => {
                 let common = split
                     .get("common")
                     .and_then(Value::as_array)
@@ -202,7 +200,7 @@ mod tests {
         }));
             let deps: Vec<Value> = resolved
             .iter()
-            .map(|(dep_key, &(ref name, ref kinds))| json!({"name": name, "pkg": ids[dep_key], "dep_kinds": kinds}))
+            .map(|(dep_key, (name, kinds))| json!({"name": name, "pkg": ids[dep_key], "dep_kinds": kinds}))
             .collect();
             nodes.push(json!({
                 "id": ids[key.as_str()],

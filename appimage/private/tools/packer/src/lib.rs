@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -562,7 +562,7 @@ mod tests {
             fs::write(root.join("liby.so"), b"GLIBC_2.34\0").unwrap();
             fs::write(root.join("NOTICE"), "notice").unwrap();
             fs::write(root.join("data.txt"), "data").unwrap();
-            Fixture { dir }
+            Self { dir }
         }
 
         fn path(&self, name: &str) -> PathBuf {

@@ -66,7 +66,7 @@ mod tests {
         assert_eq!(lock(dir.path(), &archives()), Ok(Outcome::Written));
         let archives = archives();
         assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Fresh));
-        assert_eq!(archives.asked().len(), 0_usize);
+        assert_eq!(archives.asked().len(), 0usize);
     }
 
     #[test]

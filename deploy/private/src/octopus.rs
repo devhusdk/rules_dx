@@ -128,13 +128,25 @@ pub(crate) enum OctopusError {
 impl OctopusError {
     pub(crate) fn step(&self) -> OctopusStep {
         match *self {
-            Self::NoFileName { .. } | Self::Read(_) => OctopusStep::Push,
-            Self::BadSpaces { .. } | Self::NoSpace { .. } | Self::NoDefaultSpace => {
-                OctopusStep::Space
+            Self::NoFileName { path: _ } | Self::Read(_) => OctopusStep::Push,
+            Self::BadSpaces { url: _, message: _ }
+            | Self::NoSpace { space: _ }
+            | Self::NoDefaultSpace => OctopusStep::Space,
+            Self::Transport {
+                ref step,
+                url: _,
+                message: _,
             }
-            Self::Transport { ref step, .. }
-            | Self::Rejected { ref step, .. }
-            | Self::Status { ref step, .. } => *step,
+            | Self::Rejected {
+                ref step,
+                status: _,
+            }
+            | Self::Status {
+                ref step,
+                url: _,
+                status: _,
+                detail: _,
+            } => *step,
         }
     }
 }
@@ -200,12 +212,21 @@ impl Error for OctopusError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Read(ref source) => Some(source),
-            Self::NoFileName { .. }
-            | Self::Transport { .. }
-            | Self::Rejected { .. }
-            | Self::Status { .. }
-            | Self::BadSpaces { .. }
-            | Self::NoSpace { .. }
+            Self::NoFileName { path: _ }
+            | Self::Transport {
+                step: _,
+                url: _,
+                message: _,
+            }
+            | Self::Rejected { step: _, status: _ }
+            | Self::Status {
+                step: _,
+                url: _,
+                status: _,
+                detail: _,
+            }
+            | Self::BadSpaces { url: _, message: _ }
+            | Self::NoSpace { space: _ }
             | Self::NoDefaultSpace => None,
         }
     }
@@ -723,8 +744,8 @@ mod tests {
             let routes_next: Vec<(String, u16, String)> = routes
                 .iter()
                 .map(|route_row| {
-                    let (ref route, ref status, ref body) = *route_row;
-                    ((*route).to_owned(), *status, (*body).to_owned())
+                    let (route, ref status, body) = *route_row;
+                    (route.to_owned(), *status, body.to_owned())
                 })
                 .collect();
             let record = seen.clone();
@@ -746,9 +767,9 @@ mod tests {
                             (*status, body_owned.clone())
                         });
                     record.lock().expect("seen").push(SeenRequest {
-                        line,
-                        headers,
                         body,
+                        headers,
+                        line,
                     });
                     let head = format!(
                         "HTTP/1.1 {status} Fake\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -1167,13 +1188,21 @@ mod tests {
         let garbled = FakeOctopus::start(&[("GET /api/spaces/all", 200, "<html>")]);
         let error_inner = publish(&garbled, &package, &[], "").expect_err("garbled");
         assert!(
-            matches!(error_inner, OctopusError::BadSpaces { .. }),
+            matches!(error_inner, OctopusError::BadSpaces { url: _, message: _ }),
             "{error_inner}"
         );
         let redirect = FakeOctopus::start(&[("GET /api/spaces/all", 302, "")]);
         let error_next = publish(&redirect, &package, &[], "").expect_err("redirect");
         assert!(
-            matches!(error_next, OctopusError::Status { status: 302, .. }),
+            matches!(
+                error_next,
+                OctopusError::Status {
+                    status: 302,
+                    step: _,
+                    url: _,
+                    detail: _
+                }
+            ),
             "{error_next}"
         );
     }

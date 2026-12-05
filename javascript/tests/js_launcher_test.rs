@@ -6,10 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use dx_js_launcher::{descriptor, descriptor_path, plan, plan_in};
-use std::env;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
-use std::process::Command;
 
 fn manifest_line(key: &str, target: &Path) -> String {
     if key.contains(' ') {

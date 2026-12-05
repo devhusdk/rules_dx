@@ -70,11 +70,11 @@ pub(crate) fn resolve_on(
         }
     };
     Ok(Some(Resolved {
-        version,
-        source,
-        platform,
         bin,
         checksum,
+        platform,
+        source,
+        version,
     }))
 }
 
@@ -251,7 +251,7 @@ mod tests {
     fn version_prints_the_shim_version() {
         let mut out = Vec::new();
         let code = shim_command_to(&["version".into()], &mut out).expect("version");
-        assert_eq!(code, 0_i32);
+        assert_eq!(code, 0i32);
         assert_eq!(
             String::from_utf8(out).expect("utf-8"),
             format!("dx-shim {}\n", protocol::SHIM_VERSION)
@@ -263,14 +263,14 @@ mod tests {
         let (reader, mut writer) = io::pipe().expect("pipe");
         drop(reader);
         let code = shim_command_to(&["version".into()], &mut writer).expect("closed pipe");
-        assert_eq!(code, 0_i32);
+        assert_eq!(code, 0i32);
     }
 
     #[test]
     fn version_into_an_open_pipe_reaches_the_reader() {
         let (mut reader, mut writer) = io::pipe().expect("pipe");
         let code = shim_command_to(&["version".into()], &mut writer).expect("version");
-        assert_eq!(code, 0_i32);
+        assert_eq!(code, 0i32);
         drop(writer);
         let mut text = String::new();
         let read = reader.read_to_string(&mut text).expect("read");

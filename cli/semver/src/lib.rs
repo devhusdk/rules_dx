@@ -260,7 +260,7 @@ mod tests {
         assert!(parse("1.10.0") > parse("1.9.0"));
         assert!(parse("7.0.8.1") > parse("7.0.8"));
         assert!(parse("7.0.8.1") < parse("7.0.9"));
-        assert!(parse("7.0.8.1.0") == parse("7.0.8.1"));
+        assert_eq!(parse("7.0.8.1.0"), parse("7.0.8.1"));
     }
 
     #[test]
@@ -288,19 +288,19 @@ mod tests {
         }
         assert!(matches!(
             Version::parse("99999999999999999999"),
-            Err(VersionError::TooLarge { .. })
+            Err(VersionError::TooLarge { text: _, part: _ })
         ));
         assert!(matches!(
             Version::parse("1.0.0-rc..1"),
-            Err(VersionError::Suffix { .. })
+            Err(VersionError::Suffix { text: _, source: _ })
         ));
         assert!(matches!(
             Version::parse("8.x"),
-            Err(VersionError::Wildcard { .. })
+            Err(VersionError::Wildcard { text: _, part: _ })
         ));
         assert!(matches!(
             Version::parse("1.5.0.post1"),
-            Err(VersionError::NotNumber { .. })
+            Err(VersionError::NotNumber { text: _, part: _ })
         ));
     }
 }

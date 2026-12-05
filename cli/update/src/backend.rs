@@ -319,13 +319,19 @@ impl BackendError {
     #[inline]
     pub const fn code(&self) -> &'static str {
         match *self {
-            Self::Unsupported { .. } => "unsupported",
-            Self::OfflineRequired { .. } => "offline_required",
-            Self::FrozenLocked { .. } => "frozen_locked",
-            Self::NonUtf8Path { .. } => "invalid_path",
-            Self::BackendUnavailable { .. } => "backend_unavailable",
-            Self::NoCacheDir { .. } => "no_cache_dir",
-            Self::Hubs { .. } => "setup_hubs",
+            Self::Unsupported { set: _, reason: _ } => "unsupported",
+            Self::OfflineRequired { set: _ } => "offline_required",
+            Self::FrozenLocked { set: _ } => "frozen_locked",
+            Self::NonUtf8Path { set: _, path: _ } => "invalid_path",
+            Self::BackendUnavailable {
+                set: _,
+                tool: _,
+                var: _,
+                what: _,
+                detail: _,
+            } => "backend_unavailable",
+            Self::NoCacheDir { set: _, tool: _ } => "no_cache_dir",
+            Self::Hubs { detail: _ } => "setup_hubs",
         }
     }
 }
@@ -334,14 +340,19 @@ impl From<BackendError> for DxError {
     #[inline]
     fn from(error: BackendError) -> Self {
         match error {
-            BackendError::BackendUnavailable { .. } | BackendError::NoCacheDir { .. } => {
-                Self::infra(error.to_string())
+            BackendError::BackendUnavailable {
+                set: _,
+                tool: _,
+                var: _,
+                what: _,
+                detail: _,
             }
-            BackendError::Hubs { .. }
-            | BackendError::Unsupported { .. }
-            | BackendError::OfflineRequired { .. }
-            | BackendError::FrozenLocked { .. }
-            | BackendError::NonUtf8Path { .. } => Self::failure(error.to_string()),
+            | BackendError::NoCacheDir { set: _, tool: _ } => Self::infra(error.to_string()),
+            BackendError::Hubs { detail: _ }
+            | BackendError::Unsupported { set: _, reason: _ }
+            | BackendError::OfflineRequired { set: _ }
+            | BackendError::FrozenLocked { set: _ }
+            | BackendError::NonUtf8Path { set: _, path: _ } => Self::failure(error.to_string()),
         }
     }
 }
@@ -834,7 +845,10 @@ fn with_env(env: &mut Vec<(String, String)>, extra: &[(String, String)]) {
 
 fn plan_with_env(mut plan: BackendPlan, extra: &[(String, String)]) -> BackendPlan {
     match plan {
-        BackendPlan::Run { ref mut env, .. } => with_env(env, extra),
+        BackendPlan::Run {
+            ref mut env,
+            argv: _,
+        } => with_env(env, extra),
         BackendPlan::Staged(ref mut run) => with_env(&mut run.env, extra),
         BackendPlan::Sequence(ref mut runs) => runs
             .iter_mut()
@@ -846,7 +860,10 @@ fn plan_with_env(mut plan: BackendPlan, extra: &[(String, String)]) -> BackendPl
 
 fn check_with_env(mut plan: CheckPlan, extra: &[(String, String)]) -> CheckPlan {
     match plan {
-        CheckPlan::Run { ref mut env, .. } => with_env(env, extra),
+        CheckPlan::Run {
+            ref mut env,
+            argv: _,
+        } => with_env(env, extra),
         CheckPlan::Staged(ref mut run) => with_env(&mut run.env, extra),
         CheckPlan::Sequence(ref mut runs) => runs
             .iter_mut()

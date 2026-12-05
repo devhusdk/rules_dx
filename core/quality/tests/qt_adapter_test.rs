@@ -72,7 +72,10 @@ fn qmlformat_output_parses_through_the_adapter() {
         name,
     )
     .expect("parsed");
-    assert!(clean.is_empty());
+    assert_eq!(
+        clean,
+        [] as [quality_adapter::parsers::common::FileFinding; 0]
+    );
 }
 
 const CLEAN: &str = "import QtQuick\n\nItem {\n    property string greet: \"hello\"\n}\n";
@@ -192,7 +195,10 @@ fn qmllint_clean_source_exits_zero_with_no_findings() {
     let (_file_dir, file) = scratch_file("Clean.qml", CLEAN);
     let (out, parsed) = lint(&[file.as_path()], &[], false);
     assert_eq!(out.status.code(), Some(0), "{}", out.combined());
-    assert!(parsed.expect("parsed").is_empty());
+    assert_eq!(
+        parsed.expect("parsed"),
+        [] as [quality_adapter::parsers::common::FileFinding; 0]
+    );
 }
 
 #[test]
@@ -276,7 +282,10 @@ fn qmllint_declared_import_dir_resolves_a_module() {
 
     let (out, parsed) = lint(&[user.as_path()], &[roots.as_path()], false);
     assert_eq!(out.status.code(), Some(0), "{}", out.combined());
-    assert!(parsed.expect("parsed").is_empty());
+    assert_eq!(
+        parsed.expect("parsed"),
+        [] as [quality_adapter::parsers::common::FileFinding; 0]
+    );
 }
 
 #[test]
@@ -324,7 +333,10 @@ fn qmllint_settings_file_changes_results_only_when_declared() {
 
     let (out, honored) = lint(&[file.as_path()], &[], true);
     assert_eq!(out.status.code(), Some(0), "{}", out.combined());
-    assert!(honored.expect("parsed").is_empty());
+    assert_eq!(
+        honored.expect("parsed"),
+        [] as [quality_adapter::parsers::common::FileFinding; 0]
+    );
 }
 
 #[test]

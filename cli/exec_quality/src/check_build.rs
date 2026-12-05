@@ -63,6 +63,7 @@ impl SharedChecks {
 
     /// The `new` function.
     #[inline]
+    #[must_use]
     pub fn new(request: &UmbrellaRequest) -> Self {
         let pending = [Command::Format, Command::Lint, Command::Typecheck]
             .into_iter()

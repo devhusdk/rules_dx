@@ -187,10 +187,10 @@ mod tests {
         for (condition, expected) in PLATFORM_CONDITIONS {
             let actual = resolved
                 .iter()
-                .find(|&&(ref name, _)| name == condition)
+                .find(|&(name, _)| name == condition)
                 .map_or_else(
                     || panic!("{LOCKFILE} records no {condition} condition"),
-                    |&(_, ref triples)| triples.as_slice(),
+                    |(_, triples)| triples.as_slice(),
                 );
             assert_eq!(
                 actual, expected,
@@ -205,7 +205,7 @@ mod tests {
         let msvc = "target_env = \"msvc\"";
         let matching: Vec<(String, Vec<String>)> = conditions()
             .into_iter()
-            .filter(|&(ref condition, _)| condition.contains(arm) && condition.contains(msvc))
+            .filter(|(condition, _)| condition.contains(arm) && condition.contains(msvc))
             .collect();
         assert!(
             !matching.is_empty(),

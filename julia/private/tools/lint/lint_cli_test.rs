@@ -25,7 +25,7 @@ mod tests {
                 let file = dir.join(fixture);
                 let copied =
                     fs::copy(&source, &file).unwrap_or_else(|error| panic!("copy: {error}"));
-                assert!(copied > 0_u64);
+                assert!(copied > 0u64);
                 file
             })
             .collect();
@@ -41,7 +41,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("spawn: {error}"));
         assert_eq!(
             out.status.code(),
-            Some(0_i32),
+            Some(0i32),
             "{}",
             String::from_utf8_lossy(&out.stderr)
         );
@@ -86,6 +86,6 @@ mod tests {
     fn missing_arguments_are_a_tool_failure() {
         let bin = env_file("JULIA_LINT");
         let out = Command::new(bin).output().unwrap();
-        assert_eq!(out.status.code(), Some(2_i32));
+        assert_eq!(out.status.code(), Some(2i32));
     }
 }

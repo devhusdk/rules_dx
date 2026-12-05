@@ -591,7 +591,7 @@ pub(crate) fn lock_pins(
     }
     let unpinned = || dx_error::DxError::failure("workspace input MODULE.bazel.lock");
     let lock_second = parse_lock(lock)?;
-    let Some(&Json::Object(ref hashes)) = lock_second.get("registryFileHashes") else {
+    let Some(Json::Object(hashes)) = lock_second.get("registryFileHashes") else {
         return Err(unpinned());
     };
     let pinned: BTreeSet<(&str, &str)> = hashes
@@ -644,15 +644,13 @@ fn section<'src>(
 ) -> Result<&'src Map<String, Json>, dx_error::DxError> {
     match value {
         None => Ok(empty),
-        Some(&Json::Object(ref map)) => Ok(map),
+        Some(Json::Object(map)) => Ok(map),
         Some(_) => Err(lock_changed(key)),
     }
 }
 
 fn same_extension_result(before: Option<&Json>, after: Option<&Json>) -> bool {
-    let (Some(&Json::Object(ref old_results)), Some(&Json::Object(ref new_results))) =
-        (before, after)
-    else {
+    let (Some(Json::Object(old_results)), Some(Json::Object(new_results))) = (before, after) else {
         return false;
     };
     let results = |evaluations: &Map<String, Json>| -> Option<Vec<(String, Map<String, Json>)>> {
@@ -726,7 +724,7 @@ pub(crate) fn lock_changes(base: &str, head: &str) -> Result<LockChanges, dx_err
 
 pub(crate) fn registry_files(lock: &str) -> Result<Vec<RegistryFile>, dx_error::DxError> {
     let lock_second = parse_lock(lock)?;
-    let Some(&Json::Object(ref hashes)) = lock_second.get("registryFileHashes") else {
+    let Some(Json::Object(hashes)) = lock_second.get("registryFileHashes") else {
         return Ok(Vec::new());
     };
     let mut files = Vec::new();
@@ -752,10 +750,7 @@ pub(crate) fn registry_files(lock: &str) -> Result<Vec<RegistryFile>, dx_error::
         .filter(|file| file.file == "source.json")
         .map(|file| (file.name.clone(), file.version.clone()))
         .collect();
-    let has_source: BTreeSet<&str> = selected
-        .iter()
-        .map(|&(ref name, _)| name.as_str())
-        .collect();
+    let has_source: BTreeSet<&str> = selected.iter().map(|(name, _)| name.as_str()).collect();
     let keep = |file: &RegistryFile| {
         file.file == "MODULE.bazel"
             && (!has_source.contains(file.name.as_str())
@@ -917,7 +912,7 @@ pub(crate) fn module_graph(
                 .get(1)
                 .or_else(|| call.arg("extension_name"))
             {
-                Some(&Value::Str(ref literal)) => Some(literal.value.as_str()),
+                Some(Value::Str(literal)) => Some(literal.value.as_str()),
                 _ => None,
             };
             match bzl
@@ -1014,7 +1009,7 @@ fn label_module(label: &str, deps: &BTreeMap<String, String>, own: &[String]) ->
 
 fn binding_label(call: &Call, key: &str) -> Option<String> {
     match call.positional.first().or_else(|| call.arg(key)) {
-        Some(&Value::Str(ref literal)) => Some(literal.value.clone()),
+        Some(Value::Str(literal)) => Some(literal.value.clone()),
         _ => None,
     }
 }
@@ -1037,7 +1032,7 @@ pub(crate) fn repo_owners(files: &[ModuleFile]) -> BTreeMap<String, String> {
             };
             let repo = match call.arg("repo_name") {
                 None => Some(name),
-                Some(&Value::Str(ref literal)) => Some(literal.value.as_str()),
+                Some(Value::Str(literal)) => Some(literal.value.as_str()),
                 Some(_) => None,
             };
             if let Some(target) = repo {
@@ -1065,7 +1060,7 @@ pub(crate) fn repo_owners(files: &[ModuleFile]) -> BTreeMap<String, String> {
         }
         for call in file.calls() {
             if call.name == "use_repo" {
-                let Some(&Value::Ident(ref binding)) = call.positional.first() else {
+                let Some(Value::Ident(binding)) = call.positional.first() else {
                     continue;
                 };
                 let Some(module) = bindings.get(binding.as_str()) else {
@@ -1076,7 +1071,7 @@ pub(crate) fn repo_owners(files: &[ModuleFile]) -> BTreeMap<String, String> {
                         drop(owners.insert(literal.value.clone(), module.clone()));
                     }
                 }
-                for &(ref name, _) in &call.named {
+                for (name, _) in &call.named {
                     drop(owners.insert(name.clone(), module.clone()));
                 }
             } else if let Some(module) = rules.get(call.name.as_str())
@@ -1254,7 +1249,7 @@ pub(crate) fn overrides_that_widen(
         }
         let patches = match call.arg("patches") {
             None => Vec::new(),
-            Some(&Value::List(ref items)) => items
+            Some(Value::List(items)) => items
                 .iter()
                 .map(|item| {
                     if let Value::Str(ref literal) = *item {

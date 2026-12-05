@@ -2,10 +2,10 @@ use super::*;
 
 #[test]
 fn a_pull_request_from_another_repository_is_marked_cross() {
-    let own = serde_json::json!({"number": 4_i32, "head": {"ref": "dx-update/cargo", "repo": {"full_name": "Owner/Repo"}}});
-    let fork = serde_json::json!({"number": 5_i32, "head": {"ref": "dx-update/cargo", "repo": {"full_name": "fork/Repo"}}});
+    let own = serde_json::json!({"number": 4i32, "head": {"ref": "dx-update/cargo", "repo": {"full_name": "Owner/Repo"}}});
+    let fork = serde_json::json!({"number": 5i32, "head": {"ref": "dx-update/cargo", "repo": {"full_name": "fork/Repo"}}});
     let gone =
-        serde_json::json!({"number": 6_i32, "head": {"ref": "dx-update/cargo", "repo": null}});
+        serde_json::json!({"number": 6i32, "head": {"ref": "dx-update/cargo", "repo": null}});
     assert_eq!(
         open_pr(&own, "owner/repo").map(|pr| (pr.number, pr.cross_repository)),
         Some((4, false))
@@ -19,7 +19,7 @@ fn a_pull_request_from_another_repository_is_marked_cross() {
         Some(true)
     );
     assert_eq!(
-        open_pr(&serde_json::json!({"number": 1_i32}), "owner/repo"),
+        open_pr(&serde_json::json!({"number": 1i32}), "owner/repo"),
         None
     );
 }

@@ -7,25 +7,25 @@ const FLAG_READONLY: &str = "isReadonly";
 const FLAG_STATIC: &str = "isStatic";
 const FLAG_ABSTRACT: &str = "isAbstract";
 
-pub fn text<'input>(node: &'input Value, key: &str) -> &'input str {
+pub(crate) fn text<'input>(node: &'input Value, key: &str) -> &'input str {
     node.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
-pub fn list<'input>(node: &'input Value, key: &str) -> &'input [Value] {
+pub(crate) fn list<'input>(node: &'input Value, key: &str) -> &'input [Value] {
     node.get(key)
         .and_then(Value::as_array)
         .map(Vec::as_slice)
         .unwrap_or(&[])
 }
 
-pub fn flag(node: &Value, flag: &str) -> bool {
+pub(crate) fn flag(node: &Value, flag: &str) -> bool {
     node.get("flags")
         .and_then(|flags| flags.get(flag))
         .and_then(Value::as_bool)
         .unwrap_or(false)
 }
 
-pub fn render_type(node: &Value) -> Result<String, String> {
+pub(crate) fn render_type(node: &Value) -> Result<String, String> {
     let kind = text(node, "type");
     match kind {
         "intrinsic" | "unknown" => Ok(text(node, "name").to_owned()),
@@ -266,7 +266,7 @@ fn reflection(declaration: &Value) -> Result<String, String> {
     object_literal(declaration)
 }
 
-pub fn object_literal(declaration: &Value) -> Result<String, String> {
+pub(crate) fn object_literal(declaration: &Value) -> Result<String, String> {
     let mut members = Vec::new();
     for child in list(declaration, "children") {
         members.push(member(child)?);
@@ -320,7 +320,7 @@ fn member_prefix(child: &Value) -> &'static str {
     }
 }
 
-pub fn type_parameters(node: &Value) -> Result<String, String> {
+pub(crate) fn type_parameters(node: &Value) -> Result<String, String> {
     let items = list(node, "typeParameters");
     if items.is_empty() {
         return Ok(String::new());
@@ -339,7 +339,7 @@ pub fn type_parameters(node: &Value) -> Result<String, String> {
     Ok(format!("<{}>", parts.join(", ")))
 }
 
-pub fn parameters(signature: &Value) -> Result<String, String> {
+pub(crate) fn parameters(signature: &Value) -> Result<String, String> {
     let mut parts = Vec::new();
     for parameter in list(signature, "parameters") {
         let name = text(parameter, "name");
@@ -364,7 +364,7 @@ pub fn parameters(signature: &Value) -> Result<String, String> {
     Ok(format!("({})", parts.join(", ")))
 }
 
-pub fn call_signature(signature: &Value) -> Result<String, String> {
+pub(crate) fn call_signature(signature: &Value) -> Result<String, String> {
     let generics = type_parameters(signature)?;
     let params = parameters(signature)?;
     let returns = match signature.get("type") {
@@ -387,7 +387,7 @@ fn function_type(signature: &Value) -> Result<String, String> {
     Ok(format!("{generics}{params} => {returns}"))
 }
 
-pub fn modifiers(node: &Value) -> String {
+pub(crate) fn modifiers(node: &Value) -> String {
     let mut out = String::new();
     if flag(node, FLAG_STATIC) {
         out.push_str("static ");
@@ -401,7 +401,7 @@ pub fn modifiers(node: &Value) -> String {
     out
 }
 
-pub fn comment_text(parts: &[Value]) -> String {
+pub(crate) fn comment_text(parts: &[Value]) -> String {
     let mut out = String::new();
     for part in parts {
         let body = text(part, "text");

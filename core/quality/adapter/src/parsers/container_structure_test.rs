@@ -18,7 +18,7 @@ pub fn parse_container_structure_test(
     name: &str,
     file: &str,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if !matches!(code, Some(0_i32 | 1_i32)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -84,7 +84,7 @@ pub fn parse_container_structure_test(
             });
         }
     }
-    if code == Some(1_i32) && findings.is_empty() {
+    if code == Some(1i32) && findings.is_empty() {
         return Err(ParseError::shape(
             TOOL,
             "exit 1 without a failed test".to_owned(),

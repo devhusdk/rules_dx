@@ -107,13 +107,13 @@ pub fn parse_capnp(
 ) -> Result<Vec<FileFinding>, ParseError> {
     check_output_size(TOOL, stderr)?;
     let err = String::from_utf8_lossy(stderr);
-    if !matches!(code, Some(0_i32 | 1_i32)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("unexpected exit {}", code_name(code)),
         ));
     }
-    if code == Some(1_i32)
+    if code == Some(1i32)
         && let Some(message) = crash_message(&err)
     {
         let Some(file) = files.first() else {
@@ -143,7 +143,7 @@ pub fn parse_capnp(
             ));
         }
         if found.severity == ToolSeverity::Error {
-            errors += 1_usize;
+            errors += 1usize;
         }
         let Some(file) = files
             .iter()
@@ -173,7 +173,7 @@ pub fn parse_capnp(
             message,
         ));
     }
-    if code == Some(1_i32)
+    if code == Some(1i32)
         && own_errors == 0
         && let (Some(detail), Some(file)) = (foreign_error, files.first())
     {
@@ -187,7 +187,7 @@ pub fn parse_capnp(
         return Ok(findings);
     }
     match code {
-        Some(0) if errors > 0_usize => Err(ParseError::shape(
+        Some(0) if errors > 0usize => Err(ParseError::shape(
             TOOL,
             format!("{errors} error(s) with exit 0"),
         )),
@@ -207,29 +207,29 @@ mod tests {
 
     #[test]
     fn dependency_error_blocks_checked_file() {
-        let found = parse_capnp(b"dep/b.capnp:2:1-4: error: boom\n", Some(1_i32), &[FILE])
-            .expect("finding");
+        let found =
+            parse_capnp(b"dep/b.capnp:2:1-4: error: boom\n", Some(1i32), &[FILE]).expect("finding");
         assert_eq!(found.len(), 1);
     }
 
     #[test]
     fn backslash_separators_match_the_checked_file() {
         let err = b"pkg\\a.capnp:2:18-22: error: Not defined: Nope\n";
-        let found = parse_capnp(err, Some(1_i32), &[FILE]).expect("findings");
+        let found = parse_capnp(err, Some(1i32), &[FILE]).expect("findings");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, FILE);
     }
 
     #[test]
     fn clean_run_has_no_findings() {
-        let actual = parse_capnp(b"", Some(0_i32), &[FILE]).expect("clean");
+        let actual = parse_capnp(b"", Some(0i32), &[FILE]).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn error_with_column_span_is_a_finding() {
         let err = b"pkg/a.capnp:2:18-22: error: Not defined: Nope\n";
-        let found = parse_capnp(err, Some(1_i32), &[FILE]).expect("findings");
+        let found = parse_capnp(err, Some(1i32), &[FILE]).expect("findings");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, FILE);
         assert_eq!(found[0].finding.severity, ToolSeverity::Error);
@@ -247,7 +247,7 @@ mod tests {
     fn related_note_in_another_file_is_not_this_files_finding() {
         let err = b"pkg/dup.capnp:1:1: error: Duplicate ID @0xdbb9ad1f14bf0b36.\n\
 pkg/base.capnp:1:1: error: ID @0xdbb9ad1f14bf0b36 originally used here.\n";
-        let found = parse_capnp(err, Some(1_i32), &["pkg/dup.capnp"]).expect("findings");
+        let found = parse_capnp(err, Some(1i32), &["pkg/dup.capnp"]).expect("findings");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "pkg/dup.capnp");
     }
@@ -255,7 +255,7 @@ pkg/base.capnp:1:1: error: ID @0xdbb9ad1f14bf0b36 originally used here.\n";
     #[test]
     fn the_random_generated_id_is_not_part_of_the_message() {
         let err = b"pkg/a.capnp:1:1: error: File does not declare an ID.  I've generated one for you.  Add this line to your file: @0xfacc81fbf872dc19;\n";
-        let found = parse_capnp(err, Some(1_i32), &[FILE]).expect("findings");
+        let found = parse_capnp(err, Some(1i32), &[FILE]).expect("findings");
         assert_eq!(
             found[0].finding.message,
             "File does not declare an ID; generate one with `capnp id`"
@@ -265,7 +265,7 @@ pkg/base.capnp:1:1: error: ID @0xdbb9ad1f14bf0b36 originally used here.\n";
     #[test]
     fn warning_with_exit_zero_is_a_finding() {
         let err = b"pkg/a.capnp:3:5: warning: something\n";
-        let found = parse_capnp(err, Some(0_i32), &[FILE]).expect("warning");
+        let found = parse_capnp(err, Some(0i32), &[FILE]).expect("warning");
         assert_eq!(found[0].finding.severity, ToolSeverity::Warning);
     }
 
@@ -274,7 +274,7 @@ pkg/base.capnp:1:1: error: ID @0xdbb9ad1f14bf0b36 originally used here.\n";
         let err = b"*** Uncaught exception ***\n\
 kj/filesystem.c++:315: failed: expected parts.size() > 0 [0 > 0]; can't use \"..\" to break out of starting directory\n\
 stack: 1 2 3\n";
-        let found = parse_capnp(err, Some(1_i32), &[FILE]).expect("crash");
+        let found = parse_capnp(err, Some(1i32), &[FILE]).expect("crash");
         assert_eq!(found.len(), 1);
         assert_eq!(
             found[0].finding.message,
@@ -284,40 +284,40 @@ stack: 1 2 3\n";
 
     #[test]
     fn unreadable_output_is_never_clean() {
-        assert!(parse_capnp(b"", Some(1_i32), &[FILE]).err().is_some());
+        assert!(parse_capnp(b"", Some(1i32), &[FILE]).err().is_some());
         assert!(parse_capnp(b"", None, &[FILE]).err().is_some());
-        assert!(parse_capnp(b"", Some(2_i32), &[FILE]).err().is_some());
+        assert!(parse_capnp(b"", Some(2i32), &[FILE]).err().is_some());
         assert!(
-            parse_capnp(b"garbage\n", Some(0_i32), &[FILE])
+            parse_capnp(b"garbage\n", Some(0i32), &[FILE])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_capnp(b"garbage\n", Some(1_i32), &[FILE])
+            parse_capnp(b"garbage\n", Some(1i32), &[FILE])
                 .err()
                 .is_some()
         );
         let err = b"pkg/a.capnp:1:2: error: m\n";
-        assert!(parse_capnp(err, Some(0_i32), &[FILE]).err().is_some());
+        assert!(parse_capnp(err, Some(0i32), &[FILE]).err().is_some());
         let other = b"pkg/other.capnp:1:2: error: m\n";
         assert_eq!(
-            parse_capnp(other, Some(1_i32), &[FILE])
+            parse_capnp(other, Some(1i32), &[FILE])
                 .expect("blocked")
                 .len(),
             1
         );
         assert!(
-            parse_capnp(b"\xff\xfe\n", Some(0_i32), &[FILE])
+            parse_capnp(b"\xff\xfe\n", Some(0i32), &[FILE])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_capnp(b"pkg/a.capnp: error: m\n", Some(1_i32), &[FILE])
+            parse_capnp(b"pkg/a.capnp: error: m\n", Some(1i32), &[FILE])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_capnp(b"pkg/a.capnp:x: error: m\n", Some(1_i32), &[FILE])
+            parse_capnp(b"pkg/a.capnp:x: error: m\n", Some(1i32), &[FILE])
                 .err()
                 .is_some()
         );
@@ -326,7 +326,7 @@ stack: 1 2 3\n";
     #[test]
     fn multi_line_error_has_column_one() {
         let err = b"pkg/a.capnp:3: error: Union must have at least two members.\n";
-        let found = parse_capnp(err, Some(1_i32), &[FILE]).expect("findings");
+        let found = parse_capnp(err, Some(1i32), &[FILE]).expect("findings");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.severity, ToolSeverity::Error);
         assert_eq!(
@@ -339,7 +339,7 @@ stack: 1 2 3\n";
     #[test]
     fn multi_line_error_in_import_blocks_checked_file() {
         let found =
-            parse_capnp(b"dep/b.capnp:3: error: x\n", Some(1_i32), &[FILE]).expect("finding");
+            parse_capnp(b"dep/b.capnp:3: error: x\n", Some(1i32), &[FILE]).expect("finding");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, FILE);
         assert!(found[0].finding.message.contains("dep/b.capnp:3:1: x"));

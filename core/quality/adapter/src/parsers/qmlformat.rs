@@ -33,19 +33,15 @@ mod tests {
 
     #[test]
     fn qmlformat_reports_a_file_whose_formatted_output_differs() {
-        let findings = parse_qmlformat(
-            FORMATTED,
-            Some(0_i32),
-            b"import QtQuick\nItem {}\n",
-            "a.qml",
-        )
-        .expect("parsed");
+        let findings =
+            parse_qmlformat(FORMATTED, Some(0i32), b"import QtQuick\nItem {}\n", "a.qml")
+                .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "a.qml");
-        let clean = parse_qmlformat(FORMATTED, Some(0_i32), FORMATTED, "a.qml").expect("parsed");
+        let clean = parse_qmlformat(FORMATTED, Some(0i32), FORMATTED, "a.qml").expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
         assert!(
-            parse_qmlformat(FORMATTED, Some(1_i32), FORMATTED, "a.qml")
+            parse_qmlformat(FORMATTED, Some(1i32), FORMATTED, "a.qml")
                 .err()
                 .is_some()
         );
@@ -55,7 +51,7 @@ mod tests {
                 .is_some()
         );
         assert!(
-            parse_qmlformat(&[0xff], Some(0_i32), b"", "a.qml")
+            parse_qmlformat(&[0xff], Some(0i32), b"", "a.qml")
                 .err()
                 .is_some()
         );

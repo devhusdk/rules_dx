@@ -2,8 +2,8 @@
 
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use core::fmt::Write as _;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 
 use documentation_ir::proto::{DocIr, Relations, SourceRef, Symbol, SymbolKind, Visibility};
@@ -121,7 +121,7 @@ pub fn parse_sources(text: &str) -> Result<Vec<Source>, String> {
     Ok(sources)
 }
 
-/// Flags every source whose docs path is in `generated`; rules_rust symlinks plain srcs next to generated ones, so the file alone cannot tell them apart.
+/// Flags every source whose docs path is in `generated`; `rules_rust` symlinks plain srcs next to generated ones, so the file alone cannot tell them apart.
 #[must_use]
 #[inline]
 pub fn mark_generated(sources: Vec<Source>, generated: &[String]) -> Vec<Source> {
@@ -205,7 +205,7 @@ pub fn extract(
         .get("format_version")
         .and_then(serde_json::Value::as_u64);
     if found != Some(u64::from(FORMAT_VERSION)) {
-        let found = found.map_or_else(|| "none".to_string(), |v| v.to_string());
+        let found = found.map_or_else(|| "none".to_owned(), |v| v.to_string());
         return Err(format!(
             "rustdoc JSON format_version {found} is not the supported {FORMAT_VERSION}"
         ));
@@ -465,7 +465,7 @@ impl<'a> Walker<'a> {
                 format!("{name}!")
             }
             ItemEnum::Module(_)
-            | ItemEnum::ExternCrate { .. }
+            | ItemEnum::ExternCrate { name: _, rename: _ }
             | ItemEnum::Use(_)
             | ItemEnum::Union(_)
             | ItemEnum::Struct(_)
@@ -477,13 +477,25 @@ impl<'a> Walker<'a> {
             | ItemEnum::TraitAlias(_)
             | ItemEnum::Impl(_)
             | ItemEnum::TypeAlias(_)
-            | ItemEnum::Constant { .. }
+            | ItemEnum::Constant {
+                type_: _,
+                const_: _,
+            }
             | ItemEnum::Static(_)
             | ItemEnum::ExternType
             | ItemEnum::ProcMacro(_)
             | ItemEnum::Primitive(_)
-            | ItemEnum::AssocConst { .. }
-            | ItemEnum::AssocType { .. } => name.to_owned(),
+            | ItemEnum::AssocConst {
+                type_: _,
+                value: _,
+                default_unstable: _,
+            }
+            | ItemEnum::AssocType {
+                generics: _,
+                bounds: _,
+                type_: _,
+                default_unstable: _,
+            } => name.to_owned(),
         };
         let mut qualified = path.to_vec();
         qualified.push(segment);
@@ -495,7 +507,11 @@ impl<'a> Walker<'a> {
         match &item.inner {
             ItemEnum::Module(_) => self.module(item.id, &qualified)?,
             ItemEnum::Struct(data) => {
-                if let StructKind::Plain { fields, .. } = &data.kind {
+                if let StructKind::Plain {
+                    fields,
+                    has_stripped_fields: _,
+                } = &data.kind
+                {
                     self.fields(fields, &qualified, item.id)?;
                 }
                 self.impls(&data.impls, &qualified, item.id)?;
@@ -521,7 +537,7 @@ impl<'a> Walker<'a> {
                     }
                 }
             }
-            ItemEnum::ExternCrate { .. }
+            ItemEnum::ExternCrate { name: _, rename: _ }
             | ItemEnum::Use(_)
             | ItemEnum::StructField(_)
             | ItemEnum::Variant(_)
@@ -529,14 +545,26 @@ impl<'a> Walker<'a> {
             | ItemEnum::TraitAlias(_)
             | ItemEnum::Impl(_)
             | ItemEnum::TypeAlias(_)
-            | ItemEnum::Constant { .. }
+            | ItemEnum::Constant {
+                type_: _,
+                const_: _,
+            }
             | ItemEnum::Static(_)
             | ItemEnum::ExternType
             | ItemEnum::Macro(_)
             | ItemEnum::ProcMacro(_)
             | ItemEnum::Primitive(_)
-            | ItemEnum::AssocConst { .. }
-            | ItemEnum::AssocType { .. } => {}
+            | ItemEnum::AssocConst {
+                type_: _,
+                value: _,
+                default_unstable: _,
+            }
+            | ItemEnum::AssocType {
+                generics: _,
+                bounds: _,
+                type_: _,
+                default_unstable: _,
+            } => {}
         }
         Ok(())
     }
@@ -833,16 +861,20 @@ impl<'a> Walker<'a> {
             entries,
             aliases,
             canonical,
-            ..
+            krate: _,
+            prefix: _,
+            sources: _,
+            uses: _,
+            globs: _,
+            seen: _,
         } = self;
         let (final_entry, final_alias) = assign_ids(&entries, &aliases)?;
         if final_entry.len() != entries.len() {
             return Err("an entry was left without a final id".to_owned());
         }
         let resolve = |id: &Id| {
-            canonical
-                .get(id)
-                .and_then(|index| final_entry.get(index).cloned())
+            let index = canonical.get(id)?;
+            final_entry.get(index).cloned()
         };
         let mut reexported: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
         for (index, alias) in aliases.iter().enumerate() {
@@ -906,26 +938,48 @@ fn kind_of(inner: &ItemEnum) -> Option<SymbolKind> {
         ItemEnum::Function(_) => SymbolKind::Function,
         ItemEnum::Trait(_) | ItemEnum::TraitAlias(_) => SymbolKind::Interface,
         ItemEnum::TypeAlias(_) => SymbolKind::TypeAlias,
-        ItemEnum::Constant { .. } | ItemEnum::Static(_) => SymbolKind::Constant,
+        ItemEnum::Constant {
+            type_: _,
+            const_: _,
+        }
+        | ItemEnum::Static(_) => SymbolKind::Constant,
         ItemEnum::Macro(_) | ItemEnum::ProcMacro(_) => SymbolKind::Macro,
-        ItemEnum::ExternCrate { .. }
+        ItemEnum::ExternCrate { name: _, rename: _ }
         | ItemEnum::Use(_)
         | ItemEnum::StructField(_)
         | ItemEnum::Variant(_)
         | ItemEnum::Impl(_)
         | ItemEnum::Primitive(_)
-        | ItemEnum::AssocConst { .. }
-        | ItemEnum::AssocType { .. } => return None,
+        | ItemEnum::AssocConst {
+            type_: _,
+            value: _,
+            default_unstable: _,
+        }
+        | ItemEnum::AssocType {
+            generics: _,
+            bounds: _,
+            type_: _,
+            default_unstable: _,
+        } => return None,
     })
 }
 
 fn member_kind(inner: &ItemEnum) -> Option<SymbolKind> {
     Some(match inner {
         ItemEnum::Function(_) => SymbolKind::Method,
-        ItemEnum::AssocConst { .. } => SymbolKind::Constant,
-        ItemEnum::AssocType { .. } => SymbolKind::TypeAlias,
+        ItemEnum::AssocConst {
+            type_: _,
+            value: _,
+            default_unstable: _,
+        } => SymbolKind::Constant,
+        ItemEnum::AssocType {
+            generics: _,
+            bounds: _,
+            type_: _,
+            default_unstable: _,
+        } => SymbolKind::TypeAlias,
         ItemEnum::Module(_)
-        | ItemEnum::ExternCrate { .. }
+        | ItemEnum::ExternCrate { name: _, rename: _ }
         | ItemEnum::Use(_)
         | ItemEnum::Union(_)
         | ItemEnum::Struct(_)
@@ -936,7 +990,10 @@ fn member_kind(inner: &ItemEnum) -> Option<SymbolKind> {
         | ItemEnum::TraitAlias(_)
         | ItemEnum::Impl(_)
         | ItemEnum::TypeAlias(_)
-        | ItemEnum::Constant { .. }
+        | ItemEnum::Constant {
+            type_: _,
+            const_: _,
+        }
         | ItemEnum::Static(_)
         | ItemEnum::ExternType
         | ItemEnum::Macro(_)
@@ -954,7 +1011,10 @@ fn item_namespace(inner: &ItemEnum) -> (u8, &'static str) {
         ItemEnum::Trait(_) | ItemEnum::TraitAlias(_) => (0, "trait"),
         ItemEnum::TypeAlias(_) | ItemEnum::ExternType => (0, "type"),
         ItemEnum::Function(_) => (1, "fn"),
-        ItemEnum::Constant { .. } => (1, "const"),
+        ItemEnum::Constant {
+            type_: _,
+            const_: _,
+        } => (1, "const"),
         ItemEnum::Static(_) => (1, "static"),
         ItemEnum::Macro(_) => (2, "macro"),
         ItemEnum::ProcMacro(proc_macro) => match proc_macro.kind {
@@ -962,14 +1022,23 @@ fn item_namespace(inner: &ItemEnum) -> (u8, &'static str) {
             MacroKind::Attr => (2, "attr"),
             MacroKind::Derive => (2, "derive"),
         },
-        ItemEnum::ExternCrate { .. }
+        ItemEnum::ExternCrate { name: _, rename: _ }
         | ItemEnum::Use(_)
         | ItemEnum::StructField(_)
         | ItemEnum::Variant(_)
         | ItemEnum::Impl(_)
         | ItemEnum::Primitive(_)
-        | ItemEnum::AssocConst { .. }
-        | ItemEnum::AssocType { .. } => (3, "item"),
+        | ItemEnum::AssocConst {
+            type_: _,
+            value: _,
+            default_unstable: _,
+        }
+        | ItemEnum::AssocType {
+            generics: _,
+            bounds: _,
+            type_: _,
+            default_unstable: _,
+        } => (3, "item"),
     }
 }
 
@@ -1061,7 +1130,10 @@ pub fn signature(item: &Item, name: &str) -> String {
                 StructKind::Tuple(fields) => {
                     format!("{head}({}){clause};", tuple_fields(item_fields(fields)))
                 }
-                StructKind::Plain { .. } => format!("{head}{clause} {{ .. }}"),
+                StructKind::Plain {
+                    fields: _,
+                    has_stripped_fields: _,
+                } => format!("{head}{clause} {{ .. }}"),
             }
         }
         ItemEnum::Union(data) => format!(
@@ -1078,7 +1150,10 @@ pub fn signature(item: &Item, name: &str) -> String {
             let body = match &variant.kind {
                 VariantKind::Plain => String::new(),
                 VariantKind::Tuple(fields) => format!("({})", tuple_fields(item_fields(fields))),
-                VariantKind::Struct { .. } => " { .. }".to_owned(),
+                VariantKind::Struct {
+                    fields: _,
+                    has_stripped_fields: _,
+                } => " { .. }".to_owned(),
             };
             let discriminant = variant
                 .discriminant
@@ -1117,7 +1192,11 @@ pub fn signature(item: &Item, name: &str) -> String {
             MacroKind::Derive => format!("#[proc_macro_derive({name})]"),
         },
         ItemEnum::ExternType => format!("{vis}type {name};"),
-        ItemEnum::AssocConst { type_, value, .. } => match value {
+        ItemEnum::AssocConst {
+            type_,
+            value,
+            default_unstable: _,
+        } => match value {
             Some(value) => format!("{vis}const {name}: {} = {value};", ty(type_)),
             None => format!("{vis}const {name}: {};", ty(type_)),
         },
@@ -1125,9 +1204,9 @@ pub fn signature(item: &Item, name: &str) -> String {
             generics,
             bounds: list,
             type_,
-            ..
+            default_unstable: _,
         } => assoc_type_signature(vis, name, generics, list, type_.as_ref()),
-        ItemEnum::ExternCrate { .. }
+        ItemEnum::ExternCrate { name: _, rename: _ }
         | ItemEnum::Use(_)
         | ItemEnum::Impl(_)
         | ItemEnum::Primitive(_) => name.to_owned(),
@@ -1261,13 +1340,28 @@ fn input(name: &str, type_: &Type) -> String {
             | Type::FunctionPointer(_)
             | Type::Tuple(_)
             | Type::Slice(_)
-            | Type::Array { .. }
-            | Type::Pat { .. }
+            | Type::Array { type_: _, len: _ }
+            | Type::Pat {
+                type_: _,
+                __pat_unstable_do_not_use: _,
+            }
             | Type::ImplTrait(_)
             | Type::Infer
-            | Type::RawPointer { .. }
-            | Type::BorrowedRef { .. }
-            | Type::QualifiedPath { .. } => {}
+            | Type::RawPointer {
+                is_mutable: _,
+                type_: _,
+            }
+            | Type::BorrowedRef {
+                lifetime: _,
+                is_mutable: _,
+                type_: _,
+            }
+            | Type::QualifiedPath {
+                name: _,
+                args: _,
+                self_type: _,
+                trait_: _,
+            } => {}
         }
     }
     format!("{name}: {}", ty(type_))
@@ -1281,7 +1375,8 @@ fn params(list: &[GenericParamDef]) -> String {
                 param.kind,
                 GenericParamDefKind::Type {
                     is_synthetic: true,
-                    ..
+                    bounds: _,
+                    default: _
                 }
             )
         })
@@ -1303,7 +1398,7 @@ fn param(param: &GenericParamDef) -> String {
         GenericParamDefKind::Type {
             bounds: list,
             default,
-            ..
+            is_synthetic: _,
         } => {
             let mut text = param.name.clone();
             if !list.is_empty() {
@@ -1493,7 +1588,10 @@ pub fn ty(type_: &Type) -> String {
         },
         Type::Slice(inner) => format!("[{}]", ty(inner)),
         Type::Array { type_, len } => format!("[{}; {len}]", ty(type_)),
-        Type::Pat { type_, .. } => ty(type_),
+        Type::Pat {
+            type_,
+            __pat_unstable_do_not_use: _,
+        } => ty(type_),
         Type::ImplTrait(list) => format!("impl {}", bounds(list)),
         Type::Infer => "_".to_owned(),
         Type::RawPointer { is_mutable, type_ } => {

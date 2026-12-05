@@ -146,7 +146,10 @@ pub fn elf_machine_name(raw: u16) -> String {
     }
 }
 
-fn elf_producers<H: FileHeader<Endian = object::Endianness>>(bytes: &[u8]) -> Vec<String> {
+fn elf_producers<H>(bytes: &[u8]) -> Vec<String>
+where
+    H: FileHeader<Endian = object::Endianness>,
+{
     let comment = || {
         let file = ElfFile::<H>::parse(bytes).ok()?;
         file.section_by_name(".comment")?.data().ok()
@@ -206,7 +209,10 @@ pub fn inspect(bytes: &[u8]) -> Result<Vec<Image>, Error> {
     }
 }
 
-fn inspect_elf<H: FileHeader<Endian = object::Endianness>>(bytes: &[u8]) -> Result<Image, Error> {
+fn inspect_elf<H>(bytes: &[u8]) -> Result<Image, Error>
+where
+    H: FileHeader<Endian = object::Endianness>,
+{
     let header = H::parse(bytes).map_err(|error| fail("bad ELF header", error))?;
     let endian = header
         .endian()
@@ -295,7 +301,10 @@ fn inspect_elf<H: FileHeader<Endian = object::Endianness>>(bytes: &[u8]) -> Resu
     })
 }
 
-fn inspect_fat<A: FatArch>(bytes: &[u8]) -> Result<Vec<Image>, Error> {
+fn inspect_fat<A>(bytes: &[u8]) -> Result<Vec<Image>, Error>
+where
+    A: FatArch,
+{
     let fat =
         MachOFatFile::<A>::parse(bytes).map_err(|error| fail("bad Mach-O fat header", error))?;
     let mut images = Vec::new();
@@ -319,7 +328,10 @@ fn inspect_fat<A: FatArch>(bytes: &[u8]) -> Result<Vec<Image>, Error> {
     Ok(images)
 }
 
-fn inspect_macho<H: MachHeader<Endian = object::Endianness>>(bytes: &[u8]) -> Result<Image, Error> {
+fn inspect_macho<H>(bytes: &[u8]) -> Result<Image, Error>
+where
+    H: MachHeader<Endian = object::Endianness>,
+{
     let header = H::parse(bytes, 0).map_err(|error| fail("bad Mach-O header", error))?;
     let endian = header
         .endian()
@@ -373,7 +385,10 @@ fn inspect_macho<H: MachHeader<Endian = object::Endianness>>(bytes: &[u8]) -> Re
     })
 }
 
-fn inspect_pe<Pe: ImageNtHeaders>(bytes: &[u8]) -> Result<Image, Error> {
+fn inspect_pe<Pe>(bytes: &[u8]) -> Result<Image, Error>
+where
+    Pe: ImageNtHeaders,
+{
     let file = PeFile::<Pe>::parse(bytes).map_err(|error| fail("bad PE image", error))?;
     let headers = file.nt_headers();
     let mut needed = Vec::new();
@@ -494,9 +509,10 @@ pub fn machines(bytes: &[u8]) -> Result<Vec<String>, Error> {
     }
 }
 
-fn macho_header_machine<H: MachHeader<Endian = object::Endianness>>(
-    bytes: &[u8],
-) -> Result<String, Error> {
+fn macho_header_machine<H>(bytes: &[u8]) -> Result<String, Error>
+where
+    H: MachHeader<Endian = object::Endianness>,
+{
     let header = H::parse(bytes, 0).map_err(|error| fail("bad Mach-O header", error))?;
     let endian = header
         .endian()

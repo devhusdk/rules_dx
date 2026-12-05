@@ -79,7 +79,7 @@ impl Pressure for Fixed {
 }
 
 #[derive(Debug)]
-struct Switch(atomic::AtomicBool);
+struct Switch(AtomicBool);
 
 impl Pressure for Switch {
     fn high(&self) -> Option<bool> {
@@ -313,7 +313,7 @@ fn another_pass<T>(dir: &Path, waiter: &thread::JoinHandle<T>) {
         || {
             let latest = tickets(dir)
                 .iter()
-                .filter_map(|&(_, ref path)| path.metadata().ok()?.modified().ok())
+                .filter_map(|(_, path)| path.metadata().ok()?.modified().ok())
                 .max();
             if let Some(latest) = latest.filter(|latest| *latest > seen) {
                 seen = latest;
@@ -625,8 +625,8 @@ fn a_normal_wait_reports_the_held_reason() {
     let scratch = dx_test_scratch::scratch("dx-slots-base-held-").unwrap();
     let dir = scratch.path().join("slots");
     let fill = try_take(&dir, 1, "fill").expect("try").expect("fill");
-    let gate = Gate::new(dir.clone(), 1, "gate".to_owned(), true)
-        .with_pressure(Arc::new(Fixed(Some(false))));
+    let gate =
+        Gate::new(dir, 1, "gate".to_owned(), true).with_pressure(Arc::new(Fixed(Some(false))));
     let (waiter, rx) = spawn_take(gate);
     announced(&rx);
     drop(fill);
@@ -721,9 +721,9 @@ fn share_splits_the_host_over_held_slots() {
 #[cfg(unix)]
 #[test]
 fn a_child_forked_while_a_slot_is_held_keeps_it_until_exec() {
-    use std::io::{Read, Write};
+    use std::io::{Read as _, Write as _};
     use std::os::unix::net::UnixStream;
-    use std::os::unix::process::CommandExt;
+    use std::os::unix::process::CommandExt as _;
     let _spawning = dx_testing::spawning();
     let scratch = dx_test_scratch::scratch("dx-slots-fork-").unwrap();
     let dir = scratch.path().join("slots");
@@ -960,7 +960,7 @@ fn rules_dx_reserve_ignores_the_environment() {
 
 #[test]
 fn auto_gate_reserve_is_the_shared_reserve_range() {
-    for gib in [4_u64, 8, 12, 16, 24, 64] {
+    for gib in [4u64, 8, 12, 16, 24, 64] {
         let memory = gib << 30;
         let reserved = u64::from(u16::try_from(DEFAULT_NESTED_BAZEL_SLOTS).expect("slots fit u16"))
             * BYTES_PER_NESTED_BAZEL;
@@ -974,7 +974,7 @@ fn auto_gate_reserve_is_the_shared_reserve_range() {
 fn a_consumer_gate_leaves_the_held_reserve_alone() {
     let scratch = dx_test_scratch::scratch("dx-slots-reserve-held-").unwrap();
     let dir = scratch.path().join("dx").join("slots");
-    let memory = 16_u64 << 30;
+    let memory = 16u64 << 30;
     let reserve = slot_pool::reserve_range(memory, DEFAULT_NESTED_BAZEL_SLOTS);
     let held = slot_pool::hold_reserve(&dir, reserve.clone());
     assert!(held.busy.is_empty(), "{:?}", held.busy);
@@ -1186,7 +1186,7 @@ fn slot_runner_passes_the_share_to_children() {
     let dir = scratch.path().join("slots");
     let mut slot = try_take(&dir, 1, "env").expect("try").expect("free");
     slot.sizing = Some(Arc::new(ShareSizing {
-        dir: dir.clone(),
+        dir: dir,
         indices: vec![0],
         own: 0,
         resources: Resources {
@@ -1244,7 +1244,7 @@ fn a_gate_ignores_slot_env_set_after_it_was_built() {
 fn counting(
     message: Option<&'static str>,
 ) -> (
-    Arc<atomic::AtomicUsize>,
+    Arc<AtomicUsize>,
     impl Fn() -> Option<String> + Send + Sync + 'static,
 ) {
     let calls = Arc::new(AtomicUsize::new(0));
@@ -1471,7 +1471,7 @@ fn a_second_taker_waits_until_the_first_drops() {
     let first = acquire(&dir, 1, "tree-a", &mut |_| {}).expect("first");
     assert_eq!(first.index, 0);
     let mut seen = Vec::new();
-    let second_dir = dir.clone();
+    let second_dir = dir;
     let (sender, receiver) = mpsc::channel();
     let waiter = thread::spawn(move || {
         let mut holders = Vec::new();
@@ -1533,7 +1533,7 @@ fn waiters_get_slots_in_arrival_order() {
             "first, 2 ahead in line".to_owned(),
         ]
     );
-    assert!(tickets(&dir).is_empty());
+    assert_eq!(tickets(&dir), [] as [(u64, std::path::PathBuf); 0]);
 }
 
 #[test]
@@ -1571,7 +1571,7 @@ fn an_unlocked_ticket_does_not_block_and_is_swept() {
     let slot = acquire(&dir, 1, "a", &mut |_| panic!("must not wait")).expect("slot");
     assert_eq!(slot.index, 0);
     assert!(!dead.exists());
-    assert!(tickets(&dir).is_empty());
+    assert_eq!(tickets(&dir), [] as [(u64, std::path::PathBuf); 0]);
 }
 
 #[test]
@@ -1597,7 +1597,7 @@ fn a_dropped_ticket_leaves_no_file() {
     let scratch = dx_test_scratch::scratch("dx-slots-drop-").unwrap();
     let dir = scratch.path().join("slots");
     drop(enqueue(&dir, "").expect("ticket"));
-    assert!(tickets(&dir).is_empty());
+    assert_eq!(tickets(&dir), [] as [(u64, std::path::PathBuf); 0]);
 }
 
 #[test]
@@ -1626,7 +1626,7 @@ fn a_broken_queue_still_gates() {
     assert!(enqueue(&dir, "").err().is_some());
     let held = acquire(&dir, 1, "a", &mut |_| panic!("must not wait")).expect("held");
     let (sender, receiver) = mpsc::channel();
-    let waiter_dir = dir.clone();
+    let waiter_dir = dir;
     let waiter = thread::spawn(move || {
         acquire(&waiter_dir, 1, "b", &mut |holder| {
             sender.send(holder.to_owned()).expect("send");
@@ -1858,7 +1858,7 @@ fn a_count_gate_waits_on_the_take_past_n() {
     let scratch = dx_test_scratch::scratch("dx-slots-count-wait-").unwrap();
     let dir = scratch.path().join("slots");
     let size = sizing(count(2), 64 << 30, 0).expect("sizing");
-    let gate = Gate::new(dir.clone(), size.count, "fill".to_owned(), false)
+    let gate = Gate::new(dir, size.count, "fill".to_owned(), false)
         .reserving(size.pool)
         .extra(size.extras, false);
     let (first, _, _) = take_gate(&gate);
@@ -1898,7 +1898,7 @@ fn a_rules_dx_run_waits_for_a_consumer_on_the_reserve() {
         .expect("consumer");
     assert_eq!(consumer.index, 1);
     drop(fill);
-    let gate = Gate::new(dir.clone(), 1, "r".to_owned(), true).reserving(2);
+    let gate = Gate::new(dir, 1, "r".to_owned(), true).reserving(2);
     let (waiter, rx) = spawn_take(gate);
     announced(&rx);
     drop(consumer);
@@ -2157,7 +2157,7 @@ fn an_unopenable_slot_file_is_skipped() {
 #[cfg(unix)]
 #[test]
 fn read_only_slot_file_still_counts() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let scratch = dx_test_scratch::scratch("dx-slots-readonly-").unwrap();
     let dir = scratch.path().join("slots");
     fs::create_dir_all(&dir).expect("dir");
@@ -2174,7 +2174,7 @@ fn read_only_slot_file_still_counts() {
 #[cfg(unix)]
 #[test]
 fn a_read_only_reserve_slot_still_reserves() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let scratch = dx_test_scratch::scratch("dx-slots-readonly-reserve-").unwrap();
     let dir = scratch.path().join("slots");
     fs::create_dir_all(&dir).expect("dir");
@@ -2409,7 +2409,7 @@ fn a_waiter_polls_while_it_waits() {
     let polls = Arc::new(AtomicUsize::new(0));
     let seen = polls.clone();
     let (polled, poll_seen) = mpsc::channel();
-    let waiter_dir = dir.clone();
+    let waiter_dir = dir;
     let waiter = thread::spawn(move || {
         acquire_with(
             &waiter_dir,
@@ -2531,7 +2531,7 @@ fn a_wait_reaps_once_keeping_holders_waiters_and_itself() {
     let dir = scratch.path().join("slots");
     let holder = take_gate(&Gate::new(dir.clone(), 1, "/w/holder".to_owned(), false)).0;
     let queued = enqueue(&dir, "/w/waiter").expect("queued");
-    let (gate, calls) = recording(Gate::new(dir.clone(), 1, "/w/me".to_owned(), true), 2);
+    let (gate, calls) = recording(Gate::new(dir, 1, "/w/me".to_owned(), true), 2);
     let (waiter, rx) = spawn_take(gate);
     announced(&rx);
     drop(queued);
@@ -2539,7 +2539,7 @@ fn a_wait_reaps_once_keeping_holders_waiters_and_itself() {
     let (_slot, err, events) = waiter.join().expect("join");
     let calls = calls.lock().expect("reaps").clone();
     assert_eq!(calls.len(), 1);
-    let &(ref keep, ref target) = &calls[0];
+    let (keep, target) = &calls[0];
     for workspace in ["/w/me", "/w/holder", "/w/waiter"] {
         assert!(keep.contains(&PathBuf::from(workspace)), "{keep:?}");
     }
@@ -2779,7 +2779,7 @@ fn reap_roots_add_the_rc_root_to_the_defaults() {
     let defaults = vec![PathBuf::from("/c/_bazel_u")];
     let none = StartupPaths::default();
     assert_eq!(reap_roots(&defaults, &none), defaults);
-    let paths = rc::StartupPaths {
+    let paths = StartupPaths {
         output_user_root: Some(PathBuf::from("/r")),
         output_base: None,
     };

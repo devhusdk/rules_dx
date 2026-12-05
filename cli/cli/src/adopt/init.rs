@@ -33,7 +33,7 @@ fn invalid_module_code(
     invocation: &Invocation,
     out: &mut dyn Write,
     err: &mut dyn Write,
-    error: &dx_adopt::AdoptError,
+    error: &AdoptError,
 ) -> i32 {
     let error = from_adopt("", error);
     if error.kind() == ErrorKind::Usage {
@@ -53,7 +53,7 @@ struct Target {
 }
 
 impl Target {
-    fn resolve(invocation: &Invocation, workspace: &Path) -> Result<Self, dx_adopt::AdoptError> {
+    fn resolve(invocation: &Invocation, workspace: &Path) -> Result<Self, AdoptError> {
         let given = invocation.targets.first().map_or("", String::as_str);
         let dir = dx_adopt::validate_init_dir(given)?;
         let module = dx_adopt::init_dir_module(&dir);
@@ -85,7 +85,7 @@ impl Target {
         })
     }
 
-    fn plan(&self) -> Result<Vec<InitFile>, dx_adopt::AdoptError> {
+    fn plan(&self) -> Result<Vec<InitFile>, AdoptError> {
         init_files::plan_for(
             &self.root,
             &self.module,
@@ -149,7 +149,7 @@ fn license_ids(
     Ok(given.difference(&accepted).cloned().collect())
 }
 
-fn write_license_accept(root: &Path, ids: &BTreeSet<String>) -> Result<bool, dx_adopt::AdoptError> {
+fn write_license_accept(root: &Path, ids: &BTreeSet<String>) -> Result<bool, AdoptError> {
     if ids.is_empty() {
         return Ok(false);
     }
@@ -631,7 +631,7 @@ fn check_init(
 
 #[cfg(test)]
 mod tests {
-    use super::super;
+
     use super::{dx_on_path, dx_runner, host_runner, license_ids, next_steps, sync_note};
     use crate::adopt::test_support::{Truncated, env, invocation, run};
     use dx_adopt::licenses;

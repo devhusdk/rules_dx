@@ -4,7 +4,10 @@ use schemars::generate::SchemaSettings;
 use crate::exception::SecurityFile;
 use crate::license_policy::LicensesFile;
 
-fn render<T: JsonSchema>(title: &str) -> String {
+fn render<T>(title: &str) -> String
+where
+    T: JsonSchema,
+{
     let generator = SchemaSettings::draft07().into_generator();
     let mut schema = generator.into_root_schema_for::<T>();
     drop(schema.insert("title".to_owned(), title.into()));

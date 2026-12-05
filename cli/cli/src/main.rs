@@ -131,7 +131,7 @@ impl Write for Captured {
 }
 
 struct BinaryQueryRunner {
-    runner: dx_process::BinaryRunner,
+    runner: BinaryRunner,
 }
 
 impl QueryRunner for BinaryQueryRunner {
@@ -214,13 +214,12 @@ fn run_as_tool() -> Option<i32> {
     use dx_cli::multicall::{Tool, subcommand_for, tool_for};
     let mut args = env::args_os().peekable();
     let argv0 = args.next()?;
-    let tool = match tool_for(&argv0) {
-        Some(tool) => tool,
-        None => {
-            let tool = subcommand_for(args.peek()?)?;
-            args.next();
-            tool
-        }
+    let tool = if let Some(tool) = tool_for(&argv0) {
+        tool
+    } else {
+        let tool = subcommand_for(args.peek()?)?;
+        args.next();
+        tool
     };
     let lossy = |args: Peekable<ArgsOs>| -> Vec<String> {
         args.map(|arg| arg.to_string_lossy().into_owned()).collect()
@@ -347,7 +346,7 @@ fn apply_bazel_sh(invocation: &Invocation) {
     }
 }
 
-fn resolve_workspace(invocation: &Invocation, cwd: &Path) -> Result<std::path::PathBuf, i32> {
+fn resolve_workspace(invocation: &Invocation, cwd: &Path) -> Result<PathBuf, i32> {
     let start = dx_process::workspace_start(cwd);
     let override_dir = invocation
         .workspace
@@ -403,7 +402,7 @@ fn report_reaped(invocation: &Invocation, reaped: &[Reaped], err: &mut dyn Write
         let message = groups::reaped_message(group);
         write_stderr(err, format_args!("dx: {message}\n"));
         if invocation.output == OutputMode::Json {
-            let event = dx_output::notice_value(&dx_output::NoticeEvent {
+            let event = dx_output::notice_value(&NoticeEvent {
                 related_command: Some(invocation.command.name().to_owned()),
                 ..NoticeEvent::warning(CODE_ORPHAN_PROCESS_GROUP_STOPPED, message)
             });
@@ -420,8 +419,7 @@ fn parse_invocation(
 ) -> Result<Invocation, i32> {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     if let Some((kind, bazel_args)) = exec::hook_kind(&args) {
-        let hook_cwd =
-            dx_process::current_directory().unwrap_or_else(|_| std::path::PathBuf::from("."));
+        let hook_cwd = dx_process::current_directory().unwrap_or_else(|_| PathBuf::from("."));
         let stdout = io::stdout();
         let mut out = stdout.lock();
         let code =
@@ -494,7 +492,7 @@ fn init_run(invocation: &Invocation) -> Option<i32> {
     None
 }
 
-fn current_dir_or_fail(invocation: &Invocation) -> Result<std::path::PathBuf, i32> {
+fn current_dir_or_fail(invocation: &Invocation) -> Result<PathBuf, i32> {
     match dx_process::current_directory() {
         Ok(cwd) => Ok(cwd),
         Err(error) => {

@@ -321,7 +321,7 @@ pub(crate) fn plan(
             }
         }
     }
-    Ok(Plan { program, args })
+    Ok(Plan { args, program })
 }
 
 pub(crate) fn child_env(
@@ -330,12 +330,12 @@ pub(crate) fn child_env(
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> io::Result<Vec<(String, String)>> {
     let mut out = descriptor.env.clone();
-    for &(ref name, ref key) in &descriptor.env_dir {
+    for (name, key) in &descriptor.env_dir {
         let file = locate(resolver, key)?;
         let dir = file.parent().unwrap_or(&file);
         out.push((name.clone(), dir.to_string_lossy().into_owned()));
     }
-    for &(ref name, ref value) in &descriptor.env_default {
+    for (name, value) in &descriptor.env_default {
         if env(name).is_none_or(|current| current.is_empty()) {
             out.push((name.clone(), value.clone()));
         }
@@ -374,7 +374,7 @@ pub(crate) fn copy_into(
     copy: &[(String, String)],
     workspace: &Path,
 ) -> io::Result<()> {
-    for &(ref key, ref path) in copy {
+    for (key, path) in copy {
         let source = locate(resolver, key)?;
         let dest = workspace.join(path);
         let describe =
@@ -422,20 +422,14 @@ pub(crate) fn run(exe: &Path, user_args: &[OsString]) -> io::Result<i32> {
     let mut plan = plan(&found, &descriptor, &|name| var_os(name))?;
     plan.args = arguments(&descriptor, mem::take(&mut plan.args), user_args);
     let child = child_env(&found, &descriptor, &|name| var_os(name))?;
-    let status = command(
-        &plan,
-        &descriptor.unset,
-        &child,
-        runfiles_env(&found),
-        &[],
-    )
-    .status()
-    .map_err(|error| {
-        io::Error::new(
-            error.kind(),
-            format!("cannot run {}: {error}", plan.program.display()),
-        )
-    })?;
+    let status = command(&plan, &descriptor.unset, &child, runfiles_env(&found), &[])
+        .status()
+        .map_err(|error| {
+            io::Error::new(
+                error.kind(),
+                format!("cannot run {}: {error}", plan.program.display()),
+            )
+        })?;
     Ok(status.code().unwrap_or(1))
 }
 

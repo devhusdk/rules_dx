@@ -100,7 +100,7 @@ impl InitFile {
     }
 }
 
-fn provider(ci: Ci) -> dx_adopt::CiProvider {
+fn provider(ci: Ci) -> CiProvider {
     match ci {
         Ci::Github => CiProvider::Github,
         Ci::Gitlab => CiProvider::Gitlab,

@@ -118,15 +118,15 @@ pub fn write(root: &Path, rel: &str, text: &str) -> Result<(), String> {
         fs::create_dir_all(parent)
             .map_err(|err| format!("test scratch creates {}: {err}", parent.display()))?;
     }
-    fs::write(&full, text)
-        .map_err(|err| format!("test scratch writes {}: {err}", full.display()))
+    fs::write(&full, text).map_err(|err| format!("test scratch writes {}: {err}", full.display()))
 }
 
 /// Points a git command at a sandbox so it ignores the ambient repository and config.
 #[inline]
 pub fn isolate_git<'cmd>(cmd: &'cmd mut Command, sandbox: &Path) -> &'cmd mut Command {
     let home = sandbox.join(".home");
-    let _env: &mut Command = cmd.env("GIT_CONFIG_NOSYSTEM", "1")
+    let _env: &mut Command = cmd
+        .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", home.join(".gitconfig"))
         .env("HOME", &home)
         .env("XDG_CONFIG_HOME", home.join(".config"))
@@ -179,17 +179,18 @@ pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String>
     let mut cmd = Command::new(git_program());
     let _root: &mut Command = cmd.arg("-C").arg(root);
     let _isolated = isolate_git(&mut cmd, sandbox);
-    let _args: &mut Command = cmd.args([
-        "-c",
-        "user.name=dx",
-        "-c",
-        "user.email=dx@example.com",
-        "-c",
-        "commit.gpgsign=false",
-        "-c",
-        "tag.gpgsign=false",
-    ])
-    .args(args);
+    let _args: &mut Command = cmd
+        .args([
+            "-c",
+            "user.name=dx",
+            "-c",
+            "user.email=dx@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "tag.gpgsign=false",
+        ])
+        .args(args);
     let output = capture::run_captured(&mut cmd, GIT_DEADLINE)
         .map_err(|err| format!("git {args:?} in {}: {err}", root.display()))?;
     if !output.success() {
@@ -236,14 +237,14 @@ pub fn running_as_root() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(windows)]
-    use std::os::windows::fs::symlink_dir;
-    #[cfg(not(windows))]
-    use std::os::unix::fs::symlink;
-    #[cfg(unix)]
-    use std::os::unix::fs::PermissionsExt as _;
     #[cfg(unix)]
     use std::fs::Permissions;
+    #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt as _;
+    #[cfg(not(windows))]
+    use std::os::unix::fs::symlink;
+    #[cfg(windows)]
+    use std::os::windows::fs::symlink_dir;
 
     fn git_in(repo: &Path) -> Command {
         let mut cmd = Command::new(git_program());
@@ -443,7 +444,7 @@ mod tests {
         let dir = scratch("dx-test-scratch-root-").unwrap();
         let locked = dir.path().join("locked");
         fs::write(&locked, "x").unwrap();
-        fs::set_permissions(&locked, Permissions::from_mode(0o000_u32)).unwrap();
+        fs::set_permissions(&locked, Permissions::from_mode(0o000u32)).unwrap();
         assert_eq!(running_as_root(), fs::read(&locked).is_ok());
     }
 

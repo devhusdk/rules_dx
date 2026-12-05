@@ -103,11 +103,11 @@ pub(super) fn add_missing(
         kept: format!("add kept in {manifest}; run `{refresh}` to lock it"),
     };
     let io_next = dep_edit::EditIo {
-        workspace,
-        runner,
-        query_runner,
-        out,
         err,
+        out,
+        query_runner,
+        runner,
+        workspace,
     };
     dep_edit::write_and_refresh(&edit, invocation, io_next, &[(manifest, inserted)], verbose)
 }
@@ -136,9 +136,18 @@ fn plan_insert(request: &AddRequest, workspace: &Path, manifest: &str) -> Result
         ))
     })?;
     request.plan_insert(&text).map_err(|error| match error {
-        declared @ AddError::Declared { .. } => DxError::failure(declared.to_string()),
-        other @ (AddError::UnsupportedSet { .. }
-        | AddError::UnsupportedManifest { .. }
+        declared @ AddError::Declared {
+            selector: _,
+            manifest: _,
+        } => DxError::failure(declared.to_string()),
+        other @ (AddError::UnsupportedSet {
+            selector: _,
+            hint: _,
+        }
+        | AddError::UnsupportedManifest {
+            manifest: _,
+            reason: _,
+        }
         | AddError::Update(_)) => {
             DxError::failure(format!("failed to add {}: {other}", request.selector))
         }

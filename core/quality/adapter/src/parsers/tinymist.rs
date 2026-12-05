@@ -24,13 +24,13 @@ pub fn parse_tinymist(
         return Err(ParseError::shape(TOOL, "unexpected ANSI escape in output"));
     }
     let mut findings: Vec<FileFinding> = Vec::new();
-    let mut lines = 0_usize;
+    let mut lines = 0usize;
     for line in stdout.lines().chain(stderr.lines()) {
         let line = line.trim_end();
         if line.is_empty() {
             continue;
         }
-        lines += 1_usize;
+        lines += 1usize;
         let diagnostic = split_diagnostic(line).ok_or_else(|| {
             ParseError::shape(TOOL, format!("line outside the short format: {line}"))
         })?;
@@ -137,7 +137,7 @@ mod tests {
         let out = parse_tinymist(
             b"",
             b"C:\\s\\a.typ:1:2: error: bad: thing\n",
-            Some(1_i32),
+            Some(1i32),
             &files,
         )
         .expect("parsed");

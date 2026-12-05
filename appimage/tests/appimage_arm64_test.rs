@@ -1,4 +1,4 @@
-//! Checks the aarch64 AppImage layout and identity.
+//! Checks the aarch64 `AppImage` layout and identity.
 
 #[cfg(test)]
 mod tests {

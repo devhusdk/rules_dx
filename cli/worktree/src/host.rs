@@ -401,8 +401,11 @@ fn du_bytes(path: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<u64> {
         timeout: Duration::from_secs(3600),
         descendants: Descendants::Owned,
     };
-    let ChildOutcome::Finished { stdout, .. } =
-        run_within_until(&spec, CleanupBudget::STANDARD, stop).ok()?
+    let ChildOutcome::Finished {
+        stdout,
+        exit: _,
+        stderr: _,
+    } = run_within_until(&spec, CleanupBudget::STANDARD, stop).ok()?
     else {
         return None;
     };
@@ -601,7 +604,7 @@ impl Host for SystemHost {
         let spec = shutdown_spec(&bazel, dx_process::current().startup_opts(), workspace);
         run_within_until(&spec, CleanupBudget::STANDARD, &dx_process::interrupted)
             .is_ok_and(|outcome| {
-                matches!(outcome, ChildOutcome::Finished { exit, .. } if exit.code() == Some(0))
+                matches!(outcome, ChildOutcome::Finished { exit, stderr: _, stdout: _ } if exit.code() == Some(0))
             })
     }
 
@@ -1067,10 +1070,7 @@ mod tests {
         let root = scratch.path().join("root");
         fs::create_dir_all(root.join("cache").join("repos").join("v1").join("contents"))
             .expect("contents");
-        assert_eq!(
-            scan_downloads(&[root], &|| None),
-            [] as [crate::host::Download; 0]
-        );
+        assert_eq!(scan_downloads(&[root], &|| None), [] as [Download; 0]);
     }
 
     #[test]
@@ -1080,10 +1080,7 @@ mod tests {
         let _unused3 = download(&root, "aaa", &[("file", 100)]);
         let _unused4 = download(&root, "bbb", &[("file", 100)]);
         assert_eq!(scan_downloads(slice::from_ref(&root), &|| None).len(), 2);
-        assert_eq!(
-            scan_downloads(&[root], &|| Some(15)),
-            [] as [crate::host::Download; 0]
-        );
+        assert_eq!(scan_downloads(&[root], &|| Some(15)), [] as [Download; 0]);
     }
 
     #[cfg(unix)]

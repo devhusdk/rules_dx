@@ -55,7 +55,7 @@ fn diagnostic_free_unstable_results_fail_every_quality_command() {
         ] {
             let harness = harness_with("unstable-text", vec![], convergence, rounds);
             let (code, out, err) = harness.run(&words);
-            assert_eq!(code, 1_i32, "{words:?} {convergence:?}: {out}{err}");
+            assert_eq!(code, 1i32, "{words:?} {convergence:?}: {out}{err}");
             assert!(
                 err.contains(&format!(
                     "dx: not_converged: {}",
@@ -75,7 +75,7 @@ fn stable_control_succeeds() {
     let harness = harness_with("stable-control", vec![], Convergence::Stable, 1);
     for words in [["lint", "--output=text"], ["format", "--apply"]] {
         let (code, out, err) = harness.run(&words);
-        assert_eq!(code, 0_i32, "{words:?}: {out}{err}");
+        assert_eq!(code, 0i32, "{words:?}: {out}{err}");
         assert!(!err.contains("not_converged"), "{err}");
     }
 }
@@ -85,7 +85,7 @@ fn json_names_the_unstable_producer_and_keeps_the_result_set_complete() {
     for (convergence, rounds) in UNSTABLE {
         let harness = harness_with("unstable-json", vec![], convergence, rounds);
         let (code, out, _) = harness.run(&["lint", "--output=json"]);
-        assert_eq!(code, 1_i32, "{out}");
+        assert_eq!(code, 1i32, "{out}");
         let events = json_events(&out);
         let errors: Vec<&serde_json::Value> = events
             .iter()
@@ -96,7 +96,7 @@ fn json_names_the_unstable_producer_and_keeps_the_result_set_complete() {
         assert_eq!(errors[0]["message"], cause(convergence, rounds).as_str());
         let finished = events.last().expect("finished");
         assert_eq!(finished["event"], "command_finished");
-        assert_eq!(finished["exit_code"], 1_i32);
+        assert_eq!(finished["exit_code"], 1i32);
         assert_eq!(finished["results_complete"], true);
     }
 }
@@ -112,7 +112,7 @@ fn severity_cannot_hide_nonconvergence() {
     );
     let below = harness_with("unstable-below", vec![info], Convergence::Oscillation, 2);
     let (code, out, err) = below.run(&["lint", "--fail-on=error", "--output=text"]);
-    assert_eq!(code, 1_i32, "{out}{err}");
+    assert_eq!(code, 1i32, "{out}{err}");
     assert!(out.contains("minor"), "the finding stays visible: {out}");
     assert!(err.contains("dx: not_converged:"), "{err}");
 }
@@ -131,7 +131,7 @@ fn independent_stable_fixes_still_apply_beside_an_unstable_producer() {
         settle(&unstable, Convergence::Oscillation, 4),
     ));
     let (code, out, err) = harness.run(&["format", "--apply"]);
-    assert_eq!(code, 1_i32, "{out}{err}");
+    assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(source(&harness), b"y = 1\n");
     assert!(out.contains("Applied 1 file(s)."), "{out}");
     assert!(
@@ -147,7 +147,7 @@ fn independent_stable_fixes_still_apply_beside_an_unstable_producer() {
 fn sarif_marks_the_unstable_tool_unsuccessful() {
     let harness = harness_with("unstable-sarif", vec![], Convergence::Oscillation, 3);
     let (code, _, err) = harness.run(&["lint", "--output=text", "--report=sarif=out.sarif"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     let document: serde_json::Value =
         serde_json::from_slice(&fs::read(harness.workspace.join("out.sarif")).expect("sarif"))
             .expect("json");
@@ -195,7 +195,7 @@ fn unstable_apply_sarif_keeps_the_finding_at_its_checked_position() {
         encode_validated(&result).expect("encode"),
     ));
     let (code, out, err) = harness.run(&["lint", "--apply", "--report=sarif=out.sarif"]);
-    assert_eq!(code, 1_i32, "{out}{err}");
+    assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(source(&harness), original);
     let document: serde_json::Value =
         serde_json::from_slice(&fs::read(harness.workspace.join("out.sarif")).expect("sarif"))
@@ -203,6 +203,6 @@ fn unstable_apply_sarif_keeps_the_finding_at_its_checked_position() {
     let results = document["runs"][0]["results"].as_array().expect("results");
     assert_eq!(results.len(), 1, "{document}");
     let region = &results[0]["locations"][0]["physicalLocation"]["region"];
-    assert_eq!(region["startLine"], 2_i32, "{document}");
-    assert_eq!(region["startColumn"], 5_i32, "{document}");
+    assert_eq!(region["startLine"], 2i32, "{document}");
+    assert_eq!(region["startColumn"], 5i32, "{document}");
 }

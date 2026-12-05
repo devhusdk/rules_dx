@@ -121,7 +121,7 @@ mod tests {
                 .env("DX_DOCS_SCOPE", "//...;id")
                 .output()
                 .unwrap();
-        assert_eq!(bad.status.code(), Some(1_i32));
+        assert_eq!(bad.status.code(), Some(1i32));
         assert!(String::from_utf8_lossy(&bad.stderr).starts_with("dx-ci: "));
     }
 }

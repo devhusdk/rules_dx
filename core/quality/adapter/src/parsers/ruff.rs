@@ -180,7 +180,7 @@ pub fn parse_ruff(
             },
         });
     }
-    if findings.is_empty() && code != Some(0_i32) {
+    if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: format!("exit {} with an empty findings array", code_name(code)),
@@ -234,7 +234,7 @@ pub fn parse_ruff_format(
             },
         });
     }
-    if findings.is_empty() && code != Some(0_i32) {
+    if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: format!("exit {} with an empty findings array", code_name(code)),
@@ -255,7 +255,7 @@ mod tests {
     fn ruff_reports_lint_diagnostics() {
         let findings = parse_ruff(
             RUFF_LINT_DIRTY.as_bytes(),
-            Some(1_i32),
+            Some(1i32),
             &["/s/dirty.py"],
             &[],
         )
@@ -278,17 +278,17 @@ mod tests {
         );
         let actual = &findings[0].finding.suggestions;
         assert!(actual.is_empty(), "{actual:?}");
-        let actual = parse_ruff(b"[]", Some(0_i32), &["/s/dirty.py"], &[]).expect("parsed");
+        let actual = parse_ruff(b"[]", Some(0i32), &["/s/dirty.py"], &[]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
         assert!(
-            parse_ruff(b"[]", Some(1_i32), &["/s/dirty.py"], &[])
+            parse_ruff(b"[]", Some(1i32), &["/s/dirty.py"], &[])
                 .err()
                 .is_some()
         );
         assert!(
             parse_ruff(
                 RUFF_LINT_DIRTY.as_bytes(),
-                Some(1_i32),
+                Some(1i32),
                 &["/s/other.py"],
                 &[]
             )
@@ -296,7 +296,7 @@ mod tests {
             .is_some()
         );
         assert!(
-            parse_ruff(b"not json", Some(1_i32), &["/s/dirty.py"], &[])
+            parse_ruff(b"not json", Some(1i32), &["/s/dirty.py"], &[])
                 .err()
                 .is_some()
         );
@@ -306,7 +306,7 @@ mod tests {
     fn ruff_format_accepts_only_unformatted() {
         let findings = parse_ruff_format(
             RUFF_FORMAT_DIRTY.as_bytes(),
-            Some(1_i32),
+            Some(1i32),
             &["/s/dirty.py"],
             &[],
         )
@@ -322,12 +322,12 @@ mod tests {
                 Some(TextPosition { line: 5, column: 7 })
             )
         );
-        let actual = parse_ruff_format(b"[]", Some(0_i32), &["/s/dirty.py"], &[]).expect("parsed");
+        let actual = parse_ruff_format(b"[]", Some(0i32), &["/s/dirty.py"], &[]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
         assert!(
             parse_ruff_format(
                 RUFF_LINT_DIRTY.as_bytes(),
-                Some(1_i32),
+                Some(1i32),
                 &["/s/dirty.py"],
                 &[]
             )
@@ -340,11 +340,11 @@ mod tests {
     fn ruff_grammar_mismatches_are_fail_closed() {
         let warning = RUFF_LINT_DIRTY.replace("\"severity\":\"error\"", "\"severity\":\"warning\"");
         let findings =
-            parse_ruff(warning.as_bytes(), Some(1_i32), &["/s/dirty.py"], &[]).expect("parsed");
+            parse_ruff(warning.as_bytes(), Some(1i32), &["/s/dirty.py"], &[]).expect("parsed");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
         let unknown = RUFF_LINT_DIRTY.replace("\"severity\":\"error\"", "\"severity\":\"info\"");
         assert!(
-            parse_ruff(unknown.as_bytes(), Some(1_i32), &["/s/dirty.py"], &[])
+            parse_ruff(unknown.as_bytes(), Some(1i32), &["/s/dirty.py"], &[])
                 .err()
                 .is_some()
         );
@@ -353,7 +353,7 @@ mod tests {
             "\"location\":{\"column\":8,\"row\":0}",
         );
         assert!(
-            parse_ruff(zero_row.as_bytes(), Some(1_i32), &["/s/dirty.py"], &[])
+            parse_ruff(zero_row.as_bytes(), Some(1i32), &["/s/dirty.py"], &[])
                 .err()
                 .is_some()
         );
@@ -362,17 +362,17 @@ mod tests {
             "\"location\":{\"column\":0,\"row\":1}",
         );
         assert!(
-            parse_ruff(zero_col.as_bytes(), Some(1_i32), &["/s/dirty.py"], &[])
+            parse_ruff(zero_col.as_bytes(), Some(1i32), &["/s/dirty.py"], &[])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_ruff_format(b"not json", Some(1_i32), &["/s/dirty.py"], &[])
+            parse_ruff_format(b"not json", Some(1i32), &["/s/dirty.py"], &[])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_ruff_format(b"[]", Some(1_i32), &["/s/dirty.py"], &[])
+            parse_ruff_format(b"[]", Some(1i32), &["/s/dirty.py"], &[])
                 .err()
                 .is_some()
         );
@@ -441,7 +441,7 @@ mod tests {
     fn ruff_maps_notebook_cells_to_file_positions() {
         let found = parse_ruff(
             NB_LINT.as_bytes(),
-            Some(1_i32),
+            Some(1i32),
             &["/s/nb.ipynb"],
             &[("/s/nb.ipynb", NB)],
         )
@@ -475,7 +475,7 @@ mod tests {
     fn ruff_notebook_diagnostics_fail_closed() {
         let names = ["/s/nb.ipynb"];
         assert!(
-            parse_ruff(NB_LINT.as_bytes(), Some(1_i32), &names, &[])
+            parse_ruff(NB_LINT.as_bytes(), Some(1i32), &names, &[])
                 .err()
                 .is_some()
         );
@@ -483,7 +483,7 @@ mod tests {
         assert!(
             parse_ruff(
                 wrong_cell.as_bytes(),
-                Some(1_i32),
+                Some(1i32),
                 &names,
                 &[("/s/nb.ipynb", NB)]
             )
@@ -493,7 +493,7 @@ mod tests {
         assert!(
             parse_ruff(
                 NB_LINT.as_bytes(),
-                Some(1_i32),
+                Some(1i32),
                 &names,
                 &[("/s/nb.ipynb", "{")]
             )
@@ -504,7 +504,7 @@ mod tests {
         assert!(
             parse_ruff(
                 no_cell.as_bytes(),
-                Some(1_i32),
+                Some(1i32),
                 &names,
                 &[("/s/nb.ipynb", NB)]
             )
@@ -512,7 +512,7 @@ mod tests {
             .is_some()
         );
         let file_level = r#"[{"cell":null,"code":"E902","end_location":{"column":1,"row":1},"filename":"/s/nb.ipynb","location":{"column":1,"row":1},"message":"bad","severity":"error"}]"#;
-        let found = parse_ruff(file_level.as_bytes(), Some(1_i32), &names, &[]).expect("parsed");
+        let found = parse_ruff(file_level.as_bytes(), Some(1i32), &names, &[]).expect("parsed");
         assert_eq!(found[0].finding.message, "bad");
     }
 
@@ -521,7 +521,7 @@ mod tests {
         let format = r#"[{"cell":2,"code":"unformatted","end_location":{"column":10,"row":1},"filename":"/s/nb.ipynb","location":{"column":2,"row":1},"message":"File would be reformatted","severity":"error"}]"#;
         let found = parse_ruff_format(
             format.as_bytes(),
-            Some(1_i32),
+            Some(1i32),
             &["/s/nb.ipynb"],
             &[("/s/nb.ipynb", NB)],
         )

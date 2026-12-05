@@ -67,7 +67,7 @@ pub(crate) fn after_success(invocation: &Invocation, env: Env<'_>) {
             ..env
         },
     );
-    if code == 0_i32 {
+    if code == 0i32 {
         dx_output::write_stderr(
             env.err,
             format_args!("dx: synced .dx/local (codegen changed)\n"),
@@ -120,7 +120,7 @@ mod tests {
     fn synced(name: &str) -> Harness {
         let harness = Harness::new(name);
         let (code, out, err) = harness.run(&["sync"]);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         harness.build_argv.borrow_mut().clear();
         harness
     }
@@ -129,7 +129,7 @@ mod tests {
     fn a_build_with_nothing_changed_makes_one_bazel_call() {
         let harness = synced("auto-sync-same");
         let (code, out, err) = harness.run(&["build"]);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(harness.build_argv.borrow().len(), 1);
         assert!(!err.contains("synced"), "{err}");
     }
@@ -148,7 +148,7 @@ mod tests {
         fs::write(&artifact, "pub fn a() {}\npub fn b() {}\n").expect("rebuild");
 
         let (code, out, err) = harness.run(&["build"]);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         let argv = harness.build_argv.borrow().clone();
         assert_eq!(argv.len(), 2, "{argv:?}");
         assert!(!is_sync(&argv[0]) && is_sync(&argv[1]), "{argv:?}");
@@ -159,7 +159,7 @@ mod tests {
 
         harness.build_argv.borrow_mut().clear();
         let (code_5, _, err_5) = harness.run(&["build"]);
-        assert_eq!(code_5, 0_i32, "{err_5}");
+        assert_eq!(code_5, 0i32, "{err_5}");
         assert_eq!(harness.build_argv.borrow().len(), 1);
     }
 
@@ -168,7 +168,7 @@ mod tests {
         let harness = Harness::new("auto-sync-json");
         drop(commit_clean_pair(&harness, 'a', 'b'));
         let (code, out, err) = harness.run(&["build", "--output=json"]);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(syncs(&harness), 1);
         assert!(err.contains("dx: synced .dx/local"), "{err}");
         let last = out.lines().last().expect("events");
@@ -180,17 +180,17 @@ mod tests {
     fn a_failed_sync_warns_without_failing_the_command() {
         let mut harness = Harness::new("auto-sync-fails");
         drop(commit_clean_pair(&harness, 'a', 'b'));
-        harness.launch_codes = vec![0_i32, 1_i32];
+        harness.launch_codes = vec![0i32, 1i32];
         let (code, out, err) = harness.run(&["build"]);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(syncs(&harness), 1);
         assert_eq!(err.matches("sync_failed").count(), 1, "{err}");
         assert!(err.contains("; next: dx sync"), "{err}");
 
         harness.build_argv.borrow_mut().clear();
-        harness.launch_codes = vec![0_i32];
+        harness.launch_codes = vec![0i32];
         let (code_4, out_2, err_4) = harness.run(&["build"]);
-        assert_eq!(code_4, 0_i32, "{out_2}{err_4}");
+        assert_eq!(code_4, 0i32, "{out_2}{err_4}");
         assert_eq!(harness.build_argv.borrow().len(), 1);
         assert_eq!(err_4.matches("sync_failed").count(), 1, "{err_4}");
     }
@@ -200,15 +200,15 @@ mod tests {
         let harness = Harness::new("auto-sync-ci");
         drop(commit_clean_pair(&harness, 'a', 'b'));
         let (code, _, err) = harness.run_with_ci(&["build"], true);
-        assert_eq!(code, 0_i32, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let (code_3, _, err_3) = harness.run(&["build", "--quiet"]);
-        assert_eq!(code_3, 0_i32, "{err_3}");
+        assert_eq!(code_3, 0i32, "{err_3}");
         drop(harness.run(&["lint"]));
         assert_eq!(syncs(&harness), 0);
 
         let fresh = Harness::new("auto-sync-no-current");
         let (code_2, _, err_2) = fresh.run(&["build"]);
-        assert_eq!(code_2, 0_i32, "{err_2}");
+        assert_eq!(code_2, 0i32, "{err_2}");
         assert_eq!(fresh.build_argv.borrow().len(), 1);
     }
 }

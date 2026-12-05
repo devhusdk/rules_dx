@@ -59,7 +59,7 @@ fn tombi_fake(
         serde_json::json!([{
             "path": file, "level": "error", "code": "syntax/expected-value",
             "message": "expected value",
-            "range": {"start": {"line": 2_u32, "column": 4_u32}, "end": {"line": 2_u32, "column": 5_u32}},
+            "range": {"start": {"line": 2u32, "column": 4u32}, "end": {"line": 2u32, "column": 5u32}},
         }])
     } else {
         serde_json::json!([])

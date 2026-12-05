@@ -63,46 +63,46 @@ mod scope_exclude_tests {
             "schema_version = 1\n[scope]\nexclude = [\"oops\"]\n",
         );
         let (code, _, err) = harness.run(&["build", "--output=text"]);
-        assert_eq!(code, 2_i32, "{err}");
+        assert_eq!(code, 2i32, "{err}");
         assert!(err.contains("invalid dx.toml"), "{err}");
         assert!(harness.build_argv.borrow().is_empty());
     }
 }
 
 use super::{ActionTally, Env, execute};
+pub(crate) use crate::test_support::parsed as invocation;
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::rc::Rc;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use core::cell::{Cell, RefCell};
+use dx_audit::secrets::BASE_CONFIG_PATH;
 use dx_exec_quality_testing as quality;
+pub(crate) use dx_exec_quality_testing::{FailingWrites, LAST_EVENT};
+use dx_os_sys::fd;
+use dx_path::state;
+use dx_plan::args;
 use dx_plan::args::Invocation;
+use dx_plan::args::help;
+use dx_plan::plan;
 use dx_plan::plan::GENERATE_ENV_INTENDED;
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{ChildStatus, Runner};
 use dx_setup::{
     ENVIRONMENTS_DIR_NAME, GENERATED_DIR_NAME, GenerationId, SetupPair, commit_pair, setup_hex,
 };
-use quality_result::proto;
-use quality_result::proto::FileSnapshot;
-use core::cell::{Cell, RefCell};
-use alloc::collections::{BTreeMap, BTreeSet};
-use std::io::{self};
-use std::path::Path;
-use std::path::PathBuf;
-use alloc::rc::Rc;
-#[cfg(unix)]
-use std::time::{Duration, Instant};
-pub(crate) use crate::test_support::parsed as invocation;
+use dx_testing::cli;
 pub(crate) use dx_testing::cli::{
     event, event_kinds, events_of_kind, graph_rule, graph_rule_of_kind, json_events,
 };
-use dx_audit::secrets::BASE_CONFIG_PATH;
-use dx_os_sys::fd;
-use dx_path::state;
-use dx_plan::args;
-use dx_plan::args::help;
-use dx_plan::plan;
-use dx_testing::cli;
+use quality_result::proto;
+use quality_result::proto::FileSnapshot;
+use std::io::{self};
 use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::path::PathBuf;
 use std::process;
-pub(crate) use dx_exec_quality_testing::{FailingWrites, LAST_EVENT};
+#[cfg(unix)]
+use std::time::{Duration, Instant};
 
 pub(crate) const TEST_AUDIT_TODAY: &str = "2026-01-15";
 pub(crate) const RENDERED_E0308: &str =
@@ -181,7 +181,7 @@ pub(crate) struct ScriptQuery {
 impl ScriptQuery {
     pub(crate) fn script_stdout(&self, owners: &str) {
         self.outputs.borrow_mut().push(QueryResult {
-            code: Some(0_i32),
+            code: Some(0i32),
             stdout: owners.as_bytes().to_vec(),
             stderr: Vec::new(),
         });
@@ -229,7 +229,7 @@ impl ScriptQuery {
 
     pub(crate) fn script_images(&self, stdout: &str) {
         self.images_outputs.borrow_mut().push(QueryResult {
-            code: Some(0_i32),
+            code: Some(0i32),
             stdout: stdout.as_bytes().to_vec(),
             stderr: Vec::new(),
         });
@@ -237,7 +237,7 @@ impl ScriptQuery {
 
     pub(crate) fn script_test_support(&self, stdout: &str) {
         self.test_support_outputs.borrow_mut().push(QueryResult {
-            code: Some(0_i32),
+            code: Some(0i32),
             stdout: stdout.as_bytes().to_vec(),
             stderr: Vec::new(),
         });
@@ -245,7 +245,7 @@ impl ScriptQuery {
 
     pub(crate) fn script_info(&self, output: &str) {
         drop(self.info.replace(Some(QueryResult {
-            code: Some(0_i32),
+            code: Some(0i32),
             stdout: output.as_bytes().to_vec(),
             stderr: Vec::new(),
         })));
@@ -635,12 +635,16 @@ impl Harness {
         self.env_with(runner, out, err)
     }
 
-    pub(crate) fn env_with<'input, O: io::Write, E: io::Write>(
+    pub(crate) fn env_with<'input, O, E>(
         &'input self,
         runner: &'input dyn Runner,
         out: &'input mut O,
         err: &'input mut E,
-    ) -> Env<'input> {
+    ) -> Env<'input>
+    where
+        O: io::Write,
+        E: io::Write,
+    {
         self.query.free_disk_bytes.set(self.free_disk_bytes);
         Env {
             workspace: &self.workspace,
@@ -659,21 +663,25 @@ impl Harness {
         }
     }
 
-    pub(crate) fn run_streams<R: Runner, O: io::Write, E: io::Write>(
+    pub(crate) fn run_streams<R, O, E>(
         &self,
         inv: &Invocation,
         runner: &R,
         out: &mut O,
         err: &mut E,
-    ) -> i32 {
+    ) -> i32
+    where
+        R: Runner,
+        O: io::Write,
+        E: io::Write,
+    {
         execute(inv, self.env_with(runner, out, err))
     }
 
-    pub(crate) fn execute_with<R: Runner>(
-        &self,
-        inv: &Invocation,
-        runner: &R,
-    ) -> (i32, String, String) {
+    pub(crate) fn execute_with<R>(&self, inv: &Invocation, runner: &R) -> (i32, String, String)
+    where
+        R: Runner,
+    {
         let mut out = Vec::new();
         let mut err = Vec::new();
         let code = execute(inv, self.env(runner, &mut out, &mut err));
@@ -691,13 +699,17 @@ impl Harness {
         run
     }
 
-    pub(crate) fn probe_streams<O: io::Write, E: io::Write>(
+    pub(crate) fn probe_streams<O, E>(
         &self,
         inv: &Invocation,
         codes: &[Option<i32>],
         out: &mut O,
         err: &mut E,
-    ) -> ProbeRun {
+    ) -> ProbeRun
+    where
+        O: io::Write,
+        E: io::Write,
+    {
         let probe = ArgvProbe {
             codes: codes.to_vec(),
             seen: Rc::new(RefCell::new(Vec::new())),

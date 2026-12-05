@@ -225,7 +225,7 @@ fn code_outside_the_signed_places_is_refused() {
             .message
             .contains("Contents/Resources/stray outside the places this launcher signs")
     );
-    assert_eq!(signs(&fake), [] as [std::vec::Vec<std::string::String>; 0]);
+    assert_eq!(signs(&fake), [] as [Vec<String>; 0]);
 }
 
 #[test]

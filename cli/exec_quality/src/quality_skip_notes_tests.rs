@@ -57,7 +57,10 @@ fn a_foreign_aspect_s_skip_notes_are_left_out() {
         labels: BTreeSet::new(),
     };
     let events = read_output_events(&bep).expect("events");
-    assert!(read_skip_notes(&events, &foreign, dir.path()).is_empty());
+    assert_eq!(
+        read_skip_notes(&events, &foreign, dir.path()),
+        [] as [std::string::String; 0]
+    );
 }
 
 #[test]

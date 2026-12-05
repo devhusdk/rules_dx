@@ -105,7 +105,10 @@ fn execute_checked(
         out,
         err,
         actions,
-        ..
+        ci: _,
+        audit_today: _,
+        proc_root: _,
+        edit_commit_json: _,
     } = env;
     let run_id = run_id(pid, nonce, temp_dir);
     let reports = match plan_report_set(invocation, workspace) {
@@ -137,7 +140,7 @@ fn execute_checked(
         (verb, _) => verb,
     };
     let bep = bep_path(temp_dir, pid, nonce);
-    let Some(bep_text) = bep.to_str().map(ToString::to_string) else {
+    let Some(bep_text) = bep.to_str().map(str::to_owned) else {
         return operational(
             invocation,
             out,
@@ -380,7 +383,7 @@ fn plan_for(
     resolved: &ResolvedScope,
     bazel_options: &[String],
     bep_text: &str,
-) -> Result<BuildPlan, dx_error::DxError> {
+) -> Result<BuildPlan, DxError> {
     let build_mode = if verb == WorkflowVerb::Coverage {
         None
     } else {
@@ -532,7 +535,7 @@ fn start_profile(
     match prepare_trace(workspace, run_id) {
         Ok(path) => {
             bazel_options.push(format!("--profile={path}"));
-            bazel_options.push("--experimental_collect_local_sandbox_action_metrics".to_string());
+            bazel_options.push("--experimental_collect_local_sandbox_action_metrics".to_owned());
             Ok(Some(path))
         }
         Err(error) => Err(report_dx_error(
@@ -617,7 +620,7 @@ fn finish_build(
     code
 }
 
-pub(super) fn prepare_trace(workspace: &Path, run_id: &str) -> Result<String, dx_error::DxError> {
+pub(super) fn prepare_trace(workspace: &Path, run_id: &str) -> Result<String, DxError> {
     let dir = profile_report::dir(workspace);
     fs::create_dir_all(&dir).map_err(|error| {
         DxError::from_io(

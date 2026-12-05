@@ -1,15 +1,15 @@
 use super::test_support::*;
+use core::cell::RefCell;
 use dx_exec_core::common::{PhaseKind, PhaseRun};
 use dx_exec_quality::check_build::SharedChecks;
 use dx_exec_quality::execute_quality_phase;
-use dx_plan::args::{Command, Invocation};
-use dx_testing::cli::json_events;
-use serde_json::Value;
-use core::cell::RefCell;
 use dx_plan::args;
 use dx_plan::args::AffectedHandoff;
+use dx_plan::args::{Command, Invocation};
 use dx_plan::plan;
 use dx_testing::cli;
+use dx_testing::cli::json_events;
+use serde_json::Value;
 use std::fs;
 
 const FORMAT_TARGET: &str = "//a:f";
@@ -32,8 +32,7 @@ fn mixed(name: &str, lint_succeeds: bool) -> (Harness, Vec<(Option<&'static str>
 }
 
 fn umbrella_invocation(harness: &Harness, words: &[&str]) -> Invocation {
-    let parsed = args::parse_with_ci(&cli::strings(words), &|_| None, false)
-        .expect("parse");
+    let parsed = args::parse_with_ci(&cli::strings(words), &|_| None, false).expect("parse");
     args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("workspace")
 }
 
@@ -114,12 +113,20 @@ fn shared_phases_report_what_their_own_builds_report() {
             .collect()
     };
     let format = messages(&runs[1][0].1);
-    assert!(format.iter().any(|message| message == "format finding"), "{format:?}");
     assert!(
-        format.iter().any(|message| message.starts_with("format-tool")),
+        format.iter().any(|message| message == "format finding"),
         "{format:?}"
     );
-    assert!(!format.iter().any(|message| message.contains("lint")), "{format:?}");
+    assert!(
+        format
+            .iter()
+            .any(|message| message.starts_with("format-tool")),
+        "{format:?}"
+    );
+    assert!(
+        !format.iter().any(|message| message.contains("lint")),
+        "{format:?}"
+    );
     assert!(leftover_events(&harness).is_empty());
 }
 
@@ -136,9 +143,9 @@ fn a_lint_failure_in_the_shared_build_leaves_format_and_typecheck_clean() {
     assert_eq!(
         codes,
         [
-            (1_i32, PhaseKind::Findings),
-            (1_i32, PhaseKind::Tool),
-            (0_i32, PhaseKind::Clean)
+            (1i32, PhaseKind::Findings),
+            (1i32, PhaseKind::Tool),
+            (0i32, PhaseKind::Clean)
         ]
     );
     assert!(
@@ -239,9 +246,9 @@ fn a_failure_on_a_target_only_lint_selected_fails_only_lint() {
     assert_eq!(
         codes,
         [
-            (1_i32, PhaseKind::Findings),
-            (1_i32, PhaseKind::Tool),
-            (1_i32, PhaseKind::Findings)
+            (1i32, PhaseKind::Findings),
+            (1i32, PhaseKind::Tool),
+            (1i32, PhaseKind::Findings)
         ]
     );
     let failed_targets = |out: &str| -> Vec<String> {
@@ -263,7 +270,7 @@ fn check_runs_generate_and_one_quality_build_with_every_command_aspect() {
     let harness = umbrella_clean("shared-two-builds");
     harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
     let (code, out, err) = harness.run(&["check", "--output=json"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     let aspects_of = |argv: &[String]| -> Vec<String> {
         argv.iter()
             .find_map(|arg| arg.strip_prefix("--aspects="))
@@ -306,7 +313,7 @@ fn a_lint_failure_fails_only_lint_in_the_umbrella() {
     };
     let inv = umbrella_invocation(&harness, &["check", "--output=json"]);
     let (code, out, err) = harness.execute_with(&inv, &runner);
-    assert_ne!(code, 0_i32, "{out}{err}");
+    assert_ne!(code, 0i32, "{out}{err}");
     assert_eq!(runner.builds.borrow().len(), 1);
     assert_eq!(harness.build_argv.borrow().len(), 1, "generate only");
     let exits: Vec<(String, Value)> = json_events(&out)
@@ -322,10 +329,10 @@ fn a_lint_failure_fails_only_lint_in_the_umbrella() {
     assert_eq!(
         exits,
         [
-            ("generate".to_owned(), Value::from(0_i32)),
-            ("format".to_owned(), Value::from(1_i32)),
-            ("lint".to_owned(), Value::from(1_i32)),
-            ("typecheck".to_owned(), Value::from(0_i32)),
+            ("generate".to_owned(), Value::from(0i32)),
+            ("format".to_owned(), Value::from(1i32)),
+            ("lint".to_owned(), Value::from(1i32)),
+            ("typecheck".to_owned(), Value::from(0i32)),
         ],
         "{out}"
     );

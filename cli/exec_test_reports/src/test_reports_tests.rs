@@ -55,7 +55,7 @@ fn log_tail_drops_partial_first_line_when_capped() {
 
 #[test]
 fn log_tail_cuts_one_oversize_multibyte_line_at_char_boundary() {
-    let tail = account::log_tail("日".repeat(3500).as_bytes()).unwrap();
+    let tail = account::log_tail("\u{65e5}".repeat(3500).as_bytes()).unwrap();
     assert!(!tail.is_empty() && tail.len() <= LOG_TAIL_BYTES);
 }
 
@@ -110,7 +110,7 @@ fn an_exec_path_reads_the_same_on_every_host() {
 fn a_windows_exec_path_keeps_its_forward_slashes() {
     assert_eq!(
         stable_exec_path(Path::new(
-            r"C:/bz/out/execroot/_main/bazel-out/x64_windows-fastbuild/bin/env/shard/test.xml"
+            "C:/bz/out/execroot/_main/bazel-out/x64_windows-fastbuild/bin/env/shard/test.xml"
         )),
         "env/shard/test.xml"
     );
@@ -142,7 +142,7 @@ fn a_testlogs_path_keeps_its_package_and_identity() {
     );
 }
 
-fn evidence(problems: &[&str]) -> super::Evidence {
+fn evidence(problems: &[&str]) -> Evidence {
     let mut evidence = Evidence::default();
     for problem in problems {
         evidence.record((*problem).to_owned());
@@ -230,7 +230,7 @@ fn parse_cases_stamps_run_and_configuration() {
 
 #[test]
 fn coverage_summary_prints_the_total_and_the_worst_files() {
-    let mut account = dx_lcov::CellAccount {
+    let mut account = CellAccount {
         eligible_lines: 20,
         covered_lines: 13,
         ..CellAccount::default()
@@ -327,7 +327,7 @@ fn a_text_report_announcement_returns_the_stdout_code_when_stdout_breaks() {
 
 #[test]
 fn results_document_fails_on_an_outcome_without_a_target() {
-    let outcome = dx_output::TestOutcome {
+    let outcome = TestOutcome {
         outcome: "passed".to_owned(),
         ..TestOutcome::default()
     };
@@ -336,7 +336,7 @@ fn results_document_fails_on_an_outcome_without_a_target() {
 
 #[test]
 fn an_outcome_that_fails_to_build_ends_the_stream_once() {
-    let outcome = dx_output::TestOutcome {
+    let outcome = TestOutcome {
         outcome: "failed".to_owned(),
         ..TestOutcome::default()
     };
@@ -372,8 +372,8 @@ impl dx_bep::ArtifactReader for EmptyReports {
     }
 }
 
-fn coverage_run(statuses: &[(&str, &str)]) -> dx_bep::TestEvents {
-    dx_bep::TestEvents {
+fn coverage_run(statuses: &[(&str, &str)]) -> TestEvents {
+    TestEvents {
         results: statuses
             .iter()
             .map(|(label, status)| dx_bep::TestResultRecord {
@@ -411,7 +411,7 @@ fn passing_tests_with_only_empty_coverage_reports_are_complete() {
     );
     assert_eq!(collected.gap, None);
     assert_eq!(collected.empty_coverage, 2);
-    assert!(collected.lcov_documents.is_empty());
+    assert_eq!(collected.lcov_documents, [] as [std::string::String; 0]);
     let mut err = Vec::new();
     super::announce_empty_coverage(
         OutputMode::Text { quiet: false },
@@ -503,7 +503,7 @@ fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt(
         "{interrupted}"
     );
     let streamed = live.streamed();
-    let failed = dx_output::TestOutcome {
+    let failed = TestOutcome {
         target: "//a:t".to_owned(),
         outcome: "failed".to_owned(),
         run: Some(1),

@@ -6,7 +6,7 @@ use core::fmt;
 use core::fmt::Display;
 use core::fmt::Formatter;
 use core::str;
-use dx_apply::{FileSystem, RealFileSystem};
+use dx_apply::{FileSystem as _, RealFileSystem};
 use dx_bep::ArtifactReader;
 use dx_digest::blake3 as digest;
 use dx_output::{
@@ -439,6 +439,7 @@ pub fn server_died(code: i32) -> bool {
 impl PhaseKind {
     /// Implements from bazel exit.
     #[inline]
+    #[must_use]
     pub fn from_bazel_exit(code: i32, findings: bool) -> Self {
         match code {
             0 => Self::Clean,

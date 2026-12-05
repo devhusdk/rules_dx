@@ -226,7 +226,7 @@ fn kind_of(name: &str, language: &str, at: &str) -> Result<Kind, String> {
     if !allowed.contains(&name) {
         return Err(format!("{at} has kind '{name}', not valid for {language}"));
     }
-    Ok(Kind { kind, callable })
+    Ok(Kind { callable, kind })
 }
 
 fn key_of(qualified: &str, overload: Option<&[String]>, receiver: Option<&str>) -> String {
@@ -279,7 +279,10 @@ fn parse_manifest(text: &str) -> Result<Manifest, String> {
         }
         let parts: Vec<&str> = line.split('\t').collect();
         let &[exec, rel, generated] = parts.as_slice() else {
-            return Err(format!("srcs manifest line {} is malformed", index.saturating_add(1)));
+            return Err(format!(
+                "srcs manifest line {} is malformed",
+                index.saturating_add(1)
+            ));
         };
         drop(map.insert(
             exec.replace('\\', "/"),

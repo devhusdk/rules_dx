@@ -355,7 +355,7 @@ fn every_malformed_document_is_rejected() {
     let good = document(&base());
     let cases = [
         (
-            with(good.clone(), "format", json!(2_u32)).to_string(),
+            with(good.clone(), "format", json!(2u32)).to_string(),
             "format 2 is not supported",
         ),
         (
@@ -408,7 +408,7 @@ fn run_writes_no_shard_on_failure() {
     let out = dir.join("out.ir.pb");
     fs::write(
         &json,
-        with(document(&base()), "format", json!(2_u32)).to_string(),
+        with(document(&base()), "format", json!(2u32)).to_string(),
     )
     .unwrap();
     let options = Options {
@@ -421,7 +421,7 @@ fn run_writes_no_shard_on_failure() {
     fs::write(&json, document(&base()).to_string()).unwrap();
     run(&options).unwrap();
     let shard = documentation_ir::decode_shard(&fs::read(&out).unwrap()).unwrap();
-    assert!(shard.symbols.first().is_some());
+    assert!(!shard.symbols.is_empty());
 }
 
 #[test]

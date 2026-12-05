@@ -155,7 +155,7 @@ fn has_wildcard(pattern: &str) -> bool {
 pub(super) fn wildcard_match(pattern: &str, name: &str) -> bool {
     let pattern_chars: Vec<char> = pattern.to_lowercase().chars().collect();
     let name_chars: Vec<char> = name.to_lowercase().chars().collect();
-    let (mut pattern_at, mut name_at) = (0_usize, 0_usize);
+    let (mut pattern_at, mut name_at) = (0usize, 0usize);
     let mut star: Option<(usize, usize)> = None;
     while name_at < name_chars.len() {
         match pattern_chars.get(pattern_at).copied() {

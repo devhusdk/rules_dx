@@ -154,7 +154,7 @@ fn test_names(listing: &str) -> Vec<&str> {
 
 fn batches<'name>(names: &[&'name str], limit: usize) -> Vec<Vec<&'name str>> {
     let mut out: Vec<Vec<&str>> = Vec::new();
-    let mut size = 0_usize;
+    let mut size = 0usize;
     for name in names {
         let cost = name.len().saturating_add(1);
         match out.last_mut() {

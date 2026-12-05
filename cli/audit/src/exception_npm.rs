@@ -5,12 +5,12 @@ use nodejs_semver::{Range, Version};
 #[must_use]
 /// Npm in scope.
 #[inline]
-pub fn npm_in_scope(scope: &str, version: &str) -> bool {
+pub(crate) fn npm_in_scope(scope: &str, version: &str) -> bool {
     npm_assess(scope, version) == VersionScope::Affected
 }
 
 #[must_use]
-pub(in crate) fn npm_assess(scope: &str, version: &str) -> VersionScope {
+pub(crate) fn npm_assess(scope: &str, version: &str) -> VersionScope {
     let scope_trimmed = scope.trim();
     let version_trimmed = version.trim();
     if scope_trimmed.is_empty() {
@@ -90,7 +90,7 @@ fn npm_branch_assess(branch: &str, locked: &Version) -> VersionScope {
 
 fn npm_bounds<'t>(tokens: &'t [&'t str], hyphen: bool) -> Vec<&'t str> {
     match tokens {
-        &[ref first, _, ref last] if hyphen => vec![*first, *last],
+        [first, _, last] if hyphen => vec![*first, *last],
         _ => tokens.to_vec(),
     }
 }
@@ -98,17 +98,17 @@ fn npm_bounds<'t>(tokens: &'t [&'t str], hyphen: bool) -> Vec<&'t str> {
 fn npm_normalize_branch(branch: &str) -> String {
     let source = branch.replace(',', " ");
     let tokens: Vec<&str> = source.split_whitespace().collect();
-    if let &[ref first, "-", ref last] = tokens.as_slice()
+    if let &[first, "-", last] = tokens.as_slice()
         && npm_is_bare_wildcard(last)
     {
         let bound = if npm_is_bare_wildcard(first) {
-            last
+            &last
         } else {
-            first
+            &first
         };
         return format!(">={bound}");
     }
-    if let &[ref only] = tokens.as_slice()
+    if let [only] = tokens.as_slice()
         && npm_is_bare_wildcard(only)
     {
         return "*".to_owned();

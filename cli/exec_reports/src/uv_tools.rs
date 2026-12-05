@@ -13,8 +13,8 @@ pub fn configured_uv_closure(
 ) -> UvClosure {
     let bazel = QueryBazel {
         query_runner,
-        workspace,
         startup,
+        workspace,
     };
     UvTools::new(runner, &bazel, offline).closure()
 }
@@ -48,7 +48,7 @@ impl<'input> UvTools<'input> {
     }
 
     fn resolve(&self, var: &str, label: &str) -> Resolved {
-        let tool = PinnedTool { var, label };
+        let tool = PinnedTool { label, var };
         match resolve_pinned(self.runner, self.bazel, &tool, self.offline) {
             Ok(path) => (Some(path.to_string_lossy().into_owned()), None),
             Err(PinnedToolError::Invalid) => (None, None),
@@ -90,7 +90,7 @@ impl<'input> UvTools<'input> {
         } else {
             (None, None)
         };
-        be::UvClosure {
+        UvClosure {
             uv,
             python,
             uv_detail,

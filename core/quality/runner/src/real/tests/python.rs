@@ -398,7 +398,7 @@ fn ruff_large_selection_runs_batched() {
 #[test]
 fn ruff_batches_count_the_source_roots_they_add() {
     let mut files = BTreeMap::new();
-    for index in 0_u32..200_u32 {
+    for index in 0u32..200u32 {
         let _prev = files.insert(
             format!("dir_{index:04}_{}/mod.py", "d".repeat(60)),
             "import os \n".to_owned(),

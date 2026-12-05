@@ -1,9 +1,9 @@
+use core::time::Duration;
 use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 use documentation_ir::tool::{FlagError, PathIoError, path_io};
 use dx_ecosystems::Ecosystem;
@@ -73,17 +73,26 @@ impl fmt::Display for DartDocError {
     }
 }
 
-impl std::error::Error for DartDocError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for DartDocError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Io(error) => Some(error),
-            Self::Remove { source, .. } | Self::Cwd(source) | Self::Stage { source, .. } => {
-                Some(source)
-            }
+            Self::Remove { source, path: _ }
+            | Self::Cwd(source)
+            | Self::Stage {
+                source,
+                source_path: _,
+                at: _,
+            } => Some(source),
             Self::Run(error) => Some(error),
-            Self::MalformedRow { .. } | Self::StageClash { .. } | Self::DartDocFailed { .. } => {
-                None
+            Self::MalformedRow { line: _, path: _ }
+            | Self::StageClash {
+                label: _,
+                first: _,
+                path: _,
+                staged: _,
             }
+            | Self::DartDocFailed { output: _ } => None,
         }
     }
 }
@@ -211,7 +220,7 @@ pub fn plan(
         }
     }
     let mut roots = ordered.clone();
-    roots.sort_by_key(|(_, root)| std::cmp::Reverse(root.len()));
+    roots.sort_by_key(|(_, root)| core::cmp::Reverse(root.len()));
     let mut files: Vec<&(String, String)> = srcs.iter().collect();
     files.sort_by(|a, b| a.0.cmp(&b.0));
     let mut links: Vec<(String, String)> = Vec::new();
@@ -307,7 +316,7 @@ fn parent_made(path: &Path) -> Result<PathBuf, DartDocError> {
 }
 
 #[cfg(unix)]
-fn link(target: &Path, at: &Path) -> std::io::Result<()> {
+fn link(target: &Path, at: &Path) -> io::Result<()> {
     std::os::unix::fs::symlink(target, at)
 }
 

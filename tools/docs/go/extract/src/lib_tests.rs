@@ -106,7 +106,7 @@ fn malformed_documents_are_rejected() {
         (
             {
                 let mut doc = full();
-                doc["schema"] = json!(2_u64);
+                doc["schema"] = json!(2u64);
                 doc
             },
             "schema 2 is not supported",
@@ -173,7 +173,7 @@ fn run_reports_an_unreadable_input() {
     };
     let error = run(&options).unwrap_err();
     assert!(
-        matches!(&error, GoExtractError::Read(PathIoError::Read { path, .. }) if *path == missing),
+        matches!(&error, GoExtractError::Read(PathIoError::Read { path, source: _ }) if *path == missing),
         "{error:?}"
     );
     assert!(

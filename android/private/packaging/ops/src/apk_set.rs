@@ -34,21 +34,20 @@ fn rejected(ran: &Captured, spec: &Path, aab: &Path, what: &str) -> Failure {
 }
 
 pub(crate) fn run(args: &[String]) -> Outcome {
-    let &[
-        ref bundletool_arg,
-        ref aab_arg,
-        ref spec_arg,
-        ref keystore_arg,
-        ref apks_arg,
-        ref out_dir_arg,
+    let [
+        bundletool_arg,
+        aab_arg,
+        spec_arg,
+        keystore_arg,
+        apks_arg,
+        out_dir_arg,
     ] = args
     else {
         return Err(usage(
             "usage: apk-set <bundletool> <aab> <device_spec.json> <keystore> <out.apks> <out_dir>",
         ));
     };
-    let [bundletool, aab, spec, keystore, apks, out_dir] =
-        [
+    let [bundletool, aab, spec, keystore, apks, out_dir] = [
         bundletool_arg,
         aab_arg,
         spec_arg,

@@ -96,9 +96,9 @@ pub(crate) fn apply_collected_changes(
         }
     }
     ApplyOutcome {
-        sources,
         applied,
         not_applied,
+        sources,
     }
 }
 

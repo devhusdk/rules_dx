@@ -242,7 +242,7 @@ fn resolve_dart_uri(uri: &str, owned: &BTreeSet<String>) -> Resolved {
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, dx_error::DxError> {
+pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, DxError> {
     let mut lines = text.lines();
     let header: Vec<&str> = lines.next().unwrap_or_default().split(' ').collect();
     let cell = match header.as_slice() {
@@ -356,7 +356,7 @@ fn whole_file_excluded(path: &str, source: &str) -> bool {
         Some(LineComment::ParenStar) => "(*",
         _ => "//",
     };
-    source.lines().zip(1_u32..).all(|(line, number)| {
+    source.lines().zip(1u32..).all(|(line, number)| {
         let text = line.trim();
         text.is_empty() || text.starts_with(marker) || is_ignored(&ignores, number)
     })
@@ -404,7 +404,7 @@ pub fn account(
         .next()
         .copied()
         .unwrap_or(UNKNOWN_CELL)
-        .to_string();
+        .to_owned();
     if manifests.is_empty() {
         result
             .errors

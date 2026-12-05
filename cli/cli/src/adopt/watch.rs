@@ -1,5 +1,5 @@
 use crate::exec::{ActionTally, print_actions};
-use std::cell::RefCell;
+use core::cell::RefCell;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -95,7 +95,7 @@ enum Progress {
 impl Progress {
     fn of(invocation: &Invocation) -> Self {
         if summaries_suppressed(invocation) {
-            return Progress::Silent;
+            return Self::Silent;
         }
         let text = matches!(invocation.output, OutputMode::Text { quiet: _ });
         let report_on_stdout = invocation
@@ -103,17 +103,17 @@ impl Progress {
             .iter()
             .any(|report| report.destination == "-");
         if text && !report_on_stdout {
-            Progress::Stdout
+            Self::Stdout
         } else {
-            Progress::Stderr
+            Self::Stderr
         }
     }
 
     fn say(self, out: &mut dyn Write, err: &mut dyn Write, line: &str) -> Result<(), i32> {
         match self {
-            Progress::Silent => Ok(()),
-            Progress::Stdout => check_stdout_write(writeln!(out, "{line}")),
-            Progress::Stderr => {
+            Self::Silent => Ok(()),
+            Self::Stdout => check_stdout_write(writeln!(out, "{line}")),
+            Self::Stderr => {
                 write_stderr(err, format_args!("{line}\n"));
                 Ok(())
             }
@@ -636,7 +636,7 @@ mod tests {
             argv: &[String],
             _cwd: &Path,
             _env: &[(&str, &str)],
-        ) -> io::Result<dx_process::ChildStatus> {
+        ) -> io::Result<ChildStatus> {
             self.seen.borrow_mut().push(argv.join(" "));
             if let Some(bep) = argv
                 .iter()
@@ -1026,7 +1026,7 @@ mod tests {
                 argv: &[String],
                 _cwd: &Path,
                 _env: &[(&str, &str)],
-            ) -> io::Result<dx_process::ChildStatus> {
+            ) -> io::Result<ChildStatus> {
                 self.seen.borrow_mut().push(argv.join(" "));
                 fs::write(self.workspace.join("trigger.txt"), "edited")?;
                 Ok(ChildStatus::exited(0))
@@ -1499,7 +1499,7 @@ mod tests {
             argv: &[String],
             _cwd: &Path,
             _env: &[(&str, &str)],
-        ) -> io::Result<dx_process::ChildStatus> {
+        ) -> io::Result<ChildStatus> {
             self.events
                 .borrow_mut()
                 .push(format!("exit {}", argv.join(" ")));
@@ -1512,7 +1512,7 @@ mod tests {
             _cwd: &Path,
             _env: &[(&str, &str)],
             withdraw: &dyn Fn() -> bool,
-        ) -> io::Result<Option<dx_process::ChildStatus>> {
+        ) -> io::Result<Option<ChildStatus>> {
             if argv.iter().any(|arg| arg == "build") {
                 self.events
                     .borrow_mut()
@@ -1734,7 +1734,7 @@ mod tests {
             argv: &[String],
             cwd: &Path,
             env: &[(&str, &str)],
-        ) -> io::Result<dx_process::ChildStatus> {
+        ) -> io::Result<ChildStatus> {
             let busy = !test_support::slot_settles_free(&self.dir, 1);
             let marked = env.contains(&(SLOT_ENV_VAR, "1"));
             self.busy.borrow_mut().push((busy, marked));

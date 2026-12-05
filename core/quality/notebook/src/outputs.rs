@@ -71,10 +71,10 @@ pub fn output_findings(text: &str) -> Result<Vec<OutputFinding>, NotebookError> 
             };
             OutputFinding {
                 cell,
-                line,
                 column,
-                rule,
+                line,
                 message,
+                rule,
             }
         })
         .collect())

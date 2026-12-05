@@ -1,7 +1,7 @@
+use super::*;
 use std::fs;
 use std::os::unix::fs as unix_fs;
 use std::path::PathBuf;
-use super::*;
 
 type Spec<'src> = (&'src str, Ecosystem, &'src [&'src str], &'src [&'src str]);
 
@@ -12,12 +12,7 @@ fn strings(words: &[&str]) -> Vec<String> {
 fn try_registry(specs: &[Spec<'_>]) -> Result<Registry, DependencySetsError> {
     let mut sets = Vec::new();
     for spec in specs {
-        sets.push(hub_set(
-            spec.0,
-            spec.1,
-            strings(spec.2),
-            strings(spec.3),
-        )?);
+        sets.push(hub_set(spec.0, spec.1, strings(spec.2), strings(spec.3))?);
     }
     check_conflicts(&sets)?;
     sets.sort_by(|left, right| left.name.cmp(&right.name));
@@ -156,7 +151,7 @@ fn opam_packages_become_opam_sets() {
         set.locks,
         ["ocaml/app/app.opam.locked", "ocaml/app/opam.lock.json"]
     );
-    let _ok_1 = check_opam_layout(&ResolvedSet::of(set)).unwrap();
+    check_opam_layout(&ResolvedSet::of(set)).unwrap();
 }
 
 #[test]
@@ -217,7 +212,7 @@ fn cabal_layout_compares_freeze_and_sidecar_versions() {
         repository: None,
     };
     fs::write(root.join("hs/cabal.lock.json"), sidecar("0.3.21")).expect("sidecar");
-    let _ok_2 = check_cabal_layout(root, &set).unwrap();
+    check_cabal_layout(root, &set).unwrap();
     fs::write(root.join("hs/cabal.lock.json"), sidecar("0.3.20")).expect("sidecar");
     let message = check_cabal_layout(root, &set)
         .expect_err("stale")
@@ -346,11 +341,11 @@ fn luarocks_locks_become_luarocks_sets() {
     assert_eq!(set.ecosystem, Ecosystem::LuaRocks);
     assert_eq!(set.manifests, ["lua/*.rockspec"]);
     assert_eq!(set.locks, ["lua/luarocks.lock.json"]);
-    let _ok_3 = check_backend_settings(Path::new("."), &ResolvedSet::of(set)).unwrap();
+    check_backend_settings(Path::new("."), &ResolvedSet::of(set)).unwrap();
     assert_eq!(Ecosystem::parse("luarocks"), Some(Ecosystem::LuaRocks));
     assert_eq!(Ecosystem::LuaRocks.advisory_family(), None);
     assert_eq!(Ecosystem::LuaRocks.supported_update(), "update");
-    let _ok_4 = validate_package(Ecosystem::LuaRocks, "lua-cjson").unwrap();
+    validate_package(Ecosystem::LuaRocks, "lua-cjson").unwrap();
 }
 
 #[test]
@@ -361,7 +356,7 @@ fn ansible_and_bicep_tags_become_sets() {
     assert_eq!(cols.ecosystem, Ecosystem::Ansible);
     assert_eq!(cols.manifests, ["play/requirements.yml"]);
     assert_eq!(cols.locks, ["play/ansible.lock.json"]);
-    let _ok_5 = check_ansible_layout(&ResolvedSet::of(cols)).unwrap();
+    check_ansible_layout(&ResolvedSet::of(cols)).unwrap();
     let bicep = registry.find("bicep").expect("set");
     assert_eq!(bicep.ecosystem, Ecosystem::Bicep);
     assert_eq!(bicep.manifests, ["infra/*.bicep"]);
@@ -433,7 +428,7 @@ fn julia_layout_needs_both_locks_to_name_the_same_versions() {
         locks: vec!["Manifest.toml".to_owned(), "Manifest.bazel.json".to_owned()],
         repository: None,
     };
-    let _ok_6 = check_julia_layout(&dir, &set).unwrap();
+    check_julia_layout(&dir, &set).unwrap();
     fs::write(
         dir.join("Manifest.bazel.json"),
         "{\"Glob\": {\"version\": \"1.3.0\"}}",
@@ -535,7 +530,10 @@ fn hub_problems_fail_closed() {
     );
     assert!(matches!(
         discovered(&shared, &[]),
-        Err(DependencySetsError::ConflictingOwnership { names: _names, path: _path })
+        Err(DependencySetsError::ConflictingOwnership {
+            names: _names,
+            path: _path
+        })
     ));
     let computed = format!("{NPM_EXT}npm.npm_translate_lock(name = NAME)\n");
     assert!(matches!(
@@ -596,7 +594,7 @@ fn names_and_repositories_must_be_plain() {
         "Crate_index.v2-x",
         Ecosystem::Cargo,
         strings(&["a/Cargo.toml"]),
-        strings(&["a/Cargo.lock"])
+        strings(&["a/Cargo.lock"]),
     )
     .unwrap();
     for bad in [
@@ -607,7 +605,10 @@ fn names_and_repositories_must_be_plain() {
         assert!(
             matches!(
                 hub_set("a", Ecosystem::Uv, strings(&[bad]), strings(&["a/uv.lock"])),
-                Err(DependencySetsError::EscapingPath { name: _name, path: _path })
+                Err(DependencySetsError::EscapingPath {
+                    name: _name,
+                    path: _path
+                })
             ),
             "{bad}"
         );
@@ -668,19 +669,33 @@ fn unknown_selectors_and_scopes_fail_closed() {
     let registry = two_uv();
     assert!(matches!(
         resolve(&registry, &strings(&["cargo"])),
-        Err(DependencySetsError::UnknownSelector { names: _names, selector: _selector })
+        Err(DependencySetsError::UnknownSelector {
+            names: _names,
+            selector: _selector
+        })
     ));
     assert!(matches!(
         resolve(&registry, &strings(&["docs/cli/README.md"])),
-        Err(DependencySetsError::NoOwningSet { names: _names, scope: _scope })
+        Err(DependencySetsError::NoOwningSet {
+            names: _names,
+            scope: _scope
+        })
     ));
     assert!(matches!(
         resolve(&registry, &strings(&["frontend:"])),
-        Err(DependencySetsError::InvalidPackage { package: _package, reason: _reason, set: _set })
+        Err(DependencySetsError::InvalidPackage {
+            package: _package,
+            reason: _reason,
+            set: _set
+        })
     ));
     assert!(matches!(
         resolve(&registry, &strings(&["frontend:bad name"])),
-        Err(DependencySetsError::InvalidPackage { package: _package, reason: _reason, set: _set })
+        Err(DependencySetsError::InvalidPackage {
+            package: _package,
+            reason: _reason,
+            set: _set
+        })
     ));
 }
 
@@ -842,7 +857,10 @@ fn uv_config_files_in_the_set_or_its_parents_are_unsupported() {
     fs::remove_file(workspace.join("apps/frontend/pyproject.toml")).expect("rm");
     assert!(matches!(
         check_backend_settings(&workspace, &frontend),
-        Err(DependencySetsError::Read { detail: _detail, rel: _rel })
+        Err(DependencySetsError::Read {
+            detail: _detail,
+            rel: _rel
+        })
     ));
 }
 
@@ -888,7 +906,11 @@ fn missing_files_fail_closed_with_paths() {
     let frontend = ResolvedSet::of(registry.find("frontend").expect("frontend"));
     assert!(matches!(
         check_files(&workspace, &frontend, true),
-        Err(DependencySetsError::MissingFile { name: _name, path: _path, rel: _rel })
+        Err(DependencySetsError::MissingFile {
+            name: _name,
+            path: _path,
+            rel: _rel
+        })
     ));
 }
 
@@ -915,7 +937,14 @@ mod link_confinement {
     }
 
     fn is_outside(result: &Result<(), DependencySetsError>) -> bool {
-        matches!(result, Err(DependencySetsError::OutsideWorkspace { name: _name, path: _path, rel: _rel }))
+        matches!(
+            result,
+            Err(DependencySetsError::OutsideWorkspace {
+                name: _name,
+                path: _path,
+                rel: _rel
+            })
+        )
     }
 
     #[test]
@@ -1057,7 +1086,7 @@ fn manifests_must_carry_the_ecosystem_file_name() {
         "root",
         Ecosystem::Npm,
         strings(&["package.json"]),
-        strings(&["pnpm-lock.yaml"])
+        strings(&["pnpm-lock.yaml"]),
     )
     .unwrap();
 }
@@ -1098,7 +1127,11 @@ fn npm_packages_allow_one_scope_and_lowercase_names() {
         assert!(
             matches!(
                 resolve(&registry, &[format!("frontend:{package}")]),
-                Err(DependencySetsError::InvalidPackage { package: _package, reason: _reason, set: _set })
+                Err(DependencySetsError::InvalidPackage {
+                    package: _package,
+                    reason: _reason,
+                    set: _set
+                })
             ),
             "{package} must be rejected"
         );
@@ -1129,8 +1162,7 @@ fn npm_sets_need_their_own_pnpm_lock_and_no_parent_pnpm_workspace() {
     for parent in ["apps/pnpm-workspace.yaml", "pnpm-workspace.yaml"] {
         let scratch_3 = npm_workspace(&parent.replace('/', "-"));
         let workspace_3 = scratch_3.path().to_path_buf();
-        fs::write(workspace_3.join(parent), "packages: [\"apps/*\"]\n")
-            .expect("parent workspace");
+        fs::write(workspace_3.join(parent), "packages: [\"apps/*\"]\n").expect("parent workspace");
         assert_eq!(
             check_backend_settings(&workspace_3, &frontend),
             Err(DependencySetsError::UnsupportedNpmLayout {
@@ -1182,7 +1214,11 @@ fn npm_sets_need_their_own_pnpm_lock_and_no_parent_pnpm_workspace() {
         ("apps/web/package-lock.json", NpmBackend::Npm),
     ] {
         other.locks = vec![lock.to_owned()];
-        assert_eq!(check_backend_settings(&workspace_6, &other), Ok(()), "{lock}");
+        assert_eq!(
+            check_backend_settings(&workspace_6, &other),
+            Ok(()),
+            "{lock}"
+        );
         assert_eq!(npm_backend(&other).expect("hub"), Some(backend));
     }
 }
@@ -1207,7 +1243,7 @@ fn pinned() -> Registry {
 #[test]
 fn cpan_module_names_allow_double_colons() {
     for good in ["Moo", "Text::CSV", "Text::CSV_XS"] {
-        let _ok_good = validate_package(Ecosystem::Cpan, good).expect(good);
+        validate_package(Ecosystem::Cpan, good).expect(good);
     }
     for bad in ["Text::", "::CSV", "Text:CSV", "Text::CSV-XS", ""] {
         assert!(validate_package(Ecosystem::Cpan, bad).is_err(), "{bad}");
@@ -1351,7 +1387,11 @@ fn cargo_hub_detail(module: &str, set: &ResolvedSet) -> String {
     let scratch = dx_test_scratch::scratch("dx-dependency-sets-cargo-hub-").unwrap();
     fs::write(scratch.path().join(MODULE_BAZEL), module).expect("module");
     match check_backend_settings(scratch.path(), set) {
-        Err(DependencySetsError::UnsupportedCargoHub { detail, name: _name, repository: _repository }) => detail,
+        Err(DependencySetsError::UnsupportedCargoHub {
+            detail,
+            name: _name,
+            repository: _repository,
+        }) => detail,
         other => panic!("expected UnsupportedCargoHub, got {other:?}"),
     }
 }
@@ -1537,7 +1577,11 @@ fn maven_workspace(module: &str, lock: &str) -> (dx_test_scratch::TempDir, Resol
 
 fn hub_detail(result: Result<(), DependencySetsError>) -> String {
     match result {
-        Err(DependencySetsError::UnsupportedMavenHub { detail, name: _name, repository: _repository }) => detail,
+        Err(DependencySetsError::UnsupportedMavenHub {
+            detail,
+            name: _name,
+            repository: _repository,
+        }) => detail,
         other => panic!("expected UnsupportedMavenHub, got {other:?}"),
     }
 }
@@ -1572,7 +1616,10 @@ fn maven_sets_share_the_root_module_but_own_their_locks() {
                 &["third_party/maven_install.json"],
             ),
         ]),
-        Err(DependencySetsError::ConflictingOwnership { names: _names, path: _path })
+        Err(DependencySetsError::ConflictingOwnership {
+            names: _names,
+            path: _path
+        })
     ));
 }
 
@@ -1735,7 +1782,12 @@ fn nuget_sets_load_with_paket_manifests() {
             strings(&["third_party/dotnet/packages.config"]),
             strings(&NUGET_LOCKS),
         ),
-        Err(DependencySetsError::InvalidManifest { ecosystem: _ecosystem, name: _name, path: _path, want: _want })
+        Err(DependencySetsError::InvalidManifest {
+            ecosystem: _ecosystem,
+            name: _name,
+            path: _path,
+            want: _want
+        })
     ));
     let _ok_8 = resolve(&registry, &["dotnet:Newtonsoft.Json".to_owned()]).unwrap();
     for package in ["a b", "a;b", "a/b"] {
@@ -1778,7 +1830,10 @@ fn go_workspace(
 
 fn go_detail(result: Result<(), DependencySetsError>) -> String {
     match result {
-        Err(DependencySetsError::UnsupportedGoLayout { detail, name: _name }) => detail,
+        Err(DependencySetsError::UnsupportedGoLayout {
+            detail,
+            name: _name,
+        }) => detail,
         other => panic!("expected UnsupportedGoLayout, got {other:?}"),
     }
 }
@@ -1797,12 +1852,21 @@ fn go_sets_load_with_go_mod_manifests() {
     assert!(!Ecosystem::Go.uses_repository());
     assert!(matches!(
         go_set("third_party/go/go.work", &GO_SUM),
-        Err(DependencySetsError::InvalidManifest { ecosystem: _ecosystem, name: _name, path: _path, want: _want })
+        Err(DependencySetsError::InvalidManifest {
+            ecosystem: _ecosystem,
+            name: _name,
+            path: _path,
+            want: _want
+        })
     ));
     let _ok_9 = resolve(&registry, &["go:github.com/google/go-cmp".to_owned()]).unwrap();
     assert!(matches!(
         resolve(&registry, &["go:a b".to_owned()]),
-        Err(DependencySetsError::InvalidPackage { package: _package, reason: _reason, set: _set })
+        Err(DependencySetsError::InvalidPackage {
+            package: _package,
+            reason: _reason,
+            set: _set
+        })
     ));
 }
 
@@ -1817,7 +1881,11 @@ fn go_layout_refuses_what_staging_cannot_reproduce() {
     let (scratch, set) = go_workspace(&["third_party/go/go.work.sum"], GO_MODULE, GO_MOD_TEXT);
     assert!(matches!(
         check_backend_settings(scratch.path(), &set),
-        Err(DependencySetsError::MissingPinnedLock { ecosystem: _ecosystem, name: _name, path: _path })
+        Err(DependencySetsError::MissingPinnedLock {
+            ecosystem: _ecosystem,
+            name: _name,
+            path: _path
+        })
     ));
     let extra: &[&str] = &["third_party/go/go.sum", "third_party/go/go.work.sum"];
     let replaced = format!("{GO_MOD_TEXT}\nreplace example.com/x => ../x\n");

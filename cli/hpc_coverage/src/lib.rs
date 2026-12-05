@@ -23,6 +23,7 @@ mod run_tests;
 
 /// Main.
 #[inline]
+#[must_use]
 pub fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     match run::run(&args, &|name| env::var_os(name)) {

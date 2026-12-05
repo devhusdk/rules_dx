@@ -251,8 +251,8 @@ fn evaluate_file(
     let path = resolver
         .lookup_from(&key, "")
         .map_err(|error| bad(format!("cannot resolve runfile {key}: {error}")))?;
-    let bytes = fs::read(&path)
-        .map_err(|error| bad(format!("cannot read {}: {error}", path.display())))?;
+    let bytes =
+        fs::read(&path).map_err(|error| bad(format!("cannot read {}: {error}", path.display())))?;
     let shown = path.to_string_lossy().into_owned();
     if let Some(kind) = endings {
         match first_bad_line_ending(&bytes, kind == "crlf") {
@@ -364,10 +364,7 @@ pub fn evaluate_files(
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn evaluate_observations(
-    manifest: &serde_json::Value,
-    report: &mut Report,
-) -> Result<()> {
+pub fn evaluate_observations(manifest: &serde_json::Value, report: &mut Report) -> Result<()> {
     let observations = string_list(manifest, "manifest", "observations")?;
     if observations.is_empty() {
         return Ok(());
@@ -425,14 +422,12 @@ fn inherited_tree() -> Option<PathBuf> {
 }
 
 fn env_value(name: &str) -> Result<String> {
-    env::var(name)
-        .map_err(|error| bad(format!("missing environment {name}: {error}")))
-        .and_then(|value| {
-            if value.is_empty() {
-                return Err(bad(format!("missing environment {name}")));
-            }
-            Ok(value)
-        })
+    let value =
+        env::var(name).map_err(|error| bad(format!("missing environment {name}: {error}")))?;
+    if value.is_empty() {
+        return Err(bad(format!("missing environment {name}")));
+    }
+    Ok(value)
 }
 
 /// Run with.
@@ -476,11 +471,7 @@ fn bad(message: impl core::fmt::Display) -> Error {
     Error::new(ErrorKind::InvalidInput, message.to_string())
 }
 
-fn finish(
-    result: &Result<Report>,
-    out: &mut impl Write,
-    err: &mut impl Write,
-) -> Result<i32> {
+fn finish(result: &Result<Report>, out: &mut impl Write, err: &mut impl Write) -> Result<i32> {
     match result {
         Ok(report) => {
             out.write_all(report.text().as_bytes())?;
@@ -495,26 +486,19 @@ fn finish(
 }
 
 fn main() -> ExitCode {
-    match finish(
-        &run(),
-        &mut io::stdout().lock(),
-        &mut io::stderr().lock(),
-    ) {
-        Ok(code) => u8::try_from(code).map_or(
-            ExitCode::FAILURE,
-            ExitCode::from,
-        ),
+    match finish(&run(), &mut io::stdout().lock(), &mut io::stderr().lock()) {
+        Ok(code) => u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from),
         Err(_) => ExitCode::FAILURE,
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use std::fs;
     use std::io::Error;
     use std::io::Result;
     use std::io::Write;
-    use super::*;
 
     fn manifest(checks: serde_json::Value, files: serde_json::Value) -> serde_json::Value {
         let mut manifest = serde_json::json!({

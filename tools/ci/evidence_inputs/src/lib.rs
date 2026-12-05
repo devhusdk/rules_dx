@@ -30,7 +30,8 @@ fn is_pattern(text: &str) -> bool {
         None => (rest, None),
     };
     path.chars().all(name_char)
-        && target.is_none_or(|name| name == "*" || (!name.is_empty() && name.chars().all(name_char)))
+        && target
+            .is_none_or(|name| name == "*" || (!name.is_empty() && name.chars().all(name_char)))
 }
 
 fn is_flag(text: &str) -> bool {
@@ -123,7 +124,10 @@ fn parse_platforms(text: &str) -> Result<Vec<String>, String> {
 /// # Errors
 /// Returns the first input that is missing or malformed.
 #[inline]
-pub fn validate<F: Fn(&str) -> String>(get: F) -> Result<Validated, String> {
+pub fn validate<F>(get: F) -> Result<Validated, String>
+where
+    F: Fn(&str) -> String,
+{
     let scope_text = get("DX_SCOPE");
     let patterns: Vec<&str> = scope_text.split_whitespace().collect();
     if patterns.is_empty() {
@@ -173,12 +177,18 @@ pub fn validate<F: Fn(&str) -> String>(get: F) -> Result<Validated, String> {
     let flags = flag_list.join(" ");
     let relocate_text = get("DX_RELOCATE");
     if !["", "true", "false"].contains(&relocate_text.as_str()) {
-        return Err(format!("relocate must be true or false, got '{relocate_text}'"));
+        return Err(format!(
+            "relocate must be true or false, got '{relocate_text}'"
+        ));
     }
     if relocate_text == "true" && !["test", "build"].contains(&task.as_str()) {
         return Err("relocate supports test and build".to_owned());
     }
-    let relocate = if relocate_text == "true" { "true" } else { "false" };
+    let relocate = if relocate_text == "true" {
+        "true"
+    } else {
+        "false"
+    };
     let platforms_json = json!(platforms).to_string();
     Ok(Validated {
         outputs: vec![

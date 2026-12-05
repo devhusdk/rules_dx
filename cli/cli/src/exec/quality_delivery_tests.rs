@@ -1,7 +1,7 @@
 use super::delivery_sink::{Fault, Sink};
 use super::test_support::*;
-use std::io;
 use std::fs;
+use std::io;
 
 const KINDS: [(io::ErrorKind, i32); 2] = [
     (io::ErrorKind::BrokenPipe, 141),
@@ -77,7 +77,7 @@ fn a_failure_on_the_last_event_never_returns_success() {
     let harness = clean("q-last-count");
     let mut full = Sink::new(Fault::None, 0);
     let (code, _) = run(&harness, &["lint", "--output=json"], &mut full);
-    assert_eq!(code, 0_i32);
+    assert_eq!(code, 0i32);
     let total = full.names().len();
     assert_eq!(
         full.names().last().map(String::as_str),
@@ -146,7 +146,7 @@ fn partial_writes_deliver_every_event_whole() {
     let harness = clean("q-partial");
     let mut sink = Sink::new(Fault::OneByteWrites, 0);
     let (code, _) = run(&harness, &["lint", "--output=json"], &mut sink);
-    assert_eq!(code, 0_i32);
+    assert_eq!(code, 0i32);
     assert_eq!(
         sink.names().first().map(String::as_str),
         Some("command_started")
@@ -207,7 +207,7 @@ fn a_report_file_still_lands_beside_clean_output() {
         &["lint", "--output=json", "--report=sarif=out.sarif"],
         &mut sink,
     );
-    assert_eq!(code, 1_i32);
+    assert_eq!(code, 1i32);
     assert!(harness.workspace.join("out.sarif").exists());
     assert!(sink.names().contains(&"report".to_owned()));
 }
@@ -220,7 +220,7 @@ fn closed_pipe_starts_nothing() {
     let inv = invocation(&["format", "--apply", "--output=json"]);
     let runner = harness.runner();
     let code = harness.run_streams(&inv, &runner, &mut writer, &mut Vec::new());
-    assert_eq!(code, 141_i32);
+    assert_eq!(code, 141i32);
     assert_eq!(launches(&harness), 0);
     assert_eq!(source(&harness), b"x = 1\n");
 }

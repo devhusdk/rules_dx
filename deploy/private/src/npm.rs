@@ -320,7 +320,7 @@ pub(crate) fn npm_verify_pack(
         provenance,
         sha256: expected,
         files,
-        ..
+        tarball: _,
     } = parse_npm_feed(&body)?;
     let actual = dx_digest::sha256_file_hex(tgz_path)?;
     if !dx_digest::verify(&expected, &actual) {
@@ -980,7 +980,10 @@ mod tests {
         )));
         let previous = highest_below(published.iter().map(|pair| pair.0.as_str()), "2.0.0");
         assert_eq!(previous.as_deref(), Some("1.0.0"));
-        assert!(npm_published("not json").is_empty());
+        assert_eq!(
+            npm_published("not json"),
+            [] as [(std::string::String, std::string::String); 0]
+        );
     }
 
     #[test]
@@ -1211,9 +1214,8 @@ mod tests {
             error_inner.to_string().contains("path collision"),
             "{error_inner}"
         );
-        let error_owned =
-            npm_package_paths(&[manifest.clone(), root.join("src"), root.join("src/a.js")])
-                .expect_err("file+dir");
+        let error_owned = npm_package_paths(&[manifest, root.join("src"), root.join("src/a.js")])
+            .expect_err("file+dir");
         assert!(
             error_owned
                 .to_string()
@@ -1336,7 +1338,7 @@ mod tests {
             "pack".into(),
             "--dry-run".into(),
             "--json".into(),
-            pkg.clone().into(),
+            pkg.into(),
         ]);
         assert!(packed.status.success(), "{packed:?}");
         let mut args = npm_publish_args(
@@ -1734,7 +1736,7 @@ mod tests {
         assert_eq!(npm_pack_main(&argv), 0i32);
         assert!(tgz.is_file());
         assert!(feed.is_file());
-        let mut missing_src = argv.clone();
+        let mut missing_src = argv;
         drop(missing_src.pop());
         missing_src.push(
             scratch

@@ -2768,7 +2768,7 @@ fn output_within(command: &mut Command, limit: Duration) -> Result<Run, String> 
             stdout: String::from_utf8_lossy(&stdout).into_owned(),
             stderr: String::from_utf8_lossy(&stderr).into_owned(),
         }),
-        ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. } => Err(format!(
+        ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ } => Err(format!(
             "{command:?} did not finish within {}s and was stopped",
             limit.as_secs()
         )),

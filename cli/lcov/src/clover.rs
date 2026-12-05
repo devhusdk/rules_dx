@@ -68,7 +68,10 @@ fn clover_error(what: &str) -> LcovError {
     }
 }
 
-fn number<T: FromStr>(attrs: &str, key: &str) -> Result<T, LcovError> {
+fn number<T>(attrs: &str, key: &str) -> Result<T, LcovError>
+where
+    T: FromStr,
+{
     attribute(attrs, key)
         .and_then(|value| value.parse().ok())
         .ok_or_else(|| clover_error(&format!("line element without a valid {key}")))

@@ -149,23 +149,23 @@ mod tests {
             (
                 "gzip with key",
                 compress_with_node("gzipSync", "has k3y"),
-                1_i32,
+                1i32,
             ),
-            ("gzip clean", compress_with_node("gzipSync", "clean"), 0_i32),
-            ("corrupt gzip with key", corrupt(&gzip, "has k3y"), 1_i32),
-            ("corrupt gzip clean", corrupt(&gzip, "clean"), 0_i32),
+            ("gzip clean", compress_with_node("gzipSync", "clean"), 0i32),
+            ("corrupt gzip with key", corrupt(&gzip, "has k3y"), 1i32),
+            ("corrupt gzip clean", corrupt(&gzip, "clean"), 0i32),
             (
                 "zstd with key",
                 compress_with_node("zstdCompressSync", "has k3y"),
-                1_i32,
+                1i32,
             ),
             (
                 "zstd clean",
                 compress_with_node("zstdCompressSync", "clean"),
-                0_i32,
+                0i32,
             ),
-            ("cut zstd with key", cut_zstd, 1_i32),
-            ("corrupt zstd clean", corrupt(&zstd, "clean"), 0_i32),
+            ("cut zstd with key", cut_zstd, 1i32),
+            ("corrupt zstd clean", corrupt(&zstd, "clean"), 0i32),
         ];
         for (name, content, status) in cases {
             let dir = dx_test_scratch::scratch("secret-scan-gzip").unwrap();
@@ -201,7 +201,7 @@ mod tests {
                 ("DX_UPLOAD_PATH", upload.to_str().expect("utf-8 path")),
             ];
             for (runner, code, output) in run_scans(dir.path(), &env) {
-                assert_eq!(code, 1_i32, "{runner} {name}: {output}");
+                assert_eq!(code, 1i32, "{runner} {name}: {output}");
                 if let Some(expected) = expected {
                     assert!(output.contains(expected), "{runner} {name}: {output}");
                 }
@@ -286,7 +286,7 @@ mod tests {
             let (code, output, written) = run_helper_node(dir.path(), env);
             assert_eq!(code, status, "{name}: {output}");
             assert_no_secret_printed(name, &output);
-            if status != 0_i32 {
+            if status != 0i32 {
                 assert!(output.contains("::error::"), "{name}: {output}");
             }
             let Some(wanted) = args else {
@@ -335,7 +335,7 @@ mod tests {
                 ),
             ],
         );
-        assert_eq!(code, 0_i32, "{output}");
+        assert_eq!(code, 0i32, "{output}");
         let want = r#"{"headers":{"x-t":["s3cr3t"]}}"#;
         assert_eq!(
             helper_json(Path::new(&helper_path(&written)), &header),

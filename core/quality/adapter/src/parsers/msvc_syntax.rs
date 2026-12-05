@@ -230,7 +230,7 @@ mod tests {
     #[test]
     fn non_utf8_input_is_an_error() {
         assert!(
-            parse_msvc_syntax(&[0xff], Some(1_i32), &[FILE])
+            parse_msvc_syntax(&[0xff], Some(1i32), &[FILE])
                 .err()
                 .is_some()
         );

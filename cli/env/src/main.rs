@@ -101,7 +101,7 @@ fn help(out: &mut impl Write) -> Result<(), DxError> {
 
 // LCOV_EXCL_START - reason: thin shim, issue: 1055
 fn run() -> Result<(), DxError> {
-    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let args: Vec<OsString> = env::args_os().skip(1).collect();
     let (workspace, bin_arg, metadata_arg, lock_timeout) = match plan(&args) {
         Ok(Plan::Help) => return help(&mut io::stdout().lock()),
         Ok(Plan::Install {
@@ -408,7 +408,7 @@ mod tests {
         assert_eq!(text, format!("dx sync: {ABOUT}\n{USAGE}\n"));
         assert_eq!(
             help(&mut FailingWriter).map_err(|failure| failure.exit_code()),
-            Err(1_i32)
+            Err(1i32)
         );
         Write::flush(&mut FailingWriter).expect("flush is a no-op");
     }

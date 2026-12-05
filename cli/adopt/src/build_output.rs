@@ -322,7 +322,7 @@ pub fn scan(root: &Path) -> Result<ScanReport, DxError> {
 }
 
 fn scan_with(root: &Path, configure: &dyn Fn(&mut Command)) -> Result<ScanReport, DxError> {
-    let git = &Git { root, configure };
+    let git = &Git { configure, root };
     let mut report = ScanReport::default();
     let Some(inside) = git.run(&["rev-parse", "--is-inside-work-tree"])? else {
         return Ok(report);
@@ -388,7 +388,7 @@ fn scan_with(root: &Path, configure: &dyn Fn(&mut Command)) -> Result<ScanReport
     let oversized: Vec<String> = found
         .iter()
         .filter(|&&(_, size)| size)
-        .map(|&(ref finding, _)| finding.path.clone())
+        .map(|(finding, _)| finding.path.clone())
         .collect();
     let lfs = if oversized.is_empty() {
         BTreeSet::new()

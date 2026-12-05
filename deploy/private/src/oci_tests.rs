@@ -1081,7 +1081,7 @@ fn oci_archive_image_id_accepts_tagged_and_nested_indexes() {
         tagged.push(descriptor);
     }
     let tagged_index = oci_index_body(&tagged);
-    let nested_body = oci_index_body(&[image.clone(), image.clone()]);
+    let nested_body = oci_index_body(&[image.clone(), image]);
     let nested_blob = oci_blob(&nested_body);
     let nested_index = oci_index_body(&[oci_descriptor(
         "application/vnd.oci.image.index.v1+json",

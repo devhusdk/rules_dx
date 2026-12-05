@@ -86,7 +86,10 @@ impl WorktreeError {
         }
     }
 
-    pub(crate) fn git<S: AsRef<OsStr>>(args: &[S], stderr: &str) -> Self {
+    pub(crate) fn git<S>(args: &[S], stderr: &str) -> Self
+    where
+        S: AsRef<OsStr>,
+    {
         let command = args
             .first()
             .map_or("git".into(), |arg| arg.as_ref().to_string_lossy());

@@ -119,7 +119,7 @@ struct Options {
     package: String,
 }
 
-/// Run the powershell_extract tool with command line arguments and return its exit code.
+/// Run the `powershell_extract` tool with command line arguments and return its exit code.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {

@@ -341,7 +341,7 @@ pub(super) fn require_findings(
     findings: &[FileFinding],
     code: Option<i32>,
 ) -> Result<(), ParseError> {
-    if findings.is_empty() && code != Some(0_i32) {
+    if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::shape(
             tool,
             format!("exit {} with no diagnostics", code_name(code)),
@@ -575,7 +575,7 @@ pub(super) fn rubocop_json(
         .lines()
         .map(|line| super::mix_format::strip_ansi(line).trim().to_owned())
         .collect();
-    if !matches!(code, Some(0_i32 | 1_i32)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         let first = lines
             .iter()
             .find(|line| !line.is_empty())
@@ -618,7 +618,7 @@ pub(super) fn rubocop_json(
             findings.push(rubocop_offense(tool, checked, off)?);
         }
     }
-    if findings.is_empty() && code != Some(0_i32) {
+    if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
             tool,
             detail: format!("exit {} with no diagnostics", code_name(code)),
@@ -663,7 +663,7 @@ pub(super) fn diff_format(
     let text = as_text(tool, bytes)?;
     let paths = diff_paths(text);
     if paths.is_empty() {
-        if code == Some(0_i32) {
+        if code == Some(0i32) {
             return Ok(Vec::new());
         }
         return Err(ParseError::Shape {
@@ -707,7 +707,7 @@ pub(super) fn listed_paths(
         }
     }
     if paths.is_empty() {
-        if code == Some(0_i32) {
+        if code == Some(0i32) {
             return Ok(Vec::new());
         }
         return Err(ParseError::Shape {
@@ -735,7 +735,7 @@ pub(super) fn rewrite_format(
     encoding: ColumnEncoding,
 ) -> Result<Vec<FileFinding>, ParseError> {
     as_text(tool, stdout)?;
-    if code != Some(0_i32) {
+    if code != Some(0i32) {
         return Err(ParseError::Shape {
             tool,
             detail: format!("exit {} (want 0)", code_name(code)),
@@ -755,7 +755,7 @@ pub(super) fn as_text<'input>(
     bytes: &'input [u8],
 ) -> Result<&'input str, ParseError> {
     check_output_size(tool, bytes)?;
-    std::str::from_utf8(bytes).map_err(|err| ParseError::Shape {
+    core::str::from_utf8(bytes).map_err(|err| ParseError::Shape {
         tool,
         detail: err.to_string(),
     })
@@ -819,12 +819,19 @@ mod tests {
         assert!(actual.is_empty(), "{actual:?}");
         assert!(matches!(
             lines("tsc", &[0xff]),
-            Err(ParseError::Shape { tool: "tsc", .. })
+            Err(ParseError::Shape {
+                tool: "tsc",
+                detail: _
+            })
         ));
         let big = vec![b'x'; MAX_OUTPUT_BYTES + 1];
         assert!(matches!(
             lines("tsc", &big),
-            Err(ParseError::TooLarge { tool: "tsc", .. })
+            Err(ParseError::TooLarge {
+                tool: "tsc",
+                bytes: _,
+                limit: _
+            })
         ));
     }
 
@@ -929,7 +936,7 @@ mod tests {
         );
         assert!(matches!(
             located("tsc", "/s/b.rs:1:2: x", &files),
-            Err(ParseError::UnknownFile { path, .. }) if path == "/s/b.rs"
+            Err(ParseError::UnknownFile { path, tool: _ }) if path == "/s/b.rs"
         ));
         assert!(
             located("tsc", "no-colon-here", &files)
@@ -972,7 +979,7 @@ mod tests {
         );
         assert!(matches!(
             located("tsc", r"C:\x\b.sh:1:1: m", &files),
-            Err(ParseError::UnknownFile { path, .. }) if path == r"C:\x\b.sh"
+            Err(ParseError::UnknownFile { path, tool: _ }) if path == r"C:\x\b.sh"
         ));
         assert!(
             located("tsc", "no-colon-here", &files)
@@ -1073,9 +1080,9 @@ mod tests {
 
     #[test]
     fn require_findings_rejects_only_a_silent_non_zero_exit() {
-        assert!(require_findings("tsc", &[], Some(0_i32)).ok().is_some());
+        assert!(require_findings("tsc", &[], Some(0i32)).ok().is_some());
         assert!(require_findings("tsc", &[], None).err().is_some());
-        assert!(require_findings("tsc", &[], Some(1_i32)).err().is_some());
+        assert!(require_findings("tsc", &[], Some(1i32)).err().is_some());
         let one: Vec<FileFinding> = vec![finding(
             "tsc",
             "/s/a.rs",
@@ -1085,9 +1092,9 @@ mod tests {
             TextPosition { line: 1, column: 1 },
             ColumnEncoding::Scalars,
         )];
-        assert!(require_findings("tsc", &one, Some(1_i32)).ok().is_some());
+        assert!(require_findings("tsc", &one, Some(1i32)).ok().is_some());
         assert!(
-            require_findings("tsc", &[], Some(2_i32))
+            require_findings("tsc", &[], Some(2i32))
                 .expect_err("silent exit")
                 .to_string()
                 .contains("exit 2 with no diagnostics")
@@ -1135,13 +1142,16 @@ mod tests {
         let failed = br#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"t"}},"results":[],"invocations":[{"executionSuccessful":false,"toolConfigurationNotifications":[{"level":"error","message":{"text":"missing class"}}]}]}]}"#;
         let files = ["/s/a.java"];
         let results = [
-            crate::parsers::pmd::parse_pmd(failed, Some(0_i32), &files),
-            crate::parsers::spotbugs::parse_spotbugs(failed, Some(0_i32), &files),
-            crate::parsers::roslyn::parse_roslyn(failed, Some(0_i32), &files),
+            crate::parsers::pmd::parse_pmd(failed, Some(0i32), &files),
+            crate::parsers::spotbugs::parse_spotbugs(failed, Some(0i32), &files),
+            crate::parsers::roslyn::parse_roslyn(failed, Some(0i32), &files),
         ];
         for result in results {
             let err = result.expect_err("incomplete");
-            assert!(matches!(err, ParseError::Incomplete { .. }), "{err}");
+            assert!(
+                matches!(err, ParseError::Incomplete { tool: _, detail: _ }),
+                "{err}"
+            );
             assert!(err.to_string().contains("missing class"), "{err}");
         }
     }
@@ -1167,7 +1177,7 @@ mod tests {
             crate::parsers::sarif::parse_sarif(
                 "sarif-test",
                 &big,
-                Some(1_i32),
+                Some(1i32),
                 &["/s/a.java"],
                 ColumnEncoding::Utf16
             )
@@ -1293,11 +1303,11 @@ mod tests {
     #[test]
     fn diff_format_rejects_a_header_naming_a_file_the_run_never_gave() {
         let diff = b"--- a/x.go.orig\n+++ a/x.go\n@@ -1 +1 @@\n-a\n+b\n";
-        let err = super::diff_format("t", diff, Some(0_i32), &["x.go"], super::DiffExit::Zero)
+        let err = super::diff_format("t", diff, Some(0i32), &["x.go"], super::DiffExit::Zero)
             .expect_err("a/x.go was never checked");
-        assert!(matches!(err, ParseError::UnknownFile { path, .. } if path == "a/x.go"));
+        assert!(matches!(err, ParseError::UnknownFile { path, tool: _ } if path == "a/x.go"));
         let findings =
-            super::diff_format("t", diff, Some(0_i32), &["a/x.go"], super::DiffExit::Zero)
+            super::diff_format("t", diff, Some(0i32), &["a/x.go"], super::DiffExit::Zero)
                 .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "a/x.go");
@@ -1316,7 +1326,7 @@ mod tests {
     #[test]
     fn diff_format_reports_each_named_file_once() {
         let diff = b"--- a/x.go.orig\n+++ x.go\n@@ -1 +1 @@\n-a\n+b\n";
-        let findings = super::diff_format("t", diff, Some(0_i32), &["x.go"], super::DiffExit::Zero)
+        let findings = super::diff_format("t", diff, Some(0i32), &["x.go"], super::DiffExit::Zero)
             .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "x.go");
@@ -1327,16 +1337,16 @@ mod tests {
     fn diff_format_holds_each_tool_to_its_own_exit_code() {
         let diff = b"--- a/x.go.orig\n+++ x.go\n@@ -1 +1 @@\n-a\n+b\n";
         for (exit, code, ok) in [
-            (super::DiffExit::Zero, Some(0_i32), true),
-            (super::DiffExit::Zero, Some(1_i32), false),
-            (super::DiffExit::NonZero, Some(1_i32), true),
-            (super::DiffExit::NonZero, Some(0_i32), false),
-            (super::DiffExit::ZeroOrOne, Some(0_i32), true),
-            (super::DiffExit::ZeroOrOne, Some(1_i32), true),
-            (super::DiffExit::ZeroOrOne, Some(3_i32), false),
-            (super::DiffExit::One, Some(1_i32), true),
-            (super::DiffExit::One, Some(0_i32), false),
-            (super::DiffExit::One, Some(2_i32), false),
+            (super::DiffExit::Zero, Some(0i32), true),
+            (super::DiffExit::Zero, Some(1i32), false),
+            (super::DiffExit::NonZero, Some(1i32), true),
+            (super::DiffExit::NonZero, Some(0i32), false),
+            (super::DiffExit::ZeroOrOne, Some(0i32), true),
+            (super::DiffExit::ZeroOrOne, Some(1i32), true),
+            (super::DiffExit::ZeroOrOne, Some(3i32), false),
+            (super::DiffExit::One, Some(1i32), true),
+            (super::DiffExit::One, Some(0i32), false),
+            (super::DiffExit::One, Some(2i32), false),
         ] {
             let name = format!("{exit:?}");
             let got = super::diff_format("t", diff, code, &["x.go"], exit).is_ok();
@@ -1348,7 +1358,7 @@ mod tests {
             super::DiffExit::ZeroOrOne,
             super::DiffExit::One,
         ] {
-            let actual = super::diff_format("t", b"", Some(0_i32), &["x.go"], exit).expect("clean");
+            let actual = super::diff_format("t", b"", Some(0i32), &["x.go"], exit).expect("clean");
             assert!(actual.is_empty(), "{actual:?}");
         }
     }
@@ -1357,7 +1367,7 @@ mod tests {
     fn listed_paths_reports_each_listed_file_once() {
         let listed = b"\n  x.go  \n./x.go\n\nx.go\n";
         let findings =
-            super::listed_paths("t", listed, Some(1_i32), &["x.go"], &[], Spelling::Exact)
+            super::listed_paths("t", listed, Some(1i32), &["x.go"], &[], Spelling::Exact)
                 .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "x.go");
@@ -1367,8 +1377,8 @@ mod tests {
             TextPosition { line: 1, column: 1 }
         );
         assert!(matches!(
-            super::listed_paths("t", b"y.go\n", Some(1_i32), &["x.go"], &[], Spelling::Exact),
-            Err(ParseError::UnknownFile { path, .. }) if path == "y.go"
+            super::listed_paths("t", b"y.go\n", Some(1i32), &["x.go"], &[], Spelling::Exact),
+            Err(ParseError::UnknownFile { path, tool: _ }) if path == "y.go"
         ));
     }
 
@@ -1378,7 +1388,7 @@ mod tests {
         let findings = super::listed_paths(
             "t",
             listed,
-            Some(1_i32),
+            Some(1i32),
             &["x.go"],
             &["HEADER: none"],
             Spelling::Exact,
@@ -1388,7 +1398,7 @@ mod tests {
         let actual = super::listed_paths(
             "t",
             b"HEADER: none\n",
-            Some(0_i32),
+            Some(0i32),
             &["x.go"],
             &["HEADER: none"],
             Spelling::Exact,
@@ -1399,7 +1409,7 @@ mod tests {
 
     #[test]
     fn listed_paths_gates_an_empty_list_on_the_exit_code() {
-        for code in [Some(3_i32), None] {
+        for code in [Some(3i32), None] {
             let err = super::listed_paths("t", b"", code, &["x.go"], &[], Spelling::Exact)
                 .expect_err("a listed tool that named nothing");
             assert_eq!(
@@ -1411,8 +1421,8 @@ mod tests {
             );
         }
         assert!(matches!(
-            super::listed_paths("t", &[0xff], Some(1_i32), &["x.go"], &[], Spelling::Exact),
-            Err(ParseError::Shape { .. })
+            super::listed_paths("t", &[0xff], Some(1i32), &["x.go"], &[], Spelling::Exact),
+            Err(ParseError::Shape { tool: _, detail: _ })
         ));
     }
 
@@ -1423,7 +1433,7 @@ mod tests {
         let findings = super::listed_paths(
             "t",
             b"sub/x.tf\n",
-            Some(3_i32),
+            Some(3i32),
             &files,
             &[],
             Spelling::Below(cwd),
@@ -1431,26 +1441,19 @@ mod tests {
         .expect("parsed");
         assert_eq!(findings[0].file, "/w/sub/x.tf");
         assert!(matches!(
-            super::listed_paths(
-                "t",
-                b"sub/x.tf\n",
-                Some(3_i32),
-                &files,
-                &[],
-                Spelling::Exact
-            ),
-            Err(ParseError::UnknownFile { .. })
+            super::listed_paths("t", b"sub/x.tf\n", Some(3i32), &files, &[], Spelling::Exact),
+            Err(ParseError::UnknownFile { tool: _, path: _ })
         ));
         assert!(matches!(
             super::listed_paths(
                 "t",
                 b"../w/sub/x.tf\n",
-                Some(3_i32),
+                Some(3i32),
                 &files,
                 &[],
                 Spelling::Below(cwd)
             ),
-            Err(ParseError::UnknownFile { .. })
+            Err(ParseError::UnknownFile { tool: _, path: _ })
         ));
     }
 
@@ -1461,9 +1464,9 @@ mod tests {
 
     fn xorshift(state: &mut u64) -> u64 {
         let mut x = *state;
-        x ^= x << 13_u32;
-        x ^= x >> 7_u32;
-        x ^= x << 17_u32;
+        x ^= x << 13u32;
+        x ^= x >> 7u32;
+        x ^= x << 17u32;
         *state = x;
         x
     }
@@ -1782,7 +1785,9 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        drop(crate::parsers::helm::parse_helm_template_error(input, "", files));
+        drop(crate::parsers::helm::parse_helm_template_error(
+            input, "", files,
+        ));
         drop(crate::parsers::helm::split_rendered(input));
         crate::parsers::helm::parse_helm_lint(input, code, "", files)
     }
@@ -2082,7 +2087,12 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        crate::parsers::qmlformat::parse_qmlformat(input, code, b"", files.first().copied().unwrap_or(""))
+        crate::parsers::qmlformat::parse_qmlformat(
+            input,
+            code,
+            b"",
+            files.first().copied().unwrap_or(""),
+        )
     }
 
     fn fuzz_detekt(
@@ -2271,18 +2281,21 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        let lint =
-            crate::parsers::qmllint::parse_qmllint(input, code, files, crate::parsers::qmllint::QmllintView::Lint);
+        let lint = crate::parsers::qmllint::parse_qmllint(
+            input,
+            code,
+            files,
+            crate::parsers::qmllint::QmllintView::Lint,
+        );
         let types = crate::parsers::qmllint::parse_qmllint(
             input,
             code,
             files,
             crate::parsers::qmllint::QmllintView::Typecheck,
         );
-        lint.and_then(|mut found| {
-            found.extend(types?);
-            Ok(found)
-        })
+        let mut found = lint?;
+        found.extend(types?);
+        Ok(found)
     }
 
     fn fuzz_csc(
@@ -2364,12 +2377,14 @@ mod tests {
     ) -> Result<Vec<FileFinding>, ParseError> {
         let targets: Vec<crate::parsers::check_jsonschema::CheckJsonschemaTarget<'_>> = files
             .iter()
-            .map(|file| crate::parsers::check_jsonschema::CheckJsonschemaTarget {
-                reported: file,
-                file,
-                bytes: b"{}",
-                filetype: crate::json_schema::Filetype::Json,
-            })
+            .map(
+                |file| crate::parsers::check_jsonschema::CheckJsonschemaTarget {
+                    reported: file,
+                    file,
+                    bytes: b"{}",
+                    filetype: crate::json_schema::Filetype::Json,
+                },
+            )
             .collect();
         crate::parsers::check_jsonschema::parse_check_jsonschema(input, input, code, &targets)
     }
@@ -2697,7 +2712,13 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        crate::parsers::terraform_validate::parse_terraform_init(input, input, code, Path::new("/"), files)
+        crate::parsers::terraform_validate::parse_terraform_init(
+            input,
+            input,
+            code,
+            Path::new("/"),
+            files,
+        )
     }
 
     fn fuzz_terraform_validate(
@@ -2705,7 +2726,12 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        crate::parsers::terraform_validate::parse_terraform_validate(input, code, Path::new("/"), files)
+        crate::parsers::terraform_validate::parse_terraform_validate(
+            input,
+            code,
+            Path::new("/"),
+            files,
+        )
     }
 
     fn fuzz_tsc(
@@ -2809,7 +2835,8 @@ mod tests {
         _code: Option<i32>,
         _files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        crate::parsers::jvm_unused_deps::parse_unused_dependencies("javac", input, input).map(|_| Vec::new())
+        crate::parsers::jvm_unused_deps::parse_unused_dependencies("javac", input, input)
+            .map(|_| Vec::new())
     }
 
     fn fuzz_jvm_missing_dependencies(
@@ -2826,7 +2853,8 @@ mod tests {
         _code: Option<i32>,
         _files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        crate::parsers::jvm_unused_deps::parse_scalac_unused_dependencies(input, input).map(|_| Vec::new())
+        crate::parsers::jvm_unused_deps::parse_scalac_unused_dependencies(input, input)
+            .map(|_| Vec::new())
     }
 
     fn fuzz_scalac_missing_dependencies(
@@ -2834,7 +2862,8 @@ mod tests {
         _code: Option<i32>,
         _files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        crate::parsers::jvm_unused_deps::parse_scalac_missing_dependencies(input, input).map(|_| Vec::new())
+        crate::parsers::jvm_unused_deps::parse_scalac_missing_dependencies(input, input)
+            .map(|_| Vec::new())
     }
 
     fn fuzz_rust_unused_dependencies(
@@ -3035,7 +3064,7 @@ mod tests {
                 }
             }
             for (name, parse) in FUZZ_PARSERS {
-                for code in [None, Some(0_i32), Some(1_i32), Some(2_i32)] {
+                for code in [None, Some(0i32), Some(1i32), Some(2i32)] {
                     if let Err(error) = parse(&input, code, FUZZ_FILES) {
                         assert!(
                             !error.to_string().is_empty(),

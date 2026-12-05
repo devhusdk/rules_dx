@@ -1,4 +1,4 @@
-//! Runs the packaged AppImage and checks its identity.
+//! Runs the packaged `AppImage` and checks its identity.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
@@ -226,7 +226,7 @@ mod tests {
         let (_image_scratch, image) =
             relocate(&from("DX_APPIMAGE_NORESOURCE", ".AppImage"), "noresource");
         let output = run_image(&image, &[]);
-        assert_eq!(output.status.code(), Some(3_i32), "{}", output.combined());
+        assert_eq!(output.status.code(), Some(3i32), "{}", output.combined());
         assert!(
             output.stderr.contains("dxhello: missing resource"),
             "{}",

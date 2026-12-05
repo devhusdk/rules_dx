@@ -793,7 +793,7 @@ mod tests {
             event["import"],
             Value::String("optional_runtime_module".to_owned())
         );
-        let mut bad = notice.clone();
+        let mut bad = notice;
         bad.language = None;
         let _error1 = notice_event(&bad).expect_err("expected an error");
     }
@@ -806,8 +806,8 @@ mod tests {
         assert_eq!(event["message"], Value::from("Imported but unused"));
         assert_eq!(event["rule"], Value::from("F401"));
         assert_eq!(event["path"], Value::from("src/app.py"));
-        assert_eq!(event["range"]["start_byte"], Value::from(18_u64));
-        assert_eq!(event["range"]["end_byte"], Value::from(24_u64));
+        assert_eq!(event["range"]["start_byte"], Value::from(18u64));
+        assert_eq!(event["range"]["end_byte"], Value::from(24u64));
         assert_eq!(event["snapshot"], Value::from("initial"));
         assert_eq!(event["fixable"], Value::from(true));
         assert!(event.get("resolution").is_none());
@@ -824,7 +824,7 @@ mod tests {
             "an unset resolution must still be rendered when the producer set one"
         );
         assert_eq!(event["tool"], Value::from("ruff"));
-        assert_eq!(event["range"]["end_byte"], Value::from(24_u64));
+        assert_eq!(event["range"]["end_byte"], Value::from(24u64));
         let initial = finding_value(&FindingRecord::single(finding()));
         assert!(initial.get("resolution").is_none());
         assert_eq!(initial["snapshot"], Value::from("initial"));
@@ -945,7 +945,7 @@ mod tests {
         bad_level.severity = "info".to_owned();
         let event = notice_event(&bad_level).expect("plain notice");
         assert_eq!(event["severity"], Value::String("info".to_owned()));
-        let mut scoped = bad_level.clone();
+        let mut scoped = bad_level;
         scoped.related_command = Some("lint".to_owned());
         scoped.scope = Some(vec!["//src/...".to_owned()]);
         let event = notice_event(&scoped).expect("scoped notice");
@@ -1037,7 +1037,7 @@ mod tests {
         let related = value["related"].as_array().expect("related");
         assert_eq!(related.len(), 2);
         assert_eq!(related[0]["role"], Value::from("label"));
-        assert_eq!(related[0]["range"]["end_byte"], Value::from(4_u64));
+        assert_eq!(related[0]["range"]["end_byte"], Value::from(4u64));
         assert_eq!(related[1]["applicability"], Value::from("MaybeIncorrect"));
         assert!(related[1].get("path").is_none());
         event.related[0].range = Some((4, 1));
@@ -1057,7 +1057,7 @@ mod tests {
     fn locations_say_what_was_verified() {
         let bytes = finding_value(&FindingRecord::single(finding()));
         assert_eq!(bytes["location"], Value::from("bytes"));
-        assert_eq!(bytes["count"], Value::from(1_u64));
+        assert_eq!(bytes["count"], Value::from(1u64));
         assert!(bytes["range"].get("start_line").is_none());
         assert!(bytes.get("origins").is_none());
         let mut file = finding();
@@ -1080,12 +1080,12 @@ mod tests {
         assert_eq!(
             lines["range"],
             serde_json::json!({
-                "start_byte": 18_u64,
-                "end_byte": 24_u64,
-                "start_line": 2_u64,
-                "start_column": 1_u64,
-                "end_line": 2_u64,
-                "end_column": 7_u64,
+                "start_byte": 18u64,
+                "end_byte": 24u64,
+                "start_line": 2u64,
+                "start_column": 1u64,
+                "end_line": 2u64,
+                "end_column": 7u64,
             })
         );
         let mut stray = FindingRecord::single(file);
@@ -1114,7 +1114,7 @@ mod tests {
             ..FindingRecord::single(diagnostic.clone())
         };
         let event = finding_value(&record);
-        assert_eq!(event["count"], Value::from(2_u64));
+        assert_eq!(event["count"], Value::from(2u64));
         assert_eq!(event["origins"][0]["producer"], Value::from("//src:a"));
         assert_eq!(
             event["origins"][0]["configuration"],
@@ -1153,7 +1153,7 @@ mod tests {
         assert_eq!(event["related"][0]["location"], Value::from("lines"));
         assert_eq!(
             event["related"][0]["range"]["end_column"],
-            Value::from(5_u64)
+            Value::from(5u64)
         );
         assert_eq!(event["related"][1]["location"], Value::from("unknown"));
         record.related_spans.clear();

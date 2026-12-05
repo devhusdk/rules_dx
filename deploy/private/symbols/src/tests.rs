@@ -50,12 +50,12 @@ fn elf(machine: u16, id: Option<&[u8]>) -> Vec<u8> {
         note.extend_from_slice(b"GNU\0");
         note.extend_from_slice(build_id);
     }
-    let str_off = 64_u64;
+    let str_off = 64u64;
     let note_off = str_off.wrapping_add(to_u64(shstrtab.len()));
     let sh_off = note_off
         .wrapping_add(to_u64(note.len()))
         .next_multiple_of(8);
-    let mut image = vec![0_u8; 64];
+    let mut image = vec![0u8; 64];
     image[..4].copy_from_slice(b"\x7fELF");
     image[4] = 2;
     image[5] = 1;
@@ -71,9 +71,9 @@ fn elf(machine: u16, id: Option<&[u8]>) -> Vec<u8> {
     image.extend_from_slice(shstrtab);
     image.extend_from_slice(&note);
     image.resize(index(sh_off), 0);
-    image.extend_from_slice(&[0_u8; 64]);
+    image.extend_from_slice(&[0u8; 64]);
     let section = |name: u32, kind: u32, offset: u64, length: u64| {
-        let mut header = vec![0_u8; 64];
+        let mut header = vec![0u8; 64];
         header[0..4].copy_from_slice(&le32(name));
         header[4..8].copy_from_slice(&le32(kind));
         header[24..32].copy_from_slice(&le64(offset));
@@ -107,15 +107,15 @@ fn macho(cputype: u32, filetype: u32, uuid: Option<[u8; 16]>) -> Vec<u8> {
 }
 
 fn msf(info: Option<(&[u8; 16], u32)>, dbi: Option<(u32, u16)>) -> Vec<u8> {
-    let mut streams: Vec<Vec<u8>> = vec![Vec::new(); 4_usize];
+    let mut streams: Vec<Vec<u8>> = vec![Vec::new(); 4usize];
     if let Some((guid, age)) = info {
-        let mut stream = vec![0_u8; 12];
+        let mut stream = vec![0u8; 12];
         stream.extend_from_slice(guid);
         stream[8..12].copy_from_slice(&le32(age));
         streams[1] = stream;
     }
     if let Some((age, machine)) = dbi {
-        let mut stream = vec![0_u8; 64];
+        let mut stream = vec![0u8; 64];
         stream[8..12].copy_from_slice(&le32(age));
         stream[58..60].copy_from_slice(&le16(machine));
         streams[3] = stream;
@@ -125,7 +125,7 @@ fn msf(info: Option<(&[u8; 16], u32)>, dbi: Option<(u32, u16)>) -> Vec<u8> {
         dir.extend_from_slice(&len32(stream.len()));
     }
     let mut data = Vec::new();
-    let mut next = 3_u32;
+    let mut next = 3u32;
     for stream in &streams {
         if !stream.is_empty() {
             dir.extend_from_slice(&le32(next));
@@ -134,7 +134,7 @@ fn msf(info: Option<(&[u8; 16], u32)>, dbi: Option<(u32, u16)>) -> Vec<u8> {
             next = next.saturating_add(1);
         }
     }
-    let mut image = vec![0_u8; HEADER_LEN];
+    let mut image = vec![0u8; HEADER_LEN];
     image[..MSF_MAGIC.len()].copy_from_slice(MSF_MAGIC);
     image[32..36].copy_from_slice(&len32(BLOCK));
     image[40..44].copy_from_slice(&le32(next));
@@ -209,7 +209,7 @@ fn rejects_arch_mismatch() {
 
 #[test]
 fn dsym_with_same_uuid_and_arch_pairs() {
-    let uuid = [7_u8; 16];
+    let uuid = [7u8; 16];
     let pair = check_dsym(
         &macho(ARM64, MH_EXECUTE, Some(uuid)),
         &macho(ARM64, MH_DSYM, Some(uuid)),
@@ -284,7 +284,7 @@ fn dwarf_file_needs_exactly_one_file_in_the_bundle() {
 
 #[test]
 fn manifest_records_uuid_arch_digest_and_tool() {
-    let uuid = [9_u8; 16];
+    let uuid = [9u8; 16];
     let scratch = dx_test_scratch::scratch("dsym-manifest").unwrap();
     let root = scratch.path();
     let bin = macho(ARM64, MH_EXECUTE, Some(uuid));
@@ -380,10 +380,10 @@ fn pe_codeview_rejects_elf() {
 
 #[test]
 fn entries_reject_bad_flags() {
-    assert_eq!(entry::split(&argv(&["symbols_split", "--in"])), 1_i32);
-    assert_eq!(entry::dsym(&argv(&["symbols_dsym", "--bogus", "x"])), 1_i32);
-    assert_eq!(entry::pdb(&argv(&["symbols_pdb"])), 1_i32);
-    assert_eq!(entry::pdb(&[]), 1_i32);
+    assert_eq!(entry::split(&argv(&["symbols_split", "--in"])), 1i32);
+    assert_eq!(entry::dsym(&argv(&["symbols_dsym", "--bogus", "x"])), 1i32);
+    assert_eq!(entry::pdb(&argv(&["symbols_pdb"])), 1i32);
+    assert_eq!(entry::pdb(&[]), 1i32);
 }
 
 #[test]
@@ -407,7 +407,7 @@ fn split_without_input_discards_its_outputs() {
         "--manifest",
         &path("manifest"),
     ]));
-    assert_eq!(code, 1_i32);
+    assert_eq!(code, 1i32);
     for name in ["stripped", "debug", "manifest"] {
         assert!(!dir.join(name).exists(), "{name} was kept");
     }
@@ -429,7 +429,7 @@ fn dsym_and_pdb_entries_write_no_manifest_on_failure() {
         "--manifest",
         &path("dsym.json"),
     ]));
-    assert_eq!(dsym, 1_i32);
+    assert_eq!(dsym, 1i32);
     assert!(!dir.join("dsym.json").exists());
     let pdb = entry::pdb(&argv(&[
         "symbols_pdb",
@@ -440,6 +440,6 @@ fn dsym_and_pdb_entries_write_no_manifest_on_failure() {
         "--manifest",
         &path("pdb.json"),
     ]));
-    assert_eq!(pdb, 1_i32);
+    assert_eq!(pdb, 1i32);
     assert!(!dir.join("pdb.json").exists());
 }

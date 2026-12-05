@@ -29,15 +29,7 @@ pub fn parse_notice_manifest(input: &str) -> Result<Vec<NoticeEntry>, DxError> {
             continue;
         }
         let fields: Vec<&str> = line.split('|').collect();
-        let &[
-            ref package,
-            ref set,
-            ref version,
-            ref license,
-            ref text_path,
-            ref text_sha256,
-        ] = fields.as_slice()
-        else {
+        let [package, set, version, license, text_path, text_sha256] = fields.as_slice() else {
             return Err(DxError::failure(format!(
                 "notice manifest line {}: want 6 '|' fields 'package|set|version|license|text|sha256' where text is a per-package relative path (for example 'cargo/serde/LICENSE'), got {}",
                 index.saturating_add(1),
@@ -232,14 +224,14 @@ mod tests {
     fn render_refuses_separators_in_fields_and_header() {
         for bad in ["a|b", "a\nb", "a\rb"] {
             let mut fields: Vec<NoticeEntry> = Vec::new();
-            for index in 0_u8..6_u8 {
+            for index in 0u8..6u8 {
                 let mut field = entry("aaa", "A\n");
                 match index {
-                    0_u8 => field.package = bad.to_owned(),
-                    1_u8 => field.set = bad.to_owned(),
-                    2_u8 => field.version = bad.to_owned(),
-                    3_u8 => field.license = bad.to_owned(),
-                    4_u8 => field.text_path = bad.to_owned(),
+                    0u8 => field.package = bad.to_owned(),
+                    1u8 => field.set = bad.to_owned(),
+                    2u8 => field.version = bad.to_owned(),
+                    3u8 => field.license = bad.to_owned(),
+                    4u8 => field.text_path = bad.to_owned(),
                     _ => field.text_sha256 = bad.to_owned(),
                 }
                 fields.push(field);

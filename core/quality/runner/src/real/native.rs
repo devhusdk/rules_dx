@@ -95,7 +95,7 @@ fn zig_ast_check(
     for (name, path) in names.iter().zip(refs) {
         let bytes = std::fs::read(path)
             .map_err(|err| execution(call.tool_id, format!("read {name}: {err}")))?;
-        if let Ok(source) = std::str::from_utf8(&bytes) {
+        if let Ok(source) = core::str::from_utf8(&bytes) {
             findings.extend(zig_guard::zig_guard(name, source));
         }
     }

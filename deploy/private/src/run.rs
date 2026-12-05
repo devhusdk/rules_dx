@@ -128,7 +128,7 @@ impl DeployRun {
     #[inline]
     #[must_use]
     pub fn new(tool: &'static str, outdir: PathBuf) -> Self {
-        Self { tool, outdir }
+        Self { outdir, tool }
     }
 
     /// Returns the output directory.
@@ -268,8 +268,8 @@ fn minimal_env(keep: &[&str], extra: &[(&str, &str)]) -> BTreeMap<String, String
         }
     }
     for key_row in extra {
-        let (ref key, value) = *key_row;
-        let _unused3 = env.insert((*key).to_owned(), value.to_owned());
+        let (key, value) = *key_row;
+        let _unused3 = env.insert(key.to_owned(), value.to_owned());
     }
     env
 }
@@ -471,7 +471,7 @@ mod tests {
         let text = "a\nb\nc\nd";
         assert_eq!(tail_lines(text.lines(), 2), vec!["c", "d"]);
         assert_eq!(tail_lines(text.lines(), 9), vec!["a", "b", "c", "d"]);
-        assert!(tail_lines("".lines(), 3).is_empty());
+        assert_eq!(tail_lines("".lines(), 3), [] as [std::string::String; 0]);
     }
 
     #[test]
@@ -495,7 +495,7 @@ mod tests {
     fn publisher_output_never_shows_the_secret() {
         let out = Captured {
             command: "publisher".to_owned(),
-            code: Some(0_i32),
+            code: Some(0i32),
             stdout: b"key-sekret\n".to_vec(),
             stderr: b"err key-sekret\n".to_vec(),
         };
@@ -609,12 +609,12 @@ mod tests {
         move |key| {
             vars.iter()
                 .find(|name_row| {
-                    let (ref name, _) = **name_row;
-                    *name == key
+                    let (name, _) = **name_row;
+                    name == key
                 })
                 .map(|value_row| {
-                    let (_, ref value) = *value_row;
-                    (*value).to_owned()
+                    let (_, value) = *value_row;
+                    value.to_owned()
                 })
                 .unwrap_or_default()
         }

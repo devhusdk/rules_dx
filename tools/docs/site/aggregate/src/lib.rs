@@ -217,7 +217,7 @@ const fn usage() -> &'static str {
 
 fn parse(args: &[String]) -> Result<Options, ArgsError> {
     let mut options = Options::default();
-    let mut index = 0_usize;
+    let mut index = 0usize;
     while let Some(flag) = args.get(index).map(String::as_str) {
         let Some(value) = args.get(index.saturating_add(1)) else {
             return Err(ArgsError::MissingValue {
@@ -289,8 +289,8 @@ fn title(id: &str) -> String {
 }
 
 fn code(text: &str) -> String {
-    let mut longest = 0_usize;
-    let mut run = 0_usize;
+    let mut longest = 0usize;
+    let mut run = 0usize;
     for ch in text.chars() {
         run = if ch == '`' { run.saturating_add(1) } else { 0 };
         longest = longest.max(run);

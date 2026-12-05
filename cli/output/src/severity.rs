@@ -93,7 +93,7 @@ impl Threshold {
     /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(text: &str) -> Result<Self, OutputError> {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         Self::from_str(text, false)
             .ok()
             .ok_or_else(|| OutputError::BadThreshold {
@@ -131,7 +131,7 @@ mod tests {
 
     #[test]
     fn threshold_names_are_clap_value_enum() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         assert_eq!(Threshold::parse("info").expect("info"), Threshold::Info);
         assert_eq!(Threshold::parse("error").expect("error"), Threshold::Error);
         let _error2 = Threshold::parse("WARNING").expect_err("expected an error");

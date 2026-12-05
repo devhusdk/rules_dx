@@ -1,9 +1,9 @@
 //! Starlark harness exit test.
+use std::env::consts::EXE_SUFFIX;
+use std::fs;
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::{Mutex, PoisonError};
-use std::env::consts::EXE_SUFFIX;
-use std::fs;
 
 static SPAWN_LOCK: Mutex<()> = Mutex::new(());
 
@@ -12,8 +12,7 @@ fn write(path: &Path, bytes: &[u8]) {
         fs::create_dir_all(parent)
             .unwrap_or_else(|err| panic!("cannot create {}: {err}", parent.display()));
     }
-    fs::write(path, bytes)
-        .unwrap_or_else(|err| panic!("cannot write {}: {err}", path.display()));
+    fs::write(path, bytes).unwrap_or_else(|err| panic!("cannot write {}: {err}", path.display()));
 }
 
 /// A fork during the copy inherits the write fd and exec of `exe` fails with ETXTBSY.
@@ -31,7 +30,7 @@ fn spawn_copy(exe: &Path, cmd: &mut Command) -> Child {
 fn run_case(name: &str, expected: &str, actual: &str) -> Output {
     let scratch = dx_test_scratch::scratch(&format!("starlark-harness-exit-{name}")).unwrap();
     let dir = scratch.path();
-    let exe = dir.join(format!("probe_test{}", EXE_SUFFIX));
+    let exe = dir.join(format!("probe_test{EXE_SUFFIX}"));
     let manifest = serde_json::json!({
         "version": 2,
         "name": "//pkg:probe",
@@ -61,57 +60,57 @@ fn run_case(name: &str, expected: &str, actual: &str) -> Output {
 mod tests {
     use super::*;
 
-#[test]
-fn a_failing_check_exits_one_and_prints_the_fail_line() {
-    let output = run_case("off", "3", "2");
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(
-        output.status.code(),
-        Some(1),
-        "stdout:\n{stdout}\nstderr:\n{stderr}"
-    );
-    assert!(stdout.contains("FAIL: off"), "{stdout}");
-    assert!(
-        stdout.contains("starlark_test: 0 passed, 1 failed"),
-        "{stdout}"
-    );
-}
+    #[test]
+    fn a_failing_check_exits_one_and_prints_the_fail_line() {
+        let output = run_case("off", "3", "2");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "stdout:\n{stdout}\nstderr:\n{stderr}"
+        );
+        assert!(stdout.contains("FAIL: off"), "{stdout}");
+        assert!(
+            stdout.contains("starlark_test: 0 passed, 1 failed"),
+            "{stdout}"
+        );
+    }
 
-#[test]
-fn passing_checks_exit_zero() {
-    let output = run_case("sum", "3", "3");
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(
-        output.status.code(),
-        Some(0),
-        "stdout:\n{stdout}\nstderr:\n{stderr}"
-    );
-    assert!(stdout.contains("PASS: sum"), "{stdout}");
-    assert!(
-        stdout.contains("starlark_test: 1 passed, 0 failed"),
-        "{stdout}"
-    );
-}
+    #[test]
+    fn passing_checks_exit_zero() {
+        let output = run_case("sum", "3", "3");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "stdout:\n{stdout}\nstderr:\n{stderr}"
+        );
+        assert!(stdout.contains("PASS: sum"), "{stdout}");
+        assert!(
+            stdout.contains("starlark_test: 1 passed, 0 failed"),
+            "{stdout}"
+        );
+    }
 
-#[test]
-fn a_missing_manifest_env_exits_one() {
-    let scratch = dx_test_scratch::scratch("starlark-harness-exit-noenv").unwrap();
-    let dir = scratch.path();
-    let exe = dir.join(format!("probe_test{}", EXE_SUFFIX));
-    let mut cmd = Command::new(&exe);
-    cmd.env_remove("STARLARK_HARNESS_MANIFEST").current_dir(dir);
-    let child = spawn_copy(&exe, &mut cmd);
-    let output = child
-        .wait_with_output()
-        .unwrap_or_else(|err| panic!("cannot wait for {}: {err}", exe.display()));
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(output.status.code(), Some(1), "{stderr}");
-    assert_eq!(output.stdout, [] as [u8; 0]);
-    assert!(
-        stderr.starts_with("starlark_harness: missing environment"),
-        "{stderr}"
-    );
-}
+    #[test]
+    fn a_missing_manifest_env_exits_one() {
+        let scratch = dx_test_scratch::scratch("starlark-harness-exit-noenv").unwrap();
+        let dir = scratch.path();
+        let exe = dir.join(format!("probe_test{EXE_SUFFIX}"));
+        let mut cmd = Command::new(&exe);
+        cmd.env_remove("STARLARK_HARNESS_MANIFEST").current_dir(dir);
+        let child = spawn_copy(&exe, &mut cmd);
+        let output = child
+            .wait_with_output()
+            .unwrap_or_else(|err| panic!("cannot wait for {}: {err}", exe.display()));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{stderr}");
+        assert_eq!(output.stdout, [] as [u8; 0]);
+        assert!(
+            stderr.starts_with("starlark_harness: missing environment"),
+            "{stderr}"
+        );
+    }
 }

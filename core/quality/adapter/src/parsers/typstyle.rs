@@ -32,8 +32,8 @@ pub fn parse_typstyle(
         return Err(ParseError::shape(TOOL, "unexpected ANSI escape in output"));
     }
     match code {
-        Some(0_i32 | 1_i32) => {}
-        Some(2_i32) => {
+        Some(0i32 | 1i32) => {}
+        Some(2i32) => {
             let detail = diagnostics
                 .lines()
                 .find(|line| line.starts_with("error:"))
@@ -65,10 +65,10 @@ pub fn parse_typstyle(
             findings.push(unformatted_at(TOOL, file, 1, 1, ColumnEncoding::Scalars));
         }
     }
-    if code == Some(1_i32) && findings.is_empty() {
+    if code == Some(1i32) && findings.is_empty() {
         return Err(ParseError::shape(TOOL, "exit 1 with no listed files"));
     }
-    if code == Some(0_i32) && !findings.is_empty() {
+    if code == Some(0i32) && !findings.is_empty() {
         return Err(ParseError::shape(
             TOOL,
             "exit 0 with files that would be reformatted",
@@ -198,7 +198,10 @@ mod tests {
             2,
         )
         .expect_err("execution error");
-        assert!(matches!(error, ParseError::Incomplete { .. }));
+        assert!(matches!(
+            error,
+            ParseError::Incomplete { tool: _, detail: _ }
+        ));
         assert!(parse("", "", 2).err().is_some());
     }
 
@@ -232,7 +235,10 @@ mod tests {
     #[test]
     fn typstyle_rejects_a_path_outside_the_checked_files() {
         let error = parse("Would reformat: other.typ\n", "", 1).expect_err("unknown");
-        assert!(matches!(error, ParseError::UnknownFile { .. }));
+        assert!(matches!(
+            error,
+            ParseError::UnknownFile { tool: _, path: _ }
+        ));
         assert!(
             parse(
                 "",

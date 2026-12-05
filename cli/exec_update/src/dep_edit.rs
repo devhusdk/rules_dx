@@ -221,7 +221,7 @@ pub(crate) fn preflight(
     }
     if invocation.offline
         && target.needs_update_refresh()
-        && let Some((_, Err(BackendError::OfflineRequired { .. }))) =
+        && let Some((_, Err(BackendError::OfflineRequired { set: _ }))) =
             refresh_plan(workspace, invocation, target, None)
     {
         return Err(operational(
@@ -266,7 +266,7 @@ pub(crate) fn preflight(
                 | ConfiguredKind::Maven
                 | ConfiguredKind::Go
         )))
-        && let Some((_, Err(BackendError::Unsupported { reason, .. }))) =
+        && let Some((_, Err(BackendError::Unsupported { reason, set: _ }))) =
             refresh_plan(workspace, invocation, target, None)
     {
         return Err(operational(
@@ -392,11 +392,11 @@ pub(crate) fn write_and_refresh(
         }
     };
     let io_next = EditIo {
-        workspace,
-        runner,
-        query_runner,
-        out,
         err,
+        out,
+        query_runner,
+        runner,
+        workspace,
     };
     run_refresh(
         edit,
@@ -482,7 +482,7 @@ fn report_plan_failure(
     error: BackendError,
 ) -> i32 {
     match error {
-        BackendError::Unsupported { reason, .. } => refresh_failed(
+        BackendError::Unsupported { reason, set: _ } => refresh_failed(
             edit,
             invocation,
             out,
@@ -490,7 +490,7 @@ fn report_plan_failure(
             manifest,
             &DxError::failure(format!("unsupported refresh: {reason}")),
         ),
-        BackendError::OfflineRequired { .. } => backend_failed(
+        BackendError::OfflineRequired { set: _ } => backend_failed(
             edit,
             invocation,
             out,
@@ -500,7 +500,7 @@ fn report_plan_failure(
                 set: update_name.to_owned(),
             },
         ),
-        BackendError::FrozenLocked { .. } => backend_failed(
+        BackendError::FrozenLocked { set: _ } => backend_failed(
             edit,
             invocation,
             out,
@@ -510,10 +510,16 @@ fn report_plan_failure(
                 set: update_name.to_owned(),
             },
         ),
-        unavailable @ (BackendError::BackendUnavailable { .. }
-        | BackendError::NoCacheDir { .. }
-        | BackendError::NonUtf8Path { .. }
-        | BackendError::Hubs { .. }) => refresh_failed(
+        unavailable @ (BackendError::BackendUnavailable {
+            set: _,
+            tool: _,
+            var: _,
+            what: _,
+            detail: _,
+        }
+        | BackendError::NoCacheDir { set: _, tool: _ }
+        | BackendError::NonUtf8Path { set: _, path: _ }
+        | BackendError::Hubs { detail: _ }) => refresh_failed(
             edit,
             invocation,
             out,
@@ -538,7 +544,7 @@ fn run_refresh(
         runner,
         out,
         err,
-        ..
+        query_runner: _,
     } = io;
     let verb = edit.verb;
     let request = edit.target;
@@ -562,7 +568,7 @@ fn run_refresh(
             verbose,
         )
         .err()
-        .unwrap_or(0_i32),
+        .unwrap_or(0i32),
         Err(failure) => refresh_failed(edit, invocation, out, err, manifest, &failure),
     };
     match plan {
@@ -685,7 +691,7 @@ fn refresh_staged(
                 format!("failed to refresh {subject}: {error} ({kept}); {next}"),
             )
         }),
-        Err(super::staged::StagedError::Failed { message, .. }) => {
+        Err(super::staged::StagedError::Failed { message, code: _ }) => {
             Err(DxError::failure(format!("{message} ({kept}); {next}")))
         }
         Err(super::staged::StagedError::Exit(_)) => Err(DxError::failure(format!(
@@ -1030,7 +1036,7 @@ mod tests {
                 seen: Default::default(),
                 code: 0,
             };
-            assert_eq!(bump(&env.workspace, &runner), 0_i32);
+            assert_eq!(bump(&env.workspace, &runner), 0i32);
             let seen = runner.seen.borrow();
             assert_eq!(seen.len(), 1, "{seen:?}");
             assert_eq!(
@@ -1075,7 +1081,7 @@ mod tests {
                 seen: Default::default(),
                 code: 0,
             };
-            assert_eq!(bump(&env.workspace, &runner), 0_i32);
+            assert_eq!(bump(&env.workspace, &runner), 0i32);
             assert!(runner.seen.borrow().is_empty());
         }
     }

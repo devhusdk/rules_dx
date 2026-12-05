@@ -221,7 +221,7 @@ fn advisories() -> Vec<Advisory> {
 #[test]
 fn matching_reports_findings_with_and_without_fix() {
     let (findings, unassessed) = match_packages(&packages(), &advisories());
-    assert_eq!(unassessed, Vec::<vuln::Unassessed>::new());
+    assert_eq!(unassessed, Vec::<Unassessed>::new());
     assert_eq!(findings.len(), 2);
     let serde_finding = findings
         .iter()
@@ -389,7 +389,7 @@ fn npm_range_advisories_report_findings() {
         },
     ];
     let (findings, unassessed) = match_packages(&packages, &advisories);
-    assert_eq!(unassessed, Vec::<vuln::Unassessed>::new());
+    assert_eq!(unassessed, Vec::<Unassessed>::new());
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].advisory, "GHSA-npm-range");
     assert_eq!(findings[0].version, "18.2.0");
@@ -462,8 +462,8 @@ fn scoped_set_exceptions_exempt_a_base_ecosystem_finding() {
         ..exception("npm-adopt", "GHSA-npm-scoped", "braces", "<=3.0.3")
     };
     let (unexempted, problems) = apply_exceptions(&findings, &[scoped], "2026-09-18");
-    assert_eq!(problems, Vec::<exception::ExceptionProblem>::new());
-    assert_eq!(unexempted, Vec::<vuln::VulnFinding>::new());
+    assert_eq!(problems, Vec::<ExceptionProblem>::new());
+    assert_eq!(unexempted, Vec::<VulnFinding>::new());
 }
 
 #[test]
@@ -591,7 +591,7 @@ fn maven_range_advisories_report_findings() {
         },
     ];
     let (findings, unassessed) = match_packages(&packages, &advisories);
-    assert_eq!(unassessed, Vec::<vuln::Unassessed>::new());
+    assert_eq!(unassessed, Vec::<Unassessed>::new());
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].advisory, "GHSA-maven-range");
     assert_eq!(findings[0].version, "32.0.0");
@@ -733,7 +733,7 @@ fn nuget_range_advisories_report_findings() {
         },
     ];
     let (findings, unassessed) = match_packages(&packages, &advisories);
-    assert_eq!(unassessed, Vec::<vuln::Unassessed>::new());
+    assert_eq!(unassessed, Vec::<Unassessed>::new());
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].advisory, "GHSA-nuget-range");
     assert_eq!(findings[0].version, "13.0.1");
@@ -760,7 +760,7 @@ fn git_and_private_packages_are_incomplete_never_clean() {
         },
     ];
     let (findings, unassessed) = match_packages(&pkgs, &advisories());
-    assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
+    assert_eq!(findings, Vec::<VulnFinding>::new());
     assert_eq!(unassessed.len(), 4);
     assert!(unassessed.iter().any(|item| item.reason == REASON_GIT));
     assert!(unassessed.iter().any(|item| item.reason == REASON_PRIVATE));
@@ -777,8 +777,8 @@ fn git_and_private_packages_are_incomplete_never_clean() {
 fn clean_package_with_no_matching_advisory_is_clean() {
     let pkgs = vec![LockedPackage::new("cargo", "clean", "9.9.9")];
     let (findings, unassessed) = match_packages(&pkgs, &advisories());
-    assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
-    assert_eq!(unassessed, Vec::<vuln::Unassessed>::new());
+    assert_eq!(findings, Vec::<VulnFinding>::new());
+    assert_eq!(unassessed, Vec::<Unassessed>::new());
 }
 
 #[test]
@@ -786,7 +786,7 @@ fn exceptions_exempt_only_matching_versioned_findings() {
     let (findings, _) = match_packages(&packages(), &advisories());
     let exception = exception("cargo", "GHSA-aaaa-bbbb-cccc", "serde", ">=1.0.0, <1.0.150");
     let (unexempted, problems) = apply_exceptions(&findings, &[exception], "2026-09-18");
-    assert_eq!(problems, Vec::<exception::ExceptionProblem>::new());
+    assert_eq!(problems, Vec::<ExceptionProblem>::new());
     assert_eq!(unexempted.len(), 1);
     assert_eq!(unexempted[0].package, "react");
 }
@@ -801,7 +801,7 @@ fn exception_problems_fail_and_obsolete_is_reported() {
         ..exception("cargo", "GHSA-aaaa-bbbb-cccc", "serde", ">=1.0.0, <1.0.150")
     };
     let (_, problems) = apply_exceptions(&findings, &[expired], "2026-09-18");
-    assert_ne!(problems, Vec::<exception::ExceptionProblem>::new());
+    assert_ne!(problems, Vec::<ExceptionProblem>::new());
     let obsolete = RiskException {
         line: 0,
         reason: "Stale.".to_owned(),
@@ -1108,7 +1108,7 @@ fn nuget_distinct_and_malformed_ids_do_not_match() {
         assert!(findings.is_empty(), "{name:?}");
     }
     let (findings, _) = match_packages(&[nuget_package("Newtonsoft.Json")], &[nuget_advisory("")]);
-    assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
+    assert_eq!(findings, Vec::<VulnFinding>::new());
 }
 
 #[test]
@@ -1119,7 +1119,7 @@ fn case_sensitive_ecosystems_keep_exact_identity() {
     advisory.set = "npm".to_owned();
     advisory.versions = "<=12.0.1".to_owned();
     let (findings, _) = match_packages(&[package], &[advisory]);
-    assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
+    assert_eq!(findings, Vec::<VulnFinding>::new());
 }
 
 #[test]
@@ -1138,8 +1138,8 @@ fn nuget_exceptions_match_case_insensitively_without_widening() {
         &[exception("NEWTONSOFT.JSON", "(,13.0.0)")],
         "2026-09-18",
     );
-    assert_eq!(problems, Vec::<exception::ExceptionProblem>::new());
-    assert_eq!(left, Vec::<vuln::VulnFinding>::new());
+    assert_eq!(problems, Vec::<ExceptionProblem>::new());
+    assert_eq!(left, Vec::<VulnFinding>::new());
     let (left_2, _) = apply_exceptions(
         &findings,
         &[exception("NEWTONSOFT.JSON", "[13.0.0,)")],
@@ -1188,13 +1188,13 @@ fn ruby_platform_gem_matches_upstream_range_and_keeps_platform() {
         &ruby_lock("nokogiri (1.16.8-x86_64-linux)"),
         &ruby_osv(events),
     );
-    assert_eq!(unassessed, Vec::<vuln::Unassessed>::new());
+    assert_eq!(unassessed, Vec::<Unassessed>::new());
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].version, "1.16.8-x86_64-linux");
     let fixed = ruby_lock("nokogiri (1.16.9-x86_64-linux)");
     assert_eq!(
         match_packages(&fixed, &ruby_osv(events)).0,
-        Vec::<vuln::VulnFinding>::new()
+        Vec::<VulnFinding>::new()
     );
     let java = ruby_lock("nokogiri (1.16.8-java)");
     assert_eq!(match_packages(&java, &ruby_osv(events)).0.len(), 1);
@@ -1223,7 +1223,7 @@ fn ruby_unsupported_syntax_is_incomplete_not_clean() {
         ..advisory("ruby", "GHSA-ruby-bad", "nokogiri", ">=1.0, <banana")
     }];
     let (findings, unassessed) = match_packages(&ruby_lock("nokogiri (1.5.0)"), &bad_scope);
-    assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
+    assert_eq!(findings, Vec::<VulnFinding>::new());
     assert_eq!(unassessed.len(), 1);
     assert_eq!(unassessed[0].reason, REASON_VERSION_SYNTAX);
     let events = r#"[{"introduced": "1.0.0"}, {"fixed": "2.0.0"}]"#;
@@ -1231,7 +1231,7 @@ fn ruby_unsupported_syntax_is_incomplete_not_clean() {
     let mut odd = ruby_lock("nokogiri (1.5.0)");
     odd[0].version = "not a version".to_owned();
     let (findings_2, unassessed_2) = match_packages(&odd, &ruby_osv(events));
-    assert_eq!(findings_2, Vec::<vuln::VulnFinding>::new());
+    assert_eq!(findings_2, Vec::<VulnFinding>::new());
     assert_eq!(unassessed_2.len(), 1);
 }
 
@@ -1304,7 +1304,7 @@ fn malformed_advisories_mark_packages_unassessed_not_clean() {
         advisory("nuget", "GHSA-nuget-bad", "Newtonsoft.Json", "1.*"),
     ];
     let (findings, unassessed) = match_packages(&packages, &advisories);
-    assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
+    assert_eq!(findings, Vec::<VulnFinding>::new());
     assert_eq!(unassessed.len(), 4);
     assert!(
         unassessed
@@ -1349,7 +1349,7 @@ fn osv_shaped_scopes_are_never_incomplete() {
     for set in ["cargo", "npm", "go", "maven", "nuget", "ruby", "uv"] {
         let mut scopes: Vec<String> = intervals
             .iter()
-            .map(|&(ref lower, ref upper, ref inclusive)| {
+            .map(|(lower, upper, inclusive)| {
                 interval_to_scope(set, lower, upper, *inclusive).expect("scope")
             })
             .collect();
@@ -1422,8 +1422,8 @@ fn a_nuget_advisory_never_matches_a_powershell_module_of_the_same_name_and_versi
         )
     };
     let (findings, unassessed) = match_packages(&[module], &[advisory]);
-    assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
-    assert_eq!(unassessed, Vec::<vuln::Unassessed>::new());
+    assert_eq!(findings, Vec::<VulnFinding>::new());
+    assert_eq!(unassessed, Vec::<Unassessed>::new());
 }
 
 fn pypi_osv(events: &str) -> Vec<Advisory> {
@@ -1519,7 +1519,7 @@ fn pypi_findings_carry_fixed_versions_and_skip_withdrawn() {
     }]"#;
     assert_eq!(
         parse_snapshot(withdrawn).expect("parses"),
-        Vec::<vuln::Advisory>::new()
+        Vec::<Advisory>::new()
     );
     let listed = r#"[{
         "id": "PYSEC-2", "modified": "2026-09-18T00:00:00Z",

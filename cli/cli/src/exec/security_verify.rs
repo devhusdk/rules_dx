@@ -104,8 +104,7 @@ pub(crate) fn gh_argv(kind: BundleKind, bundle: &Path, repo: &str, file: &Path) 
 }
 
 pub(crate) fn read_bundle(text: &str) -> Result<BundleInfo, String> {
-    let value: serde_json::Value =
-        serde_json::from_str(text).map_err(|error| format!("not JSON: {error}"))?;
+    let value: Value = serde_json::from_str(text).map_err(|error| format!("not JSON: {error}"))?;
     let kind = if value.get("dsseEnvelope").is_some() {
         BundleKind::Attestation
     } else if value.pointer("/messageSignature").is_some() || value.get("base64Signature").is_some()
@@ -120,7 +119,7 @@ pub(crate) fn read_bundle(text: &str) -> Result<BundleInfo, String> {
     })
 }
 
-fn certificate_der(value: &serde_json::Value) -> Option<Vec<u8>> {
+fn certificate_der(value: &Value) -> Option<Vec<u8>> {
     let engine = STANDARD;
     let raw = value
         .pointer("/verificationMaterial/certificate/rawBytes")
@@ -153,7 +152,7 @@ fn der_element(bytes: &[u8]) -> Option<(u8, &[u8], &[u8])> {
         let (len_bytes, rest_3) = rest_5.split_at_checked(count)?;
         let len = len_bytes
             .iter()
-            .fold(0usize, |len, &byte| (len << 8_i32) | usize::from(byte));
+            .fold(0usize, |len, &byte| (len << 8i32) | usize::from(byte));
         (len, rest_3)
     };
     let (contents, rest_2) = rest_4.split_at_checked(len)?;
@@ -223,7 +222,14 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         query_runner,
         out,
         err,
-        ..
+        temp_dir: _,
+        pid: _,
+        nonce: _,
+        ci: _,
+        audit_today: _,
+        actions: _,
+        proc_root: _,
+        edit_commit_json: _,
     } = env;
     let output = invocation.output;
     let usage = |out: &mut dyn Write, err: &mut dyn Write, error: &DxError| {
@@ -301,7 +307,7 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
     let cwd = file_2.parent().unwrap_or(workspace);
     let cosign_argv = cosign_argv(&cosign, info.kind, &bundle, &regexp, &file_2);
     match runner.run(&cosign_argv, cwd, &[]) {
-        Ok(status) if status.code == Some(0_i32) => {}
+        Ok(status) if status.code == Some(0i32) => {}
         Ok(_) => {
             return failed(
                 out,
@@ -321,7 +327,7 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         file_2.display()
     )];
     match runner.run(&gh_argv(info.kind, &bundle, repo, &file_2), cwd, &[]) {
-        Ok(status) if status.code == Some(0_i32) => {
+        Ok(status) if status.code == Some(0i32) => {
             lines.push(format!(
                 "{}: gh attestation verified for {repo}",
                 file_2.display()

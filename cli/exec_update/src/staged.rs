@@ -143,7 +143,7 @@ pub(super) fn run_staged_core(
     match ran.launched {
         Err(error) => fail!("failed to launch updater: {error}"),
         Ok(status) => match status.code {
-            Some(0_i32) => {}
+            Some(0i32) => {}
             Some(code) => fail!("updater exited {code}"),
             None => fail!("updater terminated by signal"),
         },

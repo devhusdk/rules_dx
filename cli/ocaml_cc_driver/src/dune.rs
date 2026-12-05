@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::Command;
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum Step {
+pub(crate) enum Step {
     Bootstrap {
         source: String,
         output: String,
@@ -29,7 +29,7 @@ pub enum Step {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Request {
+pub(crate) struct Request {
     pub step: Step,
     pub jobs: String,
     pub ocaml_bin: String,
@@ -78,7 +78,7 @@ fn pairs(
         .collect()
 }
 
-pub fn parse(args: &[String]) -> Result<Request, String> {
+pub(crate) fn parse(args: &[String]) -> Result<Request, String> {
     let (mode, rest) = args.split_first().ok_or("a mode is required")?;
     let found = flags(rest)?;
     let step = match mode.as_str() {
@@ -110,7 +110,7 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
     })
 }
 
-pub fn without_vendored_dirs(text: &str) -> Option<String> {
+pub(crate) fn without_vendored_dirs(text: &str) -> Option<String> {
     if !text.lines().any(|line| line.starts_with("(vendored_dirs")) {
         return None;
     }
@@ -128,7 +128,7 @@ fn io(context: &str, error: &Error) -> String {
 
 #[cfg(unix)]
 fn add_write(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     if let Ok(meta) = fs::symlink_metadata(path)
         && !meta.file_type().is_symlink()
     {
@@ -155,7 +155,7 @@ fn make_writable(path: &Path) {
     }
 }
 
-pub fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
     let meta = fs::metadata(from).map_err(|e| io(&from.display().to_string(), &e))?;
     if meta.is_dir() {
         fs::create_dir_all(to).map_err(|e| io(&to.display().to_string(), &e))?;
@@ -217,7 +217,7 @@ fn run(
     }
 }
 
-pub fn expand_root(
+pub(crate) fn expand_root(
     vars: impl Iterator<Item = (String, String)>,
     root: &Path,
 ) -> BTreeMap<String, String> {
@@ -284,7 +284,7 @@ fn require_file(path: &Path, message: &str) -> Result<(), String> {
     }
 }
 
-pub fn execute(request: &Request) -> Result<(), String> {
+pub(crate) fn execute(request: &Request) -> Result<(), String> {
     let root = env::current_dir().map_err(|e| io("current directory", &e))?;
     let scratch = scratch_dir()?;
     let ocaml_bin = root.join(&request.ocaml_bin);
@@ -383,7 +383,7 @@ pub fn execute(request: &Request) -> Result<(), String> {
     }
 }
 
-pub fn run_from_args(args: &[String]) -> Result<i32, String> {
+pub(crate) fn run_from_args(args: &[String]) -> Result<i32, String> {
     execute(&parse(args)?)?;
     Ok(0)
 }

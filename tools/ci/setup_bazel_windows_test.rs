@@ -51,7 +51,7 @@ mod tests {
                 fs::create_dir_all(mounts.join(letter)).expect("drive");
             }
             let (code, output) = run(work, &mounts);
-            assert_eq!(code, 0_i32, "{output}");
+            assert_eq!(code, 0i32, "{output}");
             let rc = fs::read_to_string(work.join("user.bazelrc")).expect("user.bazelrc");
             assert!(
                 rc.contains(&format!("--output_user_root={expected}")),

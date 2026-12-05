@@ -127,7 +127,8 @@ impl Runner for System {
 
     #[inline]
     fn inherit(&self, cmd: &Cmd) -> Option<i32> {
-        command(cmd).status().ok().and_then(|status| status.code())
+        let status = command(cmd).status().ok()?;
+        status.code()
     }
 }
 

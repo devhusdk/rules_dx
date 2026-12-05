@@ -10,7 +10,7 @@ const EXT_A: &str = "@@rules_a+//:ext.bzl%a";
 const EXT_B: &str = "@@rules_b+//:ext.bzl%b";
 
 fn no_includes(label: &str) -> Result<String, DxError> {
-    Err(dx_error::DxError::failure(format!("no include {label}")))
+    Err(DxError::failure(format!("no include {label}")))
 }
 
 fn inputs_of(module: &str, lock_text: &str) -> Result<Vec<BazelInput>, DxError> {
@@ -30,7 +30,7 @@ fn lock(modules: &[(&str, &str)]) -> String {
         format!("{REGISTRY}/bazel_registry.json"),
         serde_json::json!(DIGEST_B),
     )]);
-    for &(ref name, ref version) in modules {
+    for (name, version) in modules {
         hashes.extend([(
             format!("{REGISTRY}/modules/{name}/{version}/MODULE.bazel"),
             serde_json::json!(DIGEST_B),
@@ -40,7 +40,7 @@ fn lock(modules: &[(&str, &str)]) -> String {
             serde_json::json!(DIGEST_A),
         )]);
     }
-    serde_json::json!({"lockFileVersion": 28_u32, "registryFileHashes": hashes}).to_string()
+    serde_json::json!({"lockFileVersion": 28u32, "registryFileHashes": hashes}).to_string()
 }
 
 #[test]
@@ -303,14 +303,14 @@ fn a_lock_without_registry_hashes_fails() {
 #[test]
 fn a_source_entry_with_a_missing_digest_or_odd_shape_fails() {
     let text = serde_json::json!({
-        "lockFileVersion": 28_u32,
+        "lockFileVersion": 28u32,
         "registryFileHashes": {format!("{REGISTRY}/modules/a/1.0/source.json"): null}
     })
     .to_string();
     let error = inputs_of("", &text).expect_err("fails");
     assert!(error.message().contains("no sha256 digest"), "{error}");
     let text_2 = serde_json::json!({
-        "lockFileVersion": 28_u32,
+        "lockFileVersion": 28u32,
         "registryFileHashes": {format!("{REGISTRY}/modules/a/source.json"): DIGEST_A}
     })
     .to_string();
@@ -497,7 +497,7 @@ fn an_extension_repo_under_several_platform_keys_is_listed_once() {
         spec(&serde_json::json!({"url": "https://example.com/a.tgz", "sha256": ARCHIVE_SHA}));
     let inputs = extension_inputs_of(serde_json::json!({
         EXT_A: {
-            "os:linux": {"generatedRepoSpecs": {"tool": repo.clone()}},
+            "os:linux": {"generatedRepoSpecs": {"tool": repo}},
             "os:macos": {"generatedRepoSpecs": {"tool": repo}},
         },
     }))

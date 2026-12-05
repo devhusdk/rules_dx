@@ -70,7 +70,10 @@ struct Watches {
 
 impl notify::Watcher for ChangeWatcher {
     #[inline]
-    fn new<F: notify::EventHandler>(mut event_handler: F, config: Config) -> notify::Result<Self> {
+    fn new<F>(mut event_handler: F, config: Config) -> notify::Result<Self>
+    where
+        F: notify::EventHandler,
+    {
         let polled = config.poll_interval() == Some(WATCH_POLL_INTERVAL);
         let mut live = polled || !REPLAYS_EARLIER_CHANGES;
         let created = Instant::now();
@@ -559,15 +562,12 @@ fn unescape_mount_point(field: &str) -> String {
             .get(..3)
             .filter(|digits| digits.bytes().all(|digit| matches!(digit, b'0'..=b'7')))
             .and_then(|digits| u8::from_str_radix(digits, 8).ok());
-        match (code, tail.get(3..)) {
-            (Some(byte), Some(after)) => {
-                out.push(char::from(byte));
-                rest = after;
-            }
-            _ => {
-                out.push('\\');
-                rest = tail;
-            }
+        if let (Some(byte), Some(after)) = (code, tail.get(3..)) {
+            out.push(char::from(byte));
+            rest = after;
+        } else {
+            out.push('\\');
+            rest = tail;
         }
     }
     out.push_str(rest);
@@ -1017,7 +1017,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-watch-session-").unwrap();
         let root = scratch.path().to_path_buf();
         let session = WatchSession::start(&root, &[], false).expect("session starts");
-        let writer = root.clone();
+        let writer = root;
         thread::spawn(move || {
             fs::write(writer.join("during.txt"), "edit").expect("write during.txt");
         })
@@ -1082,7 +1082,7 @@ mod tests {
         assert!(
             matches!(
                 WatchSession::start(&missing, &[], false),
-                Err(AdoptError::WatchSpawn { .. })
+                Err(AdoptError::WatchSpawn { detail: _ })
             ),
             "a missing watch root must fail to start"
         );

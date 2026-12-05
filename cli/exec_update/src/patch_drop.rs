@@ -207,7 +207,7 @@ fn released_patches(
     let status = runner
         .run(&argv, workspace, &[])
         .map_err(|error| DxError::from_io(format!("cannot run {target}"), &error))?;
-    if status.code != Some(0_i32) {
+    if status.code != Some(0i32) {
         let how = status
             .code
             .map_or_else(|| "on a signal".to_owned(), |code| code.to_string());

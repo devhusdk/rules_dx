@@ -195,7 +195,7 @@ pub fn parse_check_jsonschema(
 ) -> Result<Vec<FileFinding>, ParseError> {
     let stderr = String::from_utf8_lossy(stderr);
     let stderr = stderr.trim();
-    if !matches!(code, Some(0_i32 | 1_i32)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         return Err(shape(format!("exit {}: {stderr}", code_name(code))));
     }
     let report = as_text(TOOL, stdout)?.trim();
@@ -214,11 +214,11 @@ pub fn parse_check_jsonschema(
     let status = text(&value, "status")?;
     let mut findings = Vec::new();
     match (code, status) {
-        (Some(0_i32), "ok") => {
+        (Some(0i32), "ok") => {
             check_clean_report(&value, targets, &passed)?;
             return Ok(findings);
         }
-        (Some(1_i32), "fail") => {}
+        (Some(1i32), "fail") => {}
         (_, other) => {
             return Err(shape(format!(
                 "exit {} with status {other:?}",
@@ -292,13 +292,13 @@ mod tests {
         let short = r#"{"status":"ok","errors":[],"checked_paths":["/s/a.json"]}"#;
         assert!(matches!(
             run(short, 0, A),
-            Err(ParseError::Incomplete { .. })
+            Err(ParseError::Incomplete { tool: _, detail: _ })
         ));
         let extra =
             r#"{"status":"ok","errors":[],"checked_paths":["/s/a.json","/s/b.json","/s/c.json"]}"#;
         assert!(matches!(
             run(extra, 0, A),
-            Err(ParseError::UnknownFile { .. })
+            Err(ParseError::UnknownFile { tool: _, path: _ })
         ));
         let no_paths = r#"{"status":"ok","errors":[]}"#;
         assert!(run(no_paths, 0, A).err().is_some());
@@ -340,12 +340,12 @@ mod tests {
         let dropped = r#"{"status":"fail","successes":[],"errors":[{"filename":"/s/a.json","path":"$","message":"m","has_sub_errors":false}],"parse_errors":[]}"#;
         assert!(matches!(
             run(dropped, 1, A),
-            Err(ParseError::Incomplete { .. })
+            Err(ParseError::Incomplete { tool: _, detail: _ })
         ));
         let unknown = r#"{"status":"fail","successes":["/s/b.json"],"errors":[{"filename":"/s/zzz.json","path":"$","message":"m","has_sub_errors":false}],"parse_errors":[]}"#;
         assert!(matches!(
             run(unknown, 1, A),
-            Err(ParseError::UnknownFile { .. })
+            Err(ParseError::UnknownFile { tool: _, path: _ })
         ));
         let none = r#"{"status":"fail","successes":["/s/a.json","/s/b.json"],"errors":[],"parse_errors":[]}"#;
         assert!(run(none, 1, A).err().is_some());
@@ -361,13 +361,13 @@ mod tests {
         let err = parse_check_jsonschema(
             b"",
             b"Failure resolving $ref within schema\n",
-            Some(1_i32),
+            Some(1i32),
             &targets(A),
         )
         .unwrap_err();
         assert!(err.to_string().contains("Failure resolving $ref"), "{err}");
         assert!(
-            parse_check_jsonschema(CLEAN.as_bytes(), b"boom", Some(2_i32), &targets(A))
+            parse_check_jsonschema(CLEAN.as_bytes(), b"boom", Some(2i32), &targets(A))
                 .unwrap_err()
                 .to_string()
                 .contains("boom")
@@ -382,7 +382,7 @@ mod tests {
     #[test]
     fn non_utf8_output_is_rejected() {
         assert!(
-            parse_check_jsonschema(&[0xff, 0xfe], b"", Some(0_i32), &targets(A))
+            parse_check_jsonschema(&[0xff, 0xfe], b"", Some(0i32), &targets(A))
                 .err()
                 .is_some()
         );

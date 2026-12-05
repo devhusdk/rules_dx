@@ -30,7 +30,7 @@ mod tests {
 
     #[test]
     fn keeps_the_requested_line_count() {
-        let text: String = (1_u32..=10_u32).fold(String::new(), |mut acc, number| {
+        let text: String = (1u32..=10u32).fold(String::new(), |mut acc, number| {
             acc.extend([number.to_string().as_str(), "\n"]);
             acc
         });

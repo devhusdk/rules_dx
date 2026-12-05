@@ -227,7 +227,7 @@ fn failures_are_rejected() {
             .unwrap_err()
             .contains("invalid package")
     );
-    let format = edited(|doc| doc["format"] = json!(2_u64));
+    let format = edited(|doc| doc["format"] = json!(2u64));
     assert!(
         convert(&format, "mylib")
             .unwrap_err()
@@ -325,9 +325,21 @@ fn sources_are_mapped_through_the_manifest() {
 fn malformed_manifest_lines_are_rejected() {
     assert_eq!(parse_sources("a\tb\t0\n").unwrap().len(), 1);
     assert!(parse_sources("a\tb\n").unwrap_err().contains("malformed"));
-    assert!(parse_sources("a\tb\t2\n").unwrap_err().contains("malformed"));
-    assert!(parse_sources("a\t../b\t0\n").unwrap_err().contains("malformed"));
-    assert!(parse_sources("a\t/b\t0\n").unwrap_err().contains("malformed"));
+    assert!(
+        parse_sources("a\tb\t2\n")
+            .unwrap_err()
+            .contains("malformed")
+    );
+    assert!(
+        parse_sources("a\t../b\t0\n")
+            .unwrap_err()
+            .contains("malformed")
+    );
+    assert!(
+        parse_sources("a\t/b\t0\n")
+            .unwrap_err()
+            .contains("malformed")
+    );
 }
 
 #[test]

@@ -10,7 +10,7 @@ fn key_value(line: &str, key: &str) -> Option<String> {
         .strip_suffix("*)")
         .unwrap_or(value)
         .trim_end()
-        .to_string();
+        .to_owned();
     if value.is_empty() { None } else { Some(value) }
 }
 
@@ -20,11 +20,7 @@ fn reason_value(line: &str) -> Option<String> {
 
 fn issue_value(line: &str) -> Option<String> {
     let value = key_value(line, "issue:")?;
-    if value.chars().any(|ch| ch.is_ascii_digit()) {
-        Some(value)
-    } else {
-        None
-    }
+    value.chars().any(|ch| ch.is_ascii_digit()).then(|| value)
 }
 
 fn has_policy(line: &str) -> bool {

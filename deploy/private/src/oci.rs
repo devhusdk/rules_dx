@@ -74,7 +74,7 @@ pub(crate) enum OciError {
     Sign(CosignError),
 }
 
-impl fmt::Display for OciError {
+impl Display for OciError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::Layout(ref source) => write!(f, "{source}"),
@@ -549,11 +549,11 @@ fn oci_resolve(links: &OciLinks, name: &str) -> io::Result<String> {
     for _ in 0..OCI_LINK_HOPS {
         let next = match links.get(&current) {
             None => return Ok(current),
-            Some(&OciLink::Symbolic(ref target)) => {
+            Some(OciLink::Symbolic(target)) => {
                 let parent = current.rsplit_once('/').map_or("", |(dir, _)| dir);
                 oci_member_path(parent, target)
             }
-            Some(&OciLink::Hard(ref target)) => oci_member_path("", target),
+            Some(OciLink::Hard(target)) => oci_member_path("", target),
         };
         current = next.ok_or_else(|| {
             oci_invalid(format!("image archive link '{name}' escapes the archive"))
@@ -696,7 +696,7 @@ fn oci_docker_plan(manifest: &[u8], links: &OciLinks) -> io::Result<OciPlan> {
     let images = parsed
         .as_array()
         .ok_or_else(|| oci_invalid("malformed manifest.json: want an array"))?;
-    let &[ref image] = images.as_slice() else {
+    let [image] = images.as_slice() else {
         return Err(oci_invalid(format!(
             "image archive holds {} images; want exactly one",
             images.len()
@@ -1314,7 +1314,7 @@ fn oci_main_live(
             },
             sbom,
         });
-    return oci_live_push(
+    oci_live_push(
         image,
         outdir,
         &OciPush {
@@ -1328,7 +1328,7 @@ fn oci_main_live(
             sign,
             tag,
         },
-    );
+    )
 }
 
 pub(crate) fn oci_main(

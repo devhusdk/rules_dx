@@ -8,7 +8,7 @@ use std::collections::HashMap;
 pub fn histogram<'word>(words: &[&'word str]) -> HashMap<&'word str, usize> {
     let mut counts = HashMap::new();
     for word in words {
-        let count = counts.entry(*word).or_insert(0_usize);
+        let count = counts.entry(*word).or_insert(0usize);
         *count = count.saturating_add(1);
     }
     counts

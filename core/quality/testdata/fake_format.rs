@@ -45,9 +45,9 @@ fn emit_diff(file: &str, header: Header) {
     );
 }
 
-/// The RuboCop JSON report that `rubocop --format json` writes.
+/// The `RuboCop` JSON report that `rubocop --format json` writes.
 ///
-/// RuboCop reports each path as it was handed on the command line, so the fake keeps the
+/// `RuboCop` reports each path as it was handed on the command line, so the fake keeps the
 /// argument instead of shortening it.
 fn emit_offenses(files: &[String]) -> i32 {
     let mut entries = Vec::new();
@@ -89,7 +89,7 @@ fn emit_offenses(files: &[String]) -> i32 {
         count,
         count
     );
-    if offenses > 0 { 1 } else { 0 }
+    i32::from(offenses > 0)
 }
 
 fn extension_of(name: &str) -> &str {
@@ -147,7 +147,7 @@ fn json_escape(raw: &str) -> String {
     out
 }
 
-/// The 1-based line and column of the dirty marker, the way RuboCop reports an offense.
+/// The 1-based line and column of the dirty marker, the way `RuboCop` reports an offense.
 fn marker_position(bytes: &[u8]) -> Option<(u64, u64)> {
     let at = bytes.windows(MARKER.len()).position(|win| win == MARKER)?;
     let (before, _) = bytes.split_at_checked(at)?;
@@ -255,6 +255,7 @@ fn rewrite_fixed(path: &str) {
 
 /// Run.
 #[inline]
+#[must_use]
 pub fn run(argv: &[String]) -> i32 {
     let cwd = match env::current_dir() {
         Ok(cwd) => cwd,
@@ -282,7 +283,7 @@ pub fn run(argv: &[String]) -> i32 {
                     dirty = true;
                 }
             }
-            if dirty { 1 } else { 0 }
+            i32::from(dirty)
         }
         Mode::Json => {
             let mut entries = Vec::new();
@@ -312,7 +313,7 @@ pub fn run(argv: &[String]) -> i32 {
                     dirty = true;
                 }
             }
-            if dirty { 1 } else { 0 }
+            i32::from(dirty)
         }
         Mode::Diff => {
             let mut dirty = false;
@@ -322,7 +323,7 @@ pub fn run(argv: &[String]) -> i32 {
                     dirty = true;
                 }
             }
-            if dirty { 1 } else { 0 }
+            i32::from(dirty)
         }
         Mode::Diff0 => {
             for file in &files {
@@ -340,7 +341,7 @@ pub fn run(argv: &[String]) -> i32 {
                     dirty = true;
                 }
             }
-            if dirty { 1 } else { 0 }
+            i32::from(dirty)
         }
     }
 }
@@ -384,7 +385,7 @@ mod tests {
     /// or the report stops being JSON.
     #[test]
     fn a_reported_path_is_escaped_for_the_json_it_sits_in() {
-        assert_eq!(json_escape(r#"C:\a\b.py"#), r#"C:\\a\\b.py"#);
+        assert_eq!(json_escape(r"C:\a\b.py"), r"C:\\a\\b.py");
         assert_eq!(json_escape("a\"b.py"), "a\\\"b.py");
         assert_eq!(json_escape("a\nb"), "a\\nb");
         assert_eq!(json_escape("plain/a.py"), "plain/a.py");
@@ -429,7 +430,8 @@ mod tests {
     /// The tools that name the files they would rewrite print no diff header at all.
     #[test]
     fn the_listing_tools_never_print_a_diff_header() {
-        for ext in ["mod"] {
+        {
+            let ext = "mod";
             assert!(matches!(mode_for(ext), Mode::Listed), "{ext}");
         }
     }

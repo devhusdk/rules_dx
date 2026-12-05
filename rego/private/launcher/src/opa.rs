@@ -55,7 +55,7 @@ pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
     if files.is_empty() {
         return Err(bad("descriptor lists no files"));
     }
-    Ok(Descriptor { opa, files })
+    Ok(Descriptor { files, opa })
 }
 
 fn check_dest(dest: &str) -> io::Result<()> {
@@ -152,8 +152,8 @@ pub(crate) fn run(
 pub(crate) fn run_from_env() -> io::Result<u8> {
     let argv: Vec<String> = env::args().collect();
     let exe = argv.first().ok_or_else(|| bad("no argv[0]"))?;
-    let key = env::var(MANIFEST_ENV)
-        .map_err(|error| bad(format!("missing {MANIFEST_ENV}: {error}")))?;
+    let key =
+        env::var(MANIFEST_ENV).map_err(|error| bad(format!("missing {MANIFEST_ENV}: {error}")))?;
     let test_only = env::var("TESTBRIDGE_TEST_ONLY").ok();
     let mut temporary = None;
     let scratch = if let Some(dir) = env::var_os("TEST_TMPDIR") {

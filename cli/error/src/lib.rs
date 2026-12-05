@@ -63,13 +63,19 @@ impl DxError {
 
     /// An error of the failure kind.
     #[inline]
-    pub fn failure<M: Into<String>>(message: M) -> Self {
+    pub fn failure<M>(message: M) -> Self
+    where
+        M: Into<String>,
+    {
         Self::new(ErrorKind::Failure, message)
     }
 
     /// An error whose kind follows the io error kind.
     #[inline]
-    pub fn from_io<M: Into<String>>(message: M, error: &io::Error) -> Self {
+    pub fn from_io<M>(message: M, error: &io::Error) -> Self
+    where
+        M: Into<String>,
+    {
         match error.kind() {
             io::ErrorKind::NotFound | io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData => {
                 Self::failure(message)
@@ -80,7 +86,10 @@ impl DxError {
 
     /// An error of the infra kind.
     #[inline]
-    pub fn infra<M: Into<String>>(message: M) -> Self {
+    pub fn infra<M>(message: M) -> Self
+    where
+        M: Into<String>,
+    {
         Self::new(ErrorKind::Infra, message)
     }
 
@@ -100,7 +109,10 @@ impl DxError {
 
     /// An error of the given kind.
     #[inline]
-    pub fn new<M: Into<String>>(kind: ErrorKind, message: M) -> Self {
+    pub fn new<M>(kind: ErrorKind, message: M) -> Self
+    where
+        M: Into<String>,
+    {
         Self {
             kind,
             message: message.into(),
@@ -109,14 +121,20 @@ impl DxError {
 
     /// An error of the usage kind.
     #[inline]
-    pub fn usage<M: Into<String>>(message: M) -> Self {
+    pub fn usage<M>(message: M) -> Self
+    where
+        M: Into<String>,
+    {
         Self::new(ErrorKind::Usage, message)
     }
 
     /// This error with `context` put before its message.
     #[inline]
     #[must_use]
-    pub fn with_context<C: fmt::Display>(self, context: C) -> Self {
+    pub fn with_context<C>(self, context: C) -> Self
+    where
+        C: fmt::Display,
+    {
         Self {
             kind: self.kind,
             message: format!("{context}: {}", self.message),

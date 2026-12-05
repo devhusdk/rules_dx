@@ -1,4 +1,4 @@
-//! Calls C and C++ functions built by cc_build.rs.
+//! Calls C and C++ functions built by `cc_build.rs`.
 #![expect(
     unsafe_code,
     reason = "the fixture exists to call across the C FFI boundary"
@@ -34,8 +34,8 @@ mod tests {
 
     #[test]
     fn calls_c_and_cxx() {
-        assert_eq!(c_value(), 7_i32);
-        assert_eq!(cxx_value(), 10_i32);
+        assert_eq!(c_value(), 7i32);
+        assert_eq!(cxx_value(), 10i32);
     }
 
     #[test]

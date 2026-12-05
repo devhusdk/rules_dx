@@ -212,7 +212,7 @@ pub fn assert_alive_lock_released(lock: &Path) {
     }
 }
 
-/// Fails when a foreign CMake log shows the host compiler instead of the toolchain's.
+/// Fails when a foreign `CMake` log shows the host compiler instead of the toolchain's.
 #[track_caller]
 #[inline]
 pub fn assert_no_host_compiler(log: &str) {
@@ -399,7 +399,10 @@ pub fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
-fn drain<R: Read + Send + 'static>(mut pipe: R, into: Captured) -> JoinHandle<()> {
+fn drain<R>(mut pipe: R, into: Captured) -> JoinHandle<()>
+where
+    R: Read + Send + 'static,
+{
     thread::spawn(move || {
         let mut chunk = [0u8; 4096];
         while let Ok(count) = pipe.read(&mut chunk) {
@@ -444,8 +447,10 @@ pub fn env_file_ending(var: &str, suffix: &str) -> PathBuf {
     env_text(var)
         .split_whitespace()
         .find(|rel| rel.ends_with(suffix))
-        .map(resolve_runfiles)
-        .unwrap_or_else(|| panic!("{var} lists no file ending in {suffix}"))
+        .map_or_else(
+            || panic!("{var} lists no file ending in {suffix}"),
+            resolve_runfiles,
+        )
 }
 
 /// Env files.
@@ -475,8 +480,8 @@ pub fn env_text(var: &str) -> String {
 )]
 #[inline]
 pub fn executable_script(path: &Path, body: &str) {
-    use std::io::Write;
-    use std::os::unix::fs::PermissionsExt;
+    use std::io::Write as _;
+    use std::os::unix::fs::PermissionsExt as _;
     let mut child = Command::new("/bin/sh")
         .arg("-c")
         .arg(
@@ -581,7 +586,7 @@ pub fn expect_contains(path: &Path, patterns: &[&str]) -> Result<(), String> {
 pub fn fake_generate_bazel_path(dir: &Path, tool: &Path) -> String {
     fs::create_dir_all(dir).expect("fake bazel dir");
     for name in ["bazel", "uv", "python"] {
-        let target = dir.join(format!("{name}{}", EXE_SUFFIX));
+        let target = dir.join(format!("{name}{EXE_SUFFIX}"));
         dx_atomic_fs::discard_file(&target);
         #[cfg(unix)]
         unix_symlink(tool, &target).expect("link fake generate tool");
@@ -628,7 +633,10 @@ pub fn holding() -> ForkGuard {
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
-pub fn must<T, E: Debug>(result: Result<T, E>, what: &str) -> T {
+pub fn must<T, E>(result: Result<T, E>, what: &str) -> T
+where
+    E: Debug,
+{
     result.unwrap_or_else(|error| panic!("{what}: {error:?}"))
 }
 
@@ -786,7 +794,7 @@ pub fn rules_dx_source() -> Result<PathBuf, String> {
     let checkout = real
         .parent()
         .ok_or_else(|| format!("no checkout above {}", real.display()))?;
-    Ok(dx_path::without_verbatim(checkout))
+    Ok(without_verbatim(checkout))
 }
 
 /// Rules dx version.
@@ -840,12 +848,11 @@ pub fn run_command(command: &mut Command, limit: Duration) -> IoResult<Run> {
         tree.take_stdout().map(|pipe| drain(pipe, out.clone())),
         tree.take_stderr().map(|pipe| drain(pipe, err.clone())),
     ];
-    let (status, grace) = match tree.wait_within(limit) {
-        Some(status) => (Some(status), Duration::from_secs(30)),
-        None => {
-            tree.kill();
-            (None, Duration::from_secs(2))
-        }
+    let (status, grace) = if let Some(status) = tree.wait_within(limit) {
+        (Some(status), Duration::from_secs(30))
+    } else {
+        tree.kill();
+        (None, Duration::from_secs(2))
     };
     for reader in readers.into_iter().flatten() {
         wait_for(reader, grace);
@@ -863,8 +870,8 @@ pub fn run_command(command: &mut Command, limit: Duration) -> IoResult<Run> {
     };
     Ok(Run {
         status,
-        stdout,
         stderr,
+        stdout,
     })
 }
 
@@ -1180,22 +1187,20 @@ fn workspace_root() -> Option<PathBuf> {
     {
         return Some(PathBuf::from(dir));
     }
-    Command::new("git")
+    let output = Command::new("git")
         .args(["rev-parse", "--show-toplevel"])
         .output()
-        .ok()
-        .and_then(|output| {
-            if output.status.success() {
-                let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-                if text.is_empty() {
-                    None
-                } else {
-                    Some(PathBuf::from(text))
-                }
-            } else {
-                None
-            }
-        })
+        .ok()?;
+    if output.status.success() {
+        let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        if text.is_empty() {
+            None
+        } else {
+            Some(PathBuf::from(text))
+        }
+    } else {
+        None
+    }
 }
 
 /// Write.
@@ -1239,17 +1244,17 @@ pub fn write_text(path: &Path, text: &str) {
 mod tests {
     use super::*;
     use core::time::Duration;
-    use std::time::Instant;
     use std::env;
     use std::env::consts::EXE_SUFFIX;
     use std::fs;
     use std::fs::File;
     use std::io::ErrorKind;
-    use std::io::Write;
+    use std::io::Write as _;
     use std::panic;
     use std::process::Command;
     use std::sync::mpsc;
     use std::thread;
+    use std::time::Instant;
 
     #[test]
     fn a_child_tool_reads_its_own_runfiles_not_the_parent_runfiles() {
@@ -1563,7 +1568,7 @@ mod tests {
         let path = fake_generate_bazel_path(&bin, &tool);
         assert_eq!(path, bin.display().to_string());
         for name in ["bazel", "uv", "python"] {
-            let file = bin.join(format!("{name}{}", EXE_SUFFIX));
+            let file = bin.join(format!("{name}{EXE_SUFFIX}"));
             assert!(file.exists(), "{}", file.display());
         }
     }
@@ -1598,9 +1603,7 @@ mod tests {
             sender.send(()).expect("report the hold");
         });
         assert!(
-            receiver
-                .recv_timeout(Duration::from_millis(200))
-                .is_err(),
+            receiver.recv_timeout(Duration::from_millis(200)).is_err(),
             "a holding test ran during a spawn"
         );
         drop(forking);
@@ -1669,7 +1672,7 @@ mod tests {
         let source = rules_dx_source().unwrap();
         assert!(source.join("MODULE.bazel").is_file(), "{source:?}");
         assert!(source.join(".bazelversion").is_file(), "{source:?}");
-        assert!(!rules_dx_version(&source).unwrap().is_empty());
+        assert_ne!(rules_dx_version(&source).unwrap(), "");
     }
 
     #[test]

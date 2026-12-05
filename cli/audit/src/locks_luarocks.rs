@@ -1,9 +1,9 @@
+use crate::locks;
 use crate::locks::sort_unique;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
-use crate::locks;
 
-pub(in crate) const LUAROCKS_SET: &str = "luarocks";
+pub(crate) const LUAROCKS_SET: &str = "luarocks";
 
 /// Parse luarocks lock.
 #[inline]

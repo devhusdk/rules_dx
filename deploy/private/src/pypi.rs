@@ -279,12 +279,29 @@ impl Error for PypiError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Basename(ref source)
-            | Self::OpenWheel { ref source, .. }
-            | Self::NotZip { ref source, .. }
-            | Self::ReadMember { ref source, .. }
-            | Self::Copy { ref source, .. }
+            | Self::OpenWheel {
+                ref source,
+                name: _,
+            }
+            | Self::NotZip {
+                ref source,
+                name: _,
+            }
+            | Self::ReadMember {
+                ref source,
+                member: _,
+                name: _,
+            }
+            | Self::Copy {
+                ref source,
+                path: _,
+            }
             | Self::TempDir(ref source) => Some(source),
-            Self::MemberUtf8 { ref source, .. } => Some(source),
+            Self::MemberUtf8 {
+                ref source,
+                member: _,
+                name: _,
+            } => Some(source),
             Self::Wheelhouse(ref source) => Some(source),
             Self::HttpClient(ref source)
             | Self::IdentityRequest(ref source)
@@ -296,18 +313,33 @@ impl Error for PypiError {
             | Self::UnsupportedArtifact(_)
             | Self::InvalidIdentity(_)
             | Self::NoRecord(_)
-            | Self::MissingMember { .. }
-            | Self::NativeInNoneAny { .. }
-            | Self::BuildOnlyFile { .. }
-            | Self::TagNotListed { .. }
+            | Self::MissingMember { member: _, name: _ }
+            | Self::NativeInNoneAny { name: _, path: _ }
+            | Self::BuildOnlyFile { name: _, path: _ }
+            | Self::TagNotListed { name: _, tag: _ }
             | Self::PurelibWithPlatform(_)
-            | Self::WrongPlatform { .. }
-            | Self::WrongAbi { .. }
+            | Self::WrongPlatform {
+                name: _,
+                platforms: _,
+                path: _,
+            }
+            | Self::WrongAbi {
+                name: _,
+                abi: _,
+                path: _,
+                built: _,
+            }
             | Self::PairMismatch(_)
             | Self::NoTrustedPublishing(_)
             | Self::IdentityNoValue
-            | Self::CrossRepo { .. }
-            | Self::ExchangeRefused { .. }
+            | Self::CrossRepo {
+                workflow_ref: _,
+                repository: _,
+            }
+            | Self::ExchangeRefused {
+                status: _,
+                detail: _,
+            }
             | Self::MissingCredentials
             | Self::SignFailed(_)
             | Self::NoAttestation(_)
@@ -413,7 +445,7 @@ enum PypiAuth {
     TrustedPublishing,
 }
 
-/// Inputs of the PyPI API check.
+/// Inputs of the `PyPI` API check.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct PypiApiCheck<'prefix> {
@@ -559,12 +591,12 @@ fn pypi_check_pair(
         let (sdist_project, sdist_version) = pypi_artifact_identity(&sdist)?;
         if sdist_project != project || sdist_version != version {
             return Err(PypiError::PairMismatch(Box::new(PairMismatch {
-                wheel,
                 project,
-                version,
                 sdist,
                 sdist_project,
                 sdist_version,
+                version,
+                wheel,
             })));
         }
     }
@@ -1112,9 +1144,8 @@ pub(crate) fn pypi_main_checked(
             return 1;
         }
         let credentials = pypi_credentials(pypi_auth(env_or_empty), || {
-            http::client()
-                .map_err(PypiError::HttpClient)
-                .and_then(|client| pypi_mint_token(&client, registry_url, env_or_empty))
+            let client = http::client().map_err(PypiError::HttpClient)?;
+            pypi_mint_token(&client, registry_url, env_or_empty)
         });
         let (token, attest) = match credentials {
             Ok(credentials_next) => credentials_next,
@@ -1508,7 +1539,7 @@ mod tests {
         let (wheel, bad) = upload_fixture(dir, "pkg-2.0.tar.gz");
         assert_eq!(
             pypi_upload(&twine, &wheel, Some(&bad), &stage, "https://u", "tok", None),
-            1_i32
+            1i32
         );
         assert!(!argv.exists());
         let good = dir.join("pkg-1.0.tar.gz");
@@ -1523,7 +1554,7 @@ mod tests {
                 "tok",
                 None
             ),
-            0_i32
+            0i32
         );
         let lines = fs::read_to_string(&argv).expect("argv");
         let lines_next: Vec<&str> = lines.lines().collect();
@@ -1564,7 +1595,7 @@ mod tests {
             "tok",
             None,
         );
-        assert_eq!(code, 1_i32);
+        assert_eq!(code, 1i32);
         assert!(!marker.exists());
     }
 
@@ -1575,12 +1606,12 @@ mod tests {
                 pairs
                     .iter()
                     .find(|name_row| {
-                        let (ref name, _) = **name_row;
-                        *name == key
+                        let (name, _) = **name_row;
+                        name == key
                     })
                     .map_or(String::new(), |value_row| {
-                        let (_, ref value) = *value_row;
-                        (*value).to_owned()
+                        let (_, value) = *value_row;
+                        value.to_owned()
                     })
             })
         }
@@ -1631,7 +1662,7 @@ mod tests {
             "tok",
             Some(&signer),
         );
-        assert_eq!(code, 0_i32);
+        assert_eq!(code, 0i32);
         let lines = fs::read_to_string(&argv).expect("argv");
         let upload = lines.lines().nth(1).expect("upload line");
         let (files, attestations) = upload.split_once(" --attestations ").expect(upload);
@@ -1729,7 +1760,7 @@ mod tests {
             &token,
             None,
         );
-        assert_eq!(code, 0_i32);
+        assert_eq!(code, 0i32);
         let lines = fs::read_to_string(&argv).expect("argv");
         let upload = lines.lines().nth(1).expect("upload line");
         assert!(!upload.contains("--attestations"), "{upload}");

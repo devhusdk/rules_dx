@@ -65,7 +65,7 @@ impl AuditReport {
     }
 
     #[must_use]
-    pub(in crate) fn is_clean(&self) -> bool {
+    pub(crate) fn is_clean(&self) -> bool {
         !self.outcomes.is_empty()
             && self
                 .outcomes
@@ -102,7 +102,7 @@ mod tests {
         assert!(report.is_clean());
         assert_eq!(report.incomplete(), Vec::<AuditFamily>::new());
         assert_eq!(exit_code(&report), EXIT_SUCCESS);
-        assert_eq!(exit_code(&report), 0_i32);
+        assert_eq!(exit_code(&report), 0i32);
     }
 
     #[test]
@@ -113,7 +113,7 @@ mod tests {
         ]);
         assert!(!report.is_clean());
         assert_eq!(exit_code(&report), EXIT_FAILURE);
-        assert_eq!(exit_code(&report), 1_i32);
+        assert_eq!(exit_code(&report), 1i32);
     }
 
     #[test]
@@ -124,7 +124,7 @@ mod tests {
         ]);
         assert!(!report.is_clean());
         assert_eq!(report.incomplete(), vec![AuditFamily::License]);
-        assert_eq!(exit_code(&report), 1_i32);
+        assert_eq!(exit_code(&report), 1i32);
     }
 
     #[test]
@@ -145,6 +145,6 @@ mod tests {
     fn empty_report_exits_zero_without_claiming_clean() {
         let report = AuditReport::aggregate(vec![]);
         assert!(!report.is_clean());
-        assert_eq!(exit_code(&report), 0_i32);
+        assert_eq!(exit_code(&report), 0i32);
     }
 }

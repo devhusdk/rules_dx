@@ -497,16 +497,19 @@ pub(super) fn in_file(err: RunnerError, name: &str) -> RunnerError {
             detail: format!("{name}: {detail}"),
         },
         other @ (RunnerError::EmptyProducer
-        | RunnerError::UnknownCapability { .. }
+        | RunnerError::UnknownCapability { capability: _ }
         | RunnerError::EmptyStages
-        | RunnerError::EmptyToolId { .. }
-        | RunnerError::UnknownTool { .. }
-        | RunnerError::EmptyClassIds { .. }
-        | RunnerError::EmptyStageSources { .. }
-        | RunnerError::DuplicateFile { .. }
-        | RunnerError::InvalidUtf8 { .. }
-        | RunnerError::MissingFile { .. }
-        | RunnerError::UnplaceableFinding { .. }) => other,
+        | RunnerError::EmptyToolId { stage: _ }
+        | RunnerError::UnknownTool { tool_id: _ }
+        | RunnerError::EmptyClassIds { stage: _ }
+        | RunnerError::EmptyStageSources { stage: _ }
+        | RunnerError::DuplicateFile { path: _ }
+        | RunnerError::InvalidUtf8 { path: _, reason: _ }
+        | RunnerError::MissingFile { path: _ }
+        | RunnerError::UnplaceableFinding {
+            tool_id: _,
+            detail: _,
+        }) => other,
     }
 }
 
@@ -524,16 +527,19 @@ fn in_batch(err: RunnerError, index: usize, total: usize) -> RunnerError {
             detail: format!("batch {index}/{total}: {detail}"),
         },
         other @ (RunnerError::EmptyProducer
-        | RunnerError::UnknownCapability { .. }
+        | RunnerError::UnknownCapability { capability: _ }
         | RunnerError::EmptyStages
-        | RunnerError::EmptyToolId { .. }
-        | RunnerError::UnknownTool { .. }
-        | RunnerError::EmptyClassIds { .. }
-        | RunnerError::EmptyStageSources { .. }
-        | RunnerError::DuplicateFile { .. }
-        | RunnerError::InvalidUtf8 { .. }
-        | RunnerError::MissingFile { .. }
-        | RunnerError::UnplaceableFinding { .. }) => other,
+        | RunnerError::EmptyToolId { stage: _ }
+        | RunnerError::UnknownTool { tool_id: _ }
+        | RunnerError::EmptyClassIds { stage: _ }
+        | RunnerError::EmptyStageSources { stage: _ }
+        | RunnerError::DuplicateFile { path: _ }
+        | RunnerError::InvalidUtf8 { path: _, reason: _ }
+        | RunnerError::MissingFile { path: _ }
+        | RunnerError::UnplaceableFinding {
+            tool_id: _,
+            detail: _,
+        }) => other,
     }
 }
 

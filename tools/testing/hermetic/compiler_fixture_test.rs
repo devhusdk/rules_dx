@@ -27,7 +27,7 @@ mod tests {
     #[test]
     fn executables_name_the_selected_compiler() {
         let want = required("DX_PRODUCER");
-        let mut executables = 0_usize;
+        let mut executables = 0usize;
         for rel in required("DX_ARTIFACTS").split_whitespace() {
             let path = resolve_runfiles(rel);
             let bytes = fs::read(&path).unwrap_or_else(|error| panic!("read {path:?}: {error}"));
@@ -43,7 +43,7 @@ mod tests {
             );
         }
         assert_eq!(
-            executables, 2_usize,
+            executables, 2usize,
             "the starter binary and the starter test are listed"
         );
     }
@@ -59,7 +59,7 @@ mod tests {
             .strip_prefix("exit: ")
             .and_then(|code| code.parse().ok())
             .unwrap_or_else(|| panic!("exit line {first:?}"));
-        assert_ne!(code, 0_i32, "the compile succeeded:\n{output}");
+        assert_ne!(code, 0i32, "the compile succeeded:\n{output}");
         assert!(output.contains(&want), "want {want:?} in:\n{output}");
     }
 }

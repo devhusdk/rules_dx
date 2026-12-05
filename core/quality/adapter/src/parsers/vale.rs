@@ -43,7 +43,7 @@ pub fn parse_vale(
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "vale";
     check_output_size(TOOL, stdout)?;
-    let text = std::str::from_utf8(stdout).map_err(|err| ParseError::Json {
+    let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Json {
         tool: TOOL,
         detail: err.to_string(),
     })?;
@@ -133,7 +133,7 @@ pub fn parse_vale(
             });
         }
     }
-    if findings.is_empty() && code != Some(0_i32) {
+    if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: format!("exit {} with no parsed alerts", code_name(code)),
@@ -173,7 +173,7 @@ mod tests {
     #[test]
     fn vale_reports_alerts_with_inclusive_spans() {
         let findings =
-            parse_vale(VALE_DIRTY.as_bytes(), Some(1_i32), &["/s/vale/doc.md"]).expect("parsed");
+            parse_vale(VALE_DIRTY.as_bytes(), Some(1i32), &["/s/vale/doc.md"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "Test.Cotton");
         assert_eq!(findings[0].finding.message, "Avoid cotton.");
@@ -188,7 +188,7 @@ mod tests {
                 })
             )
         );
-        let actual = parse_vale(b"{}", Some(0_i32), &["/s/vale/clean.md"]).expect("parsed");
+        let actual = parse_vale(b"{}", Some(0i32), &["/s/vale/clean.md"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
@@ -196,19 +196,19 @@ mod tests {
     fn vale_surfaces_config_envelopes() {
         let err = parse_vale(
             VALE_CONFIG_ERROR.as_bytes(),
-            Some(2_i32),
+            Some(2i32),
             &["/s/vale/doc.md"],
         )
         .expect_err("config error");
-        assert!(matches!(err, ParseError::ValeConfig { .. }));
+        assert!(matches!(err, ParseError::ValeConfig { detail: _ }));
         assert!(err.to_string().contains("nope.ini"));
         assert!(
-            parse_vale(b"", Some(2_i32), &["/s/vale/doc.md"])
+            parse_vale(b"", Some(2i32), &["/s/vale/doc.md"])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_vale(VALE_DIRTY.as_bytes(), Some(1_i32), &["/s/other.md"])
+            parse_vale(VALE_DIRTY.as_bytes(), Some(1i32), &["/s/other.md"])
                 .err()
                 .is_some()
         );
@@ -218,9 +218,12 @@ mod tests {
     fn vale_converter_failures_are_incomplete_not_config() {
         for text in ["rst2html not found", "asciidoctor not found"] {
             let envelope = format!(r#"{{"Code": "E100", "Text": "{text}"}}"#);
-            let err = parse_vale(envelope.as_bytes(), Some(2_i32), &["/s/vale/doc.rst"])
+            let err = parse_vale(envelope.as_bytes(), Some(2i32), &["/s/vale/doc.rst"])
                 .expect_err("converter failure");
-            assert!(matches!(err, ParseError::Incomplete { .. }), "{err}");
+            assert!(
+                matches!(err, ParseError::Incomplete { tool: _, detail: _ }),
+                "{err}"
+            );
             assert!(err.to_string().contains(text.split(' ').next().unwrap()));
         }
     }
@@ -228,36 +231,39 @@ mod tests {
     #[test]
     fn vale_runtime_error_naming_an_owned_file_is_a_failed_converter() {
         let envelope = r#"{"Code": "E100", "Text": "E100 [/s/vale/doc.rst] Runtime error\n\nexit status 1\n\nExecution stopped with code 1."}"#;
-        let err = parse_vale(envelope.as_bytes(), Some(2_i32), &["/s/vale/doc.rst"])
+        let err = parse_vale(envelope.as_bytes(), Some(2i32), &["/s/vale/doc.rst"])
             .expect_err("converter failure");
-        assert!(matches!(err, ParseError::Incomplete { .. }), "{err}");
+        assert!(
+            matches!(err, ParseError::Incomplete { tool: _, detail: _ }),
+            "{err}"
+        );
         let config = r#"{"Code": "E100", "Text": "E100 [--config] Runtime error\n\npath '/s/nope.ini' does not exist"}"#;
         let err =
-            parse_vale(config.as_bytes(), Some(2_i32), &["/s/vale/doc.rst"]).expect_err("config");
-        assert!(matches!(err, ParseError::ValeConfig { .. }), "{err}");
+            parse_vale(config.as_bytes(), Some(2i32), &["/s/vale/doc.rst"]).expect_err("config");
+        assert!(matches!(err, ParseError::ValeConfig { detail: _ }), "{err}");
     }
 
     #[test]
     fn vale_rejects_bytes_json_shapes_and_alert_fields() {
         assert!(
-            parse_vale(b"\xff", Some(2_i32), &["/s/x.md"])
+            parse_vale(b"\xff", Some(2i32), &["/s/x.md"])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_vale(b"{nope", Some(2_i32), &["/s/x.md"])
+            parse_vale(b"{nope", Some(2i32), &["/s/x.md"])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_vale(b"[1,2]", Some(2_i32), &["/s/x.md"])
+            parse_vale(b"[1,2]", Some(2i32), &["/s/x.md"])
                 .err()
                 .is_some()
         );
-        assert!(parse_vale(b"{}", Some(1_i32), &["/s/x.md"]).err().is_some());
+        assert!(parse_vale(b"{}", Some(1i32), &["/s/x.md"]).err().is_some());
         let missing_line = r#"{"/s/x.md": [{"Span": [9, 14], "Check": "T.C", "Message": "m", "Severity": "error"}]}"#;
         assert!(
-            parse_vale(missing_line.as_bytes(), Some(1_i32), &["/s/x.md"])
+            parse_vale(missing_line.as_bytes(), Some(1i32), &["/s/x.md"])
                 .err()
                 .is_some()
         );
@@ -266,7 +272,7 @@ mod tests {
                 r#"{{"/s/x.md": [{{"Span": {span}, "Check": "T.C", "Message": "m", "Severity": "error", "Line": 1}}]}}"#
             );
             assert!(
-                parse_vale(alert.as_bytes(), Some(1_i32), &["/s/x.md"])
+                parse_vale(alert.as_bytes(), Some(1i32), &["/s/x.md"])
                     .err()
                     .is_some(),
                 "span: {span}"
@@ -276,7 +282,7 @@ mod tests {
             "/s/x.md": [{"Span": [9, 14], "Check": "T.C", "Message": "m", "Severity": "error", "Line": 0}]
         }"#;
         assert!(
-            parse_vale(zero_line.as_bytes(), Some(1_i32), &["/s/x.md"])
+            parse_vale(zero_line.as_bytes(), Some(1i32), &["/s/x.md"])
                 .err()
                 .is_some()
         );
@@ -284,7 +290,7 @@ mod tests {
             "/s/x.md": [{"Span": [9, 14], "Check": "T.C", "Message": "m", "Severity": "fatal", "Line": 1}]
         }"#;
         assert!(
-            parse_vale(fatal.as_bytes(), Some(1_i32), &["/s/x.md"])
+            parse_vale(fatal.as_bytes(), Some(1i32), &["/s/x.md"])
                 .err()
                 .is_some()
         );
@@ -294,7 +300,7 @@ mod tests {
                 {"Span": [1, 2], "Check": "T.S", "Message": "s", "Severity": "suggestion", "Line": 2}
             ]
         }"#;
-        let findings = parse_vale(levels.as_bytes(), Some(1_i32), &["/s/x.md"]).expect("parsed");
+        let findings = parse_vale(levels.as_bytes(), Some(1i32), &["/s/x.md"]).expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
         assert_eq!(findings[1].finding.severity, ToolSeverity::Info);

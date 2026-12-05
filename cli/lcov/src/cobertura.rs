@@ -80,7 +80,10 @@ pub fn cobertura_to_lcov(xml: &str) -> Result<String, LcovError> {
     Ok(out)
 }
 
-fn numeric<T: FromStr>(attrs: &str, key: &str) -> Result<T, LcovError> {
+fn numeric<T>(attrs: &str, key: &str) -> Result<T, LcovError>
+where
+    T: FromStr,
+{
     attribute(attrs, key)
         .and_then(|value| value.parse().ok())
         .ok_or_else(|| cobertura_error(&format!("line element without a valid {key}")))

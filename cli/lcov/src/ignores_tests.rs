@@ -449,11 +449,7 @@ fn slash_comment_markers_are_honored_for_kts() {
 fn comments_outside_covered_languages_are_never_scanned() {
     let hash = format!("# {} - reason: hash, issue: 1055.", marker("_LINE"));
     let html = format!("<!-- {} - reason: html, issue: 1055. -->", marker("_LINE"));
-    for (path, line) in [
-        ("t.bzl", hash.clone()),
-        ("t.pyi", hash.clone()),
-        ("t.md", html),
-    ] {
+    for (path, line) in [("t.bzl", hash.clone()), ("t.pyi", hash), ("t.md", html)] {
         let source = file_lines(&[line]);
         let ignores = find_ignores(path, &source).unwrap();
         assert!(ignores.singles.is_empty(), "{path}");
@@ -640,7 +636,7 @@ fn max_length_reason_passes_at_boundary() {
 #[test]
 fn multibyte_reason_at_the_character_limit_passes() {
     let suffix = ", issue: 1055";
-    let exact = "é".repeat(MAX_REASON_LEN - suffix.len());
+    let exact = "\u{e9}".repeat(MAX_REASON_LEN - suffix.len());
     let source = file_lines(&[format!("// {} - reason: {exact}{suffix}", marker("_LINE"))]);
     drop(find_ignores("t.rs", &source).expect("expected success"));
 }
@@ -648,7 +644,7 @@ fn multibyte_reason_at_the_character_limit_passes() {
 #[test]
 fn multibyte_reason_reports_its_length_in_characters() {
     let suffix = ", issue: 1055";
-    let long = "é".repeat(MAX_REASON_LEN - suffix.len() + 1);
+    let long = "\u{e9}".repeat(MAX_REASON_LEN - suffix.len() + 1);
     let source = file_lines(&[format!("// {} - reason: {long}{suffix}", marker("_LINE"))]);
     let err = find_ignores("t.rs", &source).unwrap_err();
     assert!(

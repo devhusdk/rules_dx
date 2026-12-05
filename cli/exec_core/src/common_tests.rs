@@ -557,7 +557,7 @@ fn disk_full_names_exit_36_on_a_nearly_full_disk() {
     assert_eq!(errors.len(), 1, "{out}");
     assert_eq!(errors[0]["code"], "disk_full");
     assert_eq!(errors[0]["cause"], "host");
-    assert_eq!(errors[0]["status"], 36_u64);
+    assert_eq!(errors[0]["status"], 36u64);
     assert_eq!(errors[0]["phase"], "execute");
     let finished: Vec<_> = events
         .iter()
@@ -741,8 +741,8 @@ fn text_finding_places_related_items_and_suggestions() {
 
 #[test]
 fn apply_rejects_boundary_and_encoding_violations() {
-    assert!(apply_to_bytes("héllo".as_bytes(), &[(2, 3, "X".to_owned())]).is_none());
-    assert!(apply_to_bytes("héllo".as_bytes(), &[(1, 2, "X".to_owned())]).is_none());
+    assert!(apply_to_bytes("h\u{e9}llo".as_bytes(), &[(2, 3, "X".to_owned())]).is_none());
+    assert!(apply_to_bytes("h\u{e9}llo".as_bytes(), &[(1, 2, "X".to_owned())]).is_none());
     assert!(apply_to_bytes(b"\xff", &[(0, 1, "X".to_owned())]).is_none());
     assert_eq!(
         apply_to_bytes(b"ab", &[(0, 1, "X".to_owned())]),

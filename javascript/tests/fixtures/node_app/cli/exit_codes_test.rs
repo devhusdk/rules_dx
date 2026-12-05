@@ -50,7 +50,7 @@ mod tests {
     #[test]
     fn unknown_command_exits_2() {
         let run = registry(&["sell"], None);
-        assert_eq!(run.status.code(), Some(2_i32));
+        assert_eq!(run.status.code(), Some(2i32));
         assert!(stderr(&run).starts_with("usage: registry"));
         assert_eq!(stdout(&run), "");
     }
@@ -59,26 +59,26 @@ mod tests {
     fn bad_bump_and_bad_range_exit_2() {
         assert_eq!(
             registry(&["next", "core", "huge"], None).status.code(),
-            Some(2_i32)
+            Some(2i32)
         );
         let run = registry(&["satisfy", "core", "not a range"], None);
-        assert_eq!(run.status.code(), Some(2_i32));
+        assert_eq!(run.status.code(), Some(2i32));
         assert_eq!(stderr(&run), "registry: not a range is not a valid range\n");
     }
 
     #[test]
     fn unknown_package_and_no_match_exit_4() {
         let run = registry(&["latest", "absent"], None);
-        assert_eq!(run.status.code(), Some(4_i32));
+        assert_eq!(run.status.code(), Some(4i32));
         assert_eq!(stderr(&run), "registry: no package absent\n");
         let satisfy_run = registry(&["satisfy", "core", ">=9.0.0"], None);
-        assert_eq!(satisfy_run.status.code(), Some(4_i32));
+        assert_eq!(satisfy_run.status.code(), Some(4i32));
         assert_eq!(
             stderr(&satisfy_run),
             "registry: no version of core satisfies >=9.0.0\n"
         );
         let next_run = registry(&["next", "edge", "patch"], None);
-        assert_eq!(next_run.status.code(), Some(4_i32));
+        assert_eq!(next_run.status.code(), Some(4i32));
         assert_eq!(
             stderr(&next_run),
             "registry: package edge has no stable release\n"
@@ -88,7 +88,7 @@ mod tests {
     #[test]
     fn missing_file_exits_3() {
         let run = registry(&["--file", "absent.json", "list"], None);
-        assert_eq!(run.status.code(), Some(3_i32));
+        assert_eq!(run.status.code(), Some(3i32));
         assert_eq!(stderr(&run), "registry: cannot read registry file\n");
     }
 
@@ -113,7 +113,7 @@ mod tests {
                 &["--file", file.to_str().expect("utf-8 path"), "list"],
                 None,
             );
-            assert_eq!(run.status.code(), Some(3_i32), "{var}");
+            assert_eq!(run.status.code(), Some(3i32), "{var}");
             assert_eq!(stderr(&run), format!("registry: {reason}\n"), "{var}");
         }
     }
@@ -123,7 +123,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("node-app-elsewhere").unwrap();
         let dir = scratch.path().to_path_buf();
         let run = registry(&["list"], Some(dir.as_path()));
-        assert_eq!(run.status.code(), Some(0_i32), "{}", stderr(&run));
+        assert_eq!(run.status.code(), Some(0i32), "{}", stderr(&run));
         assert_eq!(stdout(&run), "core 1.1.3\nnet 2.1.1\nedge none\n");
         let next_run = registry(&["next", "net", "major"], Some(dir.as_path()));
         assert_eq!(stdout(&next_run), "3.0.0\n");
@@ -141,7 +141,7 @@ mod tests {
             &["--file", "packages.json", "latest", "core"],
             Some(dir.as_path()),
         );
-        assert_eq!(run.status.code(), Some(0_i32), "{}", stderr(&run));
+        assert_eq!(run.status.code(), Some(0i32), "{}", stderr(&run));
         assert_eq!(stdout(&run), "1.1.3\n");
     }
 
@@ -164,7 +164,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("node-app-where").unwrap();
         let dir = scratch.path().to_path_buf();
         let run = registry(&["where", "--flag", "two words"], Some(dir.as_path()));
-        assert_eq!(run.status.code(), Some(0_i32), "{}", stderr(&run));
+        assert_eq!(run.status.code(), Some(0i32), "{}", stderr(&run));
         let text = stdout(&run).replace('\\', "/");
         let lines: Vec<&str> = text.lines().collect();
         let entry = lines[0].strip_prefix("entry ").expect("entry line");
@@ -198,7 +198,7 @@ mod tests {
         drop(fs::remove_file(&link));
         symlink(registry_bin(), &link).expect("symlink");
         let run = registry_at(&link, &["where"], Some(dir.as_path()));
-        assert_eq!(run.status.code(), Some(0_i32), "{}", stderr(&run));
+        assert_eq!(run.status.code(), Some(0i32), "{}", stderr(&run));
         assert!(
             stdout(&run).contains("/javascript/tests/fixtures/node_app/cli/main.js\n"),
             "{}",

@@ -218,7 +218,7 @@ pub enum CiProvider {
 pub(crate) struct EditorTools {
     /// Biome config file name, or empty.
     pub(crate) biome_config: String,
-    /// ESLint config file name, or empty.
+    /// `ESLint` config file name, or empty.
     pub(crate) eslint_config: String,
     /// Ruff config file name, or empty.
     pub(crate) ruff_config: String,
@@ -346,7 +346,7 @@ fn render_editor_recommendations(extensions: &BTreeSet<String>, tools: &EditorTo
     format!("{}\n", json!({ "recommendations": ids }))
 }
 
-/// Renders the `bazel_dep` line for rules_dx.
+/// Renders the `bazel_dep` line for `rules_dx`.
 #[must_use]
 #[inline]
 pub fn render_consumer_module_setup() -> String {
@@ -513,19 +513,19 @@ fn editor_settings_value(extensions: &BTreeSet<String>, tools: &EditorTools) -> 
     if tools.is_selected("ruff")
         && let Some(map) = python.as_object_mut()
     {
-        let _: Option<Value> = map.insert(
+        let _unused: Option<Value> = map.insert(
             "ruff.configuration".to_owned(),
             owned(&tools.ruff_config, ".dx/config/ruff/base.toml").into(),
         );
-        let _: Option<Value> = map.insert("ruff.path".to_owned(), json!([bin("ruff")]));
+        let _unused: Option<Value> = map.insert("ruff.path".to_owned(), json!([bin("ruff")]));
     }
     add(&[".py", ".pyi"], python);
     let mut js = json!({"typescript.tsdk": format!("{ide}/typescript/lib")});
     if tools.is_selected("eslint")
         && let Some(map) = js.as_object_mut()
     {
-        let _: Option<Value> = map.insert("eslint.runtime".to_owned(), bin("node").into());
-        let _: Option<Value> = map.insert(
+        let _unused: Option<Value> = map.insert("eslint.runtime".to_owned(), bin("node").into());
+        let _unused: Option<Value> = map.insert(
             "eslint.options".to_owned(),
             json!({
                 "overrideConfigFile": owned(&tools.eslint_config, ".dx/config/eslint/base.mjs"),
@@ -535,9 +535,9 @@ fn editor_settings_value(extensions: &BTreeSet<String>, tools: &EditorTools) -> 
     if tools.is_selected("biome")
         && let Some(map) = js.as_object_mut()
     {
-        let _: Option<Value> = map.insert("biome.lsp.bin".to_owned(), bin("biome").into());
+        let _unused: Option<Value> = map.insert("biome.lsp.bin".to_owned(), bin("biome").into());
         if !tools.biome_config.is_empty() {
-            let _: Option<Value> = map.insert(
+            let _unused: Option<Value> = map.insert(
                 "biome.configurationPath".to_owned(),
                 owned(&tools.biome_config, "").into(),
             );
@@ -811,7 +811,7 @@ fn plan_init_files_full(
     tools: &EditorTools,
     provider: CiProvider,
 ) -> Result<Vec<ScaffoldFile>, AdoptError> {
-    let _: String = validate_init_module(module_name)?;
+    let _unused: String = validate_init_module(module_name)?;
     let mut files = vec![
         ScaffoldFile {
             path: ".dx/pins".to_owned(),
@@ -936,7 +936,7 @@ fn ensure_physically_within(root: &Path, relative: &str) -> Result<(), AdoptErro
 #[inline]
 pub fn preflight_destinations(root: &Path, relatives: &[&str]) -> Result<(), AdoptError> {
     for relative in relatives {
-        let _: PathBuf = scaffold_dest_within_root(root, relative)?;
+        let _unused: PathBuf = scaffold_dest_within_root(root, relative)?;
         let parts: Vec<_> = Path::new(relative).components().collect();
         let mut current = root.to_path_buf();
         let mut shown = PathBuf::new();
@@ -1593,9 +1593,9 @@ mod tests {
         let hubs = crate::plan_lock_hubs(root).expect("lock hubs");
         assert!(hubs.edit.is_none(), "generate would wire lock labels");
         for entry in &planned {
-            let target = root.join(&entry.0);
+            let target = root.join(entry.0);
             fs::create_dir_all(target.parent().expect("parent")).expect("mkdir");
-            fs::write(target, &entry.1).expect("write generated file");
+            fs::write(target, entry.1).expect("write generated file");
         }
         let gazelle = dx_testing::env_file("DX_GAZELLE");
         let repo_root = format!("-repo_root={}", root.display());
@@ -1773,7 +1773,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-pin-").unwrap();
         let root = scratch.path().to_path_buf();
         let pin = root.join(".dx/pins");
-        let _: Vec<String> = entries(|sink| apply_init(&root, "demo", sink)).expect("init");
+        let _unused: Vec<String> = entries(|sink| apply_init(&root, "demo", sink)).expect("init");
         let expected = crate::release_pins(DX_VERSION)
             .expect("pins")
             .to_lines(DX_VERSION);
@@ -2069,7 +2069,7 @@ mod tests {
         let user = before.replacen('{', "{\n  \"mine\": 1,", 1);
         let merged = merge_owned(FileKind::VscodeKeys, &user, &after).expect("merge");
         let parsed: Value = from_str(&merged).expect("json");
-        assert_eq!(parsed["mine"], 1_i32);
+        assert_eq!(parsed["mine"], 1i32);
         assert!(parsed.get("stylelint.configFile").is_none());
         assert!(parsed["eslint.options"].get("overrideConfigFile").is_none());
         assert!(parsed.get("ruff.configuration").is_some());
@@ -2407,7 +2407,7 @@ mod tests {
         let err = apply_init(&root, "demo", &mut applied).expect_err("file parent refused");
         assert_eq!(
             err,
-            crate::AdoptError::NotADirectory {
+            AdoptError::NotADirectory {
                 path: ".vscode".to_owned()
             }
         );
@@ -2644,7 +2644,7 @@ mod tests {
         fs::create_dir_all(root.join(".github/workflows")).expect("dir");
         let mine = "name: ci\njobs: {}\n";
         fs::write(root.join(".github/workflows/ci.yml"), mine).expect("write");
-        let _: Vec<String> = entries(|sink| apply_init(root, "demo", sink)).expect("init");
+        let _unused: Vec<String> = entries(|sink| apply_init(root, "demo", sink)).expect("init");
         assert_eq!(
             fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("read"),
             mine

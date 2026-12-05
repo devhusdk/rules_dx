@@ -7,6 +7,8 @@ use super::real_core::*;
 use super::real_fixtures::*;
 use super::*;
 use crate::{full_selection, run_convergence, synthetic::per_path};
+use core::cell::RefCell;
+use core::fmt::Write as _;
 use quality_adapter::exec::{MirrorContents, MirrorFile};
 use quality_adapter::parsers::buildifier::parse_buildifier;
 use quality_adapter::parsers::eslint::parse_eslint;
@@ -14,8 +16,6 @@ use quality_adapter::parsers::ruff::parse_ruff;
 use quality_result::MAX_COMPLETED_ROUNDS;
 use quality_result::encode_validated;
 use quality_result::proto::Convergence;
-use std::cell::RefCell;
-use std::fmt::Write as _;
 
 #[path = "real/tests/common.rs"]
 mod common;
@@ -38,11 +38,23 @@ fn escaping_paths_fail_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("../evil.rs", "x\n"))
         .expect_err("escape fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     let err = backend
         .apply_fix("rustfmt", "../evil.rs", "x\n", "format")
         .expect_err("escape fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
 }
 
 #[test]
@@ -56,7 +68,13 @@ fn escaping_tool_files_fail_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
         .expect_err("escape fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("materialize"));
 }
 
@@ -74,12 +92,24 @@ fn unusable_scratch_parent_fails_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
         .expect_err("scratch fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("scratch"));
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x\n", "format")
         .expect_err("scratch fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
 }
 
 #[test]
@@ -92,7 +122,13 @@ fn escaping_configs_fail_the_action() {
     let err = backend
         .diagnose("taplo", "lint", &single("a.toml", "a = 1\n"))
         .expect_err("escape fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("scratch config"));
     let tool = RealTool {
         config_rel: Some("../evil.toml".to_owned()),
@@ -103,7 +139,13 @@ fn escaping_configs_fail_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
         .expect_err("escape fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
 }
 
 #[test]
@@ -112,7 +154,13 @@ fn unexpected_rustfmt_fix_failure_surfaces_status_and_stderr() {
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x  \n", "format")
         .expect_err("rustfmt failure surfaces");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(
         err.to_string()
             .ends_with("rustfmt failed with exit 1: syntax error"),
@@ -126,7 +174,13 @@ fn fix_without_output_file_fails_the_action() {
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x\n", "format")
         .expect_err("re-read fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("re-read"));
 }
 
@@ -136,7 +190,13 @@ fn non_utf8_fix_fails_the_action() {
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x\n", "format")
         .expect_err("encoding fails");
-    assert!(matches!(err, RunnerError::ToolOutput { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolOutput {
+            tool_id: _,
+            detail: _
+        }
+    ));
 }
 
 fn rubocop_crash(
@@ -159,7 +219,16 @@ fn rubocop_fix_fails_on_a_cop_crash_despite_exit_one() {
     let err = backend
         .apply_fix("rubocop", "a.rb", "x = 1\n", "format")
         .expect_err("crash fails the fix");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
+    assert!(
+        matches!(
+            err,
+            RunnerError::ToolExecution {
+                tool_id: _,
+                detail: _
+            }
+        ),
+        "{err}"
+    );
     assert!(err.to_string().contains("cop crashed"), "{err}");
 }
 
@@ -449,14 +518,14 @@ fn tools_without_a_bound_config_never_get_a_runner_default() {
 
 #[test]
 fn selene_embedded_std_is_the_merged_file() {
-    let std = std::str::from_utf8(SELENE_STD_BYTES).expect("utf8");
+    let std = core::str::from_utf8(SELENE_STD_BYTES).expect("utf8");
     assert!(!std.lines().any(|line| line.starts_with("base:")));
     assert!(std.contains("lua54"));
 }
 
 #[test]
 fn pmd_shipped_config_covers_unused_code() {
-    let text = std::str::from_utf8(include_bytes!("../../configs/pmd/config.xml")).expect("utf8");
+    let text = core::str::from_utf8(include_bytes!("../../configs/pmd/config.xml")).expect("utf8");
     for rule in [
         "UnusedPrivateMethod",
         "UnusedPrivateField",
@@ -477,7 +546,16 @@ fn gplint_crashes_are_never_clean() {
     let err = backend
         .diagnose("gplint", "lint", &single("features/a.feature", "BROKEN\n"))
         .expect_err("empty stdout fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
+    assert!(
+        matches!(
+            err,
+            RunnerError::ToolExecution {
+                tool_id: _,
+                detail: _
+            }
+        ),
+        "{err}"
+    );
     assert!(err.to_string().contains("Error running gplint"), "{err}");
 }
 
@@ -488,7 +566,13 @@ fn fix_failure_aborts_real_convergence() {
     let files = vec![file("src/main.rs", "x  \n")];
     let err = run_real_pipeline("//core/quality:test", "format", &stages, &files, &backend)
         .expect_err("fix fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("spawn"));
 }
 
@@ -499,7 +583,13 @@ fn check_spawn_failure_aborts_initial_diagnose() {
     let files = vec![file("src/main.rs", "x\n")];
     let err = run_real_pipeline("//core/quality:test", "format", &stages, &files, &backend)
         .expect_err("check spawn fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("spawn"));
 }
 
@@ -510,7 +600,13 @@ fn terminal_check_failure_aborts_the_pipeline() {
     let files = vec![file("src/main.rs", "x\n")];
     let err = run_real_pipeline("//core/quality:test", "format", &stages, &files, &backend)
         .expect_err("terminal check fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("spawn"));
 }
 
@@ -518,7 +614,13 @@ fn terminal_check_failure_aborts_the_pipeline() {
 fn reanchor_reports_unstaged_file_without_panicking() {
     let pairs = vec![("a.py".to_owned(), PathBuf::from("/scratch/a.py"))];
     let err = reanchor("ty", &pairs, "b.py").expect_err("unknown path fails");
-    assert!(matches!(err, RunnerError::UnplaceableFinding { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::UnplaceableFinding {
+            tool_id: _,
+            detail: _
+        }
+    ));
 }
 
 /// The fixtures that report a path inside JSON must escape it, because a Windows path holds
@@ -588,7 +690,7 @@ fn qmllint_settings_replace_read_only_copies_and_links() {
     std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o444)).expect("chmod");
     let source = dir.path().join("app").join("Main.qml");
     std::fs::create_dir_all(source.parent().expect("parent")).expect("mkdir");
-    let sources = vec![("app/Main.qml".to_owned(), source.clone())];
+    let sources = vec![("app/Main.qml".to_owned(), source)];
     let target = dir.path().join("app").join(".qmllint.ini");
     for _ in 0..2 {
         staging::place_qmllint_settings("qmllint", &config, &sources).expect("place");
@@ -676,7 +778,16 @@ fn buf_lint_names_a_broken_import() {
             &resolve,
         )
         .expect_err("broken import fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
+    assert!(
+        matches!(
+            err,
+            RunnerError::ToolExecution {
+                tool_id: _,
+                detail: _
+            }
+        ),
+        "{err}"
+    );
     let text = err.to_string();
     assert!(!text.contains("invalid tool output"), "{text}");
     assert!(text.contains("item/v1/item.proto:5:19"), "{text}");
@@ -1654,7 +1765,16 @@ fn redocly_rejects_unsafe_configs_before_running() {
         let err = backend
             .diagnose("redocly", "lint", &redocly_files(REDOCLY_ROOT))
             .expect_err("unsafe config fails");
-        assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
+        assert!(
+            matches!(
+                err,
+                RunnerError::ToolExecution {
+                    tool_id: _,
+                    detail: _
+                }
+            ),
+            "{err}"
+        );
     }
 }
 
@@ -1672,7 +1792,13 @@ fn redocly_config_errors_are_never_clean() {
             &redocly_files(&format!("{REDOCLY_ROOT}# BROKEN\n")),
         )
         .expect_err("exit 2 fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("exit 2"), "{err}");
     assert!(err.to_string().contains("Unknown rule"), "{err}");
 }
@@ -5429,7 +5555,7 @@ thread_local! {
 }
 
 fn terraform_calls() -> Vec<Vec<String>> {
-    TERRAFORM_CALLS.with(|calls| std::mem::take(&mut *calls.borrow_mut()))
+    TERRAFORM_CALLS.with(|calls| core::mem::take(&mut *calls.borrow_mut()))
 }
 
 /// Stands in for `terraform`: `init -json` and `validate -json`, decided by the module text.

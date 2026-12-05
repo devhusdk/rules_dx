@@ -308,7 +308,7 @@ impl RealBackend {
                 &kubeconform,
                 scratch,
                 config_path,
-                std::slice::from_ref(&entry),
+                core::slice::from_ref(&entry),
             )?;
             findings.extend(found.into_iter().map(|found| moved_finding(found, &path)));
         }

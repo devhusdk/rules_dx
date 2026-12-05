@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 /// The bazel local environment exit.
 pub const BAZEL_LOCAL_ENVIRONMENT_EXIT: i32 = 36;
 
-pub(in crate) const WARN_BELOW_BYTES: u64 = 20_u64 << 30_u32;
+pub(crate) const WARN_BELOW_BYTES: u64 = 20u64 << 30u32;
 
 /// The warn below env.
 pub const WARN_BELOW_ENV: &str = "DX_DISK_WARN_BELOW_BYTES";
@@ -134,9 +134,9 @@ mod tests {
         let argv = ["--output_base=/ob".to_owned()];
         let probe = |path: &Path| {
             Some(if path == Path::new("/tmp") {
-                3_u64 << 30_u32
+                3u64 << 30u32
             } else {
-                100_u64 << 30_u32
+                100u64 << 30u32
             })
         };
         for (temp, low_expected) in [(None, false), (Some("/tmp"), true)] {
@@ -222,7 +222,7 @@ mod tests {
 
     #[test]
     fn low_message_names_the_free_space_and_the_path() {
-        let message = low_message(Path::new("/out"), 512_u64 << 20_u32);
+        let message = low_message(Path::new("/out"), 512u64 << 20u32);
         assert!(message.contains("free at /out;"), "{message}");
         assert!(
             message.ends_with("`dx worktree prune --apply`"),
@@ -233,11 +233,11 @@ mod tests {
     #[test]
     fn low_warns_under_the_floor_and_shortage_only_when_full() {
         let ws = Path::new("/ws");
-        let free = |gib: u64| move |_: &Path| Some(gib << 30_u32);
+        let free = |gib: u64| move |_: &Path| Some(gib << 30u32);
         assert!(low(&free(19), ws, &[], WARN_BELOW_BYTES).is_some());
         assert!(low(&free(21), ws, &[], WARN_BELOW_BYTES).is_none());
         assert!(low(&|_| None, ws, &[], WARN_BELOW_BYTES).is_none());
-        assert!(low(&free(21), ws, &[], 22_u64 << 30_u32).is_some());
+        assert!(low(&free(21), ws, &[], 22u64 << 30u32).is_some());
         assert!(low(&free(19), ws, &[], 0).is_none());
         assert!(shortage(&free(19), ws, &[]).is_none());
     }

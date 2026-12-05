@@ -147,7 +147,7 @@ fn pnpm_git_resolution_forms_are_never_assessed_as_registry_packages() {
     assert_eq!(packages[0].name, "registry");
     for bad in ["42: {}", "'demo@': {}", "'': {}"] {
         let text = format!("packages:\n  {bad}\n  'registry@1.0.0': {{}}\n");
-        drop(parse_pnpm_lock(&text).expect_err(&format!("{bad}")));
+        drop(parse_pnpm_lock(&text).expect_err(&bad.to_string()));
     }
 }
 
@@ -255,7 +255,7 @@ fn pnpm_documents_reject_scalars_and_nonmapping_packages() {
         "packages: [one, two]\n",
         "packages: [\n",
     ] {
-        drop(parse_pnpm_lock(invalid).expect_err(&format!("{invalid}")));
+        drop(parse_pnpm_lock(invalid).expect_err(&invalid.to_string()));
     }
     for empty in [
         "",
@@ -1004,11 +1004,8 @@ fn license_extractors_skip_malformed_entries_without_inventing_ids() {
 
     let text = r#"{"packages":{"node_modules/str":"1.0.0","node_modules/nov":{"license":"MIT"},"node_modules/nolic":{"version":"1.0.0","license":" "}},"dependencies":{"  ":{"version":"1.0.0"},"obj":"1.0.0","nover":{"license":"MIT"},"nolic":{"version":"1.0.0","license":""}}}"#;
     let licensed = npm_licenses(text, &[]);
-    assert_eq!(licensed, Vec::<locks_licenses::LicensedPackage>::new());
-    assert_eq!(
-        npm_licenses("[]", &[]),
-        Vec::<locks_licenses::LicensedPackage>::new()
-    );
+    assert_eq!(licensed, Vec::<LicensedPackage>::new());
+    assert_eq!(npm_licenses("[]", &[]), Vec::<LicensedPackage>::new());
 }
 
 #[test]
@@ -1086,7 +1083,7 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
     );
     let maven_out = LockedPackage {
         version: "5.0.0".to_owned(),
-        ..maven.clone()
+        ..maven
     };
     assert_eq!(
         inventory_licenses(slice::from_ref(&maven_out), &inventory, "maven")[0].license,
@@ -1217,7 +1214,7 @@ fn package_lock_rejects_malformed_identities_and_shapes() {
         r#"{"dependencies":{"a":{"version":"npm:lodash"}}}"#,
         r#"{"dependencies":{"a":{"version":"npm:@scope"}}}"#,
     ] {
-        drop(parse_package_lock(text).expect_err(&format!("{text}")));
+        drop(parse_package_lock(text).expect_err(&text.to_string()));
     }
 }
 
@@ -1336,7 +1333,7 @@ fn uv_lock_rejects_malformed_documents() {
         "version = 1\n[[package]]\nname = \"a\"\nversion = \"1\"\n",
         "version = 1\n[[package]]\nname = \"a\"\nversion = \"1\"\nsource = { mystery = \"x\" }\n",
     ] {
-        drop(parse_uv_lock(text).expect_err(&format!("{text}")));
+        drop(parse_uv_lock(text).expect_err(&text.to_string()));
     }
 }
 
@@ -1401,7 +1398,7 @@ fn dub_selections_list_versions() {
         [("dub", "semver", "0.8.0"), ("dub", "vibe-d", "0.9.6")]
     );
     for case in ["not json", "{}", r#"{"versions": {"a": 1}}"#] {
-        drop(parse_dub_selections(case).expect_err(&format!("{case}")));
+        drop(parse_dub_selections(case).expect_err(&case.to_string()));
     }
 }
 
@@ -1553,7 +1550,7 @@ fn luarocks_lock_accepts_no_packages_and_rejects_malformed_input() {
         r#"{"packages":[{"name":"inspect"}]}"#,
         r#"{"packages":[{"name":"","version":"1-0"}]}"#,
     ] {
-        drop(parse_luarocks_lock(bad).expect_err(&format!("{bad}")));
+        drop(parse_luarocks_lock(bad).expect_err(&bad.to_string()));
     }
 }
 

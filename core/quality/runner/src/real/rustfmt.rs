@@ -82,7 +82,7 @@ fn parse_staged(
     }) {
         Ok(found) => Ok(found),
         Err(err) if out.code != Some(0) => {
-            let detail = (matches!(err, ParseError::UnknownFile { .. })
+            let detail = (matches!(err, ParseError::UnknownFile { tool: _, path: _ })
                 || !out.stdout.trim_ascii().is_empty())
             .then(|| err.to_string());
             Err(failure(root, out, detail))

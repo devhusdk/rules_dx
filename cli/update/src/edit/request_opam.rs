@@ -57,7 +57,7 @@ fn tokens(text: &str) -> Vec<Token> {
             '}' => Kind::Close,
             other => Kind::Other(other),
         };
-        out.push(Token { kind, start, end });
+        out.push(Token { end, kind, start });
     }
     out
 }

@@ -7,7 +7,7 @@ use dx_plan::reports::Destination;
 use dx_plan::reports::PlannedReport;
 use serde_json::{Map, Value, json};
 use std::fs::File;
-use std::io::{BufReader, Read, Write};
+use std::io::{BufReader, Read as _, Write};
 use std::path::Path;
 
 const FAILURE_LIMIT: usize = 200;

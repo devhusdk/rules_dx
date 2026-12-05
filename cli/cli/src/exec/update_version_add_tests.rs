@@ -34,7 +34,7 @@ fn check_mode_reports_pending_add_without_writing() {
     let before = "[dependencies]\nanyhow = \"1\"\n";
     seed(&harness, CARGO_PATH, before);
     let (code, out, err) = harness.run(&["update", "dx_crates:serde", "1.0.200"]);
-    assert_eq!(code, 1_i32, "{out}{err}");
+    assert_eq!(code, 1i32, "{out}{err}");
     assert!(
         err.contains("update pending: dx_crates:serde 1.0.200 is not declared in"),
         "{err}"
@@ -53,9 +53,9 @@ fn unsupported_selectors_do_not_write() {
     harness.write_source(".bazelversion", "9.2.0\n");
     let (code, _, err) =
         harness.run(&["update", "github-actions:actions/checkout", "v4", "--apply"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     let (code_5, _, err_5) = harness.run(&["update", "bazel", "1.2.3", "--apply"]);
-    assert_eq!(code_5, 2_i32, "{err_5}");
+    assert_eq!(code_5, 2i32, "{err_5}");
     assert!(err_5.contains("selects the set"), "{err_5}");
     assert_eq!(read(&harness, ".bazelversion"), "9.2.0\n");
     assert!(harness.seen_env.borrow().is_empty());
@@ -71,7 +71,7 @@ fn configured_uv_set_adds_a_requirement_before_the_refresh() {
     let pyproject = "[project]\nname = \"frontend\"\nversion = \"0.1.0\"\n";
     harness.write_source("apps/frontend/pyproject.toml", pyproject);
     let (code, _, err) = harness.run(&["update", "pypi-frontend:anyio", "4.1.0", "--apply"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("cannot run uv"), "{err}");
     assert!(
         !err.contains("no declared requirement"),
@@ -91,8 +91,7 @@ fn json_add_exits_with_the_stdout_code_when_the_start_event_cannot_land() {
         "--output=json",
     ]))
     .expect("parse");
-    let inv =
-        args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("workspace");
+    let inv = args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("workspace");
     let runner = harness.runner();
     let mut err = Vec::new();
     assert_eq!(
@@ -126,7 +125,7 @@ fn apply_refuses_a_manifest_linking_outside_the_workspace() {
     fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
     std::os::unix::fs::symlink(&outside, &at).expect("link");
     let (code, out, err) = harness.run(&["update", "dx_crates:serde", "1.0.200", "--apply"]);
-    assert_ne!(code, 0_i32, "{out}{err}");
+    assert_ne!(code, 0i32, "{out}{err}");
     assert!(
         format!("{out}{err}").contains("leaves the workspace"),
         "{out}{err}"
@@ -153,7 +152,7 @@ fn configured_cargo_set_adds_to_its_own_manifest_and_repins() {
     let harness = Harness::new("update-add-consumer-cargo");
     seed_cargo_set(&harness);
     let (code, out, err) = harness.run(&["update", "crates:anyhow", "1.0.0"]);
-    assert_eq!(code, 1_i32, "{out}{err}");
+    assert_eq!(code, 1i32, "{out}{err}");
     assert!(
         err.contains("update pending: crates:anyhow 1.0.0 is not declared in rs/a/Cargo.toml"),
         "{err}"
@@ -164,7 +163,7 @@ fn configured_cargo_set_adds_to_its_own_manifest_and_repins() {
     );
     assert!(harness.build_argv.borrow().is_empty());
     let (code_4, out_3, err_4) = harness.run(&["update", "crates:anyhow", "1.0.0", "--apply"]);
-    assert_eq!(code_4, 0_i32, "{out_3}{err_4}");
+    assert_eq!(code_4, 0i32, "{out_3}{err_4}");
     assert!(
         out_3.contains("added crates:anyhow at 1.0.0 to rs/a/Cargo.toml"),
         "{out_3}"
@@ -184,7 +183,7 @@ fn configured_cargo_set_adds_to_its_own_manifest_and_repins() {
     );
     assert_eq!(harness.build_argv.borrow().len(), 1);
     let (code_3, _, err_3) = harness.run(&["update", "crates:serde", "1.0.0", "--apply"]);
-    assert_eq!(code_3, 0_i32, "{err_3}");
+    assert_eq!(code_3, 0i32, "{err_3}");
 }
 
 #[test]
@@ -194,7 +193,7 @@ fn configured_cargo_set_add_refusals_write_nothing_and_launch_nothing() {
     let files = [("rs/a/Cargo.toml", CARGO_A), ("rs/b/Cargo.toml", CARGO_B)];
     for flag in ["--offline", "--frozen"] {
         let (code, _, err) = harness.run(&["update", "crates:anyhow", "1.0.0", flag, "--apply"]);
-        assert_eq!(code, 1_i32, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert_unchanged(&harness, &files);
     }
     assert!(harness.build_argv.borrow().is_empty());
@@ -207,7 +206,7 @@ fn configured_maven_set_adds_to_its_repository_install_only() {
     harness.write_source("third_party/maven_install.json", "{}\n");
     let (code, out, err) =
         harness.run(&["update", "maven_tools:com.example:demo", "1.2.3", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(
         read(&harness, "MODULE.bazel"),
         MAVEN_MODULE.replace(
@@ -236,7 +235,7 @@ fn configured_nuget_set_adds_without_claiming_a_refresh() {
     harness.write_source("dotnet/paket.lock", "NUGET\n");
     let (code, out, err) =
         harness.run(&["update", "nuget:Serilog", "3.0.0", "--offline", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     assert!(
         out.contains("run `paket update` in dotnet, then `dx update nuget`"),
         "{out}"
@@ -256,12 +255,12 @@ fn configured_npm_set_adds_to_its_own_package_json() {
         harness.write_source(&format!("{dir}/pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
     }
     let (code, out, err) = harness.run(&["update", "web:left-pad", "1.3.0"]);
-    assert_eq!(code, 1_i32, "{out}{err}");
+    assert_eq!(code, 1i32, "{out}{err}");
     assert!(err.contains("update pending"), "{err}");
     assert!(err.contains("web/package.json"), "{err}");
     assert_unchanged(&harness, &[("web/package.json", PACKAGE_JSON)]);
     let (code_2, out_2, err_2) = harness.run(&["update", "web:left-pad", "1.3.0", "--apply"]);
-    assert_eq!(code_2, 0_i32, "{out_2}{err_2}");
+    assert_eq!(code_2, 0i32, "{out_2}{err_2}");
     assert!(read(&harness, "web/package.json").contains("\"left-pad\": \"1.3.0\""));
     assert_unchanged(
         &harness,
@@ -295,7 +294,7 @@ fn configured_go_set_add_check_names_its_go_mod() {
         "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//third_party/go:go.mod\")\n",
     );
     let (code, _, err) = harness.run(&["update", "go:github.com/pkg/errors", "0.9.1"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("update pending"), "{err}");
     assert!(err.contains("third_party/go/go.mod"), "{err}");
     assert_unchanged(&harness, &[("third_party/go/go.mod", go_mod)]);
@@ -310,7 +309,7 @@ fn configured_ruby_set_adds_a_gem_line() {
     );
     harness.write_source("Gemfile", "source \"https://rubygems.org\"\n");
     let (code, _, err) = harness.run(&["update", "other:thing", "1.0.0", "--apply"]);
-    assert_eq!(code, 0_i32, "{err}");
+    assert_eq!(code, 0i32, "{err}");
     assert_eq!(
         read(&harness, "Gemfile"),
         "source \"https://rubygems.org\"\ngem \"thing\", \"~> 1.0\"\n"

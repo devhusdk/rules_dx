@@ -56,7 +56,7 @@ fn normalized(text: &str, files: &[&str]) -> Result<String, ParseError> {
                 return Err(unlocated(message));
             }
             pending = (!message.contains(LATIN1)).then_some((word, message));
-        } else if let Some(at) = line.strip_prefix("└─ ") {
+        } else if let Some(at) = line.strip_prefix("\u{2514}\u{2500} ") {
             let (Some((word, message)), Some((path, number, column))) = (pending, location(at))
             else {
                 continue;
@@ -92,7 +92,7 @@ pub fn parse_elixirc(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let Ok(text) = std::str::from_utf8(output) else {
+    let Ok(text) = core::str::from_utf8(output) else {
         return read(&DIALECT, output, code, files);
     };
     read(&DIALECT, normalized(text, files)?.as_bytes(), code, files)
@@ -105,24 +105,24 @@ mod tests {
     const FILE: &str = "lib/x.ex";
 
     const WARNINGS: &str = "    warning: variable \"unused\" is unused (if the variable is not meant to be used, prefix it with an underscore)
-    │
-  3 │     unused = 1
-    │     ~~~~~~
-    │
-    └─ lib/x.ex:3:5: Dxx.run/1
+    \u{2502}
+  3 \u{2502}     unused = 1
+    \u{2502}     ~~~~~~
+    \u{2502}
+    \u{2514}\u{2500} lib/x.ex:3:5: Dxx.run/1
 
     warning: function other/0 is unused
-    │
-  9 │   defp other do
-    │        ~
-    │
-    └─ lib/x.ex:9:8: Dxx (module)
+    \u{2502}
+  9 \u{2502}   defp other do
+    \u{2502}        ~
+    \u{2502}
+    \u{2514}\u{2500} lib/x.ex:9:8: Dxx (module)
 
 ";
 
     #[test]
     fn elixirc_reports_unused_variables_and_functions() {
-        let found = parse_elixirc(WARNINGS.as_bytes(), Some(0_i32), &[FILE]).expect("parsed");
+        let found = parse_elixirc(WARNINGS.as_bytes(), Some(0i32), &[FILE]).expect("parsed");
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].file, FILE);
         assert_eq!(found[0].finding.severity, ToolSeverity::Warning);
@@ -143,14 +143,14 @@ mod tests {
         let text = "== Compilation error in file lib/x.ex ==
 ** (SyntaxError) invalid syntax found on lib/x.ex:4:3:
     error: syntax error before: end
-    │
-  4 │   end
-    │   ^
-    │
-    └─ lib/x.ex:4:3
+    \u{2502}
+  4 \u{2502}   end
+    \u{2502}   ^
+    \u{2502}
+    \u{2514}\u{2500} lib/x.ex:4:3
     (elixir 1.20.4) lib/kernel/parallel_compiler.ex:548: anonymous fn/5 in Kernel.ParallelCompiler.spawn_workers/8
 ";
-        let found = parse_elixirc(text.as_bytes(), Some(1_i32), &[FILE]).expect("parsed");
+        let found = parse_elixirc(text.as_bytes(), Some(1i32), &[FILE]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.severity, ToolSeverity::Error);
         assert_eq!(found[0].finding.start.line, 4);
@@ -162,7 +162,7 @@ mod tests {
         let text = format!(
             "warning: the VM is running with native name encoding of latin1 which may cause Elixir to malfunction\n\n{WARNINGS}"
         );
-        let found = parse_elixirc(text.as_bytes(), Some(0_i32), &[FILE]).expect("parsed");
+        let found = parse_elixirc(text.as_bytes(), Some(0i32), &[FILE]).expect("parsed");
         assert_eq!(found.len(), 2);
     }
 
@@ -170,7 +170,7 @@ mod tests {
     fn elixirc_maps_a_shortened_path_to_the_checked_source() {
         let found = parse_elixirc(
             WARNINGS.as_bytes(),
-            Some(0_i32),
+            Some(0i32),
             &["pkg/lib/x.ex", "pkg/lib/y.ex"],
         )
         .expect("parsed");
@@ -179,12 +179,12 @@ mod tests {
 
     #[test]
     fn elixirc_drops_foreign_warnings_and_fails_on_foreign_errors() {
-        let actual =
-            parse_elixirc(WARNINGS.as_bytes(), Some(0_i32), &["lib/y.ex"]).expect("parsed");
+        let actual = parse_elixirc(WARNINGS.as_bytes(), Some(0i32), &["lib/y.ex"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
-        let error = "    error: undefined function foo/1\n    └─ lib/other.ex:3:5: E.f/1\n";
+        let error =
+            "    error: undefined function foo/1\n    \u{2514}\u{2500} lib/other.ex:3:5: E.f/1\n";
         assert!(
-            parse_elixirc(error.as_bytes(), Some(1_i32), &[FILE])
+            parse_elixirc(error.as_bytes(), Some(1i32), &[FILE])
                 .err()
                 .is_some()
         );
@@ -192,20 +192,20 @@ mod tests {
 
     #[test]
     fn elixirc_fails_closed() {
-        let actual = parse_elixirc(b"", Some(0_i32), &[FILE]).expect("clean");
+        let actual = parse_elixirc(b"", Some(0i32), &[FILE]).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
-        assert!(parse_elixirc(b"", Some(1_i32), &[FILE]).err().is_some());
+        assert!(parse_elixirc(b"", Some(1i32), &[FILE]).err().is_some());
         assert!(parse_elixirc(b"", None, &[FILE]).err().is_some());
         assert!(
-            parse_elixirc(b"compile failed\n", Some(1_i32), &[FILE])
+            parse_elixirc(b"compile failed\n", Some(1i32), &[FILE])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_elixirc(b"    error: boom\n", Some(1_i32), &[FILE])
+            parse_elixirc(b"    error: boom\n", Some(1i32), &[FILE])
                 .err()
                 .is_some()
         );
-        assert!(parse_elixirc(&[0xff], Some(1_i32), &[FILE]).err().is_some());
+        assert!(parse_elixirc(&[0xff], Some(1i32), &[FILE]).err().is_some());
     }
 }

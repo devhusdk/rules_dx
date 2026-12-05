@@ -73,7 +73,7 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
         let dir = scratch.path();
         let board = dir.join("board.txt");
         let result = run(&bin, &[board.to_str().expect("utf8 path"), "launch 1"]);
-        assert_eq!(result.status.code(), Some(1_i32));
+        assert_eq!(result.status.code(), Some(1i32));
         assert_eq!(result.stdout, "");
         assert_eq!(
             result.stderr,
@@ -89,21 +89,21 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
         let broken = dir.join("broken.txt");
         fs::write(&broken, "[x] fine\noops\n").expect("write broken board");
         let broken_run = run(&bin, &[broken.to_str().expect("utf8 path")]);
-        assert_eq!(broken_run.status.code(), Some(2_i32));
+        assert_eq!(broken_run.status.code(), Some(2i32));
         assert_eq!(
             broken_run.stderr,
             "err:missing_marker: line 2 does not start with [ ] or [x]\n"
         );
         let missing = dir.join("missing.txt");
         let missing_run = run(&bin, &[missing.to_str().expect("utf8 path")]);
-        assert_eq!(missing_run.status.code(), Some(2_i32));
+        assert_eq!(missing_run.status.code(), Some(2i32));
         assert!(
             missing_run.stderr.starts_with("err:unreadable: "),
             "stderr: {}",
             missing_run.stderr
         );
         let usage_run = run(&bin, &[]);
-        assert_eq!(usage_run.status.code(), Some(2_i32));
+        assert_eq!(usage_run.status.code(), Some(2i32));
         assert!(usage_run.stderr.starts_with("usage: tasks"));
     }
 }

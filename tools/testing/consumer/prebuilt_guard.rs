@@ -29,7 +29,7 @@ pub const RULE_SET_REPO: &str = "rules_dx++dx_pins+rules_";
 pub const UPSTREAM_RUST_REPO: &str = "rules_rust++rust+";
 
 /// Allowlist.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Allowlist {
     /// Labels.
     pub labels: BTreeMap<String, BTreeSet<String>>,
@@ -38,7 +38,7 @@ pub struct Allowlist {
 }
 
 /// Bundle tool.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct BundleTool {
     /// Launcher.
     pub launcher: String,
@@ -59,6 +59,7 @@ pub struct TargetRoot {
 impl Allowlist {
     /// Labels for.
     #[inline]
+    #[must_use]
     pub fn labels_for(&self, langs: &[&str]) -> BTreeSet<String> {
         self.labels
             .iter()
@@ -69,6 +70,7 @@ impl Allowlist {
 
     /// Repos for.
     #[inline]
+    #[must_use]
     pub fn repos_for(&self, langs: &[&str]) -> BTreeSet<String> {
         self.repos
             .iter()
@@ -81,6 +83,7 @@ impl Allowlist {
 impl BundleTool {
     /// Hub target.
     #[inline]
+    #[must_use]
     pub fn hub_target(&self) -> String {
         format!("@@{PREBUILT_HUB_REPO}//:python_tool_{}", self.name)
     }
@@ -155,6 +158,7 @@ pub fn bundle_tools(text: &str) -> Result<Vec<BundleTool>, String> {
 
 /// Command roots.
 #[inline]
+#[must_use]
 pub fn command_roots(repo: &str, langs: &[&str]) -> Vec<String> {
     dx_families::COMMAND_TARGETS
         .iter()
@@ -170,6 +174,7 @@ pub fn command_roots(repo: &str, langs: &[&str]) -> Vec<String> {
 
 /// Compiled binaries.
 #[inline]
+#[must_use]
 pub fn compiled_binaries(cquery: &str) -> BTreeMap<String, BTreeSet<String>> {
     let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for line in cquery.lines() {
@@ -200,6 +205,7 @@ pub fn compiled_binaries(cquery: &str) -> BTreeMap<String, BTreeSet<String>> {
 
 /// Compiles rules dx sources.
 #[inline]
+#[must_use]
 pub fn compiles_rules_dx_sources(cquery: &str) -> bool {
     cquery
         .lines()
@@ -273,6 +279,7 @@ pub fn foreign_docs_labels(cquery: &str, fragments: &[&str]) -> Vec<String> {
 
 /// Guard aspects.
 #[inline]
+#[must_use]
 pub fn guard_aspects(extensions: &BTreeSet<String>) -> (Vec<&'static str>, Vec<&'static str>) {
     let consumer = Consumer { extensions };
     let mut check: Vec<&'static str> = Vec::new();
@@ -288,6 +295,7 @@ pub fn guard_aspects(extensions: &BTreeSet<String>) -> (Vec<&'static str>, Vec<&
 
 /// Java binary only.
 #[inline]
+#[must_use]
 pub fn java_binary_only(lines: &BTreeSet<String>) -> bool {
     lines
         .iter()
@@ -296,6 +304,7 @@ pub fn java_binary_only(lines: &BTreeSet<String>) -> bool {
 
 /// Jvm sources query.
 #[inline]
+#[must_use]
 pub fn jvm_sources_query(label: &str) -> String {
     format!("attr(srcs, \"\\[.+\\]\", kind(\"(java|kt_jvm|scala)_\", deps({label})))")
 }
@@ -310,6 +319,7 @@ fn label_repo(label: &str) -> &str {
 
 /// Missing target repos.
 #[inline]
+#[must_use]
 pub fn missing_target_repos(cquery: &str, roots: &[TargetRoot]) -> Vec<String> {
     let repos = cquery_repos(cquery);
     roots
@@ -329,6 +339,7 @@ pub fn missing_target_repos(cquery: &str, roots: &[TargetRoot]) -> Vec<String> {
 
 /// Problems.
 #[inline]
+#[must_use]
 pub fn problems(
     found: &BTreeMap<String, BTreeSet<String>>,
     allowed: &BTreeSet<String>,
@@ -340,6 +351,7 @@ pub fn problems(
 
 /// Release platform.
 #[inline]
+#[must_use]
 pub fn release_platform(key: &str) -> Option<(&str, &str)> {
     let (os, cpu) = key.split_once('_')?;
     Some((os, if cpu == "arm64" { "aarch64" } else { cpu }))
@@ -358,6 +370,7 @@ pub fn resolver_roots(langs: &[&str]) -> Vec<String> {
 
 /// Stale.
 #[inline]
+#[must_use]
 pub fn stale(
     found: &BTreeMap<String, BTreeSet<String>>,
     allowed: &BTreeSet<String>,
@@ -371,6 +384,7 @@ pub fn stale(
 
 /// Stale repos.
 #[inline]
+#[must_use]
 pub fn stale_repos(repos: &BTreeSet<String>, matched: &BTreeSet<String>) -> Vec<String> {
     repos
         .difference(matched)
@@ -404,6 +418,7 @@ pub fn stub_bundle(tool: &BundleTool, windows: bool) -> IoResult<Vec<u8>> {
 
 /// Stub url.
 #[inline]
+#[must_use]
 pub fn stub_url(path: &Path) -> String {
     let path = path.to_string_lossy().replace('\\', "/");
     if path.starts_with('/') {
@@ -415,6 +430,7 @@ pub fn stub_url(path: &Path) -> String {
 
 /// Target guard build.
 #[inline]
+#[must_use]
 pub fn target_guard_build(roots: &[TargetRoot]) -> String {
     let quoted = |items: &[String]| -> String {
         items
@@ -441,6 +457,7 @@ pub fn target_guard_build(roots: &[TargetRoot]) -> String {
 
 /// Target guard bzl.
 #[inline]
+#[must_use]
 pub fn target_guard_bzl(rules_dx: &str) -> String {
     format!(
         "_PLATFORMS = Label(\"{rules_dx}//tools/platforms:BUILD.bazel\")\n\n\
@@ -453,6 +470,7 @@ pub fn target_guard_bzl(rules_dx: &str) -> String {
 
 /// Target repo.
 #[inline]
+#[must_use]
 pub fn target_repo(tool: &str, key: &str) -> Option<String> {
     let (os, cpu) = release_platform(key)?;
     Some(format!(
@@ -462,6 +480,7 @@ pub fn target_repo(tool: &str, key: &str) -> Option<String> {
 
 /// Unlisted.
 #[inline]
+#[must_use]
 pub fn unlisted(
     found: &BTreeMap<String, BTreeSet<String>>,
     allowed: &BTreeSet<String>,
@@ -475,6 +494,7 @@ pub fn unlisted(
 
 /// Upstream rust repos.
 #[inline]
+#[must_use]
 pub fn upstream_rust_repos(cquery: &str) -> Vec<String> {
     cquery_repos(cquery)
         .into_iter()
@@ -487,6 +507,7 @@ pub fn upstream_rust_repos(cquery: &str) -> Vec<String> {
 
 /// Wrapper build.
 #[inline]
+#[must_use]
 pub fn wrapper_build(targets: &[&str]) -> String {
     let deps: String = targets
         .iter()
@@ -503,6 +524,7 @@ pub fn wrapper_build(targets: &[&str]) -> String {
 
 /// Wrapper bzl.
 #[inline]
+#[must_use]
 pub fn wrapper_bzl(rules_dx: &str, check: &[&str], docs: &[&str]) -> String {
     let mut loads = String::new();
     let mut rules = String::from("def _root_impl(_ctx):\n    return []\n");
@@ -856,7 +878,10 @@ mod tests {
                 "@rules_dx//zig/private/tools/lock",
             ]
         );
-        assert!(resolver_roots(&["go", "kotlin"]).is_empty());
+        assert_eq!(
+            resolver_roots(&["go", "kotlin"]),
+            [] as [std::string::String; 0]
+        );
     }
 
     #[test]

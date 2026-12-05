@@ -1,13 +1,13 @@
 use super::test_support::*;
 use dx_exec_test_reports::changed_lines;
-use dx_plan::resolve::{QueryResult, QueryRunner};
-use std::path::Path;
 use dx_plan::args::Invocation;
 use dx_plan::resolve::base;
+use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_testing::cli;
 use std::fs;
 use std::fs::Permissions;
 use std::io;
+use std::path::Path;
 use std::process::Command;
 
 const SOURCES_ASPECT: &str = "//core/quality:coverage_sources.bzl%dx_coverage_sources_aspect";
@@ -95,7 +95,7 @@ fn covered_changed_lines_pass() {
     script_changes(&harness, &diff_adding("src/a.py", 1, 1), "");
     coverage_minimums(&harness, "min_changed_lines = 80");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0_i32, "{err}");
+    assert_eq!(code, 0i32, "{err}");
     assert!(
         err.contains(
             "dx: changed-line coverage 100.00% (1/1 lines) meets minimum 80% against merge-base abc123"
@@ -117,14 +117,14 @@ fn covered_changed_lines_pass_in_json() {
     script_changes(&harness, &diff_adding("src/a.py", 1, 1), "");
     coverage_minimums(&harness, "min_changed_lines = 80");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 0_i32, "{out}");
+    assert_eq!(code, 0i32, "{out}");
     let event = gate_event(&out);
     assert_eq!(event["result"], "pass", "{event}");
     assert_eq!(event["base"], "origin/main", "{event}");
     assert_eq!(event["merge_base"], "abc123", "{event}");
-    assert_eq!(event["minimum"], 80_i32, "{event}");
-    assert_eq!(event["covered_lines"], 1_i32, "{event}");
-    assert_eq!(event["eligible_lines"], 1_i32, "{event}");
+    assert_eq!(event["minimum"], 80i32, "{event}");
+    assert_eq!(event["covered_lines"], 1i32, "{event}");
+    assert_eq!(event["eligible_lines"], 1i32, "{event}");
     assert_eq!(event["dx_version"], dx_adopt::DX_VERSION, "{event}");
 }
 
@@ -134,7 +134,7 @@ fn uncovered_changed_lines_fail_with_locations() {
     script_changes(&harness, &diff_adding("src/a.py", 1, 2), "");
     coverage_minimums(&harness, "min_changed_lines = 80");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(
         err.contains("dx: changed-line coverage 50.00% (1/2 lines) below minimum 80% against merge-base abc123 (changed_line_coverage_below_minimum)"),
         "{err}"
@@ -151,12 +151,12 @@ fn uncovered_changed_lines_fail_in_json() {
     script_changes(&harness, &diff_adding("src/a.py", 1, 2), "");
     coverage_minimums(&harness, "min_changed_lines = 80");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 1_i32, "{out}");
+    assert_eq!(code, 1i32, "{out}");
     let event = gate_event(&out);
     assert_eq!(event["result"], "fail", "{event}");
     assert_eq!(
         event["uncovered"],
-        serde_json::json!([{"path": "src/a.py", "line": 2_i32}])
+        serde_json::json!([{"path": "src/a.py", "line": 2i32}])
     );
     assert!(
         has_error(&out, "changed_line_coverage_below_minimum"),
@@ -170,7 +170,7 @@ fn no_changed_executable_lines_is_not_applicable() {
     script_changes(&harness, &diff_adding("README.md", 1, 3), "");
     coverage_minimums(&harness, "min_changed_lines = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0_i32, "{err}");
+    assert_eq!(code, 0i32, "{err}");
     assert!(
         err.contains("dx: changed-line coverage not applicable: no changed executable lines against merge-base abc123"),
         "{err}"
@@ -183,7 +183,7 @@ fn no_changed_executable_lines_is_not_applicable_in_json() {
     script_changes(&harness, "", "");
     coverage_minimums(&harness, "min_changed_lines = 100");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 0_i32, "{out}");
+    assert_eq!(code, 0i32, "{out}");
     assert_eq!(gate_event(&out)["result"], "not-applicable");
     assert!(!out.contains("changed_line_coverage_"), "{out}");
 }
@@ -199,7 +199,7 @@ fn changed_file_missing_from_report_is_incomplete() {
     script_changes(&harness, &diff_adding("src/b.py", 1, 1), "");
     coverage_minimums(&harness, "min_changed_lines = 0");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(
         err.contains("dx: changed sources absent from the coverage report against merge-base abc123: src/b.py (changed_line_coverage_incomplete)"),
         "{err}"
@@ -217,7 +217,7 @@ fn changed_file_missing_from_report_is_incomplete_in_json() {
     script_changes(&harness, "", "src/b.py\0.dx/state\0");
     coverage_minimums(&harness, "min_changed_lines = 0");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 1_i32, "{out}");
+    assert_eq!(code, 1i32, "{out}");
     let event = gate_event(&out);
     assert_eq!(event["result"], "incomplete", "{event}");
     assert_eq!(event["uninstrumented"], serde_json::json!(["src/b.py"]));
@@ -235,7 +235,7 @@ fn untracked_source_counts_every_line() {
     script_changes(&harness, "", "src/n.py\0");
     coverage_minimums(&harness, "min_changed_lines = 60");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("(1/2 lines) below minimum 60%"), "{err}");
     assert!(err.contains("changed_line_uncovered: src/n.py:2"), "{err}");
 }
@@ -245,7 +245,7 @@ fn missing_default_branch_is_unavailable() {
     let harness = gate_harness("changed-no-branch", OWNS_A, HALF_LCOV);
     coverage_minimums(&harness, "min_changed_lines = 80");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 1_i32, "{out}");
+    assert_eq!(code, 1i32, "{out}");
     assert_eq!(gate_event(&out)["result"], "unavailable");
     assert!(
         has_error(&out, "changed_line_coverage_unavailable"),
@@ -263,7 +263,7 @@ fn shallow_clone_merge_base_failure_is_unavailable() {
     harness.query.script_git(128, "");
     coverage_minimums(&harness, "min_changed_lines = 80");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("dx: git history is shallow"), "{err}");
 }
 
@@ -276,7 +276,7 @@ fn diff_failure_is_unavailable() {
     harness.query.script_git(1, "");
     coverage_minimums(&harness, "min_changed_lines = 80");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("dx: git diff failed"), "{err}");
 }
 
@@ -289,7 +289,7 @@ fn changed_line_minimum_comes_from_dx_toml() {
     );
     script_changes(&harness, &diff_adding("src/a.py", 2, 1), "");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 1_i32, "{out}");
+    assert_eq!(code, 1i32, "{out}");
     assert_eq!(gate_event(&out)["result"], "fail");
 }
 
@@ -319,7 +319,7 @@ fn changed_lines_compare_against_the_base_flag() {
     let (code, out) = run_phase(&harness, |phase| {
         phase.base = Some("origin/release".to_owned());
     });
-    assert_eq!(code, 0_i32, "{out}");
+    assert_eq!(code, 0i32, "{out}");
     assert_eq!(gate_event(&out)["base"], "origin/release");
     let calls = harness.query.git_calls.borrow();
     let merge_base = calls
@@ -344,7 +344,7 @@ fn changed_lines_compare_against_the_since_commit() {
     let (code, out) = run_phase(&harness, |phase| {
         phase.since = Some("HEAD~3".to_owned());
     });
-    assert_eq!(code, 0_i32, "{out}");
+    assert_eq!(code, 0i32, "{out}");
     assert_eq!(gate_event(&out)["base"], "HEAD~3");
     let calls = harness.query.git_calls.borrow();
     assert!(
@@ -364,7 +364,7 @@ fn changed_lines_compare_against_the_since_commit() {
 fn without_the_flag_dx_runs_no_git() {
     let harness = gate_harness("changed-absent", OWNS_A, HALF_LCOV);
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 0_i32, "{out}");
+    assert_eq!(code, 0i32, "{out}");
     assert!(harness.query.git_calls.borrow().is_empty());
     assert!(!out.contains("changed_line_coverage"), "{out}");
 }
@@ -379,7 +379,7 @@ fn real_git_counts_renames_untracked_files_and_a_nested_workspace() {
         fs::create_dir_all(full.parent().expect("parent")).expect("mkdir");
         fs::write(full, text).expect("write");
     };
-    let body: String = (1_i32..=20_i32)
+    let body: String = (1i32..=20i32)
         .map(|n| format!("line_{n} = {n}\n"))
         .collect::<Vec<_>>()
         .concat();
@@ -397,8 +397,8 @@ fn real_git_counts_renames_untracked_files_and_a_nested_workspace() {
     write("ws/src/my file.py", "x = 1\ny = 2\n");
     write("ws/.dx/local/state.txt", "ignored\n");
     let workspace = root.join("ws");
-    let (branch, base) = base::named_base(&workspace, &RealGit, None)
-        .unwrap_or_else(|_| panic!("merge-base"));
+    let (branch, base) =
+        base::named_base(&workspace, &RealGit, None).unwrap_or_else(|_| panic!("merge-base"));
     assert_eq!(branch, "main");
     let added = changed_lines(&workspace, &RealGit, &base).expect("changed lines");
     let keys: Vec<&str> = added.keys().map(String::as_str).collect();
@@ -414,7 +414,10 @@ fn real_git_keys_modified_files_under_diff_prefix_config() {
         let root = repo.path();
         fs::create_dir_all(root.join("pkg")).expect("mkdir");
         fs::write(root.join("pkg/A.rs"), "a\nb\n").expect("write");
-        drop(dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap());
+        drop(
+            dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
+                .unwrap(),
+        );
         drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
         drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
         drop(dx_test_scratch::git(root, root, &["config", key, "true"]).unwrap());
@@ -441,7 +444,7 @@ fn explicit_affected_without_git_exits_2() {
     let words = cli::strings(&["test", "--affected", "--output=text"]);
     let inv = dx_plan::args::parse(&words).expect("parse");
     let (code, _, err) = harness.execute_with(&inv, &harness.runner());
-    assert_eq!(code, 2_i32, "{err}");
+    assert_eq!(code, 2i32, "{err}");
 }
 
 #[test]
@@ -457,7 +460,7 @@ fn untracked_non_utf8_source_counts_every_line() {
     script_changes(&harness, "", "src/n.py\0");
     coverage_minimums(&harness, "min_changed_lines = 60");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("(1/2 lines) below minimum 60%"), "{err}");
     assert!(err.contains("changed_line_uncovered: src/n.py:2"), "{err}");
 }
@@ -480,7 +483,7 @@ fn unreadable_untracked_source_is_unavailable() {
     script_changes(&harness, "", "src/n.py\0");
     coverage_minimums(&harness, "min_changed_lines = 60");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 1_i32, "{out}");
+    assert_eq!(code, 1i32, "{out}");
     assert_eq!(gate_event(&out)["result"], "unavailable", "{out}");
     assert!(
         has_error(&out, "changed_line_coverage_unavailable"),

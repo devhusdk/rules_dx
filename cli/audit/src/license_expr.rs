@@ -44,7 +44,7 @@ pub enum LicenseExpr {
     /// The and variant.
     And(
         /// The and value.
-        Vec<LicenseExpr>,
+        Vec<Self>,
     ),
     /// The ident variant.
     Ident(
@@ -54,7 +54,7 @@ pub enum LicenseExpr {
     /// The or variant.
     Or(
         /// The or value.
-        Vec<LicenseExpr>,
+        Vec<Self>,
     ),
     /// The unknown variant.
     Unknown,
@@ -70,7 +70,7 @@ pub enum LicenseExpr {
 }
 
 #[must_use]
-pub(in crate) fn parse_license(text: &str) -> LicenseExpr {
+pub(crate) fn parse_license(text: &str) -> LicenseExpr {
     let parsed = spdx::Expression::parse(text)
         .or_else(|_| spdx::Expression::parse_mode(text, spdx::ParseMode::LAX));
     let Ok(expr) = parsed else {
@@ -270,14 +270,14 @@ fn evaluate_ident(
         return TierOutcome::Allow;
     }
     match (lookup(id), tier) {
-        (IdClass::Blocked, _)
-        | (IdClass::Deny, Tier::Distributed)
-        | (IdClass::Unlisted, Tier::Distributed) => TierOutcome::Deny,
+        (IdClass::Blocked, _) | (IdClass::Deny | IdClass::Unlisted, Tier::Distributed) => {
+            TierOutcome::Deny
+        }
         (IdClass::Review, Tier::Distributed) => TierOutcome::Review,
         (IdClass::Allow, _)
-        | (IdClass::Review, Tier::Internal)
-        | (IdClass::Deny, Tier::Internal)
-        | (IdClass::Unlisted, Tier::Internal) => TierOutcome::Allow,
+        | (IdClass::Review | IdClass::Deny | IdClass::Unlisted, Tier::Internal) => {
+            TierOutcome::Allow
+        }
     }
 }
 
@@ -289,7 +289,7 @@ mod tests {
     fn table(entries: &[(&str, IdClass)]) -> HashMap<String, IdClass> {
         entries
             .iter()
-            .map(|&(ref id, ref class)| ((*id).to_owned(), *class))
+            .map(|(id, class)| ((*id).to_owned(), *class))
             .collect()
     }
 

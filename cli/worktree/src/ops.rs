@@ -476,8 +476,8 @@ fn delete_surplus(pool: &Pool, host: &dyn Host, keep: u32, low_disk: bool) {
         &records,
         &SurplusLimit {
             keep,
-            total,
             low_disk,
+            total,
         },
     );
     if picked.is_empty() {
@@ -1870,11 +1870,11 @@ pub fn prune(
         }
     }
     Ok(Pruned {
-        plan,
         kept,
-        skipped_slots,
+        plan,
         skipped_bases,
         skipped_caches,
+        skipped_slots,
     })
 }
 

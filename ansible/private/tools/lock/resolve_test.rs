@@ -20,7 +20,7 @@ collections:
 
     fn assert_refused(text: &str) {
         let refusal = parse_requirements(text).unwrap_err();
-        assert!(!format!("{refusal:?}").is_empty());
+        assert_ne!(format!("{refusal:?}"), "");
     }
 
     fn archives() -> FixtureFetch {
@@ -68,7 +68,7 @@ collections:
         assert_eq!(lock(dir.path(), &archives()), Ok(Outcome::Written));
         let archives = archives();
         assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Fresh));
-        assert_eq!(archives.asked().len(), 0_usize);
+        assert_eq!(archives.asked().len(), 0usize);
     }
 
     #[test]

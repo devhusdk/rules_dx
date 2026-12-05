@@ -206,6 +206,7 @@ pub const SHIM_NAME: &str = if cfg!(windows) {
 };
 
 /// The PATH of every action: the pinned coreutils applet directory on Unix, system directories only plus the shim directory on Windows.
+///
 /// Bazel starts `cmd_ps` genrules as a bare `powershell.exe`, so its directory is listed too.
 #[must_use]
 #[inline]
@@ -832,7 +833,7 @@ pub fn ambient_tools(dirs: &[PathBuf], names: &[&str]) -> Vec<(String, PathBuf)>
                 entries.extend(extra);
             }
             for entry in entries {
-                let file = format!("{entry}{}", EXE_SUFFIX);
+                let file = format!("{entry}{EXE_SUFFIX}");
                 let Some(real) = canonical(&dir.join(&file)) else {
                     continue;
                 };
@@ -1249,7 +1250,7 @@ impl Drop for AclGroup {
 
 /// Appends one line to `logs/timeline.log`, which survives a qualification killed by a timeout.
 fn timeline(out: &Path, line: &str) {
-    use std::io::Write;
+    use std::io::Write as _;
     let logs = out.join("logs");
     if let Err(err) = fs::create_dir_all(&logs) {
         eprintln!("cannot create {}: {err}", logs.display());
@@ -2291,7 +2292,7 @@ fn git(source: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 fn native(path: &Path) -> bool {
-    use std::io::Read;
+    use std::io::Read as _;
     let mut head = [0u8; 20];
     if File::open(path)
         .and_then(|mut file| file.read_exact(&mut head))
@@ -2312,7 +2313,7 @@ fn native(path: &Path) -> bool {
 }
 
 fn read_head(path: &Path) -> Result<Vec<u8>, String> {
-    use std::io::Read;
+    use std::io::Read as _;
     let mut head = Vec::new();
     File::open(path)
         .and_then(|file| file.take(4096).read_to_end(&mut head))
@@ -2364,7 +2365,7 @@ pub fn bazel_real(stdout: &str) -> Result<PathBuf, String> {
     value("PATH")
         .and_then(|path| path.split(';').next().map(str::to_owned))
         .filter(|dir| !dir.is_empty())
-        .map(|dir| Path::new(&dir).join(format!("bazel{}", EXE_SUFFIX)))
+        .map(|dir| Path::new(&dir).join(format!("bazel{EXE_SUFFIX}")))
         .ok_or_else(|| "bazelisk --print_env printed neither BAZEL_REAL nor PATH".to_owned())
 }
 
@@ -2385,7 +2386,7 @@ fn find_bazelisk(chosen: Option<&str>, path: &str) -> Result<PathBuf, String> {
     }
     for name in ["bazelisk", "bazel"] {
         for dir in env::split_paths(path).filter(|dir| !dir.as_os_str().is_empty()) {
-            let candidate = dir.join(format!("{name}{}", EXE_SUFFIX));
+            let candidate = dir.join(format!("{name}{EXE_SUFFIX}"));
             if candidate.is_file() && native(&candidate) {
                 return Ok(candidate);
             }
@@ -2456,7 +2457,7 @@ fn executable(_path: &Path) -> Result<(), String> {
 
 #[cfg(unix)]
 fn executable(path: &Path) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     fs::set_permissions(path, Permissions::from_mode(0o755))
         .map_err(|err| format!("cannot mark {} executable: {err}", path.display()))
 }
@@ -3193,7 +3194,7 @@ fn run_all(
     )?;
     fs::create_dir_all(root.join("bin"))
         .map_err(|err| format!("cannot create {}: {err}", root.display()))?;
-    let bazelisk = root.join("bin").join(format!("bazelisk{}", EXE_SUFFIX));
+    let bazelisk = root.join("bin").join(format!("bazelisk{EXE_SUFFIX}"));
     copy(&found, &bazelisk)?;
     executable(&bazelisk)?;
     let shim_dir = root.join("bin").join("shims");

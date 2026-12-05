@@ -376,7 +376,7 @@ mod tests {
 
     #[test]
     fn truncation_stops_on_a_char_boundary() {
-        for wide in ["é", "€", "🌍"] {
+        for wide in ["\u{e9}", "\u{20ac}", "\u{1f30d}"] {
             let mut line = "x".repeat(7);
             line.push_str(wide);
             line.push_str("yyyyyyyyyyy");
@@ -394,7 +394,7 @@ mod tests {
 
     #[test]
     fn truncation_keeps_a_char_that_ends_on_the_limit() {
-        for (wide, limit) in [("é", 9), ("€", 10), ("🌍", 11)] {
+        for (wide, limit) in [("\u{e9}", 9), ("\u{20ac}", 10), ("\u{1f30d}", 11)] {
             let mut line = "x".repeat(7);
             line.push_str(wide);
             assert_eq!(line.len(), limit);
@@ -404,10 +404,13 @@ mod tests {
 
     #[test]
     fn truncation_budget_counts_bytes_of_whole_chars() {
-        let line = "é".repeat(64);
+        let line = "\u{e9}".repeat(64);
         assert_eq!(line.len(), 128);
         assert_eq!(truncate_line(&line, 128), line);
-        assert_eq!(truncate_line(&line, 127), format!("{}...", "é".repeat(63)));
+        assert_eq!(
+            truncate_line(&line, 127),
+            format!("{}...", "\u{e9}".repeat(63))
+        );
         assert_eq!(truncate_line(&line, 1), "...");
     }
 
@@ -429,7 +432,7 @@ mod tests {
     #[test]
     fn the_first_diagnostic_line_stops_on_a_char_boundary_of_its_own_limit() {
         let mut stderr = "x".repeat(298);
-        stderr.push('€');
+        stderr.push('\u{20ac}');
         stderr.push_str("ERROR: /home/u/pkg/BUILD.bazel");
         let got = first_diagnostic_line(stderr.as_bytes(), 300, "none");
         assert_eq!(got, format!("{}...", "x".repeat(298)));
@@ -463,7 +466,7 @@ mod tests {
         let excerpt = diagnostic_excerpt(stderr.as_bytes(), 20, 50).expect("excerpt");
         assert_eq!(excerpt.text, "ERROR: last");
         assert!(excerpt.truncated);
-        let long = format!("ERROR: {}", "€".repeat(40));
+        let long = format!("ERROR: {}", "\u{20ac}".repeat(40));
         let excerpt = diagnostic_excerpt(long.as_bytes(), 20, 50).expect("excerpt");
         assert!(excerpt.truncated);
         assert!(excerpt.text.len() <= 53, "{}", excerpt.text);

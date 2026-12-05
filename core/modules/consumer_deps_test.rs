@@ -1,5 +1,5 @@
-use std::collections::BTreeMap;
 use core::cmp::Ordering;
+use std::collections::BTreeMap;
 
 use dx_module_bazel::{ModuleError, ModuleFile, Value, compare_module_versions};
 use std::fs;
@@ -88,7 +88,7 @@ fn violations(source: &str, table: &Table) -> Vec<String> {
             .any(|call| call.str("module_name") == Some(name.as_str()));
         match module.override_version(name) {
             Err(_) if archived => {}
-            Err(ModuleError::OverrideNotFound { .. }) if floor == tested => {}
+            Err(ModuleError::OverrideNotFound { name: _ }) if floor == tested => {}
             Ok(version) if &version.value == tested => {}
             Ok(version) => problems.push(format!(
                 "single_version_override {name:?} is {} but its tested version is {tested}",
@@ -393,7 +393,7 @@ fn disagreeing_fixtures_fail() {
         ),
         (
             good("1.2.0", Some("1.2.0")).replace("equals tested", "not yet searched"),
-            demo.clone(),
+            demo,
             "floor comment must start with \"equals tested\"",
         ),
         (

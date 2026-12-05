@@ -79,8 +79,8 @@ mod tests {
         let go_sum = env_file("DX_GO_LOCK");
         let staged_mod = scratch.join("go.mod");
         let staged_sum = scratch.join("go.sum");
-        assert!(fs::copy(&go_mod, &staged_mod).expect("stage go.mod") > 0_u64);
-        assert!(fs::copy(&go_sum, &staged_sum).expect("stage go.sum") > 0_u64);
+        assert!(fs::copy(&go_mod, &staged_mod).expect("stage go.mod") > 0u64);
+        assert!(fs::copy(&go_sum, &staged_sum).expect("stage go.sum") > 0u64);
         let text = fs::read_to_string(&staged_mod).expect("read go.mod");
         let stale = text.replace(
             "github.com/google/go-cmp v0.6.0",

@@ -150,7 +150,7 @@ mod tests {
     #[test]
     fn reports_a_single_error() {
         let one = REAL.lines().next().expect("line");
-        let found = parse_tsc(one.as_bytes(), Some(2_i32), &FILES).expect("parsed");
+        let found = parse_tsc(one.as_bytes(), Some(2i32), &FILES).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "sub/a.ts");
         assert_eq!(found[0].finding.tool_id, "tsc");
@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn message_chains_attach_to_their_diagnostic() {
-        let found = parse_tsc(REAL.as_bytes(), Some(2_i32), &FILES).expect("parsed");
+        let found = parse_tsc(REAL.as_bytes(), Some(2i32), &FILES).expect("parsed");
         assert_eq!(found.len(), 4);
         assert_eq!(found[1].finding.rule_id, "TS2352");
         assert!(found[1]
@@ -188,7 +188,7 @@ mod tests {
     #[test]
     fn crlf_output_parses() {
         let crlf = REAL.replace('\n', "\r\n");
-        let found = parse_tsc(crlf.as_bytes(), Some(2_i32), &FILES).expect("parsed");
+        let found = parse_tsc(crlf.as_bytes(), Some(2i32), &FILES).expect("parsed");
         assert_eq!(found.len(), 4);
         assert_eq!(
             found[0].finding.message,
@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn diagnostics_outside_the_owned_files_are_dropped() {
-        let found = parse_tsc(REAL.as_bytes(), Some(2_i32), &["sub/b.ts"]).expect("parsed");
+        let found = parse_tsc(REAL.as_bytes(), Some(2i32), &["sub/b.ts"]).expect("parsed");
         assert_eq!(found.len(), 2);
         assert!(found.iter().all(|found| found.file == "sub/b.ts"));
     }
@@ -206,13 +206,13 @@ mod tests {
     #[test]
     fn a_failure_with_no_owned_diagnostic_is_an_error() {
         assert!(
-            parse_tsc(REAL.as_bytes(), Some(2_i32), &["other.ts"])
+            parse_tsc(REAL.as_bytes(), Some(2i32), &["other.ts"])
                 .err()
                 .is_some()
         );
-        assert!(parse_tsc(b"", Some(2_i32), &FILES).err().is_some());
+        assert!(parse_tsc(b"", Some(2i32), &FILES).err().is_some());
         assert!(parse_tsc(b"", None, &FILES).err().is_some());
-        let actual = parse_tsc(b"", Some(0_i32), &FILES).expect("clean");
+        let actual = parse_tsc(b"", Some(0i32), &FILES).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
@@ -231,20 +231,20 @@ mod tests {
             "sub/a.ts(1,1): error TS1234: \n",
         ] {
             assert!(
-                parse_tsc(bad.as_bytes(), Some(2_i32), &FILES)
+                parse_tsc(bad.as_bytes(), Some(2i32), &FILES)
                     .err()
                     .is_some(),
                 "{bad:?}"
             );
         }
-        assert!(parse_tsc(&[0xff], Some(2_i32), &FILES).err().is_some());
+        assert!(parse_tsc(&[0xff], Some(2i32), &FILES).err().is_some());
     }
 
     #[test]
     fn splitting_survives_parens_and_separators_in_text() {
         let line = "sub/weird(name).ts(1,2): error TS1234: unexpected token \"): \" here\n";
         let found =
-            parse_tsc(line.as_bytes(), Some(2_i32), &["sub/weird(name).ts"]).expect("parsed");
+            parse_tsc(line.as_bytes(), Some(2i32), &["sub/weird(name).ts"]).expect("parsed");
         assert_eq!(found[0].file, "sub/weird(name).ts");
         assert_eq!(found[0].finding.message, "unexpected token \"): \" here");
     }
@@ -252,7 +252,7 @@ mod tests {
     #[test]
     fn an_mdx_diagnostic_keeps_its_mdx_position() {
         let line = "app/doc.mdx(3,5): error TS2345: Argument of type 'string' is not assignable.\n";
-        let found = parse_tsc(line.as_bytes(), Some(2_i32), &["app/doc.mdx"]).expect("parsed");
+        let found = parse_tsc(line.as_bytes(), Some(2i32), &["app/doc.mdx"]).expect("parsed");
         assert_eq!(found[0].file, "app/doc.mdx");
         assert_eq!(found[0].finding.start, TextPosition { line: 3, column: 5 });
     }
@@ -260,7 +260,7 @@ mod tests {
     #[test]
     fn a_vue_diagnostic_keeps_its_vue_position() {
         let line = "app/App.vue(3,5): error TS2345: Argument of type 'string' is not assignable.\n";
-        let found = parse_tsc(line.as_bytes(), Some(2_i32), &["app/App.vue"]).expect("parsed");
+        let found = parse_tsc(line.as_bytes(), Some(2i32), &["app/App.vue"]).expect("parsed");
         assert_eq!(found[0].file, "app/App.vue");
         assert_eq!(found[0].finding.start, TextPosition { line: 3, column: 5 });
     }
@@ -268,7 +268,7 @@ mod tests {
     #[test]
     fn an_astro_diagnostic_keeps_its_astro_position() {
         let line = "app/App.astro(3,5): error TS2322: Type 'string' is not assignable.\n";
-        let found = parse_tsc(line.as_bytes(), Some(2_i32), &["app/App.astro"]).expect("parsed");
+        let found = parse_tsc(line.as_bytes(), Some(2i32), &["app/App.astro"]).expect("parsed");
         assert_eq!(found[0].file, "app/App.astro");
         assert_eq!(found[0].finding.start, TextPosition { line: 3, column: 5 });
     }
@@ -276,28 +276,28 @@ mod tests {
     #[test]
     fn an_astro_parse_error_has_an_astro_rule() {
         let line = "app/App.astro(6,1): error astro/astro: Expected a closing tag\n";
-        let found = parse_tsc(line.as_bytes(), Some(2_i32), &["app/App.astro"]).expect("parsed");
+        let found = parse_tsc(line.as_bytes(), Some(2i32), &["app/App.astro"]).expect("parsed");
         assert_eq!(found[0].finding.rule_id, "astro/astro");
     }
 
     #[test]
     fn an_mdx_parse_error_has_an_mdx_rule() {
         let line = "app/doc.mdx(1,16): error mdx/unexpected_eof: Unexpected end of file\n";
-        let found = parse_tsc(line.as_bytes(), Some(2_i32), &["app/doc.mdx"]).expect("parsed");
+        let found = parse_tsc(line.as_bytes(), Some(2i32), &["app/doc.mdx"]).expect("parsed");
         assert_eq!(found[0].finding.rule_id, "mdx/unexpected_eof");
     }
 
     #[test]
     fn a_vue_parse_error_has_a_vue_rule() {
         let line = "app/App.vue(6,3): error vue/x_missing_end_tag: Element is missing end tag.\n";
-        let found = parse_tsc(line.as_bytes(), Some(2_i32), &["app/App.vue"]).expect("parsed");
+        let found = parse_tsc(line.as_bytes(), Some(2i32), &["app/App.vue"]).expect("parsed");
         assert_eq!(found[0].finding.rule_id, "vue/x_missing_end_tag");
     }
 
     #[test]
     fn a_svelte_diagnostic_keeps_its_svelte_position() {
         let line = "app/App.svelte(3,5): error TS2322: Type 'string' is not assignable.\n";
-        let found = parse_tsc(line.as_bytes(), Some(2_i32), &["app/App.svelte"]).expect("parsed");
+        let found = parse_tsc(line.as_bytes(), Some(2i32), &["app/App.svelte"]).expect("parsed");
         assert_eq!(found[0].file, "app/App.svelte");
         assert_eq!(found[0].finding.start, TextPosition { line: 3, column: 5 });
     }
@@ -305,7 +305,7 @@ mod tests {
     #[test]
     fn a_svelte_parse_error_has_a_svelte_rule() {
         let line = "app/App.svelte(1,1): error svelte/unclosed_element: `<div>` was left open\n";
-        let found = parse_tsc(line.as_bytes(), Some(2_i32), &["app/App.svelte"]).expect("parsed");
+        let found = parse_tsc(line.as_bytes(), Some(2i32), &["app/App.svelte"]).expect("parsed");
         assert_eq!(found[0].finding.rule_id, "svelte/unclosed_element");
     }
 
@@ -313,7 +313,7 @@ mod tests {
     fn the_found_summary_is_ignored_and_the_tool_id_is_a_parameter() {
         let text = format!("{REAL}Found 4 errors in 2 files.\n");
         let found =
-            parse_tsc_format("vue_tsc", text.as_bytes(), Some(2_i32), &FILES).expect("parsed");
+            parse_tsc_format("vue_tsc", text.as_bytes(), Some(2i32), &FILES).expect("parsed");
         assert_eq!(found.len(), 4);
         assert_eq!(found[0].finding.tool_id, "vue_tsc");
     }

@@ -202,13 +202,13 @@ fn manifest_rejects_escaping_files_and_empty_patterns() {
 
 #[test]
 fn verdict_requires_the_intended_failure_reason() {
-    let _value1 = verdict(&Expect::Pass, 0, "").expect("expected success");
+    verdict(&Expect::Pass, 0, "").expect("expected success");
     assert_eq!(
         verdict(&Expect::Pass, 1, "").unwrap_err(),
         "exited 1, want 0"
     );
     let fail = Expect::Fail(NETWORK_MARKER.to_owned());
-    let _value2 = verdict(&fail, 1, "connect: Network is unreachable").expect("expected success");
+    verdict(&fail, 1, "connect: Network is unreachable").expect("expected success");
     assert_eq!(
         verdict(&fail, 0, "Network is unreachable").unwrap_err(),
         "succeeded, want a failure"
@@ -339,8 +339,8 @@ fn artifacts_hash_and_identify_each_listed_file() {
     assert_eq!(
         found,
         vec![
-            json!({"path": "bazel-out/bin/app", "bytes": 22_u64, "sha256": sha256_hex(&elf), "machine": "aarch64", "producers": []}),
-            json!({"path": "bazel-out/bin/lib a.a", "bytes": 8_u64, "sha256": sha256_hex(b"!<arch>\n"), "machine": null, "producers": []}),
+            json!({"path": "bazel-out/bin/app", "bytes": 22u64, "sha256": sha256_hex(&elf), "machine": "aarch64", "producers": []}),
+            json!({"path": "bazel-out/bin/lib a.a", "bytes": 8u64, "sha256": sha256_hex(b"!<arch>\n"), "machine": null, "producers": []}),
         ]
     );
     assert_eq!(unique_machines(&found), vec!["aarch64"]);
@@ -589,7 +589,7 @@ fn runfiles_manifest() -> Manifest {
     let rel = env::var("DX_HERMETIC_MANIFEST").expect("DX_HERMETIC_MANIFEST names the manifest");
     let text =
         fs::read_to_string(dx_testing::resolve_runfiles(&rel)).expect("manifest is readable");
-    let mut value: serde_json::Value = serde_json::from_str(&text).expect("manifest is JSON");
+    let mut value: Value = serde_json::from_str(&text).expect("manifest is JSON");
     value["dx"] = json!(env::var("DX_HERMETIC_DX").expect("DX_HERMETIC_DX names the dx"));
     let base = env::current_dir().expect("runfiles cwd");
     parse_manifest(&value.to_string(), &base).expect("manifest parses")
@@ -1125,7 +1125,7 @@ fn detected_windows_sh_reads_the_rules_shell_build() {
 #[test]
 fn check_windows_sh_rejects_the_wsl_stub_and_an_empty_path() {
     let root = r"C:\Windows";
-    let _value5 = check_windows_sh("C:/msys64/usr/bin/bash.exe", root).expect("expected success");
+    check_windows_sh("C:/msys64/usr/bin/bash.exe", root).expect("expected success");
     let stub = check_windows_sh("c:/windows/system32/bash.exe", root).unwrap_err();
     assert!(stub.contains("WSL stub"), "{stub}");
     assert!(check_windows_sh("", root).is_err());
@@ -1191,7 +1191,7 @@ fn bazel_real_prefers_the_wrapper_line_then_the_first_path_entry() {
     );
     assert_eq!(
         bazel_real("Path=/q/bazelisk/bin;C:\\Windows\r\nBAZELISK_SKIP_WRAPPER=true\r\n").unwrap(),
-        Path::new("/q/bazelisk/bin").join(format!("bazel{}", EXE_SUFFIX))
+        Path::new("/q/bazelisk/bin").join(format!("bazel{EXE_SUFFIX}"))
     );
     for printed in [
         "BAZELISK_SKIP_WRAPPER=true\n",
@@ -1332,7 +1332,7 @@ fn bazelisk_refuses_wrapper_scripts() {
 #[cfg(unix)]
 #[test]
 fn file_helpers_create_parents_and_name_the_failing_path() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let dir = tempfile::tempdir().unwrap();
     let target = dir.path().join("a/b/c.txt");
     write(&target, "hi").unwrap();
@@ -1365,7 +1365,7 @@ fn file_helpers_create_parents_and_name_the_failing_path() {
 #[cfg(unix)]
 #[test]
 fn remove_root_clears_read_only_trees_without_following_links() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let dir = tempfile::tempdir().unwrap();
     let outside = dir.path().join("outside");
     fs::create_dir_all(&outside).unwrap();
@@ -1477,7 +1477,7 @@ fn manifest_rejects_bad_failures_and_coverage() {
     let cases: Vec<(&str, Value, &str)> = vec![
         ("failures", json!({"app:x": "m"}), "must be a //label"),
         ("failures", json!({"//app:x": ""}), "non-empty marker"),
-        ("failures", json!({"//app:x": 3_u64}), "non-empty marker"),
+        ("failures", json!({"//app:x": 3u64}), "non-empty marker"),
         ("failures", json!([]), "failures must be a map"),
         (
             "failures",
@@ -1678,7 +1678,7 @@ fn verify_requires_coverage_probes_and_owned_sources() {
     jar["coverage"]["sources"]
         .as_array_mut()
         .unwrap()
-        .push(json!({"path": "app/lib/gson.jar", "lines_found": 1_u64, "lines_hit": 1_u64}));
+        .push(json!({"path": "app/lib/gson.jar", "lines_found": 1u64, "lines_hit": 1u64}));
     let err = verify_evidence(&jar, "abc123", &manifest).unwrap_err();
     assert!(err.contains("non-source file app/lib/gson.jar"), "{err}");
     let mut unrecorded = evidence;
@@ -1941,7 +1941,7 @@ fn macos_evidence_is_checked_against_macos_markers() {
     stale["exec"]["os"] = json!("linux");
     assert!(verify_evidence(&stale, "abc123", &manifest).is_err());
     let linux = good_evidence();
-    let _value9 = verify_evidence(&linux, "abc123", &manifest).expect("expected success");
+    verify_evidence(&linux, "abc123", &manifest).expect("expected success");
 }
 
 #[test]

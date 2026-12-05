@@ -38,7 +38,7 @@ mod tests {
         let names: Vec<String> = listed.iter().map(|entry| entry.0.clone()).collect();
         assert_eq!(names, want);
         for entry in &listed {
-            let expected = if entry.0 == app { 0o755_u32 } else { 0o644_u32 };
+            let expected = if entry.0 == app { 0o755u32 } else { 0o644u32 };
             assert_eq!(entry.1 & 0o7777, expected, "{}", entry.0);
         }
         let scratch_dir = dx_test_scratch::scratch("consumer-extract").unwrap();

@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
+use core::iter;
 use serde::{Deserialize, Serialize};
-use std::iter;
 
 /// BOM FORMAT.
 pub const BOM_FORMAT: &str = "CycloneDX";
@@ -10,7 +10,7 @@ pub const BOM_FORMAT: &str = "CycloneDX";
 /// SPEC VERSION.
 pub const SPEC_VERSION: &str = "1.6";
 
-/// CdxLicense.
+/// `CdxLicense`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxLicense {
     /// Id.
@@ -18,7 +18,7 @@ pub struct CdxLicense {
     pub id: String,
 }
 
-/// CdxLicenseChoice.
+/// `CdxLicenseChoice`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CdxLicenseChoice {
@@ -30,7 +30,7 @@ pub enum CdxLicenseChoice {
     Expression { expression: String },
 }
 
-/// CdxComponent.
+/// `CdxComponent`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxComponent {
     /// Kind.
@@ -52,7 +52,7 @@ pub struct CdxComponent {
     pub licenses: Vec<CdxLicenseChoice>,
 }
 
-/// CdxTool.
+/// `CdxTool`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxTool {
     /// Kind.
@@ -62,14 +62,14 @@ pub struct CdxTool {
     pub name: String,
 }
 
-/// CdxTools.
+/// `CdxTools`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxTools {
     /// Components.
     pub components: Vec<CdxTool>,
 }
 
-/// CdxMetadata.
+/// `CdxMetadata`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxMetadata {
     /// Timestamp.
@@ -80,7 +80,7 @@ pub struct CdxMetadata {
     pub component: CdxComponent,
 }
 
-/// CdxDependency.
+/// `CdxDependency`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxDependency {
     /// Reference.
@@ -91,7 +91,7 @@ pub struct CdxDependency {
     pub depends_on: Vec<String>,
 }
 
-/// CycloneDxDocument.
+/// `CycloneDxDocument`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CycloneDxDocument {
     /// Bom format.

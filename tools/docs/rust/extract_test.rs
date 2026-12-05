@@ -68,7 +68,7 @@ mod tests {
 
     fn expect_failure(dir: &Path, run: &Run, detail: &str) {
         assert_eq!(
-            run.code, 1_i32,
+            run.code, 1i32,
             "expected a failure naming {detail:?}: {}",
             run.stderr
         );
@@ -92,7 +92,7 @@ mod tests {
         let dir_tmp = scratch("extract-ok", &fixture_json(), &fixture_srcs());
         let dir = dir_tmp.path();
         let run = standard(dir);
-        assert_eq!(run.code, 0_i32, "{}", run.stderr);
+        assert_eq!(run.code, 0i32, "{}", run.stderr);
         assert!(!dir.join("shard.ir.pb.partial").exists());
         let bytes = fs::read(dir.join("shard.ir.pb")).expect("read shard");
         let shard = decode_shard(&bytes).unwrap_or_else(|error| panic!("decode: {error:?}"));
@@ -109,7 +109,12 @@ mod tests {
     fn the_aspect_shard_keeps_the_enabled_features() {
         let bytes = fs::read(dx_testing::env_file("DX_ASPECT_SHARD")).expect("read aspect shard");
         let shard = decode_shard(&bytes).unwrap_or_else(|error| panic!("decode: {error:?}"));
-        assert!(shard.symbols.iter().any(|symbol| symbol.id.ends_with("unit_circle")));
+        assert!(
+            shard
+                .symbols
+                .iter()
+                .any(|symbol| symbol.id.ends_with("unit_circle"))
+        );
         assert!(
             !shard
                 .symbols
@@ -135,7 +140,11 @@ mod tests {
             .and_then(|rest| rest.split(|ch: char| !ch.is_ascii_digit()).next())
             .unwrap_or_else(|| panic!("fixture JSON has no format_version"))
             .to_owned();
-        let other = found.parse::<u32>().expect("number").saturating_sub(1).to_string();
+        let other = found
+            .parse::<u32>()
+            .expect("number")
+            .saturating_sub(1)
+            .to_string();
         let changed = json.replace(
             &format!("\"format_version\":{found}"),
             &format!("\"format_version\":{other}"),
@@ -206,7 +215,7 @@ mod tests {
                 "shard.ir.pb",
             ],
         );
-        assert_eq!(run.code, 2_i32, "{}", run.stderr);
+        assert_eq!(run.code, 2i32, "{}", run.stderr);
         assert!(run.stderr.contains("--json is required"), "{}", run.stderr);
         assert!(!dir.join("shard.ir.pb").exists());
     }

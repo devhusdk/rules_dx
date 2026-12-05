@@ -1,4 +1,5 @@
 use super::{phase_correlation, selection_stop_message};
+use core::mem;
 use dx_exec_core::common::{CODE_COLLECTION_FAILED, emit_built, emit_event};
 use dx_exec_core::failure::CODE_INVALID_SCOPE;
 use dx_output::{
@@ -8,7 +9,6 @@ use dx_output::{
 use dx_process::stdout_io_code;
 use serde_json::Value;
 use std::io::{self, Write};
-use std::mem;
 
 pub(super) struct Relay<'a> {
     command: &'a str,
@@ -132,7 +132,8 @@ impl<'input> Relay<'input> {
         event: Result<Value, dx_output::OutputError>,
     ) -> Result<Value, dx_output::OutputError> {
         let correlation = phase_correlation(self.command, self.phase);
-        event.and_then(|event| nest_phase_event(event, self.command, self.phase, &correlation))
+        let event = event?;
+        nest_phase_event(event, self.command, self.phase, &correlation)
     }
 
     pub(super) fn new(

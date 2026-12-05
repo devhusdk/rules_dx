@@ -849,7 +849,10 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             .expect("source");
         let error =
             bcr_candidate_error(&source, "rules_dx", "1.2.4", &digest).expect_err("version");
-        assert!(matches!(error, BcrError::StripPrefixMismatch { .. }));
+        assert!(matches!(
+            error,
+            BcrError::StripPrefixMismatch { want: _, have: _ }
+        ));
         assert!(
             error.to_string().contains("strip_prefix mismatch"),
             "{error}"
@@ -862,7 +865,14 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         );
         let error = bcr_candidate_error(&source, "rules_dx", VERSION, &"0".repeat(64))
             .expect_err("integrity");
-        assert!(matches!(error, BcrError::IntegrityMismatch { .. }));
+        assert!(matches!(
+            error,
+            BcrError::IntegrityMismatch {
+                digest: _,
+                want: _,
+                have: _
+            }
+        ));
         assert!(error.to_string().contains("integrity mismatch"), "{error}");
         assert!(matches!(
             Candidate::new("0.0.0", &fixture.head),
@@ -943,7 +953,15 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let candidate = Candidate::new(VERSION, &newer).expect("candidate");
         let output = fixture.ls_remote(&fixture.canonical).expect("ls-remote");
         let error = release_remote_error(&candidate, Ok(output)).expect_err("elsewhere");
-        assert!(matches!(error, TagError::RemoteMismatch { .. }));
+        assert!(matches!(
+            error,
+            TagError::RemoteMismatch {
+                tag: _,
+                sha: _,
+                commit: _,
+                remote: _
+            }
+        ));
         assert_eq!(
             error.to_string(),
             format!(
@@ -1003,8 +1021,8 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         assert!(matches!(
             error,
             TagError::RemoteTag {
-                source: CandidateError::NoRemoteTag { .. },
-                ..
+                source: CandidateError::NoRemoteTag { tag: _ },
+                remote: _
             }
         ));
         assert_eq!(
@@ -1028,8 +1046,12 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         assert!(matches!(
             error,
             TagError::RemoteUnreadable {
-                source: GitError::Exit { .. },
-                ..
+                source: GitError::Exit {
+                    command: _,
+                    detail: _
+                },
+                tag: _,
+                remote: _
             }
         ));
         let error = error.to_string();

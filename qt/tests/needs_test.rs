@@ -19,7 +19,7 @@ mod tests {
             .expect("field inside the file")
             .iter()
             .rev()
-            .fold(0_usize, |acc, &byte| {
+            .fold(0usize, |acc, &byte| {
                 acc.saturating_mul(256).saturating_add(usize::from(byte))
             })
     }
@@ -63,7 +63,7 @@ mod tests {
             u64_at(dynamic.saturating_add(8)),
             u64_at(dynamic.saturating_add(32)),
         );
-        let mut strings = 0_usize;
+        let mut strings = 0usize;
         let mut names = Vec::new();
         for entry in (start..start.saturating_add(length)).step_by(16) {
             match u64_at(entry) {

@@ -566,9 +566,9 @@ mod tests {
     fn qmllint_reports_clean_files_as_json() {
         let (_scratch, file) = scratch_file("clean.qml", FORMATTED);
         let run = lint(&file, &[]);
-        assert_eq!(run.status.code(), Some(0_i32), "{}", run.combined());
+        assert_eq!(run.status.code(), Some(0i32), "{}", run.combined());
         let report: Value = dx_testing::serde_json::from_str(&run.stdout).expect("JSON report");
-        assert_eq!(report["revision"], 6_i32);
+        assert_eq!(report["revision"], 6i32);
         assert_eq!(report["files"][0]["success"], true);
         assert_eq!(report["files"][0]["warnings"], Value::Array(Vec::new()));
     }
@@ -587,8 +587,8 @@ mod tests {
         let warning = &report["files"][0]["warnings"][0];
         assert_eq!(report["files"][0]["success"], false);
         assert_eq!(warning["id"], "unqualified");
-        assert_eq!(warning["line"], 4_i32);
-        assert_eq!(warning["column"], 21_i32);
+        assert_eq!(warning["line"], 4i32);
+        assert_eq!(warning["column"], 21i32);
     }
 
     #[cfg(not(windows))]
@@ -598,7 +598,7 @@ mod tests {
         let mut envs = vec![LOADER_TRACE];
         envs.extend(HOST_ROUTES);
         let run = lint(&file, &envs);
-        assert_eq!(run.status.code(), Some(255_i32), "{}", run.stdout);
+        assert_eq!(run.status.code(), Some(255i32), "{}", run.stdout);
         let objects = initialized_objects(&run.stderr);
         assert_eq!(host_leaks(&objects), Vec::<String>::new());
         for name in LINT_LOADS {
@@ -723,7 +723,7 @@ mod tests {
     }
 
     fn assert_launcher_refusal(code: Option<i32>, stderr: &str) {
-        assert_eq!(code, Some(1_i32), "{stderr}");
+        assert_eq!(code, Some(1i32), "{stderr}");
         assert!(
             stderr.starts_with("exec_launcher: no runfiles beside "),
             "{stderr}"

@@ -1,10 +1,10 @@
+use core::time::Duration;
 use dx_atomic_fs::lease::{GenerationUse, SharedLease};
+use dx_path::state;
 use dx_setup::{ENVIRONMENTS_DIR_NAME, GENERATED_DIR_NAME};
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use dx_path::state;
-use std::fs;
-use std::time::Duration;
 
 fn generation_use(dir_name: &str) -> Result<GenerationUse, dx_error::DxError> {
     if dir_name == ENVIRONMENTS_DIR_NAME {
@@ -38,9 +38,7 @@ pub(crate) fn ensure_generation_dir(
     .map_err(|error| {
         dx_error::DxError::failure(format!("cannot lease generation {hex}: {error}"))
     })?;
-    let dir = state::local_dir(workspace)
-        .join(dir_name)
-        .join(hex);
+    let dir = state::local_dir(workspace).join(dir_name).join(hex);
     match fs::symlink_metadata(&dir) {
         Ok(meta) => {
             if !meta.file_type().is_dir() || meta.file_type().is_symlink() {
@@ -74,8 +72,8 @@ pub(crate) fn symlink_leaf(target: &Path, link: &Path) -> io::Result<()> {
 mod tests {
     use super::super::test_support::*;
     use super::*;
-    use dx_setup::GENERATED_DIR_NAME;
     use dx_path::state;
+    use dx_setup::GENERATED_DIR_NAME;
     use std::fs;
 
     #[test]

@@ -155,7 +155,7 @@ mod tests {
         assert!(
             run(Some(&text), findings.clone()).is_empty(),
             "{:?}",
-            run(Some(&text), findings.clone())
+            run(Some(&text), findings)
         );
         let other = exception("DS-0002", "BUILD.bazel", TOOL, "*", "2027-01-01");
         assert_eq!(run(Some(&other), findings.clone()), findings);

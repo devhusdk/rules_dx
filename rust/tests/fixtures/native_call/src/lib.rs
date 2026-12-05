@@ -50,7 +50,7 @@ pub fn offset() -> i32 {
 /// Returns `DivError::DivisionByZero` when `denom` is zero.
 #[inline]
 pub fn div(numerator: i32, denom: i32) -> Result<i32, DivError> {
-    let mut err = 0_i32;
+    let mut err = 0i32;
     // SAFETY: native_div takes plain integers and err is a valid i32 out-pointer.
     let value = unsafe { native_div(numerator, denom, &raw mut err) };
     if err == 0 {
@@ -67,33 +67,33 @@ mod tests {
 
     #[test]
     fn build_script_stamp_present() {
-        assert_eq!(STAMP, 1_u32);
-        assert_eq!(stamped(), 1_u32);
+        assert_eq!(STAMP, 1u32);
+        assert_eq!(stamped(), 1u32);
     }
 
     #[test]
     fn binding_version_is_pinned() {
-        assert_eq!(BINDING_VERSION, 1_u32);
+        assert_eq!(BINDING_VERSION, 1u32);
     }
 
     #[test]
     fn adds_across_the_boundary() {
-        assert_eq!(add(2_i32, 3_i32), 5_i32 + offset());
+        assert_eq!(add(2i32, 3i32), 5i32 + offset());
     }
 
     #[test]
     fn offset_matches_the_selected_copts() {
-        assert!(offset() == 0_i32 || offset() == 100_i32);
+        assert!(offset() == 0i32 || offset() == 100i32);
     }
 
     #[test]
     fn divides_across_the_boundary() {
-        assert_eq!(div(7_i32, 2_i32), Ok(3_i32));
+        assert_eq!(div(7i32, 2i32), Ok(3i32));
     }
 
     #[test]
     fn division_by_zero_is_an_error() {
-        assert_eq!(div(1_i32, 0_i32), Err(DivError::DivisionByZero));
+        assert_eq!(div(1i32, 0i32), Err(DivError::DivisionByZero));
     }
 
     #[test]

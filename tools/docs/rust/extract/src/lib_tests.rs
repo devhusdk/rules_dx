@@ -97,7 +97,7 @@ fn demo() -> Value {
                 Some("add"),
                 "public",
                 Some("Adds."),
-                function(json!([["left", u64_ty], ["right", u64_ty]]), u64_ty.clone()),
+                function(json!([["left", u64_ty], ["right", u64_ty]]), u64_ty),
             ),
             item(
                 2,
@@ -199,7 +199,7 @@ fn parse_reads_every_flag() {
             package: "p".to_owned(),
             krate: "c".to_owned(),
             srcs_file: "s".to_owned(),
-            generated: vec!["g1".to_string(), "g2".to_string()],
+            generated: vec!["g1".to_owned(), "g2".to_owned()],
             out: "o".to_owned(),
         })
     );

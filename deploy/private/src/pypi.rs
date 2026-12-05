@@ -16,7 +16,7 @@ use base64::engine::general_purpose;
 use core::error::Error;
 use core::iter;
 use dx_atomic_fs::path_io::{self, PathIoError};
-use dx_process::capture::RunError;
+use dx_process_core::capture::RunError;
 use std::fs;
 use std::fs::File;
 use std::io;

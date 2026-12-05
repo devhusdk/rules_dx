@@ -6,6 +6,7 @@ use dx_testing::{read_runfiles, resolve_runfiles, rlocation, run};
 use std::env;
 use std::fs;
 use std::path;
+#[cfg(target_os = "linux")]
 use std::path::Path;
 use std::path::PathBuf;
 

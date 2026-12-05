@@ -13,7 +13,12 @@ use std::time::Instant;
 /// Returns an error when the operation fails.
 #[inline]
 pub fn wait_gone(pid: u32, limit: Duration) -> io::Result<bool> {
-    let deadline = Instant::now() + limit;
+    let deadline = Instant::now().checked_add(limit).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "wait limit overflows the clock",
+        )
+    })?;
     wait_gone_until(pid, deadline)
 }
 
@@ -23,7 +28,7 @@ fn wait_gone_until(pid: u32, deadline: Instant) -> io::Result<bool> {
     use rustix::io::Errno;
     use rustix::process::{Pid, PidfdFlags, pidfd_open};
     let raw = i32::try_from(pid).map_err(io::Error::other)?;
-    let target = Pid::from_raw(raw).ok_or(io::Error::from(io::ErrorKind::InvalidInput))?;
+    let target = Pid::from_raw(raw).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
     let fd = match pidfd_open(target, PidfdFlags::empty()) {
         Err(Errno::SRCH) => return Ok(true),
         opened => opened?,
@@ -47,7 +52,7 @@ fn wait_gone_until(pid: u32, deadline: Instant) -> io::Result<bool> {
     use rustix::io::Errno;
     use rustix::process::Pid;
     let raw = i32::try_from(pid).map_err(io::Error::other)?;
-    let target = Pid::from_raw(raw).ok_or(io::Error::from(io::ErrorKind::InvalidInput))?;
+    let target = Pid::from_raw(raw).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
     let queue = kqueue()?;
     let exit = Event::new(
         EventFilter::Proc {

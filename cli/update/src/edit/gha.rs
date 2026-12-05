@@ -496,6 +496,7 @@ mod comment_tests {
 mod tests {
     use super::*;
     use std::env;
+    #[cfg(all(unix, not(target_os = "macos")))]
     use std::ffi::OsStr;
     use std::fs;
 

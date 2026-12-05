@@ -1,5 +1,6 @@
 use crate::procs::*;
 use core::time::Duration;
+#[cfg(unix)]
 use dx_os_sys::process::await_exit_unreaped;
 use std::process::{self, Command, ExitStatus};
 

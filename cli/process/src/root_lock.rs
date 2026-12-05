@@ -18,6 +18,7 @@ pub const CRATE_DIGEST_CHECK: &str = "--repo_env=CARGO_BAZEL_DIGEST_CHECK=1";
 
 /// Root lock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RootLock {
     /// Absent.
     Absent,
@@ -29,6 +30,7 @@ pub enum RootLock {
 
 /// Freshness.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Freshness {
     /// Absent.
     Absent,
@@ -43,6 +45,7 @@ pub enum Freshness {
 
 /// Tidiness.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Tidiness {
     /// Absent.
     Absent,
@@ -56,6 +59,7 @@ pub enum Tidiness {
 
 /// Refresh error.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum RefreshError {
     /// Exited.
     #[error("`{argv}` exited {code}")]

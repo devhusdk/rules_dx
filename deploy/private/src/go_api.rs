@@ -7,8 +7,8 @@ use crate::stage::tempfile_stage_dir;
 use core::error::Error;
 use core::fmt;
 use dx_ecosystems::Ecosystem;
-use dx_process::capture;
-use dx_process::capture::RunError;
+use dx_process_core::capture;
+use dx_process_core::capture::RunError;
 use std::env;
 use std::fs;
 use std::io;
@@ -373,7 +373,9 @@ fn go_proxy_baseline(
 mod tests {
     use super::*;
     use crate::archive;
+    #[cfg(unix)]
     use crate::config::stdout_line;
+    #[cfg(unix)]
     use crate::stage;
     use crate::test_support::*;
 

@@ -1,9 +1,9 @@
 use super::test_support::{Harness, event, event_kinds, events_of_kind, json_events};
+use alloc::collections::BTreeMap;
+use core::cell::RefCell;
 use dx_exec_core::common::{CODE_FROZEN_LOCKED, CODE_UPDATE_WIDEN_FAILED};
 use dx_plan::args;
 use dx_update::backend;
-use alloc::collections::BTreeMap;
-use core::cell::RefCell;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -108,10 +108,7 @@ impl dx_process::Runner for GoRunner {
             dx_atomic_fs::write_atomic(&out.join(entry.0), entry.1.as_bytes())?;
         }
         *self.scratch.borrow_mut() = out.parent().map(Path::to_path_buf);
-        Ok(dx_process::ChildStatus {
-            code: self.code,
-            signal: None,
-        })
+        Ok(dx_process::ChildStatus::new(self.code, None))
     }
 }
 

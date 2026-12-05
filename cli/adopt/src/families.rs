@@ -6,7 +6,7 @@ use crate::module_deps;
 use alloc::collections::BTreeSet;
 use core::cell::RefCell;
 use dx_path::state;
-use dx_process::capture;
+use dx_process_core::capture;
 use std::fs;
 use std::path::{Path, PathBuf};
 

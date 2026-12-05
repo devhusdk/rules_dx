@@ -1,6 +1,6 @@
 use super::{QueryRunner, ResolveError, merge_base, missing_base_shallow_error, shallow_clone};
 use dx_adopt::DEFAULT_BRANCH_CANDIDATES;
-use dx_process::capture;
+use dx_process_core::capture;
 use std::path::Path;
 
 /// Plan error.

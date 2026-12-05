@@ -16,7 +16,7 @@ use std::io::{self, ErrorKind, Write};
 use std::path::{self, Component, Path, PathBuf};
 use std::process::Command;
 
-use dx_process::capture;
+use dx_process_core::capture;
 pub use tempfile::TempDir;
 
 const GIT_DEADLINE: Duration = Duration::from_secs(120);

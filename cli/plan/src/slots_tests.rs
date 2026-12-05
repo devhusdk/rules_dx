@@ -7,13 +7,16 @@ use core::sync::atomic::AtomicU64;
 use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::Ordering;
 use dx_atomic_fs::lease;
+#[cfg(unix)]
 use dx_os_sys::process;
+#[cfg(unix)]
 use dx_os_sys::process::Presence;
 use dx_path::nested_bazel;
-use dx_process::rc::StartupPaths;
+use dx_process::rc::sections::StartupPaths;
 use dx_process::slot_pool;
 use std::env;
 use std::fs;
+#[cfg(unix)]
 use std::fs::Permissions;
 use std::io;
 use std::io::Read;
@@ -561,19 +564,16 @@ fn take_sets_the_share() {
     let gate = Gate::new(dir.clone(), 2, "me".to_owned(), false).sharing(600, 9 << 30, 1 << 30);
     let other = try_take(&dir, 2, "other").expect("try").expect("other");
     let (slot, _, _) = take_gate(&gate);
-    let want = dx_process::LocalShare {
-        cpus: 300,
-        memory_mb: 4096,
-    };
+    let want = dx_process::rc::LocalShare::new(300, 4096);
     assert_eq!(slot.share(), Some(want));
-    assert_eq!(dx_process::share(), Some(want));
+    assert_eq!(dx_process::rc::share(), Some(want));
     drop(slot);
-    assert_eq!(dx_process::share(), None);
+    assert_eq!(dx_process::rc::share(), None);
     drop(other);
     let plain = Gate::new(dir, 2, "plain".to_owned(), false);
     let (slot, _, _) = take_gate(&plain);
     assert_eq!(slot.share(), None);
-    assert_eq!(dx_process::share(), None);
+    assert_eq!(dx_process::rc::share(), None);
 }
 
 #[test]
@@ -583,7 +583,7 @@ fn share_shrinks_when_another_slot_is_taken() {
         let dir = scratch.path().join("slots");
         let gate = Gate::new(dir.clone(), 2, "me".to_owned(), false).sharing(12, 12 << 30, 0);
         let (slot, _, _) = take_gate(&gate);
-        let cpus = || dx_process::share().map(|share| share.cpus);
+        let cpus = || dx_process::rc::share().map(|share| share.cpus);
         assert_eq!(cpus(), Some(12));
         let other = try_take(&dir, 2, "other").expect("try").expect("other");
         assert_eq!(cpus(), Some(6));
@@ -638,18 +638,15 @@ fn nested_reuses_the_share() {
             _ => None,
         }
     };
-    dx_process::set_share(None);
+    dx_process::rc::set_share(None);
     inherit_share(&env(None, "cpu=5,memory=700"));
-    assert_eq!(dx_process::share(), None);
+    assert_eq!(dx_process::rc::share(), None);
     inherit_share(&env(Some("1"), "cpu=5,memory=bad"));
-    assert_eq!(dx_process::share(), None);
+    assert_eq!(dx_process::rc::share(), None);
     inherit_share(&env(Some("1"), "cpu=5,memory=700"));
-    let want = dx_process::LocalShare {
-        cpus: 5,
-        memory_mb: 700,
-    };
-    assert_eq!(dx_process::share(), Some(want));
-    dx_process::clear_share(&want);
+    let want = dx_process::rc::LocalShare::new(5, 700);
+    assert_eq!(dx_process::rc::share(), Some(want));
+    dx_process::rc::clear_share(&want);
 }
 
 fn rules_dx_layout(prefix: &str) -> tempfile::TempDir {
@@ -1509,10 +1506,7 @@ fn count_sizing_keeps_the_reserve_width_above_n() {
     let memory = 30u64 << 30;
     assert_eq!(
         sizing(count(2), memory, 0),
-        Some(Sizing {
-            count: 2,
-            pool: 2,
-        })
+        Some(Sizing { count: 2, pool: 2 })
     );
     let width = slot_count(memory, 0) - slot_count(memory, 6 << 30);
     assert_eq!(width, 2);
@@ -1599,8 +1593,7 @@ fn a_count_gate_waits_on_the_take_past_n() {
     let scratch = dx_test_scratch::scratch("dx-slots-count-wait-").unwrap();
     let dir = scratch.path().join("slots");
     let size = sizing(count(2), 64 << 30, 0).expect("sizing");
-    let gate = Gate::new(dir, size.count, "fill".to_owned(), false)
-        .reserving(size.pool);
+    let gate = Gate::new(dir, size.count, "fill".to_owned(), false).reserving(size.pool);
     let (first, _, _) = take_gate(&gate);
     let (second, _, _) = take_gate(&gate);
     assert_eq!((first.index, second.index), (0, 1));
@@ -1659,12 +1652,7 @@ fn a_want_round_trips_and_garbage_wants_everything() {
         reserve: 3..5,
     };
     assert_eq!(Want::parse(&want.render()), Some(want));
-    for garbage in [
-        "",
-        "base=0..1",
-        "base=x",
-        "base=0..1 reserve=1..1 bogus=1",
-    ] {
+    for garbage in ["", "base=0..1", "base=x", "base=0..1 reserve=1..1 bogus=1"] {
         assert_eq!(Want::parse(garbage), None, "{garbage}");
     }
     let scratch = dx_test_scratch::scratch("dx-slots-want-garbage-").unwrap();
@@ -2495,10 +2483,7 @@ fn reap_roots_add_the_rc_root_to_the_defaults() {
     let defaults = vec![PathBuf::from("/c/_bazel_u")];
     let none = StartupPaths::default();
     assert_eq!(reap_roots(&defaults, &none), defaults);
-    let paths = StartupPaths {
-        output_user_root: Some(PathBuf::from("/r")),
-        output_base: None,
-    };
+    let paths = StartupPaths::new(None, Some(PathBuf::from("/r")));
     assert_eq!(
         reap_roots(&defaults, &paths),
         vec![PathBuf::from("/c/_bazel_u"), PathBuf::from("/r")]

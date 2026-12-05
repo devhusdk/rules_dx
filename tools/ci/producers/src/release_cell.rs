@@ -1,10 +1,12 @@
 use core::time::Duration;
 use std::env;
-use std::fs::{self, Permissions};
+use std::fs;
+#[cfg(unix)]
+use std::fs::Permissions;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use dx_process::capture::run_checked;
+use dx_process_core::capture::run_checked;
 
 const BAZEL: &str = "bazel";
 const CODESIGN: &str = "codesign";

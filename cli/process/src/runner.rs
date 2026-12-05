@@ -14,29 +14,29 @@ use crate::lifecycle::{
 use crate::{ChildStatus, Runner, stderr_tail};
 use core::convert::AsRef;
 
-const STREAM_CLEANUP: CleanupBudget = CleanupBudget {
-    graceful: Duration::from_secs(10),
-    forced: Duration::from_secs(2),
-    drain: Duration::from_secs(5),
-};
+const STREAM_CLEANUP: CleanupBudget = CleanupBudget::new(
+    Duration::from_secs(5),
+    Duration::from_secs(2),
+    Duration::from_secs(10),
+);
 
 /// Binary runner.
 #[derive(Clone, Copy, Debug)]
-pub struct BinaryRunner {
+pub struct BinaryLauncher {
     inherit_stdout: bool,
     on_stop: fn(i32),
     stop: fn() -> Option<i32>,
 }
 
-impl BinaryRunner {
+impl BinaryLauncher {
     fn child_status(&self, outcome: StreamOutcome) -> Option<ChildStatus> {
-        match outcome {
-            StreamOutcome::Exited(exit) => Some(exit.into()),
-            StreamOutcome::Cancelled { signal } => {
-                (self.on_stop)(signal);
-                Some(ChildStatus::signalled(None))
-            }
-            StreamOutcome::Withdrawn => None,
+        if let StreamOutcome::Exited(exit) = outcome {
+            Some(exit.into())
+        } else if let StreamOutcome::Cancelled { signal } = outcome {
+            (self.on_stop)(signal);
+            Some(ChildStatus::signalled(None))
+        } else {
+            None
         }
     }
     /// New.
@@ -82,7 +82,7 @@ impl BinaryRunner {
     }
 }
 
-impl Runner for BinaryRunner {
+impl Runner for BinaryLauncher {
     #[inline]
     fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
         crate::disk_space(path).map(|space| space.free)
@@ -288,24 +288,24 @@ fn stream_spec(
     } else {
         argv.to_vec()
     };
-    StreamSpec {
-        argv: kept.iter().map(Into::into).collect(),
-        cwd: cwd.to_path_buf(),
-        env: if clear_env {
+    let mut spec = StreamSpec::new(
+        kept.iter().map(Into::into).collect(),
+        cwd.to_path_buf(),
+        if clear_env {
             EnvPolicy::Controlled { vars }
         } else {
             EnvPolicy::Inherited { extra: vars }
         },
-        stdin: StreamStdin::Inherit,
-        stdout: if inherit_stdout {
-            StreamOutput::Inherit
-        } else {
-            StreamOutput::Forward(Box::new(io::stderr()))
-        },
-        stderr: bazel_stderr(&kept, capture),
-        group: lifecycle::stream_group(),
-        held,
-    }
+        lifecycle::stream_group(),
+    );
+    spec.stdout = if inherit_stdout {
+        StreamOutput::Inherit
+    } else {
+        StreamOutput::Forward(Box::new(io::stderr()))
+    };
+    spec.stderr = bazel_stderr(&kept, capture);
+    spec.held = held;
+    spec
 }
 
 fn bazel_stderr(argv: &[String], capture: bool) -> StreamOutput {

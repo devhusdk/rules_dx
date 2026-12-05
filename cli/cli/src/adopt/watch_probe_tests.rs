@@ -1,3 +1,4 @@
+use core::time::Duration;
 use dx_os_sys::process::{Presence, SIGINT, SIGKILL, SIGTERM, probe, signal};
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::plan::SKIP_INCOMPATIBLE_FLAG;
@@ -7,7 +8,6 @@ use std::fs::File;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use core::time::Duration;
 use std::time::Instant;
 
 const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
@@ -72,7 +72,7 @@ impl Probe {
 
     fn disk_cache_flag(&self) -> String {
         let home = self.workspace.parent().expect("probe base");
-        let cache = dx_process::default_disk_cache(&home.join(".cache"));
+        let cache = dx_process::rc::default_disk_cache(&home.join(".cache"));
         format!("--disk_cache={}", cache.display())
     }
 

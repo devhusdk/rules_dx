@@ -1,8 +1,8 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use dx_atomic_fs::path_io::{self, PathIoError};
-use dx_process::capture::{DEFAULT_TIMEOUT, RunError, run_checked};
 use core::fmt;
+use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_process_core::capture::{DEFAULT_TIMEOUT, RunError, run_checked};
 use std::path::{Path, PathBuf};
 
 const USAGE: &str = "usage: bazel run //deploy/private/release:bump_version -- <version> [--workflow-ref <commit>]\n\nSets the rules_dx version, empties the PINS of the old version in cli/prebuilt/pins.bzl, sets the version in .dx/pins and in the rules_dx bazel_dep of every <dir>/tests/consumer/consumer.MODULE.bazel, sets the starter workflow pin and the assert-no-secret, remote-cache-helper and free-disk-report action pins in every file that carries them and refreshes tools/ci/starter_pin.sha256 from the workflows in the checkout, then refreshes MODULE.bazel.lock.\n--workflow-ref defaults to origin/main, must have the affected_on_pr input and must carry the assert-no-secret, remote-cache-helper and free-disk-report actions.";
@@ -194,8 +194,7 @@ impl core::error::Error for BumpError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::DigestInput(source) | Self::Io(source) => Some(source),
-            Self::Git { source, .. }
-            | Self::MissingInput { source, .. } => Some(source),
+            Self::Git { source, .. } | Self::MissingInput { source, .. } => Some(source),
             Self::Version { .. }
             | Self::Commit { .. }
             | Self::NoMarker { .. }
@@ -357,7 +356,10 @@ fn bump(root: &Path, version: &str, commit: &str) -> Result<usize, BumpError> {
 }
 
 fn git_output(root: &Path, args: &[&str]) -> Result<String, RunError> {
-    let out = run_checked(dx_process::capture::git(root).args(args), DEFAULT_TIMEOUT)?;
+    let out = run_checked(
+        dx_process_core::capture::git(root).args(args),
+        DEFAULT_TIMEOUT,
+    )?;
     Ok(out.stdout_text().trim().to_owned())
 }
 
@@ -436,12 +438,8 @@ fn run(args: &[String], workspace: Option<PathBuf>) -> Result<String, BumpError>
 
 fn refresh_lock(workspace: Option<&Path>) -> Result<(), BumpError> {
     let root = workspace.ok_or(BumpError::Workspace)?;
-    let head = dx_process::BazelHead {
-        startup: Vec::new(),
-        options: Vec::new(),
-        settings: Vec::new(),
-    };
-    let runner = dx_process::BinaryRunner::new(true, |_| {});
+    let head = dx_process::BazelHead::new(Vec::new(), Vec::new(), Vec::new());
+    let runner = dx_process::runner::BinaryLauncher::new(true, |_| {});
     dx_process::root_lock::refresh(&runner, root, &head)
         .map(|_| ())
         .map_err(|error| BumpError::Lock(error.to_string()))
@@ -669,10 +667,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let error = bump(dir.path(), "1.2.3", NEW).unwrap_err();
         assert!(
-            matches!(
-                error,
-                BumpError::Io(PathIoError::Read { .. })
-            ),
+            matches!(error, BumpError::Io(PathIoError::Read { .. })),
             "{error}"
         );
         assert!(error.to_string().contains("MODULE.bazel"), "{error}");
@@ -684,10 +679,7 @@ mod tests {
         fixture(dir.path());
         fs::write(dir.path().join("cli/prebuilt/pins.bzl"), "x\n").unwrap();
         let error = bump(dir.path(), "1.2.3", NEW).unwrap_err();
-        assert!(
-            matches!(error, BumpError::NoMarker { .. }),
-            "{error}"
-        );
+        assert!(matches!(error, BumpError::NoMarker { .. }), "{error}");
         assert_eq!(
             error.to_string(),
             "cli/prebuilt/pins.bzl: no line with `DX_VERSION = \"`"
@@ -712,10 +704,7 @@ mod tests {
         )
         .unwrap();
         let error = bump(dir.path(), "1.2.3", NEW).unwrap_err();
-        assert!(
-            matches!(error, BumpError::NoMarker { .. }),
-            "{error}"
-        );
+        assert!(matches!(error, BumpError::NoMarker { .. }), "{error}");
         assert_eq!(
             error.to_string(),
             "cli/prebuilt/pins.bzl: no line with `PINS = `"
@@ -728,10 +717,7 @@ mod tests {
         fixture(dir.path());
         fs::write(dir.path().join(DIGEST_RECORD), "nospace\n").unwrap();
         let error = bump(dir.path(), "1.2.3", NEW).unwrap_err();
-        assert!(
-            matches!(error, BumpError::DigestLine { .. }),
-            "{error}"
-        );
+        assert!(matches!(error, BumpError::DigestLine { .. }), "{error}");
         assert_eq!(
             error.to_string(),
             "tools/ci/starter_pin.sha256: malformed line `nospace`"

@@ -22,8 +22,8 @@ use dx_plan::reports::Destination;
 use dx_plan::resolve;
 use dx_plan::resolve::QueryRunner;
 use dx_plan::resolve::ResolveError;
-use dx_process::capture;
 use dx_process::{Runner, broken_pipe_code, operational_code, pre_exec_code, stdout_io_code};
+use dx_process_core::capture;
 use std::collections::BTreeSet;
 use std::env;
 use std::fs;
@@ -1405,10 +1405,9 @@ fn app_exit(
     err: &mut dyn Write,
     status: io::Result<dx_process::ChildStatus>,
 ) -> Result<AppExit, i32> {
-    if let Ok(dx_process::ChildStatus {
-        code: None,
-        signal: Some(signo),
-    }) = status
+    if let Ok(exit) = &status
+        && exit.code.is_none()
+        && let Some(signo) = exit.signal
     {
         return Ok(AppExit {
             code: dx_process::interrupted_code(signo),

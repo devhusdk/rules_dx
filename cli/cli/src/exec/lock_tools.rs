@@ -39,13 +39,10 @@ mod tests {
     }
 
     fn bare_head() -> BazelHead {
-        BazelHead {
-            options: vec![
-                "--notrack_incremental_state".to_owned(),
-                "--nokeep_state_after_build".to_owned(),
-            ],
-            ..BazelHead::default()
-        }
+        BazelHead::default().with_options(vec![
+            "--notrack_incremental_state".to_owned(),
+            "--nokeep_state_after_build".to_owned(),
+        ])
     }
 
     #[test]
@@ -180,10 +177,7 @@ mod tests {
             _cwd: &Path,
             _env: &[(&str, &str)],
         ) -> io::Result<dx_process::ChildStatus> {
-            Ok(dx_process::ChildStatus {
-                code: Some(self.0),
-                signal: None,
-            })
+            Ok(dx_process::ChildStatus::new(Some(self.0), None))
         }
     }
 

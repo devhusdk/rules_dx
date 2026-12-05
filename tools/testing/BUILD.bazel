@@ -63,6 +63,7 @@ rust_library(
         "//cli/digest:dx_digest",
         "//cli/path:dx_path",
         "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
         "//cli/test_wait:dx_test_wait",
         "//tools/bazelrc:dx_preset",
         "@crates//:serde_json",
@@ -309,6 +310,7 @@ rust_binary(
     crate_root = "determinism_check.rs",
     deps = [
         "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
         "//tools/testing/exec_log:dx_testing_exec_log",
         "@crates//:serde_json",
     ],

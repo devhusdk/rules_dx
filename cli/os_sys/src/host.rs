@@ -1,8 +1,13 @@
+#[cfg(unix)]
 use crate::fs;
+#[cfg(unix)]
 use crate::process;
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
 use crate::spawn;
+#[cfg(unix)]
 use std::fs::File;
 use std::path::Path;
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
 use std::process::Command;
 
 /// The `watch_parent` function.

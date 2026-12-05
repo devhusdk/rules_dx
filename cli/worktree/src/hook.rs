@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use std::env;
 use std::path::{Path, PathBuf};
 
-use dx_process::shell::quote as shell_quote;
+use dx_process_core::shell::quote as shell_quote;
 use serde_json::Value;
 
 use super::WorktreeError;

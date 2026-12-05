@@ -2,7 +2,7 @@ use core::str::from_utf8;
 use dx_error::DxError;
 use dx_path::bazel_package::is_package_dir as is_bazel_package_dir;
 use dx_path::state::LOCAL_DIR;
-use dx_process::capture::{DEFAULT_TIMEOUT, git, run_captured};
+use dx_process_core::capture::{DEFAULT_TIMEOUT, git, run_captured};
 use std::path::Path;
 
 /// Branch names tried, in order, as the diff base.

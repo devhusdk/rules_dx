@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use dx_atomic_fs::path_io::{self, PathIoError};
-use dx_process::capture::{Captured, RunError};
+use dx_process_core::capture::{Captured, RunError};
 
 use crate::SymbolsError;
 
@@ -59,10 +59,7 @@ impl Error for CliError {
         match *self {
             Self::Encode(ref error) => Some(error),
             Self::Io(ref error) => Some(error),
-            Self::Run {
-                ref source,
-                ..
-            } => Some(source),
+            Self::Run { ref source, .. } => Some(source),
             Self::Symbols(ref error) => Some(error),
             Self::MissingFlag(_)
             | Self::MissingValue(_)
@@ -114,12 +111,11 @@ pub(crate) fn run_tool(
     args: &[&OsStr],
     timeout: Duration,
 ) -> Result<Captured, CliError> {
-    let out = dx_process::capture::run_captured(Command::new(tool).args(args), timeout).map_err(
-        |source| CliError::Run {
+    let out = dx_process_core::capture::run_captured(Command::new(tool).args(args), timeout)
+        .map_err(|source| CliError::Run {
             source,
             tool: tool.to_path_buf(),
-        },
-    )?;
+        })?;
     if !out.success() {
         return Err(CliError::ToolFailed {
             stderr: out.stderr_text(),

@@ -10,16 +10,92 @@
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
+#[cfg(test)]
+macro_rules! runner_head {
+    () => {
+        fn free_disk_bytes(&self, path: &$crate::Path) -> Option<u64> {
+            let _: &$crate::Path = path;
+            None
+        }
+
+        fn pinned_tool(&self, var: &str) -> $crate::PinnedVar {
+            let _: &str = var;
+            $crate::PinnedVar::Unset
+        }
+    };
+}
+
+#[cfg(test)]
+macro_rules! runner_tail {
+    () => {
+        fn run_app(
+            &self,
+            argv: &[String],
+            cwd: &$crate::Path,
+            env: &[(&str, &str)],
+            withdraw: Option<&dyn Fn() -> bool>,
+            held: &[&$crate::File],
+        ) -> $crate::io::Result<Option<$crate::ChildStatus>> {
+            let _: &[&$crate::File] = held;
+            withdraw.map_or_else(
+                || self.run(argv, cwd, env).map(Some),
+                |check| self.run_withdrawable(argv, cwd, env, check),
+            )
+        }
+
+        fn run_hermetic(
+            &self,
+            argv: &[String],
+            cwd: &$crate::Path,
+            env: &[(&str, &str)],
+        ) -> $crate::io::Result<$crate::ChildStatus> {
+            self.run(argv, cwd, env)
+        }
+
+        fn run_watched(
+            &self,
+            argv: &[String],
+            cwd: &$crate::Path,
+            env: &[(&str, &str)],
+            watch: &dyn Fn(),
+        ) -> $crate::io::Result<$crate::ChildStatus> {
+            let status = self.run(argv, cwd, env);
+            watch();
+            status
+        }
+
+        fn run_withdrawable(
+            &self,
+            argv: &[String],
+            cwd: &$crate::Path,
+            env: &[(&str, &str)],
+            withdraw: &dyn Fn() -> bool,
+        ) -> $crate::io::Result<Option<$crate::ChildStatus>> {
+            if withdraw() {
+                return Ok(None);
+            }
+            self.run(argv, cwd, env).map(Some)
+        }
+
+        fn tool_version(&self, path: &$crate::Path) -> Option<String> {
+            let _: &$crate::Path = path;
+            None
+        }
+    };
+}
+
 /// Bazel sh.
 pub mod bazel_sh;
 /// Rc.
 pub mod rc;
 /// Root lock.
 pub mod root_lock;
-mod runner;
+/// Runner.
+pub mod runner;
 /// Slot pool.
 pub mod slot_pool;
-mod stderr_tail;
+/// Stderr tail.
+pub mod stderr_tail;
 
 extern crate alloc;
 
@@ -31,24 +107,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use core::time::Duration;
-pub use dx_process_core::{
-    BAZEL_CHILD_ENV, EnvChange, apply_bazel_env, bazel_env_defaults, capture, groups,
-    init_bazel_env, interrupted, launcher_argv0, lifecycle, make_writable, procs, record_interrupt,
-    shell,
-};
-pub use rc::{
-    CONTENTS_CACHE_GC_MAX_AGE, DISK_CACHE_GC_MAX_AGE, DISK_CACHE_GC_MAX_SIZE, LocalShare,
-    PRESET_LOCAL_RESOURCES, RcColor, RcPolicy, ShareToken, StartupPaths, VerbMask,
-    build_verb_options, clear_share, clear_share_source, configure, configure_real,
-    configure_real_in, current, default_disk_cache, downloader_config, repository_caches,
-    set_share, set_share_source, share, startup_output_paths, user_cache_dir,
-};
-pub use runner::{BinaryRunner, Holding};
+use dx_process_core::{interrupted, launcher_argv0, lifecycle, make_writable};
+use rc::{BazelRcPolicy, LocalShare, build_verb_options, current, share, user_cache_dir};
 use std::env;
 use std::fs;
 use std::fs::File;
 use std::process::Stdio;
-pub use stderr_tail::last_bazel_stderr;
 
 /// Agent envs.
 pub const AGENT_ENVS: [&str; 13] = [
@@ -113,11 +177,11 @@ pub const EXIT_BROKEN_PIPE: i32 = 128 + 13;
 
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 
-const VERSION_CLEANUP: lifecycle::CleanupBudget = lifecycle::CleanupBudget {
-    drain: Duration::from_secs(1),
-    forced: Duration::from_secs(1),
-    graceful: Duration::from_secs(1),
-};
+const VERSION_CLEANUP: lifecycle::CleanupBudget = lifecycle::CleanupBudget::new(
+    Duration::from_secs(1),
+    Duration::from_secs(1),
+    Duration::from_secs(1),
+);
 
 /// Fs.
 pub trait Fs {
@@ -133,6 +197,7 @@ pub trait Fs {
 
 /// Real fs.
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct RealFs;
 
 impl Fs for RealFs {
@@ -158,6 +223,7 @@ impl Fs for RealFs {
 
 /// Discover error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum DiscoverError {
     /// Invalid override.
     #[error("--workspace {path} has no MODULE.bazel (workspace_not_found)", path = path.display())]
@@ -204,6 +270,7 @@ pub enum DiscoverError {
 
 /// Startup option error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum StartupOptionError {
     /// Missing value.
     #[error("missing value: --bazel-startup-option --{flag} needs =<path>")]
@@ -221,8 +288,21 @@ pub enum StartupOptionError {
     },
 }
 
+impl StartupOptionError {
+    /// Offending.
+    #[must_use]
+    #[inline]
+    pub fn offending(&self) -> String {
+        match *self {
+            Self::MissingValue { ref flag } => format!("--{flag}"),
+            Self::UnsupportedStartup { ref flag } => flag.clone(),
+        }
+    }
+}
+
 /// Bazel head.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
 pub struct BazelHead {
     /// Options.
     pub options: Vec<String>,
@@ -246,10 +326,43 @@ impl BazelHead {
         }
         argv
     }
+
+    /// New.
+    #[must_use]
+    #[inline]
+    pub const fn new(options: Vec<String>, settings: Vec<String>, startup: Vec<String>) -> Self {
+        Self {
+            options,
+            settings,
+            startup,
+        }
+    }
+
+    /// With options.
+    #[must_use]
+    #[inline]
+    pub fn with_options(self, options: Vec<String>) -> Self {
+        Self { options, ..self }
+    }
+
+    /// With settings.
+    #[must_use]
+    #[inline]
+    pub fn with_settings(self, settings: Vec<String>) -> Self {
+        Self { settings, ..self }
+    }
+
+    /// With startup.
+    #[must_use]
+    #[inline]
+    pub fn with_startup(self, startup: Vec<String>) -> Self {
+        Self { startup, ..self }
+    }
 }
 
 /// Scope.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Scope {
     /// Count.
     Count(usize),
@@ -265,6 +378,7 @@ pub enum Scope {
 
 /// Protected flag.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ProtectedFlag {
     /// Allowed.
     pub allowed: Vec<String>,
@@ -274,17 +388,32 @@ pub struct ProtectedFlag {
     pub required: Option<String>,
 }
 
+impl ProtectedFlag {
+    /// New.
+    #[must_use]
+    #[inline]
+    pub const fn new(allowed: Vec<String>, name: String, required: Option<String>) -> Self {
+        Self {
+            allowed,
+            name,
+            required,
+        }
+    }
+}
+
 /// Argv policy.
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct ArgvPolicy<'policy> {
     /// Rc.
-    pub rc: &'policy RcPolicy,
+    pub rc: &'policy BazelRcPolicy,
     /// Share.
     pub share: Option<&'policy LocalShare>,
 }
 
 /// Child status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ChildStatus {
     /// Code.
     pub code: Option<i32>,
@@ -303,6 +432,13 @@ impl ChildStatus {
         }
     }
 
+    /// New.
+    #[must_use]
+    #[inline]
+    pub const fn new(code: Option<i32>, signal: Option<i32>) -> Self {
+        Self { code, signal }
+    }
+
     /// Signalled.
     #[must_use]
     #[inline]
@@ -317,9 +453,12 @@ impl ChildStatus {
 impl From<lifecycle::Exit> for ChildStatus {
     #[inline]
     fn from(exit: lifecycle::Exit) -> Self {
-        match exit {
-            lifecycle::Exit::Code(code) => Self::exited(code),
-            lifecycle::Exit::Signal(signo) => Self::signalled(Some(signo)),
+        if let lifecycle::Exit::Code(code) = exit {
+            Self::exited(code)
+        } else if let lifecycle::Exit::Signal(signo) = exit {
+            Self::signalled(Some(signo))
+        } else {
+            Self::signalled(None)
         }
     }
 }
@@ -429,6 +568,7 @@ pub trait Runner {
 
 /// Disk space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DiskSpace {
     /// Free.
     pub free: u64,
@@ -436,8 +576,18 @@ pub struct DiskSpace {
     pub total: u64,
 }
 
+impl DiskSpace {
+    /// New.
+    #[must_use]
+    #[inline]
+    pub const fn new(free: u64, total: u64) -> Self {
+        Self { free, total }
+    }
+}
+
 /// Pinned var.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PinnedVar {
     /// Not absolute.
     NotAbsolute,
@@ -795,7 +945,7 @@ pub fn startup_argv(startup_options: &[String]) -> Vec<String> {
 #[cfg(test)]
 #[must_use]
 #[inline]
-pub fn startup_argv_with(policy: &RcPolicy, startup_options: &[String]) -> Vec<String> {
+pub fn startup_argv_with(policy: &BazelRcPolicy, startup_options: &[String]) -> Vec<String> {
     launcher_head(policy, startup_options)
 }
 
@@ -826,7 +976,7 @@ pub fn preset_sets_settings(preset: &str, repo: &str) -> bool {
         .all(|setting| lines.contains(&format!("build {setting}").as_str()))
 }
 
-fn launcher_head(policy: &RcPolicy, startup_options: &[String]) -> Vec<String> {
+fn launcher_head(policy: &BazelRcPolicy, startup_options: &[String]) -> Vec<String> {
     let opts = policy.startup_opts();
     let mut argv = Vec::with_capacity(
         2usize
@@ -1189,16 +1339,14 @@ pub fn version_line(path: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<Strin
 }
 
 fn first_line_within(argv: Vec<OsString>, stop: &dyn Fn() -> Option<i32>) -> Option<String> {
-    let spec = lifecycle::SpawnSpec {
+    let spec = lifecycle::SpawnSpec::new(
         argv,
-        capture: lifecycle::CapturePolicy {
-            max_bytes: 64 * 1024,
-        },
-        cwd: PathBuf::from("."),
-        descendants: lifecycle::Descendants::Owned,
-        env: lifecycle::EnvPolicy::Controlled { vars: Vec::new() },
-        timeout: VERSION_TIMEOUT,
-    };
+        lifecycle::CapturePolicy::new(64 * 1024),
+        PathBuf::from("."),
+        lifecycle::Descendants::Owned,
+        lifecycle::EnvPolicy::Controlled { vars: Vec::new() },
+        VERSION_TIMEOUT,
+    );
     let outcome = lifecycle::run_within_until(&spec, VERSION_CLEANUP, stop).ok()?;
     if let lifecycle::ChildOutcome::Finished {
         exit: lifecycle::Exit::Code(0),

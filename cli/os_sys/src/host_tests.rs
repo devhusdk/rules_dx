@@ -1,13 +1,29 @@
 use super::*;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use core::time::Duration;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::env;
 use std::fs;
 use std::fs::File;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::fs::TryLockError;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::path::Path;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process::Command;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process::Stdio;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::thread;
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+const WAIT: Duration = Duration::from_secs(30);
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+const WATCH_DIR: &str = "DX_OS_SYS_WATCH_DIR";
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+const WATCH_CHILD: &str = "DX_OS_SYS_WATCH_CHILD";
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+const WATCH_MAIN: &str = "host::host_tests::watched_parent_main";
 
 #[test]
 fn a_missing_lock_is_unknown_and_a_free_lock_is_idle() {
@@ -35,15 +51,6 @@ fn a_lock_held_through_another_handle_is_busy() {
     held.unlock().expect("unlock");
     assert_eq!(server_idle(&lock), Some(true));
 }
-
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-const WAIT: Duration = Duration::from_secs(30);
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-const WATCH_DIR: &str = "DX_OS_SYS_WATCH_DIR";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-const WATCH_CHILD: &str = "DX_OS_SYS_WATCH_CHILD";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-const WATCH_MAIN: &str = "host::host_tests::watched_parent_main";
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]

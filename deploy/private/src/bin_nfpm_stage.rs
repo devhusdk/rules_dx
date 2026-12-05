@@ -9,7 +9,7 @@ use std::path::Path;
 use std::process::{self, Command};
 
 use dx_deploy_tools::{bin_cannot, bin_usage, stage_regular_files};
-use dx_process::capture::{Captured, run_captured};
+use dx_process_core::capture::{Captured, run_captured};
 
 const NFPM_TIMEOUT: Duration = Duration::from_mins(15);
 

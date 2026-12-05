@@ -121,11 +121,11 @@ pub fn bazel_argv(
     )?;
     let mut guards = protected.to_vec();
     if PATTERN_FILE_VERBS.contains(&bazel_command) {
-        guards.push(ProtectedFlag {
-            name: "target_pattern_file".to_owned(),
-            required: None,
-            allowed: Vec::new(),
-        });
+        guards.push(ProtectedFlag::new(
+            Vec::new(),
+            "target_pattern_file".to_owned(),
+            None,
+        ));
     }
     bazel_argv_in(
         rules_dx_repo(),
@@ -168,11 +168,11 @@ fn bazel_argv_in(
         .map(String::as_str)
         .chain(upstream.iter().copied())
     {
-        guards.push(ProtectedFlag {
-            name: quality::setting_name(setting)?,
-            required: Some(setting.to_owned()),
-            allowed: Vec::new(),
-        });
+        guards.push(ProtectedFlag::new(
+            Vec::new(),
+            quality::setting_name(setting)?,
+            Some(setting.to_owned()),
+        ));
     }
     dx_process::build_workflow_argv(
         bazel_command,
@@ -186,21 +186,17 @@ fn bazel_argv_in(
 
 pub(crate) fn bep_guards() -> Vec<ProtectedFlag> {
     vec![
-        ProtectedFlag {
-            name: BEP_FLAG_NAME.to_owned(),
-            required: None,
-            allowed: Vec::new(),
-        },
-        ProtectedFlag {
-            name: "build_event_json_file_path_conversion".to_owned(),
-            required: Some(BEP_PATH_CONVERSION_FLAG.to_owned()),
-            allowed: Vec::new(),
-        },
-        ProtectedFlag {
-            name: "nobuild_event_json_file_path_conversion".to_owned(),
-            required: None,
-            allowed: vec!["--nobuild_event_json_file_path_conversion".to_owned()],
-        },
+        ProtectedFlag::new(Vec::new(), BEP_FLAG_NAME.to_owned(), None),
+        ProtectedFlag::new(
+            Vec::new(),
+            "build_event_json_file_path_conversion".to_owned(),
+            Some(BEP_PATH_CONVERSION_FLAG.to_owned()),
+        ),
+        ProtectedFlag::new(
+            vec!["--nobuild_event_json_file_path_conversion".to_owned()],
+            "nobuild_event_json_file_path_conversion".to_owned(),
+            None,
+        ),
     ]
 }
 
@@ -237,19 +233,15 @@ pub(crate) fn download_flag(user_options: &[String]) -> &'static str {
 
 pub(crate) fn download_guards() -> Vec<ProtectedFlag> {
     vec![
-        ProtectedFlag {
-            name: "remote_download_outputs".to_owned(),
-            required: None,
-            allowed: vec![
+        ProtectedFlag::new(
+            vec![
                 DOWNLOAD_TOPLEVEL_FLAG.to_owned(),
                 DOWNLOAD_ALL_FLAG.to_owned(),
             ],
-        },
-        ProtectedFlag {
-            name: "remote_download_minimal".to_owned(),
-            required: None,
-            allowed: Vec::new(),
-        },
+            "remote_download_outputs".to_owned(),
+            None,
+        ),
+        ProtectedFlag::new(Vec::new(), "remote_download_minimal".to_owned(), None),
     ]
 }
 

@@ -276,7 +276,7 @@ pub enum LedgerError {
     /// Gh failed.
     GhFailed { stderr: String },
     /// Gh run.
-    GhRun(dx_process::capture::RunError),
+    GhRun(dx_process_core::capture::RunError),
     /// Release json.
     ReleaseJson(serde_json::Error),
 }

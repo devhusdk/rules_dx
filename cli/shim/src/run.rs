@@ -18,11 +18,21 @@ use std::process::Command;
 const DX: &str = "@rules_dx//dx/launch:dx";
 
 pub(crate) struct Resolved {
-    pub(crate) bin: PathBuf,
-    pub(crate) checksum: Option<ChecksumSource>,
-    pub(crate) platform: Platform,
-    pub(crate) source: VersionSource,
-    pub(crate) version: String,
+    bin: PathBuf,
+    checksum: Option<ChecksumSource>,
+    platform: Platform,
+    source: VersionSource,
+    version: String,
+}
+
+impl Resolved {
+    pub(crate) fn bin(&self) -> &Path {
+        &self.bin
+    }
+
+    pub(crate) const fn platform(&self) -> Platform {
+        self.platform
+    }
 }
 
 pub(crate) fn resolve(
@@ -61,8 +71,8 @@ pub(crate) fn resolve_on(
         None => Some(ChecksumSource::Sidecar),
         Some(pin_file) => {
             let asset = protocol::asset_name(platform);
-            let hash = pin_file.and_then(|text| protocol::pinned_hash(&text, &version, &asset));
-            match hash {
+            let pinned = pin_file.and_then(|text| protocol::pinned_hash(&text, &version, &asset));
+            match pinned {
                 Some(hash) => Some(ChecksumSource::Pinned(hash)),
                 None if bin.is_file() => None,
                 None => return Ok(None),
@@ -82,20 +92,20 @@ pub(crate) fn fetch(
     env_get: protocol::EnvGet<'_>,
     resolved: &Resolved,
 ) -> Result<PathBuf, LaunchError> {
-    if fetch::cached(&resolved.bin, resolved.checksum.as_ref()) {
-        return Ok(resolved.bin.clone());
+    if fetch::cached(resolved.bin(), resolved.checksum.as_ref()) {
+        return Ok(resolved.bin().to_path_buf());
     }
     let Some(checksum) = resolved.checksum.as_ref() else {
         return Err(LaunchError::failure("no pinned checksum for the download"));
     };
     let base = protocol::release_base(env_get)?;
-    let asset = protocol::asset_name(resolved.platform);
+    let asset = protocol::asset_name(resolved.platform());
     let url = protocol::release_url(&base, &resolved.version, &asset);
     fetch::install(&Request::new(
         &resolved.version,
         &asset,
         &url,
-        &resolved.bin,
+        resolved.bin(),
         checksum,
     ))
 }
@@ -171,12 +181,16 @@ fn shim_command_to(args: &[OsString], out: &mut dyn Write) -> Result<i32, Launch
             };
             emit(out, format_args!("version: {}", resolved.version))?;
             emit(out, format_args!("source: {}", resolved.source))?;
-            emit_path(out, "binary: ", &resolved.bin)?;
+            emit_path(out, "binary: ", resolved.bin())?;
             emit(
                 out,
                 format_args!(
                     "cached: {}",
-                    if resolved.bin.is_file() { "yes" } else { "no" }
+                    if resolved.bin().is_file() {
+                        "yes"
+                    } else {
+                        "no"
+                    }
                 ),
             )?;
             Ok(0)

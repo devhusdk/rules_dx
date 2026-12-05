@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::path_io;
 
-use dx_process::capture::Captured;
+use dx_process_core::capture::Captured;
 
 use crate::cli::{CliError, parse_flags, run_tool, write_manifest};
 

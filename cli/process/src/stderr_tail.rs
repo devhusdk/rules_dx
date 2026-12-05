@@ -1,5 +1,6 @@
 use crate::rc;
 use core::fmt;
+#[cfg(unix)]
 use dx_os_sys::tty;
 use std::env;
 use std::ffi::OsStr;

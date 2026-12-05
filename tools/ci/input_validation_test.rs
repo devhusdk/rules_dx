@@ -11,6 +11,7 @@ mod tests {
     use alloc::collections::{BTreeMap, BTreeSet};
     use std::env;
     use std::fs;
+    #[cfg(unix)]
     use std::fs::Permissions;
     use std::path::Path;
     use std::process::Command;

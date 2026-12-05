@@ -8,6 +8,7 @@
 mod tests {
     use std::env;
     use std::fs;
+    #[cfg(unix)]
     use std::os::unix::fs::symlink;
     use std::path::Path;
     use std::process::Command;

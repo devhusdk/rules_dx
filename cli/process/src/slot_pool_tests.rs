@@ -1,5 +1,6 @@
 use super::*;
 use std::fs;
+#[cfg(unix)]
 use std::fs::Permissions;
 
 const GIB: u64 = 1 << 30i32;

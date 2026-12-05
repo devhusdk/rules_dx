@@ -3,7 +3,11 @@
     expect(unsafe_code, reason = "GetDiskFreeSpaceExW has no safe std API")
 )]
 
+#[cfg(unix)]
+use core::error::Error;
+#[cfg(unix)]
 use core::mem;
+#[cfg(unix)]
 use rustix::fs;
 use std::io;
 #[cfg(unix)]
@@ -12,6 +16,7 @@ use std::path::Path;
 
 /// The `Space` struct.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Space {
     /// The `free` field.
     pub free: u64,
@@ -65,27 +70,35 @@ pub fn space(dir: &Path) -> io::Result<Space> {
 }
 
 /// The `write_locked` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[cfg(unix)]
 #[expect(
     unsafe_code,
     reason = "rustix fcntl_getlk debug-asserts a non-negative l_pid, and Linux reports -1 for OFD locks"
 )]
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "the fcntl lock constants fit the short flock fields"
-)]
 #[inline]
-pub fn write_locked(file: impl AsFd) -> io::Result<bool> {
-    // SAFETY: a zeroed `flock` is a valid value; every field the call reads is set below.
+pub fn write_locked<Fd>(file: Fd) -> io::Result<bool>
+where
+    Fd: AsFd,
+{
+    // SAFETY: a zeroed `flock` is a valid value; it already describes the whole file from offset 0.
     let mut lock: libc::flock = unsafe { mem::zeroed() };
-    lock.l_type = libc::F_WRLCK as libc::c_short;
-    lock.l_whence = libc::SEEK_SET as libc::c_short;
-    lock.l_start = 0;
-    lock.l_len = 0;
+    lock.l_type = short(libc::F_WRLCK)?;
+    lock.l_whence = short(libc::SEEK_SET)?;
     // SAFETY: the fd is borrowed open for the call and `lock` is a valid, exclusively borrowed `flock`.
     let status = unsafe { libc::fcntl(file.as_fd().as_raw_fd(), libc::F_GETLK, &raw mut lock) };
-    if status != 0 {
+    if status != 0i32 {
         return Err(io::Error::last_os_error());
     }
-    Ok(lock.l_type != libc::F_UNLCK as libc::c_short)
+    Ok(lock.l_type != short(libc::F_UNLCK)?)
+}
+
+#[cfg(unix)]
+fn short<T>(value: T) -> io::Result<libc::c_short>
+where
+    libc::c_short: TryFrom<T, Error: Into<Box<dyn Error + Send + Sync>>>,
+{
+    libc::c_short::try_from(value).map_err(io::Error::other)
 }

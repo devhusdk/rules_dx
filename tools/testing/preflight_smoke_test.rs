@@ -8,6 +8,7 @@ use std::env::consts::OS;
 use std::fs::File;
 use std::io::{self, Write as _};
 use std::path::Path;
+#[cfg(not(windows))]
 use std::process::Command;
 
 const DX_USAGE: &str = "dx <command> [flags] [scope ...] [-- bazel-options ...]";

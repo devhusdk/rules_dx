@@ -9,10 +9,11 @@ use base64::engine::general_purpose;
 use core::error;
 use core::time::Duration;
 use dx_atomic_fs::path_io::{self, PathIoError};
-use dx_process::capture;
-use dx_process::capture::RunError;
+use dx_process_core::capture;
+use dx_process_core::capture::RunError;
 use std::fs::OpenOptions;
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
 use std::process::Command;
 

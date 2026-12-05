@@ -23,6 +23,7 @@ rust_library(
     deps = [
         "//cli/error:dx_error",
         "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
         "@crates//:clap",
         "@crates//:thiserror",
     ],
@@ -49,6 +50,7 @@ rust_test(
     deps = [
         "//cli/error:dx_error",
         "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
         "@crates//:clap",
         "@crates//:tempfile",
         "@crates//:thiserror",

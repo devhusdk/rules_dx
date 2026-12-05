@@ -2,7 +2,7 @@ use crate::link::make_executable;
 use crate::{Ctx, Plugin};
 use dx_error::DxError;
 #[cfg(not(windows))]
-use dx_process::shell::quote;
+use dx_process_core::shell::quote;
 use std::fs;
 use std::path::Path;
 

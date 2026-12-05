@@ -45,10 +45,7 @@ fn json_mixed_applied_and_not_applied_fail_together() {
     assert!(changes[0].get("reason").is_none());
     assert_eq!(changes[1]["effect"], serde_json::json!("refused"));
     assert_eq!(changes[1]["reason"], serde_json::json!("stale_source"));
-    assert!(
-        events_of_kind(&events, "mutation").is_empty(),
-        "{out}"
-    );
+    assert!(events_of_kind(&events, "mutation").is_empty(), "{out}");
     let finished = event(&events, "command_finished");
     assert_eq!(finished["exit_code"], serde_json::json!(1i32));
     assert_eq!(

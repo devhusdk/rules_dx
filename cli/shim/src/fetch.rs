@@ -33,6 +33,15 @@ pub enum ChecksumSource {
     Sidecar,
 }
 
+impl ChecksumSource {
+    const fn pinned(&self) -> Option<&String> {
+        match *self {
+            Self::Pinned(ref hash) => Some(hash),
+            Self::Sidecar => None,
+        }
+    }
+}
+
 /// One download of a release asset.
 #[derive(Debug)]
 pub struct Request<'req> {
@@ -82,8 +91,8 @@ impl dx_os_sys::console::CtrlHandler for RemovePart {
             dx_atomic_fs::discard_file(path);
         }
         std::process::exit(match event {
-            CtrlEvent::C => 130,
-            CtrlEvent::Break | CtrlEvent::Close | CtrlEvent::Logoff | CtrlEvent::Shutdown => 143,
+            CtrlEvent::Interrupt => 130,
+            _ => 143,
         })
     }
 }
@@ -137,7 +146,7 @@ pub fn cached(dest: &Path, checksum: Option<&ChecksumSource>) -> bool {
     if !dest.is_file() {
         return false;
     }
-    let Some(&ChecksumSource::Pinned(ref hash)) = checksum else {
+    let Some(hash) = checksum.and_then(ChecksumSource::pinned) else {
         return true;
     };
     let Some(want) = parse_hash(hash) else {
@@ -181,9 +190,9 @@ pub fn install(request: &Request<'_>) -> Result<PathBuf, LaunchError> {
     };
     fs::create_dir_all(dir).map_err(|error| not_writable(&error))?;
     let client = client(request.url)?;
-    let want = match request.checksum {
-        &ChecksumSource::Sidecar => sidecar(&client, request)?,
-        &ChecksumSource::Pinned(ref hash) => parse_hash(hash).ok_or_else(|| {
+    let want = match *request.checksum {
+        ChecksumSource::Sidecar => sidecar(&client, request)?,
+        ChecksumSource::Pinned(ref hash) => parse_hash(hash).ok_or_else(|| {
             LaunchError::failure(format!("bad pinned sha256 for {}: '{hash}'", request.url))
         })?,
     };
@@ -263,7 +272,7 @@ fn client(url: &str) -> Result<Client, LaunchError> {
     .map_err(|error| LaunchError::failure(format!("{error}{NEXT_STEP}")))
 }
 
-fn fetch_message(request: &Request<'_>, error: HttpError) -> String {
+fn fetch_message(request: &Request<'_>, staged: Option<&Path>, error: HttpError) -> String {
     match error {
         HttpError::Status { code: 404, url } => format!(
             "dx {} has no release asset {} (HTTP 404): {url}",
@@ -274,7 +283,11 @@ fn fetch_message(request: &Request<'_>, error: HttpError) -> String {
         HttpError::TooLarge { url, limit } => {
             download_failed_message(&url, &format!("larger than {limit} bytes"))
         }
-        HttpError::Write { message, .. } | HttpError::Blocked(message) => message,
+        HttpError::Write { message, url: _url } => match staged {
+            Some(path) => format!("cannot write {}: {message}", path.display()),
+            None => message,
+        },
+        HttpError::Blocked(message) => message,
         HttpError::Config(message) => format!("{message}{NEXT_STEP}"),
     }
 }
@@ -287,16 +300,7 @@ fn download(
     let path = part.staged.path().to_path_buf();
     client
         .download_into(request.url, &[], part.staged.file_mut(), MAX_BINARY_BYTES)
-        .map_err(|error| match error {
-            HttpError::Write { message, .. } => {
-                format!("cannot write {}: {message}", path.display())
-            }
-            other @ (HttpError::Config(_)
-            | HttpError::Blocked(_)
-            | HttpError::Status { .. }
-            | HttpError::Transport { .. }
-            | HttpError::TooLarge { .. }) => fetch_message(request, other),
-        })
+        .map_err(|error| fetch_message(request, Some(&path), error))
         .map_err(LaunchError::failure)
 }
 
@@ -304,7 +308,7 @@ fn sidecar(client: &Client, request: &Request<'_>) -> Result<String, LaunchError
     let url = format!("{}.sha256", request.url);
     let text = client
         .text(&url, &[], MAX_SIDECAR_BYTES)
-        .map_err(|error| LaunchError::failure(fetch_message(request, error)))?;
+        .map_err(|error| LaunchError::failure(fetch_message(request, None, error)))?;
     let first = text.split_whitespace().next().unwrap_or("");
     parse_hash(first).ok_or_else(|| LaunchError::failure(format!("{url} holds no sha256")))
 }

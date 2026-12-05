@@ -308,10 +308,7 @@ mod tests {
         let mut fake = valid_fake();
         fake.absent = vec!["cosign", "gh"];
         let err = verify(&args, &fake).expect_err("no verifier");
-        assert!(
-            matches!(err, InstallError::NoVerifier { .. }),
-            "{err:?}"
-        );
+        assert!(matches!(err, InstallError::NoVerifier { .. }), "{err:?}");
         assert!(err.to_string().contains("no verifier available"));
     }
 
@@ -922,7 +919,7 @@ use core::fmt::Display;
 use core::time::Duration;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_path::lookup;
-use dx_process::capture;
+use dx_process_core::capture;
 use std::env;
 use std::fs;
 use std::process::Command;

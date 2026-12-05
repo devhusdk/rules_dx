@@ -1,5 +1,6 @@
+/// Sections.
 #[path = "rc_sections.rs"]
-mod sections;
+pub mod sections;
 
 use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
@@ -12,9 +13,6 @@ use crate::{WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
 
 use core::mem;
 use dx_error::stdio;
-pub use sections::{
-    StartupPaths, explicit_rc_files, nested_bazel_selected, startup_output_paths,
-};
 use std::env;
 use std::fs;
 use std::io::Error;
@@ -58,23 +56,25 @@ const BAZEL_GC_IDLE_DELAY_SECS: u64 = 300;
 
 const RESOURCE_VERBS: [&str; 4] = ["build", "test", "coverage", "run"];
 
-static HERMETIC: RcPolicy = RcPolicy {
+static HERMETIC: BazelRcPolicy = BazelRcPolicy {
     bazel_disk_cache: None,
-    contents_cache_gc: false,
+    gc: CacheGc {
+        contents: false,
+        disk: false,
+    },
     disk_cache: None,
-    disk_cache_gc: false,
     gc_idle_delay_secs: None,
     local_cpu: VerbMask::ALL,
     local_memory: VerbMask::ALL,
     profile_dir: None,
-    rc_color: RcColor::NONE,
+    rc_color: BazelRcColor::NONE,
     read_user_rc: false,
     remote_cache_read_only: false,
     slot_heap_arg: None,
     slot_idle_secs: None,
 };
 
-static CURRENT: OnceLock<RcPolicy> = OnceLock::new();
+static CURRENT: OnceLock<BazelRcPolicy> = OnceLock::new();
 
 static SHARE: RwLock<Option<ShareSource>> = RwLock::new(None);
 
@@ -136,14 +136,15 @@ impl VerbMask {
 
 /// Rc color.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RcColor {
+#[non_exhaustive]
+pub struct BazelRcColor {
     /// Configs.
     pub configs: Vec<(String, VerbMask)>,
     /// Plain.
     pub plain: VerbMask,
 }
 
-impl RcColor {
+impl BazelRcColor {
     /// None.
     pub const NONE: Self = Self {
         configs: Vec::new(),
@@ -215,17 +216,26 @@ impl RcColor {
     }
 }
 
+/// Cache gc.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CacheGc {
+    /// Contents.
+    pub contents: bool,
+    /// Disk.
+    pub disk: bool,
+}
+
 /// Rc policy.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RcPolicy {
+#[non_exhaustive]
+pub struct BazelRcPolicy {
     /// Bazel disk cache.
     pub bazel_disk_cache: Option<PathBuf>,
-    /// Contents cache gc.
-    pub contents_cache_gc: bool,
     /// Disk cache.
     pub disk_cache: Option<String>,
-    /// Disk cache gc.
-    pub disk_cache_gc: bool,
+    /// Gc.
+    pub gc: CacheGc,
     /// Gc idle delay secs.
     pub gc_idle_delay_secs: Option<u64>,
     /// Local cpu.
@@ -235,7 +245,7 @@ pub struct RcPolicy {
     /// Profile dir.
     pub profile_dir: Option<PathBuf>,
     /// Rc color.
-    pub rc_color: RcColor,
+    pub rc_color: BazelRcColor,
     /// Read user rc.
     pub read_user_rc: bool,
     /// Remote cache read only.
@@ -251,7 +261,7 @@ type ShareFn = Arc<dyn Fn() -> LocalShare + Send + Sync>;
 #[derive(Clone)]
 enum ShareSource {
     Fixed(LocalShare),
-    Live { token: u64, source: ShareFn },
+    Live(u64, ShareFn),
 }
 
 /// Share token.
@@ -260,6 +270,7 @@ pub struct ShareToken(u64);
 
 /// Local share.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct LocalShare {
     /// Cpus.
     pub cpus: u64,
@@ -268,6 +279,13 @@ pub struct LocalShare {
 }
 
 impl LocalShare {
+    /// New.
+    #[must_use]
+    #[inline]
+    pub const fn new(cpus: u64, memory_mb: u64) -> Self {
+        Self { cpus, memory_mb }
+    }
+
     /// Parse.
     #[must_use]
     #[inline]
@@ -285,7 +303,7 @@ impl LocalShare {
     }
 }
 
-impl RcPolicy {
+impl BazelRcPolicy {
     /// Ensure profile dir.
     #[inline]
     ///
@@ -333,7 +351,7 @@ impl RcPolicy {
         let (disk_cache, bazel_disk_cache) =
             if sections::any_line_sets(&lines, &["--disk_cache", "--nodisk_cache"]) {
                 let build = sections::effective_options(&lines, "build", &[]);
-                let value = sections::last_disk_cache(&build).flatten();
+                let value = sections::last_disk_cache(&build);
                 (None, value.map(|raw| expand_path(raw, env_get, workspace)))
             } else if ci {
                 (None, None)
@@ -361,16 +379,18 @@ impl RcPolicy {
         };
         Self {
             bazel_disk_cache,
-            contents_cache_gc,
+            gc: CacheGc {
+                contents: contents_cache_gc,
+                disk: disk_cache_gc,
+            },
             disk_cache,
-            disk_cache_gc,
             gc_idle_delay_secs,
             local_cpu: VerbMask::where_rc_leaves_free(&lines, "cpu"),
             local_memory: VerbMask::where_rc_leaves_free(&lines, "memory"),
             profile_dir: env_get(PROFILE_DIR_ENV)
                 .filter(|dir| !dir.is_empty())
                 .map(|dir| expand_path(&dir, env_get, workspace)),
-            rc_color: RcColor::from_lines(&lines),
+            rc_color: BazelRcColor::from_lines(&lines),
             read_user_rc: true,
             remote_cache_read_only: is_ci_value(env_get("DX_REMOTE_CACHE_READ_ONLY").as_deref()),
             slot_heap_arg: active_idle_secs
@@ -419,7 +439,7 @@ impl RcPolicy {
             options.push(format!("--disk_cache={path}"));
             let user_sets_cache =
                 user_sets_flag("--disk_cache") || user_sets_flag("--nodisk_cache");
-            if self.disk_cache_gc
+            if self.gc.disk
                 && !user_sets_cache
                 && !user_sets_flag(GC_MAX_SIZE_FLAG)
                 && !user_sets_flag(GC_MAX_AGE_FLAG)
@@ -428,7 +448,7 @@ impl RcPolicy {
                 options.push(format!("{GC_MAX_AGE_FLAG}={DISK_CACHE_GC_MAX_AGE}"));
             }
         }
-        if self.contents_cache_gc && !user_sets_flag(CONTENTS_MAX_AGE_FLAG) {
+        if self.gc.contents && !user_sets_flag(CONTENTS_MAX_AGE_FLAG) {
             options.push(format!(
                 "{CONTENTS_MAX_AGE_FLAG}={CONTENTS_CACHE_GC_MAX_AGE}"
             ));
@@ -517,10 +537,7 @@ where
 {
     let token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
     if let Ok(mut current) = SHARE.write() {
-        *current = Some(ShareSource::Live {
-            token,
-            source: Arc::new(source),
-        });
+        *current = Some(ShareSource::Live(token, Arc::new(source)));
     }
     ShareToken(token)
 }
@@ -529,10 +546,7 @@ where
 #[inline]
 pub fn clear_share_source(token: ShareToken) {
     if let Ok(mut current) = SHARE.write()
-        && matches!(current.as_ref(), Some(&ShareSource::Live {
-            token: live,
-            ..
-        }) if live == token.0)
+        && matches!(current.as_ref(), Some(&ShareSource::Live(live, _)) if live == token.0)
     {
         *current = None;
     }
@@ -545,10 +559,7 @@ pub fn share() -> Option<LocalShare> {
     let source = SHARE.read().ok().and_then(|current| current.clone())?;
     Some(match source {
         ShareSource::Fixed(share) => share,
-        ShareSource::Live {
-            source: ref callback,
-            token: _token,
-        } => callback(),
+        ShareSource::Live(_, ref callback) => callback(),
     })
 }
 
@@ -590,7 +601,7 @@ fn sets_local_resource(token: &str, next: Option<&str>, resource: &str) -> bool 
 
 /// Configure.
 #[inline]
-pub fn configure(policy: RcPolicy) {
+pub fn configure(policy: BazelRcPolicy) {
     drop(CURRENT.set(policy));
 }
 
@@ -603,7 +614,7 @@ pub fn configure_real(workspace: &Path) {
 /// Configure real in.
 #[inline]
 pub fn configure_real_in(workspace: &Path, slot_idle_secs: Option<u64>) {
-    configure(RcPolicy::from_env_in(
+    configure(BazelRcPolicy::from_env_in(
         &|name| env::var(name).ok(),
         workspace,
         &read_file,
@@ -644,7 +655,7 @@ fn report_unreadable(path: &Path, error: &Error) {
 /// Current.
 #[must_use]
 #[inline]
-pub fn current() -> &'static RcPolicy {
+pub fn current() -> &'static BazelRcPolicy {
     CURRENT.get().unwrap_or(&HERMETIC)
 }
 

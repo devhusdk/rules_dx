@@ -37,7 +37,7 @@ impl cell::Runner for CommandRunner {
     ) -> cell::RunOutput {
         let mut command = std::process::Command::new(program);
         command.args(args).current_dir(cwd);
-        match dx_process::capture::run_captured(&mut command, CELL_TIMEOUT) {
+        match dx_process_core::capture::run_captured(&mut command, CELL_TIMEOUT) {
             Ok(out) => cell::RunOutput::new(
                 out.success(),
                 out.stdout_text(),

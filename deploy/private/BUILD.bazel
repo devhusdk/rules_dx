@@ -257,6 +257,7 @@ rust_library(
         "//cli/http:dx_http",
         "//cli/output:dx_output",
         "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/semver:dx_semver",
         "//cli/update:dx_update",
@@ -294,6 +295,7 @@ rust_binary(
     deps = [
         ":dx_deploy_tools",
         "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
     ],
 )
 
@@ -421,6 +423,7 @@ rust_test(
         "//cli/http:dx_http",
         "//cli/output:dx_output",
         "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/semver:dx_semver",
         "//cli/test_scratch:dx_test_scratch",

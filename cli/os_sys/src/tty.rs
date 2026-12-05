@@ -4,11 +4,11 @@
 )]
 
 use crate::signals::Blocked;
+use alloc::ffi::CString;
 use rustix::io::FdFlags;
 use rustix::process::Pid;
 use rustix::pty;
 use rustix::termios;
-use alloc::ffi::CString;
 use std::io;
 use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
 
@@ -17,7 +17,10 @@ use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
 /// # Errors
 /// Returns an error when the operation fails.
 #[inline]
-pub fn foreground_group(tty: impl AsFd) -> io::Result<i32> {
+pub fn foreground_group<Fd>(tty: Fd) -> io::Result<i32>
+where
+    Fd: AsFd,
+{
     // SAFETY: the descriptor is borrowed open for the call and tcgetpgrp has no memory preconditions.
     let group = unsafe { libc::tcgetpgrp(tty.as_fd().as_raw_fd()) };
     if group < 0 {
@@ -32,10 +35,14 @@ pub fn foreground_group(tty: impl AsFd) -> io::Result<i32> {
 /// # Errors
 /// Returns an error when the operation fails.
 #[inline]
-pub fn set_foreground_group(tty: impl AsFd, group: i32) -> io::Result<()> {
-    let group = Pid::from_raw(group).ok_or(io::Error::from(io::ErrorKind::InvalidInput))?;
+pub fn set_foreground_group<Fd>(tty: Fd, group: i32) -> io::Result<()>
+where
+    Fd: AsFd,
+{
+    let target =
+        Pid::from_raw(group).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
     let _blocked = Blocked::new(&[libc::SIGTTOU]);
-    termios::tcsetpgrp(tty, group)?;
+    termios::tcsetpgrp(tty, target)?;
     Ok(())
 }
 
@@ -44,7 +51,10 @@ pub fn set_foreground_group(tty: impl AsFd, group: i32) -> io::Result<()> {
 /// # Errors
 /// Returns an error when the operation fails.
 #[inline]
-pub fn columns(fd: impl AsFd) -> io::Result<u16> {
+pub fn columns<Fd>(fd: Fd) -> io::Result<u16>
+where
+    Fd: AsFd,
+{
     Ok(termios::tcgetwinsize(fd)?.ws_col)
 }
 
@@ -54,9 +64,10 @@ pub fn columns(fd: impl AsFd) -> io::Result<u16> {
 /// Returns an error when the operation fails.
 #[inline]
 pub fn open_pty() -> io::Result<(OwnedFd, CString)> {
+    use rustix::io::fcntl_setfd;
     use rustix::pty::OpenptFlags;
     let master = pty::openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
-    rustix::io::fcntl_setfd(&master, FdFlags::CLOEXEC)?;
+    fcntl_setfd(&master, FdFlags::CLOEXEC)?;
     pty::grantpt(&master)?;
     pty::unlockpt(&master)?;
     let slave = pty::ptsname(&master, Vec::new())?;

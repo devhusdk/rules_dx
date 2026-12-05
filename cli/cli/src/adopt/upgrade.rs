@@ -28,9 +28,9 @@ use dx_exec_core::notice_codes::CODE_IDE_REFRESH_FAILED;
 use dx_generate::tools_gen::TOOL_CONFIGS;
 use dx_merge::merge3::Merge3;
 use dx_module_bazel::ModuleFile;
-use dx_process::capture;
-use dx_process::capture::Captured;
-use dx_process::capture::DEFAULT_TIMEOUT;
+use dx_process_core::capture;
+use dx_process_core::capture::Captured;
+use dx_process_core::capture::DEFAULT_TIMEOUT;
 use dx_update::discover::Fetch;
 use dx_update::discover::bcr;
 use dx_update::discover::bcr::DEFAULT_BASE;
@@ -125,10 +125,7 @@ fn write_module(
     } else {
         "off"
     };
-    let head = dx_process::BazelHead {
-        options: Vec::new(),
-        ..invocation.bazel_head()
-    };
+    let head = invocation.bazel_head().with_options(Vec::new());
     let mut argv = head.argv("mod");
     argv.extend(["deps".to_owned(), format!("--lockfile_mode={mode}")]);
     let (kind, detail) = match runner.run(&argv, workspace, &[]) {
@@ -729,8 +726,8 @@ mod tests {
     use dx_adopt::LauncherState;
     use dx_adopt::user_patches;
     use dx_process::ChildStatus;
-    use dx_process::capture;
-    use dx_process::capture::DEFAULT_TIMEOUT;
+    use dx_process_core::capture;
+    use dx_process_core::capture::DEFAULT_TIMEOUT;
     use dx_worktree::setup::HOOK_FILES;
     use std::fs;
     use std::io;

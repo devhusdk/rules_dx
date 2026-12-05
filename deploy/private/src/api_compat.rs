@@ -5,7 +5,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::path_io::{self, PathIoError};
-use dx_process::capture::{self, RunError};
+use dx_process_core::capture::{self, RunError};
 use dx_semver::Version;
 
 use crate::http;

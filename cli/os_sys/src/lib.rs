@@ -10,9 +10,6 @@
 
 extern crate alloc;
 
-/// The `STOP_SIGNALS` constant.
-pub const STOP_SIGNALS: [i32; 3] = [2, 15, 1];
-
 /// The `console` module.
 pub mod console;
 /// The `errno` module.
@@ -56,6 +53,9 @@ pub mod tty;
 /// The `win32` module.
 #[cfg(windows)]
 pub mod win32;
+
+/// The `STOP_SIGNALS` constant.
+pub const STOP_SIGNALS: [i32; 3] = [2, 15, 1];
 
 #[cfg(test)]
 #[path = "console_tests.rs"]

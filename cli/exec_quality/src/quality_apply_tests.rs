@@ -1,6 +1,7 @@
 use super::apply_collected_changes;
 use dx_apply::RealFileSystem;
 use dx_digest::blake3 as digest;
+#[cfg(unix)]
 use dx_exec_core::common;
 use dx_exec_core::common::{
     FileChange, REASON_INCOMPLETE_COLLECTION, REASON_INVALID_EDITS, REASON_OUTSIDE_SCOPE,

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::Error;
-use dx_process::capture;
+use dx_process_core::capture;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;

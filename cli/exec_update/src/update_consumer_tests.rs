@@ -1,9 +1,12 @@
+#[cfg(unix)]
 use crate::staged::Scratch;
 use dx_plan::args::Command;
 use dx_plan::slots::Phase;
 use dx_plan::slots::Stop;
 use dx_update::backend;
+#[cfg(unix)]
 use std::fs;
+#[cfg(unix)]
 use std::fs::Permissions;
 #[test]
 fn stop_of_reports_the_holder_once_then_the_signal() {

@@ -1,10 +1,12 @@
 use super::*;
 
+#[cfg(unix)]
 use core::iter::empty;
 use std::collections::{HashMap, HashSet};
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
+#[cfg(unix)]
 use std::fs::Permissions;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
@@ -42,20 +44,28 @@ struct FakeRunner {
 }
 
 impl Runner for FakeRunner {
+    runner_head!();
+
     fn run(&self, argv: &[String], cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         if argv.is_empty() || !(cwd.is_absolute() || cwd.as_os_str() == ".") {
             return Err(io::Error::other("unexpected run request"));
         }
         Ok(self.status)
     }
+
+    runner_tail!();
 }
 
 struct Plain;
 
 impl Runner for Plain {
+    runner_head!();
+
     fn run(&self, _: &[String], _: &Path, _: &[(&str, &str)]) -> io::Result<ChildStatus> {
         Ok(ChildStatus::exited(3))
     }
+
+    runner_tail!();
 }
 
 #[test]

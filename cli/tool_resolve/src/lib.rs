@@ -5,9 +5,9 @@
 pub mod cli;
 
 use core::time::Duration;
-use dx_process::capture;
-use dx_process::capture::RunError;
-use dx_process::capture::RunOptions;
+use dx_process_core::capture;
+use dx_process_core::capture::RunError;
+use dx_process_core::capture::RunOptions;
 use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -103,9 +103,7 @@ fn run_detail(bin: &Path, error: &RunError) -> String {
         &RunError::Spawn { ref source, .. } => {
             format!("could not run {}: {source}", bin.display())
         }
-        other @ &(RunError::TimedOut { .. }
-        | RunError::OutputTooLarge { .. }
-        | RunError::Failed { .. }) => other.to_string(),
+        other => other.to_string(),
     }
 }
 
@@ -122,10 +120,7 @@ impl Bazel for CommandBazel {
             Command::new(&self.bin).args(&argv).current_dir(&self.dir),
             None,
             BAZEL_TIMEOUT,
-            RunOptions {
-                foreground: true,
-                ..Default::default()
-            },
+            RunOptions::default().with_foreground(),
         )
         .map_err(|error| ResolveError::CqueryFailed {
             label: label.to_owned(),
@@ -163,10 +158,7 @@ impl CommandBazel {
                 .current_dir(&self.dir),
             None,
             BAZEL_TIMEOUT,
-            RunOptions {
-                foreground: true,
-                ..Default::default()
-            },
+            RunOptions::default().with_foreground(),
         )
         .map_err(|error| failed(run_detail(&self.bin, &error)))?;
         if !output.success() {

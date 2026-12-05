@@ -8,42 +8,16 @@ mod unix_backend;
 
 #[cfg(windows)]
 #[path = "lifecycle_windows.rs"]
-mod windows_backend;
+pub(crate) mod windows_backend;
 
-mod backend {
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub(crate) enum Group {
-        Join(i32),
-        Own,
-        Owned,
-    }
-
-    #[cfg(unix)]
-    pub(crate) use super::terminal::{TerminalJob, allow_background_tty_writes};
-
-    #[cfg(unix)]
-    pub(crate) use super::unix_backend::{
-        OwnedChild, end_owned_descendants, force_stream, send, send_kill, spawn_owned,
-        spawn_streamed, stream_target, terminal_foreground, terminate_forced, terminate_graceful,
-        termination_signal, tree_alive,
-    };
-
-    #[cfg(windows)]
-    pub(crate) use super::windows_backend::{
-        OwnedChild, TerminalJob, allow_background_tty_writes, end_owned_descendants, force_stream,
-        send, send_kill, spawn_owned, spawn_streamed, stream_target, terminal_foreground,
-        terminate_forced, terminate_graceful, termination_signal, tree_alive,
-    };
-
-    #[cfg(windows)]
-    pub(crate) use super::windows_backend::install_console_stop;
-}
-
-#[cfg(test)]
-pub(crate) mod test_exports {
-    #[cfg(windows)]
-    pub(crate) use super::windows_backend::RecordStop;
-}
+#[cfg(unix)]
+use terminal::{TerminalJob, allow_background_tty_writes};
+#[cfg(unix)]
+use unix_backend as backend;
+#[cfg(windows)]
+use windows_backend as backend;
+#[cfg(windows)]
+use windows_backend::{TerminalJob, allow_background_tty_writes};
 
 use alloc::fmt;
 use alloc::sync::Arc;
@@ -55,7 +29,7 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, IsTerminal as _};
 use std::path::{Path, PathBuf};
-use std::process::{ChildStderr, ChildStdout, Command, ExitStatus, Stdio};
+use std::process::{Child, ChildStderr, ChildStdout, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
 use std::sync::{Mutex, PoisonError};
 use std::thread;
@@ -86,8 +60,16 @@ const WITHDRAW_SIGNAL: i32 = 15;
 static FORWARDS: [Slot; FORWARD_SLOTS] = [const { Slot::new() }; FORWARD_SLOTS];
 static REGISTER: Mutex<()> = Mutex::new(());
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Group {
+    Join(i32),
+    Own,
+    Owned,
+}
+
 /// What a child may leave running when it exits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Descendants {
     /// The caller may detach them.
     Detachable,
@@ -99,6 +81,7 @@ pub enum Descendants {
 
 /// How a child gets its environment.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum EnvPolicy {
     /// Only `vars`.
     Controlled {
@@ -114,13 +97,24 @@ pub enum EnvPolicy {
 
 /// How much output to keep.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct CapturePolicy {
     /// The most bytes kept per stream.
     pub max_bytes: usize,
 }
 
+impl CapturePolicy {
+    /// Keeps at most `max_bytes` per stream.
+    #[inline]
+    #[must_use]
+    pub const fn new(max_bytes: usize) -> Self {
+        Self { max_bytes }
+    }
+}
+
 /// A command to run and capture.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SpawnSpec {
     /// The program and its arguments.
     pub argv: Vec<OsString>,
@@ -136,8 +130,32 @@ pub struct SpawnSpec {
     pub timeout: Duration,
 }
 
+impl SpawnSpec {
+    /// A command to run in `cwd` with the given limits.
+    #[inline]
+    #[must_use]
+    pub const fn new(
+        argv: Vec<OsString>,
+        capture: CapturePolicy,
+        cwd: PathBuf,
+        descendants: Descendants,
+        env: EnvPolicy,
+        timeout: Duration,
+    ) -> Self {
+        Self {
+            argv,
+            capture,
+            cwd,
+            descendants,
+            env,
+            timeout,
+        }
+    }
+}
+
 /// How a child ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Exit {
     /// It exited with this code.
     Code(i32),
@@ -159,6 +177,7 @@ impl Exit {
 
 /// What happened to a captured child.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ChildOutcome {
     /// It ended and wrote what is kept here.
     Finished {
@@ -180,6 +199,7 @@ pub enum ChildOutcome {
 
 /// How long each step of stopping a child may take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct CleanupBudget {
     /// The time to read what is left of its output.
     pub drain: Duration,
@@ -197,6 +217,17 @@ impl CleanupBudget {
         graceful: Duration::from_secs(2),
     };
 
+    /// A budget with the given time for each step.
+    #[inline]
+    #[must_use]
+    pub const fn new(drain: Duration, forced: Duration, graceful: Duration) -> Self {
+        Self {
+            drain,
+            forced,
+            graceful,
+        }
+    }
+
     /// The sum of all three steps.
     #[inline]
     #[must_use]
@@ -213,6 +244,7 @@ pub struct ProcessTree {
 }
 
 impl fmt::Debug for ProcessTree {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ProcessTree").finish_non_exhaustive()
     }
@@ -265,6 +297,7 @@ enum Drain {
 }
 
 /// Where a streamed child writes.
+#[non_exhaustive]
 pub enum StreamOutput {
     /// To the stream of dx.
     Forward(Box<dyn io::Write + Send>),
@@ -273,6 +306,7 @@ pub enum StreamOutput {
 }
 
 impl fmt::Debug for StreamOutput {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::Forward(_) => f.write_str("Forward"),
@@ -283,6 +317,7 @@ impl fmt::Debug for StreamOutput {
 
 /// Where a streamed child reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StreamStdin {
     /// Inherit it.
     Inherit,
@@ -292,6 +327,7 @@ pub enum StreamStdin {
 
 /// The process group of a streamed child.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StreamGroup {
     /// Its own group, stopped with the child.
     Owned,
@@ -300,6 +336,7 @@ pub enum StreamGroup {
 }
 
 /// A command to run with its output streamed.
+#[non_exhaustive]
 pub struct StreamSpec {
     /// The program and its arguments.
     pub argv: Vec<OsString>,
@@ -319,7 +356,31 @@ pub struct StreamSpec {
     pub stdout: StreamOutput,
 }
 
+impl StreamSpec {
+    /// A command to run in `cwd` that inherits stdin and writes to the streams of dx.
+    #[inline]
+    #[must_use]
+    pub const fn new(
+        argv: Vec<OsString>,
+        cwd: PathBuf,
+        env: EnvPolicy,
+        group: StreamGroup,
+    ) -> Self {
+        Self {
+            argv,
+            cwd,
+            env,
+            group,
+            held: Vec::new(),
+            stderr: StreamOutput::Inherit,
+            stdin: StreamStdin::Inherit,
+            stdout: StreamOutput::Inherit,
+        }
+    }
+}
+
 impl fmt::Debug for StreamSpec {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("StreamSpec")
             .field("argv", &self.argv)
@@ -336,6 +397,7 @@ impl fmt::Debug for StreamSpec {
 
 /// How a streamed child ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StreamOutcome {
     /// A stop signal cancelled it.
     Cancelled {
@@ -414,6 +476,20 @@ struct Tree {
     alive: fn(i32) -> bool,
     kill: fn(i32),
     send: fn(i32, i32),
+}
+
+struct StreamWatch<'watch> {
+    cleanup: CleanupBudget,
+    owned: bool,
+    stop: &'watch dyn Fn() -> Option<i32>,
+    target: i32,
+    withdraw: &'watch dyn Fn() -> bool,
+}
+
+struct StreamWaited {
+    status: Option<ExitStatus>,
+    stopped: Option<i32>,
+    withdrawn: bool,
 }
 
 #[cfg(windows)]
@@ -623,8 +699,9 @@ fn apply_env(command: &mut Command, env: &EnvPolicy) {
             let _: &mut Command = command.envs(extra.iter().map(|pair| (&pair.0, &pair.1)));
         }
         EnvPolicy::Controlled { ref vars } => {
-            let _: &mut Command = command.env_clear();
-            let _: &mut Command = command.envs(vars.iter().map(|pair| (&pair.0, &pair.1)));
+            let _: &mut Command = command
+                .env_clear()
+                .envs(vars.iter().map(|pair| (&pair.0, &pair.1)));
         }
     }
 }
@@ -634,7 +711,7 @@ pub(crate) fn exit_of(status: ExitStatus) -> Exit {
 }
 
 fn exit_from(code: Option<i32>, signal: Option<i32>) -> Exit {
-    code.map_or_else(|| Exit::Signal(signal.unwrap_or(0)), Exit::Code)
+    code.map_or_else(|| Exit::Signal(signal.unwrap_or(0i32)), Exit::Code)
 }
 
 fn poll_exit(owned: &mut backend::OwnedChild, until: Instant) -> Option<ExitStatus> {
@@ -700,9 +777,10 @@ where
 #[inline]
 #[must_use]
 pub const fn console_stop_signal(event: CtrlEvent) -> Option<i32> {
-    match event {
-        CtrlEvent::C | CtrlEvent::Break => Some(2),
-        CtrlEvent::Close | CtrlEvent::Logoff | CtrlEvent::Shutdown => None,
+    if matches!(event, CtrlEvent::Interrupt | CtrlEvent::Break) {
+        Some(2)
+    } else {
+        None
     }
 }
 
@@ -803,6 +881,89 @@ pub(crate) fn run_streamed_in(
     if withdraw() {
         return Ok(StreamOutcome::Withdrawn);
     }
+    let mut command = streamed_command(&spec)?;
+    let owned = spec.group == StreamGroup::Owned;
+    let lease = lease_dir.filter(|_| owned).and_then(GroupLease::acquire_in);
+    let held = spec.held;
+    let mut job = if owned { None } else { TerminalJob::start() };
+    let terminal = job.is_some();
+    let group = match (job.as_ref(), owned) {
+        (_, true) => Group::Owned,
+        (Some(started), false) => Group::Join(started.pgid()), // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
+        (None, false) => Group::Own,
+    };
+    let own_group = matches!(group, Group::Own);
+    let _: &mut Command = command.stdin(
+        match stream_stdin(spec.stdin, own_group, io::stdin().is_terminal()) {
+            StreamStdin::Inherit => Stdio::inherit(),
+            StreamStdin::Null => Stdio::null(),
+        },
+    );
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    if let Some(recorder) = lease.as_ref() {
+        recorder.record_from_child(&mut command);
+    }
+    let (mut child, _tree) = backend::spawn_streamed(&mut command, group, &held)?;
+    drop(command);
+    if let Some(recorder) = lease.as_ref()
+        && let Err(error) = recorder.record_unwritten(child.id().cast_signed())
+    {
+        eprint_line(format_args!(
+            "dx: cannot record process group lease {}: {error}",
+            recorder.path().display()
+        ));
+    }
+    let watch = StreamWatch {
+        cleanup,
+        owned,
+        stop,
+        target: backend::stream_target(&child, group),
+        withdraw,
+    };
+    let mut forwarding = Forwarding::register(watch.target);
+    let initial = stop();
+    if let Some(signal) = initial.filter(|_| !forwarding.claimed()) {
+        backend::send(watch.target, signal);
+    }
+    let mut drained = Vec::new();
+    if let (StreamOutput::Forward(sink), Some(stdout)) = (spec.stdout, child.stdout.take()) {
+        drained.push(copy_out(stdout, sink));
+    }
+    if let (StreamOutput::Forward(sink), Some(stderr)) = (spec.stderr, child.stderr.take()) {
+        drained.push(copy_out(stderr, sink));
+    }
+    let waited = match wait_streamed(&mut child, job.as_ref(), &watch, initial) {
+        Ok(waited) => waited,
+        Err(err) => {
+            let _taken = job.take();
+            return Err(err);
+        }
+    };
+    if !owned {
+        forwarding.clear();
+        if let Some(tty_job) = job.take() {
+            settle_reported(&tty_job); // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
+        }
+    }
+    let mut stopped = waited.stopped;
+    if stopped.is_none()
+        && let Some(signo) = group_stop(terminal, waited.status.map(exit_of))
+    {
+        // LCOV_EXCL_START - reason: needs a controlling terminal, issue: 8104
+        crate::record_interrupt(signo);
+        stopped = Some(signo);
+    } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
+    let settled = settle_streamed(&mut drained, &watch, stopped, waited.withdrawn);
+    drop(forwarding);
+    drop(lease);
+    Ok(match (settled, waited.status) {
+        (Some(signal), _) => StreamOutcome::Cancelled { signal },
+        (None, Some(status)) if !waited.withdrawn => StreamOutcome::Exited(exit_of(status)),
+        (None, _) => StreamOutcome::Withdrawn,
+    })
+}
+
+fn streamed_command(spec: &StreamSpec) -> io::Result<Command> {
     let (program, args) = spec
         .argv
         .split_first()
@@ -815,95 +976,50 @@ pub(crate) fn run_streamed_in(
         .stderr(output_stdio(&spec.stderr));
     apply_env(&mut command, &spec.env);
     crate::apply_bazel_env(&mut command);
-    let owned = spec.group == StreamGroup::Owned;
-    let lease = lease_dir.filter(|_| owned).and_then(GroupLease::acquire_in);
-    let held = spec.held;
-    let mut job = if owned {
-        None
-    } else {
-        backend::TerminalJob::start()
-    };
-    let terminal = job.is_some();
-    let group = match (job.as_ref(), owned) {
-        (_, true) => backend::Group::Owned,
-        (Some(started), false) => backend::Group::Join(started.pgid()), // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
-        (None, false) => backend::Group::Own,
-    };
-    let own_group = matches!(group, backend::Group::Own);
-    let _: &mut Command = command.stdin(
-        match stream_stdin(spec.stdin, own_group, io::stdin().is_terminal()) {
-            StreamStdin::Inherit => Stdio::inherit(),
-            StreamStdin::Null => Stdio::null(),
-        },
-    );
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    if let Some(recorder) = lease.as_ref() {
-        recorder.record_from_child(&mut command);
-    }
-    let (mut child, tree) = backend::spawn_streamed(&mut command, group, &held)?;
-    drop(command);
-    if let Some(recorder) = lease.as_ref()
-        && let Err(error) = recorder.record_unwritten(child.id().cast_signed())
-    {
-        eprint_line(format_args!(
-            "dx: cannot record process group lease {}: {error}",
-            recorder.path().display()
-        ));
-    }
-    let target = backend::stream_target(&child, group);
-    let mut forwarding = Forwarding::register(target);
-    let mut stopped = stop();
-    if let Some(signal) = stopped.filter(|_| !forwarding.claimed()) {
-        backend::send(target, signal);
-    }
+    Ok(command)
+}
+
+fn wait_streamed(
+    child: &mut Child,
+    job: Option<&TerminalJob>,
+    watch: &StreamWatch<'_>,
+    initial: Option<i32>,
+) -> io::Result<StreamWaited> {
+    let cleanup = watch.cleanup;
+    let mut stopped = initial;
     let mut withdrawn = false;
-    let mut drained = Vec::new();
-    if let (StreamOutput::Forward(sink), Some(stdout)) = (spec.stdout, child.stdout.take()) {
-        drained.push(copy_out(stdout, sink));
-    }
-    if let (StreamOutput::Forward(sink), Some(stderr)) = (spec.stderr, child.stderr.take()) {
-        drained.push(copy_out(stderr, sink));
-    }
     let mut escalate_at = stopped
-        .filter(|_| owned)
+        .filter(|_| watch.owned)
         .map(|_| after(Instant::now(), cleanup.graceful));
     let mut abandon_at = None;
-    let waited = loop {
+    let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
             Ok(None) => {}
             // LCOV_EXCL_START - reason: try_wait failing on a live child cannot be provoked, issue: 8104
             Err(err) => {
-                backend::force_stream(&mut child, target);
-                #[cfg_attr(
-                    windows,
-                    expect(
-                        clippy::drop_non_drop,
-                        reason = "the Windows terminal job owns nothing"
-                    )
-                )]
-                drop(job);
+                backend::force_stream(child, watch.target);
                 return Err(err);
             } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
         }
-        if let Some(tty_job) = job.as_ref() {
+        if let Some(tty_job) = job {
             record_reported(tty_job); // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
             tty_job.tend(child.id().cast_signed()); // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
         }
         if stopped.is_none() {
-            stopped = stop();
-            if stopped.is_some() && owned && escalate_at.is_none() && abandon_at.is_none() {
+            stopped = (watch.stop)();
+            if stopped.is_some() && watch.owned && escalate_at.is_none() && abandon_at.is_none() {
                 escalate_at = Some(after(Instant::now(), cleanup.graceful));
             }
         }
-        if stopped.is_none() && !withdrawn && withdraw() {
+        if stopped.is_none() && !withdrawn && (watch.withdraw)() {
             withdrawn = true;
-            backend::send(target, WITHDRAW_SIGNAL);
+            backend::send(watch.target, WITHDRAW_SIGNAL);
             escalate_at = Some(after(Instant::now(), cleanup.graceful));
         }
         let now = Instant::now();
         if escalate_at.is_some_and(|at| now >= at) {
-            backend::force_stream(&mut child, target);
+            backend::force_stream(child, watch.target);
             escalate_at = None;
             abandon_at = Some(after(now, cleanup.forced));
         }
@@ -912,55 +1028,46 @@ pub(crate) fn run_streamed_in(
         }
         thread::sleep(POLL_INTERVAL);
     };
-    if !owned {
-        forwarding.clear();
-        if let Some(tty_job) = job.take() {
-            settle_reported(&tty_job); // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
-        }
-    }
-    if stopped.is_none()
-        && let Some(signo) = group_stop(terminal, waited.map(exit_of))
-    {
-        // LCOV_EXCL_START - reason: needs a controlling terminal, issue: 8104
-        crate::record_interrupt(signo);
-        stopped = Some(signo);
-    } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
-    let deadline = after(Instant::now(), cleanup.drain);
+    Ok(StreamWaited {
+        status,
+        stopped,
+        withdrawn,
+    })
+}
+
+fn settle_streamed(
+    drained: &mut Vec<mpsc::Receiver<()>>,
+    watch: &StreamWatch<'_>,
+    initial: Option<i32>,
+    withdrawn: bool,
+) -> Option<i32> {
+    let mut stopped = initial;
+    let deadline = after(Instant::now(), watch.cleanup.drain);
     while !drained.is_empty() {
         if stopped.is_none() {
-            stopped = stop();
+            stopped = (watch.stop)();
         }
         if stopped.is_some() || withdrawn || Instant::now() >= deadline {
             break;
         }
-        await_drained(&mut drained, after(Instant::now(), POLL_INTERVAL));
+        await_drained(drained, after(Instant::now(), POLL_INTERVAL));
     }
     if stopped.is_none() {
-        stopped = stop();
+        stopped = (watch.stop)();
     }
-    let settle = stopped.is_some() || withdrawn || (owned && withdraw_leftover(&OS_TREE, target));
+    let settle = stopped.is_some()
+        || withdrawn
+        || (watch.owned && withdraw_leftover(&OS_TREE, watch.target));
     if settle {
-        if owned {
-            settle_owned_tree(&OS_TREE, target, cleanup);
+        if watch.owned {
+            settle_owned_tree(&OS_TREE, watch.target, watch.cleanup);
         }
-        let until = after(Instant::now(), cleanup.forced);
+        let until = after(Instant::now(), watch.cleanup.forced);
         while !drained.is_empty() && Instant::now() < until {
-            await_drained(&mut drained, until);
+            await_drained(drained, until);
         }
     }
-    drop(forwarding);
-    drop(lease);
-    #[cfg_attr(
-        not(windows),
-        expect(clippy::drop_non_drop, reason = "only the Windows tree owns a job")
-    )]
-    drop(tree);
-    drop(held);
-    Ok(match (stopped, waited) {
-        (Some(signal), _) => StreamOutcome::Cancelled { signal },
-        (None, Some(status)) if !withdrawn => StreamOutcome::Exited(exit_of(status)),
-        (None, _) => StreamOutcome::Withdrawn,
-    })
+    stopped
 }
 
 fn group_stop(terminal: bool, exit: Option<Exit>) -> Option<i32> {
@@ -971,13 +1078,13 @@ fn group_stop(terminal: bool, exit: Option<Exit>) -> Option<i32> {
 }
 
 // LCOV_EXCL_START - reason: needs a controlling terminal, issue: 8104
-fn record_reported(job: &backend::TerminalJob) {
+fn record_reported(job: &TerminalJob) {
     while let Some(signo) = job.take_reported() {
         crate::record_interrupt(signo);
     }
 }
 
-fn settle_reported(job: &backend::TerminalJob) {
+fn settle_reported(job: &TerminalJob) {
     for signo in job.settle() {
         crate::record_interrupt(signo);
     }
@@ -1036,7 +1143,7 @@ where
 {
     let (tx, rx) = mpsc::channel();
     drop(thread::spawn(move || {
-        backend::allow_background_tty_writes();
+        allow_background_tty_writes();
         drop(io::copy(&mut pipe, &mut sink));
         drop(sink.flush());
         drop(pipe);

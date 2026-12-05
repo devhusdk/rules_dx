@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::fs::File;
 use std::fs::OpenOptions;
+#[cfg(unix)]
 use std::fs::Permissions;
 use std::io::{self, BufRead, Read, Write};
 use std::path::Path;

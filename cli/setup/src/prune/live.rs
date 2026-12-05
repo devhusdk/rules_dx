@@ -10,6 +10,7 @@ use crate::prune::Failure;
 use crate::prune::inventory::{CollectedInventory, collect_inventory};
 use crate::prune::planning::GenerationView;
 use dx_path::state;
+#[cfg(unix)]
 use std::ffi::OsStr;
 
 /// `LiveHexes`.
@@ -867,7 +868,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn non_utf8_workspace_paths_stay_live() {
-        use std::os::unix::ffi::{OsStringExt as _, OsStrExt as _};
+        use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
         let dx_dir = Path::new(OsStr::from_bytes(b"/ws\xff")).join(".dx/local");
         let setup = digest('3');
         let environment = digest('1');

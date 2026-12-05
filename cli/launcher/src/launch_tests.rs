@@ -6,8 +6,10 @@ use dx_path::Resolver;
 use std::env::current_dir;
 use std::ffi::{OsStr, OsString};
 use std::fs;
+#[cfg(unix)]
 use std::io;
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::process::Command;
 
 #[cfg(unix)]

@@ -18,6 +18,7 @@ use std::env::consts::OS;
 use std::fs;
 use std::fs::File;
 use std::fs::OpenOptions;
+#[cfg(unix)]
 use std::fs::Permissions;
 use std::path;
 use std::path::{Path, PathBuf};
@@ -29,7 +30,7 @@ use dx_nested::compose::{compose_module, write_user_patches};
 use serde_json::{Value, json};
 
 use dx_digest::sha256_hex;
-use dx_process::shell::quote as shell_quote;
+use dx_process_core::shell::quote as shell_quote;
 
 /// The schema.
 pub const SCHEMA: &str = "dx.hermetic.v1";
@@ -1534,7 +1535,7 @@ impl Session {
             _ => None,
         };
         let read = |path: &Path| fs::read_to_string(path).ok();
-        dx_process::RcPolicy::from_env(&env_get, &self.workspace, &read).verb_options(
+        dx_process::rc::BazelRcPolicy::from_env(&env_get, &self.workspace, &read).verb_options(
             command,
             None,
             &[],

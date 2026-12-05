@@ -8,28 +8,20 @@ mod tests {
         plan_run_build, plan_run_targets, plan_workflow,
     };
     use dx_plan::resolve::{ResolvedScope, SelectionContext};
-    use dx_process::{RcPolicy, Scope};
+    use dx_process::Scope;
+    use dx_process::rc::BazelRcPolicy;
     use std::path::PathBuf;
 
     const OUTPUT_BASE: &str = "--output_base=/ob";
     const DISK_CACHE: &str = "--disk_cache=/c/dx/disk-cache";
 
     fn local() {
-        dx_process::configure(RcPolicy {
-            bazel_disk_cache: Some(PathBuf::from("/c/dx/disk-cache")),
-            contents_cache_gc: false,
-            disk_cache: Some("/c/dx/disk-cache".to_owned()),
-            disk_cache_gc: true,
-            gc_idle_delay_secs: None,
-            local_cpu: dx_process::VerbMask::ALL,
-            local_memory: dx_process::VerbMask::ALL,
-            profile_dir: None,
-            rc_color: dx_process::RcColor::NONE,
-            read_user_rc: true,
-            remote_cache_read_only: false,
-            slot_heap_arg: None,
-            slot_idle_secs: None,
-        });
+        let mut policy = BazelRcPolicy::hermetic();
+        policy.bazel_disk_cache = Some(PathBuf::from("/c/dx/disk-cache"));
+        policy.disk_cache = Some("/c/dx/disk-cache".to_owned());
+        policy.gc.disk = true;
+        policy.read_user_rc = true;
+        dx_process::rc::configure(policy);
     }
 
     fn startup() -> Vec<String> {
@@ -130,9 +122,9 @@ mod tests {
         local();
         assert_eq!(dx_process::startup_argv(&startup()), ["bazel", OUTPUT_BASE]);
         assert!(
-            dx_process::current().startup_opts().is_empty(),
+            dx_process::rc::current().startup_opts().is_empty(),
             "{:?}",
-            dx_process::current().startup_opts()
+            dx_process::rc::current().startup_opts()
         );
         let query = SelectionContext::unconfigured(&startup())
             .selection_argv("query", &[], "//a:x")

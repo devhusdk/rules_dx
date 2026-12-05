@@ -90,6 +90,7 @@ rust_library(
         "//cli/fingerprint:dx_fingerprint",
         "//cli/generate:dx_generate",
         "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//deploy/private:dx_deploy_tools",
         "@crates//:serde",
@@ -162,6 +163,7 @@ rust_test(
         "//cli/fingerprint:dx_fingerprint",
         "//cli/generate:dx_generate",
         "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/sbom/schema:dx_sbom_schema",
         "//deploy/private:dx_deploy_tools",
@@ -292,6 +294,7 @@ rust_binary(
     deps = [
         ":dx_release_tools",
         "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
     ],
 )
 
@@ -320,6 +323,7 @@ rust_binary(
         ":dx_release_tools",
         "//cli/digest:dx_digest",
         "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
     ],
 )
 
@@ -388,6 +392,7 @@ rust_binary(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
     ],
 )
 
@@ -423,6 +428,7 @@ rust_test(
     ) + [
         ":dx_release_tools",
         "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
     ],
 )
 
@@ -459,6 +465,7 @@ rust_test(
         ":dx_release_tools",
         "//cli/digest:dx_digest",
         "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
         "//tools/testing:dx_testing",
     ],
 )

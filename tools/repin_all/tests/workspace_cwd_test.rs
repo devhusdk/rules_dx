@@ -9,7 +9,9 @@
 mod tests {
     use dx_test_scratch::scratch;
     use dx_testing::env_file;
-    use std::fs::{self, Permissions};
+    use std::fs;
+    #[cfg(unix)]
+    use std::fs::Permissions;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
 

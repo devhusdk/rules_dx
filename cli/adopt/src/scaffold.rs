@@ -6,7 +6,7 @@ use dx_error::DxError;
 use dx_merge::jsonc;
 use dx_merge::yaml_scalar;
 use dx_path::state;
-use dx_process::capture;
+use dx_process_core::capture;
 use serde_json::{Value, from_str, json, to_string_pretty};
 use std::fs;
 use std::io::ErrorKind;
@@ -506,11 +506,7 @@ fn merge_when_present(
     }
 }
 
-fn add_language_settings(
-    settings: &mut Value,
-    extensions: &BTreeSet<String>,
-    tools: &EditorTools,
-) {
+fn add_language_settings(settings: &mut Value, extensions: &BTreeSet<String>, tools: &EditorTools) {
     let base = format!("--output_base=${{workspaceFolder}}/{IDE_OUTPUT_BASE}");
     let ide = format!("${{workspaceFolder}}/{}", dx_ide::IDE_DIR);
     let bin = |name: &str| format!("${{workspaceFolder}}/{LOCAL_BIN}/{name}");
@@ -623,10 +619,7 @@ fn add_compiler_settings(settings: &mut Value, extensions: &BTreeSet<String>) {
 
 #[must_use]
 #[inline]
-pub(crate) fn render_editor_settings(
-    extensions: &BTreeSet<String>,
-    tools: &EditorTools,
-) -> String {
+pub(crate) fn render_editor_settings(extensions: &BTreeSet<String>, tools: &EditorTools) -> String {
     let mut text = to_string_pretty(&editor_settings_value(extensions, tools)).unwrap_or_default();
     text.push('\n');
     text
@@ -1200,12 +1193,13 @@ mod tests {
     use crate::build_output;
     use alloc::collections::BTreeSet;
     use dx_merge::jsonc;
-    use dx_process::capture;
+    use dx_process_core::capture;
     use serde_json::{Value, from_str, json};
     use std::env;
     use std::fs;
     use std::path::Path;
     use std::process;
+    #[cfg(unix)]
     use std::process::Command;
 
     const OLD_SHA_FOR_GITLAB: &str = "0123456789abcdef0123456789abcdef01234567";

@@ -3,7 +3,7 @@ use crate::stage::copy_verified;
 use alloc::fmt;
 use core::error;
 use dx_atomic_fs::path_io::{self, PathIoError};
-use dx_process::capture;
+use dx_process_core::capture;
 use std::env;
 use std::ffi::OsString;
 use std::fs;

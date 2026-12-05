@@ -37,7 +37,7 @@ impl GhBackend {
     fn call(&self, args: &[&str]) -> Result<String, LedgerError> {
         let mut command = Command::new(&self.program);
         command.args(args);
-        let output = dx_process::capture::run_captured(&mut command, GH_TIMEOUT)
+        let output = dx_process_core::capture::run_captured(&mut command, GH_TIMEOUT)
             .map_err(LedgerError::GhRun)?;
         if output.success() {
             return Ok(output.stdout_text());
@@ -649,10 +649,7 @@ mod tests {
         assert!(matches!(error, StageError::InvalidPath { .. }));
         assert_eq!(error.to_string(), "release: invalid asset path ..");
         let error = stage_assets(&["/nonexistent/a.bin".to_owned()]).unwrap_err();
-        assert!(matches!(
-            error,
-            StageError::Hash { .. }
-        ));
+        assert!(matches!(error, StageError::Hash { .. }));
         assert!(
             error
                 .to_string()

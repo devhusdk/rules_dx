@@ -1,4 +1,4 @@
-use super::test_support::{event, events_of_kind, json_events, umbrella_findings, Harness};
+use super::test_support::{Harness, event, events_of_kind, json_events, umbrella_findings};
 use dx_digest::blake3 as digest;
 use quality_result::assert_all_equal;
 use quality_result::proto;

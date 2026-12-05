@@ -21,9 +21,9 @@ use dx_output::{
 };
 use dx_plan::args;
 use dx_plan::args::Invocation;
-use dx_process::capture;
-use dx_process::capture::RunError;
-use dx_process::capture::RunOptions;
+use dx_process_core::capture;
+use dx_process_core::capture::RunError;
+use dx_process_core::capture::RunOptions;
 use dx_update::discover::containers;
 use dx_update::discover::github;
 use dx_update::discover::{Candidate, Fetch, Findings, LookupError, Registry};
@@ -177,7 +177,12 @@ fn run(
     if json && let Err(exit) = emit_built(out, command_started("update", "default")) {
         return exit;
     }
-    let Collected { mut found, registries, ecosystems, .. } = collect(workspace, &resolved, &builtins, false, fetch);
+    let Collected {
+        mut found,
+        registries,
+        ecosystems,
+        ..
+    } = collect(workspace, &resolved, &builtins, false, fetch);
     let min_age = invocation.min_age.unwrap_or(DEFAULT_MIN_AGE);
     let cutoff = cutoff_date(min_age, audit_today);
     let policy = Policy {
@@ -496,17 +501,14 @@ pub(super) fn program(program: &Path, root: &Path, args: &[&str]) -> Result<Stri
     capture::run_checked_with(
         Command::new(program).args(args).current_dir(root),
         NETWORK_TIMEOUT,
-        RunOptions {
-            foreground: true,
-            ..Default::default()
-        },
+        RunOptions::default().with_foreground(),
     )
     .map(|output| output.stdout_text())
     .map_err(|error| match error {
-        RunError::Failed { stderr, .. } => DxError::failure(format!("{label} failed: {}", tail(&stderr))),
-        other @ (RunError::Spawn { .. }
-        | RunError::TimedOut { .. }
-        | RunError::OutputTooLarge { .. }) => DxError::infra(format!("{label}: {other}")),
+        RunError::Failed { stderr, .. } => {
+            DxError::failure(format!("{label} failed: {}", tail(&stderr)))
+        }
+        other => DxError::infra(format!("{label}: {other}")),
     })
 }
 
@@ -528,10 +530,7 @@ pub(super) fn push(tools: &Tools, root: &Path, branch: &str) -> Result<bool, DxE
     let result = capture::run_checked_with(
         Command::new(&tools.git).args(args).current_dir(root),
         NETWORK_TIMEOUT,
-        RunOptions {
-            foreground: true,
-            ..Default::default()
-        },
+        RunOptions::default().with_foreground(),
     );
     match result {
         Ok(_) => Ok(true),
@@ -651,9 +650,7 @@ pub(super) fn open_update_prs(tools: &Tools, base: &str) -> Result<Vec<(u64, Str
         .list_open(base)?
         .into_iter()
         .filter(|pr| pr.head.starts_with("dx-update/") && !pr.cross_repository)
-        .map(
-            |OpenPr { number, head, .. }| (number, head),
-        )
+        .map(|OpenPr { number, head, .. }| (number, head))
         .collect())
 }
 

@@ -7,7 +7,7 @@ use dx_exec_core::common;
 use dx_exec_core::common::LatchedOut;
 use dx_generate::Mode;
 use dx_output::OutputMode;
-use dx_process::Holding;
+use dx_process::runner::Holding;
 use dx_worktree::Who;
 use dx_worktree::pool::POOL_LOCK_WAIT;
 use std::env;

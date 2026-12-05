@@ -5,13 +5,14 @@
 
 /// The `CtrlEvent` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CtrlEvent {
     /// The `Break` variant.
     Break,
-    /// The `C` variant.
-    C,
     /// The `Close` variant.
     Close,
+    /// The `Interrupt` variant.
+    Interrupt,
     /// The `Logoff` variant.
     Logoff,
     /// The `Shutdown` variant.
@@ -22,9 +23,9 @@ impl CtrlEvent {
     /// The `from_raw` function.
     #[must_use]
     #[inline]
-    pub fn from_raw(raw: u32) -> Option<Self> {
+    pub const fn from_raw(raw: u32) -> Option<Self> {
         match raw {
-            0 => Some(Self::C),
+            0 => Some(Self::Interrupt),
             1 => Some(Self::Break),
             2 => Some(Self::Close),
             5 => Some(Self::Logoff),
@@ -81,7 +82,7 @@ pub(crate) mod windows {
 
     impl CtrlHandler for SwallowCtrlC {
         fn handle(event: CtrlEvent) -> bool {
-            event == CtrlEvent::C
+            event == CtrlEvent::Interrupt
         }
     }
 

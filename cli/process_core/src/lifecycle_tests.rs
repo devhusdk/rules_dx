@@ -1,6 +1,7 @@
 use super::*;
 use core::sync::atomic::AtomicUsize;
 use dx_atomic_fs::lease;
+#[cfg(target_os = "linux")]
 use dx_os_sys::errno;
 use dx_os_sys::process::own_group;
 use dx_testing::{assert_alive_lock_released as assert_released, assert_still_held, wait_armed};
@@ -9,6 +10,7 @@ use std::fs;
 use std::io::Read as _;
 #[cfg(unix)]
 use std::os::unix::process::CommandExt as _;
+#[cfg(unix)]
 use std::process::Child;
 use std::sync::MutexGuard;
 
@@ -58,6 +60,22 @@ impl io::Write for Sink {
             .extend_from_slice(buf);
         Ok(buf.len())
     }
+
+    fn write_all(&mut self, buf: &[u8]) -> io::Result<()> {
+        self.write(buf).map(drop)
+    }
+
+    fn write_fmt(&mut self, args: fmt::Arguments<'_>) -> io::Result<()> {
+        self.write_all(args.to_string().as_bytes())
+    }
+
+    fn write_vectored(&mut self, bufs: &[io::IoSlice<'_>]) -> io::Result<usize> {
+        let mut written = 0usize;
+        for buf in bufs {
+            written = written.saturating_add(self.write(buf)?);
+        }
+        Ok(written)
+    }
 }
 
 impl Sink {
@@ -82,6 +100,28 @@ struct FlakyPipe {
 }
 
 impl io::Read for FlakyPipe {
+    fn by_ref(&mut self) -> &mut Self
+    where
+        Self: Sized,
+    {
+        self
+    }
+
+    fn bytes(self) -> io::Bytes<Self>
+    where
+        Self: Sized,
+    {
+        panic!("the flaky pipe is read through `read` only")
+    }
+
+    fn chain<R>(self, _next: R) -> io::Chain<Self, R>
+    where
+        R: io::Read,
+        Self: Sized,
+    {
+        panic!("the flaky pipe is read through `read` only")
+    }
+
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         self.reads = self.reads.saturating_add(1);
         match self.reads {
@@ -92,6 +132,42 @@ impl io::Read for FlakyPipe {
             }
             _ => Err(io::ErrorKind::BrokenPipe.into()),
         }
+    }
+
+    fn read_exact(&mut self, buf: &mut [u8]) -> io::Result<()> {
+        let count = self.read(buf)?;
+        if count == buf.len() {
+            Ok(())
+        } else {
+            Err(io::ErrorKind::UnexpectedEof.into())
+        }
+    }
+
+    fn read_to_end(&mut self, buf: &mut Vec<u8>) -> io::Result<usize> {
+        let mut chunk = [0u8; 16];
+        let count = self.read(&mut chunk)?;
+        buf.extend(chunk.iter().take(count));
+        Ok(count)
+    }
+
+    fn read_to_string(&mut self, buf: &mut String) -> io::Result<usize> {
+        let mut bytes = Vec::new();
+        let count = self.read_to_end(&mut bytes)?;
+        buf.push_str(&String::from_utf8(bytes).map_err(io::Error::other)?);
+        Ok(count)
+    }
+
+    fn read_vectored(&mut self, bufs: &mut [io::IoSliceMut<'_>]) -> io::Result<usize> {
+        bufs.iter_mut()
+            .find(|buf| !buf.is_empty())
+            .map_or(Ok(0), |buf| self.read(buf))
+    }
+
+    fn take(self, _limit: u64) -> io::Take<Self>
+    where
+        Self: Sized,
+    {
+        panic!("the flaky pipe is read through `read` only")
     }
 }
 
@@ -111,6 +187,21 @@ fn controlled_spec(cwd: &Path, argv: Vec<OsString>, timeout: Duration) -> SpawnS
         },
         timeout,
         descendants: Descendants::Owned,
+    }
+}
+
+fn finished(outcome: ChildOutcome, expectation: &str) -> (Exit, Vec<u8>, Vec<u8>) {
+    match outcome {
+        ChildOutcome::Finished {
+            exit,
+            stderr,
+            stdout,
+        } => (exit, stdout, stderr),
+        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
+        ChildOutcome::TimedOut => panic!("{expectation}, got a timeout"),
+        ChildOutcome::OutputTooLarge { limit } => {
+            panic!("{expectation}, got output past {limit} bytes")
+        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
 }
 
@@ -137,17 +228,11 @@ fn controlled_launch_delivers_only_the_declared_environment() {
         timeout: Duration::from_secs(10),
         descendants: Descendants::Owned,
     };
-    match run(&spec).expect("probe runs") {
-        ChildOutcome::Finished {
-            exit,
-            stderr: ref _stderr,
-            stdout: ref _stdout,
-        } => assert_eq!(exit.code(), Some(0i32)),
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
-            panic!("controlled probe must exit zero, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
-    }
+    let (exit, _, _) = finished(
+        run(&spec).expect("probe runs"),
+        "controlled probe must exit zero",
+    );
+    assert_eq!(exit.code(), Some(0i32));
 }
 
 #[test]
@@ -164,17 +249,11 @@ fn inherited_launch_keeps_the_parent_environment() {
         timeout: Duration::from_secs(10),
         descendants: Descendants::Owned,
     };
-    match run(&spec).expect("probe runs") {
-        ChildOutcome::Finished {
-            exit,
-            stderr: ref _stderr,
-            stdout: ref _stdout,
-        } => assert_eq!(exit.code(), Some(0i32)),
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
-            panic!("inherited probe must see TEST_SRCDIR, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
-    }
+    let (exit, _, _) = finished(
+        run(&spec).expect("probe runs"),
+        "inherited probe must see TEST_SRCDIR",
+    );
+    assert_eq!(exit.code(), Some(0i32));
 }
 
 #[test]
@@ -193,17 +272,11 @@ fn inherited_launch_forwards_extra_entries() {
         timeout: Duration::from_secs(10),
         descendants: Descendants::Owned,
     };
-    match run(&spec).expect("probe runs") {
-        ChildOutcome::Finished {
-            exit,
-            stderr: ref _stderr,
-            stdout: ref _stdout,
-        } => assert_eq!(exit.code(), Some(0i32)),
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
-            panic!("extra entry must reach the child, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
-    }
+    let (exit, _, _) = finished(
+        run(&spec).expect("probe runs"),
+        "extra entry must reach the child",
+    );
+    assert_eq!(exit.code(), Some(0i32));
 }
 
 #[test]
@@ -221,21 +294,13 @@ fn exit_code_and_both_streams_round_trip() {
         ]),
         Duration::from_secs(10),
     );
-    match run(&spec).expect("probe runs") {
-        ChildOutcome::Finished {
-            exit,
-            stdout,
-            stderr,
-        } => {
-            assert_eq!(exit.code(), Some(5i32));
-            assert_eq!(stdout, b"out:\0\0");
-            assert_eq!(stderr, b"err:\0");
-        }
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
-            panic!("probe must finish with code 5, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
-    }
+    let (exit, stdout, stderr) = finished(
+        run(&spec).expect("probe runs"),
+        "probe must finish with code 5",
+    );
+    assert_eq!(exit.code(), Some(5i32));
+    assert_eq!(stdout, b"out:\0\0");
+    assert_eq!(stderr, b"err:\0");
 }
 
 #[test]
@@ -247,17 +312,8 @@ fn signal_exit_is_distinct_from_an_exit_code() {
         probe_argv(&["--exit-code=3"]),
         Duration::from_secs(10),
     );
-    match run(&first).expect("probe runs") {
-        ChildOutcome::Finished {
-            exit,
-            stderr: ref _stderr,
-            stdout: ref _stdout,
-        } => assert_eq!(exit, Exit::Code(3)),
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
-            panic!("probe must exit 3, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
-    }
+    let (exit, _, _) = finished(run(&first).expect("probe runs"), "probe must exit 3");
+    assert_eq!(exit, Exit::Code(3));
     assert_eq!(Exit::Code(0).code(), Some(0i32));
     assert_eq!(Exit::Signal(15).code(), None);
     assert_eq!(exit_from(Some(1i32), Some(9i32)), Exit::Code(1));
@@ -298,17 +354,11 @@ fn a_signaled_child_reports_its_signal() {
         probe_argv(&["--raise-signal=15"]),
         Duration::from_secs(10),
     );
-    match run(&spec).expect("probe runs") {
-        ChildOutcome::Finished {
-            exit,
-            stderr: ref _stderr,
-            stdout: ref _stdout,
-        } => assert_eq!(exit, Exit::Signal(15)),
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
-            panic!("raised signal must surface, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
-    }
+    let (exit, _, _) = finished(
+        run(&spec).expect("probe runs"),
+        "raised signal must surface",
+    );
+    assert_eq!(exit, Exit::Signal(15));
 }
 
 #[test]
@@ -316,16 +366,11 @@ fn an_unbounded_timeout_does_not_overflow_the_deadline() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
     let spec = controlled_spec(scratch.path(), probe_argv(&[]), Duration::MAX);
-    match run(&spec).expect("a huge timeout is still a run") {
-        ChildOutcome::Finished {
-            exit,
-            stderr: ref _stderr,
-            stdout: ref _stdout,
-        } => assert_eq!(exit.code(), Some(0i32)),
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
-            panic!("unexpected outcome {outcome:?}")
-        }
-    }
+    let (exit, _, _) = finished(
+        run(&spec).expect("a huge timeout is still a run"),
+        "unexpected outcome",
+    );
+    assert_eq!(exit.code(), Some(0i32));
 }
 
 #[test]
@@ -676,17 +721,11 @@ fn an_owned_run_ends_an_attached_descendant_after_a_clean_exit() {
         Duration::from_secs(10),
     );
     spec.descendants = Descendants::Owned;
-    match run_within(&spec, INTERACTIVE).expect("probe runs") {
-        ChildOutcome::Finished {
-            exit,
-            stderr: ref _stderr,
-            stdout: ref _stdout,
-        } => assert_eq!(exit.code(), Some(0i32)),
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
-            panic!("the probe must finish, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
-    }
+    let (exit, _, _) = finished(
+        run_within(&spec, INTERACTIVE).expect("probe runs"),
+        "the probe must finish",
+    );
+    assert_eq!(exit.code(), Some(0i32));
     assert_released(&lock);
 }
 
@@ -715,21 +754,13 @@ fn large_output_drains_without_a_timeout() {
         probe_argv(&["--stdout-bytes=1048576"]),
         Duration::from_secs(15),
     );
-    match run(&spec).expect("large output drains") {
-        ChildOutcome::Finished {
-            exit,
-            stdout,
-            stderr,
-        } => {
-            assert_eq!(exit.code(), Some(0i32));
-            assert_eq!(stdout, vec![0u8; 0x10_0000]);
-            assert_eq!(stderr, [] as [u8; 0]);
-        }
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
-            panic!("megabyte must drain, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
-    }
+    let (exit, stdout, stderr) = finished(
+        run(&spec).expect("large output drains"),
+        "megabyte must drain",
+    );
+    assert_eq!(exit.code(), Some(0i32));
+    assert_eq!(stdout, vec![0u8; 0x10_0000]);
+    assert_eq!(stderr, Vec::<u8>::new());
 }
 
 #[test]
@@ -742,14 +773,10 @@ fn output_past_the_caller_limit_reports_the_limit() {
         Duration::from_secs(10),
     );
     spec.capture = CapturePolicy { max_bytes: 16 };
-    match run(&spec).expect("oversize is an outcome") {
-        ChildOutcome::OutputTooLarge { limit } => assert_eq!(limit, 16),
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::Finished { .. }
-        | ChildOutcome::TimedOut) => {
-            panic!("oversize must report the limit, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
-    }
+    assert_eq!(
+        run(&spec).expect("oversize is an outcome"),
+        ChildOutcome::OutputTooLarge { limit: 16 }
+    );
 }
 
 #[test]
@@ -1082,7 +1109,7 @@ fn streamed_drain_is_bounded_when_a_descendant_keeps_stderr() {
     );
     assert_cut_short(&lock, &marker);
     assert_eq!(err.bytes(), b"first");
-    assert_eq!(out.bytes(), [] as [u8; 0]);
+    assert_eq!(out.bytes(), Vec::<u8>::new());
 }
 
 #[cfg(unix)]
@@ -1816,17 +1843,8 @@ fn a_prepared_command_keeps_its_removed_variable_out_of_the_child() {
         &|| None,
     )
     .expect("runs");
-    match outcome {
-        ChildOutcome::Finished {
-            stdout,
-            stderr: ref _stderr,
-            exit: ref _exit,
-        } => assert_eq!(stdout, b"unset"),
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        other @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
-            panic!("unexpected outcome {other:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
-    }
+    let (_, stdout, _) = finished(outcome, "unexpected outcome");
+    assert_eq!(stdout, b"unset");
 }
 
 #[cfg(unix)]
@@ -1835,7 +1853,7 @@ fn a_stop_probe_ends_a_prepared_command_before_its_deadline() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
     let mut command = Command::new("/bin/sh");
-    command.args(["-c", &blocked(scratch.path())]);
+    let _: &mut Command = command.args(["-c", &blocked(scratch.path())]);
     let outcome = run_command_until(
         &mut command,
         &CapturePolicy { max_bytes: 1024 },
@@ -1850,7 +1868,7 @@ fn a_stop_probe_ends_a_prepared_command_before_its_deadline() {
 
 #[test]
 fn console_ctrl_c_and_break_act_as_sigint() {
-    assert_eq!(console_stop_signal(CtrlEvent::C), Some(2i32));
+    assert_eq!(console_stop_signal(CtrlEvent::Interrupt), Some(2i32));
     assert_eq!(console_stop_signal(CtrlEvent::Break), Some(2i32));
     for other in [CtrlEvent::Close, CtrlEvent::Logoff, CtrlEvent::Shutdown] {
         assert_eq!(console_stop_signal(other), None);

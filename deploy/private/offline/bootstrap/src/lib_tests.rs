@@ -8,6 +8,7 @@ use core::error::Error;
 use core::time::Duration;
 use std::fs;
 use std::fs::File;
+#[cfg(unix)]
 use std::fs::Permissions;
 use std::time::SystemTime;
 

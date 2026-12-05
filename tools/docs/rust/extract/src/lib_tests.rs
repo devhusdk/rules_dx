@@ -280,7 +280,7 @@ fn public_items_become_sorted_symbols_with_signatures_and_aliases() {
         "pub fn add(left: u64, right: u64) -> u64"
     );
     assert_eq!(add.doc_markdown, "Adds.");
-    assert_eq!(add.kind, i32::from(SymbolKind::Function));
+    assert_eq!(add.kind, SymbolKind::Function as i32);
     let source = add.source.as_ref().expect("source");
     assert_eq!(
         (source.file.as_str(), source.line, source.generated),
@@ -292,7 +292,7 @@ fn public_items_become_sorted_symbols_with_signatures_and_aliases() {
     assert_eq!(relations.reexported_as, vec!["rust:demo:Circle".to_owned()]);
     let area = &shard.symbols[3];
     assert_eq!(area.signature_text, "pub fn area(&self) -> f64");
-    assert_eq!(area.kind, i32::from(SymbolKind::Method));
+    assert_eq!(area.kind, SymbolKind::Method as i32);
     assert_eq!(
         area.relations.as_ref().map(|r| r.member_of.clone()),
         Some(vec!["rust:demo:shapes.Circle".to_owned()])
@@ -516,7 +516,7 @@ fn a_module_and_a_function_with_one_name_keep_the_type_id_plain() {
     let shard = run(&value).expect("extract");
     assert_eq!(
         symbol(&shard, "rust:demo:foo").kind,
-        i32::from(SymbolKind::Module)
+        SymbolKind::Module as i32
     );
 }
 
@@ -550,7 +550,7 @@ fn a_field_and_methods_of_one_name_get_tags_in_source_order() {
     }
     assert_eq!(
         symbol(&shard, "rust:demo:Point.x").kind,
-        i32::from(SymbolKind::Field)
+        SymbolKind::Field as i32
     );
 }
 

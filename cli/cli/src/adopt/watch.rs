@@ -22,7 +22,7 @@ use dx_plan::slots;
 use dx_plan::slots::AfterFirstLine;
 use dx_plan::slots::Phase;
 use dx_plan::slots::Stop;
-use dx_process::capture;
+use dx_process_core::capture;
 
 const WATCH_POLL: Duration = Duration::from_millis(100);
 
@@ -72,7 +72,7 @@ pub(crate) fn execute_watch(invocation: &Invocation, env: Env<'_>) -> i32 {
         invocation,
         env,
         None,
-        &dx_process::interrupted,
+        &dx_process_core::interrupted,
         WatchSession::wait,
     )
 }
@@ -338,7 +338,14 @@ fn setup(
         .unwrap_or_default();
     let plan = match dx_adopt::plan_watch(wrapped, ci) {
         Ok(plan) => plan,
-        Err(error) => return Err(refuse(invocation, out, err, from_adopt("", &error).message())),
+        Err(error) => {
+            return Err(refuse(
+                invocation,
+                out,
+                err,
+                from_adopt("", &error).message(),
+            ));
+        }
     };
     let progress = Progress::of(invocation);
     let iteration = match build_iteration(invocation) {
@@ -515,6 +522,10 @@ fn changed_line(paths: &[PathBuf]) -> String {
 mod tests {
     use super::*;
     use crate::test_support;
+    use alloc::sync::Arc;
+    use core::cell::Cell;
+    use core::sync::atomic::AtomicUsize;
+    use core::sync::atomic::Ordering;
     use dx_adopt::watch::WatchSession;
     use dx_output::Threshold;
     use dx_plan::args;
@@ -524,11 +535,7 @@ mod tests {
     use dx_plan::slots::SLOT_ENV_VAR;
     use dx_process::ChildStatus;
     use serde_json::Value;
-    use core::cell::Cell;
     use std::fs;
-    use alloc::sync::Arc;
-    use core::sync::atomic::AtomicUsize;
-    use core::sync::atomic::Ordering;
     use std::sync::mpsc;
     use std::thread;
 
@@ -570,13 +577,13 @@ mod tests {
     use crate::adopt::test_support::{
         NullQuery, Truncated, event_kinds, events_of_kind, invocation, json_events,
     };
+    use alloc::collections::VecDeque;
+    use core::cell::RefCell;
+    use core::time::Duration;
     use dx_plan::args::OperationMode;
     use dx_plan::resolve::QueryResult;
-    use core::cell::RefCell;
-    use alloc::collections::VecDeque;
     use std::io;
     use std::path::Path;
-    use core::time::Duration;
 
     struct GitStatus {
         outputs: RefCell<VecDeque<&'static str>>,
@@ -1174,7 +1181,8 @@ mod tests {
         drop(
             args::parse(&["watch", "--apply", "run", "//app:bin"]).expect_err("expected an error"),
         );
-        let got_fail_on = invocation(&["watch", "lint", "--fail-on=error", "--report=sarif=a.sarif"]);
+        let got_fail_on =
+            invocation(&["watch", "lint", "--fail-on=error", "--report=sarif=a.sarif"]);
         assert_eq!(got_fail_on.fail_on, Threshold::Error);
         assert_eq!(got_fail_on.reports.len(), 1);
         let got_verbose = invocation(&["watch", "-v", "test", "//..."]);

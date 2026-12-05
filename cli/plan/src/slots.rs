@@ -5,16 +5,16 @@ pub mod admit;
 pub mod pressure;
 
 use alloc::collections::BTreeSet;
+use alloc::sync::Arc;
 use core::cell::RefCell;
 use core::ops::Range;
+use core::time::Duration;
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use alloc::sync::Arc;
 use std::sync::Mutex;
-use core::time::Duration;
 use std::time::{Instant, SystemTime};
 
 use crate::args::Command;
@@ -88,7 +88,7 @@ pub struct Slot {
     /// The index.
     pub index: usize,
     sizing: Option<Arc<ShareSizing>>,
-    token: Option<dx_process::ShareToken>,
+    token: Option<dx_process::rc::ShareToken>,
 }
 
 #[derive(Debug)]
@@ -100,7 +100,7 @@ struct ShareSizing {
 }
 
 impl ShareSizing {
-    fn share(&self) -> dx_process::LocalShare {
+    fn share(&self) -> dx_process::rc::LocalShare {
         let held = held(&self.dir, self.indices.iter().copied(), self.own);
         local_share(
             self.resources.cpus,
@@ -115,7 +115,7 @@ impl Slot {
     #[must_use]
     /// Share.
     #[inline]
-    pub fn share(&self) -> Option<dx_process::LocalShare> {
+    pub fn share(&self) -> Option<dx_process::rc::LocalShare> {
         self.sizing.as_ref().map(|sizing| sizing.share())
     }
 }
@@ -124,7 +124,7 @@ impl Drop for Slot {
     #[inline]
     fn drop(&mut self) {
         if let Some(token) = self.token.take() {
-            dx_process::clear_share_source(token);
+            dx_process::rc::clear_share_source(token);
         }
         dx_atomic_fs::discard_file(&self.holder);
     }
@@ -245,7 +245,7 @@ pub struct ShareReport {
     /// The held.
     pub held: usize,
     /// The next.
-    pub next: dx_process::LocalShare,
+    pub next: dx_process::rc::LocalShare,
 }
 
 struct Ticket {
@@ -598,9 +598,10 @@ impl Gate {
             per_slot_scaled(reserved, per_slot),
         )?;
         let read = rc::read_file;
-        let read_user_rc = dx_process::RcPolicy::from_env(env_get, workspace, &read).read_user_rc;
+        let read_user_rc =
+            dx_process::rc::BazelRcPolicy::from_env(env_get, workspace, &read).read_user_rc;
         let startup = own_startup_options(args);
-        let paths = rc::startup_output_paths(
+        let paths = rc::sections::startup_output_paths(
             env_get,
             workspace,
             &read,
@@ -881,7 +882,7 @@ impl Gate {
                         resources,
                     });
                     let live = Arc::clone(&sizing);
-                    slot.token = Some(dx_process::set_share_source(move || live.share()));
+                    slot.token = Some(dx_process::rc::set_share_source(move || live.share()));
                     slot.sizing = Some(sizing);
                 }
                 let waited = (self.clock.0)().saturating_duration_since(started);
@@ -892,7 +893,7 @@ impl Gate {
                 Ok(Some(slot))
             }
             Err(error) => {
-                if let Some(signo) = dx_process::interrupted() {
+                if let Some(signo) = dx_process_core::interrupted() {
                     return Err(Stop::Signal(signo));
                 }
                 if let Some(&Busy(ref holder)) =
@@ -1011,7 +1012,7 @@ impl Warm for Warmth {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        dx_process::apply_bazel_env(&mut command);
+        dx_process_core::apply_bazel_env(&mut command);
         command.spawn().ok()
     }
 
@@ -1254,9 +1255,9 @@ pub fn inherit_share(env_get: &dyn Fn(&str) -> Option<String>) {
         return;
     }
     if let Some(share) =
-        env_get(SHARE_ENV_VAR).and_then(|value| dx_process::LocalShare::parse(&value))
+        env_get(SHARE_ENV_VAR).and_then(|value| dx_process::rc::LocalShare::parse(&value))
     {
-        dx_process::set_share(Some(share));
+        dx_process::rc::set_share(Some(share));
     }
 }
 
@@ -1296,8 +1297,9 @@ pub(crate) fn nested_reserve(workspace: &Path, env_get: &dyn Fn(&str) -> Option<
         return 0;
     }
     let read = rc::read_file;
-    let read_user_rc = dx_process::RcPolicy::from_env(env_get, workspace, &read).read_user_rc;
-    if !rc::nested_bazel_selected(env_get, workspace, &read, read_user_rc, &[], &[]) {
+    let read_user_rc =
+        dx_process::rc::BazelRcPolicy::from_env(env_get, workspace, &read).read_user_rc;
+    if !rc::sections::nested_bazel_selected(env_get, workspace, &read, read_user_rc, &[], &[]) {
         return 0;
     }
     u64::from(nested_bazel::SERVERS).saturating_mul(BYTES_PER_NESTED_BAZEL)
@@ -1344,12 +1346,12 @@ pub(crate) fn local_share(
     memory: u64,
     reserved: u64,
     held: usize,
-) -> dx_process::LocalShare {
+) -> dx_process::rc::LocalShare {
     let held = u64::try_from(held.max(1)).unwrap_or(u64::MAX);
-    dx_process::LocalShare {
-        cpus: (cpus / held).max(2),
-        memory_mb: (memory.saturating_sub(reserved) / held / (1 << 20)).max(1),
-    }
+    dx_process::rc::LocalShare::new(
+        (cpus / held).max(2),
+        (memory.saturating_sub(reserved) / held / (1 << 20)).max(1),
+    )
 }
 
 /// Share report.
@@ -1781,7 +1783,7 @@ fn acquire_reserving(
             };
             on_wait(&message, reason);
         }
-        if let Some(signo) = dx_process::interrupted() {
+        if let Some(signo) = dx_process_core::interrupted() {
             return Err(stopped(signo));
         }
         on_poll();
@@ -1812,7 +1814,7 @@ pub(crate) fn parse_mem_available(text: &str) -> Option<u64> {
     kib.checked_mul(1024)
 }
 
-fn reap_roots(defaults: &[PathBuf], paths: &rc::StartupPaths) -> Vec<PathBuf> {
+fn reap_roots(defaults: &[PathBuf], paths: &rc::sections::StartupPaths) -> Vec<PathBuf> {
     let mut roots = defaults.to_vec();
     roots.extend(paths.output_user_root.clone());
     roots

@@ -1,7 +1,7 @@
 use super::{Command, Descendants, ExitStatus};
 use dx_os_sys::console::{self, CtrlEvent, CtrlHandler};
 use dx_os_sys::job_object::{JobObject, Limit};
-use dx_os_sys::win32::{CREATE_BREAKAWAY_FROM_JOB, CREATE_SUSPENDED, resume_threads};
+use dx_os_sys::win32::{self, CREATE_BREAKAWAY_FROM_JOB, CREATE_SUSPENDED, resume_threads};
 use std::io;
 use std::os::windows::io::AsHandle;
 use std::process::{Child, ChildStderr, ChildStdout};
@@ -160,11 +160,11 @@ pub struct StreamTree {
 /// Returns an error when the process cannot be spawned.
 pub fn spawn_streamed(
     command: &mut Command,
-    group: super::backend::Group,
+    group: super::Group,
     held: &[std::fs::File],
 ) -> io::Result<(std::process::Child, StreamTree)> {
     use std::os::windows::process::CommandExt;
-    if held.is_empty() && !matches!(group, super::backend::Group::Owned) {
+    if held.is_empty() && !matches!(group, super::Group::Owned) {
         return Ok((command.spawn()?, StreamTree { _job: None }));
     }
     let job = Job::create(Descendants::Owned)?;
@@ -181,14 +181,14 @@ pub fn spawn_streamed(
 }
 
 /// Stops a child and its descendants gracefully.
-pub fn terminate_graceful(owned: &mut OwnedChild) {
+pub fn terminate_graceful(owned: &OwnedChild) {
     terminate_forced(owned);
 }
 
 /// Stops a child and its descendants at once.
-pub fn terminate_forced(owned: &mut OwnedChild) {
+pub fn terminate_forced(owned: &OwnedChild) {
     owned.job.stop();
-    drop(owned.child.kill());
+    drop(win32::terminate(owned.child.id(), 1));
 }
 
 /// The signal that ended a child, when known.
@@ -197,7 +197,7 @@ pub fn termination_signal(_status: ExitStatus) -> Option<i32> {
 }
 
 /// The process group a streamed child runs in.
-pub fn stream_target(_child: &Child, _group: super::backend::Group) -> i32 {
+pub fn stream_target(_child: &Child, _group: super::Group) -> i32 {
     0
 }
 
@@ -254,7 +254,7 @@ impl TerminalJob {
 }
 
 /// Ends the descendants of an owned child.
-pub fn end_owned_descendants(owned: &mut OwnedChild) {
+pub fn end_owned_descendants(owned: &OwnedChild) {
     if owned.job.descendants == Descendants::Owned {
         owned.job.terminate();
     }

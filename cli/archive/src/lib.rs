@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::fs::File;
 use std::fs::OpenOptions;
+#[cfg(unix)]
 use std::fs::Permissions;
 use std::io::{self, Read, Seek, Write as _};
 use std::path::Path;

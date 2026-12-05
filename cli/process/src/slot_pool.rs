@@ -29,6 +29,7 @@ pub const MAX_SLOTS: usize = 16;
 
 /// Reserve.
 #[derive(Debug, Default)]
+#[non_exhaustive]
 pub struct Reserve {
     /// Busy.
     pub busy: Vec<usize>,

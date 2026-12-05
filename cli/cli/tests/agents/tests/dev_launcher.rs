@@ -89,7 +89,7 @@ mod tests {
         .expect("git layout");
     }
 
-    use dx_process::RcPolicy;
+    use dx_process::rc::BazelRcPolicy;
 
     #[derive(Clone, Copy)]
     enum Rc {
@@ -341,7 +341,7 @@ mod tests {
         names
     }
 
-    fn policy_flags(policy: &RcPolicy) -> Vec<String> {
+    fn policy_flags(policy: &BazelRcPolicy) -> Vec<String> {
         policy
             .verb_options("build", None, &[])
             .into_iter()
@@ -1197,7 +1197,7 @@ mod tests {
             rc: &RcCase,
             xdg_value: &str,
             args: &Path,
-        ) -> RcPolicy {
+        ) -> BazelRcPolicy {
             let root = repo.root();
             let home = repo.base.join("home");
             let mut paths = vec![home.join(".bazelrc"), root.join(".bazelrc")];
@@ -1236,7 +1236,7 @@ mod tests {
             );
             let mut lookup: HashMap<String, String> = vars.into_iter().collect();
             lookup.insert("HOME".to_owned(), home.to_string_lossy().into_owned());
-            RcPolicy::from_env(&|key| lookup.get(key).cloned(), &root, &|path| {
+            BazelRcPolicy::from_env(&|key| lookup.get(key).cloned(), &root, &|path| {
                 fs::read_to_string(path).ok()
             })
         }
@@ -1244,7 +1244,7 @@ mod tests {
         fn assert_disk_cache_argv(
             logged: &str,
             rc: &RcCase,
-            policy: &RcPolicy,
+            policy: &BazelRcPolicy,
             cache_on: bool,
             host_sets: bool,
         ) {
@@ -2314,7 +2314,10 @@ mod tests {
             repo.fake("curl", "exit 0");
             let (retry_code, _, retry_err) = repo.run_in(&repo.root(), &["status"]);
             assert_eq!(retry_code, Some(1), "{retry_err}");
-            assert!(retry_err.contains("bazel build //cli/cli:dx failed"), "{retry_err}");
+            assert!(
+                retry_err.contains("bazel build //cli/cli:dx failed"),
+                "{retry_err}"
+            );
             assert!(!retry_err.contains("cannot download"), "{retry_err}");
         }
 
@@ -2340,7 +2343,10 @@ mod tests {
             repo.fake("curl", "exit 0");
             let (retry_code, _, retry_err) = repo.run_in(&repo.root(), &["status"]);
             assert_eq!(retry_code, Some(1), "{retry_err}");
-            assert!(retry_err.contains("bazel build //cli/cli:dx failed"), "{retry_err}");
+            assert!(
+                retry_err.contains("bazel build //cli/cli:dx failed"),
+                "{retry_err}"
+            );
             assert!(!retry_err.contains("cannot reach"), "{retry_err}");
         }
 
@@ -3078,7 +3084,7 @@ mod tests {
             rc: &RcCase,
             xdg_value: &str,
             args: &Path,
-        ) -> RcPolicy {
+        ) -> BazelRcPolicy {
             let root = repo.root();
             let profile = repo.base.join("home");
             let local = repo.base.join("local");
@@ -3139,12 +3145,17 @@ mod tests {
             );
             assert_eq!(out.status.code(), Some(0), "{}: {text}", rc.name);
             let lookup: std::collections::HashMap<String, String> = vars.into_iter().collect();
-            RcPolicy::from_env(&|key| lookup.get(key).cloned(), &root, &|path| {
+            BazelRcPolicy::from_env(&|key| lookup.get(key).cloned(), &root, &|path| {
                 std::fs::read_to_string(path).ok()
             })
         }
 
-        fn assert_cmd_disk_cache_argv(args: &Path, rc: &RcCase, policy: &RcPolicy, cache_on: bool) {
+        fn assert_cmd_disk_cache_argv(
+            args: &Path,
+            rc: &RcCase,
+            policy: &BazelRcPolicy,
+            cache_on: bool,
+        ) {
             let name = rc.name;
             let flags: Vec<String> = policy_flags(policy)
                 .into_iter()
@@ -3393,16 +3404,17 @@ mod tests {
                     .iter()
                     .map(|entry| (entry.0.to_owned(), entry.1.clone()))
                     .collect();
-                let policy = RcPolicy::from_env(&|key| lookup.get(key).cloned(), &root, &|path| {
-                    std::fs::read_to_string(path).ok()
-                });
+                let policy =
+                    BazelRcPolicy::from_env(&|key| lookup.get(key).cloned(), &root, &|path| {
+                        std::fs::read_to_string(path).ok()
+                    });
                 let disk_cache = expected.map(|path| path.to_string_lossy().into_owned());
                 assert_eq!(policy.disk_cache, disk_cache, "{name}");
                 assert_home_rc_argv(&args, name, &policy, disk_cache.is_some());
             }
         }
 
-        fn assert_home_rc_argv(args: &Path, name: &str, policy: &RcPolicy, cache_on: bool) {
+        fn assert_home_rc_argv(args: &Path, name: &str, policy: &BazelRcPolicy, cache_on: bool) {
             let flags: Vec<String> = policy_flags(policy)
                 .into_iter()
                 .map(|flag| match flag.strip_prefix("--disk_cache=") {
@@ -3436,7 +3448,10 @@ mod tests {
             let root = repo.root();
             let (first_code, first_out) = repo.run(&[]);
             assert_eq!(first_code, Some(0), "{first_out}");
-            assert!(first_out.contains("dx: building //cli/cli:dx"), "{first_out}");
+            assert!(
+                first_out.contains("dx: building //cli/cli:dx"),
+                "{first_out}"
+            );
             assert!(state(&root).join("dx.exe").exists());
             std::fs::write(
             repo.base.join("stub/bazel.cmd"),

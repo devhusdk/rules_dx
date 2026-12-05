@@ -173,7 +173,10 @@ fn json_output_carries_the_notice_and_errors_fail_the_step() {
     .expect("written");
     assert!(ok);
     let out_text = String::from_utf8(out).expect("utf8");
-    assert!(out_text.contains("\"code\":\"dx_not_cached\""), "{out_text}");
+    assert!(
+        out_text.contains("\"code\":\"dx_not_cached\""),
+        "{out_text}"
+    );
     assert!(out_text.contains("\"severity\":\"info\""), "{out_text}");
     let mut out_2 = Vec::new();
     let mut err_2 = Vec::new();

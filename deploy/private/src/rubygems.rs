@@ -11,8 +11,8 @@ use alloc::collections::BTreeSet;
 use alloc::fmt;
 use core::error;
 use dx_atomic_fs::path_io::{self, PathIoError};
-use dx_process::capture;
-use dx_process::capture::RunError;
+use dx_process_core::capture;
+use dx_process_core::capture::RunError;
 use std::env;
 use std::fs::File;
 use std::io::{self, Write as _};
@@ -419,6 +419,7 @@ mod tests {
     use super::*;
     use crate::test_support::*;
     use std::fs;
+    #[cfg(unix)]
     use std::fs::Permissions;
 
     const GEMSPEC: &str = "Gem::Specification.new do |spec|\n  spec.name = \"demo\"\n  spec.version = '1.2.3'\n  spec.files = [\"lib/demo.rb\"]\nend\n";

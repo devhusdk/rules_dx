@@ -127,11 +127,11 @@ pub(crate) fn stage_env_side(
 mod tests {
     use super::super::test_support::*;
     use super::*;
+    use core::time::Duration;
     use dx_atomic_fs::lease::GenerationUse;
     use dx_path::state;
     use dx_setup::{ENVIRONMENTS_DIR_NAME, read_current_pair};
     use std::fs;
-    use core::time::Duration;
 
     #[test]
     fn managed_live_invalid_env_shard_fails_closed() {

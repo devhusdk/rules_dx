@@ -22,7 +22,7 @@ use core::iter;
 use core::str;
 use core::str::Utf8Error;
 use dx_atomic_fs::path_io::{self, PathIoError};
-use dx_process::capture::RunError;
+use dx_process_core::capture::RunError;
 use pgp::errors::Error as PgpError;
 use pgp::packet::SecretKey;
 use pgp::packet::SecretSubkey;
@@ -1128,6 +1128,7 @@ pub(crate) mod tests {
     use std::env;
     use std::io::Cursor;
     use std::net::TcpListener;
+    #[cfg(unix)]
     use std::os::unix::fs::symlink;
     use std::sync::mpsc;
     use std::sync::mpsc::Receiver;

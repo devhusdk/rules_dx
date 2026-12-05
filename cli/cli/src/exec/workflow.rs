@@ -235,7 +235,7 @@ fn launch_plan(
                     stdout,
                     stderr,
                     Instant::now(),
-                    dx_process::interrupted().is_some(),
+                    dx_process_core::interrupted().is_some(),
                 );
             },
         );

@@ -21,13 +21,14 @@ use core::fmt::Debug;
 use core::time::Duration;
 use dx_path::host::EXECUTABLE_SUFFIXES;
 pub use dx_path::without_verbatim;
-use dx_process::lifecycle::Descendants;
-use dx_process::lifecycle::ProcessTree;
+use dx_process_core::lifecycle::Descendants;
+use dx_process_core::lifecycle::ProcessTree;
 pub use serde_json;
 use std::env;
 use std::env::consts::EXE_SUFFIX;
 use std::fs;
 use std::fs::OpenOptions;
+#[cfg(unix)]
 use std::fs::Permissions;
 use std::fs::TryLockError;
 use std::io::Error;

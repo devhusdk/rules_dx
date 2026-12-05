@@ -2,12 +2,12 @@
 
 use crate::fd;
 use crate::signals;
+use alloc::ffi::CString;
 use core::fmt::Arguments;
 use core::str;
 use rustix::fs;
 use rustix::fs::Mode;
 use rustix::fs::OFlags;
-use alloc::ffi::CString;
 use std::fs::File;
 use std::io;
 use std::io::Cursor;
@@ -21,12 +21,14 @@ use std::process::Command;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 #[inline]
 pub fn die_with_parent(command: &mut Command, signo: i32) {
+    use crate::process::die_with_parent as die_with_parent_death;
+    use std::os::unix::process::parent_id;
     let parent = process::id();
     // SAFETY: the hook calls only prctl and getppid, which are async-signal-safe.
     let _unused1 = unsafe {
         command.pre_exec(move || {
-            crate::process::die_with_parent(signo)?;
-            if std::os::unix::process::parent_id() != parent {
+            die_with_parent_death(signo)?;
+            if parent_id() != parent {
                 return Err(io::Error::from(ErrorKind::BrokenPipe));
             }
             Ok(())
@@ -44,7 +46,7 @@ pub fn die_with_parent(command: &mut Command, signo: i32) {
             let child = libc::getpid();
             let spawner = libc::fork();
             if spawner < 0 {
-                return Err(std::io::Error::last_os_error());
+                return Err(io::Error::last_os_error());
             }
             if spawner == 0 {
                 let watcher = libc::fork();
@@ -56,13 +58,13 @@ pub fn die_with_parent(command: &mut Command, signo: i32) {
             let mut status = 0;
             while libc::waitpid(spawner, &raw mut status, 0) < 0 {
                 if crate::errno::get() != libc::EINTR {
-                    return Err(std::io::Error::last_os_error());
+                    return Err(io::Error::last_os_error());
                 }
             }
             if libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0 {
                 Ok(())
             } else {
-                Err(std::io::Error::from(std::io::ErrorKind::WouldBlock))
+                Err(io::Error::from(ErrorKind::WouldBlock))
             }
         })
     };
@@ -163,12 +165,13 @@ pub fn inherit(command: &mut Command, fds: Vec<OwnedFd>) {
 /// The `in_terminal` function.
 #[inline]
 pub fn in_terminal(command: &mut Command, tty: CString) {
+    use rustix::process::{ioctl_tiocsctty, setsid};
     // SAFETY: the hook calls only setsid, open and ioctl, which are async-signal-safe,
     let _unused3 = unsafe {
         command.pre_exec(move || {
-            let _unused4 = rustix::process::setsid()?;
+            let _unused4 = setsid()?;
             let fd = fs::open(tty.as_c_str(), OFlags::RDWR, Mode::empty())?;
-            rustix::process::ioctl_tiocsctty(&fd)?;
+            ioctl_tiocsctty(&fd)?;
             let _kept_across_exec = fd.into_raw_fd();
             Ok(())
         })
@@ -197,17 +200,18 @@ pub fn record_start(command: &mut Command, file: File, namespace: String, boot: 
 
 #[cfg(target_os = "linux")]
 fn write_start_line(file: &File, namespace: &str, boot: &str) {
+    use crate::process::stat_start;
     use std::io::Read as _;
-    let mut stat = [0u8; 4096];
+    let mut buffer = [0u8; 4096];
     let Ok(mut source) = File::open("/proc/self/stat") else {
         return;
     };
-    let Ok(read) = source.read(&mut stat) else {
+    let Ok(read) = source.read(&mut buffer) else {
         return;
     };
-    let Some(start) = stat
+    let Some(start) = buffer
         .get(..read)
-        .and_then(crate::process::stat_start)
+        .and_then(stat_start)
         .and_then(|start| str::from_utf8(start).ok())
     else {
         return;

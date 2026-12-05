@@ -844,7 +844,7 @@ pub fn run_worktree_hook(
         HookKind::Guard => return guard_hook(&stdin, &Who::from_env(&env_var), out, err),
         HookKind::Create | HookKind::Remove | HookKind::Stop | HookKind::Bazel => {}
     }
-    dx_process::configure_real(workspace);
+    dx_process::rc::configure_real(workspace);
     let who = Who::from_env(&env_var);
     run_hook(kind, &stdin, workspace, &SystemHost, &who, out, err)
 }

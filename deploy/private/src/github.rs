@@ -12,8 +12,8 @@ use alloc::fmt;
 use core::error;
 use core::num;
 use dx_atomic_fs::path_io::{self, PathIoError};
-use dx_process::capture;
-use dx_process::capture::RunError;
+use dx_process_core::capture;
+use dx_process_core::capture::RunError;
 use dx_update::conventional;
 use std::collections::HashMap;
 use std::env;
@@ -971,6 +971,7 @@ pub(crate) fn github_main_checked(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use crate::stage::tempfile_stage_dir;
     use crate::test_support::*;
     use core::slice;

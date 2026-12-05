@@ -14,7 +14,7 @@ use alloc::fmt;
 use core::error::Error;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_ecosystems::Ecosystem;
-use dx_process::capture::RunError;
+use dx_process_core::capture::RunError;
 use std::collections::HashMap;
 use std::env;
 use std::fs;

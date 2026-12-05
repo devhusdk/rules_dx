@@ -116,7 +116,7 @@ pub fn resolve_pinned(
     match runner.pinned_tool(tool.var) {
         PinnedVar::Path(path) => return Ok(path),
         PinnedVar::NotAbsolute => return Err(PinnedToolError::Invalid),
-        PinnedVar::Unset => {}
+        PinnedVar::Unset | _ => {}
     }
     let args: Vec<String> = if offline {
         vec!["--repository_disable_download".to_owned()]

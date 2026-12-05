@@ -1,12 +1,12 @@
 use core::time::Duration;
-use dx_process::capture;
+use dx_process_core::capture;
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use dx_process::lifecycle::{
+use dx_process_core::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, Exit, run_command_until,
 };
 
@@ -63,9 +63,7 @@ where
 {
     let mut cmd = command(cwd);
     let _unused4 = cmd.args(args);
-    let capture = CapturePolicy {
-        max_bytes: 64 << 20_u32,
-    };
+    let capture = CapturePolicy::new(64 << 20_u32);
     let outcome = run_command_until(
         &mut cmd,
         &capture,
@@ -90,6 +88,7 @@ where
             None => WorktreeError::git(args, "timed out"),
         }),
         ChildOutcome::OutputTooLarge { .. } => Err(WorktreeError::git(args, "output too large")),
+        _ => Err(WorktreeError::git(args, "unknown outcome")),
     }
 }
 

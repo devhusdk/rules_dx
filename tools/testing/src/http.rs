@@ -49,7 +49,9 @@ fn answer(mut stream: TcpStream, seen: &RequestLog, respond: &dyn Fn(&str) -> Op
 /// Requests.
 #[inline]
 pub fn requests(log: &RequestLog) -> Vec<String> {
-    log.lock().map(|entries| entries.clone()).unwrap_or_default()
+    log.lock()
+        .map(|entries| entries.clone())
+        .unwrap_or_default()
 }
 
 /// Serve.

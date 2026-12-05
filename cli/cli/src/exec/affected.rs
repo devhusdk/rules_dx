@@ -418,7 +418,10 @@ mod tests {
             (&["license", "--affected", "--output=json"], "default"),
             (&["check", "--affected", "--output=json"], "check"),
         ];
-        let mut covered: Vec<String> = cases.iter().map(|&(words, _)| words[0].to_owned()).collect();
+        let mut covered: Vec<String> = cases
+            .iter()
+            .map(|&(words, _)| words[0].to_owned())
+            .collect();
         covered.sort();
         covered.dedup();
         let mut every: Vec<String> = Command::value_variants()
@@ -1739,7 +1742,7 @@ use dx_plan::resolve::{
     AffectedSelection, AspectWidening, QueryRunner, RuleGraph, WidenedScope, collect_range,
     collect_working_tree, exclude, local_override_changes, resolve, resolve_affected,
 };
-use dx_process::capture;
+use dx_process_core::capture;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::io;
@@ -1911,7 +1914,6 @@ impl Write for InjectAffected<'_> {
             }
         }
     }
-
 }
 
 fn short_base(base: &str) -> String {

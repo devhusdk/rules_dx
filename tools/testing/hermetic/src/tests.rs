@@ -6,6 +6,7 @@ use std::env::consts::EXE_SUFFIX;
 use std::env::consts::OS;
 use std::fs;
 use std::fs::File;
+#[cfg(unix)]
 use std::fs::Permissions;
 use std::time::SystemTime;
 
@@ -182,12 +183,18 @@ fn manifest_rejects_escaping_files_and_empty_patterns() {
     empty["files"] = json!([]);
     empty["patterns"] = json!([]);
     let empty_err = parse_manifest(&empty.to_string(), Path::new("/")).unwrap_err();
-    assert!(empty_err.contains("no consumer target patterns"), "{empty_err}");
+    assert!(
+        empty_err.contains("no consumer target patterns"),
+        "{empty_err}"
+    );
     let mut negative = base.clone();
     negative["files"] = json!([]);
     negative["patterns"] = json!(["//...", "-//slow/..."]);
     let negative_err = parse_manifest(&negative.to_string(), Path::new("/")).unwrap_err();
-    assert!(negative_err.contains("-//slow/... is negative"), "{negative_err}");
+    assert!(
+        negative_err.contains("-//slow/... is negative"),
+        "{negative_err}"
+    );
     let mut no_language = base;
     no_language["files"] = json!([]);
     no_language["languages"] = json!([]);
@@ -197,7 +204,10 @@ fn manifest_rejects_escaping_files_and_empty_patterns() {
     unnamed["languages"] = json!(["cpp"]);
     unnamed["label"] = json!("");
     let unnamed_err = parse_manifest(&unnamed.to_string(), Path::new("/")).unwrap_err();
-    assert_eq!(unnamed_err, "manifest field label must be a non-empty string");
+    assert_eq!(
+        unnamed_err,
+        "manifest field label must be a non-empty string"
+    );
 }
 
 #[test]
@@ -726,7 +736,10 @@ fn materialize_reports_each_missing_input() {
     let mut missing = real.clone();
     missing.dx = dir.path().join("no-dx");
     let missing_err = materialize(&missing, &dir.path().join("a"), source, "cc").unwrap_err();
-    assert!(missing_err.starts_with("cannot run dx init: "), "{missing_err}");
+    assert!(
+        missing_err.starts_with("cannot run dx init: "),
+        "{missing_err}"
+    );
     let mut failing = real.clone();
     failing.dx = PathBuf::from("/usr/bin/false");
     let failing_err = materialize(&failing, &dir.path().join("b"), source, "cc").unwrap_err();
@@ -1151,15 +1164,15 @@ fn bazel_argv_pins_startup_and_build_flags_before_the_targets() {
     }
     let gc_size = format!(
         "--experimental_disk_cache_gc_max_size={}",
-        dx_process::DISK_CACHE_GC_MAX_SIZE
+        dx_process::rc::DISK_CACHE_GC_MAX_SIZE
     );
     let gc_age = format!(
         "--experimental_disk_cache_gc_max_age={}",
-        dx_process::DISK_CACHE_GC_MAX_AGE
+        dx_process::rc::DISK_CACHE_GC_MAX_AGE
     );
     let contents_age = format!(
         "--repo_contents_cache_gc_max_age={}",
-        dx_process::CONTENTS_CACHE_GC_MAX_AGE
+        dx_process::rc::CONTENTS_CACHE_GC_MAX_AGE
     );
     let position = |flag: &str| {
         argv.iter()
@@ -1352,15 +1365,27 @@ fn file_helpers_create_parents_and_name_the_failing_path() {
         0o755
     );
     let under_file_err = write(&target.join("x"), "").unwrap_err();
-    assert!(under_file_err.starts_with("cannot create "), "{under_file_err}");
+    assert!(
+        under_file_err.starts_with("cannot create "),
+        "{under_file_err}"
+    );
     let dir_err = write(&dir.path().join("a"), "").unwrap_err();
     assert!(dir_err.starts_with("cannot write "), "{dir_err}");
     let missing_src_err = copy(&dir.path().join("none"), &dir.path().join("f")).unwrap_err();
-    assert!(missing_src_err.starts_with("cannot copy "), "{missing_src_err}");
+    assert!(
+        missing_src_err.starts_with("cannot copy "),
+        "{missing_src_err}"
+    );
     let copy_under_file_err = copy(&target, &target.join("x")).unwrap_err();
-    assert!(copy_under_file_err.starts_with("cannot create "), "{copy_under_file_err}");
+    assert!(
+        copy_under_file_err.starts_with("cannot create "),
+        "{copy_under_file_err}"
+    );
     let root_write_err = write(Path::new("/"), "").unwrap_err();
-    assert!(root_write_err.starts_with("cannot write /: "), "{root_write_err}");
+    assert!(
+        root_write_err.starts_with("cannot write /: "),
+        "{root_write_err}"
+    );
     let root_copy_err = copy(&target, Path::new("/")).unwrap_err();
     assert!(root_copy_err.starts_with("cannot copy "), "{root_copy_err}");
     let mark_err = executable(&dir.path().join("none")).unwrap_err();
@@ -1573,7 +1598,10 @@ fn coverage_rejects_foreign_missing_or_unhit_sources() {
     assert!(check("SF:other/Lib.java\nDA:1,1\nend_of_record\n").contains("outside"));
     let unhit = "SF:app/lib/Lib.java\nDA:1,0\nend_of_record\n";
     let unhit_err = check_coverage(&coverage_sources(unhit).unwrap(), &manifest).unwrap_err();
-    assert!(unhit_err.contains("no hit lines in app/lib/Lib.java"), "{unhit_err}");
+    assert!(
+        unhit_err.contains("no hit lines in app/lib/Lib.java"),
+        "{unhit_err}"
+    );
     let other = "SF:app/lib/Other.java\nDA:1,1\nend_of_record\n";
     let other_err = check_coverage(&coverage_sources(other).unwrap(), &manifest).unwrap_err();
     assert!(other_err.contains("misses app/lib/Lib.java"), "{other_err}");
@@ -1685,11 +1713,17 @@ fn verify_requires_coverage_probes_and_owned_sources() {
         .unwrap()
         .push(json!({"path": "app/lib/gson.jar", "lines_found": 1u64, "lines_hit": 1u64}));
     let jar_err = verify_evidence(&jar, "abc123", &manifest).unwrap_err();
-    assert!(jar_err.contains("non-source file app/lib/gson.jar"), "{jar_err}");
+    assert!(
+        jar_err.contains("non-source file app/lib/gson.jar"),
+        "{jar_err}"
+    );
     let mut unrecorded = evidence;
     unrecorded["coverage"] = json!(null);
     let unrecorded_err = verify_evidence(&unrecorded, "abc123", &manifest).unwrap_err();
-    assert!(unrecorded_err.contains("no coverage sources"), "{unrecorded_err}");
+    assert!(
+        unrecorded_err.contains("no coverage sources"),
+        "{unrecorded_err}"
+    );
 }
 
 #[test]

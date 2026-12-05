@@ -28,10 +28,7 @@ pub(crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
     if json && let Err(exit) = emit_started(invocation, out) {
         return exit;
     }
-    let head = BazelHead {
-        startup: invocation.bazel_head().startup,
-        ..BazelHead::default()
-    };
+    let head = BazelHead::default().with_startup(invocation.bazel_head().startup);
     let outcome = if invocation.check {
         match root_lock::check(runner, workspace, &head) {
             Ok(Freshness::Current) => {
@@ -39,6 +36,7 @@ pub(crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
             }
             Ok(Freshness::Absent) => Outcome::Missing,
             Ok(Freshness::Stale { code }) => Outcome::Stale(code),
+            Ok(_) => Outcome::Failed(format!("{ROOT_LOCK} not checked: unknown freshness")),
             Err(error) => Outcome::Failed(format!("{ROOT_LOCK} not checked: {error}")),
         }
     } else {
@@ -50,6 +48,7 @@ pub(crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
                 Outcome::Done(CODE_LOCK_CURRENT, format!("{ROOT_LOCK} is current"))
             }
             Ok(RootLock::Absent) => Outcome::Missing,
+            Ok(_) => Outcome::Failed(format!("{ROOT_LOCK} not updated: unknown result")),
             Err(error) => Outcome::Failed(format!("{ROOT_LOCK} not updated: {error}")),
         }
     };

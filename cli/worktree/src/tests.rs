@@ -326,14 +326,18 @@ impl Host for FakeHost {
         }
         #[cfg(target_os = "linux")]
         if let Some(caller) = *self.scan_as.lock().expect("scan as") {
-            return super::host::scan_own_namespace(caller);
+            return scan_own_namespace(caller);
         }
         let occupied = self.occupied.lock().expect("occupied");
         Processes::known(
             occupied
                 .iter()
                 .map(|path| Seen::Paths(vec![resolved(path)]))
-                .chain(self.doubtful.load(Ordering::SeqCst).then_some(Seen::Unknown))
+                .chain(
+                    self.doubtful
+                        .load(Ordering::SeqCst)
+                        .then_some(Seen::Unknown),
+                )
                 .collect(),
         )
     }
@@ -7467,7 +7471,7 @@ fn a_process_holding_a_file_open_in_a_slot_is_found() {
     let slot = tempfile::tempdir().expect("slot");
     let elsewhere = tempfile::tempdir().expect("elsewhere");
     #[cfg(target_os = "linux")]
-    let scan = || super::host::scan_own_namespace(std::process::id());
+    let scan = || scan_own_namespace(std::process::id());
     #[cfg(target_os = "macos")]
     let scan = || super::host::SystemHost.processes();
     assert_ne!(scan().inside(slot.path()), Some(true));
@@ -7484,6 +7488,16 @@ fn a_process_holding_a_file_open_in_a_slot_is_found() {
     let _unused = child.wait().expect("wait");
     assert_eq!(found, Some(true));
     assert_ne!(scan().inside(slot.path()), Some(true));
+}
+
+/// Scans `/proc` trusting the namespace this test process runs in, so a sandboxed test sees its own children.
+#[cfg(target_os = "linux")]
+pub(crate) fn scan_own_namespace(caller: u32) -> Processes {
+    let proc_root = Path::new("/proc");
+    match fs::read_link(proc_root.join("self").join("ns").join("pid")) {
+        Ok(namespace) => super::host::linux_scan(proc_root, caller, namespace.as_os_str()),
+        Err(_) => Processes::unknown(),
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -7580,7 +7594,10 @@ fn prune_and_surplus_deletion_count_the_callers_shell_as_live() {
     host.max_slots.store(1, Ordering::SeqCst);
     let again = ops::add(&pool, &host, &me, &existing("feature/b")).expect("b");
     assert_eq!(again.path, other);
-    assert!(idle.exists(), "the slot the caller's shell sits in is not deleted");
+    assert!(
+        idle.exists(),
+        "the slot the caller's shell sits in is not deleted"
+    );
     assert!(pool.record(pool.slot_of(&idle).expect("slot")).is_some());
 }
 
@@ -7753,10 +7770,7 @@ fn prune_never_deletes_the_base_of_a_slot_an_add_leases_at_the_same_time() {
         });
         let adder =
             scope.spawn(|| ops::add(&pool, &host, &me, &existing("feature/a")).expect("lease"));
-        (
-            pruner.join().expect("pruner"),
-            adder.join().expect("adder"),
-        )
+        (pruner.join().expect("pruner"), adder.join().expect("adder"))
     });
     assert_eq!(leased.slot, added.slot);
     assert!(slot_held(&pool, &added.path));

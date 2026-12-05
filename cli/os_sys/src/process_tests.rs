@@ -99,6 +99,10 @@ fn a_process_acts_for_a_user_by_its_effective_or_real_id() {
         (0, None, false),
     ];
     for (effective, real, want) in cases {
-        assert_eq!(acts_for(effective, real, 1000), want, "{effective} {real:?}");
+        assert_eq!(
+            acts_for(effective, real, 1000),
+            want,
+            "{effective} {real:?}"
+        );
     }
 }

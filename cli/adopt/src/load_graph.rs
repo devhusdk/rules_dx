@@ -153,6 +153,7 @@ pub struct ModuleInputs {
 }
 
 struct ModuleRoots {
+    deps: BTreeSet<String>,
     extensions: Vec<ExtensionRoot>,
     inputs: ModuleInputs,
     names: Vec<String>,
@@ -966,7 +967,7 @@ fn toolchain_build_roots(
     for (pattern, package) in patterns {
         found.extend(pattern_builds(pattern, package, &roots.names, builds));
     }
-    let implementation = implementation_roots(graph, &found)?;
+    let implementation = implementation_roots(graph, &found, &roots.deps)?;
     found.extend(implementation);
     Ok(found)
 }
@@ -992,6 +993,7 @@ fn input_repos_of<'a>(
 fn implementation_roots(
     graph: &mut LoadGraph<'_>,
     toolchain_builds: &[String],
+    deps: &BTreeSet<String>,
 ) -> Result<Vec<String>, DxError> {
     let mut roots = Vec::new();
     let mut repos: BTreeSet<String> = BTreeSet::new();
@@ -1014,7 +1016,7 @@ fn implementation_roots(
                         roots.push(build);
                     }
                 }
-            } else if let Some(repo) = repo_of(label) {
+            } else if let Some(repo) = repo_of(label).filter(|repo| !deps.contains(*repo)) {
                 let _inserted = repos.insert(repo.to_owned());
             }
         }
@@ -1268,6 +1270,7 @@ pub fn module_inputs(workspace: &Path) -> Result<ModuleInputs, DxError> {
 
 fn module_roots(workspace: &Path) -> Result<ModuleRoots, DxError> {
     let mut roots = ModuleRoots {
+        deps: BTreeSet::new(),
         extensions: Vec::new(),
         inputs: ModuleInputs {
             complete: true,
@@ -1297,6 +1300,7 @@ fn module_roots(workspace: &Path) -> Result<ModuleRoots, DxError> {
             roots.names = own_names(&file);
         }
         scan_inputs(&file, &package, &roots.names, &mut roots.inputs);
+        roots.deps.extend(dep_repos(&file));
         roots.referenced.extend(
             repo_literals(&source, &roots.names)
                 .map_err(|error| DxError::failure(format!("{rel}: {error}")))?,
@@ -1426,6 +1430,12 @@ fn no_pattern(rel: &str, call: &Call) -> DxError {
         "{rel}: {} at line {} has no literal target pattern",
         call.name, call.line
     ))
+}
+
+fn dep_repos(file: &ModuleFile) -> impl Iterator<Item = String> + '_ {
+    file.calls_named("bazel_dep")
+        .filter_map(|call| call.str("repo_name").or_else(|| call.str("name")))
+        .map(str::to_owned)
 }
 
 fn own_names(file: &ModuleFile) -> Vec<String> {
@@ -2990,6 +3000,60 @@ override_repo(other, tool = \"overridden\")\n";
                 global("impl/b.bzl", "toolchain input"),
                 packages("m/other.bzl", &["//m/user:all"]),
                 global("m/tool.bzl", "toolchain input"),
+            ]
+        );
+    }
+
+    #[test]
+    fn bazel_dep_toolchain_repo_named_by_data_is_not_a_toolchain_input() {
+        let scratch = dx_test_scratch::scratch("dx-load-toolchain-dep-").unwrap();
+        let root = scratch.path();
+        write(
+            root,
+            "MODULE.bazel",
+            "module(name = \"demo\")\nbazel_dep(name = \"protobuf\", version = \"1\")\nbazel_dep(name = \"other_dep\", version = \"1\", repo_name = \"renamed\")\nregister_toolchains(\"//tc:all\")\n",
+        )
+        .unwrap();
+        write(
+            root,
+            "tc/BUILD.bazel",
+            "toolchain(\n    name = \"p\",\n    toolchain = \"@protobuf//:p\",\n)\ntoolchain(\n    name = \"r\",\n    toolchain = \"@renamed//:r\",\n)\ntoolchain(\n    name = \"h\",\n    toolchain = \"@hub//:h\",\n)\n",
+        )
+        .unwrap();
+        write(
+            root,
+            "data/members.bzl",
+            "MEMBERS = {\n    \"protobuf\": {\"bzl\": \"@demo//q:aspect.bzl\"},\n    \"renamed\": {\"bzl\": \"//q:other.bzl\"},\n}\n",
+        )
+        .unwrap();
+        write(
+            root,
+            "data/BUILD.bazel",
+            "load(\":members.bzl\", \"MEMBERS\")\n",
+        )
+        .unwrap();
+        write(root, "q/aspect.bzl", "A = 1\n").unwrap();
+        write(root, "q/other.bzl", "O = 1\n").unwrap();
+        write(
+            root,
+            "q/user/BUILD.bazel",
+            "load(\"//q:aspect.bzl\", \"A\")\nload(\"//q:other.bzl\", \"O\")\n",
+        )
+        .unwrap();
+        write(
+            root,
+            "m/repos.bzl",
+            "HUB = \"hub\"\nTEXT = str(Label(\":tool.bzl\"))\n",
+        )
+        .unwrap();
+        write(root, "m/tool.bzl", "T = 1\n").unwrap();
+        write(root, "m/BUILD.bazel", "load(\":repos.bzl\", \"HUB\")\n").unwrap();
+        assert_eq!(
+            impact(root, &["m/tool.bzl", "q/aspect.bzl", "q/other.bzl"], &[]),
+            [
+                global("m/tool.bzl", "toolchain input"),
+                packages("q/aspect.bzl", &["//q/user:all"]),
+                packages("q/other.bzl", &["//q/user:all"]),
             ]
         );
     }

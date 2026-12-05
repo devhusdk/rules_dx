@@ -45,7 +45,7 @@ def _yamlfmt_hook(_target, _ctx, resolved, _capability, _what, shared):
             narrowed = dict(stage)
             narrowed["sources"] = sources
             kept.append(narrowed)
-    return real_context(resolved = kept)
+    return real_context(resolved = kept, options = {"args": ["document_start"]})
 
 HOOK_ORDER = ["yamlfmt"]
 

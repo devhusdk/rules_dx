@@ -281,57 +281,100 @@ fn parse_reports_the_captured_check() {
     assert_eq!(result.replacements.len(), 1);
 }
 
+fn bind_config(root: &Path, request: &Path, tool_id: &str) {
+    let bound = root.join("bound.cfg");
+    fs::write(&bound, "").unwrap();
+    edited(request, |doc| {
+        let entry = &mut doc["tools"][tool_id];
+        entry["config"] = json!("cfg/bound.cfg");
+        entry["files"] = json!([{"mirror_rel": "cfg/bound.cfg", "exec": bound.to_str().unwrap()}]);
+    });
+}
+
 #[test]
 fn single_spawn_tools_plan_and_parse_a_clean_check() {
     let cases = [
-        (
-            Tool {
-                class: "jsonnet",
-                file: "a.jsonnet",
-                id: "jsonnetfmt",
-            },
-            "format",
-        ),
-        (
-            Tool {
-                class: "jsonnet",
-                file: "a.jsonnet",
-                id: "jsonnet_lint",
-            },
-            "lint",
-        ),
-        (
-            Tool {
-                class: "typst",
-                file: "a.typ",
-                id: "typstyle",
-            },
-            "format",
-        ),
-        (
-            Tool {
-                class: "xml",
-                file: "a.xml",
-                id: "xml_check",
-            },
-            "lint",
-        ),
+        ("jsonnet", "a.jsonnet", "jsonnetfmt", "format", false),
+        ("jsonnet", "a.jsonnet", "jsonnet_lint", "lint", false),
+        ("typst", "a.typ", "typstyle", "format", false),
+        ("xml", "a.xml", "xml_check", "lint", false),
+        ("nix", "a.nix", "nixfmt", "format", false),
+        ("cpp", "a.cc", "clang_format", "format", false),
+        ("shell", "a.sh", "shfmt", "format", false),
+        ("lua", "a.lua", "stylua", "format", false),
+        ("yaml", "a.yaml", "yamlfmt", "format", false),
+        ("yaml", ".github/workflows/ci.yml", "zizmor", "lint", false),
+        ("d", "a.d", "dscanner", "lint", true),
+        ("cmake", "CMakeLists.txt", "gersemi", "format", true),
+        ("haskell", "A.hs", "hlint", "lint", true),
+        ("markdown", "a.md", "vale", "lint", true),
     ];
-    for (tool, capability) in cases {
-        let fixture = tool_fixture(&tool, capability, "{}\n");
+    for (class, file, id, capability, config) in cases {
+        let tool = Tool { class, file, id };
+        let (dir, root, request) = tool_request(&tool, capability, "{}\n");
+        if config {
+            bind_config(&root, &request, id);
+        }
+        let (plan_path, _) = planned_from(&root, &request);
+        let fixture = Fixture {
+            _dir: dir,
+            plan: plan_path,
+            request,
+            root,
+        };
         let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
-        assert_eq!(planned.stages.len(), 1, "{}", tool.id);
-        assert_eq!(planned.stages[0].tool, tool.id);
-        let mut clean = capture(vec![run(
-            tool_staged_args(&fixture, &tool),
-            0i32,
-            Vec::new(),
-        )]);
+        assert_eq!(planned.stages.len(), 1, "{id}");
+        assert_eq!(planned.stages[0].tool, id);
+        let mut ran = run(tool_staged_args(&fixture, &tool), 0i32, Vec::new());
+        match id {
+            "zizmor" | "hlint" => ran.stdout = b"[]".to_vec(),
+            "vale" => ran.stdout = b"{}".to_vec(),
+            _ => {}
+        }
+        let mut clean = capture(vec![ran]);
         clean.convergence = Convergence::Stable;
         clean.rounds = 1;
         let result = parsed(&fixture, &clean).unwrap();
-        assert_eq!(result.initial_diagnostics, Vec::new(), "{}", tool.id);
-        assert_eq!(result.replacements, Vec::new(), "{}", tool.id);
+        assert_eq!(result.initial_diagnostics, Vec::new(), "{id}");
+        assert_eq!(result.replacements, Vec::new(), "{id}");
+    }
+}
+
+#[test]
+fn config_tools_without_a_bound_config_have_no_plan() {
+    for (class, file, id, capability) in [
+        ("d", "a.d", "dscanner", "lint"),
+        ("cmake", "CMakeLists.txt", "gersemi", "format"),
+        ("haskell", "A.hs", "hlint", "lint"),
+        ("markdown", "a.md", "vale", "lint"),
+    ] {
+        let (_dir, root, request) = tool_request(&Tool { class, file, id }, capability, "x\n");
+        let output = root.join("plan.json");
+        let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
+        assert!(!error.to_string().is_empty(), "{id}");
+        assert!(!output.exists(), "{id}");
+    }
+}
+
+#[test]
+fn each_file_tools_spawn_once_per_file() {
+    for (class, file, id, capability) in [
+        ("latex", "a.tex", "chktex", "lint"),
+        ("haskell", "A.hs", "ormolu", "format"),
+    ] {
+        let tool = Tool { class, file, id };
+        let fixture = batched_fixture(&tool, capability, &[(file, "x\n"), ("b/B.hs", "y\n")]);
+        let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
+        assert_eq!(planned.stages[0].check_budget, Some(0), "{id}");
+        let runs: Vec<Run> = [file, "b/B.hs"]
+            .iter()
+            .map(|rel| run(batch_args(&fixture, &[rel]), 0i32, Vec::new()))
+            .collect();
+        let mut clean = capture(runs);
+        clean.convergence = Convergence::Stable;
+        clean.rounds = 1;
+        let result = parsed(&fixture, &clean).unwrap();
+        assert_eq!(result.initial_diagnostics, Vec::new(), "{id}");
     }
 }
 
@@ -805,4 +848,126 @@ fn notebook_outputs_plans_an_outputs_only_fix_and_parses_a_clean_check() {
         parsed(&fixture, &clean).unwrap().initial_diagnostics,
         Vec::new()
     );
+}
+
+const FULL_RUNNER_ONLY: &[&str] = &[
+    "ansible_lint",
+    "avro_tools",
+    "bicep",
+    "biome",
+    "buf",
+    "capnp",
+    "cfn_lint",
+    "checkmake",
+    "clang_syntax",
+    "clang_tidy",
+    "cmakelint",
+    "container_structure_test",
+    "credo",
+    "csc",
+    "csharpier",
+    "cue",
+    "dart",
+    "detekt",
+    "dialyzer",
+    "djlint",
+    "docstrfmt",
+    "elixirc",
+    "elvis",
+    "erlc",
+    "erlfmt",
+    "errcheck",
+    "eslint",
+    "fantomas",
+    "flang",
+    "flatc",
+    "fortitude",
+    "fsc",
+    "fsharplint",
+    "ghc",
+    "gofumpt",
+    "google_java_format",
+    "gotype",
+    "govet",
+    "gplint",
+    "graphql_eslint",
+    "hadolint",
+    "helm",
+    "javac",
+    "jet",
+    "julia_format",
+    "julialint",
+    "kotlinc",
+    "ktfmt",
+    "kubeconform",
+    "latexindent",
+    "ldc",
+    "luals",
+    "markdown_check",
+    "mbake",
+    "mix_format",
+    "modfmt",
+    "nvcc_syntax",
+    "ocaml",
+    "opa",
+    "perlcritic",
+    "perltidy",
+    "phpcs",
+    "phpstan",
+    "pkl",
+    "pkl_lsp",
+    "pmd",
+    "prettier",
+    "psscriptanalyzer",
+    "qmlformat",
+    "qmllint",
+    "redocly",
+    "regal",
+    "remark",
+    "roslyn",
+    "rubocop",
+    "rustc",
+    "scalac",
+    "scalafix",
+    "scalafmt",
+    "shellcheck",
+    "sorbet",
+    "spotbugs",
+    "sqlfluff",
+    "staticcheck",
+    "stylelint",
+    "swift_format",
+    "swift_lint",
+    "swiftc",
+    "terraform",
+    "tflint",
+    "thrift",
+    "tinymist",
+    "tombi",
+    "topiary",
+    "trivy_config",
+    "trivy_image_config",
+    "tsc",
+    "ty",
+    "weeder",
+    "yamllint",
+    "zanuda",
+    "zig",
+    "zig_ast_check",
+    "zig_fmt",
+];
+
+#[test]
+fn every_tool_is_split_or_listed_as_full_runner_only() {
+    let split: Vec<&str> = crate::real::split_tool_ids().collect();
+    for &id in crate::real::REAL_TOOLS {
+        assert!(
+            split.contains(&id) || FULL_RUNNER_ONLY.contains(&id),
+            "{id} is on neither the split path nor the full-runner list"
+        );
+    }
+    for id in FULL_RUNNER_ONLY {
+        assert!(!split.contains(id), "{id} is split; drop it from the list");
+        assert!(crate::real::REAL_TOOLS.contains(id), "{id} is not a tool");
+    }
 }

@@ -6,6 +6,7 @@ load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_me
 TOOLS = {
     "dscanner": {
         "attr": attr.label(default = "//config:tool_dscanner", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "d",

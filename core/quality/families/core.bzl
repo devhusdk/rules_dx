@@ -73,12 +73,14 @@ TOOLS = {
     },
     "vale": {
         "attr": attr.label(default = "//config:tool_vale", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "vale",
     },
     "zizmor": {
         "attr": attr.label(default = "//config:tool_zizmor", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "core",

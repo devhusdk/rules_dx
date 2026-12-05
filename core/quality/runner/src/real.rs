@@ -877,6 +877,8 @@ mod weeder;
 pub(crate) use pipeline::{run_real_pipeline, run_real_pipeline_with_siblings};
 pub(crate) use pipeline::{run_real_pipeline_with_resolve, run_replayed_pipeline};
 pub(crate) use split::split_stage;
+#[cfg(test)]
+pub(crate) use split::split_tool_ids;
 
 #[path = "real_fix.rs"]
 mod real_fix;

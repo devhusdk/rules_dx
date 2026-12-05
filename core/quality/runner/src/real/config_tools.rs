@@ -240,11 +240,9 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool_id = call.tool_id;
             let tool = call.tool;
             let scratch = &call.staged.scratch;
-            let config = call.config;
             let (refs, names) = super::single_run::paths(call);
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            let invocation =
-                commands::yamlfmt_check(&tool.binary, &refs, config, yamlfmt_document_start(tool));
+            let invocation = yamlfmt_check_invocation(tool, &refs, call.config);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             parsed(tool_id, parse_yamlfmt(&out.stderr, out.code, &strs))
         },
@@ -547,8 +545,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let scratch = &call.staged.scratch;
             let (refs, names) = super::single_run::paths(call);
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            let persona = config_lines(tool_id, call.config, ZIZMOR_DEFAULT_PERSONA)?.remove(0);
-            let invocation = commands::zizmor_check(&tool.binary, &refs, &persona);
+            let invocation = zizmor_check_invocation(tool, &refs, call.config)?;
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             parsed(
                 tool_id,
@@ -767,6 +764,26 @@ fn module_source_finding(
             related: Vec::new(),
         },
     }
+}
+
+pub(super) fn yamlfmt_check_invocation(
+    tool: &RealTool,
+    refs: &[&Path],
+    config: Option<&Path>,
+) -> commands::Invocation {
+    commands::yamlfmt_check(&tool.binary, refs, config, yamlfmt_document_start(tool))
+}
+
+pub(super) fn zizmor_check_invocation(
+    tool: &RealTool,
+    refs: &[&Path],
+    config: Option<&Path>,
+) -> Result<commands::Invocation, RunnerError> {
+    let persona = config_lines("zizmor", config, ZIZMOR_DEFAULT_PERSONA)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| execution("zizmor", "zizmor config names no persona".to_owned()))?;
+    Ok(commands::zizmor_check(&tool.binary, refs, &persona))
 }
 
 const TRIVY_DEFAULT_SEVERITIES: &str = include_str!("../../../configs/trivy_config/config.txt");

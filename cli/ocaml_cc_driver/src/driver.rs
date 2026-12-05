@@ -1,3 +1,4 @@
+use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 use std::process::Command;
@@ -63,7 +64,7 @@ pub fn plan(
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
             if arg == "--debug-prefix-map" {
-                args.next();
+                let _unused1 = args.next();
             } else {
                 planned.push(arg);
             }
@@ -79,7 +80,7 @@ pub fn plan(
 
 pub fn run(program: &OsStr, args: Vec<OsString>) -> Result<i32, String> {
     let tool = tool_of(&program.to_string_lossy())?;
-    let planned = plan(tool, &|name| std::env::var(name).ok(), args)?;
+    let planned = plan(tool, &|name| env::var(name).ok(), args)?;
     let status = Command::new(&planned.program)
         .args(&planned.args)
         .status()

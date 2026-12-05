@@ -5,13 +5,23 @@
 
 use crate::STOP_SIGNALS;
 use crate::errno::ErrnoGuard;
+use crate::signals;
 use crate::signals::{Blocked, set_of};
+use core::mem;
+use core::ptr;
+use core::sync::atomic::{AtomicI32, Ordering};
+use core::time::Duration;
+use rustix::process;
+use rustix::process::Resource;
 use std::io;
-use std::os::fd::{AsRawFd, OwnedFd};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::os::fd::{AsRawFd as _, OwnedFd};
+use std::thread;
 
+/// The `JOB_STOPS` constant.
 pub const JOB_STOPS: [i32; 3] = [libc::SIGTSTP, libc::SIGTTIN, libc::SIGTTOU];
+/// The `SETTLE` constant.
 pub const SETTLE: i32 = libc::SIGUSR1;
+/// The `SETTLED` constant.
 pub const SETTLED: u8 = 0;
 const WATCHED: [i32; 4] = [STOP_SIGNALS[0], STOP_SIGNALS[1], STOP_SIGNALS[2], SETTLE];
 const MAX_CLOSE: i32 = 65536;
@@ -20,8 +30,13 @@ static WATCHER_PARENT: AtomicI32 = AtomicI32::new(0);
 static WATCHER_REPORT: AtomicI32 = AtomicI32::new(-1);
 
 // LCOV_EXCL_START - reason: needs a controlling terminal in the foreground, issue: 8104
+/// The `spawn_watcher` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn spawn_watcher(report: OwnedFd) -> io::Result<i32> {
-    let parent = rustix::process::getpid().as_raw_nonzero().get();
+    let parent = process::getpid().as_raw_nonzero().get();
     WATCHER_PARENT.store(parent, Ordering::SeqCst);
     WATCHER_REPORT.store(report.as_raw_fd(), Ordering::SeqCst);
     let forked = {
@@ -71,7 +86,7 @@ extern "C" fn report_signal(signo: libc::c_int, info: *mut libc::siginfo_t, _: *
 
 extern "C" fn report_settled(_: libc::c_int, _: *mut libc::siginfo_t, _: *mut libc::c_void) {
     let _errno = ErrnoGuard::save();
-    for signo in crate::signals::pending(&STOP_SIGNALS) {
+    for signo in signals::pending(&STOP_SIGNALS) {
         report(signo);
     }
     report(libc::c_int::from(SETTLED));
@@ -80,7 +95,7 @@ extern "C" fn report_settled(_: libc::c_int, _: *mut libc::siginfo_t, _: *mut li
 fn report(signo: libc::c_int) {
     let byte = u8::try_from(signo).unwrap_or(SETTLED);
     // SAFETY: byte is a valid one-byte buffer; a closed or invalid descriptor only fails the write.
-    unsafe {
+    let _unused1 = unsafe {
         libc::write(
             WATCHER_REPORT.load(Ordering::Relaxed),
             std::ptr::addr_of!(byte).cast(),
@@ -112,13 +127,13 @@ fn close_others(keep: i32) {
             return;
         }
     }
-    let top = rustix::process::getrlimit(rustix::process::Resource::Nofile)
+    let top = process::getrlimit(Resource::Nofile)
         .current
         .and_then(|current| i32::try_from(current).ok())
         .map_or(MAX_CLOSE, |current| current.min(MAX_CLOSE));
     for fd in (3..top).filter(|&fd| fd != keep) {
         // SAFETY: the forked watcher uses no descriptor other than the kept report pipe.
-        unsafe { libc::close(fd) };
+        let _unused2 = unsafe { libc::close(fd) };
     }
 }
 
@@ -128,23 +143,23 @@ fn quit() -> ! {
 }
 
 fn watch(parent: i32, report: i32) -> ! {
-    match rustix::process::setpgid(None, None) {
+    match process::setpgid(None, None) {
         Ok(()) | Err(_) => {}
     }
     close_others(report);
     #[cfg(any(target_os = "linux", target_os = "android"))]
     drop(crate::process::die_with_parent(libc::SIGKILL));
-    if rustix::process::getppid().map(|pid| pid.as_raw_nonzero().get()) != Some(parent) {
+    if process::getppid().map(|pid| pid.as_raw_nonzero().get()) != Some(parent) {
         quit();
     }
     for signo in JOB_STOPS {
         // SAFETY: SIG_IGN installs no handler code.
-        unsafe { libc::signal(signo, libc::SIG_IGN) };
+        let _unused3 = unsafe { libc::signal(signo, libc::SIG_IGN) };
     }
     let unblock = set_of(&WATCHED);
     for signo in WATCHED {
         // SAFETY: sigaction is plain C data for which all-zero is valid.
-        let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+        let mut action: libc::sigaction = unsafe { mem::zeroed() };
         action.sa_sigaction = if signo == SETTLE {
             report_settled as *const () as libc::sighandler_t
         } else {
@@ -153,15 +168,16 @@ fn watch(parent: i32, report: i32) -> ! {
         action.sa_flags = libc::SA_SIGINFO | libc::SA_RESTART;
         action.sa_mask = unblock;
         // SAFETY: action names an SA_SIGINFO handler that only calls async-signal-safe functions.
-        unsafe { libc::sigaction(signo, &raw const action, std::ptr::null_mut()) };
+        let _unused4 = unsafe { libc::sigaction(signo, &raw const action, ptr::null_mut()) };
     }
     // SAFETY: unblock is a valid, initialized sigset_t and a null old-set pointer is permitted.
-    unsafe { libc::pthread_sigmask(libc::SIG_UNBLOCK, &raw const unblock, std::ptr::null_mut()) };
+    let _unused5 =
+        unsafe { libc::pthread_sigmask(libc::SIG_UNBLOCK, &raw const unblock, ptr::null_mut()) };
     loop {
-        if rustix::process::getppid().map(|pid| pid.as_raw_nonzero().get()) != Some(parent) {
+        if process::getppid().map(|pid| pid.as_raw_nonzero().get()) != Some(parent) {
             quit();
         }
-        std::thread::sleep(std::time::Duration::from_secs(1));
+        thread::sleep(Duration::from_secs(1));
     }
 }
 // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104

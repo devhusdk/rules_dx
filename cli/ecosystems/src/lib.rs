@@ -1,23 +1,140 @@
+//! Ecosystems.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
+use core::iter;
+use serde::Deserialize;
 use std::sync::OnceLock;
 
-use serde::Deserialize;
+const LANGUAGES: &str = include_str!("../languages.json");
 
+/// Supported ecosystems.
 pub const SUPPORTED_ECOSYSTEMS: &str = "uv, npm, bazel, ruby, powershell, cargo, maven, nuget, go, cpan, pub, julia, hex, composer, opam, swiftpm, cabal, dub, fpm, zig, luarocks, ansible, bicep";
 
 const TABLE: &str = include_str!("../ecosystems.json");
-const LANGUAGES: &str = include_str!("../languages.json");
+
+/// Ecosystem.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Ecosystem {
+    /// Uv.
+    Uv,
+    /// Npm.
+    Npm,
+    /// Bazel.
+    Bazel,
+    /// Ruby.
+    Ruby,
+    /// Power shell.
+    PowerShell,
+    /// Cargo.
+    Cargo,
+    /// Maven.
+    Maven,
+    /// Nuget.
+    Nuget,
+    /// Go.
+    Go,
+    /// Cpan.
+    Cpan,
+    /// Pub.
+    Pub,
+    /// Julia.
+    Julia,
+    /// Hex.
+    Hex,
+    /// Composer.
+    Composer,
+    /// Dub.
+    Dub,
+    /// Fpm.
+    Fpm,
+    /// Zig.
+    Zig,
+    /// Lua rocks.
+    LuaRocks,
+    /// Opam.
+    Opam,
+    /// Swift pm.
+    SwiftPm,
+    /// Cabal.
+    Cabal,
+    /// Ansible.
+    Ansible,
+    /// Bicep.
+    Bicep,
+}
+
+/// Language.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    /// Ansible.
+    Ansible,
+    /// Cc.
+    Cc,
+    /// Csharp.
+    Csharp,
+    /// D.
+    D,
+    /// Dart.
+    Dart,
+    /// Elixir.
+    Elixir,
+    /// Erlang.
+    Erlang,
+    /// Fortran.
+    Fortran,
+    /// Fsharp.
+    Fsharp,
+    /// Go.
+    Go,
+    /// Haskell.
+    Haskell,
+    /// Java.
+    Java,
+    /// Js.
+    Js,
+    /// Julia.
+    Julia,
+    /// Kotlin.
+    Kotlin,
+    /// Lua.
+    Lua,
+    /// Ocaml.
+    Ocaml,
+    /// Perl.
+    Perl,
+    /// Php.
+    Php,
+    /// Powershell.
+    Powershell,
+    /// Python.
+    Python,
+    /// Ruby.
+    Ruby,
+    /// Rust.
+    Rust,
+    /// Scala.
+    Scala,
+    /// Swift.
+    Swift,
+    /// Ts.
+    Ts,
+    /// Zig.
+    Zig,
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LanguageRow {
-    name: String,
     depcheck: String,
-    semver: bool,
     ecosystems: Vec<Ecosystem>,
     #[serde(skip)]
     id: Option<Language>,
+    name: String,
+    semver: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -26,104 +143,99 @@ struct LanguageTable {
     languages: Vec<LanguageRow>,
 }
 
-fn parse_language_rows(text: &str) -> Result<Vec<LanguageRow>, serde_json::Error> {
-    let mut rows = serde_json::from_str::<LanguageTable>(text)?.languages;
-    for row in &mut rows {
-        let name = serde_json::Value::String(row.depcheck.clone());
-        row.id = Some(serde_json::from_value(name)?);
-    }
-    Ok(rows)
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Row {
+    advisory_family: Option<String>,
+    alt_manifests: Vec<String>,
+    audit: bool,
+    check: bool,
+    check_backend: String,
+    graph_only: bool,
+    #[serde(skip)]
+    id: Option<Ecosystem>,
+    license_audit: bool,
+    lock_required: bool,
+    lockfiles: Option<Vec<String>>,
+    #[serde(skip)]
+    locks: Vec<String>,
+    #[serde(default)]
+    manifest: String,
+    name: String,
+    osv_source: Option<String>,
+    plan_backend: String,
+    shared_manifest: bool,
+    update: bool,
+    uses_repository: bool,
 }
 
-fn language_rows() -> &'static [LanguageRow] {
-    static LANGUAGES_TABLE: OnceLock<Vec<LanguageRow>> = OnceLock::new();
-    LANGUAGES_TABLE.get_or_init(|| parse_language_rows(LANGUAGES).unwrap_or_default())
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Language {
-    Rust,
-    Python,
-    Js,
-    Ts,
-    Go,
-    Java,
-    Kotlin,
-    Scala,
-    Csharp,
-    Fsharp,
-    Cc,
-    Ruby,
-    Perl,
-    Zig,
-    Julia,
-    Dart,
-    Php,
-    Elixir,
-    Erlang,
-    Fortran,
-    D,
-    Haskell,
-    Swift,
-    Powershell,
-    Lua,
-    Ocaml,
-    Ansible,
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Table {
+    ecosystems: Vec<Row>,
 }
 
 impl Language {
-    pub const ALL: [Language; 27] = [
-        Language::Rust,
-        Language::Python,
-        Language::Js,
-        Language::Ts,
-        Language::Go,
-        Language::Java,
-        Language::Kotlin,
-        Language::Scala,
-        Language::Csharp,
-        Language::Fsharp,
-        Language::Cc,
-        Language::Ruby,
-        Language::Perl,
-        Language::Zig,
-        Language::Julia,
-        Language::Dart,
-        Language::Php,
-        Language::Elixir,
-        Language::Erlang,
-        Language::Fortran,
-        Language::D,
-        Language::Haskell,
-        Language::Swift,
-        Language::Powershell,
-        Language::Lua,
-        Language::Ocaml,
-        Language::Ansible,
+    /// All.
+    pub const ALL: [Self; 27] = [
+        Self::Rust,
+        Self::Python,
+        Self::Js,
+        Self::Ts,
+        Self::Go,
+        Self::Java,
+        Self::Kotlin,
+        Self::Scala,
+        Self::Csharp,
+        Self::Fsharp,
+        Self::Cc,
+        Self::Ruby,
+        Self::Perl,
+        Self::Zig,
+        Self::Julia,
+        Self::Dart,
+        Self::Php,
+        Self::Elixir,
+        Self::Erlang,
+        Self::Fortran,
+        Self::D,
+        Self::Haskell,
+        Self::Swift,
+        Self::Powershell,
+        Self::Lua,
+        Self::Ocaml,
+        Self::Ansible,
     ];
 
     fn row(self) -> Option<&'static LanguageRow> {
         language_rows().iter().find(|row| row.id == Some(self))
     }
 
+    /// Name.
     #[must_use]
+    #[inline]
     pub fn name(self) -> &'static str {
         self.row().map_or("", |row| row.depcheck.as_str())
     }
 
+    /// Parse.
     #[must_use]
-    pub fn parse(text: &str) -> Option<Language> {
+    #[inline]
+    pub fn parse(text: &str) -> Option<Self> {
         language_rows().iter().find(|row| row.depcheck == text)?.id
     }
 
+    /// Directory.
     #[must_use]
+    #[inline]
     pub fn directory(self) -> &'static str {
         self.row().map_or("", |row| row.name.as_str())
     }
 
+    /// Of ecosystem.
     #[must_use]
-    pub fn of_ecosystem(ecosystem: Ecosystem, prefer: Option<Language>) -> Option<Language> {
+    #[inline]
+    pub fn of_ecosystem(ecosystem: Ecosystem, prefer: Option<Self>) -> Option<Self> {
         let reads = |row: &&LanguageRow| row.ecosystems.contains(&ecosystem);
         let rows = language_rows();
         prefer
@@ -136,47 +248,254 @@ impl Language {
             .id
     }
 
+    /// Ecosystems.
     #[must_use]
+    #[inline]
     pub fn ecosystems(self) -> &'static [Ecosystem] {
         self.row().map_or(&[], |row| row.ecosystems.as_slice())
     }
 
+    /// Uses semver grammar.
     #[must_use]
+    #[inline]
     pub fn uses_semver_grammar(self) -> bool {
         self.row().is_some_and(|row| row.semver)
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Row {
-    name: String,
-    #[serde(default)]
-    manifest: String,
-    alt_manifests: Vec<String>,
-    shared_manifest: bool,
-    plan_backend: String,
-    check_backend: String,
-    graph_only: bool,
-    check: bool,
-    update: bool,
-    audit: bool,
-    advisory_family: Option<String>,
-    uses_repository: bool,
-    lockfiles: Option<Vec<String>>,
-    osv_source: Option<String>,
-    license_audit: bool,
-    lock_required: bool,
-    #[serde(skip)]
-    locks: Vec<String>,
-    #[serde(skip)]
-    id: Option<Ecosystem>,
+impl Ecosystem {
+    /// All.
+    pub const ALL: [Self; 23] = [
+        Self::Uv,
+        Self::Npm,
+        Self::Bazel,
+        Self::Ruby,
+        Self::PowerShell,
+        Self::Cargo,
+        Self::Maven,
+        Self::Nuget,
+        Self::Go,
+        Self::Cpan,
+        Self::Pub,
+        Self::Julia,
+        Self::Hex,
+        Self::Composer,
+        Self::Dub,
+        Self::Fpm,
+        Self::Zig,
+        Self::LuaRocks,
+        Self::Opam,
+        Self::SwiftPm,
+        Self::Cabal,
+        Self::Ansible,
+        Self::Bicep,
+    ];
+
+    /// Name.
+    #[must_use]
+    #[inline]
+    pub fn name(self) -> &'static str {
+        self.row().map_or("", |row| row.name.as_str())
+    }
+
+    /// Parse.
+    #[must_use]
+    #[inline]
+    pub fn parse(text: &str) -> Option<Self> {
+        rows().iter().find(|row| row.name == text)?.id
+    }
+
+    fn row(self) -> Option<&'static Row> {
+        rows().iter().find(|row| row.id == Some(self))
+    }
+
+    fn operation(self, enabled: impl Fn(&Row) -> bool, label: &'static str) -> &'static str {
+        match self.row() {
+            Some(row) if enabled(row) => label,
+            _ => "pinned",
+        }
+    }
+
+    /// Supported check.
+    #[must_use]
+    #[inline]
+    pub fn supported_check(self) -> &'static str {
+        self.operation(|row| row.check, "check")
+    }
+
+    /// Supported update.
+    #[must_use]
+    #[inline]
+    pub fn supported_update(self) -> &'static str {
+        self.operation(|row| row.update, "update")
+    }
+
+    /// Supported audit.
+    #[must_use]
+    #[inline]
+    pub fn supported_audit(self) -> &'static str {
+        self.operation(|row| row.audit, "audit")
+    }
+
+    /// Supported operations.
+    #[must_use]
+    #[inline]
+    pub fn supported_operations(self) -> String {
+        let (check, update, audit) = (
+            self.supported_check(),
+            self.supported_update(),
+            self.supported_audit(),
+        );
+        if check == "pinned" && update == "pinned" {
+            format!("{audit}; check and update report pinned")
+        } else {
+            format!("{check}, {update}, {audit}")
+        }
+    }
+
+    /// Advisory family.
+    #[must_use]
+    #[inline]
+    pub fn advisory_family(self) -> Option<&'static str> {
+        self.row()?.advisory_family.as_deref()
+    }
+
+    /// Lockfiles.
+    #[must_use]
+    #[inline]
+    pub fn lockfiles(self) -> &'static [String] {
+        self.row().map_or(&[], |row| row.locks.as_slice())
+    }
+
+    /// Lockfile.
+    #[must_use]
+    #[inline]
+    pub fn lockfile(self) -> &'static str {
+        self.lockfiles().first().map_or("", String::as_str)
+    }
+
+    /// Osv source.
+    #[must_use]
+    #[inline]
+    pub fn osv_source(self) -> Option<&'static str> {
+        self.row()?.osv_source.as_deref()
+    }
+
+    /// Manifest name.
+    #[must_use]
+    #[inline]
+    pub fn manifest_name(self) -> &'static str {
+        self.row().map_or("", |row| row.manifest.as_str())
+    }
+
+    /// Alt manifests.
+    #[must_use]
+    #[inline]
+    pub fn alt_manifests(self) -> &'static [String] {
+        self.row().map_or(&[], |row| row.alt_manifests.as_slice())
+    }
+
+    /// Registry names.
+    #[inline]
+    pub fn registry_names(self) -> Vec<&'static str> {
+        let hub = dx_families::hub(self.name());
+        let mut names: Vec<&'static str> = iter::once(self.manifest_name())
+            .chain(self.alt_manifests().iter().map(String::as_str))
+            .chain(self.lockfiles().iter().map(String::as_str))
+            .chain(hub.and_then(|hub| hub.lock.as_deref()))
+            .chain(hub.and_then(|hub| hub.state.as_deref()))
+            .filter(|name| !name.is_empty() && !name.contains('*'))
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+    }
+
+    /// Shared manifest.
+    #[must_use]
+    #[inline]
+    pub fn shared_manifest(self) -> bool {
+        self.row().is_some_and(|row| row.shared_manifest)
+    }
+
+    /// Plan backend.
+    #[must_use]
+    #[inline]
+    pub fn plan_backend(self) -> &'static str {
+        self.row().map_or("pinned", |row| row.plan_backend.as_str())
+    }
+
+    /// Check backend.
+    #[must_use]
+    #[inline]
+    pub fn check_backend(self) -> &'static str {
+        self.row()
+            .map_or("pinned", |row| row.check_backend.as_str())
+    }
+
+    /// Graph only.
+    #[must_use]
+    #[inline]
+    pub fn graph_only(self) -> bool {
+        self.row().is_some_and(|row| row.graph_only)
+    }
+
+    /// License audit.
+    #[must_use]
+    #[inline]
+    pub fn license_audit(self) -> bool {
+        self.row().is_some_and(|row| row.license_audit)
+    }
+
+    /// Lock required.
+    #[must_use]
+    #[inline]
+    pub fn lock_required(self) -> bool {
+        self.row().is_some_and(|row| row.lock_required)
+    }
+
+    /// Uses repository.
+    #[must_use]
+    #[inline]
+    pub fn uses_repository(self) -> bool {
+        self.row().is_some_and(|row| row.uses_repository)
+    }
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Table {
-    ecosystems: Vec<Row>,
+/// Advisory family named.
+#[must_use]
+#[inline]
+pub fn advisory_family_named(family: &str) -> Option<&'static str> {
+    rows().iter().find_map(|row| {
+        row.advisory_family
+            .as_deref()
+            .filter(|name| *name == family)
+    })
+}
+
+fn language_rows() -> &'static [LanguageRow] {
+    static LANGUAGES_TABLE: OnceLock<Vec<LanguageRow>> = OnceLock::new();
+    LANGUAGES_TABLE.get_or_init(|| parse_language_rows(LANGUAGES).unwrap_or_default())
+}
+
+/// Osv source of family.
+#[must_use]
+#[inline]
+pub fn osv_source_of_family(family: &str) -> Option<&'static str> {
+    rows()
+        .iter()
+        .find(|row| row.advisory_family.as_deref() == Some(family))?
+        .osv_source
+        .as_deref()
+}
+
+fn parse_language_rows(text: &str) -> Result<Vec<LanguageRow>, serde_json::Error> {
+    let mut rows = serde_json::from_str::<LanguageTable>(text)?.languages;
+    for row in &mut rows {
+        let name = serde_json::Value::String(row.depcheck.clone());
+        row.id = Some(serde_json::from_value(name)?);
+    }
+    Ok(rows)
 }
 
 fn parse_rows(text: &str) -> Result<Vec<Row>, serde_json::Error> {
@@ -197,216 +516,9 @@ fn parse_rows(text: &str) -> Result<Vec<Row>, serde_json::Error> {
     Ok(rows)
 }
 
-fn rows() -> &'static [Row] {
-    static ROWS: OnceLock<Vec<Row>> = OnceLock::new();
-    ROWS.get_or_init(|| parse_rows(TABLE).unwrap_or_default())
-}
-
+/// Pep503 name.
 #[must_use]
-pub fn osv_source_of_family(family: &str) -> Option<&'static str> {
-    rows()
-        .iter()
-        .find(|row| row.advisory_family.as_deref() == Some(family))?
-        .osv_source
-        .as_deref()
-}
-
-#[must_use]
-pub fn advisory_family_named(family: &str) -> Option<&'static str> {
-    rows().iter().find_map(|row| {
-        row.advisory_family
-            .as_deref()
-            .filter(|name| *name == family)
-    })
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Ecosystem {
-    Uv,
-    Npm,
-    Bazel,
-    Ruby,
-    PowerShell,
-    Cargo,
-    Maven,
-    Nuget,
-    Go,
-    Cpan,
-    Pub,
-    Julia,
-    Hex,
-    Composer,
-    Dub,
-    Fpm,
-    Zig,
-    LuaRocks,
-    Opam,
-    SwiftPm,
-    Cabal,
-    Ansible,
-    Bicep,
-}
-
-impl Ecosystem {
-    pub const ALL: [Ecosystem; 23] = [
-        Ecosystem::Uv,
-        Ecosystem::Npm,
-        Ecosystem::Bazel,
-        Ecosystem::Ruby,
-        Ecosystem::PowerShell,
-        Ecosystem::Cargo,
-        Ecosystem::Maven,
-        Ecosystem::Nuget,
-        Ecosystem::Go,
-        Ecosystem::Cpan,
-        Ecosystem::Pub,
-        Ecosystem::Julia,
-        Ecosystem::Hex,
-        Ecosystem::Composer,
-        Ecosystem::Dub,
-        Ecosystem::Fpm,
-        Ecosystem::Zig,
-        Ecosystem::LuaRocks,
-        Ecosystem::Opam,
-        Ecosystem::SwiftPm,
-        Ecosystem::Cabal,
-        Ecosystem::Ansible,
-        Ecosystem::Bicep,
-    ];
-
-    #[must_use]
-    pub fn name(self) -> &'static str {
-        self.row().map_or("", |row| row.name.as_str())
-    }
-
-    #[must_use]
-    pub fn parse(text: &str) -> Option<Ecosystem> {
-        rows().iter().find(|row| row.name == text)?.id
-    }
-
-    fn row(self) -> Option<&'static Row> {
-        rows().iter().find(|row| row.id == Some(self))
-    }
-
-    fn operation(self, enabled: impl Fn(&Row) -> bool, label: &'static str) -> &'static str {
-        match self.row() {
-            Some(row) if enabled(row) => label,
-            _ => "pinned",
-        }
-    }
-
-    #[must_use]
-    pub fn supported_check(self) -> &'static str {
-        self.operation(|row| row.check, "check")
-    }
-
-    #[must_use]
-    pub fn supported_update(self) -> &'static str {
-        self.operation(|row| row.update, "update")
-    }
-
-    #[must_use]
-    pub fn supported_audit(self) -> &'static str {
-        self.operation(|row| row.audit, "audit")
-    }
-
-    #[must_use]
-    pub fn supported_operations(self) -> String {
-        let (check, update, audit) = (
-            self.supported_check(),
-            self.supported_update(),
-            self.supported_audit(),
-        );
-        if check == "pinned" && update == "pinned" {
-            format!("{audit}; check and update report pinned")
-        } else {
-            format!("{check}, {update}, {audit}")
-        }
-    }
-
-    #[must_use]
-    pub fn advisory_family(self) -> Option<&'static str> {
-        self.row()?.advisory_family.as_deref()
-    }
-
-    #[must_use]
-    pub fn lockfiles(self) -> &'static [String] {
-        self.row().map_or(&[], |row| row.locks.as_slice())
-    }
-
-    #[must_use]
-    pub fn lockfile(self) -> &'static str {
-        self.lockfiles().first().map_or("", String::as_str)
-    }
-
-    #[must_use]
-    pub fn osv_source(self) -> Option<&'static str> {
-        self.row()?.osv_source.as_deref()
-    }
-
-    #[must_use]
-    pub fn manifest_name(self) -> &'static str {
-        self.row().map_or("", |row| row.manifest.as_str())
-    }
-
-    #[must_use]
-    pub fn alt_manifests(self) -> &'static [String] {
-        self.row().map_or(&[], |row| row.alt_manifests.as_slice())
-    }
-
-    pub fn registry_names(self) -> Vec<&'static str> {
-        let hub = dx_families::hub(self.name());
-        let mut names: Vec<&'static str> = std::iter::once(self.manifest_name())
-            .chain(self.alt_manifests().iter().map(String::as_str))
-            .chain(self.lockfiles().iter().map(String::as_str))
-            .chain(hub.and_then(|hub| hub.lock.as_deref()))
-            .chain(hub.and_then(|hub| hub.state.as_deref()))
-            .filter(|name| !name.is_empty() && !name.contains('*'))
-            .collect();
-        names.sort_unstable();
-        names.dedup();
-        names
-    }
-
-    #[must_use]
-    pub fn shared_manifest(self) -> bool {
-        self.row().is_some_and(|row| row.shared_manifest)
-    }
-
-    #[must_use]
-    pub fn plan_backend(self) -> &'static str {
-        self.row().map_or("pinned", |row| row.plan_backend.as_str())
-    }
-
-    #[must_use]
-    pub fn check_backend(self) -> &'static str {
-        self.row()
-            .map_or("pinned", |row| row.check_backend.as_str())
-    }
-
-    #[must_use]
-    pub fn graph_only(self) -> bool {
-        self.row().is_some_and(|row| row.graph_only)
-    }
-
-    #[must_use]
-    pub fn license_audit(self) -> bool {
-        self.row().is_some_and(|row| row.license_audit)
-    }
-
-    #[must_use]
-    pub fn lock_required(self) -> bool {
-        self.row().is_some_and(|row| row.lock_required)
-    }
-
-    #[must_use]
-    pub fn uses_repository(self) -> bool {
-        self.row().is_some_and(|row| row.uses_repository)
-    }
-}
-
-#[must_use]
+#[inline]
 pub fn pep503_name(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut separator = false;
@@ -422,6 +534,11 @@ pub fn pep503_name(raw: &str) -> String {
         out.extend(ch.to_lowercase());
     }
     out
+}
+
+fn rows() -> &'static [Row] {
+    static ROWS: OnceLock<Vec<Row>> = OnceLock::new();
+    ROWS.get_or_init(|| parse_rows(TABLE).unwrap_or_default())
 }
 
 #[cfg(test)]

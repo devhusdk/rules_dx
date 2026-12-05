@@ -1,10 +1,19 @@
 use std::ffi::{OsStr, OsString};
 
-use clap::Parser;
+use clap::Parser as _;
 
 use super::command::Command;
 use super::grammar::{Cli, Flags, Verb};
 use super::{ArgsError, help};
+use clap::error::{ContextKind, ContextValue, ErrorKind};
+use core::iter;
+
+pub(crate) struct Tokenized {
+    pub command: Command,
+    pub flags: Flags,
+    pub passthrough: Vec<String>,
+    pub targets: Vec<OsString>,
+}
 
 pub(crate) fn without_usage(text: &str) -> String {
     let mut out = String::new();
@@ -29,47 +38,53 @@ pub(crate) fn without_usage(text: &str) -> String {
     out.trim_end().to_owned()
 }
 
-fn map_clap_error<S: AsRef<OsStr>>(args: &[S], error: &clap::Error) -> ArgsError {
+fn map_clap_error<S>(args: &[S], error: &clap::Error) -> ArgsError
+where
+    S: AsRef<OsStr>,
+{
     let kind = error.kind();
     let usage = || ArgsError::Usage {
         text: without_usage(&error.render().to_string()),
     };
-    if kind == clap::error::ErrorKind::DisplayHelp {
-        let text = match help::help_command_in(args) {
-            Some(command) => help::render_command_help(command),
-            None => help::render_top_help(),
-        };
+    if kind == ErrorKind::DisplayHelp {
+        let text = help::help_command_in(args).map_or_else(help::render_top_help, |command| {
+            help::render_command_help(command)
+        });
         ArgsError::Help { text }
-    } else if kind == clap::error::ErrorKind::DisplayVersion {
-        use clap::CommandFactory;
+    } else if kind == ErrorKind::DisplayVersion {
+        use clap::CommandFactory as _;
         ArgsError::Help {
-            text: Cli::command().render_version().clone(),
+            text: Cli::command().render_version(),
         }
-    } else if kind == clap::error::ErrorKind::UnknownArgument {
+    } else if kind == ErrorKind::UnknownArgument {
         unsupported_option(args, error).unwrap_or_else(usage)
-    } else if kind == clap::error::ErrorKind::InvalidValue {
+    } else if kind == ErrorKind::InvalidValue {
         output_value_error(args, error).unwrap_or_else(usage)
     } else {
         usage()
     }
 }
 
-fn output_value_error<S: AsRef<OsStr>>(args: &[S], error: &clap::Error) -> Option<ArgsError> {
-    use clap::error::{ContextKind, ContextValue};
-    let flag = match error.get(ContextKind::InvalidArg) {
-        Some(ContextValue::String(token)) => token.clone(),
-        _ => return None,
-    };
+fn context_string(error: &clap::Error, kind: ContextKind) -> Option<String> {
+    if let ContextValue::String(ref text) = *error.get(kind)? {
+        Some(text.clone())
+    } else {
+        None
+    }
+}
+
+fn output_value_error<S>(args: &[S], error: &clap::Error) -> Option<ArgsError>
+where
+    S: AsRef<OsStr>,
+{
+    let flag = context_string(error, ContextKind::InvalidArg)?;
     let is_output = flag.starts_with("--output") || flag.starts_with("-o");
     let is_color = flag.starts_with("--color");
     let is_fail_on = flag.starts_with("--fail-on");
     if !is_output && !is_color && !is_fail_on {
         return None;
     }
-    let value = match error.get(ContextKind::InvalidValue) {
-        Some(ContextValue::String(value)) => value.clone(),
-        _ => return None,
-    };
+    let value = context_string(error, ContextKind::InvalidValue)?;
     if value.is_empty() {
         return None;
     }
@@ -101,7 +116,7 @@ fn reported_flag(token: &str) -> Option<String> {
 }
 
 fn known_flags() -> Vec<String> {
-    use clap::CommandFactory;
+    use clap::CommandFactory as _;
     let mut names = Vec::new();
     for sub in Cli::command().get_subcommands() {
         for arg in sub.get_arguments() {
@@ -115,9 +130,12 @@ fn known_flags() -> Vec<String> {
     names
 }
 
-fn words_after_command<S: AsRef<OsStr>>(args: &[S], command_at: usize) -> Vec<String> {
+fn words_after_command<S>(args: &[S], command_at: usize) -> Vec<String>
+where
+    S: AsRef<OsStr>,
+{
     args.iter()
-        .skip(command_at + 1)
+        .skip(command_at.saturating_add(1))
         .filter_map(|word| word.as_ref().to_str())
         .take_while(|word| *word != "--")
         .map(canonical_word)
@@ -140,33 +158,29 @@ fn spelled(word: &str, next: Option<&str>) -> String {
     if !super::grammar::option_at(word, next).is_some_and(|option| option.used_next) {
         return word.to_owned();
     }
-    match next {
-        Some(value) => format!("{word}={value}"),
-        None => word.to_owned(),
-    }
+    next.map_or_else(|| word.to_owned(), |value| format!("{word}={value}"))
 }
 
-fn unsupported_option<S: AsRef<OsStr>>(args: &[S], error: &clap::Error) -> Option<ArgsError> {
-    use clap::error::{ContextKind, ContextValue};
-    let token = match error.get(ContextKind::InvalidArg) {
-        Some(ContextValue::String(token)) => token.clone(),
-        _ => return None,
-    };
-    let token = reported_flag(&token)?;
-    if !known_flags().contains(&token) {
+fn unsupported_option<S>(args: &[S], error: &clap::Error) -> Option<ArgsError>
+where
+    S: AsRef<OsStr>,
+{
+    let token = context_string(error, ContextKind::InvalidArg)?;
+    let token_second = reported_flag(&token)?;
+    if !known_flags().contains(&token_second) {
         return None;
     }
     let utf8: Vec<(usize, &str)> = args
         .iter()
         .enumerate()
-        .filter_map(|(index, word)| word.as_ref().to_str().map(|word| (index, word)))
+        .filter_map(|(index, word)| word.as_ref().to_str().map(|text| (index, text)))
         .collect();
     let (command_at, command) = utf8
         .iter()
         .enumerate()
-        .find_map(|(at, (_, word))| Command::parse(word).map(|command| (at, command)))?;
-    let after_command = utf8.iter().any(|(index, word)| {
-        *index > command_at && reported_flag(word).as_deref() == Some(token.as_str())
+        .find_map(|(at, &(_, word))| Command::parse(word).map(|parsed| (at, parsed)))?;
+    let after_command = utf8.iter().any(|&(index, word)| {
+        index > command_at && reported_flag(word).as_deref() == Some(token_second.as_str())
     });
     if !after_command {
         return None;
@@ -175,53 +189,51 @@ fn unsupported_option<S: AsRef<OsStr>>(args: &[S], error: &clap::Error) -> Optio
     let named = words
         .iter()
         .enumerate()
-        .find(|(_, word)| name_of(word) == token)
+        .find(|&(_, word)| name_of(word) == token_second)
         .map_or_else(
-            || token.clone(),
-            |(index, word)| spelled(word, words.get(index + 1).map(String::as_str)),
+            || token_second.clone(),
+            |(index, word)| spelled(word, words.get(index.saturating_add(1)).map(String::as_str)),
         );
-    let named = if matches!(token.as_str(), "--output" | "--report") {
+    let named_second = if matches!(token_second.as_str(), "--output" | "--report") {
         named
     } else {
-        token.clone()
+        token_second
     };
     Some(ArgsError::UnsupportedOption {
         command: command.name(),
-        option: named,
+        option: named_second,
     })
 }
 
-fn parse_tokens<S: AsRef<OsStr>>(args: &[S]) -> Result<Option<Verb>, ArgsError> {
+fn parse_tokens<S>(args: &[S]) -> Result<Option<Verb>, ArgsError>
+where
+    S: AsRef<OsStr>,
+{
     Cli::try_parse_from(
-        std::iter::once(OsString::from("dx"))
-            .chain(args.iter().map(|arg| arg.as_ref().to_os_string())),
+        iter::once(OsString::from("dx")).chain(args.iter().map(|arg| arg.as_ref().to_os_string())),
     )
     .map(|cli| cli.verb)
     .map_err(|error| map_clap_error(args, &error))
 }
 
-pub(crate) fn selected_identity<S: AsRef<OsStr>>(
-    args: &[S],
-) -> Option<(Option<OsString>, Vec<String>)> {
+pub(crate) fn selected_identity<S>(args: &[S]) -> Option<(Option<OsString>, Vec<String>)>
+where
+    S: AsRef<OsStr>,
+{
     let cli = Cli::try_parse_from(
-        std::iter::once(OsString::from("dx"))
-            .chain(args.iter().map(|arg| arg.as_ref().to_os_string())),
+        iter::once(OsString::from("dx")).chain(args.iter().map(|arg| arg.as_ref().to_os_string())),
     )
     .ok()?;
     let (_, flags, _, _) = cli.verb?.into_parts();
     Some((flags.workspace, flags.bazel_startup_options))
 }
 
-pub(crate) struct Tokenized {
-    pub(crate) command: Command,
-    pub(crate) flags: Flags,
-    pub(crate) targets: Vec<OsString>,
-    pub(crate) passthrough: Vec<String>,
-}
-
-pub(crate) fn tokenize<S: AsRef<OsStr>>(args: &[S]) -> Result<Tokenized, ArgsError> {
-    let command = parse_tokens(args)?.ok_or(ArgsError::MissingCommand)?;
-    let (command, flags, targets, passthrough) = command.into_parts();
+pub(crate) fn tokenize<S>(args: &[S]) -> Result<Tokenized, ArgsError>
+where
+    S: AsRef<OsStr>,
+{
+    let verb = parse_tokens(args)?.ok_or(ArgsError::MissingCommand)?;
+    let (command, flags, targets, passthrough) = verb.into_parts();
     Ok(Tokenized {
         command,
         flags,

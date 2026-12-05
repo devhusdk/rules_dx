@@ -1,24 +1,41 @@
+//! The ops crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
 
+/// The app check module.
 pub mod app_check;
+/// The codesign module.
 pub mod codesign;
+/// The export module.
 pub mod export;
+/// The library check module.
 pub mod library_check;
+/// The notarize module.
 pub mod notarize;
+/// The run macos module.
 pub mod run_macos;
+/// The signing module.
 pub mod signing;
+/// The simctl module.
 pub mod simctl;
+/// The swift module.
 pub mod swift;
+/// The test sim module.
 pub mod test_sim;
+/// The util module.
 pub mod util;
+/// The xcframework check module.
 pub mod xcframework_check;
+/// The xcode module.
 pub mod xcode;
 
+use std::env;
+use std::io::Error;
 use std::path::PathBuf;
+use std::process::ExitCode;
 
 use util::{Failure, Outcome, System, process_env};
 use xcode::Tools;
@@ -33,11 +50,15 @@ fn report(prefix: &str, outcome: Outcome) -> u8 {
     }
 }
 
-pub fn main() -> std::process::ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    std::process::ExitCode::from(run(&args))
+/// Implements main.
+#[inline]
+pub fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    ExitCode::from(run(&args))
 }
 
+/// Implements run.
+#[inline]
 pub fn run(args: &[String]) -> u8 {
     let (name, rest) = match args.split_first() {
         Some((name, rest)) => (name.as_str(), rest),
@@ -140,7 +161,7 @@ fn own_group() -> i32 {
 fn group_alive(group: i32) -> bool {
     // SAFETY: kill with signal 0 only checks that the group exists.
     let rc = unsafe { libc::kill(-group, 0) };
-    rc == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    rc == 0 || Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
 fn create_test_simulator() -> u8 {

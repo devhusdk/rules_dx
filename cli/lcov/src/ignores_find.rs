@@ -1,6 +1,12 @@
 use super::{Ignores, comment_text, nearby_reason, take_word};
 use crate::LcovError;
 
+/// Find ignores.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn find_ignores(path: &str, source: &str) -> Result<Ignores, LcovError> {
     let lines: Vec<&str> = source.lines().collect();
     let mut ignores = Ignores::default();
@@ -19,7 +25,7 @@ pub fn find_ignores(path: &str, source: &str) -> Result<Ignores, LcovError> {
                 let reason = nearby_reason(path, "START directive", lineno, &lines)?;
                 if open.is_some() {
                     return Err(LcovError::NestedStart {
-                        path: path.to_string(),
+                        path: path.to_owned(),
                         lineno,
                     });
                 }
@@ -32,14 +38,14 @@ pub fn find_ignores(path: &str, source: &str) -> Result<Ignores, LcovError> {
                     }
                     None => {
                         return Err(LcovError::StopWithoutStart {
-                            path: path.to_string(),
+                            path: path.to_owned(),
                             lineno,
                         });
                     }
                 }
             } else {
                 return Err(LcovError::UnrecognizedDirective {
-                    path: path.to_string(),
+                    path: path.to_owned(),
                     lineno,
                 });
             }
@@ -47,7 +53,7 @@ pub fn find_ignores(path: &str, source: &str) -> Result<Ignores, LcovError> {
     }
     if let Some((start, _, _)) = open {
         return Err(LcovError::UnclosedStart {
-            path: path.to_string(),
+            path: path.to_owned(),
             start,
         });
     }

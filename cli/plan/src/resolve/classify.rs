@@ -73,7 +73,7 @@ pub fn first_line(bytes: &[u8]) -> String {
 }
 
 pub(crate) fn parse_owners(stdout: &[u8], label: &str) -> Result<Vec<String>, ResolveError> {
-    let text = std::str::from_utf8(stdout).ok().ok_or_else(|| {
+    let text = core::str::from_utf8(stdout).ok().ok_or_else(|| {
         ResolveError::query(
             label,
             QueryFailure::Output {
@@ -492,7 +492,7 @@ mod tests {
                 "query",
                 "--keep_going",
                 "--output=streamed_jsonproto",
-                "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,size,tags,upstream",
+                "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,generator_name,size,tags,upstream",
                 "--noproto:default_values",
                 "--noproto:locations",
                 "--noproto:instantiation_stack",

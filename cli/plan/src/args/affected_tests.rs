@@ -20,7 +20,7 @@ fn affected_is_accepted_by_the_scope_taking_commands() {
         let words = [command.name(), "--affected"];
         let invocation = parse(&strings(&words)).expect("parses");
         assert!(invocation.affected, "{}", command.name());
-        assert_eq!(invocation.targets, [] as [String; 0]);
+        assert_eq!(invocation.targets, Vec::<String>::new());
     }
 }
 
@@ -61,14 +61,14 @@ fn affected_conflicts_with_here() {
         parse(&strings(&["lint", "--affected", "--here"])),
         Err(ArgsError::AffectedWithHere)
     );
-    assert!(parse(&strings(&["test", "--affected=yes"])).is_err());
+    drop(parse(&strings(&["test", "--affected=yes"])).unwrap_err());
 }
 
 #[test]
 fn the_grammar_accepts_affected_exactly_for_the_affected_owners() {
     use crate::args::command::owners::AFFECTED_OWNERS;
     use crate::args::grammar::accepts_long;
-    use clap::ValueEnum;
+    use clap::ValueEnum as _;
     for command in Command::value_variants() {
         assert_eq!(
             accepts_long(*command, "affected"),
@@ -106,12 +106,12 @@ fn since_needs_affected() {
 fn deploy_takes_affected_and_since_but_no_label() {
     let invocation = parse(&strings(&["deploy", "--affected", "--since=main"])).expect("parses");
     assert!(invocation.affected);
-    assert_eq!(invocation.targets, [] as [String; 0]);
+    assert_eq!(invocation.targets, Vec::<String>::new());
     assert_eq!(
         parse(&strings(&["deploy", "--affected", "//a:b"])),
         Err(ArgsError::ConflictingAffected)
     );
-    assert!(parse(&strings(&["deploy", "--since=main"])).is_err());
+    drop(parse(&strings(&["deploy", "--since=main"])).unwrap_err());
 }
 
 #[test]
@@ -129,8 +129,8 @@ fn base_needs_affected_and_excludes_since() {
         parse(&strings(&["test", "--base", "origin/develop"])),
         Err(ArgsError::BaseNeedsAffected)
     ));
-    assert!(parse(&strings(&["test", "--affected", "--base=a", "--since=b"])).is_err());
-    assert!(parse(&strings(&["test", "--affected", "--base="])).is_err());
+    drop(parse(&strings(&["test", "--affected", "--base=a", "--since=b"])).unwrap_err());
+    drop(parse(&strings(&["test", "--affected", "--base="])).unwrap_err());
 }
 
 #[test]
@@ -148,10 +148,10 @@ fn lint_scope_needs_affected_and_only_lint_and_check_take_it() {
             parse(&strings(&[command, "--lint-scope=closure"])),
             Err(ArgsError::LintScopeNeedsAffected)
         );
-        assert!(parse(&strings(&[command, "--affected", "--lint-scope=all"])).is_err());
+        drop(parse(&strings(&[command, "--affected", "--lint-scope=all"])).unwrap_err());
     }
     for command in ["test", "format", "typecheck"] {
-        assert!(parse(&strings(&[command, "--affected", "--lint-scope=closure"])).is_err());
+        drop(parse(&strings(&[command, "--affected", "--lint-scope=closure"])).unwrap_err());
     }
 }
 

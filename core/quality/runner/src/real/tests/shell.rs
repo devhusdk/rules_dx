@@ -1,5 +1,7 @@
 use super::*;
+use std::fs;
 
+static SHFMT_BUDGET_SPAWNS: SpawnCount = SpawnCount::new();
 static SHFMT_FALLBACK_SPAWNS: SpawnCount = SpawnCount::new();
 
 fn partial_shfmt(
@@ -7,21 +9,23 @@ fn partial_shfmt(
     _cwd: &Path,
     _env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    SHFMT_FALLBACK_SPAWNS.bump();
+    let _spawn = SHFMT_FALLBACK_SPAWNS.bump();
     let files = file_args(argv, "sh");
-    let broken = files.iter().any(|file| {
-        std::fs::read_to_string(file)
-            .expect("file is materialized")
-            .contains("BROKEN")
-    });
+    let mut broken = false;
     for file in &files {
-        let bytes = std::fs::read(file).expect("file is materialized");
+        if fs::read_to_string(file)?.contains("BROKEN") {
+            broken = true;
+            break;
+        }
+    }
+    for file in &files {
+        let bytes = fs::read(file)?;
         let written = if broken {
             b"PARTIAL\n".to_vec()
         } else {
             trimmed(&bytes)
         };
-        std::fs::write(file, written).expect("fix writes back");
+        fs::write(file, written)?;
     }
     ok_output(i32::from(broken), String::new())
 }
@@ -29,7 +33,7 @@ fn partial_shfmt(
 fn sh_stage(count: usize, pad: usize) -> (crate::StageSpec, BTreeMap<String, String>) {
     let mut current = BTreeMap::new();
     for index in 0..count {
-        current.insert(
+        let _prev = current.insert(
             format!("bin/s{index:04}{}.sh", "s".repeat(pad)),
             "echo  \n".to_owned(),
         );
@@ -43,7 +47,7 @@ fn batch_fix_failure_falls_back_to_single_files() {
     SHFMT_FALLBACK_SPAWNS.reset();
     let (spec, mut current) = sh_stage(4, 0);
     let broken = spec.source_paths[2].clone();
-    current.insert(broken.clone(), "BROKEN  \n".to_owned());
+    let _prev = current.insert(broken.clone(), "BROKEN  \n".to_owned());
     let backend = backend_for("shfmt", plain_tool(), partial_shfmt);
     let known = BTreeSet::new();
     let mut session = real_fix::FixSession::new(&backend, "format", &known);
@@ -63,14 +67,12 @@ fn batch_fix_failure_falls_back_to_single_files() {
     assert_eq!(fixed.len(), 4);
 }
 
-static SHFMT_BUDGET_SPAWNS: SpawnCount = SpawnCount::new();
-
 fn budget_shfmt(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    SHFMT_BUDGET_SPAWNS.bump();
+    let _spawn = SHFMT_BUDGET_SPAWNS.bump();
     assert_within_budget(argv);
     partial_shfmt(argv, cwd, env)
 }

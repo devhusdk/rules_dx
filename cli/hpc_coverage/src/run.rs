@@ -1,8 +1,10 @@
+use dx_error::stdio;
+use std::ffi::OsStr;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-pub fn hpc_dir(mix: &Path) -> PathBuf {
+pub(crate) fn hpc_dir(mix: &Path) -> PathBuf {
     let parent = mix.parent().unwrap_or(mix);
     let mut ancestors: Vec<&Path> = parent.ancestors().collect();
     ancestors.reverse();
@@ -16,23 +18,23 @@ pub fn hpc_dir(mix: &Path) -> PathBuf {
         .to_path_buf()
 }
 
-pub fn hpc_dirs(mix: &[OsString]) -> Vec<PathBuf> {
+pub(crate) fn hpc_dirs(mix: &[OsString]) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = mix.iter().map(|file| hpc_dir(Path::new(file))).collect();
     dirs.sort();
     dirs.dedup();
     dirs
 }
 
-pub fn tix_path(outputs: &Path, test: &Path) -> PathBuf {
+pub(crate) fn tix_path(outputs: &Path, test: &Path) -> PathBuf {
     let stem = test
         .file_stem()
-        .map_or_else(|| "test".into(), std::ffi::OsStr::to_os_string);
+        .map_or_else(|| "test".into(), OsStr::to_os_string);
     let mut name = stem;
     name.push(".tix");
     outputs.join(name)
 }
 
-pub fn lcov_args(coverage: &Path, tix: &Path, dirs: &[PathBuf]) -> Vec<OsString> {
+pub(crate) fn lcov_args(coverage: &Path, tix: &Path, dirs: &[PathBuf]) -> Vec<OsString> {
     let mut args = vec![
         coverage.join("haskell.dat").into_os_string(),
         tix.as_os_str().to_os_string(),
@@ -46,13 +48,16 @@ fn status(program: &OsString, args: &[OsString], env: &[(&str, &OsString)]) -> R
         .args(args)
         .envs(env.iter().copied())
         .status()
-        .map(|status| status.code().unwrap_or(1))
+        .map(|status| status.code().unwrap_or(1_i32))
         .map_err(|error| format!("cannot run {}: {error}", Path::new(program).display()))
 }
 
 const USAGE: &str = "usage: hpc_coverage <test> <hpc_lcov> [<mix file>...] -- [<test argument>...]";
 
-pub fn run(args: &[OsString], env: &dyn Fn(&str) -> Option<OsString>) -> Result<i32, String> {
+pub(crate) fn run(
+    args: &[OsString],
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<i32, String> {
     let [test, lcov, rest @ ..] = args else {
         return Err(USAGE.to_owned());
     };
@@ -70,11 +75,11 @@ pub fn run(args: &[OsString], env: &dyn Fn(&str) -> Option<OsString>) -> Result<
         .ok_or_else(|| "TEST_UNDECLARED_OUTPUTS_DIR is not set".to_owned())?;
     let tix = tix_path(Path::new(&outputs), Path::new(test)).into_os_string();
     let code = status(test, test_args, &[("HPCTIXFILE", &tix)])?;
-    if code != 0 {
+    if code != 0_i32 {
         return Ok(code);
     }
     if !Path::new(&tix).is_file() {
-        dx_error::stdio::eprint_line(format_args!("dx: the Haskell test wrote no .tix file"));
+        stdio::eprint_line(format_args!("dx: the Haskell test wrote no .tix file"));
         return Ok(1);
     }
     status(

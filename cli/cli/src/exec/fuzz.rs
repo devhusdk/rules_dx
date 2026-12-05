@@ -12,6 +12,7 @@ use dx_plan::args::{BuildMode, Invocation};
 use dx_plan::plan::{plan_run, shell_join};
 use dx_plan::resolve::{QueryRunner, exclude, resolve, run_label_query_file};
 use dx_process::Runner;
+use std::fs;
 
 const DEFAULT_SECONDS: u64 = 60;
 const CRASH_EXIT: i32 = 77;
@@ -32,7 +33,7 @@ fn out_dir(label: &str) -> String {
 }
 
 fn newest_crash(workspace: &Path, dir: &str) -> Option<String> {
-    let entries = std::fs::read_dir(workspace.join(dir)).ok()?;
+    let entries = fs::read_dir(workspace.join(dir)).ok()?;
     let newest = entries
         .filter_map(Result::ok)
         .filter(|entry| entry.file_name().to_string_lossy().starts_with("crash-"))
@@ -105,10 +106,10 @@ fn fuzz_targets(
         dx_output::write_stderr(err, format_args!("dx: no dx-fuzz targets in scope\n"));
         return 0;
     }
-    let mut status = 0;
+    let mut status = 0_i32;
     for label in &labels {
         let dir = out_dir(label);
-        if let Err(error) = std::fs::create_dir_all(workspace.join(&dir)) {
+        if let Err(error) = fs::create_dir_all(workspace.join(&dir)) {
             dx_output::write_stderr(err, format_args!("dx: cannot create {dir}: {error}\n"));
             return 1;
         }
@@ -136,11 +137,11 @@ fn fuzz_targets(
         match (exit.signal, exit.code) {
             (Some(signo), _) => {
                 app_signalled_line(err, &run, signo);
-                if status == 0 {
-                    status = 128 + signo;
+                if status == 0_i32 {
+                    status = 128_i32.saturating_add(signo);
                 }
             }
-            (None, 0) => {}
+            (None, 0_i32) => {}
             (None, CRASH_EXIT) => {
                 let crash = newest_crash(workspace, &dir).unwrap_or_else(|| dir.clone());
                 let repro = [
@@ -164,8 +165,8 @@ fn fuzz_targets(
                         ),
                     );
                 }
-                if status == 0 {
-                    status = 1;
+                if status == 0_i32 {
+                    status = 1_i32;
                 }
             }
             (None, code) => {
@@ -173,7 +174,7 @@ fn fuzz_targets(
                     err,
                     format_args!("dx: fuzz_failed: {run} exited {code}\n"),
                 );
-                if status == 0 {
+                if status == 0_i32 {
                     status = code;
                 }
             }
@@ -214,12 +215,12 @@ mod tests {
         harness.write_source(".dx/local/fuzz/fixture/x/crash-abc", "boom");
         let inv = invocation(&["fuzz", "//fixture:x", "--budget", "1s"]);
         let mut err = Vec::new();
-        let run = harness.probe_streams(&inv, &[Some(77)], &mut Vec::new(), &mut err);
-        let err = String::from_utf8(err).expect("stderr");
-        assert_eq!(run.code, 1, "{err}");
+        let run = harness.probe_streams(&inv, &[Some(77_i32)], &mut Vec::new(), &mut err);
+        let err_3 = String::from_utf8(err).expect("stderr");
+        assert_eq!(run.code, 1_i32, "{err_3}");
         assert!(
-            err.contains("dx: //fixture:x crashed; reproduce with: dx run //fixture:x_run -- --repro .dx/local/fuzz/fixture/x/crash-abc"),
-            "{err}"
+            err_3.contains("dx: //fixture:x crashed; reproduce with: dx run //fixture:x_run -- --repro .dx/local/fuzz/fixture/x/crash-abc"),
+            "{err_3}"
         );
         let argv = &run.argv[0];
         assert!(argv.contains(&"//fixture:x_run".to_owned()), "{argv:?}");
@@ -240,21 +241,21 @@ mod tests {
         let inv = invocation(&["fuzz", "//fixture:x", "--output", "json"]);
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let run = harness.probe_streams(&inv, &[Some(77)], &mut out, &mut err);
-        assert_eq!(run.code, 1);
-        let out = String::from_utf8(out).expect("stdout");
-        let events: Vec<serde_json::Value> = out
+        let run = harness.probe_streams(&inv, &[Some(77_i32)], &mut out, &mut err);
+        assert_eq!(run.code, 1_i32);
+        let out_2 = String::from_utf8(out).expect("stdout");
+        let events: Vec<serde_json::Value> = out_2
             .lines()
             .map(|line| serde_json::from_str(line).expect("json"))
             .collect();
         let kinds: Vec<&str> = events
             .iter()
-            .map(|e| e["event"].as_str().unwrap())
+            .map(|err| err["event"].as_str().unwrap())
             .collect();
         assert_eq!(
             kinds,
             ["command_started", "notice", "command_finished"],
-            "{out}"
+            "{out_2}"
         );
         let crash = &events[1];
         assert_eq!(crash["code"], "fuzz_crash");
@@ -272,13 +273,13 @@ mod tests {
                 ".dx/local/fuzz/fixture/x/crash-abc"
             ])
         );
-        assert!(!out.contains("bazel"), "{out}");
-        assert_eq!(events[2]["exit_code"], 1);
+        assert!(!out_2.contains("bazel"), "{out_2}");
+        assert_eq!(events[2]["exit_code"], 1_i32);
     }
 
     #[test]
     fn a_clean_run_exits_0_and_a_tool_error_keeps_its_code() {
-        for (name, exit, want) in [("fuzz-clean", 0, 0), ("fuzz-tool", 3, 3)] {
+        for (name, exit, want) in [("fuzz-clean", 0_i32, 0_i32), ("fuzz-tool", 3_i32, 3_i32)] {
             let harness = Harness::new(name);
             harness
                 .query
@@ -288,9 +289,9 @@ mod tests {
             let inv = invocation(&["fuzz", "//fixture:x"]);
             let mut err = Vec::new();
             let run = harness.probe_streams(&inv, &[Some(exit)], &mut Vec::new(), &mut err);
-            let err = String::from_utf8(err).expect("stderr");
-            assert_eq!(run.code, want, "{err}");
-            assert!(!err.contains("crashed"), "{err}");
+            let err_2 = String::from_utf8(err).expect("stderr");
+            assert_eq!(run.code, want, "{err_2}");
+            assert!(!err_2.contains("crashed"), "{err_2}");
             let argv = &run.argv[0];
             assert!(argv.contains(&"60".to_owned()), "{argv:?}");
         }
@@ -302,7 +303,7 @@ mod tests {
         harness.query.outputs.borrow_mut().push(labels(""));
         let inv = invocation(&["fuzz", "//fixture:x"]);
         let run = harness.probe_with(&inv, &[]);
-        assert_eq!(run.code, 0, "{run:?}");
+        assert_eq!(run.code, 0_i32, "{run:?}");
         assert!(run.argv.is_empty(), "{run:?}");
     }
 }

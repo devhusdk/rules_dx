@@ -3,12 +3,15 @@
 //! Usage: lang_projections <kind>=<path>... -- <lang.json>...
 
 use std::collections::{BTreeMap, BTreeSet};
+use core::fmt::Write as _;
 use std::ffi::OsString;
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use serde_json::{Map, Value};
+use std::env;
+use std::fs;
+use std::iter;
 
 const NON_LANGUAGE: [&str; 1] = ["appimage"];
 
@@ -51,7 +54,7 @@ const SHARD_SPECS: (&str, &str) = ("SHARD_SPECS", " | ");
 const HOOKS: (&str, &str) = ("HOOKS", " | ");
 
 fn read_manifest(path: &Path) -> Result<Value, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -1271,7 +1274,7 @@ fn kind_rows(
                 push_unique(exec.get_or_insert_with(Vec::new), &exec_extra);
             }
             let name = if cell.is_none() {
-                std::iter::once(kind.bare.clone())
+                iter::once(kind.bare.clone())
                     .chain(parts.iter().cloned())
                     .collect::<Vec<_>>()
             } else if derived {
@@ -1281,7 +1284,7 @@ fn kind_rows(
                     .chain(parts.iter().cloned())
                     .collect()
             } else {
-                std::iter::once(kind.prefix.clone())
+                iter::once(kind.prefix.clone())
                     .chain(parts.iter().cloned())
                     .collect()
             };
@@ -1400,9 +1403,9 @@ fn name_list(names: &[String]) -> Result<String, String> {
     Ok(format!("[{}]", quoted.join(", ")))
 }
 
-fn rust_names(name: &str, names: &[String]) -> Result<String, String> {
+fn rust_names(name: &str, doc: &str, names: &[String]) -> Result<String, String> {
     Ok(format!(
-        "pub const {name}: [&str; {}] = {};\n",
+        "/// {doc}\npub const {name}: [&str; {}] = {};\n",
         names.len(),
         name_list(names)?
     ))
@@ -1412,8 +1415,8 @@ fn platforms_rs(table: &Value) -> Result<String, String> {
     let table = platform_table(table)?;
     Ok(format!(
         "{}{}",
-        rust_names("HOST_PLATFORMS", &table.host)?,
-        rust_names("SUPPORTED_PLATFORMS", &table.supported)?
+        rust_names("HOST_PLATFORMS", "Platforms that can host the toolchain.", &table.host)?,
+        rust_names("SUPPORTED_PLATFORMS", "Platforms the rules support.", &table.supported)?
     ))
 }
 
@@ -1461,8 +1464,7 @@ fn render(
             let src = named
                 .get("all_languages_src")
                 .ok_or("all_languages.bzl needs all_languages_src=<path>")?;
-            let current =
-                std::fs::read_to_string(src).map_err(|e| format!("{}: {e}", src.display()))?;
+            let current = fs::read_to_string(src).map_err(|e| format!("{}: {e}", src.display()))?;
             all_languages_bzl(manifests, core, &current)
         }
         "conformance_quality.bzl" => conformance_quality_bzl(manifests),
@@ -1520,13 +1522,13 @@ fn run(args: &[OsString]) -> Result<(), String> {
             continue;
         }
         let text = render(kind, &manifests, &core, &named)?;
-        std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     Ok(())
 }
 
 fn main() -> ExitCode {
-    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let args: Vec<OsString> = env::args_os().skip(1).collect();
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -2049,7 +2051,7 @@ mod tests {
         assert!(text.contains("visibility(\"public\")"), "{text}");
         assert_eq!(
             platforms_rs(&sample_platforms()).unwrap(),
-            "pub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n"
+            "/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n"
         );
     }
 

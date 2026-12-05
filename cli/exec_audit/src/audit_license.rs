@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 
 use super::{
     AuditTarget, BTreeMap, CODE_AUDIT_FAILED, DiagnosticEvent, LicenseCandidate, LicenseResult,
@@ -6,66 +6,44 @@ use super::{
     load_license_policy, lock_texts_for_configured, meets_audit_threshold, package_ref,
     parse_locked_for_configured, tier_for_roots,
 };
+use core::fmt::Display;
+use core::mem;
+use dx_adopt::dependency_sets;
+use dx_adopt::dependency_sets::ResolvedSet;
+use dx_audit::license_expr;
+use dx_audit::license_expr::IdClass;
+use dx_audit::license_expr::Tier;
+use dx_audit::license_notice;
+use dx_audit::license_notice::NoticeInput;
+use dx_audit::license_policy;
+use dx_audit::license_policy::LicenseFinding;
+use dx_audit::license_policy::LicenseInventory;
+use dx_audit::license_policy::LicensePolicy;
+use dx_audit::license_policy::PolicyProblem;
+use dx_audit::locks;
+use dx_audit::locks::BAZEL_SET;
+use dx_audit::locks::BazelInput;
+use dx_audit::locks::LicensedPackage;
+use dx_audit::outcome::FamilyStatus;
+use dx_audit::vuln::LockedPackage;
 
-type Policy = dx_audit::license_policy::LicensePolicy;
-type Ecosystem = dx_adopt::dependency_sets::Ecosystem;
-type Licensed = dx_audit::locks::LicensedPackage;
-
-fn incomplete_result(detail: String) -> LicenseResult {
-    LicenseResult {
-        status: dx_audit::outcome::FamilyStatus::Incomplete,
-        diagnostics: Vec::new(),
-        detail,
-        code: CODE_AUDIT_FAILED,
-        licensed: Vec::new(),
-        candidates: Vec::new(),
-    }
-}
-
-fn policy_problem(policy: &Policy) -> Option<String> {
-    let error = policy
-        .tables
-        .validate()
-        .err()
-        .or_else(|| {
-            policy
-                .sets
-                .iter()
-                .find_map(|adjustment| policy.tables.validate_set(adjustment).err())
-        })
-        .or_else(|| {
-            policy
-                .inventory
-                .iter()
-                .find_map(|entry| dx_audit::license_policy::validate_license_inventory(entry).err())
-        })?;
-    Some(format!("invalid license policy: {error}"))
-}
+type Policy = LicensePolicy;
+type Ecosystem = dependency_sets::Ecosystem;
+type Licensed = LicensedPackage;
 
 #[derive(Default)]
 struct Collected {
+    bazel_fallback: Option<String>,
+    bazel_lock_of: BTreeMap<(String, String), String>,
+    bazel_seen: BTreeSet<(String, String)>,
     incomplete: Option<String>,
     licensed_all: Vec<Licensed>,
     lock_paths: BTreeMap<String, LockPaths>,
     notice_present: BTreeMap<(String, String, String), bool>,
-    bazel_seen: BTreeSet<(String, String)>,
-    bazel_lock_of: BTreeMap<(String, String), String>,
-    bazel_fallback: Option<String>,
 }
 
 impl Collected {
-    fn note_incomplete(&mut self, name: &str, error: &dyn std::fmt::Display) {
-        if self.incomplete.is_none() {
-            self.incomplete = Some(format!("failed to assess {name}: {error}"));
-        }
-    }
-
-    fn add_bazel(
-        &mut self,
-        workspace: &Path,
-        set: &dx_adopt::dependency_sets::ResolvedSet,
-        policy: &Policy,
-    ) {
+    fn add_bazel(&mut self, workspace: &Path, set: &ResolvedSet, policy: &Policy) {
         let (inventory, lock_rel) = match bazel_inputs_for_configured(workspace, set) {
             Err(error) => {
                 self.note_incomplete(&set.name, &error);
@@ -73,38 +51,25 @@ impl Collected {
             }
             Ok(found) => found,
         };
-        let locked: Vec<dx_audit::vuln::LockedPackage> = inventory
-            .inputs
-            .iter()
-            .map(dx_audit::locks::BazelInput::locked)
-            .collect();
-        let licensed = dx_audit::locks::inventory_licenses(
-            &locked,
-            &policy.inventory,
-            dx_audit::locks::BAZEL_SET,
-        );
+        let locked: Vec<LockedPackage> = inventory.inputs.iter().map(BazelInput::locked).collect();
+        let licensed = locks::inventory_licenses(&locked, &policy.inventory, BAZEL_SET);
         let mut fresh: Vec<Licensed> = Vec::new();
         for (probe, entry) in locked.iter().zip(&licensed) {
-            self.notice_present.insert(
+            self.notice_present.extend([(
                 (entry.set.clone(), entry.name.clone(), entry.version.clone()),
-                dx_audit::locks::inventory_text_present(probe, &policy.inventory),
-            );
+                locks::inventory_text_present(probe, &policy.inventory),
+            )]);
             let key = (entry.name.clone(), entry.version.clone());
             if self.bazel_seen.insert(key.clone()) {
-                self.bazel_lock_of.insert(key, lock_rel.clone());
+                self.bazel_lock_of.extend([(key, lock_rel.clone())]);
                 fresh.push(entry.clone());
             }
         }
-        self.bazel_fallback.get_or_insert(lock_rel);
+        self.bazel_fallback = self.bazel_fallback.take().or(Some(lock_rel));
         self.licensed_all.extend(fresh);
     }
 
-    fn add_locked(
-        &mut self,
-        workspace: &Path,
-        set: &dx_adopt::dependency_sets::ResolvedSet,
-        policy: &Policy,
-    ) {
+    fn add_locked(&mut self, workspace: &Path, set: &ResolvedSet, policy: &Policy) {
         let ecosystem = set.ecosystem.name();
         let parsed = lock_texts_for_configured(workspace, set).and_then(|locks| {
             parse_locked_for_configured(set, &locks).map(|parsed| (locks, parsed))
@@ -139,68 +104,107 @@ impl Collected {
             | Ecosystem::SwiftPm
             | Ecosystem::Cabal
             | Ecosystem::Ansible
-            | Ecosystem::Bicep => {
-                dx_audit::locks::inventory_licenses(&locked, &policy.inventory, ecosystem)
-            }
+            | Ecosystem::Bicep => locks::inventory_licenses(&locked, &policy.inventory, ecosystem),
         };
         let entry = self
             .lock_paths
             .entry(ecosystem.to_owned())
-            .or_insert(LockPaths {
+            .or_insert_with(|| LockPaths {
                 by_package: BTreeMap::new(),
                 fallback: paths.fallback.clone(),
             });
-        for (key, rel) in paths.by_package {
-            entry.by_package.entry(key).or_insert(rel);
-        }
-        for entry in licensed {
-            let probe = dx_audit::vuln::LockedPackage::new(
-                entry.set.clone(),
-                entry.name.clone(),
-                entry.version.clone(),
-            );
-            let key = (entry.set.clone(), entry.name.clone(), entry.version.clone());
+        let mut merged = paths.by_package;
+        merged.append(&mut entry.by_package);
+        entry.by_package = merged;
+        for item in licensed {
+            let probe =
+                LockedPackage::new(item.set.clone(), item.name.clone(), item.version.clone());
+            let key = (item.set.clone(), item.name.clone(), item.version.clone());
             if self.notice_present.contains_key(&key) {
                 continue;
             }
-            self.notice_present.insert(
+            self.notice_present.extend([(
                 key,
-                dx_audit::locks::inventory_text_present(&probe, &policy.inventory),
-            );
-            self.licensed_all.push(entry);
+                locks::inventory_text_present(&probe, &policy.inventory),
+            )]);
+            self.licensed_all.push(item);
         }
     }
 
     fn collect(workspace: &Path, sets: &[AuditTarget<'_>], policy: &Policy) -> Self {
         let mut collected = Self::default();
         for target in sets {
-            let AuditTarget::Configured(set) = target;
-            if set.ecosystem == Ecosystem::Bazel {
-                collected.add_bazel(workspace, set, policy);
-            } else if set.ecosystem.license_audit() {
-                collected.add_locked(workspace, set, policy);
-            } else if let Err(error) = lock_texts_for_configured(workspace, set) {
-                collected.note_incomplete(target.name(), &error);
+            let AuditTarget::Configured(set) = *target;
+            match (
+                set.ecosystem == Ecosystem::Bazel,
+                set.ecosystem.license_audit(),
+            ) {
+                (true, _) => collected.add_bazel(workspace, set, policy),
+                (false, true) => collected.add_locked(workspace, set, policy),
+                (false, false) => {
+                    if let Err(error) = lock_texts_for_configured(workspace, set) {
+                        collected.note_incomplete(target.name(), &error);
+                    }
+                }
             }
         }
         if let Some(fallback) = collected.bazel_fallback.take() {
-            collected.lock_paths.insert(
-                dx_audit::locks::BAZEL_SET.to_owned(),
-                LockPaths {
-                    by_package: std::mem::take(&mut collected.bazel_lock_of),
-                    fallback,
-                },
-            );
+            let paths = LockPaths {
+                by_package: mem::take(&mut collected.bazel_lock_of),
+                fallback,
+            };
+            collected.lock_paths.extend([(BAZEL_SET.to_owned(), paths)]);
         }
+        collected.licensed_all.sort_by(|left, right| {
+            (&left.set, &left.name, &left.version).cmp(&(&right.set, &right.name, &right.version))
+        });
         collected
-            .licensed_all
-            .sort_by(|a, b| (&a.set, &a.name, &a.version).cmp(&(&b.set, &b.name, &b.version)));
-        collected
+    }
+    fn note_incomplete(&mut self, name: &str, error: &dyn Display) {
+        if self.incomplete.is_none() {
+            self.incomplete = Some(format!("failed to assess {name}: {error}"));
+        }
     }
 }
 
-fn finding_of(licensed: &Licensed) -> dx_audit::license_policy::LicenseFinding {
-    dx_audit::license_policy::LicenseFinding {
+struct Evaluation {
+    candidates: Vec<LicenseCandidate>,
+    diagnostics: Vec<DiagnosticEvent>,
+}
+
+const fn incomplete_result(detail: String) -> LicenseResult {
+    LicenseResult {
+        status: FamilyStatus::Incomplete,
+        diagnostics: Vec::new(),
+        detail,
+        code: CODE_AUDIT_FAILED,
+        licensed: Vec::new(),
+        candidates: Vec::new(),
+    }
+}
+
+fn policy_problem(policy: &Policy) -> Option<String> {
+    let error = policy
+        .tables
+        .validate()
+        .err()
+        .or_else(|| {
+            policy
+                .sets
+                .iter()
+                .find_map(|adjustment| policy.tables.validate_set(adjustment).err())
+        })
+        .or_else(|| {
+            policy
+                .inventory
+                .iter()
+                .find_map(|entry| license_policy::validate_license_inventory(entry).err())
+        })?;
+    Some(format!("invalid license policy: {error}"))
+}
+
+fn finding_of(licensed: &Licensed) -> LicenseFinding {
+    LicenseFinding {
         package: licensed.name.clone(),
         set: licensed.set.clone(),
         license: licensed.license.clone(),
@@ -208,7 +212,7 @@ fn finding_of(licensed: &Licensed) -> dx_audit::license_policy::LicenseFinding {
     }
 }
 
-fn license_class(policy: &Policy, set: &str, id: &str) -> dx_audit::license_expr::IdClass {
+fn license_class(policy: &Policy, set: &str, id: &str) -> IdClass {
     use dx_audit::license_expr::IdClass;
     if policy.tables.blocked.contains(id) {
         return IdClass::Blocked;
@@ -230,10 +234,10 @@ fn license_class(policy: &Policy, set: &str, id: &str) -> dx_audit::license_expr
     IdClass::Unlisted
 }
 
-fn tier_label(tier: dx_audit::license_expr::Tier) -> &'static str {
+const fn tier_label(tier: Tier) -> &'static str {
     match tier {
-        dx_audit::license_expr::Tier::Distributed => "distributed",
-        dx_audit::license_expr::Tier::Internal => "internal",
+        Tier::Distributed => "distributed",
+        Tier::Internal => "internal",
     }
 }
 
@@ -242,7 +246,7 @@ fn license_diagnostic(
     lock_path: &str,
     rule: String,
     verdict: &str,
-    tier: dx_audit::license_expr::Tier,
+    tier: Tier,
 ) -> DiagnosticEvent {
     DiagnosticEvent {
         rule: Some(rule),
@@ -267,15 +271,10 @@ fn license_diagnostic(
     }
 }
 
-struct Evaluation {
-    candidates: Vec<LicenseCandidate>,
-    diagnostics: Vec<DiagnosticEvent>,
-}
-
 fn evaluate_licenses(
     policy: &Policy,
     collected: &Collected,
-    tier: dx_audit::license_expr::Tier,
+    tier: Tier,
     fail_on: Threshold,
     today: &str,
 ) -> Evaluation {
@@ -287,13 +286,12 @@ fn evaluate_licenses(
         let lookup = |id: &str| license_class(policy, &licensed.set, id);
         let finding = finding_of(licensed);
         let approved_hit = policy.exceptions.iter().any(|exception| {
-            dx_audit::license_policy::validate_license_exception(exception, today).is_ok()
-                && dx_audit::license_policy::license_exception_covers(exception, &finding)
+            license_policy::validate_license_exception(exception, today).is_ok()
+                && license_policy::license_exception_covers(exception, &finding)
         });
         let approved = |_: &str| -> bool { approved_hit };
-        let outcome =
-            dx_audit::license_expr::evaluate_license(&licensed.license, tier, &lookup, &approved);
-        let fails = dx_audit::license_expr::fails_in_tier(outcome, tier);
+        let outcome = license_expr::evaluate_license(&licensed.license, tier, &lookup, &approved);
+        let fails = license_expr::fails_in_tier(outcome, tier);
         let level = if fails { "error" } else { "info" };
         let text_present = collected
             .notice_present
@@ -304,14 +302,13 @@ fn evaluate_licenses(
             ))
             .copied()
             .unwrap_or(false);
-        let notice_input = dx_audit::license_notice::NoticeInput {
+        let notice_input = NoticeInput {
             package: licensed.name.clone(),
             license: licensed.license.clone(),
             text_present,
         };
-        let notice_outcome =
-            dx_audit::license_notice::evaluate_notice(&notice_input, tier, &approved);
-        let notice_fails = dx_audit::license_notice::notice_fails(notice_outcome, tier);
+        let notice_outcome = license_notice::evaluate_notice(&notice_input, tier, &approved);
+        let notice_fails = license_notice::notice_fails(notice_outcome, tier);
         if fails || approved_hit {
             evaluation.candidates.push(LicenseCandidate {
                 package: finding.package,
@@ -356,33 +353,35 @@ fn exception_problems(
 ) -> Vec<String> {
     let mut selected_sets: BTreeSet<&str> = BTreeSet::new();
     for target in sets {
-        selected_sets.insert(target.name());
-        let AuditTarget::Configured(set) = target;
-        if set.ecosystem == Ecosystem::Bazel {
-            selected_sets.insert(dx_audit::locks::BAZEL_SET);
-        } else if set.ecosystem.license_audit() {
-            selected_sets.insert(set.ecosystem.name());
+        selected_sets.extend([target.name()]);
+        let AuditTarget::Configured(set) = *target;
+        match (
+            set.ecosystem == Ecosystem::Bazel,
+            set.ecosystem.license_audit(),
+        ) {
+            (true, _) => selected_sets.extend([BAZEL_SET]),
+            (false, true) => selected_sets.extend([set.ecosystem.name()]),
+            (false, false) => {}
         }
     }
     let mut problems: Vec<String> = Vec::new();
     for exception in &policy.exceptions {
-        let problem = |error: &dx_audit::license_policy::PolicyProblem| {
+        let problem = |error: &PolicyProblem| {
             format!(
                 "license.toml:{}: {}: {error}",
                 exception.line,
                 exception.entry_label()
             )
         };
-        if let Err(error) = dx_audit::license_policy::validate_license_exception(exception, today) {
+        if let Err(error) = license_policy::validate_license_exception(exception, today) {
             problems.push(problem(&error));
             continue;
         }
         if !selected_sets.contains(exception.set.as_str()) {
             continue;
         }
-        let refs: Vec<dx_audit::license_policy::LicenseFinding> =
-            licensed_all.iter().map(finding_of).collect();
-        if let Err(error) = dx_audit::license_policy::check_applies(exception, &refs) {
+        let refs: Vec<LicenseFinding> = licensed_all.iter().map(finding_of).collect();
+        if let Err(error) = license_policy::check_applies(exception, &refs) {
             problems.push(problem(&error));
         }
     }
@@ -420,19 +419,19 @@ pub(super) fn run_license(
         collected.incomplete = Some(problems.join("\n"));
     }
     let status = if collected.incomplete.is_some() {
-        dx_audit::outcome::FamilyStatus::Incomplete
+        FamilyStatus::Incomplete
     } else if finding_count > 0 {
-        dx_audit::outcome::FamilyStatus::Findings
+        FamilyStatus::Findings
     } else {
-        dx_audit::outcome::FamilyStatus::Clean
+        FamilyStatus::Clean
     };
-    let base_detail = if let Some(incomplete) = collected.incomplete.take() {
-        incomplete
-    } else if finding_count > 0 {
-        format!("{finding_count} license findings")
-    } else {
-        "clean".to_owned()
-    };
+    let base_detail = collected.incomplete.take().unwrap_or_else(|| {
+        if finding_count > 0 {
+            format!("{finding_count} license findings")
+        } else {
+            "clean".to_owned()
+        }
+    });
     LicenseResult {
         status,
         diagnostics,
@@ -445,20 +444,20 @@ pub(super) fn run_license(
 
 fn configured_cargo_licenses(
     locks: &[(String, String)],
-    locked: &[dx_audit::vuln::LockedPackage],
-    inventory: &[dx_audit::license_policy::LicenseInventory],
-) -> Vec<dx_audit::locks::LicensedPackage> {
+    locked: &[LockedPackage],
+    inventory: &[LicenseInventory],
+) -> Vec<LicensedPackage> {
     let bazel_text = locks
         .iter()
-        .find(|(rel, _)| {
-            Path::new(rel)
+        .find(|entry| {
+            Path::new(&entry.0)
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
         })
-        .map_or("", |(_, text)| text.as_str());
-    let mut licensed = dx_audit::locks::cargo_licenses(bazel_text, locked);
+        .map_or("", |entry| entry.1.as_str());
+    let mut licensed = locks::cargo_licenses(bazel_text, locked);
     let inventoried: BTreeMap<(String, String), String> =
-        dx_audit::locks::inventory_licenses(locked, inventory, "cargo")
+        locks::inventory_licenses(locked, inventory, "cargo")
             .into_iter()
             .map(|entry| ((entry.name, entry.version), entry.license))
             .collect();
@@ -474,18 +473,18 @@ fn configured_cargo_licenses(
 
 fn configured_npm_licenses(
     locks: &[(String, String)],
-    locked: &[dx_audit::vuln::LockedPackage],
-    inventory: &[dx_audit::license_policy::LicenseInventory],
-) -> Vec<dx_audit::locks::LicensedPackage> {
-    let mut licensed = match locks
+    locked: &[LockedPackage],
+    inventory: &[LicenseInventory],
+) -> Vec<LicensedPackage> {
+    let mut licensed = locks
         .iter()
-        .find(|(rel, _)| rel.rsplit('/').next() == Some("package-lock.json"))
-    {
-        Some((_, text)) => dx_audit::locks::npm_licenses(text, locked),
-        None => dx_audit::locks::unknown_licenses(locked, "npm"),
-    };
+        .find(|entry| entry.0.rsplit('/').next() == Some("package-lock.json"))
+        .map_or_else(
+            || locks::unknown_licenses(locked, "npm"),
+            |entry| locks::npm_licenses(&entry.1, locked),
+        );
     let inventoried: BTreeMap<(String, String), String> =
-        dx_audit::locks::inventory_licenses(locked, inventory, "npm")
+        locks::inventory_licenses(locked, inventory, "npm")
             .into_iter()
             .map(|entry| ((entry.name, entry.version), entry.license))
             .collect();

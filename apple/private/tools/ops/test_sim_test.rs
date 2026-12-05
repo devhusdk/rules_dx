@@ -1,6 +1,6 @@
 mod fake;
 
-use std::cell::Cell;
+use core::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -115,7 +115,7 @@ fn a_request_needs_both_names_and_never_reuses() {
         failure.message,
         "test simulators are never reused; SIMULATOR_REUSE_SIMULATOR must be unset"
     );
-    assert!(fake.log().is_empty());
+    assert_eq!(fake.log(), [] as [std::string::String; 0]);
 }
 
 #[test]

@@ -1,38 +1,58 @@
+//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+/// The `cli` module.
 pub mod cli;
 
+use core::time::Duration;
+use dx_process::capture;
+use dx_process::capture::RunError;
+use dx_process::capture::RunOptions;
+use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// The `RESOLVE_CODE` constant.
 pub const RESOLVE_CODE: &str = "tool_resolve_failed";
 
+/// The `ResolveError` enum.
 #[derive(Debug, thiserror::Error)]
 pub enum ResolveError {
+    /// The `Usage` variant.
     #[error("{RESOLVE_CODE}: {detail}")]
     Usage { detail: String },
+    /// The `CqueryFailed` variant.
     #[error("{RESOLVE_CODE}: cquery for {label} failed: {detail}")]
     CqueryFailed { label: String, detail: String },
+    /// The `NoArtifact` variant.
     #[error("{RESOLVE_CODE}: cquery for {label} produced no artifact path")]
     NoArtifact { label: String },
+    /// The `InfoFailed` variant.
     #[error("{RESOLVE_CODE}: bazel info {key} failed: {detail}")]
     InfoFailed { key: String, detail: String },
+    /// The `MissingArtifact` variant.
     #[error("{RESOLVE_CODE}: resolved {path} for {label}, but no file is there")]
     MissingArtifact { label: String, path: String },
+    /// The `MissingOutput` variant.
     #[error(
         "{RESOLVE_CODE}: resolved {path} for {label}, but no file is there; build {label} first"
     )]
     MissingOutput { label: String, path: String },
+    /// The `EnvWrite` variant.
     #[error("{RESOLVE_CODE}: could not append {var} to {path}: {detail}")]
     EnvWrite {
+        /// The `var` field.
         var: String,
+        /// The `path` field.
         path: String,
+        /// The `detail` field.
         detail: String,
     },
 }
 
 impl From<ResolveError> for dx_error::DxError {
+    #[inline]
     fn from(error: ResolveError) -> Self {
         let message = error.to_string();
         match error {
@@ -47,33 +67,50 @@ impl From<ResolveError> for dx_error::DxError {
     }
 }
 
+/// The `Bazel` trait.
 pub trait Bazel {
+    /// The `cquery_files` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     fn cquery_files(&self, label: &str, args: &[String]) -> Result<String, ResolveError>;
-    fn output_base(&self) -> Result<String, ResolveError>;
+    /// The `execution_root` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     fn execution_root(&self) -> Result<String, ResolveError>;
+    /// The `output_base` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    fn output_base(&self) -> Result<String, ResolveError>;
 }
 
+/// The `CommandBazel` struct.
 pub struct CommandBazel {
+    /// The `bin` field.
     pub bin: PathBuf,
+    /// The `dir` field.
     pub dir: PathBuf,
 }
 
 const MAX_DETAIL_CHARS: usize = 400;
 
-const BAZEL_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(30);
+const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
 
-fn run_detail(bin: &Path, error: &dx_process::capture::RunError) -> String {
+fn run_detail(bin: &Path, error: &RunError) -> String {
     match error {
-        dx_process::capture::RunError::Spawn { source, .. } => {
+        RunError::Spawn { source, .. } => {
             format!("could not run {}: {source}", bin.display())
         }
-        other @ (dx_process::capture::RunError::TimedOut { .. }
-        | dx_process::capture::RunError::OutputTooLarge { .. }
-        | dx_process::capture::RunError::Failed { .. }) => other.to_string(),
+        other @ (RunError::TimedOut { .. }
+        | RunError::OutputTooLarge { .. }
+        | RunError::Failed { .. }) => other.to_string(),
     }
 }
 
 impl Bazel for CommandBazel {
+    #[inline]
     fn cquery_files(&self, label: &str, args: &[String]) -> Result<String, ResolveError> {
         let mut argv = vec![
             "cquery".to_owned(),
@@ -81,11 +118,11 @@ impl Bazel for CommandBazel {
             label.to_owned(),
         ];
         argv.extend(args.iter().cloned());
-        let output = dx_process::capture::run_captured_with(
+        let output = capture::run_captured_with(
             Command::new(&self.bin).args(&argv).current_dir(&self.dir),
             None,
             BAZEL_TIMEOUT,
-            dx_process::capture::RunOptions {
+            RunOptions {
                 foreground: true,
                 ..Default::default()
             },
@@ -103,12 +140,14 @@ impl Bazel for CommandBazel {
         Ok(output.stdout_text())
     }
 
-    fn output_base(&self) -> Result<String, ResolveError> {
-        self.info("output_base")
-    }
-
+    #[inline]
     fn execution_root(&self) -> Result<String, ResolveError> {
         self.info("execution_root")
+    }
+
+    #[inline]
+    fn output_base(&self) -> Result<String, ResolveError> {
+        self.info("output_base")
     }
 }
 
@@ -118,13 +157,13 @@ impl CommandBazel {
             key: key.to_owned(),
             detail,
         };
-        let output = dx_process::capture::run_captured_with(
+        let output = capture::run_captured_with(
             Command::new(&self.bin)
                 .args(["info", key])
                 .current_dir(&self.dir),
             None,
             BAZEL_TIMEOUT,
-            dx_process::capture::RunOptions {
+            RunOptions {
                 foreground: true,
                 ..Default::default()
             },
@@ -141,9 +180,11 @@ impl CommandBazel {
     }
 }
 
+/// The `context_dir` function.
+#[inline]
 pub fn context_dir(
     explicit: Option<&Path>,
-    build_workspace_dir: Option<&std::ffi::OsStr>,
+    build_workspace_dir: Option<&OsStr>,
     current: &Path,
 ) -> PathBuf {
     match explicit {
@@ -155,6 +196,8 @@ pub fn context_dir(
     }
 }
 
+/// The `first_line` function.
+#[inline]
 pub fn first_line(stderr: &[u8]) -> Option<String> {
     String::from_utf8_lossy(stderr)
         .lines()
@@ -163,7 +206,9 @@ pub fn first_line(stderr: &[u8]) -> Option<String> {
         .map(|line| line.chars().take(MAX_DETAIL_CHARS).collect())
 }
 
+/// The `exit_detail` function.
 #[must_use]
+#[inline]
 pub fn exit_detail(code: Option<i32>, stderr: &[u8]) -> String {
     let code = code.unwrap_or(-1);
     match first_line(stderr) {
@@ -172,7 +217,9 @@ pub fn exit_detail(code: Option<i32>, stderr: &[u8]) -> String {
     }
 }
 
+/// The `is_var_name` function.
 #[must_use]
+#[inline]
 pub fn is_var_name(name: &str) -> bool {
     let mut chars = name.chars();
     match chars.next() {
@@ -182,6 +229,11 @@ pub fn is_var_name(name: &str) -> bool {
     chars.all(|char| char == '_' || char.is_ascii_alphanumeric())
 }
 
+/// The `validate_var` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_var(var: &str) -> Result<(), ResolveError> {
     if is_var_name(var) {
         Ok(())
@@ -192,10 +244,17 @@ pub fn validate_var(var: &str) -> Result<(), ResolveError> {
     }
 }
 
+/// The `validate_label` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_label(label: &str) -> Result<(), ResolveError> {
     if label.is_empty()
         || label.starts_with('-')
-        || label.chars().any(|c| c.is_whitespace() || c.is_control())
+        || label
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
     {
         return Err(ResolveError::Usage {
             detail: format!("--label {label:?} is not a plain Bazel label"),
@@ -204,6 +263,11 @@ pub fn validate_label(label: &str) -> Result<(), ResolveError> {
     Ok(())
 }
 
+/// The `select_artifact` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn select_artifact(cquery_stdout: &str, label: &str) -> Result<String, ResolveError> {
     cquery_stdout
         .lines()
@@ -215,7 +279,9 @@ pub fn select_artifact(cquery_stdout: &str, label: &str) -> Result<String, Resol
         })
 }
 
+/// The `join_under` function.
 #[must_use]
+#[inline]
 pub fn join_under(root: &str, rel: &str) -> PathBuf {
     rel.split('/')
         .fold(PathBuf::from(root), |path, part| path.join(part))
@@ -223,10 +289,15 @@ pub fn join_under(root: &str, rel: &str) -> PathBuf {
 
 fn stays_under_root(rel: &str) -> bool {
     !rel.starts_with(['/', '\\'])
-        && !rel.as_bytes().get(1).is_some_and(|b| *b == b':')
+        && !rel.as_bytes().get(1).is_some_and(|second| *second == b':')
         && rel.split(['/', '\\']).all(|part| part != "..")
 }
 
+/// The `env_line` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn env_line(var: &str, path: &Path) -> Result<String, ResolveError> {
     validate_var(var)?;
     let Some(rendered) = path.to_str() else {
@@ -242,9 +313,14 @@ pub fn env_line(var: &str, path: &Path) -> Result<String, ResolveError> {
     Ok(format!("{var}={rendered}\n"))
 }
 
+/// The `append_env_file` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn append_env_file(env_file: &Path, line: &str) -> io::Result<()> {
     use std::fs::OpenOptions;
-    use std::io::{Read, Seek, SeekFrom, Write};
+    use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
     let body = line.strip_suffix('\n');
     if body.is_none_or(|body| body.is_empty() || body.contains(['\n', '\r'])) {
         return Err(io::Error::new(
@@ -260,7 +336,7 @@ pub fn append_env_file(env_file: &Path, line: &str) -> io::Result<()> {
     let mut entry = String::with_capacity(line.len() + 1);
     if handle.metadata()?.len() > 0 {
         let mut last = [0_u8; 1];
-        handle.seek(SeekFrom::End(-1))?;
+        let _unused1 = handle.seek(SeekFrom::End(-1))?;
         handle.read_exact(&mut last)?;
         if last != *b"\n" {
             entry.push('\n');
@@ -270,6 +346,11 @@ pub fn append_env_file(env_file: &Path, line: &str) -> io::Result<()> {
     handle.write_all(entry.as_bytes())
 }
 
+/// The `resolve` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn resolve(
     bazel: &dyn Bazel,
     label: &str,

@@ -203,7 +203,9 @@ pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {
     regions
 }
 
+/// Slug.
 #[must_use]
+#[inline]
 pub fn slug(text: &str) -> String {
     text.to_lowercase()
         .chars()

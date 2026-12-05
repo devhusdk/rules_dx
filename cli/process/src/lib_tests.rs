@@ -1,6 +1,13 @@
 use super::*;
 
+use core::iter::empty;
 use std::collections::{HashMap, HashSet};
+use std::env;
+use std::ffi::OsStr;
+use std::fs;
+use std::fs::Permissions;
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
 
 #[cfg(windows)]
 const ROOT: &str = "C:";
@@ -8,13 +15,13 @@ const ROOT: &str = "C:";
 const ROOT: &str = "";
 
 struct FakeFs {
-    files: HashSet<PathBuf>,
     broken: HashMap<PathBuf, String>,
+    files: HashSet<PathBuf>,
 }
 
 impl FakeFs {
-    fn with_files(paths: &[&str]) -> FakeFs {
-        FakeFs {
+    fn with_files(paths: &[&str]) -> Self {
+        Self {
             files: paths.iter().map(PathBuf::from).collect(),
             broken: HashMap::new(),
         }
@@ -22,12 +29,32 @@ impl FakeFs {
 }
 
 impl Fs for FakeFs {
+    fn broken_marker_hint(&self, dir: &Path) -> Option<String> {
+        self.broken.get(dir).cloned()
+    }
     fn is_file(&self, path: &Path) -> bool {
         self.files.contains(path)
     }
+}
 
-    fn broken_marker_hint(&self, dir: &Path) -> Option<String> {
-        self.broken.get(dir).cloned()
+struct FakeRunner {
+    status: ChildStatus,
+}
+
+impl Runner for FakeRunner {
+    fn run(&self, argv: &[String], cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        if argv.is_empty() || !(cwd.is_absolute() || cwd.as_os_str() == ".") {
+            return Err(io::Error::other("unexpected run request"));
+        }
+        Ok(self.status)
+    }
+}
+
+struct Plain;
+
+impl Runner for Plain {
+    fn run(&self, _: &[String], _: &Path, _: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        Ok(ChildStatus::exited(3))
     }
 }
 
@@ -78,7 +105,7 @@ fn legacy_markers_report_migration() {
         let err =
             discover(Path::new(start), override_dir.map(Path::new), &fs).expect_err("must fail");
         assert!(
-            matches!(err, DiscoverError::UnsupportedLegacy { .. }),
+            matches!(err, DiscoverError::UnsupportedLegacy { dir: ref _dir }),
             "{marker}: {err:?}"
         );
         assert!(err.to_string().contains("add MODULE.bazel"), "{marker}");
@@ -90,10 +117,10 @@ fn missing_module_lists_searched_and_suggests_override() {
     let fs = FakeFs::with_files(&[]);
     let err = discover(Path::new("/repo/sub"), None, &fs).expect_err("must fail");
     assert!(
-        matches!(&err, DiscoverError::NotFound { searched } if searched.contains(&PathBuf::from("/repo/sub")))
+        matches!(err, DiscoverError::NotFound { ref searched } if searched.contains(&PathBuf::from("/repo/sub")))
     );
     assert!(
-        matches!(&err, DiscoverError::NotFound { searched } if searched.contains(&PathBuf::from("/repo")))
+        matches!(err, DiscoverError::NotFound { ref searched } if searched.contains(&PathBuf::from("/repo")))
     );
     assert!(err.to_string().contains("--workspace"));
     assert!(err.to_string().contains("or run dx init here to start one"));
@@ -111,11 +138,11 @@ fn real_fs_roundtrip_discovers_workspace() {
     let scratch = dx_test_scratch::scratch("dx-discover-").unwrap();
     let root = scratch.path().to_path_buf();
     let nested = root.join("a").join("b");
-    std::fs::create_dir_all(&nested).expect("dirs");
-    std::fs::write(root.join("MODULE.bazel"), "module(name = \"t\")\n").expect("marker");
+    fs::create_dir_all(&nested).expect("dirs");
+    fs::write(root.join("MODULE.bazel"), "module(name = \"t\")\n").expect("marker");
     let found = discover_real(&nested, None).expect("real discover");
-    let root = root.canonicalize().expect("canonical root");
-    assert_eq!(found, root);
+    let canonical_root = root.canonicalize().expect("canonical root");
+    assert_eq!(found, canonical_root);
     scratch.close().expect("cleanup");
 }
 
@@ -124,15 +151,15 @@ fn bazel_run_dir_keeps_absolute_values_and_falls_back_to_cwd() {
     let scratch = dx_test_scratch::scratch("dx-bazel-run-dir-").unwrap();
     let cwd = scratch.path().join("cwd");
     let given = scratch.path().join("given");
-    std::fs::create_dir_all(&cwd).expect("cwd");
-    std::fs::create_dir_all(&given).expect("given");
+    fs::create_dir_all(&cwd).expect("cwd");
+    fs::create_dir_all(&given).expect("given");
     let canonical_cwd = cwd.canonicalize().expect("canonical cwd");
     assert_eq!(
         bazel_run_dir(Some(given.as_os_str()), &cwd),
         given.canonicalize().expect("canonical given")
     );
     assert_eq!(
-        bazel_run_dir(Some(std::ffi::OsStr::new("relative/x")), &cwd),
+        bazel_run_dir(Some(OsStr::new("relative/x")), &cwd),
         canonical_cwd
     );
     assert_eq!(bazel_run_dir(None, &cwd), canonical_cwd);
@@ -143,10 +170,10 @@ fn bazel_run_dir_keeps_absolute_values_and_falls_back_to_cwd() {
 
 #[test]
 fn current_directory_is_the_process_cwd_outside_bazel_run() {
-    assert!(std::env::var_os("BUILD_WORKING_DIRECTORY").is_none());
+    assert!(env::var_os("BUILD_WORKING_DIRECTORY").is_none());
     assert_eq!(
         current_directory().expect("current directory"),
-        canonicalize_or_keep(&std::env::current_dir().expect("cwd"))
+        canonicalize_or_keep(&env::current_dir().expect("cwd"))
     );
 }
 
@@ -156,8 +183,8 @@ fn bazel_run_dir_resolves_workspace_and_here_outside_the_runfiles_cwd() {
     let ws = scratch.path().join("ws");
     let sub = ws.join("pkg").join("sub");
     let runfiles = scratch.path().join("runfiles");
-    std::fs::create_dir_all(&sub).expect("sub");
-    std::fs::create_dir_all(&runfiles).expect("runfiles");
+    fs::create_dir_all(&sub).expect("sub");
+    fs::create_dir_all(&runfiles).expect("runfiles");
     let workspace = bazel_run_dir(Some(ws.as_os_str()), &runfiles);
     let here = bazel_run_dir(Some(sub.as_os_str()), &runfiles);
     assert_eq!(workspace, ws.canonicalize().expect("canonical ws"));
@@ -196,14 +223,14 @@ fn scope_rendering_stays_compact() {
 fn summaries_never_render_argv() {
     let summary = operation_summary("lint", "analysis", &Scope::Count(3));
     assert_eq!(summary, "Running lint analysis for 3 targets");
-    let summary = operation_summary("lint", "analysis", &Scope::Repository);
-    assert_eq!(summary, "Running lint analysis for //...");
-    let summary = operation_summary(
+    let repo_summary = operation_summary("lint", "analysis", &Scope::Repository);
+    assert_eq!(repo_summary, "Running lint analysis for //...");
+    let pattern_summary = operation_summary(
         "lint",
         "analysis",
         &Scope::Pattern("//src/auth/...".to_owned()),
     );
-    assert_eq!(summary, "Running lint analysis for //src/auth/...");
+    assert_eq!(pattern_summary, "Running lint analysis for //src/auth/...");
 }
 
 #[test]
@@ -334,16 +361,20 @@ fn startup_and_binary_args_are_detected() {
 fn internal_errors_render_without_echoing_values() {
     let err = invalid_required_option("keep_going");
     assert!(err.to_string().contains("--keep_going"));
-    let err = invalid_setting("clippy_output_diagnostics=true");
-    assert!(err.to_string().contains("malformed required setting"));
-    let err = unsupported_command("lint");
-    assert!(err.to_string().contains("lint"));
-    assert!(err.to_string().ends_with(BUG_REPORT_HINT));
+    let setting_err = invalid_setting("clippy_output_diagnostics=true");
+    assert!(
+        setting_err
+            .to_string()
+            .contains("malformed required setting")
+    );
+    let command_err = unsupported_command("lint");
+    assert!(command_err.to_string().contains("lint"));
+    assert!(command_err.to_string().ends_with(BUG_REPORT_HINT));
 }
 
 fn argv_of(startup: &[&str], rest: &[&str]) -> Vec<String> {
-    let startup: Vec<String> = startup.iter().map(|opt| (*opt).to_owned()).collect();
-    let mut argv = startup_argv(&startup);
+    let owned_startup: Vec<String> = startup.iter().map(|opt| (*opt).to_owned()).collect();
+    let mut argv = startup_argv(&owned_startup);
     argv.extend(rest.iter().map(|arg| (*arg).to_owned()));
     argv
 }
@@ -452,7 +483,7 @@ fn workflow_argv_forwards_test_binary_args_on_test_commands() {
             &[
                 "--test_arg=--exact".to_owned(),
                 "--test_arg".to_owned(),
-                "case with spaces héllo".to_owned(),
+                "case with spaces h\u{e9}llo".to_owned(),
                 "--jobs=4".to_owned(),
             ],
             &["--keep_going".to_owned()],
@@ -469,7 +500,7 @@ fn workflow_argv_forwards_test_binary_args_on_test_commands() {
                     command,
                     "--test_arg=--exact",
                     "--test_arg",
-                    "case with spaces héllo",
+                    "case with spaces h\u{e9}llo",
                     "--jobs=4",
                     "--keep_going",
                     "//...",
@@ -551,7 +582,7 @@ fn workflow_argv_still_protects_capture_options_on_test_commands() {
     .expect_err("protected capture option");
     assert_eq!(err.kind(), dx_error::ErrorKind::Usage);
     assert!(err.to_string().contains("conflicting_option"));
-    let err = build_workflow_argv(
+    let workflow_err = build_workflow_argv(
         "test",
         &["--output_base=/tmp/x".to_owned()],
         &[],
@@ -560,7 +591,7 @@ fn workflow_argv_still_protects_capture_options_on_test_commands() {
         &[],
     )
     .expect_err("startup option");
-    assert_eq!(err.kind(), dx_error::ErrorKind::Usage);
+    assert_eq!(workflow_err.kind(), dx_error::ErrorKind::Usage);
 }
 
 #[test]
@@ -568,7 +599,7 @@ fn qualified_startup_options_validate_as_single_tokens() {
     for token in [
         "--output_base=/tmp/x",
         "--output_user_root=/tmp/y",
-        "--output_base=/tmp/a b/ünïcode",
+        "--output_base=/tmp/a b/\u{fc}n\u{ef}code",
     ] {
         assert_eq!(
             validate_startup_option(token).expect("qualified"),
@@ -675,14 +706,17 @@ fn workflow_argv_inserts_startup_options_before_the_verb() {
         &["//...".to_owned()],
         &[
             "--output_base=/tmp/a b".to_owned(),
-            "--output_user_root=/tmp/ünïcode".to_owned(),
+            "--output_user_root=/tmp/\u{fc}n\u{ef}code".to_owned(),
         ],
     )
     .expect("argv");
     assert_eq!(
         argv,
         argv_of(
-            &["--output_base=/tmp/a b", "--output_user_root=/tmp/ünïcode"],
+            &[
+                "--output_base=/tmp/a b",
+                "--output_user_root=/tmp/\u{fc}n\u{ef}code"
+            ],
             &["test", "--jobs=4", "--config=dx", "//..."]
         )
     );
@@ -791,9 +825,9 @@ fn workflow_argv_rejects_protected_conflicts() {
 
 #[test]
 fn dx_exit_codes_are_frozen() {
-    assert_eq!(EXIT_SUCCESS, 0);
-    assert_eq!(operational_code(), 1);
-    assert_eq!(pre_exec_code(), 2);
+    assert_eq!(EXIT_SUCCESS, 0i32);
+    assert_eq!(operational_code(), 1i32);
+    assert_eq!(pre_exec_code(), 2i32);
 }
 
 #[test]
@@ -813,21 +847,9 @@ fn ci_gate_matrix_is_single_sourced() {
     }
     assert_eq!(
         is_ci(),
-        is_ci_value(std::env::var("CI").ok().as_deref()),
+        is_ci_value(env::var("CI").ok().as_deref()),
         "is_ci must delegate to is_ci_value"
     );
-}
-
-struct FakeRunner {
-    status: ChildStatus,
-}
-
-impl Runner for FakeRunner {
-    fn run(&self, argv: &[String], cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        assert_ne!(argv, [] as [String; 0]);
-        assert!(cwd.is_absolute() || cwd.as_os_str() == ".");
-        Ok(self.status.clone())
-    }
 }
 
 #[test]
@@ -851,7 +873,7 @@ fn child_status_from_exit_keeps_the_code_or_the_known_signal() {
     assert_eq!(
         ChildStatus::from(lifecycle::Exit::Code(3)),
         ChildStatus {
-            code: Some(3),
+            code: Some(3i32),
             signal: None
         }
     );
@@ -859,7 +881,7 @@ fn child_status_from_exit_keeps_the_code_or_the_known_signal() {
         ChildStatus::from(lifecycle::Exit::Signal(11)),
         ChildStatus {
             code: None,
-            signal: Some(11)
+            signal: Some(11i32)
         }
     );
     assert_eq!(
@@ -898,8 +920,8 @@ fn pinned_var_classifies_values() {
 
 #[test]
 fn a_stop_signal_maps_to_its_exit_code() {
-    assert_eq!(interrupted_code(2), 130);
-    assert_eq!(interrupted_code(15), 143);
+    assert_eq!(interrupted_code(2), 130i32);
+    assert_eq!(interrupted_code(15), 143i32);
 }
 
 #[test]
@@ -909,11 +931,11 @@ fn interrupted_code_saturates_instead_of_overflowing() {
 
 #[test]
 fn stdout_broken_pipe_maps_to_141() {
-    assert_eq!(broken_pipe_code(), 128 + 13);
-    assert_eq!(EXIT_BROKEN_PIPE, 128 + 13);
+    assert_eq!(broken_pipe_code(), 128i32 + 13i32);
+    assert_eq!(EXIT_BROKEN_PIPE, 128i32 + 13i32);
     let broken = io::Error::new(io::ErrorKind::BrokenPipe, "broken pipe");
     assert!(is_broken_pipe_io(&broken));
-    assert_eq!(stdout_io_code(&broken), 128 + 13);
+    assert_eq!(stdout_io_code(&broken), 128i32 + 13i32);
     let other = io::Error::other("boom");
     assert!(!is_broken_pipe_io(&other));
     assert_eq!(stdout_io_code(&other), operational_code());
@@ -922,12 +944,17 @@ fn stdout_broken_pipe_maps_to_141() {
 #[test]
 fn override_broken_marker_reports_unreadable() {
     let mut fs = FakeFs::with_files(&[]);
-    fs.broken.insert(
+    drop(fs.broken.insert(
         PathBuf::from("/other"),
         "No such file or directory".to_owned(),
-    );
+    ));
     let err = discover(Path::new("/repo"), Some(Path::new("/other")), &fs).expect_err("broken");
-    assert!(matches!(err, DiscoverError::UnreadableOverride { .. }));
+    assert!(matches!(err,
+        DiscoverError::UnreadableOverride {
+            path: ref _path,
+            reason: ref _reason
+        }
+    ));
     assert!(err.to_string().contains("workspace_unreadable"));
     assert!(err.to_string().contains("/other"));
     assert!(err.to_string().contains("No such file"));
@@ -936,12 +963,17 @@ fn override_broken_marker_reports_unreadable() {
 #[test]
 fn ancestor_broken_marker_reports_unreadable() {
     let mut fs = FakeFs::with_files(&[]);
-    fs.broken.insert(
+    drop(fs.broken.insert(
         PathBuf::from("/repo"),
         "No such file or directory".to_owned(),
-    );
+    ));
     let err = discover(Path::new("/repo/sub"), None, &fs).expect_err("broken ancestor");
-    assert!(matches!(err, DiscoverError::UnreadableMarker { .. }));
+    assert!(matches!(err,
+        DiscoverError::UnreadableMarker {
+            path: ref _path,
+            reason: ref _reason
+        }
+    ));
     assert!(err.to_string().contains("workspace_unreadable"));
 }
 
@@ -1037,18 +1069,22 @@ fn real_fs_canonicalizes_dotdot_and_trailing_slash() {
     let scratch = dx_test_scratch::scratch("dx-workspace-canonical-").unwrap();
     let root = scratch.path().to_path_buf();
     let nested = root.join("a").join("b");
-    std::fs::create_dir_all(&nested).expect("dirs");
-    std::fs::write(root.join("MODULE.bazel"), "module(name = \"t\")\n").expect("marker");
-    let canonical_root = std::fs::canonicalize(&root).expect("canonical");
+    fs::create_dir_all(&nested).expect("dirs");
+    fs::write(root.join("MODULE.bazel"), "module(name = \"t\")\n").expect("marker");
+    let canonical_root = fs::canonicalize(&root).expect("canonical");
     let dotdot = root.join("a").join("b").join("..").join("..");
     let found = discover_real(&dotdot, None).expect("dotdot");
     assert_eq!(found, canonical_root);
     let trailing = PathBuf::from(format!("{}/", root.display()));
-    let found = discover_real(&trailing, None).expect("trailing");
-    assert_eq!(found, canonical_root);
+    let trailing_found = discover_real(&trailing, None).expect("trailing");
+    assert_eq!(trailing_found, canonical_root);
     let override_dotdot = root.join("./a/../");
-    let found = discover_real(&nested, Some(override_dotdot.as_path())).expect("override dotdot");
-    assert_eq!(found, canonicalize_or_keep(&root.join("a").join("..")));
+    let override_found =
+        discover_real(&nested, Some(override_dotdot.as_path())).expect("override dotdot");
+    assert_eq!(
+        override_found,
+        canonicalize_or_keep(&root.join("a").join(".."))
+    );
     scratch.close().expect("cleanup");
 }
 
@@ -1058,15 +1094,15 @@ fn real_fs_symlinked_root_canonicalizes() {
     let scratch = dx_test_scratch::scratch("dx-workspace-symlink-").unwrap();
     let root = scratch.path().to_path_buf();
     let real = root.join("real");
-    std::fs::create_dir_all(&real).expect("dirs");
-    std::fs::write(real.join("MODULE.bazel"), "module(name = \"t\")\n").expect("marker");
+    fs::create_dir_all(&real).expect("dirs");
+    fs::write(real.join("MODULE.bazel"), "module(name = \"t\")\n").expect("marker");
     let link = root.join("link");
-    std::os::unix::fs::symlink(&real, &link).expect("symlink");
-    let canonical_real = std::fs::canonicalize(&real).expect("canonical");
+    symlink(&real, &link).expect("symlink");
+    let canonical_real = fs::canonicalize(&real).expect("canonical");
     let found = discover_real(&link.join("sub"), None).expect("symlink start");
     assert_eq!(found, canonical_real);
-    let found = discover_real(&root, Some(link.as_path())).expect("symlink override");
-    assert_eq!(found, canonical_real);
+    let link_found = discover_real(&root, Some(link.as_path())).expect("symlink override");
+    assert_eq!(link_found, canonical_real);
     scratch.close().expect("cleanup");
 }
 
@@ -1074,20 +1110,30 @@ fn real_fs_symlinked_root_canonicalizes() {
 fn real_fs_broken_marker_carries_io_hint() {
     let scratch = dx_test_scratch::scratch("dx-workspace-broken-").unwrap();
     let root = scratch.path().to_path_buf();
-    std::fs::create_dir_all(&root).expect("dirs");
+    fs::create_dir_all(&root).expect("dirs");
     let missing = root.join("missing-target");
     let marker = root.join("MODULE.bazel");
     link(&missing, &marker).expect("broken link");
     let err = discover_real(&root, Some(root.as_path())).expect_err("broken override");
     assert!(
-        matches!(err, DiscoverError::UnreadableOverride { .. }),
+        matches!(err,
+            DiscoverError::UnreadableOverride {
+                path: ref _path,
+                reason: ref _reason
+            }
+        ),
         "got {err:?}"
     );
     assert!(err.to_string().contains("workspace_unreadable"));
-    let err = discover_real(&root.join("sub"), None).expect_err("broken ancestor");
+    let ancestor_err = discover_real(&root.join("sub"), None).expect_err("broken ancestor");
     assert!(
-        matches!(err, DiscoverError::UnreadableMarker { .. }),
-        "got {err:?}"
+        matches!(ancestor_err,
+            DiscoverError::UnreadableMarker {
+                path: ref _path,
+                reason: ref _reason
+            }
+        ),
+        "got {ancestor_err:?}"
     );
     scratch.close().expect("cleanup");
 }
@@ -1096,12 +1142,12 @@ fn real_fs_broken_marker_carries_io_hint() {
 fn real_fs_override_keeps_display_path() {
     let scratch = dx_test_scratch::scratch("dx-workspace-display-").unwrap();
     let root = scratch.path().to_path_buf();
-    std::fs::create_dir_all(&root).expect("dirs");
+    fs::create_dir_all(&root).expect("dirs");
     let display = root.join("./missing/../missing");
     let err = discover_real(&root, Some(display.as_path())).expect_err("missing");
     let expected = resolve_override_display(display.as_path(), &root);
     assert!(
-        matches!(&err, DiscoverError::InvalidOverride { path } if *path == expected),
+        matches!(err, DiscoverError::InvalidOverride { ref path } if *path == expected),
         "got {err:?}"
     );
     scratch.close().expect("cleanup");
@@ -1199,7 +1245,7 @@ fn probe_returns_stdout_only_on_success() {
     let _fork = dx_testing::forking();
     assert_eq!(probe("sh", ["-c", "echo hi"]).as_deref(), Some("hi\n"));
     assert_eq!(probe("sh", ["-c", "echo partial; exit 1"]), None);
-    assert_eq!(probe("false", std::iter::empty::<&str>()), None);
+    assert_eq!(probe("false", empty::<&str>()), None);
 }
 
 #[cfg(windows)]
@@ -1217,16 +1263,16 @@ fn remove_tree_deletes_read_only_trees() {
     let scratch = dx_test_scratch::scratch("dx-remove-tree-").unwrap();
     let build = |name: &str| {
         let dir = scratch.path().join(name).join("ro");
-        std::fs::create_dir_all(&dir).expect("dir");
+        fs::create_dir_all(&dir).expect("dir");
         let file = dir.join("f");
-        std::fs::write(&file, "x").expect("file");
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o444)).expect("file");
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).expect("dir");
+        fs::write(&file, "x").expect("file");
+        fs::set_permissions(&file, Permissions::from_mode(0o444)).expect("file");
+        fs::set_permissions(&dir, Permissions::from_mode(0o555)).expect("dir");
         scratch.path().join(name)
     };
     let plain = build("plain");
     let tree = build("tree");
-    let blocked = std::fs::remove_dir_all(&plain).is_err();
+    let blocked = fs::remove_dir_all(&plain).is_err();
     assert!(remove_tree(&tree));
     assert!(!tree.exists());
     if blocked {
@@ -1259,23 +1305,23 @@ fn remove_tree_never_chmods_a_symlink_target() {
     use std::os::unix::fs::PermissionsExt as _;
     let scratch = dx_test_scratch::scratch("dx-remove-tree-link-").unwrap();
     let outside = scratch.path().join("outside");
-    std::fs::create_dir_all(&outside).expect("outside");
-    std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o555)).expect("outside");
+    fs::create_dir_all(&outside).expect("outside");
+    fs::set_permissions(&outside, Permissions::from_mode(0o555)).expect("outside");
     let tree = scratch.path().join("tree");
-    std::fs::create_dir_all(&tree).expect("tree");
-    std::os::unix::fs::symlink(&outside, tree.join("link")).expect("link");
+    fs::create_dir_all(&tree).expect("tree");
+    symlink(&outside, tree.join("link")).expect("link");
     make_writable(&tree);
     assert!(remove_tree(&tree));
     assert!(outside.is_dir());
-    let mode = std::fs::metadata(&outside)
+    let mode = fs::metadata(&outside)
         .expect("outside")
         .permissions()
         .mode();
     assert_eq!(mode & 0o777, 0o555);
-    std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o755)).expect("restore");
+    fs::set_permissions(&outside, Permissions::from_mode(0o755)).expect("restore");
 }
 
-fn os_argv(argv: Vec<String>) -> Vec<std::ffi::OsString> {
+fn os_argv(argv: Vec<String>) -> Vec<OsString> {
     argv.into_iter().map(Into::into).collect()
 }
 
@@ -1316,7 +1362,7 @@ fn version_line_of_a_missing_tool_is_none() {
 fn first_line_within_ends_early_when_stopped() {
     let _fork = dx_testing::forking();
     let argv = os_argv(probe_argv(&["--stdout-text=late", "--sleep-ms=5000"]));
-    assert_eq!(first_line_within(argv, &|| Some(15)), None);
+    assert_eq!(first_line_within(argv, &|| Some(15i32)), None);
 }
 
 #[test]
@@ -1347,24 +1393,16 @@ fn output_base_of_execroot_rejects_other_shapes() {
     );
 }
 
-struct Plain;
-
-impl Runner for Plain {
-    fn run(&self, _: &[String], _: &Path, _: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        Ok(ChildStatus::exited(3))
-    }
-}
-
 #[test]
 fn runner_defaults_forward_to_run() {
     let argv = ["tool".to_owned()];
     let cwd = Path::new("/");
     assert_eq!(
         Plain.run_hermetic(&argv, cwd, &[]).expect("runs").code,
-        Some(3)
+        Some(3i32)
     );
     let ran = Plain.run_app(&argv, cwd, &[], None, &[]).expect("runs");
-    assert_eq!(ran.expect("not withdrawn").code, Some(3));
+    assert_eq!(ran.expect("not withdrawn").code, Some(3i32));
 }
 
 #[test]
@@ -1406,11 +1444,11 @@ fn real_marker_hint_reports_only_a_broken_marker() {
     let root = scratch.path();
     assert_eq!(RealFs.broken_marker_hint(root), None);
     let plain = scratch.path().join("plain");
-    std::fs::create_dir_all(&plain).expect("plain");
-    std::fs::write(plain.join("MODULE.bazel"), "").expect("marker");
+    fs::create_dir_all(&plain).expect("plain");
+    fs::write(plain.join("MODULE.bazel"), "").expect("marker");
     assert_eq!(RealFs.broken_marker_hint(&plain), None);
     let target = root.join("target-dir");
-    std::fs::create_dir_all(&target).expect("target");
+    fs::create_dir_all(&target).expect("target");
     link(&target, &root.join("MODULE.bazel")).expect("link");
     assert_eq!(
         RealFs.broken_marker_hint(root).as_deref(),
@@ -1423,7 +1461,7 @@ fn expand_tilde_keeps_a_path_that_is_not_utf8() {
     #[cfg(unix)]
     let text = {
         use std::os::unix::ffi::OsStrExt as _;
-        std::ffi::OsStr::from_bytes(b"~/\xff").to_owned()
+        OsStr::from_bytes(b"~/\xff").to_owned()
     };
     #[cfg(windows)]
     let text = {
@@ -1434,9 +1472,9 @@ fn expand_tilde_keeps_a_path_that_is_not_utf8() {
     assert_eq!(expand_tilde(path), path);
 }
 
-fn link(target: &Path, link: &Path) -> std::io::Result<()> {
+fn link(target: &Path, link: &Path) -> io::Result<()> {
     #[cfg(unix)]
-    return std::os::unix::fs::symlink(target, link);
+    return symlink(target, link);
     #[cfg(windows)]
     return match target.is_dir() {
         true => std::os::windows::fs::symlink_dir(target, link),
@@ -1504,8 +1542,8 @@ fn github_token_prefers_gh_token_and_skips_empty_values() {
         move |name: &str| {
             pairs
                 .iter()
-                .find(|(key, _)| *key == name)
-                .map(|(_, value)| (*value).to_owned())
+                .find(|entry| entry.0 == name)
+                .map(|entry| (*entry.1).to_owned())
         }
     };
     assert_eq!(

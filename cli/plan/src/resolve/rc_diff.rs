@@ -1,3 +1,4 @@
+use core::mem;
 const NO_BUILD_EFFECT: &[&str] = &[
     "announce_rc",
     "bes_backend",
@@ -52,7 +53,7 @@ fn joined_lines(text: &str) -> Vec<String> {
             continue;
         }
         pending.push_str(line);
-        lines.push(std::mem::take(&mut pending));
+        lines.push(mem::take(&mut pending));
     }
     if !pending.is_empty() {
         lines.push(pending);
@@ -65,7 +66,7 @@ fn no_build_effect(flag: &str) -> bool {
     NO_BUILD_EFFECT.contains(&name)
         || name
             .strip_prefix("no")
-            .is_some_and(|name| NO_BUILD_EFFECT.contains(&name))
+            .is_some_and(|stem| NO_BUILD_EFFECT.contains(&stem))
 }
 
 fn effective(text: &str) -> Vec<Vec<String>> {

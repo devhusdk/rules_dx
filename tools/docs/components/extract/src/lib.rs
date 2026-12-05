@@ -5,6 +5,8 @@
 mod convert;
 
 pub use convert::{SCHEMA, Settings, convert};
+use core::error;
+use documentation_ir::tool;
 
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
 use std::fmt;
@@ -13,37 +15,60 @@ use std::path::Path;
 /// Why one component metadata document could not become a shard.
 #[derive(Debug)]
 pub enum ComponentExtractError {
+    /// The `Read` variant.
     Read(PathIoError),
+    /// The `Malformed` variant.
     Malformed(serde_json::Error),
+    /// The `UnsupportedSchema` variant.
     UnsupportedSchema {
+        /// The `found` field.
         found: String,
     },
+    /// The `WrongFramework` variant.
     WrongFramework {
+        /// The `found` field.
         found: String,
+        /// The `expected` field.
         expected: String,
     },
+    /// The `ComponentsNotArray` variant.
     ComponentsNotArray,
+    /// The `NoComponents` variant.
     NoComponents,
+    /// The `BadName` variant.
     BadName {
+        /// The `what` field.
         what: &'static str,
+        /// The `name` field.
         name: String,
     },
+    /// The `DottedName` variant.
     DottedName {
+        /// The `name` field.
         name: String,
     },
+    /// The `DuplicateComponent` variant.
     DuplicateComponent {
+        /// The `name` field.
         name: String,
     },
+    /// The `DuplicateMember` variant.
     DuplicateMember {
+        /// The `what` field.
         what: &'static str,
+        /// The `member` field.
         member: String,
+        /// The `component` field.
         component: String,
     },
+    /// The `InvalidIr` variant.
     InvalidIr(documentation_ir::Error),
+    /// The `Write` variant.
     Write(WriteShardError),
 }
 
 impl fmt::Display for ComponentExtractError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Read(error) => error.fmt(f),
@@ -74,8 +99,9 @@ impl fmt::Display for ComponentExtractError {
     }
 }
 
-impl std::error::Error for ComponentExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl error::Error for ComponentExtractError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::Malformed(error) => Some(error),
@@ -96,22 +122,30 @@ impl std::error::Error for ComponentExtractError {
 /// The inputs of one conversion.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    pub meta: String,
-    pub out: String,
-    pub language: String,
-    pub package: String,
-    pub source_prefix: String,
+    /// The `config` field.
     pub config: String,
+    /// The `language` field.
+    pub language: String,
+    /// The `meta` field.
+    pub meta: String,
+    /// The `out` field.
+    pub out: String,
+    /// The `package` field.
+    pub package: String,
+    /// The `source_prefix` field.
+    pub source_prefix: String,
 }
 
 /// Runs `component_extract` with the arguments after its name and returns the exit code.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("component_extract", usage(), parse, run, args)
+    tool::run_process("component_extract", usage(), parse, run, args)
 }
 
 /// The usage line shown for a rejected invocation.
 #[must_use]
+#[inline]
 pub fn usage() -> &'static str {
     "usage: component_extract --meta FILE --out FILE --language NAME --package NAME [--source-prefix DIR] [--config TEXT]"
 }
@@ -121,8 +155,9 @@ pub fn usage() -> &'static str {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
+#[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags = documentation_ir::tool::flags(
+    let mut flags = tool::flags(
         args,
         &[
             "--meta",
@@ -148,6 +183,7 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
+#[inline]
 pub fn run(options: &Options) -> Result<(), ComponentExtractError> {
     let json =
         path_io::read_to_string(Path::new(&options.meta)).map_err(ComponentExtractError::Read)?;
@@ -161,7 +197,7 @@ pub fn run(options: &Options) -> Result<(), ComponentExtractError> {
         },
     )?;
     documentation_ir::validate_shard(&shard).map_err(ComponentExtractError::InvalidIr)?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(ComponentExtractError::Write)
+    tool::write_shard(&options.out, &shard).map_err(ComponentExtractError::Write)
 }
 
 #[cfg(test)]

@@ -1,8 +1,19 @@
-use std::sync::atomic::{AtomicI32, Ordering};
+use core::sync::atomic::{AtomicI32, Ordering};
 
 use super::*;
 use crate::lib_tests::probe_argv;
+use core::time::Duration;
+use dx_atomic_fs::lease;
+use std::fs;
+use std::io;
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
+use std::path::Path;
 use std::path::PathBuf;
+
+static STOPPED: AtomicI32 = AtomicI32::new(0);
+
+static VERSION_STOPPED: AtomicI32 = AtomicI32::new(0);
 
 fn runner() -> BinaryRunner {
     BinaryRunner {
@@ -12,12 +23,10 @@ fn runner() -> BinaryRunner {
     }
 }
 
-static STOPPED: AtomicI32 = AtomicI32::new(0);
-
 fn cancelling() -> BinaryRunner {
     BinaryRunner {
         inherit_stdout: false,
-        stop: || Some(15),
+        stop: || Some(15i32),
         on_stop: |signo| STOPPED.store(signo, Ordering::SeqCst),
     }
 }
@@ -27,7 +36,7 @@ fn run_keeps_exit_codes() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
     let cwd = scratch.path();
-    for code in [0, 3, 42] {
+    for code in [0i32, 3i32, 42i32] {
         let argv = probe_argv(&[&format!("--exit-code={code}")]);
         let status = runner().run(&argv, cwd, &[]).expect("run");
         assert_eq!(status.code, Some(code));
@@ -43,11 +52,11 @@ fn run_passes_extra_env() {
     let ok = runner()
         .run(&argv, cwd, &[("DX_RUNNER_PROBE", "forwarded")])
         .expect("run");
-    assert_eq!(ok.code, Some(0));
+    assert_eq!(ok.code, Some(0i32));
     let bad = runner()
         .run(&argv, cwd, &[("DX_RUNNER_PROBE", "other")])
         .expect("run");
-    assert_eq!(bad.code, Some(70));
+    assert_eq!(bad.code, Some(70i32));
 }
 
 #[test]
@@ -57,9 +66,9 @@ fn run_hermetic_clears_ambient_env() {
     let cwd = scratch.path();
     let argv = probe_argv(&["--forbid-env=TEST_SRCDIR"]);
     let hermetic = runner().run_hermetic(&argv, cwd, &[]).expect("hermetic");
-    assert_eq!(hermetic.code, Some(0));
+    assert_eq!(hermetic.code, Some(0i32));
     let plain = runner().run(&argv, cwd, &[]).expect("run");
-    assert_ne!(plain.code, Some(0));
+    assert_ne!(plain.code, Some(0i32));
 }
 
 #[test]
@@ -71,7 +80,7 @@ fn run_hermetic_forwards_extra_env() {
     let status = runner()
         .run_hermetic(&argv, cwd, &[("DX_RUNNER_PROBE", "forwarded")])
         .expect("hermetic");
-    assert_eq!(status.code, Some(0));
+    assert_eq!(status.code, Some(0i32));
 }
 
 #[test]
@@ -82,7 +91,9 @@ fn bad_invocations_are_errors() {
     let empty = runner().run(&[], cwd, &[]).expect_err("empty argv");
     assert_eq!(empty.kind(), io::ErrorKind::InvalidInput);
     let missing = ["/nonexistent/dx-runner-binary".to_owned()];
-    assert!(runner().run(&missing, cwd, &[]).is_err());
+    let _error = runner()
+        .run(&missing, cwd, &[])
+        .expect_err("missing program");
 }
 
 #[test]
@@ -98,7 +109,7 @@ fn run_withdrawable_honours_withdraw() {
     let ran = runner()
         .run_withdrawable(&argv, cwd, &[], &|| false)
         .expect("withdrawable");
-    assert_eq!(ran.and_then(|status| status.code), Some(5));
+    assert_eq!(ran.and_then(|status| status.code), Some(5i32));
 }
 
 #[test]
@@ -108,7 +119,7 @@ fn cancellation_reports_through_on_stop() {
     let argv = probe_argv(&["--exit-code=0"]);
     let status = cancelling().run(&argv, cwd, &[]).expect("run");
     assert_eq!(status, ChildStatus::signalled(None));
-    assert_eq!(STOPPED.load(Ordering::SeqCst), 15);
+    assert_eq!(STOPPED.load(Ordering::SeqCst), 15i32);
     let withdrawable = cancelling()
         .run_withdrawable(&argv, cwd, &[], &|| false)
         .expect("withdrawable");
@@ -126,12 +137,15 @@ fn stream_spec_follows_flags() {
     let cwd = scratch.path();
     let argv = probe_argv(&[]);
     let hermetic = stream_spec(&argv, cwd, &[("A", "b")], true, true, Vec::new(), true);
-    assert!(matches!(hermetic.env, EnvPolicy::Controlled { .. }));
+    assert!(matches!(
+        hermetic.env,
+        EnvPolicy::Controlled { vars: _vars }
+    ));
     assert!(matches!(hermetic.stdout, StreamOutput::Inherit));
     assert!(matches!(hermetic.stdin, StreamStdin::Inherit));
     assert!(matches!(hermetic.stderr, StreamOutput::Inherit));
     let plain = stream_spec(&argv, cwd, &[], false, false, Vec::new(), true);
-    assert!(matches!(plain.env, EnvPolicy::Inherited { .. }));
+    assert!(matches!(plain.env, EnvPolicy::Inherited { extra: _extra }));
     assert!(matches!(plain.stdout, StreamOutput::Forward(_)));
     let bazel = ["bazel".to_owned(), "run".to_owned()];
     let _tail = stderr_tail::tail_lock();
@@ -147,11 +161,7 @@ fn bazel_stderr_is_teed_only_off_a_terminal() {
         bazel_stderr(&["bazel".to_owned()], true),
         StreamOutput::Forward(_)
     );
-    let expected = stderr_tail::copy_on(
-        "bazel".as_ref(),
-        std::io::stderr().is_terminal(),
-        cfg!(unix),
-    );
+    let expected = stderr_tail::copy_on("bazel".as_ref(), io::stderr().is_terminal(), cfg!(unix));
     assert_eq!(teed, expected);
     assert!(matches!(bazel_stderr(&[], true), StreamOutput::Inherit));
     assert!(matches!(
@@ -165,8 +175,8 @@ fn bazel_probe(dir: &Path) -> String {
     #[cfg(unix)]
     let link = {
         let link = dir.join("bazel-probe");
-        let target = std::fs::canonicalize(&probe).expect("canonical probe");
-        std::os::unix::fs::symlink(&target, &link).expect("link probe");
+        let target = fs::canonicalize(&probe).expect("canonical probe");
+        symlink(&target, &link).expect("link probe");
         link
     };
     #[cfg(not(unix))]
@@ -183,13 +193,13 @@ fn bazel_probe(dir: &Path) -> String {
 
 #[test]
 fn a_withdrawable_bazel_build_keeps_its_stderr() {
-    let _fork = dx_testing::forking();
     use std::io::IsTerminal as _;
+    let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
     let cwd = scratch.path();
-    let scratch = dx_test_scratch::scratch("dx-runner-bazel-tail").unwrap();
+    let tail_scratch = dx_test_scratch::scratch("dx-runner-bazel-tail").unwrap();
     let argv = [
-        bazel_probe(scratch.path()),
+        bazel_probe(tail_scratch.path()),
         "--stderr-text=lockfile_mode=error".to_owned(),
         "--exit-code=1".to_owned(),
     ];
@@ -198,10 +208,10 @@ fn a_withdrawable_bazel_build_keeps_its_stderr() {
     let status = runner()
         .run_withdrawable(&argv, cwd, &[], &|| false)
         .expect("withdrawable");
-    assert_eq!(status.and_then(|status| status.code), Some(1));
+    assert_eq!(status.and_then(|finished| finished.code), Some(1i32));
     let tail = stderr_tail::last_bazel_stderr();
     assert!(!tail.contains("an earlier run"));
-    if !std::io::stderr().is_terminal() {
+    if !io::stderr().is_terminal() {
         assert!(tail.contains("lockfile_mode=error"));
     }
 }
@@ -213,19 +223,17 @@ fn free_disk_bytes_delegates() {
     assert!(runner().free_disk_bytes(cwd).is_some());
 }
 
-static VERSION_STOPPED: AtomicI32 = AtomicI32::new(0);
-
 #[test]
 fn a_stopped_version_probe_reports_through_on_stop() {
     let _fork = dx_testing::forking();
     let tool = PathBuf::from(&probe_argv(&[])[0]);
     let stopping = BinaryRunner {
         inherit_stdout: false,
-        stop: || Some(15),
+        stop: || Some(15i32),
         on_stop: |signo| VERSION_STOPPED.store(signo, Ordering::SeqCst),
     };
     assert_eq!(stopping.tool_version(&tool), None);
-    assert_eq!(VERSION_STOPPED.load(Ordering::SeqCst), 15);
+    assert_eq!(VERSION_STOPPED.load(Ordering::SeqCst), 15i32);
 }
 
 #[test]
@@ -250,21 +258,19 @@ fn run_app_hands_held_lock_to_detached_descendant() {
     let _serial = dx_testing::spawning();
     let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
     let cwd = scratch.path();
-    let scratch = dx_test_scratch::scratch("dx-run-app-held").unwrap();
-    let path = scratch.path().join("busy");
-    let held = dx_atomic_fs::lease::try_lock_file_shared(&path, true)
+    let held_scratch = dx_test_scratch::scratch("dx-run-app-held").unwrap();
+    let path = held_scratch.path().join("busy");
+    let held = lease::try_lock_file_shared(&path, true)
         .expect("lock")
         .expect("free");
     let status = runner()
         .run_app(&detached_descendant_argv(), cwd, &[], None, &[&held])
         .expect("run_app")
         .expect("ran");
-    assert_eq!(status.code, Some(0));
+    assert_eq!(status.code, Some(0i32));
     drop(held);
     assert!(
-        dx_atomic_fs::lease::try_lock_file(&path, false)
-            .expect("probe")
-            .is_none(),
+        lease::try_lock_file(&path, false).expect("probe").is_none(),
         "the descendant keeps the lock"
     );
 }
@@ -275,9 +281,9 @@ fn holding_run_does_not_inherit_held() {
     let _serial = dx_testing::spawning();
     let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
     let cwd = scratch.path();
-    let scratch = dx_test_scratch::scratch("dx-holding-run").unwrap();
-    let path = scratch.path().join("busy");
-    let held = dx_atomic_fs::lease::try_lock_file_shared(&path, true)
+    let holding_scratch = dx_test_scratch::scratch("dx-holding-run").unwrap();
+    let path = holding_scratch.path().join("busy");
+    let held = lease::try_lock_file_shared(&path, true)
         .expect("lock")
         .expect("free");
     let inner = runner();
@@ -285,7 +291,7 @@ fn holding_run_does_not_inherit_held() {
     let status = holding
         .run(&detached_descendant_argv(), cwd, &[])
         .expect("run");
-    assert_eq!(status.code, Some(0));
+    assert_eq!(status.code, Some(0i32));
     drop(held);
     assert!(
         lock_comes_free(&path),
@@ -295,18 +301,18 @@ fn holding_run_does_not_inherit_held() {
 }
 
 #[cfg(unix)]
-fn lock_comes_free(path: &std::path::Path) -> bool {
-    dx_test_wait::lock_free(path, std::time::Duration::from_secs(2)).is_ok()
+fn lock_comes_free(path: &Path) -> bool {
+    dx_test_wait::lock_free(path, Duration::from_secs(2)).is_ok()
 }
 
 // LCOV_EXCL_START - reason: failure-only message, never evaluated when the test passes, issue: 8104
 #[cfg(unix)]
-fn lock_holders(path: &std::path::Path) -> String {
-    use std::os::unix::fs::MetadataExt;
-    let Ok(inode) = std::fs::metadata(path).map(|meta| meta.ino()) else {
+fn lock_holders(path: &Path) -> String {
+    use std::os::unix::fs::MetadataExt as _;
+    let Ok(inode) = fs::metadata(path).map(|meta| meta.ino()) else {
         return "unknown".to_owned();
     };
-    let Ok(locks) = std::fs::read_to_string("/proc/locks") else {
+    let Ok(locks) = fs::read_to_string("/proc/locks") else {
         return "no /proc/locks".to_owned();
     };
     let suffix = format!(":{inode}");
@@ -316,8 +322,10 @@ fn lock_holders(path: &std::path::Path) -> String {
         let Some(index) = fields.iter().position(|field| field.ends_with(&suffix)) else {
             continue;
         };
-        let pid = fields[index - 1];
-        let cmdline = std::fs::read(format!("/proc/{pid}/cmdline"))
+        let Some(pid) = fields.get(index.saturating_sub(1)) else {
+            continue;
+        };
+        let cmdline = fs::read(format!("/proc/{pid}/cmdline"))
             .map(|raw| String::from_utf8_lossy(&raw).replace('\0', " "))
             .unwrap_or_default();
         holders.push(format!("[{line}] pid {pid}: {}", cmdline.trim_end()));
@@ -354,7 +362,7 @@ fn run_app_with_withdraw_runs_and_withdraws() {
     let ran = runner()
         .run_app(&argv, cwd, &[], Some(&|| false), &[])
         .expect("run_app");
-    assert_eq!(ran.and_then(|status| status.code), Some(4));
+    assert_eq!(ran.and_then(|status| status.code), Some(4i32));
     let withdrawn = runner()
         .run_app(&argv, cwd, &[], Some(&|| true), &[])
         .expect("run_app");
@@ -370,13 +378,13 @@ fn holding_forwards_every_runner_call() {
     let holding = Holding::new(&inner, Vec::new());
     let ok = probe_argv(&["--exit-code=0"]);
     let seven = probe_argv(&["--exit-code=7"]);
-    assert_eq!(holding.run(&seven, cwd, &[]).expect("run").code, Some(7));
+    assert_eq!(holding.run(&seven, cwd, &[]).expect("run").code, Some(7i32));
     assert_eq!(
         holding
             .run_hermetic(&seven, cwd, &[])
             .expect("hermetic")
             .code,
-        Some(7)
+        Some(7i32)
     );
     let withdrawn = holding
         .run_withdrawable(&ok, cwd, &[], &|| true)
@@ -385,7 +393,7 @@ fn holding_forwards_every_runner_call() {
     let app = holding
         .run_app(&seven, cwd, &[], None, &[])
         .expect("run_app");
-    assert_eq!(app.and_then(|status| status.code), Some(7));
+    assert_eq!(app.and_then(|status| status.code), Some(7i32));
     assert_eq!(
         holding.pinned_tool("DX_RUNNER_UNSET_PIN_VAR"),
         crate::PinnedVar::Unset

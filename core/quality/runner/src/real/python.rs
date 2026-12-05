@@ -1,3 +1,7 @@
+use quality_adapter::parsers::notebook_outputs::parse_notebook_outputs;
+use quality_adapter::parsers::pydoclint::parse_pydoclint;
+use quality_adapter::parsers::ruff::{parse_ruff, parse_ruff_format};
+use quality_adapter::parsers::ty::parse_ty;
 use quality_adapter::{commands, parsers};
 
 use super::check::ToolDef;
@@ -37,17 +41,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
                         if format {
                             parsed(
                                 tool_id,
-                                parsers::parse_ruff_format(
-                                    &out.stdout,
-                                    out.code,
-                                    names,
-                                    &notebook_refs,
-                                ),
+                                parse_ruff_format(&out.stdout, out.code, names, &notebook_refs),
                             )
                         } else {
                             parsed(
                                 tool_id,
-                                parsers::parse_ruff(&out.stdout, out.code, names, &notebook_refs),
+                                parse_ruff(&out.stdout, out.code, names, &notebook_refs),
                             )
                         }
                     },
@@ -73,7 +72,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     |out, names| {
                         parsed(
                             tool_id,
-                            parsers::parse_notebook_outputs(&out.stdout, out.code, names),
+                            parse_notebook_outputs(&out.stdout, out.code, names),
                         )
                     },
                 )
@@ -143,10 +142,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     .chain(resolve_pairs.iter())
                     .map(|(workspace, _)| workspace.as_str())
                     .collect();
-                let mut findings = parsed(
-                    tool_id,
-                    parsers::parse_ty(&out.stdout, out.code, &workspaces),
-                )?;
+                let mut findings = parsed(tool_id, parse_ty(&out.stdout, out.code, &workspaces))?;
                 let checked: std::collections::BTreeSet<&str> = checked_pairs
                     .iter()
                     .map(|(workspace, _)| workspace.as_str())
@@ -213,12 +209,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 scratch,
                 pairs,
                 |files| Ok(commands::pydoclint_check(&tool.binary, files, call.config)),
-                |out, names| {
-                    parsed(
-                        tool_id,
-                        parsers::parse_pydoclint(&out.stderr, out.code, names),
-                    )
-                },
+                |out, names| parsed(tool_id, parse_pydoclint(&out.stderr, out.code, names)),
             )
         },
     },

@@ -1,15 +1,15 @@
+use core::time::Duration;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 use crate::Error;
+use dx_process::capture;
+use std::ffi::OsStr;
+use std::fs;
+use std::io;
 
-pub struct Scratch {
-    root: tempfile::TempDir,
-    set: PathBuf,
-}
-
-pub const RESOLVER_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+/// Resolver timeout.
+pub const RESOLVER_TIMEOUT: Duration = Duration::from_mins(30);
 
 const DIRS: [(&str, &[&str]); 4] = [
     ("home", &["HOME", "USERPROFILE"]),
@@ -18,49 +18,64 @@ const DIRS: [(&str, &[&str]); 4] = [
     ("tmp", &["TMPDIR", "TEMP", "TMP"]),
 ];
 
+/// Scratch.
+#[derive(Debug)]
+pub struct Scratch {
+    root: tempfile::TempDir,
+    set: PathBuf,
+}
+
 impl Scratch {
-    pub fn new() -> Result<Self, Error> {
-        let failed = |error: std::io::Error| Error::new(format!("scratch directory: {error}"));
-        let root = tempfile::Builder::new()
-            .prefix("dx-lock-")
-            .tempdir()
-            .map_err(failed)?;
-        let set = root.path().join("set");
-        std::fs::create_dir_all(&set).map_err(failed)?;
-        for (dir, _) in DIRS {
-            std::fs::create_dir_all(root.path().join(dir)).map_err(failed)?;
-        }
-        Ok(Self { root, set })
-    }
-
-    #[must_use]
-    pub fn set(&self) -> &Path {
-        &self.set
-    }
-
-    #[must_use]
-    pub fn tmp(&self) -> PathBuf {
-        self.root.path().join("tmp")
-    }
-
-    #[must_use]
-    pub fn home(&self) -> PathBuf {
-        self.root.path().join("home")
-    }
-
-    pub fn command(&self, program: impl AsRef<std::ffi::OsStr>) -> Command {
+    /// Command.
+    #[inline]
+    pub fn command<P>(&self, program: P) -> Command
+    where
+        P: AsRef<OsStr>,
+    {
         let mut command = Command::new(program);
-        command.env_clear().env("PATH", "").current_dir(&self.set);
+        let mut configured = command.env_clear().env("PATH", "").current_dir(&self.set);
         for (dir, variables) in DIRS {
             for variable in variables {
-                command.env(variable, self.root.path().join(dir));
+                configured = configured.env(variable, self.root.path().join(dir));
             }
         }
         command
     }
 
+    /// Home.
+    #[must_use]
+    #[inline]
+    pub fn home(&self) -> PathBuf {
+        self.root.path().join("home")
+    }
+    /// New.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    pub fn new() -> Result<Self, Error> {
+        let failed = |error: io::Error| Error::new(format!("scratch directory: {error}"));
+        let root = tempfile::Builder::new()
+            .prefix("dx-lock-")
+            .tempdir()
+            .map_err(failed)?;
+        let set = root.path().join("set");
+        fs::create_dir_all(&set).map_err(failed)?;
+        for (dir, _) in DIRS {
+            fs::create_dir_all(root.path().join(dir)).map_err(failed)?;
+        }
+        Ok(Self { root, set })
+    }
+
+    /// Run.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     pub fn run(command: &mut Command, timeout: Duration) -> Result<Vec<u8>, Error> {
-        let captured = dx_process::capture::run_captured(command, timeout)
+        let captured = capture::run_captured(command, timeout)
             .map_err(|error| Error::new(error.to_string()))?;
         if captured.success() {
             return Ok(captured.stdout);
@@ -74,5 +89,19 @@ impl Scratch {
             captured.stdout_text(),
             captured.stderr_text()
         )))
+    }
+
+    /// Set.
+    #[must_use]
+    #[inline]
+    pub fn set(&self) -> &Path {
+        &self.set
+    }
+
+    /// Tmp.
+    #[must_use]
+    #[inline]
+    pub fn tmp(&self) -> PathBuf {
+        self.root.path().join("tmp")
     }
 }

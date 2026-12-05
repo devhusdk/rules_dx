@@ -1,18 +1,28 @@
 use super::BuildPlan;
 use dx_error::DxError;
 
+use crate::args;
+use crate::args::BuildMode;
+pub use dx_process::shell::{join as shell_join, word as shell_quote};
+
+/// Plan run targets.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn plan_run_targets(
     targets: &[String],
     bazel_options: &[String],
     app_args: &[String],
-    build_mode: crate::args::BuildMode,
+    build_mode: BuildMode,
     startup_options: &[String],
 ) -> Result<BuildPlan, DxError> {
     let mut argv = super::bazel_argv(
         "run",
         &super::build_mode_options(
             Some(build_mode),
-            &crate::args::filter_build_mode_configs(bazel_options, Some(build_mode))?,
+            &args::filter_build_mode_configs(bazel_options, Some(build_mode))?,
         ),
         &[],
         &[],
@@ -27,17 +37,23 @@ pub fn plan_run_targets(
     Ok(BuildPlan { argv, summary })
 }
 
+/// Plan run build.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn plan_run_build(
     targets: &[String],
     bazel_options: &[String],
-    build_mode: crate::args::BuildMode,
+    build_mode: BuildMode,
     startup_options: &[String],
 ) -> Result<BuildPlan, DxError> {
     let argv = super::bazel_argv(
         "build",
         &super::build_mode_options(
             Some(build_mode),
-            &crate::args::filter_build_mode_configs(bazel_options, Some(build_mode))?,
+            &args::filter_build_mode_configs(bazel_options, Some(build_mode))?,
         ),
         &[],
         &[],
@@ -48,11 +64,17 @@ pub fn plan_run_build(
     Ok(BuildPlan { argv, summary })
 }
 
+/// Plan run.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn plan_run(
     target: &str,
     bazel_options: &[String],
     app_args: &[String],
-    build_mode: crate::args::BuildMode,
+    build_mode: BuildMode,
     startup_options: &[String],
 ) -> Result<BuildPlan, DxError> {
     plan_run_targets(
@@ -64,11 +86,15 @@ pub fn plan_run(
     )
 }
 
-pub use dx_process::shell::{join as shell_join, word as shell_quote};
-
+/// Plan deploy build.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn plan_deploy_build(
     label: &str,
-    build_mode: crate::args::BuildMode,
+    build_mode: BuildMode,
     startup_options: &[String],
 ) -> Result<BuildPlan, DxError> {
     let plan = plan_run_build(&[label.to_owned()], &[], build_mode, startup_options)?;
@@ -79,10 +105,16 @@ pub fn plan_deploy_build(
     })
 }
 
+/// Plan deploy run.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn plan_deploy_run(
     label: &str,
     app_args: &[String],
-    build_mode: crate::args::BuildMode,
+    build_mode: BuildMode,
     startup_options: &[String],
 ) -> Result<BuildPlan, DxError> {
     let plan = plan_run(label, &[], app_args, build_mode, startup_options)?;
@@ -327,12 +359,12 @@ mod tests {
         let user = strings(&["--@rules_rust//rust/settings:rustc_output_diagnostics=false"]);
         let run = plan_run("//app:bin", &user, &[], BuildMode::Dev, &[]);
         assert!(
-            matches!(run, Err(ref e) if e.message().starts_with("conflicting_option: --")),
+            matches!(run, Err(ref error) if error.message().starts_with("conflicting_option: --")),
             "{run:?}"
         );
         let build = plan_run_build(&strings(&["//app:bin"]), &user, BuildMode::Dev, &[]);
         assert!(
-            matches!(build, Err(ref e) if e.message().starts_with("conflicting_option: --")),
+            matches!(build, Err(ref error) if error.message().starts_with("conflicting_option: --")),
             "{build:?}"
         );
     }
@@ -378,7 +410,7 @@ mod tests {
             shell_join(&strings(&["--name=a;rm -rf x"])),
             "'--name=a;rm -rf x'"
         );
-        assert_eq!(shell_join(&strings(&["é"])), "'é'");
+        assert_eq!(shell_join(&strings(&["\u{e9}"])), "'\u{e9}'");
         assert_eq!(shell_join(&strings(&["^x"])), "'^x'");
         assert_eq!(
             shell_join(&strings(&[

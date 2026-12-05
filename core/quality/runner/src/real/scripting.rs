@@ -1,4 +1,25 @@
-use quality_adapter::parsers::FileFinding;
+use quality_adapter::parsers::checkmake::parse_checkmake;
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::credo::parse_credo;
+use quality_adapter::parsers::dialyzer::parse_dialyzer;
+use quality_adapter::parsers::elvis::parse_elvis;
+use quality_adapter::parsers::erlfmt::parse_erlfmt;
+use quality_adapter::parsers::hadolint::parse_hadolint;
+use quality_adapter::parsers::jet::parse_jet;
+use quality_adapter::parsers::julialint::parse_julialint;
+use quality_adapter::parsers::luals::parse_luals;
+use quality_adapter::parsers::mix_format::parse_mix_format;
+use quality_adapter::parsers::ormolu::parse_ormolu;
+use quality_adapter::parsers::perltidy::parse_perltidy;
+use quality_adapter::parsers::phpcs::parse_phpcs;
+use quality_adapter::parsers::phpstan::parse_phpstan;
+use quality_adapter::parsers::pkl_lsp::parse_pkl_lsp;
+use quality_adapter::parsers::rubocop::parse_rubocop;
+use quality_adapter::parsers::selene::parse_selene;
+use quality_adapter::parsers::shellcheck::parse_shellcheck;
+use quality_adapter::parsers::sorbet::parse_sorbet;
+use quality_adapter::parsers::stylua::parse_stylua;
+use quality_adapter::parsers::yamllint::parse_yamllint;
 use quality_adapter::{commands, dockerfile_guard, parsers};
 
 use super::check::{CheckCall, ToolDef, in_file, real_launcher};
@@ -7,6 +28,9 @@ use super::{
     JULIALINT_SHIPPED, PKL_LSP_HOME_REL, Path, PathBuf, RealBackend, RealTool, RunnerError,
     execution, missing_base, parsed, with_stderr,
 };
+use core::slice;
+use std::ffi::OsString;
+use std::fs;
 
 /// The bundled standard phpcs runs when the consumer binds no config.
 const PHPCS_STANDARD: &str = "PSR12";
@@ -143,14 +167,11 @@ fn dialyzer(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
     let beam_refs: Vec<&Path> = beams.iter().map(PathBuf::as_path).collect();
     let name_refs: Vec<&str> = pairs.iter().map(|(rel, _)| rel.as_str()).collect();
     let input_list = scratch.root().join("dx-dialyzer/beams.txt");
-    std::fs::write(&input_list, commands::dialyzer_input_list(&beam_refs))
+    fs::write(&input_list, commands::dialyzer_input_list(&beam_refs))
         .map_err(|err| execution(tool_id, format!("write dialyzer input list: {err}")))?;
     let invocation = commands::dialyzer_check(&tool.binary, &code_dirs, &plt_refs, &input_list);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    let mut findings = parsed(
-        tool_id,
-        parsers::parse_dialyzer(&out.stdout, out.code, &name_refs),
-    )?;
+    let mut findings = parsed(tool_id, parse_dialyzer(&out.stdout, out.code, &name_refs))?;
     // The parser names owned files by workspace path.
     for found in &mut findings {
         if let Some((_, absolute)) = pairs.iter().find(|(rel, _)| *rel == found.file) {
@@ -176,7 +197,7 @@ fn phpcs(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
         owned.push((real, absolute));
     }
     // Always name a standard.
-    let standard: std::ffi::OsString = match config {
+    let standard: OsString = match config {
         Some(path) => real_launcher(path).into_os_string(),
         None => PHPCS_STANDARD.into(),
     };
@@ -188,10 +209,7 @@ fn phpcs(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
         .map(|(real, _)| real.to_string_lossy().into_owned())
         .collect();
     let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
-    let mut findings = parsed(
-        tool_id,
-        parsers::parse_phpcs(&out.stdout, out.code, &real_strs),
-    )?;
+    let mut findings = parsed(tool_id, parse_phpcs(&out.stdout, out.code, &real_strs))?;
     for found in &mut findings {
         if let Some((_, absolute)) = owned
             .iter()
@@ -208,16 +226,16 @@ fn jet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, 
     let tool = call.tool;
     let scratch = &call.staged.scratch;
     let pairs = &call.staged.pairs;
-    let root = std::fs::canonicalize(scratch.root())
+    let root = fs::canonicalize(scratch.root())
         .map_err(|err| execution(tool_id, format!("canonicalize scratch root: {err}")))?;
     let mut owned: Vec<(PathBuf, &PathBuf)> = Vec::with_capacity(pairs.len());
     for (workspace, absolute) in pairs {
-        let real = std::fs::canonicalize(absolute)
+        let real = fs::canonicalize(absolute)
             .map_err(|err| execution(tool_id, format!("resolve {workspace}: {err}")))?;
         owned.push((real, absolute));
     }
     let work = root.join(".dx-jet");
-    std::fs::create_dir_all(&work)
+    fs::create_dir_all(&work)
         .map_err(|err| execution(tool_id, format!("stage jet work dir: {err}")))?;
     let report = work.join("report.json");
     let invocation = commands::jet_check(
@@ -227,7 +245,7 @@ fn jet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, 
         &report,
     );
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    let body = std::fs::read(&report).map_err(|err| {
+    let body = fs::read(&report).map_err(|err| {
         execution(
             tool_id,
             format!(
@@ -245,7 +263,7 @@ fn jet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, 
         .map(|(real, _)| real.to_string_lossy().into_owned())
         .collect();
     let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
-    let mut findings = parsed(tool_id, parsers::parse_jet(&body, &real_strs))?;
+    let mut findings = parsed(tool_id, parse_jet(&body, &real_strs))?;
     for found in &mut findings {
         if let Some((_, absolute)) = owned
             .iter()
@@ -280,7 +298,7 @@ fn pkl_lsp(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     let jar = companion("pkl-lsp.jar")?;
     let natives = companion("pkl-lsp-natives.jar")?;
     let home = scratch.root().join(PKL_LSP_HOME_REL);
-    std::fs::create_dir_all(&home)
+    fs::create_dir_all(&home)
         .map_err(|err| execution(tool_id, format!("stage pkl-lsp home: {err}")))?;
     let invocation = commands::pkl_lsp_check(&tool.binary, &java, &jar, &natives, &home, &refs);
     // The companions are named by absolute path, so the child needs no PATH shims.
@@ -297,11 +315,8 @@ fn pkl_lsp(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
         path_tools: Vec::new(),
     };
     let out = backend.run(tool_id, &bare, &invocation, scratch)?;
-    parsed(
-        tool_id,
-        parsers::parse_pkl_lsp(&out.stdout, out.code, &strs),
-    )
-    .map_err(|err| with_stderr(err, &out.stderr))
+    parsed(tool_id, parse_pkl_lsp(&out.stdout, out.code, &strs))
+        .map_err(|err| with_stderr(err, &out.stderr))
 }
 
 fn julialint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
@@ -311,20 +326,20 @@ fn julialint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFind
     let (refs, names) = paths(call);
     let strs: Vec<&str> = names.iter().map(String::as_str).collect();
     let work = scratch.root().join(".dx-julialint");
-    std::fs::create_dir_all(&work)
+    fs::create_dir_all(&work)
         .map_err(|err| execution(tool_id, format!("stage julialint work dir: {err}")))?;
     let report = work.join("report.json");
     let config = if let Some(path) = call.config {
         path.to_path_buf()
     } else {
         let path = work.join("JuliaLint.toml");
-        std::fs::write(&path, JULIALINT_SHIPPED)
+        fs::write(&path, JULIALINT_SHIPPED)
             .map_err(|err| execution(tool_id, format!("stage julialint config: {err}")))?;
         path
     };
     let invocation = commands::julialint_check(&tool.binary, &work, &report, &config, &refs);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    let body = std::fs::read(&report).map_err(|err| {
+    let body = fs::read(&report).map_err(|err| {
         execution(
             tool_id,
             format!(
@@ -337,7 +352,7 @@ fn julialint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFind
             ),
         )
     })?;
-    parsed(tool_id, parsers::parse_julialint(&body, out.code, &strs))
+    parsed(tool_id, parse_julialint(&body, out.code, &strs))
 }
 
 fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
@@ -366,7 +381,7 @@ fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
         owned.push((real, absolute));
     }
     let work = root.join(".dx-luals");
-    std::fs::create_dir_all(&work)
+    fs::create_dir_all(&work)
         .map_err(|err| execution(tool_id, format!("stage luals work dir: {err}")))?;
     let library = tool
         .tool_files
@@ -374,7 +389,7 @@ fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
         .any(|(rel, _)| rel.starts_with("dx-luals/mod/"))
         .then(|| root.join("dx-luals/mod"));
     // The bound config is a flat .luarc.json object; .jsonc is not read.
-    let text = std::fs::read_to_string(config)
+    let text = fs::read_to_string(config)
         .map_err(|err| execution(tool_id, format!("read luals config: {err}")))?;
     let consumer: serde_json::Value = serde_json::from_str(&text).map_err(|err| {
         execution(
@@ -383,7 +398,7 @@ fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
         )
     })?;
     let luarc = work.join("luarc.json");
-    std::fs::write(
+    fs::write(
         &luarc,
         commands::luals_luarc(&consumer, library.as_deref(), &["dx-luals", ".dx-luals"]),
     )
@@ -392,7 +407,7 @@ fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     let invocation = commands::luals_check(&tool.binary, &root, &work, &report, &luarc);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
     // LuaLS exits 0 with findings, so only the report tells a run from a crash.
-    let body = std::fs::read(&report).map_err(|err| {
+    let body = fs::read(&report).map_err(|err| {
         execution(
             tool_id,
             format!(
@@ -410,7 +425,7 @@ fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
         .map(|(real, _)| real.to_string_lossy().into_owned())
         .collect();
     let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
-    let mut findings = parsed(tool_id, parsers::parse_luals(&body, &real_strs))?;
+    let mut findings = parsed(tool_id, parse_luals(&body, &real_strs))?;
     for found in &mut findings {
         if let Some((_, absolute)) = owned
             .iter()
@@ -440,7 +455,7 @@ fn phpstan(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     }
     let work = root.join(".dx-phpstan");
     let tmp_dir = work.join("tmp");
-    std::fs::create_dir_all(&tmp_dir)
+    fs::create_dir_all(&tmp_dir)
         .map_err(|err| execution(tool_id, format!("stage phpstan tmp: {err}")))?;
     let scan_dirs: Vec<PathBuf> = ["dx-phpstan/scan", "dx-phpstan/pkg"]
         .iter()
@@ -454,7 +469,7 @@ fn phpstan(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     let scan_refs: Vec<&Path> = scan_dirs.iter().map(PathBuf::as_path).collect();
     let consumer = config.map(real_launcher);
     let neon = work.join("dx.neon");
-    std::fs::write(
+    fs::write(
         &neon,
         commands::phpstan_neon(
             consumer.as_deref(),
@@ -478,10 +493,7 @@ fn phpstan(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
         .map(|(real, _)| real.to_string_lossy().into_owned())
         .collect();
     let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
-    let mut findings = parsed(
-        tool_id,
-        parsers::parse_phpstan(&out.stdout, out.code, &real_strs),
-    )?;
+    let mut findings = parsed(tool_id, parse_phpstan(&out.stdout, out.code, &real_strs))?;
     for found in &mut findings {
         if let Some((_, absolute)) = owned
             .iter()
@@ -512,7 +524,7 @@ fn sorbet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     let invocation = commands::sorbet_check(&tool.binary, &inputs);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
     // Sorbet prints its errors on stderr.
-    parsed(tool_id, parsers::parse_sorbet(&out.stderr, out.code, &strs))
+    parsed(tool_id, parse_sorbet(&out.stderr, out.code, &strs))
 }
 
 fn perltidy(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
@@ -525,12 +537,12 @@ fn perltidy(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
     for (workspace, absolute) in pairs {
         let invocation = commands::perltidy_check(&tool.binary, absolute.as_path(), call.config);
         let out = backend.run(tool_id, tool, &invocation, scratch)?;
-        let input = std::fs::read(absolute)
+        let input = fs::read(absolute)
             .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
         let name = absolute.to_string_lossy();
         let found = parsed(
             tool_id,
-            parsers::parse_perltidy(&out.stdout, &out.stderr, out.code, &input, &name),
+            parse_perltidy(&out.stdout, &out.stderr, out.code, &input, &name),
         )?;
         findings.extend(found);
     }
@@ -569,7 +581,7 @@ fn elvis(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
     let mut findings = parsed(
         tool_id,
-        parsers::parse_elvis(&out.stdout, &out.stderr, out.code, &relative_strs),
+        parse_elvis(&out.stdout, &out.stderr, out.code, &relative_strs),
     )?;
     for found in &mut findings {
         if let Some(name) = relative_names
@@ -593,7 +605,7 @@ fn erlfmt(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
     parsed(
         tool_id,
-        parsers::parse_erlfmt(&out.stdout, &out.stderr, out.code, &strs),
+        parse_erlfmt(&out.stdout, &out.stderr, out.code, &strs),
     )
 }
 
@@ -633,7 +645,7 @@ fn credo(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
     let mut findings = parsed(
         tool_id,
-        parsers::parse_credo(&out.stdout, &out.stderr, out.code, &relative_strs),
+        parse_credo(&out.stdout, &out.stderr, out.code, &relative_strs),
     )?;
     for found in &mut findings {
         if let Some(name) = relative_names
@@ -663,7 +675,7 @@ fn mix_format(
     let cwd = scratch.root().join(&cwd_rel);
     parsed(
         tool_id,
-        parsers::parse_mix_format(&out.stdout, &out.stderr, out.code, &strs, &cwd),
+        parse_mix_format(&out.stdout, &out.stderr, out.code, &strs, &cwd),
     )
 }
 
@@ -676,7 +688,7 @@ fn selene(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     let strs: Vec<&str> = names.iter().map(String::as_str).collect();
     let invocation = commands::selene_check(&tool.binary, &refs, config);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    parsed(tool_id, parsers::parse_selene(&out.stdout, out.code, &strs))
+    parsed(tool_id, parse_selene(&out.stdout, out.code, &strs))
 }
 
 fn stylua(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
@@ -690,7 +702,7 @@ fn stylua(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
     parsed(
         tool_id,
-        parsers::parse_stylua(&out.stdout, &out.stderr, out.code, &strs),
+        parse_stylua(&out.stdout, &out.stderr, out.code, &strs),
     )
 }
 
@@ -703,11 +715,11 @@ fn ormolu(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     // One process per file.
     let mut merged = Vec::new();
     for (name, path) in strs.iter().zip(refs.iter()) {
-        let invocation = commands::ormolu_check(&tool.binary, std::slice::from_ref(path));
+        let invocation = commands::ormolu_check(&tool.binary, slice::from_ref(path));
         let out = backend.run(tool_id, tool, &invocation, scratch)?;
         let found = parsed(
             tool_id,
-            parsers::parse_ormolu(&out.stdout, &out.stderr, out.code, &[*name]),
+            parse_ormolu(&out.stdout, &out.stderr, out.code, &[*name]),
         )
         .map_err(|err| in_file(err, name))?;
         merged.extend(found);
@@ -728,7 +740,7 @@ fn rubocop(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
     parsed(
         tool_id,
-        parsers::parse_rubocop(&out.stdout, &out.stderr, out.code, &strs, scratch.root()),
+        parse_rubocop(&out.stdout, &out.stderr, out.code, &strs, scratch.root()),
     )
 }
 
@@ -736,8 +748,8 @@ fn hadolint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
     let mut findings = lint_family(backend, call)?;
     let (refs, names) = paths(call);
     for (name, path) in names.iter().zip(refs) {
-        let bytes = std::fs::read(path)
-            .map_err(|err| execution(call.tool_id, format!("read {name}: {err}")))?;
+        let bytes =
+            fs::read(path).map_err(|err| execution(call.tool_id, format!("read {name}: {err}")))?;
         let source = String::from_utf8_lossy(&bytes);
         findings.extend(dockerfile_guard::dockerfile_guard(name, &source));
     }
@@ -781,19 +793,17 @@ fn lint_family(
         };
         let out = backend.run(tool_id, tool, &invocation, scratch)?;
         let report = match tool_id {
-            "rubocop" => {
-                parsers::parse_rubocop(&out.stdout, &out.stderr, out.code, &strs, scratch.root())
-            }
-            "yamllint" => parsers::parse_yamllint(&out.stdout, out.code, &strs),
-            "checkmake" => parsers::parse_checkmake(
+            "rubocop" => parse_rubocop(&out.stdout, &out.stderr, out.code, &strs, scratch.root()),
+            "yamllint" => parse_yamllint(&out.stdout, out.code, &strs),
+            "checkmake" => parse_checkmake(
                 &out.stdout,
                 &out.stderr,
                 out.code,
                 &strs,
                 config.and_then(Path::to_str),
             ),
-            "hadolint" => parsers::parse_hadolint(&out.stdout, &out.stderr, out.code, &strs),
-            _ => parsers::parse_shellcheck(&out.stdout, out.code, &strs),
+            "hadolint" => parse_hadolint(&out.stdout, &out.stderr, out.code, &strs),
+            _ => parse_shellcheck(&out.stdout, out.code, &strs),
         };
         parsed(tool_id, report)
     } else {

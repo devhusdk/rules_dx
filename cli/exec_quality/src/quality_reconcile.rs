@@ -1,3 +1,4 @@
+use core::mem;
 use dx_exec_core::common::{
     FileChange, REASON_CONFLICTING_CANDIDATES, REASON_CONFLICTING_DIGESTS, SourceRead,
     apply_to_bytes, read_verified,
@@ -7,25 +8,25 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub(crate) struct Producer {
-    pub(crate) label: String,
-    pub(crate) tools: Vec<String>,
-    pub(crate) changes: Vec<FileChange>,
-    pub(crate) digests: Vec<(String, [u8; 32])>,
-    pub(crate) originals: Vec<(String, [u8; 32])>,
-    pub(crate) terminal: Vec<DiagnosticEvent>,
+    pub changes: Vec<FileChange>,
+    pub digests: Vec<(String, [u8; 32])>,
+    pub label: String,
+    pub originals: Vec<(String, [u8; 32])>,
+    pub terminal: Vec<DiagnosticEvent>,
+    pub tools: Vec<String>,
 }
 
 pub(crate) struct Conflict {
-    pub(crate) path: String,
-    pub(crate) reason: &'static str,
-    pub(crate) producers: Vec<String>,
+    pub path: String,
+    pub producers: Vec<String>,
+    pub reason: &'static str,
 }
 
 pub(crate) struct Reconciled {
-    pub(crate) changes: Vec<FileChange>,
-    pub(crate) digests: BTreeMap<String, [u8; 32]>,
-    pub(crate) conflicts: Vec<Conflict>,
-    pub(crate) terminal: Vec<DiagnosticEvent>,
+    pub changes: Vec<FileChange>,
+    pub conflicts: Vec<Conflict>,
+    pub digests: BTreeMap<String, [u8; 32]>,
+    pub terminal: Vec<DiagnosticEvent>,
 }
 
 fn identity(producer: &Producer) -> String {
@@ -62,7 +63,7 @@ fn retag_terminals(
     out: &mut Reconciled,
 ) {
     for (index, producer) in producers.iter_mut().enumerate() {
-        for mut finding in std::mem::take(&mut producer.terminal) {
+        for mut finding in mem::take(&mut producer.terminal) {
             if let Some(path) = &finding.path
                 && retag.contains(&(index, path.clone()))
             {
@@ -109,10 +110,11 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
             !path_changes.is_empty()
                 && !path_changes.iter().any(|(held, _)| *held == index)
                 && producers.get(index).is_some_and(|producer| {
-                    producer
-                        .originals
-                        .iter()
-                        .any(|(p, o)| *p == path && o == digest && originals.contains(o))
+                    producer.originals.iter().any(|(path_value, other_value)| {
+                        *path_value == path
+                            && other_value == digest
+                            && originals.contains(other_value)
+                    })
                 })
         };
         let observers: BTreeSet<usize> = path_digests
@@ -123,10 +125,10 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
         let mut terminals: BTreeSet<[u8; 32]> = path_digests
             .iter()
             .filter(|(index, _)| !observers.contains(index))
-            .map(|(_, d)| *d)
+            .map(|(_, dir)| *dir)
             .collect();
         if terminals.is_empty() {
-            terminals = path_digests.iter().map(|(_, d)| *d).collect();
+            terminals = path_digests.iter().map(|(_, dir)| *dir).collect();
         }
         let reason = if originals.len() > 1 || terminals.len() > 1 {
             Some(REASON_CONFLICTING_DIGESTS)
@@ -156,17 +158,17 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
         if let Some(chosen) = path_changes
             .iter()
             .map(|(_, change)| *change)
-            .min_by(|a, b| a.edits.cmp(&b.edits))
+            .min_by(|left_value, second| left_value.edits.cmp(&second.edits))
         {
             out.changes.push(chosen.clone());
         }
         if let Some(digest) = terminals.into_iter().next() {
             for (index, held) in path_digests {
                 if observers.contains(index) && *held != digest {
-                    retag.insert((*index, path.clone()));
+                    let _unused1 = retag.insert((*index, path.clone()));
                 }
             }
-            out.digests.insert(path, digest);
+            let _unused2 = out.digests.insert(path, digest);
         }
     }
     retag_terminals(&mut producers, &retag, &mut out);
@@ -232,7 +234,7 @@ mod tests {
             let initial = out
                 .terminal
                 .iter()
-                .filter(|f| f.snapshot == Snapshot::Initial)
+                .filter(|file| file.snapshot == Snapshot::Initial)
                 .count();
             assert_eq!((initial, out.terminal.len()), (1, 2));
         }

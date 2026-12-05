@@ -1,5 +1,13 @@
-use anyhow::{Context, Result};
+//! Hello fixture library.
 
+use anyhow::{Context as _, Result};
+
+/// Greets a name.
+///
+/// # Errors
+///
+/// Returns an error when the name is empty.
+#[inline]
 pub fn greet(name: &str) -> Result<String> {
     if name.is_empty() {
         anyhow::bail!("name must not be empty");
@@ -7,13 +15,22 @@ pub fn greet(name: &str) -> Result<String> {
     Ok(format!("Hello, {name}!"))
 }
 
-pub fn add(left: u64, right: u64) -> u64 {
+/// Adds two numbers, wrapping on overflow.
+#[inline]
+#[must_use]
+pub const fn add(left: u64, right: u64) -> u64 {
     left.wrapping_add(right)
 }
 
-pub fn parse_count(s: &str) -> Result<u64> {
-    s.parse::<u64>()
-        .with_context(|| format!("failed to parse count from {s:?}"))
+/// Parses a count.
+///
+/// # Errors
+///
+/// Returns an error when the text is not an unsigned integer.
+#[inline]
+pub fn parse_count(text: &str) -> Result<u64> {
+    text.parse::<u64>()
+        .with_context(|| format!("failed to parse count from {text:?}"))
 }
 
 #[cfg(test)]
@@ -27,7 +44,7 @@ mod tests {
 
     #[test]
     fn rejects_empty_name() {
-        assert!(greet("").is_err());
+        assert_eq!(greet("").unwrap_err().to_string(), "name must not be empty");
     }
 
     #[test]
@@ -39,6 +56,9 @@ mod tests {
     #[test]
     fn parses_counts() {
         assert_eq!(parse_count("42").unwrap(), 42);
-        assert!(parse_count("nope").is_err());
+        assert_eq!(
+            parse_count("nope").unwrap_err().to_string(),
+            "failed to parse count from \"nope\""
+        );
     }
 }

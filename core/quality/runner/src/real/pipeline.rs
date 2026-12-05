@@ -1,19 +1,23 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::ffi::OsStr;
-
-use quality_adapter::{PlacementText, place_finding_with};
-use quality_result::proto::Diagnostic;
-
+use super::real_fix::FixSession;
+use super::{RealBackend, StagedScratch, cleaned, delegated};
 use crate::{
     FileInput, QualityResult, RunnerError, StageSpec, assemble, full_selection,
     max_rounds_for_capability, run_convergence, stage_subset, validate_request,
 };
-
-use super::real_fix::FixSession;
-use super::{RealBackend, StagedScratch, cleaned, delegated};
+use core::str;
+use quality_adapter::{PlacementText, place_finding_with};
+use quality_result::proto::Diagnostic;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ffi::OsStr;
 
 impl RealBackend {
+    /// Diagnose.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[cfg(test)]
+    #[inline]
     pub fn diagnose(
         &self,
         tool_id: &str,
@@ -23,7 +27,13 @@ impl RealBackend {
         self.diagnose_with_siblings(tool_id, capability, files, &BTreeMap::new())
     }
 
+    /// Diagnose with siblings.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[cfg(test)]
+    #[inline]
     pub fn diagnose_with_siblings(
         &self,
         tool_id: &str,
@@ -34,6 +44,12 @@ impl RealBackend {
         self.diagnose_with_resolve(tool_id, capability, files, siblings, &BTreeMap::new())
     }
 
+    /// Diagnose with resolve.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn diagnose_with_resolve(
         &self,
         tool_id: &str,
@@ -56,15 +72,15 @@ impl RealBackend {
         let mut by_workspace: HashMap<&str, &str> = HashMap::new();
         let mut texts: HashMap<&str, PlacementText<'_>> = HashMap::new();
         for (workspace, absolute) in &pairs {
-            by_absolute.insert(absolute.as_os_str(), workspace);
-            by_workspace.insert(workspace, workspace);
+            let _unused = by_absolute.insert(absolute.as_os_str(), workspace);
+            let _unused = by_workspace.insert(workspace, workspace);
             if let Some(text) = files.get(workspace) {
                 let placement =
                     PlacementText::new(text).map_err(|err| RunnerError::UnplaceableFinding {
                         tool_id: tool_id.to_owned(),
                         detail: format!("{workspace}: {err}"),
                     })?;
-                texts.insert(workspace, placement);
+                let _unused = texts.insert(workspace, placement);
             }
         }
         let mut diagnostics = Vec::with_capacity(collected.len());
@@ -99,7 +115,13 @@ impl RealBackend {
     }
 }
 
+/// Run real pipeline.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[cfg(test)]
+#[inline]
 pub fn run_real_pipeline(
     producer: &str,
     capability: &str,
@@ -110,18 +132,12 @@ pub fn run_real_pipeline(
     run_real_pipeline_with_siblings(producer, capability, stages, files, &[], backend)
 }
 
-#[cfg(test)]
-pub fn run_real_pipeline_with_siblings(
-    producer: &str,
-    capability: &str,
-    stages: &[StageSpec],
-    files: &[FileInput],
-    siblings: &[FileInput],
-    backend: &RealBackend,
-) -> Result<QualityResult, RunnerError> {
-    run_real_pipeline_with_resolve(producer, capability, stages, files, siblings, &[], backend)
-}
-
+/// Run real pipeline with resolve.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn run_real_pipeline_with_resolve(
     producer: &str,
     capability: &str,
@@ -135,6 +151,24 @@ pub fn run_real_pipeline_with_resolve(
         producer, capability, stages, files, siblings, resolve, backend,
     )
     .map_err(|err| backend.located(err))
+}
+
+/// Run real pipeline with siblings.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[cfg(test)]
+#[inline]
+pub fn run_real_pipeline_with_siblings(
+    producer: &str,
+    capability: &str,
+    stages: &[StageSpec],
+    files: &[FileInput],
+    siblings: &[FileInput],
+    backend: &RealBackend,
+) -> Result<QualityResult, RunnerError> {
+    run_real_pipeline_with_resolve(producer, capability, stages, files, siblings, &[], backend)
 }
 
 fn run_stages(
@@ -157,12 +191,11 @@ fn run_stages(
                 path: sibling.path.clone(),
             });
         }
-        let text =
-            std::str::from_utf8(&sibling.bytes).map_err(|error| RunnerError::InvalidUtf8 {
-                path: sibling.path.clone(),
-                reason: error.to_string(),
-            })?;
-        sibling_texts.insert(sibling.path.clone(), text.to_owned());
+        let text = str::from_utf8(&sibling.bytes).map_err(|error| RunnerError::InvalidUtf8 {
+            path: sibling.path.clone(),
+            reason: error.to_string(),
+        })?;
+        let _unused = sibling_texts.insert(sibling.path.clone(), text.to_owned());
     }
     let mut resolve_texts = BTreeMap::new();
     for item in resolve {
@@ -174,11 +207,11 @@ fn run_stages(
                 path: item.path.clone(),
             });
         }
-        let text = std::str::from_utf8(&item.bytes).map_err(|error| RunnerError::InvalidUtf8 {
+        let text = str::from_utf8(&item.bytes).map_err(|error| RunnerError::InvalidUtf8 {
             path: item.path.clone(),
             reason: error.to_string(),
         })?;
-        resolve_texts.insert(item.path.clone(), text.to_owned());
+        let _unused = resolve_texts.insert(item.path.clone(), text.to_owned());
     }
     let mut initial_diagnostics = Vec::new();
     for stage in stages {

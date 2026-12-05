@@ -1,35 +1,35 @@
-use std::collections::BTreeSet;
+extern crate alloc;
+use alloc::collections::BTreeSet;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Entry {
+pub(crate) struct Entry {
     pub rlocation: String,
     pub target: Option<String>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
-pub struct MirrorPlan {
+pub(crate) struct MirrorPlan {
     pub copy: Vec<Entry>,
-    pub link: Vec<Entry>,
     pub empty: Vec<String>,
+    pub link: Vec<Entry>,
 }
 
 fn unescape(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut chars = raw.chars();
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            out.push(ch);
             continue;
         }
         match chars.next() {
             Some('s') => out.push(' '),
             Some('n') => out.push('\n'),
-            Some('b') => out.push('\\'),
+            Some('b') | None => out.push('\\'),
             Some(other) => {
                 out.push('\\');
                 out.push(other);
             }
-            None => out.push('\\'),
         }
     }
     out
@@ -41,23 +41,22 @@ fn escape(raw: &str) -> String {
         .replace(' ', "\\s")
 }
 
-pub fn parse_manifest(text: &str) -> Vec<Entry> {
+pub(crate) fn parse_manifest(text: &str) -> Vec<Entry> {
     let mut entries = Vec::new();
     for line in text.lines() {
         if line.is_empty() {
             continue;
         }
-        let (rlocation, target) = if let Some(escaped) = line.strip_prefix(' ') {
-            match escaped.split_once(' ') {
+        let (rlocation, target) = line.strip_prefix(' ').map_or_else(
+            || match line.split_once(' ') {
+                Some((key, value)) => (key.to_owned(), value.to_owned()),
+                None => (line.to_owned(), String::new()),
+            },
+            |escaped| match escaped.split_once(' ') {
                 Some((key, value)) => (unescape(key), unescape(value)),
                 None => (unescape(escaped), String::new()),
-            }
-        } else {
-            match line.split_once(' ') {
-                Some((key, value)) => (key.to_string(), value.to_string()),
-                None => (line.to_string(), String::new()),
-            }
-        };
+            },
+        );
         entries.push(Entry {
             rlocation,
             target: if target.is_empty() {
@@ -70,7 +69,7 @@ pub fn parse_manifest(text: &str) -> Vec<Entry> {
     entries
 }
 
-pub fn render_manifest(entries: &[Entry], root: &str) -> String {
+pub(crate) fn render_manifest(entries: &[Entry], root: &str) -> String {
     let mut out = String::new();
     for entry in entries {
         let target = if entry.target.is_some() {
@@ -93,7 +92,7 @@ pub fn render_manifest(entries: &[Entry], root: &str) -> String {
     out
 }
 
-pub fn plan(entries: &[Entry], copies: &BTreeSet<String>) -> MirrorPlan {
+pub(crate) fn plan(entries: &[Entry], copies: &BTreeSet<String>) -> MirrorPlan {
     let mut plan = MirrorPlan::default();
     for entry in entries {
         match entry.target {
@@ -105,30 +104,35 @@ pub fn plan(entries: &[Entry], copies: &BTreeSet<String>) -> MirrorPlan {
     plan
 }
 
-pub fn copy_set(entries: &[Entry], assemblies: &[String]) -> BTreeSet<String> {
-    let present: BTreeSet<&str> = entries.iter().map(|e| e.rlocation.as_str()).collect();
+pub(crate) fn copy_set(entries: &[Entry], assemblies: &[String]) -> BTreeSet<String> {
+    let present: BTreeSet<&str> = entries
+        .iter()
+        .map(|entry| entry.rlocation.as_str())
+        .collect();
     let mut out = BTreeSet::new();
     for assembly in assemblies {
-        out.insert(assembly.clone());
+        out.extend([assembly.clone()]);
         if let Some(stem) = assembly
             .strip_suffix(".dll")
-            .or(assembly.strip_suffix(".exe"))
+            .or_else(|| assembly.strip_suffix(".exe"))
         {
             let pdb = format!("{stem}.pdb");
             if present.contains(pdb.as_str()) {
-                out.insert(pdb);
+                out.extend([pdb]);
             }
         }
     }
     out
 }
 
-pub fn parent(rlocation: &str) -> &str {
+pub(crate) fn parent(rlocation: &str) -> &str {
     rlocation.rsplit_once('/').map_or("", |(dir, _)| dir)
 }
 
-pub fn assembly_name(rlocation: &str) -> &str {
-    let file = rlocation.rsplit_once('/').map_or(rlocation, |(_, f)| f);
+pub(crate) fn assembly_name(rlocation: &str) -> &str {
+    let file = rlocation
+        .rsplit_once('/')
+        .map_or(rlocation, |(_, name)| name);
     file.rsplit_once('.').map_or(file, |(stem, _)| stem)
 }
 
@@ -136,10 +140,10 @@ pub fn assembly_name(rlocation: &str) -> &str {
 mod tests {
     use super::*;
 
-    fn entry(r: &str, t: Option<&str>) -> Entry {
+    fn entry(rlocation: &str, target: Option<&str>) -> Entry {
         Entry {
-            rlocation: r.to_string(),
-            target: t.map(str::to_string),
+            rlocation: rlocation.to_owned(),
+            target: target.map(str::to_owned),
         }
     }
 
@@ -196,8 +200,8 @@ mod tests {
         let copies = copy_set(
             &entries,
             &[
-                "_main/p/lib/lib.dll".to_string(),
-                "_main/p/t/t.dll".to_string(),
+                "_main/p/lib/lib.dll".to_owned(),
+                "_main/p/t/t.dll".to_owned(),
             ],
         );
         assert_eq!(
@@ -214,7 +218,7 @@ mod tests {
             plan.link,
             vec![entry("nuget/xunit.dll", Some("/o/xunit.dll"))]
         );
-        assert_eq!(plan.empty, vec!["_main/p/empty".to_string()]);
+        assert_eq!(plan.empty, vec!["_main/p/empty".to_owned()]);
     }
 
     #[test]

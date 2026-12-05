@@ -142,24 +142,36 @@ fn rejects_bad_input() {
         "FORD JSON is malformed: EOF while parsing an object at line 1 column 1"
     );
     let error = convert(&document(vec![]), "geo").unwrap_err();
-    assert!(matches!(error, FortranExtractError::NoPublicApi { .. }));
+    assert!(matches!(
+        error,
+        FortranExtractError::NoPublicApi { package: _ }
+    ));
     assert_eq!(
         error.to_string(),
         "FORD JSON lists no public Fortran API of package 'geo'"
     );
     let error = convert(&document(vec![obj("module", "geo", "")]), "a b").unwrap_err();
-    assert!(matches!(error, FortranExtractError::InvalidPackage { .. }));
+    assert!(matches!(
+        error,
+        FortranExtractError::InvalidPackage { package: _ }
+    ));
     assert_eq!(error.to_string(), "invalid package 'a b'");
     let twice = document(vec![obj("module", "geo", ""), obj("module", "geo", "")]);
     let error = convert(&twice, "geo").unwrap_err();
-    assert!(matches!(error, FortranExtractError::RepeatedPath { .. }));
+    assert!(matches!(
+        error,
+        FortranExtractError::RepeatedPath { at: _, path: _ }
+    ));
     assert_eq!(
         error.to_string(),
         "FORD JSON object 1 repeats the path 'geo'"
     );
     let unknown = document(vec![obj("block", "geo", "")]);
     let error = convert(&unknown, "geo").unwrap_err();
-    assert!(matches!(error, FortranExtractError::UnknownKind { .. }));
+    assert!(matches!(
+        error,
+        FortranExtractError::UnknownKind { at: _, kind: _ }
+    ));
     assert_eq!(
         error.to_string(),
         "FORD JSON object 0 has unknown kind 'block'"
@@ -179,7 +191,7 @@ fn rejects_bad_input() {
     let error = convert(&document(vec![returns]), "geo").unwrap_err();
     assert!(matches!(
         error,
-        FortranExtractError::ReturnsNotObject { .. }
+        FortranExtractError::ReturnsNotObject { at: _ }
     ));
     assert_eq!(
         error.to_string(),

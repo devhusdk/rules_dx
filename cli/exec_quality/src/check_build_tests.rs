@@ -1,5 +1,6 @@
 use dx_plan::args::Command;
 use dx_plan::resolve::ResolvedScope;
+use std::path::PathBuf;
 
 fn labels(targets: &[&str]) -> ResolvedScope {
     let targets: Vec<String> = targets.iter().map(|target| (*target).to_owned()).collect();
@@ -25,7 +26,7 @@ fn shared_build(
 ) -> super::SharedBuild {
     let [format, lint] = scopes;
     super::SharedBuild {
-        bep: std::path::PathBuf::from("unused.json"),
+        bep: PathBuf::from("unused.json"),
         events: None,
         members: vec![
             member(Command::Format, &["q:f.bzl%format", "q:f.bzl%both"], format),

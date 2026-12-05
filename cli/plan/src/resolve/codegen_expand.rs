@@ -3,6 +3,12 @@ use std::path::Path;
 use super::rule_graph::RuleGraph;
 use super::{QueryRunner, ResolveError};
 
+/// Expand codegen roots.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn expand_codegen_roots(
     label: &str,
     workspace: &Path,
@@ -22,7 +28,8 @@ mod tests {
     use std::path::PathBuf;
 
     fn assert_no_rdeps(calls: &[(Vec<String>, PathBuf)]) {
-        for (argv, _) in calls {
+        for call in calls {
+            let argv = &call.0;
             assert!(!argv.iter().any(|arg| arg.contains("rdeps(")), "{argv:?}");
         }
     }

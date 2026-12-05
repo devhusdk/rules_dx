@@ -1,17 +1,43 @@
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
+use core::fmt::Write as _;
 
 const CONTEXT: u64 = 2;
 const DOWNLOAD: u64 = 4;
 const DOWNLOAD_AND_EXTRACT: u64 = 5;
 
-struct Reader<'a> {
-    bytes: &'a [u8],
+struct Reader<'bytes> {
+    bytes: &'bytes [u8],
 }
 
-impl<'a> Reader<'a> {
+impl<'bytes> Reader<'bytes> {
+    fn field(&mut self) -> Option<(u64, &'bytes [u8])> {
+        let tag = self.varint()?;
+        let payload: &[u8] = match tag & 7 {
+            0 => self.varint().and(Some(&[][..]))?,
+            1 => self.take(8)?,
+            2 => {
+                let len = self.varint()?;
+                self.take(len)?
+            }
+            5 => self.take(4)?,
+            _ => return None,
+        };
+        let kept = if tag & 7 == 2 { payload } else { &[] };
+        Some((tag >> 3, kept))
+    }
+
+    fn take(&mut self, len: u64) -> Option<&'bytes [u8]> {
+        let count = usize::try_from(len).ok()?;
+        if count > self.bytes.len() {
+            return None;
+        }
+        let (head, rest) = self.bytes.split_at(count);
+        self.bytes = rest;
+        Some(head)
+    }
     fn varint(&mut self) -> Option<u64> {
         let mut value = 0u64;
-        for shift in (0..64).step_by(7) {
+        for shift in (0i32..64i32).step_by(7) {
             let (&byte, rest) = self.bytes.split_first()?;
             self.bytes = rest;
             value |= u64::from(byte & 0x7f) << shift;
@@ -21,40 +47,11 @@ impl<'a> Reader<'a> {
         }
         None
     }
-
-    fn take(&mut self, len: u64) -> Option<&'a [u8]> {
-        let len = usize::try_from(len).ok()?;
-        if len > self.bytes.len() {
-            return None;
-        }
-        let (head, rest) = self.bytes.split_at(len);
-        self.bytes = rest;
-        Some(head)
-    }
-
-    fn field(&mut self) -> Option<(u64, &'a [u8])> {
-        let tag = self.varint()?;
-        let payload: &[u8] = match tag & 7 {
-            0 => {
-                self.varint()?;
-                &[]
-            }
-            1 => self.take(8)?,
-            2 => {
-                let len = self.varint()?;
-                self.take(len)?
-            }
-            5 => self.take(4)?,
-            _ => return None,
-        };
-        let payload = if tag & 7 == 2 { payload } else { &[] };
-        Some((tag >> 3, payload))
-    }
 }
 
 struct Download {
-    url: Option<String>,
     digest: Option<String>,
+    url: Option<String>,
 }
 
 fn parse_download(message: &[u8], integrity: u64) -> Option<Download> {
@@ -77,7 +74,7 @@ fn parse_download(message: &[u8], integrity: u64) -> Option<Download> {
     } else {
         Some(sha256)
     };
-    Some(Download { url, digest })
+    Some(Download { digest, url })
 }
 
 fn download(message: &[u8], integrity: u64) -> Option<(String, String)> {
@@ -85,7 +82,9 @@ fn download(message: &[u8], integrity: u64) -> Option<(String, String)> {
     Some((url?, digest?))
 }
 
+/// Downloads.
 #[must_use]
+#[inline]
 pub fn downloads(log: &[u8]) -> Vec<(String, String)> {
     let mut found = BTreeSet::new();
     let mut reader = Reader { bytes: log };
@@ -108,7 +107,9 @@ pub fn downloads(log: &[u8]) -> Vec<(String, String)> {
     found.into_iter().collect()
 }
 
+/// Contexts.
 #[must_use]
+#[inline]
 pub fn contexts(log: &[u8]) -> Vec<String> {
     let mut found = BTreeSet::new();
     let mut reader = Reader { bytes: log };
@@ -121,7 +122,7 @@ pub fn contexts(log: &[u8]) -> Vec<String> {
                 break;
             };
             if number == CONTEXT {
-                found.insert(String::from_utf8_lossy(payload).into_owned());
+                found.extend([String::from_utf8_lossy(payload).into_owned()]);
             }
         }
     }
@@ -145,9 +146,9 @@ fn algorithm(digest: &str) -> Option<&'static str> {
 
 fn base64_value(byte: u8) -> Option<u32> {
     match byte {
-        b'A'..=b'Z' => Some(u32::from(byte - b'A')),
-        b'a'..=b'z' => Some(u32::from(byte - b'a') + 26),
-        b'0'..=b'9' => Some(u32::from(byte - b'0') + 52),
+        b'A'..=b'Z' => Some(u32::from(byte.wrapping_sub(b'A'))),
+        b'a'..=b'z' => Some(u32::from(byte.wrapping_sub(b'a')).saturating_add(26)),
+        b'0'..=b'9' => Some(u32::from(byte.wrapping_sub(b'0')).saturating_add(52)),
         b'+' => Some(62),
         b'/' => Some(63),
         _ => None,
@@ -156,16 +157,16 @@ fn base64_value(byte: u8) -> Option<u32> {
 
 fn integrity_hex(integrity: &str) -> Option<String> {
     let (name, encoded) = integrity.split_once('-')?;
-    let encoded = encoded.trim_end_matches('=');
+    let trimmed = encoded.trim_end_matches('=');
     let mut bits = 0u32;
     let mut count = 0u32;
     let mut hex = String::new();
-    for byte in encoded.bytes() {
-        bits = (bits << 6) | base64_value(byte)?;
-        count += 6;
+    for byte in trimmed.bytes() {
+        bits = (bits << 6i32) | base64_value(byte)?;
+        count = count.saturating_add(6);
         if count >= 8 {
-            count -= 8;
-            hex.push_str(&format!("{:02x}", (bits >> count) & 0xff));
+            count = count.saturating_sub(8);
+            write!(hex, "{:02x}", (bits >> count) & 0xff).ok()?;
         }
     }
     (algorithm(&hex) == Some(name)).then_some(hex)
@@ -177,7 +178,7 @@ mod tests {
 
     fn field(number: u8, payload: &[u8]) -> Vec<u8> {
         let mut out = vec![
-            (number << 3) | 2,
+            (number << 3i32) | 2,
             u8::try_from(payload.len()).expect("short"),
         ];
         out.extend_from_slice(payload);
@@ -209,7 +210,7 @@ mod tests {
         log.extend(with(b"@@a//:r"));
         log.extend(with(b"@@x//:r"));
         assert_eq!(contexts(&log), ["@@a//:r", "@@x//:r"]);
-        assert_eq!(contexts(&[]), [] as [String; 0]);
+        assert_eq!(contexts(&[]), Vec::<String>::new());
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use dx_path::label::{Label, Repo};
@@ -21,6 +21,7 @@ pub struct RuleGraph {
     filter_tags: HashMap<String, Vec<String>>,
     test_tags: HashMap<String, Vec<String>>,
     source_readers: HashMap<String, Vec<String>>,
+    generators: HashMap<String, String>,
 }
 
 struct Reached<'a> {
@@ -51,7 +52,7 @@ const QUERY_FLAGS: [&str; 8] = [
     "query",
     "--keep_going",
     "--output=streamed_jsonproto",
-    "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,size,tags,upstream",
+    "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,generator_name,size,tags,upstream",
     "--noproto:default_values",
     "--noproto:locations",
     "--noproto:instantiation_stack",
@@ -123,7 +124,7 @@ fn source_edge_labels(rule: &Value) -> Vec<String> {
                 .flatten()
                 .filter_map(|select| select.get("entries").and_then(Value::as_array))
                 .flatten();
-            std::iter::once(attribute).chain(branches)
+            core::iter::once(attribute).chain(branches)
         })
         .flat_map(|value| {
             let lists = value
@@ -241,6 +242,7 @@ impl RuleGraph {
             filter_tags: HashMap::new(),
             test_tags: HashMap::new(),
             source_readers: HashMap::new(),
+            generators: HashMap::new(),
         };
         for line in text.lines().filter(|line| !line.trim().is_empty()) {
             let value: Value = serde_json::from_str(line).map_err(|error| {
@@ -299,6 +301,14 @@ impl RuleGraph {
                     .entry(read)
                     .or_default()
                     .push(name.to_owned());
+            }
+            if let Some(generator) = attribute(rule, "generator_name")
+                .and_then(|generator| generator.get("stringValue"))
+                .and_then(Value::as_str)
+            {
+                graph
+                    .generators
+                    .insert(name.to_owned(), generator.to_owned());
             }
             if has_manual_tag(rule) {
                 graph.manual.insert(name.to_owned());
@@ -467,6 +477,29 @@ impl RuleGraph {
             );
         }
         seen
+    }
+
+    /// Labels in `package` declared by the BUILD calls named `names`.
+    #[must_use]
+    pub fn declared_by(&self, package: &str, names: &BTreeSet<String>) -> Vec<String> {
+        let target = |label: &str| {
+            Label::parse(label)
+                .filter(|label| {
+                    label.repo == Repo::Local && !label.relative && label.package == package
+                })
+                .map(|label| label.name.to_owned())
+        };
+        let rules = self.inputs.keys().filter(|rule| {
+            target(rule).is_some_and(|name| {
+                names.contains(&name)
+                    || self
+                        .generators
+                        .get(*rule)
+                        .is_some_and(|call| names.contains(call))
+            })
+        });
+        let labels: BTreeSet<&String> = rules.collect();
+        labels.into_iter().cloned().collect()
     }
 
     #[must_use]
@@ -717,8 +750,8 @@ pub(crate) fn apparent_repo_matches(repo: &str, name: &str) -> bool {
 mod tests {
     use super::*;
     use crate::resolve::QueryResult;
+    use core::cell::RefCell;
     use dx_testing::cli::{graph_rule as rule, graph_rule_of_kind, graph_stdout, strings};
-    use std::cell::RefCell;
 
     pub(crate) struct Answer {
         pub(crate) code: Option<i32>,
@@ -775,6 +808,30 @@ mod tests {
         ] {
             assert!(!matches_scope(scope, label), "{scope} {label}");
         }
+    }
+
+    #[test]
+    fn declared_by_finds_named_and_generated_labels() {
+        let generated = serde_json::json!({"type": "RULE", "rule": {
+            "name": "//:node_modules/pkg",
+            "attribute": [{"name": "generator_name", "stringValue": "node_modules"}],
+        }})
+        .to_string();
+        let graph = graph(&[
+            rule("//:schema", &["//:schema.json"], &[]),
+            rule("//:schema_test", &["//:schema"], &[]),
+            generated,
+            rule("//:user", &["//:node_modules/pkg", "//:gone_bin"], &[]),
+            rule("//sub:schema", &[], &[]),
+        ]);
+        let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+        assert_eq!(graph.declared_by("", &names(&["schema"])), ["//:schema"]);
+        assert_eq!(
+            graph.declared_by("", &names(&["node_modules"])),
+            ["//:node_modules/pkg"]
+        );
+        assert!(graph.declared_by("", &names(&["gone"])).is_empty());
+        assert!(graph.declared_by("sub", &names(&["absent"])).is_empty());
     }
 
     #[test]

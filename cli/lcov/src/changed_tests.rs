@@ -143,11 +143,11 @@ fn uncovered_changed_lines_fail_with_locations() {
         got.uncovered,
         vec![
             ChangedLine {
-                path: "src/a.py".to_string(),
+                path: "src/a.py".to_owned(),
                 line: 2
             },
             ChangedLine {
-                path: "src/a.py".to_string(),
+                path: "src/a.py".to_owned(),
                 line: 3
             },
         ]
@@ -185,7 +185,7 @@ fn changed_file_missing_from_report_is_incomplete() {
         &added(&[("src/a.py", &[1]), ("src/b.py", &[1])]),
         &[("src/b.py", "x = 1\n")],
     );
-    assert_eq!(got.uninstrumented, vec!["src/b.py".to_string()]);
+    assert_eq!(got.uninstrumented, vec!["src/b.py".to_owned()]);
     assert_eq!(got.result(0), ChangedResult::Incomplete);
     assert!(!got.result(0).ok());
 }
@@ -207,7 +207,7 @@ fn case_differing_absent_file_is_uninstrumented() {
         &added(&[("pkg/foo.c", &[1])]),
         &[("pkg/Foo.c", "x\n")],
     );
-    assert_eq!(got.uninstrumented, vec!["pkg/Foo.c".to_string()]);
+    assert_eq!(got.uninstrumented, vec!["pkg/Foo.c".to_owned()]);
 }
 
 #[test]
@@ -314,7 +314,7 @@ fn malformed_ignore_marker_is_an_error() {
 
 #[test]
 fn unparsable_report_is_an_error() {
-    let report = ["SF:src/a.py\nDA:not-a-number,1\nend_of_record\n".to_string()];
+    let report = ["SF:src/a.py\nDA:not-a-number,1\nend_of_record\n".to_owned()];
     let got = gate(OWNS_A, &report, &added(&[("src/a.py", &[1])]), &[]);
     assert_eq!(got.errors.len(), 1);
     assert!(got.errors[0].starts_with("invalid coverage report: "));

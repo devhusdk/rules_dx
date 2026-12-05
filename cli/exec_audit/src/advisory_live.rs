@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use dx_audit::advisory::{self, CACHE_REL};
@@ -7,11 +7,22 @@ use dx_audit::vuln::{Advisory, LockedPackage};
 use dx_error::DxError;
 
 use super::AuditError;
+use dx_audit::vuln;
+use dx_update::discover::cargo;
+use dx_update::discover::pypi;
+use dx_update::discover::pypi::DEFAULT_BASE;
+use std::fs;
 
 #[cfg(test)]
 #[path = "advisory_live_tests.rs"]
 mod tests;
 
+/// Load advisories.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn load_advisories(
     workspace: &Path,
     key: &str,
@@ -25,7 +36,7 @@ pub fn load_advisories(
         .ok_or_else(|| AuditError::AdvisoryUnsupported {
             set: label.to_owned(),
         })?;
-    let name = format!("{family}.json");
+    let file_name = format!("{family}.json");
     let fetch_error = |detail: String| AuditError::AdvisoryFetch {
         set: label.to_owned(),
         family: family.to_owned(),
@@ -34,7 +45,7 @@ pub fn load_advisories(
     let path = if offline {
         newest_on_disk(workspace, family, label)?
     } else {
-        let path = advisory::day_dir(workspace, today).join(&name);
+        let path = advisory::day_dir(workspace, today).join(&file_name);
         if !path.is_file() {
             let url = advisory::source_url(source, base);
             let records = download(&path, &[url])
@@ -45,18 +56,34 @@ pub fn load_advisories(
                 .map_err(fetch_error)?;
             dx_atomic_fs::write_atomic(&path, &records)
                 .map_err(|error| fetch_error(error.to_string()))?;
-            advisory::prune_other_days(workspace, today, &name);
+            advisory::prune_other_days(workspace, today, &file_name);
         }
         path
     };
     let text = read_text(&path, label)?;
-    dx_audit::vuln::parse_snapshot(&text).map_err(|detail| AuditError::AdvisoryParse {
+    vuln::parse_snapshot(&text).map_err(|detail| AuditError::AdvisoryParse {
         set: label.to_owned(),
         detail: detail.to_string(),
     })
 }
 
-pub fn load_yanked(
+fn yanked_urls(missing: &[&String], pypi: bool, base: Option<&str>) -> Result<Vec<String>, String> {
+    missing
+        .iter()
+        .map(|name| {
+            let url = if pypi {
+                format!("{DEFAULT_BASE}/{name}/json")
+            } else {
+                let rel = cargo::index_path(name).map_err(|error| error.message().to_owned())?;
+                format!("{}/{rel}", cargo::DEFAULT_BASE)
+            };
+            Ok(advisory::source_url(&url, base))
+        })
+        .collect()
+}
+
+/// Loads yanked releases for the locked packages.
+pub(super) fn load_yanked(
     workspace: &Path,
     key: &str,
     label: &str,
@@ -105,7 +132,7 @@ pub fn load_yanked(
     };
     let missing: Vec<&String> = wanted
         .keys()
-        .filter(|name| !listed.contains_key(*name))
+        .filter(|wanted_name| !listed.contains_key(*wanted_name))
         .collect();
     if !missing.is_empty() {
         if offline {
@@ -116,36 +143,23 @@ pub fn load_yanked(
                     path.display(),
                     missing
                         .iter()
-                        .map(|name| name.as_str())
+                        .map(|missing_name| missing_name.as_str())
                         .collect::<Vec<_>>()
                         .join(", ")
                 ),
             });
         }
-        let urls = missing
-            .iter()
-            .map(|name| {
-                let url = if pypi {
-                    format!("{}/{name}/json", dx_update::discover::pypi::DEFAULT_BASE)
-                } else {
-                    let rel = dx_update::discover::cargo::index_path(name)
-                        .map_err(|error| error.message().to_owned())?;
-                    format!("{}/{rel}", dx_update::discover::cargo::DEFAULT_BASE)
-                };
-                Ok(advisory::source_url(&url, base))
-            })
-            .collect::<Result<Vec<String>, String>>()
-            .map_err(fetch_error)?;
+        let urls = yanked_urls(&missing, pypi, base).map_err(fetch_error)?;
         let bodies = download(&today_path, &urls).map_err(fetch_error)?;
-        for ((name, url), body) in missing.iter().zip(&urls).zip(&bodies) {
+        for ((package, url), body) in missing.iter().zip(&urls).zip(&bodies) {
             let text = String::from_utf8_lossy(body);
             let versions = if pypi {
-                dx_update::discover::pypi::yanked_releases(&text)
+                pypi::yanked_releases(&text)
             } else {
-                dx_update::discover::cargo::yanked_versions(&text)
+                cargo::yanked_versions(&text)
             }
             .map_err(|error: DxError| fetch_error(format!("{url}: {}", error.message())))?;
-            listed.insert((*name).clone(), versions.into_iter().collect());
+            listed.extend([((*package).clone(), versions.into_iter().collect())]);
         }
         let json = serde_json::to_vec(&listed).map_err(|error| fetch_error(error.to_string()))?;
         dx_atomic_fs::write_atomic(&today_path, &json)
@@ -153,8 +167,8 @@ pub fn load_yanked(
         advisory::prune_other_days(workspace, today, &name);
     }
     let mut hits: BTreeMap<&str, Vec<(String, String)>> = BTreeMap::new();
-    for (name, locked) in &wanted {
-        let Some(versions) = listed.get(name) else {
+    for (package_name, locked) in &wanted {
+        let Some(versions) = listed.get(package_name) else {
             continue;
         };
         for package in locked {
@@ -182,7 +196,7 @@ fn newest_on_disk(workspace: &Path, family: &str, label: &str) -> Result<PathBuf
 }
 
 fn read_text(path: &Path, label: &str) -> Result<String, AuditError> {
-    let bytes = std::fs::read(path).map_err(|error| AuditError::Read {
+    let bytes = fs::read(path).map_err(|error| AuditError::Read {
         rel: path.display().to_string(),
         error,
     })?;
@@ -199,7 +213,7 @@ fn download(destination: &Path, urls: &[String]) -> Result<Vec<Vec<u8>>, String>
     let parent = destination
         .parent()
         .ok_or_else(|| format!("{} has no parent directory", destination.display()))?;
-    std::fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
+    fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
     let scratch = tempfile::Builder::new()
         .prefix(".fetch-")
         .tempdir_in(parent)
@@ -212,6 +226,6 @@ fn download(destination: &Path, urls: &[String]) -> Result<Vec<Vec<u8>>, String>
     advisory_fetch::fetch_many(&downloads).map_err(|error| error.to_string())?;
     downloads
         .iter()
-        .map(|(url, file)| std::fs::read(file).map_err(|error| format!("{url}: {error}")))
+        .map(|entry| fs::read(&entry.1).map_err(|error| format!("{}: {error}", entry.0)))
         .collect()
 }

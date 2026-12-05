@@ -1,10 +1,11 @@
 use std::collections::BTreeMap;
+use std::fs;
 
 use quality_adapter::api_spec_preflight::{check_root, openapi_root_problem};
 
 struct Args {
-    root: String,
     docs: Vec<(String, String)>,
+    root: String,
     stamp: String,
 }
 
@@ -47,7 +48,12 @@ fn problems(root: &str, docs: &BTreeMap<String, String>) -> Vec<String> {
     found.extend(check_root(root, docs));
     let mut lines: Vec<String> = found
         .into_iter()
-        .map(|p| format!("{root}:{}:{} {} {}", p.line, p.column, p.rule, p.message))
+        .map(|path_value| {
+            format!(
+                "{root}:{}:{} {} {}",
+                path_value.line, path_value.column, path_value.rule, path_value.message
+            )
+        })
         .collect();
     lines.dedup();
     lines
@@ -57,18 +63,19 @@ fn run(args: &[String]) -> Result<Vec<String>, String> {
     let parsed = parse(args)?;
     let mut docs = BTreeMap::new();
     for (short, path) in &parsed.docs {
-        let text = std::fs::read_to_string(path).map_err(|err| format!("read {path}: {err}"))?;
-        docs.insert(short.clone(), text);
+        let text = fs::read_to_string(path).map_err(|err| format!("read {path}: {err}"))?;
+        let _unused1 = docs.insert(short.clone(), text);
     }
     let lines = problems(&parsed.root, &docs);
     if lines.is_empty() {
-        std::fs::write(&parsed.stamp, "ok\n")
-            .map_err(|err| format!("write {}: {err}", parsed.stamp))?;
+        fs::write(&parsed.stamp, "ok\n").map_err(|err| format!("write {}: {err}", parsed.stamp))?;
     }
     Ok(lines)
 }
 
+/// The `run_process` function.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     match run(args) {
         Ok(lines) if lines.is_empty() => 0,

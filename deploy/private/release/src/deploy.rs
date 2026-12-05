@@ -1,189 +1,3 @@
-use std::fmt;
-use std::io;
-use std::path::PathBuf;
-
-use serde::Deserialize;
-
-use crate::{BcrError, CosignPin, bcr_run, signing_run};
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct BcrDeployConfig {
-    pub module: String,
-    pub version: String,
-    pub input_rlocs: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SigningDeployConfig {
-    pub identity: String,
-    pub issuer: String,
-    pub cosign_rloc: String,
-    pub cosign_version: String,
-    pub cosign_sha256: String,
-    pub asset_rlocs: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(
-    tag = "kind",
-    content = "config",
-    rename_all = "snake_case",
-    deny_unknown_fields
-)]
-pub enum ReleaseDeployConfig {
-    Bcr(BcrDeployConfig),
-    Signing(SigningDeployConfig),
-}
-
-#[derive(Debug)]
-pub enum DeployError {
-    BcrArgs,
-    SigningArgs,
-    Runfile {
-        prefix: &'static str,
-        rloc: String,
-        source: io::Error,
-    },
-    Bcr(BcrError),
-    Signing(crate::SigningError),
-}
-
-impl fmt::Display for DeployError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::BcrArgs => f.write_str(
-                "bcr: this deploy target takes no extra args; the submission is exactly the pinned inputs",
-            ),
-            Self::SigningArgs => f.write_str(
-                "signing: this deploy target takes at most an output directory; artifacts are pinned at analysis time",
-            ),
-            Self::Runfile { prefix, rloc, .. } => {
-                write!(f, "{prefix}: runfile not found for '{rloc}'")
-            }
-            Self::Bcr(source) => source.fmt(f),
-            Self::Signing(source) => source.fmt(f),
-        }
-    }
-}
-
-impl std::error::Error for DeployError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Runfile { source, .. } => Some(source),
-            Self::Bcr(source) => Some(source),
-            Self::Signing(source) => Some(source),
-            Self::BcrArgs | Self::SigningArgs => None,
-        }
-    }
-}
-
-type Resolve<'a> = &'a dyn Fn(&str) -> io::Result<PathBuf>;
-
-fn resolve_all(
-    prefix: &'static str,
-    rlocs: &[String],
-    resolve: Resolve<'_>,
-) -> Result<Vec<String>, DeployError> {
-    rlocs
-        .iter()
-        .map(|rloc| {
-            resolve(rloc)
-                .map(|path| path.to_string_lossy().into_owned())
-                .map_err(|source| DeployError::Runfile {
-                    prefix,
-                    rloc: rloc.clone(),
-                    source,
-                })
-        })
-        .collect()
-}
-
-pub fn bcr_deploy(
-    config: &BcrDeployConfig,
-    argv: &[String],
-    dry_run: bool,
-    resolve: Resolve<'_>,
-) -> Result<String, DeployError> {
-    if argv.len() > 1 {
-        return Err(DeployError::BcrArgs);
-    }
-    let inputs = resolve_all("bcr", &config.input_rlocs, resolve)?;
-    bcr_run(&config.module, &config.version, &inputs, dry_run).map_err(DeployError::Bcr)
-}
-
-pub fn signing_deploy(
-    config: &SigningDeployConfig,
-    argv: &[String],
-    dry_run: bool,
-    resolve: Resolve<'_>,
-) -> Result<String, DeployError> {
-    if argv.len() > 2 {
-        return Err(DeployError::SigningArgs);
-    }
-    let outdir = dx_deploy_tools::deploy_outdir(argv);
-    let assets = resolve_all("signing", &config.asset_rlocs, resolve)?;
-    let cosign = resolve_all(
-        "signing",
-        std::slice::from_ref(&config.cosign_rloc),
-        resolve,
-    )?
-    .remove(0);
-    let pin = CosignPin {
-        path: &cosign,
-        version: &config.cosign_version,
-        sha256: &config.cosign_sha256,
-    };
-    signing_run(
-        &config.identity,
-        &config.issuer,
-        &assets,
-        dry_run,
-        &pin,
-        &outdir,
-    )
-    .map_err(DeployError::Signing)
-}
-
-fn flag(name: &str) -> bool {
-    std::env::var(name).unwrap_or_default() == "1"
-}
-
-#[must_use]
-pub fn release_deploy_tool_main(argv: &[String]) -> i32 {
-    let config = match dx_deploy_tools::load_deploy_config::<ReleaseDeployConfig>() {
-        Ok(config) => config,
-        Err(error) => {
-            eprintln!("release_deploy_tool: {error}");
-            return 2;
-        }
-    };
-    let result = match &config {
-        ReleaseDeployConfig::Bcr(bcr) => bcr_deploy(
-            bcr,
-            argv,
-            flag("BCR_DRY_RUN"),
-            &dx_deploy_tools::resolve_runfile,
-        ),
-        ReleaseDeployConfig::Signing(signing) => signing_deploy(
-            signing,
-            argv,
-            flag("RELEASE_SIGN_DRY_RUN"),
-            &dx_deploy_tools::resolve_runfile,
-        ),
-    };
-    match result {
-        Ok(text) => {
-            print!("{text}");
-            0
-        }
-        Err(diagnostic) => {
-            eprintln!("{diagnostic}");
-            1
-        }
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -244,9 +58,8 @@ mod tests {
 
     #[test]
     fn kinds_do_not_overlap_with_deploy_tool() {
-        let error = serde_json::from_str::<dx_deploy_tools::DeployConfig>(BCR)
+        let error = dx_deploy_tools::check_deploy_config(BCR)
             .err()
-            .map(|e| e.to_string())
             .unwrap_or_default();
         assert!(error.contains("unknown variant"), "{error}");
         let github = r#"{"kind":"github","config":{}}"#;
@@ -276,7 +89,7 @@ mod tests {
         let error = bcr_deploy(&bcr_cfg("1.0.0"), &argv(1), true, &missing).unwrap_err();
         assert_eq!(error.to_string(), "bcr: runfile not found for 'w/a.json'");
         assert!(matches!(error, DeployError::Runfile { prefix: "bcr", .. }));
-        assert!(std::error::Error::source(&error).is_some());
+        assert!(core::error::Error::source(&error).is_some());
         let only_cosign = |rloc: &str| {
             if rloc == "c/cosign" {
                 missing(rloc)
@@ -313,7 +126,7 @@ mod tests {
             "{error:?}"
         );
         assert!(error.to_string().contains("cannot hash cosign"), "{error}");
-        assert!(std::error::Error::source(&error).is_some());
+        assert!(core::error::Error::source(&error).is_some());
     }
 
     #[test]
@@ -337,7 +150,7 @@ mod tests {
                 matches!(error, DeployError::Bcr(BcrError::SubmittedByWorkflow)),
                 "{error:?}"
             );
-            assert!(std::error::Error::source(&error).is_some());
+            assert!(core::error::Error::source(&error).is_some());
         }
     }
 
@@ -348,5 +161,235 @@ mod tests {
         };
         let text = signing_deploy(&signing_cfg(), &argv(1), true, &resolve).unwrap();
         assert!(text.contains("command: cosign sign-blob"), "{text}");
+    }
+}
+use alloc::fmt;
+use std::io;
+use std::path::PathBuf;
+
+use serde::Deserialize;
+
+use crate::{BcrError, CosignPin, bcr_run, signing_run};
+
+/// Bcr deploy config.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BcrDeployConfig {
+    /// The module.
+    pub module: String,
+    /// The version.
+    pub version: String,
+    /// The input rlocs.
+    pub input_rlocs: Vec<String>,
+}
+
+/// Signing deploy config.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SigningDeployConfig {
+    /// The identity.
+    pub identity: String,
+    /// The issuer.
+    pub issuer: String,
+    /// The cosign rloc.
+    pub cosign_rloc: String,
+    /// The cosign version.
+    pub cosign_version: String,
+    /// The cosign sha256.
+    pub cosign_sha256: String,
+    /// The asset rlocs.
+    pub asset_rlocs: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(
+    tag = "kind",
+    content = "config",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+/// Release deploy config.
+pub enum ReleaseDeployConfig {
+    /// Bcr.
+    Bcr(BcrDeployConfig),
+    /// Signing.
+    Signing(SigningDeployConfig),
+}
+
+/// Deploy error.
+#[derive(Debug)]
+pub enum DeployError {
+    /// Bcr.
+    Bcr(BcrError),
+    /// Bcr args.
+    BcrArgs,
+    /// Runfile.
+    Runfile {
+        /// The prefix.
+        prefix: &'static str,
+        /// The rloc.
+        rloc: String,
+        /// The source.
+        source: io::Error,
+    },
+    /// Signing.
+    Signing(crate::SigningError),
+    /// Signing args.
+    SigningArgs,
+}
+
+impl fmt::Display for DeployError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::BcrArgs => f.write_str(
+                "bcr: this deploy target takes no extra args; the submission is exactly the pinned inputs",
+            ),
+            Self::SigningArgs => f.write_str(
+                "signing: this deploy target takes at most an output directory; artifacts are pinned at analysis time",
+            ),
+            Self::Runfile { ref prefix, ref rloc, rloc: _, source: _} => {
+                write!(f, "{prefix}: runfile not found for '{rloc}'")
+            }
+            Self::Bcr(ref source) => source.fmt(f),
+            Self::Signing(ref source) => source.fmt(f),
+        }
+    }
+}
+
+impl core::error::Error for DeployError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match *self {
+            Self::Runfile { ref source, prefix: _, rloc: _} => Some(source),
+            Self::Bcr(ref source) => Some(source),
+            Self::Signing(ref source) => Some(source),
+            Self::BcrArgs | Self::SigningArgs => None,
+        }
+    }
+
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+}
+
+type Resolve<'a> = &'a dyn Fn(&str) -> io::Result<PathBuf>;
+
+fn resolve_all(
+    prefix: &'static str,
+    rlocs: &[String],
+    resolve: Resolve<'_>,
+) -> Result<Vec<String>, DeployError> {
+    rlocs
+        .iter()
+        .map(|rloc| {
+            resolve(rloc)
+                .map(|path| path.to_string_lossy().into_owned())
+                .map_err(|source| DeployError::Runfile {
+                    prefix,
+                    rloc: rloc.clone(),
+                    source,
+                })
+        })
+        .collect()
+}
+
+/// Bcr deploy.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn bcr_deploy(
+    config: &BcrDeployConfig,
+    argv: &[String],
+    dry_run: bool,
+    resolve: Resolve<'_>,
+) -> Result<String, DeployError> {
+    if argv.len() > 1 {
+        return Err(DeployError::BcrArgs);
+    }
+    let inputs = resolve_all("bcr", &config.input_rlocs, resolve)?;
+    bcr_run(&config.module, &config.version, &inputs, dry_run).map_err(DeployError::Bcr)
+}
+
+/// Signing deploy.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn signing_deploy(
+    config: &SigningDeployConfig,
+    argv: &[String],
+    dry_run: bool,
+    resolve: Resolve<'_>,
+) -> Result<String, DeployError> {
+    if argv.len() > 2 {
+        return Err(DeployError::SigningArgs);
+    }
+    let outdir = dx_deploy_tools::deploy_outdir(argv);
+    let assets = resolve_all("signing", &config.asset_rlocs, resolve)?;
+    let cosign = resolve_all(
+        "signing",
+        core::slice::from_ref(&config.cosign_rloc),
+        resolve,
+    )?
+    .remove(0);
+    let pin = CosignPin {
+        path: &cosign,
+        version: &config.cosign_version,
+        sha256: &config.cosign_sha256,
+    };
+    signing_run(
+        &config.identity,
+        &config.issuer,
+        &assets,
+        dry_run,
+        &pin,
+        &outdir,
+    )
+    .map_err(DeployError::Signing)
+}
+
+fn flag(name: &str) -> bool {
+    std::env::var(name).unwrap_or_default() == "1"
+}
+
+/// Release deploy tool main.
+#[must_use]
+#[inline]
+pub fn release_deploy_tool_main(argv: &[String]) -> i32 {
+    let config = match dx_deploy_tools::load_deploy_config::<ReleaseDeployConfig>() {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("release_deploy_tool: {error}");
+            return 2;
+        }
+    };
+    let result = match &config {
+        ReleaseDeployConfig::Bcr(bcr) => bcr_deploy(
+            bcr,
+            argv,
+            flag("BCR_DRY_RUN"),
+            &dx_deploy_tools::resolve_runfile,
+        ),
+        ReleaseDeployConfig::Signing(signing) => signing_deploy(
+            signing,
+            argv,
+            flag("RELEASE_SIGN_DRY_RUN"),
+            &dx_deploy_tools::resolve_runfile,
+        ),
+    };
+    match result {
+        Ok(text) => {
+            print!("{text}");
+            0
+        }
+        Err(diagnostic) => {
+            eprintln!("{diagnostic}");
+            1
+        }
     }
 }

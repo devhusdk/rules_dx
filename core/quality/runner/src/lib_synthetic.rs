@@ -29,8 +29,16 @@ pub(crate) fn apply_synthetic(tool_id: &str, text: &str) -> String {
 pub(crate) fn collect_diagnostics(tool_id: &str, path: &str, text: &str) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let (needle, severity, message) = match tool_id {
-        "lint-a" => ("BAD", Severity::Warning as i32, "synthetic lint-a finding"),
-        "lint-b" => ("FAIL", Severity::Error as i32, "synthetic lint-b finding"),
+        "lint-a" => (
+            "BAD",
+            i32::from(Severity::Warning),
+            "synthetic lint-a finding",
+        ),
+        "lint-b" => (
+            "FAIL",
+            i32::from(Severity::Error),
+            "synthetic lint-b finding",
+        ),
         _ => return out,
     };
     for (offset, _) in text.match_indices(needle) {
@@ -60,7 +68,7 @@ pub(crate) fn per_path(
             let body = current
                 .get(path)
                 .ok_or(RunnerError::MissingFile { path: path.clone() })?;
-            out.insert(path.clone(), apply(&stage.tool_id, path, body)?);
+            let _unused = out.insert(path.clone(), apply(&stage.tool_id, path, body)?);
         }
         Ok(out)
     }

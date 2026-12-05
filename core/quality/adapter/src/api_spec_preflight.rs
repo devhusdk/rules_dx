@@ -76,7 +76,7 @@ fn wants_key(stack: &[Frame]) -> bool {
         stack.last(),
         Some(Frame::Map {
             expecting_key: true,
-            ..
+            pending: _
         })
     )
 }

@@ -1,18 +1,18 @@
-fn workspace_relative(path: &str, prefixes: &[String]) -> Option<String> {
-    let mut path = path.replace('\\', "/");
+fn workspace_relative(raw: &str, prefixes: &[String]) -> Option<String> {
+    let mut path = raw.replace('\\', "/");
     for prefix in prefixes {
-        let prefix = prefix.replace('\\', "/");
-        let prefix = prefix.trim_end_matches('/');
-        if prefix.is_empty() {
+        let slashed = prefix.replace('\\', "/");
+        let trimmed = slashed.trim_end_matches('/');
+        if trimmed.is_empty() {
             continue;
         }
-        if let Some(rest) = path.strip_prefix(&format!("{prefix}/")) {
-            path = rest.to_string();
+        if let Some(rest) = path.strip_prefix(&format!("{trimmed}/")) {
+            path = rest.to_owned();
             break;
         }
     }
     while let Some(rest) = path.strip_prefix("./") {
-        path = rest.to_string();
+        path = rest.to_owned();
     }
     let absolute = path.starts_with('/') || path.as_bytes().get(1) == Some(&b':');
     if path.is_empty() || absolute || path.starts_with("../") || path.starts_with("external/") {
@@ -21,17 +21,17 @@ fn workspace_relative(path: &str, prefixes: &[String]) -> Option<String> {
     Some(path)
 }
 
-pub fn normalize(report: &str, prefixes: &[String]) -> (String, usize) {
+pub(crate) fn normalize(report: &str, prefixes: &[String]) -> (String, usize) {
     let mut out = String::new();
     let mut kept = 0;
     let mut skipping = false;
-    for line in report.lines() {
-        let line = line.trim_end_matches('\r');
-        if let Some(path) = line.strip_prefix("SF:") {
-            match workspace_relative(path, prefixes) {
+    for raw_line in report.lines() {
+        let line = raw_line.trim_end_matches('\r');
+        if let Some(source) = line.strip_prefix("SF:") {
+            match workspace_relative(source, prefixes) {
                 Some(path) => {
                     skipping = false;
-                    kept += 1;
+                    kept = usize::saturating_add(kept, 1);
                     out.push_str("SF:");
                     out.push_str(&path);
                     out.push('\n');
@@ -65,7 +65,7 @@ mod tests {
 
     #[test]
     fn strips_mirror_prefix() {
-        let prefixes = vec!["/tmp/t/dx_coverlet/runfiles/_main".to_string()];
+        let prefixes = vec!["/tmp/t/dx_coverlet/runfiles/_main".to_owned()];
         let (out, _) = normalize(
             "SF:/tmp/t/dx_coverlet/runfiles/_main/pkg/A.fs\nend_of_record\n",
             &prefixes,
@@ -75,7 +75,7 @@ mod tests {
 
     #[test]
     fn handles_windows_paths() {
-        let prefixes = vec!["C:\\t\\runfiles\\_main\\".to_string()];
+        let prefixes = vec!["C:\\t\\runfiles\\_main\\".to_owned()];
         let (out, kept) = normalize(
             "SF:C:\\t\\runfiles\\_main\\pkg\\A.cs\r\nDA:1,1\r\nend_of_record\r\nSF:.\\pkg\\B.cs\nend_of_record\n",
             &prefixes,

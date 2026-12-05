@@ -1,5 +1,8 @@
 use super::*;
 use crate::license_expr::{IdClass, LicenseExpr, TierOutcome, evaluate};
+use crate::locks;
+use crate::vuln::LockedPackage;
+use core::slice;
 
 fn load(body: &str) -> Result<LicensePolicy, PolicyProblem> {
     load_licenses(Some(&format!("schema_version = 1\n{body}")))
@@ -53,18 +56,20 @@ fn single_listed_tables_validate() {
 #[test]
 fn identity_in_two_lists_fails() {
     let mut bad = tables();
-    bad.deny.insert("MIT".to_owned());
+    bad.deny.extend(["MIT".to_owned()]);
     assert_eq!(
         bad.validate(),
         Err(PolicyProblem::MultiListed {
             identity: "MIT".to_owned()
         })
     );
-    let mut bad = tables();
-    bad.review.insert("AGPL-3.0-only".to_owned());
+    let mut bad_2 = tables();
+    bad_2.review.extend(["AGPL-3.0-only".to_owned()]);
     assert!(matches!(
-        bad.validate(),
-        Err(PolicyProblem::MultiListed { .. })
+        bad_2.validate(),
+        Err(PolicyProblem::MultiListed {
+            identity: _identity
+        })
     ));
 }
 
@@ -196,16 +201,16 @@ fn license_exception_rejects_empty_fields_bad_dates_and_expiry() {
         validate_license_exception(&bad, "2026-09-14"),
         Err(PolicyProblem::ExceptionMissingField { field: "reason" })
     );
-    let mut bad = exception();
-    bad.expires = "2027-02-29".to_owned();
-    assert!(validate_license_exception(&bad, "2026-09-14").is_err());
-    assert!(validate_license_exception(&exception(), "2027-03-01").is_err());
+    let mut bad_3 = exception();
+    bad_3.expires = "2027-02-29".to_owned();
+    drop(validate_license_exception(&bad_3, "2026-09-14").unwrap_err());
+    drop(validate_license_exception(&exception(), "2027-03-01").unwrap_err());
 }
 
 #[test]
 fn license_exception_without_finding_is_obsolete() {
     assert!(is_obsolete(&exception(), &[]));
-    assert!(check_applies(&exception(), &[]).is_err());
+    drop(check_applies(&exception(), &[]).unwrap_err());
     assert!(!is_obsolete(&exception(), &[finding()]));
     let other_set = LicenseFinding {
         set: "npm".to_owned(),
@@ -225,9 +230,8 @@ fn upgrade_within_range_retains_acceptance_at_identity_match() {
         version: "1.9.0".to_owned(),
         ..finding()
     };
-    assert!(!is_obsolete(&exception(), std::slice::from_ref(&upgraded)));
-    check_applies(&exception(), std::slice::from_ref(&upgraded))
-        .expect("upgrade retains acceptance");
+    assert!(!is_obsolete(&exception(), slice::from_ref(&upgraded)));
+    check_applies(&exception(), slice::from_ref(&upgraded)).expect("upgrade retains acceptance");
     assert!(license_exception_covers(&exception(), &upgraded));
 }
 
@@ -237,12 +241,8 @@ fn out_of_range_versions_do_not_inherit_acceptance() {
         version: "2.0.0".to_owned(),
         ..finding()
     };
-    assert!(!is_obsolete(
-        &exception(),
-        std::slice::from_ref(&out_of_range)
-    ));
-    check_applies(&exception(), std::slice::from_ref(&out_of_range))
-        .expect("identity still applies");
+    assert!(!is_obsolete(&exception(), slice::from_ref(&out_of_range)));
+    check_applies(&exception(), slice::from_ref(&out_of_range)).expect("identity still applies");
     assert!(!license_exception_covers(&exception(), &out_of_range));
     let bad_scope = LicenseException {
         line: 0,
@@ -486,10 +486,7 @@ fn loader_converts_doc_shape_to_domain_records() {
 fn loader_defaults_missing_sections_to_the_base_and_stays_closed() {
     let policy = load("").expect("empty document loads");
     assert_eq!(policy, shipped());
-    assert_eq!(
-        load_licenses(Some(" \n")),
-        Ok(shipped())
-    );
+    assert_eq!(load_licenses(Some(" \n")), Ok(shipped()));
     assert!(policy.tables.allow.contains("MIT"));
     assert!(policy.sets.is_empty() && policy.exceptions.is_empty() && policy.inventory.is_empty());
     assert_eq!(policy.distribution, Distribution::default());
@@ -508,7 +505,10 @@ fn loader_rejects_unknown_fields_typos_and_malformed_toml() {
         "[distribution]\ndistributed = [\"//cli:dx\"]\n",
     ] {
         assert!(
-            matches!(load(bad), Err(PolicyProblem::InvalidLicensesToml { .. })),
+            matches!(
+                load(bad),
+                Err(PolicyProblem::InvalidLicensesToml { message: _message })
+            ),
             "{bad:?} must fail as invalid TOML"
         );
     }
@@ -538,7 +538,7 @@ fn loader_validates_tables_and_set_adjustments() {
 fn loaded_exceptions_validate_against_audit_date() {
     let policy = load(doc_example()).expect("doc example loads");
     validate_license_exception(&policy.exceptions[0], "2026-09-14").expect("valid");
-    assert!(validate_license_exception(&policy.exceptions[0], "2027-03-01").is_err());
+    drop(validate_license_exception(&policy.exceptions[0], "2027-03-01").unwrap_err());
 }
 
 #[test]
@@ -647,13 +647,19 @@ fn loader_rejects_empty_inventory_fields_and_unknown_keys() {
         "[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"\"\n",
     ] {
         assert!(
-            matches!(load(bad), Err(PolicyProblem::ExceptionMissingField { .. })),
+            matches!(
+                load(bad),
+                Err(PolicyProblem::ExceptionMissingField { field: _field })
+            ),
             "{bad:?} must fail on empty inventory field"
         );
     }
     let typo = "[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"1.0.0\"\nlicence = \"x\"\n";
     assert!(
-        matches!(load(typo), Err(PolicyProblem::InvalidLicensesToml { .. })),
+        matches!(
+            load(typo),
+            Err(PolicyProblem::InvalidLicensesToml { message: _message })
+        ),
         "typo'd inventory key must fail as invalid TOML"
     );
 }
@@ -679,12 +685,8 @@ fn inventory_texts_parse_validate_and_imply_present() {
         }]
     );
     assert_eq!(policy.inventory[0].texts[0].file_name(), "LICENSE");
-    let pkg =
-        crate::vuln::LockedPackage::new("npm".to_owned(), "react".to_owned(), "18.2.0".to_owned());
-    assert!(crate::locks::inventory_text_present(
-        &pkg,
-        &policy.inventory
-    ));
+    let pkg = LockedPackage::new("npm".to_owned(), "react".to_owned(), "18.2.0".to_owned());
+    assert!(locks::inventory_text_present(&pkg, &policy.inventory));
     for bad in [
         format!("texts = [{{ url = \"http://example.com/LICENSE\", sha256 = \"{sha}\" }}]\n"),
         format!("texts = [{{ url = \"https://example.com/\", sha256 = \"{sha}\" }}]\n"),
@@ -697,7 +699,13 @@ fn inventory_texts_parse_validate_and_imply_present() {
         "copyright = [\"Copyright Meta\"]\n".to_owned(),
     ] {
         assert!(
-            matches!(load(&entry(&bad)), Err(PolicyProblem::InventoryText { .. })),
+            matches!(
+                load(&entry(&bad)),
+                Err(PolicyProblem::InventoryText {
+                    package: _package,
+                    message: _message
+                })
+            ),
             "{bad:?} must be rejected"
         );
     }
@@ -774,7 +782,9 @@ fn merged_tables_are_validated_and_exceptions_keep_root_lines() {
     let clash = "[policy.distributed]\nallow = [\"MPL-2.0\"]\n";
     assert!(matches!(
         load(clash),
-        Err(PolicyProblem::MultiListed { .. })
+        Err(PolicyProblem::MultiListed {
+            identity: _identity
+        })
     ));
     let root = "\n[[exception]]\npackage = \"a\"\nset = \"cargo\"\nlicense = \"MPL-2.0\"\nversions = \"*\"\nreason = \"r\"\nexpires = \"2999-01-01\"\n";
     let policy = load(root).expect("merged");

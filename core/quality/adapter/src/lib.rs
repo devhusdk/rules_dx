@@ -36,9 +36,9 @@ impl ToolSeverity {
     #[must_use]
     pub fn proto(self) -> i32 {
         match self {
-            ToolSeverity::Warning => Severity::Warning as i32,
-            ToolSeverity::Error => Severity::Error as i32,
-            ToolSeverity::Info => Severity::Info as i32,
+            Self::Warning => Severity::Warning as i32,
+            Self::Error => Severity::Error as i32,
+            Self::Info => Severity::Info as i32,
         }
     }
 }
@@ -85,7 +85,7 @@ pub struct Related {
 impl Related {
     #[must_use]
     pub fn new(role: &str, message: &str) -> Self {
-        Related {
+        Self {
             role: role.to_owned(),
             message: message.to_owned(),
             location: None,
@@ -221,7 +221,7 @@ fn column_step(seen: u64, ch: char, encoding: ColumnEncoding) -> u64 {
             let w = if width == 0 { 8 } else { u64::from(width) };
             (seen / w + 1) * w
         }
-        ColumnEncoding::Scalars | ColumnEncoding::ScalarsTabs { .. } => seen + 1,
+        ColumnEncoding::Scalars | ColumnEncoding::ScalarsTabs { width: _ } => seen + 1,
     }
 }
 
@@ -600,7 +600,7 @@ mod tests {
         let bad_end = Finding {
             start: TextPosition { line: 1, column: 1 },
             end: Some(TextPosition { line: 9, column: 1 }),
-            ..base.clone()
+            ..base
         };
         assert_eq!(
             place_finding(&bad_end, "a.toml", CAFE),
@@ -750,7 +750,7 @@ mod tests {
         let text: String = (0..50_000)
             .map(|n| ["line ", &n.to_string(), " caf\u{e9}\r\n"].concat())
             .collect();
-        let starts: Vec<usize> = std::iter::once(0)
+        let starts: Vec<usize> = core::iter::once(0)
             .chain(text.match_indices('\n').map(|(at, _)| at + 1))
             .collect();
         let placement = PlacementText::new(&text).expect("placeable");

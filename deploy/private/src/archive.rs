@@ -1,12 +1,118 @@
 use crate::run::{DeployRun, deploy_build_mode};
-use crate::stage::*;
+use crate::stage::resolve_runfile;
 use std::io::{self, BufRead, Read, Write};
 use std::path::Path;
+use core::fmt::Display;
+use ruzstd::decoding::FrameDecoder;
+use std::path::PathBuf;
+use std::fs;
+use flate2::read::MultiGzDecoder;
+use std::fs::Permissions;
+use std::fs::OpenOptions;
+use std::fs::File;
+use std::collections::HashSet;
 
 #[cfg(test)]
 pub(crate) const RECORDSIZE: usize = 20 * 512;
 
 const USTAR_LIMIT: &str = "must be at most 100 bytes, or split at a '/' into a prefix of at most 155 bytes and a name of at most 100 bytes, with no NUL";
+
+pub(crate) const LISTING_LIMITS: dx_archive::Limits = dx_archive::Limits {
+    max_entries: usize::MAX,
+    max_entry_bytes: u64::MAX,
+    max_total_bytes: u64::MAX,
+};
+
+pub(crate) const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
+
+pub(crate) const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
+
+struct HashingFile {
+    file: File,
+    hash: dx_digest::Sha256Writer,
+}
+
+impl Write for HashingFile {
+    #[inline]
+    fn by_ref(&mut self) -> &mut Self
+    where
+        Self: Sized,
+    {
+        self
+    }
+
+    #[inline]
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.flush()
+    }
+
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.file.write_all(buf)?;
+        self.hash.write_all(buf)?;
+        Ok(buf.len())
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum OciCompression {
+    Gzip,
+    None,
+    Zstd,
+}
+
+struct ZstdFrames<R> {
+    active: bool,
+    decoder: FrameDecoder,
+    frames: usize,
+    source: R,
+}
+
+impl<R: BufRead> Read for ZstdFrames<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        use ruzstd::decoding::BlockDecodingStrategy;
+        use ruzstd::decoding::errors::{FrameDecoderError, ReadFrameHeaderError};
+        loop {
+            if self.active {
+                if self.decoder.can_collect() > 0 {
+                    return self.decoder.read(buf);
+                }
+                if self.decoder.is_finished() {
+                    self.active = false;
+                    continue;
+                }
+                let _unused6 = self.decoder
+                    .decode_blocks(&mut self.source, BlockDecodingStrategy::UptoBlocks(1))
+                    .map_err(zstd_invalid)?;
+                continue;
+            }
+            if self.source.fill_buf()?.is_empty() {
+                if self.frames == 0 {
+                    return Err(zstd_invalid("no zstd frames"));
+                }
+                return Ok(0);
+            }
+            match self.decoder.reset(&mut self.source) {
+                Ok(()) => {
+                    self.active = true;
+                    self.frames += 1;
+                }
+                Err(FrameDecoderError::ReadFrameHeaderError(ReadFrameHeaderError::SkipFrame {
+                    length,
+                    ..
+                })) => {
+                    let skipped = io::copy(
+                        &mut (&mut self.source).take(u64::from(length)),
+                        &mut io::sink(),
+                    )?;
+                    if skipped < u64::from(length) {
+                        return Err(zstd_invalid("truncated skippable frame"));
+                    }
+                }
+                Err(error) => return Err(zstd_invalid(error)),
+            }
+        }
+    }
+}
 
 pub(crate) fn tar_archive<'a>(
     members: impl Iterator<Item = (&'a str, &'a [u8], u32)>,
@@ -30,6 +136,9 @@ pub(crate) fn basename(path: &Path) -> io::Result<String> {
         })
 }
 
+/// Returns why `name` is not a valid archive member name.
+#[inline]
+#[must_use]
 pub fn member_name_error(name: &str) -> Option<String> {
     name_error(name, false)
 }
@@ -67,7 +176,7 @@ fn name_error(name: &str, allow_equals: bool) -> Option<String> {
     None
 }
 
-pub fn member_args(args: &[String]) -> Result<Vec<(String, std::path::PathBuf, bool)>, String> {
+pub(crate) fn member_args(args: &[String]) -> Result<Vec<(String, PathBuf, bool)>, String> {
     let mut executables: Vec<&str> = Vec::new();
     let mut rest = args;
     while let [flag, tail @ ..] = rest {
@@ -90,7 +199,7 @@ pub fn member_args(args: &[String]) -> Result<Vec<(String, std::path::PathBuf, b
         };
         members.push((
             name.to_owned(),
-            std::path::PathBuf::from(path),
+            PathBuf::from(path),
             executables.contains(&name),
         ));
     }
@@ -103,7 +212,7 @@ pub fn member_args(args: &[String]) -> Result<Vec<(String, std::path::PathBuf, b
     Ok(members)
 }
 
-pub fn archive_members(members: &[(&str, &Path, bool)], dst: &Path) -> io::Result<()> {
+pub(crate) fn archive_members(members: &[(&str, &Path, bool)], dst: &Path) -> io::Result<()> {
     if members.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -116,7 +225,7 @@ pub fn archive_members(members: &[(&str, &Path, bool)], dst: &Path) -> io::Resul
             return Err(io::Error::new(io::ErrorKind::InvalidInput, reason));
         }
         let mode = if *executable { 0o755 } else { 0o644 };
-        staged.push((name, std::fs::read(src)?, mode));
+        staged.push((name, fs::read(src)?, mode));
     }
     let refs: Vec<(&str, &[u8], u32)> = staged
         .iter()
@@ -125,6 +234,12 @@ pub fn archive_members(members: &[(&str, &Path, bool)], dst: &Path) -> io::Resul
     archive_tree(&refs, dst)
 }
 
+/// Writes the members to `dst` as a tar.gz, or a zip when `dst` ends in `.zip`.
+///
+/// # Errors
+///
+/// Returns an error when the members are empty, duplicated or badly named, or `dst` cannot be written.
+#[inline]
 pub fn archive_tree(members: &[(&str, &[u8], u32)], dst: &Path) -> io::Result<()> {
     if members.is_empty() {
         return Err(io::Error::new(
@@ -154,7 +269,7 @@ pub fn archive_tree(members: &[(&str, &[u8], u32)], dst: &Path) -> io::Result<()
     } else {
         dx_archive::gzip(&tar_archive(ordered.into_iter())?)?
     };
-    std::fs::write(dst, image)?;
+    fs::write(dst, image)?;
     Ok(())
 }
 
@@ -174,24 +289,18 @@ fn is_zip(path: &Path) -> bool {
     path.extension().is_some_and(|ext| ext == "zip")
 }
 
-pub(crate) const LISTING_LIMITS: dx_archive::Limits = dx_archive::Limits {
-    max_entries: usize::MAX,
-    max_entry_bytes: u64::MAX,
-    max_total_bytes: u64::MAX,
-};
-
 fn archive_entries<T>(
     path: &Path,
     limits: dx_archive::Limits,
     mut visit: impl FnMut(String, u32, &mut dyn Read) -> io::Result<Option<T>>,
 ) -> io::Result<Vec<T>> {
-    let file = std::fs::File::open(path)?;
+    let file = File::open(path)?;
     let format = if is_zip(path) {
         dx_archive::Format::Zip
     } else {
         dx_archive::Format::TarGz
     };
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     let mut out = Vec::new();
     dx_archive::visit_entries(file, format, limits, |entry, body| {
         let name = entry.name;
@@ -215,19 +324,31 @@ fn archive_entries<T>(
     Ok(out)
 }
 
+/// Lists the members of an archive with their mode and SHA-256.
+///
+/// # Errors
+///
+/// Returns an error when the archive cannot be read or holds anything but regular files.
+#[inline]
 pub fn archive_listing(path: &Path) -> io::Result<Vec<(String, u32, String)>> {
     archive_entries(path, LISTING_LIMITS, |name, mode, body| {
         Ok(Some((name, mode, dx_digest::sha256_reader_hex(body)?)))
     })
 }
 
+/// Reads one member of an archive.
+///
+/// # Errors
+///
+/// Returns an error when the archive cannot be read or has no such member.
+#[inline]
 pub fn archive_read_member(path: &Path, member: &str) -> io::Result<Vec<u8>> {
     let mut found = archive_entries(path, LISTING_LIMITS, |name, _, body| {
         if name != member {
             return Ok(None);
         }
         let mut data = Vec::new();
-        body.read_to_end(&mut data)?;
+        let _unused8 = body.read_to_end(&mut data)?;
         Ok(Some(data))
     })?;
     found.pop().ok_or_else(|| {
@@ -238,25 +359,14 @@ pub fn archive_read_member(path: &Path, member: &str) -> io::Result<Vec<u8>> {
     })
 }
 
+/// Extracts an archive into a new directory and lists what it wrote.
+///
+/// # Errors
+///
+/// Returns an error when `dir` exists, a member is unsafe, or a file cannot be written.
+#[inline]
 pub fn archive_extract(path: &Path, dir: &Path) -> io::Result<Vec<(String, u32, String)>> {
     archive_extract_capped(path, dir, 512 << 20, 1 << 30)
-}
-
-struct HashingFile {
-    file: std::fs::File,
-    hash: dx_digest::Sha256Writer,
-}
-
-impl Write for HashingFile {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.file.write_all(buf)?;
-        self.hash.write_all(buf)?;
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.file.flush()
-    }
 }
 
 #[expect(
@@ -269,8 +379,8 @@ fn archive_extract_capped(
     max_entry_bytes: u64,
     max_total_bytes: u64,
 ) -> io::Result<Vec<(String, u32, String)>> {
-    std::fs::create_dir_all(dir.parent().unwrap_or(dir))?;
-    std::fs::create_dir(dir)?;
+    fs::create_dir_all(dir.parent().unwrap_or(dir))?;
+    fs::create_dir(dir)?;
     let limits = dx_archive::Limits {
         max_entry_bytes,
         max_total_bytes,
@@ -281,8 +391,8 @@ fn archive_extract_capped(
             return Err(listing_error(format!("archive extract: {reason}")));
         }
         let target = dir.join(&name);
-        std::fs::create_dir_all(target.parent().unwrap_or(dir))?;
-        let file = std::fs::OpenOptions::new()
+        fs::create_dir_all(target.parent().unwrap_or(dir))?;
+        let file = OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&target)?;
@@ -290,7 +400,7 @@ fn archive_extract_capped(
             file,
             hash: dx_digest::Sha256Writer::new(),
         };
-        io::copy(body, &mut out)?;
+        let _unused7 = io::copy(body, &mut out)?;
         out.flush()?;
         let HashingFile { file, hash } = out;
         drop(file);
@@ -302,7 +412,7 @@ fn archive_extract_capped(
 #[cfg(unix)]
 fn set_member_mode(path: &Path, mode: u32) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode & 0o7777))
+    fs::set_permissions(path, Permissions::from_mode(mode & 0o7777))
 }
 
 #[cfg(not(unix))]
@@ -310,18 +420,19 @@ fn set_member_mode(_path: &Path, _mode: u32) -> io::Result<()> {
     Ok(())
 }
 
-pub fn archive_file(src: &Path, dst: &Path) -> io::Result<()> {
+pub(crate) fn archive_file(src: &Path, dst: &Path) -> io::Result<()> {
     let name = basename(src)?;
     archive_members(&[(name.as_str(), src, true)], dst)
 }
 
-pub fn archive_bytes(data: &[u8], name: &str, executable: bool) -> io::Result<Vec<u8>> {
+#[cfg(test)]
+pub(crate) fn archive_bytes(data: &[u8], name: &str, executable: bool) -> io::Result<Vec<u8>> {
     let mode = if executable { 0o755 } else { 0o644 };
     let tar = tar_archive([(name, data, mode)].into_iter())?;
     dx_archive::gzip(&tar)
 }
 
-pub fn archive_image(
+pub(crate) fn archive_image(
     layers: &[&Path],
     platform: &str,
     entrypoint: &[&str],
@@ -349,11 +460,11 @@ pub fn archive_image(
     let mut layer_names = Vec::with_capacity(layers.len());
     let mut diff_ids = Vec::with_capacity(layers.len());
     for layer in layers {
-        let bytes = std::fs::read(layer)?;
+        let bytes = fs::read(layer)?;
         let digest = dx_digest::sha256_hex(&bytes);
         let diff_id = match oci_compression(&bytes) {
             OciCompression::Gzip => {
-                dx_digest::sha256_reader_hex(flate2::read::MultiGzDecoder::new(bytes.as_slice()))
+                dx_digest::sha256_reader_hex(MultiGzDecoder::new(bytes.as_slice()))
                     .map_err(|error| {
                         io::Error::new(
                             io::ErrorKind::InvalidInput,
@@ -365,7 +476,7 @@ pub fn archive_image(
                     })?
             }
             OciCompression::Zstd => {
-                let invalid = |error: &dyn std::fmt::Display| {
+                let invalid = |error: &dyn Display| {
                     io::Error::new(
                         io::ErrorKind::InvalidInput,
                         format!(
@@ -410,31 +521,37 @@ pub fn archive_image(
             .iter()
             .map(|(name, bytes)| (name.as_str(), bytes.as_slice(), 0o644)),
     );
-    std::fs::write(dst, tar_archive(members)?)?;
+    fs::write(dst, tar_archive(members)?)?;
     Ok(format!("sha256:{config_hex}"))
 }
 
+/// Writes the SHA-256 line of `src` to `dst`.
+///
+/// # Errors
+///
+/// Returns an error when either file cannot be read or written.
+#[inline]
 pub fn hash_file(src: &Path, dst: &Path) -> io::Result<()> {
     let base = basename(src)?;
     let line = format!("{}  {base}\n", dx_digest::sha256_file_hex(src)?);
-    std::fs::write(dst, line.as_bytes())?;
+    fs::write(dst, line.as_bytes())?;
     Ok(())
 }
 
-pub fn archive_stage_release(
+pub(crate) fn archive_stage_release(
     app_src: &Path,
     tarball_src: &Path,
     checksum_src: &Path,
     outdir: &Path,
-) -> io::Result<(String, std::path::PathBuf, std::path::PathBuf)> {
-    let app_name = std::fs::read_to_string(app_src)?.trim().to_owned();
+) -> io::Result<(String, PathBuf, PathBuf)> {
+    let app_name = fs::read_to_string(app_src)?.trim().to_owned();
     if app_name.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             format!("archive_deploy: {} names no app", app_src.display()),
         ));
     }
-    let text = std::fs::read_to_string(checksum_src)?;
+    let text = fs::read_to_string(checksum_src)?;
     let expected = text
         .split_whitespace()
         .next()
@@ -449,7 +566,7 @@ pub fn archive_stage_release(
             ),
         ));
     }
-    std::fs::create_dir_all(outdir)?;
+    fs::create_dir_all(outdir)?;
     let tarball_base = basename(tarball_src)?;
     let checksum_base = basename(checksum_src)?;
     let tarball_dest = outdir.join(&tarball_base);
@@ -459,7 +576,7 @@ pub fn archive_stage_release(
     Ok((app_name, tarball_dest, checksum_dest))
 }
 
-pub fn archive_main(
+pub(crate) fn archive_main(
     app_rloc: &str,
     tarball_rloc: &str,
     checksum_rloc: &str,
@@ -473,7 +590,7 @@ pub fn archive_main(
         return 1;
     };
     let outdir = run.outdir();
-    let resolved = (|| -> io::Result<(String, std::path::PathBuf, std::path::PathBuf)> {
+    let resolved = (|| -> io::Result<(String, PathBuf, PathBuf)> {
         let app = resolve_runfile(app_rloc)?;
         let tarball = resolve_runfile(tarball_rloc)?;
         let checksum = resolve_runfile(checksum_rloc)?;
@@ -482,27 +599,16 @@ pub fn archive_main(
     match resolved {
         Ok((app_name, tarball_dest, checksum_dest)) => {
             let build_mode = deploy_build_mode();
-            println!("archive_deploy: released {app_name} (build_mode: {build_mode})");
-            println!("  tarball:  {}", tarball_dest.display());
-            println!("  checksum: {}", checksum_dest.display());
+            drop(writeln!(io::stdout(), "archive_deploy: released {app_name} (build_mode: {build_mode})"));
+            drop(writeln!(io::stdout(), "  tarball:  {}", tarball_dest.display()));
+            drop(writeln!(io::stdout(), "  checksum: {}", checksum_dest.display()));
             0
         }
         Err(error) => {
-            eprintln!("{error}");
+            drop(writeln!(io::stderr(), "{error}"));
             1
         }
     }
-}
-
-pub(crate) const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
-
-pub(crate) const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
-
-#[derive(Clone, Copy)]
-pub(crate) enum OciCompression {
-    None,
-    Gzip,
-    Zstd,
 }
 
 pub(crate) fn oci_compression(head: &[u8]) -> OciCompression {
@@ -518,74 +624,22 @@ pub(crate) fn oci_compression(head: &[u8]) -> OciCompression {
 pub(crate) fn zstd_multi_frame_reader<R: BufRead>(source: R) -> impl Read {
     ZstdFrames {
         source,
-        decoder: ruzstd::decoding::FrameDecoder::new(),
+        decoder: FrameDecoder::new(),
         active: false,
         frames: 0,
     }
 }
 
-struct ZstdFrames<R> {
-    source: R,
-    decoder: ruzstd::decoding::FrameDecoder,
-    active: bool,
-    frames: usize,
-}
-
-fn zstd_invalid(error: impl std::fmt::Display) -> io::Error {
+fn zstd_invalid(error: impl Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, error.to_string())
-}
-
-impl<R: BufRead> Read for ZstdFrames<R> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        use ruzstd::decoding::BlockDecodingStrategy;
-        use ruzstd::decoding::errors::{FrameDecoderError, ReadFrameHeaderError};
-        loop {
-            if self.active {
-                if self.decoder.can_collect() > 0 {
-                    return self.decoder.read(buf);
-                }
-                if self.decoder.is_finished() {
-                    self.active = false;
-                    continue;
-                }
-                self.decoder
-                    .decode_blocks(&mut self.source, BlockDecodingStrategy::UptoBlocks(1))
-                    .map_err(zstd_invalid)?;
-                continue;
-            }
-            if self.source.fill_buf()?.is_empty() {
-                if self.frames == 0 {
-                    return Err(zstd_invalid("no zstd frames"));
-                }
-                return Ok(0);
-            }
-            match self.decoder.reset(&mut self.source) {
-                Ok(()) => {
-                    self.active = true;
-                    self.frames += 1;
-                }
-                Err(FrameDecoderError::ReadFrameHeaderError(ReadFrameHeaderError::SkipFrame {
-                    length,
-                    ..
-                })) => {
-                    let skipped = io::copy(
-                        &mut (&mut self.source).take(u64::from(length)),
-                        &mut io::sink(),
-                    )?;
-                    if skipped < u64::from(length) {
-                        return Err(zstd_invalid("truncated skippable frame"));
-                    }
-                }
-                Err(error) => return Err(zstd_invalid(error)),
-            }
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_support::*;
+    use std::io::Cursor;
+    use flate2::read::GzDecoder;
 
     fn duplicate_tar(name: &str) -> Vec<u8> {
         let mut tar = dx_archive_testing::RawTar::new();
@@ -602,9 +656,9 @@ mod tests {
             &gz[0..10],
             &[0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff]
         );
-        let mut gunzip = flate2::read::GzDecoder::new(&gz[..]);
+        let mut gunzip = GzDecoder::new(&gz[..]);
         let mut tar = Vec::new();
-        gunzip.read_to_end(&mut tar).expect("decode");
+        let _unused5 = gunzip.read_to_end(&mut tar).expect("decode");
         assert_eq!(tar.len(), RECORDSIZE);
         assert_eq!(&tar[0..6], b"hello\0");
         assert_eq!(&tar[100..108], b"0000755\0");
@@ -616,33 +670,33 @@ mod tests {
     fn archive_file_marks_the_member_executable_and_follows_symlinks() {
         let scratch = scratch_dir();
         let executable = scratch.path().join("run.sh");
-        std::fs::write(&executable, b"#!/bin/sh\necho hi\n").expect("write exe");
+        fs::write(&executable, b"#!/bin/sh\necho hi\n").expect("write exe");
         let plain = scratch.path().join("data.txt");
-        std::fs::write(&plain, b"plain\n").expect("write plain");
+        fs::write(&plain, b"plain\n").expect("write plain");
         let exe_out = scratch.path().join("exe.tar.gz");
         archive_file(&executable, &exe_out).expect("archive exe");
         let plain_out = scratch.path().join("plain.tar.gz");
         archive_file(&plain, &plain_out).expect("archive plain");
         for path in [&exe_out, &plain_out] {
-            let gz = std::fs::read(path).expect("read gz");
-            let mut decoder = flate2::read::GzDecoder::new(&gz[..]);
+            let gz = fs::read(path).expect("read gz");
+            let mut decoder = GzDecoder::new(&gz[..]);
             let mut tar = Vec::new();
-            use std::io::Read as _;
-            decoder.read_to_end(&mut tar).expect("decode");
+            let _unused4 = decoder.read_to_end(&mut tar).expect("decode");
             let mode = String::from_utf8_lossy(&tar[100..107]).into_owned();
             assert_eq!(mode, "0000755");
         }
         #[cfg(unix)]
         {
+            use std::os::unix::fs::symlink;
             let link = scratch.path().join("link.sh");
-            std::os::unix::fs::symlink(&executable, &link).expect("symlink");
+            symlink(&executable, &link).expect("symlink");
             let link_out = scratch.path().join("link.tar.gz");
             archive_file(&link, &link_out).expect("archive link");
-            let gz = std::fs::read(&link_out).expect("read link gz");
-            let mut decoder = flate2::read::GzDecoder::new(&gz[..]);
+            let gz = fs::read(&link_out).expect("read link gz");
+            let mut decoder = GzDecoder::new(&gz[..]);
             let mut tar = Vec::new();
             use std::io::Read as _;
-            decoder.read_to_end(&mut tar).expect("decode link");
+            let _unused3 = decoder.read_to_end(&mut tar).expect("decode link");
             assert_eq!(&tar[0..7], b"link.sh");
             assert_eq!(&tar[512..530], b"#!/bin/sh\necho hi\n");
         }
@@ -662,10 +716,10 @@ mod tests {
         let scratch = scratch_dir();
         let src = scratch.path().join("payload.bin");
         let payload = b"archive payload\n";
-        std::fs::write(&src, payload).expect("write");
+        fs::write(&src, payload).expect("write");
         let dst = scratch.path().join("payload.sha256");
         hash_file(&src, &dst).expect("hash");
-        let text = std::fs::read_to_string(&dst).expect("read line");
+        let text = fs::read_to_string(&dst).expect("read line");
         assert_eq!(
             text,
             format!("{}  payload.bin\n", dx_digest::sha256_hex(payload))
@@ -690,18 +744,18 @@ mod tests {
     fn archive_stage_verifies_and_copies() {
         let scratch = scratch_dir();
         let app = scratch.path().join("app_name.txt");
-        std::fs::write(&app, b"release_demo_app\n").expect("write app");
+        fs::write(&app, b"release_demo_app\n").expect("write app");
         let tarball = scratch.path().join("release_demo.tar.gz");
-        std::fs::write(&tarball, b"archive-tarball-bytes-v1").expect("write tarball");
+        fs::write(&tarball, b"archive-tarball-bytes-v1").expect("write tarball");
         let digest = dx_digest::sha256_file_hex(&tarball).expect("digest");
         let checksum = scratch.path().join("release_demo.tar.gz.sha256");
-        std::fs::write(
+        fs::write(
             &checksum,
             format!("{digest}  release_demo.tar.gz\n").as_bytes(),
         )
         .expect("write checksum");
         let outdir = scratch.path().join("out");
-        std::fs::create_dir_all(&outdir).expect("outdir");
+        fs::create_dir_all(&outdir).expect("outdir");
         let (app_name, tarball_dest, checksum_dest) =
             archive_stage_release(&app, &tarball, &checksum, &outdir).expect("stage");
         assert_eq!(app_name, "release_demo_app");
@@ -712,14 +766,14 @@ mod tests {
             dx_digest::sha256_file_hex(&tarball).expect("hex")
         );
         let bad_checksum = scratch.path().join("bad.sha256");
-        std::fs::write(
+        fs::write(
             &bad_checksum,
             format!("{}  release_demo.tar.gz\n", "0".repeat(64)).as_bytes(),
         )
         .expect("write bad");
         assert!(archive_stage_release(&app, &tarball, &bad_checksum, &outdir).is_err());
         let upper_checksum = scratch.path().join("upper.sha256");
-        std::fs::write(
+        fs::write(
             &upper_checksum,
             format!("{}  release_demo.tar.gz\n", digest.to_uppercase()).as_bytes(),
         )
@@ -731,13 +785,13 @@ mod tests {
     fn archive_stage_rejects_an_empty_app_name() {
         let scratch = scratch_dir();
         let app = scratch.path().join("app_name.txt");
-        std::fs::write(&app, b" \n").expect("write app");
+        fs::write(&app, b" \n").expect("write app");
         let tarball = scratch.path().join("release_demo.tar.gz");
-        std::fs::write(&tarball, b"bytes").expect("write tarball");
+        fs::write(&tarball, b"bytes").expect("write tarball");
         let checksum = scratch.path().join("release_demo.tar.gz.sha256");
-        std::fs::write(&checksum, b"00  release_demo.tar.gz\n").expect("write checksum");
+        fs::write(&checksum, b"00  release_demo.tar.gz\n").expect("write checksum");
         let outdir = scratch.path().join("out");
-        std::fs::create_dir_all(&outdir).expect("outdir");
+        fs::create_dir_all(&outdir).expect("outdir");
         let err = archive_stage_release(&app, &tarball, &checksum, &outdir)
             .expect_err("an empty app name must fail");
         assert!(err.to_string().contains("names no app"), "{err}");
@@ -748,12 +802,12 @@ mod tests {
     fn archive_stage_runs_twice_into_one_outdir() {
         let scratch = scratch_dir();
         let app = scratch.path().join("app_name.txt");
-        std::fs::write(&app, b"release_demo_app\n").expect("write app");
+        fs::write(&app, b"release_demo_app\n").expect("write app");
         let tarball = scratch.path().join("release_demo.tar.gz");
-        std::fs::write(&tarball, b"archive-tarball-bytes-v1").expect("write tarball");
+        fs::write(&tarball, b"archive-tarball-bytes-v1").expect("write tarball");
         let digest = dx_digest::sha256_file_hex(&tarball).expect("digest");
         let checksum = scratch.path().join("release_demo.tar.gz.sha256");
-        std::fs::write(
+        fs::write(
             &checksum,
             format!("{digest}  release_demo.tar.gz\n").as_bytes(),
         )
@@ -766,7 +820,7 @@ mod tests {
             archive_stage_release(&app, &tarball, &checksum, &outdir).expect("second stage");
         assert_eq!(first, second);
         assert_eq!(
-            std::fs::read(&second.1).expect("read tarball"),
+            fs::read(&second.1).expect("read tarball"),
             b"archive-tarball-bytes-v1"
         );
         assert_eq!(mode_bits(&second.1), 0o644);
@@ -820,7 +874,7 @@ mod tests {
         assert_eq!(name.len(), 108);
         let scratch = scratch_dir();
         let src = scratch.path().join("icon.png");
-        std::fs::write(&src, b"\x89PNG\x00bytes").expect("write");
+        fs::write(&src, b"\x89PNG\x00bytes").expect("write");
         let out = scratch.path().join("out.tar.gz");
         let again = scratch.path().join("again.tar.gz");
         archive_members(
@@ -834,18 +888,18 @@ mod tests {
         )
         .expect("again");
         assert_eq!(
-            std::fs::read(&out).expect("out"),
-            std::fs::read(&again).expect("again")
+            fs::read(&out).expect("out"),
+            fs::read(&again).expect("again")
         );
         let mut found = false;
         dx_archive::visit(
-            std::fs::File::open(&out).expect("open"),
+            File::open(&out).expect("open"),
             dx_archive::Format::TarGz,
             dx_archive::Limits::default(),
             |entry, _, body| {
                 if entry == name {
                     let mut bytes = Vec::new();
-                    body.read_to_end(&mut bytes)?;
+                    let _unused2 = body.read_to_end(&mut bytes)?;
                     assert_eq!(bytes, b"\x89PNG\x00bytes");
                     found = true;
                 }
@@ -860,9 +914,9 @@ mod tests {
     fn archive_members_orders_deterministically() {
         let scratch = scratch_dir();
         let first = scratch.path().join("first.txt");
-        std::fs::write(&first, b"first\n").expect("write first");
+        fs::write(&first, b"first\n").expect("write first");
         let second = scratch.path().join("second.txt");
-        std::fs::write(&second, b"second\n").expect("write second");
+        fs::write(&second, b"second\n").expect("write second");
         let forward = scratch.path().join("forward.tar.gz");
         archive_members(
             &[
@@ -882,8 +936,8 @@ mod tests {
         )
         .expect("archive reverse");
         assert_eq!(
-            std::fs::read(&forward).expect("read forward"),
-            std::fs::read(&reverse).expect("read reverse")
+            fs::read(&forward).expect("read forward"),
+            fs::read(&reverse).expect("read reverse")
         );
     }
 
@@ -891,9 +945,9 @@ mod tests {
     fn archive_members_round_trips_named_modes() {
         let scratch = scratch_dir();
         let executable = scratch.path().join("app.bin");
-        std::fs::write(&executable, b"app\n").expect("write app");
+        fs::write(&executable, b"app\n").expect("write app");
         let plain = scratch.path().join("banner.txt");
-        std::fs::write(&plain, b"banner\n").expect("write banner");
+        fs::write(&plain, b"banner\n").expect("write banner");
         let out = scratch.path().join("members.tar.gz");
         archive_members(
             &[
@@ -905,7 +959,7 @@ mod tests {
         .expect("archive members");
         let mut seen = Vec::new();
         dx_archive::visit_entries(
-            std::fs::File::open(&out).expect("open"),
+            File::open(&out).expect("open"),
             dx_archive::Format::TarGz,
             dx_archive::Limits::default(),
             |entry, _| {
@@ -927,7 +981,7 @@ mod tests {
     fn archive_members_rejects_bad_inputs() {
         let scratch = scratch_dir();
         let plain = scratch.path().join("plain.txt");
-        std::fs::write(&plain, b"plain\n").expect("write plain");
+        fs::write(&plain, b"plain\n").expect("write plain");
         let out = scratch.path().join("out.tar.gz");
         assert!(archive_members(&[], &out).is_err());
         assert!(
@@ -968,8 +1022,8 @@ mod tests {
         )
         .expect("second");
         assert_eq!(
-            std::fs::read(&first).expect("first"),
-            std::fs::read(&second).expect("second")
+            fs::read(&first).expect("first"),
+            fs::read(&second).expect("second")
         );
     }
 
@@ -977,14 +1031,14 @@ mod tests {
     fn archive_tree_matches_archive_members_bytes() {
         let scratch = scratch_dir();
         let src = scratch.path().join("plain.txt");
-        std::fs::write(&src, b"plain\n").expect("write");
+        fs::write(&src, b"plain\n").expect("write");
         let members = scratch.path().join("members.tar.gz");
         let tree = scratch.path().join("tree.tar.gz");
         archive_members(&[("x/plain.txt", src.as_path(), false)], &members).expect("members");
         archive_tree(&[("x/plain.txt", b"plain\n", 0o644)], &tree).expect("tree");
         assert_eq!(
-            std::fs::read(&members).expect("members"),
-            std::fs::read(&tree).expect("tree")
+            fs::read(&members).expect("members"),
+            fs::read(&tree).expect("tree")
         );
     }
 
@@ -997,14 +1051,14 @@ mod tests {
         assert_eq!(
             member_args(&args).expect("args"),
             vec![
-                ("NOTICE".to_owned(), std::path::PathBuf::from("/n"), false),
-                ("dx".to_owned(), std::path::PathBuf::from("/b/dx"), true),
+                ("NOTICE".to_owned(), PathBuf::from("/n"), false),
+                ("dx".to_owned(), PathBuf::from("/b/dx"), true),
             ]
         );
         let plain = vec!["a=x=y".to_owned()];
         assert_eq!(
             member_args(&plain).expect("plain"),
-            vec![("a".to_owned(), std::path::PathBuf::from("x=y"), false)]
+            vec![("a".to_owned(), PathBuf::from("x=y"), false)]
         );
     }
 
@@ -1030,9 +1084,9 @@ mod tests {
     fn archive_members_writes_a_deterministic_zip_with_unix_modes() {
         let scratch = scratch_dir();
         let exe = scratch.path().join("dx.exe");
-        std::fs::write(&exe, b"MZ app\n").expect("write exe");
+        fs::write(&exe, b"MZ app\n").expect("write exe");
         let notice = scratch.path().join("NOTICE");
-        std::fs::write(&notice, b"notice\n").expect("write notice");
+        fs::write(&notice, b"notice\n").expect("write notice");
         let forward = scratch.path().join("forward.zip");
         let reverse = scratch.path().join("reverse.zip");
         archive_members(
@@ -1051,17 +1105,17 @@ mod tests {
             &reverse,
         )
         .expect("reverse");
-        let bytes = std::fs::read(&forward).expect("read forward");
-        assert_eq!(bytes, std::fs::read(&reverse).expect("read reverse"));
+        let bytes = fs::read(&forward).expect("read forward");
+        assert_eq!(bytes, fs::read(&reverse).expect("read reverse"));
         assert_eq!(&bytes[..4], b"PK\x03\x04");
         let mut seen = Vec::new();
         dx_archive::visit_entries(
-            std::io::Cursor::new(bytes),
+            Cursor::new(bytes),
             dx_archive::Format::Zip,
             dx_archive::Limits::default(),
             |entry, body| {
                 let mut bytes = Vec::new();
-                body.read_to_end(&mut bytes)?;
+                let _unused1 = body.read_to_end(&mut bytes)?;
                 seen.push((entry.name.to_owned(), entry.mode.expect("unix mode"), bytes));
                 Ok(())
             },
@@ -1139,7 +1193,7 @@ mod tests {
         let mut tar = dx_archive_testing::RawTar::new();
         tar.add_symlink("p/link", "target").expect("link");
         let linked = scratch.path().join("link.tar.gz");
-        std::fs::write(
+        fs::write(
             &linked,
             dx_archive::gzip(&tar.finish().expect("tar")).expect("gz"),
         )
@@ -1148,14 +1202,14 @@ mod tests {
         assert!(error.to_string().contains("not a regular file"), "{error}");
         let dup = duplicate_tar("p/x");
         let duplicated = scratch.path().join("dup.tar.gz");
-        std::fs::write(&duplicated, dx_archive::gzip(&dup).expect("gz")).expect("write");
+        fs::write(&duplicated, dx_archive::gzip(&dup).expect("gz")).expect("write");
         let error = archive_listing(&duplicated).expect_err("duplicate");
         assert!(error.to_string().contains("duplicate member"), "{error}");
         let whole = scratch.path().join("whole.tar.gz");
         archive_tree(&[("p/x", &[7u8; 4096][..], 0o644)], &whole).expect("archive");
-        let bytes = std::fs::read(&whole).expect("read");
+        let bytes = fs::read(&whole).expect("read");
         let cut = scratch.path().join("cut.tar.gz");
-        std::fs::write(&cut, &bytes[..bytes.len() - 4]).expect("write");
+        fs::write(&cut, &bytes[..bytes.len() - 4]).expect("write");
         assert!(archive_listing(&cut).is_err());
     }
 
@@ -1184,7 +1238,7 @@ mod tests {
             let extracted = archive_extract(&out, &dir).expect("extract");
             assert_eq!(extracted, listed, "{suffix}");
             assert_eq!(
-                std::fs::read(dir.join("lib/run=time.dll")).expect("read"),
+                fs::read(dir.join("lib/run=time.dll")).expect("read"),
                 b"dll\n"
             );
             assert_eq!(
@@ -1195,7 +1249,7 @@ mod tests {
             {
                 use std::os::unix::fs::PermissionsExt as _;
                 let mode = |name: &str| {
-                    std::fs::metadata(dir.join(name))
+                    fs::metadata(dir.join(name))
                         .expect("meta")
                         .permissions()
                         .mode()
@@ -1262,7 +1316,7 @@ mod tests {
         ];
         for (name, bytes, want) in cases {
             let path = scratch.join(name);
-            std::fs::write(&path, bytes).expect("write");
+            fs::write(&path, bytes).expect("write");
             let dir = scratch.join(format!("{name}.out"));
             let error = archive_extract(&path, &dir).expect_err(name);
             assert!(error.to_string().contains(want), "{name}: {error}");
@@ -1278,7 +1332,7 @@ mod tests {
         let mut tar = dx_archive_testing::RawTar::new();
         tar.add_symlink("link", "/etc").expect("link");
         let linked = scratch.path().join("link.tar.gz");
-        std::fs::write(
+        fs::write(
             &linked,
             dx_archive::gzip(&tar.finish().expect("tar")).expect("gz"),
         )
@@ -1287,11 +1341,11 @@ mod tests {
         assert!(error.to_string().contains("not a regular file"), "{error}");
         let dup = duplicate_tar("x");
         let duplicated = scratch.path().join("dup.tar.gz");
-        std::fs::write(&duplicated, dx_archive::gzip(&dup).expect("gz")).expect("write");
+        fs::write(&duplicated, dx_archive::gzip(&dup).expect("gz")).expect("write");
         let error = archive_extract(&duplicated, &scratch.path().join("dup.out")).expect_err("dup");
         assert!(error.to_string().contains("duplicate member"), "{error}");
         let escaping = scratch.path().join("escape.tar.gz");
-        std::fs::write(&escaping, raw_tar_gz("../escape", b"x")).expect("write");
+        fs::write(&escaping, raw_tar_gz("../escape", b"x")).expect("write");
         let error =
             archive_extract(&escaping, &scratch.path().join("esc.out")).expect_err("escape");
         assert!(error.to_string().contains("'..'"), "{error}");

@@ -1,53 +1,60 @@
+//! Crate root.
 use std::process::ExitCode;
 
 use dx_testing::{contains_bytes, resolve_runfiles};
+use std::env;
+use std::fs;
+use std::io::{self, Write as _};
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = env::args().skip(1).collect();
     let split = args
         .iter()
-        .position(|a| a.starts_with('+') || a.starts_with('-'))
+        .position(|arg| arg.starts_with('+') || arg.starts_with('-'))
         .unwrap_or(args.len());
     let (names, wants) = args.split_at(split);
     let mut files: Vec<(String, Vec<u8>)> = Vec::with_capacity(names.len());
     for rel in names {
         let path = resolve_runfiles(rel);
-        match std::fs::read(&path) {
+        match fs::read(&path) {
             Ok(bytes) => files.push((rel.clone(), bytes)),
-            Err(e) => {
-                eprintln!("read {}: {e}", path.display());
+            Err(error) => {
+                writeln!(io::stderr().lock(), "read {}: {error}", path.display())
+                    .unwrap_or_default();
                 return ExitCode::FAILURE;
             }
         }
     }
+    let mut out = io::stdout().lock();
     for want in wants {
         let mut chars = want.chars();
         let sign = chars.next();
         let text = chars.as_str();
         let found = files
             .iter()
-            .any(|(_, bytes)| contains_bytes(bytes, text.as_bytes()));
+            .any(|entry| contains_bytes(&entry.1, text.as_bytes()));
         if sign == Some('+') && !found {
-            println!("missing: {text}");
-            for (name, bytes) in &files {
-                println!("== {name}");
+            writeln!(out, "missing: {text}").unwrap_or_default();
+            for entry in &files {
+                writeln!(out, "== {}", entry.0).unwrap_or_default();
+                let bytes = &entry.1;
                 let head = bytes.get(..bytes.len().min(4000)).unwrap_or(bytes);
-                println!("{}", String::from_utf8_lossy(head));
+                writeln!(out, "{}", String::from_utf8_lossy(head)).unwrap_or_default();
             }
             return ExitCode::FAILURE;
         }
         if sign == Some('-') && found {
-            println!("unexpected: {text}");
-            for (name, bytes) in &files {
-                println!("== {name}");
-                let lines = String::from_utf8_lossy(bytes);
-                for (n, line) in lines
+            writeln!(out, "unexpected: {text}").unwrap_or_default();
+            for entry in &files {
+                writeln!(out, "== {}", entry.0).unwrap_or_default();
+                let lines = String::from_utf8_lossy(&entry.1);
+                for (number, line) in lines
                     .lines()
                     .enumerate()
-                    .filter(|(_, l)| l.contains(text))
+                    .filter(|&(_, line)| line.contains(text))
                     .take(20)
                 {
-                    println!("{}:{line}", n + 1);
+                    writeln!(out, "{}:{line}", number.saturating_add(1)).unwrap_or_default();
                 }
             }
             return ExitCode::FAILURE;

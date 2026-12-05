@@ -1,12 +1,18 @@
+use core::fmt;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Repo<'a> {
+/// Repo.
+pub enum Repo<'text> {
+    /// The local case.
     Local,
-    Apparent(&'a str),
-    Canonical(&'a str),
+    /// The apparent case.
+    Apparent(&'text str),
+    /// The canonical case.
+    Canonical(&'text str),
 }
 
-impl std::fmt::Display for Repo<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Display for Repo<'_> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Repo::Local => Ok(()),
             Repo::Apparent(name) => write!(f, "@{name}"),
@@ -16,16 +22,23 @@ impl std::fmt::Display for Repo<'_> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Label<'a> {
-    pub repo: Repo<'a>,
-    pub package: &'a str,
-    pub name: &'a str,
+/// Label.
+pub struct Label<'text> {
+    /// The repo.
+    pub repo: Repo<'text>,
+    /// The package.
+    pub package: &'text str,
+    /// The name.
+    pub name: &'text str,
+    /// The relative.
     pub relative: bool,
 }
 
-impl<'a> Label<'a> {
+impl<'text> Label<'text> {
     #[must_use]
-    pub fn parse(text: &'a str) -> Option<Self> {
+    /// Parse.
+    #[inline]
+    pub fn parse(text: &'text str) -> Option<Self> {
         if let Some(name) = text.strip_prefix(':') {
             return (!name.is_empty()).then_some(Label {
                 repo: Repo::Local,
@@ -35,13 +48,12 @@ impl<'a> Label<'a> {
             });
         }
         let (repo, rest) = match text.strip_prefix('@') {
-            Some(after) => {
-                let (canonical, after) = match after.strip_prefix('@') {
-                    Some(after) => (true, after),
-                    None => (false, after),
-                };
-                let (name, rest) = match after.split_once("//") {
-                    Some((name, rest)) => (name, Some(rest)),
+            Some(tail) => {
+                let (canonical, after) = tail
+                    .strip_prefix('@')
+                    .map_or((false, tail), |stripped| (true, stripped));
+                let (name, remainder) = match after.split_once("//") {
+                    Some((name, remainder)) => (name, Some(remainder)),
                     None => (after, None),
                 };
                 let repo = if canonical {
@@ -49,8 +61,8 @@ impl<'a> Label<'a> {
                 } else {
                     Repo::Apparent(name)
                 };
-                match rest {
-                    Some(rest) => (repo, rest),
+                match remainder {
+                    Some(inner) => (repo, inner),
                     None if name.is_empty() || name.contains([':', '/']) => return None,
                     None => {
                         return Some(Label {
@@ -80,7 +92,9 @@ impl<'a> Label<'a> {
     }
 
     #[must_use]
-    pub fn repo_name(&self) -> Option<&'a str> {
+    /// Repo name.
+    #[inline]
+    pub const fn repo_name(&self) -> Option<&'text str> {
         match self.repo {
             Repo::Local => None,
             Repo::Apparent(name) | Repo::Canonical(name) => Some(name),
@@ -88,11 +102,15 @@ impl<'a> Label<'a> {
     }
 
     #[must_use]
+    /// Package label.
+    #[inline]
     pub fn package_label(&self) -> String {
         format!("//{}", self.package)
     }
 
     #[must_use]
+    /// File path.
+    #[inline]
     pub fn file_path(&self) -> String {
         if self.package.is_empty() {
             self.name.to_owned()
@@ -103,6 +121,8 @@ impl<'a> Label<'a> {
 }
 
 #[must_use]
+/// Repo of.
+#[inline]
 pub fn repo_of(text: &str) -> Option<&str> {
     Label::parse(text)?.repo_name()
 }
@@ -111,7 +131,7 @@ pub fn repo_of(text: &str) -> Option<&str> {
 mod tests {
     use super::*;
 
-    fn label<'a>(repo: Repo<'a>, package: &'a str, name: &'a str) -> Label<'a> {
+    fn label<'text>(repo: Repo<'text>, package: &'text str, name: &'text str) -> Label<'text> {
         Label {
             repo,
             package,
@@ -170,14 +190,14 @@ mod tests {
             Some(label(Repo::Canonical(""), "p", "n"))
         );
         assert_eq!(
-            Label::parse("@r//p:n").and_then(|l| l.repo_name()),
+            Label::parse("@r//p:n").and_then(|label| label.repo_name()),
             Some("r")
         );
         assert_eq!(
-            Label::parse("@@r+//p:n").and_then(|l| l.repo_name()),
+            Label::parse("@@r+//p:n").and_then(|label| label.repo_name()),
             Some("r+")
         );
-        assert_eq!(Label::parse("//p:n").and_then(|l| l.repo_name()), None);
+        assert_eq!(Label::parse("//p:n").and_then(|label| label.repo_name()), None);
     }
 
     #[test]
@@ -225,7 +245,7 @@ mod tests {
 
     #[test]
     fn repos_spell_their_prefix() {
-        let prefix = |text| Label::parse(text).map(|l| l.repo.to_string());
+        let prefix = |text| Label::parse(text).map(|label| label.repo.to_string());
         assert_eq!(prefix("//p:n").as_deref(), Some(""));
         assert_eq!(prefix("@r//p:n").as_deref(), Some("@r"));
         assert_eq!(prefix("@//p:n").as_deref(), Some("@"));
@@ -234,12 +254,12 @@ mod tests {
 
     #[test]
     fn file_paths() {
-        let path = |text| Label::parse(text).map(|l| l.file_path());
+        let path = |text| Label::parse(text).map(|label| label.file_path());
         assert_eq!(path("//:BUILD.bazel").as_deref(), Some("BUILD.bazel"));
         assert_eq!(path("//a/b:c.txt").as_deref(), Some("a/b/c.txt"));
         assert_eq!(
             Label::parse("//a/b:c")
-                .map(|l| l.package_label())
+                .map(|label| label.package_label())
                 .as_deref(),
             Some("//a/b")
         );

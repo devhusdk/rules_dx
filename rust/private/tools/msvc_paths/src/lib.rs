@@ -1,225 +1,9 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-
-use std::fs;
-use std::io;
-use std::path::{Path, PathBuf};
-use std::process::{ExitCode, ExitStatus};
-
-pub fn execroot(cwd: &Path) -> io::Result<PathBuf> {
-    cwd.ancestors()
-        .find(|dir| dir.join("bazel-out").is_dir())
-        .map(Path::to_path_buf)
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                format!("no bazel-out in {} or above", cwd.display()),
-            )
-        })
-}
-
-#[must_use]
-pub fn up_prefix(cwd: &Path, root: &Path) -> String {
-    let depth = cwd.components().count() - root.components().count();
-    "../".repeat(depth)
-}
-
-pub struct Rewriter {
-    root: String,
-    prefix: String,
-}
-
-impl Rewriter {
-    pub fn new(root: &str, prefix: &str) -> Self {
-        let root = root.strip_prefix(r"\\?\").unwrap_or(root);
-        Self {
-            root: root.trim_end_matches(is_sep_char).to_string(),
-            prefix: prefix.to_string(),
-        }
-    }
-
-    pub fn from_cwd() -> io::Result<Self> {
-        let cwd = std::env::current_dir()?;
-        let root = execroot(&cwd)?;
-        Ok(Self::new(&root.to_string_lossy(), &up_prefix(&cwd, &root)))
-    }
-
-    #[must_use]
-    pub fn rewrite(&self, text: &str) -> String {
-        let mut out = String::with_capacity(text.len());
-        let mut rest = text;
-        'scan: loop {
-            for (i, _) in rest.char_indices() {
-                let Some((head, tail)) = rest.split_at_checked(i) else {
-                    continue;
-                };
-                if let Some(after) = self.strip_root(tail) {
-                    out.push_str(head.strip_suffix(r"\\?\").unwrap_or(head));
-                    out.push_str(&self.prefix);
-                    rest = after;
-                    continue 'scan;
-                }
-            }
-            break;
-        }
-        out.push_str(rest);
-        out
-    }
-
-    fn strip_root<'a>(&self, text: &'a str) -> Option<&'a str> {
-        let root = self.root.as_bytes();
-        let bytes = text.as_bytes();
-        if root.is_empty() || !is_sep(*bytes.get(root.len())?) {
-            return None;
-        }
-        let same = root
-            .iter()
-            .zip(bytes.get(..root.len())?)
-            .all(|(a, b)| a.eq_ignore_ascii_case(b) || (is_sep(*a) && is_sep(*b)));
-        if same {
-            text.get(root.len() + 1..)
-        } else {
-            None
-        }
-    }
-}
-
-fn is_sep(byte: u8) -> bool {
-    byte == b'/' || byte == b'\\'
-}
-
-fn is_sep_char(c: char) -> bool {
-    c == '/' || c == '\\'
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Encoding {
-    Utf8,
-    Utf8Bom,
-    Utf16Le,
-}
-
-pub fn decode(bytes: &[u8]) -> io::Result<(String, Encoding)> {
-    if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
-        let units: Vec<u16> = rest
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|pair| u16::from_le_bytes(*pair))
-            .collect();
-        let text = String::from_utf16(&units).map_err(invalid)?;
-        return Ok((text, Encoding::Utf16Le));
-    }
-    let (rest, encoding) = match bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
-        Some(rest) => (rest, Encoding::Utf8Bom),
-        None => (bytes, Encoding::Utf8),
-    };
-    let text = String::from_utf8(rest.to_vec()).map_err(invalid)?;
-    Ok((text, encoding))
-}
-
-pub fn encode(text: &str, encoding: Encoding) -> Vec<u8> {
-    match encoding {
-        Encoding::Utf8 => text.as_bytes().to_vec(),
-        Encoding::Utf8Bom => [&[0xEF, 0xBB, 0xBF], text.as_bytes()].concat(),
-        Encoding::Utf16Le => [0xFF, 0xFE]
-            .into_iter()
-            .chain(text.encode_utf16().flat_map(u16::to_le_bytes))
-            .collect(),
-    }
-}
-
-fn invalid(err: impl std::error::Error + Send + Sync + 'static) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, err)
-}
-
-pub fn edit_args(
-    args: &mut [String],
-    mut edit: impl FnMut(&str) -> io::Result<String>,
-) -> io::Result<()> {
-    for arg in args.iter_mut() {
-        match arg.strip_prefix('@') {
-            Some(path) => edit_response_file(Path::new(path), &mut edit)?,
-            None => *arg = edit(arg)?,
-        }
-    }
-    Ok(())
-}
-
-fn edit_response_file(
-    path: &Path,
-    edit: &mut impl FnMut(&str) -> io::Result<String>,
-) -> io::Result<()> {
-    let (text, encoding) = decode(&fs::read(path)?)?;
-    let mut out = String::with_capacity(text.len());
-    for line in text.split_inclusive('\n') {
-        let body = line.trim_end_matches(['\r', '\n']);
-        let ending = line.strip_prefix(body).ok_or_else(|| {
-            io::Error::other(format!("{}: line ending split failed", path.display()))
-        })?;
-        out.push_str(&edit_line(body, edit)?);
-        out.push_str(ending);
-    }
-    if out != text {
-        fs::write(path, encode(&out, encoding))?;
-    }
-    Ok(())
-}
-
-fn edit_line(line: &str, edit: &mut impl FnMut(&str) -> io::Result<String>) -> io::Result<String> {
-    match line
-        .strip_prefix('"')
-        .and_then(|rest| rest.strip_suffix('"'))
-    {
-        Some(quoted) => {
-            let arg = edit(&quoted.replace("\\\"", "\""))?;
-            Ok(format!("\"{}\"", arg.replace('"', "\\\"")))
-        }
-        None => edit(line),
-    }
-}
-
-#[must_use]
-pub fn split_option(arg: &str) -> (&str, &str) {
-    if let Some(rest) = arg.strip_prefix(['/', '-'])
-        && let Some((name, _)) = rest.split_once(':')
-        && !name.is_empty()
-        && name.bytes().all(|c| c.is_ascii_alphabetic())
-        && let Some(split) = arg.split_at_checked(name.len() + 2)
-    {
-        return split;
-    }
-    ("", arg)
-}
-
-pub fn rustc_temp_file(path: &str) -> Option<&str> {
-    let mut parts = path.rsplit(is_sep_char);
-    let name = parts.next()?;
-    let tail = parts.next()?.strip_prefix("rustc")?;
-    let random = tail.len() == 6 && tail.bytes().all(|c| c.is_ascii_alphanumeric());
-    (random && !name.is_empty()).then_some(name)
-}
-
-pub fn link_copy_dir(out: &str) -> String {
-    let (dir, file) = match out.rfind(is_sep_char) {
-        Some(i) => out.split_at(i + 1),
-        None => ("", out),
-    };
-    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
-    format!("{dir}_dx_link/{stem}")
-}
-
-#[must_use]
-pub fn exit_code(status: ExitStatus) -> ExitCode {
-    match status.code() {
-        Some(0) => ExitCode::SUCCESS,
-        Some(code) => ExitCode::from(u8::try_from(code).unwrap_or(1).max(1)),
-        None => ExitCode::FAILURE,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::MAIN_SEPARATOR_STR;
 
     const ROOT: &str = r"C:\b\out\execroot\_main";
 
@@ -280,14 +64,14 @@ mod tests {
             let mut seen = Vec::new();
             let mut args = vec![format!("@{}", path.display())];
             edit_args(&mut args, |arg| {
-                seen.push(arg.to_string());
+                seen.push(arg.to_owned());
                 Ok(rewriter.rewrite(arg))
             })
             .unwrap();
             assert_eq!(seen[1], "/OUT:say \"hi\"");
             assert_eq!(
                 decode(&fs::read(&path).unwrap()).unwrap(),
-                (want.to_string(), encoding)
+                (want.to_owned(), encoding)
             );
         }
     }
@@ -321,9 +105,278 @@ mod tests {
 
     #[test]
     fn missing_execroot_is_an_error() {
-        let root = Path::new(std::path::MAIN_SEPARATOR_STR);
+        let root = Path::new(MAIN_SEPARATOR_STR);
         let err = execroot(root).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::NotFound);
         assert!(err.to_string().contains("no bazel-out"), "{err}");
+    }
+}
+
+use core::error::Error;
+use std::env;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{ExitCode, ExitStatus};
+
+/// Rewriter.
+#[derive(Debug)]
+pub struct Rewriter {
+    prefix: String,
+    root: String,
+}
+
+impl Rewriter {
+    /// From cwd.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    pub fn from_cwd() -> io::Result<Self> {
+        let cwd = env::current_dir()?;
+        let root = execroot(&cwd)?;
+        Ok(Self::new(&root.to_string_lossy(), &up_prefix(&cwd, &root)))
+    }
+    /// New.
+    #[inline]
+    pub fn new(root: &str, prefix: &str) -> Self {
+        let bare = root.strip_prefix(r"\\?\").unwrap_or(root);
+        Self {
+            root: bare.trim_end_matches(is_sep_char).to_owned(),
+            prefix: prefix.to_owned(),
+        }
+    }
+
+    /// Rewrite.
+    #[must_use]
+    #[inline]
+    pub fn rewrite(&self, text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut rest = text;
+        'scan: loop {
+            for (i, _) in rest.char_indices() {
+                let Some((head, tail)) = rest.split_at_checked(i) else {
+                    continue;
+                };
+                if let Some(after) = self.strip_root(tail) {
+                    out.push_str(head.strip_suffix(r"\\?\").unwrap_or(head));
+                    out.push_str(&self.prefix);
+                    rest = after;
+                    continue 'scan;
+                }
+            }
+            break;
+        }
+        out.push_str(rest);
+        out
+    }
+
+    fn strip_root<'text>(&self, text: &'text str) -> Option<&'text str> {
+        let root = self.root.as_bytes();
+        let bytes = text.as_bytes();
+        if root.is_empty() || !is_sep(*bytes.get(root.len())?) {
+            return None;
+        }
+        let same = root
+            .iter()
+            .zip(bytes.get(..root.len())?)
+            .all(|(lhs, rhs)| lhs.eq_ignore_ascii_case(rhs) || (is_sep(*lhs) && is_sep(*rhs)));
+        if same {
+            text.get(root.len().saturating_add(1)..)
+        } else {
+            None
+        }
+    }
+}
+
+/// Encoding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Encoding {
+    /// Utf16 le.
+    Utf16Le,
+    /// Utf8.
+    Utf8,
+    /// Utf8 bom.
+    Utf8Bom,
+}
+
+/// Execroot.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn execroot(cwd: &Path) -> io::Result<PathBuf> {
+    cwd.ancestors()
+        .find(|dir| dir.join("bazel-out").is_dir())
+        .map(Path::to_path_buf)
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("no bazel-out in {} or above", cwd.display()),
+            )
+        })
+}
+
+/// Up prefix.
+#[must_use]
+#[inline]
+pub fn up_prefix(cwd: &Path, root: &Path) -> String {
+    let depth = cwd
+        .components()
+        .count()
+        .saturating_sub(root.components().count());
+    "../".repeat(depth)
+}
+
+const fn is_sep(byte: u8) -> bool {
+    byte == b'/' || byte == b'\\'
+}
+
+const fn is_sep_char(ch: char) -> bool {
+    ch == '/' || ch == '\\'
+}
+
+/// Decode.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn decode(bytes: &[u8]) -> io::Result<(String, Encoding)> {
+    if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
+        let units: Vec<u16> = rest
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&[low, high]| u16::from(low) | (u16::from(high) << 8u32))
+            .collect();
+        let text = String::from_utf16(&units).map_err(invalid)?;
+        return Ok((text, Encoding::Utf16Le));
+    }
+    let (rest, encoding) = bytes
+        .strip_prefix(&[0xEF, 0xBB, 0xBF])
+        .map_or((bytes, Encoding::Utf8), |rest| (rest, Encoding::Utf8Bom));
+    let text = String::from_utf8(rest.to_vec()).map_err(invalid)?;
+    Ok((text, encoding))
+}
+
+/// Encode.
+#[must_use]
+#[inline]
+pub fn encode(text: &str, encoding: Encoding) -> Vec<u8> {
+    match encoding {
+        Encoding::Utf8 => text.as_bytes().to_vec(),
+        Encoding::Utf8Bom => [&[0xEF, 0xBB, 0xBF], text.as_bytes()].concat(),
+        Encoding::Utf16Le => [0xFF, 0xFE]
+            .into_iter()
+            .chain(text.encode_utf16().flat_map(|unit| {
+                [unit & 0xFFu16, unit >> 8u32].map(|part| u8::try_from(part).unwrap_or_default())
+            }))
+            .collect(),
+    }
+}
+
+fn invalid(err: impl Error + Send + Sync + 'static) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, err)
+}
+
+/// Edit args.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn edit_args<Editor>(args: &mut [String], mut edit: Editor) -> io::Result<()>
+where
+    Editor: FnMut(&str) -> io::Result<String>,
+{
+    for arg in args.iter_mut() {
+        match arg.strip_prefix('@') {
+            Some(path) => edit_response_file(Path::new(path), &mut edit)?,
+            None => *arg = edit(arg)?,
+        }
+    }
+    Ok(())
+}
+
+fn edit_response_file(
+    path: &Path,
+    edit: &mut impl FnMut(&str) -> io::Result<String>,
+) -> io::Result<()> {
+    let (text, encoding) = decode(&fs::read(path)?)?;
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let body = line.trim_end_matches(['\r', '\n']);
+        let ending = line.strip_prefix(body).ok_or_else(|| {
+            io::Error::other(format!("{}: line ending split failed", path.display()))
+        })?;
+        out.push_str(&edit_line(body, edit)?);
+        out.push_str(ending);
+    }
+    if out != text {
+        fs::write(path, encode(&out, encoding))?;
+    }
+    Ok(())
+}
+
+fn edit_line(line: &str, edit: &mut impl FnMut(&str) -> io::Result<String>) -> io::Result<String> {
+    match line
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+    {
+        Some(quoted) => {
+            let arg = edit(&quoted.replace("\\\"", "\""))?;
+            Ok(format!("\"{}\"", arg.replace('"', "\\\"")))
+        }
+        None => edit(line),
+    }
+}
+
+/// Split option.
+#[must_use]
+#[inline]
+pub fn split_option(arg: &str) -> (&str, &str) {
+    if let Some(rest) = arg.strip_prefix(['/', '-'])
+        && let Some((name, _)) = rest.split_once(':')
+        && !name.is_empty()
+        && name.bytes().all(|byte| byte.is_ascii_alphabetic())
+        && let Some(split) = arg.split_at_checked(name.len().saturating_add(2))
+    {
+        return split;
+    }
+    ("", arg)
+}
+
+/// Rustc temp file.
+#[inline]
+pub fn rustc_temp_file(path: &str) -> Option<&str> {
+    let mut parts = path.rsplit(is_sep_char);
+    let name = parts.next()?;
+    let tail = parts.next()?.strip_prefix("rustc")?;
+    let random = tail.len() == 6 && tail.bytes().all(|byte| byte.is_ascii_alphanumeric());
+    (random && !name.is_empty()).then_some(name)
+}
+
+/// Link copy dir.
+#[inline]
+pub fn link_copy_dir(out: &str) -> String {
+    let (dir, file) = out
+        .rfind(is_sep_char)
+        .map_or(("", out), |index| out.split_at(index.saturating_add(1)));
+    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+    format!("{dir}_dx_link/{stem}")
+}
+
+/// Exit code.
+#[must_use]
+#[inline]
+pub fn exit_code(status: ExitStatus) -> ExitCode {
+    match status.code() {
+        Some(0) => ExitCode::SUCCESS,
+        Some(code) => ExitCode::from(u8::try_from(code).unwrap_or(1).max(1)),
+        None => ExitCode::FAILURE,
     }
 }

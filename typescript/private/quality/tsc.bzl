@@ -88,7 +88,7 @@ def _tsc_js_run(ctx, target, name, framework, files, base, up):
         mnemonic = "TscDiagnostics",
         progress_message = "tsc diagnostics (js) %{label}",
         executable = _launcher(ctx, framework),
-        inputs = depset([tsconfig, defaults, base] + extra, transitive = [target[JsInfo].sources, target[JsInfo].transitive_sources] + npm),
+        inputs = depset([tsconfig, defaults, base] + extra, transitive = [target[JsInfo].sources, target[JsInfo].transitive_sources, target[JsInfo].types] + npm),
         outputs = [stdout, status],
         arguments = [args],
         env = {
@@ -111,7 +111,7 @@ def _tsc_js_impl(target, ctx):
         depth = len(ctx.bin_dir.path.split("/")) + 1
     up = "../" * depth
 
-    declarations = [f for f in target[JsInfo].sources.to_list() if f.path.endswith(".d.ts")]
+    declarations = [f for f in target[JsInfo].types.to_list() if f.path.endswith(".d.ts")]
     present = [fw for fw in _FRAMEWORKS if any([f.extension == fw for f in sources])]
     plain = [f for f in sources if f.extension in _JS_EXTENSIONS] + declarations
     outputs = []

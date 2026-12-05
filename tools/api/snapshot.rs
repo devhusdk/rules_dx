@@ -1,15 +1,20 @@
-use std::collections::{BTreeMap, BTreeSet};
+extern crate alloc;
 
-use dx_module_bazel::{ModuleFile, Value as Arg};
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::error::Error;
+use std::env::{self, VarError};
+
+use dx_module_bazel::{Call, ModuleFile, Value as Arg};
 use dx_plan::args::{help_environment, help_surface};
-use prost::Message;
+use prost::Message as _;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use stardoc_output_proto::stardoc_output::{
-    AttributeInfo, FunctionParamInfo, FunctionParamRole, ModuleInfo, StarlarkFunctionInfo,
+    AttributeInfo, FunctionParamInfo, FunctionParamRole, ModuleExtensionInfo, ModuleInfo,
+    ProviderInfo, StarlarkFunctionInfo,
 };
 
-pub const FILES: [&str; 3] = ["cli.json", "labels.txt", "starlark.json"];
+pub(crate) const FILES: [&str; 3] = ["cli.json", "labels.txt", "starlark.json"];
 
 const FLAG_RULES: [&str; 5] = [
     "alias",
@@ -25,17 +30,26 @@ const PUBLIC: &str = "//visibility:public";
 
 const PUBLIC_CONSTANT: &str = "VIS_PUBLIC";
 
-pub struct Builds {
-    pub langs: Vec<(String, String)>,
-    pub commands: Vec<(String, String)>,
-    pub packages: Vec<(String, String)>,
+pub(crate) struct Builds {
+    pub(crate) commands: Vec<(String, String)>,
+    pub(crate) langs: Vec<(String, String)>,
+    pub(crate) packages: Vec<(String, String)>,
 }
 
-pub fn render(
+type Forwards = BTreeMap<String, BTreeSet<String>>;
+
+#[derive(Deserialize)]
+struct Forward {
+    attrs: BTreeSet<String>,
+    function: String,
+    kind: String,
+}
+
+pub(crate) fn render(
     builds: &Builds,
     starlark: &[Vec<u8>],
     forwards: &str,
-) -> Result<BTreeMap<&'static str, String>, Box<dyn std::error::Error>> {
+) -> Result<BTreeMap<&'static str, String>, Box<dyn Error>> {
     let mut labels = labels_txt(CONFIG_BUILD)?;
     labels.push_str(&target_labels_txt(builds)?);
     labels.push_str(&hub_labels_txt(dx_families::hubs()));
@@ -46,20 +60,31 @@ pub fn render(
     ]))
 }
 
-fn starlark_json(
-    modules: &[Vec<u8>],
-    forwards: &str,
-) -> Result<String, Box<dyn std::error::Error>> {
-    let modules = modules
+fn starlark_json(encoded: &[Vec<u8>], forwards_text: &str) -> Result<String, Box<dyn Error>> {
+    let modules = encoded
         .iter()
         .map(|bytes| ModuleInfo::decode(bytes.as_slice()))
         .collect::<Result<Vec<_>, _>>()?;
-    let mut forwards = forwards_by_function(forwards)?;
+    let mut forwards = forwards_by_function(forwards_text)?;
+    check_generators(&modules, &forwards)?;
+    let entries = modules
+        .iter()
+        .map(|module| (module.file.clone(), module_json(module, &mut forwards)))
+        .collect();
+    let mut text = serde_json::to_string_pretty(&sorted_by_name(entries))?;
+    text.push('\n');
+    Ok(text)
+}
+
+fn check_generators(
+    modules: &[ModuleInfo],
+    forwards: &BTreeMap<String, Forwards>,
+) -> Result<(), Box<dyn Error>> {
     let mut kwargs_modules: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let mut public_functions: BTreeSet<&str> = BTreeSet::new();
-    for module in &modules {
+    for module in modules {
         for function in &module.func_info {
-            public_functions.insert(declared_name(function));
+            let _inserted: bool = public_functions.insert(declared_name(function));
             if has_kwargs(&function.parameter) {
                 kwargs_modules
                     .entry(declared_name(function))
@@ -69,146 +94,151 @@ fn starlark_json(
         }
     }
     for name in forwards.keys() {
-        match kwargs_modules.get(name.as_str()).map(Vec::as_slice) {
-            Some([_]) => {}
-            None if public_functions.contains(name.as_str()) => {}
-            Some(files) => {
-                return Err(format!(
-                    "generator_function {name} names a public function in {}",
-                    files.join(", ")
-                )
-                .into());
-            }
-            None => {
-                return Err(format!(
-                    "generator_function {name} names no public function with a **kwargs param"
-                )
-                .into());
-            }
+        let files: &[&str] = kwargs_modules
+            .get(name.as_str())
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        if files.len() == 1 {
+            continue;
         }
+        if files.is_empty() {
+            if public_functions.contains(name.as_str()) {
+                continue;
+            }
+            return Err(format!(
+                "generator_function {name} names no public function with a **kwargs param"
+            )
+            .into());
+        }
+        return Err(format!(
+            "generator_function {name} names a public function in {}",
+            files.join(", ")
+        )
+        .into());
     }
-    let mut entries = Vec::new();
-    for module in modules {
-        let rules = module
-            .rule_info
+    Ok(())
+}
+
+fn module_json(module: &ModuleInfo, forwards: &mut BTreeMap<String, Forwards>) -> Value {
+    let rules = module
+        .rule_info
+        .iter()
+        .map(|rule| {
+            (
+                rule.rule_name.clone(),
+                json!({
+                    "name": rule.rule_name,
+                    "executable": rule.executable,
+                    "test": rule.test,
+                    "attrs": attrs_json(&rule.attribute),
+                }),
+            )
+        })
+        .collect();
+    let macros = module
+        .macro_info
+        .iter()
+        .map(|item| {
+            (
+                item.macro_name.clone(),
+                json!({ "name": item.macro_name, "attrs": attrs_json(&item.attribute) }),
+            )
+        })
+        .collect();
+    let functions = module
+        .func_info
+        .iter()
+        .map(|function| function_json(function, forwards))
+        .collect();
+    let providers = module.provider_info.iter().map(provider_json).collect();
+    let aspects = module
+        .aspect_info
+        .iter()
+        .map(|aspect| {
+            (
+                aspect.aspect_name.clone(),
+                json!({ "name": aspect.aspect_name, "attrs": attrs_json(&aspect.attribute) }),
+            )
+        })
+        .collect();
+    let extensions = module
+        .module_extension_info
+        .iter()
+        .map(extension_json)
+        .collect();
+    let repository_rules = module
+        .repository_rule_info
+        .iter()
+        .map(|rule| {
+            (
+                rule.rule_name.clone(),
+                json!({ "name": rule.rule_name, "attrs": attrs_json(&rule.attribute) }),
+            )
+        })
+        .collect();
+    json!({
+        "load": module.file,
+        "rules": sorted_by_name(rules),
+        "macros": sorted_by_name(macros),
+        "functions": sorted_by_name(functions),
+        "providers": sorted_by_name(providers),
+        "aspects": sorted_by_name(aspects),
+        "extensions": sorted_by_name(extensions),
+        "repository_rules": sorted_by_name(repository_rules),
+    })
+}
+
+fn provider_json(provider: &ProviderInfo) -> (String, Value) {
+    let mut fields: Vec<&str> = provider
+        .field_info
+        .iter()
+        .map(|field| field.name.as_str())
+        .collect();
+    fields.sort_unstable();
+    (
+        provider.provider_name.clone(),
+        json!({ "name": provider.provider_name, "fields": fields }),
+    )
+}
+
+fn extension_json(extension: &ModuleExtensionInfo) -> (String, Value) {
+    let tag_classes = sorted_by_name(
+        extension
+            .tag_class
             .iter()
-            .map(|rule| {
+            .map(|tag| {
                 (
-                    rule.rule_name.clone(),
-                    json!({
-                        "name": rule.rule_name,
-                        "executable": rule.executable,
-                        "test": rule.test,
-                        "attrs": attrs_json(&rule.attribute),
-                    }),
+                    tag.tag_name.clone(),
+                    json!({ "name": tag.tag_name, "attrs": attrs_json(&tag.attribute) }),
                 )
             })
-            .collect();
-        let macros = module
-            .macro_info
-            .iter()
-            .map(|item| {
-                (
-                    item.macro_name.clone(),
-                    json!({ "name": item.macro_name, "attrs": attrs_json(&item.attribute) }),
-                )
-            })
-            .collect();
-        let functions = module
-            .func_info
-            .iter()
-            .map(|function| {
-                let mut entry = serde_json::Map::new();
-                entry.insert("name".to_owned(), json!(function.function_name));
-                entry.insert("params".to_owned(), json!(params_json(&function.parameter)));
-                if has_kwargs(&function.parameter) {
-                    let kinds = forwards.remove(declared_name(function)).unwrap_or_default();
-                    entry.insert(
-                        "forwards".to_owned(),
-                        kinds
-                            .into_iter()
-                            .map(|(kind, attrs)| json!({ "kind": kind, "attrs": attrs }))
-                            .collect(),
-                    );
-                }
-                (function.function_name.clone(), Value::Object(entry))
-            })
-            .collect();
-        let providers = module
-            .provider_info
-            .iter()
-            .map(|provider| {
-                let mut fields: Vec<&str> = provider
-                    .field_info
-                    .iter()
-                    .map(|field| field.name.as_str())
-                    .collect();
-                fields.sort_unstable();
-                (
-                    provider.provider_name.clone(),
-                    json!({ "name": provider.provider_name, "fields": fields }),
-                )
-            })
-            .collect();
-        let aspects = module
-            .aspect_info
-            .iter()
-            .map(|aspect| {
-                (
-                    aspect.aspect_name.clone(),
-                    json!({ "name": aspect.aspect_name, "attrs": attrs_json(&aspect.attribute) }),
-                )
-            })
-            .collect();
-        let extensions = module
-            .module_extension_info
-            .iter()
-            .map(|extension| {
-                let tag_classes = sorted_by_name(
-                    extension
-                        .tag_class
-                        .iter()
-                        .map(|tag| {
-                            (
-                                tag.tag_name.clone(),
-                                json!({ "name": tag.tag_name, "attrs": attrs_json(&tag.attribute) }),
-                            )
-                        })
-                        .collect(),
-                );
-                (
-                    extension.extension_name.clone(),
-                    json!({ "name": extension.extension_name, "tag_classes": tag_classes }),
-                )
-            })
-            .collect();
-        let repository_rules = module
-            .repository_rule_info
-            .iter()
-            .map(|rule| {
-                (
-                    rule.rule_name.clone(),
-                    json!({ "name": rule.rule_name, "attrs": attrs_json(&rule.attribute) }),
-                )
-            })
-            .collect();
-        entries.push((
-            module.file.clone(),
-            json!({
-                "load": module.file,
-                "rules": sorted_by_name(rules),
-                "macros": sorted_by_name(macros),
-                "functions": sorted_by_name(functions),
-                "providers": sorted_by_name(providers),
-                "aspects": sorted_by_name(aspects),
-                "extensions": sorted_by_name(extensions),
-                "repository_rules": sorted_by_name(repository_rules),
-            }),
-        ));
+            .collect(),
+    );
+    (
+        extension.extension_name.clone(),
+        json!({ "name": extension.extension_name, "tag_classes": tag_classes }),
+    )
+}
+
+fn function_json(
+    function: &StarlarkFunctionInfo,
+    forwards: &mut BTreeMap<String, Forwards>,
+) -> (String, Value) {
+    let mut entry = serde_json::Map::new();
+    let _name: Option<Value> = entry.insert("name".to_owned(), json!(function.function_name));
+    let _params: Option<Value> =
+        entry.insert("params".to_owned(), json!(params_json(&function.parameter)));
+    if has_kwargs(&function.parameter) {
+        let kinds = forwards.remove(declared_name(function)).unwrap_or_default();
+        let _forwards: Option<Value> = entry.insert(
+            "forwards".to_owned(),
+            kinds
+                .into_iter()
+                .map(|(kind, attrs)| json!({ "kind": kind, "attrs": attrs }))
+                .collect(),
+        );
     }
-    let mut text = serde_json::to_string_pretty(&sorted_by_name(entries))?;
-    text.push('\n');
-    Ok(text)
+    (function.function_name.clone(), Value::Object(entry))
 }
 
 fn declared_name(function: &StarlarkFunctionInfo) -> &str {
@@ -226,18 +256,7 @@ fn has_kwargs(params: &[FunctionParamInfo]) -> bool {
         .any(|param| param.role() == FunctionParamRole::ParamRoleKwargs)
 }
 
-type Forwards = BTreeMap<String, BTreeSet<String>>;
-
-#[derive(Deserialize)]
-struct Forward {
-    kind: String,
-    function: String,
-    attrs: BTreeSet<String>,
-}
-
-fn forwards_by_function(
-    forwards_json: &str,
-) -> Result<BTreeMap<String, Forwards>, Box<dyn std::error::Error>> {
+fn forwards_by_function(forwards_json: &str) -> Result<BTreeMap<String, Forwards>, Box<dyn Error>> {
     let records: Vec<Forward> = serde_json::from_str(forwards_json)?;
     let mut forwards: BTreeMap<String, Forwards> = BTreeMap::new();
     for record in records {
@@ -289,26 +308,26 @@ fn params_json(params: &[FunctionParamInfo]) -> Vec<Value> {
         .collect()
 }
 
-pub fn lang_build_paths() -> Result<Vec<String>, std::env::VarError> {
+pub(crate) fn lang_build_paths() -> Result<Vec<String>, VarError> {
     build_paths("DX_API_LANG_BUILDS")
 }
 
-pub fn command_build_paths() -> Result<Vec<String>, std::env::VarError> {
+pub(crate) fn command_build_paths() -> Result<Vec<String>, VarError> {
     build_paths("DX_API_COMMAND_BUILDS")
 }
 
-pub fn package_build_paths() -> Result<Vec<String>, std::env::VarError> {
+pub(crate) fn package_build_paths() -> Result<Vec<String>, VarError> {
     build_paths("DX_API_PACKAGE_BUILDS")
 }
 
-fn build_paths(var: &str) -> Result<Vec<String>, std::env::VarError> {
-    Ok(std::env::var(var)?
+fn build_paths(var: &str) -> Result<Vec<String>, VarError> {
+    Ok(env::var(var)?
         .split_whitespace()
         .map(str::to_owned)
         .collect())
 }
 
-pub fn package_of(path: &str) -> Result<String, String> {
+pub(crate) fn package_of(path: &str) -> Result<String, String> {
     if path.strip_prefix("./").unwrap_or(path) == "BUILD.bazel" {
         return Ok(String::new());
     }
@@ -317,7 +336,7 @@ pub fn package_of(path: &str) -> Result<String, String> {
         .ok_or_else(|| format!("{path} is not a package BUILD.bazel"))
 }
 
-fn target_labels_txt(builds: &Builds) -> Result<String, Box<dyn std::error::Error>> {
+fn target_labels_txt(builds: &Builds) -> Result<String, Box<dyn Error>> {
     let mut rows = Vec::new();
     for (package, build) in builds.langs.iter().chain(&builds.commands) {
         rows.extend(public_targets(package, build, |rule| !runnable(rule))?);
@@ -330,7 +349,16 @@ fn target_labels_txt(builds: &Builds) -> Result<String, Box<dyn std::error::Erro
         );
     }
     rows.sort();
-    Ok(rows.into_iter().map(|row| format!("{row}\n")).collect())
+    Ok(lines(&rows))
+}
+
+fn lines(rows: &[String]) -> String {
+    let mut text = String::new();
+    for row in rows {
+        text.push_str(row);
+        text.push('\n');
+    }
+    text
 }
 
 fn runnable(rule: &str) -> bool {
@@ -374,12 +402,12 @@ fn hub_labels_txt(hubs: &[dx_families::Hub]) -> String {
 }
 
 fn lists_public(visibility: &Arg) -> bool {
-    match visibility {
-        Arg::Ident(name) => name == PUBLIC_CONSTANT,
-        Arg::List(items) => items
+    match *visibility {
+        Arg::Ident(ref name) => name == PUBLIC_CONSTANT,
+        Arg::List(ref items) => items
             .iter()
-            .any(|item| matches!(item, Arg::Str(text) if text.value == PUBLIC)),
-        Arg::Str(_) | Arg::Dict(_) | Arg::Computed { .. } => false,
+            .any(|item| matches!(*item, Arg::Str(ref text) if text.value == PUBLIC)),
+        Arg::Str(_) | Arg::Dict(_) | Arg::Computed { line: _ } => false,
     }
 }
 
@@ -392,23 +420,25 @@ fn labels_txt(build: &str) -> Result<String, dx_module_bazel::ModuleError> {
         .filter_map(|call| Some(flag_row("config", call.str("name")?, call)))
         .collect();
     rows.sort();
-    Ok(rows.into_iter().map(|row| format!("{row}\n")).collect())
+    Ok(lines(&rows))
 }
 
-fn flag_row(package: &str, name: &str, call: &dx_module_bazel::Call) -> String {
+fn flag_row(package: &str, name: &str, call: &Call) -> String {
     let default = call
         .arg("build_setting_default")
         .or_else(|| call.arg("actual"))
         .map_or_else(String::new, |value| {
             // Quoted so the page reader takes the whole note as the default.
-            if matches!(value, Arg::Computed { .. }) {
+            if matches!(*value, Arg::Computed { line: _ }) {
                 format!("{:?}", literal(value))
             } else {
                 literal(value)
             }
         });
     let mut row = format!("//{package}:{name} {} {default}", call.name);
-    if let Some(values @ Arg::List(_)) = call.arg("values") {
+    if let Some(values) = call.arg("values")
+        && matches!(*values, Arg::List(_))
+    {
         row.push(' ');
         row.push_str(&literal(values));
     }
@@ -416,18 +446,18 @@ fn flag_row(package: &str, name: &str, call: &dx_module_bazel::Call) -> String {
 }
 
 fn literal(value: &Arg) -> String {
-    match value {
-        Arg::Str(text) => format!("{:?}", text.value),
-        Arg::Ident(name) => name.clone(),
-        Arg::List(items) => format!(
+    match *value {
+        Arg::Str(ref text) => format!("{:?}", text.value),
+        Arg::Ident(ref name) => name.clone(),
+        Arg::List(ref items) => format!(
             "[{}]",
             items.iter().map(literal).collect::<Vec<_>>().join(", ")
         ),
-        Arg::Dict(entries) => format!(
+        Arg::Dict(ref entries) => format!(
             "{{{}}}",
             entries
                 .iter()
-                .map(|(key, value)| format!("{}: {}", literal(key), literal(value)))
+                .map(|entry| format!("{}: {}", literal(&entry.0), literal(&entry.1)))
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
@@ -490,7 +520,7 @@ fn cli_json() -> Result<String, serde_json::Error> {
     Ok(text)
 }
 
-pub fn schemas_txt() -> String {
+pub(crate) fn schemas_txt() -> String {
     format!(
         "events.schema.json {}.{}\ndx.schema.json {}.{}\n",
         dx_output::SCHEMA_MAJOR,
@@ -502,7 +532,7 @@ pub fn schemas_txt() -> String {
 
 #[cfg(test)]
 mod tests {
-    use prost::Message;
+    use prost::Message as _;
     use stardoc_output_proto::stardoc_output::{
         AttributeInfo, AttributeType, FunctionParamInfo, FunctionParamRole, MacroInfo,
         ModuleExtensionInfo, ModuleExtensionTagClassInfo, ModuleInfo, OriginKey, ProviderFieldInfo,
@@ -677,7 +707,7 @@ mod tests {
 
     #[test]
     fn forwards_json_must_be_a_list_of_records() {
-        starlark_json(&[module("[]", "Docs.")], r#"[{"kind": "rust_test"}]"#)
+        let _refusal = starlark_json(&[module("[]", "Docs.")], r#"[{"kind": "rust_test"}]"#)
             .expect_err("the record has no function");
     }
 
@@ -689,12 +719,12 @@ mod tests {
         )
         .expect_err("hidden_macro is not public");
         assert!(error.to_string().contains("hidden_macro"), "{error}");
-        let error = starlark_json(
+        let duplicate = starlark_json(
             &[module("[]", "Docs."), module("[]", "Docs.")],
             &forwards(&[target("demo_test", "rust_test", "edition")]),
         )
         .expect_err("demo_test is in two modules");
-        assert!(error.to_string().contains("demo_test"), "{error}");
+        assert!(duplicate.to_string().contains("demo_test"), "{duplicate}");
     }
 
     #[test]
@@ -737,7 +767,7 @@ mod tests {
             json[0]["functions"][0]["forwards"],
             serde_json::json!([{"kind": "rust_test", "attrs": ["edition", "srcs"]}])
         );
-        starlark_json(
+        let _refusal = starlark_json(
             &[info.encode_to_vec()],
             &forwards(&[target("demo_test", "rust_test", "edition")]),
         )
@@ -928,7 +958,10 @@ filegroup(name = "srcs", visibility = ["//visibility:public"])
             package_of("dx/launch/BUILD.bazel").expect("package BUILD"),
             "dx/launch"
         );
-        assert!(package_of("dx/README.md").is_err());
+        assert_eq!(
+            package_of("dx/README.md"),
+            Err("dx/README.md is not a package BUILD.bazel".to_owned())
+        );
     }
 
     #[test]

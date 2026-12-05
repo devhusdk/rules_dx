@@ -4,6 +4,10 @@ stages 1
 stage hadolint classes=dockerfile sources=matrix/hadolint_ignored.Dockerfile
 completed_rounds 1
 convergence STABLE
-initial 0
-terminal 0
+initial 2
+initial ERROR hadolint guard/unpinned_image matrix/hadolint_ignored.Dockerfile 0 0 fixable=false "`FROM busybox:1.36` has no `@sha256:` digest; pin the base image by digest"
+initial ERROR hadolint guard/reasonless_ignore matrix/hadolint_ignored.Dockerfile 18 18 fixable=false "a hadolint ignore needs a reason: add `# <why>` after the rule list"
+terminal 2
+terminal ERROR hadolint guard/unpinned_image matrix/hadolint_ignored.Dockerfile 0 0 fixable=false "`FROM busybox:1.36` has no `@sha256:` digest; pin the base image by digest"
+terminal ERROR hadolint guard/reasonless_ignore matrix/hadolint_ignored.Dockerfile 18 18 fixable=false "a hadolint ignore needs a reason: add `# <why>` after the rule list"
 replacements 0

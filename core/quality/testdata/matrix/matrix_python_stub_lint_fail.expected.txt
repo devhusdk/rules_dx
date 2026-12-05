@@ -5,8 +5,11 @@ stage pydoclint classes=python_stub sources=matrix/stub_dirty.pyi
 stage ruff classes=python_stub sources=matrix/stub_dirty.pyi
 completed_rounds 2
 convergence STABLE
-initial 1
+initial 3
+initial WARNING ruff PYI021 matrix/stub_dirty.pyi 0 32 fixable=false "Docstrings should not be included in stubs"
+initial WARNING ruff I001 matrix/stub_dirty.pyi 34 43 fixable=true "Import block is un-sorted or un-formatted"
 initial WARNING ruff F401 matrix/stub_dirty.pyi 41 43 fixable=true "`os` imported but unused"
-terminal 0
+terminal 1
+terminal WARNING ruff PYI021 matrix/stub_dirty.pyi 0 32 fixable=false "Docstrings should not be included in stubs"
 replacements 1
 replacement matrix/stub_dirty.pyi 34 44 ""

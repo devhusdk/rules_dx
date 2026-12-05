@@ -4,8 +4,10 @@ stages 1
 stage hlint classes=haskell sources=matrix/haskell_lint_multi/Clean.hs,matrix/haskell_lint_multi/Dirty.hs
 completed_rounds 1
 convergence STABLE
-initial 1
+initial 2
 initial ERROR hlint Avoid restricted function matrix/haskell_lint_multi/Dirty.hs 33 37 fixable=false "Avoid restricted function: found `head`, perhaps remove it"
-terminal 1
+initial WARNING hlint Avoid partial function matrix/haskell_lint_multi/Dirty.hs 33 40 fixable=false "Avoid partial function: found `head []`, perhaps `case [] of\n  x : _ -> x\n  [] -> error _`"
+terminal 2
 terminal ERROR hlint Avoid restricted function matrix/haskell_lint_multi/Dirty.hs 33 37 fixable=false "Avoid restricted function: found `head`, perhaps remove it"
+terminal WARNING hlint Avoid partial function matrix/haskell_lint_multi/Dirty.hs 33 40 fixable=false "Avoid partial function: found `head []`, perhaps `case [] of\n  x : _ -> x\n  [] -> error _`"
 replacements 0

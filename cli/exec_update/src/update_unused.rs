@@ -1,3 +1,4 @@
+use alloc::collections::BTreeMap;
 use core::mem;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::{
@@ -9,7 +10,6 @@ use dx_exec_core::common::{check_stdout_write, emit_built};
 use dx_output::{NoticeEvent, notice_event};
 use dx_path::label::Label;
 use dx_plan::resolve::{QueryRunner, run_label_query_file};
-use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::Path;

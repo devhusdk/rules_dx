@@ -118,7 +118,7 @@ fn gemspec_value(text: &str, field: &str) -> Option<String> {
         }
         let right = right.trim();
         let mut chars = right.chars();
-        let quote = chars.next().filter(|c| matches!(c, '"' | '\''))?;
+        let quote = chars.next().filter(|ch| matches!(ch, '"' | '\''))?;
         return chars
             .as_str()
             .split_once(quote)
@@ -350,7 +350,7 @@ pub(crate) fn rubygems_main(
         None
     };
     let mut files = Vec::new();
-    for rloc in gem_rlocs.iter().filter(|s| !s.is_empty()) {
+    for rloc in gem_rlocs.iter().filter(|item| !item.is_empty()) {
         let Some(path) = run.resolve(rloc) else {
             return 1;
         };
@@ -627,6 +627,6 @@ mod tests {
         );
         assert!(!message.contains("s3cret"), "{message}");
         let ok = fake_gem(&bin, "[ \"$GEM_HOST_API_KEY\" = s3cret ]");
-        let _success = gem_push(&ok, &gem, "s3cret").expect("expected success");
+        gem_push(&ok, &gem, "s3cret").expect("expected success");
     }
 }

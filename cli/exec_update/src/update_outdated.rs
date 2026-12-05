@@ -1,4 +1,5 @@
 use super::update_unused::{self, Missing, Unused};
+use alloc::collections::BTreeMap;
 use core::time::Duration;
 use dx_adopt::dependency_sets::{self, Ecosystem, Selection};
 use dx_audit::locks;
@@ -23,7 +24,6 @@ use dx_update::discover::{
 };
 use dx_update::edit::gha;
 use dx_update::pins;
-use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::io;
@@ -86,7 +86,7 @@ pub(super) fn split_builtin(targets: &[String]) -> (Builtins, Vec<String>) {
             builtins.actions = Some(Vec::new());
         } else if let Some(repo) = target
             .strip_prefix(ACTIONS_SELECTOR)
-            .and_then(|r| r.strip_prefix(':'))
+            .and_then(|rest| rest.strip_prefix(':'))
         {
             if let Some(only) = builtins.actions.as_mut() {
                 if !only.is_empty() {
@@ -99,7 +99,7 @@ pub(super) fn split_builtin(targets: &[String]) -> (Builtins, Vec<String>) {
             builtins.containers = Some(Vec::new());
         } else if let Some(name) = target
             .strip_prefix(CONTAINERS_SELECTOR)
-            .and_then(|r| r.strip_prefix(':'))
+            .and_then(|rest| rest.strip_prefix(':'))
         {
             if let Some(only) = builtins.containers.as_mut() {
                 if !only.is_empty() {
@@ -112,7 +112,7 @@ pub(super) fn split_builtin(targets: &[String]) -> (Builtins, Vec<String>) {
             builtins.pins = Some(Vec::new());
         } else if let Some(path) = target
             .strip_prefix(PINS_SELECTOR)
-            .and_then(|r| r.strip_prefix(':'))
+            .and_then(|rest| rest.strip_prefix(':'))
         {
             if let Some(only) = builtins.pins.as_mut() {
                 if !only.is_empty() {
@@ -275,7 +275,12 @@ fn opam_snapshot_dir(workspace: &Path) -> Result<PathBuf, DxError> {
         }
     })?;
     let text = output.stdout_text();
-    match text.lines().last().map(str::trim).filter(|l| !l.is_empty()) {
+    match text
+        .lines()
+        .last()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+    {
         Some(dir) => Ok(PathBuf::from(dir)),
         None => Err(DxError::failure(
             "the opam wrapper printed no snapshot directory",
@@ -361,9 +366,9 @@ pub(super) fn collect(
         ecosystems,
     } = acc;
     found.errors.extend(read_errors);
-    found
-        .candidates
-        .sort_by(|a, b| (&a.set, &a.package, &a.current).cmp(&(&b.set, &b.package, &b.current)));
+    found.candidates.sort_by(|left, right| {
+        (&left.set, &left.package, &left.current).cmp(&(&right.set, &right.package, &right.current))
+    });
     found.candidates.dedup();
     Collected {
         found,
@@ -479,8 +484,10 @@ fn collect_bazel(acc: &mut Acc, cx: &Ctx<'_>) {
     let _unused9 = acc.registries.insert(name.to_owned(), Registry::Bcr);
     for manifest in &target.set.manifests {
         let parsed = fs::read_to_string(workspace.join(manifest))
-            .map_err(|e| e.to_string())
-            .and_then(|text| dx_module_bazel::ModuleFile::parse(&text).map_err(|e| e.to_string()));
+            .map_err(|error| error.to_string())
+            .and_then(|text| {
+                dx_module_bazel::ModuleFile::parse(&text).map_err(|error| error.to_string())
+            });
         match parsed {
             Ok(module) => merge(
                 &mut acc.found,
@@ -515,8 +522,10 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
             .collect();
     for manifest in &target.set.manifests {
         let parsed = fs::read_to_string(workspace.join(manifest))
-            .map_err(|e| e.to_string())
-            .and_then(|text| dx_module_bazel::ModuleFile::parse(&text).map_err(|e| e.to_string()));
+            .map_err(|error| error.to_string())
+            .and_then(|text| {
+                dx_module_bazel::ModuleFile::parse(&text).map_err(|error| error.to_string())
+            });
         match parsed {
             Ok(module) => merge(
                 &mut acc.found,
@@ -774,7 +783,7 @@ fn collect_luarocks(acc: &mut Acc, cx: &Ctx<'_>) {
     for text in read_texts(workspace, name, &locks, &mut acc.read_errors) {
         match locks::parse_luarocks_lock(&text) {
             Ok(parsed) => {
-                pins.extend(parsed.into_iter().map(|p| (p.name, p.version)));
+                pins.extend(parsed.into_iter().map(|part| (part.name, part.version)));
             }
             Err(reason) => acc.read_errors.push(LookupError {
                 set: name.to_owned(),
@@ -1268,7 +1277,7 @@ const COMMAND_MODE: &str = "default";
 fn stack_lock_errors(set: &str, locks: &[String]) -> Vec<LookupError> {
     locks
         .iter()
-        .filter(|l| l.ends_with("stack.yaml.lock"))
+        .filter(|line| line.ends_with("stack.yaml.lock"))
         .map(|lock| LookupError {
             set: set.to_owned(),
             package: lock.clone(),
@@ -1573,7 +1582,12 @@ mod tests {
 
     #[test]
     fn builtin_selectors_split_from_sets() {
-        let list = |items: &[&str]| items.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let list = |items: &[&str]| {
+            items
+                .iter()
+                .map(|item| (*item).to_owned())
+                .collect::<Vec<_>>()
+        };
         let (all, rest) = split_builtin(&[]);
         assert!(all.actions.is_some() && all.bazelversion && rest.is_empty());
         let (one, rest) = split_builtin(&list(&["github-actions:o/r", "dx_crates"]));

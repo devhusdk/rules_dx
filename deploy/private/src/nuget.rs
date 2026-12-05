@@ -193,7 +193,7 @@ pub(crate) fn nuget_normalize_version(raw: &str) -> Result<String, NugetError> {
     }
     let mut numbers = [0u64; 4];
     for (slot, part) in numbers.iter_mut().zip(&parts) {
-        if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+        if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
             return Err(NugetError::InvalidVersion {
                 text: text.to_owned(),
                 reason: "want numeric version parts",
@@ -216,7 +216,7 @@ pub(crate) fn nuget_normalize_version(raw: &str) -> Result<String, NugetError> {
                 !label.is_empty()
                     && label
                         .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
             });
         if !valid {
             return Err(NugetError::InvalidVersion {
@@ -355,7 +355,7 @@ pub(crate) fn nuget_read_identity(nupkg: &Path) -> Result<(String, String), Nuge
         || id.ends_with(['.', '-', '_'])
         || !id
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
     {
         return Err(NugetError::InvalidId { name, id });
     }
@@ -544,7 +544,7 @@ fn apicompat_changes(output: &str) -> Vec<String> {
             && code.starts_with("CP")
             && code
                 .get(2..6)
-                .is_some_and(|digits| digits.bytes().all(|b| b.is_ascii_digit()))
+                .is_some_and(|digits| digits.bytes().all(|byte| byte.is_ascii_digit()))
             && code.as_bytes().get(6) == Some(&b':');
         if is_diagnostic {
             changes.push(code.trim_end().to_owned());
@@ -601,7 +601,7 @@ fn nuget_api_check(
             .and_then(serde_json::Value::as_array)
             .into_iter()
             .flatten();
-        match highest_below(versions.filter_map(|v| v.as_str()), version) {
+        match highest_below(versions.filter_map(|value| value.as_str()), version) {
             Some(previous) => previous,
             None => return Ok(Outcome::FirstRelease),
         }
@@ -936,8 +936,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         assert!(!env.contains("NUGET_API_KEY"), "{env}");
         assert!(conclude("nuget_deploy", ApiCheckMode::Fail, "1.1.0", outcome).is_err());
         let major = run("Demo", "2.0.0");
-        let _success =
-            conclude("nuget_deploy", ApiCheckMode::Fail, "2.0.0", major).expect("expected success");
+        conclude("nuget_deploy", ApiCheckMode::Fail, "2.0.0", major).expect("expected success");
         assert_eq!(run("Missing", "1.0.0"), Outcome::FirstRelease);
     }
 
@@ -979,9 +978,8 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         );
         let identity = nuget_read_identity(&nupkg).expect("identity");
         assert_eq!(identity, ("Dx.Plugin".to_owned(), "1.2.0".to_owned()));
-        let _success =
-            nuget_check_identity(&identity, "dx.plugin", "1.2").expect("expected success");
-        let _success_957 = nuget_check_identity(&identity, "", "").expect("expected success");
+        nuget_check_identity(&identity, "dx.plugin", "1.2").expect("expected success");
+        nuget_check_identity(&identity, "", "").expect("expected success");
         let id_error = nuget_check_identity(&identity, "Other", "").expect_err("id");
         assert!(
             matches!(id_error, NugetError::IdMismatch { .. }),

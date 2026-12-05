@@ -313,7 +313,9 @@ pub(crate) fn crates_build_vendor(
 }
 
 fn env_pairs(env: &[(String, String)]) -> Vec<(&str, &str)> {
-    env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect()
+    env.iter()
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect()
 }
 
 fn cargo_toolchain_env(
@@ -822,7 +824,7 @@ pub(crate) fn crates_main_checked(
     };
     let outdir = run.outdir();
     let mut files = Vec::new();
-    for rloc in crate_rlocs.iter().filter(|s| !s.is_empty()) {
+    for rloc in crate_rlocs.iter().filter(|item| !item.is_empty()) {
         let Some(path) = run.resolve(rloc) else {
             return 1;
         };
@@ -1065,7 +1067,7 @@ mod tests {
         assert_eq!(parsed["files"], want_files);
         let package = parsed["package"].as_str().expect("package");
         assert_eq!(package.len(), 64);
-        assert!(package.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert!(package.bytes().all(|byte| byte.is_ascii_hexdigit()));
         let index = fs::read_to_string(
             house
                 .join("registry")
@@ -1322,7 +1324,7 @@ mod tests {
             "{message}"
         );
         fs::write(&fake, "#!/bin/sh\nexit 0\n").expect("rewrite");
-        let _success = crates_package_check(&fake, &[], &mapped).expect("expected success");
+        crates_package_check(&fake, &[], &mapped).expect("expected success");
     }
 
     #[test]
@@ -1464,12 +1466,12 @@ mod tests {
             fs::read_to_string(&exported).expect("exported manifest"),
             "[package]\nname = \"pkg\"\n"
         );
-        let _success = run("2.0.0", ApiCheckMode::Fail).expect("expected success");
-        let _success_1454 = run("1.2.1", ApiCheckMode::Warn).expect("expected success");
+        run("2.0.0", ApiCheckMode::Fail).expect("expected success");
+        run("1.2.1", ApiCheckMode::Warn).expect("expected success");
         fs::remove_file(&args_log).expect("clear log");
-        let _success_1456 = run("1.2.1", ApiCheckMode::Off).expect("expected success");
+        run("1.2.1", ApiCheckMode::Off).expect("expected success");
         assert!(!args_log.exists(), "off must not run the tool");
-        let _success_1458 = run_in("moved", "2.0.0", ApiCheckMode::Fail).expect("expected success");
+        run_in("moved", "2.0.0", ApiCheckMode::Fail).expect("expected success");
         assert!(
             !args_log.exists(),
             "a crate missing at the tag skips the tool"
@@ -1555,7 +1557,7 @@ mod tests {
         let refused = run("1.2.1").expect_err("patch bump refused");
         assert!(matches!(refused, CratesError::ApiCheck(_)));
         assert!(refused.to_string().contains("1.2.0 -> 1.2.1"), "{refused}");
-        let _success = run("2.0.0").expect("expected success");
+        run("2.0.0").expect("expected success");
     }
 
     #[test]

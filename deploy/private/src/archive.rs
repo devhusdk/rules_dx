@@ -321,7 +321,7 @@ fn archive_entries<T>(
         }
         Ok(())
     })
-    .map_err(|e| io::Error::new(e.kind(), format!("archive listing: {e}")))?;
+    .map_err(|error| io::Error::new(error.kind(), format!("archive listing: {error}")))?;
     Ok(out)
 }
 

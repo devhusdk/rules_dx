@@ -466,7 +466,7 @@ mod tests {
             opam_read_identity(text),
             (Some("demo".to_owned()), Some("1.0.0".to_owned()))
         );
-        let _success = opam_check_identity(text, "demo", "1.0.0").expect("expected success");
+        opam_check_identity(text, "demo", "1.0.0").expect("expected success");
         let name = opam_check_identity(text, "other", "1.0.0").expect_err("name");
         assert!(matches!(name, OpamError::PackageMismatch { .. }));
         assert_eq!(
@@ -485,7 +485,7 @@ mod tests {
     fn identity_fields_are_optional() {
         let text = "opam-version: \"2.0\"\nsynopsis: \"x\"\n";
         assert_eq!(opam_read_identity(text), (None, None));
-        let _success_453 = opam_check_identity(text, "demo", "1.0.0").expect("expected success");
+        opam_check_identity(text, "demo", "1.0.0").expect("expected success");
     }
 
     fn status(status: u16, body: &str) -> OpamError {

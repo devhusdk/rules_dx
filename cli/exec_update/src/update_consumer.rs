@@ -3,6 +3,7 @@ use super::{
     unavailable_message,
 };
 use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
+use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Selection};
 use dx_exec_core::common::{
     Env, check_stdout_write, emit_built, frozen_summary, offline_summary, pre_exec, windows_env,
@@ -24,7 +25,6 @@ use dx_update::backend::StagedRun;
 use dx_update::backend::UvClosure;
 use dx_update::outcome::SetOutcome;
 use dx_update::outcome::SetStatus;
-use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::io;

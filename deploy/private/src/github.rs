@@ -319,7 +319,7 @@ fn diff_section(paths: &[String], previous: Option<&str>, diff: &str) -> String 
         Some(previous) => section.push_str(&format!("Diff since {previous}:\n\n")),
         None => section.push_str("First release: the full content.\n\n"),
     }
-    let longest = diff.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    let longest = diff.split(|ch| ch != '`').map(str::len).max().unwrap_or(0);
     let fence = "`".repeat(longest.max(2) + 1);
     section.push_str(&format!("{fence}diff\n{}", diff.trim_end()));
     section.push_str(&format!("\n{fence}\n"));

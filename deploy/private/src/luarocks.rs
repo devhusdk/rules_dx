@@ -129,7 +129,7 @@ fn rockspec_string<'a>(text: &'a str, key: &str) -> Option<&'a str> {
             return None;
         }
         let value = value.trim().trim_end_matches(',');
-        let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+        let quote = value.chars().next().filter(|ch| matches!(ch, '"' | '\''))?;
         value.strip_prefix(quote)?.strip_suffix(quote)
     })
 }
@@ -421,8 +421,7 @@ mod tests {
         let identity = luarocks_read_identity(&path).expect("identity");
         assert_eq!(identity, ("demo".to_owned(), "1.2.0-1".to_owned()));
         for version in ["", "1.2.0-1", "1.2.0"] {
-            let _success =
-                luarocks_check_identity(&identity, "demo", version).expect("expected success");
+            luarocks_check_identity(&identity, "demo", version).expect("expected success");
         }
         let mismatch = luarocks_check_identity(&identity, "", "1.2.1").expect_err("version");
         assert!(matches!(mismatch, LuarocksError::VersionMismatch { .. }));

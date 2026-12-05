@@ -1,9 +1,9 @@
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_error::DxError;
 use dx_module_bazel::{ModuleError, ModuleFile};
 use dx_process::Runner;
 use dx_update::discover::Candidate;
 use dx_update::patch_fix::{self, Patch};
-use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 

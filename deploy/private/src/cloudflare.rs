@@ -266,14 +266,14 @@ pub(crate) fn pages_identity_error(
     if account_id.len() != 32
         || !account_id
             .chars()
-            .all(|c| matches!(c, '0'..='9' | 'a'..='f'))
+            .all(|ch| matches!(ch, '0'..='9' | 'a'..='f'))
     {
         return Some(format!(
             "invalid account_id '{account_id}': want 32 lowercase hex characters"
         ));
     }
-    let project_ok = pages_name_ok(project, 58, |c| {
-        c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'
+    let project_ok = pages_name_ok(project, 58, |ch| {
+        ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-'
     }) && !project.starts_with('-')
         && !project.ends_with('-');
     if !project_ok {
@@ -282,8 +282,8 @@ pub(crate) fn pages_identity_error(
         ));
     }
     for (what, value) in [("branch", branch), ("production_branch", production_branch)] {
-        let ok = pages_name_ok(value, 100, |c| {
-            c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/')
+        let ok = pages_name_ok(value, 100, |ch| {
+            ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-' | '/')
         }) && !value.starts_with('-')
             && !value.starts_with('/')
             && !value.ends_with('/')
@@ -439,14 +439,14 @@ pub(crate) fn pages_parse_output(
     };
     let text_field = |key: &str| value.get(key).and_then(serde_json::Value::as_str);
     let id = text_field("deployment_id").unwrap_or_default();
-    let id_ok = pages_name_ok(id, 64, |c| c.is_ascii_alphanumeric() || c == '-');
+    let id_ok = pages_name_ok(id, 64, |ch| ch.is_ascii_alphanumeric() || ch == '-');
     if !id_ok {
         return Err(PagesError::BadId);
     }
     let url = text_field("url").unwrap_or_default();
     let url_ok = url.starts_with("https://")
         && url.len() > "https://".len()
-        && url.chars().all(|c| c.is_ascii_graphic());
+        && url.chars().all(|ch| ch.is_ascii_graphic());
     if !url_ok {
         return Err(PagesError::BadUrl);
     }
@@ -480,7 +480,11 @@ fn pages_token_error(token: &str) -> Option<&'static str> {
     if token.is_empty() {
         return Some("CLOUDFLARE_API_TOKEN is not set; publishing nothing");
     }
-    if token.len() > 512 || token.chars().any(|c| c.is_whitespace() || c.is_control()) {
+    if token.len() > 512
+        || token
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
         return Some("CLOUDFLARE_API_TOKEN is malformed; publishing nothing");
     }
     None

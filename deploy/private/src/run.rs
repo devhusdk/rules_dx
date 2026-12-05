@@ -295,7 +295,7 @@ pub(crate) fn exit_text(out: &Captured) -> String {
 pub(crate) fn pages_redact(text: &str, token: &str) -> String {
     let cleaned: String = text
         .chars()
-        .filter(|c| *c == '\n' || !c.is_control())
+        .filter(|ch| *ch == '\n' || !ch.is_control())
         .collect();
     if token.is_empty() {
         cleaned

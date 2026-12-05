@@ -297,12 +297,16 @@ impl OctopusApi<'_> {
                 message: error.to_string(),
             })?;
         let found = if space.is_empty() {
-            spaces.iter().find(|s| s.is_default)
+            spaces.iter().find(|item| item.is_default)
         } else {
             spaces
                 .iter()
-                .find(|s| s.name.eq_ignore_ascii_case(space))
-                .or_else(|| spaces.iter().find(|s| s.id.eq_ignore_ascii_case(space)))
+                .find(|item| item.name.eq_ignore_ascii_case(space))
+                .or_else(|| {
+                    spaces
+                        .iter()
+                        .find(|item| item.id.eq_ignore_ascii_case(space))
+                })
         };
         match found {
             Some(found) => Ok(found.id.clone()),
@@ -512,7 +516,10 @@ fn octopus_live_refusal(version: &str, server: &str) -> Option<String> {
                 .to_owned(),
         ),
         Some(host)
-            if !host.is_empty() && !server.chars().any(|c| c.is_control() || c.is_whitespace()) =>
+            if !host.is_empty()
+                && !server
+                    .chars()
+                    .any(|ch| ch.is_control() || ch.is_whitespace()) =>
         {
             None
         }
@@ -611,7 +618,7 @@ pub(crate) fn octopus_main(spec: &OctopusLaunch<'_>, argv: &[String]) -> i32 {
     let deploy_to: Vec<String> = spec
         .deploy_to
         .iter()
-        .filter(|s| !s.is_empty())
+        .filter(|item| !item.is_empty())
         .cloned()
         .collect();
     let drop_spec = OctopusDrop {

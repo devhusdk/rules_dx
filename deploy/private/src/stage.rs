@@ -324,7 +324,7 @@ pub fn tempfile_stage_dir(prefix: &str) -> io::Result<PathBuf> {
 pub(crate) fn plain_token_refusal(tool: &str, token: &str, forbidden: &[char]) -> Option<String> {
     (token
         .chars()
-        .any(|c| c.is_control() || c.is_whitespace() || forbidden.contains(&c)))
+        .any(|ch| ch.is_control() || ch.is_whitespace() || forbidden.contains(&ch)))
     .then(|| format!("{tool}: the registry token holds characters a config file cannot carry"))
 }
 

@@ -357,7 +357,7 @@ impl FilenameTags {
         if lower.ends_with(".pyd") && on("linux") {
             return Err(wrong_platform());
         }
-        if lower.ends_with(".so") && self.platforms.iter().any(|p| p.starts_with("win")) {
+        if lower.ends_with(".so") && self.platforms.iter().any(|part| part.starts_with("win")) {
             return Err(wrong_platform());
         }
         let wrong_abi = |built: String| PypiError::WrongAbi {
@@ -423,7 +423,7 @@ fn pypi_valid_name(name: &str) -> bool {
         && bytes.last().is_some_and(u8::is_ascii_alphanumeric)
         && bytes
             .iter()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
 }
 
 pub(crate) fn pypi_artifact_identity(base: &str) -> Result<(String, String), PypiError> {

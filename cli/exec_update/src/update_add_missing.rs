@@ -1,4 +1,5 @@
 use super::update_unused::{self, Missing, Via};
+use alloc::collections::BTreeMap;
 use core::slice;
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedTarget, Selection};
 use dx_error::DxError;
@@ -6,7 +7,6 @@ use dx_plan::resolve::QueryRunner;
 use dx_update::backend;
 use dx_update::discover::{Fetch, cargo, npm, pypi, ruby};
 use dx_update::edit::{AddError, AddRequest, ConfiguredKind, UpdateRequest};
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 

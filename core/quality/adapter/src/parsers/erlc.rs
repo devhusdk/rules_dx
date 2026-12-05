@@ -81,7 +81,7 @@ pub fn parse_erlc(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let Ok(text) = std::str::from_utf8(output) else {
+    let Ok(text) = core::str::from_utf8(output) else {
         return read(&DIALECT, output, code, files);
     };
     read(&DIALECT, normalized(text, files).as_bytes(), code, files)
@@ -96,7 +96,7 @@ mod tests {
     #[test]
     fn erlc_reports_unused_variables_and_functions() {
         let text = "src/a.erl:5:9: Warning: variable 'X' is unused\nsrc/a.erl:8:1: Warning: function helper/0 is unused\n";
-        let found = parse_erlc(text.as_bytes(), Some(0_i32), &[FILE]).expect("parsed");
+        let found = parse_erlc(text.as_bytes(), Some(0i32), &[FILE]).expect("parsed");
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].finding.severity, ToolSeverity::Warning);
         assert_eq!(found[0].finding.start.line, 5);
@@ -109,7 +109,7 @@ mod tests {
     fn erlc_reports_errors_without_a_severity_word() {
         let text =
             "src/a.erl:4:10: syntax error before: 'end'\nsrc/a.erl:6:3: function f/0 undefined\n";
-        let found = parse_erlc(text.as_bytes(), Some(1_i32), &[FILE]).expect("parsed");
+        let found = parse_erlc(text.as_bytes(), Some(1i32), &[FILE]).expect("parsed");
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].finding.severity, ToolSeverity::Error);
         assert_eq!(found[0].finding.message, "syntax error before: 'end'");
@@ -119,18 +119,18 @@ mod tests {
     #[test]
     fn erlc_maps_a_bare_file_name_to_the_checked_source() {
         let text = "a.erl:5:9: Warning: variable 'X' is unused\n";
-        let found = parse_erlc(text.as_bytes(), Some(0_i32), &[FILE, "src/b.erl"]).expect("parsed");
+        let found = parse_erlc(text.as_bytes(), Some(0i32), &[FILE, "src/b.erl"]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, FILE);
         let twice =
-            parse_erlc(text.as_bytes(), Some(0_i32), &["x/a.erl", "y/a.erl"]).expect("parsed");
+            parse_erlc(text.as_bytes(), Some(0i32), &["x/a.erl", "y/a.erl"]).expect("parsed");
         assert!(twice.is_empty(), "{twice:?}");
     }
 
     #[test]
     fn erlc_accepts_a_missing_column() {
         let text = "src/a.erl:7: Warning: variable 'Y' is unused\n";
-        let found = parse_erlc(text.as_bytes(), Some(0_i32), &[FILE]).expect("parsed");
+        let found = parse_erlc(text.as_bytes(), Some(0i32), &[FILE]).expect("parsed");
         assert_eq!(found[0].finding.start.line, 7);
         assert_eq!(found[0].finding.start.column, 1);
     }
@@ -138,11 +138,11 @@ mod tests {
     #[test]
     fn erlc_drops_foreign_warnings_and_fails_on_foreign_errors() {
         let warning = "include/b.hrl:1:1: Warning: function g/0 is unused\n";
-        let actual = parse_erlc(warning.as_bytes(), Some(0_i32), &[FILE]).expect("parsed");
+        let actual = parse_erlc(warning.as_bytes(), Some(0i32), &[FILE]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
         let error = "include/b.hrl:1:1: syntax error before: '.'\n";
         assert!(
-            parse_erlc(error.as_bytes(), Some(1_i32), &[FILE])
+            parse_erlc(error.as_bytes(), Some(1i32), &[FILE])
                 .err()
                 .is_some()
         );
@@ -150,15 +150,15 @@ mod tests {
 
     #[test]
     fn erlc_fails_closed() {
-        let actual = parse_erlc(b"", Some(0_i32), &[FILE]).expect("clean");
+        let actual = parse_erlc(b"", Some(0i32), &[FILE]).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
-        assert!(parse_erlc(b"", Some(1_i32), &[FILE]).err().is_some());
+        assert!(parse_erlc(b"", Some(1i32), &[FILE]).err().is_some());
         assert!(parse_erlc(b"", None, &[FILE]).err().is_some());
         assert!(
-            parse_erlc(b"compile failed\n", Some(1_i32), &[FILE])
+            parse_erlc(b"compile failed\n", Some(1i32), &[FILE])
                 .err()
                 .is_some()
         );
-        assert!(parse_erlc(&[0xff], Some(1_i32), &[FILE]).err().is_some());
+        assert!(parse_erlc(&[0xff], Some(1i32), &[FILE]).err().is_some());
     }
 }

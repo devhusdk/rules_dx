@@ -83,9 +83,9 @@ pub fn parse_docstrfmt(
         ));
     }
     let want = if dirty.is_empty() {
-        Some(0_i32)
+        Some(0i32)
     } else {
-        Some(1_i32)
+        Some(1i32)
     };
     if code != want {
         return Err(ParseError::shape(
@@ -117,13 +117,13 @@ mod tests {
 
     #[test]
     fn clean_run_has_no_findings() {
-        let actual = parse_docstrfmt(b"", CLEAN.as_bytes(), Some(0_i32), &FILES).expect("ok");
+        let actual = parse_docstrfmt(b"", CLEAN.as_bytes(), Some(0i32), &FILES).expect("ok");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn names_each_unformatted_file() {
-        let findings = parse_docstrfmt(b"", DIRTY.as_bytes(), Some(1_i32), &FILES).expect("ok");
+        let findings = parse_docstrfmt(b"", DIRTY.as_bytes(), Some(1i32), &FILES).expect("ok");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "/w/a.rst");
         assert_eq!(findings[1].file, "/w/sp ace/c.rst");
@@ -132,17 +132,17 @@ mod tests {
     #[test]
     fn anything_else_is_an_error() {
         assert!(
-            parse_docstrfmt(b"", b"", Some(0_i32), &FILES)
+            parse_docstrfmt(b"", b"", Some(0i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_docstrfmt(b"", b"", Some(1_i32), &FILES)
+            parse_docstrfmt(b"", b"", Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_docstrfmt(b"", CLEAN.as_bytes(), Some(1_i32), &FILES)
+            parse_docstrfmt(b"", CLEAN.as_bytes(), Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
@@ -152,48 +152,48 @@ mod tests {
                 .is_some()
         );
         assert!(
-            parse_docstrfmt(b"", DIRTY.as_bytes(), Some(0_i32), &FILES)
+            parse_docstrfmt(b"", DIRTY.as_bytes(), Some(0i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_docstrfmt(CLEAN.as_bytes(), b"", Some(0_i32), &FILES[..2])
+            parse_docstrfmt(CLEAN.as_bytes(), b"", Some(0i32), &FILES[..2])
                 .err()
                 .is_some()
         );
         let none = "0 files was checked.\nDone! \u{1f389}\n";
         assert!(
-            parse_docstrfmt(b"", none.as_bytes(), Some(0_i32), &FILES)
+            parse_docstrfmt(b"", none.as_bytes(), Some(0i32), &FILES)
                 .err()
                 .is_some()
         );
         let unknown = "File '/w/other.rst' could be reformatted.\n1 out of 3 files could be reformatted.\nDone! \u{1f389}\n";
         assert!(
-            parse_docstrfmt(b"", unknown.as_bytes(), Some(1_i32), &FILES)
+            parse_docstrfmt(b"", unknown.as_bytes(), Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
         let failed = "Error: Invalid value for '-p'\n";
         assert!(
-            parse_docstrfmt(b"", failed.as_bytes(), Some(2_i32), &FILES)
+            parse_docstrfmt(b"", failed.as_bytes(), Some(2i32), &FILES)
                 .err()
                 .is_some()
         );
         let crashed =
             "SyntaxError: invalid syntax:\n3 files was checked.\nDone, but 1 error occurred\n";
         assert!(
-            parse_docstrfmt(b"", crashed.as_bytes(), Some(1_i32), &FILES)
+            parse_docstrfmt(b"", crashed.as_bytes(), Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
         let miscount = "File '/w/a.rst' could be reformatted.\n2 out of 3 files could be reformatted.\nDone! \u{1f389}\n";
         assert!(
-            parse_docstrfmt(b"", miscount.as_bytes(), Some(1_i32), &FILES)
+            parse_docstrfmt(b"", miscount.as_bytes(), Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_docstrfmt(&[0xff], b"", Some(0_i32), &FILES)
+            parse_docstrfmt(&[0xff], b"", Some(0i32), &FILES)
                 .err()
                 .is_some()
         );

@@ -311,9 +311,9 @@ impl<'a> Notebook<'a> {
         }
         let python = probe.language(root);
         Ok(Self {
-            text,
             cells,
             python,
+            text,
         })
     }
 
@@ -461,7 +461,7 @@ impl<'a> Notebook<'a> {
                 lines += 1;
             }
         }
-        Some(PythonScript { source, cells })
+        Some(PythonScript { cells, source })
     }
 
     /// Locate.
@@ -809,7 +809,7 @@ mod tests {
 
     #[test]
     fn escapes_and_non_ascii_count_as_scalars() {
-        let text = nb(&code("[\"s = \\\"é\\\" + \\u00e9 + x\"]"), "{}");
+        let text = nb(&code("[\"s = \\\"\u{e9}\\\" + \\u00e9 + x\"]"), "{}");
         let (line, col) = locate(&text, 1, 1, 15).unwrap();
         let raw = text.lines().nth(idx(line) - 1).unwrap();
         let tail: String = raw.chars().skip(idx(col) - 1).collect();

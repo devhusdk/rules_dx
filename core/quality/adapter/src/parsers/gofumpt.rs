@@ -26,40 +26,40 @@ mod tests {
     fn gofumpt_reports_diff_files_on_exit_one() {
         let findings = parse_gofumpt(
             DIRTY.as_bytes(),
-            Some(1_i32),
+            Some(1i32),
             &["go/tests/fixtures/gofumpt/Sample.go"],
         )
         .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "go/tests/fixtures/gofumpt/Sample.go");
         assert_eq!(findings[0].finding.message, "file is not formatted");
-        let clean = parse_gofumpt(b"", Some(0_i32), &["go/tests/fixtures/gofumpt/Sample.go"])
+        let clean = parse_gofumpt(b"", Some(0i32), &["go/tests/fixtures/gofumpt/Sample.go"])
             .expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
         assert!(
             parse_gofumpt(
                 DIRTY.as_bytes(),
-                Some(0_i32),
+                Some(0i32),
                 &["go/tests/fixtures/gofumpt/Sample.go"]
             )
             .err()
             .is_some()
         );
         assert!(
-            parse_gofumpt(DIRTY.as_bytes(), Some(1_i32), &["other.go"])
+            parse_gofumpt(DIRTY.as_bytes(), Some(1i32), &["other.go"])
                 .err()
                 .is_some()
         );
-        assert!(parse_gofumpt(&[0xff], Some(1_i32), &["x"]).err().is_some());
+        assert!(parse_gofumpt(&[0xff], Some(1i32), &["x"]).err().is_some());
     }
 
     #[test]
     fn gofumpt_syntax_error_is_never_clean() {
         let files = ["go/tests/fixtures/gofumpt/Sample.go"];
-        assert!(parse_gofumpt(b"", Some(2_i32), &files).err().is_some());
-        assert!(parse_gofumpt(b"", Some(1_i32), &files).err().is_some());
+        assert!(parse_gofumpt(b"", Some(2i32), &files).err().is_some());
+        assert!(parse_gofumpt(b"", Some(1i32), &files).err().is_some());
         assert!(
-            parse_gofumpt(DIRTY.as_bytes(), Some(2_i32), &files)
+            parse_gofumpt(DIRTY.as_bytes(), Some(2i32), &files)
                 .err()
                 .is_some()
         );

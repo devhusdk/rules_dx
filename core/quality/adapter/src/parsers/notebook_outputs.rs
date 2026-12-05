@@ -30,13 +30,13 @@ pub fn parse_notebook_outputs(
     const TOOL: &str = "notebook_outputs";
     const RULES: &[&str] = &["cell-outputs", "execution-count"];
     check_output_size(TOOL, stdout)?;
-    if !matches!(code, Some(0_i32 | 1_i32)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: format!("exit {}: expected 0 or 1", code_name(code)),
         });
     }
-    let text = std::str::from_utf8(stdout).map_err(|err| ParseError::Json {
+    let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Json {
         tool: TOOL,
         detail: err.to_string(),
     })?;
@@ -79,13 +79,13 @@ pub fn parse_notebook_outputs(
             },
         });
     }
-    if code == Some(0_i32) && !findings.is_empty() {
+    if code == Some(0i32) && !findings.is_empty() {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: "findings on exit 0".to_owned(),
         });
     }
-    if code == Some(1_i32) && findings.is_empty() {
+    if code == Some(1i32) && findings.is_empty() {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: "exit 1 with no findings".to_owned(),
@@ -103,13 +103,13 @@ mod tests {
 
     #[test]
     fn clean_exit_zero_has_no_findings() {
-        let actual = parse_notebook_outputs(b"", Some(0_i32), &["/w/a.ipynb"]).unwrap();
+        let actual = parse_notebook_outputs(b"", Some(0i32), &["/w/a.ipynb"]).unwrap();
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn dirty_exit_one_parses_findings() {
-        let found = parse_notebook_outputs(DIRTY.as_bytes(), Some(1_i32), &["/w/a.ipynb"]).unwrap();
+        let found = parse_notebook_outputs(DIRTY.as_bytes(), Some(1i32), &["/w/a.ipynb"]).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "/w/a.ipynb");
         assert_eq!(found[0].finding.rule_id, "cell-outputs");
@@ -121,34 +121,34 @@ mod tests {
     fn fails_closed() {
         let files = ["/w/a.ipynb"];
         assert!(
-            parse_notebook_outputs(DIRTY.as_bytes(), Some(0_i32), &files)
+            parse_notebook_outputs(DIRTY.as_bytes(), Some(0i32), &files)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_notebook_outputs(b"", Some(1_i32), &files)
+            parse_notebook_outputs(b"", Some(1i32), &files)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_notebook_outputs(b"not json\n", Some(1_i32), &files)
+            parse_notebook_outputs(b"not json\n", Some(1i32), &files)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_notebook_outputs(DIRTY.as_bytes(), Some(2_i32), &files)
+            parse_notebook_outputs(DIRTY.as_bytes(), Some(2i32), &files)
                 .err()
                 .is_some()
         );
         assert!(parse_notebook_outputs(b"", None, &files).err().is_some());
         assert!(
-            parse_notebook_outputs(DIRTY.as_bytes(), Some(1_i32), &["/w/b.ipynb"])
+            parse_notebook_outputs(DIRTY.as_bytes(), Some(1i32), &["/w/b.ipynb"])
                 .err()
                 .is_some()
         );
         let bad = DIRTY.replace("cell-outputs", "other");
         assert!(
-            parse_notebook_outputs(bad.as_bytes(), Some(1_i32), &files)
+            parse_notebook_outputs(bad.as_bytes(), Some(1i32), &files)
                 .err()
                 .is_some()
         );

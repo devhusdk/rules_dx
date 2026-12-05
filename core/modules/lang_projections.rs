@@ -1,17 +1,17 @@
 //! Renders the checked-in projections of every lang.json.
 //!
-//! Usage: lang_projections <kind>=<path>... -- <lang.json>...
+//! Usage: `lang_projections` <kind>=<path>... -- <lang.json>...
 
-use std::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use core::iter;
 use serde_json::{Map, Value};
 use std::env;
 use std::fs;
-use std::iter;
 
 const NON_LANGUAGE: [&str; 1] = ["appimage"];
 
@@ -635,7 +635,7 @@ fn rules_dx_label(bzl: &str) -> String {
     format!("@rules_dx//{bzl}")
 }
 
-/// Every (family id, bzl) a lang.json or core_aspects row puts under quality, with the
+/// Every (family id, bzl) a lang.json or `core_aspects` row puts under quality, with the
 /// capabilities of its shard aspects. Several rows of one bzl add up to that bzl's capabilities.
 fn quality_rows(
     manifests: &BTreeMap<String, Value>,
@@ -1415,8 +1415,16 @@ fn platforms_rs(table: &Value) -> Result<String, String> {
     let table = platform_table(table)?;
     Ok(format!(
         "{}{}",
-        rust_names("HOST_PLATFORMS", "Platforms that can host the toolchain.", &table.host)?,
-        rust_names("SUPPORTED_PLATFORMS", "Platforms the rules support.", &table.supported)?
+        rust_names(
+            "HOST_PLATFORMS",
+            "Platforms that can host the toolchain.",
+            &table.host
+        )?,
+        rust_names(
+            "SUPPORTED_PLATFORMS",
+            "Platforms the rules support.",
+            &table.supported
+        )?
     ))
 }
 

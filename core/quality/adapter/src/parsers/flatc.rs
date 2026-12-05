@@ -118,9 +118,9 @@ pub fn parse_flatc(
     check_output_size(TOOL, stdout)?;
     check_output_size(TOOL, stderr)?;
     let out =
-        std::str::from_utf8(stdout).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
+        core::str::from_utf8(stdout).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
     let err =
-        std::str::from_utf8(stderr).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
+        core::str::from_utf8(stderr).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
     let mut findings = Vec::new();
     let mut errors = 0usize;
     let mut own_errors = 0usize;
@@ -142,7 +142,7 @@ pub fn parse_flatc(
             ));
         }
         if found.severity == ToolSeverity::Error {
-            errors += 1_usize;
+            errors += 1usize;
         }
         let Some(file) = files.iter().find(|file| **file == found.path) else {
             continue;
@@ -174,19 +174,19 @@ pub fn parse_flatc(
         });
     }
     match code {
-        Some(0_i32) if errors > 0_usize => {
+        Some(0i32) if errors > 0usize => {
             return Err(ParseError::shape(
                 TOOL,
                 format!("{errors} error(s) with exit 0"),
             ));
         }
-        Some(1_i32) if own_errors == 0 => {
+        Some(1i32) if own_errors == 0 => {
             return Err(ParseError::shape(
                 TOOL,
                 "exit 1 with no error finding in the checked files".to_owned(),
             ));
         }
-        Some(0_i32 | 1_i32) => {}
+        Some(0i32 | 1i32) => {}
         other => {
             return Err(ParseError::shape(
                 TOOL,
@@ -194,7 +194,7 @@ pub fn parse_flatc(
             ));
         }
     }
-    let dependencies = if code == Some(0_i32) {
+    let dependencies = if code == Some(0i32) {
         dependencies(out)?
     } else {
         Vec::new()
@@ -214,7 +214,7 @@ mod tests {
     #[test]
     fn clean_run_lists_dependencies_with_continuations_joined() {
         let out = b"/s/out/a_generated.h: \\\n /s/b.fbs \\\n /s/a.fbs\n";
-        let report = parse_flatc(out, b"", Some(0_i32), &[FILE]).expect("clean");
+        let report = parse_flatc(out, b"", Some(0i32), &[FILE]).expect("clean");
         assert!(report.findings.is_empty(), "{:?}", report.findings);
         assert_eq!(report.dependencies, ["/s/b.fbs", "/s/a.fbs"]);
     }
@@ -222,7 +222,7 @@ mod tests {
     #[test]
     fn error_is_a_finding() {
         let err = b"\nerror:\n  /s/a.fbs:1: 19: error: type referenced but not defined: Nope\n\n";
-        let report = parse_flatc(b"", err, Some(1_i32), &[FILE]).expect("findings");
+        let report = parse_flatc(b"", err, Some(1i32), &[FILE]).expect("findings");
         assert_eq!(report.findings.len(), 1);
         let finding = &report.findings[0];
         assert_eq!(finding.file, FILE);
@@ -241,7 +241,7 @@ mod tests {
     fn warning_with_exit_zero_is_a_finding() {
         let out = b"/s/o/a_generated.h: \\\n /s/a.fbs\n";
         let err = b"\nwarning:\n  /s/a.fbs:2: 5: warning: field names should be lowercase\n\n";
-        let report = parse_flatc(out, err, Some(0_i32), &[FILE]).expect("warning");
+        let report = parse_flatc(out, err, Some(0i32), &[FILE]).expect("warning");
         assert_eq!(report.findings.len(), 1);
         assert_eq!(report.findings[0].finding.severity, ToolSeverity::Warning);
         assert_eq!(report.dependencies, ["/s/a.fbs"]);
@@ -250,7 +250,7 @@ mod tests {
     #[test]
     fn windows_style_location_is_read() {
         let err = b"\nerror:\n  C:\\s\\a.fbs(3, 7): error: expecting: ;\n";
-        let report = parse_flatc(b"", err, Some(1_i32), &["C:\\s\\a.fbs"]).expect("windows");
+        let report = parse_flatc(b"", err, Some(1i32), &["C:\\s\\a.fbs"]).expect("windows");
         assert_eq!(
             report.findings[0].finding.start,
             TextPosition { line: 3, column: 7 }
@@ -260,7 +260,7 @@ mod tests {
     #[test]
     fn empty_file_error_has_column_one() {
         let err = b"error:\n  /s/a.fbs:1: 0: error: input file is empty\n";
-        let report = parse_flatc(b"", err, Some(1_i32), &[FILE]).expect("empty");
+        let report = parse_flatc(b"", err, Some(1i32), &[FILE]).expect("empty");
         assert_eq!(report.findings[0].finding.start.column, 1);
     }
 
@@ -268,22 +268,22 @@ mod tests {
     fn unreadable_output_is_never_clean() {
         let missing = b"\nerror:\n  unable to load file: nofile.fbs\n\n";
         assert!(
-            parse_flatc(b"", missing, Some(1_i32), &[FILE])
+            parse_flatc(b"", missing, Some(1i32), &[FILE])
                 .err()
                 .is_some()
         );
-        assert!(parse_flatc(b"", b"", Some(1_i32), &[FILE]).err().is_some());
+        assert!(parse_flatc(b"", b"", Some(1i32), &[FILE]).err().is_some());
         assert!(parse_flatc(b"", b"", None, &[FILE]).err().is_some());
-        assert!(parse_flatc(b"", b"", Some(2_i32), &[FILE]).err().is_some());
+        assert!(parse_flatc(b"", b"", Some(2i32), &[FILE]).err().is_some());
         assert!(
-            parse_flatc(b"", b"garbage\n", Some(0_i32), &[FILE])
+            parse_flatc(b"", b"garbage\n", Some(0i32), &[FILE])
                 .err()
                 .is_some()
         );
         let err = b"  /s/a.fbs:1: 2: error: m\n";
-        assert!(parse_flatc(b"", err, Some(0_i32), &[FILE]).err().is_some());
+        assert!(parse_flatc(b"", err, Some(0i32), &[FILE]).err().is_some());
         assert!(
-            parse_flatc(b"a: \\\n b.fbs\n", b"", Some(0_i32), &[FILE])
+            parse_flatc(b"a: \\\n b.fbs\n", b"", Some(0i32), &[FILE])
                 .err()
                 .is_some()
         );
@@ -293,7 +293,7 @@ mod tests {
     fn dependency_warning_does_not_fail_the_dependent() {
         let out = b"/s/o/a_generated.h: \\\n /s/dep.fbs \\\n /s/a.fbs\n";
         let err = b"warning:\n  /s/dep.fbs:2: 5: warning: field names should be lowercase\n";
-        let report = parse_flatc(out, err, Some(0_i32), &[FILE]).expect("clean");
+        let report = parse_flatc(out, err, Some(0i32), &[FILE]).expect("clean");
         assert!(report.findings.is_empty(), "{:?}", report.findings);
         assert_eq!(report.dependencies, ["/s/dep.fbs", "/s/a.fbs"]);
     }
@@ -301,6 +301,6 @@ mod tests {
     #[test]
     fn error_only_in_an_unchecked_file_is_never_clean() {
         let err = b"error:\n  /s/other.fbs:1: 2: error: m\n";
-        assert!(parse_flatc(b"", err, Some(1_i32), &[FILE]).err().is_some());
+        assert!(parse_flatc(b"", err, Some(1i32), &[FILE]).err().is_some());
     }
 }

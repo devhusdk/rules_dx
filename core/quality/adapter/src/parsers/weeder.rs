@@ -31,7 +31,7 @@ pub fn parse_weeder(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let text = as_text(TOOL, stdout)?;
-    if !matches!(code, Some(0_i32 | WEEDS_EXIT)) {
+    if !matches!(code, Some(0i32 | WEEDS_EXIT)) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -69,7 +69,7 @@ pub fn parse_weeder(
             },
         });
     }
-    if findings.is_empty() != (code == Some(0_i32)) {
+    if findings.is_empty() != (code == Some(0i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {} with {} weeds", code_name(code), findings.len()),

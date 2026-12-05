@@ -35,7 +35,7 @@ fn relocate(locations: Option<&mut Vec<Location>>, files: &[&str]) {
         if let Some(physical) = location.physical_location.as_mut()
             && physical.region.is_none()
         {
-            physical.region = Some(Region::builder().start_line(1_i64).build());
+            physical.region = Some(Region::builder().start_line(1i64).build());
         }
         let Some(artifact) = location
             .physical_location
@@ -112,7 +112,7 @@ pub fn parse_spotbugs(
             results.retain(|result| !in_generated_source(result, files));
             // The nonzero exit came from the findings just dropped.
             if before > 0 && results.is_empty() {
-                code = Some(0_i32);
+                code = Some(0i32);
             }
         }
     }
@@ -127,20 +127,20 @@ mod tests {
     #[test]
     fn spotbugs_reports_sarif_ranges() {
         let findings =
-            parse_spotbugs(SARIF.as_bytes(), Some(1_i32), &["/s/Dirty.java"]).expect("parsed");
+            parse_spotbugs(SARIF.as_bytes(), Some(1i32), &["/s/Dirty.java"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "NP_NULL_ON_SOME_PATH");
         let clean =
             r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[]}]}"#;
         let clean =
-            parse_spotbugs(clean.as_bytes(), Some(0_i32), &["/s/Dirty.java"]).expect("clean");
+            parse_spotbugs(clean.as_bytes(), Some(0i32), &["/s/Dirty.java"]).expect("clean");
         assert!(clean.is_empty(), "{clean:?}");
         let missing = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[],"invocations":[{"executionSuccessful":false,"toolConfigurationNotifications":[{"level":"error","message":{"text":"Classes needed for analysis were missing: [example.Dependency]"}}]}]}]}"#;
-        let err = parse_spotbugs(missing.as_bytes(), Some(0_i32), &["/s/Dirty.java"])
+        let err = parse_spotbugs(missing.as_bytes(), Some(0i32), &["/s/Dirty.java"])
             .expect_err("incomplete");
         assert!(err.to_string().contains("example.Dependency"), "{err}");
         assert!(
-            parse_spotbugs(b"not json", Some(1_i32), &["/s/Dirty.java"])
+            parse_spotbugs(b"not json", Some(1i32), &["/s/Dirty.java"])
                 .err()
                 .is_some()
         );
@@ -150,7 +150,7 @@ mod tests {
     fn a_class_level_finding_without_a_region_lands_on_the_first_line() {
         let classwide = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[{"ruleId":"SE_NO_SERIALVERSIONID","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/s/Dirty.java"}}}]}]}]}"#;
         let findings =
-            parse_spotbugs(classwide.as_bytes(), Some(1_i32), &["/s/Dirty.java"]).expect("parsed");
+            parse_spotbugs(classwide.as_bytes(), Some(1i32), &["/s/Dirty.java"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.start.line, 1);
     }
@@ -167,9 +167,8 @@ mod tests {
             "bench/jmh_generated/Sum_jmhType_B1.java",
             "bazel-out/k8/bin/G.java",
         ] {
-            let findings =
-                parse_spotbugs(sarif_at(uri).as_bytes(), Some(1_i32), &["/s/Dirty.java"])
-                    .expect("parsed");
+            let findings = parse_spotbugs(sarif_at(uri).as_bytes(), Some(1i32), &["/s/Dirty.java"])
+                .expect("parsed");
             assert!(findings.is_empty(), "{uri}: {findings:?}");
         }
     }
@@ -178,41 +177,50 @@ mod tests {
     fn a_finding_in_any_other_unmatched_file_is_still_unknown() {
         let err = parse_spotbugs(
             sarif_at("bench/Other.java").as_bytes(),
-            Some(1_i32),
+            Some(1i32),
             &["/s/Dirty.java"],
         )
         .expect_err("unknown file");
-        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
+        assert!(
+            matches!(err, ParseError::UnknownFile { tool: _, path: _ }),
+            "{err}"
+        );
         // A look-alike name is not a generated-output component.
         let err = parse_spotbugs(
             sarif_at("externals/Other.java").as_bytes(),
-            Some(1_i32),
+            Some(1i32),
             &["/s/Dirty.java"],
         )
         .expect_err("unknown file");
-        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
+        assert!(
+            matches!(err, ParseError::UnknownFile { tool: _, path: _ }),
+            "{err}"
+        );
     }
 
     const PACKAGED: &str = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"dx/a/Dirty.java"},"region":{"startLine":5}}}]}]}]}"#;
 
     #[test]
     fn a_package_relative_uri_resolves_to_the_checked_file_outside_the_package_dir() {
-        let findings = parse_spotbugs(PACKAGED.as_bytes(), Some(1_i32), &["/s/tests/Dirty.java"])
+        let findings = parse_spotbugs(PACKAGED.as_bytes(), Some(1i32), &["/s/tests/Dirty.java"])
             .expect("parsed");
         assert_eq!(findings[0].file, "/s/tests/Dirty.java");
         let packaged = parse_spotbugs(
             PACKAGED.as_bytes(),
-            Some(1_i32),
+            Some(1i32),
             &["/s/tests/Dirty.java", "/s/src/dx/a/Dirty.java"],
         )
         .expect("packaged");
         assert_eq!(packaged[0].file, "/s/src/dx/a/Dirty.java");
         let err = parse_spotbugs(
             PACKAGED.as_bytes(),
-            Some(1_i32),
+            Some(1i32),
             &["/s/one/Dirty.java", "/s/two/Dirty.java"],
         )
         .expect_err("ambiguous");
-        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
+        assert!(
+            matches!(err, ParseError::UnknownFile { tool: _, path: _ }),
+            "{err}"
+        );
     }
 }

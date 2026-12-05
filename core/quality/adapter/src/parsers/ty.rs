@@ -107,7 +107,7 @@ mod tests {
             "/s/dirty.py:1:10: error[invalid-assignment] Object of type `Literal[\"hello\"]` is not assignable to `int`\n",
             "Found 1 diagnostic\n",
         );
-        let findings = parse_ty(stdout.as_bytes(), Some(1_i32), &["/s/dirty.py"]).expect("parsed");
+        let findings = parse_ty(stdout.as_bytes(), Some(1i32), &["/s/dirty.py"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "/s/dirty.py");
         assert_eq!(findings[0].finding.tool_id, "ty");
@@ -126,20 +126,20 @@ mod tests {
         let actual = &findings[0].finding.suggestions;
         assert!(actual.is_empty(), "{actual:?}");
         let actual =
-            parse_ty(b"All checks passed!\n", Some(0_i32), &["/s/dirty.py"]).expect("parsed");
+            parse_ty(b"All checks passed!\n", Some(0i32), &["/s/dirty.py"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
         assert!(
-            parse_ty(b"All checks passed!\n", Some(1_i32), &["/s/dirty.py"])
+            parse_ty(b"All checks passed!\n", Some(1i32), &["/s/dirty.py"])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_ty(b"garbage\n", Some(1_i32), &["/s/dirty.py"])
+            parse_ty(b"garbage\n", Some(1i32), &["/s/dirty.py"])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_ty(stdout.as_bytes(), Some(1_i32), &["/s/other.py"])
+            parse_ty(stdout.as_bytes(), Some(1i32), &["/s/other.py"])
                 .err()
                 .is_some()
         );
@@ -153,7 +153,7 @@ mod tests {
         );
         let findings = parse_ty(
             stdout.as_bytes(),
-            Some(1_i32),
+            Some(1i32),
             &["core/quality/testdata/real_dirty.py"],
         )
         .expect("parsed");
@@ -175,16 +175,16 @@ mod tests {
     #[test]
     fn ty_grammar_mismatches_are_fail_closed() {
         assert!(
-            parse_ty(b"/s/a.py:1:1: info[rule] msg\n", Some(1_i32), &["/s/a.py"])
+            parse_ty(b"/s/a.py:1:1: info[rule] msg\n", Some(1i32), &["/s/a.py"])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_ty(b"/s/a.py:0:1: error[rule] msg\n", Some(1_i32), &["/s/a.py"])
+            parse_ty(b"/s/a.py:0:1: error[rule] msg\n", Some(1i32), &["/s/a.py"])
                 .err()
                 .is_some()
         );
-        assert!(parse_ty(&[0xff], Some(1_i32), &["/s/a.py"]).err().is_some());
+        assert!(parse_ty(&[0xff], Some(1i32), &["/s/a.py"]).err().is_some());
     }
 
     #[test]
@@ -192,7 +192,7 @@ mod tests {
         let file = "C:\\tmp\\a.py";
         let findings = parse_ty(
             "C:\\tmp\\a.py:3:1: error[invalid-assignment] bad\n".as_bytes(),
-            Some(1_i32),
+            Some(1i32),
             &[file],
         )
         .expect("parsed");

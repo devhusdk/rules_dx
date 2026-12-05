@@ -511,16 +511,19 @@ fn fix_route(tool_id: &str, tool: &RealTool, capability: &str) -> Result<Route, 
 impl Route {
     fn placeholder_extensions(self) -> &'static [&'static str] {
         match self {
-            Route::Spec { placeholders, .. } => placeholders,
-            Route::Rustfmt => &["rs"],
-            Route::Keep
-            | Route::Scalafix
-            | Route::AnsibleLint
-            | Route::Sqlfluff
-            | Route::SwiftFormat
-            | Route::Perltidy
-            | Route::MixFormat
-            | Route::Rewrite(_) => &[],
+            Self::Spec {
+                placeholders,
+                format: _,
+            } => placeholders,
+            Self::Rustfmt => &["rs"],
+            Self::Keep
+            | Self::Scalafix
+            | Self::AnsibleLint
+            | Self::Sqlfluff
+            | Self::SwiftFormat
+            | Self::Perltidy
+            | Self::MixFormat
+            | Self::Rewrite(_) => &[],
         }
     }
 }
@@ -539,7 +542,7 @@ impl SessionScratch {
         targets: &[String],
     ) -> Result<(), RunnerError> {
         let mut mirrors = Vec::with_capacity(self.live.len() + targets.len());
-        for path in std::mem::take(&mut self.live) {
+        for path in core::mem::take(&mut self.live) {
             if targets.contains(&path) {
                 continue;
             }
@@ -620,7 +623,7 @@ fn run_batches(
             Outcome::Failed(err) if batch.len() == 1 => return Err(err),
             Outcome::Kept | Outcome::Failed(_) => {
                 for (path, file) in batch_targets.iter().zip(&batch) {
-                    session.stage(current, std::slice::from_ref(path))?;
+                    session.stage(current, core::slice::from_ref(path))?;
                     let alone = [*file];
                     let text = match backend.spawn_fix(
                         route,
@@ -795,7 +798,7 @@ impl<'a> FixSession<'a> {
 
 impl RealBackend {
     #[cfg(test)]
-    pub fn apply_fix(
+    pub(crate) fn apply_fix(
         &self,
         tool_id: &str,
         path: &str,
@@ -806,7 +809,7 @@ impl RealBackend {
     }
 
     #[cfg(test)]
-    pub fn apply_fix_in_context(
+    pub(crate) fn apply_fix_in_context(
         &self,
         tool_id: &str,
         path: &str,
@@ -916,7 +919,10 @@ impl RealBackend {
     ) -> Result<Invocation, RunnerError> {
         match route {
             Route::Keep => Err(execution(tool_id, format!("{tool_id} has no fixer"))),
-            Route::Spec { format, .. } => {
+            Route::Spec {
+                format,
+                placeholders: _,
+            } => {
                 let Some(spec) = fix_spec(tool_id, format) else {
                     return Err(execution(
                         tool_id,
@@ -1024,7 +1030,10 @@ impl RealBackend {
         let out = self.run(tool_id, tool, &invocation, scratch)?;
         Ok(match route {
             Route::Keep | Route::Sqlfluff => Outcome::Kept,
-            Route::Spec { format, .. } => {
+            Route::Spec {
+                format,
+                placeholders: _,
+            } => {
                 let crash = fix_spec(tool_id, format)
                     .and_then(|spec| spec.crash_stderr)
                     .and_then(|find| find(&out.stderr));

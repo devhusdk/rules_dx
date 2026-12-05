@@ -105,13 +105,16 @@ mod tests {
     #[test]
     fn latexindent_fatal_is_an_incomplete_run_at_any_exit() {
         let fatal = "FATAL: I couldn't find a.tex, are you sure it exists?\n  Exiting\n";
-        for code in [0_i32, 1_i32, 3_i32] {
+        for code in [0i32, 1i32, 3i32] {
             let error = parse(fatal, "", code).expect_err("fatal");
-            assert!(matches!(error, ParseError::Incomplete { .. }), "{error}");
+            assert!(
+                matches!(error, ParseError::Incomplete { tool: _, detail: _ }),
+                "{error}"
+            );
         }
         assert!(matches!(
             parse("", fatal, 3).expect_err("fatal"),
-            ParseError::Incomplete { .. }
+            ParseError::Incomplete { tool: _, detail: _ }
         ));
     }
 
@@ -126,13 +129,9 @@ mod tests {
 
     #[test]
     fn latexindent_checks_exactly_one_file() {
+        assert!(parse_latexindent(b"", b"", Some(0i32), &[]).err().is_some());
         assert!(
-            parse_latexindent(b"", b"", Some(0_i32), &[])
-                .err()
-                .is_some()
-        );
-        assert!(
-            parse_latexindent(b"", b"", Some(0_i32), &["a.tex", "b.tex"])
+            parse_latexindent(b"", b"", Some(0i32), &["a.tex", "b.tex"])
                 .err()
                 .is_some()
         );

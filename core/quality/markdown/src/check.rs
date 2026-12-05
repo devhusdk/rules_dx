@@ -5,16 +5,16 @@ use clap::error::ErrorKind;
 use serde::Serialize;
 
 use super::frontmatter::{check_headings, code_regions, headings, line_starts};
-use std::iter;
+use core::iter;
 
-/// FindingKind.
+/// `FindingKind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FindingKind {
-    /// HeadingHierarchy.
+    /// `HeadingHierarchy`.
     HeadingHierarchy,
-    /// MissingCodeFenceLanguage.
+    /// `MissingCodeFenceLanguage`.
     MissingCodeFenceLanguage,
-    /// UnclosedCodeFence.
+    /// `UnclosedCodeFence`.
     UnclosedCodeFence,
 }
 
@@ -29,14 +29,14 @@ pub struct Finding {
     pub message: String,
 }
 
-/// CheckOutcome.
+/// `CheckOutcome`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CheckOutcome {
     /// Findings.
     pub findings: Vec<Finding>,
 }
 
-/// MarkdownError.
+/// `MarkdownError`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum MarkdownError {
     /// Io.

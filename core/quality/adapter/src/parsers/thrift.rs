@@ -100,7 +100,7 @@ fn scan_stdout(out: &str, files: &[&str], first: &str, scan: &mut Scan) -> Resul
             continue;
         }
         if undefined_type(trimmed) {
-            scan.errors += 1_usize;
+            scan.errors += 1usize;
             scan.own_errors += 1;
             scan.findings
                 .push(finding(first, ToolSeverity::Error, 1, trimmed));
@@ -150,7 +150,7 @@ fn flush_pending(
             format!("error without a message at {}:{}", at.path, at.line),
         ));
     }
-    scan.errors += 1_usize;
+    scan.errors += 1usize;
     if let Some(file) = files.iter().find(|file| same_drive_path(file, at.path)) {
         scan.own_errors += 1;
         scan.findings
@@ -212,16 +212,16 @@ pub fn parse_thrift(
 ) -> Result<ThriftReport, ParseError> {
     check_output_size(TOOL, stdout)?;
     check_output_size(TOOL, stderr)?;
-    if !matches!(code, Some(0_i32 | 1_i32)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("unexpected exit {}", code_name(code)),
         ));
     }
     let out =
-        std::str::from_utf8(stdout).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
+        core::str::from_utf8(stdout).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
     let err =
-        std::str::from_utf8(stderr).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
+        core::str::from_utf8(stderr).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
     let first = files
         .first()
         .ok_or_else(|| ParseError::shape(TOOL, "no checked file".to_owned()))?;
@@ -236,7 +236,7 @@ pub fn parse_thrift(
         foreign_error,
     } = scan;
 
-    if code == Some(1_i32) && own_errors == 0 {
+    if code == Some(1i32) && own_errors == 0 {
         let Some(detail) = foreign_error else {
             return Err(ParseError::shape(
                 TOOL,
@@ -250,13 +250,13 @@ pub fn parse_thrift(
             &format!("blocked by an error in an included schema: {detail}"),
         ));
     }
-    if code == Some(0_i32) && errors > 0_usize {
+    if code == Some(0i32) && errors > 0usize {
         return Err(ParseError::shape(
             TOOL,
             format!("{errors} error(s) with exit 0"),
         ));
     }
-    if code == Some(0_i32) && dependencies.is_empty() {
+    if code == Some(0i32) && dependencies.is_empty() {
         return Err(ParseError::shape(
             TOOL,
             "exit 0 without any scanned file".to_owned(),
@@ -286,7 +286,7 @@ Generating \"json\"\n"
 
     #[test]
     fn clean_run_lists_every_scanned_file() {
-        let report = parse_thrift(&clean(), b"", Some(0_i32), &[FILE]).expect("clean");
+        let report = parse_thrift(&clean(), b"", Some(0i32), &[FILE]).expect("clean");
         assert!(report.findings.is_empty(), "{:?}", report.findings);
         assert_eq!(report.dependencies, ["/s/pkg/a.thrift", "/s/pkg/b.thrift"]);
     }
@@ -300,7 +300,7 @@ Parsing /s/pkg/a.thrift for types\n\
 Program: /s/pkg/a.thrift\n"
             .to_vec();
         out.extend_from_slice(b"Generating \"json\"\n");
-        let report = parse_thrift(&out, b"", Some(0_i32), &[FILE]).expect("warning");
+        let report = parse_thrift(&out, b"", Some(0i32), &[FILE]).expect("warning");
         assert_eq!(report.findings.len(), 1);
         let found = &report.findings[0];
         assert_eq!(found.file, FILE);
@@ -314,7 +314,7 @@ Program: /s/pkg/a.thrift\n"
         let out = b"Scanning /s/pkg/a.thrift for includes\n";
         let err = b"[ERROR:/s/pkg/a.thrift:2] (last token was '')\nsyntax error\n\
 [FAILURE:/s/pkg/a.thrift:2] Parser error during include pass.";
-        let report = parse_thrift(out, err, Some(1_i32), &[FILE]).expect("findings");
+        let report = parse_thrift(out, err, Some(1i32), &[FILE]).expect("findings");
         assert_eq!(report.findings.len(), 2);
         assert_eq!(report.findings[0].finding.message, "syntax error");
         assert_eq!(report.findings[0].finding.start.line, 2);
@@ -327,7 +327,7 @@ Program: /s/pkg/a.thrift\n"
         let out = b"Scanning D:/s/pkg/a.thrift for includes\n";
         let err = b"[ERROR:D:/s/pkg/a.thrift:2] (last token was '')\nsyntax error\n\
 [FAILURE:D:/s/pkg/a.thrift:2] Parser error during include pass.";
-        let report = parse_thrift(out, err, Some(1_i32), &[file]).expect("findings");
+        let report = parse_thrift(out, err, Some(1i32), &[file]).expect("findings");
         assert_eq!(report.findings.len(), 2);
         assert!(report.findings.iter().all(|found| found.file == file));
         assert_eq!(report.findings[0].finding.message, "syntax error");
@@ -337,7 +337,7 @@ Program: /s/pkg/a.thrift\n"
     fn undefined_type_is_an_error_on_the_checked_file() {
         let mut out = clean();
         out.extend_from_slice(b"Type \"Nope\" not defined\n");
-        let report = parse_thrift(&out, b"", Some(1_i32), &[FILE]).expect("findings");
+        let report = parse_thrift(&out, b"", Some(1i32), &[FILE]).expect("findings");
         assert_eq!(report.findings.len(), 1);
         assert_eq!(
             report.findings[0].finding.message,
@@ -349,7 +349,7 @@ Program: /s/pkg/a.thrift\n"
     #[test]
     fn missing_include_failure_is_a_finding() {
         let err = b"[FAILURE:/s/pkg/a.thrift:1] Could not find include file missing.thrift";
-        let report = parse_thrift(b"", err, Some(1_i32), &[FILE]).expect("findings");
+        let report = parse_thrift(b"", err, Some(1i32), &[FILE]).expect("findings");
         assert_eq!(report.findings.len(), 1);
         assert!(
             report.findings[0]
@@ -362,7 +362,7 @@ Program: /s/pkg/a.thrift\n"
     #[test]
     fn error_in_an_include_blocks_the_checked_file() {
         let err = b"[ERROR:/s/pkg/b.thrift:4] (last token was '}')\nbad field\n";
-        let report = parse_thrift(b"", err, Some(1_i32), &[FILE]).expect("findings");
+        let report = parse_thrift(b"", err, Some(1i32), &[FILE]).expect("findings");
         assert_eq!(report.findings.len(), 1);
         assert_eq!(report.findings[0].file, FILE);
         assert!(
@@ -377,17 +377,13 @@ Program: /s/pkg/a.thrift\n"
     fn unreadable_stdout_is_a_shape_error() {
         let mut out = clean();
         out.extend_from_slice(b"something new\n");
-        assert!(
-            parse_thrift(&out, b"", Some(0_i32), &[FILE])
-                .err()
-                .is_some()
-        );
+        assert!(parse_thrift(&out, b"", Some(0i32), &[FILE]).err().is_some());
     }
 
     #[test]
     fn stray_stderr_with_exit_zero_is_a_shape_error() {
         assert!(
-            parse_thrift(&clean(), b"surprise\n", Some(0_i32), &[FILE])
+            parse_thrift(&clean(), b"surprise\n", Some(0i32), &[FILE])
                 .err()
                 .is_some()
         );
@@ -397,7 +393,7 @@ Program: /s/pkg/a.thrift\n"
     fn error_with_exit_zero_is_a_shape_error() {
         let err = b"[ERROR:/s/pkg/a.thrift:1] (last token was 'x')\nboom\n";
         assert!(
-            parse_thrift(&clean(), err, Some(0_i32), &[FILE])
+            parse_thrift(&clean(), err, Some(0i32), &[FILE])
                 .err()
                 .is_some()
         );
@@ -406,18 +402,18 @@ Program: /s/pkg/a.thrift\n"
     #[test]
     fn usage_error_with_exit_one_is_not_clean() {
         let err = b"Missing file name\nUsage: thrift [options] file\n\nUse thrift -help for a list of options\n";
-        assert!(parse_thrift(b"", err, Some(1_i32), &[FILE]).err().is_some());
-        assert!(parse_thrift(b"", b"", Some(1_i32), &[FILE]).err().is_some());
+        assert!(parse_thrift(b"", err, Some(1i32), &[FILE]).err().is_some());
+        assert!(parse_thrift(b"", b"", Some(1i32), &[FILE]).err().is_some());
     }
 
     #[test]
     fn empty_exit_zero_run_is_not_clean() {
-        assert!(parse_thrift(b"", b"", Some(0_i32), &[FILE]).err().is_some());
+        assert!(parse_thrift(b"", b"", Some(0i32), &[FILE]).err().is_some());
     }
 
     #[test]
     fn process_errors_are_shape_errors() {
         assert!(parse_thrift(b"", b"", None, &[FILE]).err().is_some());
-        assert!(parse_thrift(b"", b"", Some(2_i32), &[FILE]).err().is_some());
+        assert!(parse_thrift(b"", b"", Some(2i32), &[FILE]).err().is_some());
     }
 }

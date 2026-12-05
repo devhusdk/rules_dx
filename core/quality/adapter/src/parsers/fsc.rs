@@ -114,7 +114,7 @@ pub fn parse_fsc(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let mut findings = Vec::new();
-    let mut errors = 0_usize;
+    let mut errors = 0usize;
     for line in lines(TOOL, output)? {
         let Some(found) = diagnostic(line) else {
             continue;
@@ -130,7 +130,7 @@ pub fn parse_fsc(
                         format!("error {} outside the target: {line}", found.code),
                     ));
                 };
-                errors += 1_usize;
+                errors += 1usize;
                 ToolSeverity::Error
             }
             Some(severity) => severity,
@@ -152,7 +152,7 @@ pub fn parse_fsc(
             ColumnEncoding::Scalars,
         ));
     }
-    if code != Some(0_i32) && errors == 0_usize {
+    if code != Some(0i32) && errors == 0usize {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {} with no error diagnostics", code_name(code)),
@@ -261,7 +261,7 @@ mod tests {
                 .is_some()
         );
         assert!(parse_fsc(b"", None, &[FILE]).err().is_some());
-        assert!(parse_fsc(&[0xff], Some(1_i32), &[FILE]).err().is_some());
+        assert!(parse_fsc(&[0xff], Some(1i32), &[FILE]).err().is_some());
     }
 
     #[test]

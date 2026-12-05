@@ -573,7 +573,7 @@ impl RealBackend {
                 .tool_files
                 .iter()
                 .find(|(rel, _)| *rel == key)
-                .and_then(|(_, bytes)| std::str::from_utf8(bytes).ok())
+                .and_then(|(_, bytes)| core::str::from_utf8(bytes).ok())
                 .and_then(|text| text.trim().parse::<i32>().ok())
                 .ok_or_else(|| {
                     execution(
@@ -714,7 +714,7 @@ impl RealBackend {
             .iter()
             .filter(|(rel, _)| rel.starts_with("dx-tsc/exit/"))
             .filter_map(|(_, bytes)| {
-                std::str::from_utf8(bytes)
+                core::str::from_utf8(bytes)
                     .ok()
                     .and_then(|text| text.trim().parse::<i32>().ok())
             })
@@ -911,7 +911,7 @@ impl RealBackend {
                 .tool_files
                 .iter()
                 .find(|(rel, _)| *rel == key)
-                .and_then(|(_, bytes)| std::str::from_utf8(bytes).ok())
+                .and_then(|(_, bytes)| core::str::from_utf8(bytes).ok())
                 .and_then(|text| text.trim().parse::<i32>().ok())
                 .ok_or_else(|| {
                     execution(
@@ -929,7 +929,7 @@ impl RealBackend {
                         .tool_files
                         .iter()
                         .find(|(rel, _)| *rel == key)
-                        .and_then(|(_, bytes)| std::str::from_utf8(bytes).ok())
+                        .and_then(|(_, bytes)| core::str::from_utf8(bytes).ok())
                         .map(str::trim);
                     match driver {
                         Some("gnu" | "unknown") => gnu,

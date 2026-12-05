@@ -192,14 +192,14 @@ mod tests {
     #[test]
     fn clean_run_is_clean() {
         let out = br#"{"issues":[],"errors":[]}"#;
-        let actual = parse_tflint(out, Some(0_i32), FILES).expect("clean");
+        let actual = parse_tflint(out, Some(0i32), FILES).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn issues_map_rule_severity_and_span() {
         let out = format!(r#"{{"issues":[{ISSUE}],"errors":[]}}"#);
-        let found = parse_tflint(out.as_bytes(), Some(2_i32), FILES).expect("issues");
+        let found = parse_tflint(out.as_bytes(), Some(2i32), FILES).expect("issues");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "infra/a/vars.tf");
         assert_eq!(found[0].finding.rule_id, "terraform_typed_variables");
@@ -213,7 +213,7 @@ mod tests {
         for (raw, want) in [("info", ToolSeverity::Info), ("error", ToolSeverity::Error)] {
             let out = ISSUE.replace("warning", raw);
             let out = format!(r#"{{"issues":[{out}],"errors":[]}}"#);
-            let found = parse_tflint(out.as_bytes(), Some(2_i32), FILES).expect("issues");
+            let found = parse_tflint(out.as_bytes(), Some(2i32), FILES).expect("issues");
             assert_eq!(found[0].finding.severity, want);
         }
     }
@@ -221,7 +221,7 @@ mod tests {
     #[test]
     fn hcl_diagnostics_are_errors_on_their_file() {
         let out = br#"{"issues":[],"errors":[{"summary":"Unclosed configuration block","message":"no closing brace","severity":"error","range":{"filename":"infra/a/main.tf","start":{"line":1,"column":18},"end":{"line":1,"column":19}}}]}"#;
-        let found = parse_tflint(out, Some(1_i32), FILES).expect("diagnostic");
+        let found = parse_tflint(out, Some(1i32), FILES).expect("diagnostic");
         assert_eq!(found[0].file, "infra/a/main.tf");
         assert_eq!(found[0].finding.severity, ToolSeverity::Error);
         assert!(found[0].finding.message.contains("Unclosed"));
@@ -230,27 +230,23 @@ mod tests {
     #[test]
     fn rangeless_errors_fail_the_run() {
         let out = br#"{"issues":[],"errors":[{"message":"Failed to initialize plugins; Plugin \"aws\" not found. Did you run \"tflint --init\"?","severity":"error"}]}"#;
-        let err = parse_tflint(out, Some(1_i32), FILES).expect_err("never clean");
+        let err = parse_tflint(out, Some(1i32), FILES).expect_err("never clean");
         assert!(err.to_string().contains("tflint --init"), "{err}");
     }
 
     #[test]
     fn fails_closed_on_odd_output() {
         let ok = br#"{"issues":[],"errors":[]}"#;
-        assert!(parse_tflint(ok, Some(1_i32), FILES).err().is_some());
-        assert!(parse_tflint(ok, Some(2_i32), FILES).err().is_some());
-        assert!(parse_tflint(ok, Some(3_i32), FILES).err().is_some());
+        assert!(parse_tflint(ok, Some(1i32), FILES).err().is_some());
+        assert!(parse_tflint(ok, Some(2i32), FILES).err().is_some());
+        assert!(parse_tflint(ok, Some(3i32), FILES).err().is_some());
         assert!(parse_tflint(ok, None, FILES).err().is_some());
-        assert!(parse_tflint(b"", Some(0_i32), FILES).err().is_some());
+        assert!(parse_tflint(b"", Some(0i32), FILES).err().is_some());
+        assert!(parse_tflint(b"not json", Some(0i32), FILES).err().is_some());
+        assert!(parse_tflint(b"[]", Some(0i32), FILES).err().is_some());
+        assert!(parse_tflint(&[0xff], Some(0i32), FILES).err().is_some());
         assert!(
-            parse_tflint(b"not json", Some(0_i32), FILES)
-                .err()
-                .is_some()
-        );
-        assert!(parse_tflint(b"[]", Some(0_i32), FILES).err().is_some());
-        assert!(parse_tflint(&[0xff], Some(0_i32), FILES).err().is_some());
-        assert!(
-            parse_tflint(br#"{"issues":[]}"#, Some(0_i32), FILES)
+            parse_tflint(br#"{"issues":[]}"#, Some(0i32), FILES)
                 .err()
                 .is_some()
         );
@@ -259,7 +255,10 @@ mod tests {
     #[test]
     fn rejects_unknown_files() {
         let out = format!(r#"{{"issues":[{ISSUE}],"errors":[]}}"#);
-        let err = parse_tflint(out.as_bytes(), Some(2_i32), &["other.tf"]).expect_err("unknown");
-        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
+        let err = parse_tflint(out.as_bytes(), Some(2i32), &["other.tf"]).expect_err("unknown");
+        assert!(
+            matches!(err, ParseError::UnknownFile { tool: _, path: _ }),
+            "{err}"
+        );
     }
 }

@@ -112,7 +112,7 @@ fn uri_path(uri: &str) -> Option<String> {
         match remaining {
             [b'%', high, low, tail @ ..] => {
                 let pair = [*high, *low];
-                let hex = std::str::from_utf8(&pair).ok()?;
+                let hex = core::str::from_utf8(&pair).ok()?;
                 out.push(u8::from_str_radix(hex, 16).ok()?);
                 remaining = tail;
             }

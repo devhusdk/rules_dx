@@ -18,7 +18,7 @@ impl RealBackend {
     /// Returns an error when the operation fails.
     #[cfg(test)]
     #[inline]
-    pub fn diagnose(
+    pub(crate) fn diagnose(
         &self,
         tool_id: &str,
         capability: &str,
@@ -34,7 +34,7 @@ impl RealBackend {
     /// Returns an error when the operation fails.
     #[cfg(test)]
     #[inline]
-    pub fn diagnose_with_siblings(
+    pub(crate) fn diagnose_with_siblings(
         &self,
         tool_id: &str,
         capability: &str,
@@ -50,7 +50,7 @@ impl RealBackend {
     ///
     /// Returns an error when the operation fails.
     #[inline]
-    pub fn diagnose_with_resolve(
+    pub(crate) fn diagnose_with_resolve(
         &self,
         tool_id: &str,
         capability: &str,
@@ -122,7 +122,7 @@ impl RealBackend {
 /// Returns an error when the operation fails.
 #[cfg(test)]
 #[inline]
-pub fn run_real_pipeline(
+pub(crate) fn run_real_pipeline(
     producer: &str,
     capability: &str,
     stages: &[StageSpec],
@@ -138,7 +138,7 @@ pub fn run_real_pipeline(
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn run_real_pipeline_with_resolve(
+pub(crate) fn run_real_pipeline_with_resolve(
     producer: &str,
     capability: &str,
     stages: &[StageSpec],
@@ -160,7 +160,7 @@ pub fn run_real_pipeline_with_resolve(
 /// Returns an error when the operation fails.
 #[cfg(test)]
 #[inline]
-pub fn run_real_pipeline_with_siblings(
+pub(crate) fn run_real_pipeline_with_siblings(
     producer: &str,
     capability: &str,
     stages: &[StageSpec],

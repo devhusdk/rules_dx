@@ -43,7 +43,7 @@ pub fn parse_cfn_lint(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let Some(exit) = code
-        .filter(|exit| *exit >= 0_i32 && exit & !(EXIT_ERROR | EXIT_WARNING | EXIT_INFO) == 0_i32)
+        .filter(|exit| *exit >= 0i32 && exit & !(EXIT_ERROR | EXIT_WARNING | EXIT_INFO) == 0i32)
     else {
         return Err(ParseError::Incomplete {
             tool: TOOL,
@@ -65,7 +65,7 @@ pub fn parse_cfn_lint(
             tool: TOOL,
             detail: format!("stdout must be one JSON array ({err})"),
         })?;
-    let mut seen = 0_i32;
+    let mut seen = 0i32;
     let mut findings = Vec::with_capacity(entries.len());
     for entry in &entries {
         let filename = entry
@@ -152,14 +152,13 @@ mod tests {
 
     #[test]
     fn clean_run_is_clean() {
-        let actual = parse_cfn_lint(b"[]\n", b"", Some(0_i32), &files()).expect("clean");
+        let actual = parse_cfn_lint(b"[]\n", b"", Some(0i32), &files()).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn error_finding_carries_rule_and_range() {
-        let out =
-            parse_cfn_lint(DIRTY_ERROR.as_bytes(), b"", Some(2_i32), &files()).expect("dirty");
+        let out = parse_cfn_lint(DIRTY_ERROR.as_bytes(), b"", Some(2i32), &files()).expect("dirty");
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].file, "/scratch/err.yaml");
         assert_eq!(out[0].finding.rule_id, "E3002");
@@ -175,19 +174,19 @@ mod tests {
     #[test]
     fn warnings_use_exit_four() {
         let out =
-            parse_cfn_lint(DIRTY_WARNING.as_bytes(), b"", Some(4_i32), &files()).expect("warn");
+            parse_cfn_lint(DIRTY_WARNING.as_bytes(), b"", Some(4i32), &files()).expect("warn");
         assert_eq!(out.len(), 2);
         assert!(
             out.iter()
                 .all(|item| item.finding.severity == ToolSeverity::Warning)
         );
         assert!(
-            parse_cfn_lint(DIRTY_WARNING.as_bytes(), b"", Some(2_i32), &files())
+            parse_cfn_lint(DIRTY_WARNING.as_bytes(), b"", Some(2i32), &files())
                 .err()
                 .is_some()
         );
         assert!(
-            parse_cfn_lint(DIRTY_WARNING.as_bytes(), b"", Some(0_i32), &files())
+            parse_cfn_lint(DIRTY_WARNING.as_bytes(), b"", Some(0i32), &files())
                 .err()
                 .is_some()
         );
@@ -196,10 +195,10 @@ mod tests {
     #[test]
     fn informational_maps_to_info() {
         let body = DIRTY_WARNING.replace("\"Warning\"", "\"Informational\"");
-        let out = parse_cfn_lint(body.as_bytes(), b"", Some(8_i32), &files()).expect("info");
+        let out = parse_cfn_lint(body.as_bytes(), b"", Some(8i32), &files()).expect("info");
         assert_eq!(out[0].finding.severity, ToolSeverity::Info);
         assert!(
-            parse_cfn_lint(body.as_bytes(), b"", Some(4_i32), &files())
+            parse_cfn_lint(body.as_bytes(), b"", Some(4i32), &files())
                 .err()
                 .is_some()
         );
@@ -217,12 +216,12 @@ mod tests {
                 .expect("warning body")
         );
         assert!(
-            parse_cfn_lint(both.as_bytes(), b"", Some(6_i32), &files())
+            parse_cfn_lint(both.as_bytes(), b"", Some(6i32), &files())
                 .ok()
                 .is_some()
         );
         assert!(
-            parse_cfn_lint(both.as_bytes(), b"", Some(2_i32), &files())
+            parse_cfn_lint(both.as_bytes(), b"", Some(2i32), &files())
                 .err()
                 .is_some()
         );
@@ -231,57 +230,56 @@ mod tests {
     #[test]
     fn syntax_error_is_a_located_error() {
         let out =
-            parse_cfn_lint(SYNTAX_ERROR.as_bytes(), b"", Some(2_i32), &files()).expect("syntax");
+            parse_cfn_lint(SYNTAX_ERROR.as_bytes(), b"", Some(2i32), &files()).expect("syntax");
         assert_eq!(out[0].finding.rule_id, "E0000");
         assert_eq!(out[0].finding.start.line, 3);
     }
 
     #[test]
     fn columns_count_unicode_scalars() {
-        let out =
-            parse_cfn_lint(UNICODE_ERROR.as_bytes(), b"", Some(2_i32), &files()).expect("uni");
+        let out = parse_cfn_lint(UNICODE_ERROR.as_bytes(), b"", Some(2i32), &files()).expect("uni");
         assert_eq!(out[0].finding.start.column, 18);
         assert_eq!(out[0].finding.encoding, ColumnEncoding::Scalars);
     }
 
     #[test]
     fn finding_without_a_file_is_not_clean() {
-        let err = parse_cfn_lint(MISSING_FILE.as_bytes(), b"", Some(2_i32), &files())
+        let err = parse_cfn_lint(MISSING_FILE.as_bytes(), b"", Some(2i32), &files())
             .expect_err("null filename fails");
-        assert!(matches!(err, ParseError::Shape { .. }));
+        assert!(matches!(err, ParseError::Shape { tool: _, detail: _ }));
     }
 
     #[test]
     fn unknown_file_is_rejected() {
         let body = DIRTY_ERROR.replace("/scratch/err.yaml", "/elsewhere/x.yaml");
-        let err = parse_cfn_lint(body.as_bytes(), b"", Some(2_i32), &files()).expect_err("unknown");
-        assert!(matches!(err, ParseError::UnknownFile { .. }));
+        let err = parse_cfn_lint(body.as_bytes(), b"", Some(2i32), &files()).expect_err("unknown");
+        assert!(matches!(err, ParseError::UnknownFile { tool: _, path: _ }));
     }
 
     #[test]
     fn disagreeing_exit_and_output_never_pass_as_clean() {
         assert!(
-            parse_cfn_lint(b"[]", b"", Some(2_i32), &files())
+            parse_cfn_lint(b"[]", b"", Some(2i32), &files())
                 .err()
                 .is_some()
         );
         assert!(
-            parse_cfn_lint(DIRTY_ERROR.as_bytes(), b"", Some(0_i32), &files())
+            parse_cfn_lint(DIRTY_ERROR.as_bytes(), b"", Some(0i32), &files())
                 .err()
                 .is_some()
         );
         assert!(
-            parse_cfn_lint(b"[]", b"", Some(1_i32), &files())
+            parse_cfn_lint(b"[]", b"", Some(1i32), &files())
                 .err()
                 .is_some()
         );
         assert!(
-            parse_cfn_lint(b"[]", b"", Some(3_i32), &files())
+            parse_cfn_lint(b"[]", b"", Some(3i32), &files())
                 .err()
                 .is_some()
         );
         assert!(
-            parse_cfn_lint(b"[]", b"", Some(16_i32), &files())
+            parse_cfn_lint(b"[]", b"", Some(16i32), &files())
                 .err()
                 .is_some()
         );
@@ -293,7 +291,7 @@ mod tests {
         let err = parse_cfn_lint(
             b"Invalid configuration key 'bogus_key' in .cfnlintrc at bogus_key\n",
             b"",
-            Some(1_i32),
+            Some(1i32),
             &files(),
         )
         .expect_err("exit 1");
@@ -303,22 +301,22 @@ mod tests {
     #[test]
     fn malformed_output_fails() {
         assert!(
-            parse_cfn_lint(b"not json", b"", Some(0_i32), &files())
+            parse_cfn_lint(b"not json", b"", Some(0i32), &files())
                 .err()
                 .is_some()
         );
         assert!(
-            parse_cfn_lint(b"{}", b"", Some(0_i32), &files())
+            parse_cfn_lint(b"{}", b"", Some(0i32), &files())
                 .err()
                 .is_some()
         );
         assert!(
-            parse_cfn_lint(&[0xff, 0xfe], b"", Some(0_i32), &files())
+            parse_cfn_lint(&[0xff, 0xfe], b"", Some(0i32), &files())
                 .err()
                 .is_some()
         );
         assert!(
-            parse_cfn_lint(b"[{}]", b"", Some(2_i32), &files())
+            parse_cfn_lint(b"[{}]", b"", Some(2i32), &files())
                 .err()
                 .is_some()
         );

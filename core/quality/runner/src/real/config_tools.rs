@@ -729,25 +729,25 @@ pub(super) fn terraform_init_problems(
         terraform_preflight::check_init_dir(root, dir).map_err(|err| execution(tool_id, err))?;
     let mut findings = Vec::new();
     for (file, problem) in problems {
-        let finding = match owned.iter().find(|name| Path::new(name.as_str()) == file) {
-            Some(name) => module_source_finding(tool_id, name, problem),
-            None => {
-                let shown = file
-                    .strip_prefix(root)
-                    .unwrap_or(&file)
-                    .display()
-                    .to_string();
-                let message = format!("{shown}:{}: {}", problem.line, problem.message);
-                module_source_finding(
-                    tool_id,
-                    fallback,
-                    terraform_preflight::Problem {
-                        line: 1,
-                        column: 1,
-                        message,
-                    },
-                )
-            }
+        let finding = if let Some(name) = owned.iter().find(|name| Path::new(name.as_str()) == file)
+        {
+            module_source_finding(tool_id, name, problem)
+        } else {
+            let shown = file
+                .strip_prefix(root)
+                .unwrap_or(&file)
+                .display()
+                .to_string();
+            let message = format!("{shown}:{}: {}", problem.line, problem.message);
+            module_source_finding(
+                tool_id,
+                fallback,
+                terraform_preflight::Problem {
+                    line: 1,
+                    column: 1,
+                    message,
+                },
+            )
         };
         findings.push(finding);
     }

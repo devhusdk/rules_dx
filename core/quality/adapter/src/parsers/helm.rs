@@ -124,7 +124,7 @@ pub fn parse_helm_lint(
     chart_dir: &str,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if !matches!(code, Some(0_i32 | 1_i32)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(TOOL, format!("exit {}", code_name(code))));
     }
     let text = as_text(TOOL, stdout)?;
@@ -177,7 +177,7 @@ pub fn parse_helm_lint(
         .iter()
         .filter(|block| block.0 == ToolSeverity::Error)
         .count();
-    if (code == Some(1_i32)) != (errors > 0_usize) {
+    if (code == Some(1i32)) != (errors > 0usize) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -295,7 +295,7 @@ mod tests {
     #[test]
     fn helm_lint_reads_the_v4_template_error_position() {
         let out = b"==> Linting c\n[ERROR] templates/: demo/templates/a.yaml:4:18\n  executing \"demo/templates/a.yaml\" at <.Values.x>:\n    nil pointer\n\nError: 1 chart(s) linted, 1 chart(s) failed\n";
-        let found = parse_helm_lint(out, Some(1_i32), "c", FILES).expect("parses");
+        let found = parse_helm_lint(out, Some(1i32), "c", FILES).expect("parses");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "c/templates/a.yaml");
         assert_eq!(
@@ -311,7 +311,7 @@ mod tests {
     #[test]
     fn helm_lint_maps_chart_yaml_and_levels() {
         let out = b"[ERROR] Chart.yaml: version 'bad' is not a valid SemVer\n[WARNING] Chart.yaml: odd\n[INFO] Chart.yaml: icon is recommended\n[ERROR] : unable to load chart\n\tvalidation: bad\n";
-        let found = parse_helm_lint(out, Some(1_i32), "c", FILES).expect("parses");
+        let found = parse_helm_lint(out, Some(1i32), "c", FILES).expect("parses");
         assert_eq!(found.len(), 3);
         assert!(found.iter().all(|f| f.file == "c/Chart.yaml"));
         assert_eq!(found[1].finding.severity, ToolSeverity::Warning);
@@ -321,34 +321,26 @@ mod tests {
     #[test]
     fn helm_lint_fails_closed_on_disagreeing_exit() {
         assert!(
-            parse_helm_lint(b"[ERROR] Chart.yaml: x\n", Some(0_i32), "c", FILES)
+            parse_helm_lint(b"[ERROR] Chart.yaml: x\n", Some(0i32), "c", FILES)
                 .err()
                 .is_some()
         );
-        assert!(
-            parse_helm_lint(b"", Some(1_i32), "c", FILES)
-                .err()
-                .is_some()
-        );
-        assert!(
-            parse_helm_lint(b"", Some(2_i32), "c", FILES)
-                .err()
-                .is_some()
-        );
+        assert!(parse_helm_lint(b"", Some(1i32), "c", FILES).err().is_some());
+        assert!(parse_helm_lint(b"", Some(2i32), "c", FILES).err().is_some());
         assert!(parse_helm_lint(b"", None, "c", FILES).err().is_some());
         assert!(
-            parse_helm_lint(b"weird\n", Some(0_i32), "c", FILES)
+            parse_helm_lint(b"weird\n", Some(0i32), "c", FILES)
                 .err()
                 .is_some()
         );
-        let actual = parse_helm_lint(b"", Some(0_i32), "c", FILES).expect("clean");
+        let actual = parse_helm_lint(b"", Some(0i32), "c", FILES).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn helm_lint_drops_info_only_output() {
         let out = b"[INFO] Chart.yaml: icon is recommended\n";
-        let actual = parse_helm_lint(out, Some(0_i32), "c", FILES).expect("clean");
+        let actual = parse_helm_lint(out, Some(0i32), "c", FILES).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
 

@@ -50,9 +50,9 @@ pub fn parse_mbake(
     }
 
     let want = if dirty.is_empty() {
-        Some(0_i32)
+        Some(0i32)
     } else {
-        Some(1_i32)
+        Some(1i32)
     };
     if code != want {
         return Err(ParseError::shape(
@@ -91,15 +91,15 @@ mod tests {
 
     #[test]
     fn clean_run_has_no_findings() {
-        let actual = parse_mbake(CLEAN.as_bytes(), b"", Some(0_i32), &FILES).expect("ok");
+        let actual = parse_mbake(CLEAN.as_bytes(), b"", Some(0i32), &FILES).expect("ok");
         assert!(actual.is_empty(), "{actual:?}");
-        let actual = parse_mbake(b"", b"", Some(0_i32), &FILES).expect("ok");
+        let actual = parse_mbake(b"", b"", Some(0i32), &FILES).expect("ok");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn unformatted_files_are_reported_by_name_and_advisories_are_skipped() {
-        let findings = parse_mbake(DIRTY.as_bytes(), b"", Some(1_i32), &FILES).expect("ok");
+        let findings = parse_mbake(DIRTY.as_bytes(), b"", Some(1i32), &FILES).expect("ok");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "/w/Makefile");
         assert_eq!(findings[0].finding.start.line, 1);
@@ -110,7 +110,7 @@ mod tests {
     #[test]
     fn advisories_alone_are_clean() {
         let out = "/w/b.mk:3: Warning: Missing final newline\n";
-        let actual = parse_mbake(out.as_bytes(), b"", Some(0_i32), &FILES).expect("ok");
+        let actual = parse_mbake(out.as_bytes(), b"", Some(0i32), &FILES).expect("ok");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
@@ -118,41 +118,33 @@ mod tests {
     fn anything_else_is_an_error() {
         let missing = format!("{DIRTY}Error: File not found: /w/x.mk\n");
         assert!(
-            parse_mbake(missing.as_bytes(), b"", Some(2_i32), &FILES)
+            parse_mbake(missing.as_bytes(), b"", Some(2i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_mbake(missing.as_bytes(), b"", Some(1_i32), &FILES)
+            parse_mbake(missing.as_bytes(), b"", Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
         let config =
             b"Error: Configuration file not found at /w/.bake.toml.\nHint: Run bake init\n";
+        assert!(parse_mbake(config, b"", Some(1i32), &FILES).err().is_some());
+        assert!(parse_mbake(b"", config, Some(0i32), &FILES).err().is_some());
+        assert!(parse_mbake(b"", b"", Some(1i32), &FILES).err().is_some());
         assert!(
-            parse_mbake(config, b"", Some(1_i32), &FILES)
+            parse_mbake(DIRTY.as_bytes(), b"", Some(0i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_mbake(b"", config, Some(0_i32), &FILES)
-                .err()
-                .is_some()
-        );
-        assert!(parse_mbake(b"", b"", Some(1_i32), &FILES).err().is_some());
-        assert!(
-            parse_mbake(DIRTY.as_bytes(), b"", Some(0_i32), &FILES)
-                .err()
-                .is_some()
-        );
-        assert!(
-            parse_mbake(DIRTY.as_bytes(), b"", Some(2_i32), &FILES)
+            parse_mbake(DIRTY.as_bytes(), b"", Some(2i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(parse_mbake(b"", b"", None, &FILES).err().is_some());
         assert!(
-            parse_mbake(b"Would reformat: /w/other.mk\n", b"", Some(1_i32), &FILES)
+            parse_mbake(b"Would reformat: /w/other.mk\n", b"", Some(1i32), &FILES)
                 .err()
                 .is_some()
         );
@@ -160,19 +152,19 @@ mod tests {
             parse_mbake(
                 b"Traceback (most recent call last):\n",
                 b"",
-                Some(1_i32),
+                Some(1i32),
                 &FILES
             )
             .err()
             .is_some()
         );
         assert!(
-            parse_mbake(b"/w/other.mk:1: Warning: x\n", b"", Some(0_i32), &FILES)
+            parse_mbake(b"/w/other.mk:1: Warning: x\n", b"", Some(0i32), &FILES)
                 .err()
                 .is_some()
         );
         assert!(
-            parse_mbake(&[0xff], b"", Some(0_i32), &FILES)
+            parse_mbake(&[0xff], b"", Some(0i32), &FILES)
                 .err()
                 .is_some()
         );

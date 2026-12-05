@@ -25,7 +25,7 @@ fn taplo_blocks(stderr: &str) -> Result<Vec<TaploBlock>, ParseError> {
             open = None;
             continue;
         }
-        if let Some((_, after)) = trimmed.split_once("┌─ ") {
+        if let Some((_, after)) = trimmed.split_once("\u{250c}\u{2500} ") {
             let location = after.trim();
             let (path, line, column) = taplo_location(location)?;
             let base = pending.clone().ok_or_else(|| ParseError::Shape {
@@ -51,7 +51,7 @@ fn taplo_blocks(stderr: &str) -> Result<Vec<TaploBlock>, ParseError> {
                 detail: "caret detail vanished mid-line".to_owned(),
             })?;
             let detail = caret.trim();
-            if !detail.is_empty() && !detail.contains('│') && !detail.contains('─') {
+            if !detail.is_empty() && !detail.contains('\u{2502}') && !detail.contains('\u{2500}') {
                 if let Some(block) = blocks.get_mut(index)
                     && !block.message.ends_with(detail)
                 {
@@ -98,7 +98,7 @@ pub fn parse_taplo_lint(
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "taplo";
     check_output_size(TOOL, stderr)?;
-    let stderr_text = std::str::from_utf8(stderr).map_err(|err| ParseError::Shape {
+    let stderr_text = core::str::from_utf8(stderr).map_err(|err| ParseError::Shape {
         tool: TOOL,
         detail: err.to_string(),
     })?;
@@ -118,7 +118,7 @@ pub fn parse_taplo_lint(
             ColumnEncoding::Scalars,
         ));
     }
-    if findings.is_empty() && code != Some(0_i32) {
+    if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: format!("exit {} with no parsed error blocks", code_name(code)),
@@ -140,11 +140,11 @@ pub fn parse_taplo_format_check(
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "taplo";
     check_output_size(TOOL, stderr)?;
-    let mut findings = parse_taplo_lint(stderr, Some(0_i32), files)?;
-    if code == Some(0_i32) {
+    let mut findings = parse_taplo_lint(stderr, Some(0i32), files)?;
+    if code == Some(0i32) {
         return Ok(findings);
     }
-    if code != Some(1_i32) {
+    if code != Some(1i32) {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: format!("exit {} is not a format check result", code_name(code)),
@@ -184,7 +184,7 @@ mod tests {
     fn taplo_lint_reports_blocks_with_caret_detail() {
         let findings = parse_taplo_lint(
             TAPLO_DIRTY_STDERR.as_bytes(),
-            Some(1_i32),
+            Some(1i32),
             &["/s/dirty.toml"],
         )
         .expect("parsed");
@@ -197,10 +197,10 @@ mod tests {
         );
         assert_eq!(findings[0].finding.message, "invalid TOML: expected value");
         let actual =
-            parse_taplo_lint(b" INFO collect\n", Some(0_i32), &["/s/clean.toml"]).expect("parsed");
+            parse_taplo_lint(b" INFO collect\n", Some(0i32), &["/s/clean.toml"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
         assert!(
-            parse_taplo_lint(b" INFO collect\n", Some(1_i32), &["/s/clean.toml"])
+            parse_taplo_lint(b" INFO collect\n", Some(1i32), &["/s/clean.toml"])
                 .err()
                 .is_some()
         );
@@ -214,7 +214,7 @@ mod tests {
             b"",
         ] {
             let findings =
-                parse_taplo_format_check(stderr, Some(1_i32), &["/s/fmt.toml"]).expect("parsed");
+                parse_taplo_format_check(stderr, Some(1i32), &["/s/fmt.toml"]).expect("parsed");
             assert_eq!(findings.len(), 1);
             assert_eq!(findings[0].file, "/s/fmt.toml");
             assert_eq!(findings[0].finding.message, "file is not formatted");
@@ -222,23 +222,23 @@ mod tests {
         }
         let findings = parse_taplo_format_check(
             TAPLO_DIRTY_STDERR.as_bytes(),
-            Some(1_i32),
+            Some(1i32),
             &["/s/dirty.toml"],
         )
         .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
-        assert!(
+        assert_eq!(
             parse_taplo_format_check(b" INFO collect\n", Some(0_i32), &["/s/fmt.toml"])
-                .expect("parsed")
-                .is_empty()
+                .expect("parsed"),
+            [] as [parsers::common::FileFinding; 0]
         );
         assert!(
-            parse_taplo_format_check(b" INFO collect\n", Some(1_i32), &["/s/a.toml", "/s/b.toml"])
+            parse_taplo_format_check(b" INFO collect\n", Some(1i32), &["/s/a.toml", "/s/b.toml"])
                 .err()
                 .is_some()
         );
-        for code in [None, Some(2_i32), Some(-1_i32)] {
+        for code in [None, Some(2i32), Some(-1i32)] {
             assert!(
                 parse_taplo_format_check(b" INFO collect\n", code, &["/s/fmt.toml"])
                     .err()
@@ -252,7 +252,7 @@ mod tests {
         let marker = b" INFO collect\nERROR taplo:format_files: the file is not properly formatted path=\"/s/fmt.toml\"\nERROR operation failed\n";
         let mixed = [TAPLO_DIRTY_STDERR.as_bytes(), &marker[..]].concat();
         assert!(
-            parse_taplo_format_check(&mixed, Some(1_i32), &["/s/dirty.toml", "/s/fmt.toml"])
+            parse_taplo_format_check(&mixed, Some(1i32), &["/s/dirty.toml", "/s/fmt.toml"])
                 .err()
                 .is_some()
         );
@@ -264,7 +264,7 @@ mod tests {
         ]
         .concat();
         let findings =
-            parse_taplo_format_check(&both, Some(1_i32), &["/s/dirty.toml", "/s/other.toml"])
+            parse_taplo_format_check(&both, Some(1i32), &["/s/dirty.toml", "/s/other.toml"])
                 .expect("parsed");
         assert_eq!(findings.len(), 2);
     }
@@ -274,7 +274,7 @@ mod tests {
         assert!(
             parse_taplo_lint(
                 "  \u{250c}\u{2500} /s/x.toml:1:5\n".as_bytes(),
-                Some(1_i32),
+                Some(1i32),
                 &["/s/x.toml"]
             )
             .err()
@@ -283,19 +283,19 @@ mod tests {
         assert!(
             parse_taplo_lint(
                 "error: bad\n  \u{250c}\u{2500} /s/x.toml:a:b\n".as_bytes(),
-                Some(1_i32),
+                Some(1i32),
                 &["/s/x.toml"]
             )
             .err()
             .is_some()
         );
         assert!(
-            parse_taplo_lint(b"\xff", Some(1_i32), &["/s/x.toml"])
+            parse_taplo_lint(b"\xff", Some(1i32), &["/s/x.toml"])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_taplo_format_check(b"\xff", Some(1_i32), &["/s/x.toml"])
+            parse_taplo_format_check(b"\xff", Some(1i32), &["/s/x.toml"])
                 .err()
                 .is_some()
         );

@@ -729,6 +729,7 @@ fn plant_ambient_files(
 
 /// Printable failure.
 #[inline]
+#[must_use]
 pub fn printable_failure(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
@@ -855,18 +856,18 @@ pub fn resolve_manifest(resolver: &Resolver, manifest: Manifest) -> Result<Resol
             ResolvedTool {
                 binary,
                 files,
-                upstream,
                 path_tools,
+                upstream,
             },
         );
     }
     Ok(Resolved {
-        manifest,
-        runner,
-        printer,
         expected,
-        sources,
+        manifest,
+        printer,
+        runner,
         siblings,
+        sources,
         tools,
     })
 }
@@ -1101,7 +1102,7 @@ fn work_paths() -> Result<Paths, HarnessError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use prost::Message;
+    use prost::Message as _;
     use quality_runner::request;
     use std::fs;
 
@@ -1267,7 +1268,7 @@ mod tests {
         let manifest = valid();
         let error = validate_result(&[0xFF, 0xFF, 0xFF], &manifest).expect_err("garbage must fail");
         assert!(
-            matches!(error, HarnessError::InvalidResult { .. }),
+            matches!(error, HarnessError::InvalidResult { detail: _ }),
             "{error}"
         );
     }

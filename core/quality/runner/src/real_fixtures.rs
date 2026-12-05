@@ -7,8 +7,8 @@ use std::ffi::OsStr;
 
 use super::*;
 use crate::{FileInput, StageSpec};
-use std::cell::RefCell;
-use std::fmt::Write as _;
+use core::cell::RefCell;
+use core::fmt::Write as _;
 
 pub(super) type Spawn = SpawnFn;
 
@@ -984,7 +984,7 @@ pub(super) fn fatal_fix(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    let _: String = last_file(argv);
+    let _unused: String = last_file(argv);
     Ok(ChildOutput {
         code: Some(2),
         stdout: Vec::new(),
@@ -1055,7 +1055,7 @@ pub(super) fn taplo_garbage(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    let _: String = last_file(argv);
+    let _unused: String = last_file(argv);
     Ok(ChildOutput {
         code: Some(1),
         stdout: Vec::new(),
@@ -1380,7 +1380,7 @@ fn notebook_cell_text(cell: &serde_json::Value) -> String {
 }
 
 fn ruff_style_notebook(mut notebook: serde_json::Value) -> Vec<u8> {
-    use serde::Serialize;
+    use serde::Serialize as _;
     if let Some(cells) = notebook["cells"].as_array_mut() {
         for (at, cell) in cells.iter_mut().enumerate() {
             cell["id"] = serde_json::Value::String(format!("seed{at}"));

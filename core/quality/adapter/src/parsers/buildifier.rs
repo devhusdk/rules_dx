@@ -46,7 +46,7 @@ pub fn parse_buildifier(
     const TOOL: &str = "buildifier";
     check_output_size(TOOL, stdout)?;
     check_output_size(TOOL, stderr)?;
-    let text = std::str::from_utf8(stdout).map_err(|err| ParseError::Json {
+    let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Json {
         tool: TOOL,
         detail: err.to_string(),
     })?;

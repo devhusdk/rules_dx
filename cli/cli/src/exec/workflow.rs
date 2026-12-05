@@ -753,6 +753,7 @@ mod tests {
     use flate2::Compression;
     use flate2::write::GzEncoder;
     use std::fs;
+    use std::io::Write;
     use std::process;
 
     #[test]

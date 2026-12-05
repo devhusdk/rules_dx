@@ -5,15 +5,15 @@ use crate::run::{
     run_publish, scrubbed_command,
 };
 use crate::stage::{PrivateConfigDir, copy_verified, plain_token_refusal, which_on_path};
-use dx_atomic_fs::path_io::{self, PathIoError};
 use alloc::fmt;
-use std::path::Path;
+use core::error::Error;
+use dx_atomic_fs::path_io::{self, PathIoError};
+use std::fs;
 use std::io;
 use std::io::Write as _;
-use std::fs;
+use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
-use core::error::Error;
 
 pub(crate) const LUAROCKS_GATE: OwnerGate = OwnerGate {
     tool: "luarocks_deploy",
@@ -178,11 +178,7 @@ pub(crate) fn luarocks_check_identity(
     .map_err(Into::into)
 }
 
-fn luarocks_upload_command(
-    luarocks: &Path,
-    rockspec: &Path,
-    config: &Path,
-) -> Command {
+fn luarocks_upload_command(luarocks: &Path, rockspec: &Path, config: &Path) -> Command {
     let config = config.to_string_lossy();
     let mut cmd = scrubbed_command(
         luarocks,
@@ -212,14 +208,20 @@ fn luarocks_live_upload(
     let dir = match PrivateConfigDir::create("dx-luarocks-") {
         Ok(dir) => dir,
         Err(error) => {
-            drop(writeln!(io::stderr(), "luarocks_deploy: cannot create the private config dir: {error}"));
+            drop(writeln!(
+                io::stderr(),
+                "luarocks_deploy: cannot create the private config dir: {error}"
+            ));
             return 1;
         }
     };
     let config = match write_luarocks_config(&dir, key) {
         Ok(config) => config,
         Err(error) => {
-            drop(writeln!(io::stderr(), "luarocks_deploy: cannot write the private config: {error}"));
+            drop(writeln!(
+                io::stderr(),
+                "luarocks_deploy: cannot write the private config: {error}"
+            ));
             return 1;
         }
     };
@@ -227,16 +229,27 @@ fn luarocks_live_upload(
     match run_publish(&mut cmd) {
         Ok(out) if out.success() => {
             print_redacted(&out, key);
-            drop(writeln!(io::stdout(), "luarocks_deploy: uploaded {package} {version}"));
+            drop(writeln!(
+                io::stdout(),
+                "luarocks_deploy: uploaded {package} {version}"
+            ));
             0
         }
         Ok(out) => {
             print_redacted(&out, key);
-            drop(writeln!(io::stderr(), "luarocks_deploy: luarocks failed with {}", exit_text(&out)));
+            drop(writeln!(
+                io::stderr(),
+                "luarocks_deploy: luarocks failed with {}",
+                exit_text(&out)
+            ));
             1
         }
         Err(error) => {
-            drop(writeln!(io::stderr(), "luarocks_deploy: {}", pages_redact(&error.to_string(), key)));
+            drop(writeln!(
+                io::stderr(),
+                "luarocks_deploy: {}",
+                pages_redact(&error.to_string(), key)
+            ));
             1
         }
     }
@@ -264,7 +277,10 @@ pub(crate) fn luarocks_main(
     }) {
         Ok(identity) => identity,
         Err(error) => {
-            drop(writeln!(io::stderr(), "luarocks_deploy: {target_name}: {error}"));
+            drop(writeln!(
+                io::stderr(),
+                "luarocks_deploy: {target_name}: {error}"
+            ));
             return 1;
         }
     };
@@ -283,7 +299,10 @@ pub(crate) fn luarocks_main(
             }
         };
         let Some(luarocks) = which_on_path("luarocks") else {
-            drop(writeln!(io::stderr(), "luarocks_deploy: 'luarocks' CLI not found on PATH"));
+            drop(writeln!(
+                io::stderr(),
+                "luarocks_deploy: 'luarocks' CLI not found on PATH"
+            ));
             return 1;
         };
         return luarocks_live_upload(
@@ -303,7 +322,8 @@ pub(crate) fn luarocks_main(
     });
     match staged {
         Ok(dest) => {
-            drop(writeln!(io::stdout(), 
+            drop(writeln!(
+                io::stdout(),
                 "luarocks_deploy: staged {package} {version} (build_mode: {})",
                 deploy_build_mode()
             ));
@@ -401,7 +421,8 @@ mod tests {
         let identity = luarocks_read_identity(&path).expect("identity");
         assert_eq!(identity, ("demo".to_owned(), "1.2.0-1".to_owned()));
         for version in ["", "1.2.0-1", "1.2.0"] {
-            assert!(luarocks_check_identity(&identity, "demo", version).is_ok());
+            let _success =
+                luarocks_check_identity(&identity, "demo", version).expect("expected success");
         }
         let mismatch = luarocks_check_identity(&identity, "", "1.2.1").expect_err("version");
         assert!(matches!(mismatch, LuarocksError::VersionMismatch { .. }));

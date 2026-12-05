@@ -99,7 +99,10 @@ impl fmt::Display for ApiCheckError {
                 "{rule}: api compat: {reason} ({previous} -> {next})"
             ),
             Self::Client { ref source } => write!(formatter, "{source}"),
-            Self::Query { ref url, ref source } => {
+            Self::Query {
+                ref url,
+                ref source,
+            } => {
                 write!(formatter, "cannot query {url}: {source}")
             }
             Self::Git { ref source } => write!(formatter, "{source}"),
@@ -345,12 +348,9 @@ pub(crate) fn export_git_dir(
     marker: &str,
 ) -> Result<bool, ApiCheckError> {
     let git = |args: &[&str]| -> Result<Vec<u8>, ApiCheckError> {
-        capture::run_checked(
-            capture::git(workspace).args(args),
-            capture::DEFAULT_TIMEOUT,
-        )
-        .map(|output| output.stdout)
-        .map_err(|source| ApiCheckError::Git { source })
+        capture::run_checked(capture::git(workspace).args(args), capture::DEFAULT_TIMEOUT)
+            .map(|output| output.stdout)
+            .map_err(|source| ApiCheckError::Git { source })
     };
     let dir = rel_dir.trim_matches('/');
     let spec = if dir.is_empty() { "." } else { dir };
@@ -513,12 +513,15 @@ mod tests {
             "1.3.0",
             compared("1.2.0", &["gone"]),
         );
-        assert!(matches!(refused, Err(ApiCheckError::Breaking {
+        assert!(matches!(
+            refused,
+            Err(ApiCheckError::Breaking {
                 rule: _,
                 reason: _,
                 previous: _,
                 next: _
-            })));
+            })
+        ));
         let message = refused.expect_err("refused").to_string();
         assert!(
             message.contains("1 breaking API change(s)") && message.contains("(1.2.0 -> 1.3.0)"),
@@ -676,7 +679,10 @@ mod tests {
             Ecosystem::Cargo.manifest_name(),
         )
         .expect_err("dest under a file");
-        assert!(matches!(error, ApiCheckError::Export { source: _ }), "{error:?}");
+        assert!(
+            matches!(error, ApiCheckError::Export { source: _ }),
+            "{error:?}"
+        );
         assert!(error.to_string().starts_with("cannot create "), "{error}");
         dx_atomic_fs::discard_dir(&root);
     }

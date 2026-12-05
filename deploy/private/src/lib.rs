@@ -72,15 +72,18 @@ pub use stage::*;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alloc::collections::BTreeSet;
-    use std::collections::HashMap;
-    use std::env;
-    use std::fs;
-    use crate::github::{GITHUB_GATE, GoApi, Notes, ReleaseBody, Signing, github_main, github_main_checked, github_release_command};
+    use crate::github::{
+        GITHUB_GATE, GoApi, Notes, ReleaseBody, Signing, github_main, github_main_checked,
+        github_release_command,
+    };
     use crate::maven::tests::central_pom;
     use crate::run::OwnerGate;
     use crate::test_support::*;
+    use alloc::collections::BTreeSet;
     use dx_ecosystems::Ecosystem;
+    use std::collections::HashMap;
+    use std::env;
+    use std::fs;
     use std::io;
     use std::path::Path;
 
@@ -106,14 +109,17 @@ mod tests {
             space_default: "",
             url_default: "https://octopus.example.invalid",
         };
-        assert_eq!(archive_main("a", "b", "c", &argv), 1_i32);
-        assert_eq!(pypi_main("a", "b", "c", "https://pypi.invalid", &argv), 1_i32);
+        assert_eq!(archive_main("a", "b", "c", &argv), 1i32);
+        assert_eq!(
+            pypi_main("a", "b", "c", "https://pypi.invalid", &argv),
+            1i32
+        );
         assert_eq!(
             nuget_main("a", "b", "", "", "https://nuget.invalid", &argv),
-            1_i32
+            1i32
         );
-        assert_eq!(crates_main(&["a".to_owned()], "b", "1.0.0", &argv), 1_i32);
-        assert_eq!(github_main(&["a".to_owned()], "b", "v1.0.0", &argv), 1_i32);
+        assert_eq!(crates_main(&["a".to_owned()], "b", "1.0.0", &argv), 1i32);
+        assert_eq!(github_main(&["a".to_owned()], "b", "v1.0.0", &argv), 1i32);
         assert_eq!(
             maven_main(
                 &MavenLaunch {
@@ -130,7 +136,7 @@ mod tests {
                 },
                 &argv
             ),
-            1_i32
+            1i32
         );
         assert_eq!(
             oci_main(
@@ -142,10 +148,10 @@ mod tests {
                 &OciChecks::default(),
                 &argv
             ),
-            1_i32
+            1i32
         );
-        assert_eq!(octopus_main(&spec, &argv), 1_i32);
-        assert_eq!(npm_deploy_main(&argv, "a", "b"), 1_i32);
+        assert_eq!(octopus_main(&spec, &argv), 1i32);
+        assert_eq!(npm_deploy_main(&argv, "a", "b"), 1i32);
     }
 
     #[test]
@@ -162,22 +168,22 @@ mod tests {
             ],
             || {
                 let missing = "dx-absent-pinned-input-xyz";
-                assert_eq!(archive_main(missing, missing, missing, &argv), 1_i32);
+                assert_eq!(archive_main(missing, missing, missing, &argv), 1i32);
                 assert_eq!(
                     pypi_main(missing, missing, "demo", "https://pypi.invalid", &argv),
-                    1_i32
+                    1i32
                 );
                 assert_eq!(
                     nuget_main(missing, "demo", "", "", "https://nuget.invalid", &argv),
-                    1_i32
+                    1i32
                 );
                 assert_eq!(
                     crates_main(&[missing.to_owned()], "demo", "1.0.0", &argv),
-                    1_i32
+                    1i32
                 );
                 assert_eq!(
                     github_main(&[missing.to_owned()], "demo", "v1.0.0", &argv),
-                    1_i32
+                    1i32
                 );
                 assert_eq!(
                     maven_main(
@@ -195,7 +201,7 @@ mod tests {
                         },
                         &argv
                     ),
-                    1_i32
+                    1i32
                 );
                 assert_eq!(
                     oci_main(
@@ -207,7 +213,7 @@ mod tests {
                         &OciChecks::default(),
                         &argv
                     ),
-                    1_i32
+                    1i32
                 );
                 let spec = OctopusLaunch {
                     package_rloc: missing,
@@ -220,14 +226,14 @@ mod tests {
                     space_default: "",
                     url_default: "https://octopus.example.invalid",
                 };
-                assert_eq!(octopus_main(&spec, &argv), 1_i32);
+                assert_eq!(octopus_main(&spec, &argv), 1i32);
                 let mismatch = OctopusLaunch {
                     package_rloc: "octopus_demo.1.0.0.tar.gz",
                     package: "octopus_demo",
                     version: "2.0.0",
                     ..spec
                 };
-                assert_eq!(octopus_main(&mismatch, &argv), 1_i32);
+                assert_eq!(octopus_main(&mismatch, &argv), 1i32);
             },
         );
         fs::remove_dir_all(&outdir).expect("cleanup");
@@ -254,8 +260,7 @@ mod tests {
             &NPM_GATE,
         ];
         let tools: BTreeSet<&str> = gates.iter().map(|gate| gate.tool).collect();
-        let approvals: BTreeSet<&str> =
-            gates.iter().map(|gate| gate.approved).collect();
+        let approvals: BTreeSet<&str> = gates.iter().map(|gate| gate.approved).collect();
         assert_eq!(tools.len(), gates.len());
         assert_eq!(approvals.len(), gates.len());
         for gate in gates {
@@ -353,7 +358,7 @@ mod tests {
             || {
                 assert_eq!(
                     pypi_main(missing, missing, "demo", "https://pypi.invalid", &argv),
-                    1_i32,
+                    1i32,
                     "pypi needs a resolvable wheel before the token gate"
                 );
             },
@@ -366,7 +371,7 @@ mod tests {
             || {
                 assert_eq!(
                     nuget_main(missing, "demo", "", "", "https://nuget.invalid", &argv),
-                    1_i32
+                    1i32
                 );
             },
         );
@@ -378,7 +383,7 @@ mod tests {
             || {
                 assert_eq!(
                     github_main(&[missing.to_owned()], "demo", "v0.0.0-dryrun", &argv),
-                    1_i32
+                    1i32
                 );
             },
         );
@@ -404,7 +409,7 @@ mod tests {
                         },
                         &argv
                     ),
-                    1_i32
+                    1i32
                 );
             },
         );
@@ -424,7 +429,7 @@ mod tests {
                         &OciChecks::default(),
                         &argv
                     ),
-                    1_i32
+                    1i32
                 );
             },
         );
@@ -436,7 +441,7 @@ mod tests {
             || {
                 assert_eq!(
                     crates_main(&[missing.to_owned()], "demo", "0.0.0", &argv),
-                    1_i32
+                    1i32
                 );
             },
         );
@@ -465,7 +470,7 @@ mod tests {
                         "1.0.0",
                         &argv
                     ),
-                    1_i32,
+                    1i32,
                     "CRATES_ALLOW_DIRTY=1 must refuse a live publish"
                 );
             },
@@ -483,7 +488,7 @@ mod tests {
                 ("NPM_PUBLISH_DRY_RUN", None),
             ],
             || {
-                assert_eq!(npm_deploy_main(&argv, missing, missing), 1_i32);
+                assert_eq!(npm_deploy_main(&argv, missing, missing), 1i32);
             },
         );
         fs::remove_dir_all(&outdir).expect("cleanup");
@@ -498,11 +503,11 @@ mod tests {
         let scratch = scratch_dir();
         let repo = scratch.path().join("repo");
         let runfiles = scratch.path().join("runfiles");
-        write_crate_file(
+        drop(write_crate_file(
             &repo,
             Ecosystem::Cargo.manifest_name(),
             "[package]\nname = \"demo\"\nversion = \"1.2.0\"\n",
-        );
+        ));
         fs::create_dir_all(&runfiles).expect("runfiles");
         for args in [
             &["init", "-q"][..],
@@ -510,7 +515,7 @@ mod tests {
             &["commit", "-q", "-m", "x"],
             &["tag", "v1.2.0"],
         ] {
-            dx_test_scratch::git(&repo, &repo, args).unwrap();
+            drop(dx_test_scratch::git(&repo, &repo, args).unwrap());
         }
         let wheel =
             zip_archive(&[("demo-1.3.0.dist-info/RECORD", &b""[..], 0o644)]).expect("wheel");
@@ -571,7 +576,7 @@ mod tests {
                         &pypi,
                         &argv
                     ),
-                    1_i32
+                    1i32
                 );
                 assert!(marker("griffe").exists(), "pypi live run skipped the check");
                 let crates = CratesApiCheck {
@@ -594,7 +599,7 @@ mod tests {
                         &crates,
                         &argv
                     ),
-                    1_i32
+                    1i32
                 );
                 assert!(
                     marker("semver").exists(),
@@ -638,7 +643,7 @@ mod tests {
                         "release_demo.tar.gz.sha256",
                         &argv
                     ),
-                    0_i32
+                    0i32
                 );
                 assert!(outdir.join("release_demo.tar.gz").is_file());
                 fs::remove_dir_all(&outdir).expect("cleanup");
@@ -671,13 +676,15 @@ mod tests {
         }
         let layer = root.join("oci_demo_layer.tar");
         fs::write(&layer, oci_test_layer(true)).expect("write oci layer");
-        archive_image(
-            &[layer.as_path()],
-            "linux/amd64",
-            &["/app/hello"],
-            &root.join("oci_demo.tar"),
-        )
-        .expect("write oci image");
+        drop(
+            archive_image(
+                &[layer.as_path()],
+                "linux/amd64",
+                &["/app/hello"],
+                &root.join("oci_demo.tar"),
+            )
+            .expect("write oci image"),
+        );
         write_nupkg(
             &root.join("nuget_demo.0.0.0.nupkg"),
             &[("nuget_demo.nuspec", &nuspec("nuget_demo", "1.0.0"))],
@@ -711,7 +718,7 @@ mod tests {
                         "https://pypi.invalid",
                         &argv
                     ),
-                    0_i32
+                    0i32
                 );
                 assert_eq!(
                     nuget_main(
@@ -722,7 +729,7 @@ mod tests {
                         "https://nuget.invalid",
                         &argv
                     ),
-                    0_i32
+                    0i32
                 );
                 assert_eq!(
                     crates_main(
@@ -734,7 +741,7 @@ mod tests {
                         "1.0.0",
                         &argv
                     ),
-                    0_i32
+                    0i32
                 );
                 assert_eq!(
                     github_main(
@@ -743,7 +750,7 @@ mod tests {
                         "v1.0.0",
                         &argv
                     ),
-                    0_i32
+                    0i32
                 );
                 assert_eq!(
                     maven_main(
@@ -761,7 +768,7 @@ mod tests {
                         },
                         &argv
                     ),
-                    0_i32
+                    0i32
                 );
                 assert_eq!(
                     oci_main(
@@ -773,7 +780,7 @@ mod tests {
                         &OciChecks::default(),
                         &argv
                     ),
-                    0_i32
+                    0i32
                 );
                 let spec = OctopusLaunch {
                     package_rloc: "octopus_demo.1.0.0.tar.gz",
@@ -786,7 +793,7 @@ mod tests {
                     space_default: "Spaces",
                     url_default: "https://octopus.example.invalid",
                 };
-                assert_eq!(octopus_main(&spec, &argv), 0_i32);
+                assert_eq!(octopus_main(&spec, &argv), 0i32);
             },
         );
         assert!(outdir.join("pypi_demo-wheelhouse").is_dir());
@@ -826,7 +833,7 @@ mod tests {
             || {
                 assert_eq!(
                     github_main(&["release_demo.tar.gz".to_owned()], "demo", "v1.0.0", &argv),
-                    0_i32
+                    0i32
                 );
             },
         );
@@ -892,7 +899,7 @@ mod tests {
                             },
                             &argv,
                         ),
-                        0_i32
+                        0i32
                     );
                 },
             );

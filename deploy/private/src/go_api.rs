@@ -4,16 +4,16 @@ use crate::api_compat::{
 use crate::archive::archive_extract;
 use crate::run::{PUBLISH_CHILD_ENV_KEEP, exit_text, run_publish, scrubbed_command};
 use crate::stage::tempfile_stage_dir;
+use core::error::Error;
+use core::fmt;
 use dx_ecosystems::Ecosystem;
 use dx_process::capture;
 use dx_process::capture::RunError;
-use core::fmt;
+use std::env;
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use core::error::Error;
-use std::env;
-use std::fs;
 
 const GO_PROXY: &str = "https://proxy.golang.org";
 
@@ -62,7 +62,11 @@ impl fmt::Display for GoApiError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::Apidiff { ref source } => write!(f, "github_deploy: apidiff: {source}"),
-            Self::ApidiffFailed { ref dir, ref exit, ref output } => write!(
+            Self::ApidiffFailed {
+                ref dir,
+                ref exit,
+                ref output,
+            } => write!(
                 f,
                 "github_deploy: apidiff failed in {} with {exit}\n{output}",
                 dir.display()
@@ -76,7 +80,10 @@ impl fmt::Display for GoApiError {
             ),
             Self::ApiCheck { ref source } => write!(f, "{source}"),
             Self::ProxyMissing { ref url } => write!(f, "{url} not found"),
-            Self::Extract { ref url, ref source } => write!(f, "{url}: {source}"),
+            Self::Extract {
+                ref url,
+                ref source,
+            } => write!(f, "{url}: {source}"),
         }
     }
 }
@@ -86,17 +93,20 @@ impl Error for GoApiError {
         match *self {
             Self::Apidiff { ref source } | Self::Git { ref source } => Some(source),
             Self::Work { ref source } => Some(source),
-            Self::Extract { ref source, url: ref _url } => Some(source),
+            Self::Extract {
+                ref source,
+                url: ref _url,
+            } => Some(source),
             Self::ApiCheck { ref source } => Some(source),
-            Self::ApidiffFailed { dir: ref _dir, exit: ref _exit, output: ref _output } => {
-                None
-            }
-            Self::NoModuleLine { module: ref _module } => {
-                None
-            }
-            Self::ProxyMissing { url: ref _url } => {
-                None
-            }
+            Self::ApidiffFailed {
+                dir: ref _dir,
+                exit: ref _exit,
+                output: ref _output,
+            } => None,
+            Self::NoModuleLine {
+                module: ref _module,
+            } => None,
+            Self::ProxyMissing { url: ref _url } => None,
         }
     }
 
@@ -143,8 +153,12 @@ fn proxy_escape(path: &str) -> String {
 }
 
 fn proxy_previous(list: &str, tag: &str) -> Option<String> {
-    highest_below(list.lines().filter_map(|entry| entry.trim().strip_prefix('v')), tag)
-        .map(|version| format!("v{version}"))
+    highest_below(
+        list.lines()
+            .filter_map(|entry| entry.trim().strip_prefix('v')),
+        tag,
+    )
+    .map(|version| format!("v{version}"))
 }
 
 fn manifest_name() -> &'static str {
@@ -188,12 +202,9 @@ fn run_apidiff(
 }
 
 fn git(workspace: &Path, args: &[&str]) -> Result<String, GoApiError> {
-    capture::run_checked(
-        capture::git(workspace).args(args),
-        capture::DEFAULT_TIMEOUT,
-    )
-    .map(|output| output.stdout_text())
-    .map_err(|source| GoApiError::Git { source })
+    capture::run_checked(capture::git(workspace).args(args), capture::DEFAULT_TIMEOUT)
+        .map(|output| output.stdout_text())
+        .map_err(|source| GoApiError::Git { source })
 }
 
 fn compare_module(
@@ -204,7 +215,12 @@ fn compare_module(
     export: &Path,
 ) -> Result<Vec<String>, GoApiError> {
     let export_text = export.to_string_lossy();
-    let _: String = run_apidiff(apidiff, extra, old, &["-m", "-w", &export_text, path])?;
+    drop(run_apidiff(
+        apidiff,
+        extra,
+        old,
+        &["-m", "-w", &export_text, path],
+    )?);
     let text = run_apidiff(apidiff, extra, new, &["-m", &export_text, path])?;
     Ok(incompatible_changes(&text)
         .into_iter()
@@ -230,11 +246,11 @@ pub(crate) fn go_api_check(
     };
     let path_env = go.and_then(Path::parent).map(|dir| {
         let mut dirs = vec![dir.to_path_buf()];
-        dirs.extend(env::split_paths(
-            &env::var_os("PATH").unwrap_or_default(),
-        ));
-        env::join_paths(dirs)
-            .map_or_else(|_| String::new(), |joined| joined.to_string_lossy().into_owned())
+        dirs.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
+        env::join_paths(dirs).map_or_else(
+            |_| String::new(),
+            |joined| joined.to_string_lossy().into_owned(),
+        )
     });
     let extra: Vec<(&str, &str)> = path_env
         .iter()
@@ -310,7 +326,7 @@ fn go_git_baseline(
     let Some(previous) = previous_git_tag(workspace, tag)? else {
         return Ok(None);
     };
-    let _: String = git(
+    drop(git(
         workspace,
         &[
             "worktree",
@@ -319,7 +335,7 @@ fn go_git_baseline(
             &tree.to_string_lossy(),
             &previous,
         ],
-    )?;
+    )?);
     *worktree = Some(previous.clone());
     Ok(Some((previous, tree)))
 }
@@ -341,11 +357,12 @@ fn go_proxy_baseline(
     if !fetch_to(&url, &archive, 512 << 20)? {
         return Err(GoApiError::ProxyMissing { url });
     }
-    let _: Vec<(String, u32, String)> =
+    drop(
         archive_extract(&archive, dir).map_err(|source| GoApiError::Extract {
             url: url.clone(),
             source,
-        })?;
+        })?,
+    );
     Ok(Some((
         previous.clone(),
         dir.join(format!("{path}@{previous}")),
@@ -367,10 +384,7 @@ mod tests {
             incompatible_changes(text),
             vec!["Gone: removed", "Other: changed"]
         );
-        assert!(
-            incompatible_changes("Compatible changes:\n- New: added\n")
-                .is_empty()
-        );
+        assert!(incompatible_changes("Compatible changes:\n- New: added\n").is_empty());
     }
 
     #[test]
@@ -399,7 +413,7 @@ mod tests {
         let archive = scratch.path().join("0.zip");
         fs::write(&archive, zip).expect("write");
         let dir = scratch.path().join("0");
-        let _: Vec<(String, u32, String)> = archive_extract(&archive, &dir).expect("extract");
+        drop(archive_extract(&archive, &dir).expect("extract"));
         assert!(
             dir.join(format!("example.com/Lib@v1.2.0/{}", manifest_name()))
                 .is_file()
@@ -410,19 +424,23 @@ mod tests {
     fn git_fixture(scratch: &Path) -> PathBuf {
         let repo = scratch.join("repo");
         fs::create_dir_all(&repo).expect("repo dir");
-        let _: PathBuf = write_crate_file(
+        drop(write_crate_file(
             &repo,
             &format!("lib/{}", manifest_name()),
             "module example.com/lib\n\ngo 1.22\n",
-        );
-        let _: PathBuf = write_crate_file(&repo, "lib/lib.go", "package lib\n\nfunc Hello() {}\n");
+        ));
+        drop(write_crate_file(
+            &repo,
+            "lib/lib.go",
+            "package lib\n\nfunc Hello() {}\n",
+        ));
         for args in [
             &["init", "-q"][..],
             &["add", "."],
             &["commit", "-q", "-m", "x"],
             &["tag", "v1.2.0"],
         ] {
-            let _: String = dx_test_scratch::git(&repo, &repo, args).unwrap();
+            drop(dx_test_scratch::git(&repo, &repo, args).unwrap());
         }
         repo
     }
@@ -482,11 +500,11 @@ mod tests {
         if env_test_in_child("go_api::tests::real_apidiff_flags_a_removed_function") {
             return;
         }
-        let (Some(apidiff), Some(go)) = (
-            env::var("APIDIFF_BIN").ok(),
-            env::var("DX_TEST_GO").ok(),
-        ) else {
-            stdout_line(format_args!("skipped: run under Bazel for the apidiff pin and the Go toolchain"));
+        let (Some(apidiff), Some(go)) = (env::var("APIDIFF_BIN").ok(), env::var("DX_TEST_GO").ok())
+        else {
+            stdout_line(format_args!(
+                "skipped: run under Bazel for the apidiff pin and the Go toolchain"
+            ));
             return;
         };
         let apidiff = stage::resolve_runfile(&apidiff).expect("apidiff");
@@ -494,7 +512,7 @@ mod tests {
         let go_dir = go.parent().expect("go dir").to_string_lossy().into_owned();
         let scratch = scratch_dir();
         let repo = git_fixture(scratch.path());
-        let _: PathBuf = write_crate_file(&repo, "lib/lib.go", "package lib\n");
+        drop(write_crate_file(&repo, "lib/lib.go", "package lib\n"));
         let cache = scratch.path().join("gocache");
         let path = format!("{go_dir}:{}", env::var("PATH").unwrap_or_default());
         with_env(

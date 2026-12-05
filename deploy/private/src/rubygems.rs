@@ -1,20 +1,20 @@
+use crate::archive;
+use crate::run;
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
     placeholder_refusal, resolve_version, run_publish, scrubbed_command,
 };
 use crate::stage::*;
-use dx_atomic_fs::path_io::{self, PathIoError};
-use dx_process::capture::RunError;
 use alloc::collections::BTreeSet;
 use alloc::fmt;
-use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
 use core::error;
-use crate::archive;
-use crate::run;
+use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process::capture;
+use dx_process::capture::RunError;
 use std::env;
 use std::fs::File;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
 pub(crate) enum RubygemsError {
@@ -229,9 +229,7 @@ fn gem_path(program: &Path) -> String {
         .map(Path::to_path_buf)
         .into_iter()
         .collect();
-    dirs.extend(env::split_paths(
-        &env::var_os("PATH").unwrap_or_default(),
-    ));
+    dirs.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
     env::join_paths(dirs)
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or_default()
@@ -316,7 +314,11 @@ fn find_gem(run: &DeployRun, ruby_rloc: &str) -> Option<PathBuf> {
         .map(|bin| bin.join(name))
         .filter(|gem| gem.is_file());
     if gem.is_none() {
-        drop(writeln!(io::stderr(), "rubygems_deploy: no {name} next to {}", ruby.display()));
+        drop(writeln!(
+            io::stderr(),
+            "rubygems_deploy: no {name} next to {}",
+            ruby.display()
+        ));
     }
     gem
 }
@@ -378,7 +380,7 @@ pub(crate) fn rubygems_main(
                 .map(|()| format!("rubygems_deploy: pushed {gem_name} {version}"))
         } else {
             let dest = run.outdir().join(format!("{gem_name}-{version}.gem"));
-            copy_verified(&gem, &dest).map_err(RubygemsError::Copy)?;
+            drop(copy_verified(&gem, &dest).map_err(RubygemsError::Copy)?);
             let build_mode = deploy_build_mode();
             Ok(format!(
                 "rubygems_deploy: staged {gem_name} {version} (build_mode: {build_mode})\n  gem: {}",
@@ -402,9 +404,9 @@ pub(crate) fn rubygems_main(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs::Permissions;
-    use std::fs;
     use crate::test_support::*;
+    use std::fs;
+    use std::fs::Permissions;
 
     const GEMSPEC: &str = "Gem::Specification.new do |spec|\n  spec.name = \"demo\"\n  spec.version = '1.2.3'\n  spec.files = [\"lib/demo.rb\"]\nend\n";
 
@@ -532,7 +534,7 @@ mod tests {
         let mapped = rubygems_package_paths(&files, "demo").expect("paths");
         let rels: Vec<&str> = mapped.iter().map(|(_, rel)| rel.as_str()).collect();
         assert_eq!(rels, ["demo.gemspec", "lib/demo.rb"]);
-        assert!(rubygems_package_paths(&files, "other").is_err());
+        let _failure = rubygems_package_paths(&files, "other").expect_err("expected an error");
     }
 
     #[cfg(unix)]
@@ -625,6 +627,6 @@ mod tests {
         );
         assert!(!message.contains("s3cret"), "{message}");
         let ok = fake_gem(&bin, "[ \"$GEM_HOST_API_KEY\" = s3cret ]");
-        assert!(gem_push(&ok, &gem, "s3cret").is_ok());
+        let _success = gem_push(&ok, &gem, "s3cret").expect("expected success");
     }
 }

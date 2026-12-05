@@ -1,10 +1,10 @@
 use crate::http::{basic_auth, query_escape};
-use dx_atomic_fs::path_io::{self, PathIoError};
 use alloc::fmt;
+use core::error;
+use dx_atomic_fs::path_io::{self, PathIoError};
+use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
-use core::error;
-use std::fs::File;
 
 pub(crate) const OCI_BAD_CREDENTIALS: &str =
     "registry refused the credentials; check OCI_API_USER and OCI_API_TOKEN";
@@ -705,7 +705,7 @@ fn staged_manifest(
         blobs.push(layer["digest"].as_str().unwrap_or("").to_owned());
     }
     for blob in &blobs {
-        blob_path(layout, blob)?;
+        drop(blob_path(layout, blob)?);
     }
     Ok(StagedManifest {
         digest,
@@ -754,8 +754,8 @@ pub(crate) fn push_layout(
 mod tests {
     use super::*;
     use crate::http;
-    use std::fs;
     use crate::test_support::*;
+    use std::fs;
 
     const USER: &str = "me";
     const SECRET: &str = "s3cret-token-value";
@@ -786,12 +786,12 @@ mod tests {
             digests.push(format!("sha256:{hex}"));
         }
         let manifest = serde_json::to_vec(&serde_json::json!({
-            "schemaVersion": 2_i32,
+            "schemaVersion": 2i32,
             "mediaType": "application/vnd.oci.image.manifest.v1+json",
-            "config": {"digest": digests[0], "mediaType": "application/vnd.oci.image.config.v1+json", "size": 14_i32},
+            "config": {"digest": digests[0], "mediaType": "application/vnd.oci.image.config.v1+json", "size": 14i32},
             "layers": [
-                {"digest": digests[1], "mediaType": "application/vnd.oci.image.layer.v1.tar", "size": 9_i32},
-                {"digest": digests[2], "mediaType": "application/vnd.oci.image.layer.v1.tar", "size": 70000_i32},
+                {"digest": digests[1], "mediaType": "application/vnd.oci.image.layer.v1.tar", "size": 9i32},
+                {"digest": digests[2], "mediaType": "application/vnd.oci.image.layer.v1.tar", "size": 70000i32},
             ],
         }))
         .expect("manifest");
@@ -799,7 +799,7 @@ mod tests {
         fs::write(blobs.join(&hex), &manifest).expect("manifest blob");
         let digest = format!("sha256:{hex}");
         let index = serde_json::json!({
-            "schemaVersion": 2_i32,
+            "schemaVersion": 2i32,
             "manifests": [{"digest": digest, "mediaType": "application/vnd.oci.image.manifest.v1+json", "size": manifest.len()}],
         });
         fs::write(layout.join("index.json"), index.to_string()).expect("index");
@@ -893,14 +893,16 @@ mod tests {
     #[test]
     fn registry_refuses_http_realm_for_https_registry() {
         let endpoint = Endpoint::https("ghcr.io");
-        assert!(check_realm(&endpoint, "https://ghcr.io/token").is_ok());
-        assert!(check_realm(&endpoint, "https://auth.docker.io/token").is_ok());
+        let _success = check_realm(&endpoint, "https://ghcr.io/token").expect("expected success");
+        let _success_897 =
+            check_realm(&endpoint, "https://auth.docker.io/token").expect("expected success");
         assert!(check_realm(&endpoint, "http://ghcr.io/token").is_err());
         assert!(check_realm(&endpoint, "http://evil.example/token").is_err());
         assert!(check_realm(&endpoint, "ftp://ghcr.io/token").is_err());
         assert!(check_realm(&endpoint, "https://user@evil.example/token").is_err());
         let local = Endpoint::for_test("http://127.0.0.1:5000");
-        assert!(check_realm(&local, "http://127.0.0.1:5000/token").is_ok());
+        let _success_903 =
+            check_realm(&local, "http://127.0.0.1:5000/token").expect("expected success");
         assert!(check_realm(&local, "http://127.0.0.1:5001/token").is_err());
     }
 
@@ -1094,7 +1096,9 @@ mod tests {
             target: &session_target,
             authorization: None,
         };
-        assert!(session.upload_url("uploads/u1", "sha256:x").is_err());
+        let _failure = session
+            .upload_url("uploads/u1", "sha256:x")
+            .expect_err("expected an error");
         assert_eq!(
             session
                 .upload_url("//h.example/u#frag", "d")
@@ -1108,7 +1112,7 @@ mod tests {
         let scratch = scratch_dir();
         let (layout, _, blobs) = write_layout(scratch.path());
         let fake = FakeRegistry::start(FakeConfig::default());
-        push(&fake, &layout).expect("push");
+        drop(push(&fake, &layout).expect("push"));
         let puts: Vec<FakeRequest> = fake
             .requests()
             .into_iter()
@@ -1193,8 +1197,7 @@ mod tests {
         let one = fs::read_to_string(&index).expect("index");
         let value: serde_json::Value = serde_json::from_str(&one).expect("json");
         let descriptor = value["manifests"][0].clone();
-        let two =
-            serde_json::json!({"schemaVersion": 2_i32, "manifests": [descriptor.clone(), descriptor]});
+        let two = serde_json::json!({"schemaVersion": 2i32, "manifests": [descriptor.clone(), descriptor]});
         fs::write(&index, two.to_string()).expect("two");
         let error = push_layout(&client(), &target, "1.2.3", &layout, creds()).expect_err("two");
         assert!(

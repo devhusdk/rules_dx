@@ -1,18 +1,18 @@
+use crate::http;
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, pages_redact,
     scrubbed_command,
 };
-use base64::Engine as _;
-use dx_atomic_fs::path_io;
 use alloc::fmt;
-use std::path::Path;
+use base64::Engine as _;
+use base64::engine::general_purpose;
+use core::error::Error;
+use core::time::Duration;
+use dx_atomic_fs::path_io;
 use std::io;
 use std::io::Write as _;
-use base64::engine::general_purpose;
-use core::time::Duration;
+use std::path::Path;
 use std::thread;
-use crate::http;
-use core::error::Error;
 
 pub(crate) const OPAM_GATE: OwnerGate = OwnerGate {
     tool: "opam_deploy",
@@ -167,7 +167,11 @@ pub(crate) fn opam_read_identity(text: &str) -> (Option<String>, Option<String>)
     (field("name"), field("version"))
 }
 
-pub(crate) fn opam_check_identity(text: &str, package: &str, version: &str) -> Result<(), OpamError> {
+pub(crate) fn opam_check_identity(
+    text: &str,
+    package: &str,
+    version: &str,
+) -> Result<(), OpamError> {
     let (name, declared) = opam_read_identity(text);
     if let Some(name) = name.filter(|name| name != package) {
         return Err(OpamError::PackageMismatch {
@@ -223,12 +227,24 @@ fn opam_lint(opam: &Path, file: &Path, home: &Path) -> bool {
     let _unused4 = cmd.arg("lint").arg(file);
     match cmd.output() {
         Ok(out) => {
-            drop(write!(io::stdout(), "{}", String::from_utf8_lossy(&out.stdout)));
-            drop(write!(io::stderr(), "{}", String::from_utf8_lossy(&out.stderr)));
+            drop(write!(
+                io::stdout(),
+                "{}",
+                String::from_utf8_lossy(&out.stdout)
+            ));
+            drop(write!(
+                io::stderr(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            ));
             out.status.success()
         }
         Err(error) => {
-            drop(writeln!(io::stderr(), "opam_deploy: cannot run {}: {error}", opam.display()));
+            drop(writeln!(
+                io::stderr(),
+                "opam_deploy: cannot run {}: {error}",
+                opam.display()
+            ));
             false
         }
     }
@@ -362,7 +378,10 @@ pub(crate) fn opam_main(
         return 1;
     };
     if opam_rloc.is_empty() {
-        drop(writeln!(io::stderr(), "opam_deploy: {target_name}: no opam is pinned for this platform"));
+        drop(writeln!(
+            io::stderr(),
+            "opam_deploy: {target_name}: no opam is pinned for this platform"
+        ));
         return 1;
     }
     let (Some(opam), Some(file)) = (run.resolve(opam_rloc), run.resolve(opam_file_rloc)) else {
@@ -371,21 +390,33 @@ pub(crate) fn opam_main(
     let contents = match path_io::read(&file) {
         Ok(contents) => contents,
         Err(error) => {
-            drop(writeln!(io::stderr(), "opam_deploy: {target_name}: {error}"));
+            drop(writeln!(
+                io::stderr(),
+                "opam_deploy: {target_name}: {error}"
+            ));
             return 1;
         }
     };
     if let Err(error) = opam_check_identity(&String::from_utf8_lossy(&contents), package, version) {
-        drop(writeln!(io::stderr(), "opam_deploy: {target_name}: {error}"));
+        drop(writeln!(
+            io::stderr(),
+            "opam_deploy: {target_name}: {error}"
+        ));
         return 1;
     }
     let home = run.outdir().join(format!("{target_name}-opam-home"));
     if let Err(error) = path_io::create_dir_all(&home) {
-        drop(writeln!(io::stderr(), "opam_deploy: {target_name}: {error}"));
+        drop(writeln!(
+            io::stderr(),
+            "opam_deploy: {target_name}: {error}"
+        ));
         return 1;
     }
     if !opam_lint(&opam, &file, &home) {
-        drop(writeln!(io::stderr(), "opam_deploy: {target_name}: opam lint failed"));
+        drop(writeln!(
+            io::stderr(),
+            "opam_deploy: {target_name}: opam lint failed"
+        ));
         return 1;
     }
     if OwnerGate::requested(env_or_empty) {
@@ -407,12 +438,16 @@ pub(crate) fn opam_main(
                 0
             }
             Err(error) => {
-                drop(writeln!(io::stderr(), "opam_deploy: {target_name}: {error}"));
+                drop(writeln!(
+                    io::stderr(),
+                    "opam_deploy: {target_name}: {error}"
+                ));
                 1
             }
         };
     }
-    drop(writeln!(io::stdout(), 
+    drop(writeln!(
+        io::stdout(),
         "opam_deploy: would open a pull request to {UPSTREAM} adding {} (build_mode: {})",
         opam_repository_path(package, version),
         deploy_build_mode()
@@ -431,7 +466,7 @@ mod tests {
             opam_read_identity(text),
             (Some("demo".to_owned()), Some("1.0.0".to_owned()))
         );
-        assert!(opam_check_identity(text, "demo", "1.0.0").is_ok());
+        let _success = opam_check_identity(text, "demo", "1.0.0").expect("expected success");
         let name = opam_check_identity(text, "other", "1.0.0").expect_err("name");
         assert!(matches!(name, OpamError::PackageMismatch { .. }));
         assert_eq!(
@@ -450,7 +485,7 @@ mod tests {
     fn identity_fields_are_optional() {
         let text = "opam-version: \"2.0\"\nsynopsis: \"x\"\n";
         assert_eq!(opam_read_identity(text), (None, None));
-        assert!(opam_check_identity(text, "demo", "1.0.0").is_ok());
+        let _success_453 = opam_check_identity(text, "demo", "1.0.0").expect("expected success");
     }
 
     fn status(status: u16, body: &str) -> OpamError {

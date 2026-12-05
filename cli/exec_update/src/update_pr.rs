@@ -1334,7 +1334,7 @@ mod tests {
             &mut step,
         )
         .expect("publish");
-        assert!(got[0].result.is_err());
+        let _failure = got[0].result.as_ref().expect_err("expected an error");
         let argv = fs::read_to_string(&fx.argv).unwrap_or_default();
         assert!(!argv.contains("pr create") && !argv.contains("pr edit"));
         let remote =
@@ -1934,7 +1934,7 @@ mod tests {
             .iter()
             .find(|other_value| other_value.branch == "dx-update/github-actions")
             .expect("outcome");
-        assert!(failed.result.is_err());
+        let _failure = failed.result.as_ref().expect_err("expected an error");
     }
 
     #[test]

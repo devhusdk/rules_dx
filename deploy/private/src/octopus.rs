@@ -1,20 +1,20 @@
 use crate::archive::basename;
+use crate::http;
 use crate::http::query_escape;
 use crate::run::{
     DeployRun, OwnerGate, deploy_build_mode, env_or_empty, pages_redact, placeholder_refusal,
     resolve_version,
 };
 use crate::stage::copy_verified;
+use alloc::fmt;
+use core::error::Error;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use serde_json::{Value, json};
-use alloc::fmt;
-use std::io;
-use std::path::{Path, PathBuf};
-use std::io::Write as _;
 use std::env;
-use crate::http;
-use core::error::Error;
 use std::fs;
+use std::io;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
 
 const API_KEY_HEADER: &str = "X-Octopus-ApiKey";
 const SPACES_ROUTE: &str = "spaces/all";
@@ -548,15 +548,23 @@ fn octopus_live_main(package: &Path, spec: &OctopusDrop<'_>) -> i32 {
         .unwrap_or_default();
     match octopus_live_publish(&client, package, spec, secrets.get("OCTOPUS_API_TOKEN")) {
         Ok(()) => {
-            drop(writeln!(io::stdout(), "octopus_deploy: pushed package {name}"));
-            drop(writeln!(io::stdout(), 
+            drop(writeln!(
+                io::stdout(),
+                "octopus_deploy: pushed package {name}"
+            ));
+            drop(writeln!(
+                io::stdout(),
                 "octopus_deploy: created release {} {} on channel {}",
-                spec.project, spec.version, spec.channel
+                spec.project,
+                spec.version,
+                spec.channel
             ));
             for env in spec.deploy_to {
-                drop(writeln!(io::stdout(), 
+                drop(writeln!(
+                    io::stdout(),
                     "octopus_deploy: queued deploy of {} {} to {env}",
-                    spec.project, spec.version
+                    spec.project,
+                    spec.version
                 ));
             }
             0
@@ -621,12 +629,18 @@ pub(crate) fn octopus_main(spec: &OctopusLaunch<'_>, argv: &[String]) -> i32 {
     match octopus_build_drop(&package, outdir, &drop_spec) {
         Ok(drop_dir) => {
             let build_mode = deploy_build_mode();
-            drop(writeln!(io::stdout(), 
+            drop(writeln!(
+                io::stdout(),
                 "octopus_deploy: staged {} {} (build_mode: {build_mode})",
-                spec.project, version
+                spec.project,
+                version
             ));
             drop(writeln!(io::stdout(), "  drop: {}", drop_dir.display()));
-            drop(writeln!(io::stdout(), "  manifest: {}", drop_dir.join("would-run.txt").display()));
+            drop(writeln!(
+                io::stdout(),
+                "  manifest: {}",
+                drop_dir.join("would-run.txt").display()
+            ));
             0
         }
         Err(error) => {
@@ -640,10 +654,10 @@ pub(crate) fn octopus_main(spec: &OctopusLaunch<'_>, argv: &[String]) -> i32 {
 mod tests {
     use super::*;
     use crate::test_support::*;
-    use std::thread;
-    use std::sync::Mutex;
     use alloc::sync::Arc;
     use std::net::TcpListener;
+    use std::sync::Mutex;
+    use std::thread;
 
     const FAKE_KEY: &str = "API-FAKEOCTOPUSKEY";
     const FAKE_SPACES: &str = r#"[{"Id":"Spaces-1","Name":"Default","IsDefault":true},{"Id":"Spaces-2","Name":"Team A","IsDefault":false}]"#;

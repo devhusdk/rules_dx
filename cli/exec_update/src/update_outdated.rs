@@ -1506,7 +1506,9 @@ mod tests {
             fetch.download_sha256("https://host/p/f.tgz").unwrap(),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
-        assert!(fetch.download_sha256("https://host/p/none.tgz").is_err());
+        let _failure = fetch
+            .download_sha256("https://host/p/none.tgz")
+            .expect_err("expected an error");
         dx_atomic_fs::discard_dir(dir);
     }
 

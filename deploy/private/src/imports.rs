@@ -84,10 +84,9 @@ pub fn import_allowed(os: &str, needed: &str, runtime: &[String]) -> bool {
 }
 
 fn glob_match(needed: &str, pattern: &str) -> bool {
-    pattern.strip_suffix('*').map_or_else(
-        || needed == pattern,
-        |prefix| needed.starts_with(prefix),
-    )
+    pattern
+        .strip_suffix('*')
+        .map_or_else(|| needed == pattern, |prefix| needed.starts_with(prefix))
 }
 
 fn os_for(format: &str) -> &'static str {

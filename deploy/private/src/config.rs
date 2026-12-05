@@ -3,12 +3,12 @@ use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
 
-use serde::de::DeserializeOwned;
 use crate::github;
 use crate::github::Attestation;
 use crate::github::Notes;
 use crate::signing::ImageSigning;
 use crate::stage;
+use serde::de::DeserializeOwned;
 use std::env;
 use std::fs;
 use std::io::Write as _;
@@ -678,11 +678,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             &github.deploy_name,
             &github.tag,
             &crate::github::ReleaseBody {
-                notes: &Notes::from_config(
-                    &github.notes,
-                    &github.notes_rloc,
-                    &github.notes_diff,
-                ),
+                notes: &Notes::from_config(&github.notes, &github.notes_rloc, &github.notes_diff),
                 attestations: &github.attestations,
                 gh_rloc: &github.gh_rloc,
             },
@@ -891,7 +887,10 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
         ),
         DeployConfig::Oci(ref oci) => {
             let Some(scan) = crate::ScanMode::parse(&oci.scan) else {
-                stderr_line(format_args!("oci_deploy: scan '{}': want off, warn or fail", oci.scan));
+                stderr_line(format_args!(
+                    "oci_deploy: scan '{}': want off, warn or fail",
+                    oci.scan
+                ));
                 return 2;
             };
             let code = crate::oci_main(
@@ -987,7 +986,7 @@ mod tests {
         let config = parse(
             r#"{"kind":"archive","config":{"app_rloc":"_main/a.txt","tarball_rloc":"_main/a.tar.gz","checksum_rloc":"_main/a.tar.gz.sha256","size_budget":"25MB"}}"#,
         );
-        assert!(config.is_err());
+        let _failure = config.expect_err("expected an error");
     }
 
     #[test]
@@ -1365,7 +1364,7 @@ mod tests {
         with_env(
             &[(DEPLOY_CONFIG_ENV, Some("/dx-absent/demo.deploy.json"))],
             || {
-                assert!(load_deploy_config::<DeployConfig>().is_err());
+                let _failure = load_deploy_config::<DeployConfig>().expect_err("expected an error");
             },
         );
     }
@@ -1376,7 +1375,7 @@ mod tests {
             return;
         }
         with_env(&[(DEPLOY_CONFIG_ENV, None)], || {
-            assert_eq!(deploy_tool_main(&["deploy_tool".to_owned()]), 2_i32);
+            assert_eq!(deploy_tool_main(&["deploy_tool".to_owned()]), 2i32);
         });
     }
 
@@ -1568,7 +1567,7 @@ mod tests {
             }),
         ];
         for config in &configs {
-            assert_eq!(run_deploy_config(config, &argv), 1_i32, "{config:?}");
+            assert_eq!(run_deploy_config(config, &argv), 1i32, "{config:?}");
         }
     }
 }

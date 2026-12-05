@@ -6,14 +6,14 @@ use crate::run::{
 use crate::stage::{
     StageError, copy_verified, package_relative_paths, stage_mapped, tempfile_stage_dir,
 };
+use core::error::Error;
+use core::fmt;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process::capture::RunError;
-use core::fmt;
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use core::error::Error;
-use std::fs;
 
 pub(crate) const CONAN_GATE: OwnerGate = OwnerGate {
     tool: "conan_deploy",
@@ -56,7 +56,10 @@ impl fmt::Display for ConanError {
             Self::Stage(ref source) => write!(f, "conan_deploy: {source}"),
             Self::Io(ref source) => write!(f, "conan_deploy: {source}"),
             Self::Run(ref source) => write!(f, "conan_deploy: {source}"),
-            Self::NameMismatch { ref declared, ref target } => write!(
+            Self::NameMismatch {
+                ref declared,
+                ref target,
+            } => write!(
                 f,
                 "conan_deploy: conanfile.py declares name {declared}, target is {target}; refusing"
             ),
@@ -64,7 +67,10 @@ impl fmt::Display for ConanError {
                 "conan_deploy: conanfile.py declares no plain version and BUILD sets none",
             ),
             Self::Refused(ref message) => f.write_str(message),
-            Self::ConanFailed { ref step, ref status } => {
+            Self::ConanFailed {
+                ref step,
+                ref status,
+            } => {
                 write!(f, "conan_deploy: conan {step} failed with {status}")
             }
             Self::NoConan => f.write_str("conan_deploy: no conan executable"),
@@ -75,12 +81,20 @@ impl fmt::Display for ConanError {
 impl Error for ConanError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
-            Self::Paths(ref source) | Self::TempDir(ref source) | Self::Export(ref source) => Some(source),
+            Self::Paths(ref source) | Self::TempDir(ref source) | Self::Export(ref source) => {
+                Some(source)
+            }
             Self::Stage(ref source) => Some(source),
             Self::Io(ref source) => Some(source),
             Self::Run(ref source) => Some(source),
-            Self::NameMismatch { declared: ref _declared, target: ref _target } => None,
-            Self::ConanFailed { step: ref _step, status: ref _status } => None,
+            Self::NameMismatch {
+                declared: ref _declared,
+                target: ref _target,
+            } => None,
+            Self::ConanFailed {
+                step: ref _step,
+                status: ref _status,
+            } => None,
             Self::NoVersion | Self::Refused(_) | Self::NoConan => None,
         }
     }
@@ -354,10 +368,10 @@ mod tests {
                 || conan_main(&spec, &argv),
             )
         };
-        assert_eq!(launch(None), 0_i32);
+        assert_eq!(launch(None), 0i32);
         assert!(outdir.join("demo-recipe/conanfile.py").is_file());
         assert!(outdir.join("demo-recipe/src/demo.c").is_file());
-        assert_eq!(launch(Some("1")), 1_i32);
+        assert_eq!(launch(Some("1")), 1i32);
     }
 
     #[cfg(unix)]

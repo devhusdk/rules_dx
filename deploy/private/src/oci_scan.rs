@@ -1,21 +1,21 @@
-use std::ffi::OsString;
-use alloc::fmt;
-use std::path::{Path, PathBuf};
 use crate::run::{PUBLISH_CHILD_ENV_KEEP, run_publish, scrubbed_command};
+use crate::signing::ImageSigning;
+use alloc::fmt;
+use core::error::Error;
 use dx_audit::exception::{SecurityProblem, load_security, validate_exception};
 use dx_audit::image_scan::{
     ImageFinding, covers, parse_report, severity_list, trivy_args, trivy_cache, trivy_download_args,
 };
 use dx_error::DxError;
 use dx_process::capture::RunError;
+use std::env;
+use std::ffi::OsString;
+use std::fs;
 use std::io;
 use std::io::Write as _;
-use std::env;
-use std::fs;
+use std::path::{Path, PathBuf};
 use std::time;
 use std::time::SystemTime;
-use crate::signing::ImageSigning;
-use core::error::Error;
 
 const TRIVY_CHILD_ENV_EXTRA: &[&str] = &["XDG_CACHE_HOME", "TRIVY_"];
 

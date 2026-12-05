@@ -1,17 +1,17 @@
-use crate::config::{stderr_line, stdout_line};
 use crate::archive::{LISTING_LIMITS, basename};
+use crate::config::{stderr_line, stdout_line};
 use crate::run::{
     DeployRun, IdentityMismatch, OwnerGate, PUBLISH_CHILD_ENV_KEEP, check_package_version,
     deploy_build_mode, env_or_empty, exit_text, pages_redact, placeholder_refusal, print_redacted,
     run_publish, scrubbed_command,
 };
 use crate::stage::{PrivateConfigDir, copy_verified, plain_token_refusal, which_on_path};
-use core::fmt;
-use std::io::{self, Read as _};
-use std::path::{Path, PathBuf};
 use core::error::Error;
+use core::fmt;
 use std::fs;
 use std::fs::File;
+use std::io::{self, Read as _};
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub(crate) const HACKAGE_GATE: OwnerGate = OwnerGate {
@@ -71,9 +71,18 @@ impl fmt::Display for HackageError {
             Self::BadFileName { ref file_name } => {
                 write!(f, "{file_name} is not named <package>-<version>.tar.gz")
             }
-            Self::Open { ref path, ref source } => write!(f, "cannot open {}: {source}", path.display()),
-            Self::ReadCabal { ref member, ref source } => write!(f, "cannot read {member}: {source}"),
-            Self::InvalidSdist { ref file_name, ref source } => {
+            Self::Open {
+                ref path,
+                ref source,
+            } => write!(f, "cannot open {}: {source}", path.display()),
+            Self::ReadCabal {
+                ref member,
+                ref source,
+            } => write!(f, "cannot read {member}: {source}"),
+            Self::InvalidSdist {
+                ref file_name,
+                ref source,
+            } => {
                 write!(f, "{file_name} is not a valid sdist: {source}")
             }
             Self::CabalMismatch {
@@ -86,12 +95,21 @@ impl fmt::Display for HackageError {
                 f,
                 "{member} declares {name} {declared}, but the sdist is named {package} {version}"
             ),
-            Self::NoCabal { ref file_name, ref member } => write!(f, "{file_name} has no {member}"),
-            Self::PackageMismatch { ref actual, ref expected } => write!(
+            Self::NoCabal {
+                ref file_name,
+                ref member,
+            } => write!(f, "{file_name} has no {member}"),
+            Self::PackageMismatch {
+                ref actual,
+                ref expected,
+            } => write!(
                 f,
                 "package mismatch: sdist declares {actual}, BUILD declares {expected}"
             ),
-            Self::VersionMismatch { ref actual, ref expected } => write!(
+            Self::VersionMismatch {
+                ref actual,
+                ref expected,
+            } => write!(
                 f,
                 "version mismatch: .cabal declares {actual}, BUILD declares {expected}"
             ),
@@ -102,13 +120,43 @@ impl fmt::Display for HackageError {
 impl Error for HackageError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
-            Self::Open { ref source, path: ref _path } => Some(source),
-            Self::ReadCabal { ref source, member: ref _member } => Some(source),
-            Self::InvalidSdist { ref source, file_name: ref _file_name } => Some(source),
-            Self::NotTarGz { file_name: ref _file_name } | Self::BadFileName { file_name: ref _file_name } => None,
-            Self::CabalMismatch { member: ref _member, name: ref _name, declared: ref _declared, package: ref _package, version: ref _version } => None,
-            Self::NoCabal { file_name: ref _file_name, member: ref _member } => None,
-            Self::PackageMismatch { actual: ref _actual, expected: ref _expected } | Self::VersionMismatch { actual: ref _actual, expected: ref _expected } => None,
+            Self::Open {
+                ref source,
+                path: ref _path,
+            } => Some(source),
+            Self::ReadCabal {
+                ref source,
+                member: ref _member,
+            } => Some(source),
+            Self::InvalidSdist {
+                ref source,
+                file_name: ref _file_name,
+            } => Some(source),
+            Self::NotTarGz {
+                file_name: ref _file_name,
+            }
+            | Self::BadFileName {
+                file_name: ref _file_name,
+            } => None,
+            Self::CabalMismatch {
+                member: ref _member,
+                name: ref _name,
+                declared: ref _declared,
+                package: ref _package,
+                version: ref _version,
+            } => None,
+            Self::NoCabal {
+                file_name: ref _file_name,
+                member: ref _member,
+            } => None,
+            Self::PackageMismatch {
+                actual: ref _actual,
+                expected: ref _expected,
+            }
+            | Self::VersionMismatch {
+                actual: ref _actual,
+                expected: ref _expected,
+            } => None,
         }
     }
 
@@ -207,12 +255,9 @@ pub(crate) fn hackage_check_identity(
     expected_package: &str,
     expected_version: &str,
 ) -> Result<(), HackageError> {
-    check_package_version(
-        actual,
-        expected_package,
-        expected_version,
-        |left, right| left == right,
-    )
+    check_package_version(actual, expected_package, expected_version, |left, right| {
+        left == right
+    })
     .map_err(Into::into)
 }
 
@@ -250,14 +295,18 @@ fn hackage_live_upload(
     let dir = match PrivateConfigDir::create("dx-hackage-") {
         Ok(dir) => dir,
         Err(error) => {
-            stderr_line(format_args!("hackage_deploy: cannot create the private config dir: {error}"));
+            stderr_line(format_args!(
+                "hackage_deploy: cannot create the private config dir: {error}"
+            ));
             return 1;
         }
     };
     let config = match write_cabal_config(&dir, token) {
         Ok(config) => config,
         Err(error) => {
-            stderr_line(format_args!("hackage_deploy: cannot write the private config: {error}"));
+            stderr_line(format_args!(
+                "hackage_deploy: cannot write the private config: {error}"
+            ));
             return 1;
         }
     };
@@ -270,7 +319,10 @@ fn hackage_live_upload(
         }
         Ok(out) => {
             print_redacted(&out, token);
-            stderr_line(format_args!("hackage_deploy: cabal failed with {}", exit_text(&out)));
+            stderr_line(format_args!(
+                "hackage_deploy: cabal failed with {}",
+                exit_text(&out)
+            ));
             1
         }
         Err(error) => {
@@ -323,7 +375,9 @@ pub(crate) fn hackage_main(
             }
         };
         let Some(cabal) = which_on_path("cabal") else {
-            stderr_line(format_args!("hackage_deploy: 'cabal' CLI not found on PATH"));
+            stderr_line(format_args!(
+                "hackage_deploy: 'cabal' CLI not found on PATH"
+            ));
             return 1;
         };
         return hackage_live_upload(
@@ -338,7 +392,7 @@ pub(crate) fn hackage_main(
         let dir = run.outdir().join(format!("{target_name}-sdist"));
         fs::create_dir_all(&dir)?;
         let dest = dir.join(base);
-        let _: String = copy_verified(&sdist, &dest)?;
+        drop(copy_verified(&sdist, &dest)?);
         Ok(dest)
     });
     report_staged(staged, package, version)
@@ -537,12 +591,12 @@ mod tests {
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
-        let _: PathBuf = write_sdist(
+        drop(write_sdist(
             &runfiles,
             "demo-1.2.0.tar.gz",
             "demo-1.2.0/demo.cabal",
             CABAL,
-        );
+        ));
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
@@ -558,8 +612,8 @@ mod tests {
                 || hackage_main("demo-1.2.0.tar.gz", "demo", "demo", "1.2.0", &argv),
             )
         };
-        assert_eq!(launch(None), 0_i32);
+        assert_eq!(launch(None), 0i32);
         assert!(outdir.join("demo-sdist/demo-1.2.0.tar.gz").is_file());
-        assert_eq!(launch(Some("1")), 1_i32);
+        assert_eq!(launch(Some("1")), 1i32);
     }
 }

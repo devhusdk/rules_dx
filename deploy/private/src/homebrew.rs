@@ -1,18 +1,18 @@
-use crate::config::{stderr_line, stdout_line};
 use crate::archive::basename;
 use crate::config::GithubConfig;
+use crate::config::{stderr_line, stdout_line};
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, env_or_empty, exit_text, pages_redact,
     placeholder_refusal, run_publish, scrubbed_command,
 };
 use base64::Engine as _;
-use std::io;
-use core::fmt::Write as _;
-use std::io::Write as _;
-use std::process::Command;
-use std::path::{Path, PathBuf};
 use base64::engine::general_purpose;
+use core::fmt::Write as _;
 use std::fs;
+use std::io;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 pub(crate) const HOMEBREW_TAP_GATE: OwnerGate = OwnerGate {
     tool: "homebrew_tap_deploy",
@@ -154,7 +154,10 @@ pub(crate) fn homebrew_collect_assets(assets: &[PathBuf]) -> io::Result<Vec<Form
         let Some((os, arch)) = homebrew_asset_platform(&base) else {
             continue;
         };
-        if let Some(first) = found.iter().find(|asset| asset.os == os && asset.arch == arch) {
+        if let Some(first) = found
+            .iter()
+            .find(|asset| asset.os == os && asset.arch == arch)
+        {
             return Err(invalid(format!(
                 "assets {} and {base} are both {os} {arch}",
                 first.name
@@ -397,11 +400,16 @@ pub(crate) fn homebrew_tap_main(launch: &HomebrewLaunch<'_>, argv: &[String]) ->
             let file = staging
                 .join("Formula")
                 .join(format!("{}.rb", launch.formula));
-            stdout_line(format_args!("homebrew_tap_deploy: staged formula, pushing nothing:"));
+            stdout_line(format_args!(
+                "homebrew_tap_deploy: staged formula, pushing nothing:"
+            ));
             stdout_line(format_args!("  tap: {}", launch.tap));
             stdout_line(format_args!("  tag: {}", release.tag));
             for asset in &formula_assets {
-                stdout_line(format_args!("  asset: {} sha256:{}", asset.name, asset.sha256));
+                stdout_line(format_args!(
+                    "  asset: {} sha256:{}",
+                    asset.name, asset.sha256
+                ));
             }
             stdout_line(format_args!("  command: {}", homebrew_api_command(launch)));
             stdout_line(format_args!("  formula: {}", file.display()));
@@ -419,10 +427,10 @@ pub(crate) fn homebrew_tap_main(launch: &HomebrewLaunch<'_>, argv: &[String]) ->
 
 #[cfg(test)]
 mod tests {
-    use std::env;
     use super::*;
     use crate::resolve_runfile;
     use crate::test_support::*;
+    use std::env;
 
     fn launch() -> HomebrewLaunch<'static> {
         HomebrewLaunch {
@@ -578,7 +586,7 @@ mod tests {
                 homebrew_tap_main(&launch, &argv)
             },
         );
-        assert_eq!(code, 0_i32);
+        assert_eq!(code, 0i32);
         let logged = fs::read_to_string(&log).expect("gh log");
         let lines: Vec<&str> = logged.lines().collect();
         assert_eq!(lines.len(), 2, "{logged}");
@@ -622,9 +630,9 @@ mod tests {
             ],
             || homebrew_tap_main(&launch, &argv),
         );
-        assert_eq!(code, 0_i32);
-        let text = fs::read_to_string(outdir.join("brew_demo-tap/Formula/my-tool.rb"))
-            .expect("formula");
+        assert_eq!(code, 0i32);
+        let text =
+            fs::read_to_string(outdir.join("brew_demo-tap/Formula/my-tool.rb")).expect("formula");
         assert!(text.contains("on_linux do"), "{text}");
         assert!(outdir.join("brew_demo-tap/would-run.txt").is_file());
     }

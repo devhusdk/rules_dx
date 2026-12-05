@@ -1,11 +1,11 @@
 use crate::config::{stderr_line, stdout_line};
+use crate::http;
 use crate::run::{DeployRun, OwnerGate, deploy_build_mode, env_or_empty};
+use core::error::Error;
+use core::fmt;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_ecosystems::Ecosystem;
-use core::fmt;
 use std::path::{Path, PathBuf};
-use core::error::Error;
-use crate::http;
 
 pub(crate) const PACKAGIST_GATE: OwnerGate = OwnerGate {
     tool: "packagist_deploy",
@@ -36,11 +36,17 @@ impl fmt::Display for PackagistError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::Read(ref source) => write!(f, "{source}"),
-            Self::Json { ref path, ref source } => {
+            Self::Json {
+                ref path,
+                ref source,
+            } => {
                 write!(f, "{} is not valid JSON: {source}", path.display())
             }
             Self::NoName { ref path } => write!(f, "{} declares no name", path.display()),
-            Self::Mismatch { ref actual, ref expected } => write!(
+            Self::Mismatch {
+                ref actual,
+                ref expected,
+            } => write!(
                 f,
                 "package mismatch: {} declares {actual}, BUILD declares {expected}",
                 manifest_name()
@@ -53,9 +59,15 @@ impl Error for PackagistError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Read(ref source) => Some(source),
-            Self::Json { ref source, path: ref _path } => Some(source),
+            Self::Json {
+                ref source,
+                path: ref _path,
+            } => Some(source),
             Self::NoName { path: ref _path } => None,
-            Self::Mismatch { actual: ref _actual, expected: ref _expected } => None,
+            Self::Mismatch {
+                actual: ref _actual,
+                expected: ref _expected,
+            } => None,
         }
     }
 
@@ -119,16 +131,23 @@ fn packagist_live_update(package: &str, repository_url: &str, username: &str, to
             let status = response.status;
             let text = response.text().replace(token, "***");
             if (200..300).contains(&status) {
-                stdout_line(format_args!("packagist_deploy: update requested for {package} (HTTP {status})"));
+                stdout_line(format_args!(
+                    "packagist_deploy: update requested for {package} (HTTP {status})"
+                ));
                 0
             } else {
-                stderr_line(format_args!("packagist_deploy: HTTP {status}: {}", text.trim()));
+                stderr_line(format_args!(
+                    "packagist_deploy: HTTP {status}: {}",
+                    text.trim()
+                ));
                 1
             }
         }
         Err(error) => {
             let redacted = error.replace(token, "***");
-            stderr_line(format_args!("packagist_deploy: update of {package} failed: {redacted}"));
+            stderr_line(format_args!(
+                "packagist_deploy: update of {package} failed: {redacted}"
+            ));
             1
         }
     }
@@ -185,9 +204,9 @@ pub(crate) fn packagist_main(
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
     use super::*;
     use crate::test_support::*;
+    use std::fs;
 
     #[test]
     fn reads_and_checks_the_package_name() {
@@ -264,8 +283,8 @@ mod tests {
                 },
             )
         };
-        assert_eq!(launch(None, "acme/demo"), 0_i32);
-        assert_eq!(launch(None, "acme/other"), 1_i32);
-        assert_eq!(launch(Some("1"), "acme/demo"), 1_i32);
+        assert_eq!(launch(None, "acme/demo"), 0i32);
+        assert_eq!(launch(None, "acme/other"), 1i32);
+        assert_eq!(launch(Some("1"), "acme/demo"), 1i32);
     }
 }

@@ -91,7 +91,10 @@ impl fmt::Display for PubError {
             Self::Io(ref source) => write!(formatter, "pub_deploy: {source}"),
             Self::TempDir(ref source) => write!(formatter, "pub_deploy: {source}"),
             Self::Refused(ref message) => formatter.write_str(message),
-            Self::NameMismatch { ref found, ref target } => write!(
+            Self::NameMismatch {
+                ref found,
+                ref target,
+            } => write!(
                 formatter,
                 "pub_deploy: {} is {}, target is {target}; refusing",
                 manifest_name(),
@@ -116,7 +119,9 @@ impl fmt::Display for PubError {
                 }
                 Ok(())
             }
-            Self::ToolNotFound { tool } => write!(formatter, "pub_deploy: '{tool}' CLI not found on PATH"),
+            Self::ToolNotFound { tool } => {
+                write!(formatter, "pub_deploy: '{tool}' CLI not found on PATH")
+            }
             Self::InvalidBaseline { ref baseline } => {
                 write!(formatter, "pub_deploy: invalid api_baseline '{baseline}'")
             }
@@ -128,7 +133,9 @@ impl fmt::Display for PubError {
             Self::FlutterUnsupported => {
                 formatter.write_str("pub_deploy: flutter SDK trees are not supported here")
             }
-            Self::BaselineExport(ref source) => write!(formatter, "pub_deploy: api compat: {source}"),
+            Self::BaselineExport(ref source) => {
+                write!(formatter, "pub_deploy: api compat: {source}")
+            }
             Self::JoinPaths(ref source) => write!(formatter, "pub_deploy: {source}"),
             Self::Apitool(ref source) => write!(formatter, "pub_deploy: dart_apitool: {source}"),
             Self::ApiCheck(ref source) => write!(formatter, "{source}"),
@@ -174,15 +181,16 @@ fn manifest_name() -> &'static str {
     Ecosystem::Pub.manifest_name()
 }
 
-fn pub_package_paths(
-    package_files: &[PathBuf],
-) -> io::Result<Vec<(PathBuf, String)>> {
+fn pub_package_paths(package_files: &[PathBuf]) -> io::Result<Vec<(PathBuf, String)>> {
     package_relative_paths(package_files, manifest_name(), "pub package")
 }
 
 fn pubspec_field(text: &str, key: &str) -> Option<String> {
     for line in text.lines() {
-        let Some(rest) = line.strip_prefix(key).and_then(|tail| tail.strip_prefix(':')) else {
+        let Some(rest) = line
+            .strip_prefix(key)
+            .and_then(|tail| tail.strip_prefix(':'))
+        else {
             continue;
         };
         let value = rest.split(" #").next().unwrap_or("").trim();
@@ -513,8 +521,7 @@ fn pub_api_compare(
     let cache = work.join("pub-cache");
     let report = work.join("report.json");
     path_io::create_dir_all(&cache).map_err(PubError::Io)?;
-    let mut dirs: Vec<PathBuf> =
-        dart.parent().map(Path::to_path_buf).into_iter().collect();
+    let mut dirs: Vec<PathBuf> = dart.parent().map(Path::to_path_buf).into_iter().collect();
     dirs.extend(env::split_paths(&env_or_empty("PATH")));
     let path = env::join_paths(dirs).map_err(PubError::JoinPaths)?;
     let mut env = vec![
@@ -650,7 +657,10 @@ pub(crate) fn pub_main_checked(
         return 1;
     };
     let mut files = Vec::new();
-    for rloc in package_rlocs.iter().filter(|candidate| !candidate.is_empty()) {
+    for rloc in package_rlocs
+        .iter()
+        .filter(|candidate| !candidate.is_empty())
+    {
         let Some(path) = run.resolve(rloc) else {
             return 1;
         };
@@ -664,7 +674,11 @@ pub(crate) fn pub_main_checked(
         }
     };
     let Some(mode) = ApiCheckMode::parse(api.mode) else {
-        drop(writeln!(io::stderr(), "pub_deploy: invalid api_compat '{}'", api.mode));
+        drop(writeln!(
+            io::stderr(),
+            "pub_deploy: invalid api_compat '{}'",
+            api.mode
+        ));
         return 1;
     };
     let (tools, flutter) = pub_tools(&run, mode, api);
@@ -714,13 +728,19 @@ pub(crate) fn pub_main_checked(
         }
     };
     if live {
-        drop(writeln!(io::stdout(), "pub_deploy: published {package_name} {published_version}"));
+        drop(writeln!(
+            io::stdout(),
+            "pub_deploy: published {package_name} {published_version}"
+        ));
         return 0;
     }
     match pub_build_package(&mapped, run.outdir(), package_name) {
         Ok(house) => {
-            drop(writeln!(io::stdout(), "pub_deploy: staged {package_name} {published_version} (build_mode: {})",
-                deploy_build_mode()));
+            drop(writeln!(
+                io::stdout(),
+                "pub_deploy: staged {package_name} {published_version} (build_mode: {})",
+                deploy_build_mode()
+            ));
             drop(writeln!(io::stdout(), "  package: {}", house.display()));
             0
         }
@@ -753,7 +773,10 @@ fn pub_run_checked(
         if secrets.is_some() {
             return Err(PubError::ToolNotFound { tool });
         }
-        drop(writeln!(io::stdout(), "pub_deploy: {tool} not found on PATH; skipped {tool} pub publish --dry-run"));
+        drop(writeln!(
+            io::stdout(),
+            "pub_deploy: {tool} not found on PATH; skipped {tool} pub publish --dry-run"
+        ));
         return Ok(resolved);
     };
     let Some(live_secrets) = secrets else {
@@ -876,15 +899,15 @@ mod tests {
         deploy_env(false, || {
             assert_eq!(
                 pub_main(&rlocs, "pub_demo", "1.2.3", "https://pub.invalid", &argv),
-                0_i32
+                0i32
             );
             assert_eq!(
                 pub_main(&rlocs, "pub_demo", "9.9.9", "https://pub.invalid", &argv),
-                1_i32
+                1i32
             );
             assert_eq!(
                 pub_main(&rlocs, "pub_demo", "", "https://pub.invalid", &argv),
-                0_i32
+                0i32
             );
         });
         let house = outdir.join("pub_demo-package");
@@ -906,7 +929,7 @@ mod tests {
         deploy_env(false, || {
             assert_eq!(
                 pub_main(&rlocs, "pub_demo", "1.2.3", "https://pub.invalid", &argv),
-                1_i32
+                1i32
             );
         });
     }
@@ -936,11 +959,11 @@ mod tests {
                     "https://pub.invalid",
                     &argv
                 ),
-                1_i32
+                1i32
             );
             assert_eq!(
                 pub_main(&rlocs, "pub_demo", "1.2.3", "https://pub.invalid", &argv),
-                1_i32,
+                1i32,
                 "a live run without dart on PATH fails"
             );
         });
@@ -954,7 +977,7 @@ mod tests {
             || {
                 assert_eq!(
                     pub_main(&rlocs, "pub_demo", "1.2.3", "https://pub.invalid", &argv),
-                    1_i32
+                    1i32
                 );
             },
         );
@@ -1037,8 +1060,7 @@ mod tests {
                     .expect("ran")
                 })
             };
-        let run =
-            |name: &str, version: &str, tree: &Path| run_with(name, version, tree, None);
+        let run = |name: &str, version: &str, tree: &Path| run_with(name, version, tree, None);
         let outcome = run("pub_demo", "1.1.0", &staging);
         assert_eq!(
             outcome,
@@ -1064,7 +1086,10 @@ mod tests {
         assert!(!env.contains("sekret"), "{env}");
         assert!(conclude("pub_deploy", ApiCheckMode::Fail, "1.1.0", outcome).is_err());
         let major = run("pub_demo", "2.0.0", &staging);
-        assert!(matches!(conclude("pub_deploy", ApiCheckMode::Fail, "2.0.0", major), Ok(())));
+        assert!(matches!(
+            conclude("pub_deploy", ApiCheckMode::Fail, "2.0.0", major),
+            Ok(())
+        ));
         assert_eq!(run("missing", "1.0.0", &staging), Outcome::FirstRelease);
         let flutter = scratch.path().join("flutter");
         drop(write_crate_file(

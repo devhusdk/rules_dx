@@ -19,7 +19,7 @@ pub mod test_tags;
 /// The tokenizer module.
 pub mod tokenizer;
 
-pub(in crate) use build_mode::filter_build_mode_configs;
+pub(crate) use build_mode::filter_build_mode_configs;
 pub use build_mode::{BuildMode, DX_BUILD_MODE_ENV, resolve_build_mode};
 pub use command::{Command, WorkflowVerb};
 pub use completion::{
@@ -201,8 +201,11 @@ pub enum ArgsError {
     clippy::needless_pass_by_value,
     reason = "callers hand over the error from a temporary"
 )]
-pub(in crate) fn assert_usage<D: core::fmt::Debug>(words: D, error: ArgsError, needles: &[&str]) {
-    let &ArgsError::Usage { ref text } = &error else {
+pub(crate) fn assert_usage<D>(words: D, error: ArgsError, needles: &[&str])
+where
+    D: core::fmt::Debug,
+{
+    let ArgsError::Usage { text } = &error else {
         panic!("words: {words:?}: want Usage, got {error:?}");
     };
     for needle in needles {
@@ -231,7 +234,7 @@ pub fn scope_error(scope: &str) -> ArgsError {
 }
 
 fn unsupported_hint(command: &str, option: &str) -> String {
-    use clap::ValueEnum;
+    use clap::ValueEnum as _;
     if let Some(rest) = option.strip_prefix("--") {
         let long = rest.split('=').next().unwrap_or(rest);
         let names: Vec<&str> = Command::value_variants()

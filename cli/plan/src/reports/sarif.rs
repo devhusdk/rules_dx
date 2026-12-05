@@ -185,7 +185,7 @@ fn machine_fix(
         edits.sort_unstable();
         if edits
             .windows(2)
-            .any(|pair| matches!(pair, [left, right] if right.0 < left.1 || right.0 == left.0))
+            .any(|pair| matches!(pair, [left, right] if right.1 < left.1 || right.0 == left.0))
         {
             return None;
         }

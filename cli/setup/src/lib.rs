@@ -581,11 +581,11 @@ pub fn commit_prepared_with_timeout(
         empty_generated,
     } = sides;
     let pair = resolve_pair(PairInputs {
-        prepared_environment,
-        prepared_generated,
         current,
         empty_environment,
         empty_generated,
+        prepared_environment,
+        prepared_generated,
     })
     .map_err(|ResolveError::NoCapability| CommitError::NoCapability)?;
     let setups_dir = dx_dir.join(SETUPS_DIR_NAME);

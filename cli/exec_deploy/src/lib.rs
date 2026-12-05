@@ -34,7 +34,7 @@ fn deploy_label(
         let mut failure = Failure::resolve(&error);
         if matches!(
             error,
-            ResolveError::DeployCount { .. } | ResolveError::DeployScope { .. }
+            ResolveError::DeployCount { count: _ } | ResolveError::DeployScope { scope: _ }
         ) {
             failure.message.push_str(&deploy_label_hint(
                 workspace,
@@ -82,15 +82,14 @@ fn deploy_plans(
     label: &str,
     build_mode: BuildMode,
 ) -> Result<(BuildPlan, BuildPlan), dx_error::DxError> {
-    plan_deploy_build(label, build_mode, &invocation.bazel_startup_options).and_then(|build| {
-        plan_deploy_run(
-            label,
-            invocation.app_args(),
-            build_mode,
-            &invocation.bazel_startup_options,
-        )
-        .map(|run| (build, run))
-    })
+    let build = plan_deploy_build(label, build_mode, &invocation.bazel_startup_options)?;
+    plan_deploy_run(
+        label,
+        invocation.app_args(),
+        build_mode,
+        &invocation.bazel_startup_options,
+    )
+    .map(|run| (build, run))
 }
 
 fn run_deploy_app(

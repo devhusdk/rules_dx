@@ -6,7 +6,7 @@ use toml::de;
 
 const PYPI_HOST: &str = "pypi.org";
 
-pub(in crate) const UV_SET: &str = "uv";
+pub(crate) const UV_SET: &str = "uv";
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Source {

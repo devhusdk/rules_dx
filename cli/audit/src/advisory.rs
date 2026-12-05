@@ -1,5 +1,5 @@
-use std::fs;
 use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The code advisory refresh failed.
@@ -8,9 +8,9 @@ pub const CODE_ADVISORY_REFRESH_FAILED: &str = "advisory_refresh_failed";
 /// The cache rel.
 pub const CACHE_REL: &str = ".dx/local/advisory";
 
-pub(in crate) const SOURCE_BASE_ENV: &str = "DX_ADVISORY_BASE";
+pub(crate) const SOURCE_BASE_ENV: &str = "DX_ADVISORY_BASE";
 
-pub(in crate) const TRIVY_DIR: &str = "trivy";
+pub(crate) const TRIVY_DIR: &str = "trivy";
 
 /// The pypi family.
 pub const PYPI_FAMILY: &str = "pypi";
@@ -68,7 +68,7 @@ pub fn source_url(url: &str, base: Option<&str>) -> String {
 }
 
 #[must_use]
-pub(in crate) fn is_accepted_url(url: &str) -> bool {
+pub(crate) fn is_accepted_url(url: &str) -> bool {
     (url.starts_with("https://") || url.starts_with("file://")) && url::Url::parse(url).is_ok()
 }
 
@@ -135,7 +135,7 @@ pub fn prune_other_days(workspace: &Path, today: &str, name: &str) {
 }
 
 #[must_use]
-pub(in crate) fn is_audit_date(value: &str) -> bool {
+pub(crate) fn is_audit_date(value: &str) -> bool {
     let bytes = value.as_bytes();
     if bytes.len() != 10 || bytes.get(4) != Some(&b'-') || bytes.get(7) != Some(&b'-') {
         return false;

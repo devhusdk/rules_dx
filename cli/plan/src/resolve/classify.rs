@@ -85,7 +85,7 @@ pub(crate) fn parse_owners(stdout: &[u8], label: &str) -> Result<Vec<String>, Re
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
-        .map(ToString::to_string)
+        .map(str::to_owned)
         .collect();
     owners.sort();
     owners.dedup();
@@ -390,9 +390,27 @@ mod tests {
         write(&workspace, "pkg/deep/BUILD.bazel", "").unwrap();
         let query = NeverQuery;
         let err = resolve(&strings(&["//empty/..."]), &workspace, &query, &[]).unwrap_err();
-        assert!(matches!(err, ResolveError::NoTargets { .. }), "{err:?}");
+        assert!(
+            matches!(
+                err,
+                ResolveError::NoTargets {
+                    scope: _,
+                    suggestions: _
+                }
+            ),
+            "{err:?}"
+        );
         let err = resolve(&strings(&["//missing/..."]), &workspace, &query, &[]).unwrap_err();
-        assert!(matches!(err, ResolveError::NoTargets { .. }), "{err:?}");
+        assert!(
+            matches!(
+                err,
+                ResolveError::NoTargets {
+                    scope: _,
+                    suggestions: _
+                }
+            ),
+            "{err:?}"
+        );
         let ok = resolve(&strings(&["//pkg/..."]), &workspace, &query, &[]).expect("resolve");
         assert_eq!(ok.targets, strings(&["//pkg/..."]));
     }
@@ -861,24 +879,34 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-resolve-test-unicode-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
-        write(&workspace, "pkg/naïve file.py", "x = 1\n").unwrap();
-        write(&workspace, "src/ünïcode dir/nested.py", "x = 1\n").unwrap();
+        write(&workspace, "pkg/na\u{ef}ve file.py", "x = 1\n").unwrap();
+        write(&workspace, "src/\u{fc}n\u{ef}code dir/nested.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[graph_rule(
             "//pkg:lib",
-            &["//pkg:naïve file.py"],
+            &["//pkg:na\u{ef}ve file.py"],
             &[],
         )]))]);
-        let got =
-            resolve(&strings(&["pkg/naïve file.py"]), &workspace, &query, &[]).expect("resolve");
+        let got = resolve(
+            &strings(&["pkg/na\u{ef}ve file.py"]),
+            &workspace,
+            &query,
+            &[],
+        )
+        .expect("resolve");
         assert_eq!(
             got.targets,
             strings(&["//pkg:lib"]),
             "unicode and spaces stay inside the label"
         );
         let query = NeverQuery;
-        let got =
-            resolve(&strings(&["src/ünïcode dir"]), &workspace, &query, &[]).expect("resolve");
-        assert_eq!(got.targets, strings(&["//src/ünïcode dir/..."]));
+        let got = resolve(
+            &strings(&["src/\u{fc}n\u{ef}code dir"]),
+            &workspace,
+            &query,
+            &[],
+        )
+        .expect("resolve");
+        assert_eq!(got.targets, strings(&["//src/\u{fc}n\u{ef}code dir/..."]));
     }
 
     #[test]
@@ -1011,7 +1039,7 @@ mod tests {
             let query = NeverQuery;
             assert!(matches!(
                 resolve(&strings(&["link"]), &workspace, &query, &[]).expect_err("link"),
-                ResolveError::NotFileOrDir { .. }
+                ResolveError::NotFileOrDir { scope: _ }
             ));
             assert!(matches!(
                 resolve_for_test_with_selection(
@@ -1022,11 +1050,11 @@ mod tests {
                     &SelectionContext::unconfigured(&[])
                 )
                 .expect_err("link"),
-                ResolveError::NotFileOrDir { .. }
+                ResolveError::NotFileOrDir { scope: _ }
             ));
             assert!(matches!(
                 resolve_run(&strings(&["link"]), &workspace, &query, &[]).expect_err("link"),
-                ResolveError::NotFileOrDir { .. }
+                ResolveError::NotFileOrDir { scope: _ }
             ));
         }
     }

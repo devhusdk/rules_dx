@@ -200,7 +200,7 @@ fn resolve_tells_the_user_to_build_a_missing_output() {
     let bazel = fake_with("/base", "bazel-out/k8-fastbuild/bin/tool\n");
     let error = resolve(&bazel, "//:tool", &[]).unwrap_err();
     assert!(
-        matches!(error, ResolveError::MissingOutput { .. }),
+        matches!(error, ResolveError::MissingOutput { label: _, path: _ }),
         "{error}"
     );
     let text = error.to_string();
@@ -227,12 +227,19 @@ fn resolve_refuses_a_missing_artifact_file() {
             assert_eq!(label, "@dx_tools//:gitleaks");
             assert!(Path::new(&path).ends_with("external/gone/tool"), "{path}");
         }
-        other @ (ResolveError::Usage { .. }
-        | ResolveError::CqueryFailed { .. }
-        | ResolveError::NoArtifact { .. }
-        | ResolveError::InfoFailed { .. }
-        | ResolveError::MissingOutput { .. }
-        | ResolveError::EnvWrite { .. }) => {
+        other @ (ResolveError::Usage { detail: _ }
+        | ResolveError::CqueryFailed {
+            label: _,
+            detail: _,
+        }
+        | ResolveError::NoArtifact { label: _ }
+        | ResolveError::InfoFailed { key: _, detail: _ }
+        | ResolveError::MissingOutput { label: _, path: _ }
+        | ResolveError::EnvWrite {
+            var: _,
+            path: _,
+            detail: _,
+        }) => {
             panic!("missing files must fail closed: {other}")
         }
     }

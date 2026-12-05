@@ -259,7 +259,7 @@ mod tests {
         );
         let found = find_unused(Language::Rust, &manifest, dir.path(), &["regex".into()])
             .expect("find unused");
-        assert_eq!(found, Vec::<crate::unused::UnusedDep>::new());
+        assert_eq!(found, Vec::<UnusedDep>::new());
     }
 
     fn write(dir: &Path, rel: &str, text: &str) {

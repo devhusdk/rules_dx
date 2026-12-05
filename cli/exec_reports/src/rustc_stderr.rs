@@ -49,7 +49,7 @@ const MAX_RELATED: usize = 32;
 )]
 struct Message {
     #[serde(default)]
-    children: Vec<serde_json::Value>,
+    children: Vec<Value>,
     code: Option<Code>,
     level: String,
     message: String,
@@ -76,7 +76,7 @@ struct Span {
 #[derive(Deserialize)]
 struct Child {
     #[serde(default)]
-    children: Vec<serde_json::Value>,
+    children: Vec<Value>,
     level: String,
     message: String,
     #[serde(default)]
@@ -104,7 +104,7 @@ fn span_label(span: &Span) -> Option<ActionRelated> {
     })
 }
 
-fn collect_children(children: &[serde_json::Value], out: &mut Vec<ActionRelated>) {
+fn collect_children(children: &[Value], out: &mut Vec<ActionRelated>) {
     for value in children {
         if out.len() >= MAX_RELATED {
             return;
@@ -126,9 +126,10 @@ fn collect_children(children: &[serde_json::Value], out: &mut Vec<ActionRelated>
                 .or_else(|| child.spans.iter().find(|span| span.is_primary))
                 .or_else(|| child.spans.first());
             let replacement = span.and_then(|span| span.suggested_replacement.clone());
-            let applicability = replacement
-                .as_ref()
-                .and_then(|_| span.and_then(|span| span.suggestion_applicability.clone()));
+            let applicability = replacement.as_ref().and_then(|_| {
+                let span = span?;
+                span.suggestion_applicability.clone()
+            });
             out.push(ActionRelated {
                 role,
                 message: message.to_owned(),
@@ -166,7 +167,7 @@ pub fn parse(stderr: &[u8]) -> Vec<ActionDiagnostic> {
     let mut found = Vec::new();
     let mut saw_json = false;
     for line in text.lines() {
-        let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
+        let Ok(value) = serde_json::from_str::<Value>(line) else {
             continue;
         };
         if value.get("$message_type").and_then(Value::as_str) != Some("diagnostic") {
@@ -279,7 +280,7 @@ fn gutter(line: &str) -> Option<Gutter<'_>> {
     } else {
         None
     };
-    Some(Gutter { number, content })
+    Some(Gutter { content, number })
 }
 
 fn underline_label(content: &str) -> Option<&str> {
@@ -499,12 +500,15 @@ mod tests {
 
     #[test]
     fn rendered_text_handles_crlf_and_non_ascii_paths() {
-        let input = "error[E0308]: mismatched types\r\n --> src/æøå.rs:4:18\r\n  |\r\n4 | let x: i32 = \"a\";\r\n  |              ^^^ expected `i32`, found `&str`\r\n\r\n";
+        let input = "error[E0308]: mismatched types\r\n --> src/\u{e6}\u{f8}\u{e5}.rs:4:18\r\n  |\r\n4 | let x: i32 = \"a\";\r\n  |              ^^^ expected `i32`, found `&str`\r\n\r\n";
         let found = parse(input.as_bytes());
         assert_eq!(found.len(), 1, "{found:?}");
-        assert_eq!(found[0].file.as_deref(), Some("src/æøå.rs"));
+        assert_eq!(found[0].file.as_deref(), Some("src/\u{e6}\u{f8}\u{e5}.rs"));
         assert_eq!(found[0].related.len(), 1);
-        assert_eq!(found[0].related[0].file.as_deref(), Some("src/æøå.rs"));
+        assert_eq!(
+            found[0].related[0].file.as_deref(),
+            Some("src/\u{e6}\u{f8}\u{e5}.rs")
+        );
         assert_eq!(found[0].related[0].line, Some(4));
     }
 

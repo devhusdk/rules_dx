@@ -33,7 +33,7 @@ mod tests {
 
     #[test]
     fn a_select_with_any_false_branch_turns_the_harness_off() {
-        let rule = |attribute: serde_json::Value| {
+        let rule = |attribute: Value| {
             format!(
                 "{}\n",
                 serde_json::json!({"rule": {"name": "//a:t", "ruleClass": "rust_test", "attribute": [attribute]}})
@@ -56,11 +56,11 @@ mod tests {
     }
 }
 
-use std::collections::HashSet;
-use std::path::Path;
 use dx_codegen::quote_label;
 use dx_plan::resolve::{QueryFailure, QueryRunner, ResolveError, SelectionContext};
 use serde_json::Value;
+use std::collections::HashSet;
+use std::path::Path;
 
 pub(crate) const SUPPORTED_CASE_KINDS: [&str; 2] = ["rust_test", "_rust_forward_test"];
 const RULE_ATTRS: &str = "--proto:output_rule_attrs=upstream,use_libtest_harness";
@@ -162,7 +162,7 @@ pub(crate) fn rust_filter_args(
     Ok(vec![format!("--test_arg={filter}")])
 }
 
-fn has_false_branch(value: &serde_json::Value) -> bool {
+fn has_false_branch(value: &Value) -> bool {
     match value {
         Value::Object(fields) => fields.iter().any(|(key, inner)| {
             (key == "booleanValue" && inner.as_bool() == Some(false)) || has_false_branch(inner)
@@ -176,12 +176,13 @@ fn parse_rules(stdout: &[u8]) -> Vec<QueriedRule> {
     String::from_utf8_lossy(stdout)
         .lines()
         .filter_map(|line| {
-            let target: serde_json::Value = serde_json::from_str(line).ok()?;
+            let target: Value = serde_json::from_str(line).ok()?;
             let rule = target.get("rule")?;
             let attribute = |wanted: &str| {
-                rule.get("attribute")?.as_array()?.iter().find(|attribute| {
-                    attribute.get("name").and_then(serde_json::Value::as_str) == Some(wanted)
-                })
+                rule.get("attribute")?
+                    .as_array()?
+                    .iter()
+                    .find(|attribute| attribute.get("name").and_then(Value::as_str) == Some(wanted))
             };
             Some(QueriedRule {
                 name: rule.get("name")?.as_str()?.to_owned(),

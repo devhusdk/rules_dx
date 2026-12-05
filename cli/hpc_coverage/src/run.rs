@@ -48,7 +48,7 @@ fn status(program: &OsString, args: &[OsString], env: &[(&str, &OsString)]) -> R
         .args(args)
         .envs(env.iter().copied())
         .status()
-        .map(|status| status.code().unwrap_or(1_i32))
+        .map(|status| status.code().unwrap_or(1i32))
         .map_err(|error| format!("cannot run {}: {error}", Path::new(program).display()))
 }
 
@@ -75,7 +75,7 @@ pub(crate) fn run(
         .ok_or_else(|| "TEST_UNDECLARED_OUTPUTS_DIR is not set".to_owned())?;
     let tix = tix_path(Path::new(&outputs), Path::new(test)).into_os_string();
     let code = status(test, test_args, &[("HPCTIXFILE", &tix)])?;
-    if code != 0_i32 {
+    if code != 0i32 {
         return Ok(code);
     }
     if !Path::new(&tix).is_file() {

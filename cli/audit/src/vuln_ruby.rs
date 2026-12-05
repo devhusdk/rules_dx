@@ -79,7 +79,7 @@ enum Op {
 }
 
 #[must_use]
-pub(in crate) fn split_gem_lock_version(text: &str) -> (&str, Option<&str>) {
+pub(crate) fn split_gem_lock_version(text: &str) -> (&str, Option<&str>) {
     match text.split_once('-') {
         Some((version, platform)) if !platform.is_empty() => (version, Some(platform)),
         _ => (text, None),
@@ -204,7 +204,7 @@ fn satisfies(op: Op, bound: &GemVersion, version: &GemVersion) -> Option<bool> {
 }
 
 #[must_use]
-pub(in crate) fn ruby_assess(scope: &str, version: &str, platform: Option<&str>) -> VersionScope {
+pub(crate) fn ruby_assess(scope: &str, version: &str, platform: Option<&str>) -> VersionScope {
     let scope_trimmed = scope.trim();
     let version_trimmed = version.trim();
     if scope_trimmed.is_empty() || version_trimmed.is_empty() {
@@ -226,7 +226,7 @@ pub(in crate) fn ruby_assess(scope: &str, version: &str, platform: Option<&str>)
     let Some(locked) = parse_gem_version(version_trimmed) else {
         return VersionScope::Incomplete;
     };
-    for &(ref op, ref bound) in &requirement {
+    for (op, bound) in &requirement {
         match satisfies(*op, bound, &locked) {
             Some(true) => {}
             Some(false) => return VersionScope::Unaffected,
@@ -240,7 +240,7 @@ pub(in crate) fn ruby_assess(scope: &str, version: &str, platform: Option<&str>)
 #[must_use]
 /// Ruby in scope.
 #[inline]
-pub fn ruby_in_scope(scope: &str, version: &str) -> bool {
+pub(crate) fn ruby_in_scope(scope: &str, version: &str) -> bool {
     let (bare, platform) = split_gem_lock_version(version.trim());
     ruby_assess(scope, bare, platform) == VersionScope::Affected
 }

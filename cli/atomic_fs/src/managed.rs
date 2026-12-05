@@ -644,7 +644,7 @@ mod tests {
             fs::write(&source, b"x\n").expect("source");
             chmod(&source, source_mode);
             let destination = scratch.path().join(format!("dest-{source_mode:o}"));
-            for _ in 0_u8..2_u8 {
+            for _ in 0u8..2u8 {
                 let mechanism =
                     materialize_file_with(&source, &destination, LinkPolicy::LinkOrCopy, &refuse)
                         .expect("copy");

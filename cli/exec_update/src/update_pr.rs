@@ -181,7 +181,7 @@ fn run(
         mut found,
         registries,
         ecosystems,
-        ..
+        unsupported: _,
     } = collect(workspace, &resolved, &builtins, false, fetch);
     let min_age = invocation.min_age.unwrap_or(DEFAULT_MIN_AGE);
     let cutoff = cutoff_date(min_age, audit_today);
@@ -253,7 +253,7 @@ fn run(
                 edit_commit_json,
             },
         );
-        if code == 0_i32 {
+        if code == 0i32 {
             return Ok(());
         }
         Err(step_failure(words, code, &step_err, &step_out))
@@ -487,7 +487,7 @@ fn emit(out: &mut dyn Write, outcomes: &[Outcome], json: bool, exit: i32) -> Res
             Ok(command_finished(
                 exit,
                 &FinishedCounts {
-                    results_complete: Some(exit == 0_i32),
+                    results_complete: Some(exit == 0i32),
                     ..FinishedCounts::default()
                 },
             )),
@@ -508,12 +508,23 @@ pub(super) fn program(program: &Path, root: &Path, args: &[&str]) -> Result<Stri
     )
     .map(|output| output.stdout_text())
     .map_err(|error| match error {
-        RunError::Failed { stderr, .. } => {
-            DxError::failure(format!("{label} failed: {}", tail(&stderr)))
+        RunError::Failed {
+            stderr,
+            code: _,
+            command: _,
+        } => DxError::failure(format!("{label} failed: {}", tail(&stderr))),
+        other @ (RunError::Spawn {
+            command: _,
+            source: _,
         }
-        other @ (RunError::Spawn { .. }
-        | RunError::TimedOut { .. }
-        | RunError::OutputTooLarge { .. }) => DxError::infra(format!("{label}: {other}")),
+        | RunError::TimedOut {
+            command: _,
+            timeout: _,
+        }
+        | RunError::OutputTooLarge {
+            command: _,
+            limit: _,
+        }) => DxError::infra(format!("{label}: {other}")),
     })
 }
 
@@ -542,7 +553,11 @@ pub(super) fn push(tools: &Tools, root: &Path, branch: &str) -> Result<bool, DxE
     );
     match result {
         Ok(_) => Ok(true),
-        Err(RunError::Failed { stderr, .. }) => {
+        Err(RunError::Failed {
+            stderr,
+            code: _,
+            command: _,
+        }) => {
             if refused_workflow(&stderr) {
                 return Ok(false);
             }
@@ -658,7 +673,13 @@ pub(super) fn open_update_prs(tools: &Tools, base: &str) -> Result<Vec<(u64, Str
         .list_open(base)?
         .into_iter()
         .filter(|pr| pr.head.starts_with("dx-update/") && !pr.cross_repository)
-        .map(|OpenPr { number, head, .. }| (number, head))
+        .map(
+            |OpenPr {
+                 number,
+                 head,
+                 cross_repository: _,
+             }| (number, head),
+        )
         .collect())
 }
 
@@ -1617,7 +1638,7 @@ mod tests {
     fn run_with_dir_registries_closes_stale_when_current() {
         let (code, out, err, argv) =
             run_crates_with_open_pr(Some("{\"vers\":\"1.0.0\",\"yanked\":false}\n"), false);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(out.contains("closed #5"), "{out}");
         assert!(argv.contains("pr close 5"));
     }
@@ -1625,7 +1646,7 @@ mod tests {
     #[test]
     fn a_failed_lookup_keeps_the_open_pull_request() {
         let (code, out, err, argv) = run_crates_with_open_pr(None, false);
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(
             err.contains("update_pr_lookup_failed: crates:serde"),
             "{err}"
@@ -1640,7 +1661,7 @@ mod tests {
             Some("{\"vers\":\"1.0.0\",\"yanked\":false}\n{\"vers\":\"2.0.0\",\"yanked\":false}\n"),
             false,
         );
-        assert_eq!(code, 0_i32, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(out.contains("skipped crates:serde"), "{out}");
         assert!(argv.contains("pr list"), "{argv}");
         assert!(!argv.contains("pr close"), "{argv}");
@@ -2070,7 +2091,10 @@ mod tests {
         assert!(!advisories.fixed(&candidate("cargo", "1.0.100", "1.0.150")));
         assert!(!advisories.fixed(&candidate("docker", "1.0.100", "1.0.200")));
         assert!(!advisories.fixed(&candidate("other", "1.0.100", "1.0.200")));
-        assert!(advisories.errors.is_empty());
+        assert_eq!(
+            advisories.errors,
+            [] as [dx_update::discover::LookupError; 0]
+        );
         assert!(!advisories.fixed(&candidate("npm", "1.0.100", "1.0.200")));
         assert!(!advisories.fixed(&candidate("npm", "1.0.100", "1.0.200")));
         assert_eq!(advisories.errors.len(), 1, "{:?}", advisories.errors);

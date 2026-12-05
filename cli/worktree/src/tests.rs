@@ -252,8 +252,8 @@ impl Host for FakeHost {
             stop.and_then(|(count, signo)| (self.disk_paths().len() >= count).then_some(signo));
         let by_shutdown = *self.stop_after_shutdowns.lock().expect("stop");
         by_disk.or_else(|| {
-            by_shutdown
-                .and_then(|(count, signo)| (self.shutdown_paths().len() >= count).then_some(signo))
+            let (count, signo) = by_shutdown?;
+            (self.shutdown_paths().len() >= count).then_some(signo)
         })
     }
 
@@ -702,14 +702,14 @@ fn open_refuses_a_bare_repository() {
 
 #[test]
 fn hook_parse_refusal_names_stdin() {
-    let refused = super::hook::parse("").expect_err("empty");
+    let refused = hook::parse("").expect_err("empty");
     assert_eq!(refused.code, "bad_hook_input");
     assert!(refused.message.contains("on stdin"), "{}", refused.message);
 }
 
 #[test]
 fn hook_event_names_are_stable() {
-    let events = super::hook::HookKind::ALL.map(super::hook::HookKind::event);
+    let events = hook::HookKind::ALL.map(hook::HookKind::event);
     assert_eq!(
         events,
         [
@@ -768,7 +768,7 @@ fn open_refuses_a_directory_outside_git() {
 
 #[test]
 fn parse_checkouts_marks_bare_entries() {
-    let found = super::git::parse_checkouts(
+    let found = git::parse_checkouts(
         "worktree /r/origin.git\nbare\n\nworktree /r/slot\nHEAD abc\nbranch refs/heads/a\n",
     );
     assert_eq!(found.len(), 2);
@@ -1315,8 +1315,8 @@ fn a_failed_switch_still_deletes_the_stale_slots_it_took_the_records_of() {
     assert!(entry.locked, "{entry:?}");
 }
 
-fn listed(main: &Path, checkout: &Path) -> Option<super::git::Checkout> {
-    super::git::checkouts(main)
+fn listed(main: &Path, checkout: &Path) -> Option<git::Checkout> {
+    git::checkouts(main)
         .expect("worktree list")
         .into_iter()
         .find(|listed| same_path(&listed.path, checkout))
@@ -1699,8 +1699,8 @@ fn an_untracked_bazel_named_file_makes_a_slot_dirty() {
     let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
     fs::write(first.path.join("bazel-notes.md"), "x").expect("notes");
     let never = || None;
-    assert!(super::git::dirty(&first.path, &never).expect("dirty"));
-    assert!(super::git::holds_files(&first.path, &never).expect("holds"));
+    assert!(git::dirty(&first.path, &never).expect("dirty"));
+    assert!(git::holds_files(&first.path, &never).expect("holds"));
 }
 
 #[test]
@@ -1767,7 +1767,7 @@ fn default_base_skips_an_origin_head_whose_target_is_gone() {
         ],
     )
     .unwrap();
-    let base = super::git::default_base(&fixture.main).expect("falls back to main");
+    let base = git::default_base(&fixture.main).expect("falls back to main");
     assert_eq!(base, "origin/main");
 }
 
@@ -1790,7 +1790,7 @@ fn default_base_refuses_when_origin_head_and_the_candidates_are_gone() {
         &["update-ref", "-d", "refs/remotes/origin/main"],
     )
     .unwrap();
-    let refused = super::git::default_base(&fixture.main).expect_err("no default branch");
+    let refused = git::default_base(&fixture.main).expect_err("no default branch");
     assert_eq!(refused.code, "no_default_branch");
 }
 
@@ -1834,7 +1834,7 @@ fn a_dead_holder_with_a_clean_pushed_tree_is_reclaimed_after_the_quiet_period() 
         dx_test_scratch::git(&second.path, &second.path, &["branch", "--show-current"]).unwrap(),
         "feature/a"
     );
-    assert_eq!(host.shutdown_paths(), vec![first.path.clone()]);
+    assert_eq!(host.shutdown_paths(), vec![first.path]);
     let after = ops::list(&pool, &host, false).expect("list");
     assert_eq!(slot_one(&after).state, State::Held);
     assert!(
@@ -2452,7 +2452,7 @@ fn release_stops_the_server_of_its_slot_only() {
     host.serve(80, &left_value.path);
     host.serve(81, &right_value.path);
     let _unused99 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
-    assert_eq!(host.shutdown_paths(), vec![left_value.path.clone()]);
+    assert_eq!(host.shutdown_paths(), vec![left_value.path]);
     let left: Vec<u32> = host.servers().iter().map(|server| server.pid).collect();
     assert_eq!(left, vec![81]);
 }
@@ -2469,7 +2469,7 @@ fn a_symlinked_cache_stops_the_server_of_a_released_slot() {
     host.serve(82, &physical(&left_value.path));
     let _unused100 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
     assert_eq!(host.shutdown_paths().len(), 1);
-    assert_eq!(host.servers(), [] as [crate::host::Server; 0]);
+    assert_eq!(host.servers(), [] as [Server; 0]);
 }
 
 #[test]
@@ -2490,7 +2490,7 @@ fn low_disk_reclaim_keeps_a_free_slot_base_whose_server_will_not_stop() {
     let reclaimed = ops::reclaim_if_low(&pool, &host, None)
         .expect("reclaim")
         .expect("low disk");
-    assert_eq!(host.shutdown_paths(), vec![left_value.path.clone()]);
+    assert_eq!(host.shutdown_paths(), vec![left_value.path]);
     assert!(base.exists(), "a base with a running server stays");
     assert!(reclaimed.skipped, "the skip is reported");
     assert!(
@@ -2612,7 +2612,7 @@ fn prune_bases_apply_skips_busy_and_server_slots() {
     host.servers.lock().expect("servers").push(Server {
         pid: 42,
         rss_bytes: 0,
-        workspace: Some(slot.path.clone()),
+        workspace: Some(slot.path),
         output_base: None,
         output_user_root: None,
     });
@@ -2720,8 +2720,8 @@ fn prune_apply_skips_cache_of_held_and_busy_slots() {
     let held_slot = pool.slot_of(held.parent().and_then(Path::parent).expect("held slot"));
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
     let lock = pool.lock().expect("lock");
-    let mut forged = plan.clone();
-    forged.caches.push(ops::PruneCache {
+    let mut forged = plan;
+    forged.caches.push(PruneCache {
         slot: held_slot.expect("held slot number"),
         path: held.clone(),
         bytes: 0,
@@ -3076,7 +3076,7 @@ fn release_on_low_disk_drops_the_least_recently_used_free_base_first() {
     assert!(base_c.exists());
     assert_eq!(
         host.shutdown_paths(),
-        vec![ch.path.clone(), right_value.path.clone()]
+        vec![ch.path, right_value.path.clone()]
     );
     assert_eq!(released.warnings.len(), 1);
     assert_eq!(released.warnings[0].code, "disk_low");
@@ -3654,7 +3654,7 @@ mod hooks {
     use std::fs;
     use std::thread;
 
-    fn guard(input: &serde_json::Value) -> hook::Guard {
+    fn guard(input: &serde_json::Value) -> Guard {
         hook::guard(input, &who("s1", 1), &|_| None)
     }
 
@@ -3721,7 +3721,7 @@ mod hooks {
         .expect("record")
     }
 
-    fn in_foreign_slot(command: &str, cwd: &str, caller: &str, calls: &Cell<u32>) -> hook::Guard {
+    fn in_foreign_slot(command: &str, cwd: &str, caller: &str, calls: &Cell<u32>) -> Guard {
         let input = serde_json::json!({
             "cwd": cwd, "agent_id": caller, "session_id": "s1",
             "tool_input": {"command": command},
@@ -3738,8 +3738,8 @@ mod hooks {
 
     fn blocked_in(command: &str, cwd: &str, caller: &str) -> Option<String> {
         match in_foreign_slot(command, cwd, caller, &Cell::new(0)) {
-            hook::Guard::Block(line) => Some(line),
-            hook::Guard::Allow | hook::Guard::Rewrite(_) | hook::Guard::Ask(_) => None,
+            Guard::Block(line) => Some(line),
+            Guard::Allow | Guard::Rewrite(_) | Guard::Ask(_) => None,
         }
     }
 
@@ -3775,7 +3775,7 @@ mod hooks {
         ] {
             let calls = Cell::new(0);
             let guard = in_foreign_slot(command, "/pool/1", "a2", &calls);
-            assert_eq!(guard, hook::Guard::Allow, "{command}");
+            assert_eq!(guard, Guard::Allow, "{command}");
             assert_eq!(calls.get(), 0, "{command}");
         }
     }
@@ -3836,17 +3836,14 @@ mod hooks {
             agent: None,
             pid: 1,
         };
-        assert_eq!(
-            hook::guard(&input("s1"), &none, &lookup),
-            hook::Guard::Allow
-        );
+        assert_eq!(hook::guard(&input("s1"), &none, &lookup), Guard::Allow);
         assert!(matches!(
             hook::guard(&input("s2"), &none, &lookup),
-            hook::Guard::Block(_)
+            Guard::Block(_)
         ));
         assert_eq!(
             hook::guard(&input("s2"), &who("s1", 1), &lookup),
-            hook::Guard::Allow
+            Guard::Allow
         );
     }
 
@@ -3858,24 +3855,24 @@ mod hooks {
             "a2",
             &Cell::new(0),
         );
-        assert!(matches!(guard, hook::Guard::Block(_)));
+        assert!(matches!(guard, Guard::Block(_)));
     }
 
     fn blocked(command: &str) -> Option<String> {
         match guard(&serde_json::json!({"tool_input": {"command": command}})) {
-            hook::Guard::Block(line) => Some(line),
-            hook::Guard::Allow | hook::Guard::Rewrite(_) | hook::Guard::Ask(_) => None,
+            Guard::Block(line) => Some(line),
+            Guard::Allow | Guard::Rewrite(_) | Guard::Ask(_) => None,
         }
     }
 
-    fn guard_for_agent(command: &str) -> hook::Guard {
+    fn guard_for_agent(command: &str) -> Guard {
         guard(&serde_json::json!({
             "agent_id": "a'1",
             "tool_input": {"command": command, "description": "d"},
         }))
     }
 
-    fn deploy_guard(event: &str, command: &str, codex: bool) -> hook::Guard {
+    fn deploy_guard(event: &str, command: &str, codex: bool) -> Guard {
         let input = serde_json::json!({
             "hook_event_name": event,
             "tool_input": {"command": command},
@@ -3893,7 +3890,7 @@ mod hooks {
             "cd /r && tools/dx.cmd deploy --debug //x:y --apply",
             "bash -euo pipefail -c 'tools/dx deploy --apply //x:y'",
         ] {
-            let hook::Guard::Ask(output) = deploy_guard("PreToolUse", command, false) else {
+            let Guard::Ask(output) = deploy_guard("PreToolUse", command, false) else {
                 panic!("{command} asks");
             };
             assert_eq!(output["hookSpecificOutput"]["permissionDecision"], "ask");
@@ -3905,7 +3902,7 @@ mod hooks {
         let codex = deploy_guard("PreToolUse", "tools/dx deploy //x:y --apply", true);
         let gemini = deploy_guard("BeforeTool", "tools/dx deploy --apply //x:y", false);
         for guard in [codex, gemini] {
-            let hook::Guard::Block(line) = guard else {
+            let Guard::Block(line) = guard else {
                 panic!("denied");
             };
             assert!(line.contains("tools/dx deploy"));
@@ -3923,7 +3920,7 @@ mod hooks {
             assert!(
                 !matches!(
                     deploy_guard("PreToolUse", command, false),
-                    hook::Guard::Ask(_) | hook::Guard::Block(_)
+                    Guard::Ask(_) | Guard::Block(_)
                 ),
                 "{command}"
             );
@@ -3932,8 +3929,7 @@ mod hooks {
 
     #[test]
     fn guard_names_the_subagent_for_every_dx_command() {
-        let hook::Guard::Rewrite(output) = guard_for_agent("cd /r && tools/dx worktree add x")
-        else {
+        let Guard::Rewrite(output) = guard_for_agent("cd /r && tools/dx worktree add x") else {
             panic!("dx worktree is rewritten");
         };
         let updated = &output["hookSpecificOutput"]["updatedInput"];
@@ -3945,7 +3941,7 @@ mod hooks {
         assert_eq!(updated["description"], "d");
         assert!(matches!(
             guard_for_agent("bazel run @rules_dx//dx/launch:dx -- worktree release"),
-            hook::Guard::Rewrite(_)
+            Guard::Rewrite(_)
         ));
         for command in [
             "tools/dx test //a:b",
@@ -3959,7 +3955,7 @@ mod hooks {
             "sh -c \"timeout 5 tools/dx test\"",
             "bazel run //dx/launch:dx -- test",
         ] {
-            let hook::Guard::Rewrite(output) = guard_for_agent(command) else {
+            let Guard::Rewrite(output) = guard_for_agent(command) else {
                 panic!("{command} is rewritten");
             };
             assert!(
@@ -3983,15 +3979,15 @@ mod hooks {
             "echo dx worktree",
             "bash -c 'echo \"unterminated",
         ] {
-            assert_eq!(guard_for_agent(command), hook::Guard::Allow, "{command}");
+            assert_eq!(guard_for_agent(command), Guard::Allow, "{command}");
         }
         assert!(matches!(
             guard_for_agent("git worktree add x"),
-            hook::Guard::Block(_)
+            Guard::Block(_)
         ));
         assert_eq!(
             guard(&serde_json::json!({"tool_input": {"command": "dx worktree list"}})),
-            hook::Guard::Allow
+            Guard::Allow
         );
     }
 
@@ -4070,12 +4066,9 @@ mod hooks {
     fn guard_blocks_git_worktree_for_every_agent() {
         for agent in ["claude", "codex", "cursor", "gemini"] {
             let verdict = guard(&payload(agent, "git worktree add ../x"));
-            assert!(
-                matches!(verdict, hook::Guard::Block(_)),
-                "{agent}: {verdict:?}"
-            );
+            assert!(matches!(verdict, Guard::Block(_)), "{agent}: {verdict:?}");
             let verdict = guard(&payload(agent, "ls -la"));
-            assert_eq!(verdict, hook::Guard::Allow, "{agent}");
+            assert_eq!(verdict, Guard::Allow, "{agent}");
         }
     }
 
@@ -4086,11 +4079,10 @@ mod hooks {
         let same = |_: &str| Some(session.clone());
         assert_eq!(
             hook::guard_with(&input, &who("s1", 1), &|_| None, &same),
-            hook::Guard::Allow
+            Guard::Allow
         );
         let other = |_: &str| Some("main-thread".to_owned());
-        let hook::Guard::Rewrite(out) = hook::guard_with(&input, &who("s1", 1), &|_| None, &other)
-        else {
+        let Guard::Rewrite(out) = hook::guard_with(&input, &who("s1", 1), &|_| None, &other) else {
             panic!("a subagent thread is rewritten");
         };
         let command = out["hookSpecificOutput"]["updatedInput"]["command"]
@@ -4104,11 +4096,11 @@ mod hooks {
         for agent in ["claude", "codex"] {
             assert_eq!(
                 guard(&payload(agent, "tools/dx test //x")),
-                hook::Guard::Allow,
+                Guard::Allow,
                 "{agent}"
             );
         }
-        let hook::Guard::Rewrite(cursor) = guard(&payload("cursor", "tools/dx test //x")) else {
+        let Guard::Rewrite(cursor) = guard(&payload("cursor", "tools/dx test //x")) else {
             panic!("cursor dx commands are rewritten");
         };
         let output = &cursor["hookSpecificOutput"];
@@ -4119,8 +4111,7 @@ mod hooks {
         );
         assert_eq!(output["updatedInput"]["working_directory"], "/r/sub");
         assert!(output.get("permissionDecision").is_none());
-        let hook::Guard::Rewrite(gemini) =
-            guard(&payload("gemini", "cd sub && tools/dx worktree add b"))
+        let Guard::Rewrite(gemini) = guard(&payload("gemini", "cd sub && tools/dx worktree add b"))
         else {
             panic!("gemini dx commands are rewritten");
         };
@@ -4135,14 +4126,14 @@ mod hooks {
         assert_eq!(output["tool_input"]["dir_path"], "sub");
         let mut no_session = payload("gemini", "tools/dx test //x");
         no_session["session_id"] = serde_json::Value::Null;
-        assert_eq!(guard(&no_session), hook::Guard::Allow);
+        assert_eq!(guard(&no_session), Guard::Allow);
     }
 
     #[test]
     fn guard_exports_the_session_before_the_subagent() {
         let mut input = payload("cursor", "tools/dx worktree release");
         input["agent_id"] = serde_json::json!("a1");
-        let hook::Guard::Rewrite(output) = guard(&input) else {
+        let Guard::Rewrite(output) = guard(&input) else {
             panic!("rewritten");
         };
         assert_eq!(
@@ -4174,7 +4165,7 @@ mod hooks {
             "bash --norc -euo pipefail -c 'git worktree add x'",
         ] {
             assert!(
-                matches!(guard_for_agent(command), hook::Guard::Block(_)),
+                matches!(guard_for_agent(command), Guard::Block(_)),
                 "{command}"
             );
         }
@@ -4182,7 +4173,7 @@ mod hooks {
         for _ in 0..6 {
             deep = format!("bash -c '{}'", deep.replace('\'', "'\\''"));
         }
-        let _: hook::Guard = guard_for_agent(&deep);
+        let _unused: Guard = guard_for_agent(&deep);
     }
 
     #[test]
@@ -4252,7 +4243,7 @@ mod hooks {
         assert!(block("git status").is_none());
         assert!(block("echo git worktree add").is_none());
         assert!(block("dx worktree add feature/x").is_none());
-        assert_eq!(guard(&serde_json::json!({})), hook::Guard::Allow);
+        assert_eq!(guard(&serde_json::json!({})), Guard::Allow);
     }
 
     #[test]
@@ -4424,7 +4415,7 @@ mod hooks {
         let pool = fixture.pool();
         let host = FakeHost::new();
         host.live(10);
-        host.script_disk(&fixture.cache, super::FULL);
+        host.script_disk(&fixture.cache, FULL);
         let input = serde_json::json!({"name": "agent one", "cwd": fixture.main});
         let error = hook::create(&pool, &host, &who("s1", 10), &input).expect_err("full");
         assert_eq!(error.code, "disk_full");
@@ -5093,7 +5084,7 @@ fn release_removes_a_clean_pushed_external_worktree() {
     assert_eq!(released.branch.as_deref(), Some("by-hand"));
     assert!(!hand.exists());
     assert_eq!(host.shutdown_count(), 1);
-    assert_eq!(host.servers(), [] as [crate::host::Server; 0]);
+    assert_eq!(host.servers(), [] as [Server; 0]);
     assert!(
         !dx_test_scratch::git(&fixture.main, &fixture.main, &["worktree", "list"])
             .unwrap()
@@ -6167,7 +6158,7 @@ fn git_run_with_input_handles_stdin_larger_than_a_pipe_buffer() {
         input.extend_from_slice(format!("deps/{index:0>60}\0").as_bytes());
     }
     let (sender, receiver) = mpsc::channel();
-    let main = fixture.main.clone();
+    let main = fixture.main;
     let _unused239 = thread::spawn(move || {
         let args = ["check-ignore", "-z", "--stdin"];
         drop(sender.send(git::run_with_input(&main, &args, &input)));

@@ -59,7 +59,8 @@ pub(crate) fn session_from_env(env_get: &dyn Fn(&str) -> Option<String>) -> Opti
 }
 
 fn claude_pid(env_get: &dyn Fn(&str) -> Option<String>) -> Option<u32> {
-    env_get("CLAUDE_PID").and_then(|value| value.trim().parse().ok())
+    let value = env_get("CLAUDE_PID")?;
+    value.trim().parse().ok()
 }
 
 const SKIPPED: &[&str] = &[
@@ -499,7 +500,7 @@ impl Pool {
     #[must_use]
     #[inline]
     pub fn open_slot(path: &Path) -> Option<Self> {
-        let path = super::host::resolved(path);
+        let path = host::resolved(path);
         path.ancestors().skip(1).find_map(|base| {
             let main = marker_path(&fs::read(state::dx_dir(base).join("repo")).ok()?)?;
             main.is_dir().then(|| Self {
@@ -549,8 +550,8 @@ impl Pool {
     #[must_use]
     #[inline]
     pub fn slot_of(&self, path: &Path) -> Option<u32> {
-        let path = super::host::resolved(path);
-        let base = super::host::resolved(&self.base);
+        let path = host::resolved(path);
+        let base = host::resolved(&self.base);
         let rest = path.strip_prefix(&base).ok()?;
         rest.components()
             .next()?
@@ -659,7 +660,7 @@ pub fn lease_for_workspace(workspace: &Path) -> Option<(PathBuf, Record)> {
 
 #[cfg(unix)]
 fn marker_main(bytes: &[u8]) -> PathBuf {
-    PathBuf::from(<OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(bytes))
+    PathBuf::from(<OsStr as OsStrExt>::from_bytes(bytes))
 }
 
 #[cfg(not(unix))]

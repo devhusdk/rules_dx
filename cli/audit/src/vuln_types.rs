@@ -1,10 +1,10 @@
 use serde::{Deserialize, Serialize};
 
-pub(in crate) const REASON_GIT: &str = "unsupported git revision";
-pub(in crate) const REASON_PRIVATE: &str = "unidentified private package";
-pub(in crate) const REASON_VERSION_SYNTAX: &str = "unsupported version syntax";
+pub(crate) const REASON_GIT: &str = "unsupported git revision";
+pub(crate) const REASON_PRIVATE: &str = "unidentified private package";
+pub(crate) const REASON_VERSION_SYNTAX: &str = "unsupported version syntax";
 
-pub(in crate) const UNKNOWN_SEVERITY: &str = "unknown";
+pub(crate) const UNKNOWN_SEVERITY: &str = "unknown";
 
 /// The vuln rule prefix.
 pub const VULN_RULE_PREFIX: &str = "vuln";
@@ -127,7 +127,7 @@ pub struct VulnFinding {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(in crate) enum VersionScope {
+pub(crate) enum VersionScope {
     Affected,
     Incomplete,
     Unaffected,
@@ -144,7 +144,7 @@ pub struct Unassessed {
     pub set: String,
 }
 
-pub(in crate) fn any_scope(outcomes: impl IntoIterator<Item = VersionScope>) -> VersionScope {
+pub(crate) fn any_scope(outcomes: impl IntoIterator<Item = VersionScope>) -> VersionScope {
     let mut result = VersionScope::Unaffected;
     for outcome in outcomes {
         match outcome {
@@ -157,7 +157,7 @@ pub(in crate) fn any_scope(outcomes: impl IntoIterator<Item = VersionScope>) -> 
 }
 
 #[must_use]
-pub(in crate) fn normalize_level(severity: &str) -> &'static str {
+pub(crate) fn normalize_level(severity: &str) -> &'static str {
     match severity.trim().to_ascii_lowercase().as_str() {
         "medium" | "low" | "moderate" | "warning" => "warning",
         _ => "error",
@@ -165,7 +165,7 @@ pub(in crate) fn normalize_level(severity: &str) -> &'static str {
 }
 
 #[must_use]
-pub(in crate) fn canonical_severity(severity: &str) -> String {
+pub(crate) fn canonical_severity(severity: &str) -> String {
     let trimmed = severity.trim();
     if trimmed.is_empty() {
         UNKNOWN_SEVERITY.to_owned()

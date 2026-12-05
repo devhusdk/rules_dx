@@ -71,11 +71,11 @@ fn diagnostic_mapping_rejects_bad_shapes() {
     let mut partial = base.clone();
     partial.end_byte = None;
     assert!(map_diagnostic(&partial, Snapshot::Initial, Path::new(".")).is_none());
-    let mut pathless = base.clone();
+    let mut pathless = base;
     pathless.path = String::new();
     assert!(map_diagnostic(&pathless, Snapshot::Initial, Path::new(".")).is_none());
     assert!(map_diagnostic(&pathless, Snapshot::Terminal, Path::new(".")).is_none());
-    let mut stripped = pathless.clone();
+    let mut stripped = pathless;
     stripped.start_byte = None;
     stripped.end_byte = None;
     assert!(map_diagnostic(&stripped, Snapshot::Terminal, Path::new(".")).is_some());
@@ -136,7 +136,7 @@ fn staging_rejects_results_the_report_cannot_carry() {
     no_severity.initial_diagnostics[0].severity = proto::Severity::Unspecified as i32;
     let mut no_end = result.clone();
     no_end.terminal_diagnostics[0].end_byte = None;
-    let mut short_original = result.clone();
+    let mut short_original = result;
     let _unused3 = short_original.replacements[0].original_digest.pop();
     for broken in [short_snapshot, no_severity, no_end, short_original] {
         assert!(stage_result(&broken, Path::new(".")).is_none());
@@ -317,10 +317,7 @@ fn no_applicable_work_is_complete_only_once_every_target_reported() {
         "children": [{"targetCompleted": {"label": "//a:docs", "configuration": {"id": "cfg1"}}}],
     })
     .to_string();
-    let clean = collect(
-        &harness,
-        &[announce.clone(), done.clone(), LAST_EVENT.to_owned()],
-    );
+    let clean = collect(&harness, &[announce.clone(), done, LAST_EVENT.to_owned()]);
     assert!(clean.complete, "{:?}", clean.problems);
     assert!(clean.tools.is_empty(), "{:?}", clean.tools);
     assert_eq!(clean.targets, 0);

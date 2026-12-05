@@ -125,14 +125,14 @@ struct Delta {
 }
 
 fn delta(row: &Measurement, base: &Measurement) -> Option<Delta> {
-    if base.mean <= 0.0_f64 {
+    if base.mean <= 0.0f64 {
         return None;
     }
     let change = row.mean - base.mean;
-    let noise = 2.0_f64 * row.stddev.max(base.stddev);
+    let noise = 2.0f64 * row.stddev.max(base.stddev);
     Some(Delta {
         baseline: base.mean,
-        percent: change / base.mean * 100.0_f64,
+        percent: change / base.mean * 100.0f64,
         regression_beyond_noise: change > noise,
     })
 }
@@ -456,7 +456,7 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     dx_atomic_fs::discard_file(&bep);
     let events = match parsed {
         Ok(events) => events,
-        Err(message) if bazel_code == 0_i32 => {
+        Err(message) if bazel_code == 0i32 => {
             return operational(invocation, out, err, CODE_INVALID_BEP, &message);
         }
         Err(_) => return bazel_code,
@@ -497,7 +497,7 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     for line in &slower {
         dx_output::write_stderr(err, format_args!("dx: {CODE_BENCH_REGRESSION}: {line}\n"));
     }
-    if bazel_code == 0_i32 && (!problems.is_empty() || !slower.is_empty()) {
+    if bazel_code == 0i32 && (!problems.is_empty() || !slower.is_empty()) {
         return 1;
     }
     bazel_code

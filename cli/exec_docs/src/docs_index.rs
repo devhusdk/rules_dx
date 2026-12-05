@@ -1,8 +1,8 @@
+use core::fmt::Display;
 use dx_exec_core::common::collect_output_account;
 use dx_plan::plan::{DOCS_SHARD_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP};
 use dx_plan::resolve::QueryRunner;
 use std::collections::BTreeMap;
-use std::fmt::Display;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -109,7 +109,10 @@ fn site_build_options(mdbook: &Path, work: &Path, out: &Path) -> dx_site_build::
     }
 }
 
-fn refused<E: Display>(tool: &str, result: Result<(), E>) -> Result<(), dx_error::DxError> {
+fn refused<E>(tool: &str, result: Result<(), E>) -> Result<(), dx_error::DxError>
+where
+    E: Display,
+{
     result.map_err(|refusal| failed(format!("{tool}: {refusal}")))
 }
 

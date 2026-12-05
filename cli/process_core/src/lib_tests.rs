@@ -49,12 +49,7 @@ fn make_writable_clears_read_only_entries_but_not_through_links() {
     let tree = scratch.path().join("tree");
     let outside = scratch.path().join("outside.txt");
     fs::create_dir_all(&tree).expect("tree");
-    let read_only = |path: &Path| {
-        fs::metadata(path)
-            .expect("entry")
-            .permissions()
-            .readonly()
-    };
+    let read_only = |path: &Path| fs::metadata(path).expect("entry").permissions().readonly();
     let set_read_only = |path: &Path| {
         fs::write(path, "x").expect("file");
         let mut permissions = fs::metadata(path).expect("file").permissions();
@@ -133,5 +128,5 @@ fn a_recorded_stop_signal_is_reported_with_its_exit_code() {
         assert_eq!(interrupted(), Some(2_i32));
     }
     record_interrupt(2);
-    assert_eq!(interrupted(), Some(2_i32));
+    assert_eq!(interrupted(), Some(2i32));
 }

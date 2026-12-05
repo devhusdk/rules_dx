@@ -87,12 +87,12 @@ fn with_config(
 
 fn lock_error(error: dx_http::Error) -> Error {
     match error {
-        dx_http::Error::Status { code, .. } => Error::new(format!("HTTP {code}")),
+        dx_http::Error::Status { code, url: _ } => Error::new(format!("HTTP {code}")),
         other @ (dx_http::Error::Config(_)
         | dx_http::Error::Blocked(_)
-        | dx_http::Error::Transport { .. }
-        | dx_http::Error::TooLarge { .. }
-        | dx_http::Error::Write { .. }) => Error::new(other.to_string()),
+        | dx_http::Error::Transport { url: _, message: _ }
+        | dx_http::Error::TooLarge { url: _, limit: _ }
+        | dx_http::Error::Write { url: _, message: _ }) => Error::new(other.to_string()),
     }
 }
 

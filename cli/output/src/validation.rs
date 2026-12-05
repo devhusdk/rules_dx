@@ -89,30 +89,33 @@ impl OutputError {
     #[inline]
     pub fn is_broken_pipe(&self) -> bool {
         match self {
-            OutputError::Io { kind, .. } => *kind == ErrorKind::BrokenPipe,
-            Self::UnknownOutputMode { .. }
-            | Self::ConflictingStdoutReport { .. }
+            Self::Io { kind, message: _ } => *kind == ErrorKind::BrokenPipe,
+            Self::UnknownOutputMode { value: _ }
+            | Self::ConflictingStdoutReport { mode: _ }
             | Self::SecondStdoutReport
-            | Self::EmptyField { .. }
-            | Self::BadCommandMode { .. }
-            | Self::BadSeverity { .. }
-            | Self::BadSource { .. }
-            | Self::BadAvailability { .. }
-            | Self::BadValue { .. }
-            | Self::BadThreshold { .. }
-            | Self::BadColor { .. }
-            | Self::BadPath { .. }
-            | Self::BadDigest { .. }
-            | Self::BadEdit { .. }
+            | Self::EmptyField { field: _ }
+            | Self::BadCommandMode { value: _ }
+            | Self::BadSeverity { value: _ }
+            | Self::BadSource { value: _ }
+            | Self::BadAvailability { value: _ }
+            | Self::BadValue { field: _, value: _ }
+            | Self::BadThreshold { value: _ }
+            | Self::BadColor { value: _ }
+            | Self::BadPath { path: _, reason: _ }
+            | Self::BadDigest { field: _, value: _ }
+            | Self::BadEdit {
+                index: _,
+                reason: _,
+            }
             | Self::RangeWithoutPath
             | Self::InvertedRange
             | Self::UnexpectedResolution
-            | Self::MissingReason { .. }
-            | Self::UnexpectedReason { .. }
+            | Self::MissingReason { path: _ }
+            | Self::UnexpectedReason { path: _ }
             | Self::NotAnEvent
-            | Self::UnregisteredEvent { .. }
-            | Self::UnsupportedSchema { .. }
-            | Self::BadCorrelation { .. } => false,
+            | Self::UnregisteredEvent { event: _ }
+            | Self::UnsupportedSchema { major: _, minor: _ }
+            | Self::BadCorrelation { value: _ } => false,
         }
     }
 }

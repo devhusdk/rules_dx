@@ -649,7 +649,7 @@ fn extension_slices(
                     .collect(),
                 None => graph.symbol_closure(&root.rel, &root.package, symbol)?,
             };
-            Ok(ExtensionSlice { inputs, creators })
+            Ok(ExtensionSlice { creators, inputs })
         })
         .collect()
 }
@@ -1640,7 +1640,7 @@ fn value_labels<'a>(value: &'a Value, labels: &mut Vec<&'a str>, complete: &mut 
             }
         }
         Value::Ident(name) if matches!(name.as_str(), "True" | "False" | "None") => {}
-        Value::Ident(_) | Value::Computed { .. } => *complete = false,
+        Value::Ident(_) | Value::Computed { line: _ } => *complete = false,
     }
 }
 
@@ -1781,8 +1781,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            super::implicit_dependencies(root, &["//lint:aspect.bzl%lint".to_owned()]).unwrap(),
-            super::ImplicitDependencies {
+            implicit_dependencies(root, &["//lint:aspect.bzl%lint".to_owned()]).unwrap(),
+            ImplicitDependencies {
                 global: BTreeSet::new(),
                 aspect_tools: BTreeSet::from(["//tools:runner".to_owned()]),
                 settings: BTreeMap::new(),
@@ -1820,8 +1820,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            super::implicit_dependencies(root, &["//lint:aspect.bzl%lint".to_owned()]).unwrap(),
-            super::ImplicitDependencies {
+            implicit_dependencies(root, &["//lint:aspect.bzl%lint".to_owned()]).unwrap(),
+            ImplicitDependencies {
                 global: BTreeSet::from([
                     "//rc:aspect.bzl%rc_aspect".to_owned(),
                     "//tools:rc".to_owned(),
@@ -1895,7 +1895,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            super::bazelrc_flag_targets(root).unwrap(),
+            bazelrc_flag_targets(root).unwrap(),
             BTreeSet::from([
                 "//.dx:policy".to_owned(),
                 "//tools/workspace:clippy.toml".to_owned(),
@@ -1925,8 +1925,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            super::implicit_dependencies(root, &[]).unwrap(),
-            super::ImplicitDependencies {
+            implicit_dependencies(root, &[]).unwrap(),
+            ImplicitDependencies {
                 global: BTreeSet::from(["//tc:all".to_owned(), "//tc:shared".to_owned()]),
                 aspect_tools: BTreeSet::new(),
                 settings: BTreeMap::from([

@@ -27,7 +27,7 @@ impl OutputMode {
     #[inline]
     pub const fn name(&self) -> &'static str {
         match self {
-            Self::Text { .. } => "text",
+            Self::Text { quiet: _ } => "text",
             Self::Diff => "diff",
             Self::Json => "json",
         }
@@ -51,7 +51,7 @@ impl OutputModeName {
     /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(text: &str) -> Result<Self, OutputError> {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         Self::from_str(text, false)
             .ok()
             .ok_or_else(|| OutputError::UnknownOutputMode {
@@ -91,7 +91,7 @@ pub const fn stdout_owner(mode: &OutputMode, stdout_report: bool) -> StdoutOwner
         return StdoutOwner::Report;
     }
     match mode {
-        OutputMode::Text { .. } => StdoutOwner::DxText,
+        OutputMode::Text { quiet: _ } => StdoutOwner::DxText,
         OutputMode::Diff => StdoutOwner::Patch,
         OutputMode::Json => StdoutOwner::Ndjson,
     }
@@ -114,7 +114,7 @@ pub fn check_output_conflict(mode: &OutputMode, stdout_reports: usize) -> Result
     if stdout_reports > 1 {
         return Err(OutputError::SecondStdoutReport);
     }
-    if stdout_reports == 1 && !matches!(mode, OutputMode::Text { .. }) {
+    if stdout_reports == 1 && !matches!(mode, OutputMode::Text { quiet: _ }) {
         return Err(OutputError::ConflictingStdoutReport { mode: mode.name() });
     }
     Ok(())
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn output_mode_names_are_clap_value_enum() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         assert_eq!(
             OutputModeName::parse("text").expect("text"),
             OutputModeName::Text

@@ -192,7 +192,7 @@ pub enum ExceptionProblem {
 
 #[derive(Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(in crate) struct SecurityFile {
+pub(crate) struct SecurityFile {
     #[expect(
         dead_code,
         reason = "`parse_file` checks it before the rest of the file"
@@ -210,7 +210,7 @@ pub(in crate) struct SecurityFile {
 
 #[cfg(test)]
 impl RiskException {
-    pub(in crate) fn key_names() -> Vec<&'static str> {
+    pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
             advisory,
             package,
@@ -228,7 +228,7 @@ impl RiskException {
 
 #[cfg(test)]
 impl UncoveredAcceptance {
-    pub(in crate) fn key_names() -> Vec<&'static str> {
+    pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
             set,
             reason,
@@ -243,7 +243,7 @@ impl UncoveredAcceptance {
 
 #[cfg(test)]
 impl SecurityFile {
-    pub(in crate) fn key_names() -> Vec<&'static str> {
+    pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
             schema_version,
             exception,
@@ -254,7 +254,7 @@ impl SecurityFile {
 }
 
 #[must_use]
-pub(in crate) fn or_unknown(value: &str) -> &str {
+pub(crate) fn or_unknown(value: &str) -> &str {
     if value.trim().is_empty() { "?" } else { value }
 }
 
@@ -382,7 +382,7 @@ pub fn check_expiry(expires: &str, today: &str) -> Result<(), ExceptionProblem> 
 }
 
 #[must_use]
-pub(in crate) fn cargo_assess(scope: &str, version: &str) -> VersionScope {
+pub(crate) fn cargo_assess(scope: &str, version: &str) -> VersionScope {
     if scope.trim().is_empty() {
         return VersionScope::Unaffected;
     }
@@ -418,7 +418,7 @@ fn parse_file(text: &str) -> Result<SecurityFile, SecurityProblem> {
         .map_err(|error: de::Error| invalid(toml_message(text, &error, error.message().to_owned())))
 }
 
-pub(in crate) fn toml_message(text: &str, error: &de::Error, message: String) -> String {
+pub(crate) fn toml_message(text: &str, error: &de::Error, message: String) -> String {
     match error.span() {
         Some(span) => format!(
             "invalid TOML at line {}: {message}",

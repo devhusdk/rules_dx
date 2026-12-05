@@ -927,9 +927,9 @@ mod tests {
 
         #[test]
         fn a_main_checkout_builds_dx_whatever_its_git_holds() {
-            for (entry, text) in super::MAIN_CHECKOUT_LAYOUTS {
+            for (entry, text) in MAIN_CHECKOUT_LAYOUTS {
                 let repo = source_repo("dx-launcher-main-");
-                super::lay_out_git(&repo.root(), entry, text);
+                lay_out_git(&repo.root(), entry, text);
                 repo.run_ok();
                 shell_script(
                     &state(&repo.root()).join("dx"),
@@ -1513,7 +1513,7 @@ mod tests {
         }
 
         fn signalled_rebuild(name: &str, sig: &str, signo: i32, seeded: bool) {
-            use std::os::unix::process::ExitStatusExt;
+            use std::os::unix::process::ExitStatusExt as _;
             let repo = source_repo(name);
             if seeded {
                 repo.run_ok();
@@ -1809,7 +1809,7 @@ mod tests {
         }
 
         fn hook_without_dx(hook: &str, command: &str) -> (Option<i32>, String, usize) {
-            use std::io::Write;
+            use std::io::Write as _;
             let repo = source_repo("dx-launcher-hook-no-dx-");
             let mut cmd = repo.command_in(&repo.root(), &["worktree", "hook", hook]);
             cmd.stdin(Stdio::piped());

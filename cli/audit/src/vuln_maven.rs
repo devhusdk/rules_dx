@@ -47,7 +47,7 @@ fn comparable_maven(version: &str) -> ComparableVersion {
 }
 
 #[must_use]
-pub(in crate) fn maven_compare(left: &str, right: &str) -> Ordering {
+pub(crate) fn maven_compare(left: &str, right: &str) -> Ordering {
     comparable_maven(left).cmp(&comparable_maven(right))
 }
 
@@ -73,14 +73,14 @@ fn maven_interval(
 ) -> Option<MavenInterval> {
     let parts: Vec<&str> = content.split(',').collect();
     let (lower, upper) = match *parts.as_slice() {
-        [ref bound] => {
+        [bound] => {
             let bound = bound.trim();
             if bound.is_empty() {
                 return None;
             }
             (bound.to_owned(), bound.to_owned())
         }
-        [ref low, ref high] => {
+        [low, high] => {
             let low = low.trim();
             let high = high.trim();
             if low.is_empty() && high.is_empty() {
@@ -168,7 +168,7 @@ pub fn maven_in_scope(scope: &str, version: &str) -> bool {
 }
 
 #[must_use]
-pub(in crate) fn maven_assess(scope: &str, version: &str) -> VersionScope {
+pub(crate) fn maven_assess(scope: &str, version: &str) -> VersionScope {
     let scope_trimmed = scope.trim();
     let version_trimmed = version.trim();
     if scope_trimmed.is_empty() {

@@ -47,9 +47,9 @@ impl<'input> Iterator for Tags<'input> {
             let tag = tag.trim_end_matches('/');
             let (name, attrs) = tag.split_once(char::is_whitespace).unwrap_or((tag, ""));
             return Some(Ok(Tag {
-                name,
                 attrs,
                 empty,
+                name,
                 tail,
             }));
         }

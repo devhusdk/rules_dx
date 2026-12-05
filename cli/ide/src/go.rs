@@ -12,7 +12,7 @@ const WRAPPER: &str = if cfg!(windows) {
     "gopackagesdriver"
 };
 
-pub const PLUGIN: Plugin = Plugin {
+pub(crate) const PLUGIN: Plugin = Plugin {
     name: "go",
     extensions: &["go"],
     commands: &[("go", "gopackagesdriver")],

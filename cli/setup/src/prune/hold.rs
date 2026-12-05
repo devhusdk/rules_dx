@@ -11,7 +11,7 @@ use crate::prune::Failure;
 use crate::prune::apply::map_lock_error;
 use dx_path::state;
 
-/// HoldError.
+/// `HoldError`.
 #[derive(Debug, thiserror::Error)]
 pub enum HoldError {
     /// Prune.
@@ -39,7 +39,7 @@ pub enum HoldError {
     Generation { path: PathBuf, reason: String },
 }
 
-/// HeldSelection.
+/// `HeldSelection`.
 #[derive(Debug)]
 pub struct HeldSelection {
     pair: SetupPair,

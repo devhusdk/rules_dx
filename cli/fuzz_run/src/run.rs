@@ -174,7 +174,7 @@ fn crowbar_rounds(spawn: &Spawn<'_>, options: &Options, crashes: &Path) -> Resul
         if status != 0 {
             let name = format!("{:016x}", seed.unsigned_abs());
             fs::write(crashes.join(name), seed.to_string())
-                .map_err(|error| (1_i32, format!("fuzz runner: seed: {error}")))?;
+                .map_err(|error| (1i32, format!("fuzz runner: seed: {error}")))?;
             return Ok(status);
         }
         if Instant::now() >= deadline {
@@ -220,17 +220,17 @@ fn seed_corpus(engine: Engine, seeds: &Path, corpus: &Path) -> Result<(), Failur
     }
     let entries = fs::read_dir(seeds).map_err(|error| {
         (
-            1_i32,
+            1i32,
             format!("fuzz runner: corpus {}: {error}", seeds.display()),
         )
     })?;
     for entry in entries {
-        let seed = entry.map_err(|error| (1_i32, format!("fuzz runner: corpus: {error}")))?;
+        let seed = entry.map_err(|error| (1i32, format!("fuzz runner: corpus: {error}")))?;
         let path = seed.path();
         if path.is_file() {
             let _bytes = fs::copy(&path, corpus.join(seed.file_name())).map_err(|error| {
                 (
-                    1_i32,
+                    1i32,
                     format!("fuzz runner: corpus {}: {error}", path.display()),
                 )
             })?;
@@ -244,7 +244,7 @@ fn exit_code(status: ExitStatus) -> i32 {
     {
         use std::os::unix::process::ExitStatusExt as _;
         if let Some(signal) = status.signal() {
-            return 128_i32.saturating_add(signal);
+            return 128i32.saturating_add(signal);
         }
     }
     status.code().unwrap_or(1)
@@ -268,7 +268,7 @@ fn run(args: &[String]) -> Result<i32, Failure> {
     let (engine_name, after_engine) = args.split_first().ok_or_else(usage)?;
     let (bin_arg, after_bin) = after_engine.split_first().ok_or_else(usage)?;
     let engine = Engine::parse(engine_name)
-        .ok_or_else(|| (2_i32, format!("unknown fuzz engine: {engine_name}")))?;
+        .ok_or_else(|| (2i32, format!("unknown fuzz engine: {engine_name}")))?;
     let (target_arg, option_args) = if engine.takes_target() {
         let (first, tail) = after_bin.split_first().ok_or_else(usage)?;
         (first.as_str(), tail)
@@ -281,12 +281,12 @@ fn run(args: &[String]) -> Result<i32, Failure> {
     } else {
         target_arg.to_owned()
     };
-    let options = parse_options(option_args).map_err(|message| (2_i32, message))?;
+    let options = parse_options(option_args).map_err(|message| (2i32, message))?;
 
     let work = tempfile::Builder::new()
         .prefix("dx-fuzz-")
         .tempdir()
-        .map_err(|error| (1_i32, format!("fuzz runner: temp dir: {error}")))?;
+        .map_err(|error| (1i32, format!("fuzz runner: temp dir: {error}")))?;
     execute(engine, &bin, &target, &options, work.path())
 }
 
@@ -297,16 +297,14 @@ fn execute(
     options: &Options,
     work: &Path,
 ) -> Result<i32, Failure> {
-    let io_error =
-        |what: &str, error: io::Error| (1_i32, format!("fuzz runner: {what}: {error}"));
+    let io_error = |what: &str, error: io::Error| (1i32, format!("fuzz runner: {what}: {error}"));
     let crashes = if engine == Engine::Go {
         work.join("testdata").join("fuzz").join(target)
     } else {
         work.join("artifacts")
     };
     if engine != Engine::Go {
-        fs::create_dir_all(work.join("corpus"))
-            .map_err(|error| io_error("corpus", error))?;
+        fs::create_dir_all(work.join("corpus")).map_err(|error| io_error("corpus", error))?;
     }
     fs::create_dir_all(&crashes).map_err(|error| io_error("artifacts", error))?;
 
@@ -330,7 +328,7 @@ fn execute(
         }
         match command.status() {
             Ok(status) => Ok(exit_code(status)),
-            Err(error) => Err((127_i32, format!("fuzz runner: {}: {error}", bin.display()))),
+            Err(error) => Err((127i32, format!("fuzz runner: {}: {error}", bin.display()))),
         }
     };
 

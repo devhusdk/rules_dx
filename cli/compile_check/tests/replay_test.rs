@@ -54,7 +54,9 @@ fn fake(args: &[String]) -> Result<ExitCode, String> {
         }
     }
     let code = args.get(1).ok_or("fake needs an exit code")?;
-    let code: u8 = code.parse().map_err(|error| format!("exit code: {error}"))?;
+    let code: u8 = code
+        .parse()
+        .map_err(|error| format!("exit code: {error}"))?;
     Ok(ExitCode::from(code))
 }
 
@@ -71,7 +73,8 @@ fn main() -> ExitCode {
 }
 
 fn read(path: &Path) -> Result<String, String> {
-    let text = fs::read_to_string(path).map_err(|error| format!("read {}: {error}", path.display()))?;
+    let text =
+        fs::read_to_string(path).map_err(|error| format!("read {}: {error}", path.display()))?;
     Ok(text.trim_end_matches('\n').to_owned())
 }
 
@@ -84,7 +87,7 @@ fn replay() -> Result<(), String> {
 
     assert_eq!(
         env.run("a", &[], &[&["one", "0"], &["two", "3"]]),
-        0_i32,
+        0i32,
         "the replay exits 0"
     );
     assert_eq!(env.read("a.exit")?, "3", "status is the last exit code");
@@ -115,7 +118,8 @@ fn replay() -> Result<(), String> {
         "aliases are fixed strings"
     );
 
-    fs::write(env.tmp.join("flags"), "-a\n-b\n").map_err(|error| format!("write flags: {error}"))?;
+    fs::write(env.tmp.join("flags"), "-a\n-b\n")
+        .map_err(|error| format!("write flags: {error}"))?;
     let flags = env.path("flags");
     let flags_out = env.path("flags.out");
     assert_eq!(
@@ -126,7 +130,7 @@ fn replay() -> Result<(), String> {
             ],
             &[&["x", "0", &flags]]
         ),
-        0_i32,
+        0i32,
         "append exits 0"
     );
     assert_eq!(env.read("flags")?, "-a\n-b", "the original is unchanged");
@@ -161,7 +165,7 @@ fn replay() -> Result<(), String> {
 
     assert_eq!(
         env.run("f", &["--bogus"], &[&["x", "0"]]),
-        2_i32,
+        2i32,
         "unknown option must fail"
     );
 
@@ -171,12 +175,12 @@ fn replay() -> Result<(), String> {
             unwritable,
             env.path("g.exit"),
             "--".to_owned(),
-            env.me.clone(),
+            env.me,
             "--fake".to_owned(),
             "x".to_owned(),
             "0".to_owned(),
         ]),
-        1_i32,
+        1i32,
         "an unwritable log fails the replay"
     );
     writeln!(io::stdout(), "PASS").map_err(|error| format!("write stdout: {error}"))

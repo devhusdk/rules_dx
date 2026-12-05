@@ -100,7 +100,7 @@ struct Verdict {
 }
 
 fn outcome_report(
-    result: dx_lcov::ChangedResult,
+    result: ChangedResult,
     changed: &dx_lcov::ChangedAccount,
     minimum: u32,
     merge_base: &str,
@@ -215,8 +215,8 @@ fn verdict(gate: &ChangedGate<'_>, minimum: u32) -> Verdict {
     event.uninstrumented.clone_from(&changed.uninstrumented);
     let (error, lines) = outcome_report(result, &changed, minimum, &merge_base);
     Verdict {
-        event,
         error,
+        event,
         lines,
     }
 }

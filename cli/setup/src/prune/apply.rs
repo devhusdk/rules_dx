@@ -19,7 +19,7 @@ pub(crate) fn map_lock_error(error: LockError) -> Failure {
     }
 }
 
-/// PruneOutcome.
+/// `PruneOutcome`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PruneOutcome {
     /// Removed setup records.
@@ -191,18 +191,12 @@ mod tests {
             inventory.records,
             [] as [crate::prune::records::SetupRecordView; 0]
         );
-        assert_eq!(
-            inventory.generations,
-            [] as [crate::prune::planning::GenerationView; 0]
-        );
+        assert_eq!(inventory.generations, [] as [GenerationView; 0]);
         assert_eq!(inventory.current_hex, None);
         assert_eq!(inventory.unmanaged_names, [] as [String; 0]);
         let plan = inventory.plan();
         assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(
-            plan.prune_generations,
-            [] as [crate::prune::planning::GenerationView; 0]
-        );
+        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
         let outcome = apply_plan(&workspace, &plan).expect("apply empty");
         assert_eq!(outcome, PruneOutcome::default());
         dx_atomic_fs::discard_dir(&root);
@@ -223,7 +217,7 @@ mod tests {
         fs::write(&current, "not a symlink").expect("file pointer");
         assert!(matches!(
             collect_inventory(&workspace, &[], &[]),
-            Err(Failure::CurrentInvalid { .. })
+            Err(Failure::CurrentInvalid { reason: _ })
         ));
         let plan = PrunePlan {
             prune_setup_records: Vec::new(),
@@ -236,7 +230,7 @@ mod tests {
         };
         assert!(matches!(
             apply_plan(&workspace, &plan),
-            Err(Failure::CurrentInvalid { .. })
+            Err(Failure::CurrentInvalid { reason: _ })
         ));
         dx_atomic_fs::discard_dir(&root);
     }
@@ -279,7 +273,7 @@ mod tests {
         );
         assert!(!setups.join(&stale_hex).exists());
         assert_eq!(
-            crate::read_current_pair(&workspace)
+            read_current_pair(&workspace)
                 .expect("read")
                 .map(|pair| crate::setup_hex(&pair)),
             Some(current_hex)
@@ -309,10 +303,7 @@ mod tests {
         crate::commit_pair(&workspace, &first).expect("reselect first");
         let outcome = apply_plan(&workspace, &plan).expect("apply");
         assert_eq!(outcome.removed_setup_records, [] as [String; 0]);
-        assert_eq!(
-            crate::read_current_pair(&workspace).expect("read"),
-            Some(first)
-        );
+        assert_eq!(read_current_pair(&workspace).expect("read"), Some(first));
         dx_atomic_fs::discard_dir(&root);
     }
 
@@ -343,10 +334,7 @@ mod tests {
         assert_eq!(plan.prune_generations.len(), 2);
         let outcome = apply_plan(&workspace, &plan).expect("apply");
         assert_eq!(outcome.removed_setup_records, vec![stale_hex]);
-        assert_eq!(
-            outcome.removed_generations,
-            [] as [crate::prune::planning::GenerationView; 0]
-        );
+        assert_eq!(outcome.removed_generations, [] as [GenerationView; 0]);
         assert!(
             state::local_dir(&workspace)
                 .join("environments")
@@ -371,9 +359,9 @@ mod tests {
                 .map(|hex| hex.into_string().expect("child hex"))
                 .expect("child hex");
             let dx_dir = state::local_dir(&workspace);
-            let _lease = dx_atomic_fs::lease::acquire_shared(
+            let _lease = lease::acquire_shared(
                 &dx_dir,
-                dx_atomic_fs::lease::GenerationUse::Generated,
+                GenerationUse::Generated,
                 &hex,
                 Duration::from_secs(30),
             )
@@ -425,9 +413,9 @@ mod tests {
         fs::write(workspace.join("child-release"), b"go").expect("release the reader");
         let status = child.wait().expect("reap the reader");
         assert!(status.success(), "the reader exits cleanly");
-        let lease = dx_atomic_fs::lease::lease_path(
+        let lease = lease::lease_path(
             &state::local_dir(&workspace),
-            dx_atomic_fs::lease::GenerationUse::Generated,
+            GenerationUse::Generated,
             &stale_gen,
         )
         .expect("lease path");
@@ -436,7 +424,7 @@ mod tests {
         let outcome = apply_plan(&workspace, &plan).expect("re-apply");
         assert_eq!(
             outcome.skipped_leased_generations,
-            [] as [crate::prune::planning::GenerationView; 0]
+            [] as [GenerationView; 0]
         );
         assert_eq!(outcome.removed_generations.len(), 1);
         assert_eq!(outcome.removed_generations[0].hex, stale_gen);
@@ -455,7 +443,7 @@ mod tests {
         let workspace = workspace_of(&root);
         let dx_dir = state::local_dir(&workspace);
         fs::create_dir_all(&dx_dir).expect("dx dir");
-        let _held = acquire_commit_lock(&ManagedRoot::new(dx_dir.clone()), Duration::from_secs(10))
+        let _held = acquire_commit_lock(&ManagedRoot::new(dx_dir), Duration::from_secs(10))
             .expect("hold commit lock");
         let plan = PrunePlan {
             prune_setup_records: Vec::new(),
@@ -468,7 +456,7 @@ mod tests {
         };
         let error =
             apply_plan_with_timeout(&workspace, &plan, Duration::from_millis(1)).unwrap_err();
-        assert!(matches!(error, Failure::Busy { .. }));
+        assert!(matches!(error, Failure::Busy { path: _, holder: _ }));
         let pid = format!("pid {}", process::id());
         let text = error.to_string();
         assert!(text.contains(&pid), "{text}");
@@ -491,7 +479,7 @@ mod tests {
         let missing = root.join("no-such-dir");
         assert!(matches!(
             collect_inventory(&missing, &[], &[]),
-            Err(Failure::WorkspaceRoot { .. })
+            Err(Failure::WorkspaceRoot { path: _ })
         ));
         let plan = PrunePlan {
             prune_setup_records: Vec::new(),
@@ -504,7 +492,7 @@ mod tests {
         };
         assert!(matches!(
             apply_plan(&missing, &plan),
-            Err(Failure::WorkspaceRoot { .. })
+            Err(Failure::WorkspaceRoot { path: _ })
         ));
         dx_atomic_fs::discard_dir(&root);
     }

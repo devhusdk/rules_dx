@@ -26,7 +26,7 @@ fn an_errno_guard_restores_errno() {
 #[cfg(unix)]
 #[test]
 fn a_nonblocking_pipe_carries_bytes_and_never_blocks() {
-    use std::io::{ErrorKind, Read, Write};
+    use std::io::{ErrorKind, Read as _, Write as _};
     let (read, write) = fd::pipe_nonblocking().expect("pipe");
     let (mut read, mut write) = (File::from(read), File::from(write));
     let mut byte = [0u8; 1];
@@ -94,7 +94,7 @@ fn scratch_file(dir: &Path, name: &str) -> PathBuf {
 #[cfg(unix)]
 #[test]
 fn the_user_ids_own_a_new_file() {
-    use std::os::unix::fs::MetadataExt;
+    use std::os::unix::fs::MetadataExt as _;
     let dir = dx_test_scratch::scratch("dx-os-sys-owned-").expect("scratch");
     let file = scratch_file(dir.path(), "owned");
     let owner = fs::metadata(&file).expect("metadata").uid();
@@ -111,7 +111,7 @@ fn the_user_ids_own_a_new_file() {
     reason = "the fcntl lock constants fit the short flock fields"
 )]
 fn the_write_lock_probe_sees_ofd_locks_and_ignores_flock() {
-    use std::os::fd::AsRawFd;
+    use std::os::fd::AsRawFd as _;
     let dir = dx_test_scratch::scratch("dx-os-sys-lock-").expect("scratch");
     let path = scratch_file(dir.path(), "lock");
     let probe = File::open(&path).expect("open");

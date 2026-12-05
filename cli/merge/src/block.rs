@@ -100,7 +100,7 @@ mod tests {
     #[test]
     fn a_begin_marker_alone_is_an_error() {
         let error = merge("x\n<!-- b -->\n", B, E, BLOCK).unwrap_err();
-        assert!(matches!(error, Error::OrphanedMarker { .. }));
+        assert!(matches!(error, Error::OrphanedMarker { begin: _, end: _ }));
     }
 
     #[test]

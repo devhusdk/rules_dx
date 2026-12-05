@@ -38,7 +38,7 @@ pub struct AdoptEnv<'input> {
     pub workspace: &'input Path,
 }
 
-pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error::DxError {
+pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError {
     use dx_adopt::AdoptError as E;
     let message = match error {
         E::NotADirectory { path } => format!("{prefix}{path} is not a directory"),
@@ -55,7 +55,7 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error
         | E::ModulePin { path: _, detail: _ }
         | E::EmptyVersion
         | E::InvalidVersionPin { version: _ }
-        | E::LauncherPins { .. }
+        | E::LauncherPins { detail: _ }
         | E::CreateDxDir { detail: _ }
         | E::WriteVersionPin { detail: _ }
         | E::WatchRefusesCi
@@ -72,7 +72,7 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error
         | E::WorkspaceScan { detail: _ }
         | E::Generate { detail: _ }
         | E::InvalidDefaults { detail: _ }
-        | E::DxConfig { .. } => error.to_string(),
+        | E::DxConfig { detail: _ } => error.to_string(),
         _ => error.to_string(),
     };
     match error {
@@ -102,12 +102,12 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error
         | E::LoadModuleFile { detail: _ }
         | E::ModulePin { path: _, detail: _ }
         | E::InvalidVersionPin { version: _ }
-        | E::LauncherPins { .. }
+        | E::LauncherPins { detail: _ }
         | E::WatchFailed { detail: _ }
         | E::ScaffoldEscapesRoot { path: _ }
         | E::NotADirectory { path: _ }
         | E::Generate { detail: _ }
-        | E::DxConfig { .. }
+        | E::DxConfig { detail: _ }
         | _ => DxError::failure(message),
     }
 }

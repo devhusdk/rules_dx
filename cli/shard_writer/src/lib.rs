@@ -49,11 +49,17 @@ pub enum WriterError {
     Io(String),
 }
 
-fn usage<K: ShardKind>() -> WriterError {
+fn usage<K>() -> WriterError
+where
+    K: ShardKind,
+{
     WriterError::Usage(K::USAGE.to_owned())
 }
 
-fn parse_entry_value<K: ShardKind>(raw: &str) -> Result<K::Entry, String> {
+fn parse_entry_value<K>(raw: &str) -> Result<K::Entry, String>
+where
+    K: ShardKind,
+{
     K::parse_entry(raw).ok_or_else(|| format!("bad --entry {raw:?}: want {}", K::ENTRY_SHAPE))
 }
 
@@ -66,7 +72,10 @@ fn single(name: &'static str) -> Arg {
         .value_parser(clap::value_parser!(String))
 }
 
-fn command<K: ShardKind>() -> Command {
+fn command<K>() -> Command
+where
+    K: ShardKind,
+{
     Command::new(K::PROGRAM)
         .disable_help_flag(true)
         .arg(single("producer"))
@@ -81,7 +90,10 @@ fn command<K: ShardKind>() -> Command {
         .arg(single("output"))
 }
 
-fn parse_error<K: ShardKind>(error: &clap::Error, args: &[String]) -> String {
+fn parse_error<K>(error: &clap::Error, args: &[String]) -> String
+where
+    K: ShardKind,
+{
     let kind = error.kind();
     if kind == ErrorKind::UnknownArgument {
         format!(
@@ -111,7 +123,10 @@ fn parse_error<K: ShardKind>(error: &clap::Error, args: &[String]) -> String {
 /// # Errors
 /// Returns an error when the operation fails.
 #[inline]
-pub fn run<K: ShardKind>(args: &[String]) -> Result<(), WriterError> {
+pub fn run<K>(args: &[String]) -> Result<(), WriterError>
+where
+    K: ShardKind,
+{
     let mut matches = command::<K>()
         .try_get_matches_from(iter::once(K::PROGRAM).chain(args.iter().map(|arg| arg as &str)))
         .map_err(|error| WriterError::Usage(parse_error::<K>(&error, args)))?;
@@ -136,7 +151,10 @@ pub fn run<K: ShardKind>(args: &[String]) -> Result<(), WriterError> {
 // LCOV_EXCL_START - reason: process shim, issue: 1055
 /// The `run_process` function.
 #[inline]
-pub fn run_process<K: ShardKind>(args: &[String]) -> i32 {
+pub fn run_process<K>(args: &[String]) -> i32
+where
+    K: ShardKind,
+{
     dx_output::init_diagnostics(false);
     match run::<K>(args) {
         Ok(()) => 0,

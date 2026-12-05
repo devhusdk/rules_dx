@@ -1,7 +1,7 @@
 use super::VersionScope;
 use core::cmp::Ordering;
 
-pub(in crate) const VERSION_FAMILIES: &[&str] = &[
+pub(crate) const VERSION_FAMILIES: &[&str] = &[
     "hex",
     "pub",
     "packagist",
@@ -28,11 +28,11 @@ impl PartialOrd for Debian {
 }
 
 #[must_use]
-pub(in crate) fn is_version_family(set: &str) -> bool {
+pub(crate) fn is_version_family(set: &str) -> bool {
     VERSION_FAMILIES.contains(&set)
 }
 
-pub(in crate) fn family_assess(set: &str, scope: &str, version: &str) -> VersionScope {
+pub(crate) fn family_assess(set: &str, scope: &str, version: &str) -> VersionScope {
     match set {
         "hex" | "pub" | "swifturl" | "julia" => assess_with(scope, version, semver_key),
         "packagist" => assess_with(scope, version, composer_key),
@@ -43,11 +43,10 @@ pub(in crate) fn family_assess(set: &str, scope: &str, version: &str) -> Version
     }
 }
 
-fn assess_with<K: Ord>(
-    scope: &str,
-    version: &str,
-    key: impl Fn(&str) -> Option<K>,
-) -> VersionScope {
+fn assess_with<K>(scope: &str, version: &str, key: impl Fn(&str) -> Option<K>) -> VersionScope
+where
+    K: Ord,
+{
     let scope = scope.trim();
     if scope.is_empty() {
         return VersionScope::Unaffected;
@@ -90,7 +89,7 @@ fn split_clause(part: &str) -> Option<(&str, &str)> {
     [">=", "<=", "!=", "==", ">", "<", "="]
         .into_iter()
         .find_map(|op| part_trimmed.strip_prefix(op).map(|rest| (op, rest.trim())))
-        .filter(|&(_, ref rest)| !rest.is_empty())
+        .filter(|(_, rest)| !rest.is_empty())
 }
 
 fn strip_v(text: &str) -> &str {

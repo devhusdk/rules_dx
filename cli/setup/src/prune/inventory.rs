@@ -13,7 +13,7 @@ use crate::prune::records::{SetupRecordView, validate_record};
 use dx_atomic_fs::lease::GenerationUse;
 use dx_path::state;
 
-/// CollectedInventory.
+/// `CollectedInventory`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CollectedInventory {
     /// Records.
@@ -283,7 +283,7 @@ mod tests {
         fs::write(dx_dir.join("environments"), "not a directory").expect("file root");
         assert!(matches!(
             collect_inventory(&workspace, &[], &[]),
-            Err(Failure::Install { .. })
+            Err(Failure::Install { reason: _ })
         ));
     }
 
@@ -301,7 +301,7 @@ mod tests {
         symlink_dir(&foreign, &current);
         assert!(matches!(
             collect_inventory(&workspace, &[], &[]),
-            Err(Failure::CurrentInvalid { .. })
+            Err(Failure::CurrentInvalid { reason: _ })
         ));
     }
 
@@ -309,7 +309,7 @@ mod tests {
     #[test]
     fn distinct_non_utf8_names_stay_distinct() {
         use std::ffi::OsStr;
-        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::ffi::OsStrExt as _;
         let scratch = dx_test_scratch::scratch("dx-prune-test-non-utf8-").unwrap();
         let workspace = workspace_of(scratch.path());
         let environments = state::local_dir(&workspace).join("environments");

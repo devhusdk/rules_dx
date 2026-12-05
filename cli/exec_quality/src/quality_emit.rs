@@ -166,11 +166,17 @@ pub(crate) fn emit_findings(
         conflicts,
         not_applied,
         patch,
-        ..
+        applied: _,
+        changes: _,
+        original_digests: _,
+        snapshots: _,
+        status: _,
+        stdout_report: _,
+        terminal_digests: _,
     } = inputs;
     let counts = if request.common.output == OutputMode::Json {
         emit_json_findings(&inputs, out)?
-    } else if matches!(request.common.output, OutputMode::Text { .. }) {
+    } else if matches!(request.common.output, OutputMode::Text { quiet: _ }) {
         emit_text_findings(&inputs, out, err)?
     } else {
         for (path, reason) in not_applied {
@@ -212,7 +218,8 @@ fn emit_json_findings(inputs: &EmitInputs<'_>, out: &mut dyn Write) -> Result<Em
         snapshots,
         original_digests,
         terminal_digests,
-        ..
+        patch: _,
+        stdout_report: _,
     } = *inputs;
     let mut applied_count = 0u64;
     let mut not_applied_count = 0u64;
@@ -294,8 +301,8 @@ fn emit_json_findings(inputs: &EmitInputs<'_>, out: &mut dyn Write) -> Result<Em
     }
     Ok(EmitCounts {
         applied_count,
-        not_applied_count,
         findings_omitted,
+        not_applied_count,
     })
 }
 
@@ -313,7 +320,9 @@ fn emit_text_findings(
         snapshots,
         original_digests,
         terminal_digests,
-        ..
+        changes: _,
+        conflicts: _,
+        patch: _,
     } = *inputs;
     let mut applied_count = 0u64;
     let mut not_applied_count = 0u64;

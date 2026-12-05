@@ -4,15 +4,15 @@ use crate::secrets::{
 };
 use std::path::Path;
 
-pub(in crate) const SECRETS_SUBCOMMAND: &str = "detect";
+pub(crate) const SECRETS_SUBCOMMAND: &str = "detect";
 
-pub(in crate) const NO_GIT_FLAG: &str = "--no-git";
+pub(crate) const NO_GIT_FLAG: &str = "--no-git";
 
-pub(in crate) const SOURCE_FLAG: &str = "--source";
+pub(crate) const SOURCE_FLAG: &str = "--source";
 
-pub(in crate) const WORKSPACE_SOURCE: &str = ".";
+pub(crate) const WORKSPACE_SOURCE: &str = ".";
 
-pub(in crate) const SECRETS_ERROR_EXIT: &str = "2";
+pub(crate) const SECRETS_ERROR_EXIT: &str = "2";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// The backend plan type.
@@ -144,7 +144,7 @@ mod tests {
         assert!(plan.argv.contains(&"2".to_owned()));
         assert!(!plan.argv.contains(&"--config".to_owned()));
         assert_eq!(plan.env, vec![("TMPDIR".to_owned(), "/tmp/dx".to_owned())]);
-        assert!(!plan.env.iter().any(|&(ref key, _)| key == "PATH"));
+        assert!(!plan.env.iter().any(|(key, _)| key == "PATH"));
     }
 
     #[test]
@@ -207,7 +207,7 @@ mod tests {
             plan.env,
             vec![("TMPDIR".to_owned(), "/tmp/dx-run".to_owned())]
         );
-        assert!(!plan.env.iter().any(|&(ref key, _)| key == "PATH"));
+        assert!(!plan.env.iter().any(|(key, _)| key == "PATH"));
     }
 
     #[test]

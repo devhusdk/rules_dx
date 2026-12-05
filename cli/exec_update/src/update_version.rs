@@ -57,7 +57,13 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
         out,
         err,
         edit_commit_json,
-        ..
+        temp_dir: _,
+        pid: _,
+        nonce: _,
+        ci: _,
+        audit_today: _,
+        actions: _,
+        proc_root: _,
     } = env;
     match plan_reports(
         workspace,
@@ -100,11 +106,11 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
         return check_edit(
             invocation,
             update_version_add::Io {
-                workspace,
-                runner,
-                query_runner,
-                out,
                 err,
+                out,
+                query_runner,
+                runner,
+                workspace,
             },
             &request,
             verbose,
@@ -121,11 +127,11 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
         Ok(planned) => planned,
         Err(WidenFailure::Missing(message)) => {
             let io = update_version_add::Io {
-                workspace,
-                runner,
-                query_runner,
-                out,
                 err,
+                out,
+                query_runner,
+                runner,
+                workspace,
             };
             return update_version_add::add_missing(invocation, io, &request, &message);
         }
@@ -148,11 +154,11 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
     apply_widen(
         invocation,
         dep_edit::EditIo {
-            workspace,
-            runner,
-            query_runner,
-            out,
             err,
+            out,
+            query_runner,
+            runner,
+            workspace,
         },
         &request,
         planned,
@@ -214,11 +220,11 @@ fn apply_widen(
         kept: format!("widen kept in {manifest}"),
     };
     let io_inner = dep_edit::EditIo {
-        workspace,
-        runner,
-        query_runner,
-        out,
         err,
+        out,
+        query_runner,
+        runner,
+        workspace,
     };
     dep_edit::write_and_refresh(&edit, invocation, io_inner, &changed, verbose)
 }
@@ -322,11 +328,11 @@ fn check_edit(
         Ok(planned) => planned,
         Err(WidenFailure::Missing(message)) => {
             let io_next = update_version_add::Io {
-                workspace,
-                runner,
-                query_runner,
-                out,
                 err,
+                out,
+                query_runner,
+                runner,
+                workspace,
             };
             return update_version_add::add_missing(invocation, io_next, request, &message);
         }
@@ -377,7 +383,7 @@ fn check_edit(
                 notice_event(&NoticeEvent {
                     related_command: Some("update".to_owned()),
                     scope: Some(vec![request.selector.clone()]),
-                    path: Some(manifest.clone()),
+                    path: Some(manifest),
                     ..NoticeEvent::info(CODE_UPDATE_WIDENED, message.clone())
                 }),
             ) {
@@ -470,8 +476,16 @@ fn plan_widens(
             Ok(EditPlanOutcome::Unchanged) => {
                 planned.push((manifest_owned, text, false));
             }
-            Err(EditError::NotFound { .. }) if request.set.spans_manifests() => {}
-            Err(error @ EditError::NotFound { .. }) => {
+            Err(EditError::NotFound {
+                manifest: _,
+                package: _,
+            }) if request.set.spans_manifests() => {}
+            Err(
+                error @ EditError::NotFound {
+                    manifest: _,
+                    package: _,
+                },
+            ) => {
                 return Err(WidenFailure::Missing(format!(
                     "failed to widen {}: {error}",
                     request.selector

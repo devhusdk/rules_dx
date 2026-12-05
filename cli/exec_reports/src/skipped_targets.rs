@@ -7,7 +7,7 @@ use dx_plan::resolve;
 use dx_plan::resolve::{GraphCache, QueryRunner, SelectionContext};
 use serde_json::Value;
 use std::fs::File;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead as _, BufReader, Write};
 use std::path::Path;
 
 const UNSUPPORTED_JSON: &str = include_str!("unsupported.json");
@@ -85,6 +85,7 @@ fn known_languages(json: &str) -> Vec<(String, String, String)> {
 
 /// Language in message.
 #[inline]
+#[must_use]
 pub fn language_in_message(message: &str) -> Option<SkipLanguage> {
     if !message.contains("explicitly requested") {
         return None;
@@ -92,7 +93,7 @@ pub fn language_in_message(message: &str) -> Option<SkipLanguage> {
     known_languages(UNSUPPORTED_JSON)
         .into_iter()
         .find(|(constraint, _, _)| message.contains(constraint.as_str()))
-        .map(|(_, title, reason)| SkipLanguage { title, reason })
+        .map(|(_, title, reason)| SkipLanguage { reason, title })
 }
 
 /// Group skipped.
@@ -156,15 +157,14 @@ fn group_with(
         Vec::new()
     } else {
         let cache = cache(&constraints, &labels);
-        match cache.as_ref().and_then(read_explained) {
-            Some(explained) => explained,
-            None => {
-                let (explained, complete) = explain(&labels, &constraints, &query);
-                if let Some(cache) = cache.filter(|_| complete) {
-                    write_explained(&cache, &explained);
-                }
-                explained
+        if let Some(explained) = cache.as_ref().and_then(read_explained) {
+            explained
+        } else {
+            let (explained, complete) = explain(&labels, &constraints, &query);
+            if let Some(cache) = cache.filter(|_| complete) {
+                write_explained(&cache, &explained);
             }
+            explained
         }
     };
     groups_for(skipped.len(), &languages, &explained)

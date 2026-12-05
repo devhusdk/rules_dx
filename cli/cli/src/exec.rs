@@ -1,6 +1,7 @@
 use crate::adopt;
 use crate::adopt::AdoptEnv;
 use crate::adopt::watch;
+use core::time::Duration;
 use dx_atomic_fs::lease::SharedLease;
 use dx_exec_core::common;
 use dx_exec_core::common::LatchedOut;
@@ -10,7 +11,6 @@ use dx_process::Holding;
 use dx_worktree::Who;
 use dx_worktree::pool::POOL_LOCK_WAIT;
 use std::env;
-use std::time::Duration;
 use std::path::Path;
 
 mod affected;
@@ -145,7 +145,7 @@ fn hold_slot(
     dx_worktree::hold_busy(workspace, wait)
 }
 
-fn lease_refusal_for(command: Command, workspace: &Path, who: &dx_worktree::Who) -> Option<String> {
+fn lease_refusal_for(command: Command, workspace: &Path, who: &Who) -> Option<String> {
     if slot_exempt(command) {
         return None;
     }
@@ -212,7 +212,21 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
         invocation.command.name()
     );
     if invocation.here {
-        let Env { out, err, .. } = env;
+        let Env {
+            out,
+            err,
+            workspace: _,
+            runner: _,
+            query_runner: _,
+            temp_dir: _,
+            pid: _,
+            nonce: _,
+            ci: _,
+            audit_today: _,
+            actions: _,
+            proc_root: _,
+            edit_commit_json: _,
+        } = env;
         return common::pre_exec(
             invocation.output,
             out,
@@ -222,13 +236,41 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
     }
     let busy = match hold_slot(invocation.command, env.workspace, POOL_LOCK_WAIT) {
         Some(Err(refusal)) => {
-            let Env { out, err, .. } = env;
+            let Env {
+                out,
+                err,
+                workspace: _,
+                runner: _,
+                query_runner: _,
+                temp_dir: _,
+                pid: _,
+                nonce: _,
+                ci: _,
+                audit_today: _,
+                actions: _,
+                proc_root: _,
+                edit_commit_json: _,
+            } = env;
             return common::refusal_dx_error(invocation.output, out, err, &refusal);
         }
         held => held.and_then(Result::ok).map(SharedLease::into_file),
     };
     if let Some(refusal) = lease_refusal(invocation, env.workspace) {
-        let Env { out, err, .. } = env;
+        let Env {
+            out,
+            err,
+            workspace: _,
+            runner: _,
+            query_runner: _,
+            temp_dir: _,
+            pid: _,
+            nonce: _,
+            ci: _,
+            audit_today: _,
+            actions: _,
+            proc_root: _,
+            edit_commit_json: _,
+        } = env;
         return common::refusal(invocation.output, out, err, &refusal);
     }
     let holding = busy
@@ -358,7 +400,14 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
                 query_runner,
                 out,
                 err,
-                ..
+                temp_dir: _,
+                pid: _,
+                nonce: _,
+                ci: _,
+                audit_today: _,
+                actions: _,
+                proc_root: _,
+                edit_commit_json: _,
             } = env;
             adopt::execute_adoption(
                 invocation,
@@ -664,8 +713,8 @@ mod tests {
         scratch
     }
 
-    fn who(session: Option<&str>) -> dx_worktree::Who {
-        dx_worktree::Who {
+    fn who(session: Option<&str>) -> Who {
+        Who {
             session: session.map(str::to_owned),
             agent: None,
             pid: 99,
@@ -684,8 +733,8 @@ mod tests {
         assert!(lease_refusal_for(Command::Status, &inside, &who(Some("s2"))).is_some());
     }
 
-    fn agent_who(session: &str, agent: &str) -> dx_worktree::Who {
-        dx_worktree::Who {
+    fn agent_who(session: &str, agent: &str) -> Who {
+        Who {
             session: Some(session.to_owned()),
             agent: Some(agent.to_owned()),
             pid: 99,

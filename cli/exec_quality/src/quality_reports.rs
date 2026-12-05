@@ -206,7 +206,7 @@ pub(crate) fn write_standard_reports(
                             collected.complete,
                         ),
                     )?;
-                } else if matches!(output, OutputMode::Text { .. }) && !stdout_report {
+                } else if matches!(output, OutputMode::Text { quiet: _ }) && !stdout_report {
                     check_stdout_write(writeln!(
                         out,
                         "Wrote {} report to {}.",
@@ -249,8 +249,8 @@ mod tests {
         dx_test_scratch::scratch(&format!("dx-exec-quality-test-{prefix}-")).unwrap()
     }
 
-    const ORIGINAL: &[u8] = "é = 1\r\nbad\r\n".as_bytes();
-    const TERMINAL: &str = "é = 1\r\n";
+    const ORIGINAL: &[u8] = "\u{e9} = 1\r\nbad\r\n".as_bytes();
+    const TERMINAL: &str = "\u{e9} = 1\r\n";
 
     fn finding(snapshot: Snapshot, start: u64) -> DiagnosticEvent {
         DiagnosticEvent {
@@ -329,7 +329,10 @@ mod tests {
         fs::write(workspace.path().join("a.py"), "other\n").expect("write");
         let status = [finding(Snapshot::Terminal, 0)];
         let (_, result) = load_snapshots(workspace.path(), &collected(), &BTreeMap::new(), &status);
-        assert!(matches!(result, Err(ReportError::MissingSnapshot { .. })));
+        assert!(matches!(
+            result,
+            Err(ReportError::MissingSnapshot { path: _ })
+        ));
     }
 
     #[test]
@@ -340,6 +343,9 @@ mod tests {
         collected.original_digests.clear();
         let status = [finding(Snapshot::Initial, 9)];
         let (_, result) = load_snapshots(workspace.path(), &collected, &sources(), &status);
-        assert!(matches!(result, Err(ReportError::MissingSnapshot { .. })));
+        assert!(matches!(
+            result,
+            Err(ReportError::MissingSnapshot { path: _ })
+        ));
     }
 }

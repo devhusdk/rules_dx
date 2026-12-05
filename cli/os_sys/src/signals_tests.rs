@@ -91,7 +91,7 @@ fn sigterm_removes_the_watched_path_and_exits_143() {
 
 #[test]
 fn a_path_with_a_nul_byte_is_refused() {
-    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::ffi::OsStrExt as _;
     let path = Path::new(OsStr::from_bytes(b"a\0b"));
     let error = unlink_on_stop(path).expect_err("NUL");
     assert_eq!(error.kind(), io::ErrorKind::InvalidInput);

@@ -19,6 +19,7 @@ use std::process;
 
 /// Runs the fuzz runner on the process arguments and exits with its code.
 #[inline]
+#[must_use]
 pub fn main() -> process::ExitCode {
     process::exit(run::main_code(
         &env::args_os()

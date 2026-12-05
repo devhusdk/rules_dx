@@ -27,17 +27,17 @@ use dx_plan::args::{Command, Invocation, ReportRequest, UmbrellaRequest};
 use dx_plan::plan::spec;
 use dx_plan::reports::{StandardFormat, plan_reports};
 use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner, path_filter, widen_config_scopes};
-use dx_process::{Runner, interrupted};
-use serde_json::{Value, json};
-use serde_sarif::sarif::Sarif;
-use std::io::Write;
-use std::path::{Path, PathBuf};
 use dx_process::capture::DEFAULT_TIMEOUT;
+use dx_process::{Runner, interrupted};
 use dx_update::conventional;
 use dx_update::conventional::LOG_ARGS;
+use relay::{Relay, Tee};
+use serde_json::{Value, json};
+use serde_sarif::sarif::Sarif;
 use std::fs;
 use std::io::ErrorKind;
-use relay::{Relay, Tee};
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 pub(crate) const UMBRELLA_PHASES: [Command; 4] = [
     Command::Generate,
@@ -109,7 +109,7 @@ impl PhaseCollector {
     fn record_exit(&mut self, index: usize, code: i32, kind: PhaseKind) {
         if let Some(running) = self.phases.get_mut(index) {
             running.kind = Some(kind);
-            running.state = if code == 0_i32 {
+            running.state = if code == 0i32 {
                 PhaseState::Executed
             } else {
                 PhaseState::Failed
@@ -325,7 +325,12 @@ struct Base<'input> {
 }
 
 impl Base<'_> {
-    fn env<'other>(&'other self, nonce: u64, out: &'other mut dyn Write, err: &'other mut dyn Write) -> Env<'other> {
+    fn env<'other>(
+        &'other self,
+        nonce: u64,
+        out: &'other mut dyn Write,
+        err: &'other mut dyn Write,
+    ) -> Env<'other> {
         Env {
             workspace: self.workspace,
             runner: self.runner,
@@ -503,14 +508,11 @@ fn explain_selection_stop(
 ) {
     let (phase_out, phase_err) = streams;
     let name_of = |line: &[u8]| {
-        serde_json::from_slice::<Value>(line)
-            .ok()
-            .and_then(|event| {
-                event
-                    .get("event")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-            })
+        let event = serde_json::from_slice::<Value>(line).ok()?;
+        event
+            .get("event")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
     };
     if output == OutputMode::Json
         && phase_out
@@ -584,7 +586,8 @@ fn forward_phase(
     check_stdout_write(err.write_all(phase_err))?;
     let correlation = phase_correlation(command, phase);
     let nest = |event: Result<Value, dx_output::OutputError>| {
-        event.and_then(|event| nest_phase_event(event, command, phase, &correlation))
+        let event = event?;
+        nest_phase_event(event, command, phase, &correlation)
     };
     let mut readable = true;
     let mut started = false;
@@ -782,7 +785,7 @@ fn execute_test_phase(test: &Invocation, env: Env<'_>) -> PhaseRun {
 }
 
 fn test_phase_kind(code: i32, complete: bool, host: bool) -> PhaseKind {
-    if host && code != 0_i32 {
+    if host && code != 0i32 {
         return PhaseKind::Host;
     }
     PhaseKind::from_bazel_exit(code, code == BAZEL_TESTS_FAILED && complete)
@@ -828,7 +831,9 @@ fn verify_fix(
                 query_runner: context.query_runner,
                 temp_dir: context.temp_dir,
                 pid: context.pid,
-                nonce: context.nonce.wrapping_add(u64::try_from(index).unwrap_or(u64::MAX)),
+                nonce: context
+                    .nonce
+                    .wrapping_add(u64::try_from(index).unwrap_or(u64::MAX)),
                 out: &mut phase_out,
                 err: &mut phase_err,
                 ci: context.ci,
@@ -881,7 +886,7 @@ fn verify_fix(
                 break;
             }
         }
-        if code != 0_i32 {
+        if code != 0i32 {
             outcome.failed_phase = Some(phase.name());
         }
     }
@@ -971,7 +976,7 @@ fn announce_report(
     };
     if output == OutputMode::Json {
         emit_built(out, report_event(format, destination, complete))?;
-    } else if matches!(output, OutputMode::Text { .. }) {
+    } else if matches!(output, OutputMode::Text { quiet: _ }) {
         check_stdout_write(writeln!(out, "{note}"))?;
     } else if output == OutputMode::Diff {
         check_stdout_write(writeln!(err, "{note}"))?;
@@ -983,7 +988,21 @@ pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
     let mut request = match invocation.umbrella_request() {
         Ok(request) => request,
         Err(message) => {
-            let Env { out, err, .. } = env;
+            let Env {
+                out,
+                err,
+                workspace: _,
+                runner: _,
+                query_runner: _,
+                temp_dir: _,
+                pid: _,
+                nonce: _,
+                ci: _,
+                audit_today: _,
+                actions: _,
+                proc_root: _,
+                edit_commit_json: _,
+            } = env;
             return pre_exec(invocation.output, out, err, message.message());
         }
     };
@@ -1169,7 +1188,9 @@ fn run_step(
     let (phase, label) = current;
     let output = base.request.common.output;
     let index = run.index;
-    let phase_nonce = base.nonce.wrapping_add(u64::try_from(index).unwrap_or(u64::MAX));
+    let phase_nonce = base
+        .nonce
+        .wrapping_add(u64::try_from(index).unwrap_or(u64::MAX));
     let reports = if base.request.selects_nothing(phase) {
         Some((Vec::new(), None))
     } else {
@@ -1220,12 +1241,18 @@ fn run_step(
     if effects.touched() {
         run.last_touched = Some(index);
     }
-    if base.fix_apply && (code != 0_i32 || effects.changes.saturating_add(effects.applied).saturating_add(effects.not_applied) > 0)
+    if base.fix_apply
+        && (code != 0i32
+            || effects
+                .changes
+                .saturating_add(effects.applied)
+                .saturating_add(effects.not_applied)
+                > 0)
     {
         memo.invalidate();
     }
     if phase == Command::Generate {
-        run.generate_clean |= code == 0_i32 && label == phase.name();
+        run.generate_clean |= code == 0i32 && label == phase.name();
     } else {
         run.quality_applied |= effects.applied > 0;
     }
@@ -1239,7 +1266,7 @@ fn run_step(
         }
     }
     run.index = run.index.saturating_add(1);
-    if code != 0_i32
+    if code != 0i32
         && let Some(step) = run.on_failure(base.fix_apply, current, code, kind)
     {
         return step;
@@ -1280,7 +1307,7 @@ fn buffer_phase(
         run.shared.as_mut(),
     );
     ran.kind = settled_kind(ran.code, ran.kind);
-    if ran.kind == PhaseKind::Selection && ran.code != 0_i32 {
+    if ran.kind == PhaseKind::Selection && ran.code != 0i32 {
         explain_selection_stop(output, label, ran.code, (&mut phase_out, &mut phase_err));
     }
     let forwarded = forward_phase(
@@ -1318,7 +1345,8 @@ fn relay_phase(
     );
     ran.kind = settled_kind(ran.code, ran.kind);
     let phase_err = tee.copy;
-    let stop = (ran.kind == PhaseKind::Selection && ran.code != 0_i32).then_some(phase_err.as_slice());
+    let stop =
+        (ran.kind == PhaseKind::Selection && ran.code != 0i32).then_some(phase_err.as_slice());
     let forwarded = relay.finish(err, ran.code, stop);
     (ran, forwarded)
 }
@@ -1476,7 +1504,10 @@ fn finish_umbrella(
     };
     if let Some(through) = verify_through {
         memo.invalidate();
-        let context = base.verify_context(base.nonce.wrapping_add(u64::try_from(run.phases.len()).unwrap_or(u64::MAX)));
+        let context = base.verify_context(
+            base.nonce
+                .wrapping_add(u64::try_from(run.phases.len()).unwrap_or(u64::MAX)),
+        );
         let verification = verify_fix(request, &context, through, &run.failed_phases);
         run.reports_ok &= verification.readable;
         verification_failed = verification.failed_phase.is_some();
@@ -1503,8 +1534,8 @@ fn finish_umbrella(
         (Some(exit), _) | (None, Some(exit)) => exit,
         (None, None) => match run.stop_code.or(run.failed_code) {
             Some(phase_code) => phase_code,
-            None if run.reports_ok && !verification_failed && !warned => 0_i32,
-            None => 1_i32,
+            None if run.reports_ok && !verification_failed && !warned => 0i32,
+            None => 1i32,
         },
     };
     if request.common.output == OutputMode::Json

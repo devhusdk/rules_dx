@@ -577,7 +577,7 @@ fn finish_upgrade(
     if let Some(message) = &ide_warning {
         write_stderr(
             err,
-            format_args!("dx: {}: {message}\n", CODE_IDE_REFRESH_FAILED),
+            format_args!("dx: {CODE_IDE_REFRESH_FAILED}: {message}\n"),
         );
     }
     let line = if rerun {
@@ -1341,7 +1341,7 @@ mod tests {
             _argv: &[String],
             cwd: &Path,
             _env: &[(&str, &str)],
-        ) -> io::Result<dx_process::ChildStatus> {
+        ) -> io::Result<ChildStatus> {
             fs::remove_file(cwd.join("MODULE.bazel"))?;
             fs::create_dir_all(cwd.join("MODULE.bazel"))?;
             Ok(ChildStatus::exited(1))

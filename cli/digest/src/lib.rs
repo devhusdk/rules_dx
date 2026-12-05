@@ -14,14 +14,14 @@ pub const DIGEST_LEN: usize = 32;
 /// SHA1 LEN.
 pub const SHA1_LEN: usize = 20;
 
-/// RawDigest.
+/// `RawDigest`.
 pub type RawDigest = [u8; DIGEST_LEN];
 
-/// DigestError.
+/// `DigestError`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DigestError {
-    /// BadDigest.
-    /// BadDigest.
+    /// `BadDigest`.
+    /// `BadDigest`.
     #[error("invalid digest {value:?}: want 64-character lowercase hex")]
     BadDigest { value: String },
 }
@@ -135,7 +135,7 @@ pub fn verify(expected_hex: &str, actual_hex: &str) -> bool {
     is_hex_any_case(expected_hex, DIGEST_LEN) && expected_hex.eq_ignore_ascii_case(actual_hex)
 }
 
-/// Sha256Writer.
+/// `Sha256Writer`.
 #[derive(Default)]
 pub struct Sha256Writer {
     hasher: Sha256,
@@ -285,7 +285,7 @@ mod tests {
             prop_assert!(is_hex(&hex));
             prop_assert_eq!(parse_hex(&hex), Ok(bytes));
             let wrapped = Digest::new(bytes);
-            prop_assert_eq!(wrapped.to_hex(), hex.clone());
+            prop_assert_eq!(wrapped.to_hex(), hex);
             prop_assert_eq!(Digest::parse_hex(&hex).unwrap().into_bytes(), bytes);
         }
 

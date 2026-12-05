@@ -27,7 +27,10 @@ impl From<serde_json::Error> for FingerprintError {
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn to_json<T: serde::Serialize>(view: &T) -> Result<String, FingerprintError> {
+pub fn to_json<T>(view: &T) -> Result<String, FingerprintError>
+where
+    T: serde::Serialize,
+{
     serde_json::to_string(view).map_err(FingerprintError::from)
 }
 

@@ -155,7 +155,7 @@ fn consumer_configured_uv_set_needs_a_package_and_widens_pyproject() {
     harness.write_source("MODULE.bazel", CONSUMER_MODULE);
     harness.write_source("apps/frontend/pyproject.toml", CONSUMER_PYPROJECT);
     let (code, _, err) = harness.run(&["update", "pypi-frontend", "4.1.0", "--apply"]);
-    assert_ne!(code, 0_i32, "{err}");
+    assert_ne!(code, 0i32, "{err}");
     assert!(
         err.contains("update needs one package, not a whole set"),
         "{err}"
@@ -172,7 +172,7 @@ fn consumer_configured_uv_set_needs_a_package_and_widens_pyproject() {
         "--apply",
         "--offline",
     ]);
-    assert_eq!(code_18, 1_i32, "{err_17}");
+    assert_eq!(code_18, 1i32, "{err_17}");
     assert!(err_17.contains("without network"), "{err_17}");
     assert_eq!(
         fs::read(harness.workspace.join("apps/frontend/pyproject.toml")).expect("manifest"),
@@ -195,7 +195,7 @@ fn consumer_ruby_set_refuses_an_unversioned_gem_without_mutation() {
         harness.write_source(rel, text);
     }
     let (code, _, err) = harness.run(&["update", "gems:rack", "1.0", "--apply"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(
         err.contains("the gem line needs exactly one literal version requirement"),
         "{err}"
@@ -222,7 +222,7 @@ fn consumer_composer_set_refuses_an_undeclared_package_without_mutation() {
     let harness = Harness::new("update-consumer-composer-undeclared");
     seed_composer_set(&harness);
     let (code, _, err) = harness.run(&["update", "vendor:acme/other", "1.0.0", "--apply"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert_unchanged(&harness, &[("apps/php/composer.json", COMPOSER_JSON)]);
     assert!(harness.seen_env.borrow().is_empty());
 }
@@ -232,7 +232,7 @@ fn consumer_composer_set_widens_the_constraint_and_refreshes() {
     let harness = Harness::new("update-consumer-composer");
     seed_composer_set(&harness);
     let (code, out, err) = harness.run(&["update", "vendor:psr/log", "3.0.2", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(
         read(&harness, "apps/php/composer.json"),
         COMPOSER_JSON.replace("^1.1", "^3.0.2")
@@ -276,7 +276,7 @@ fn consumer_cpan_set_widens_the_cpanfile_and_refreshes() {
     let harness = Harness::new("update-consumer-cpan");
     seed_cpan_set(&harness);
     let (code, out, err) = harness.run(&["update", "cpan_deps:Text::CSV", "2.07", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(
         read(&harness, &cpan_manifest()),
         CPANFILE.replace("2.06", "2.07")
@@ -304,7 +304,7 @@ fn consumer_cpan_set_refusals_write_nothing_and_launch_nothing() {
     let harness = Harness::new("update-consumer-cpan-refuse");
     seed_cpan_set(&harness);
     let (code, _, err) = harness.run(&["update", "cpan_deps:Other::Mod", "1.0", "--apply"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     let (code_17, _, err_16) = harness.run(&[
         "update",
         "cpan_deps:Text::CSV",
@@ -312,7 +312,7 @@ fn consumer_cpan_set_refusals_write_nothing_and_launch_nothing() {
         "--apply",
         "--frozen",
     ]);
-    assert_eq!(code_17, 1_i32, "{err_16}");
+    assert_eq!(code_17, 1i32, "{err_16}");
     assert_unchanged(&harness, &[(&cpan_manifest(), CPANFILE)]);
     assert!(harness.build_argv.borrow().is_empty());
 }
@@ -340,7 +340,7 @@ fn consumer_cargo_set_widens_its_manifest_only_and_repins_the_workspace() {
     let harness = Harness::new("update-consumer-cargo");
     seed_cargo_set(&harness);
     let (code, out, err) = harness.run(&["update", "crates:serde", "2.0.0", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     assert!(
         out.contains("widened crates:serde to 2.0.0 in rs/a/Cargo.toml"),
         "{out}"
@@ -382,7 +382,7 @@ fn consumer_cargo_set_over_two_directories_widens_every_declaring_manifest_and_r
         ),
     );
     let (code, out, err) = harness.run(&["update", "crates:serde", "2.0.0", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     let widened = CARGO_A.replace("\"1\"", "\"2.0.0\"");
     assert_eq!(read(&harness, "rs/a/Cargo.toml"), widened);
     assert_eq!(read(&harness, "rs/c/Cargo.toml"), widened);
@@ -395,7 +395,7 @@ fn consumer_cargo_set_missing_requirement_is_added_to_the_first_manifest_and_rep
     let harness = Harness::new("update-consumer-cargo-missing");
     seed_cargo_set(&harness);
     let (code, out, err) = harness.run(&["update", "crates:anyhow", "2.0.0", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     assert!(
         out.contains("added crates:anyhow at 2.0.0 to rs/a/Cargo.toml"),
         "{out}"
@@ -418,7 +418,7 @@ fn consumer_cargo_set_widens_only_the_manifests_that_declare_the_crate() {
         ),
     );
     let (code, out, err) = harness.run(&["update", "crates:serde", "2.0.0", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(
         read(&harness, "rs/a/Cargo.toml"),
         CARGO_A.replace("\"1\"", "\"2.0.0\"")
@@ -441,13 +441,14 @@ fn consumer_cargo_set_refusals_write_nothing_and_launch_nothing() {
         ("rs/b/Cargo.lock", "version = 4\n"),
     ];
     let (code, _, err) = harness.run(&["update", "crates:serde", "2.0.0", "--offline", "--apply"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("offline_required"), "{err}");
-    let (code_16, _, err_15) = harness.run(&["update", "crates:serde", "2.0.0", "--frozen", "--apply"]);
-    assert_eq!(code_16, 1_i32, "{err_15}");
+    let (code_16, _, err_15) =
+        harness.run(&["update", "crates:serde", "2.0.0", "--frozen", "--apply"]);
+    assert_eq!(code_16, 1i32, "{err_15}");
     assert!(err_15.contains("frozen_locked"), "{err_15}");
     let (code_15, _, err_14) = harness.run(&["update", "crates", "2.0.0", "--apply"]);
-    assert_eq!(code_15, 2_i32, "{err_14}");
+    assert_eq!(code_15, 2i32, "{err_14}");
     let (code_14, _, err_13) = harness.run(&[
         "update",
         "crates:serde",
@@ -457,14 +458,14 @@ fn consumer_cargo_set_refusals_write_nothing_and_launch_nothing() {
         "x",
         "--apply",
     ]);
-    assert_ne!(code_14, 0_i32, "{err_13}");
+    assert_ne!(code_14, 0i32, "{err_13}");
     assert_unchanged(&harness, &files);
     harness.write_source(
         "MODULE.bazel",
         &CARGO_SET_MODULE.replace("//rs/a:Cargo.lock", "//rs/a:other.lock"),
     );
     let (code_13, _, err_12) = harness.run(&["update", "crates:serde", "2.0.0", "--apply"]);
-    assert_eq!(code_13, 1_i32, "{err_12}");
+    assert_eq!(code_13, 1i32, "{err_12}");
     assert!(err_12.contains("no widen performed"), "{err_12}");
     assert_unchanged(&harness, &files);
     assert!(harness.build_argv.borrow().is_empty());
@@ -483,7 +484,7 @@ fn consumer_cargo_set_offline_json_fails_before_widening() {
         "--output=json",
         "--apply",
     ]);
-    assert_eq!(code, 1_i32, "{out}{err}");
+    assert_eq!(code, 1i32, "{out}{err}");
     assert!(err.contains("no widen performed"), "{err}");
     assert_eq!(read(&harness, "rs/a/Cargo.toml"), CARGO_A);
     assert!(harness.seen_env.borrow().is_empty());
@@ -491,7 +492,7 @@ fn consumer_cargo_set_offline_json_fails_before_widening() {
     let errors = events_of_kind(&events, "error");
     assert_eq!(errors[0]["code"], serde_json::json!("offline_required"));
     let finished = events.last().expect("finished");
-    assert_eq!(finished["exit_code"], 1_i32);
+    assert_eq!(finished["exit_code"], 1i32);
     assert_eq!(finished["results_complete"], false);
 }
 
@@ -523,7 +524,7 @@ fn file_only_updates_work_offline_with_json_reports() {
             "--output=json",
             "--apply",
         ]);
-        assert_eq!(code, 0_i32, "{selector}: {out}{err}");
+        assert_eq!(code, 0i32, "{selector}: {out}{err}");
         assert_eq!(read(&harness, path), after);
         assert!(harness.seen_env.borrow().is_empty());
         let events = json_events(&out);
@@ -532,22 +533,22 @@ fn file_only_updates_work_offline_with_json_reports() {
             notices.iter().any(|n| n["code"] == "update_widened"),
             "{out}"
         );
-        assert_eq!(events.last().expect("finished")["exit_code"], 0_i32);
+        assert_eq!(events.last().expect("finished")["exit_code"], 0i32);
     }
 }
 
 #[test]
 fn consumer_cargo_set_refresh_failure_keeps_the_widen_and_check_reports_drift() {
     let mut harness = Harness::new("update-consumer-cargo-fail");
-    harness.bazel_code = 3_i32;
+    harness.bazel_code = 3i32;
     seed_cargo_set(&harness);
     let (code, _, err) = harness.run(&["update", "crates:serde", "2.0.0"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("update drift"), "{err}");
     assert_unchanged(&harness, &[("rs/a/Cargo.toml", CARGO_A)]);
     assert!(harness.build_argv.borrow().is_empty());
     let (code_12, _, err_11) = harness.run(&["update", "crates:serde", "2.0.0", "--apply"]);
-    assert_eq!(code_12, 1_i32, "{err_11}");
+    assert_eq!(code_12, 1i32, "{err_11}");
     assert!(read(&harness, "rs/a/Cargo.toml").contains("2.0.0"));
     assert_eq!(read(&harness, "rs/b/Cargo.toml"), CARGO_B);
 }
@@ -558,7 +559,7 @@ fn consumer_cargo_set_launch_failure_keeps_the_widen() {
     harness.io_error = true;
     seed_cargo_set(&harness);
     let (code, _, err) = harness.run(&["update", "crates:serde", "2.0.0", "--apply"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("update_failed"), "{err}");
     assert!(err.contains("widen kept"), "{err}");
     assert!(read(&harness, "rs/a/Cargo.toml").contains("2.0.0"));
@@ -577,7 +578,7 @@ fn consumer_cargo_set_signalled_refresh_keeps_the_widen() {
         "--output=json",
         "--apply",
     ]);
-    assert_eq!(code, 1_i32, "{out}{err}");
+    assert_eq!(code, 1i32, "{out}{err}");
     assert!(err.contains("signal"), "{err}");
     assert!(out.contains("update_widened"), "{out}");
     assert!(read(&harness, "rs/a/Cargo.toml").contains("2.0.0"));
@@ -594,7 +595,7 @@ fn consumer_cargo_set_json_reports_widen_then_refresh() {
         "--output=json",
         "--apply",
     ]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     let events = json_events(&out);
     let kinds = event_kinds(&events);
     assert_eq!(kinds[0], "command_started");
@@ -609,7 +610,7 @@ fn consumer_cargo_set_json_reports_widen_then_refresh() {
 #[test]
 fn consumer_cargo_set_json_refresh_failure_reports_widen_then_error() {
     let mut harness = Harness::new("update-consumer-cargo-json-fail");
-    harness.bazel_code = 2_i32;
+    harness.bazel_code = 2i32;
     seed_cargo_set(&harness);
     let (code, out, err) = harness.run(&[
         "update",
@@ -618,7 +619,7 @@ fn consumer_cargo_set_json_refresh_failure_reports_widen_then_error() {
         "--output=json",
         "--apply",
     ]);
-    assert_eq!(code, 1_i32, "{out}{err}");
+    assert_eq!(code, 1i32, "{out}{err}");
     assert!(err.contains("update_failed"), "{err}");
     let kinds_owned = event_kinds(&json_events(&out)).join(",");
     assert!(kinds_owned.contains("notice"), "{out}");
@@ -635,7 +636,7 @@ fn consumer_maven_set_edits_only_its_own_install_and_repins() {
     let harness = Harness::new("update-consumer-maven");
     seed_maven_set(&harness);
     let (code, out, err) = harness.run(&["update", "maven:junit:junit", "4.13.3", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     assert!(
         out.contains("refreshed maven via `dx update maven`"),
         "{out}"
@@ -652,10 +653,7 @@ fn consumer_maven_set_edits_only_its_own_install_and_repins() {
         "{:?}",
         runs[0]
     );
-    assert_eq!(
-        *harness.seen_env.borrow(),
-        vec![backend::maven_env(true)]
-    );
+    assert_eq!(*harness.seen_env.borrow(), vec![backend::maven_env(true)]);
 }
 
 #[test]
@@ -672,14 +670,14 @@ fn consumer_maven_set_refusals_write_nothing_and_launch_nothing() {
     ] {
         let (code, _, err) =
             harness.run(&["update", "maven:junit:junit", "4.13.3", flag, "--apply"]);
-        assert_eq!(code, 1_i32, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(err.contains(want), "{err}");
     }
     assert_unchanged(&harness, &files);
     let module = MAVEN_MODULE.replace("//third_party:maven_install.json", "//:other.json");
     harness.write_source("MODULE.bazel", &module);
     let (code, _, err) = harness.run(&["update", "maven:junit:junit", "4.13.3", "--apply"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("no widen performed"), "{err}");
     assert_unchanged(&harness, &[("MODULE.bazel", &module), files[1]]);
     assert!(harness.build_argv.borrow().is_empty());
@@ -689,10 +687,10 @@ fn consumer_maven_set_refusals_write_nothing_and_launch_nothing() {
 #[test]
 fn consumer_maven_set_refresh_failure_keeps_the_widen() {
     let mut harness = Harness::new("update-consumer-maven-fail");
-    harness.bazel_code = 3_i32;
+    harness.bazel_code = 3i32;
     seed_maven_set(&harness);
     let (code, _, err) = harness.run(&["update", "maven:junit:junit", "4.13.3", "--apply"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("update_failed"), "{err}");
     assert!(read(&harness, "MODULE.bazel").contains("junit:junit:4.13.3"));
     assert_eq!(read(&harness, "third_party/maven_install.json"), "{}\n");
@@ -709,7 +707,7 @@ fn consumer_maven_set_json_reports_widen_then_refresh() {
         "--output=json",
         "--apply",
     ]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     let events = json_events(&out);
     let notices = events_of_kind(&events, "notice");
     assert_eq!(notices.len(), 2, "{out}");
@@ -731,7 +729,7 @@ fn consumer_npm_set_widens_one_package_and_chains_a_selective_refresh() {
     let harness = Harness::new("update-consumer-npm");
     seed_npm_set(&harness, NPM_PACKAGE);
     let (code, out, err) = harness.run(&["update", "web:left-pad", "1.3.0", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     assert!(
         out.contains("refreshed web:left-pad via `dx update web:left-pad`"),
         "{out}"
@@ -758,7 +756,7 @@ fn consumer_npm_set_minified_manifest_changes_only_the_dependency() {
     let minified = "{\"name\":\"app\",\"dependencies\":{\"left-pad\":\"1.0.0\",\"zod\":\"3.0.0\"}}";
     seed_npm_set(&harness, minified);
     let (code, out, err) = harness.run(&["update", "web:left-pad", "1.3.0", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(
         read(&harness, "web/package.json"),
         minified.replace("\"left-pad\":\"1.0.0\"", "\"left-pad\":\"1.3.0\"")
@@ -768,10 +766,10 @@ fn consumer_npm_set_minified_manifest_changes_only_the_dependency() {
 #[test]
 fn consumer_npm_set_refresh_failure_keeps_the_widen() {
     let mut harness = Harness::new("update-consumer-npm-fail");
-    harness.bazel_code = 3_i32;
+    harness.bazel_code = 3i32;
     seed_npm_set(&harness, NPM_PACKAGE);
     let (code, _, err) = harness.run(&["update", "web:left-pad", "1.3.0", "--apply"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("update_failed"), "{err}");
     assert!(read(&harness, "web/package.json").contains("1.3.0"));
     assert_eq!(read(&harness, "web/pnpm-lock.yaml"), NPM_LOCK);
@@ -796,7 +794,7 @@ fn consumer_nuget_set_edits_paket_dependencies_only_and_names_the_follow_up() {
         "--frozen",
         "--apply",
     ]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("frozen_locked"), "{err}");
     assert_unchanged(&harness, &[("dotnet/paket.dependencies", PAKET_DEPS)]);
     let (code_11, out, err_10) = harness.run(&[
@@ -806,7 +804,7 @@ fn consumer_nuget_set_edits_paket_dependencies_only_and_names_the_follow_up() {
         "--offline",
         "--apply",
     ]);
-    assert_eq!(code_11, 0_i32, "{out}{err_10}");
+    assert_eq!(code_11, 0i32, "{out}{err_10}");
     assert!(
         out.contains("run `paket update` in dotnet, then `dx update nuget`"),
         "{out}"
@@ -839,14 +837,14 @@ fn run_go(harness: &Harness, runner: &GoRunner, words: &[&str]) -> (i32, String,
 fn consumer_go_set_widens_require_and_refreshes_go_sum_in_a_scratch_dir() {
     let harness = go_harness("update-consumer-go");
     let runner = GoRunner::new(
-        Some(0_i32),
+        Some(0i32),
         &[
             ("go.sum", "new sums\n"),
             ("go.mod", &GO_MOD.replace("v0.6.0", "v0.7.0")),
         ],
     );
     let (code, out, err) = run_go(&harness, &runner, &GO_UPDATE);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     assert!(out.contains("refreshed go via `dx update go`"), "{out}");
     assert_eq!(
         read(&harness, "third_party/go/go.mod"),
@@ -887,7 +885,7 @@ fn consumer_go_set_widens_require_and_refreshes_go_sum_in_a_scratch_dir() {
 fn consumer_go_set_json_reports_the_refresh() {
     let harness = go_harness("update-consumer-go-json");
     let runner = GoRunner::new(
-        Some(0_i32),
+        Some(0i32),
         &[
             ("go.sum", "new sums\n"),
             ("go.mod", &GO_MOD.replace("v0.6.0", "v0.7.0")),
@@ -904,7 +902,7 @@ fn consumer_go_set_json_reports_the_refresh() {
             "--output=json",
         ],
     );
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     let events = json_events(&out);
     let kinds = event_kinds(&events);
     assert_eq!(
@@ -922,7 +920,7 @@ fn consumer_go_set_refusals_write_nothing_and_launch_nothing() {
         ("offline", "--offline", "offline_required"),
     ] {
         let harness = go_harness(&format!("update-consumer-go-refuse-{name}"));
-        let runner = GoRunner::new(Some(0_i32), &[("go.sum", "new sums\n")]);
+        let runner = GoRunner::new(Some(0i32), &[("go.sum", "new sums\n")]);
         let words = [
             "update",
             "go:github.com/google/go-cmp",
@@ -931,7 +929,7 @@ fn consumer_go_set_refusals_write_nothing_and_launch_nothing() {
             flag,
         ];
         let (code, out, err) = run_go(&harness, &runner, &words);
-        assert_eq!(code, 1_i32, "{name}: {out}{err}");
+        assert_eq!(code, 1i32, "{name}: {out}{err}");
         assert!(format!("{out}{err}").contains(want), "{name}: {out}{err}");
         assert_unchanged(&harness, &GO_FILES);
         assert!(runner.launches.borrow().is_empty(), "{name}");
@@ -943,13 +941,13 @@ fn consumer_go_set_failed_refresh_keeps_the_widen_and_go_sum() {
     for (name, code, writes, want) in [
         (
             "exit",
-            Some(1_i32),
+            Some(1i32),
             vec![("go.sum", "new sums\n")],
             "updater exited 1",
         ),
         (
             "mod",
-            Some(0_i32),
+            Some(0i32),
             vec![("go.sum", "new sums\n"), ("go.mod", "module changed\n")],
             "go changed go.mod",
         ),
@@ -957,7 +955,7 @@ fn consumer_go_set_failed_refresh_keeps_the_widen_and_go_sum() {
         let harness = go_harness(&format!("update-consumer-go-fail-{name}"));
         let runner = GoRunner::new(code, &writes);
         let (status, out, err) = run_go(&harness, &runner, &GO_UPDATE);
-        assert_eq!(status, 1_i32, "{name}: {out}{err}");
+        assert_eq!(status, 1i32, "{name}: {out}{err}");
         assert!(err.contains(want), "{name}: {err}");
         assert!(
             err.contains("widen kept in third_party/go/go.mod")
@@ -981,7 +979,7 @@ fn consumer_go_set_failed_refresh_keeps_the_widen_and_go_sum() {
 #[test]
 fn consumer_go_set_json_reports_a_failed_refresh() {
     let harness = go_harness("update-consumer-go-json-fail");
-    let runner = GoRunner::new(Some(1_i32), &[]);
+    let runner = GoRunner::new(Some(1i32), &[]);
     let (code, out, _) = run_go(
         &harness,
         &runner,
@@ -993,7 +991,7 @@ fn consumer_go_set_json_reports_a_failed_refresh() {
             "--output=json",
         ],
     );
-    assert_eq!(code, 1_i32, "{out}");
+    assert_eq!(code, 1i32, "{out}");
     assert_eq!(
         event_kinds(&json_events(&out)),
         ["command_started", "notice", "error", "command_finished"],
@@ -1007,7 +1005,7 @@ fn undeclared_set_selectors_exit_two_and_list_valid_names() {
     let harness = Harness::new("update-consumer-builtin");
     harness.write_source("MODULE.bazel", CONSUMER_MODULE);
     let (code, _, err) = harness.run(&["update", "cargo:anyhow", "1.2.3", "--apply"]);
-    assert_eq!(code, 2_i32, "{err}");
+    assert_eq!(code, 2i32, "{err}");
     assert!(
         err.contains("expected pypi-frontend, bazel, containers, github-actions"),
         "{err}"
@@ -1019,7 +1017,7 @@ fn unknown_set_without_module_bazel_writes_nothing() {
     let harness = Harness::new("update-unknown-no-module");
     harness.write_source("package.json", "{}\n");
     let (code, _, err) = harness.run(&["update", "npm:react", "1.0.0", "--apply"]);
-    assert_eq!(code, 2_i32, "{err}");
+    assert_eq!(code, 2i32, "{err}");
     assert!(err.contains("unknown dependency set \"npm\""), "{err}");
     assert_eq!(read(&harness, "package.json"), "{}\n");
 }
@@ -1030,8 +1028,7 @@ fn unreadable_and_non_utf8_manifests_fail_without_refresh() {
         for invalid_utf8 in [false, true] {
             let harness = Harness::new("update-unreadable");
             if invalid_utf8 {
-                fs::write(harness.workspace.join(".bazelversion"), [0xff])
-                    .expect("invalid bytes");
+                fs::write(harness.workspace.join(".bazelversion"), [0xff]).expect("invalid bytes");
             }
             let output = if json {
                 "--output=json"
@@ -1040,7 +1037,7 @@ fn unreadable_and_non_utf8_manifests_fail_without_refresh() {
             };
             let (code, out, err) =
                 harness.run(&["update", "bazel:.bazelversion", "9.3.0", output, "--apply"]);
-            assert_eq!(code, 1_i32, "{out}{err}");
+            assert_eq!(code, 1i32, "{out}{err}");
             assert!(err.contains(if invalid_utf8 {
                 "not valid UTF-8"
             } else {
@@ -1053,7 +1050,7 @@ fn unreadable_and_non_utf8_manifests_fail_without_refresh() {
                     .map(|line| serde_json::from_str(line).expect("event"))
                     .collect();
                 assert_eq!(events[1]["code"], CODE_UPDATE_WIDEN_FAILED);
-                assert_eq!(events.last().expect("finished")["exit_code"], 1_i32);
+                assert_eq!(events.last().expect("finished")["exit_code"], 1i32);
             }
         }
     }
@@ -1070,12 +1067,12 @@ fn unreadable_bazelversion_is_infra() {
         "--output=json",
         "--apply",
     ]);
-    assert_eq!(code, 3_i32, "{out}{err}");
+    assert_eq!(code, 3i32, "{out}{err}");
     let events: Vec<serde_json::Value> = out
         .lines()
         .map(|line| serde_json::from_str(line).expect("event"))
         .collect();
-    assert_eq!(events.last().expect("finished")["exit_code"], 3_i32);
+    assert_eq!(events.last().expect("finished")["exit_code"], 3i32);
 }
 
 #[test]
@@ -1097,7 +1094,7 @@ fn frozen_widen_needed_fails_before_any_manifest_write() {
             "--output=json",
             "--apply",
         ]);
-        assert_eq!(code, 1_i32, "{selector}: {out}{err}");
+        assert_eq!(code, 1i32, "{selector}: {out}{err}");
         assert!(
             err.contains(&format!("dx: {CODE_FROZEN_LOCKED}: ")),
             "{selector}: {err}"
@@ -1123,7 +1120,7 @@ fn frozen_widen_needed_fails_before_any_manifest_write() {
         assert_eq!(event(&events, "error")["code"], CODE_FROZEN_LOCKED);
         let finished = events.last().expect("finished");
         assert_eq!(finished["event"], "command_finished");
-        assert_eq!(finished["exit_code"], 1_i32);
+        assert_eq!(finished["exit_code"], 1i32);
         assert_eq!(finished["results_complete"], false);
     }
 }
@@ -1132,10 +1129,10 @@ fn frozen_widen_needed_fails_before_any_manifest_write() {
 fn dry_run_rejects_bad_selector_and_version() {
     let harness = Harness::new("update-dryrun-bad-selector");
     let (code, _, err) = harness.run(&["update", "crates", "1.2.3"]);
-    assert_eq!(code, 2_i32, "{err}");
+    assert_eq!(code, 2i32, "{err}");
     let harness_2 = Harness::new("update-dryrun-bad-version");
     let (code_10, _, err_9) = harness_2.run(&["update", "dx_crates:anyhow", "nope!!!"]);
-    assert_eq!(code_10, 2_i32, "{err_9}");
+    assert_eq!(code_10, 2i32, "{err_9}");
 }
 
 #[test]
@@ -1150,7 +1147,7 @@ fn go_update_leaves_a_malformed_go_mod_unchanged() {
         "--offline",
         "--apply",
     ]);
-    assert_ne!(code, 0_i32, "{out}{err}");
+    assert_ne!(code, 0i32, "{out}{err}");
     assert_eq!(
         fs::read_to_string(harness.workspace.join("third_party/go/go.mod")).expect("read"),
         before
@@ -1162,7 +1159,7 @@ fn live_bazel_file_only_has_no_refresh_launch() {
     let harness = Harness::new("update-live-bazel-fileonly");
     harness.write_source(".bazelversion", "9.2.0\n");
     let (code, out, err) = harness.run(&["update", "bazel:.bazelversion", "9.3.0", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     assert!(
         out.contains("widened bazel:.bazelversion to 9.3.0"),
         "{out}"
@@ -1184,15 +1181,15 @@ fn live_bazel_module_edits_one_literal_version_atomically() {
     harness.write_source("MODULE.bazel", before);
     let read = || fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
     let (code, _, err) = harness.run(&["update", "bazel:rules_cc", "0.2.22"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("update drift"), "{err}");
     assert_eq!(read(), before, "check must not write");
     let (code_9, out, err_8) = harness.run(&["update", "bazel:rules_cc", "0.2.22", "--apply"]);
-    assert_eq!(code_9, 0_i32, "{out}{err_8}");
+    assert_eq!(code_9, 0i32, "{out}{err_8}");
     assert!(out.contains("widened bazel:rules_cc to 0.2.22"), "{out}");
     assert_eq!(read(), after);
     let (code_8, out_5, err_7) = harness.run(&["update", "bazel:rules_cc", "0.2.22", "--apply"]);
-    assert_eq!(code_8, 0_i32, "{out_5}{err_7}");
+    assert_eq!(code_8, 0i32, "{out_5}{err_7}");
     assert_eq!(read(), after, "second run is a no-op");
     {
         let (selector, reason) = (
@@ -1200,7 +1197,7 @@ fn live_bazel_module_edits_one_literal_version_atomically() {
             "bazel_dep \"rules_rust\" at line 10 has a computed version",
         );
         let (code_7, _, err_6) = harness.run(&["update", selector, "1.0.0", "--apply"]);
-        assert_eq!(code_7, 1_i32, "{err_6}");
+        assert_eq!(code_7, 1i32, "{err_6}");
         assert!(err_6.contains(reason), "{err_6}");
         assert_eq!(read(), after, "{selector} must not write");
     }
@@ -1209,8 +1206,11 @@ fn live_bazel_module_edits_one_literal_version_atomically() {
         "bazel_dep(name = 'rules_cc', version = '0.2.21'\n",
     );
     let (code_6, _, err_5) = harness.run(&["update", "bazel:rules_cc", "0.2.22", "--apply"]);
-    assert_eq!(code_6, 2_i32, "{err_5}");
-    assert!(err_5.contains("MODULE.bazel does not parse at line"), "{err_5}");
+    assert_eq!(code_6, 2i32, "{err_5}");
+    assert!(
+        err_5.contains("MODULE.bazel does not parse at line"),
+        "{err_5}"
+    );
     assert_eq!(read(), "bazel_dep(name = 'rules_cc', version = '0.2.21'\n");
 }
 
@@ -1220,7 +1220,7 @@ fn live_bazel_update_moves_the_floor_and_the_tested_override_together() {
     harness.write_source("MODULE.bazel", SPLIT_MODULE);
     let read = || fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
     let (code, out, err) = harness.run(&["update", "bazel:rules_cc", "0.2.22", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(read(), SPLIT_MODULE.replace("0.2.21", "0.2.22"));
 }
 
@@ -1241,7 +1241,7 @@ fn gha_tag_offline_is_refused() {
         "--offline",
         "--apply",
     ]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("offline_required"), "{err}");
 }
 
@@ -1266,10 +1266,10 @@ fn gha_tag_resolves_and_widens_every_workflow() {
         "--output=json",
         "--apply",
     ]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(err, "", "{err}");
-    let widened = fs::read_to_string(harness.workspace.join(".github/workflows/ci.yml"))
-        .expect("workflow");
+    let widened =
+        fs::read_to_string(harness.workspace.join(".github/workflows/ci.yml")).expect("workflow");
     assert!(
         widened.contains(&format!("actions/checkout@{sha}")),
         "{widened}"
@@ -1291,7 +1291,7 @@ fn gha_tag_resolves_and_widens_every_workflow() {
         events.iter().any(|event| event["code"] == "update_widened"),
         "{out}"
     );
-    assert_eq!(events.last().expect("finished")["exit_code"], 0_i32);
+    assert_eq!(events.last().expect("finished")["exit_code"], 0i32);
 }
 
 fn gha_tag_already_current_is_no_change() {
@@ -1311,11 +1311,10 @@ fn gha_tag_already_current_is_no_change() {
         "--output=json",
         "--apply",
     ]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(err, "", "{err}");
     assert_eq!(
-        fs::read_to_string(harness.workspace.join(".github/workflows/ci.yml"))
-            .expect("workflow"),
+        fs::read_to_string(harness.workspace.join(".github/workflows/ci.yml")).expect("workflow"),
         format!("jobs:\n  b:\n    steps:\n      - uses: actions/checkout@{sha} # v5\n")
     );
     let events = json_events(&out);
@@ -1325,11 +1324,11 @@ fn gha_tag_already_current_is_no_change() {
             .any(|event| event["code"] == "update_no_change"),
         "{out}"
     );
-    assert_eq!(events.last().expect("finished")["exit_code"], 0_i32);
+    assert_eq!(events.last().expect("finished")["exit_code"], 0i32);
 
     let (code_5, out_4, err_4) =
         harness.run(&["update", "github-actions:actions/checkout", "v5", "--apply"]);
-    assert_eq!(code_5, 0_i32, "{out_4}{err_4}");
+    assert_eq!(code_5, 0i32, "{out_4}{err_4}");
     assert!(out_4.contains("no-change"), "{out_4}");
     assert!(err_4.is_empty(), "{err_4}");
 }
@@ -1360,7 +1359,7 @@ fn gha_tag_failed_lookup_does_not_widen() {
         }
         let (code, out, err) =
             harness.run(&["update", "github-actions:actions/checkout", "v5", "--apply"]);
-        assert_eq!(code, 1_i32, "{name}: {out}{err}");
+        assert_eq!(code, 1i32, "{name}: {out}{err}");
         assert!(err.contains("update_widen_failed"), "{name}: {err}");
         assert_eq!(
             fs::read_to_string(harness.workspace.join(".github/workflows/ci.yml"))
@@ -1396,7 +1395,7 @@ fn live_github_actions_widens_every_workflow_that_pins_the_action() {
     harness.write_source(".github/workflows/README.md", "not a workflow\n");
     let (code, out, err) =
         harness.run(&["update", "github-actions:actions/checkout", sha, "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     assert!(err.is_empty(), "{err}");
     assert!(
         out.contains(
@@ -1487,15 +1486,14 @@ fn live_github_actions_fails_closed_and_writes_no_workflow() {
         }
         let (code, _, err) =
             harness.run(&["update", "github-actions:actions/checkout", sha, "--apply"]);
-        assert_eq!(code, 1_i32, "{name}: {err}");
+        assert_eq!(code, 1i32, "{name}: {err}");
         assert!(err.contains("update_widen_failed"), "{name}: {err}");
         assert!(err.contains(expected), "{name}: {err}");
         assert!(err.contains(".github/workflows"), "{name}: {err}");
         for (file, lines) in &workflows {
-            let text = fs::read_to_string(
-                harness.workspace.join(format!(".github/workflows/{file}")),
-            )
-            .expect("workflow");
+            let text =
+                fs::read_to_string(harness.workspace.join(format!(".github/workflows/{file}")))
+                    .expect("workflow");
             assert_eq!(&text, &lines.concat(), "{name} must widen nothing");
         }
     }
@@ -1503,7 +1501,7 @@ fn live_github_actions_fails_closed_and_writes_no_workflow() {
     missing.write_source(".bazelversion", "9.2.0\n");
     let (code, _, err) =
         missing.run(&["update", "github-actions:actions/checkout", sha, "--apply"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("cannot list .github/workflows"), "{err}");
 }
 
@@ -1518,7 +1516,7 @@ fn live_json_emits_planned_or_widened_and_finished() {
         "--output=json",
         "--apply",
     ]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     let events = json_events(&out);
     let kinds = event_kinds(&events);
     assert_eq!(kinds[0], "command_started");
@@ -1526,7 +1524,7 @@ fn live_json_emits_planned_or_widened_and_finished() {
     assert!(kinds.contains(&"notice"));
     assert_eq!(
         events.last().expect("finished")["exit_code"],
-        serde_json::json!(0_i32)
+        serde_json::json!(0i32)
     );
     assert_eq!(err, "", "{err}");
     assert_eq!(
@@ -1564,19 +1562,19 @@ fn unchanged_version_reports_no_change_for_every_set() {
         let harness = Harness::new("update-no-change-every-set");
         seed(&harness, path, &text);
         let (code, out, err) = harness.run(&["update", selector, version, "--apply"]);
-        assert_eq!(code, 0_i32, "{selector}: {out}{err}");
+        assert_eq!(code, 0i32, "{selector}: {out}{err}");
         assert!(out.contains("no-change"), "{selector}: {out}");
         assert!(err.is_empty(), "{selector}: {err}");
         let (code_4, out_3, err_3) =
             harness.run(&["update", selector, version, "--output=json", "--apply"]);
-        assert_eq!(code_4, 0_i32, "{selector}: {out_3}{err_3}");
+        assert_eq!(code_4, 0i32, "{selector}: {out_3}{err_3}");
         let events = json_events(&out_3);
         assert_eq!(
             event(&events, "notice")["code"],
             "update_no_change",
             "{out_3}"
         );
-        assert_eq!(events.last().expect("finished")["exit_code"], 0_i32);
+        assert_eq!(events.last().expect("finished")["exit_code"], 0i32);
         assert_eq!(
             fs::read_to_string(harness.workspace.join(path)).expect("manifest"),
             text,
@@ -1595,18 +1593,18 @@ fn unchanged_version_check_reports_no_change_like_apply() {
         let harness = Harness::new("update-no-change-check");
         seed(&harness, path, &text);
         let (code, out, err) = harness.run(&["update", selector, version]);
-        assert_eq!(code, 0_i32, "{selector}: {out}{err}");
+        assert_eq!(code, 0i32, "{selector}: {out}{err}");
         assert!(out.contains("no-change"), "{selector}: {out}");
         assert!(err.is_empty(), "{selector}: {err}");
         let (code_3, out_2, err_2) = harness.run(&["update", selector, version, "--output=json"]);
-        assert_eq!(code_3, 0_i32, "{selector}: {out_2}{err_2}");
+        assert_eq!(code_3, 0i32, "{selector}: {out_2}{err_2}");
         let events = json_events(&out_2);
         assert_eq!(
             event(&events, "notice")["code"],
             "update_no_change",
             "{out_2}"
         );
-        assert_eq!(events.last().expect("finished")["exit_code"], 0_i32);
+        assert_eq!(events.last().expect("finished")["exit_code"], 0i32);
         assert!(
             harness.seen_env.borrow().is_empty(),
             "{selector}: check refreshes nothing"
@@ -1628,7 +1626,7 @@ fn unchanged_version_under_frozen_and_offline_exits_zero() {
                 "--output=json",
                 "--apply",
             ]);
-            assert_eq!(code, 0_i32, "{selector} {flag}: {out}{err}");
+            assert_eq!(code, 0i32, "{selector} {flag}: {out}{err}");
             let events = json_events(&out);
             assert_eq!(
                 event(&events, "notice")["code"],
@@ -1660,7 +1658,7 @@ fn github_actions_writes_only_changed_workflows() {
         GHA_SHA,
         "--apply",
     ]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
     assert!(
         out.contains(&format!(
             "widened github-actions:actions/checkout to {GHA_SHA} in .github/workflows/a.yml"
@@ -1674,8 +1672,7 @@ fn github_actions_writes_only_changed_workflows() {
             .contains(GHA_SHA)
     );
     assert_eq!(
-        fs::read_to_string(harness.workspace.join(".github/workflows/b.yml"))
-            .expect("workflow"),
+        fs::read_to_string(harness.workspace.join(".github/workflows/b.yml")).expect("workflow"),
         pinned
     );
 }
@@ -1689,7 +1686,7 @@ fn cargo_check_mode_reports_drift_across_manifests() {
     let harness = Harness::new("update-cargo-check-manifests");
     seed_cargo(&harness, &CARGO_TREE);
     let (code, _, err) = harness.run(&["update", "dx_crates:anyhow", "1.2.3"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(
         err.contains(
             "needs widening to 1.2.3 in rust/tests/fixtures/hello/Cargo.toml, cli/a/Cargo.toml"
@@ -1707,7 +1704,7 @@ fn cargo_without_a_declared_hub_is_an_unknown_set() {
     let harness = Harness::new("update-cargo-no-module");
     harness.write_source(HELLO_CARGO, "[dependencies]\nanyhow = \"1\"\n");
     let (code, _, err) = harness.run(&["update", "dx_crates:anyhow", "1.2.3", "--apply"]);
-    assert_eq!(code, 2_i32, "{err}");
+    assert_eq!(code, 2i32, "{err}");
     assert!(
         err.contains("unknown dependency set \"dx_crates\""),
         "{err}"
@@ -1731,7 +1728,7 @@ fn cargo_path_dependency_in_one_manifest_fails_closed_writing_nothing() {
     ];
     seed_cargo(&harness, &tree);
     let (code, _, err) = harness.run(&["update", "dx_crates:anyhow", "1.2.3", "--apply"]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code, 1i32, "{err}");
     assert!(
         err.contains("unsupported manifest shape in cli/b/Cargo.toml"),
         "{err}"
@@ -1748,7 +1745,7 @@ fn default_check_json_reports_drift_without_writing() {
     harness.write_source(".bazelversion", "9.2.0\n");
     let (code, out, err) =
         harness.run(&["update", "bazel:.bazelversion", "9.3.0", "--output=json"]);
-    assert_eq!(code, 1_i32, "{out}{err}");
+    assert_eq!(code, 1i32, "{out}{err}");
     assert!(err.contains("update_widen_failed"), "{err}");
     assert_eq!(
         fs::read_to_string(harness.workspace.join(".bazelversion")).expect("read"),
@@ -1759,7 +1756,7 @@ fn default_check_json_reports_drift_without_writing() {
     assert_eq!(event(&events, "error")["code"], CODE_UPDATE_WIDEN_FAILED);
     assert_eq!(
         events.last().expect("finished")["exit_code"],
-        serde_json::json!(1_i32)
+        serde_json::json!(1i32)
     );
     let (code_2, _, _) = harness.run(&[
         "update",
@@ -1768,7 +1765,7 @@ fn default_check_json_reports_drift_without_writing() {
         "--output=json",
         "--apply",
     ]);
-    assert_eq!(code_2, 0_i32);
+    assert_eq!(code_2, 0i32);
     assert_eq!(
         fs::read_to_string(harness.workspace.join(".bazelversion")).expect("read"),
         "9.3.0\n"

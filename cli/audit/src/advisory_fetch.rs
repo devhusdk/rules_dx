@@ -13,11 +13,11 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::thread;
 
-pub(in crate) const PARALLEL_MAX: u32 = 16;
+pub(crate) const PARALLEL_MAX: u32 = 16;
 
 const BODY_LIMIT: u64 = 2 << 30;
 
-pub(in crate) const DEFAULT_LIMITS: FetchLimits = FetchLimits {
+pub(crate) const DEFAULT_LIMITS: FetchLimits = FetchLimits {
     connect_timeout_seconds: 30,
     stall_timeout_seconds: 60,
     retries: 3,
@@ -125,11 +125,11 @@ struct CpanAdvisory {
     severity: Option<String>,
 }
 
-pub(in crate) fn check_fetch(
+pub(crate) fn check_fetch(
     downloads: &[(String, PathBuf)],
     limits: FetchLimits,
 ) -> Result<(), FetchError> {
-    for &(ref url, _) in downloads {
+    for (url, _) in downloads {
         if !advisory::is_accepted_url(url) {
             return Err(FetchError::BadUrl { url: url.clone() });
         }
@@ -165,14 +165,14 @@ pub fn fetch_many(downloads: &[(String, PathBuf)]) -> Result<(), FetchError> {
     fetch_many_with(downloads, DEFAULT_LIMITS, PARALLEL_MAX)
 }
 
-pub(in crate) fn fetch_many_with(
+pub(crate) fn fetch_many_with(
     downloads: &[(String, PathBuf)],
     limits: FetchLimits,
     parallel_max: u32,
 ) -> Result<(), FetchError> {
     check_fetch(downloads, limits)?;
     let mut remote = Vec::new();
-    for &(ref url, ref destination) in downloads {
+    for (url, destination) in downloads {
         match advisory::file_url_path(url) {
             Some(source) => {
                 fs::copy(&source, destination).map_err(|error| FetchError::Fetch {
@@ -197,7 +197,7 @@ pub(in crate) fn fetch_many_with(
             let _worker = scope.spawn(|| {
                 loop {
                     let index = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(&(ref url, ref destination)) = remote.get(index) else {
+                    let Some((url, destination)) = remote.get(index) else {
                         return;
                     };
                     if let Err(error) = client.download_to(url, &[], destination, BODY_LIMIT) {
@@ -222,7 +222,7 @@ pub(in crate) fn fetch_many_with(
     }
 }
 
-pub(in crate) fn osv_records(family: &str, archive: &[u8]) -> Result<Vec<u8>, FetchError> {
+pub(crate) fn osv_records(family: &str, archive: &[u8]) -> Result<Vec<u8>, FetchError> {
     let mut entries = Vec::new();
     dx_archive::visit(
         Cursor::new(archive),
@@ -247,7 +247,7 @@ pub(in crate) fn osv_records(family: &str, archive: &[u8]) -> Result<Vec<u8>, Fe
     merge_entries(family, &entries)
 }
 
-pub(in crate) fn merge_entries(
+pub(crate) fn merge_entries(
     family: &str,
     entries: &[(String, Vec<u8>)],
 ) -> Result<Vec<u8>, FetchError> {
@@ -259,7 +259,7 @@ pub(in crate) fn merge_entries(
         });
     }
     let mut advisories: Vec<serde_json::Value> = Vec::new();
-    for &(ref name, ref bytes) in ordered {
+    for (name, bytes) in ordered {
         let value: serde_json::Value =
             serde_json::from_slice(bytes).map_err(|error| FetchError::BadEntryJson {
                 family: family.to_owned(),
@@ -358,7 +358,7 @@ pub fn yanked_advisories(set: &str, yanked: &[(String, String)]) -> Vec<Advisory
     sorted.dedup();
     sorted
         .into_iter()
-        .map(|&(ref name, ref version)| Advisory {
+        .map(|(name, version)| Advisory {
             id: format!("YANKED-{version}"),
             package: name.clone(),
             versions: format!("={version}"),

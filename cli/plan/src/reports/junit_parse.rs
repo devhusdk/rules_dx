@@ -1,8 +1,8 @@
 use super::ReportError;
 use super::junit_types::{JunitCase, JunitMessage};
+use alloc::borrow::Cow;
 use quick_xml::events::BytesStart;
 use quick_xml::events::attributes::Attribute;
-use alloc::borrow::Cow;
 use std::str;
 
 fn junit_error(detail: impl Into<String>) -> ReportError {
@@ -35,12 +35,13 @@ pub fn parse_test_xml(
                 return Err(junit_error("testcase without name"));
             }
             let (failure, error, skipped) = match &case.status {
-                quick_junit::TestCaseStatus::Success { .. } => (None, None, None),
+                quick_junit::TestCaseStatus::Success { flaky_runs: _ } => (None, None, None),
                 quick_junit::TestCaseStatus::NonSuccess {
                     kind,
                     message,
                     description,
-                    ..
+                    ty: _,
+                    reruns: _,
                 } => {
                     let note = JunitMessage {
                         message: message.as_ref().map(|item| item.as_str().to_owned()),
@@ -57,7 +58,7 @@ pub fn parse_test_xml(
                 quick_junit::TestCaseStatus::Skipped {
                     message,
                     description,
-                    ..
+                    ty: _,
                 } => (
                     None,
                     None,
@@ -77,8 +78,14 @@ pub fn parse_test_xml(
                 failure,
                 error,
                 skipped,
-                system_out: case.system_out.as_ref().map(|text_value| text_value.as_str().to_owned()),
-                system_err: case.system_err.as_ref().map(|text_value| text_value.as_str().to_owned()),
+                system_out: case
+                    .system_out
+                    .as_ref()
+                    .map(|text_value| text_value.as_str().to_owned()),
+                system_err: case
+                    .system_err
+                    .as_ref()
+                    .map(|text_value| text_value.as_str().to_owned()),
                 shard,
                 attempt,
                 run: 0,

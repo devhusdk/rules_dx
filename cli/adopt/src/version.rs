@@ -142,11 +142,8 @@ pub fn write_version_pin(root: &Path, version: &str) -> Result<(), AdoptError> {
 
 /// Refresh stale pins.
 #[inline]
-pub fn refresh_stale_pins<F>(
-    workspace: Option<&Path>,
-    module_version: &str,
-    load_pins: F,
-) where
+pub fn refresh_stale_pins<F>(workspace: Option<&Path>, module_version: &str, load_pins: F)
+where
     F: FnOnce() -> Result<LauncherPins, AdoptError>,
 {
     let Some(root) = workspace else { return };
@@ -203,10 +200,8 @@ pub fn write_version_pins(
         detail: err.to_string(),
     })?;
     let text = pins.to_lines(version);
-    write_atomic(&dir.join("pins"), text.as_bytes()).map_err(|err| {
-        AdoptError::WriteVersionPin {
-            detail: err.to_string(),
-        }
+    write_atomic(&dir.join("pins"), text.as_bytes()).map_err(|err| AdoptError::WriteVersionPin {
+        detail: err.to_string(),
     })
 }
 
@@ -306,7 +301,9 @@ pub fn read_module_dependency(root: &Path) -> Result<ModuleDependency, AdoptErro
 #[inline]
 pub fn module_rules_dx_version(root: &Path) -> Option<String> {
     let dependency = read_module_dependency(root).ok()?;
-    let resolved = dependency.resolved_version().filter(|ver| pin_is_valid(ver));
+    let resolved = dependency
+        .resolved_version()
+        .filter(|ver| pin_is_valid(ver));
     let declared = dependency
         .declared
         .as_deref()
@@ -318,7 +315,7 @@ pub fn module_rules_dx_version(root: &Path) -> Option<String> {
 #[must_use]
 #[inline]
 pub fn module_dependency_status(dependency: &ModuleDependency) -> &'static str {
-    if let Some(&(ref name, _)) = dependency.workspace_module.as_ref()
+    if let Some((name, _)) = dependency.workspace_module.as_ref()
         && name == "rules_dx"
     {
         return "ok";
@@ -334,7 +331,7 @@ pub fn module_dependency_status(dependency: &ModuleDependency) -> &'static str {
 #[must_use]
 #[inline]
 pub fn render_module_dependency(dependency: &ModuleDependency) -> String {
-    if let Some(&(ref name, ref version)) = dependency.workspace_module.as_ref()
+    if let Some((name, version)) = dependency.workspace_module.as_ref()
         && name == "rules_dx"
     {
         return version.as_ref().map_or_else(
@@ -403,15 +400,15 @@ pub(crate) mod consumer_setup {
         pub(crate) fn dep_version(&self, name: &str) -> Option<&str> {
             self.deps
                 .iter()
-                .find(|&&(ref dep, _)| dep == name)
-                .map(|&(_, ref version)| version.as_str())
+                .find(|&(dep, _)| dep == name)
+                .map(|(_, version)| version.as_str())
         }
 
         pub(crate) fn repo_name(&self, name: &str) -> Option<&str> {
             self.repo_names
                 .iter()
-                .find(|&&(ref dep, _)| dep == name)
-                .map(|&(_, ref repo)| repo.as_str())
+                .find(|&(dep, _)| dep == name)
+                .map(|(_, repo)| repo.as_str())
         }
 
         fn tag(&self, tag: &str) -> Option<&Call> {
@@ -528,9 +525,7 @@ mod tests {
     #[test]
     fn refresh_leaves_the_tree_alone_when_it_cannot_help() {
         let dir = pins_dir(Some("1.0.0\n"));
-        refresh_stale_pins(Some(dir.path()), "2.0.0", || {
-            Ok(LauncherPins::unreleased())
-        });
+        refresh_stale_pins(Some(dir.path()), "2.0.0", || Ok(LauncherPins::unreleased()));
         refresh_stale_pins(Some(dir.path()), "2.0.0", || Err(AdoptError::EmptyVersion));
         refresh_stale_pins(None, "2.0.0", || Ok(full_pins()));
         assert_eq!(pins_text(&dir).unwrap(), "1.0.0\n");
@@ -538,9 +533,11 @@ mod tests {
         refresh_stale_pins(Some(missing.path()), "2.0.0", || Ok(full_pins()));
         assert_eq!(pins_text(&missing), None);
         let bare = pins_dir(Some("2.0.0\n"));
-        refresh_stale_pins(Some(bare.path()), "2.0.0", || {
-            Ok(LauncherPins::unreleased())
-        });
+        refresh_stale_pins(
+            Some(bare.path()),
+            "2.0.0",
+            || Ok(LauncherPins::unreleased()),
+        );
         assert_eq!(pins_text(&bare).unwrap(), "2.0.0\n");
     }
 
@@ -736,10 +733,9 @@ mod tests {
             render_module_dependency(&empty),
             "unknown (no rules_dx dependency in MODULE.bazel)"
         );
-        let _error = parse_module_dependency("bazel_dep(name = \"rules_dx\"", &no_includes)
-            .unwrap_err();
-        let root =
-            temp_dir().join(format!("dx-adopt-moduledep-{}-missing", process::id()));
+        let _error =
+            parse_module_dependency("bazel_dep(name = \"rules_dx\"", &no_includes).unwrap_err();
+        let root = temp_dir().join(format!("dx-adopt-moduledep-{}-missing", process::id()));
         dx_atomic_fs::discard_dir(&root);
         fs::create_dir_all(&root).expect("dir");
         assert!(matches!(
@@ -868,10 +864,7 @@ mod tests {
                 "rust".to_owned()
             )]
         );
-        assert_eq!(
-            setup.deps,
-            Vec::<(String, String)>::new()
-        );
+        assert_eq!(setup.deps, Vec::<(String, String)>::new());
         assert_eq!(setup.registered, Vec::<String>::new());
         assert_eq!(setup.tags, Vec::<Call>::new());
     }

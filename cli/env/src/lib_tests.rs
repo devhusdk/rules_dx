@@ -321,7 +321,7 @@ fn generated_metadata_parses_on_its_platform() {
         let rel = env::var(var).expect("generated metadata path");
         let text = fs::read_to_string(&rel).expect("read generated metadata");
         let plans = parse_staged(&text, windows).expect("generated metadata accepted");
-        assert!(!plans.is_empty());
+        assert_ne!(plans, [] as [ToolPlan; 0]);
         let suffix_count = plans
             .iter()
             .flat_map(|plan| &plan.host_names)
@@ -452,10 +452,9 @@ fn staged_rejects_non_link_and_dangling() {
         refresh(&opts, &probe_symlink),
         Err(EnvError::Staged { reason: _ })
     ));
-    assert!(
-        !parse_staged(&text, false)
-            .expect("valid metadata")
-            .is_empty()
+    assert_ne!(
+        parse_staged(&text, false).expect("valid metadata"),
+        [] as [ToolPlan; 0]
     );
     dx_atomic_fs::discard_dir(&root);
 }
@@ -1050,7 +1049,7 @@ fn probe_fails_when_the_stale_probe_cannot_be_removed() {
     let stuck = root.join("symlink.probe");
     fs::create_dir_all(stuck.join("inner")).expect("non-empty probe dir");
     let error = probe_symlink(&root).unwrap_err();
-    assert!(!error.to_string().is_empty());
+    assert_ne!(error.to_string(), "");
     dx_atomic_fs::discard_dir(&root);
 }
 

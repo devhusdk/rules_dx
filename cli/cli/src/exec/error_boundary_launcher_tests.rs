@@ -1,18 +1,18 @@
 use super::super::test_support::{Harness, closed_pipe, hang_up};
-use dx_os_sys::process::{SIGINT, SIGKILL, SIGTERM};
-use quality_result::proto::FileSnapshot;
-use std::fs;
-use std::io::{BufRead as _, BufReader};
-use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
-use std::path::PathBuf;
-use std::process::{Command, ExitStatus, Stdio};
 use core::time::Duration;
 use dx_os_sys::process;
+use dx_os_sys::process::{SIGINT, SIGKILL, SIGTERM};
 use dx_path::state;
 use dx_path::state::RULE_GRAPH;
 use dx_plan::disk::WARN_BELOW_ENV;
+use quality_result::proto::FileSnapshot;
+use std::fs;
 use std::io;
+use std::io::{BufRead as _, BufReader};
+use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::Path;
+use std::path::PathBuf;
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::sync::mpsc::RecvTimeoutError;
 
@@ -240,9 +240,7 @@ impl Consumer {
         let pgid = i32::try_from(child.id()).expect("pid fits i32");
         let (done, watchdog) = mpsc::channel::<()>();
         drop(std::thread::spawn(move || {
-            if watchdog.recv_timeout(Duration::from_secs(90))
-                == Err(RecvTimeoutError::Timeout)
-            {
+            if watchdog.recv_timeout(Duration::from_secs(90)) == Err(RecvTimeoutError::Timeout) {
                 drop(process::signal(pgid.saturating_neg(), SIGKILL));
             }
         }));
@@ -386,7 +384,7 @@ fn text_only_commands_ignore_a_json_output_default() {
         (&["deploy", "--bogus"][..], "Usage: dx deploy "),
     ] {
         let outcome = consumer.run(args, &[("DX_OUTPUT", "json")], false);
-        assert_eq!(outcome.status.code(), Some(2_i32), "{}", outcome.context());
+        assert_eq!(outcome.status.code(), Some(2i32), "{}", outcome.context());
         assert!(outcome.out.is_empty(), "{}", outcome.context());
         assert!(outcome.err.starts_with("dx: "), "{}", outcome.context());
         assert!(outcome.err.contains(usage), "{}", outcome.context());
@@ -398,7 +396,7 @@ fn agent_sessions_keep_text_only_failures_in_text() {
     let consumer = Consumer::new();
     let agent = [("CLAUDECODE", "1")];
     let outcome = consumer.run(&["deploy", "--bogus"], &agent, false);
-    assert_eq!(outcome.status.code(), Some(2_i32), "{}", outcome.context());
+    assert_eq!(outcome.status.code(), Some(2i32), "{}", outcome.context());
     assert!(outcome.out.is_empty(), "{}", outcome.context());
     assert!(outcome.err.starts_with("dx: "), "{}", outcome.context());
     assert!(
@@ -426,7 +424,7 @@ fn owned_and_unowned_file_scopes_resolve_before_building() {
             &owner_env,
             true,
         );
-        assert_eq!(owned.status.code(), Some(0_i32), "{}", owned.context());
+        assert_eq!(owned.status.code(), Some(0i32), "{}", owned.context());
         assert_eq!(owned.kinds(), ["command_started", "command_finished"]);
         assert!(
             owned
@@ -453,7 +451,7 @@ fn a_failed_query_keeps_its_status_and_excerpt_and_never_builds() {
         assert_terminal_failure(&outcome, "query_failed", "query", 2);
         assert_eq!(outcome.kinds(), ["error", "command_finished"]);
         let error = &outcome.events()[0];
-        assert_eq!(error["status"], 7_i32, "{}", outcome.context());
+        assert_eq!(error["status"], 7i32, "{}", outcome.context());
         assert_eq!(error["phase"], "resolve");
         assert_eq!(error["truncated"], false);
         let excerpt = error["excerpt"].as_str().expect("excerpt");
@@ -522,7 +520,7 @@ fn assert_bazel_exit_kept(outcome: &Outcome, results: &Path, code: i32, absent: 
         "{context}"
     );
     assert!(has("error", "code", "incomplete_results"), "{context}");
-    let failure = if code == 37_i32 {
+    let failure = if code == 37i32 {
         "server_crashed"
     } else {
         "bazel_failed"
@@ -584,7 +582,7 @@ fn a_report_that_cannot_be_written_fails_after_the_build() {
             true,
         );
         let context = outcome.context();
-        assert_eq!(outcome.status.code(), Some(1_i32), "{context}");
+        assert_eq!(outcome.status.code(), Some(1i32), "{context}");
         assert_eq!(
             outcome.kinds(),
             ["command_started", "error", "command_finished"],
@@ -593,7 +591,7 @@ fn a_report_that_cannot_be_written_fails_after_the_build() {
         let events = outcome.events();
         assert_eq!(events[1]["code"], "report_failed", "{context}");
         assert_eq!(events[1]["cause"], "report", "{context}");
-        assert_eq!(events[2]["exit_code"], 1_i32, "{context}");
+        assert_eq!(events[2]["exit_code"], 1i32, "{context}");
         assert!(outcome.err.contains("dx: report_failed: "), "{context}");
         assert!(outcome.built(), "{context}");
     }
@@ -645,7 +643,8 @@ fn a_stopped_test_run_claims_no_results() {
             "{context}"
         );
         assert!(!results.exists(), "{context}");
-        let outcome_2 = consumer.run_cancelled(&["test", "//..."], &[("FAKE_BUILD", "sleep")], signo);
+        let outcome_2 =
+            consumer.run_cancelled(&["test", "//..."], &[("FAKE_BUILD", "sleep")], signo);
         let context_2 = outcome_2.context();
         assert_eq!(outcome_2.status.signal(), Some(signo), "{context_2}");
         assert!(!outcome_2.err.contains("passed"), "{context_2}");
@@ -664,7 +663,7 @@ fn a_closed_stdout_ends_a_failure_with_the_broken_pipe_exit() {
         ] {
             let run_env = if query { &fail_env[..] } else { env };
             let outcome = consumer.run_closed_stdout(&with_mode(&args, flags), run_env);
-            assert_eq!(outcome.status.code(), Some(141_i32), "{}", outcome.context());
+            assert_eq!(outcome.status.code(), Some(141i32), "{}", outcome.context());
             assert!(outcome.err.starts_with("dx: "), "{}", outcome.context());
             assert!(!outcome.built(), "{}", outcome.context());
         }
@@ -675,7 +674,7 @@ fn a_closed_stdout_ends_a_failure_with_the_broken_pipe_exit() {
 fn text_mode_failures_keep_stdout_empty() {
     let consumer = Consumer::new();
     let outcome = consumer.run(&["build", "src/main.rs"], &[("FAKE_QUERY", "fail")], true);
-    assert_eq!(outcome.status.code(), Some(2_i32), "{}", outcome.context());
+    assert_eq!(outcome.status.code(), Some(2i32), "{}", outcome.context());
     assert!(outcome.out.is_empty(), "{}", outcome.context());
     assert!(
         outcome.err.starts_with("dx: query_failed: "),
@@ -713,7 +712,7 @@ fn check_keeps_every_phase_finding_when_the_report_cannot_be_written() {
         true,
     );
     let context = outcome.context();
-    assert_eq!(outcome.status.code(), Some(1_i32), "{context}");
+    assert_eq!(outcome.status.code(), Some(1i32), "{context}");
     let events = outcome.events();
     let finished: Vec<(String, i64)> = events
         .iter()
@@ -753,7 +752,7 @@ fn check_keeps_every_phase_finding_when_the_report_cannot_be_written() {
     assert_eq!(errors, ["report_failed"], "{context}");
     let last = events.last().expect("events");
     assert_eq!(last["event"], "command_finished", "{context}");
-    assert_eq!(last["exit_code"], 1_i32, "{context}");
+    assert_eq!(last["exit_code"], 1i32, "{context}");
     assert_eq!(last["results_complete"], true, "{context}");
     assert!(outcome.err.contains("dx: report_failed: "), "{context}");
 }
@@ -826,7 +825,7 @@ fn check_with_a_stdout_closed_during_the_shared_build_ends_with_the_broken_pipe_
         "\"correlation\":\"check/generate\",\"event\":\"phase_finished\"",
     );
     let context = outcome.context();
-    assert_eq!(outcome.status.code(), Some(141_i32), "{context}");
+    assert_eq!(outcome.status.code(), Some(141i32), "{context}");
     assert!(!outcome.out.contains("check/format"), "{context}");
     let builds = outcome
         .bazel

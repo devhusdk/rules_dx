@@ -213,7 +213,7 @@ fn upgrade_moves_an_older_pin_to_this_dx() {
         .split_whitespace()
         .next()
         .expect(".dx/pins names the dx version")
-        .to_string();
+        .to_owned();
     let older = "0.0.0-older";
     let launchers = [root.join("tools/dx"), root.join("tools/dx.cmd")];
     let fresh: Vec<String> = launchers.iter().map(|path| read(path)).collect();

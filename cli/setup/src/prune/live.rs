@@ -12,7 +12,7 @@ use crate::prune::planning::GenerationView;
 use dx_path::state;
 use std::ffi::OsStr;
 
-/// LiveHexes.
+/// `LiveHexes`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LiveHexes {
     /// Setup.
@@ -21,7 +21,7 @@ pub struct LiveHexes {
     pub generations: Vec<GenerationView>,
 }
 
-/// LiveObservation.
+/// `LiveObservation`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LiveObservation {
     /// Known.
@@ -85,7 +85,7 @@ const DELETED_SUFFIX: &str = " (deleted)";
 
 #[cfg(unix)]
 fn mapped_path(bytes: &[u8]) -> PathBuf {
-    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::ffi::OsStrExt as _;
     PathBuf::from(OsStr::from_bytes(bytes))
 }
 
@@ -311,8 +311,8 @@ fn collect_inventory_with(
     let dx_dir = state::local_dir(workspace_root);
     let (live, observation_unknown, previous) = match scan_with(proc, proc_root, &dx_dir) {
         LiveObservation::Known(live) => (live, false, previous),
-        LiveObservation::Unavailable { .. } => (LiveHexes::default(), true, previous),
-        LiveObservation::Unknown { partial, .. } => (partial, true, None),
+        LiveObservation::Unavailable { reason: _ } => (LiveHexes::default(), true, previous),
+        LiveObservation::Unknown { partial, reason: _ } => (partial, true, None),
     };
     let mut inventory = collect_inventory(workspace_root, &[], &[])?;
     let leased = leased_generation_hexes(workspace_root, &inventory.generations)?;
@@ -335,10 +335,10 @@ fn collect_inventory_with(
 mod tests {
     use super::*;
     use crate::prune::fixtures::*;
+    use core::time::Duration;
     use dx_path::state;
     use std::collections::HashMap;
     use std::fs;
-    use std::time::Duration;
 
     fn stage_process(proc_root: &Path, pid: &str, cwd: Option<&Path>, fds: &[&Path]) {
         let dir = proc_root.join(pid);
@@ -362,7 +362,11 @@ mod tests {
         let dx_dir = state::local_dir(&workspace_of(&root));
         match scan_live_observation(&root.join("no-such-proc"), &dx_dir) {
             LiveObservation::Unavailable { reason } => assert_ne!(reason, ""),
-            other @ (LiveObservation::Known(_) | LiveObservation::Unknown { .. }) => {
+            other @ (LiveObservation::Known(_)
+            | LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }) => {
                 panic!("a missing proc root is unavailable, never idle: {other:?}")
             }
         }
@@ -381,8 +385,12 @@ mod tests {
         let blocker = root.join("proc");
         fs::write(&blocker, "not a directory").expect("blocker file");
         match scan_live_observation(&blocker, &dx_dir) {
-            LiveObservation::Unavailable { .. } => {}
-            other @ (LiveObservation::Known(_) | LiveObservation::Unknown { .. }) => {
+            LiveObservation::Unavailable { reason: _ } => {}
+            other @ (LiveObservation::Known(_)
+            | LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }) => {
                 panic!("a file proc root is unavailable, never idle: {other:?}")
             }
         }
@@ -410,7 +418,11 @@ mod tests {
         );
         match scan_live_observation(&proc_root, &dx_dir) {
             LiveObservation::Known(live) => assert_eq!(live, LiveHexes::default()),
-            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }
+            | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("a listed proc root is known: {other:?}")
             }
         }
@@ -445,7 +457,11 @@ mod tests {
         );
         let live = match scan_live_observation(&proc_root, &dx_dir) {
             LiveObservation::Known(live) => live,
-            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }
+            | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("a listed proc root is known: {other:?}")
             }
         };
@@ -498,7 +514,11 @@ mod tests {
         );
         let live = match scan_live_observation(&proc_root, &dx_dir) {
             LiveObservation::Known(live) => live,
-            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }
+            | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("a listed proc root is known: {other:?}")
             }
         };
@@ -541,7 +561,11 @@ mod tests {
         );
         let live = match scan_live_observation(&proc_root, &dx_dir) {
             LiveObservation::Known(live) => live,
-            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }
+            | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("a listed proc root is known: {other:?}")
             }
         };
@@ -597,10 +621,7 @@ mod tests {
         let plan = scanned.plan();
         assert!(plan.observation_unknown);
         assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(
-            plan.prune_generations,
-            [] as [crate::prune::planning::GenerationView; 0]
-        );
+        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
         assert_eq!(plan.preserved_unobserved_setup_records, vec![stale_hex]);
         assert_eq!(plan.preserved_unobserved_generations.len(), 2);
         dx_atomic_fs::discard_dir(&root);
@@ -627,7 +648,7 @@ mod tests {
                 assert_eq!(partial.setup, vec![hex]);
                 assert!(reason.contains("11"), "{reason}");
             }
-            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("an unreadable process is unknown: {other:?}")
             }
         }
@@ -642,8 +663,10 @@ mod tests {
         fs::create_dir_all(proc_root.join("12")).expect("pid dir");
         fs::write(proc_root.join("12").join("fd"), "not a dir").expect("fd file");
         match scan_live_observation(&proc_root, &dx_dir) {
-            LiveObservation::Unknown { reason, .. } => assert!(reason.contains("12"), "{reason}"),
-            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { .. }) => {
+            LiveObservation::Unknown { reason, partial: _ } => {
+                assert!(reason.contains("12"), "{reason}")
+            }
+            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("an unreadable fd dir is unknown: {other:?}")
             }
         }
@@ -658,7 +681,11 @@ mod tests {
         fs::create_dir_all(proc_root.join("13")).expect("pid dir");
         match scan_live_observation(&proc_root, &dx_dir) {
             LiveObservation::Known(live) => assert_eq!(live, LiveHexes::default()),
-            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }
+            | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("gone process is skipped: {other:?}")
             }
         }
@@ -685,10 +712,7 @@ mod tests {
         assert!(preserved.observation_unknown);
         let plan = preserved.plan();
         assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(
-            plan.prune_generations,
-            [] as [crate::prune::planning::GenerationView; 0]
-        );
+        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
     }
 
     #[cfg(target_os = "linux")]
@@ -715,7 +739,11 @@ mod tests {
                 LiveObservation::Known(live) => {
                     assert_eq!(live.generations, expected, "{}", dx_dir.display());
                 }
-                other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+                other @ (LiveObservation::Unknown {
+                    partial: _,
+                    reason: _,
+                }
+                | LiveObservation::Unavailable { reason: _ }) => {
                     panic!("a listed proc root is known: {other:?}")
                 }
             }
@@ -729,7 +757,11 @@ mod tests {
         let dx_dir = state::local_dir(&workspace_of(scratch.path()));
         match scan_live_observation(Path::new("/proc"), &dx_dir) {
             LiveObservation::Known(_) => {}
-            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }
+            | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("/proc is observable: {other:?}")
             }
         }
@@ -769,9 +801,9 @@ mod tests {
         fs::create_dir_all(&proc_root).expect("empty proc root");
         let stale_env = digest('3');
         let dx_dir = state::local_dir(&workspace);
-        let lease = dx_atomic_fs::lease::acquire_shared(
+        let lease = lease::acquire_shared(
             &dx_dir,
-            dx_atomic_fs::lease::GenerationUse::Environment,
+            GenerationUse::Environment,
             &stale_env,
             Duration::from_secs(10),
         )
@@ -869,7 +901,7 @@ mod tests {
     #[test]
     fn non_utf8_workspace_paths_stay_live() {
         use std::ffi::OsStr;
-        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
         let dx_dir = Path::new(OsStr::from_bytes(b"/ws\xff")).join(".dx/local");
         let setup = digest('3');
         let environment = digest('1');
@@ -899,7 +931,11 @@ mod tests {
                     }]
                 );
             }
-            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }
+            | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("a listed proc root is known: {other:?}")
             }
         }
@@ -940,10 +976,7 @@ mod tests {
         assert!(scanned.observation_unknown);
         let plan = scanned.plan();
         assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(
-            plan.prune_generations,
-            [] as [crate::prune::planning::GenerationView; 0]
-        );
+        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
         let mut kept = vec![older_hex, previous_hex];
         kept.sort();
         assert_eq!(plan.preserved_unobserved_setup_records, kept);
@@ -992,7 +1025,11 @@ mod tests {
         proc.files.insert(pid.join("maps"), maps.into_bytes());
         let live = match scan_with(&proc, &FakeProc::root(), &dx_dir) {
             LiveObservation::Known(live) => live,
-            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }
+            | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("a readable process is known: {other:?}")
             }
         };
@@ -1036,7 +1073,7 @@ mod tests {
                 assert_eq!(partial.setup, vec![hex]);
                 assert!(reason.contains("maps"), "{reason}");
             }
-            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("an unreadable maps file is unknown: {other:?}")
             }
         }

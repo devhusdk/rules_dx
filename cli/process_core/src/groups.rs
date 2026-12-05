@@ -6,12 +6,12 @@ mod sys {
     use std::io;
     use std::os::unix::process::parent_id;
 
-    pub(in super) fn group_alive(pgid: i32) -> bool {
-        pgid > 1_i32 && process::probe(pgid.saturating_neg()) == Presence::Reachable
+    pub(super) fn group_alive(pgid: i32) -> bool {
+        pgid > 1i32 && process::probe(pgid.saturating_neg()) == Presence::Reachable
     }
 
-    pub(in super) fn own_groups() -> Vec<i32> {
-        let parent = i32::try_from(parent_id()).unwrap_or(0_i32);
+    pub(super) fn own_groups() -> Vec<i32> {
+        let parent = i32::try_from(parent_id()).unwrap_or(0i32);
         vec![
             process::own_group(),
             process::own_session().unwrap_or(-1),
@@ -19,16 +19,16 @@ mod sys {
         ]
     }
 
-    pub(in super) fn boot_id() -> String {
+    pub(super) fn boot_id() -> String {
         procs::boot_id().unwrap_or_else(|| "-".to_owned())
     }
 
-    pub(in super) fn gone(pid: i32) -> bool {
+    pub(super) fn gone(pid: i32) -> bool {
         process::probe(pid) == Presence::Missing
     }
 
     #[cfg(target_os = "linux")]
-    pub(in super) fn leader(pid: i32) -> super::Leader {
+    pub(super) fn leader(pid: i32) -> super::Leader {
         settle_leader(
             leader_from_stat(fs::read_to_string(format!("/proc/{pid}/stat"))),
             || gone(pid),
@@ -36,7 +36,7 @@ mod sys {
     }
 
     #[cfg(target_os = "linux")]
-    pub(in super) fn settle_leader(read: super::Leader, gone: impl FnOnce() -> bool) -> super::Leader {
+    pub(super) fn settle_leader(read: super::Leader, gone: impl FnOnce() -> bool) -> super::Leader {
         match read {
             super::Leader::Unknown if gone() => super::Leader::Absent,
             other
@@ -45,7 +45,7 @@ mod sys {
     }
 
     #[cfg(target_os = "linux")]
-    pub(in super) fn leader_from_stat(stat: io::Result<String>) -> super::Leader {
+    pub(super) fn leader_from_stat(stat: io::Result<String>) -> super::Leader {
         use super::Leader;
         match stat {
             Ok(contents) => contents
@@ -58,7 +58,7 @@ mod sys {
     }
 
     #[cfg(not(target_os = "linux"))]
-    pub(in super) fn leader(pid: i32) -> super::Leader {
+    pub(super) fn leader(pid: i32) -> super::Leader {
         use super::Leader;
         if gone(pid) {
             return Leader::Absent;
@@ -66,20 +66,20 @@ mod sys {
         start_time(pid).map_or(Leader::Unknown, Leader::Present)
     }
 
-    pub(in super) fn signal_group(pgid: i32, signo: i32) {
-        if pgid > 1_i32 {
+    pub(super) fn signal_group(pgid: i32, signo: i32) {
+        if pgid > 1i32 {
             drop(process::signal(pgid.saturating_neg(), signo));
         }
     }
 
     #[cfg(target_os = "linux")]
-    pub(in super) fn namespace() -> String {
+    pub(super) fn namespace() -> String {
         fs::read_link("/proc/self/ns/pid")
             .map_or_else(|_| "-".to_owned(), |link| link.display().to_string())
     }
 
     #[cfg(target_os = "linux")]
-    pub(in super) fn cmdline(pgid: i32) -> String {
+    pub(super) fn cmdline(pgid: i32) -> String {
         fs::read(format!("/proc/{pgid}/cmdline"))
             .map(|bytes| {
                 let text = String::from_utf8_lossy(&bytes).replace('\0', " ");
@@ -89,16 +89,16 @@ mod sys {
     }
 
     #[cfg(not(target_os = "linux"))]
-    pub(in super) fn namespace() -> String {
+    pub(super) fn namespace() -> String {
         "-".to_owned()
     }
 
     #[cfg(not(target_os = "linux"))]
-    pub(in super) fn cmdline(_pgid: i32) -> String {
+    pub(super) fn cmdline(_pgid: i32) -> String {
         String::new()
     }
 
-    pub(in super) fn start_time(pid: i32) -> Option<String> {
+    pub(super) fn start_time(pid: i32) -> Option<String> {
         procs::start_time(u32::try_from(pid).ok()?)
     }
 }
@@ -107,31 +107,31 @@ mod sys {
 mod sys {
     use crate::procs;
 
-    pub(in super) fn group_alive(_pgid: i32) -> bool {
+    pub(super) fn group_alive(_pgid: i32) -> bool {
         false
     }
 
-    pub(in super) fn namespace() -> String {
+    pub(super) fn namespace() -> String {
         "-".to_owned()
     }
 
-    pub(in super) fn cmdline(_pgid: i32) -> String {
+    pub(super) fn cmdline(_pgid: i32) -> String {
         String::new()
     }
 
-    pub(in super) fn start_time(pid: i32) -> Option<String> {
+    pub(super) fn start_time(pid: i32) -> Option<String> {
         procs::start_time(u32::try_from(pid).ok()?)
     }
 
-    pub(in super) fn own_groups() -> Vec<i32> {
+    pub(super) fn own_groups() -> Vec<i32> {
         Vec::new()
     }
 
-    pub(in super) fn boot_id() -> String {
+    pub(super) fn boot_id() -> String {
         "-".to_owned()
     }
 
-    pub(in super) fn leader(_pid: i32) -> super::Leader {
+    pub(super) fn leader(_pid: i32) -> super::Leader {
         super::Leader::Unknown
     }
 }
@@ -141,9 +141,9 @@ use core::time::Duration;
 use std::fs::{self, File};
 use std::io::{self, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
+use std::process;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process::Command;
-use std::process;
 use std::sync::OnceLock;
 #[cfg(unix)]
 use std::thread;
@@ -269,12 +269,7 @@ enum Verdict {
 /// Sets the directory that holds the process group leases under `root`.
 #[inline]
 pub fn set_lease_root(root: &Path) {
-    drop(
-        LEASE_DIR.set(
-            root.join(lease::LEASES_DIR_NAME)
-                .join(GROUPS_DIR_NAME),
-        ),
-    );
+    drop(LEASE_DIR.set(root.join(lease::LEASES_DIR_NAME).join(GROUPS_DIR_NAME)));
 }
 
 pub(crate) fn lease_dir() -> Option<&'static Path> {
@@ -366,11 +361,7 @@ fn log_decision(dir: &Path, what: &str, pid: u32, recorded: &Recorded, now: &Obs
         now.leader,
         cmdline
     );
-    if let Ok(mut file) = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&log)
-    {
+    if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(&log) {
         drop(file.write_all(line.as_bytes()));
     }
 }

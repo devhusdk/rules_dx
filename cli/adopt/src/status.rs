@@ -5,9 +5,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use dx_module_bazel::{
-    LoadError, ModuleFile, Value, include_rel, load_with_includes,
-};
+use dx_module_bazel::{LoadError, ModuleFile, Value, include_rel, load_with_includes};
 use dx_path::lookup::find_in;
 use dx_platforms::HOST_PLATFORMS;
 use dx_preset::{PRESET_BAZEL_PIN, PRESET_BAZEL_VERSION, workspace_import};
@@ -107,7 +105,8 @@ pub fn render_status_text(checks: &[StatusCheck]) -> String {
 }
 
 fn missing_pin_hash(held: &LauncherPins, released: &LauncherPins) -> Option<&'static str> {
-    let has = |pins: &LauncherPins, asset: &str| pins.get(asset).is_some_and(|hash| !hash.is_empty());
+    let has =
+        |pins: &LauncherPins, asset: &str| pins.get(asset).is_some_and(|hash| !hash.is_empty());
     let all_released = RELEASE_ASSETS.iter().all(|asset| has(released, asset));
     if !all_released {
         return None;
@@ -277,7 +276,7 @@ fn module_check(root: &Path) -> StatusCheck {
             );
         }
     };
-    if let Some(&(ref name, ref version)) = dependency.workspace_module.as_ref()
+    if let Some((name, version)) = dependency.workspace_module.as_ref()
         && name == "rules_dx"
     {
         return check(
@@ -344,11 +343,10 @@ fn rust_toolchain_versions(module: &ModuleFile) -> (bool, Vec<&str>) {
         module
             .calls_named("use_extension")
             .find_map(|call| match call.positional.as_slice() {
-                &[
-                    Value::Str(ref label),
-                    Value::Str(ref name),
-                    ..,
-                ] if label.value == "@rules_rust//rust:extensions.bzl" && name.value == "rust" => {
+                &[Value::Str(ref label), Value::Str(ref name), ..]
+                    if label.value == "@rules_rust//rust:extensions.bzl"
+                        && name.value == "rust" =>
+                {
                     call.binding.clone()
                 }
                 _ => None,
@@ -635,7 +633,7 @@ fn ide_check(root: &Path) -> Option<StatusCheck> {
     }
     let names: Vec<String> = failed
         .iter()
-        .map(|&(ref name, ref error)| format!("{name}: {error}"))
+        .map(|(name, error)| format!("{name}: {error}"))
         .collect();
     Some(check(
         "ide",
@@ -732,11 +730,7 @@ mod tests {
     fn status_renders_text() {
         let scratch = dx_test_scratch::scratch("dx-status-render-").unwrap();
         let dir = scratch.path();
-        fs::write(
-            dir.join("MODULE.bazel"),
-            full_consumer_setup(),
-        )
-        .expect("module");
+        fs::write(dir.join("MODULE.bazel"), full_consumer_setup()).expect("module");
         let checks = vec![
             toolchain_check(dir),
             pin_check(
@@ -1076,8 +1070,7 @@ node.toolchain(node_version = pinned)
     fn module_check_reports_a_broken_module_file() {
         let scratch = dx_test_scratch::scratch("dx-status-module-broken-").unwrap();
         let dir = scratch.path().to_path_buf();
-        fs::write(dir.join("MODULE.bazel"), "bazel_dep(name = \"rules_dx\"\n")
-            .expect("module");
+        fs::write(dir.join("MODULE.bazel"), "bazel_dep(name = \"rules_dx\"\n").expect("module");
         let broken = super::module_check(&dir);
         assert_eq!(broken.status, "error");
         assert_ne!(broken.hint, "dx init");
@@ -1154,8 +1147,7 @@ node.toolchain(node_version = pinned)
         assert_eq!(super::exec_tools_check(&dir).status, "ok");
         let preset = dx_preset::PRESET_FILE;
         fs::create_dir_all(dir.join(".dx")).expect("preset dir");
-        fs::write(dir.join(preset), dx_preset::render(dx_preset::DEFAULT_REPO))
-            .expect("preset");
+        fs::write(dir.join(preset), dx_preset::render(dx_preset::DEFAULT_REPO)).expect("preset");
         let import = dx_preset::import_line();
         fs::write(dir.join(".bazelrc"), format!("{import}\n")).expect("rc");
         assert_eq!(super::exec_tools_check(&dir).status, "ok", "{preset}");

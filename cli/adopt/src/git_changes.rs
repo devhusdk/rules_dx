@@ -176,7 +176,7 @@ pub fn parse_name_status_nul(output: &[u8]) -> Result<Vec<GitChange>, DxError> {
         } else {
             (first, None)
         };
-        changes.push(GitChange { path, from, kind });
+        changes.push(GitChange { from, kind, path });
     }
     Ok(changes)
 }

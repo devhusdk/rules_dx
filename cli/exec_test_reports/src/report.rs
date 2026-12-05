@@ -173,7 +173,7 @@ pub(super) fn render_report(
     detail: &str,
     format: StandardFormat,
     sources_document: Option<&str>,
-) -> Result<String, dx_error::DxError> {
+) -> Result<String, DxError> {
     if format == StandardFormat::Sources {
         return match sources_document {
             Some(document) if detail.is_empty() => Ok(document.to_owned()),
@@ -463,7 +463,7 @@ pub(super) fn read_events(
     bep: &Path,
     bazel_code: i32,
     query_runner: &dyn QueryRunner,
-) -> Result<(TestEvents, Option<String>), dx_error::DxError> {
+) -> Result<(TestEvents, Option<String>), DxError> {
     let file = match File::open(bep) {
         Ok(file) => file,
         Err(error) if bazel_code != 0 => {

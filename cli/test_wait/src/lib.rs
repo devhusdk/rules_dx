@@ -168,16 +168,14 @@ mod tests {
             .expect("spawn")
     }
 
-    const LONG: core::time::Duration = core::time::Duration::from_secs(60);
+    const LONG: Duration = Duration::from_secs(60);
 
     #[test]
     fn within_returns_the_work_or_names_what_never_finished() {
         assert_eq!(within("one", LONG, || 1), Ok(1));
         let (_keep, never) = mpsc::channel::<()>();
-        let error = within("the never", core::time::Duration::ZERO, move || {
-            never.recv()
-        })
-        .expect_err("never finishes");
+        let error =
+            within("the never", Duration::ZERO, move || never.recv()).expect_err("never finishes");
         assert!(error.contains("the never did not happen"), "{error}");
     }
 
@@ -185,7 +183,7 @@ mod tests {
     fn path_appears_sees_a_file_created_below_a_missing_directory() {
         let dir = scratch("dx-wait-path-");
         let path = dir.path().join("later/deeper/file");
-        let error = path_appears(&path, core::time::Duration::ZERO).expect_err("absent");
+        let error = path_appears(&path, Duration::ZERO).expect_err("absent");
         assert!(error.contains("appearing did not happen"), "{error}");
         let created = path.clone();
         let writer = std::thread::spawn(move || {
@@ -214,7 +212,7 @@ mod tests {
         let path = dir.path().join("alive.lock");
         let held = File::create(&path).unwrap();
         held.lock().unwrap();
-        let error = lock_free(&path, core::time::Duration::ZERO).expect_err("held");
+        let error = lock_free(&path, Duration::ZERO).expect_err("held");
         assert!(error.contains("coming free did not happen"), "{error}");
         drop(held);
         lock_free(&path, LONG).unwrap();
@@ -224,7 +222,7 @@ mod tests {
     fn pid_gone_and_exit_within_follow_a_child_to_its_end() {
         let mut child = holder();
         let pid = child.id();
-        assert!(pid_gone(pid, core::time::Duration::ZERO).is_err());
+        assert!(pid_gone(pid, Duration::ZERO).is_err());
         drop(child.stdin.take());
         pid_gone(pid, LONG).unwrap();
         assert!(matches!(
@@ -238,7 +236,7 @@ mod tests {
         let mut child = holder();
         let _stdin = child.stdin.take();
         assert!(matches!(
-            exit_within(child, core::time::Duration::ZERO).unwrap(),
+            exit_within(child, Duration::ZERO).unwrap(),
             Exit::Killed(status) if !status.success()
         ));
     }

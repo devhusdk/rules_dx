@@ -5,13 +5,13 @@ use generation_result::{
     proto::{GenerationManifest, Mode, WriteOutcome},
 };
 
-pub(in crate) const ANCESTOR_OWNED_CODE: &str = "ancestor_owned";
+pub(crate) const ANCESTOR_OWNED_CODE: &str = "ancestor_owned";
 
-pub(in crate) const IGNORED_IMPORT_CODE: &str = "ignored_import";
+pub(crate) const IGNORED_IMPORT_CODE: &str = "ignored_import";
 
-pub(in crate) const IGNORED_IMPORT_LEVEL: &str = "warning";
+pub(crate) const IGNORED_IMPORT_LEVEL: &str = "warning";
 
-pub(in crate) const IGNORED_IMPORT_MESSAGE: &str =
+pub(crate) const IGNORED_IMPORT_MESSAGE: &str =
     "Static import intentionally contributes no Bazel dependency";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -138,7 +138,7 @@ impl ProjectedManifest {
     }
 
     #[must_use]
-    pub(in crate) fn modifies(&self) -> u64 {
+    pub(crate) fn modifies(&self) -> u64 {
         count_u64(
             self.files
                 .iter()
@@ -179,7 +179,7 @@ fn count_u64(count: usize) -> u64 {
 }
 
 #[must_use]
-pub(in crate) fn manifest_is_check(manifest: &GenerationManifest) -> bool {
+pub(crate) fn manifest_is_check(manifest: &GenerationManifest) -> bool {
     manifest.mode == i32::from(Mode::Check)
 }
 
@@ -254,11 +254,11 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             map_outcome(&file.path, file.outcome, &file.failure_code)?
         };
         files.push(ProjectedFile {
-            change,
-            original,
             candidate,
-            outcome,
+            change,
             failure_code,
+            original,
+            outcome,
         });
     }
     let mut notices = Vec::with_capacity(
@@ -306,11 +306,11 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
         })
         .collect();
     Ok(ProjectedManifest {
-        files,
-        notices,
         errors,
-        results_complete,
+        files,
         is_check,
+        notices,
+        results_complete,
     })
 }
 

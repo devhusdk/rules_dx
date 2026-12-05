@@ -31,7 +31,7 @@ fn main() {
                 .get(1)
                 .and_then(|second| second.to_str())
                 .and_then(|text| text.parse().ok());
-            process::exit(code.unwrap_or(0_i32));
+            process::exit(code.unwrap_or(0i32));
         }
         #[cfg(unix)]
         Some("kill") => {
@@ -39,7 +39,7 @@ fn main() {
             let err = process::Command::new("/bin/sh")
                 .args(["-c", "kill -TERM $$"])
                 .exec();
-            writeln!(io::stderr(), "exec: {err}").unwrap();
+            eprintln!("exec: {err}");
             process::abort();
         }
         _ => {}

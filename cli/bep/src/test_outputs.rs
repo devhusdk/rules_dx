@@ -693,14 +693,14 @@ fn test_index(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use core::cell::Cell;
     use std::io;
     use std::io::BufReader;
+    use std::io::Cursor;
     use std::io::ErrorKind;
     use std::io::Read;
     use std::path::Path;
-    use super::*;
-    use std::io::Cursor;
 
     #[derive(Debug, PartialEq, Eq)]
     struct Output {
@@ -895,10 +895,7 @@ mod tests {
     #[test]
     fn test_output_shape_failures_fail_collection() {
         let events = collect_test_events(Cursor::new("not json"), || None).expect("cut-off tail");
-        assert_eq!(
-            events.results,
-            Vec::<TestResultRecord>::new()
-        );
+        assert_eq!(events.results, Vec::<TestResultRecord>::new());
         assert!(
             events
                 .problem
@@ -917,7 +914,7 @@ mod tests {
                 r#"{{"id":{{"testResult":{{"label":"//a:t"}}}},"testResult":{{"testActionOutput":[{{"uri":"{}"}}]}}}}"#,
                 out_uri("a.xml")
             )
-                .to_owned(),
+                ,
             r#"{"id":{"testResult":{"label":"//a:t"}},"testResult":{"testActionOutput":[{"name":"test.xml"}]}}"#
                 .to_owned(),
         ] {
@@ -1177,7 +1174,7 @@ mod tests {
         locations.apply_bazel_info(
             b"bazel-testlogs: /out/k8-fastbuild/testlogs\nexecution_root: /out/execroot\n",
         );
-        let stream = [r#"{"id":{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1}},"testResult":{"status":"PASSED","testActionOutput":[{"name":"test.xml","uri":"bytestream://remote.buildbuddy.io/blobs/abc/10","pathPrefix":["bazel-out","k8-fastbuild","testlogs"]}]}}"#.to_string()]
+        let stream = [r#"{"id":{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1}},"testResult":{"status":"PASSED","testActionOutput":[{"name":"test.xml","uri":"bytestream://remote.buildbuddy.io/blobs/abc/10","pathPrefix":["bazel-out","k8-fastbuild","testlogs"]}]}}"#.to_owned()]
         .join("\n");
         let got = outputs(Cursor::new(stream), || Some(locations.clone())).expect("path prefix");
         assert_eq!(
@@ -1197,7 +1194,7 @@ mod tests {
         );
         let mut workspace_only = OutputLocations::new(Path::new("/ws"));
         workspace_only.apply_bazel_info(b"bazel-testlogs: /out/k8-fastbuild/testlogs\n");
-        let stream = [r#"{"id":{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1}},"testResult":{"status":"PASSED","testActionOutput":[{"name":"test.xml","uri":"bytestream://remote.buildbuddy.io/blobs/abc/10","pathPrefix":["bazel-out","k8-fastbuild","testlogs","a","t"]}]}}"#.to_string()]
+        let stream = [r#"{"id":{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1}},"testResult":{"status":"PASSED","testActionOutput":[{"name":"test.xml","uri":"bytestream://remote.buildbuddy.io/blobs/abc/10","pathPrefix":["bazel-out","k8-fastbuild","testlogs","a","t"]}]}}"#.to_owned()]
         .join("\n");
         let got =
             outputs(Cursor::new(stream), || Some(workspace_only.clone())).expect("no execroot");
@@ -1564,10 +1561,7 @@ mod tests {
         assert_eq!(result.cached_locally, Some(true));
         assert_eq!(result.duration_millis, Some(29));
         assert_eq!(result.strategy.as_deref(), Some("remote"));
-        assert_eq!(
-            events.summaries,
-            Vec::<TestSummaryRecord>::new()
-        );
+        assert_eq!(events.summaries, Vec::<TestSummaryRecord>::new());
     }
 
     #[test]
@@ -1823,9 +1817,6 @@ mod tests {
         let stream = r#"{"id":{"testResult":{"label":"//a:t"}},"testResult":{"status":"PASSED"}}"#;
         let events = collect_test_events(Cursor::new(stream), || None).expect("events");
         assert_eq!(events.results.len(), 1);
-        assert_eq!(
-            events.results[0].files,
-            Vec::<TestResultFile>::new()
-        );
+        assert_eq!(events.results[0].files, Vec::<TestResultFile>::new());
     }
 }

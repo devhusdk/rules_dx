@@ -49,7 +49,7 @@ fn opener_argv(url: &str) -> Vec<String> {
     opener_argv_for(consts::OS, url)
 }
 
-/// PreviewServer.
+/// `PreviewServer`.
 pub trait PreviewServer {
     /// Bind.
     ///
@@ -59,7 +59,7 @@ pub trait PreviewServer {
     fn bind(&self, host: &str, port: u16, root: &Path) -> io::Result<Box<dyn RunningPreview>>;
 }
 
-/// RunningPreview.
+/// `RunningPreview`.
 pub trait RunningPreview {
     /// Run.
     ///
@@ -128,6 +128,7 @@ fn serve_tree(
 
 /// Execute docs.
 #[inline]
+#[must_use]
 pub fn execute_docs(invocation: &Invocation, env: Env<'_>) -> i32 {
     execute_docs_with(invocation, env, &StdPreview)
 }

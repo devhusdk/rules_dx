@@ -268,7 +268,7 @@ pub fn resolve_scope(targets: &[String]) -> Result<CodegenScope, ScopeError> {
     }
 }
 
-/// Label of the codegen aspect in the rules_dx repository.
+/// Label of the codegen aspect in the `rules_dx` repository.
 #[inline]
 #[must_use]
 pub fn aspect_label(repo: &str) -> String {

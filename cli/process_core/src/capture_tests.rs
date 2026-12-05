@@ -199,3 +199,21 @@ fn git_program_is_a_path_lookup_until_one_is_chosen() {
     assert_eq!(git_program(), Path::new("git"));
     assert_eq!(git(Path::new("/")).get_program(), "git");
 }
+
+#[test]
+fn durations_print_like_their_debug_form() {
+    for duration in [
+        Duration::from_secs(1),
+        Duration::from_millis(300),
+        Duration::from_millis(1500),
+        Duration::from_secs(120),
+        Duration::from_micros(15),
+        Duration::from_nanos(7),
+        Duration::from_nanos(1_000_000_001),
+        Duration::ZERO,
+    ] {
+        assert_eq!(format_duration(&duration), format!("{duration:?}"));
+    }
+    assert_eq!(format_duration(&Duration::from_millis(1500)), "1.5s");
+    assert_eq!(format_duration(&Duration::from_millis(300)), "300ms");
+}

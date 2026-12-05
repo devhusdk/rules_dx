@@ -23,6 +23,13 @@ const GIT_ENV: [&str; 5] = [
     "GIT_OBJECT_DIRECTORY",
 ];
 
+const DURATION_UNITS: [(u128, usize, &str); 4] = [
+    (1_000_000_000, 9, "s"),
+    (1_000_000, 6, "ms"),
+    (1_000, 3, "\u{b5}s"),
+    (1, 0, "ns"),
+];
+
 static GIT_PROGRAM: OnceLock<PathBuf> = OnceLock::new();
 
 /// How to run a captured command.
@@ -185,7 +192,11 @@ impl fmt::Display for RunError {
                 ref command,
                 ref timeout,
             } => {
-                write!(f, "{command} timed out after {}ms", timeout.as_millis())
+                write!(
+                    f,
+                    "{command} timed out after {}",
+                    format_duration(timeout)
+                )
             }
             Self::OutputTooLarge {
                 ref command,
@@ -252,6 +263,28 @@ impl Error for RunError {
         } else {
             None
         }
+    }
+}
+
+/// Formats a duration for messages, such as `1s`, `300ms` or `1.5s`.
+#[must_use]
+#[inline]
+pub fn format_duration(duration: &Duration) -> String {
+    let nanos = duration.as_nanos();
+    let (scale, digits, unit) = DURATION_UNITS
+        .iter()
+        .find(|&&(scale, _, _)| nanos >= scale)
+        .or(DURATION_UNITS.last())
+        .copied()
+        .unwrap_or((1, 0, "ns"));
+    let whole = nanos.checked_div(scale).unwrap_or(0);
+    let remainder = nanos.checked_rem(scale).unwrap_or(0);
+    let padded = format!("{remainder:0digits$}");
+    let fraction = padded.trim_end_matches('0');
+    if fraction.is_empty() {
+        format!("{whole}{unit}")
+    } else {
+        format!("{whole}.{fraction}{unit}")
     }
 }
 

@@ -15,6 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
@@ -118,7 +119,7 @@ public final class JavacCheck {
       // -Xep flags are plugin arguments, not javac options; they follow the config flags so a
       // consumer's own -Xep:Check:OFF wins.
       final List<String> consumerFlags =
-          options.stream().filter(o -> o.startsWith("-Xep")).toList();
+          options.stream().filter(o -> o.startsWith("-Xep")).collect(Collectors.toList());
       options.removeAll(consumerFlags);
       final List<String> args = new ArrayList<>(options);
       args.addAll(
@@ -199,7 +200,7 @@ public final class JavacCheck {
     return Files.readAllLines(file, StandardCharsets.UTF_8).stream()
         .map(String::strip)
         .filter(flag -> !flag.isEmpty())
-        .toList();
+        .collect(Collectors.toList());
   }
 
   private static Entry entry(

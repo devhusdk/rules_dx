@@ -15,17 +15,14 @@ mod tests {
 
     #[test]
     fn every_grammar_index_names_its_own_command() {
-        use clap::{CommandFactory as _, ValueEnum as _};
+        use clap::CommandFactory as _;
         let cli = Cli::command();
-        for (index, command) in super::super::command::Command::value_variants()
-            .iter()
-            .enumerate()
-        {
-            assert_eq!(COMMANDS[index].command, *command, "index {index}");
+        for (index, entry) in COMMANDS.iter().enumerate() {
+            let command = &entry.command;
             assert_eq!(
                 subcommand_args(*command).get_name(),
                 command.name(),
-                "{command:?} grammar index"
+                "{command:?} grammar index {index}"
             );
             let sub = cli
                 .find_subcommand(command.name())

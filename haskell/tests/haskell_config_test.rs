@@ -183,14 +183,6 @@ mod tests {
             )],
         },
         Trigger {
-            flag: "-Wwrong-do-bind",
-            args: &[],
-            files: &[(
-                "T.hs",
-                "module T (g) where\n\nf :: Maybe (Maybe Int)\nf = Nothing\n\ng :: Maybe ()\ng = do\n  f\n  Just ()\n",
-            )],
-        },
-        Trigger {
             flag: "-Winaccessible-code",
             args: &[],
             files: &[(

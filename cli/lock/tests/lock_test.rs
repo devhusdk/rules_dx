@@ -15,6 +15,7 @@ mod tests {
         Archive, Args, Error, Fetch, Lock, Outcome, Package, RESOLVER_TIMEOUT, Resolution,
         Resolver, Scratch, Spec, run,
     };
+    use jsonschema::draft202012;
 
     struct Registry {
         starts: Cell<usize>,
@@ -22,7 +23,7 @@ mod tests {
 
     impl Resolver for Registry {
         fn resolve(&self, scratch: &Scratch, _: Option<&Lock>) -> Result<Resolution, Error> {
-            self.starts.set(self.starts.get() + 1);
+            self.starts.set(self.starts.get().saturating_add(1));
             let mut command = scratch.command(runfile("FIXTURE_RESOLVER"));
             let _configured = command.arg(runfile("REGISTRY_INDEX"));
             Resolution::from_json(&Scratch::run(&mut command, RESOLVER_TIMEOUT)?)
@@ -80,7 +81,7 @@ mod tests {
         fn sha256(&self, url: &str) -> Result<String, Error> {
             self.asked
                 .lock()
-                .map_err(|_| Error::new("asked is poisoned"))?
+                .map_err(|poisoned| Error::new(format!("asked is poisoned: {poisoned}")))?
                 .push(url.to_owned());
             let name = url
                 .strip_prefix("https://registry.example/")
@@ -415,10 +416,11 @@ mod tests {
         let mut alpha = package("alpha", "alpha-1.2.0.pkg");
         alpha.deps = vec!["delta".to_owned(), "beta".to_owned(), "delta".to_owned()];
         alpha.provides = vec!["b".to_owned(), "a".to_owned()];
-        drop(alpha.extra.insert(
-            "zeta".to_owned(),
-            serde_json::json!({"b": 1_i32, "a": 2_i32}),
-        ));
+        drop(
+            alpha
+                .extra
+                .insert("zeta".to_owned(), serde_json::json!({"b": 1i32, "a": 2i32})),
+        );
         drop(alpha.extra.insert("eta".to_owned(), serde_json::json!("x")));
         alpha.archives = vec![
             Archive {
@@ -664,7 +666,7 @@ mod tests {
     fn schema_errors(lock: &serde_json::Value) -> Vec<String> {
         let schema: serde_json::Value =
             serde_json::from_str(&text(&runfile("LOCK_SCHEMA"))).expect("schema is JSON");
-        let validator = jsonschema::draft202012::new(&schema).expect("schema compiles");
+        let validator = draft202012::new(&schema).expect("schema compiles");
         validator
             .iter_errors(lock)
             .map(|error| format!("{}: {error}", error.instance_path()))
@@ -723,7 +725,7 @@ mod tests {
                 lock["packages"][0]["extra"] = serde_json::json!({"swift_targets": {"A": {"deps": [], "flags": [], "module": "A", "path": "p", "product_deps": [], "srcs": []}}});
             }),
             ("no inputs", |lock| lock["inputs"] = serde_json::json!({})),
-            ("another schema", |lock| lock["schema"] = 2_i32.into()),
+            ("another schema", |lock| lock["schema"] = 2i32.into()),
         ];
         for (name, edit) in edits {
             let mut lock = golden.clone();

@@ -336,7 +336,7 @@ mod tests {
             );
             for &(name, _) in case.input {
                 assert!(
-                    INPUTS.contains(name),
+                    INPUTS.contains(&name),
                     "{} passes unread input {name}",
                     case.name
                 );
@@ -726,6 +726,82 @@ mod tests {
             let flags = bazel_args_of(job, step, config);
             assert!(flags.contains("--lockfile_mode=error"), "{job}: {flags}");
             assert!(!flags.contains("--config="), "{job}: {flags}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_checks_step_runs_the_tests_once_under_coverage_for_every_scope() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let jobs = consumer_jobs();
+        let checks = &jobs.iter().find(|&&(ref id, _)| id == "checks").unwrap().1;
+        let step = step_named(checks, "Run the checks").expect("checks runs dx");
+        let code = ci_workflow::step_code(step).join("\n");
+        let lines = MATRIX_CHECKS
+            .iter()
+            .map(|check| {
+                format!(
+                    "{}|{}|{}|{}",
+                    check.id,
+                    check.args.join(" "),
+                    check.reports.join(" "),
+                    check.passthrough
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        for (affected, scope) in [("true", "--affected"), ("false", "//...")] {
+            let scratch = dx_test_scratch::scratch("consumer_checks_step").unwrap();
+            let root = scratch.path();
+            let bin = root.join("bin");
+            fs::create_dir_all(&bin).unwrap();
+            let executable = |path: &Path, text: &str| {
+                fs::write(path, text).unwrap();
+                fs::set_permissions(path, Permissions::from_mode(0o755)).unwrap();
+            };
+            executable(
+                &bin.join("bazel"),
+                &format!(
+                    "#!/bin/sh\ncase \"$1\" in\n  cquery) echo bin/dx ;;\n  info) echo {} ;;\nesac\n",
+                    root.display()
+                ),
+            );
+            executable(
+                &root.join("bin/dx"),
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$DX_FAKE_LOG\"\n",
+            );
+            let log = root.join("log");
+            let done = Command::new("bash")
+                .arg("-c")
+                .arg(&code)
+                .current_dir(root)
+                .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+                .env("BAZEL_CONFIG", "")
+                .env("BB_ARGS", "")
+                .env("RUNNER_TEMP", root)
+                .env("GITHUB_STEP_SUMMARY", root.join("summary"))
+                .env("DX_AFFECTED", affected)
+                .env("DX_CHECK_LINES", &lines)
+                .env("DX_FAKE_LOG", &log)
+                .output()
+                .expect("run bash");
+            assert!(done.status.success(), "{affected}: {done:?}");
+            let calls = fs::read_to_string(&log).unwrap();
+            let verbs = |verb: &str| {
+                calls
+                    .lines()
+                    .filter(|call| call.split(' ').next() == Some(verb))
+                    .count()
+            };
+            let covered: Vec<&str> = calls
+                .lines()
+                .filter(|call| call.contains(" --coverage "))
+                .collect();
+            assert_eq!(verbs("test"), 0, "{affected}: {calls}");
+            assert_eq!(verbs("coverage"), 0, "{affected}: {calls}");
+            assert_eq!(covered.len(), 1, "{affected}: {calls}");
+            assert!(covered[0].starts_with("check "), "{affected}: {calls}");
+            assert!(covered[0].contains(scope), "{affected}: {calls}");
         }
     }
 }

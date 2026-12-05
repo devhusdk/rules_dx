@@ -46,4 +46,5 @@ def rust_lint_update(name, targets):
         host = clippy_host(),
         canonical_host = CLIPPY_CANONICAL_HOST,
         tags = ["manual"],
+        testonly = True,
     )

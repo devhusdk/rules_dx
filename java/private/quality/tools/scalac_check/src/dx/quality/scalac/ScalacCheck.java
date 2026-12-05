@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Runs scalac on a target's sources without keeping classes and renders a JSON log.
@@ -28,27 +29,30 @@ public final class ScalacCheck {
    * Code of the error reported when {@code -Werror} turned warnings into a failure. scalac reports
    * that error without a position or a name, and the runner's parser looks for this exact code.
    */
-  static final String WERROR_CODE = "scalac.warnings.as.errors";
+  /* default */ static final String WERROR_CODE = "scalac.warnings.as.errors";
 
   /**
    * Code of the rules_scala dependency analyzer warning about a direct dependency the sources never
    * use. The runner's parser looks for this exact code.
    */
-  static final String UNUSED_DEP_CODE = "scalac.unused.dep";
+  /* default */ static final String UNUSED_DEP_CODE = "scalac.unused.dep";
 
   /**
    * Code of the rules_scala dependency analyzer warning about a dependency the sources use but the
    * rule does not list. The runner's parser looks for this exact code.
    */
-  static final String MISSING_DEP_CODE = "scalac.missing.dep";
+  /* default */ static final String MISSING_DEP_CODE = "scalac.missing.dep";
 
   /** Code of every scalac diagnostic: Scala 2 has no diagnostic ids. */
-  static final String GENERIC_CODE = "scalac";
+  /* default */ static final String GENERIC_CODE = "scalac";
 
+  /** The analyzer option. */
   private static final String ANALYZER_OPTION = "-P:dependency-analyzer:";
 
-  private static final String WARTREMOVER_OPTION = "-P:wartremover:traverser:";
+  /** The wartremover option. */
+  private static final String WART_OPTION = "-P:wartremover:traverser:";
 
+  /** The stack bytes. */
   private static final long STACK_BYTES = 64L * 1024 * 1024;
 
   private ScalacCheck() {}
@@ -59,28 +63,28 @@ public final class ScalacCheck {
    * <p>Each request line is {@code key=value}. Keys are {@code source} (.scala, or .java only to
    * resolve symbols), {@code srcjar}, {@code classpath}, {@code compiler} (the toolchain's compiler
    * jars), {@code plugin}, {@code analyzer} (the dependency analyzer plugin jars), {@code warts} (a
-   * config file of wartremover wart names), {@code direct} (a direct dep jar and its dep label, split
-   * by a tab) and {@code scalacopt}; they may repeat.
+   * config file of wartremover wart names), {@code direct} (a direct dep jar and its dep label,
+   * split by a tab) and {@code scalacopt}; they may repeat.
    */
-  public static String check(List<String> request) throws IOException {
-    List<String> sources = new ArrayList<>();
-    List<String> srcjars = new ArrayList<>();
-    List<String> classpath = new ArrayList<>();
-    List<String> compiler = new ArrayList<>();
-    List<String> plugins = new ArrayList<>();
-    List<String> analyzer = new ArrayList<>();
-    List<String> direct = new ArrayList<>();
-    List<String> options = new ArrayList<>();
-    List<String> warts = new ArrayList<>();
-    for (String line : request) {
+  public static String check(final List<String> request) throws IOException {
+    final List<String> sources = new ArrayList<>();
+    final List<String> srcjars = new ArrayList<>();
+    final List<String> classpath = new ArrayList<>();
+    final List<String> compiler = new ArrayList<>();
+    final List<String> plugins = new ArrayList<>();
+    final List<String> analyzer = new ArrayList<>();
+    final List<String> direct = new ArrayList<>();
+    final List<String> options = new ArrayList<>();
+    final List<String> warts = new ArrayList<>();
+    for (final String line : request) {
       if (line.isEmpty()) {
         continue;
       }
-      int split = line.indexOf('=');
+      final int split = line.indexOf('=');
       if (split < 0) {
         throw new IOException("malformed request line: " + line);
       }
-      String value = line.substring(split + 1);
+      final String value = line.substring(split + 1);
       switch (line.substring(0, split)) {
         case "source":
           sources.add(value);
@@ -116,21 +120,21 @@ public final class ScalacCheck {
     if (compiler.isEmpty()) {
       throw new IOException("request has no compiler= jars");
     }
-    Path work = Files.createTempDirectory("scalac_check");
+    final Path work = Files.createTempDirectory("scalac_check");
     try {
-      Path classes = Files.createDirectory(work.resolve("classes"));
-      List<String> inputs = new ArrayList<>(sources);
-      Map<String, String> names = new LinkedHashMap<>();
+      final Path classes = Files.createDirectory(work.resolve("classes"));
+      final List<String> inputs = new ArrayList<>(sources);
+      final Map<String, String> names = new LinkedHashMap<>();
       int index = 0;
-      for (String srcjar : srcjars) {
-        Path extracted = Files.createDirectory(work.resolve("srcjar" + index));
+      for (final String srcjar : srcjars) {
+        final Path extracted = Files.createDirectory(work.resolve("srcjar" + index));
         index++;
         inputs.addAll(Diagnostics.extract(srcjar, extracted, names, ".scala", ".java"));
       }
-      List<String> args = new ArrayList<>(options);
+      final List<String> args = new ArrayList<>(options);
       args.addAll(List.of("-d", classes.toString()));
       args.addAll(List.of("-classpath", String.join(File.pathSeparator, classpath)));
-      for (String plugin : plugins) {
+      for (final String plugin : plugins) {
         args.add("-Xplugin:" + plugin);
       }
       if (!analyzer.isEmpty()) {
@@ -140,15 +144,15 @@ public final class ScalacCheck {
       } else if (!direct.isEmpty()) {
         throw new IOException("request has direct= lines but no analyzer= jars");
       }
-      for (String wart : warts) {
-        args.add(WARTREMOVER_OPTION + "org.wartremover.warts." + wart);
+      for (final String wart : warts) {
+        args.add(WART_OPTION + "org.wartremover.warts." + wart);
       }
       if (!warts.isEmpty()) {
         // A name that does not load as a wart must fail the check, not drop out silently.
         args.add("-P:wartremover:on-wart-load-error:failure");
       }
-      List<Entry> entries = new ArrayList<>();
-      int exit = runOnBigStack(compiler, args, inputs, entries, names);
+      final List<Entry> entries = new ArrayList<>();
+      final int exit = runOnBigStack(compiler, args, inputs, entries, names);
       Diagnostics.sort(entries);
       return Diagnostics.render("scalac", exit, entries);
     } finally {
@@ -157,10 +161,10 @@ public final class ScalacCheck {
   }
 
   /** The wart names in a config file: one per line. */
-  static List<String> wartNames(Path file) throws IOException {
-    List<String> names = new ArrayList<>();
-    for (String line : Files.readAllLines(file)) {
-      String name = line.strip();
+  /* default */ static List<String> wartNames(final Path file) throws IOException {
+    final List<String> names = new ArrayList<>();
+    for (final String line : Files.readAllLines(file)) {
+      final String name = line.strip();
       if (!name.isEmpty()) {
         names.add(name);
       }
@@ -174,11 +178,11 @@ public final class ScalacCheck {
    * <p>Each value is a jar and a label split by the last tab; labels never hold a tab. Both are
    * already escaped for the plugin's {@code ;} lists, and the two lists stay aligned by index.
    */
-  static List<String> directOptions(List<String> direct) throws IOException {
-    List<String> jars = new ArrayList<>();
-    List<String> targets = new ArrayList<>();
-    for (String value : direct) {
-      int tab = value.lastIndexOf('\t');
+  /* default */ static List<String> directOptions(final List<String> direct) throws IOException {
+    final List<String> jars = new ArrayList<>();
+    final List<String> targets = new ArrayList<>();
+    for (final String value : direct) {
+      final int tab = value.lastIndexOf('\t');
       if (tab < 0) {
         throw new IOException("malformed direct= value: " + value);
       }
@@ -192,14 +196,14 @@ public final class ScalacCheck {
 
   /** scalac recurses deeply, so it runs on a thread with a large stack. */
   private static int runOnBigStack(
-      List<String> compilerJars,
-      List<String> args,
-      List<String> inputs,
-      List<Entry> entries,
-      Map<String, String> names)
+      final List<String> compilerJars,
+      final List<String> args,
+      final List<String> inputs,
+      final List<Entry> entries,
+      final Map<String, String> names)
       throws IOException {
-    Object[] outcome = new Object[2];
-    Thread thread =
+    final Object[] outcome = new Object[2];
+    final Thread thread =
         new Thread(
             null,
             () -> {
@@ -228,46 +232,46 @@ public final class ScalacCheck {
   }
 
   private static int run(
-      List<String> compilerJars,
-      List<String> args,
-      List<String> inputs,
-      List<Entry> entries,
-      Map<String, String> names)
+      final List<String> compilerJars,
+      final List<String> args,
+      final List<String> inputs,
+      final List<Entry> entries,
+      final Map<String, String> names)
       throws IOException {
-    Thread thread = Thread.currentThread();
-    ClassLoader previous = thread.getContextClassLoader();
-    ClassLoader loader = CompilerLoader.get(compilerJars);
+    final Thread thread = Thread.currentThread();
+    final ClassLoader previous = thread.getContextClassLoader();
+    final ClassLoader loader = CompilerLoader.get(compilerJars);
     try {
       thread.setContextClassLoader(loader);
       if (Scala3Frontend.present(loader)) {
         Scala3Frontend.compile(loader, args, inputs, entries, names);
         return settle(entries);
       }
-      Class<?> settingsClass = loader.loadClass("scala.tools.nsc.Settings");
-      Class<?> reporterClass = loader.loadClass("scala.tools.nsc.reporters.Reporter");
-      Class<?> storeClass = loader.loadClass("scala.tools.nsc.reporters.StoreReporter");
-      Class<?> globalClass = loader.loadClass("scala.tools.nsc.Global");
-      Class<?> runClass = loader.loadClass("scala.tools.nsc.Global$Run");
-      Class<?> onceClass = loader.loadClass("scala.collection.IterableOnce");
-      Class<?> listClass = loader.loadClass("scala.collection.immutable.List$");
-      Class<?> converters = loader.loadClass("scala.jdk.javaapi.CollectionConverters");
-      Object listModule = listClass.getField("MODULE$").get(null);
-      Method from = listClass.getMethod("from", onceClass);
-      Method asScala = converters.getMethod("asScala", Iterable.class);
+      final Class<?> settingsClass = loader.loadClass("scala.tools.nsc.Settings");
+      final Class<?> reporterClass = loader.loadClass("scala.tools.nsc.reporters.Reporter");
+      final Class<?> storeClass = loader.loadClass("scala.tools.nsc.reporters.StoreReporter");
+      final Class<?> globalClass = loader.loadClass("scala.tools.nsc.Global");
+      final Class<?> runClass = loader.loadClass("scala.tools.nsc.Global$Run");
+      final Class<?> onceClass = loader.loadClass("scala.collection.IterableOnce");
+      final Class<?> listClass = loader.loadClass("scala.collection.immutable.List$");
+      final Class<?> converters = loader.loadClass("scala.jdk.javaapi.CollectionConverters");
+      final Object listModule = listClass.getField("MODULE$").get(null);
+      final Method from = listClass.getMethod("from", onceClass);
+      final Method asScala = converters.getMethod("asScala", Iterable.class);
 
-      Object settings = settingsClass.getConstructor().newInstance();
-      Object parsed =
+      final Object settings = settingsClass.getConstructor().newInstance();
+      final Object parsed =
           settingsClass
               .getMethod("processArguments", from.getReturnType(), boolean.class)
               .invoke(settings, from.invoke(listModule, asScala.invoke(null, args)), true);
-      Object ok = parsed.getClass().getMethod("_1").invoke(parsed);
-      if (!Boolean.TRUE.equals(ok)) {
+      final Object result = parsed.getClass().getMethod("_1").invoke(parsed);
+      if (!Boolean.TRUE.equals(result)) {
         throw new IOException("scalac rejected its options: " + args);
       }
-      Object reporter = storeClass.getConstructor(settingsClass).newInstance(settings);
-      Object global =
+      final Object reporter = storeClass.getConstructor(settingsClass).newInstance(settings);
+      final Object global =
           globalClass.getConstructor(settingsClass, reporterClass).newInstance(settings, reporter);
-      Object compileRun = runClass.getConstructor(globalClass).newInstance(global);
+      final Object compileRun = runClass.getConstructor(globalClass).newInstance(global);
       runClass
           .getMethod("compile", from.getReturnType())
           .invoke(compileRun, from.invoke(listModule, asScala.invoke(null, inputs)));
@@ -288,40 +292,42 @@ public final class ScalacCheck {
    * position, so when they are the only warnings, the warnings-as-errors failure they caused is
    * dropped.
    */
-  static int settle(List<Entry> entries) {
+  /* default */ static int settle(final List<Entry> entries) {
     boolean onlyDeps = true;
-    for (Entry entry : entries) {
-      if (entry.severity().equals("warning")
-          && !entry.code().equals(UNUSED_DEP_CODE)
-          && !entry.code().equals(MISSING_DEP_CODE)) {
+    for (final Entry entry : entries) {
+      if (Objects.equals(entry.severity(), "warning")
+          && !Objects.equals(entry.code(), UNUSED_DEP_CODE)
+          && !Objects.equals(entry.code(), MISSING_DEP_CODE)) {
         onlyDeps = false;
       }
     }
     if (onlyDeps) {
-      entries.removeIf(entry -> entry.code().equals(WERROR_CODE));
+      entries.removeIf(entry -> Objects.equals(entry.code(), WERROR_CODE));
     }
-    for (Entry entry : entries) {
-      if (entry.severity().equals("error")) {
+    for (final Entry entry : entries) {
+      if (Objects.equals(entry.severity(), "error")) {
         return 1;
       }
     }
     return 0;
   }
 
-  private static void collect(Object infos, List<Entry> entries, Map<String, String> names)
+  private static void collect(
+      final Object infos, final List<Entry> entries, final Map<String, String> names)
       throws ReflectiveOperationException {
-    Object it = infos.getClass().getMethod("iterator").invoke(infos);
-    Method hasNext = it.getClass().getMethod("hasNext");
-    Method next = it.getClass().getMethod("next");
-    while ((Boolean) hasNext.invoke(it)) {
-      record(next.invoke(it), entries, names);
+    final Object iterator = infos.getClass().getMethod("iterator").invoke(infos);
+    final Method hasNextMethod = iterator.getClass().getMethod("hasNext");
+    final Method next = iterator.getClass().getMethod("next");
+    while ((Boolean) hasNextMethod.invoke(iterator)) {
+      record(next.invoke(iterator), entries, names);
     }
   }
 
-  private static void record(Object info, List<Entry> entries, Map<String, String> names)
+  private static void record(
+      final Object info, final List<Entry> entries, final Map<String, String> names)
       throws ReflectiveOperationException {
-    Class<?> type = info.getClass();
-    String severity;
+    final Class<?> type = info.getClass();
+    final String severity;
     switch (String.valueOf(type.getMethod("severity").invoke(info))) {
       case "ERROR":
         severity = "error";
@@ -335,36 +341,41 @@ public final class ScalacCheck {
       default:
         return;
     }
-    String message = String.valueOf(type.getMethod("msg").invoke(info));
+    final String message = String.valueOf(type.getMethod("msg").invoke(info));
     String file = "";
     long line = 0;
     long column = 0;
-    Object pos = type.getMethod("pos").invoke(info);
+    final Object pos = type.getMethod("pos").invoke(info);
     if ((Boolean) pos.getClass().getMethod("isDefined").invoke(pos)) {
-      Object source = pos.getClass().getMethod("source").invoke(pos);
-      String path = String.valueOf(source.getClass().getMethod("path").invoke(source));
-      int l = ((Number) pos.getClass().getMethod("line").invoke(pos)).intValue();
-      int point = ((Number) pos.getClass().getMethod("point").invoke(pos)).intValue();
+      final Object source = pos.getClass().getMethod("source").invoke(pos);
+      final String path = String.valueOf(source.getClass().getMethod("path").invoke(source));
+      final int lineNumber = ((Number) pos.getClass().getMethod("line").invoke(pos)).intValue();
+      final int point = ((Number) pos.getClass().getMethod("point").invoke(pos)).intValue();
       // Scalac's own column expands tabs; count UTF-16 units from the start of the line instead.
-      int start =
-          ((Number) source.getClass().getMethod("lineToOffset", int.class).invoke(source, l - 1))
+      final int start =
+          ((Number)
+                  source
+                      .getClass()
+                      .getMethod("lineToOffset", int.class)
+                      .invoke(source, lineNumber - 1))
               .intValue();
-      if (l > 0 && point >= start) {
+      if (lineNumber > 0 && point >= start) {
         file = names.getOrDefault(path, relative(path));
-        line = l;
+        line = lineNumber;
         column = point - start + 1;
       }
     }
-    String code = codeOf(severity, file, message);
+    final String code = codeOf(severity, file, message);
     entries.add(new Entry(file, line, column, severity, code, Diagnostics.stable(message, names)));
   }
 
   /** The code of a scalac diagnostic: the analyzer and -Werror messages have their own. */
-  static String codeOf(String severity, String file, String message) {
-    if (severity.equals("error") && file.isEmpty() && message.contains("-Werror")) {
+  /* default */ static String codeOf(
+      final String severity, final String file, final String message) {
+    if (Objects.equals(severity, "error") && file.isEmpty() && message.contains("-Werror")) {
       return WERROR_CODE;
     }
-    boolean target = severity.equals("warning") && message.startsWith("Target '");
+    final boolean target = Objects.equals(severity, "warning") && message.startsWith("Target '");
     if (target && file.isEmpty() && message.contains("is specified as a dependency to")) {
       return UNUSED_DEP_CODE;
     }
@@ -378,8 +389,8 @@ public final class ScalacCheck {
   /**
    * scalac reports the paths it was given; the runner matches the working-directory-relative ones.
    */
-  static String relative(String path) {
-    String cwd = Path.of("").toAbsolutePath().toString() + File.separator;
+  /* default */ static String relative(final String path) {
+    final String cwd = Path.of("").toAbsolutePath().toString() + File.separator;
     return path.startsWith(cwd) ? path.substring(cwd.length()) : path;
   }
 }

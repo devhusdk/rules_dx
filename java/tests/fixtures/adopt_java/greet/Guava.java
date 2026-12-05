@@ -5,9 +5,11 @@ package greet;
 
 import com.google.common.collect.ImmutableList;
 
+/** The Guava fixture. */
 public final class Guava {
   private Guava() {}
 
+  /** The join method. */
   public static String join() {
     return String.join(",", ImmutableList.of("hello", "world"));
   }

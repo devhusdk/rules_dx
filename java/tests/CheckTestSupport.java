@@ -18,9 +18,10 @@ public final class CheckTestSupport {
   private CheckTestSupport() {}
 
   /** Writes a file under {@code dir}, creating its parents. */
-  public static Path write(Path dir, String name, String body) throws IOException {
-    Path path = dir.resolve(name);
-    Path parent = path.getParent();
+  public static Path write(final Path dir, final String name, final String body)
+      throws IOException {
+    final Path path = dir.resolve(name);
+    final Path parent = path.getParent();
     if (parent != null) {
       Files.createDirectories(parent);
     }
@@ -29,14 +30,14 @@ public final class CheckTestSupport {
   }
 
   /** Fails with the log when the condition does not hold. */
-  public static void expect(boolean condition, String what, String log) {
+  public static void expect(final boolean condition, final String what, final String log) {
     if (!condition) {
       throw new AssertionError(what + "; log: " + log);
     }
   }
 
   /** Counts non-overlapping occurrences of {@code what}. */
-  public static int occurrences(String text, String what) {
+  public static int occurrences(final String text, final String what) {
     return text.split(Pattern.quote(what), -1).length - 1;
   }
 
@@ -45,12 +46,13 @@ public final class CheckTestSupport {
    *
    * <p>A jar whose runfiles path matches {@code isLibrary} is also put on the {@code classpath=}.
    */
-  public static List<String> compilerRequest(String[] args, Predicate<String> isLibrary) {
-    String runfiles = System.getenv("TEST_SRCDIR");
-    List<String> request = new ArrayList<>();
-    for (String arg : args) {
-      for (String part : arg.split(" ")) {
-        String path = Path.of(runfiles, part).toString();
+  public static List<String> compilerRequest(
+      final String[] args, final Predicate<String> isLibrary) {
+    final String runfiles = System.getenv("TEST_SRCDIR");
+    final List<String> request = new ArrayList<>();
+    for (final String arg : args) {
+      for (final String part : arg.split(" ")) {
+        final String path = Path.of(runfiles, part).toString();
         request.add("compiler=" + path);
         if (isLibrary.test(part)) {
           request.add("classpath=" + path);
@@ -61,13 +63,13 @@ public final class CheckTestSupport {
   }
 
   /** The {@code STRICT_FLAGS} environment variable as one {@code <prefix>=<flag>} line each. */
-  public static List<String> strictFlags(String prefix) {
-    String flags = System.getenv("STRICT_FLAGS");
+  public static List<String> strictFlags(final String prefix) {
+    final String flags = System.getenv("STRICT_FLAGS");
     if (flags == null || flags.isBlank()) {
       throw new AssertionError("STRICT_FLAGS is not set");
     }
-    List<String> lines = new ArrayList<>();
-    for (String flag : flags.trim().split(" +")) {
+    final List<String> lines = new ArrayList<>();
+    for (final String flag : flags.trim().split(" +")) {
       lines.add(prefix + "=" + flag);
     }
     return lines;
@@ -81,34 +83,34 @@ public final class CheckTestSupport {
    * complain about a flag either.
    */
   public static void strictFlagsCheck(
-      Function<List<String>, String> check,
-      String prefix,
-      Path dir,
-      String extension,
-      String clean,
-      String dirty,
-      String message)
+      final Function<List<String>, String> check,
+      final String prefix,
+      final Path dir,
+      final String extension,
+      final String clean,
+      final String dirty,
+      final String message)
       throws IOException {
-    List<String> flags = strictFlags(prefix);
-    Path ok = write(dir, "strict_clean/Clean." + extension, clean);
-    String okLog = check.apply(with(List.of("source=" + ok), flags));
+    final List<String> flags = strictFlags(prefix);
+    final Path clean = write(dir, "strict_clean/Clean." + extension, clean);
+    final String okLog = check.apply(with(List.of("source=" + clean), flags));
     expect(okLog.contains("\"exit\":0"), "strict flags accept clean code", okLog);
     expect(
         okLog.contains("\"diagnostics\":[]"), "strict flags report nothing on clean code", okLog);
-    Path bad = write(dir, "strict_dirty/Dirty." + extension, dirty);
-    String badLog = check.apply(with(List.of("source=" + bad), flags));
+    final Path bad = write(dir, "strict_dirty/Dirty." + extension, dirty);
+    final String badLog = check.apply(with(List.of("source=" + bad), flags));
     expect(badLog.contains("\"exit\":1"), "strict flags fail dirty code", badLog);
     expect(badLog.contains(message), "dirty code reports " + message, badLog);
-    String lower = badLog.toLowerCase(Locale.ROOT);
-    for (String complaint :
+    final String lower = badLog.toLowerCase(Locale.ROOT);
+    for (final String complaint :
         List.of("bad option", "unknown option", "invalid flag", "unrecognized", "deprecated")) {
       expect(!lower.contains(complaint), "no flag complaint: " + complaint, badLog);
     }
   }
 
   /** The runfiles path an environment variable names. */
-  public static String runfile(String variable) {
-    String path = System.getenv(variable);
+  public static String runfile(final String variable) {
+    final String path = System.getenv(variable);
     if (path == null || path.isBlank()) {
       throw new AssertionError(variable + " is not set");
     }
@@ -119,39 +121,40 @@ public final class CheckTestSupport {
    * Runs the shipped wartremover config over a clean fixture, a bug fixture and a style fixture.
    *
    * <p>The bug and style fixtures must fail. The environment names the plugin jar ({@code
-   * WARTREMOVER_JAR}) and the config file ({@code WARTS_CONFIG}); {@code extras} is the file of this
-   * Scala major.
+   * WARTREMOVER_JAR}) and the config file ({@code WARTS_CONFIG}); {@code extras} is the file of
+   * this Scala major.
    */
   public static void wartremoverCheck(
-      Function<List<String>, String> check,
-      Path dir,
-      String extras,
-      String clean,
-      String bug,
-      String style)
+      final Function<List<String>, String> check,
+      final Path dir,
+      final String extras,
+      final String clean,
+      final String bug,
+      final String style)
       throws IOException {
-    List<String> request =
+    final List<String> request =
         List.of(
             "plugin=" + runfile("WARTREMOVER_JAR"),
             "warts=" + runfile("WARTS_CONFIG"),
             "warts=" + runfile(extras));
-    Path ok = write(dir, "wart/clean/Clean.scala", clean);
-    String log = check.apply(with(List.of("source=" + ok), request));
+    final Path clean = write(dir, "wart/clean/Clean.scala", clean);
+    String log = check.apply(with(List.of("source=" + clean), request));
     expect(log.contains("\"exit\":0"), "warts accept clean code", log);
     expect(log.contains("\"diagnostics\":[]"), "warts are silent on clean code", log);
-    for (String[] row : new String[][] {{"bug", bug, "Null"}, {"style", style, "Var"}}) {
-      Path bad = write(dir, "wart/" + row[0] + "/Dirty.scala", row[1]);
+    for (final String[] row : new String[][] {{"bug", bug, "Null"}, {"style", style, "Var"}}) {
+      final Path bad = write(dir, "wart/" + row[0] + "/Dirty.scala", row[1]);
       log = check.apply(with(List.of("source=" + bad), request));
       expect(log.contains("\"exit\":1"), "warts fail the " + row[0] + " fixture", log);
       expect(log.contains(row[2]), "warts name the " + row[2] + " wart", log);
     }
-    Path bogus = write(dir, "wart_bogus/warts.txt", "NoSuchWart\n");
-    Path bogusOk = write(dir, "wart_bogus/Clean.scala", clean);
+    final Path bogus = write(dir, "wart_bogus/warts.txt", "NoSuchWart\n");
+    final Path bogusOk = write(dir, "wart_bogus/Clean.scala", clean);
     String failure;
     try {
       failure =
           check.apply(
-              List.of("source=" + bogusOk, "plugin=" + runfile("WARTREMOVER_JAR"), "warts=" + bogus));
+              List.of(
+                  "source=" + bogusOk, "plugin=" + runfile("WARTREMOVER_JAR"), "warts=" + bogus));
     } catch (RuntimeException err) {
       failure = "failed: " + err.getMessage();
     }
@@ -162,15 +165,16 @@ public final class CheckTestSupport {
   }
 
   /** Returns {@code request} followed by {@code extra}. */
-  public static List<String> with(List<String> request, List<String> extra) {
-    List<String> all = new ArrayList<>(request);
+  public static List<String> with(final List<String> request, final List<String> extra) {
+    final List<String> all = new ArrayList<>(request);
     all.addAll(extra);
     return all;
   }
 
   /** Writes {@code dir/gen.srcjar} holding one entry. */
-  public static Path writeSrcjar(Path dir, String entry, String body) throws IOException {
-    Path jar = dir.resolve("gen.srcjar");
+  public static Path writeSrcjar(final Path dir, final String entry, final String body)
+      throws IOException {
+    final Path jar = dir.resolve("gen.srcjar");
     try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(jar))) {
       zip.putNextEntry(new ZipEntry(entry));
       zip.write(body.getBytes(StandardCharsets.UTF_8));

@@ -17,11 +17,12 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /** Command line front end for the invoice library. */
 public final class Cli {
   /** Success. */
-  public static final int OK = 0;
+  public static final int SUCCESS = 0;
 
   /** Bad command line. */
   public static final int USAGE = 2;
@@ -32,16 +33,21 @@ public final class Cli {
   /** Unknown invoice id. */
   public static final int NOT_FOUND = 4;
 
+  /** The usage text. */
   private static final String USAGE_TEXT =
       "usage: invoice [--file FILE] list | total | customers | schema | show ID";
 
   private Cli() {}
 
   /** Runs one command and returns its exit code. */
-  public static int run(String[] args, Map<String, String> env, PrintStream out, PrintStream err) {
+  public static int run(
+      final String[] args,
+      final Map<String, String> env,
+      final PrintStream out,
+      final PrintStream err) {
     String file = env.get("INVOICE_FILE");
     int index = 0;
-    if (args.length >= 2 && "--file".equals(args[0])) {
+    if (args.length >= 2 && Objects.equals(args[0], "--file")) {
       file = args[1];
       index = 2;
     }
@@ -49,23 +55,23 @@ public final class Cli {
       err.println(USAGE_TEXT);
       return USAGE;
     }
-    String command = args[index];
-    int rest = args.length - index - 1;
-    if ("schema".equals(command) && rest == 0) {
+    final String command = args[index];
+    final int rest = args.length - index - 1;
+    if (Objects.equals(command, "schema") && rest == 0) {
       out.println("schema " + BuildInfo.SCHEMA);
-      return OK;
+      return SUCCESS;
     }
-    boolean known =
+    final boolean known =
         (rest == 0
-                && ("list".equals(command)
-                    || "total".equals(command)
-                    || "customers".equals(command)))
-            || (rest == 1 && "show".equals(command));
+                && (Objects.equals(command, "list")
+                    || Objects.equals(command, "total")
+                    || Objects.equals(command, "customers")))
+            || (rest == 1 && Objects.equals(command, "show"));
     if (!known) {
       err.println(USAGE_TEXT);
       return USAGE;
     }
-    List<Invoice> invoices;
+    final List<Invoice> invoices;
     try {
       invoices = load(file, env.get("BUILD_WORKING_DIRECTORY"));
     } catch (IOException e) {
@@ -77,7 +83,7 @@ public final class Cli {
     }
     switch (command) {
       case "list":
-        for (Invoice invoice : invoices) {
+        for (final Invoice invoice : invoices) {
           out.println(
               invoice.id()
                   + " "
@@ -87,23 +93,27 @@ public final class Cli {
                   + " items "
                   + Totals.money(invoice.total()));
         }
-        return OK;
+        return SUCCESS;
       case "total":
         out.println("total " + Totals.money(Totals.all(invoices)));
-        return OK;
+        return SUCCESS;
       case "customers":
         Totals.byCustomer(invoices)
             .forEach((customer, cents) -> out.println(customer + " " + Totals.money(cents)));
-        return OK;
+        return SUCCESS;
       default:
         return show(invoices, args[index + 1], out, err);
     }
   }
 
-  private static int show(List<Invoice> invoices, String id, PrintStream out, PrintStream err) {
-    for (Invoice invoice : invoices) {
-      if (invoice.id().equals(id)) {
-        for (LineItem item : invoice.items()) {
+  private static int show(
+      final List<Invoice> invoices,
+      final String invoiceId,
+      final PrintStream out,
+      final PrintStream err) {
+    for (final Invoice invoice : invoices) {
+      if (invoice.id().equals(invoiceId)) {
+        for (final LineItem item : invoice.items()) {
           out.println(
               item.sku()
                   + " "
@@ -114,14 +124,14 @@ public final class Cli {
                   + Totals.money(item.total()));
         }
         out.println("total " + Totals.money(invoice.total()));
-        return OK;
+        return SUCCESS;
       }
     }
-    err.println("invoice: no invoice " + id);
+    err.println("invoice: no invoice " + invoiceId);
     return NOT_FOUND;
   }
 
-  private static List<Invoice> load(String file, String workingDir)
+  private static List<Invoice> load(final String file, final String workingDir)
       throws IOException, InvoiceException {
     if (file == null) {
       return InvoiceReader.bundled();
@@ -130,8 +140,8 @@ public final class Cli {
     if (!path.isAbsolute() && workingDir != null) {
       path = Paths.get(workingDir).resolve(path);
     }
-    try (InputStream in = Files.newInputStream(path);
-        Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+    try (InputStream input = Files.newInputStream(path);
+        Reader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
       return InvoiceReader.read(reader);
     }
   }

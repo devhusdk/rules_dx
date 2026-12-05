@@ -7,38 +7,44 @@ import java.util.List;
 
 /** An invoice with its lines. */
 public final class Invoice {
-  private final String id;
-  private final String customer;
-  private final List<LineItem> items;
+  /** The id. */
+  private final String invoiceId;
+
+  /** The customer. */
+  private final String customerName;
+
+  /** The items. */
+  private final List<LineItem> lineItems;
 
   /** Creates an invoice and rejects blank ids and customers. */
-  public Invoice(String id, String customer, List<LineItem> items) {
-    checkArgument(!id.trim().isEmpty(), "id is blank");
-    checkArgument(!customer.trim().isEmpty(), "customer is blank");
-    this.id = id;
-    this.customer = customer;
-    this.items = ImmutableList.copyOf(items);
+  public Invoice(
+      final String invoiceId, final String customerName, final List<LineItem> lineItems) {
+    checkArgument(!invoiceId.isBlank(), "id is blank");
+    checkArgument(!customerName.isBlank(), "customer is blank");
+    this.invoiceId = invoiceId;
+    this.customerName = customerName;
+    this.lineItems = ImmutableList.copyOf(lineItems);
   }
 
   /** Returns the invoice id. */
   public String id() {
-    return id;
+    return invoiceId;
   }
 
   /** Returns the customer name. */
   public String customer() {
-    return customer;
+    return customerName;
   }
 
   /** Returns the lines. */
   public List<LineItem> items() {
-    return items;
+    return lineItems;
   }
 
   /** Returns the sum of all lines in cents. */
   public long total() {
     long sum = 0;
-    for (LineItem item : items) {
+    for (final LineItem item : lineItems) {
       sum += item.total();
     }
     return sum;

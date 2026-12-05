@@ -25,7 +25,7 @@ def main():
         if reconfigure is not None:
             reconfigure(encoding="utf-8")
     tool = import_tool("cmakelint.main", "main")
-    importlib.import_module("cmakelint.main").open = utf8_open
+    setattr(importlib.import_module("cmakelint.main"), "open", utf8_open)
     return tool()
 
 

@@ -106,6 +106,10 @@ filegroup(
 
 real_source_target(
     name = "corpus_markdown",
+    markdown_siblings = [
+        "//android/tests/fixtures/adopt_android:README.md",
+        "//docs:link_pages",
+    ],
     markdown_srcs = ["README.md"],
     tags = ["corpus"],
     visibility = ["//:__subpackages__"],

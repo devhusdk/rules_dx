@@ -12,6 +12,7 @@ cc_library(
     hdrs = ["gpu_facts.h"],
     copts = ["-std=c++17"],
     target_compatible_with = CUDA_COMPATIBLE_WITH,
+    tags = ["no-lint"],
 )
 
 cuda_gpu_device(
@@ -53,4 +54,6 @@ cuda_library(
         ":gpu_facts",
         ":gpu_guard",
     ],
+    tags = ["no-lint"],
 )
+

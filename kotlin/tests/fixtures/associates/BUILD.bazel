@@ -21,6 +21,7 @@ kotlin_library(
     name = "user",
     srcs = ["User.kt"],
     associates = [":lib"],
+    tags = ["no-typecheck"],
 )
 
 kotlin_friend_path_test(

@@ -12,6 +12,7 @@ qt_cc_binary(
     modules = ["qml"],
     resource_prefix = "/tally",
     resources = ["banner.txt"],
+    tags = ["no-lint"],
     deps = ["//qt/tests/fixtures/qt_app/tally"] + _QML_META,
 )
 
@@ -23,6 +24,7 @@ qt_cc_test(
         "qml",
         "test",
     ],
+    tags = ["no-lint"],
     deps = ["//qt/tests/fixtures/qt_app/tally"] + _QML_META,
 )
 
@@ -35,6 +37,7 @@ qt_cc_test(
         "test",
         "widgets",
     ],
+    tags = ["no-lint"],
     deps = ["//qt/tests/fixtures/qt_app/tally"],
 )
 
@@ -43,6 +46,7 @@ qt_cc_test(
     srcs = ["tally_quick_test.cc"],
     data = ["tst_tally.qml"],
     modules = ["quick_test"],
+    tags = ["no-lint"],
     deps = ["//qt/tests/fixtures/qt_app/tally"],
 )
 

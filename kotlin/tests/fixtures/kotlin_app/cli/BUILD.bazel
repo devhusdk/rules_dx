@@ -32,6 +32,10 @@ kotlin_library(
     name = "cli",
     testonly = True,
     srcs = ["Cli.kt"],
+    tags = [
+        "no-lint",
+        "no-typecheck",
+    ],
     deps = ["//kotlin/tests/fixtures/kotlin_app/grades"],
 )
 

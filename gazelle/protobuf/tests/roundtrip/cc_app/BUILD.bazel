@@ -7,4 +7,6 @@ cc_library(
     testonly = True,
     srcs = ["app.cc"],
     deps = ["//gazelle/protobuf/tests/roundtrip/api:api_cc_proto"],
+    tags = ["no-lint"],
 )
+

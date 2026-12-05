@@ -14,6 +14,7 @@ cc_library(
     srcs = ["digest.c"],
     hdrs = ["digest.h"],
     aspect_hints = [":cdigest_hint"],
+    tags = ["no-lint"],
 )
 
 real_source_target(

@@ -12,6 +12,7 @@ cc_library(
     name = "add",
     srcs = ["add.c"],
     target_compatible_with = D_COMPATIBLE_WITH,
+    tags = ["no-lint"],
 )
 
 d_binary(
@@ -19,6 +20,7 @@ d_binary(
     srcs = ["main.d"],
     target_compatible_with = D_COMPATIBLE_WITH,
     deps = [":add"],
+    tags = ["no-lint"],
 )
 
 dx_hello_output_test(

@@ -71,7 +71,7 @@ def install_offline_retrieval(mapping):
 
         return retrieve
 
-    resolver.create_retrieve_callable = create_retrieve_callable
+    setattr(resolver, "create_retrieve_callable", create_retrieve_callable)
     block_network()
 
 

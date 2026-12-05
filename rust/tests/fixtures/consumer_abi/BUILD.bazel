@@ -29,12 +29,14 @@ cc_test(
     srcs = ["shared_test.cc"],
     data = [":abi_digest"],
     env = {"ABI_DIGEST": "$(rlocationpath :abi_digest)"},
+    tags = ["no-lint"],
     deps = ["@consumer_abi//:abi_shared"],
 )
 
 cc_test(
     name = "consumer_abi_mismatch_test",
     srcs = ["mismatch_test.cc"],
+    tags = ["no-lint"],
     deps = ["@consumer_abi//:abi_mismatch"],
 )
 

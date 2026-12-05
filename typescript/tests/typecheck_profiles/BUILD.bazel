@@ -47,7 +47,10 @@ typescript_config(
         tsconfig = ":%s_config" % profile,
     )
     for profile, tags in [
-        ("standard", []),
+        (
+            "standard",
+            ["manual"],
+        ),
         (
             "strict",
             ["manual"],

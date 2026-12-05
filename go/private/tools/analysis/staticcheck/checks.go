@@ -33,7 +33,10 @@ func reporting(base *lint.Analyzer) *lint.Analyzer {
 		if err != nil {
 			return nil, err
 		}
-		found := result.(unused.Result)
+		found, ok := result.(unused.Result)
+		if !ok {
+			return nil, fmt.Errorf("unused analyzer returned %T", result)
+		}
 		used := map[token.Position]bool{}
 		for _, object := range found.Used {
 			used[object.Position] = true

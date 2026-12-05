@@ -12,6 +12,7 @@ d_bench(
     name = "parse_bench",
     srcs = ["parse_bench.d"],
     target_compatible_with = D_COMPATIBLE_WITH,
+    tags = ["no-lint"],
 )
 
 sh_test(

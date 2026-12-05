@@ -1188,6 +1188,7 @@ real_source_target(
         "dx.toml",
         "deny.toml",
         "typos.toml",
+        "lychee.toml",
     ],
 )
 
@@ -1218,7 +1219,10 @@ test_suite(
 
 # dx:begin exports
 exports_files(
-    ["typos.toml"],
+    [
+        "lychee.toml",
+        "typos.toml",
+    ],
     visibility = ["//.dx:__pkg__"],
 )
 # dx:end exports

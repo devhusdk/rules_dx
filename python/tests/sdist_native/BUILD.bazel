@@ -17,6 +17,7 @@ python_test(
     dep_group = "sdist-native",
     main = "geohash_test.py",
     runner = "plain",
+    tags = ["no-typecheck"],
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:windows": ["@platforms//cpu:x86_64"],

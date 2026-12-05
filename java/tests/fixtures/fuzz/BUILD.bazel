@@ -11,6 +11,7 @@ package(
 java_fuzz_test(
     name = "parse_fuzz",
     srcs = ["ParseFuzz.java"],
+    tags = ["no-lint"],
     target_class = "tests.fixtures.fuzz.ParseFuzz",
 )
 
@@ -39,6 +40,7 @@ java_fuzz_test(
     name = "args_fuzz",
     srcs = ["ParseFuzz.java"],
     args = ["-max_total_time=1"],
+    tags = ["no-lint"],
     target_class = "tests.fixtures.fuzz.ParseFuzz",
 )
 

@@ -38,9 +38,9 @@ public final class Worker {
   }
 
   public static void main(String name, String[] args, Check check) {
-    if (args.length == 1 && args[0].equals("--persistent_worker")) {
+    if (args.length == 1 && "--persistent_worker".equals(args[0])) {
       // stdout carries the protocol; anything a compiler prints there would corrupt it.
-      PrintStream protocol = System.out;
+      PrintStream protocol = System.out; // NOPMD CloseResource - stdout stays open for the protocol
       try {
         serve(name, System.in, protocol, check);
       } catch (IOException | RuntimeException err) {
@@ -64,8 +64,8 @@ public final class Worker {
   public static void serve(String name, InputStream in, OutputStream out, Check check)
       throws IOException {
     Reader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
-    PrintStream stdout = System.out;
-    PrintStream stderr = System.err;
+    PrintStream stdout = System.out; // NOPMD CloseResource - restored, never closed
+    PrintStream stderr = System.err; // NOPMD CloseResource - restored, never closed
     while (true) {
       Object message = Json.read(reader);
       if (message == null) {

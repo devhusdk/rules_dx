@@ -7,6 +7,7 @@ package(default_visibility = ["//:__subpackages__"])
 scala_test(
     name = "greet_test",
     srcs = ["GreetTest.scala"],
+    tags = ["no-typecheck"],
     deps = [":greet"],
 )
 

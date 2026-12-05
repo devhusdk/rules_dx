@@ -1,3 +1,4 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//qt/private:corpus.bzl", "qt_corpus")
 load("//qt/private:platform.bzl", "QT_MSVC_PLATFORM_FLAGS")
 load("//qt/private/toolchain:repos.bzl", "qualified_cells")
@@ -95,8 +96,11 @@ qt_corpus(
     tags = ["corpus"],
 )
 
-qt_corpus(
+real_source_target(
     name = "corpus_markdown",
+    markdown_siblings = [
+        "//docs:link_pages",
+    ],
     markdown_srcs = ["README.md"],
     tags = ["corpus"],
 )

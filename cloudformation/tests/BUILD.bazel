@@ -5,6 +5,7 @@ load(":defs_tests.bzl", "owns_cloudformation_class_test")
 cloudformation_library(
     name = "app",
     srcs = ["fixtures/template/template.yaml"],
+    tags = ["no-lint"],
 )
 
 owns_cloudformation_class_test(
@@ -26,5 +27,6 @@ real_source_target(
 cloudformation_library(
     name = "dirty",
     srcs = ["fixtures/template/dirty.yaml"],
+    tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
 )

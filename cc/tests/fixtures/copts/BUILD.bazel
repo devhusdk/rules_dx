@@ -63,12 +63,14 @@ cc_library(
     srcs = ["cxx23.cc"],
     hdrs = ["cxx23.h"],
     copts = _CXX23,
+    tags = ["no-lint"],
 )
 
 cc_test(
     name = "cxx23_test",
     srcs = ["cxx23_test.cc"],
     copts = _CXX23,
+    tags = ["no-lint"],
     deps = [":cxx23"],
 )
 

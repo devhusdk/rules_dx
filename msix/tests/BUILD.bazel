@@ -19,6 +19,7 @@ _WINDOWS = ["@platforms//os:windows"]
 cc_binary(
     name = "fake_makeappx_bin",
     srcs = ["fake_makeappx.c"],
+    tags = ["no-lint"],
 )
 
 cc_binary(

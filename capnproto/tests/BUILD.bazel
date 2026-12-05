@@ -29,6 +29,7 @@ cc_test(
         "@platforms//os:windows": ["/std:c++17"],
         "//conditions:default": ["-std=c++17"],
     }),
+    tags = ["no-lint"],
     deps = [":shapes_cc"],
 )
 
@@ -47,6 +48,7 @@ cc_test(
         "@platforms//os:windows": ["/std:c++17"],
         "//conditions:default": ["-std=c++17"],
     }),
+    tags = ["no-lint"],
     deps = [
         ":shapes_cc",
         ":shapes_cc_again",

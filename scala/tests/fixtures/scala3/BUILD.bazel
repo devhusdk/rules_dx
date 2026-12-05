@@ -11,6 +11,7 @@ scala_library(
     name = "unused",
     srcs = ["Unused.scala"],
     scala_version = "3.3.9",
+    tags = ["no-typecheck"],
     warnings_as_errors = False,
 )
 

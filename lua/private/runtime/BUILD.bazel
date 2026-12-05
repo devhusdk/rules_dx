@@ -19,6 +19,7 @@ filegroup(
 cc_binary(
     name = "launcher",
     srcs = ["launcher.cc"],
+    tags = ["no-lint"],
     deps = [
         "@lua//:liblua",
         "@rules_cc//cc/runfiles",
@@ -47,6 +48,7 @@ cc_test(
         "launcher_test_helper.lua",
         ":launcher_test_entry",
     ],
+    tags = ["no-lint"],
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],

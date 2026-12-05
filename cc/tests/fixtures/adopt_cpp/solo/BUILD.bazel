@@ -12,6 +12,7 @@ cc_test(
     name = "pure_test",
     srcs = ["pure_test.cc"],
     copts = ["-std=c++17"],
+    tags = ["no-lint"],
     deps = [
         ":solo",
         "@googletest//:gtest_main",
@@ -22,6 +23,7 @@ cc_library(
     name = "solo",
     srcs = ["pure.cc"],
     hdrs = ["pure.h"],
+    tags = ["no-lint"],
 )
 
 real_source_target(

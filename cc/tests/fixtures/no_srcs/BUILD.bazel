@@ -28,6 +28,7 @@ cc_library(
     name = "x_tests",
     srcs = ["x_test.cc"],
     copts = ["-std=c++17"],
+    tags = ["no-lint"],
     deps = ["@googletest//:gtest"],
     alwayslink = True,
 )

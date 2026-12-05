@@ -20,6 +20,7 @@ erlang_nif(
         "c_src/kv_checksum_nif.c",
     ],
     hdrs = ["c_src/fnv1a.h"],
+    tags = ["no-lint"],
 )
 
 erlang_app(

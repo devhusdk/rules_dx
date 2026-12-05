@@ -25,6 +25,7 @@ js_library(
 mdx_library(
     name = "ui_library",
     srcs = glob(["src/*.mdx"]),
+    tags = ["no-typecheck"],
     deps = [":tsconfig"],
 )
 

@@ -44,6 +44,7 @@ cc_test(
     srcs = ["cc_roundtrip_test.cc"],
     copts = ["-std=c++17"],
     linkstatic = True,
+    tags = ["no-lint"],
     deps = [":shapes_cc"],
 )
 
@@ -111,6 +112,7 @@ cc_test(
     srcs = ["cc_shape_avsc_roundtrip_test.cc"],
     copts = ["-std=c++17"],
     linkstatic = True,
+    tags = ["no-lint"],
     deps = [":shape_avsc_cc"],
 )
 

@@ -31,6 +31,7 @@ cc_library(
     name = "greet_api",
     hdrs = ["greet.h"],
     includes = ["."],
+    tags = ["no-lint"],
 )
 
 cc_library(

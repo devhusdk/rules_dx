@@ -73,6 +73,7 @@ flutter_library(
     assets = ["assets/items.json"],
     fonts = [":dx_square"],
     package = ":pubspec-metadata",
+    tags = ["no-lint"],
     visibility = ["//visibility:public"],
     deps = _PUB,
 )
@@ -162,7 +163,10 @@ flutter_test(
     name = "app_test",
     main = "test/app_test.dart",
     package = ":pubspec-metadata",
-    tags = ["block-network"],
+    tags = [
+        "block-network",
+        "no-lint",
+    ],
     deps = [
         ":app",
         "@dx_flutter_app_deps//:flutter",

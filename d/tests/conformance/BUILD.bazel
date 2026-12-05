@@ -40,6 +40,7 @@ d_binary(
     srcs = ["runfiles_main.d"],
     data = ["data.txt"],
     target_compatible_with = D_COMPATIBLE_WITH,
+    tags = ["no-lint"],
 )
 
 d_test(

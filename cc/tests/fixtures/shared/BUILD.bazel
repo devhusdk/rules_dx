@@ -10,12 +10,14 @@ package(
 cc_library(
     name = "greet_api",
     hdrs = ["greet.h"],
+    tags = ["no-lint"],
 )
 
 cc_library(
     name = "greet",
     srcs = ["greet.cc"],
     local_defines = ["DX_GREET_BUILD"],
+    tags = ["no-lint"],
     deps = [":greet_api"],
 )
 

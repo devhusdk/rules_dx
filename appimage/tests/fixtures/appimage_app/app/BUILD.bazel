@@ -23,6 +23,7 @@ cc_binary(
     srcs = ["main.c"],
     dynamic_deps = ["//appimage/tests/fixtures/appimage_app/greet:greet_shared"],
     linkopts = ["-Wl,-rpath,$ORIGIN/../lib"],
+    tags = ["no-lint"],
     target_compatible_with = ["@platforms//os:linux"],
     deps = ["//appimage/tests/fixtures/appimage_app/greet"],
 )

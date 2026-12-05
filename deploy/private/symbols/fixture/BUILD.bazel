@@ -14,6 +14,7 @@ cc_binary(
     ],
     features = ["-strip_debug_symbols"],
     target_compatible_with = ["@platforms//os:linux"],
+    tags = ["no-lint"],
 )
 
 cc_binary(
@@ -32,7 +33,9 @@ cc_binary(
     srcs = ["known.c"],
     linkopts = ["-Wl,--build-id=none"],
     target_compatible_with = ["@platforms//os:linux"],
+    tags = ["no-lint"],
 )
+
 
 split_debug_info(
     name = "known_split",

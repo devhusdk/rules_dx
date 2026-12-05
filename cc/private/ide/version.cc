@@ -1,10 +1,10 @@
-#include <cstdio>
+#include <iostream>
 
 int main() {
 #ifdef __VERSION__
-  std::printf("%s\n", __VERSION__);
+  std::cout << __VERSION__ << '\n';
 #else
-  std::printf("unknown compiler\n");
+  std::cout << "unknown compiler" << '\n';
 #endif
   return 0;
 }

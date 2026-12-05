@@ -11,11 +11,13 @@ exports_files(
 erlang_nif(
     name = "dx_cpp_a_nif",
     srcs = ["//erlang/tests/fixtures/nif_cpp/c_src:dx_cpp_a_nif.cc"],
+    tags = ["no-lint"],
 )
 
 erlang_nif(
     name = "dx_cpp_b_nif",
     srcs = ["//erlang/tests/fixtures/nif_cpp/c_src:dx_cpp_b_nif.cc"],
+    tags = ["no-lint"],
 )
 
 erlang_app(

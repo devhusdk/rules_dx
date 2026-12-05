@@ -11,6 +11,7 @@ package(
 d_library(
     name = "adder",
     srcs = ["adder.d"],
+    tags = ["no-lint"],
     target_compatible_with = D_COMPATIBLE_WITH,
 )
 

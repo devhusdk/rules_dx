@@ -14,6 +14,7 @@ cc_test(
         "$(rootpath :marker.txt)",
     ],
     data = [":marker.txt"],
+    tags = ["no-lint"],
 )
 
 exports_files([

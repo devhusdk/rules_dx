@@ -23,6 +23,7 @@ d_library(
     name = "clean",
     srcs = ["clean.d"],
     target_compatible_with = D_COMPATIBLE_WITH,
+    tags = ["manual"],
 )
 
 d_library(

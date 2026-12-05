@@ -57,6 +57,7 @@ cc_binary(
     name = "hello_cxx",
     srcs = ["//cc/tests/fixtures/hello_main:hello_cxx.cc"],
     linkstatic = False,
+    tags = ["no-lint"],
 )
 
 cc_toolchain_binary(

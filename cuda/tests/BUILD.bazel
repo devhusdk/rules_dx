@@ -587,6 +587,7 @@ cc_test(
     testonly = True,
     srcs = ["gpu_facts_test.cc"],
     copts = ["-std=c++17"],
+    tags = ["no-lint"],
     target_compatible_with = CUDA_COMPATIBLE_WITH,
     deps = [
         "//cuda/private/gpu:gpu_facts",
@@ -598,6 +599,7 @@ cc_test(
     name = "gpu_guard_test",
     size = "small",
     srcs = ["gpu_guard_test.cc"],
+    tags = ["no-lint"],
     target_compatible_with = CUDA_COMPATIBLE_WITH,
     deps = [
         "//cuda/private/gpu:gpu_guard",

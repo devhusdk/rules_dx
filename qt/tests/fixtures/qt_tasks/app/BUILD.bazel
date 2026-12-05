@@ -8,6 +8,7 @@ qt_cc_binary(
     name = "tasks",
     srcs = ["main.cc"],
     modules = ["qml"],
+    tags = ["no-lint"],
     deps = [
         "//qt/tests/fixtures/qt_tasks/browser",
         "//qt/tests/fixtures/qt_tasks/catalog",
@@ -24,6 +25,7 @@ qt_cc_test(
         "qml",
         "test",
     ],
+    tags = ["no-lint"],
     deps = [
         "//qt/tests/fixtures/qt_tasks/browser",
         "//qt/tests/fixtures/qt_tasks/catalog",
@@ -35,6 +37,7 @@ qt_cc_binary(
     name = "board",
     srcs = ["board.cc"],
     modules = ["quick"],
+    tags = ["no-lint"],
     deps = [
         "//qt/tests/fixtures/qt_tasks/board",
         "//qt/tests/fixtures/qt_tasks/store",

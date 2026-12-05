@@ -12,6 +12,7 @@ cuda_library(
     ],
     # The license-gated pinned component, never @cuda//:cublas.
     deps = ["//cuda:cublas"],
+    tags = ["no-lint"],
 )
 
 cuda_binary(
@@ -22,4 +23,6 @@ cuda_binary(
         "sm_120",
     ],
     deps = [":cublas"],
+    tags = ["no-lint"],
 )
+

@@ -1,0 +1,8 @@
+# dx: override of base 1272e90f798d21e4240db28dc9d672292f61b046
+# Fail sooner on slow or redirecting links.
+timeout = 10
+max_retries = 1
+max_redirects = 5
+
+# MDX JSX expressions such as <img src={logo} /> are not links.
+exclude = ['%7B[^/]*%7D$']

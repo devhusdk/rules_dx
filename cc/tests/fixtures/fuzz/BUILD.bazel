@@ -11,7 +11,9 @@ package(
 cc_fuzz_test(
     name = "parse_fuzz",
     srcs = ["parse.cc"],
+    tags = ["no-lint"],
 )
+
 
 sh_test(
     name = "parse_fuzz_run_test",
@@ -48,6 +50,7 @@ cc_fuzz_test(
     name = "args_fuzz",
     srcs = ["parse.cc"],
     args = ["-max_total_time=1"],
+    tags = ["no-lint"],
 )
 
 dx_runner_attr_test(

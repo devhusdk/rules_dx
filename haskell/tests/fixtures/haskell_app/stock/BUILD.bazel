@@ -27,6 +27,7 @@ cc_library(
     name = "checksum",
     srcs = ["cbits/checksum.c"],
     hdrs = ["cbits/checksum.h"],
+    tags = ["no-lint"],
 )
 
 haskell_library(

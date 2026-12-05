@@ -54,17 +54,17 @@ class AnsibleLintMainTest(unittest.TestCase):
             self.assertFalse(hasattr(termios, "__all__"))
             sys.modules.pop("tty", None)
             tty = importlib.import_module("tty")
-            self.assertIs(tty.error, termios.error)
+            self.assertIs(getattr(tty, "error"), termios.error)
             with self.assertRaises(KeyError):
                 sys.modules["pwd"].getpwuid(0)
             with self.assertRaises(KeyError):
                 sys.modules["grp"].getgrgid(0)
-            libc = ctypes.cdll.LoadLibrary(None)
+            libc = ctypes.CDLL(None)
             self.assertEqual(libc.wcswidth("ab\u754c", 10), 4)
             self.assertEqual(libc.wcswidth("a\x1b", 10), -1)
             self.assertEqual(libc.wcwidth("\u0301"), 0)
             with self.assertRaises(AttributeError):
-                libc.crypt_r
+                _ = libc.crypt_r
             self.assertEqual(os.getuid(), ansible_windows.POSIX_ID)
             self.assertEqual(multiprocessing.get_context("fork"), "spawn")
             self.assertEqual(os.environ["USERNAME"], "dx")

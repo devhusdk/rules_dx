@@ -13,6 +13,7 @@ def load_helper():
     spec = importlib.util.spec_from_file_location(
         "build_helper", os.path.abspath(os.environ["BUILD_HELPER"])
     )
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -78,9 +79,13 @@ def check_clang_cl(helper) -> None:
             assert env["PYTHONPATH"] == site_dir + os.pathsep + "venv", env[
                 "PYTHONPATH"
             ]
-            site = {}
-            with open(os.path.join(site_dir, "sitecustomize.py")) as f:
-                exec(compile(f.read(), "sitecustomize.py", "exec"), site)
+            site_spec = importlib.util.spec_from_file_location(
+                "sitecustomize", os.path.join(site_dir, "sitecustomize.py")
+            )
+            assert site_spec is not None and site_spec.loader is not None
+            site_module = importlib.util.module_from_spec(site_spec)
+            site_spec.loader.exec_module(site_module)
+            site = vars(site_module)
             sys.meta_path[:] = [
                 finder
                 for finder in sys.meta_path

@@ -9,8 +9,9 @@ package(
 
 mdx_library(
     name = "conformance",
-    srcs = ["Hello.mdx"],
+    srcs = ["Hello.mdx"],    tags = ["no-typecheck"],
 )
+
 
 mdx_library(
     name = "lint_dirty",

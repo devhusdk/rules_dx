@@ -33,6 +33,7 @@ java_test(
 java_test(
     name = "InferredMainTest",
     srcs = ["InferredMainTest.java"],
+    tags = ["no-lint"],
     use_testrunner = False,
 )
 

@@ -11,12 +11,14 @@ cc_library(
     srcs = ["interop.cc"],
     hdrs = ["interop.h"],
     copts = ["-std=c++17"],
+    tags = ["no-lint"],
 )
 
 cc_test(
     name = "interop_test",
     srcs = ["interop_test.cc"],
     copts = ["-std=c++17"],
+    tags = ["no-lint"],
     deps = [":interop"],
 )
 

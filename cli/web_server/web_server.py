@@ -97,7 +97,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     """Serves staged files with pinned media types and configured headers."""
 
     server_version = "DxWebServe/1"
-    server: "Server"
+    server: "Server"  # ty: ignore[incompatible-mutable-override] narrows the base server type
 
     def log_message(self, format, *args):
         return None

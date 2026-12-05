@@ -647,6 +647,7 @@ real_source_target(
     name = "clean_kubernetes",
     aspect_hints = [":kubernetes_schemas"],
     kubernetes_srcs = [":kubernetes_module"],
+    tags = ["manual"],
 )
 
 quality_family(
@@ -700,6 +701,7 @@ filegroup(
 real_source_target(
     name = "clean_cloudformation",
     cloudformation_srcs = [":cloudformation_module"],
+    tags = ["manual"],
 )
 
 quality_family(

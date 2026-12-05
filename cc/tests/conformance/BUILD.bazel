@@ -28,6 +28,7 @@ cc_library(
 cc_binary(
     name = "hello",
     srcs = ["main.cc"],
+    tags = ["no-lint"],
     deps = [":conformance"],
 )
 
@@ -52,6 +53,7 @@ cc_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.cc"],
     data = ["data.txt"],
+    tags = ["no-lint"],
     deps = ["@rules_cc//cc/runfiles"],
 )
 

@@ -27,6 +27,7 @@ cuda_binary(
     gpu_archs = _ARCHS,
     rdc = True,
     deps = ["//cuda/tests/fixtures/rdc:axpy"],
+    tags = ["no-lint"],
 )
 
 cuda_test(
@@ -49,7 +50,9 @@ cuda_test(
     gpu_archs = _ARCHS,
     rdc = True,
     deps = ["//cuda/tests/fixtures/rdc:axpy"],
+    tags = ["no-lint"],
 )
+
 
 cuda_binary(
     name = "defines_binary",

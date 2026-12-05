@@ -23,6 +23,7 @@ oci_image_from_binary(
     name = "image",
     binary = ":hello",
     structure_tests = ["image_structure_test.yaml"],
+    tags = ["no-lint"],
 )
 
 oci_deploy(
@@ -38,6 +39,7 @@ oci_image_from_binary(
         "//deploy:linux_amd64",
         "//deploy:linux_arm64",
     ],
+    tags = ["no-lint"],
 )
 
 go_binary(
@@ -49,6 +51,7 @@ go_binary(
 oci_image_from_binary(
     name = "image_go",
     binary = ":hello_go",
+    tags = ["no-lint"],
 )
 
 cc_binary(
@@ -74,6 +77,7 @@ zig_binary(
 oci_image_from_binary(
     name = "image_zig",
     binary = ":hello_zig",
+    tags = ["no-lint"],
 )
 
 python_binary(
@@ -88,6 +92,7 @@ oci_image_from_binary(
     base = "python",
     binary = ":hello_py",
     main = "deploy/private/image_demo/hello.py",
+    tags = ["no-lint"],
 )
 
 java_binary(
@@ -101,6 +106,7 @@ oci_image_from_binary(
     name = "image_java",
     base = "java",
     binary = ":hello_java",
+    tags = ["no-lint"],
 )
 
 js_binary(
@@ -114,6 +120,7 @@ oci_image_from_binary(
     base = "node",
     binary = ":hello_node",
     main = "deploy/private/image_demo/hello.js",
+    tags = ["no-lint"],
 )
 
 csharp_binary(

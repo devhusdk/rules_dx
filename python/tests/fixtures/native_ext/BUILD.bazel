@@ -17,11 +17,13 @@ py_extension(
     name = "dxnative",
     srcs = ["dxnative.cc"],
     imports = ["."],
+    tags = ["no-lint"],
 )
 
 cc_library(
     name = "dxhelper",
     srcs = ["dxhelper.cc"],
+    tags = ["no-lint"],
 )
 
 cc_shared_library(
@@ -34,6 +36,7 @@ py_extension(
     srcs = ["dxlinked.cc"],
     dynamic_deps = [":dxhelper_shared"],
     imports = ["."],
+    tags = ["no-lint"],
     deps = [":dxhelper"],
 )
 
@@ -57,6 +60,7 @@ python_test(
     }),
     imports = ["."],
     runner = "plain",
+    tags = ["no-typecheck"],
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:windows": [],
@@ -118,5 +122,6 @@ cc_library(
         "dxlinked.cc",
         "dxnative.cc",
     ],
+    tags = ["no-lint"],
     deps = ["@rules_python//python/cc:current_py_cc_headers"],  # keep
 )

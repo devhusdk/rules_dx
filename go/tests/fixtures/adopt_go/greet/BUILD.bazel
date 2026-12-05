@@ -23,6 +23,7 @@ go_test(
         "helper_test.go",
     ],
     embed = [":greet"],
+    tags = ["no-lint"],
 )
 
 real_source_target(

@@ -8,6 +8,7 @@ package(default_visibility = ["//:__subpackages__"])
 java_bench(
     name = "sum_bench",
     srcs = ["Sum.java"],
+    tags = ["no-typecheck"],
 )
 
 real_source_target(
@@ -24,6 +25,7 @@ java_bench(
     size = "large",
     timeout = "long",
     srcs = ["Sum.java"],
+    tags = ["no-typecheck"],
 )
 
 dx_runner_attr_test(
@@ -39,6 +41,7 @@ java_bench(
     name = "env_bench",
     srcs = ["Sum.java"],
     env = {"BENCH_MODE": "fast"},
+    tags = ["no-typecheck"],
 )
 
 dx_runner_attr_test(
@@ -55,6 +58,7 @@ java_bench(
     name = "compile_attr_bench",
     srcs = ["Sum.java"],
     javacopts = ["-parameters"],
+    tags = ["no-typecheck"],
 )
 
 jmh_compile_flag_test(

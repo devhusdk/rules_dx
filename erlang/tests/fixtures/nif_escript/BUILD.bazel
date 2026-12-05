@@ -13,6 +13,7 @@ exports_files(
 erlang_nif(
     name = "probe_nif",
     srcs = ["probe_nif.c"],
+    tags = ["no-lint"],
 )
 
 erlang_app(

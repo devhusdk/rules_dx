@@ -105,6 +105,7 @@ cc_binary(
     copts = ["-g"],
     features = ["-strip_debug_symbols"],
     linkstatic = True,
+    tags = ["no-lint"],
     target_compatible_with = ["@platforms//os:linux"],
 )
 

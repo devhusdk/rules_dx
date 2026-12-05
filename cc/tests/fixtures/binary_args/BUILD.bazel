@@ -12,6 +12,7 @@ cc_binary(
         "$(rootpath :marker.txt)",
     ],
     data = [":marker.txt"],
+    tags = ["no-lint"],
 )
 
 build_test(

@@ -31,6 +31,7 @@ cc_library(
     name = "c_add",
     srcs = ["c_add.c"],
     hdrs = ["c_add.h"],
+    tags = ["no-lint"],
 )
 
 fortran_test(
@@ -47,6 +48,7 @@ fortran_library(
 cc_test(
     name = "dot_test",
     srcs = ["dot_test.c"],
+    tags = ["no-lint"],
     target_compatible_with = FORTRAN_COMPATIBLE_WITH,
     deps = [":dot"],
 )

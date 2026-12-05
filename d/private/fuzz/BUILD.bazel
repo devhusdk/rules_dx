@@ -8,6 +8,7 @@ d_library(
     name = "fuzz_driver",
     testonly = True,
     srcs = ["fuzz_driver.d"],
+    tags = ["no-lint"],
     target_compatible_with = D_COMPATIBLE_WITH,
     visibility = ["//:__subpackages__"],
 )

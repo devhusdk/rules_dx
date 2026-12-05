@@ -128,7 +128,7 @@ def _library_loader(original):
 
 
 class _FixedSourceLoader(importlib.machinery.SourceFileLoader):
-    def source_to_code(self, data, path, *, _optimize=-1):
+    def source_to_code(self, data, path, *, _optimize=-1):  # ty: ignore[incompatible-method-override] loader hook with an extra keyword
         old, new = SOURCE_FIXES[self.name]
         source = importlib.util.decode_source(data)
         if old not in source:

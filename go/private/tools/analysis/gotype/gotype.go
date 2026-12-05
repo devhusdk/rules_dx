@@ -100,7 +100,7 @@ func packageFile(cfg *config, path string) (string, bool) {
 	return file, true
 }
 
-func newResolver(fset *token.FileSet, cfg *config) *resolver {
+func newResolver(fset *token.FileSet, cfg *config) (*resolver, error) {
 	lookup := func(path string) (io.ReadCloser, error) {
 		file, ok := packageFile(cfg, path)
 		if !ok {
@@ -108,8 +108,11 @@ func newResolver(fset *token.FileSet, cfg *config) *resolver {
 		}
 		return os.Open(file)
 	}
-	inner := importer.ForCompiler(fset, "gc", lookup).(types.ImporterFrom)
-	return &resolver{cfg: cfg, inner: inner, override: map[string]*types.Package{}}
+	inner, ok := importer.ForCompiler(fset, "gc", lookup).(types.ImporterFrom)
+	if !ok {
+		return nil, errors.New("gc importer does not support ImportFrom")
+	}
+	return &resolver{cfg: cfg, inner: inner, override: map[string]*types.Package{}}, nil
 }
 
 func matchedFiles(cfg *config) ([]string, error) {
@@ -152,6 +155,20 @@ func syntaxDiagnostics(err error) []diagnostic {
 	return out
 }
 
+func checkPackage(conf *types.Config, path string, fset *token.FileSet, files []*ast.File, collect func(error)) *types.Package {
+	var reported bool
+	inner := *conf
+	inner.Error = func(err error) {
+		reported = true
+		collect(err)
+	}
+	pkg, err := inner.Check(path, fset, files, nil)
+	if err != nil && !reported {
+		collect(err)
+	}
+	return pkg
+}
+
 func check(cfg *config) result {
 	if cfg.GoVersion != "" && !strings.HasPrefix(cfg.GoVersion, "go") {
 		return result{failure: fmt.Sprintf("invalid GoVersion %q", cfg.GoVersion)}
@@ -164,9 +181,9 @@ func check(cfg *config) result {
 	var syntax []diagnostic
 	var internal, external []*ast.File
 	for _, path := range files {
-		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution|parser.AllErrors)
-		if err != nil {
-			syntax = append(syntax, syntaxDiagnostics(err)...)
+		file, parseErr := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution|parser.AllErrors)
+		if parseErr != nil {
+			syntax = append(syntax, syntaxDiagnostics(parseErr)...)
 		}
 		if file == nil {
 			continue
@@ -197,7 +214,10 @@ func check(cfg *config) result {
 		}
 		typed = append(typed, diagnostic{Posn: position(terr.Fset, terr.Pos), Message: terr.Msg})
 	}
-	res := newResolver(fset, cfg)
+	res, err := newResolver(fset, cfg)
+	if err != nil {
+		return result{failure: err.Error()}
+	}
 	conf := types.Config{
 		Error:       collect,
 		FakeImportC: true,
@@ -207,13 +227,13 @@ func check(cfg *config) result {
 	}
 	var pkg *types.Package
 	if len(internal) > 0 || len(external) == 0 {
-		pkg, _ = conf.Check(cfg.ImportPath, fset, internal, nil)
+		pkg = checkPackage(&conf, cfg.ImportPath, fset, internal, collect)
 		if pkg != nil {
 			res.override[cfg.ImportPath] = pkg
 		}
 	}
 	if len(external) > 0 {
-		_, _ = conf.Check(cfg.ImportPath+"_test", fset, external, nil)
+		checkPackage(&conf, cfg.ImportPath+"_test", fset, external, collect)
 	}
 	if len(res.missing) > 0 {
 		return result{failure: res.missing[0]}
@@ -230,7 +250,7 @@ func run(configPath, outPath string) error {
 		return err
 	}
 	var cfg config
-	if err := json.Unmarshal(raw, &cfg); err != nil {
+	if err = json.Unmarshal(raw, &cfg); err != nil {
 		return fmt.Errorf("parse config: %w", err)
 	}
 	if cfg.ImportPath == "" {

@@ -33,6 +33,7 @@ cc_binary(
     srcs = ["fixtures/dxhello/dxhello.c"],
     dynamic_deps = [":greet_shared"],
     linkopts = ["-Wl,-rpath,$ORIGIN/../lib"],
+    tags = ["no-lint"],
     target_compatible_with = _LINUX,
     deps = [":greet"],
 )

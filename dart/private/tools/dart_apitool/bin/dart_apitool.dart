@@ -23,7 +23,7 @@ A set of utilities for Package APIs.
         ..addCommand(ExtractCommand());
   try {
     final argParseResult = runner.argParser.parse(arguments);
-    if (argParseResult['version']) {
+    if (argParseResult['version'] == true) {
       print(await getOwnVersion());
       exit(0);
     }

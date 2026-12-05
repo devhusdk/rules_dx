@@ -26,6 +26,7 @@ python_binary(
     name = "undeclared",
     srcs = ["user.py"],
     main = "user.py",
+    tags = ["no-typecheck"],
 )
 
 declared_dep_test(

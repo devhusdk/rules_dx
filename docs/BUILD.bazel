@@ -16,6 +16,18 @@ exports_files([
 ])
 
 filegroup(
+    name = "link_pages",
+    srcs = glob([
+        "cli/commands/*.md",
+        "languages/*.md",
+    ]) + [
+        "own-cc-toolchain.md",
+        "support-matrix.md",
+    ],
+    visibility = ["//:__subpackages__"],
+)
+
+filegroup(
     name = "command_docs",
     srcs = glob(["cli/commands/*.md"]),
 )

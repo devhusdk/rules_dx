@@ -19,6 +19,7 @@ cc_library(
         "dx_cpp_b_nif.cc",
     ],
     linkstatic = True,
+    tags = ["no-lint"],
     visibility = ["//visibility:public"],
     deps = ["@dx_erlang_toolchains//:erl_nif"],  # keep
 )

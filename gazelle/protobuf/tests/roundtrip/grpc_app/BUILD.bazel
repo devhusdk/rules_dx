@@ -33,4 +33,6 @@ cc_test(
         "@googletest//:gtest_main",
         "@grpc//:grpc++",
     ],
+    tags = ["no-lint"],
 )
+

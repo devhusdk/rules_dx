@@ -19,6 +19,7 @@ cuda_binary(
         "compute_80:compute_80,sm_80",
         "sm_90",
     ],
+    tags = ["no-lint"],
     deps = ["//cuda/tests/fixtures/cuda_app/kernels"],
 )
 

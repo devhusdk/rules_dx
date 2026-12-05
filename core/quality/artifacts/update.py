@@ -158,7 +158,7 @@ def _tar_members(asset, asset_path, workdir, executable, kind="tar.gz", links="e
     members = []
     seen = set()
     exe_member = None
-    with tarfile.open(asset_path, "r:" + TAR_COMPRESSIONS[kind]) as archive_file:
+    with tarfile.open(asset_path, "r:" + TAR_COMPRESSIONS[kind]) as archive_file:  # ty: ignore[no-matching-overload] mode is a validated runtime compression
         infos = archive_file.getmembers()
         for member in infos:
             _check_member_name(asset, member.name)

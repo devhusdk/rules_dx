@@ -46,6 +46,7 @@ qt_cc_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.cc"],
     data = ["data.txt"],
+    tags = ["no-lint"],
     deps = ["@rules_cc//cc/runfiles"],
 )
 

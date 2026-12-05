@@ -29,6 +29,7 @@ cuda_library(
         "compute_80:compute_80,sm_80",
         "sm_90",
     ],
+    tags = ["no-lint"],
 )
 
 filegroup(

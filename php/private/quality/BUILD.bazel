@@ -1,3 +1,4 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
 load(":corpus.bzl", "php_corpus")
 
 package(default_visibility = [
@@ -9,8 +10,11 @@ package(default_visibility = [
 
 exports_files(["corpus.bzl"])
 
-php_corpus(
+real_source_target(
     name = "corpus_markdown",
+    markdown_siblings = [
+        "//docs:link_pages",
+    ],
     markdown_srcs = ["//php:README.md"],
     tags = ["corpus"],
 )

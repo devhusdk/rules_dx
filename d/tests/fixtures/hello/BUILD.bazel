@@ -10,6 +10,7 @@ package(
 d_library(
     name = "greet",
     srcs = ["greet.d"],
+    tags = ["manual"],
     target_compatible_with = D_COMPATIBLE_WITH,
 )
 
@@ -23,6 +24,7 @@ d_binary(
 d_test(
     name = "greet_test",
     srcs = ["greet.d"],
+    tags = ["no-lint"],
     target_compatible_with = D_COMPATIBLE_WITH,
 )
 

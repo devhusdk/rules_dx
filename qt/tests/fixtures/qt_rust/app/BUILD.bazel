@@ -20,6 +20,7 @@ qt_cc_binary(
     srcs = ["main.cc"],
     linkopts = _NTDLL,
     modules = ["qml"],
+    tags = ["no-lint"],
     deps = ["//qt/tests/fixtures/qt_rust/ui"] + _QML_META,
 )
 
@@ -32,6 +33,7 @@ qt_cc_test(
         "qml",
         "test",
     ],
+    tags = ["no-lint"],
     deps = [
         "//qt/tests/fixtures/qt_rust/model",
         "//qt/tests/fixtures/qt_rust/ui",

@@ -333,6 +333,7 @@ qt_cc_binary(
         "test",
         "widgets",
     ],
+    tags = ["no-lint"],
 )
 
 platform_transition_binary(
@@ -581,6 +582,7 @@ qt_cc_test(
     name = "plugin_path_test",
     srcs = ["fixtures/widgets/plugin_path.cc"],
     plugins = ["imageformats"],
+    tags = ["no-lint"],
 )
 
 [

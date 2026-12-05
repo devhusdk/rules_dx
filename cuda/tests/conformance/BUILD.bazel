@@ -39,6 +39,7 @@ cuda_binary(
     name = "hello",
     srcs = ["main.cc"],
     gpu_archs = _ARCHS,
+    tags = ["no-lint"],
     deps = [":greet"],
 )
 
@@ -65,6 +66,7 @@ cuda_binary(
     srcs = ["runfiles_main.cc"],
     data = ["data.txt"],
     gpu_archs = _ARCHS,
+    tags = ["no-lint"],
     deps = ["@rules_cc//cc/runfiles"],
 )
 

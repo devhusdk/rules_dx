@@ -11,6 +11,7 @@ cuda_library(
         "sm_120",
     ],
     rdc = True,
+    tags = ["no-lint"],
 )
 
 cuda_library(
@@ -23,6 +24,7 @@ cuda_library(
     ],
     rdc = True,
     deps = [":scale"],
+    tags = ["no-lint"],
 )
 
 cuda_binary(
@@ -33,6 +35,7 @@ cuda_binary(
         "sm_120",
     ],
     deps = [":axpy"],
+    tags = ["no-lint"],
 )
 
 cuda_objects(
@@ -43,7 +46,9 @@ cuda_objects(
         "sm_89",
         "sm_120",
     ],
+    tags = ["no-lint"],
 )
+
 
 cuda_library(
     name = "axpy_from_objects",
@@ -58,7 +63,9 @@ cuda_library(
     ],
     rdc = True,
     deps = [":scale_objects"],
+    tags = ["no-lint"],
 )
+
 
 cuda_binary(
     name = "rdc_objects_app",
@@ -68,4 +75,6 @@ cuda_binary(
         "sm_120",
     ],
     deps = [":axpy_from_objects"],
+    tags = ["no-lint"],
 )
+

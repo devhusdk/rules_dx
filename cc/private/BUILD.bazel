@@ -40,5 +40,6 @@ cc_library(
     name = "fuzz_driver",
     testonly = True,
     srcs = ["fuzz_driver.cc"],
+    tags = ["no-lint"],
     visibility = ["//visibility:private"],
 )

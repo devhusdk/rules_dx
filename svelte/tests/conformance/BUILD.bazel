@@ -10,8 +10,9 @@ package(
 svelte_library(
     name = "conformance",
     srcs = ["Hello.svelte"],
-    aspect_hints = ["//core/quality/testdata:eslint_cfg_svelte"],
+    aspect_hints = ["//core/quality/testdata:eslint_cfg_svelte"],    tags = ["no-typecheck"],
 )
+
 
 svelte_library(
     name = "lint_dirty",

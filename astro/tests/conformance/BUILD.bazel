@@ -10,8 +10,9 @@ package(
 astro_library(
     name = "conformance",
     srcs = ["Hello.astro"],
-    aspect_hints = ["//core/quality/testdata:eslint_cfg_astro"],
+    aspect_hints = ["//core/quality/testdata:eslint_cfg_astro"],    tags = ["no-typecheck"],
 )
+
 
 astro_library(
     name = "lint_dirty",

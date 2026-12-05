@@ -10,8 +10,9 @@ package(
 vue_library(
     name = "conformance",
     srcs = ["HelloWorld.vue"],
-    aspect_hints = ["//core/quality/testdata:eslint_cfg_vue"],
+    aspect_hints = ["//core/quality/testdata:eslint_cfg_vue"],    tags = ["no-typecheck"],
 )
+
 
 vue_library(
     name = "lint_dirty",

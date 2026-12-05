@@ -31,7 +31,11 @@ func TestCheckListsDirtyFileAndKeepsBytes(t *testing.T) {
 	if strings.TrimSpace(out.String()) != path {
 		t.Fatalf("listed %q", out.String())
 	}
-	if got, _ := os.ReadFile(path); string(got) != dirty {
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != dirty {
 		t.Fatalf("file changed: %q", got)
 	}
 }
@@ -42,7 +46,11 @@ func TestWriteFormatsThenCheckIsClean(t *testing.T) {
 	if code := Main([]string{"-w", path}, &out, &errOut); code != 0 {
 		t.Fatalf("code %d", code)
 	}
-	if got, _ := os.ReadFile(path); string(got) != clean {
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != clean {
 		t.Fatalf("got %q", got)
 	}
 	out.Reset()

@@ -25,6 +25,7 @@ cc_test(
     name = "cc_roundtrip_test",
     srcs = ["cc_roundtrip_test.cc"],
     copts = ["-std=c++17"],
+    tags = ["no-lint"],
     deps = [":shapes_cc"],
 )
 
@@ -41,6 +42,7 @@ cc_test(
     name = "cc_both_variants_test",
     srcs = ["cc_roundtrip_test.cc"],
     copts = ["-std=c++17"],
+    tags = ["no-lint"],
     deps = [
         ":shapes_cc",
         ":shapes_cc_obj",

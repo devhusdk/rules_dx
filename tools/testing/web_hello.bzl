@@ -14,7 +14,7 @@ def dx_web_app_logo(name = "logo"):
         testonly = False,
     )
 
-def dx_web_app(build, library, library_srcs, srcs, tests, size, library_name = "components", client_test = False, **kwargs):
+def dx_web_app(build, library, library_srcs, srcs, tests, size, library_name = "components", library_tags = [], client_test = False, **kwargs):
     """Declares the web app fixture and its tests."""
     dx_web_app_logo()
     if client_test:
@@ -31,6 +31,7 @@ def dx_web_app(build, library, library_srcs, srcs, tests, size, library_name = "
     library(
         name = library_name,
         srcs = library_srcs,
+        tags = library_tags,
     )
     build(
         name = "site",

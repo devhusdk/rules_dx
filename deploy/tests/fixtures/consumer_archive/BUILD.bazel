@@ -17,6 +17,7 @@ cc_library(
     srcs = ["greet.cc"],
     hdrs = ["greet.h"],
     copts = ["-std=c++17"],
+    tags = ["no-lint"],
 )
 
 rust_binary(

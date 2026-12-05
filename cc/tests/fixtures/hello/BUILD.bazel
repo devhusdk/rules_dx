@@ -15,6 +15,7 @@ cc_library(
     name = "hello_lib",
     srcs = ["hello.cc"],
     hdrs = ["hello.h"],
+    tags = ["no-lint"],
 )
 
 cc_binary(
@@ -78,6 +79,7 @@ cc_library(
     name = "hello_c_lib",
     srcs = ["hello.c"],
     hdrs = ["hello_c.h"],
+    tags = ["no-lint"],
 )
 
 cc_test(

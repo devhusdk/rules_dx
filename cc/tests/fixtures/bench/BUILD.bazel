@@ -10,6 +10,7 @@ package(
 cc_bench(
     name = "parse_bench",
     srcs = ["parse.cc"],
+    tags = ["no-lint"],
 )
 
 sh_test(
@@ -34,7 +35,7 @@ cc_bench(
     size = "large",
     timeout = "long",
     args = ["--benchmark_min_time=1x"],
-    tags = ["dx-bench", "extra"],
+    tags = ["dx-bench", "extra", "no-lint"],
 )
 
 dx_runner_attr_test(

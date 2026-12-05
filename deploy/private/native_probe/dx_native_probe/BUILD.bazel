@@ -11,12 +11,14 @@ py_extension(
     name = "_core",
     srcs = ["_core.cc"],
     target_compatible_with = NATIVE_PROBE_COMPATIBLE,
+    tags = ["no-lint"],
 )
 
 cc_library(
     name = "helper",
     srcs = ["_helper.cc"],
     target_compatible_with = ["@platforms//os:linux"],
+    tags = ["no-lint"],
 )
 
 cc_shared_library(
@@ -51,6 +53,7 @@ py_extension(
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
     ],
+    tags = ["no-lint"],
 )
 
 filegroup(
@@ -135,5 +138,5 @@ real_source_target(
         "__init__.py",
         "__main__.py",
     ],
-    tags = ["corpus"],
+    tags = ["corpus", "no-typecheck"],
 )

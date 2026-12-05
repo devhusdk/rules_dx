@@ -12,6 +12,7 @@ kotlin_library(
     name = "user",
     srcs = ["OtherUser.kt"],
     associates = ["@rules_dx//kotlin/tests/fixtures/associates:lib"],
+    tags = ["no-typecheck"],
 )
 
 kotlin_friend_path_test(

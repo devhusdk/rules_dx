@@ -29,6 +29,7 @@ mod tests {
             tests: Vec::new(),
             typecheck: Vec::new(),
             unscoped: false,
+            skipped_packages: Vec::new(),
             whole_repo: false,
             widened: entries
                 .iter()
@@ -79,6 +80,22 @@ mod tests {
         assert!(!summary.contains("//p3:all"), "{summary}");
         let json = plan.json(Command::Build);
         assert_eq!(json["widened"].as_array().map(Vec::len), Some(480));
+    }
+
+    #[test]
+    fn skipped_packages_are_listed_in_json_and_warned_once() {
+        let mut plan = widened_plan(&[]);
+        assert_eq!(plan.skipped_warning(), None);
+        assert!(plan.json(Command::Test).get("skipped_packages").is_none());
+        plan.skipped_packages = vec!["//broken".to_owned(), "//other".to_owned()];
+        assert_eq!(
+            plan.json(Command::Test)["skipped_packages"],
+            json!(["//broken", "//other"])
+        );
+        assert_eq!(
+            plan.skipped_warning().as_deref(),
+            Some("dx: warning: skipped 2 packages that fail to load: //broken, //other")
+        );
     }
 
     #[test]
@@ -1459,6 +1476,7 @@ mod tests {
             tests: Vec::new(),
             typecheck: Vec::new(),
             unscoped: false,
+            skipped_packages: Vec::new(),
             whole_repo: false,
             widened: Vec::new(),
         };
@@ -1628,6 +1646,7 @@ mod tests {
             tests: labels(&["//svc/api:test", "//web:test"]),
             typecheck: labels(&["//svc/api:lib", "//svc:bin", "//web:app"]),
             unscoped: false,
+            skipped_packages: Vec::new(),
             whole_repo: false,
             widened: Vec::new(),
         };
@@ -1766,6 +1785,7 @@ pub(crate) struct AffectedPlan {
     pub tests: Vec<String>,
     pub typecheck: Vec<String>,
     pub unscoped: bool,
+    pub skipped_packages: Vec<String>,
     pub whole_repo: bool,
     pub widened: Vec<WidenedScope>,
 }
@@ -1794,6 +1814,9 @@ impl AffectedPlan {
             "widened": widened,
             "whole_repo": self.whole_repo,
         });
+        if !self.skipped_packages.is_empty() {
+            set_field(&mut value, "skipped_packages", json!(self.skipped_packages));
+        }
         if command == Command::Check {
             set_field(&mut value, "tests", json!(self.tests));
             if let Some(coverage_tests) = self.coverage_tests.as_ref() {
@@ -1801,6 +1824,16 @@ impl AffectedPlan {
             }
         }
         value
+    }
+
+    fn skipped_warning(&self) -> Option<String> {
+        (!self.skipped_packages.is_empty()).then(|| {
+            format!(
+                "dx: warning: skipped {} packages that fail to load: {}",
+                self.skipped_packages.len(),
+                self.skipped_packages.join(", ")
+            )
+        })
     }
 
     fn summary(&self) -> String {
@@ -2068,6 +2101,7 @@ pub(crate) fn plan(
         tests: Vec::new(),
         typecheck: Vec::new(),
         unscoped: false,
+        skipped_packages: Vec::new(),
         whole_repo: false,
         widened: Vec::new(),
     };
@@ -2096,6 +2130,9 @@ pub(crate) fn plan(
         )?
     };
     widen_overrides(&mut selection, &overrides);
+    if let Some(graph) = selection.graph.as_ref() {
+        plan.skipped_packages = graph.unloaded_packages();
+    }
     let aspect_widened = if runs_aspects(command) {
         std::mem::take(&mut selection.aspect_widened)
     } else {
@@ -2120,6 +2157,9 @@ pub(crate) fn plan(
         startup_options,
         lint,
     )?;
+    if let Some(graph) = plan.graph.as_ref() {
+        plan.skipped_packages = graph.unloaded_packages();
+    }
     if !aspect_widened.is_empty() {
         if plan.graph.is_none() {
             plan.graph = selection.graph.take();
@@ -2592,6 +2632,9 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     }
     if text {
         dx_output::write_stderr(err, format_args!("{}\n", plan.summary()));
+        if let Some(warning) = plan.skipped_warning() {
+            dx_output::write_stderr(err, format_args!("{warning}\n"));
+        }
     }
     let mut next = invocation.clone();
     next.affected = false;

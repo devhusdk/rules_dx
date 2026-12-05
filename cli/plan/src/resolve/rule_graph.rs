@@ -437,6 +437,17 @@ impl RuleGraph {
         Ok(graph)
     }
 
+    #[must_use]
+    pub fn unloaded_packages(&self) -> Vec<String> {
+        self.unloaded.as_ref().map_or_else(Vec::new, |unloaded| {
+            unloaded
+                .packages
+                .iter()
+                .map(|package| format!("//{package}"))
+                .collect()
+        })
+    }
+
     pub(crate) fn require_loaded<'a>(
         &self,
         labels: impl IntoIterator<Item = &'a str>,

@@ -56,7 +56,7 @@ struct FakeHost {
     footprint: Mutex<BTreeMap<u32, u64>>,
     idle: Mutex<BTreeMap<u32, Option<bool>>>,
     max_slots: AtomicUsize,
-    occupied: Mutex<Vec<PathBuf>>,
+    occupied: Arc<Mutex<Vec<PathBuf>>>,
     on_remove: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     on_scan: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     probed: Mutex<Vec<bool>>,
@@ -135,7 +135,7 @@ impl FakeHost {
             footprint: Mutex::new(BTreeMap::new()),
             stopped: Mutex::new(Vec::new()),
             edit_on_scan: Mutex::new(None),
-            occupied: Mutex::new(Vec::new()),
+            occupied: Arc::new(Mutex::new(Vec::new())),
             on_remove: Mutex::new(None),
             on_scan: Mutex::new(None),
             max_slots: AtomicUsize::new(24),
@@ -7706,6 +7706,86 @@ fn a_slot_that_failed_to_delete_counts_against_the_limit_until_it_is_gone() {
     let _added = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
     assert_eq!(pool.records().len(), 2);
     assert!(pool.record(slot.slot).is_none_or(|record| !record.broken));
+}
+
+#[test]
+fn every_external_teardown_keeps_a_worktree_in_use_or_in_doubt() {
+    for blocker in [Blocker::Occupied, Blocker::Doubtful, Blocker::Blind] {
+        for via_release in [false, true] {
+            let fixture = Fixture::new();
+            let pool = fixture.pool();
+            let host = FakeHost::new();
+            let hand = upstream_deleted_checkout(&fixture);
+            let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
+            assert_eq!(plan.externals.len(), 1, "{blocker:?}");
+            block(&host, &hand, blocker);
+            if via_release {
+                let refused = ops::release(&pool, &host, &who("s1", 10), &hand, true)
+                    .expect_err("in use");
+                assert_eq!(refused.code, "busy", "{blocker:?}");
+            } else {
+                let kept = ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock"))
+                    .expect("apply")
+                    .kept;
+                let reasons: Vec<(&Path, &str)> = kept
+                    .iter()
+                    .map(|item| (item.path.as_path(), item.reason))
+                    .collect();
+                assert_eq!(reasons, vec![(hand.as_path(), "in use")], "{blocker:?}");
+            }
+            assert!(hand.join("t.txt").exists(), "{blocker:?} via release {via_release}");
+        }
+    }
+}
+
+#[test]
+fn prune_rescans_each_slot_right_before_deleting_it() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (first, second) = stale_pair(&pool, &host);
+    let occupied = Arc::clone(&host.occupied);
+    let entered = vec![first.join("src"), second.join("src")];
+    *host.on_remove.lock().expect("hook") = Some(Box::new(move || {
+        occupied.lock().expect("occupied").extend(entered);
+    }));
+    let pruned = ops::prune(&pool, &host, true, false).expect("prune");
+    let skipped: Vec<&str> = pruned
+        .skipped_slots
+        .iter()
+        .map(|skipped| skipped.reason)
+        .collect();
+    assert_eq!(skipped, vec!["in use"]);
+    assert_eq!(
+        [&first, &second].iter().filter(|path| path.exists()).count(),
+        1
+    );
+}
+
+#[test]
+fn a_doubtful_scan_never_reuses_a_slot_with_work_in_it() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    for added in [&first, &second] {
+        let _unused = ops::release(&pool, &host, &me, &added.path, true).expect("release");
+    }
+    fs::write(first.path.join("wip.txt"), "x").expect("wip");
+    host.doubtful.store(true, Ordering::SeqCst);
+    let again = ops::add(&pool, &host, &me, &existing("feature/a")).expect("a again");
+    assert_eq!(again.path, second.path);
+    assert!(first.path.join("wip.txt").exists());
+    let _unused = ops::release(&pool, &host, &me, &again.path, true).expect("release");
+    fs::write(second.path.join("notes.txt"), "y").expect("notes");
+    host.max_slots.store(2, Ordering::SeqCst);
+    let full = ops::add(&pool, &host, &me, &existing("feature/b")).expect_err("full");
+    assert_eq!(full.code, "pool_full");
+    assert!(first.path.join("wip.txt").exists());
+    assert!(second.path.join("notes.txt").exists());
 }
 
 #[test]

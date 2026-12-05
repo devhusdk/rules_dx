@@ -744,15 +744,21 @@ fn scan() -> Processes {
 #[cfg(target_os = "linux")]
 const INIT_PID_NAMESPACE: &str = "pid:[4026531836]";
 
-/// Scans `proc_root` as `caller`, answering only when `caller` sits in the `whole` PID namespace `proc_root` lists in full.
+/// Scans `proc_root` as `caller`, answering only when this process sits in the `whole` PID namespace and `proc_root` shows every process in it.
 #[cfg(target_os = "linux")]
 pub(crate) fn linux_scan(proc_root: &Path, caller: u32, whole: &std::ffi::OsStr) -> Processes {
-    let caller_dir = proc_root.join(caller.to_string());
-    if !fs::read_link(caller_dir.join("ns").join("pid"))
+    let own_dir = proc_root.join("self");
+    if !fs::read_link(own_dir.join("ns").join("pid"))
         .is_ok_and(|namespace| namespace.as_os_str() == whole)
     {
         return Processes::unknown();
     }
+    if !fs::read_to_string(own_dir.join("mountinfo"))
+        .is_ok_and(|mounts| lists_every_process(&mounts, proc_root))
+    {
+        return Processes::unknown();
+    }
+    let caller_dir = proc_root.join(caller.to_string());
     let Some(own) = ProcOwner::read(&caller_dir) else {
         return Processes::unknown();
     };
@@ -775,6 +781,28 @@ pub(crate) fn linux_scan(proc_root: &Path, caller: u32, whole: &std::ffi::OsStr)
         .filter(|pid| *pid != caller)
         .filter_map(|pid| Some((pid, linux_seen(proc_root, pid, &own)?)));
     by_lineage(found, &ancestors)
+}
+
+/// Whether the last proc mount at `proc_root` in `mountinfo` shows the processes of every user, which `hidepid` turns off.
+#[cfg(target_os = "linux")]
+fn lists_every_process(mountinfo: &str, proc_root: &Path) -> bool {
+    mountinfo
+        .lines()
+        .filter_map(|line| {
+            let (mount, filesystem) = line.split_once(" - ")?;
+            let point = mount.split(' ').nth(4)?;
+            let mut fields = filesystem.split(' ');
+            let kind = fields.next()?;
+            let options = fields.nth(1)?;
+            (kind == "proc" && Path::new(point) == proc_root).then_some(options)
+        })
+        .next_back()
+        .is_some_and(|options| {
+            options
+                .split(',')
+                .filter_map(|option| option.strip_prefix("hidepid="))
+                .all(|level| matches!(level, "0" | "off"))
+        })
 }
 
 #[cfg(target_os = "linux")]
@@ -1372,6 +1400,20 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     impl FakeProc {
+        fn caller(&self, pid: u32, parent: u32, cwd: Option<&Path>) -> PathBuf {
+            let dir = self.process(pid, parent, cwd);
+            symlink(pid.to_string(), self.root.join("self")).expect("self");
+            dir
+        }
+
+        fn mount(&self, dir: &Path, options: &str) {
+            let mounts = format!(
+                "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n22 1 0:5 / {} rw,nosuid - proc proc {options}\n",
+                self.root.display()
+            );
+            fs::write(dir.join("mountinfo"), mounts).expect("mountinfo");
+        }
+
         fn process(&self, pid: u32, parent: u32, cwd: Option<&Path>) -> PathBuf {
             let dir = self.root.join(pid.to_string());
             fs::create_dir_all(dir.join("fd")).expect("fds");
@@ -1388,6 +1430,7 @@ mod tests {
             if let Some(target) = cwd {
                 symlink(target, dir.join("cwd")).expect("cwd");
             }
+            self.mount(&dir, "rw");
             dir
         }
     }
@@ -1405,7 +1448,7 @@ mod tests {
         };
         let _init = proc.process(1, 0, Some(Path::new("/")));
         let _shell = proc.process(50, 1, Some(&released));
-        let _dx = proc.process(100, 50, Some(&other));
+        let _dx = proc.caller(100, 50, Some(&other));
         let _neighbour = proc.process(200, 1, Some(&other.join("src")));
         let scan = linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref());
         assert_eq!(scan.inside_besides_ancestors(&released), Some(false));
@@ -1431,7 +1474,7 @@ mod tests {
             root: scratch.path().join("proc"),
         };
         let _init = proc.process(1, 0, Some(Path::new("/")));
-        let dx = proc.process(100, 1, Some(Path::new("/")));
+        let dx = proc.caller(100, 1, Some(Path::new("/")));
         assert_eq!(
             linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref()).inside(&free),
             Some(false)
@@ -1444,6 +1487,63 @@ mod tests {
             None
         );
         fs::remove_file(&namespace).expect("sandbox namespace");
+        assert_eq!(
+            linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref()).inside(&free),
+            None
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_namespace_is_read_from_this_process_not_from_its_pid() {
+        let scratch = dx_test_scratch::scratch("dx-wt-selfns-").unwrap();
+        let free = scratch.path().join("pool/3");
+        fs::create_dir_all(&free).expect("free");
+        let proc = FakeProc {
+            root: scratch.path().join("proc"),
+        };
+        let _init = proc.process(1, 0, Some(Path::new("/")));
+        let _host_pid = proc.process(100, 1, Some(Path::new("/")));
+        let own = proc.root.join("self");
+        fs::create_dir_all(own.join("ns")).expect("self");
+        symlink("pid:[4026532999]", own.join("ns").join("pid")).expect("sandbox namespace");
+        proc.mount(&own, "rw");
+        assert_eq!(
+            linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref()).inside(&free),
+            None
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_proc_mount_that_hides_processes_cannot_tell() {
+        let scratch = dx_test_scratch::scratch("dx-wt-hidepid-").unwrap();
+        let free = scratch.path().join("pool/3");
+        fs::create_dir_all(&free).expect("free");
+        let proc = FakeProc {
+            root: scratch.path().join("proc"),
+        };
+        let _init = proc.process(1, 0, Some(Path::new("/")));
+        let dx = proc.caller(100, 1, Some(Path::new("/")));
+        let cases = [
+            ("rw", Some(false)),
+            ("rw,hidepid=0", Some(false)),
+            ("rw,hidepid=off", Some(false)),
+            ("rw,hidepid=1", None),
+            ("rw,hidepid=2,gid=10", None),
+            ("rw,hidepid=invisible", None),
+            ("rw,hidepid=noaccess", None),
+            ("rw,hidepid=ptraceable", None),
+        ];
+        for (options, want) in cases {
+            proc.mount(&dx, options);
+            assert_eq!(
+                linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref()).inside(&free),
+                want,
+                "{options}"
+            );
+        }
+        fs::write(dx.join("mountinfo"), "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n").expect("no proc");
         assert_eq!(
             linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref()).inside(&free),
             None

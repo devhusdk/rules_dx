@@ -535,7 +535,7 @@ fn delete_surplus(pool: &Pool, host: &dyn Host, keep: u32, low_disk: bool) {
             continue;
         };
         if slot != keep && deletable(pool, host, &record, &procs) {
-            drop(delete_slot(pool, host, slot, &bases, &procs));
+            drop(delete_slot(pool, host, slot, &bases));
         }
     }
 }
@@ -907,6 +907,11 @@ struct Choice<'life_a> {
     reclaimed: bool,
 }
 
+enum Teardown {
+    Done { gone: bool, stuck: Vec<OutputBase> },
+    InUse,
+}
+
 fn choose<'life_a>(
     pool: &Pool,
     host: &dyn Host,
@@ -927,7 +932,11 @@ fn choose<'life_a>(
     let mut chosen = takeover;
     if chosen.is_none() {
         let vacant = |record: &Record| {
-            procs.inside_besides_ancestors(&pool.slot_path(record.slot)) != Some(true)
+            let path = pool.slot_path(record.slot);
+            procs.inside_besides_ancestors(&path).map_or_else(
+                || matches!(git::dirty(&path, &|| host.interrupted()), Ok(false)),
+                |inside| !inside,
+            )
         };
         chosen = first_quiet(pool, &free, &mut guard, &vacant)?;
     }
@@ -982,9 +991,8 @@ fn delete_stale(pool: &Pool, host: &dyn Host, stale: &[u32]) {
     } else {
         scan_output_bases(&host.output_roots(&host.servers()))
     };
-    let procs = Snapshot::new(host);
     for slot in stale {
-        drop(delete_slot(pool, host, *slot, &bases, &procs));
+        drop(delete_slot(pool, host, *slot, &bases));
     }
 }
 
@@ -1193,6 +1201,8 @@ fn lease_once(
 }
 
 const SLOT_UNCLEAN: &str = "slot_unclean";
+
+const IN_USE: &str = "in use";
 
 fn clean_slot(host: &dyn Host, path: &Path) -> Result<(), WorktreeError> {
     const CLEAN: [&str; 4] = ["clean", "-ffdxq", "-e", "/bazel-*"];
@@ -1663,8 +1673,11 @@ fn teardown(
     host: &dyn Host,
     path: &Path,
     owned: Vec<&OutputBase>,
-) -> Result<(bool, Vec<OutputBase>), WorktreeError> {
+) -> Result<Teardown, WorktreeError> {
     stop_check(host)?;
+    if Snapshot::new(host).inside(path) != Some(false) {
+        return Ok(Teardown::InUse);
+    }
     let _unused12 = stop_server(host, path);
     stop_check(host)?;
     let arg = path.as_os_str();
@@ -1688,7 +1701,7 @@ fn teardown(
         .filter(|base| !host.remove_tree(&base.dir))
         .cloned()
         .collect();
-    Ok((gone, stuck))
+    Ok(Teardown::Done { gone, stuck })
 }
 
 fn remove_external(
@@ -1696,9 +1709,11 @@ fn remove_external(
     host: &dyn Host,
     path: &Path,
     bases: &[OutputBase],
-) -> Result<bool, WorktreeError> {
-    let (gone, stuck) = teardown(pool, host, path, bases_of(bases, path))?;
-    Ok(gone && stuck.is_empty())
+) -> Result<Option<&'static str>, WorktreeError> {
+    Ok(match teardown(pool, host, path, bases_of(bases, path))? {
+        Teardown::InUse => Some(IN_USE),
+        Teardown::Done { gone, stuck } => (!gone || !stuck.is_empty()).then_some("busy"),
+    })
 }
 
 fn release_external(
@@ -1739,7 +1754,16 @@ fn release_external(
             ));
         }
     }
-    if !remove_external(pool, host, &checkout.path, &bases)? {
+    if let Some(reason) = remove_external(pool, host, &checkout.path, &bases)? {
+        if reason == IN_USE {
+            return Err(WorktreeError::refused(
+                "busy",
+                &format!(
+                    "worktree {} may be in use by a running process; close what works in it and run release again",
+                    checkout.path.display()
+                ),
+            ));
+        }
         return Err(WorktreeError::refused(
             "busy",
             &format!(
@@ -2503,7 +2527,7 @@ fn release_idle(
     let servers = host.servers();
     let bases = scan_output_bases(&host.output_roots(&servers));
     if !idle_releasable(pool, host, &servers, &bases, &record, &Snapshot::new(host)) {
-        return Ok(Some("in use"));
+        return Ok(Some(IN_USE));
     }
     free_held(pool, host, &record)?;
     Ok(None)
@@ -2517,7 +2541,6 @@ fn apply_slots(
     skipped: &mut Vec<PruneKeptBase>,
 ) -> Result<Vec<PruneSkippedSlot>, WorktreeError> {
     let mut skipped_slots = Vec::new();
-    let procs = Snapshot::new(host);
     for slot in &plan.slots {
         stop_check(host)?;
         let Some(record) = pool.record(slot.slot) else {
@@ -2529,7 +2552,7 @@ fn apply_slots(
                 slot: Some("held"),
             }
         } else {
-            delete_slot(pool, host, slot.slot, bases, &procs)?
+            delete_slot(pool, host, slot.slot, bases)?
         };
         if let Some(reason) = left.slot {
             skipped_slots.push(PruneSkippedSlot {
@@ -2569,11 +2592,11 @@ fn apply_externals(
             });
             continue;
         }
-        if !remove_external(pool, host, &external.path, bases)? {
+        if let Some(reason) = remove_external(pool, host, &external.path, bases)? {
             kept.push(PruneKept {
                 branch: checkout.branch,
                 path: checkout.path,
-                reason: "busy",
+                reason,
             });
         }
     }
@@ -2955,7 +2978,6 @@ fn delete_slot(
     host: &dyn Host,
     slot: u32,
     bases: &[OutputBase],
-    procs: &Snapshot<'_>,
 ) -> Result<Leftover, WorktreeError> {
     let Ok(Some(_quiet)) = pool.try_quiet(slot) else {
         return Ok(Leftover {
@@ -2964,13 +2986,20 @@ fn delete_slot(
         });
     };
     let path = pool.slot_path(slot);
-    if let Some(reason) = deletion_blocker(host, &path, procs) {
+    let checkout = path.join(".git").exists();
+    if checkout && !matches!(git::dirty(&path, &|| host.interrupted()), Ok(false)) {
         return Ok(Leftover {
             bases: Vec::new(),
-            slot: Some(reason),
+            slot: Some("dirty"),
         });
     }
-    let (gone, stuck) = teardown(pool, host, &path, bases_of(bases, &path))?;
+    let Teardown::Done { gone, stuck } = teardown(pool, host, &path, bases_of(bases, &path))?
+    else {
+        return Ok(Leftover {
+            bases: Vec::new(),
+            slot: Some(IN_USE),
+        });
+    };
     if gone {
         pool.remove(slot);
         return Ok(Leftover {
@@ -2983,15 +3012,6 @@ fn delete_slot(
         bases: Vec::new(),
         slot: Some("busy"),
     })
-}
-
-fn deletion_blocker(host: &dyn Host, path: &Path, procs: &Snapshot<'_>) -> Option<&'static str> {
-    if procs.inside(path) != Some(false) {
-        return Some("in use");
-    }
-    let checkout = path.join(".git").exists();
-    let dirty = checkout && !matches!(git::dirty(path, &|| host.interrupted()), Ok(false));
-    dirty.then_some("dirty")
 }
 
 fn mark_broken(pool: &Pool, slot: u32) {

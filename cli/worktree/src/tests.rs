@@ -7720,8 +7720,8 @@ fn every_external_teardown_keeps_a_worktree_in_use_or_in_doubt() {
             assert_eq!(plan.externals.len(), 1, "{blocker:?}");
             block(&host, &hand, blocker);
             if via_release {
-                let refused = ops::release(&pool, &host, &who("s1", 10), &hand, true)
-                    .expect_err("in use");
+                let refused =
+                    ops::release(&pool, &host, &who("s1", 10), &hand, true).expect_err("in use");
                 assert_eq!(refused.code, "busy", "{blocker:?}");
             } else {
                 let kept = ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock"))
@@ -7733,7 +7733,10 @@ fn every_external_teardown_keeps_a_worktree_in_use_or_in_doubt() {
                     .collect();
                 assert_eq!(reasons, vec![(hand.as_path(), "in use")], "{blocker:?}");
             }
-            assert!(hand.join("t.txt").exists(), "{blocker:?} via release {via_release}");
+            assert!(
+                hand.join("t.txt").exists(),
+                "{blocker:?} via release {via_release}"
+            );
         }
     }
 }
@@ -7757,7 +7760,10 @@ fn prune_rescans_each_slot_right_before_deleting_it() {
         .collect();
     assert_eq!(skipped, vec!["in use"]);
     assert_eq!(
-        [&first, &second].iter().filter(|path| path.exists()).count(),
+        [&first, &second]
+            .iter()
+            .filter(|path| path.exists())
+            .count(),
         1
     );
 }

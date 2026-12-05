@@ -1,20 +1,34 @@
+package main;
+
 use strict;
 use warnings;
+use English qw(-no_match_vars);
+use IPC::Open3 qw(open3);
 
 use Test::More tests => 2;
 use Runfiles;
 
 my $probe  = Runfiles->create()->rlocation( $ENV{PROBE_BIN} );
 my $mf = $ENV{RUNFILES_MANIFEST_FILE};
-if ( $^O eq "MSWin32" && defined $mf && -e $mf ) {
-    $ENV{RUNFILES_MANIFEST_FILE} = $mf =~ s{/}{\\}gr;
-    delete $ENV{RUNFILES_DIR};
+my %child_env = %ENV;
+if ( $OSNAME eq "MSWin32" && defined $mf && -e $mf ) {
+    $child_env{RUNFILES_MANIFEST_FILE} = $mf =~ s{/}{\\}gr;
+    delete $child_env{RUNFILES_DIR};
 }
-my $output = qx{"$probe"};
+local %ENV = %child_env;
+my $pid = open3( my $in, my $out, undef, $probe );
+close $in or die "close stdin: $OS_ERROR\n";
+binmode $out, ':crlf' or die "binmode: $OS_ERROR\n";
+my $output = do { local $INPUT_RECORD_SEPARATOR = undef; <$out> };
+close $out or die "close stdout: $OS_ERROR\n";
+waitpid $pid, 0 or die "waitpid: $OS_ERROR\n";
+my $status = $CHILD_ERROR;
 
-is( $?, 0, 'perl_binary launcher exits 0' );
+is( $status, 0, 'perl_binary launcher exits 0' );
 like(
     $output,
-    qr/\Aperl 5\.\d+\.\d+ at /,
+    qr/\Aperl 5[.]\d+[.]\d+ at /,
     'perl_binary prints the toolchain version'
 );
+
+1;

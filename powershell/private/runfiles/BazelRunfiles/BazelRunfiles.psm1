@@ -86,7 +86,7 @@ function Resolve-BazelRunfile {
         $Context = Get-BazelRunfilesContext
     }
     $parts = $Path.Split('/', 2)
-    $mapped = Get-BazelRunfilesMappedRepository $Context $SourceRepository $parts[0]
+    $mapped = Get-BazelRunfilesMappedRepository -Context $Context -SourceRepository $SourceRepository -Apparent $parts[0]
     if ($null -ne $mapped) {
         $Path = if ($parts.Count -eq 2) { "$mapped/$($parts[1])" } else { $mapped }
     }

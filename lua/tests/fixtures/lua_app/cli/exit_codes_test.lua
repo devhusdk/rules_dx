@@ -9,7 +9,7 @@ local function check(want_code, want_out, want_err, ...)
 	local args = { ... }
 	local errfile = os.tmpname()
 	local command = "\"" .. bin .. "\" " .. table.concat(args, " ") .. " 2>\"" .. errfile .. "\""
-	if package.config:sub(1, 1) == "\\" then
+	if string.sub(package.config, 1, 1) == "\\" then
 		-- cmd /c drops the outer quotes of a command that starts and ends with one.
 		command = '"' .. command .. '"'
 	end

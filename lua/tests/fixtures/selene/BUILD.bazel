@@ -9,10 +9,7 @@ exports_files([
 lua_library(
     name = "selene",
     testonly = True,
-    srcs = [
-        "lua54_valid.lua",
-        "undefined_variable.lua",
-    ],
+    srcs = ["lua54_valid.lua"],
 )
 
 real_source_target(

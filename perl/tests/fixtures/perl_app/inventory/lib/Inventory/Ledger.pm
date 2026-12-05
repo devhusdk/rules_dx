@@ -7,7 +7,7 @@ sub new {
     my ( $class, %args ) = @_;
     my $limit = $args{limit} // 60;
     die "error: the limit must be a positive whole number\n"
-      if $limit !~ /\A[1-9][0-9]*\z/;
+      if $limit !~ /\A[1-9]\d*\z/a;
     return bless { limit => 0 + $limit, stock => {} }, $class;
 }
 

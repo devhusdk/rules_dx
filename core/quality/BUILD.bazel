@@ -288,12 +288,28 @@ consumer_policy_tests(
             "subject": "//core/quality/testdata/ocaml_owned:clean",
         },
         {
-            "case": "default_powershell",
-            "absent_keys": [
-                "format-powershell",
-                "lint-powershell",
+            "case": "default_perl",
+            "expected_dx_results": [
+                "stockctl-real-lint-perl.pb",
             ],
-            "expected_dx_results": [],
+            "config": "default",
+            "subject": "//perl/tests/fixtures/perl_app/cli:stockctl",
+        },
+        {
+            "case": "default_lua",
+            "expected_dx_results": [
+                "units-real-lint-lua.pb",
+                "units-real-typecheck-lua.pb",
+            ],
+            "config": "default",
+            "subject": "//lua/tests/fixtures/lua_app/cli:units",
+        },
+        {
+            "case": "default_powershell",
+            "expected_dx_results": [
+                "hello-real-format-powershell.pb",
+                "hello-real-lint-powershell.pb",
+            ],
             "config": "default",
             "subject": "//powershell/tests/fixtures/hello:hello",
         },
@@ -687,8 +703,10 @@ test_suite(
         ":consumer_policy_case_default_dart_test",
         ":consumer_policy_case_default_fortran_test",
         ":consumer_policy_case_default_haskell_test",
+        ":consumer_policy_case_default_lua_test",
         ":consumer_policy_case_default_nix_test",
         ":consumer_policy_case_default_ocaml_test",
+        ":consumer_policy_case_default_perl_test",
         ":consumer_policy_case_default_powershell_test",
         ":consumer_policy_case_default_swift_test",
         ":consumer_policy_case_default_zig_test",

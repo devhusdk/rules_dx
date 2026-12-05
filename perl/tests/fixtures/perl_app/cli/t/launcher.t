@@ -1,5 +1,9 @@
+package main;
+
 use strict;
 use warnings;
+use English qw(-no_match_vars);
+use IPC::Open3 qw(open3);
 
 use Test::More tests => 4;
 use Runfiles;
@@ -8,17 +12,23 @@ my $stockctl = Runfiles->create()->rlocation( $ENV{STOCKCTL} );
 my $limit    = $ENV{WANT_LIMIT};
 
 my $mf = $ENV{RUNFILES_MANIFEST_FILE};
-if ( $^O eq "MSWin32" && defined $mf && -e $mf ) {
-    $ENV{RUNFILES_MANIFEST_FILE} = $mf =~ s{/}{\\}gr;
-    delete $ENV{RUNFILES_DIR};
+my %child_env = %ENV;
+if ( $OSNAME eq "MSWin32" && defined $mf && -e $mf ) {
+    $child_env{RUNFILES_MANIFEST_FILE} = $mf =~ s{/}{\\}gr;
+    delete $child_env{RUNFILES_DIR};
 }
 
 sub stockctl {
     my (@args) = @_;
-    my $q      = $^O eq 'MSWin32' ? '"' : "'";
-    my $quoted = join ' ', map { "$q$_$q" } @args;
-    my $out    = qx{"$stockctl" $quoted 2>&1};
-    return ( $? >> 8, $out );
+    local %ENV = %child_env;
+    my $pid = open3( my $in, my $out, undef, $stockctl, @args );
+    close $in or die "close stdin: $OS_ERROR\n";
+    binmode $out, ':crlf' or die "binmode: $OS_ERROR\n";
+    local $INPUT_RECORD_SEPARATOR = undef;
+    my $output = <$out>;
+    close $out or die "close stdout: $OS_ERROR\n";
+    waitpid $pid, 0 or die "waitpid: $OS_ERROR\n";
+    return ( $CHILD_ERROR >> 8, $output );
 }
 
 is_deeply(
@@ -41,3 +51,5 @@ is_deeply(
     [ 1, "error: unknown command: sell pears\n" ],
     'unknown commands fail'
 );
+
+1;

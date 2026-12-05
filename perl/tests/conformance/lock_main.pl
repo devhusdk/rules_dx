@@ -1,6 +1,13 @@
+package main;
+
 use strict;
 use warnings;
+use English qw(-no_match_vars);
 
 use Text::CSV;
 
-print "hello lock\n" if Text::CSV->can('new');
+if ( Text::CSV->can('new') ) {
+    print "hello lock\n" or die "write: $OS_ERROR\n";
+}
+
+1;

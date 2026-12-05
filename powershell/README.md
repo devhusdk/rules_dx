@@ -82,8 +82,9 @@ Import-Module Pester -RequiredVersion 5.7.1
 
 ### Formatting and linting
 
-The default policy runs only `typos` for the `powershell` family. To format
-and lint with `psscriptanalyzer`, list it in your `dx.toml`:
+The default policy formats and lints the `powershell` family with
+`psscriptanalyzer` and lints it with `typos`. To select the tools yourself,
+list them in your `dx.toml`:
 
 ```toml
 [families.powershell]
@@ -109,7 +110,7 @@ config rules.
 Pester tests write LCOV under `bazel coverage` and `dx coverage`:
 
 1. Add `@rules_dx//powershell:dx_coverage` to the test's `deps`.
-2. Build the Pester configuration with `New-DxPesterConfiguration`.
+2. Build the Pester configuration with `Get-DxPesterConfiguration`.
 3. After `Invoke-Pester`, call `Write-DxPesterCoverage -Result $result`.
 
 Only the first-party `.ps1` and `.psm1` sources the test depends on are

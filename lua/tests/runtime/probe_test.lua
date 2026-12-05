@@ -20,7 +20,7 @@ check(os.getenv("LUA_PATH") ~= nil, "the test sets LUA_PATH")
 check(os.getenv("LUA_INIT") ~= nil, "the test sets LUA_INIT")
 check(package.path == "", "LUA_PATH is ignored: " .. package.path)
 check(package.cpath == "", "LUA_CPATH is ignored: " .. package.cpath)
-check(rawget(_G, "lua_init_ran") == nil, "LUA_INIT never runs")
+check(rawget(package.loaded._G, "lua_init_ran") == nil, "LUA_INIT never runs")
 check(#package.searchers == 2, "only the preload and module map searchers remain")
 
 local path = runfiles.rlocation(os.getenv("DATA_FILE"))
